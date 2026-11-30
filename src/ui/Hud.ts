@@ -451,7 +451,7 @@ export class Hud {
     const el = $('#sel-panel .sp-live'); if (!el) return;
     const b = t.buffs.totals;
     const pl = proxLines(t);
-    el.innerHTML = `HP ${Math.ceil(t.health.hp)}/${Math.ceil(t.health.max)}${b.bonusMaxHp || b.bonusRangePct ? ` · <span class="buff">Cover buff +${b.bonusMaxHp}HP +${Math.round(b.bonusRangePct * 100)}% range</span>` : ''}${t.disabled ? ' · <span class="bad">OFFLINE</span>' : ''}${pl.length ? `<div class="prox" id="sp-prox"><b>Neighbour effects:</b> ${pl.join(' · ')}</div>` : ''}`;
+    el.innerHTML = `${t.combat ? `<b class="pops" title="Layers popped and bugs killed by this tower">💥 ${t.pops.toLocaleString()} pops</b> · ` : ''}HP ${Math.ceil(t.health.hp)}/${Math.ceil(t.health.max)}${b.bonusMaxHp || b.bonusRangePct ? ` · <span class="buff">Cover buff +${b.bonusMaxHp}HP +${Math.round(b.bonusRangePct * 100)}% range</span>` : ''}${t.disabled ? ' · <span class="bad">OFFLINE</span>' : ''}${pl.length ? `<div class="prox" id="sp-prox"><b>Neighbour effects:</b> ${pl.join(' · ')}</div>` : ''}`;
   }
 
   // ---------------------------------------------------------------- per-frame

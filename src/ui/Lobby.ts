@@ -43,6 +43,7 @@ export class Lobby {
     document.body.classList.toggle('menu-mp', m !== 'solo');
     this.el.hidden = m === 'solo';
     if (m === 'overrun' && this.settings.mode !== 'overrun') { this.settings.matchMin = OV_DEFAULT_MIN; this.settings.ovBots ??= 1; }
+    if (m !== 'overrun' && this.settings.matchMin <= 0) this.settings.matchMin = 8; // Hive Rounds (0) is Overrun-only
     this.settings.map = resolveMapId(this.settings.map);
     if (m !== 'solo') { this.settings.mode = m; this.renderEntry(); }
   }
@@ -53,7 +54,7 @@ export class Lobby {
     return `<div class="ov-solo"><p class="hint">Choose a unit (troops or vehicles) and spawn in first person with your squad. Hive monsters hunt you — survive the timer. Kills earn points for towers; fallen players rise as monsters.</p>
       <div class="lobby-settings">
         <label>Map ${sel('ov-map', OV_MAPS.map((m) => [m, mapName(m)]), s.map)}</label>
-        <label>Match ${sel('ov-min', [[3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
+        <label>Match ${sel('ov-min', [[0, '♾ Hive Rounds'], [3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
         <label>AI squadmates ${sel('ov-bots', [[0, 'None'], [1, '1'], [2, '2'], [3, '3']], s.ovBots ?? 1)}</label>
       </div>
       <button class="btn big go" id="ov-solo">▶ Play Overrun solo</button></div>`;
@@ -187,7 +188,7 @@ export class Lobby {
         ${Array.from({ length: Math.max(0, (s.mode === 'coop' ? 2 : 2) - this.players.length) }, () => '<li class="empty"><i></i>Waiting for a player…</li>').join('')}</ul>
       <div class="lobby-settings">${s.mode === 'overrun' ? `
         <label>Map ${sel('set-map', MAPS.filter((m) => OV_MAPS.includes(m.id)).map((m) => [m.id, m.name]), s.map)}</label>
-        <label>Match ${sel('set-match', [[3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
+        <label>Match ${sel('set-match', [[0, '♾ Hive Rounds'], [3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
         <label>AI squadmates ${sel('set-bots', [[0, 'None'], [1, '1'], [2, '2']], s.ovBots ?? 0)}</label>` : `
         <label>Map ${sel('set-map', MAPS.map((m) => [m.id, m.name]), s.map)}</label>
         <label>Difficulty ${sel('set-diff', DIFFICULTIES.map((d) => [d.id, `${d.icon} ${d.name}`]), s.diff)}</label>

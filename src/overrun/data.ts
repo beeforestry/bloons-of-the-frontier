@@ -58,3 +58,49 @@ export const OV_PLACE_RANGE = 560;
 export const OV_MAPS = ['tropical', 'morro'];
 export const OV_DEFAULT_MIN = 5;
 export const OV_DISPLAY = 'Overrun';
+
+// =============================================================================
+// HIVE ROUNDS (Overrun, match length "Rounds"): endless round-based survival.
+//  * Each round sends a fixed number of hive bugs; kill them all to end the round,
+//    then a short breather before the next one. Bugs get tougher every round, and
+//    every 5th round is a Skitter Swarm (fast scavengers only) that refills health.
+//  * Points for every hit and every kill; spend them at buy stations around the
+//    spawn (walk up, F / gamepad Y) on perks and a weapon forge, or on towers.
+//  * Last survivor down = game over; the score is the round you reached.
+// =============================================================================
+export const RND = {
+  /** breather between rounds (s) */
+  rest: 12, firstRest: 6,
+  /** bugs per round: base + perRound × r, ×(1 + perPlayer × extra survivors) */
+  base: 6, perRound: 3.2, perPlayer: 0.55, maxCount: 140,
+  /** bugs alive at once */
+  capBase: 7, capPerRound: 1.6, capMax: 30,
+  /** HP: ×(1 + hpPerRound × (r − 1)), capped */
+  hpPerRound: 0.17, hpMax: 9,
+  /** spawn gap (s) at round 1 → floor */
+  gap0: 1.8, gapMin: 0.35,
+  /** every Nth round is a Skitter Swarm */
+  swarmEvery: 5,
+  /** points: per hit (rate-limited per bug), per kill on top of the bug's own value, swarm-round bonus */
+  hitPts: 10, hitEvery: 0.25, killPts: 50, swarmBonus: 500,
+  /** tower shop prices are ×this in Hive Rounds (hits pay points, so points come faster) */
+  shopMul: 4,
+  /** buy stations: reach (m) */
+  reachM: 3.2,
+} as const;
+
+export type OvStationKind = 'perk' | 'forge' | 'cache';
+export interface OvStation { id: string; kind: OvStationKind; name: string; icon: string; color: string; cost: number; blurb: string; /** offset from the rally point (px) */ dx: number; dy: number }
+export const OV_STATIONS: OvStation[] = [
+  { id: 'ironhide', kind: 'perk', name: 'Ironhide Tonic', icon: '🛡', color: '#e0503c', cost: 2500, blurb: '+60% max health', dx: -230, dy: -120 },
+  { id: 'quickhand', kind: 'perk', name: 'Quickhand Brew', icon: '⚡', color: '#3cb4e0', cost: 2000, blurb: '+35% fire rate', dx: 230, dy: -110 },
+  { id: 'fleetfoot', kind: 'perk', name: 'Fleetfoot Fizz', icon: '👟', color: '#6fe05a', cost: 1500, blurb: '+25% move speed', dx: -200, dy: 170 },
+  { id: 'secondwind', kind: 'perk', name: 'Second Wind', icon: '❤', color: '#ff9ad5', cost: 1500, blurb: 'Get back up once when you go down', dx: 210, dy: 180 },
+  { id: 'forge', kind: 'forge', name: 'Weapon Forge', icon: '🔥', color: '#ffb02e', cost: 5000, blurb: 'Reforge your weapon: ×1.8 damage (second forge ×2.6, 9000)', dx: 0, dy: -260 },
+  { id: 'cache', kind: 'cache', name: 'Hive Cache', icon: '🎁', color: '#b07cff', cost: 950, blurb: 'Random: a perk, Fury (×2 damage 45 s), a heal + points, or a dud', dx: 0, dy: 250 },
+];
+export const ovStation = (id: string) => OV_STATIONS.find((s) => s.id === id);
+export const OV_PERKS = OV_STATIONS.filter((s) => s.kind === 'perk').map((s) => s.id);
+/** Weapon forge levels: damage multiplier and the price of the NEXT level. */
+export const FORGE = { mul: [1, 1.8, 2.6], cost: [5000, 9000] } as const;
+export const PERK_FX = { ironhide: 1.6, quickhand: 1.35, fleetfoot: 1.25, fury: 2, furyDur: 45 } as const;

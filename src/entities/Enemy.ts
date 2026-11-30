@@ -49,6 +49,8 @@ export class Enemy {
   bossPhase = 1; private bossSpawnT = 0; private bossAtkT = 0;
   /** Last unit that hit this enemy (veterancy XP on kill). */
   lastSrc: HitOpts['src'] = null;
+  /** last troop (not tower) that hit this enemy — Overrun kill credit */
+  lastUnitSrc: HitOpts['src'] = null;
   /** t107: last hit (type / source point / element) -> death-effect cause + direction. */
   lastType: DamageType = 'sharp'; lastFx = NaN; lastFy = NaN; lastElem: string | undefined; shatterT = 0;
   hitFlash = 0;
@@ -234,7 +236,8 @@ export class Enemy {
     if (d.air && !hit?.antiAir) return 0;
     // t109: Overload Routing + contracts — only tower-sourced hits (units / leaks unchanged)
     if (hit?.tower) amount *= g.towerHitMul(this);
-    if (hit?.src) this.lastSrc = hit.src;
+    if (hit?.src) { this.lastSrc = hit.src; if (hit.src.addXp) this.lastUnitSrc = hit.src; }
+    if (this.hunt && hit?.src) g.overrun?.onHit?.(this, hit.src); // Hive Rounds: points per hit
     this.lastType = type; this.lastElem = hit?.elem; if (from) { this.lastFx = from.x; this.lastFy = from.y; } else { this.lastFx = NaN; }
     amount *= elemPreHit(g, this, type, hit);
     const raw = amount;
@@ -315,6 +318,7 @@ export class Enemy {
     if (d.bossKit) { g.stats.bossKills++; g.toast(`💀 ${d.name} destroyed!`, '#ffd84a'); g.shake(18); g.fx({ kind: 'boom', x: this.x, y: this.y, r: d.size * 0.7, dur: 0.9 }); g.voice('Target down! Outstanding!'); }
     g.stats.layers = (g.stats.layers ?? 0) + 1;
     this.lastSrc?.addXp?.(d.boss ? 10 : d.heavy ? 3 : 1);
+    if (this.lastSrc) this.lastSrc.pops = (this.lastSrc.pops ?? 0) + 1;
     if (d.scrap) g.spawnPickup(this.x + rand(-8, 8), this.y + rand(-8, 8), d.scrap, 'scrap');
     // 2026-11-24: in first person the pop / splat plays from where the enemy died
     const dc = d.bossKit || d.boss ? 'boss' : this.deathCause();

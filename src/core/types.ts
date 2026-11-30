@@ -47,7 +47,8 @@ export interface HitOpts {
   shred?: number;
   shieldBreak?: number;
   /** Veterancy receiver (Unit). */
-  src?: { addXp?: (n: number) => void } | null;
+  /** who fired: a troop (XP) or a tower; `pops` counts the layers it popped (BTD6-style). */
+  src?: { addXp?: (n: number) => void; pops?: number } | null;
   /** t109: hit fired by a tower (Overload / Routing / contract multipliers apply). */
   tower?: boolean;
   crit?: boolean;

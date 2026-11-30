@@ -39,6 +39,32 @@ npx tsx scripts/validate-selftest.ts   # proves the validator catches a bad upgr
   It sends the next wave right away. You get the current wave's clear bonus now, plus 25% of it as an early bonus, and the
   last enemies stay on the road. Not offered before the final wave. Auto and the co-op timer still wait for a full clear.
 
+- **Drag to place (BTD6 style):** press a tower card and drag it onto the map. The ghost and range ring follow the pointer, and releasing
+  on open ground builds the tower (Shift keeps placing). Drag back onto the panel to cancel. A plain click on a card still works.
+- **Pops:** every combat tower counts the layers and bugs it popped (💥 in the tower panel, kept through fusions).
+- **Branch hotkeys:** at a tier-3 choice, `,` buys branch A and `.` buys branch B.
+
+## Hive Rounds (Overrun, first person)
+Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for endless round-based survival in first person:
+- **Rounds:** each round sends a fixed number of hive bugs, and the round ends when all of them are dead. A breather of about 12 s follows,
+  then the next, tougher round. Every 5th round is a **Skitter Swarm**: fast scavengers only, and clearing it refills health and pays +500 ★.
+  The round counter sits bottom-left, with a big banner at the start and end of each round.
+- **Points:** +10 ★ per hit (rate-limited per bug) and +50 ★ plus the bug's own value per kill. Towers from the tactical map cost ×4 here.
+- **Buy stations** stand around the spawn (glowing columns in 3D, also marked on the tactical map). Walk up and press **F** / gamepad **Ⓨ**:
+
+| Station | Cost | Effect |
+|---|---|---|
+| 🛡 Ironhide Tonic | 2,500 | +60% max health |
+| ⚡ Quickhand Brew | 2,000 | +35% fire rate |
+| 👟 Fleetfoot Fizz | 1,500 | +25% move speed |
+| ❤ Second Wind | 1,500 | get back up once when you go down (bugs nearby reel) |
+| 🔥 Weapon Forge | 5,000 / 9,000 | ×1.8, then ×2.6 damage |
+| 🎁 Hive Cache | 950 | random: a perk, Fury (×2 damage for 45 s), a full heal + 750 ★, or a dud |
+
+- Game over when the last survivor falls (in co-op, fallen players still rise as monsters). The end screen shows the round reached,
+  and the best round is saved on this browser. Tuning: `RND`, `OV_STATIONS`, `FORGE`, `PERK_FX` in `src/overrun/data.ts`.
+  Test: `npm run test:rounds`.
+
 ## Controller
 Plug in or pair any gamepad the browser supports (Xbox, PlayStation, Switch Pro, 8BitDo…) and press a button. The pad and the mouse/keyboard
 can be used together: moving the mouse hides the pad cursor until the pad is touched again. A hint bar at the bottom shows

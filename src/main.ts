@@ -111,7 +111,7 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
   // Multiplayer: host-authoritative sync (single player never creates it)
   const sync = mp ? new Sync(g, mp.net, mp.settings, mp.players, mp.localPid) : null;
   const ov = ovMode ? new Overrun(g, mp
-    ? { minutes: mp.settings.matchMin || OV_DEFAULT_MIN, bots: mp.settings.ovBots ?? 0, humans: mp.players.map((p) => p.pid), localPid: mp.localPid }
+    ? { minutes: mp.settings.matchMin ?? OV_DEFAULT_MIN, bots: mp.settings.ovBots ?? 0, humans: mp.players.map((p) => p.pid), localPid: mp.localPid }
     : { minutes: ovs!.minutes, bots: ovs!.bots, humans: [0], localPid: 0 }) : null;
   if (ov && !mp) g.waves.start = () => false;
   const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -402,6 +402,7 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
   hud.onPossess = (o) => { if (!ov) enterFP(o); };
   // t78 Overrun screens + actions (solo / host run them directly, a client asks the host)
   const ovAct = (a: string, d: Record<string, unknown>) => !ov ? 'no match' : sync && !sync.isHost ? (sync.ovAct(a, d), '') : ov.action(g.localPid, a, d);
+  if (ov) ov.actLocal = ovAct; // Hive Rounds buy stations (F / Y in first person)
   const ovUI: OverrunUI | null = ov ? new OverrunUI({ g, ov, view, mp: !!mp, act: ovAct, enterFP, inFP: () => possessing, focus: (x, y) => r.focus(x, y, Math.max(r.minZoom, 0.9)), menu: () => { sync?.dispose(); location.href = location.pathname; } }) : null;
   if (ov) {
     r.focus(g.map.rally?.[0] ?? g.hq.x, g.map.rally?.[1] ?? g.hq.y, Math.max(r.minZoom, 0.7));
@@ -427,6 +428,7 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
     else if (ev.key === ' ') { ev.preventDefault(); g.waves.start(g); }
     else if (k === 'x') { g.activateRage(); hud.refresh(true); } // t106 Rage
     else if (k === 'u' && view.selTower) { if (!view.selTower.branchPick) view.selTower.upgrade(g); hud.refresh(true); }
+    else if ((k === ',' || k === '.') && view.selTower?.branchPick) { view.selTower.upgrade(g, k === ',' ? 0 : 1); hud.refresh(true); } // tier-3 branch A / B
     else if (k === 'u' && view.selBuilding) { view.selBuilding.upgrade(g); hud.refresh(true); }
     else if ((ev.key === 'Delete' || ev.key === 'Backspace') && view.selTower) { g.sellTower(view.selTower); hud.select(null, null); }
     else if (k === 't' && view.selTower) { g.cycleTargeting(view.selTower); hud.refresh(true); }
@@ -447,6 +449,44 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
     else if (k === '=' || k === '+') r.zoomAt(r.vw / 2, r.vh / 2, 1.2);
     else if (k === '-') r.zoomAt(r.vw / 2, r.vh / 2, 1 / 1.2);
   });
+
+  // ------------------------------------------------------------ drag-to-place (BTD6 style)
+  // Press a tower card and drag it onto the map: the ghost + range ring follow the pointer,
+  // releasing on open ground builds it there (Shift keeps placing), releasing back over the
+  // panel cancels. A plain click on a card still arms placement as before. On touch, a mostly
+  // vertical swipe keeps scrolling the card list instead.
+  let drag: { id: string; x: number; y: number; moved: boolean; pid: number; touch: boolean } | null = null;
+  const overCanvas = (ev: { clientX: number; clientY: number }) => { const b = canvas.getBoundingClientRect(); return ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom && !(document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#side, #topbar, #bottombar, #minimap, #abilities, #powers, #stage-btns')); };
+  const endDrag = () => { drag = null; document.body.classList.remove('dragging-tower'); };
+  let swallowClick = false;
+  document.getElementById('tower-cards')?.addEventListener('click', (ev) => { if (swallowClick) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+  document.getElementById('tower-cards')?.addEventListener('pointerdown', (ev) => {
+    const card = (ev.target as HTMLElement).closest<HTMLElement>('.card[data-tower]');
+    if (!card || ev.button !== 0 || ov) return;
+    drag = { id: card.dataset.tower!, x: ev.clientX, y: ev.clientY, moved: false, pid: ev.pointerId, touch: ev.pointerType !== 'mouse' };
+  });
+  window.addEventListener('pointermove', (ev) => {
+    if (!drag || ev.pointerId !== drag.pid) return;
+    if (!drag.moved) {
+      const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      if (Math.hypot(dx, dy) < 10) return;
+      if (drag.touch && Math.abs(dy) > Math.abs(dx) * 1.2) { endDrag(); return; } // scrolling the card list
+      drag.moved = true;
+      view.placing = drag.id; view.deploying = null; view.power = null; view.rallyFor = null; hud.select(null, null); hud.refresh(true);
+      document.body.classList.add('dragging-tower');
+    }
+    if (overCanvas(ev)) { const p = toMap(ev); view.mouse = p; view.hoverCell = hover(p); }
+    else view.hoverCell = null;
+  });
+  window.addEventListener('pointerup', (ev) => {
+    if (!drag || ev.pointerId !== drag.pid) return;
+    const d = drag; endDrag();
+    if (!d.moved) return; // plain click: the card's onclick toggles placement
+    swallowClick = true; setTimeout(() => { swallowClick = false; }, 0); // a drag released over its own card is not a click
+    if (overCanvas(ev)) click(toMap(ev), ev.shiftKey);
+    else { view.placing = null; view.hoverCell = null; hud.refresh(true); } // dropped back on the panel: cancel
+  });
+  window.addEventListener('pointercancel', (ev) => { if (drag && ev.pointerId === drag.pid) { if (drag.moved) { view.placing = null; hud.refresh(true); } endDrag(); } });
 
   // ------------------------------------------------------------ controller (2D battlefield)
   // Left stick drives a virtual cursor (pans at the screen edge), right stick pans, LT/RT zoom

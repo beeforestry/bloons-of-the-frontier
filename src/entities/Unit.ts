@@ -102,6 +102,8 @@ export class Unit implements Buffable {
   hpMul = 1;
   /** t78 Overrun: armour cap + damage multiplier for the survivor classes (1 / Infinity elsewhere). */
   armorMax = Infinity; ovDmg = 1;
+  /** Hive Rounds perks / forge: damage, fire-rate and move-speed multipliers (1 = none). */
+  pkDmg = 1; pkRate = 1; pkSpeed = 1;
   /** t80: driving a parked world vehicle — what to restore on stepping out (infantry data, hp fraction, Overrun stats). */
   onFoot: { data: UnitData; frac: number; hpMul: number; armorMax: number; ovDmg: number } | null = null;
   private appliedTier = -1;
@@ -121,8 +123,8 @@ export class Unit implements Buffable {
   range(g: Game) { return scaledRange(this.t(g).stats.range) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
   get isWorker() { return this.data.role === 'worker'; }
   get blockCap() { return this.data.blockCap ?? 2; }
-  get dmgMul() { return this.ovDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1); }
-  get rateMul() { return (1 + VET.rate * this.stars) * (1 + this.buffs.totals.ratePct) * (this.stimT > 0 ? STIM.rate : 1) * (this.vetAuraT > 0 ? 1 + VET_AURA.rate : 1); }
+  get dmgMul() { return this.ovDmg * this.pkDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1); }
+  get rateMul() { return this.pkRate * (1 + VET.rate * this.stars) * (1 + this.buffs.totals.ratePct) * (this.stimT > 0 ? STIM.rate : 1) * (this.vetAuraT > 0 ? 1 + VET_AURA.rate : 1); }
   addXp = (n: number) => {
     if (!this.alive) return;
     this.xp += n;
@@ -261,7 +263,7 @@ export class Unit implements Buffable {
     const m = this.manual!, L = Math.hypot(m.mx, m.my);
     if (L > 0.05) {
       // t55: walk at the same metres/second on every map (El Morro is 0.125 m/px vs 0.05 elsewhere)
-      const k = (Math.min(1, L) / L) * speed * dt * Math.min(1, 0.05 / (g.map.mpp ?? 0.05)), nx = this.x + m.mx * k, ny = this.y + m.my * k;
+      const k = (Math.min(1, L) / L) * speed * this.pkSpeed * dt * Math.min(1, 0.05 / (g.map.mpp ?? 0.05)), nx = this.x + m.mx * k, ny = this.y + m.my * k;
       if (g.walkable(nx, ny, this.x, this.y)) { this.x = nx; this.y = ny; } else if (g.walkable(nx, this.y, this.x, this.y)) this.x = nx; else if (g.walkable(this.x, ny, this.x, this.y)) this.y = ny;
       this.moving = true;
   }

@@ -499,3 +499,8 @@ body.hud-compact #btn-bug { min-width:44px; min-height:44px; padding:0; font-siz
   border: 1px solid rgba(255,255,255,.15); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body:not(.pad-on) #pad-hint { display: none; }
 body.pad-on #game { cursor: none; }
+/* drag a tower card onto the map (BTD6 style) */
+#tower-cards .card { touch-action: pan-y; }
+body.dragging-tower, body.dragging-tower * { cursor: grabbing !important; user-select: none; }
+body.dragging-tower #tower-cards .card.on { opacity: .55; }
+.sp-live .pops { color: #ffd84a; }

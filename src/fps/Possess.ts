@@ -890,7 +890,7 @@ export class Possess {
     const ads = s.lt > 0.35; if (ads !== this.padAds) { this.padAds = ads; this.setAds(ads); }
     if (s.pressed(BTN.B)) { this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
-    if (s.pressed(BTN.Y)) this.toggleVehicle();
+    if (s.pressed(BTN.Y) && !this.interact()) this.toggleVehicle();
     if (this.isBug) { if (s.pressed(BTN.A) || s.pressed(BTN.X)) this.bugAbility(); return 'RT Bite · Ⓐ Ability · Ⓑ Tactical map · ☰ Pause'; }
     if (!this.isTower) {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
@@ -929,13 +929,52 @@ export class Possess {
     e.stopImmediatePropagation(); // the 2D game's hotkeys (WASD pan, Space, Q...) don't apply while possessed
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
     if (k === 'p') { this.setPause(!this.g.paused); return; }
-    if (k === 'f' && !e.repeat) { this.toggleVehicle(); return; }
+    if (k === 'f' && !e.repeat) { if (!this.interact()) this.toggleVehicle(); return; }
     this.keys.add(k);
     if (k === ' ') e.preventDefault();
     if (this.isBug) { if ((k === 'q' || k === ' ') && !e.repeat) this.bugAbility(); }
     else if (!this.isTower) { const ab = this.g.squadAbilities((this.obj as Unit).squad); const i = k === 'q' ? 0 : /^[1-9]$/.test(k) ? +k - 1 : -1; if (i >= 0 && ab[i]) this.ability(ab[i]); }
   };
   private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') this.setAds(false); this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
+  /** Hive Rounds: F / gamepad Y at a buy station buys there (true = handled, else the key toggles vehicles). */
+  private interact(): boolean {
+    const ov = this.g.overrun as unknown as { interact?: () => boolean } | null;
+    return !!ov?.interact?.();
+  }
+  /** Hive Rounds buy stations in 3D: a dark pedestal, a glowing rim in the station colour, a floating
+   *  spinning gem and a name / price label. Rebuilt when the station list arrives or changes. */
+  private stGrp: THREE.Group | null = null; private stSig = '';
+  private syncStations(dt: number) {
+    const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; stationLabel?: (id: string) => { name: string; icon: string; color: string; price: string } } | null;
+    const list = ov?.stations ?? [];
+    const sig = list.map((s) => `${s.id}@${s.x},${s.y}:${ov?.stationLabel?.(s.id)?.price ?? ''}`).join('|');
+    if (sig !== this.stSig) {
+      this.stSig = sig;
+      if (this.stGrp) { this.scene.remove(this.stGrp); this.stGrp.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
+      this.stGrp = null;
+      if (list.length) {
+        const grp = new THREE.Group(); grp.name = 'ov-stations';
+        for (const st of list) {
+          const lb = ov?.stationLabel?.(st.id); if (!lb) continue;
+          const col = new THREE.Color(lb.color), gy = standH(this.g.map, st.x, st.y);
+          const one = new THREE.Group(); one.position.set(st.x * S, gy, st.y * S);
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.0, 20), new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.5 })); base.position.y = 0.5;
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: col })); rim.rotation.x = -Math.PI / 2; rim.position.y = 1.02;
+          const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.4, roughness: 0.3 })); gem.position.y = 1.65; gem.name = 'gem';
+          const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 7, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); glow.position.y = 3.5;
+          const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d')!;
+          c.fillStyle = 'rgba(10,14,20,0.82)'; c.beginPath(); c.roundRect?.(4, 4, 504, 120, 22); c.fill(); c.strokeStyle = lb.color; c.lineWidth = 5; c.stroke();
+          c.fillStyle = '#fff'; c.font = 'bold 46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lb.name, 256, 46);
+          c.fillStyle = lb.color; c.font = 'bold 36px sans-serif'; c.fillText(lb.price, 256, 96);
+          const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+          const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true })); label.scale.set(3.4, 0.85, 1); label.position.y = 2.9;
+          one.add(base, rim, gem, glow, label); grp.add(one);
+        }
+        this.scene.add(grp); this.stGrp = grp;
+      }
+    }
+    if (this.stGrp) { const t = performance.now() / 1000; this.stGrp.traverse((o) => { if (o.name === 'gem') { o.rotation.y += dt * 1.6; o.position.y = 1.65 + Math.sin(t * 2 + o.parent!.position.x) * 0.08; } }); }
+  }
   /** t78: turned monster ability (Pounce / Charge / Skitter / Spawn brood) — counted press, applied by the host. */
   bugAbility() { if (this.isBug) { this.abN++; logEvent('possess: monster ability'); } }
   /** t80: F — climb into the parked Raider / Scorpion you stand next to, or step out of the one you drive. */
@@ -1389,6 +1428,7 @@ export class Possess {
     if (this.shotMesh.instanceColor) this.shotMesh.instanceColor.needsUpdate = true;
     // Sync 2D beam FX + continuous Harbor Beacon shaft into FP tracers
     this.syncBeams(dt);
+    this.syncStations(dt);
     // particles
     let nbits = 0;
     for (const b of this.bits) {

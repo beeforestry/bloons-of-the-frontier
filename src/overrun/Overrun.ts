@@ -18,16 +18,18 @@ import { towerById } from '../data/towers';
 import { ENEMIES } from '../data/enemies';
 import { dist } from '../core/math';
 import type { Vec } from '../core/types';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS } from './data';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, type OvShopItem, type OvStation } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
   pid: number; bot: boolean; role: OvRole; cls: string; mon: string;
   points: number; earned: number; kills: number; deaths: number; respawnT: number; towers: number;
   unit: Unit | null; enemy: Enemy | null; unitUid: number; enemyUid: number; hurtT: number;
+  /** Hive Rounds: perks owned, weapon forge level, Fury seconds left */
+  perks: string[]; forge: number; furyT: number;
 }
 export interface OvOpts { minutes: number; bots: number; humans: number[]; localPid: number }
-type Snap = { ph: string; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][] };
+type Snap = { ph: string; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][]; rd?: number[]; st?: [string, number, number][] };
 
 const AI_MIX: [string, (p: number) => number, number][] = [
   // id, weight by match progress (0..1), pack size
@@ -52,10 +54,20 @@ export class Overrun {
   noSpawn = false;
   /** UI hook: an event for the local screen (kill feed, deaths...). */
   onFeed: (text: string) => void = () => {};
+  // ---- Hive Rounds (match length "Rounds"): endless round-based survival
+  readonly rounds: boolean;
+  round = 0; private toSpawn = 0; roundTotal = 0; restT = 0; swarm = false; elapsed = 0;
+  /** bugs still to beat this round (to spawn + alive); mirrored to clients */
+  roundLeft = 0;
+  /** buy stations placed around the spawn */
+  stations: { id: string; x: number; y: number }[] = [];
+  /** run an action as the local player (solo / host directly, client via the host) — set by main */
+  actLocal: (a: string, d: Record<string, unknown>) => string = (a, d) => this.action(this.localPid, a, d);
 
   constructor(readonly g: Game, readonly opts: OvOpts) {
     this.S = g.map.mpp ?? 0.05; this.K = Math.min(1, 0.05 / this.S);
-    this.total = this.timeLeft = Math.round(opts.minutes * 60);
+    this.rounds = opts.minutes <= 0;
+    this.total = this.timeLeft = Math.round(Math.max(0, opts.minutes) * 60);
     this.localPid = opts.localPid;
     for (const pid of opts.humans) this.players.push(this.newPlayer(pid, false));
     const botCls = ['odst', 'warthog', 'marine'];
@@ -63,7 +75,7 @@ export class Overrun {
     g.overrun = this;
   }
   private newPlayer(pid: number, bot: boolean): OvPlayer {
-    return { pid, bot, role: 'pick', cls: '', mon: '', points: 0, earned: 0, kills: 0, deaths: 0, respawnT: 0, towers: 0, unit: null, enemy: null, unitUid: -1, enemyUid: -1, hurtT: 99 };
+    return { pid, bot, role: 'pick', cls: '', mon: '', points: 0, earned: 0, kills: 0, deaths: 0, respawnT: 0, towers: 0, unit: null, enemy: null, unitUid: -1, enemyUid: -1, hurtT: 99, perks: [], forge: 0, furyT: 0 };
   }
   get host() { return !this.g.isClient; }
   player(pid: number) { return this.players.find((p) => p.pid === pid) ?? null; }
@@ -95,25 +107,99 @@ export class Overrun {
       return '';
     }
     if (a === 'place') return this.place(p, String(d.id ?? ''), { x: +(d.x as number), y: +(d.y as number) });
+    if (a === 'buy') return this.buy(p, String(d.id ?? ''));
     return 'unknown action';
+  }
+  /** Tower price in points (×RND.shopMul in Hive Rounds, where every hit pays). */
+  shopCost(it: OvShopItem) { return this.rounds ? it.cost * RND.shopMul : it.cost; }
+  /** Price of a station for this player right now (Infinity = nothing left to buy there). */
+  stationCost(p: OvPlayer, st: OvStation): number {
+    if (st.kind === 'forge') return FORGE.cost[p.forge] ?? Infinity;
+    if (st.kind === 'perk' && p.perks.includes(st.id)) return Infinity;
+    return st.cost;
+  }
+  /** The station within reach of a map point, if any. */
+  stationNear(at: Vec): { id: string; x: number; y: number } | null {
+    let best: { id: string; x: number; y: number } | null = null, bd = this.px(RND.reachM);
+    for (const s of this.stations) { const d = dist(s, at); if (d <= bd) { bd = d; best = s; } }
+    return best;
+  }
+  /** Label for a station as the LOCAL player sees it (first-person sign + prompt). */
+  stationLabel(id: string) {
+    const st = ovStation(id), p = this.me; if (!st) return undefined;
+    const c = p ? this.stationCost(p, st) : st.cost;
+    return { name: `${st.icon} ${st.name}`, icon: st.icon, color: st.color, blurb: st.blurb, cost: c, price: isFinite(c) ? `${c.toLocaleString()} ★` : st.kind === 'forge' ? 'MAX' : 'OWNED' };
+  }
+  /** The station the local survivor stands at (for the prompt), if any. */
+  myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; return this.rounds && u?.alive ? this.stationNear(u) : null; }
+  /** Local F / gamepad Y: buy at the station you stand at. true = there was one (the key is used). */
+  interact(): boolean {
+    const st = this.myStation(); if (!st) return false;
+    const why = this.actLocal('buy', { id: st.id });
+    if (why) { this.g.toast(why, '#ff8a7a'); this.g.sfx('error'); }
+    return true;
+  }
+  /** Hive Rounds: buy a perk / forge / cache roll at a station the survivor stands next to. */
+  buy(p: OvPlayer, id: string): string {
+    if (!this.rounds) return 'Buy stations are a Hive Rounds feature';
+    const st = ovStation(id), at = this.stations.find((s) => s.id === id), u = p.unit;
+    if (!st || !at) return 'Unknown station';
+    if (this.phase !== 'live' || p.role !== 'survivor' || !u?.alive) return 'Only survivors can buy';
+    if (dist(u, at) > this.px(RND.reachM) * 1.5) return `Walk up to the ${st.name}`;
+    const cost = this.stationCost(p, st);
+    if (!isFinite(cost)) return st.kind === 'forge' ? 'Your weapon is fully forged' : `You already have ${st.name}`;
+    if (p.points < cost) return `${st.name} costs ${cost} ★ (you have ${p.points})`;
+    p.points -= cost;
+    const who = p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`;
+    if (st.kind === 'perk') { p.perks.push(st.id); this.say(`${who} drank ${st.icon} ${st.name}`); }
+    else if (st.kind === 'forge') { p.forge++; this.say(`${who} reforged their weapon — ×${FORGE.mul[p.forge]} damage`); }
+    else this.say(`${who} opened the Hive Cache: ${this.rollCache(p)}`);
+    this.applyPerks(p);
+    this.g.fx({ kind: 'ring', x: at.x, y: at.y, r: 40, color: st.color, dur: 0.5 }); this.g.sfx('ability', at.x, at.y);
+    return '';
+  }
+  private rollCache(p: OvPlayer): string {
+    const missing = OV_PERKS.filter((k) => !p.perks.includes(k)), r = Math.random();
+    if (r < 0.3 && missing.length) { const k = missing[Math.floor(Math.random() * missing.length)]; p.perks.push(k); const st = ovStation(k)!; return `${st.icon} ${st.name}!`; }
+    if (r < 0.6) { p.furyT = PERK_FX.furyDur; return `🔥 Fury — double damage for ${PERK_FX.furyDur}s!`; }
+    if (r < 0.85) { const u = p.unit; if (u) u.health.heal(u.health.max); p.points += 750; p.earned += 750; return '❤ full heal + 750 ★'; }
+    return 'empty… it just hisses at you';
+  }
+  /** Perks / forge / Fury -> unit multipliers (re-applied every step; vehicles swap stats). */
+  applyPerks(p: OvPlayer) {
+    const u = p.unit; if (!u) return;
+    const ou = OV_UNITS.find((x) => x.id === u.data.id);
+    if (ou) u.hpMul = (ou.hp / u.data.tiers[0].stats.maxHp) * (p.perks.includes('ironhide') ? PERK_FX.ironhide : 1);
+    u.pkRate = p.perks.includes('quickhand') ? PERK_FX.quickhand : 1;
+    u.pkSpeed = p.perks.includes('fleetfoot') ? PERK_FX.fleetfoot : 1;
+    u.pkDmg = (FORGE.mul[p.forge] ?? 1) * (p.furyT > 0 ? PERK_FX.fury : 1);
+  }
+  /** Hive Rounds: points for every hit a survivor lands (rate-limited per bug). */
+  onHit(e: Enemy, src: unknown) {
+    if (!this.rounds || !this.host || this.phase !== 'live' || !(src instanceof Unit)) return;
+    const p = this.player(src.squad.owner); if (!p || p.bot || p.role !== 'survivor') return;
+    const o = e.ov as Enemy['ov'] & { ptT?: number };
+    if (o.ptT != null && this.g.time - o.ptT < RND.hitEvery) return;
+    o.ptT = this.g.time; p.points += RND.hitPts; p.earned += RND.hitPts;
   }
   /** Can the local survivor afford / reach a tower spot (placement ghost colour). */
   placeOk(id: string, at: Vec): boolean {
     const p = this.me, it = OV_SHOP.find((s) => s.id === id), u = p?.unit;
-    return !!p && !!it && p.role === 'survivor' && p.points >= it.cost && p.towers < OV_MAX_TOWERS && !!u && u.alive && dist(u, at) <= OV_PLACE_RANGE;
+    return !!p && !!it && p.role === 'survivor' && p.points >= this.shopCost(it) && p.towers < OV_MAX_TOWERS && !!u && u.alive && dist(u, at) <= OV_PLACE_RANGE;
   }
   place(p: OvPlayer, id: string, at: Vec): string {
     const g = this.g, it = OV_SHOP.find((s) => s.id === id);
     if (!it) return 'Not in the Overrun shop';
     if (this.phase !== 'live') return 'Wait for the match to start';
     if (p.role !== 'survivor' || !p.unit?.alive) return 'Only survivors can place towers';
-    if (p.points < it.cost) return `Need ${it.cost} pts (have ${p.points})`;
+    const cost = this.shopCost(it);
+    if (p.points < cost) return `Need ${cost} pts (have ${p.points})`;
     if (p.towers >= OV_MAX_TOWERS) return `Tower limit reached (${OV_MAX_TOWERS})`;
     if (dist(p.unit, at) > OV_PLACE_RANGE) return 'Too far from your unit — place towers near you';
     const s = g.placementSpot(id, at); if (!s) return "Can't build there";
     const t = new Tower(towerById(id), { ...g.grid.worldToCell({ x: s.x ?? at.x, y: s.y ?? at.y }), x: s.x, y: s.y }, g);
     t.owner = p.pid; g.occupyTower(t); g.towers.push(t); g.losVer++;
-    p.points -= it.cost; p.towers++;
+    p.points -= cost; p.towers++;
     g.fx({ kind: 'dust', x: t.x, y: t.y + 16, r: 26, color: '#e8d8b0', dur: 0.4 }); g.sfx('command', t.x, t.y);
     g.stats.built = (g.stats.built ?? 0) + 1;
     return '';
@@ -134,7 +220,11 @@ export class Overrun {
       if (!g.parked.some((p) => dist(p, at) < 60)) g.park(k as string, at.x, at.y, i * 1.7);
     });
     this.phase = 'live'; this.spawnT = 5;
-    g.toast(`Overrun — survive ${Math.round(this.total / 60)} minutes!`, '#ffd84a');
+    if (this.rounds) {
+      this.stations = OV_STATIONS.map((st) => ({ id: st.id, ...this.landNear({ x: base[0] + st.dx, y: base[1] + st.dy }) }));
+      this.restT = RND.firstRest; this.round = 0;
+      g.toast('Hive Rounds — hold out as long as you can!', '#ffd84a');
+    } else g.toast(`Overrun — survive ${Math.round(this.total / 60)} minutes!`, '#ffd84a');
   }
   private spawnSurvivor(p: OvPlayer, at: Vec) {
     const g = this.g, d = { ...unitById(p.cls), squadSize: 1 };
@@ -204,16 +294,17 @@ export class Overrun {
   update(g: Game, dt: number) {
     // survivor HP scaling also on client mirrors (snapshot carries hp, not max)
     for (const u of g.units) if (u.alive && u.hpMul === 1) { const ou = OV_UNITS.find((x) => x.id === u.data.id); if (ou) { u.armorMax = ou.armor; u.ovDmg = ou.dmg; u.hpMul = ou.hp / u.data.tiers[0].stats.maxHp; } }
+    if (this.rounds) for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); }
     if (!this.host) return;
     if (this.phase === 'pick') {
       if (this.humans().length > 1) { this.pickT -= dt; if (this.pickT <= 0) { for (const h of this.humans()) if (!h.cls) h.cls = 'marine'; this.beginLive(); } }
       return;
     }
     if (this.phase !== 'live') return;
-    this.timeLeft = Math.max(0, this.timeLeft - dt);
-    const prog = 1 - this.timeLeft / Math.max(1, this.total);
+    if (this.rounds) this.elapsed += dt; else this.timeLeft = Math.max(0, this.timeLeft - dt);
+    const prog = this.rounds ? Math.min(1, Math.max(0, this.round - 1) / 14) : 1 - this.timeLeft / Math.max(1, this.total);
     // ---- deaths & kills
-    for (const e of [...this.mobs]) if (!e.alive) { this.mobs.delete(e); this.credit(e, OV_POINTS[e.data.id] ?? 10); }
+    for (const e of [...this.mobs]) if (!e.alive) { this.mobs.delete(e); this.credit(e, (OV_POINTS[e.data.id] ?? 10) + (this.rounds ? RND.killPts : 0)); }
     for (const p of this.players) {
       if (p.role === 'survivor' && p.unit && !p.unit.alive) this.survivorDown(p);
       else if (p.role === 'turned' && p.enemy && !p.enemy.alive) {
@@ -238,8 +329,9 @@ export class Overrun {
     for (const t of [...g.towers]) if (t.alive && t.disabled) { g.grid.releaseOwner(t); t.remove(); g.towers = g.towers.filter((x) => x !== t); g.losVer++; const o = this.player(t.owner); if (o) o.towers = Math.max(0, o.towers - 1); g.fx({ kind: 'boom', x: t.x, y: t.y, r: 30, dur: 0.5 }); }
     // ---- win / lose
     if (!this.survivors().length) { this.end('turned'); return; }
-    if (this.timeLeft <= 0) { this.end('survivors'); return; }
+    if (!this.rounds && this.timeLeft <= 0) { this.end('survivors'); return; }
     // ---- spawn director
+    if (this.rounds) { this.roundDirector(dt); return; }
     if (this.noSpawn) return;
     this.spawnT -= dt;
     const n = this.survivors().length, cap = Math.round((6 + 13 * prog) * (1 + 0.35 * (n - 1)));
@@ -254,9 +346,51 @@ export class Overrun {
       }
     }
   }
+  /** Hive Rounds: breather -> round r (fixed bug count, spawned under an on-field cap) -> cleared. */
+  private roundDirector(dt: number) {
+    this.roundLeft = this.toSpawn + this.mobs.size;
+    if (this.restT > 0 || this.round === 0) { // breather before the next round
+      this.restT -= dt;
+      if (this.restT <= 0 && !this.noSpawn) this.startRound();
+      return;
+    }
+    if (!this.toSpawn && !this.mobs.size) { this.endRound(); return; }
+    if (this.noSpawn || !this.toSpawn) return;
+    const n = this.survivors().length, r = this.round;
+    const cap = Math.round(Math.min(RND.capMax, RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (n - 1)));
+    this.spawnT -= dt;
+    if (this.spawnT > 0 || this.mobs.size >= cap) return;
+    this.spawnT = Math.max(RND.gapMin, RND.gap0 * Math.pow(0.9, r - 1)) / Math.sqrt(n) * (this.swarm ? 0.5 : 1);
+    const hpMul = Math.min(RND.hpMax, 1 + RND.hpPerRound * (r - 1)) * (1 + 0.25 * (n - 1)) * (this.swarm ? 0.6 : 1);
+    let id = 'scavenger', pack = 2;
+    if (!this.swarm) {
+      const prog = Math.min(1, (r - 1) / 14), ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
+      let x = Math.random() * tot, k = 0; while (k < ws.length - 1 && (x -= ws[k]) > 0) k++;
+      id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], 2);
+    }
+    const at = this.spawnPoint();
+    for (let i = 0; i < Math.min(pack, this.toSpawn, cap - this.mobs.size); i++) { this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul); this.toSpawn--; }
+    this.roundLeft = this.toSpawn + this.mobs.size;
+  }
+  private startRound() {
+    const n = Math.max(1, this.survivors().length);
+    this.round++; this.swarm = this.round % RND.swarmEvery === 0;
+    let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)));
+    if (this.swarm) count = Math.round(count * 1.3);
+    this.toSpawn = this.roundTotal = Math.min(RND.maxCount, count); this.roundLeft = this.toSpawn;
+    this.spawnT = 1.2; this.restT = 0;
+    this.say(this.swarm ? `⚠ Round ${this.round}: SKITTER SWARM!` : `Round ${this.round}`);
+    this.g.sfx(this.swarm ? 'boss' : 'wave');
+  }
+  private endRound() {
+    this.restT = RND.rest;
+    if (this.swarm) for (const p of this.survivors()) { const u = p.unit; if (u?.alive) u.health.heal(u.health.max); if (!p.bot) { p.points += RND.swarmBonus; p.earned += RND.swarmBonus; } }
+    this.say(`Round ${this.round} cleared${this.swarm ? ` — health refilled, +${RND.swarmBonus} ★` : ''}`);
+    this.swarm = false;
+  }
   /** Points for a dead monster: the survivor who last hit it, else half to the nearest tower's owner. */
   private credit(e: Enemy, pts: number) {
-    const src = e.lastSrc as unknown;
+    const src = e.lastUnitSrc as unknown; // towers carry src for pop counts; kill credit stays with the troop that tagged it
     let pid = -1, val = pts;
     if (src instanceof Unit) pid = src.squad.owner;
     if (pid < 0 || this.player(pid)?.role !== 'survivor') {
@@ -271,6 +405,14 @@ export class Overrun {
   }
   private survivorDown(p: OvPlayer) {
     const g = this.g, at = p.unit ? { x: p.unit.x, y: p.unit.y } : null;
+    if (this.rounds && at && p.perks.includes('secondwind')) { // Hive Rounds perk: get back up once, the swarm reels
+      p.perks = p.perks.filter((k) => k !== 'secondwind');
+      this.spawnSurvivor(p, this.landNear(at)); this.applyPerks(p); p.hurtT = 0;
+      for (const e of this.mobs) if (e.alive && dist(e, at) < this.px(9)) { e.ov.biteCd = 2.5; e.ov.dashT = 0; }
+      g.fx({ kind: 'ring', x: at.x, y: at.y, r: 90, color: '#ff9ad5', dur: 0.7 }); g.sfx('ability', at.x, at.y);
+      this.say(`${p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`} catches a Second Wind!`);
+      return;
+    }
     p.unit = null; p.unitUid = -1; p.deaths++;
     const left = this.survivors().filter((q) => q !== p).length;
     if (p.bot) { p.role = 'out'; this.say(`${ovUnit(p.cls).name} (AI) was overrun`); if (at && left) this.spawnMob('hunter', at, 1); }
@@ -393,17 +535,20 @@ export class Overrun {
   snapshot(uidOf: (o: object) => number = (o) => (o as { uid: number }).uid): Snap {
     return {
       ph: this.phase, tl: Math.round(this.timeLeft * 10) / 10, tt: this.total, res: this.result, fd: this.feed,
-      pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1]),
+      pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT)]),
+      ...(this.rounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed)], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]) } : {}),
     };
   }
   /** Client: mirror the host state; `local(hostUid)` resolves to the mirrored entity. */
   applySnap(s: Snap, local: (uid: number) => object | undefined) {
     this.phase = s.ph as Overrun['phase']; this.timeLeft = s.tl; this.total = s.tt; this.result = s.res as Overrun['result'];
     for (const [n, t] of s.fd) if (n > this.feedN) { this.feedN = n; this.feed.push([n, t]); if (this.feed.length > 6) this.feed.shift(); this.onFeed(t); }
+    if (s.rd) { [this.round, this.roundLeft, this.restT] = s.rd; this.swarm = !!s.rd[3]; this.roundTotal = s.rd[4]; this.elapsed = s.rd[5] ?? 0; }
+    if (s.st) this.stations = s.st.map(([id, x, y]) => ({ id, x, y }));
     for (const row of s.pl) {
-      const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number];
+      const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?];
       let p = this.player(pid); if (!p) { p = this.newPlayer(pid, !!bot); this.players.push(p); }
-      Object.assign(p, { role, cls, mon, points: pts, earned, kills, deaths, respawnT: rt, towers, unitUid: uu, enemyUid: eu });
+      Object.assign(p, { role, cls, mon, points: pts, earned, kills, deaths, respawnT: rt, towers, unitUid: uu, enemyUid: eu, perks: pk ? pk.split(',') : [], forge: fg ?? 0, furyT: fy ?? 0 });
       p.unit = uu >= 0 ? (local(uu) as Unit | undefined) ?? null : null;
       p.enemy = eu >= 0 ? (local(eu) as Enemy | undefined) ?? null : null;
     }
@@ -431,6 +576,12 @@ export class Overrun {
       killUnit: (pid = this.localPid) => { const u = this.player(pid)?.unit; if (!u?.alive) return false; u.takeDamage(g, 1e6); return !u.alive; },
       killMobs: () => { let n = 0; for (const e of this.mobs) if (e.alive) { e.alive = false; n++; } return n; },
       skipRespawn: () => { for (const p of this.players) if (p.role === 'turning') p.respawnT = 0; },
+      rounds: () => ({ on: this.rounds, round: this.round, left: this.roundLeft, toSpawn: this.toSpawn, rest: this.restT, swarm: this.swarm, total: this.roundTotal, stations: this.stations.map((s) => ({ ...s })) }),
+      /** test: skip the breather / jump to a round (the next round to start is n) */
+      nextRound: (n?: number) => { for (const e of this.mobs) e.alive = false; this.mobs.clear(); this.round = (n ?? this.round + 1) - 1; this.startRound(); return this.round; },
+      buy: (id: string, pid = this.localPid) => { const p = this.player(pid); return p ? this.buy(p, id) : 'no player'; },
+      perks: (pid = this.localPid) => { const p = this.player(pid), u = p?.unit; return p ? { perks: [...p.perks], forge: p.forge, furyT: p.furyT, dmg: u?.pkDmg, rate: u?.pkRate, speed: u?.pkSpeed, hpMax: u ? Math.round(u.health.max) : 0 } : null; },
+      teleport: (x: number, y: number, pid = this.localPid) => { const u = this.player(pid)?.unit; if (u) { u.x = x; u.y = y; } return !!u; },
     };
   }
 }

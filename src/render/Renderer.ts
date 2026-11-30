@@ -260,6 +260,11 @@ export class Renderer {
     for (const e of g.effects) if (e.kind === 'beam' || this.inView(e.x, e.y, 200)) this.effect(e);
     for (const t of g.towers) if (t.sweep) this.sweepFx(t);
     for (const st of g.strikes) this.strike(st, gdt);
+    // Hive Rounds buy stations (Overrun): coloured pad + icon + name on the tactical map
+    { const ov = g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; stationLabel?: (id: string) => { name: string; color: string; price: string } | undefined } | null;
+      for (const st of ov?.stations ?? []) { const lb = ov?.stationLabel?.(st.id); if (!lb) continue;
+        c.globalAlpha = 0.35; c.fillStyle = lb.color; c.beginPath(); c.arc(st.x, st.y, 22, 0, 7); c.fill(); c.globalAlpha = 1;
+        this.ringAt(st.x, st.y, 22, lb.color, 3); this.label(st.x, st.y - 30, `${lb.name} · ${lb.price}`, '#fff', 12); } }
     // rally points: barracks always (faint), selected squads full with waypoint / patrol lines
     for (const b of g.buildingsOf('barracks')) if (b !== v.selBuilding) { c.globalAlpha = 0.5; this.flag(b.door, b.rally, '#ffd84a'); c.globalAlpha = 1; }
     for (const q of (v.selSquads.length ? v.selSquads : v.selSquad ? [v.selSquad] : [])) if (q.alive) this.rally(q);

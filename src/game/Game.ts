@@ -772,7 +772,7 @@ export class Game {
     // t109: per-target residual (Routing + contracts) is applied in Enemy.takeDamage via hit.tower.
     const om = overloadMul(this.overload); if (om !== 1) c = { ...c, damage: c.damage * om, specialDamage: c.specialDamage != null ? c.specialDamage * om : undefined };
     const crit = Math.random() < critChance(this.waves.index); if (crit) this.stats.crits++;
-    const hit: HitOpts = { antiAir: !!tw.data.antiAir, ap: !!tw.data.armorPiercing || c.pierce >= 3, shred: c.armorShred, shieldBreak: c.shieldBreak, crit, tower: true };
+    const hit: HitOpts = { antiAir: !!tw.data.antiAir, ap: !!tw.data.armorPiercing || c.pierce >= 3, shred: c.armorShred, shieldBreak: c.shieldBreak, crit, tower: true, src: tw };
     // t103 element status + heavy-impact flag (Shatter); the tank's roof MG (secondary) carries neither
     { const el = tw.data.element2 && shotNo % 2 === 1 ? tw.data.element2 : tw.elem; if (el && c.status && shotNo < 900) { hit.elem = el; hit.elemDur = c.status; }
       // t105 proximity: every 3rd shot carries the adjacent ice / fire tower's element instead (combo setups)
@@ -1036,7 +1036,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown } | null = null;
+  overrun: { update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;
@@ -1407,6 +1407,7 @@ export class Game {
     const add = p.invested + fee;
     this.grid.releaseOwner(p); p.remove();
     this.towers = this.towers.filter((x) => x !== p); this.losVer++;
+    a.pops += p.pops; // the merged tower keeps both pop counts
     a.applyFusion(this, add);
     this.stats.fusions++;
     this.sfx2dCue('fusion'); this.shake(5);
@@ -1440,6 +1441,7 @@ export class Game {
     for (const t of [base, other]) { this.grid.releaseOwner(t); t.remove(); }
     this.towers = this.towers.filter((t) => t !== base && t !== other);
     const nt = new Tower(data, at, this);
+    nt.pops = base.pops + other.pops;
     nt.owner = owner; nt.invested = inv; nt.aim = aim; nt.targeting = base.targeting; // t106: keeps the base tower's priority
     this.occupyTower(nt); this.towers.push(nt); this.losVer++;
     this.stats.recipes++;
