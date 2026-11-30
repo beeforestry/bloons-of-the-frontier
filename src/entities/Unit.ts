@@ -21,6 +21,8 @@ import type { Tower } from './Tower';
 import type { Pickup } from './Pickup';
 import type { Enemy } from './Enemy';
 import { gLeave, type Garrisonable } from './Garrison';
+/** First-person sprint speed multiplier (Shift / gamepad L3). */
+export const SPRINT_MUL = 1.45;
 
 export class Squad {
   readonly uid = nextId();
@@ -263,7 +265,7 @@ export class Unit implements Buffable {
     const m = this.manual!, L = Math.hypot(m.mx, m.my);
     if (L > 0.05) {
       // t55: walk at the same metres/second on every map (El Morro is 0.125 m/px vs 0.05 elsewhere)
-      const k = (Math.min(1, L) / L) * speed * this.pkSpeed * dt * Math.min(1, 0.05 / (g.map.mpp ?? 0.05)), nx = this.x + m.mx * k, ny = this.y + m.my * k;
+      const k = (Math.min(1, L) / L) * speed * this.pkSpeed * (m.sprint && !m.fire && !this.data.vehicle ? SPRINT_MUL : 1) * dt * Math.min(1, 0.05 / (g.map.mpp ?? 0.05)), nx = this.x + m.mx * k, ny = this.y + m.my * k;
       if (g.walkable(nx, ny, this.x, this.y)) { this.x = nx; this.y = ny; } else if (g.walkable(nx, this.y, this.x, this.y)) this.x = nx; else if (g.walkable(this.x, ny, this.x, this.y)) this.y = ny;
       this.moving = true;
   }

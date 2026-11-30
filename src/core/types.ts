@@ -418,6 +418,8 @@ export interface ManualCtl {
   mx: number; my: number;
   /** t78: Overrun monster ability press counter. */
   ab?: number;
+  /** First person: sprinting (troops on foot; can't fire while sprinting). */
+  sprint?: boolean;
   /** Player id controlling it. */
   pid?: number;
 }

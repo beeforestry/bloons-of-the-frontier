@@ -46,6 +46,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
+import { WEAPON_FEEL, ENEMY_FEEL, recoilProfile, spring, ease, type Spring } from './weaponFeel';
 
 const SH_R = 22; // t51: half-size (m) of the sun's shadow box
 /** Metres per map pixel for POSITIONS (garden ~110 x 74 m). t53: per map — El Morro is true scale (0.25, real lidar
@@ -84,6 +85,7 @@ function enemyR(e: Enemy) { return Math.max(0.45, e.data.radius * SZ * 1.15); }
 
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
+const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 function elemTint(e: Enemy): number | null {
   const s = e.el;
   if (s.frozenT > 0) return 0xaee4ff;
@@ -226,6 +228,13 @@ export class Possess {
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color }[] = [];
   private seen = new Map<Enemy, { x: number; y: number; z: number; c: number }>();
   private gun = new THREE.Group(); private flash!: THREE.Mesh; private flashT = 0; private kick = 0;
+  // ---- weapon feel (src/fps/weaponFeel.ts): sway lag, spring recoil, camera punch, sprint / ADS / raise / drink poses
+  private swayX: Spring = { x: 0, v: 0 }; private swayY: Spring = { x: 0, v: 0 };
+  private rcZ: Spring = { x: 0, v: 0 }; private rcP: Spring = { x: 0, v: 0 }; private rcY: Spring = { x: 0, v: 0 };
+  private punchP: Spring = { x: 0, v: 0 }; private punchY: Spring = { x: 0, v: 0 };
+  private lookAcc = { x: 0, y: 0 }; private moveK = 0; private sprintK = 0; private raiseK = 1; private drinkT = 0; private bottle: THREE.Group | null = null;
+  /** sprint held (Shift on foot / gamepad L3 toggle) */
+  sprint = false; private vmSwaps = 0; private lastHp = -1; private perkN = -1; private fovNow = 70; private crossSp = 0; private killsSeen = 0; private killMarkT = 0;
   private tracers: { line: THREE.Line; life: number }[] = []; private ring!: THREE.Mesh;
   private dummy = new THREE.Object3D(); private tmpC = new THREE.Color(); private raf = 0; private last = 0; private alive = true;
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
@@ -548,6 +557,7 @@ export class Possess {
       for (const ch of [...this.gun.children]) this.gun.remove(ch);
       this.gun.add(grp); grp.add(this.flash); this.flash.position.copy(muzzle); this.flash.scale.setScalar(flashK);
       this.gun.position.copy(base); this.gunBase.copy(base); this.vm.kind = kind; this.gun.traverse((x) => x.layers.set(1));
+      if (!kind.startsWith('bug_') && this.vmSwaps++ > 0) this.raiseK = 1; // weapon comes up into view (the first model just continues the spawn raise)
     };
     const dark = lam(0x23271f);
     if (o instanceof Enemy) {
@@ -818,7 +828,7 @@ export class Possess {
     const mon = o instanceof Enemy ? ovMonster(o.data.id) : null;
         this.root.insertAdjacentHTML('beforeend', `
       <div class="ps-hud">
-        <div class="ps-cross" id="ps-cross"><i></i></div>
+        <div class="ps-cross" id="ps-cross"><s class="t"></s><s class="b"></s><s class="l"></s><s class="r"></s><em class="hm"><u></u><u></u><u></u><u></u></em></div>
         ${this.canScope ? '<div class="ps-scope" id="ps-scope" hidden><div class="lens"><i class="h"></i><i class="v"></i><b></b></div><span>SCOPED · ×5</span></div>' : ''}
         <div class="ps-top"><span class="ps-tag">${this.ovr ? '🪲 OVERRUN' : '👁 POSSESSED'}</span><span class="ps-chip">🌊 Wave <b id="ps-wave"></b></span>
           <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span></div>
@@ -826,7 +836,7 @@ export class Possess {
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} · bite ${mon.bite}` : `${this.isTower ? 'Stationary turret' : this.ovr ? 'WASD move' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">🦷 ${mon.ability}<br><small>Q / Space</small><i></i></button>` : ''}</div>
-        <div class="ps-help">${mon ? 'Mouse look · click/hold: bite · WASD prowl · Q/Space: ' + mon.ability : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · Q/1-2 abilities · F: enter/exit parked vehicle'}`}<br>${this.ovr ? 'E / Tab: tactical map (place towers)' : 'Esc or E: back to the 2D map'} · P pause</div>
+        <div class="ps-help">${mon ? 'Mouse look · click/hold: bite · WASD prowl · Q/Space: ' + mon.ability : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}`}<br>${this.ovr ? 'E / Tab: tactical map (place towers)' : 'Esc or E: back to the 2D map'} · P pause</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
@@ -888,6 +898,8 @@ export class Possess {
     this.padMove.x = this.isTower ? 0 : s.lx; this.padMove.y = this.isTower ? 0 : s.ly;
     this.padFire = s.rt > 0.35;
     const ads = s.lt > 0.35; if (ads !== this.padAds) { this.padAds = ads; this.setAds(ads); }
+    if (s.pressed(BTN.L3) && this.canIron) { this.sprint = !this.sprint; if (this.sprint) this.setAds(false); }
+    if (this.sprint && Math.hypot(s.lx, s.ly) < 0.3 && this.keys.size === 0) this.sprint = false; // stopped: sprint ends (CoD-style toggle)
     if (s.pressed(BTN.B)) { this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
     if (s.pressed(BTN.Y) && !this.interact()) this.toggleVehicle();
@@ -896,7 +908,7 @@ export class Possess {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
       order.forEach((b, i) => { if (s.pressed(b) && ab[i]) this.ability(ab[i]); });
-      return `RT Fire · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle · Ⓑ Exit · ☰ Pause`;
+      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy · Ⓑ Exit`;
     }
     return `RT Fire${this.canScope ? ' · LT Scope' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
@@ -904,19 +916,85 @@ export class Possess {
   // t74: Marksman Scout aim-down-scope (hold RMB or Shift): FOV zoom, slower look, scope sight picture
   get canScope(): boolean { return this.obj instanceof Tower && this.obj.data.id === 'sniper_monkey'; }
   ads = false; adsK = 0;
-  setAds(on: boolean) { const was = this.ads; this.ads = on && this.canScope && this.alive; if (this.ads && !was) this.g.fpAudio?.shot('scope'); }
+  private get inVehicle() { const o = this.obj; return (o instanceof Unit && !!o.data.vehicle) || (o instanceof Tower && o.data.id === 'unsc_tank'); }
+  /** Per-frame viewmodel + camera motion: look sway (the gun lags your aim), figure-8 walk bob, spring recoil
+   *  with camera punch, sprint pose, iron-sight ADS pose, weapon raise, perk drink, flinch when hurt. */
+  private weaponFeel(dt: number, bobA: number) {
+    dt = Math.max(0, dt);
+    const F = WEAPON_FEEL, st = Math.min(dt, 0.1);
+    // sway: look velocity pushes the gun the other way, a spring brings it back
+    const lvx = this.lookAcc.x / Math.max(dt, 1e-3), lvy = this.lookAcc.y / Math.max(dt, 1e-3); this.lookAcc.x = this.lookAcc.y = 0;
+    const sk = (1 - 0.8 * this.adsK) * (this.inVehicle || this.isTower ? 0.35 : 1);
+    const tx = Math.max(-F.swayMax, Math.min(F.swayMax, -lvx * F.sway)) * sk, ty = Math.max(-F.swayMax, Math.min(F.swayMax, lvy * F.sway)) * sk;
+    spring(this.swayX, tx, F.swayK, F.swayC, st); spring(this.swayY, ty, F.swayK, F.swayC, st);
+    spring(this.rcZ, 0, F.recoilK, F.recoilC, st); spring(this.rcP, 0, F.recoilK, F.recoilC, st); spring(this.rcY, 0, F.recoilK, F.recoilC, st);
+    spring(this.punchP, 0, F.punchK, F.punchC, st); spring(this.punchY, 0, F.punchK, F.punchC, st);
+    // hurt flinch: a jolt of the view when your health drops
+    const o = this.obj, hp = o instanceof Enemy ? o.hp : o.health.hp;
+    if (this.lastHp >= 0 && hp < this.lastHp - 0.5) { const k = Math.min(1, (this.lastHp - hp) / 25); this.punchP.v -= F.hurtPunch * k * 30; this.punchY.v += (Math.random() - 0.5) * F.hurtPunch * k * 40; }
+    this.lastHp = hp;
+    // perk drink (Hive Rounds): a new perk -> the gun drops, a bottle comes up, tips back
+    const ov = this.g.overrun as unknown as { me?: { perks?: string[] } | null; stationLabel?: (id: string) => { color: string } | undefined } | null;
+    const pk = ov?.me?.perks; if (pk) { if (this.perkN >= 0 && pk.length > this.perkN && !this.isBug) this.startDrink(ov?.stationLabel?.(pk[pk.length - 1])?.color ?? '#ffd84a'); this.perkN = pk.length; }
+    this.raiseK = Math.max(0, this.raiseK - dt * F.raiseSpeed);
+    this.drinkT = Math.max(0, this.drinkT - dt);
+    const down = Math.max(ease(this.raiseK), this.drinkT > 0 ? Math.sin(Math.min(1, (F.drinkDur - this.drinkT) / 0.2) * Math.PI / 2) * Math.min(1, this.drinkT / 0.25) : 0);
+    // poses
+    const a = this.adsK, sp = this.sprintK * (1 - a), b = this.gunBase;
+    const ax = b.x * (1 - a) + 0 * a, ay = b.y * (1 - a) + b.y * F.adsY * a, az = b.z * (1 - a) + b.z * F.adsZ * a;
+    const fig = this.bob, bx = Math.cos(fig) * bobA * (1 - 0.75 * a), by = Math.abs(Math.sin(fig)) * bobA * 1.3 * (1 - 0.75 * a);
+    this.gun.position.set(
+      ax + bx + this.swayX.x + sp * 0.06 + this.rcY.x * 0.2,
+      ay + by + this.swayY.x - sp * 0.05 - down * 0.42 + this.rcP.x * 0.15,
+      az + this.rcZ.x + sp * 0.03);
+    this.gun.rotation.set(
+      this.rcP.x + this.swayY.x * 2 - sp * 0.32 - down * 0.9,
+      this.rcY.x - this.swayX.x * 2.5 + sp * 0.55,
+      this.gunRoll * this.kick + this.swayX.x * 3 - sp * 0.25);
+    if (this.bottle) {
+      const t = F.drinkDur - this.drinkT, show = this.drinkT > 0;
+      this.bottle.visible = show;
+      if (show) { const up = Math.min(1, t / 0.3), tip = Math.max(0, Math.min(1, (t - 0.35) / 0.35)), away = Math.max(0, 1 - this.drinkT / 0.25);
+        this.bottle.position.set(0.09 - tip * 0.05, -0.4 + up * 0.22 - away * 0.3, -0.42); this.bottle.rotation.set(-0.25 - tip * 1.1, 0, 0.2); this.bottle.scale.setScalar(0.8); }
+    }
+  }
+  private startDrink(color: string) {
+    if (!this.bottle) {
+      const grp = new THREE.Group(), glass = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.35, roughness: 0.05, depthWrite: false }), cap = lam(0x2a2a2a);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.16, 14), glass);
+      const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.036, 0.11, 14), new THREE.MeshBasicMaterial({ color: 0xffffff })); liquid.position.y = -0.02; liquid.name = 'liquid'; liquid.renderOrder = -1;
+      const label = new THREE.Mesh(new THREE.CylinderGeometry(0.0405, 0.0405, 0.05, 14, 1, true), lam(0xf2efe6)); label.position.y = -0.01; grp.add(label);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.03, 0.06, 12), glass); neck.position.y = 0.11;
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 10), cap); top.position.y = 0.15;
+      grp.add(body, liquid, neck, top); grp.traverse((x) => x.layers.set(1)); grp.visible = false;
+      this.camera.add(grp); this.bottle = grp;
+    }
+    ((this.bottle.getObjectByName('liquid') as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(color);
+    this.drinkT = WEAPON_FEEL.drinkDur; this.g.fpAudio?.shot('scope');
+  }
+  /** Aim down sights with the gun itself (troops on foot): iron-sight zoom, gun to the centre. */
+  get canIron(): boolean { return this.obj instanceof Unit && !this.obj.data.vehicle; }
+  setAds(on: boolean) {
+    const was = this.ads; this.ads = on && this.alive && (this.canScope || this.canIron);
+    if (this.ads) this.sprint = false;
+    if (this.ads && !was) this.g.fpAudio?.shot('scope');
+  }
   private updateAds(dt: number) {
-    const k = Math.max(0, Math.min(1, this.adsK + (this.ads ? 1 : -1) * dt * 7));
+    const k = Math.max(0, Math.min(1, this.adsK + (this.ads ? 1 : -1) * dt * (this.canScope ? 7 : 9)));
+    const fov = this.canScope ? 70 + (ADS_FOV - 70) * k : 70 + (WEAPON_FEEL.adsFov - 70) * k + WEAPON_FEEL.sprintFov * this.sprintK;
+    if (Math.abs(fov - this.fovNow) > 0.01) { this.fovNow = fov; this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     if (k === this.adsK) return; this.adsK = k;
-    this.camera.fov = 70 + (ADS_FOV - 70) * k; this.camera.updateProjectionMatrix();
-    this.gun.visible = k < 0.55;
-    const sc = this.root.querySelector<HTMLElement>('#ps-scope'); if (sc) { sc.hidden = k < 0.55; }
+    if (this.canScope) {
+      this.gun.visible = k < 0.55;
+      const sc = this.root.querySelector<HTMLElement>('#ps-scope'); if (sc) { sc.hidden = k < 0.55; }
+    }
     this.el.cross.style.display = k >= 0.55 ? 'none' : '';
   }
   private onLock = () => { this.locked = document.pointerLockElement === this.renderer.domElement; if (!this.locked) { this.firing = false; this.setAds(false); } };
   private onMouse = (e: MouseEvent) => { if (this.locked && !this.g.paused) this.look(e.movementX, e.movementY); };
   private look(dx: number, dy: number) {
-    const sens = 1 - 0.78 * this.adsK; dx *= sens; dy *= sens; // t74: slower look while scoped
+    const sens = 1 - (this.canScope ? 0.78 : 0.35) * this.adsK; dx *= sens; dy *= sens; // t74: slower look while scoped / aiming
+    this.lookAcc.x += dx; this.lookAcc.y += dy;
     this.yaw -= dx * 0.0022;
     // towers: turret pitch limits (can't look straight up/down); troops: wider head range
     const [lo, hi] = this.isTower ? [-0.85, 0.45] : [-1.2, 1.2];
@@ -926,6 +1004,7 @@ export class Possess {
     if ((e.target as HTMLElement)?.closest?.('input,textarea,#bug-report,.br-overlay')) return;
     const k = e.key.toLowerCase();
     if (k === 'shift' && this.canScope) this.setAds(true);
+    else if (k === 'shift' && this.canIron) { this.sprint = true; this.setAds(false); }
     e.stopImmediatePropagation(); // the 2D game's hotkeys (WASD pan, Space, Q...) don't apply while possessed
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
     if (k === 'p') { this.setPause(!this.g.paused); return; }
@@ -935,7 +1014,7 @@ export class Possess {
     if (this.isBug) { if ((k === 'q' || k === ' ') && !e.repeat) this.bugAbility(); }
     else if (!this.isTower) { const ab = this.g.squadAbilities((this.obj as Unit).squad); const i = k === 'q' ? 0 : /^[1-9]$/.test(k) ? +k - 1 : -1; if (i >= 0 && ab[i]) this.ability(ab[i]); }
   };
-  private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') this.setAds(false); this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
+  private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') { if (this.canScope) this.setAds(false); this.sprint = false; } this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
   /** Hive Rounds: F / gamepad Y at a buy station buys there (true = handled, else the key toggles vehicles). */
   private interact(): boolean {
     const ov = this.g.overrun as unknown as { interact?: () => boolean } | null;
@@ -961,7 +1040,7 @@ export class Possess {
           const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.0, 20), new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.5 })); base.position.y = 0.5;
           const rim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: col })); rim.rotation.x = -Math.PI / 2; rim.position.y = 1.02;
           const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.4, roughness: 0.3 })); gem.position.y = 1.65; gem.name = 'gem';
-          const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 7, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); glow.position.y = 3.5;
+          const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 7, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: false })); glow.position.y = 3.5;
           const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d')!;
           c.fillStyle = 'rgba(10,14,20,0.82)'; c.beginPath(); c.roundRect?.(4, 4, 504, 120, 22); c.fill(); c.strokeStyle = lb.color; c.lineWidth = 5; c.stroke();
           c.fillStyle = '#fff'; c.font = 'bold 46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lb.name, 256, 46);
@@ -973,7 +1052,11 @@ export class Possess {
         this.scene.add(grp); this.stGrp = grp;
       }
     }
-    if (this.stGrp) { const t = performance.now() / 1000; this.stGrp.traverse((o) => { if (o.name === 'gem') { o.rotation.y += dt * 1.6; o.position.y = 1.65 + Math.sin(t * 2 + o.parent!.position.x) * 0.08; } }); }
+    if (this.stGrp) {
+      const t = performance.now() / 1000, cp = this.camera.position;
+      for (const one of this.stGrp.children) one.visible = Math.hypot(one.position.x - cp.x, one.position.z - cp.z) > 0.9; // standing inside it: don't draw it around the camera
+      this.stGrp.traverse((o) => { if (o.name === 'gem') { o.rotation.y += dt * 1.6; o.position.y = 1.65 + Math.sin(t * 2 + o.parent!.position.x) * 0.08; } });
+    }
   }
   /** t78: turned monster ability (Pounce / Charge / Skitter / Spawn brood) — counted press, applied by the host. */
   bugAbility() { if (this.isBug) { this.abN++; logEvent('possess: monster ability'); } }
@@ -1096,7 +1179,8 @@ export class Possess {
     if (!o.alive || g.state !== 'playing' || (o.possessedBy >= 0 && o.possessedBy !== g.localPid && g.net !== 'solo')) { this.exit(o.alive ? undefined : this.ovr ? undefined : `${this.isTower ? 'Tower' : 'Troop'} lost — back to the map`); return false; }
     if (g.speed !== 1) g.speed = 1;
     // camera
-    const eye = this.eye(); this.camera.position.copy(eye); this.camera.rotation.set(this.pitch, this.yaw, 0);
+    const eye = this.eye(); this.camera.position.copy(eye); this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
+    if (!this.isTower && !this.inVehicle) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
     this.sky.position.copy(eye); this.placeSun(eye);
     // crosshair ray -> enemy under the crosshair (manual direct hit) / aim point on the ground
     this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
@@ -1123,7 +1207,12 @@ export class Possess {
       fx -= this.padMove.y; sx += this.padMove.x;
     }
     const fwx = -Math.sin(this.yaw), fwz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    const ctl: ManualCtl = { aim, fire: (this.firing || this.padFire) && !g.paused, target: best, mx: fwx * fx + rx * sx, my: fwz * fx + rz * sx, ...(this.isBug ? { ab: this.abN } : {}) };
+    const sprinting = this.sprint && this.canIron && fx > 0.3 && this.adsK < 0.2;
+    // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
+    if (sprinting && (this.firing || this.padFire)) this.sprint = false;
+    const ctl: ManualCtl = { aim, fire: (this.firing || this.padFire) && !g.paused && this.sprintK < 0.35 && this.raiseK < 0.6, target: best, mx: fwx * fx + rx * sx, my: fwz * fx + rz * sx, ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
+    this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
     this.sendT -= dt;
     if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN !== this.sentAb) { this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN; this.ctl = ctl; g.possessCtl(o, ctl); }
@@ -1133,6 +1222,9 @@ export class Possess {
     if (this.lastShot < 0) this.lastShot = shotNo;
     if (shotNo !== this.lastShot) {
       this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1;
+      { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
+        this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
+        this.punchP.v += rp.cam * a * 30; this.punchY.v += r() * rp.cam * a * 18; }
       const ws = this.weaponSfx(); this.lastSfx = ws; g.fpAudio?.shot(ws);
       if (o instanceof Enemy) { if (this.g.overrun?.prey?.(o, aim)) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); } }
       else {
@@ -1147,12 +1239,16 @@ export class Possess {
       }
     }
     this.hitT -= dt; this.el.cross.classList.toggle('hit', this.hitT > 0);
+    // dynamic crosshair: spreads while moving / sprinting / firing; red X hitmarker on a kill
+    { const sp = Math.round(6 + this.moveK * 7 + this.sprintK * 14 + this.kick * 9); if (sp !== this.crossSp) { this.crossSp = sp; this.el.cross.style.setProperty('--sp', sp + 'px'); } }
+    if (this.kills !== this.killsSeen) { this.killsSeen = this.kills; this.killMarkT = 0.32; }
+    this.killMarkT -= dt; this.el.cross.classList.toggle('kill', this.killMarkT > 0);
     // t101: kill confirm when the enemy you just hit goes down (within ~0.9 s of your hit)
     if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
     this.flashT -= dt; this.flash.visible = this.flashT > 0; if (this.flash.visible) this.flash.rotation.z = Math.random() * 3;
     // recoil: kick back + muzzle climb + a little random roll; walking bob for troops
-    const moving = !this.isTower && (Math.abs(ctl.mx) + Math.abs(ctl.my) > 0.1); this.bob += dt * (moving ? 9 : 1.5);
-    const bobA = moving ? 0.012 : 0.003;
+    const moving = !this.isTower && (Math.abs(ctl.mx) + Math.abs(ctl.my) > 0.1); this.bob += dt * (moving ? (this.sprintK > 0.5 ? 12.5 : 9) : 1.5);
+    const bobA = moving ? WEAPON_FEEL.bobWalk + (WEAPON_FEEL.bobSprint - WEAPON_FEEL.bobWalk) * this.sprintK : WEAPON_FEEL.bobIdle;
     // t101: footsteps on each stride (troops on foot + turned monsters); engine loop in Raider / Scorpion / Tank
     const inVeh = (o instanceof Unit && !!o.data.vehicle) || (o instanceof Tower && o.data.id === 'unsc_tank');
     const sn = Math.floor(this.bob / Math.PI);
@@ -1165,9 +1261,8 @@ export class Possess {
     const ear = this.ear ??= { x: 0, y: 0, z: 0, yaw: 0, S, ground: (px: number, py: number) => standH(g.map, px, py), hrtf: true, cap: 14 };
     ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.S = S; ear.hrtf = this.vm.quality !== 'low'; ear.cap = this.vm.quality === 'low' ? 6 : this.touch ? 8 : 14;
     g.fpAudio?.listener?.(ear);
-    this.kick = Math.max(0, this.kick - dt * 9); const big = this.vm.kind === 'tank_cannon' ? 2.5 : 1;
-    this.gun.position.set(this.gunBase.x + Math.cos(this.bob) * bobA, this.gunBase.y + Math.abs(Math.sin(this.bob)) * bobA - this.kick * 0.01, this.gunBase.z + this.kick * 0.06 * big);
-    this.gun.rotation.set(this.kick * 0.09, 0, this.gunRoll * this.kick);
+    this.kick = Math.max(0, this.kick - dt * 9);
+    this.weaponFeel(dt, bobA);
     this.updateAds(dt);
     if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
     this.morro?.update(dt); this.cabras?.update(dt);
@@ -1304,6 +1399,38 @@ export class Possess {
       default: this.burst(x, py, z, col, n);
     }
   }
+  // ---- enemy reactions (ENEMY_FEEL): smooth turning, hit flinch + red flash, bite lunge, rising out of the ground, step bob
+  private eAnim = new Map<Enemy, { yaw: number; fl: number; hf: number; hp: number; bite: number; lunge: number; born: number }>();
+  private fpStart = performance.now() / 1000;
+  /** Pose a walking enemy into `o` (position / rotation / scale); returns the hit-flash amount 0..1 for tinting. */
+  private enemyPose(o: THREE.Object3D, e: Enemy, x: number, gh: number, z: number, k: number, ph: number | null, dt: number): number {
+    const A = ENEMY_FEEL, now = performance.now() / 1000, want = -e.ang;
+    let a = this.eAnim.get(e);
+    if (!a) {
+      a = { yaw: want, fl: 0, hf: 0, hp: e.hp, bite: e.ov?.biteCd ?? 0, lunge: 0, born: e.hunt && now - this.fpStart > 1.5 ? now : -1 };
+      this.eAnim.set(e, a); if (a.born > 0) this.burst(x, gh + 0.1, z, 0x7a6a4a, 7);
+    }
+    let dy = want - a.yaw; dy = (((dy + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; a.yaw += dy * Math.min(1, dt * A.turn);
+    // a hit = the sim's hit flash OR lost HP since the last frame (works at any frame rate / on co-op mirrors)
+    a.fl = Math.max(0, a.fl - dt * A.flinchDecay);
+    if ((e.hitFlash > 0 && a.hf <= 0) || e.hp < a.hp - 0.01) a.fl = 1; a.hf = e.hitFlash; a.hp = e.hp;
+    const bc = e.ov?.biteCd ?? 0; if (bc > a.bite + 0.05) a.lunge = A.lungeDur; a.bite = bc; a.lunge = Math.max(0, a.lunge - dt);
+    const lt = a.lunge > 0 ? Math.sin((1 - a.lunge / A.lungeDur) * Math.PI) : 0;
+    const em = a.born > 0 ? Math.max(0, 1 - (now - a.born) / A.emergeDur) : 0;
+    const fx = Math.cos(a.yaw), fz = -Math.sin(a.yaw), push = (lt * A.lungeReach - a.fl * A.flinchPush) * k;
+    const bob = ph != null ? Math.abs(Math.sin(ph)) * A.stepBob * k : 0, rock = ph != null ? Math.sin(ph) * A.stepRock : 0;
+    o.position.set(x + fx * push, gh + bob - em * em * A.emergeDepth * k, z + fz * push);
+    o.rotation.order = 'YXZ'; o.rotation.set(rock, a.yaw, a.fl * A.flinchLean - lt * A.lungeDip);
+    o.scale.setScalar(k * (1 + a.fl * A.flinchSwell));
+    return a.fl;
+  }
+  /** Bloon hit: a quick squash + flash. */
+  private bloonHit(e: Enemy, dt: number): number {
+    let a = this.eAnim.get(e); if (!a) { a = { yaw: 0, fl: 0, hf: 0, hp: e.hp, bite: 0, lunge: 0, born: -1 }; this.eAnim.set(e, a); }
+    a.fl = Math.max(0, a.fl - dt * ENEMY_FEEL.flinchDecay * 1.4);
+    if ((e.hitFlash > 0 && a.hf <= 0) || e.hp < a.hp - 0.01) a.fl = 1; a.hf = e.hitFlash; a.hp = e.hp;
+    return a.fl;
+  }
   /** Mirror the live sim into the instanced meshes. */
   private syncEntities(dt: number) {
     const g = this.g, D = this.dummy, me = this.obj;
@@ -1319,25 +1446,27 @@ export class Possess {
         const m = this.bossModel(e), k = Math.max(1, e.data.radius * SZ * 0.9), glb = m.userData.glb as string | undefined;
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
         const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh;
-        m.position.set(x, yy, z); m.rotation.set(0, -e.ang, 0); m.scale.setScalar(k);
+        if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, gh, z, k, null, dt); // walkers: smooth turn + flinch (no step bob on giants)
+        else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, 0); m.scale.setScalar(k); }
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (glb) eg[id] = glb;
         this.seen.set(e, { x, y, z, c: BOSS_COL[id] ?? 0x8a3fd8 }); continue;
       }
-      const set = this.enemySets.get(id);
+      const set = this.enemySets.get(id); let hf = 0;
       if (set) { // t76: per-type GLB instancing
         if (set.n >= set.cap) continue;
         if (e.data.family === 'bloon') {
           const k = (enemyR(e) / 0.62) * 0.95, t = performance.now() / 300 + e.uid, bob = Math.sin(t) * 0.12;
-          D.position.set(x, y + bob, z); D.rotation.set(Math.sin(t * 0.7) * 0.06, e.uid * 1.7, Math.cos(t * 0.6) * 0.06); D.scale.setScalar(k);
+          hf = this.bloonHit(e, dt);
+          D.position.set(x, y + bob, z); D.rotation.order = 'XYZ'; D.rotation.set(Math.sin(t * 0.7) * 0.06, e.uid * 1.7, Math.cos(t * 0.6) * 0.06); D.scale.set(k * (1 + 0.1 * hf), k * (1 - 0.14 * hf), k * (1 + 0.1 * hf));
           this.seen.set(e, { x, y, z, c: enemyCol(e) }); nb++;
         } else {
-          const k = Math.max(0.6, e.data.radius * SZ * 1.6);
-          D.position.set(x, gh, z); D.rotation.set(0, -e.ang, 0); D.scale.setScalar(k);
-          if (set.walk) set.walk.setX(set.n, this.walkPhase(e, k, !!set.biped));
+          const k = Math.max(0.6, e.data.radius * SZ * 1.6), ph = this.walkPhase(e, k, !!set.biped);
+          hf = this.enemyPose(D, e, x, gh, z, k, set.walk ? ph : null, dt);
+          if (set.walk) set.walk.setX(set.n, ph);
           this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
         }
-        D.updateMatrix(); const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); for (const im of set.parts) { im.setMatrixAt(set.n, D.matrix); im.setColorAt(set.n, this.tmpC); }
+        D.updateMatrix(); const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); for (const im of set.parts) { im.setMatrixAt(set.n, D.matrix); im.setColorAt(set.n, this.tmpC); }
         set.n++; eg[id] = set.glb; continue;
       }
       if (e.data.family === 'bloon') {
@@ -1345,22 +1474,24 @@ export class Possess {
         const slot = (mesh.userData._n as number) || 0;
         if (slot >= mesh.instanceMatrix.count) continue;
         const k = (enemyR(e) / 0.62) * 0.95, bob = Math.sin(performance.now() / 300 + e.uid) * 0.12;
-        D.position.set(x, y + bob, z); D.rotation.set(0, 0, 0); D.scale.setScalar(k); D.updateMatrix();
+        hf = this.bloonHit(e, dt);
+        D.position.set(x, y + bob, z); D.rotation.order = 'XYZ'; D.rotation.set(0, 0, 0); D.scale.set(k * (1 + 0.1 * hf), k * (1 - 0.14 * hf), k * (1 + 0.1 * hf)); D.updateMatrix();
         // Keep instance color near-white so the painted v3 sprite albedo reads true; slight tint for variety
-        mesh.setMatrixAt(slot, D.matrix); mesh.setColorAt(slot, this.tmpC.setHex(elemTint(e) ?? 0xffffff));
+        mesh.setMatrixAt(slot, D.matrix); this.tmpC.setHex(elemTint(e) ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * 0.4); mesh.setColorAt(slot, this.tmpC);
         mesh.userData._n = slot + 1; nb++;
         this.seen.set(e, { x, y, z, c: enemyCol(e) });
       } else {
         if (ng >= 300) continue;
         const k = Math.max(0.6, e.data.radius * SZ * 1.6);
-        D.position.set(x, gh, z); D.rotation.set(0, -e.ang, 0); D.scale.setScalar(k); D.updateMatrix();
-        this.bugMesh.setMatrixAt(ng, D.matrix); { const tn = elemTint(e); this.tmpC.setHex(enemyCol(e)); if (tn != null) this.tmpC.lerp(TINT_C.setHex(tn), 0.6); } this.bugMesh.setColorAt(ng++, this.tmpC);
+        hf = this.enemyPose(D, e, x, gh, z, k, null, dt); D.updateMatrix();
+        this.bugMesh.setMatrixAt(ng, D.matrix); { const tn = elemTint(e); this.tmpC.setHex(enemyCol(e)); if (tn != null) this.tmpC.lerp(TINT_C.setHex(tn), 0.6); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); } this.bugMesh.setColorAt(ng++, this.tmpC);
         this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
       }
     }
     // popped / killed since last frame -> burst of bits
     for (const [e, p] of this.seen) if (!live.has(e)) { this.seen.delete(e); if (!this.dyingUids.has(e.uid)) this.burst(p.x, p.y, p.z, p.c, e.data.boss ? 30 : 8); } // t107: kills already broke apart
     for (const [e, m] of this.bossModels) if (!live.has(e)) { this.scene.remove(m); this.bossModels.delete(e); }
+    for (const e of this.eAnim.keys()) if (!live.has(e)) this.eAnim.delete(e);
     for (const m of this.bloonMeshes.values()) { m.count = (m.userData._n as number) || 0; m.userData._n = 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     this.bloonMesh.count = (this.bloonMesh.userData._n as number) || 0; this.bloonMesh.userData._n = 0;
     this.bloonMesh.instanceMatrix.needsUpdate = true; if (this.bloonMesh.instanceColor) this.bloonMesh.instanceColor.needsUpdate = true;
@@ -1557,7 +1688,8 @@ export class Possess {
   setMove(fwd: number, side: number) { this.joy.x = side; this.joy.y = -fwd; }
   state() {
     const o = this.obj;
-    return { kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3) };
+    return { kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3),
+      feel: { ads: +this.adsK.toFixed(2), sprint: +this.sprintK.toFixed(2), sprintOn: this.sprint, raise: +this.raiseK.toFixed(2), drink: +this.drinkT.toFixed(2), bottle: !!this.bottle?.visible, punch: +this.punchP.x.toFixed(4), recoil: +this.rcZ.x.toFixed(4), sway: +this.swayX.x.toFixed(4), gun: this.gun.position.toArray().map((v) => +v.toFixed(3)), fov: +this.camera.fov.toFixed(1), spread: this.crossSp, cross: this.el.cross.className } };
   }
   /** t101b: horizon tilt in degrees = how far the camera's right axis leans out of the horizontal plane (0 = level). */
   horizonRoll(): number {

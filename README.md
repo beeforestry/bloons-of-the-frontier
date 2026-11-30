@@ -65,6 +65,19 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   and the best round is saved on this browser. Tuning: `RND`, `OV_STATIONS`, `FORGE`, `PERK_FX` in `src/overrun/data.ts`.
   Test: `npm run test:rounds`.
 
+## First-person feel (CoD-style, all procedural)
+- **Weapon:** the gun lags a little behind fast turns, bobs in a figure-8 as you walk, and kicks back with per-weapon spring recoil
+  plus a small camera jolt, then settles. It also raises into view when you spawn or board a vehicle, and the view jolts when you get hit.
+- **Sprint:** Shift (gamepad L3 toggles) gives ×1.45 speed on foot, with the gun lowered and a wider FOV. You can't fire while sprinting,
+  and pulling the trigger drops out of the sprint.
+- **Aim down sights:** right-click / LT on any troop weapon zooms to 54° FOV with the gun low and centred and the crosshair hidden.
+  The Marksman keeps its scope.
+- **Crosshair:** four ticks that spread while moving, sprinting and firing, an X hitmarker on hits, and a red X on kills.
+- **Perk drink (Hive Rounds):** buying a perk lowers the gun and you drink a bottle in the station's colour.
+- **Enemies:** bugs turn smoothly. On a hit they flinch (lean back, swell, flash red), and bloons squash. Bugs lunge and dip when they bite,
+  bob and rock in step with their legs, and in Overrun they rise out of the ground in a puff of dust.
+- Tuning: `WEAPON_FEEL`, `recoilProfile`, `ENEMY_FEEL` in `src/fps/weaponFeel.ts`. Test: `npm run test:feel`.
+
 ## Controller
 Plug in or pair any gamepad the browser supports (Xbox, PlayStation, Switch Pro, 8BitDo…) and press a button. The pad and the mouse/keyboard
 can be used together: moving the mouse hides the pad cursor until the pad is touched again. A hint bar at the bottom shows
