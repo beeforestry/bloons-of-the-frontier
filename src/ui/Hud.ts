@@ -497,7 +497,12 @@ export class Hud {
     this.wavePreview();
     this.threatBrief();
     this.bossBar();
-    const sb = $<HTMLButtonElement>('#btn-start'); sb.disabled = g.waves.active || g.state !== 'playing';
+    {
+      const sb = $<HTMLButtonElement>('#btn-start'), early = g.waves.earlyBonus(g);
+      sb.disabled = (g.waves.active && !early) || g.state !== 'playing';
+      const txt = early ? `⏭ Call Early +¢${early}` : '▶ Start Wave';
+      if (sb.textContent !== txt) { sb.textContent = txt; sb.classList.toggle('early', !!early); sb.title = early ? `Send the next wave now (Space): get this wave's clear bonus plus ¢${early} extra. The last enemies stay on the road.` : 'Start the next wave (Space)'; }
+    }
     $('#btn-auto').classList.toggle('on', g.waves.auto);
     $('#btn-pause').textContent = g.paused ? '▶' : '⏸';
     for (const b of Array.from(document.querySelectorAll<HTMLElement>('[data-speed]'))) b.classList.toggle('on', +b.dataset.speed! === g.speed);

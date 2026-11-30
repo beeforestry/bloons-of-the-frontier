@@ -19,6 +19,7 @@ npm run dev            # http://localhost:5173  (?map=morro|tropical skips the m
 npm run build          # typecheck + upgrade-rule validation + static build -> dist/
 npm run preview        # serve dist/
 npm run test:e2e       # headless Playwright playtest (screenshots -> screenshots/)
+npm run test:pad       # controller e2e (Node Playwright, needs a build first)
 npx tsx scripts/validate-selftest.ts   # proves the validator catches a bad upgrade
 ```
 
@@ -33,6 +34,35 @@ npx tsx scripts/validate-selftest.ts   # proves the validator catches a bad upgr
 - **Pickups:** farms and some bugs drop credit crates. Farmhands collect them at 100%. A click also collects at 100%.
   Crates left alone auto-collect at 60% after 14 s.
 - **Waves:** Space or ▶ starts the next wave. Auto starts each wave by itself. Speed can be set to 1×, 2× or 4×, and ⏸ pauses.
+
+- **Call early:** once a wave has finished spawning, the ▶ button turns into **⏭ Call Early +¢N** (Space or Ⓨ).
+  It sends the next wave right away. You get the current wave's clear bonus now, plus 25% of it as an early bonus, and the
+  last enemies stay on the road. Not offered before the final wave. Auto and the co-op timer still wait for a full clear.
+
+## Controller
+Plug in or pair any gamepad the browser supports (Xbox, PlayStation, Switch Pro, 8BitDo…) and press a button. The pad and the mouse/keyboard
+can be used together: moving the mouse hides the pad cursor until the pad is touched again. A hint bar at the bottom shows
+the buttons for whatever you are doing.
+
+| | Battlefield (2D) | First person | Menus / HUD |
+|---|---|---|---|
+| Left stick | cursor (pans at the screen edge) | move (troops) | move focus |
+| Right stick | pan the camera | look (slows a bit on a target) | |
+| Ⓐ | click: select, place, collect, deploy | ability 1 / monster ability | press |
+| Ⓧ | order selected troops (move / garrison), else **Upgrade** the selected tower or building | ability 2 | |
+| Ⓑ | cancel placing / power, or deselect | exit first person | back / close |
+| Ⓨ | Start wave / Call early | climb in / out of a vehicle | |
+| LB / RB | previous / next tower card (crosses faction tabs) | | |
+| LT / RT | zoom out / in around the cursor | scope (Marksman) / fire | |
+| D-pad | ↑ Rage · ↓ cycle targeting · ←/→ game speed | abilities 3–6 | move focus |
+| L3 / R3 | jump to the HQ / zoom out to the whole map | | |
+| View / Back | **HUD focus mode**: every button (sell, branches, research, troops, powers…) with D-pad + Ⓐ | | leave HUD mode |
+| Start / Menu | pause menu | pause | resume |
+
+When a tower reaches its tier-3 choice, Ⓧ jumps straight to the two branch buttons. Picking a card, troop or power in HUD mode
+drops you back on the map, ready to place. Code: `src/ui/Gamepad.ts` (polling, spatial menu navigation, hint bar), the 2D
+handler in `src/main.ts`, the first-person handler in `src/fps/Possess.ts`. Test: `npm run test:pad` (a synthetic pad drives
+the menu, building, upgrades, zoom, pause, early call, HUD mode and first person).
 
 See `docs/DESIGN.md` for the architecture.
 

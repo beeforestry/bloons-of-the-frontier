@@ -33,6 +33,7 @@ import { NetHud } from './ui/NetHud';
 import type { PingKind, Sfx3dName } from './game/Game';
 import { installConsoleCapture, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
 import { PauseMenu } from './ui/PauseMenu';
+import { pad, BTN, startGamepad, activeModal, padFocus } from './ui/Gamepad';
 import { Overrun } from './overrun/Overrun';
 import { OverrunUI } from './overrun/OverrunUI';
 import { OV_DEFAULT_MIN } from './overrun/data';
@@ -48,6 +49,7 @@ const LS = { get: (k: string) => { try { return localStorage.getItem(k); } catch
 declare global { interface Window { __game?: ReturnType<typeof testHooks>; __lobby?: Lobby } }
 
 async function boot() {
+  startGamepad();
   // Dev-time upgrade-rule validation (also enforced in `npm run build`).
   const issues = validateAll();
   if (issues.length) { console.warn(`[validate] ${issues.length} data issue(s):`); for (const i of issues) console.warn('  ' + i); }
@@ -446,6 +448,106 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
     else if (k === '-') r.zoomAt(r.vw / 2, r.vh / 2, 1 / 1.2);
   });
 
+  // ------------------------------------------------------------ controller (2D battlefield)
+  // Left stick drives a virtual cursor (pans at the screen edge), right stick pans, LT/RT zoom
+  // around the cursor. A = left click, X = right-click order (troops) or Upgrade (tower /
+  // building), B = cancel / deselect, Y = start wave / call early, LB/RB = previous / next tower
+  // card (across faction tabs), D-pad ↑ Rage · ↓ targeting · ←/→ game speed, L3 = HQ,
+  // R3 = zoom out, View/Back = HUD focus mode (every button), Start = pause.
+  const padCur = { x: 0, y: 0, placed: false };
+  const padEl = document.createElement('div'); padEl.id = 'pad-cursor'; padEl.hidden = true;
+  (document.getElementById('stage') ?? document.body).appendChild(padEl);
+  let lastCard: string | null = null;
+  const vis = (el: Element) => { const b = (el as HTMLElement).getBoundingClientRect(); return b.width > 1 && b.height > 1 && !(el as HTMLElement).closest('[hidden]'); };
+  const cycleCard = (dir: 1 | -1) => {
+    const cards = () => Array.from(document.querySelectorAll<HTMLElement>('#tower-cards .card')).filter(vis);
+    let list = cards();
+    if (!view.placing && lastCard) { const c = list.find((e) => e.dataset.tower === lastCard); if (c) { c.click(); return; } }
+    const i = list.findIndex((e) => e.dataset.tower === view.placing);
+    let j = i < 0 ? (dir > 0 ? 0 : list.length - 1) : i + dir;
+    if (j < 0 || j >= list.length) { // walk to the neighbouring faction tab
+      const tabs = Array.from(document.querySelectorAll<HTMLElement>('#faction-tabs button')).filter(vis);
+      const ti = tabs.findIndex((t) => t.classList.contains('on'));
+      if (tabs.length > 1) { tabs[(ti + dir + tabs.length) % tabs.length].click(); list = cards(); j = dir > 0 ? 0 : list.length - 1; }
+      else j = (j + list.length) % list.length;
+    }
+    const c = list[j]; if (!c) return;
+    if (view.placing === c.dataset.tower) return;
+    c.click(); c.scrollIntoView?.({ block: 'nearest' });
+  };
+  const speedStep = (dir: 1 | -1) => {
+    const bs = Array.from(document.querySelectorAll<HTMLElement>('[data-speed]')).filter(vis).sort((a, b) => +a.dataset.speed! - +b.dataset.speed!);
+    if (!bs.length) { const one = document.getElementById('btn-speed'); if (one && vis(one) && dir > 0) one.click(); return; }
+    const i = bs.findIndex((b) => +b.dataset.speed! === g.speed);
+    bs[Math.max(0, Math.min(bs.length - 1, (i < 0 ? 0 : i) + dir))].click();
+  };
+  pad.game = (s, dt) => {
+    if (possessing || g.state !== 'playing' && !ov) { padEl.hidden = true; return; }
+    const b = canvas.getBoundingClientRect(), st = padEl.parentElement!.getBoundingClientRect();
+    if (!padCur.placed || padCur.x > b.width || padCur.y > b.height) { padCur.x = b.width / 2; padCur.y = b.height / 2; padCur.placed = true; }
+    // cursor: speed curve (fine near the centre of the stick, fast at full tilt)
+    const m = Math.hypot(s.lx, s.ly), vk = m ? (260 + 1100 * m * m) * dt / m : 0;
+    padCur.x = Math.max(0, Math.min(b.width - 1, padCur.x + s.lx * m * vk));
+    padCur.y = Math.max(0, Math.min(b.height - 1, padCur.y + s.ly * m * vk));
+    let px = s.rx * 950 * dt, py = s.ry * 950 * dt;
+    const E = 28;
+    if (padCur.x < E && s.lx < 0) px += s.lx * 800 * dt; if (padCur.x > b.width - E && s.lx > 0) px += s.lx * 800 * dt;
+    if (padCur.y < E && s.ly < 0) py += s.ly * 800 * dt; if (padCur.y > b.height - E && s.ly > 0) py += s.ly * 800 * dt;
+    if (px || py) r.pan(px, py);
+    const z = (s.rt - s.lt);
+    if (Math.abs(z) > 0.05) r.zoomAt(padCur.x, padCur.y, Math.exp(z * 1.7 * dt));
+    padEl.hidden = false;
+    padEl.style.transform = `translate(${b.left - st.left + padCur.x}px, ${b.top - st.top + padCur.y}px)`;
+    const p = r.screenToWorld(padCur.x, padCur.y);
+    view.mouse = p; view.hoverCell = hover(p);
+    const rr = 30 / Math.max(0.5, r.cam.zoom);
+    for (const pk of g.pickups) if (pk.alive && pk.kind !== 'scrap' && Math.abs(pk.x - p.x) < rr && Math.abs(pk.y - p.y) < rr && dist(pk, p) < rr) { pk.collect(g, 1, 'hover'); g.stats.hover++; }
+    const sq = view.selSquads.filter((q) => q.alive);
+    padEl.className = view.placing ? 'place' : view.power || view.deploying || view.rallyFor ? 'target' : sq.length ? 'order' : '';
+    if (s.pressed(BTN.A)) { const was = view.placing; const n = g.towers.length; click(p); if (was) { lastCard = was; if (g.towers.length > n) pad.rumble(0.25, 0.4, 70); } }
+    if (s.pressed(BTN.X)) {
+      if (sq.length || busy()) command(p);
+      else if (view.selTower?.alive) {
+        if (view.selTower.branchPick) padFocus(document.getElementById('sp-br0'));
+        else { view.selTower.upgrade(g); hud.refresh(true); }
+      } else if (view.selBuilding) { view.selBuilding.upgrade(g); hud.refresh(true); }
+    }
+    if (s.pressed(BTN.B)) {
+      if (busy()) command(p);
+      else { view.patrolMode = false; view.queueMode = false; view.patrolPts = []; hud.select(null, null); }
+    }
+    if (!ov) {
+      if (s.pressed(BTN.Y)) { if (g.waves.start(g)) pad.rumble(0.4, 0.2, 90); }
+      if (s.pressed(BTN.RB)) cycleCard(1);
+      if (s.pressed(BTN.LB)) cycleCard(-1);
+      if (s.pressed(BTN.UP)) { g.activateRage(); hud.refresh(true); }
+      if (s.pressed(BTN.DOWN) && view.selTower) { g.cycleTargeting(view.selTower); hud.refresh(true); }
+      if (s.pressed(BTN.RIGHT)) speedStep(1);
+      if (s.pressed(BTN.LEFT)) speedStep(-1);
+      if (s.pressed(BTN.L3)) r.focus(g.hq.x - 200, g.hq.y, Math.max(r.minZoom, 0.8));
+    }
+    if (s.pressed(BTN.R3)) { r.cam.zoom = r.minZoom; r.clamp(); }
+    if (s.pressed(BTN.START)) document.getElementById('btn-pause')?.click();
+    if (s.pressed(BTN.BACK)) { pad.hud = true; padEl.hidden = true; }
+    // context hint
+    if (view.placing) return 'Ⓐ Place · Ⓑ Cancel · LB/RB Other tower · LT/RT Zoom';
+    if (view.power || view.deploying || view.rallyFor) return 'Ⓐ Target here · Ⓑ Cancel';
+    if (sq.length) return `Ⓧ Move / garrison ${sq.length} squad${sq.length > 1 ? 's' : ''} · Ⓐ Select · Ⓑ Deselect · ⧉ Orders`;
+    if (view.selTower) return `Ⓧ ${view.selTower.branchPick ? 'Pick branch' : 'Upgrade'} · ✚↓ Targeting · ⧉ Sell / more · Ⓑ Deselect`;
+    const early = g.waves.earlyBonus(g);
+    return `Ⓐ Select · RB Build · Ⓨ ${early ? `Call early +¢${early}` : g.waves.active ? 'Wave running' : 'Start wave'} · ✚↑ Rage · ⧉ HUD · ☰ Pause`;
+  };
+  // e2e: put the pad cursor on a canvas point (CSS px) / read the view
+  (window as unknown as { __padGame?: unknown }).__padGame = { cursor: (x: number, y: number) => { padCur.x = x; padCur.y = y; padCur.placed = true; }, at: () => ({ ...padCur }), view, el: padEl };
+  // leaving HUD focus mode automatically once a card / troop / power was picked there
+  let padWasBusy = false;
+  const padFrame = () => {
+    const b2 = busy();
+    if (pad.hud && b2 && !padWasBusy) pad.hud = false;
+    padWasBusy = b2;
+    if (!pad.active || pad.hud || possessing || activeModal()) padEl.hidden = true;
+  };
+
   // ------------------------------------------------------------ minimap
   const mm = document.getElementById('minimap') as HTMLCanvasElement | null;
   const mctx = mm?.getContext('2d') ?? null;
@@ -519,6 +621,7 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
     }
     try {
     tickSim(0.25);
+    padFrame();
     pauseMenu.update();
     netHud?.update(dt);
     hud.update(dt);

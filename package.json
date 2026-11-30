@@ -11,7 +11,8 @@
     "validate": "tsx scripts/validate-data.ts",
     "preview": "vite preview --port 4173",
     "test:e2e": "/workspace/.venv-pw/bin/python tests/e2e_playtest.py",
-    "single": "npm run build && node scripts/build-single.mjs dist-single/index.html"
+    "single": "npm run build && node scripts/build-single.mjs dist-single/index.html",
+    "test:pad": "node tests/e2e_gamepad.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

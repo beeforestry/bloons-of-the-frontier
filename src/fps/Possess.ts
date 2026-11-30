@@ -45,6 +45,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { pad, BTN, type PadState } from '../ui/Gamepad';
 
 const SH_R = 22; // t51: half-size (m) of the sun's shadow box
 /** Metres per map pixel for POSITIONS (garden ~110 x 74 m). t53: per map — El Morro is true scale (0.25, real lidar
@@ -872,6 +873,32 @@ export class Possess {
     const fire = this.el.fire;
     fire.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.firing = true; });
     fire.addEventListener('pointerup', () => { this.firing = false; }); fire.addEventListener('pointercancel', () => { this.firing = false; });
+    pad.fp = (s, dt) => this.padInput(s, dt);
+  }
+  // ------------------------------------------------------------------ controller
+  private padMove = { x: 0, y: 0 }; private padFire = false; private padAds = false;
+  /** Gamepad in first person: left stick move, right stick look (slower on target), RT fire, LT scope,
+   *  A / X / D-pad abilities, Y vehicle, B exit, Start pause. Returns the hint line. */
+  private padInput(s: PadState, dt: number): string {
+    if (!this.alive) return '';
+    const curve = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 1.7);
+    const assist = this.ctl.target ? 0.55 : 1; // light aim assist: look slows while the crosshair is on an enemy
+    const px = (2.9 / 0.0022) * dt * assist; // ~2.9 rad/s at full tilt
+    if (s.rx || s.ry) this.look(curve(s.rx) * px, curve(s.ry) * px * 0.75);
+    this.padMove.x = this.isTower ? 0 : s.lx; this.padMove.y = this.isTower ? 0 : s.ly;
+    this.padFire = s.rt > 0.35;
+    const ads = s.lt > 0.35; if (ads !== this.padAds) { this.padAds = ads; this.setAds(ads); }
+    if (s.pressed(BTN.B)) { this.exit(); return ''; }
+    if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
+    if (s.pressed(BTN.Y)) this.toggleVehicle();
+    if (this.isBug) { if (s.pressed(BTN.A) || s.pressed(BTN.X)) this.bugAbility(); return 'RT Bite · Ⓐ Ability · Ⓑ Tactical map · ☰ Pause'; }
+    if (!this.isTower) {
+      const ab = this.g.squadAbilities((this.obj as Unit).squad);
+      const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
+      order.forEach((b, i) => { if (s.pressed(b) && ab[i]) this.ability(ab[i]); });
+      return `RT Fire · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle · Ⓑ Exit · ☰ Pause`;
+    }
+    return `RT Fire${this.canScope ? ' · LT Scope' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
   private onUp = (e?: MouseEvent) => { if (e && e.button === 2) { this.setAds(false); return; } this.firing = false; };
   // t74: Marksman Scout aim-down-scope (hold RMB or Shift): FOV zoom, slower look, scope sight picture
@@ -1054,9 +1081,10 @@ export class Possess {
       if (this.keys.has('w') || this.keys.has('arrowup')) fx += 1; if (this.keys.has('s') || this.keys.has('arrowdown')) fx -= 1;
       if (this.keys.has('d') || this.keys.has('arrowright')) sx += 1; if (this.keys.has('a') || this.keys.has('arrowleft')) sx -= 1;
       fx -= this.joy.y; sx += this.joy.x;
+      fx -= this.padMove.y; sx += this.padMove.x;
     }
     const fwx = -Math.sin(this.yaw), fwz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    const ctl: ManualCtl = { aim, fire: this.firing && !g.paused, target: best, mx: fwx * fx + rx * sx, my: fwz * fx + rz * sx, ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { aim, fire: (this.firing || this.padFire) && !g.paused, target: best, mx: fwx * fx + rx * sx, my: fwz * fx + rz * sx, ...(this.isBug ? { ab: this.abN } : {}) };
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
     this.sendT -= dt;
     if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN !== this.sentAb) { this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN; this.ctl = ctl; g.possessCtl(o, ctl); }
@@ -1444,7 +1472,7 @@ export class Possess {
       const id = b.dataset.ab as AbilityId, left = o.squad.abilityCd[id] ?? 0, tot = ABILITIES[id].cooldown ?? 1;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
-    this.el.msg.hidden = this.locked || this.touch || g.paused; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? 'Click to look & bite · E/Tab: tactical map' : this.ovr ? 'Click to aim & fire · E/Tab: tactical map' : 'Click to aim & fire · Esc/E to exit';
+    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? 'Click to look & bite · E/Tab: tactical map' : this.ovr ? 'Click to aim & fire · E/Tab: tactical map' : 'Click to aim & fire · Esc/E to exit';
     if (this.el.veh) {
       let t = '';
       if (o instanceof Unit && !o.isWorker) {
@@ -1512,6 +1540,7 @@ export class Possess {
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
     this.root.remove(); document.body.classList.remove('possess-on', 'ps-touch-on');
     if (cur === this) cur = null;
+    if (pad.fp && !cur) pad.fp = null;
     logEvent('possess: exit' + (msg ? ' (' + msg + ')' : ''));
     if (msg) this.g.toast(msg, '#ffd84a');
     this.host.onExit();
