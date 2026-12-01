@@ -1,0 +1,144 @@
+// =============================================================================
+// t132 NIGHT ON EL MORRO (Hive Rounds): moonlit sky with stars, low blue fog over the fort,
+// a sweeping lighthouse beam, flickering torches at the buy stations, a hot orange glow at the
+// Weapon Forge, and dried blood splatter where the hive comes over the walls.
+// All procedural three.js (canvas textures), no new assets. Applied by Possess after buildSky.
+// =============================================================================
+import * as THREE from 'three';
+
+export const NIGHT = {
+  hemi: [0x6f83b8, 0x14161c, 0.42] as const,
+  moon: { color: 0xa9bde6, intensity: 0.75 },
+  env: 0.12, exposure: 1.0,
+  fog: { color: 0x121a27, near: 14, far: 230 },
+  sky: { zenith: 0x03050b, horizon: 0x1a2537, low: 0x0b111b },
+  beam: { len: 260, r: 9, speed: 0.55, color: 0xfff1c8 },
+  torch: { color: 0xff8a3a, intensity: 16, dist: 16 },
+  forge: { color: 0xff6a12, intensity: 140, dist: 34 },
+};
+
+function radial(stops: [number, string][], size = 128) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = size; const c = cv.getContext('2d')!, g = c.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [t, col] of stops) g.addColorStop(t, col);
+  c.fillStyle = g; c.fillRect(0, 0, size, size); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+/** A dark dried-blood splat (main pool + droplets + smear), alpha in the texture. */
+function splatTex(seed: number) {
+  let s = seed; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d')!;
+  const blob = (x: number, y: number, rad: number, a: number) => { c.globalAlpha = a; c.beginPath(); for (let i = 0; i <= 18; i++) { const t = (i / 18) * Math.PI * 2, k = rad * (0.7 + r() * 0.5); c.lineTo(x + Math.cos(t) * k, y + Math.sin(t) * k); } c.fill(); };
+  c.fillStyle = '#3a0606'; blob(128, 128, 46 + r() * 20, 0.85);
+  c.fillStyle = '#521010'; blob(120 + r() * 16, 124 + r() * 16, 26, 0.7);
+  const dir = r() * Math.PI * 2;
+  for (let i = 0; i < 26; i++) { const d = 50 + r() * 70, a = dir + (r() - 0.5) * 1.6; c.fillStyle = r() < 0.5 ? '#3a0606' : '#4a0b0b'; blob(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 2 + r() * 7, 0.8); }
+  c.globalAlpha = 0.35; c.strokeStyle = '#3a0606'; c.lineWidth = 14; c.lineCap = 'round'; c.beginPath(); c.moveTo(128, 128); c.lineTo(128 + Math.cos(dir + Math.PI) * 100, 128 + Math.sin(dir + Math.PI) * 100); c.stroke();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+export interface NightCtx {
+  scene: THREE.Scene; renderer: THREE.WebGLRenderer; sun: THREE.DirectionalLight; sky: THREE.Group | null; sunDir: THREE.Vector3;
+  /** stand height (m) at a map point (px) */ h: (x: number, y: number) => number; S: number; low: boolean;
+  lighthouse: [number, number];
+}
+export class Night {
+  readonly group = new THREE.Group();
+  private beam: THREE.Group; private lantern: THREE.PointLight | null = null;
+  private torches = new Map<string, { light: THREE.PointLight | null; flame: THREE.Sprite; base: number; ph: number }>();
+  private flameTex = radial([[0, 'rgba(255,250,220,1)'], [0.18, 'rgba(255,190,90,0.95)'], [0.45, 'rgba(255,110,30,0.45)'], [1, 'rgba(255,60,10,0)']]);
+  private splatted = false; private t = 0;
+  constructor(private c: NightCtx) {
+    const { scene, renderer, sun } = c;
+    this.group.name = 'night'; scene.add(this.group);
+    renderer.toneMappingExposure = NIGHT.exposure * (c.low ? 1.2 : 1);
+    scene.traverse((o) => { const h = o as THREE.HemisphereLight; if (h.isHemisphereLight) { h.color.set(NIGHT.hemi[0]); h.groundColor.set(NIGHT.hemi[1]); h.intensity = NIGHT.hemi[2] * (c.low ? 2 : 1); } }); // phones: no env light / torch lights, so more moonlit fill
+    sun.color.set(NIGHT.moon.color); sun.intensity = NIGHT.moon.intensity;
+    if (scene.environment) scene.environmentIntensity = NIGHT.env;
+    scene.background = new THREE.Color(NIGHT.fog.color);
+    scene.fog = new THREE.Fog(NIGHT.fog.color, NIGHT.fog.near, NIGHT.fog.far);
+    this.nightSky();
+    // lighthouse: warm lantern + a slow sweeping beam (two additive cones back to back)
+    const [lx, ly] = c.lighthouse, top = c.h(lx, ly) + 9.9;
+    this.beam = new THREE.Group(); this.beam.position.set(lx * c.S, top, ly * c.S);
+    const bm = new THREE.MeshBasicMaterial({ color: NIGHT.beam.color, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    for (const sgn of [1, -1]) { const cone = new THREE.Mesh(new THREE.ConeGeometry(NIGHT.beam.r, NIGHT.beam.len, 24, 1, true).translate(0, -NIGHT.beam.len / 2, 0).rotateZ(sgn * Math.PI / 2 + sgn * 0.035), bm); this.beam.add(cone); }
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial([[0, 'rgba(255,245,210,1)'], [0.25, 'rgba(255,220,150,0.6)'], [1, 'rgba(255,200,120,0)']]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+    glow.scale.setScalar(9); this.beam.add(glow);
+    this.group.add(this.beam);
+    if (!c.low) { this.lantern = new THREE.PointLight(0xffe2a8, 30, 40, 1.6); this.lantern.position.copy(this.beam.position); this.group.add(this.lantern); }
+  }
+  /** Re-assert night lighting after async loads (the HDR environment sets its own intensity). */
+  envLoaded() { this.c.scene.environmentIntensity = NIGHT.env; }
+  private nightSky() {
+    const sky = this.c.sky; if (!sky) return;
+    for (const n of ['skyphoto', 'sunglow']) { const o = sky.getObjectByName(n); if (o) o.visible = false; }
+    const dome = sky.children.find((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.getAttribute('color')) as THREE.Mesh | undefined;
+    if (dome) {
+      const pos = dome.geometry.getAttribute('position'), col = dome.geometry.getAttribute('color') as THREE.BufferAttribute, n = new THREE.Vector3(), cc = new THREE.Color();
+      const Z = new THREE.Color(NIGHT.sky.zenith), H = new THREE.Color(NIGHT.sky.horizon), L = new THREE.Color(NIGHT.sky.low), M = new THREE.Color(0x2a3550);
+      for (let i = 0; i < pos.count; i++) {
+        n.fromBufferAttribute(pos, i).normalize();
+        if (n.y < 0) cc.copy(H).lerp(L, Math.min(1, -n.y * 4)); else cc.copy(H).lerp(Z, Math.pow(n.y, 0.45));
+        cc.lerp(M, Math.pow(Math.max(0, n.dot(this.c.sunDir)), 8) * 0.8); // moon halo
+        col.setXYZ(i, cc.r, cc.g, cc.b);
+      }
+      col.needsUpdate = true;
+    }
+    // stars (fixed seed), brighter toward the zenith
+    let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const N = 1400, p = new Float32Array(N * 3), cl = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const u = r() * Math.PI * 2, v = Math.asin(0.08 + r() * 0.92), R = 340;
+      p.set([Math.cos(u) * Math.cos(v) * R, Math.sin(v) * R, Math.sin(u) * Math.cos(v) * R], i * 3);
+      const b = (0.35 + r() * 0.65) * (0.5 + 0.5 * Math.sin(v)); cl.set([b * 0.9, b * 0.95, b], i * 3);
+    }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(p, 3)); sg.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+    const stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false, transparent: true }));
+    stars.renderOrder = -1; stars.name = 'stars'; sky.add(stars);
+    // the moon where the light comes from: a pale disc with a soft halo
+    const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial([[0, 'rgba(240,244,255,1)'], [0.16, 'rgba(226,232,248,1)'], [0.19, 'rgba(160,180,230,0.35)'], [0.5, 'rgba(110,130,190,0.12)'], [1, 'rgba(80,100,160,0)']], 256), depthWrite: false, fog: false, transparent: true, blending: THREE.AdditiveBlending }));
+    moon.position.copy(this.c.sunDir).multiplyScalar(330); moon.scale.setScalar(110); moon.name = 'moon'; sky.add(moon);
+  }
+  /** Torches at the stations (a strong orange one at the forge); splatter near the spawn points once known. */
+  syncStations(list: { id: string; x: number; y: number }[], spawns: [number, number][]) {
+    const c = this.c;
+    for (const st of list) {
+      if (this.torches.has(st.id)) continue;
+      const forge = st.id === 'forge', gate = st.id.startsWith('g_');
+      const base = c.h(st.x, st.y) + (forge ? 1.6 : gate ? 3.4 : 2.6);
+      const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flameTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      flame.scale.setScalar(forge ? 2.6 : 0.9); flame.position.set(st.x * c.S + (forge || gate ? 0 : 0.9), base, st.y * c.S); this.group.add(flame);
+      let light: THREE.PointLight | null = null;
+      if (!c.low || forge) { const T = forge ? NIGHT.forge : NIGHT.torch; light = new THREE.PointLight(T.color, T.intensity, T.dist, 1.8); light.position.copy(flame.position); light.position.y += 0.3; this.group.add(light); }
+      if (forge) { // the forge burns: a wide orange halo you can find from across the fort, and a heat column
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial([[0, 'rgba(255,170,60,0.9)'], [0.3, 'rgba(255,110,20,0.35)'], [1, 'rgba(255,70,0,0)']]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+        halo.scale.setScalar(9); halo.position.copy(flame.position); halo.position.y += 0.4; this.group.add(halo);
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.6, 26, 20, 1, true).translate(0, 13, 0), new THREE.MeshBasicMaterial({ color: 0xff7a1e, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+        col.position.set(st.x * c.S, c.h(st.x, st.y), st.y * c.S); this.group.add(col);
+      }
+      this.torches.set(st.id, { light, flame, base: forge ? NIGHT.forge.intensity : NIGHT.torch.intensity, ph: Math.random() * 10 });
+    }
+    for (const [id, tq] of this.torches) if (!list.some((s) => s.id === id) && id.startsWith('g_')) { this.group.remove(tq.flame); if (tq.light) this.group.remove(tq.light); this.torches.delete(id); } // an opened gate's torch goes with it
+    if (!this.splatted && spawns.length) {
+      this.splatted = true; let sd = 5; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      const tex = [splatTex(3), splatTex(17), splatTex(29)];
+      const mats = tex.map((t) => new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      for (const [x, y] of spawns) for (let k = 0; k < 4; k++) {
+        const px = x + (r() - 0.5) * 50, py = y + (r() - 0.5) * 50, sz = 1.2 + r() * 2.2, hh = c.h(px, py);
+        // only on flat ground (a splat across a wall edge would float)
+        const sl = Math.max(...[[3, 0], [-3, 0], [0, 3], [0, -3]].map(([dx, dy]) => Math.abs(c.h(px + dx * sz / c.S / 3, py + dy * sz / c.S / 3) - hh)));
+        if (sl > 0.25) continue;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz).rotateX(-Math.PI / 2).rotateY(r() * 6.28), mats[k % 3]);
+        m.position.set(px * c.S, hh + 0.03, py * c.S); m.receiveShadow = true; m.renderOrder = 1; this.group.add(m);
+      }
+    }
+  }
+  update(dt: number) {
+    this.t += dt;
+    this.beam.rotation.y = this.t * NIGHT.beam.speed;
+    for (const tq of this.torches.values()) {
+      const f = 0.82 + 0.12 * Math.sin(this.t * 9 + tq.ph) + 0.08 * Math.sin(this.t * 23 + tq.ph * 2);
+      if (tq.light) tq.light.intensity = tq.base * f;
+      const s = tq.flame.scale.x; tq.flame.scale.set(s, s * (0.95 + 0.1 * f), 1); (tq.flame.material as THREE.SpriteMaterial).opacity = 0.75 + 0.25 * f;
+    }
+  }
+}

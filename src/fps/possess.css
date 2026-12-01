@@ -77,3 +77,14 @@ body.ps-touch-on .ps-abil button { min-width: 64px; padding: 4px 6px; font-size:
 .ps-blood { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(150, 0, 0, .45) 80%, rgba(95, 0, 0, .85) 100%); }
 .ps-ddir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 .ps-dd { position: absolute; left: 0; top: 0; width: 300px; height: 300px; border-radius: 50%; border: 7px solid transparent; border-top-color: rgba(255, 45, 30, .9); filter: drop-shadow(0 0 6px rgba(255, 0, 0, .8)); transform: translate(-50%, -50%); }
+
+/* t132: landscape mode for first person on phones — portrait shows a turn-your-phone card over the 3D view */
+.ps-rotate { display: none; }
+@media (orientation: portrait) and (max-width: 900px) {
+  body.ps-touch-on .ps-rotate { display: flex; position: fixed; inset: 0; z-index: 9000; align-items: center; justify-content: center; background: rgba(6, 9, 14, 0.92); color: #f3e6c8; text-align: center; font-family: inherit; }
+  body.ps-touch-on .ps-rotate div { display: flex; flex-direction: column; gap: 10px; padding: 24px; }
+  body.ps-touch-on .ps-rotate span { font-size: 64px; animation: ps-rot 2.2s ease-in-out infinite; }
+  body.ps-touch-on .ps-rotate b { font-size: 22px; }
+  body.ps-touch-on .ps-rotate small { font-size: 14px; opacity: 0.75; }
+}
+@keyframes ps-rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }

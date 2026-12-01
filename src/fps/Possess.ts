@@ -23,7 +23,8 @@ import { logEvent } from '../ui/BugReport';
 import { groundH, heights, standH, setFineHeights, rawH } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
-import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, type FortGrid, type MorroSet } from './morro3d';
+import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
+import { Night } from './night';
 import { carveMorro, morroT93, type T93Set } from './morro93';
 import { oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
@@ -256,6 +257,13 @@ export class Possess {
     this.g = host.g; this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
     this.root = document.createElement('div'); this.root.id = 'possess-root'; document.body.appendChild(this.root);
     document.body.classList.add('possess-on'); document.body.classList.toggle('ps-touch-on', this.touch);
+    if (this.touch) { // t132: first person plays in landscape — go fullscreen and lock it there where the browser allows (Android); else a turn-your-phone card
+      const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+      const lock = () => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => {});
+      try { if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => {}); else lock(); } catch { /* not in a gesture / unsupported */ }
+      const rot = document.createElement('div'); rot.className = 'ps-rotate'; rot.innerHTML = '<div><span>📱</span><b>Turn your phone sideways</b><small>First person plays in landscape · Gira tu teléfono</small></div>';
+      this.root.appendChild(rot);
+    }
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: true });
     this.pr = Math.min(devicePixelRatio, this.touch ? 1.25 : 1.75); this.renderer.setPixelRatio(this.pr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.domElement.className = 'p3d';
@@ -304,7 +312,7 @@ export class Possess {
       new RGBELoader().load(assetUrl('assets/tex/sky_env.hdr'), (hdr) => {
         if (!this.alive) { hdr.dispose(); return; }
         const pm = new THREE.PMREMGenerator(this.renderer), rt = pm.fromEquirectangular(hdr); hdr.dispose(); pm.dispose();
-        scene.environment = rt.texture; scene.environmentIntensity = war ? 0.45 : 0.6; this.envRT = rt;
+        scene.environment = rt.texture; scene.environmentIntensity = war ? 0.45 : 0.6; this.envRT = rt; this.night?.envLoaded();
       }, undefined, (e) => console.warn('hdri', e));
     }
     const T = g.map.terrain, flora: FloraItem[] = [];
@@ -329,6 +337,8 @@ export class Possess {
     }
     }
     this.buildSky(W, D);
+    if (this.ovr && g.map.id === 'morro' && (g.overrun as unknown as { rounds?: boolean } | null)?.rounds) // t132: Hive Rounds on El Morro is a night map
+      this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', lighthouse: LIGHTHOUSE });
     const fl = scene.getObjectByName('floor'); if (fl) fl.receiveShadow = true;
     // t80: El Morro's real walls (fine lidar fort mesh, garitas, lighthouse, plaza) — everything seated on it waits for it
     const morro = g.map.id === 'morro' && !!T;
@@ -540,7 +550,7 @@ export class Possess {
     // t101b: Old San Juan beyond the esplanade (real lidar terrain + NOAA aerial + extruded roofs), hazy in the distance
     if (this.vm.quality !== 'low') void oldSanJuan(S, W, H).then((m) => {
       if (!this.alive) return; this.scene.add(m); this.vm.oldsj = { tris: m.userData.tris as number, built: m.userData.built as number, walls: m.userData.walls as number };
-      this.camera.far = 1700; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog | null; if (fog) fog.far = Math.max(fog.far, 1450);
+      this.camera.far = 1700; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog | null; if (fog && !this.night) fog.far = Math.max(fog.far, 1450);
     }).catch((e) => console.warn('old san juan', e));
   }
 
@@ -1185,6 +1195,8 @@ export class Possess {
   }
   /** t131: Hive Rounds gates in 3D — a timber barricade (posts, planks, X-brace, iron bands) across the way with a
    *  name / price board; it comes down (dust + a short sink) when the gate is bought. Collision: Overrun.gateBlocks. */
+  /** t132: night on El Morro (Hive Rounds) */
+  night: Night | null = null;
   private gtGrp: THREE.Group | null = null; private gtSig = ''; private gtFall: { o: THREE.Object3D; t: number }[] = [];
   private syncGates(dt: number) {
     const ov = this.g.overrun as unknown as { closedGates?: () => { id: string; a: [number, number]; b: [number, number] }[]; stationLabel?: (id: string) => { name: string; price: string; color: string } | undefined } | null;
@@ -1733,6 +1745,11 @@ export class Possess {
     // Sync 2D beam FX + continuous Harbor Beacon shaft into FP tracers
     this.syncBeams(dt);
     this.syncStations(dt); this.syncGates(dt);
+    if (this.night) {
+      this.night.update(dt);
+      const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
+      if (this.fort && this.vm.walls) this.night.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
+    }
     this.casings.update(dt); this.impacts.update(dt, this.camera); this.hurtHud(dt);
     // particles
     let nbits = 0;
