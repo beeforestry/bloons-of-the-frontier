@@ -46,6 +46,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
+import { morroWalls, morroPassages, type WallStats } from './morroWalls';
 import { MuzzleFlash, Casings, Impacts } from './fx';
 import { WEAPON_FEEL, ENEMY_FEEL, recoilProfile, spring, ease, type Spring } from './weaponFeel';
 
@@ -87,6 +88,8 @@ function enemyR(e: Enemy) { return Math.max(0.45, e.data.radius * SZ * 1.15); }
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
 const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
+/** t130b first-person climb rule: look-ahead (m) and the steepest rise a troop can walk up (m per m; stairs ~0.7, fort walls > 2). */
+export const CLIMB = { ahead: 0.45, maxSlope: 1.3 };
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
@@ -217,7 +220,7 @@ export class Possess {
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
-  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, osm: null as null | OsmSet['stats'] };
+  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, osm: null as null | OsmSet['stats'] };
   /** 2026-11-19 living ocean (src/fps/ocean.ts): Gerstner swell + fresnel + shore foam; vm.ocean = test hook. */
   ocean: Ocean | null = null;
   /** 2026-11-23 cliff spray (src/fps/spray.ts): swell-timed white water on cliffs / sea walls / riprap; vm.spray = test hook. */
@@ -510,6 +513,9 @@ export class Possess {
     const envG = g.envs.filter((e) => e.kind === 'garita').map((e) => [e.x, e.y] as [number, number]);
     const fc = f as FortGrid & { t93?: ReturnType<typeof carveMorro> }, lay = fc.t93 ?? carveMorro(f, garitaSpots(f, envG));
     this.fort = f; setFineHeights(g.map.id, (x, y) => fortH(f, x, y));
+    // t130b: steep battered masonry faces + cordon (reshapes the fine heights in front of each wall first, so the mesh follows)
+    this.scene.add(morroPassages(f, S)); // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
+    { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
     const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl); this.scene.add(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
@@ -1066,6 +1072,19 @@ export class Possess {
   };
   private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') { if (this.canScope) this.setAds(false); this.sprint = false; } this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
   /** Hive Rounds: F / gamepad Y at a buy station buys there (true = handled, else the key toggles vehicles). */
+  /** Climb rule for possessed troops (fine first-person heights): block any move that rises faster than CLIMB.maxSlope
+   *  over a short look-ahead; try sliding along each axis before stopping. */
+  climbBlocks = 0;
+  private climbFilter(mx: number, my: number): [number, number] {
+    const o = this.obj; if (!(o instanceof Unit) || this.g.map.id !== 'morro' || !this.fort || (Math.abs(mx) + Math.abs(my) < 1e-3)) return [mx, my]; // El Morro only: its routes are verified (tests/e2e_morro_routes)
+    const g = this.g, mpp = g.map.mpp ?? 0.05, ahead = CLIMB.ahead / mpp, here = standH(g.map, o.x, o.y);
+    const steep = (dx: number, dy: number) => { const L = Math.hypot(dx, dy); if (L < 1e-4) return false; return standH(g.map, o.x + (dx / L) * ahead, o.y + (dy / L) * ahead) - here > CLIMB.maxSlope * CLIMB.ahead; };
+    if (!steep(mx, my)) return [mx, my];
+    this.climbBlocks++;
+    if (Math.abs(mx) > 0.05 && !steep(mx, 0)) return [mx, 0];
+    if (Math.abs(my) > 0.05 && !steep(0, my)) return [0, my];
+    return [0, 0];
+  }
   private interact(): boolean {
     const ov = this.g.overrun as unknown as { interact?: () => boolean } | null;
     return !!ov?.interact?.();
@@ -1300,10 +1319,13 @@ export class Possess {
       fx -= this.padMove.y; sx += this.padMove.x;
     }
     const fwx = -Math.sin(this.yaw), fwz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    // t130b: walls are solid where they are drawn: troops can't walk up anything steeper than a stair (the drawn fine heights),
+    // they slide along the wall instead; ramps / stairs / gate passages stay open, dropping down is allowed. Bugs still climb.
+    const wish = this.climbFilter(fwx * fx + rx * sx, fwz * fx + rz * sx);
     const sprinting = this.sprint && this.canIron && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     if (sprinting && (this.firing || this.padFire)) this.sprint = false;
-    const ctl: ManualCtl = { aim, fire: (this.firing || this.padFire) && !g.paused && this.sprintK < 0.35 && this.raiseK < 0.6, target: best, mx: fwx * fx + rx * sx, my: fwz * fx + rz * sx, ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { aim, fire: (this.firing || this.padFire) && !g.paused && this.sprintK < 0.35 && this.raiseK < 0.6, target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)

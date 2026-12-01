@@ -18,6 +18,8 @@ export const WIDE = { x0: 2745, x1: 2866, y0: 1888, y1: 1946 };
 /** Retaining wall between the lower court (north-west side) and the gun deck, pierced by casemates. */
 export const CASEMATE: [number, number, number, number] = [2878, 1888, 3000, 1828];
 export const COURT = { x0: 2740, x1: 3110, y0: 1690, y1: 1968, hMax: 18.6 };
+/** t130b: the sally port meets the plaza's west arcade on this line (map px y; morroWalls PASSAGES.gate). */
+export const SALLY_Y = 1608;
 export const WELL: [number, number] = [2545, 1805]; // the HQ (2D game building) stands on the plaza centre
 
 const C = FORT.cols, R = FORT.rows, ST = FORT.step;
@@ -86,6 +88,14 @@ function plazaFacades(f: FortGrid, hP: number): Facade[] {
       if (e === 'a') { fc.ax = nx; fc.ay = ny; } else { fc.bx = nx; fc.by = ny; }
     }
   }
+  // t130b: the west arcade opens onto the sally port (an arched portal like the ramp's on the east side)
+  const west = out.filter((fc) => fc.ox < -0.5 && (fc.ay - SALLY_Y) * (fc.by - SALLY_Y) < 0).sort((a, b) => Math.min(a.ax, a.bx) - Math.min(b.ax, b.bx))[0];
+  if (west) west.portal = (SALLY_Y - west.ay) / (west.by - west.ay);
+  if (west?.chapel) { // the chapel front can't share a wall with the sally-port arch: move it to the longest wall without a portal
+    west.chapel = false;
+    const len = (fc: Facade) => Math.hypot(fc.bx - fc.ax, fc.by - fc.ay);
+    const alt = out.filter((fc) => fc.portal == null).sort((a, b) => len(b) - len(a))[0]; if (alt) alt.chapel = true;
+  }
   return out;
 }
 
@@ -106,7 +116,7 @@ export function carveMorro(f: FortGrid & { t93?: T93 }, spots: GaritaSpot[]): T9
   const hCourt = medH(f, 2840, 1800, 24), hDeck = medH(f, 2930, 1920, 16);
   eachIn(COURT.x0, COURT.y0, COURT.x1, COURT.y1, (k) => { if (h[k] < COURT.hMax) { fl[k] = 1; occ[k] = 1; } });
   // main ramp: plaza level -> gentle in the cut -> steep below the arch -> battery deck
-  const portal = facades.find((fc) => fc.portal != null);
+  const portal = facades.find((fc) => fc.portal != null && fc.ox > 0.5);
   const x0 = portal ? portal.ax + (portal.bx - portal.ax) * (portal.portal as number) : 2640;
   const hEnd = medH(f, RAMP.x1 + 20, RAMP.y, 12);
   const knots: [number, number][] = [[x0, hP], [Math.max(x0 + 8, 2668), hP], [RAMP.xa, hP - 4], [RAMP.x1, hEnd]];
