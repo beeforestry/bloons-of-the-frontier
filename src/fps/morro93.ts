@@ -331,7 +331,9 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   }
   // t130: extruded facade sides have stretched UVs (any texture smeared into vertical 'wood grain' stripes): the Plaza de Armas
   // walls are painted lime plaster, so flat ochre + the world-space weathering of weathered() reads truer
-  M.yellow.map = null; M.yellow.color.set(0xd9a957); M.yellow.needsUpdate = true;;
+  M.yellow.map = null; M.yellow.color.set(0xd9a957); M.yellow.needsUpdate = true;
+  // reference photos (Commons: 'Main Level Plaza', 'El Morro courtyard'): the pilasters, arches and cornices are bright white
+  M.white.map = null; M.white.color.set(0xf3efe6); M.white.needsUpdate = true;;
   const mg = new Merge(); const W = (px: number) => px * S;
   const st = { garitas: 0, approaches: 0, bays: 0, chapel: 0, rampSteps: 0, wideSteps: 0, casemates: 0, rings: 0, cannons: 0, arches: 0, red: t.red, deck: t.deck, tris: 0 };
 

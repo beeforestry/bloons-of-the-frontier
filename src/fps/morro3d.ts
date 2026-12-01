@@ -181,7 +181,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   // t80: wall faces of the fort -> weathered ochre plaster / rubble stone with black mould streaks (El Morro ground photos)
   vec3 nW = normalize(vFN); float nY = vFN.y;${ext ? `
   nW = normalize(cross(dFdx(vGW), dFdy(vGW))); nW *= sign(nW.y + 1e-4); nY = nW.y;   // t99: faceted normal -> crisp wall/floor split on the 0.5 m steps` : ''}
-  float wall = smoothstep(0.66, 0.36, nY) * smoothstep(0.2, 0.8, vCls);
+  float wall = smoothstep(0.74, 0.42, nY) * smoothstep(0.2, 0.8, vCls); // t130: steep lidar faces get the full stone (less brown aerial bleed)
   if (wall > 0.001) {
     vec3 n = nW; vec2 w = abs(n.xz) + 0.001; w /= (w.x + w.y);
     vec3 c = wallCol(vec2(vGW.z, vGW.y)) * w.x + wallCol(vec2(vGW.x, vGW.y)) * w.y;
@@ -236,7 +236,8 @@ vec3 wallCol(vec2 p) {
   // t130: the scanned textures carry the colour (was flat colours x texture brightness, which smeared into a cliff-like look)
   vec3 st = texture2D(t_st, p / 3.4).rgb, st2 = texture2D(t_st, p / 9.5 + 0.31).rgb, pl = texture2D(t_pl, p / 2.6).rgb;
   vec4 gm = texture2D(t_gr, p / vec2(11.0, 16.0)); float big = texture2D(t_gr, p / 31.0 + 0.37).b;
-  vec3 stone = mix(st, st2, 0.35) * vec3(0.98, 0.96, 0.9) * (0.88 + 0.28 * big);           // weathered coral-stone masonry (pale grey-tan)
+  // reference photos: weathered grey-brown stone, darker and greyer than the scan, with buff / ochre patches
+  vec3 stone = mix(st, st2, 0.35) * mix(vec3(0.74, 0.72, 0.68), vec3(1.0, 0.93, 0.78), smoothstep(0.45, 0.75, big)) * (0.86 + 0.3 * big);
   vec3 ochre = pl * vec3(1.18, 0.98, 0.72) * (0.85 + big * 0.3);                            // remains of the ochre lime wash
   float plaster = smoothstep(0.7, 0.86, big * 0.7 + (1.0 - gm.g) * 0.45);                    // patches, mostly fallen off
   vec3 c = mix(stone, ochre, plaster * 0.85);
@@ -258,22 +259,50 @@ export function garita(): THREE.Group {
   const door = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.5), dark); door.position.set(0, 0.85, -0.955); door.rotation.y = Math.PI; g.add(door);
   g.userData.garita = true; return g;
 }
-/** El Morro's lighthouse (1908 tower): square tapering tower, pale grey with white corner pilasters, black gallery + lantern. */
+/** El Morro's lighthouse (1908 tower), after the HABS PR-48-A north elevation (sheet 2 of 5) and ground photos (Wikimedia Commons):
+ *  an octagonal slate-grey tower, white string course and arched window surrounds, a white corbelled cornice with a crenellated
+ *  parapet and four small corner turrets with pointed caps; a black lantern (diagonal-lattice glass) under an onion dome + weathervane. */
 export function lighthouse(): THREE.Group {
-  const g = new THREE.Group(), body = new THREE.MeshStandardMaterial({ color: 0xc9c5ba, roughness: 0.9 }), white = new THREE.MeshStandardMaterial({ color: 0xf1eee6, roughness: 0.85 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: 0.5, metalness: 0.4 }), glass = new THREE.MeshStandardMaterial({ color: 0xfff1b8, emissive: 0xffd77a, emissiveIntensity: 0.6, roughness: 0.2 });
+  const g = new THREE.Group();
+  const slate = new THREE.MeshStandardMaterial({ color: 0x7f878c, roughness: 0.92 }), white = new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.85 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.45, metalness: 0.5 }), dark = new THREE.MeshBasicMaterial({ color: 0x14110d });
+  const lat = canvas(128, 128, (c) => { c.fillStyle = '#f6e8b0'; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#1b1d20'; c.lineWidth = 5; for (let k = -128; k < 256; k += 32) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k + 128, 128); c.stroke(); c.beginPath(); c.moveTo(k + 128, 0); c.lineTo(k, 128); c.stroke(); } }, true);
+  lat.repeat.set(4, 1);
+  const glass = new THREE.MeshStandardMaterial({ map: lat, emissive: 0xffd98a, emissiveMap: lat, emissiveIntensity: 0.55, roughness: 0.2 });
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-  add(new THREE.BoxGeometry(5.6, 3.2, 5.6), body, 0, 1.6, 0);                      // keeper's base
-  add(new THREE.BoxGeometry(5.9, 0.3, 5.9), white, 0, 3.3, 0);
-  add(new THREE.CylinderGeometry(1.75, 2.25, 10, 4, 1).rotateY(Math.PI / 4), body, 0, 8.4, 0); // tapering square shaft
-  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) add(new THREE.BoxGeometry(0.35, 10, 0.35), white, x * 1.45, 8.4, z * 1.45);
-  for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.45, 0.9, 0.08), black, 0, 5.5 + i * 2.8, 2.02 - i * 0.1);   // windows
-  add(new THREE.BoxGeometry(4.2, 0.35, 4.2), white, 0, 13.55, 0);                   // cornice
-  add(new THREE.CylinderGeometry(2.2, 2.2, 0.18, 16), black, 0, 13.85, 0);         // gallery deck
-  add(new THREE.CylinderGeometry(2.15, 2.15, 0.9, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0x1b1d1f, wireframe: true }), 0, 14.4, 0); // railing
-  add(new THREE.CylinderGeometry(1.0, 1.0, 1.7, 8), glass, 0, 14.8, 0);            // lantern glass
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; add(new THREE.BoxGeometry(0.07, 1.7, 0.07), black, Math.cos(a) * 1.02, 14.8, Math.sin(a) * 1.02); }
-  add(new THREE.ConeGeometry(1.2, 0.9, 8), black, 0, 16.1, 0); add(new THREE.SphereGeometry(0.16, 8, 6), black, 0, 16.6, 0);
+  const oct = (r: number, h: number) => new THREE.CylinderGeometry(r, r, h, 8, 1).rotateY(Math.PI / 8);
+  const R = 2.9, H = 7.4;
+  add(new THREE.CylinderGeometry(R, R * 1.08, H, 8, 1).rotateY(Math.PI / 8), slate, 0, H / 2, 0);   // body, a slight batter at the foot
+  add(oct(R * 1.09, 0.28), white, 0, 2.6, 0);                                                         // string course
+  for (let i = 0; i < 8; i++) {                                                                       // arched windows on alternate faces
+    if (i % 2) continue;
+    const a = (i / 8) * Math.PI * 2, n = R * Math.cos(Math.PI / 8) + 0.02, x = Math.sin(a) * n, z = Math.cos(a) * n;
+    const sh = new THREE.Shape(); sh.moveTo(-0.38, 0); sh.lineTo(-0.38, 1.2); sh.absarc(0, 1.2, 0.38, Math.PI, 0, true); sh.lineTo(0.38, 0); sh.closePath();
+    const win = new THREE.Mesh(new THREE.ShapeGeometry(sh, 10), dark); win.position.set(x, 3.9, z); win.rotation.y = a; g.add(win);
+    const fr = new THREE.Shape(); fr.moveTo(-0.56, -0.12); fr.lineTo(-0.56, 1.2); fr.absarc(0, 1.2, 0.56, Math.PI, 0, true); fr.lineTo(0.56, -0.12); fr.closePath(); fr.holes.push(sh);
+    const surround = new THREE.Mesh(new THREE.ExtrudeGeometry(fr, { depth: 0.07, bevelEnabled: false, curveSegments: 10 }), white); surround.position.set(x, 3.9, z); surround.rotation.y = a; g.add(surround);
+  }
+  add(oct(R * 1.04, 0.3), white, 0, H - 0.45, 0);                                                     // frieze
+  for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2; add(new THREE.BoxGeometry(0.22, 0.28, 0.25), white, Math.sin(a) * R * 1.07, H - 0.12, Math.cos(a) * R * 1.07).rotation.y = a; } // corbels
+  add(oct(R * 1.16, 0.32), white, 0, H + 0.16, 0);                                                    // cornice slab
+  const wall = add(new THREE.CylinderGeometry(R * 1.12, R * 1.12, 0.5, 8, 1, true).rotateY(Math.PI / 8), white, 0, H + 0.57, 0); (wall.material as THREE.Material).side = THREE.DoubleSide;
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; add(new THREE.BoxGeometry(0.42, 0.32, 0.22), white, Math.sin(a) * R * 1.1, H + 0.98, Math.cos(a) * R * 1.1).rotation.y = a; } // merlons
+  for (let i = 0; i < 4; i++) {                                                                       // corner turrets with pointed caps
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 8, x = Math.sin(a) * R * 1.13, z = Math.cos(a) * R * 1.13;
+    add(new THREE.CylinderGeometry(0.34, 0.3, 1.0, 10), white, x, H + 0.82, z);
+    add(new THREE.ConeGeometry(0.36, 0.7, 10), white, x, H + 1.67, z); add(new THREE.SphereGeometry(0.09, 8, 6), white, x, H + 2.06, z);
+  }
+  // lantern: black drum, gallery, lattice glass, onion dome, finial + weathervane
+  add(oct(1.15, 1.5), black, 0, H + 1.05, 0);
+  add(new THREE.CylinderGeometry(1.55, 1.55, 0.14, 16), black, 0, H + 1.85, 0);
+  add(new THREE.CylinderGeometry(0.95, 0.95, 1.35, 8, 1).rotateY(Math.PI / 8), glass, 0, H + 2.6, 0);
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; add(new THREE.BoxGeometry(0.07, 1.35, 0.07), black, Math.sin(a) * 0.97, H + 2.6, Math.cos(a) * 0.97); }
+  const onion = new THREE.LatheGeometry([[0, 0], [1.0, 0], [1.12, 0.25], [1.05, 0.55], [0.75, 0.95], [0.38, 1.25], [0.15, 1.5], [0.06, 1.7], [0, 1.75]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
+  add(onion, black, 0, H + 3.27, 0);
+  add(new THREE.SphereGeometry(0.17, 10, 8), black, 0, H + 5.15, 0);
+  add(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6), black, 0, H + 5.65, 0);
+  add(new THREE.BoxGeometry(0.7, 0.03, 0.03), black, 0, H + 5.85, 0); add(new THREE.BoxGeometry(0.03, 0.03, 0.7), black, 0, H + 5.85, 0);
+  add(new THREE.BoxGeometry(0.5, 0.18, 0.02), black, 0.15, H + 6.05, 0);                              // vane
   g.userData.lighthouse = true; return g;
 }
 function flagpole(kind: string, t: number): THREE.Group {
