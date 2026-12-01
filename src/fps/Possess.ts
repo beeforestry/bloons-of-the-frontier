@@ -25,6 +25,7 @@ import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
 import { Night } from './night';
+import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, type T93Set } from './morro93';
 import { oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
@@ -206,7 +207,7 @@ export class Possess {
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
   private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private unitMesh!: THREE.InstancedMesh; private shotMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
-  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean }>();
+  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; eyes?: THREE.InstancedMesh }>();
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number }>();
   private walkPhase(e: Enemy, k: number, biped: boolean) {
@@ -222,7 +223,7 @@ export class Possess {
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
-  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, osm: null as null | OsmSet['stats'] };
+  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, undead: 0, osm: null as null | OsmSet['stats'] };
   /** 2026-11-19 living ocean (src/fps/ocean.ts): Gerstner swell + fresnel + shore foam; vm.ocean = test hook. */
   ocean: Ocean | null = null;
   /** 2026-11-23 cliff spray (src/fps/spray.ts): swell-timed white water on cliffs / sea walls / riprap; vm.spray = test hook. */
@@ -775,15 +776,20 @@ export class Possess {
           const tpl = await loadGlbClone(glb); if (!this.alive) return;
           this.bossTpl.set(id, tpl);
         } else {
-          const parts = await loadGlbParts(glb); if (!this.alive || !parts.length) return;
+          const sk = this.night ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
+          const raw = await loadGlbParts(sk ? sk.glb : glb); if (!this.alive || !raw.length) return;
+          const ud = sk ? undeadParts(raw, sk) : null, parts = ud ? ud.parts : raw;
           const cap = glb.startsWith('bloon_') ? 200 : 300;
-          const gait = WALK_GLB[glb], box = gait ? walkBox(parts.map((p) => p.geometry)) : null; // t108: legged bugs walk
+          const gait = sk ? 'biped' : WALK_GLB[glb], box = gait ? walkBox(parts.map((p) => p.geometry)) : null; // t108: legged bugs walk
           const walk = gait ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1) : undefined;
           const meshes = parts.map((p) => {
             if (walk) p.geometry.setAttribute('aWalk', walk);
             const im = new THREE.InstancedMesh(p.geometry, gait ? walkMaterial(p.material as THREE.Material, box!, gait === 'biped') : p.material, cap); im.count = 0; im.frustumCulled = false; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); this.scene.add(im); return im;
           });
-          this.enemySets.set(id, { parts: meshes, n: 0, cap, glb, walk, biped: gait === 'biped' });
+          let eyes: THREE.InstancedMesh | undefined;
+          if (ud) { eyes = new THREE.InstancedMesh(ud.eyes, eyeMaterial(), cap); eyes.count = 0; eyes.frustumCulled = false; this.scene.add(eyes); }
+          this.enemySets.set(id, { parts: meshes, n: 0, cap, glb: sk ? sk.glb : glb, walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes });
+          if (sk) this.vm.undead++;
           if (gait) this.vm.walk.sets++;
         }
         this.vm.towers3d['glb_' + glb] = 1;
@@ -1648,12 +1654,14 @@ export class Possess {
           D.position.set(x, y + bob, z); D.rotation.order = 'XYZ'; D.rotation.set(Math.sin(t * 0.7) * 0.06, e.uid * 1.7, Math.cos(t * 0.6) * 0.06); D.scale.set(k * (1 + 0.1 * hf), k * (1 - 0.14 * hf), k * (1 + 0.1 * hf));
           this.seen.set(e, { x, y, z, c: enemyCol(e) }); nb++;
         } else {
-          const k = Math.max(0.6, e.data.radius * SZ * 1.6), ph = this.walkPhase(e, k, !!set.biped);
+          const k = set.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6), ph = this.walkPhase(e, k, !!set.biped);
           hf = this.enemyPose(D, e, x, gh, z, k, set.walk ? ph : null, dt);
+          if (set.skin) { D.rotation.z -= set.skin.lean + Math.sin(ph * 0.5 + e.uid) * 0.05; D.scale.x *= set.skin.wide; D.scale.z *= set.skin.wide; } // hunched, swaying stagger
           if (set.walk) set.walk.setX(set.n, ph);
           this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
         }
         D.updateMatrix(); const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); for (const im of set.parts) { im.setMatrixAt(set.n, D.matrix); im.setColorAt(set.n, this.tmpC); }
+        set.eyes?.setMatrixAt(set.n, D.matrix);
         set.n++; eg[id] = set.glb; continue;
       }
       if (e.data.family === 'bloon') {
@@ -1683,7 +1691,7 @@ export class Possess {
     this.bloonMesh.count = (this.bloonMesh.userData._n as number) || 0; this.bloonMesh.userData._n = 0;
     this.bloonMesh.instanceMatrix.needsUpdate = true; if (this.bloonMesh.instanceColor) this.bloonMesh.instanceColor.needsUpdate = true;
     this.bugMesh.count = ng;
-    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; set.n = 0; }
+    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } if (set.eyes) { set.eyes.count = set.n; set.eyes.visible = set.n > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; set.n = 0; }
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
     if (this.bugMesh.instanceColor) this.bugMesh.instanceColor.needsUpdate = true;
