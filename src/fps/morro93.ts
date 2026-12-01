@@ -318,17 +318,20 @@ export interface T93Set { group: THREE.Group; stats: { garitas: number; approach
 /** Build every t93 set piece (all merged per material: a dozen draw calls). Heights come from the carved fine grid. */
 export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   const group = new THREE.Group(); group.name = 'morro_t93';
-  const tPl = tex('mr_plaster'), tBr = tex('mr_brick'), tGv = tex('mr_gravel'), tEa = tex('mr_earth'), tDk = tex('mr_deck'), tP2 = tex('plaster');
+  const tPl = tex('mr_plaster'), tOc = tex('mr_ochre'), tBr = tex('mr_brick'), tGv = tex('mr_gravel'), tEa = tex('mr_earth'), tDk = tex('mr_deck'), tP2 = tex('plaster');
   const M = {
     weath: weathered(0xe2dacb, tPl), weathDim: weathered(0x6e665b, tPl, 0.5, 0.2), interior: weathered(0x4a433b, tPl, 0.4, 0.1),
-    yellow: weathered(0xe7ae4c, tP2, 0.35, 0.15), white: weathered(0xf4efe3, tP2, 0.35, 0.05), vault: weathered(0xcfc9bb, tP2, 0.3, 0.05),
+    yellow: weathered(0xffd9a0, tOc, 0.3, 0.12) /* t130: Poly Haven yellow_plaster scan (was a streaky generic plaster tinted orange) */, white: weathered(0xf4efe3, tP2, 0.35, 0.05), vault: weathered(0xcfc9bb, tP2, 0.3, 0.05),
     brick: new THREE.MeshStandardMaterial({ map: tBr, color: 0xd8c4b4, roughness: 0.92 }), gravel: new THREE.MeshStandardMaterial({ map: tGv, color: 0xa99d88, roughness: 1 }),
     step: new THREE.MeshStandardMaterial({ map: tDk, color: 0x9a948a, roughness: 0.95 }), earth: new THREE.MeshStandardMaterial({ map: tEa, color: new THREE.Color().setRGB(3.4, 4.2, 4.4), roughness: 1 }),
     deckTop: new THREE.MeshStandardMaterial({ map: tDk, color: 0xd9d2c4, roughness: 0.95 }), door: new THREE.MeshStandardMaterial({ map: woodDoorTex(), roughness: 0.85 }),
     iron: new THREE.MeshStandardMaterial({ color: 0x26282b, roughness: 0.55, metalness: 0.55 }), wood: new THREE.MeshStandardMaterial({ color: 0x5b3f26, roughness: 0.9 }),
     slit: new THREE.MeshBasicMaterial({ color: 0xe6edf2 }), water: new THREE.MeshStandardMaterial({ color: 0x1d2322, roughness: 0.15, metalness: 0.2 }),
     ring: new THREE.MeshStandardMaterial({ map: ringTex(), transparent: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }),
-  };
+  }
+  // t130: extruded facade sides have stretched UVs (any texture smeared into vertical 'wood grain' stripes): the Plaza de Armas
+  // walls are painted lime plaster, so flat ochre + the world-space weathering of weathered() reads truer
+  M.yellow.map = null; M.yellow.color.set(0xd9a957); M.yellow.needsUpdate = true;;
   const mg = new Merge(); const W = (px: number) => px * S;
   const st = { garitas: 0, approaches: 0, bays: 0, chapel: 0, rampSteps: 0, wideSteps: 0, casemates: 0, rings: 0, cannons: 0, arches: 0, red: t.red, deck: t.deck, tris: 0 };
 

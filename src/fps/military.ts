@@ -428,8 +428,31 @@ async function piece(name: string, len: number, x: number, z: number, ry = 0, y 
   if (col !== undefined) recolor(o, () => col, name === 'barrel'); else recolor(o, () => null);
   return o;
 }
+/** t130: a photo-scanned Poly Haven prop (CC0, art_src/tools/ph_props_t130.mjs) at real size, keeping its PBR textures. */
+async function phPiece(name: string, len: number, x: number, z: number, ry = 0, y = 0, height?: number) {
+  const o = normalise(await raw(name), len, 0, height); o.position.set(x, y, z); o.rotation.y = ry;
+  o.traverse((c) => { const m = c as THREE.Mesh; if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; const mt = m.material as THREE.MeshStandardMaterial; if ('envMapIntensity' in mt) mt.envMapIntensity = 0.8; });
+  return o;
+}
+/** t130: supply / fuel / barrier clusters from the scanned props (wooden crates, ammo cans, steel drums, jerrycans, jersey barriers). */
+async function phProp(k: PropKind): Promise<THREE.Group | null> {
+  const g = new THREE.Group();
+  if (k === 'supply') {
+    g.add(await phPiece('ph_wooden_crate_01', 1.05, -0.65, -0.3, 0.1), await phPiece('ph_wooden_crate_01', 1.05, 0.55, -0.4, -0.08));
+    g.add(await phPiece('ph_ammo_box', 0.36, -0.7, -0.32, 1.65, 0.53), await phPiece('ph_ammo_box', 0.36, -0.35, -0.25, 1.5, 0.53), await phPiece('ph_ammo_box', 0.36, 0.55, -0.4, 1.4, 0.53));
+    g.add(await phPiece('ph_barrel_01', 0.6, 1.45, 0.55, 0.4, 0, 0.9), await phPiece('ph_barrel_01', 0.6, -1.35, 0.8, 1.9, 0, 0.9));
+    g.add(await phPiece('ph_metal_jerrycan_green', 0.36, 0.3, 0.75, 0.3, 0, 0.47), await phPiece('ph_metal_jerrycan_green', 0.36, 0.7, 0.85, -0.2, 0, 0.47));
+  } else if (k === 'fuel') {
+    for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) g.add(await phPiece('ph_barrel_01', 0.6, x * 1.25, z * 1.25, x * 2 + z, 0, 0.9));
+    g.add(await phPiece('ph_metal_jerrycan_green', 0.36, 1.45, 0.1, 0.5, 0, 0.47), await phPiece('ph_metal_jerrycan_green', 0.36, 1.45, -0.35, 0.2, 0, 0.47));
+  } else if (k === 'barrier') {
+    g.add(await phPiece('ph_concrete_road_barrier', 2.0, -1.05, 0, 0.12), await phPiece('ph_concrete_road_barrier', 2.0, 1.05, 0, -0.12));
+  } else return null;
+  return g;
+}
 export async function prop(k: PropKind): Promise<THREE.Group> {
   if (k === 'sandbags') return sandbags();
+  try { const p = await phProp(k); if (p) return p; } catch (e) { console.warn('ph prop', k, e); } // fall back to the Kenney set below
   const g = new THREE.Group();
   if (k === 'supply') { // ammo crates + barrels on a pallet footprint ~3 x 2.4 m
     g.add(await piece('crate_large', SIZE.crate_large, -0.7, -0.3, 0.1, 0, 0x8a7a4e), await piece('crate_large', SIZE.crate_large, 0.62, -0.42, -0.08, 0, 0x7d7048));

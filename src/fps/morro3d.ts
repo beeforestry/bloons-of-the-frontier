@@ -161,7 +161,8 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
 /** Lidar-terrain detail material + the t80 wall-face shader (triplanar ochre plaster, exposed rubble stone, mould streaks, courses). */
 function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext = false) {
   mat.map = ground;
-  const L = new THREE.TextureLoader(), pl = L.load(assetUrl('assets/tex/plaster.webp')), pr = L.load(assetUrl('assets/tex/lh_rock.webp'));
+  // t130: Poly Haven CC0 scans — coral_fort_wall_02 (coral-stone rubble masonry, like El Morro's) and yellow_plaster (the ochre lime wash)
+  const L = new THREE.TextureLoader(), pl = L.load(assetUrl('assets/tex/mr_ochre.webp')), pr = L.load(assetUrl('assets/tex/mr_coral.webp'));
   // t93: floors — Poly Haven CC0 red laterite soil (plazas / lower court / garita walks) and dirty concrete (pale gun decks)
   const te = L.load(assetUrl('assets/tex/mr_earth.webp')), td = L.load(assetUrl('assets/tex/mr_deck.webp'));
   for (const t of [pl, pr, te, td]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
@@ -196,6 +197,13 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     vec3 e = vec3(0.46, 0.22, 0.13) * mix(vec3(1.0), clamp(tx / vec3(0.1306, 0.0499, 0.0279), 0.3, 3.0), 0.25) * mix(1.0, clamp(tl, 0.2, 2.5), 0.75) * (0.82 + 0.36 * bg93);
     e = mix(e, e * vec3(1.12, 1.02, 0.9), smoothstep(0.55, 0.8, texture2D(t_gr, vGW.xz / 9.0).b));  // paler trodden patches
     diffuseColor.rgb = mix(diffuseColor.rgb, e, flt93 * 0.94);
+  } else if (vFl < 0.5 && flt93 > 0.0 && wall < 0.5) {
+    // t130: the 2017 aerial was flown right after Hurricane Maria (dead, brown grass): green the lawns back up.
+    // Only dull yellow-brown pixels change (dry grass); bright sand / pale stone / dark rock keep their colour.
+    vec3 a = diffuseColor.rgb; float l = dot(a, vec3(0.2126, 0.7152, 0.0722));
+    float dry = smoothstep(0.015, 0.07, a.r - a.b) * smoothstep(0.5, 0.25, l) * smoothstep(0.02, 0.05, l) * smoothstep(0.08, 0.02, a.r - a.g * 1.15);
+    vec3 green = vec3(l * 0.72, l * 1.2, l * 0.5) * (0.9 + 0.25 * bg93);
+    diffuseColor.rgb = mix(a, green, dry * flt93 * 0.75);
   } else if (vFl > 1.5 && flt93 > 0.0) {
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
     vec3 d = texture2D(t_dk, vGW.xz / 3.6).rgb * vec3(1.0, 0.95, 0.86) * clamp(0.62 + al * 1.6, 0.55, 1.2) * (0.88 + 0.2 * bg93);
@@ -225,16 +233,14 @@ const EXT_GLSL = `
   }`;
 const WALL_GLSL = `
 vec3 wallCol(vec2 p) {
-  vec3 pl = texture2D(t_pl, p / 2.4).rgb, st = texture2D(t_st, p / 2.8).rgb;
-  vec4 gm = texture2D(t_gr, p / vec2(7.0, 9.0)); float big = texture2D(t_gr, p / 31.0 + 0.37).b;
-  float pll = dot(pl, vec3(0.2126, 0.7152, 0.0722)), stl = dot(st, vec3(0.2126, 0.7152, 0.0722));
-  vec3 ochre = vec3(0.46, 0.34, 0.18) * (0.7 + pll * 1.2) * (0.8 + big * 0.35);           // lime plaster, ochre wash
-  float course = smoothstep(0.0, 0.07, fract(p.y / 0.46)) * smoothstep(1.0, 0.93, fract(p.y / 0.46));
-  float joint = smoothstep(0.0, 0.05, fract(p.x / 0.9 + floor(p.y / 0.46) * 0.5));
-  vec3 stone = vec3(0.34, 0.31, 0.26) * (0.55 + stl * 2.2) * mix(0.62, 1.0, course * joint); // rubble / ashlar where plaster fell off
-  float bare = clamp(gm.g * 1.3 + (0.55 - big) * 0.9, 0.0, 1.0);
-  vec3 c = mix(ochre, stone, clamp(bare * 0.95 + 0.12, 0.0, 1.0));
-  return c * (1.0 - gm.r * 0.82) * (0.86 + 0.14 * big);                                                           // vertical black mould streaks
+  // t130: the scanned textures carry the colour (was flat colours x texture brightness, which smeared into a cliff-like look)
+  vec3 st = texture2D(t_st, p / 3.4).rgb, st2 = texture2D(t_st, p / 9.5 + 0.31).rgb, pl = texture2D(t_pl, p / 2.6).rgb;
+  vec4 gm = texture2D(t_gr, p / vec2(11.0, 16.0)); float big = texture2D(t_gr, p / 31.0 + 0.37).b;
+  vec3 stone = mix(st, st2, 0.35) * vec3(0.98, 0.96, 0.9) * (0.88 + 0.28 * big);           // weathered coral-stone masonry (pale grey-tan)
+  vec3 ochre = pl * vec3(1.18, 0.98, 0.72) * (0.85 + big * 0.3);                            // remains of the ochre lime wash
+  float plaster = smoothstep(0.7, 0.86, big * 0.7 + (1.0 - gm.g) * 0.45);                    // patches, mostly fallen off
+  vec3 c = mix(stone, ochre, plaster * 0.85);
+  return c * (1.0 - gm.r * 0.32) * 1.08;                                                    // soft rain / mould streaks (was 0.7: read as wood grain)
 }`;
 
 // ---------------------------------------------------------------- set pieces

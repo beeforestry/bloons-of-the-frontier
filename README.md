@@ -84,6 +84,18 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   a rolled edge. The held gun's materials get a texture-driven lift, so the gun no longer reads as a black silhouette.
 - Tuning: `WEAPON_FEEL`, `recoilProfile`, `ENEMY_FEEL` in `src/fps/weaponFeel.ts`. Test: `npm run test:feel`.
 
+## Photoreal pass (t130, free CC0 assets from Poly Haven)
+- **Sky:** a photographed partly cloudy sky (Poly Haven pure-sky HDRI) replaces the gradient dome. The environment light comes from the
+  same sky, and the sun light sits where the photo's sun is (48° up, near-white midday light). War maps keep their smoky sky.
+- **El Morro:** the walls use a scanned coral-stone fort wall with soft rain streaks and patches of ochre lime wash (was streaky
+  procedural plaster). The Plaza de Armas walls are painted ochre plaster. The lawns are greened back up, because the 2017 aerial was flown
+  right after Hurricane Maria. The HQ is a Spanish colonial guardhouse with a bell gable and the pads are plastered huts (was a cartoon keep).
+- **Plants (El Morro, Isla de Cabras):** palms replace the cartoon broadleaf trees, and bushes and ferns are photo-scanned plants
+  (calathea, two shrubs, a fern) with alpha-masked leaves and LODs.
+- **Props:** supply and fuel caches and barriers use scanned wooden crates, ammo cans, steel drums, jerrycans and concrete barriers.
+- **Infantry gun:** on foot, troops hold the scanned Poly Haven rifle (pistol for pistol troops).
+- Sources and authors: `CREDITS_military.md` (t130). Converters: `art_src/tools/sky_t130.py`, `ph_flora_t130.mjs`, `ph_props_t130.mjs`.
+
 ## Controller
 Plug in or pair any gamepad the browser supports (Xbox, PlayStation, Switch Pro, 8BitDo…) and press a button. The pad and the mouse/keyboard
 can be used together: moving the mouse hides the pad cursor until the pad is touched again. A hint bar at the bottom shows

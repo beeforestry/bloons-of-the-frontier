@@ -19,7 +19,13 @@ const TEXF: Partial<Record<FloraKind | 'fern' | 'grass' | 'dead', string>> = {
   rock: 'boulder2', rock_big: 'boulder', rock_small: 'boulder3', rock_tall: 'boulder2',
 };
 /** Near (full-detail) radius per model, metres; grass is dropped entirely past GRASS_MAX. */
-export const LOD_FAR: Record<string, number> = { palm: 22, oak: 20, jungle: 20, pine: 20, dead: 20, bush: 10, fern: 9, grass: 7, boulder: 16, boulder2: 14, boulder3: 11 };
+/** t130: Puerto Rico coast (El Morro, Isla de Cabras): no temperate broadleaf trees — palms instead — and the bushes / ferns
+ *  are photo-scanned Poly Haven plants (CC0) with alpha-masked leaves. */
+const PR_TEXF: Partial<Record<string, string>> = { oak: 'palm', tree: 'palm', tree_detailed: 'palm', bush: 'ph_calathea_orbifolia_01', bush_big: 'ph_shrub_02', fern: 'ph_fern_02' };
+const PR_ALT: Partial<Record<string, string>> = { bush: 'ph_shrub_04', fern: 'ph_fern_02' }; // every other bush is the leafy shrub
+/** Size factor for the scanned plants (their models are unit height like the rest; these read best a bit larger). */
+const PR_SCALE: Record<string, number> = { ph_calathea_orbifolia_01: 0.8, ph_shrub_02: 1.1, ph_shrub_04: 1.2, ph_fern_02: 1.3 };
+export const LOD_FAR: Record<string, number> = { ph_fern_02: 10, ph_shrub_02: 14, ph_shrub_04: 12, ph_calathea_orbifolia_01: 10, palm: 22, oak: 20, jungle: 20, pine: 20, dead: 20, bush: 10, fern: 9, grass: 7, boulder: 16, boulder2: 14, boulder3: 11 };
 const GRASS_MAX = 34;
 const tloader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 type TexModel = { lod: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial };
@@ -36,8 +42,8 @@ function matFor(tm: TexModel, detail: number, burnt = false): THREE.Material {
   if (tm.mat.userData.keep) return detail >= 1 ? tm.mat : (l[0] ??= Object.assign(tm.mat.clone(), { normalMap: null, onBeforeCompile: tm.mat.onBeforeCompile, customProgramCacheKey: tm.mat.customProgramCacheKey })); // t101b boulders: own shader
   if (detail >= 2) return tm.mat;
   return (l[detail] ??= detail === 1
-    ? new THREE.MeshStandardMaterial({ map: tm.mat.map, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.6 })
-    : new THREE.MeshLambertMaterial({ map: tm.mat.map, side: THREE.DoubleSide }));
+    ? new THREE.MeshStandardMaterial({ map: tm.mat.map, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.6, alphaTest: tm.mat.alphaTest })
+    : new THREE.MeshLambertMaterial({ map: tm.mat.map, side: THREE.DoubleSide, alphaTest: tm.mat.alphaTest }));
 }
 /** Unit-height LOD0/LOD1 geometry (base y=0, trunk at origin) + the model's PBR material. */
 function loadTex(file: string): Promise<TexModel> {
@@ -55,6 +61,7 @@ function loadTex(file: string): Promise<TexModel> {
       for (const g of [a.g, b.g]) { g.translate(0, -box.min.y, 0); g.scale(k, k, k); }
       const src = a.m.material as THREE.MeshStandardMaterial;
       const mat = new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, roughness: 0.88, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.6 });
+      if (src.alphaTest > 0 || src.transparent) { mat.alphaTest = src.alphaTest || 0.5; mat.userData.cut = true; } // t130: scanned leaf cards (alpha-masked)
       if (mat.normalMap) mat.normalScale.set(0.8, 0.8);
       mat.name = 'flora_tex_' + file;
       return { lod: [a.g, b.g], mat };
@@ -189,12 +196,13 @@ function material(name: string, kind: FloraKind, burnt: boolean) {
 
 /** All items as instanced meshes (one per kind x variant x material). Resolves once every model is in. */
 /** `detail`: 2 = PBR + normal maps (high), 1 = PBR base colour only (medium), 0 = Lambert base colour (low). */
-export async function floraField(items: FloraItem[], shadows: boolean, detail = 2): Promise<THREE.Group> {
+export async function floraField(items: FloraItem[], shadows: boolean, detail = 2, prCoast = false): Promise<THREE.Group> {
   const grp = new THREE.Group(); grp.name = 'flora';
   const groups = new Map<string, FloraItem[]>(), tex = new Map<string, FloraItem[]>();
-  for (const it of items) {
+  for (const [idx, it] of items.entries()) {
     if (it.burnt && (it.k === 'tree' || it.k === 'oak' || it.k === 'tree_detailed')) it.k = 'dead';
-    const f = TEXF[it.k];
+    let f = TEXF[it.k];
+    if (prCoast && !it.burnt && PR_TEXF[it.k]) { f = (idx % 2 && PR_ALT[it.k]) || PR_TEXF[it.k]; if (PR_SCALE[f!]) it.h *= PR_SCALE[f!]; }
     if (f) { const fk = f + (it.burnt ? '#b' : ''); (tex.get(fk) ?? tex.set(fk, []).get(fk)!).push(it); continue; }
     const k = it.k + (it.burnt ? '#b' : ''); (groups.get(k) ?? groups.set(k, []).get(k)!).push(it);
   }

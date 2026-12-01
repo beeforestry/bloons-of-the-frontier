@@ -87,6 +87,8 @@ function enemyR(e: Enemy) { return Math.max(0.45, e.data.radius * SZ * 1.15); }
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
 const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
+/** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
+const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
 const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a };
 function elemTint(e: Enemy): number | null {
@@ -215,7 +217,7 @@ export class Possess {
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
-  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, osm: null as null | OsmSet['stats'] };
+  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, osm: null as null | OsmSet['stats'] };
   /** 2026-11-19 living ocean (src/fps/ocean.ts): Gerstner swell + fresnel + shore foam; vm.ocean = test hook. */
   ocean: Ocean | null = null;
   /** 2026-11-23 cliff spray (src/fps/spray.ts): swell-timed white water on cliffs / sea walls / riprap; vm.spray = test hook. */
@@ -287,7 +289,7 @@ export class Possess {
     // warm late-afternoon light (t42, after the user's FPS reference): soft sky fill + low golden sun, shadows on desktop
     const war = this.isWar; // t50: Tropical = warzone (smoky, dimmer, orange sun through haze)
     const hemi = war ? new THREE.HemisphereLight(0xd8cfc0, 0x3a342c, 1.05) : new THREE.HemisphereLight(0xfff0d8, 0x56603a, 1.25); hemi.layers.enableAll(); scene.add(hemi);
-    const sun = new THREE.DirectionalLight(war ? 0xffb878 : 0xffd9a8, war ? 2.0 : 2.4); sun.position.copy(this.sunDir).multiplyScalar(80); scene.add(sun, sun.target); this.sun = sun; sun.layers.enableAll();
+    const sun = new THREE.DirectionalLight(war ? 0xffb878 : 0xfff0dc, war ? 2.0 : 2.4); /* t130: high midday sun (photo sky) is near white */ sun.position.copy(this.sunDir).multiplyScalar(80); scene.add(sun, sun.target); this.sun = sun; sun.layers.enableAll();
     if (!this.touch && this.vm.quality !== 'low') {
       // t51: 2k map over a tighter box that follows the possessed view (see placeSun) -> ~2.7 cm texels near you
       this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -345,7 +347,7 @@ export class Possess {
       if (!T && !m.burnt && /^(oak|tree|pine|palm|bush|fern)/.test(m.k)) for (let i = 0; i < 2; i++) { const a = fr() * 6.28, r = 0.6 + fr() * 1.6; flora.push({ k: 'grass', h: 0.35 + fr() * 0.3, x: x * S + Math.cos(a) * r, y: gy(x, y) - 0.02, z: y * S + Math.sin(a) * r, rot: fr() * 6.28 }); }
     }
     for (const o of g.obstacles) if (o.alive) flora.push(o.kind === 'rock' ? { k: 'rock_big', h: 1.5, x: o.x * S, y: gy(o.x, o.y) - 0.1, z: o.y * S, rot: -o.ang } : { k: 'log', h: 0.55, x: o.x * S, y: gy(o.x, o.y), z: o.y * S, rot: -o.ang + Math.PI / 2 });
-    void fortP.then(() => { if (morro || cabras) for (const it of flora) it.y = standH(g.map, it.x / S, it.z / S) - 0.05; return floraField(flora, !this.touch && this.vm.quality !== 'low', { high: 2, medium: 1, low: 0 }[this.vm.quality]); }).then((f) => {
+    void fortP.then(() => { if (morro || cabras) for (const it of flora) it.y = standH(g.map, it.x / S, it.z / S) - 0.05; return floraField(flora, !this.touch && this.vm.quality !== 'low', { high: 2, medium: 1, low: 0 }[this.vm.quality], morro || cabras); }).then((f) => {
       if (!this.alive) return; scene.add(f); this.vm.flora = flora.length; this.floraGrp = f;
       (f.userData.updateLod as (c: THREE.Camera, force?: boolean) => void)(this.camera, true);
       this.vm.tex.flora = f.userData.texKinds as number; this.vm.tex.lod = f.children.filter((m) => m.userData.lod === 1).length;
@@ -364,9 +366,11 @@ export class Possess {
     }
     // buildings (HQ keep + pads)
     const stone = lam(g.map.id === 'morro' ? 0xc9a462 : 0x8b8f99), roof = lam(g.map.id === 'morro' ? 0x8a4a2e : 0x3a6fd0); // t80: El Morro HQ in ochre plaster + terracotta
+    const colonial = g.map.id === 'morro' ? colonialMats() : null;
     for (const b of g.buildings) if (b.alive) {
       const grp = new THREE.Group();
-      if (b.isHQ) {
+      if (colonial) { grp.add(b.isHQ ? guardhouse(colonial) : hut(colonial)); grp.rotation.y = 0.35; }
+      else if (b.isHQ) {
         grp.add(at(new THREE.Mesh(new THREE.BoxGeometry(6, 4, 6), stone), 0, 2, 0));
         grp.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.5, 7, 8), stone), 0, 5.5, 0));
         grp.add(at(new THREE.Mesh(new THREE.ConeGeometry(2, 2.5, 8), roof), 0, 10.2, 0));
@@ -381,8 +385,13 @@ export class Possess {
 
   /** Gradient sky dome + sun glow + horizon fog + a ring of distant hazy hills (cheap: ~3 draw calls). */
   private buildSky(W: number, D: number) {
-    const war = this.isWar;
-    const { scene } = this, HOR = new THREE.Color(war ? 0x9b9387 : 0xdde4df), ZEN = new THREE.Color(war ? 0x5e646c : 0x5f97cf), WARM = new THREE.Color(war ? 0xe0a060 : 0xffe2b8), LOW = new THREE.Color(war ? 0x6a645a : 0xa9b5a6);
+    const war = this.isWar, photo = !war;
+    if (photo) { // t130: the photo sky's sun is 48° up: keep the old compass direction, raise the light to match (shadows agree with the sky)
+      const az = Math.atan2(this.sunDir.z, this.sunDir.x), e = SKY_PHOTO.elev;
+      this.sunDir.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)).normalize();
+      this.sun?.position.copy(this.sunDir).multiplyScalar(80);
+    }
+    const { scene } = this, HOR = new THREE.Color(war ? 0x9b9387 : photo ? SKY_PHOTO.horizon : 0xdde4df), ZEN = new THREE.Color(war ? 0x5e646c : 0x5f97cf), WARM = new THREE.Color(war ? 0xe0a060 : 0xffe2b8), LOW = new THREE.Color(war ? 0x6a645a : 0xa9b5a6);
     scene.background = HOR.clone(); scene.fog = this.isCabras ? new THREE.Fog(HOR.getHex(), 260, 3200) : this.real ? new THREE.Fog(HOR.getHex(), 180, 1000) : new THREE.Fog(HOR.getHex(), war ? 28 : 40, war ? 150 : 185);
     const sky = new THREE.Group(); sky.name = 'sky';
     const geo = new THREE.SphereGeometry(360, 32, 16), pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color(), n = new THREE.Vector3();
@@ -395,6 +404,20 @@ export class Possess {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const dome = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     dome.renderOrder = -2; sky.add(dome);
+    if (photo) {
+      // t130: photographed sky (Poly Haven CC0 pure-sky HDRI, upper hemisphere) over the gradient; the gradient stays as the
+      // below-horizon fill and as the fallback until the texture arrives. Rotated so the photo's sun sits where the light comes from.
+      const pg = new THREE.SphereGeometry(355, 64, 24, 0, Math.PI * 2, 0, Math.PI * SKY_PHOTO.crop);
+      const pm = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, transparent: true, opacity: 0 });
+      const pd = new THREE.Mesh(pg, pm); pd.renderOrder = -1; pd.name = 'skyphoto';
+      const phi = SKY_PHOTO.u * Math.PI * 2, azLocal = Math.atan2(Math.sin(phi), -Math.cos(phi));
+      pd.rotation.y = azLocal - Math.atan2(this.sunDir.z, this.sunDir.x);
+      new THREE.TextureLoader().load(assetUrl('assets/tex/sky_photo.webp'), (t) => {
+        if (!this.alive) { t.dispose(); return; }
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; pm.map = t; pm.opacity = 1; pm.transparent = false; pm.needsUpdate = true; this.vm.skyPhoto = true;
+      }, undefined, (e) => console.warn('sky photo', e));
+      sky.add(pd);
+    }
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d')!, gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, 'rgba(255,255,250,1)'); gr.addColorStop(0.07, 'rgba(255,252,236,1)'); gr.addColorStop(0.22, 'rgba(255,224,170,0.5)'); gr.addColorStop(1, 'rgba(255,205,150,0)');
     x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
@@ -634,7 +657,9 @@ export class Possess {
       // Raider gunners get the pintle MG / rotary, Scorpion commanders the turret roof + main gun.
       const vgName = unitVmGlb(o.data.id, this.g.unitTier(o.data.id)), meta = vgName ? UNIT_VM[vgName] : undefined;
       let vg: THREE.Group | null = null;
-      if (vgName && meta) {
+      // t130: on foot, infantry hold the photo-scanned Poly Haven rifle / pistol (gun() below) instead of the low-poly Blender guns;
+      // vehicles and the Aegis Beam keep their own models
+      if (vgName && meta && (veh || vgName === 'gun_aegis_beam')) {
         try {
           const model = await loadGlbClone(vgName); if (!this.alive) return;
           model.rotation.y = Math.PI / 2; model.updateMatrixWorld(true); // our Blender guns face +X; camera looks down -Z
@@ -974,7 +999,7 @@ export class Possess {
       const lift = (mat: THREE.Material) => {
         const s = mat as THREE.MeshStandardMaterial; if (!('emissive' in s) || (s as unknown as { blending: number }).blending === THREE.AdditiveBlending) return mat;
         const c = s.clone(), base = (c.color ?? new THREE.Color(0x444444)).clone();
-        if (c.map) { c.emissiveMap = c.map; c.emissive = base.multiplyScalar(0.32); } // glow follows the texture: parts / edges keep their contrast
+        if (c.map) { c.emissiveMap = c.map; c.emissive = base.multiplyScalar(c.normalMap ? 0.04 : 0.32); } // scanned PBR guns (normal-mapped) need only a touch // glow follows the texture: parts / edges keep their contrast
         else { const lum = base.r * 0.3 + base.g * 0.59 + base.b * 0.11; c.emissive = lum < 0.12 ? new THREE.Color(0x15171b) : base.multiplyScalar(0.14); }
         if ('envMapIntensity' in c) c.envMapIntensity = Math.max(c.envMapIntensity ?? 1, 1.3);
         if ('roughness' in c && c.metalness > 0.5) c.roughness = Math.max(0.3, c.roughness * 0.85);
@@ -1801,3 +1826,60 @@ export function possess(host: PossessHost, obj: Target, opts: PossessOpts = {}):
   return cur;
 }
 export function current() { return cur; }
+
+// ---------------------------------------------------------------- t130 El Morro: colonial HQ / base buildings
+type ColonialMats = { plaster: THREE.MeshStandardMaterial; stone: THREE.MeshStandardMaterial; trim: THREE.MeshStandardMaterial; dark: THREE.MeshBasicMaterial; wood: THREE.MeshStandardMaterial; iron: THREE.MeshStandardMaterial };
+let colonialCache: ColonialMats | null = null;
+/** Poly Haven CC0 scans: yellow_plaster (lime wash) and coral_fort_wall_02 (plinth), as on the fort walls. */
+function colonialMats(): ColonialMats {
+  if (colonialCache) return colonialCache;
+  const L = new THREE.TextureLoader(), t = (n: string, r: number) => { const x = L.load(assetUrl(`assets/tex/${n}.webp`)); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(r, r); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; return x; };
+  colonialCache = {
+    plaster: new THREE.MeshStandardMaterial({ map: t('mr_ochre', 2), color: 0xf2d79a, roughness: 0.95 }),
+    stone: new THREE.MeshStandardMaterial({ map: t('mr_coral', 1.5), color: 0xe6ddcc, roughness: 0.95 }),
+    trim: new THREE.MeshStandardMaterial({ color: 0xefe8d8, roughness: 0.9 }),
+    dark: new THREE.MeshBasicMaterial({ color: 0x15110c }),
+    wood: new THREE.MeshStandardMaterial({ color: 0x5a3d26, roughness: 0.85 }),
+    iron: new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.6 }),
+  };
+  return colonialCache;
+}
+const box3 = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; };
+/** Arched opening (dark) with a white plaster surround, on the +Z face at x. */
+function archDoor(M: ColonialMats, x: number, z: number, w: number, h: number): THREE.Group {
+  const g = new THREE.Group(), r = w / 2;
+  const sh = new THREE.Shape(); sh.moveTo(-r, 0); sh.lineTo(-r, h - r); sh.absarc(0, h - r, r, Math.PI, 0, true); sh.lineTo(r, 0); sh.closePath();
+  const hole = new THREE.Mesh(new THREE.ShapeGeometry(sh, 12), M.dark); hole.position.set(x, 0, z + 0.02); g.add(hole);
+  const outer = new THREE.Shape(); const R = r + 0.22; outer.moveTo(-R, 0); outer.lineTo(-R, h - r); outer.absarc(0, h - r, R, Math.PI, 0, true); outer.lineTo(R, 0); outer.closePath(); outer.holes.push(sh);
+  const sur = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: 0.08, bevelEnabled: false, curveSegments: 12 }), M.trim); sur.position.set(x, 0, z); g.add(sur);
+  return g;
+}
+/** HQ: a Spanish colonial guardhouse (cuerpo de guardia) — ochre lime-washed walls on a coral-stone plinth, white cornice,
+ *  arched doors and windows with iron grilles, crenellated flat roof and a small bell gable (espadaña). */
+function guardhouse(M: ColonialMats): THREE.Group {
+  const g = new THREE.Group(), W = 8, D = 6, H = 4.4;
+  g.add(box3(W + 0.4, 0.7, D + 0.4, M.stone, 0, 0.35, 0));                 // plinth
+  g.add(box3(W, H, D, M.plaster, 0, 0.7 + H / 2, 0));                       // walls
+  g.add(box3(W + 0.3, 0.25, D + 0.3, M.trim, 0, 0.7 + H + 0.12, 0));        // cornice
+  for (let i = 0; i < 7; i++) for (const z of [-1, 1]) g.add(box3(0.5, 0.55, 0.35, M.plaster, -W / 2 + 0.6 + i * ((W - 1.2) / 6), 0.7 + H + 0.5, z * (D / 2 - 0.05))); // merlons
+  for (let i = 0; i < 5; i++) for (const x of [-1, 1]) g.add(box3(0.35, 0.55, 0.5, M.plaster, x * (W / 2 - 0.05), 0.7 + H + 0.5, -D / 2 + 0.6 + i * ((D - 1.2) / 4)));
+  for (const x of [-2.4, 0, 2.4]) { const d = archDoor(M, x, D / 2, x === 0 ? 1.5 : 1.1, x === 0 ? 2.9 : 2.0); d.position.y = x === 0 ? 0.7 : 1.6; g.add(d); }
+  for (const x of [-2.4, 2.4]) for (let k = -2; k <= 2; k++) { const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.9, 5), M.iron); bar.position.set(x + k * 0.18, 2.55, D / 2 + 0.1); g.add(bar); }
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.1), M.wood); door.position.set(0, 0.7 + 1.05, D / 2 + 0.03); g.add(door);
+  // espadaña: stepped bell gable over the front wall with one arched bell opening
+  const ga = new THREE.Shape(); ga.moveTo(-1.4, 0); ga.lineTo(-1.4, 1.6); ga.lineTo(-0.9, 1.6); ga.lineTo(-0.9, 2.3); ga.absarc(0, 2.3, 0.9, Math.PI, 0, true); ga.lineTo(0.9, 1.6); ga.lineTo(1.4, 1.6); ga.lineTo(1.4, 0); ga.closePath();
+  const hole = new THREE.Path(); hole.moveTo(-0.45, 0.6); hole.lineTo(-0.45, 1.75); hole.absarc(0, 1.75, 0.45, Math.PI, 0, true); hole.lineTo(0.45, 0.6); hole.closePath(); ga.holes.push(hole);
+  const gable = new THREE.Mesh(new THREE.ExtrudeGeometry(ga, { depth: 0.45, bevelEnabled: false, curveSegments: 10 }), M.plaster); gable.position.set(0, 0.7 + H + 0.25, D / 2 - 0.45); gable.castShadow = true; g.add(gable);
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 0.45, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x6b4a24, metalness: 0.8, roughness: 0.35, side: THREE.DoubleSide })); bell.position.set(0, 0.7 + H + 0.25 + 1.4, D / 2 - 0.22); g.add(bell);
+  g.add(box3(0.12, 0.12, 0.6, M.wood, 0, 0.7 + H + 0.25 + 1.68, D / 2 - 0.22));
+  g.add(box3(3, 0.08, 0.5, M.stone, 0, 0.74, D / 2 + 0.6)); g.add(box3(2.4, 0.16, 0.5, M.stone, 0, 0.62, D / 2 + 1.0)); // steps
+  g.userData.colonial = 'guardhouse'; return g;
+}
+/** Base pad building: a small flat-roofed plastered storehouse with a parapet and one arched door. */
+function hut(M: ColonialMats): THREE.Group {
+  const g = new THREE.Group(), W = 4, D = 3.6, H = 2.8;
+  g.add(box3(W + 0.25, 0.4, D + 0.25, M.stone, 0, 0.2, 0)); g.add(box3(W, H, D, M.plaster, 0, 0.4 + H / 2, 0));
+  g.add(box3(W + 0.2, 0.18, D + 0.2, M.trim, 0, 0.4 + H + 0.09, 0)); g.add(box3(W, 0.35, 0.18, M.plaster, 0, 0.4 + H + 0.35, D / 2 - 0.09));
+  const d = archDoor(M, 0, D / 2, 1.1, 2.0); d.position.y = 0.4; g.add(d);
+  g.userData.colonial = 'hut'; return g;
+}

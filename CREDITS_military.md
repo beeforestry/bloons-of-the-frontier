@@ -45,7 +45,7 @@ Burnt/dead plant variants are recoloured + reshaped Nature Kit models; wrecks ar
 | military/gun_pistol_ph.glb | Service Pistol — https://polyhaven.com/a/service_pistol | Poly Haven |
 | tex/glove.webp, glove_n.webp | Brown Leather — https://polyhaven.com/a/brown_leather | Poly Haven |
 | tex/fabric.webp, fabric_n.webp | Denim Fabric 04 — https://polyhaven.com/a/denim_fabric_04 | Poly Haven |
-| tex/sky_env.hdr (256x128 environment light) | Kiara 7 Late Afternoon HDRI — https://polyhaven.com/a/kiara_7_late-afternoon | Greg Zaal (Poly Haven) |
+| ~~tex/sky_env.hdr~~ (replaced in t130, see below) | Kiara 7 Late Afternoon HDRI — https://polyhaven.com/a/kiara_7_late-afternoon | Greg Zaal (Poly Haven) |
 Converted by art_src/tools/fp_assets_t51.mjs: LOD0 thinned to ~45 %, LOD1 ~25 % of that, 512 px WebP textures, meshopt.
 
 ## t53 — El Morro map rebuilt from real public-domain data
@@ -228,3 +228,22 @@ Shipped textures (all downscaled to 512 px WebP, `public/assets/tex/`), all **Po
 | Aerial photo used to heal / repaint the lane strip | NOAA NGS Emergency Response Imagery, Hurricane Maria, layer 20170924b-rgb (z20) | US public domain / CC0 |
 | Elevation along the lanes and under buildings | USGS 3DEP 1 m lidar DEM, PR_PRVI_E_2018 (already in the maps) | US public domain |
 The derived files (src/data/osm.generated.json, the lanes / grid in src/data/maps.generated.json, public/assets/maps/morro/oldsj.dat) are a Produced Work from OSM data. Regeneration: tools/osm/README.md. The game shows "© OpenStreetMap contributors" on the minimap of both maps.
+
+## t130 — photoreal pass: sky, El Morro stone, tropical plants, props (all CC0 1.0, Poly Haven — https://polyhaven.com/license)
+Downloaded through the Poly Haven API and converted by `art_src/tools/sky_t130.py`, `art_src/tools/ph_flora_t130.mjs` and
+`art_src/tools/ph_props_t130.mjs` (meshes simplified to a triangle budget, 512 px WebP textures, meshopt; leaf alpha merged into the base colour).
+| File | Source asset | Author(s) | Used for |
+|---|---|---|---|
+| tex/sky_photo.webp, tex/sky_env.hdr | Kloofendal 48d Partly Cloudy (Pure Sky) — https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | Greg Zaal, Jarod Guest | first-person sky dome + matching environment light (replaces the Kiara 7 env) |
+| tex/mr_coral.webp | Coral Fort Wall 02 — https://polyhaven.com/a/coral_fort_wall_02 | Dimitrios Savva | El Morro / El Cañuelo wall faces, guardhouse plinth |
+| tex/mr_ochre.webp | Yellow Plaster — https://polyhaven.com/a/yellow_plaster | Rob Tuytel | ochre lime wash on the walls, El Morro guardhouse + huts |
+| flora_tex/ph_fern_02.glb | Fern 02 — https://polyhaven.com/a/fern_02 | Rob Tuytel, Rico Cilliers | ferns (Puerto Rico maps) |
+| flora_tex/ph_shrub_02.glb | Shrub 02 — https://polyhaven.com/a/shrub_02 | Rico Cilliers | large bushes (Puerto Rico maps) |
+| flora_tex/ph_shrub_04.glb | Shrub 04 — https://polyhaven.com/a/shrub_04 | Rico Cilliers | bushes (Puerto Rico maps) |
+| flora_tex/ph_calathea_orbifolia_01.glb | Calathea Orbifolia 01 — https://polyhaven.com/a/calathea_orbifolia_01 | Rob Tuytel, Rico Cilliers | broad-leaf tropical undergrowth (Puerto Rico maps) |
+| military/ph_ammo_box.glb | Ammo Box — https://polyhaven.com/a/ammo_box | DanKit | supply caches |
+| military/ph_metal_jerrycan_green.glb | Metal Jerrycan Green — https://polyhaven.com/a/metal_jerrycan_green | Ulan Cabanilla | supply / fuel caches |
+| military/ph_barrel_01.glb | Barrel_01 — https://polyhaven.com/a/Barrel_01 | Jorge Camacho | supply / fuel drums |
+| military/ph_wooden_crate_01.glb | Wooden Crate 01 — https://polyhaven.com/a/wooden_crate_01 | James Ray Cock | supply crates |
+| military/ph_concrete_road_barrier.glb | Concrete Road Barrier — https://polyhaven.com/a/concrete_road_barrier | Amal Kumar | barriers |
+The infantry viewmodel now uses the existing Poly Haven rifle / pistol (t51) on foot. The El Morro guardhouse (HQ) and huts are our own procedural models.
