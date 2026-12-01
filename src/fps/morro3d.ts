@@ -121,6 +121,19 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     pos[k * 3] = px * S; pos[k * 3 + 1] = f.h[s] - (edge ? 1.5 : 0); pos[k * 3 + 2] = py * S;
     uv[k * 2] = px / mapW; uv[k * 2 + 1] = 1 - py / mapH; cls[k] = f.cls[s]; flo[k] = fl ? fl[s] : 0;
   }
+  // t130: 3x3 median on the masonry heights — removes lidar speckle (the 'craggy cliff' look) but keeps wall edges and tops sharp
+  { const y0 = new Float32Array(cols * rows); for (let k = 0; k < cols * rows; k++) y0[k] = pos[k * 3 + 1];
+    const w = new Float32Array(9);
+    for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) {
+      const k = r * cols + c; if (cls[k] < 0.5) continue;
+      let n = 0; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) w[n++] = y0[(r + dr) * cols + c + dc];
+      w.sort(); pos[k * 3 + 1] = w[4];
+    } }
+  // t130: depth below the local wall top (max within ~3 m) and local relief -> the shader draws the cordon + parapet on tall walls
+  const top = new Float32Array(cols * rows), low = new Float32Array(cols * rows), cell = FORT.step * step * S, rad = Math.max(1, Math.round(3 / cell));
+  { const t1 = new Float32Array(cols * rows), l1 = new Float32Array(cols * rows);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { let mx = -1e9, mn = 1e9; for (let d = -rad; d <= rad; d++) { const cc = Math.max(0, Math.min(cols - 1, c + d)), y = pos[(r * cols + cc) * 3 + 1]; if (y > mx) mx = y; if (y < mn) mn = y; } t1[r * cols + c] = mx; l1[r * cols + c] = mn; }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { let mx = -1e9, mn = 1e9; for (let d = -rad; d <= rad; d++) { const rr = Math.max(0, Math.min(rows - 1, r + d)), q = rr * cols + c; if (t1[q] > mx) mx = t1[q]; if (l1[q] < mn) mn = l1[q]; } const k = r * cols + c; top[k] = mx - pos[k * 3 + 1]; low[k] = mx - mn; } }
   // smooth normals over the whole grid (central differences), so chunk seams light identically
   const nrm = new Float32Array(cols * rows * 3), d = FORT.step * step * S;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -134,10 +147,10 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
   for (let r0 = 0; r0 < rows - 1; r0 += CH - 1) for (let c0 = 0; c0 < cols - 1; c0 += CH - 1) {
     const rN = Math.min(CH, rows - r0), cN = Math.min(CH, cols - c0);
     if (o.skipBelow != null) { let hi = -1e9; for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) hi = Math.max(hi, pos[((r0 + r) * cols + c0 + c) * 3 + 1]); if (hi < o.skipBelow) continue; }
-    const P = new Float32Array(rN * cN * 3), N = new Float32Array(rN * cN * 3), U = new Float32Array(rN * cN * 2), C = new Float32Array(rN * cN), F = new Float32Array(rN * cN);
+    const P = new Float32Array(rN * cN * 3), N = new Float32Array(rN * cN * 3), U = new Float32Array(rN * cN * 2), C = new Float32Array(rN * cN), F = new Float32Array(rN * cN), TP = new Float32Array(rN * cN * 2);
     for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) {
       const src = (r0 + r) * cols + (c0 + c), dst = r * cN + c;
-      P.set(pos.subarray(src * 3, src * 3 + 3), dst * 3); N.set(nrm.subarray(src * 3, src * 3 + 3), dst * 3); U.set(uv.subarray(src * 2, src * 2 + 2), dst * 2); C[dst] = cls[src]; F[dst] = flo[src];
+      P.set(pos.subarray(src * 3, src * 3 + 3), dst * 3); N.set(nrm.subarray(src * 3, src * 3 + 3), dst * 3); U.set(uv.subarray(src * 2, src * 2 + 2), dst * 2); C[dst] = cls[src]; F[dst] = flo[src]; TP[dst * 2] = top[src]; TP[dst * 2 + 1] = low[src];
     }
     const idx = new Uint16Array((rN - 1) * (cN - 1) * 6); let n = 0;
     for (let r = 0; r < rN - 1; r++) for (let c = 0; c < cN - 1; c++) {
@@ -151,7 +164,7 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     if (n === 0) continue;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('aCls', new THREE.BufferAttribute(C, 1)); geo.setAttribute('aFl', new THREE.BufferAttribute(F, 1));
+    geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('aCls', new THREE.BufferAttribute(C, 1)); geo.setAttribute('aFl', new THREE.BufferAttribute(F, 1)); geo.setAttribute('aTop', new THREE.BufferAttribute(TP, 2));
     geo.setIndex(new THREE.BufferAttribute(n < idx.length ? idx.slice(0, n) : idx, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = true; m.name = 'fort3d_chunk'; grp.add(m); tris += n / 3;
   }
@@ -170,22 +183,29 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   const prev = mat.onBeforeCompile.bind(mat), prevKey = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (sh, r) => {
     prev(sh, r);
-    if (ext) { sh.uniforms.t_br = { value: extTex('mr_brick') }; sh.uniforms.t_as = { value: extTex('concrete') }; } // t108: sand / rock / cobble re-use detailGround's t_sand / t_rock / t_cobble (same textures) -> 15 samplers, under the 16 most GPUs allow
+    if (ext) { sh.uniforms.t_br = { value: extTex('mr_brick') }; sh.uniforms.t_as = { value: extTex('concrete') }; }
+    else sh.uniforms.t_bk = { value: extTex('mr_brick') }; // t130: El Morro gun decks are worn red brick (reference photos) // t108: sand / rock / cobble re-use detailGround's t_sand / t_rock / t_cobble (same textures) -> 15 samplers, under the 16 most GPUs allow
     sh.uniforms.t_pl = { value: pl }; sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; varying float vCls; varying float vFl; varying vec3 vFN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vFN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + WALL_GLSL)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vFN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + WALL_GLSL)
       .replace('diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);\n}', `diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
 }
 {
   // t80: wall faces of the fort -> weathered ochre plaster / rubble stone with black mould streaks (El Morro ground photos)
   vec3 nW = normalize(vFN); float nY = vFN.y;${ext ? `
   nW = normalize(cross(dFdx(vGW), dFdy(vGW))); nW *= sign(nW.y + 1e-4); nY = nW.y;   // t99: faceted normal -> crisp wall/floor split on the 0.5 m steps` : ''}
-  float wall = smoothstep(0.74, 0.42, nY) * smoothstep(0.2, 0.8, vCls); // t130: steep lidar faces get the full stone (less brown aerial bleed)
+  float wall = smoothstep(0.9, 0.62, nY) * smoothstep(0.2, 0.8, vCls); // t130: smoothed normals make battered walls read shallow -> any steep-ish masonry is stone (no brown aerial bleed)
   if (wall > 0.001) {
     vec3 n = nW; vec2 w = abs(n.xz) + 0.001; w /= (w.x + w.y);
     vec3 c = wallCol(vec2(vGW.z, vGW.y)) * w.x + wallCol(vec2(vGW.x, vGW.y)) * w.y;
     c *= 0.8 + 0.2 * smoothstep(-2.0, 6.0, vGW.y);           // damp, darker foot of the wall
+    // t130: HABS elevations — sloped scarp, a rounded cordon ~2 m below the top, the parapet above (tall walls only)
+    float tall = smoothstep(4.5, 7.0, vTop.y), dTop = vTop.x;
+    float cord = smoothstep(1.72, 1.82, dTop) * smoothstep(2.25, 2.15, dTop), sh = clamp((dTop - 1.8) / 0.42, 0.0, 1.0);
+    c = mix(c, c * mix(1.3, 0.6, sh) * vec3(1.03, 1.0, 0.95), cord * tall);
+    c *= 1.0 - 0.38 * smoothstep(2.2, 2.28, dTop) * smoothstep(2.75, 2.35, dTop) * tall;   // shadow under the roll
+    c *= mix(1.0, 1.08, smoothstep(1.7, 0.4, dTop) * tall);                                 // parapet a little paler (newer render)
     diffuseColor.rgb = mix(diffuseColor.rgb, c, wall);
   }
   // t93: floors (flat faces only). 1 = reddish packed earth / aggregate (Plaza de Armas, lower court, garita walks),
@@ -206,8 +226,11 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     diffuseColor.rgb = mix(a, green, dry * flt93 * 0.75);
   } else if (vFl > 1.5 && flt93 > 0.0) {
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
-    vec3 d = texture2D(t_dk, vGW.xz / 3.6).rgb * vec3(1.0, 0.95, 0.86) * clamp(0.62 + al * 1.6, 0.55, 1.2) * (0.88 + 0.2 * bg93);
-    diffuseColor.rgb = mix(a, d, flt93 * 0.78);
+    vec3 d = texture2D(t_dk, vGW.xz / 3.6).rgb * vec3(1.0, 0.95, 0.86) * clamp(0.62 + al * 1.6, 0.55, 1.2) * (0.88 + 0.2 * bg93);${ext ? '' : `
+    // t130: worn red brick paving with grey lime-concrete patches (Commons: 'Second Level East View', 'Top Level South View')
+    vec3 bk = texture2D(t_bk, vGW.xz / 1.7).rgb; bk = mix(vec3(dot(bk, vec3(0.2126, 0.7152, 0.0722))), bk, 0.55) * vec3(0.86, 0.72, 0.66) * clamp(0.7 + al * 1.3, 0.6, 1.2) * (0.85 + 0.25 * bg93);
+    d = mix(bk, d, smoothstep(0.5, 0.72, texture2D(t_gr, vGW.xz / 13.0 + 0.6).b));`}
+    diffuseColor.rgb = mix(a, d, flt93 * 0.82);
   }${ext ? EXT_GLSL : ''}
 }`);
   };
@@ -237,18 +260,32 @@ vec3 wallCol(vec2 p) {
   vec3 st = texture2D(t_st, p / 3.4).rgb, st2 = texture2D(t_st, p / 9.5 + 0.31).rgb, pl = texture2D(t_pl, p / 2.6).rgb;
   vec4 gm = texture2D(t_gr, p / vec2(11.0, 16.0)); float big = texture2D(t_gr, p / 31.0 + 0.37).b;
   // reference photos: weathered grey-brown stone, darker and greyer than the scan, with buff / ochre patches
-  vec3 stone = mix(st, st2, 0.35) * mix(vec3(0.74, 0.72, 0.68), vec3(1.0, 0.93, 0.78), smoothstep(0.45, 0.75, big)) * (0.86 + 0.3 * big);
-  vec3 ochre = pl * vec3(1.18, 0.98, 0.72) * (0.85 + big * 0.3);                            // remains of the ochre lime wash
-  float plaster = smoothstep(0.7, 0.86, big * 0.7 + (1.0 - gm.g) * 0.45);                    // patches, mostly fallen off
+  vec3 sc = mix(st, st2, 0.35); float sl = dot(sc, vec3(0.2126, 0.7152, 0.0722));
+  float buff = smoothstep(0.5, 0.78, big);                                                // occasional buff / ochre patches
+  vec3 stone = mix(vec3(sl) * vec3(0.98, 0.97, 0.94), sc, 0.3 + 0.45 * buff) * (0.8 + 0.34 * big);   // grey weathered stone (reference photos)
+  float pll = dot(pl, vec3(0.2126, 0.7152, 0.0722));
+  vec3 ochre = mix(vec3(pll), pl, 0.35) * vec3(1.12, 1.07, 0.95) * (0.95 + big * 0.25);      // remains of the pale lime render (cream, reference photos)
+  float plaster = smoothstep(0.86, 0.97, big * 0.75 + (1.0 - gm.g) * 0.3);                   // scattered patches only, mostly fallen off
   vec3 c = mix(stone, ochre, plaster * 0.85);
   return c * (1.0 - gm.r * 0.32) * 1.08;                                                    // soft rain / mould streaks (was 0.7: read as wood grain)
 }`;
 
 // ---------------------------------------------------------------- set pieces
-const plasterMat = () => new THREE.MeshStandardMaterial({ color: 0xd9a24a, roughness: 0.95, metalness: 0 });
+/** t130: garita stone (Commons photos 'Bartizan … and the Atlantic', 'Lookout Station', 'castillo del Morro 13'): weathered grey
+ *  masonry in horizontal courses with pale lime patches — the scanned coral stone, greyed, plus a course-line overlay. */
+let garitaStone: THREE.MeshStandardMaterial | null = null;
+function stoneMat() {
+  if (garitaStone) return garitaStone;
+  const t = new THREE.TextureLoader().load(assetUrl('assets/tex/mr_coral.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1.2); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({ map: t, color: 0xc9c6bd, roughness: 0.93, metalness: 0 });
+  m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vGy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGy = (modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGy;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= 1.0 - 0.28 * smoothstep(0.035, 0.0, abs(fract(vGy / 0.42) - 0.5) - 0.465);'); };
+  m.customProgramCacheKey = () => 'garitaStone';
+  return (garitaStone = m);
+}
 /** A garita: round sentry box on a stepped corbel, domed top with a finial, three slit windows, door toward the rampart. */
 export function garita(): THREE.Group {
-  const g = new THREE.Group(), m = plasterMat(), dark = new THREE.MeshBasicMaterial({ color: 0x17130e }), trim = new THREE.MeshStandardMaterial({ color: 0xe9dcc0, roughness: 0.9 });
+  const g = new THREE.Group(), m = stoneMat(), dark = new THREE.MeshBasicMaterial({ color: 0x17130e }), trim = new THREE.MeshStandardMaterial({ color: 0xbdb8ad, roughness: 0.92 });
   const corbel = new THREE.LatheGeometry([new THREE.Vector2(0.05, -1.7), new THREE.Vector2(0.35, -1.55), new THREE.Vector2(0.62, -1.15), new THREE.Vector2(0.82, -0.6), new THREE.Vector2(0.98, -0.1), new THREE.Vector2(1.02, 0)], 18);
   const body = new THREE.CylinderGeometry(0.9, 0.95, 2.3, 18), ring = new THREE.CylinderGeometry(1.05, 1.05, 0.14, 18);
   const dome = new THREE.SphereGeometry(0.98, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
