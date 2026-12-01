@@ -216,6 +216,20 @@ function woodDoorTex() {
   });
 }
 /** Brick gun-pivot rings (the semicircular traverse tracks in the deck): transparent decal, diameter along the parapet. */
+/** t132: weathered cast iron — black paint worn to rust: orange-brown blotches, drip streaks, pitting (seeded canvas). */
+function rustTex() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d')!;
+  let sd = 41; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  c.fillStyle = '#26221f'; c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) { // rust blotches, soft-edged
+    const x = r() * 256, y = r() * 256, rad = 6 + r() * 30, g = c.createRadialGradient(x, y, 0, x, y, rad), hue = r();
+    g.addColorStop(0, hue < 0.5 ? 'rgba(122,58,24,0.85)' : 'rgba(150,82,38,0.75)'); g.addColorStop(0.6, 'rgba(92,44,20,0.45)'); g.addColorStop(1, 'rgba(60,30,16,0)');
+    c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  c.globalAlpha = 0.35; for (let i = 0; i < 40; i++) { const x = r() * 256, y = r() * 256; c.fillStyle = r() < 0.5 ? '#8a4a22' : '#5a2c14'; c.fillRect(x, y, 1.5 + r() * 2.5, 12 + r() * 50); } // drips
+  c.globalAlpha = 0.7; for (let i = 0; i < 900; i++) { c.fillStyle = r() < 0.5 ? '#120f0d' : '#a8683a'; c.fillRect(r() * 256, r() * 256, 1 + r() * 1.5, 1 + r() * 1.5); } // pitting
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
 function ringTex() {
   return canvasTex(512, 256, (c) => {
     const k = 512 / 6.4, cx = 256, cy = 252; let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -335,7 +349,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     brick: new THREE.MeshStandardMaterial({ map: tBr, color: 0xd8c4b4, roughness: 0.92 }), gravel: new THREE.MeshStandardMaterial({ map: tGv, color: 0xa99d88, roughness: 1 }),
     step: new THREE.MeshStandardMaterial({ map: tDk, color: 0x9a948a, roughness: 0.95 }), earth: new THREE.MeshStandardMaterial({ map: tEa, color: new THREE.Color().setRGB(3.4, 4.2, 4.4), roughness: 1 }),
     deckTop: new THREE.MeshStandardMaterial({ map: tDk, color: 0xd9d2c4, roughness: 0.95 }), door: new THREE.MeshStandardMaterial({ map: woodDoorTex(), roughness: 0.85 }),
-    iron: new THREE.MeshStandardMaterial({ color: 0x26282b, roughness: 0.55, metalness: 0.55 }), wood: new THREE.MeshStandardMaterial({ color: 0x5b3f26, roughness: 0.9 }),
+    iron: new THREE.MeshStandardMaterial({ map: rustTex(), color: 0xffffff, roughness: 0.82, metalness: 0.25 }), /* t132: rusted cast iron (was clean dark grey) */ wood: new THREE.MeshStandardMaterial({ color: 0x5b3f26, roughness: 0.9 }),
     slit: new THREE.MeshBasicMaterial({ color: 0xe6edf2 }), water: new THREE.MeshStandardMaterial({ color: 0x1d2322, roughness: 0.15, metalness: 0.2 }),
     ring: new THREE.MeshStandardMaterial({ map: ringTex(), transparent: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }),
   }

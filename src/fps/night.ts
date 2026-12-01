@@ -35,6 +35,17 @@ function splatTex(seed: number) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/** A bullet strike in stone: a dark hole, a chipped pale ring and a few radial cracks (alpha in the texture). */
+function holeTex() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d')!;
+  const g = c.createRadialGradient(32, 32, 0, 32, 32, 30);
+  g.addColorStop(0, 'rgba(8,7,6,1)'); g.addColorStop(0.16, 'rgba(20,17,14,1)'); g.addColorStop(0.24, 'rgba(70,62,52,0.9)'); g.addColorStop(0.42, 'rgba(225,215,195,0.55)'); g.addColorStop(0.7, 'rgba(200,190,170,0.15)'); g.addColorStop(1, 'rgba(200,190,170,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  c.strokeStyle = 'rgba(30,26,22,0.7)'; c.lineWidth = 1.2;
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + i, l = 12 + (i * 7) % 14; c.beginPath(); c.moveTo(32 + Math.cos(a) * 6, 32 + Math.sin(a) * 6); c.lineTo(32 + Math.cos(a + 0.2) * l, 32 + Math.sin(a + 0.2) * l); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 export interface NightCtx {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; sun: THREE.DirectionalLight; sky: THREE.Group | null; sunDir: THREE.Vector3;
   /** stand height (m) at a map point (px) */ h: (x: number, y: number) => number; S: number; low: boolean;
@@ -45,7 +56,7 @@ export class Night {
   private beam: THREE.Group; private lantern: THREE.PointLight | null = null;
   private torches = new Map<string, { light: THREE.PointLight | null; flame: THREE.Sprite; base: number; ph: number }>();
   private flameTex = radial([[0, 'rgba(255,250,220,1)'], [0.18, 'rgba(255,190,90,0.95)'], [0.45, 'rgba(255,110,30,0.45)'], [1, 'rgba(255,60,10,0)']]);
-  private splatted = false; private t = 0;
+  private splatted = false; private t = 0; private walls: THREE.Object3D[] | null = null; private holed = false;
   constructor(private c: NightCtx) {
     const { scene, renderer, sun } = c;
     this.group.name = 'night'; scene.add(this.group);
@@ -65,6 +76,37 @@ export class Night {
     glow.scale.setScalar(9); this.beam.add(glow);
     this.group.add(this.beam);
     if (!c.low) { this.lantern = new THREE.PointLight(0xffe2a8, 30, 40, 1.6); this.lantern.position.copy(this.beam.position); this.group.add(this.lantern); }
+  }
+  /** The fort's wall meshes (bullet holes are shot into them once the stations are known). */
+  setWalls(objs: THREE.Object3D[]) { this.walls = objs; }
+  /** Bursts of bullet holes on the walls around each station / gate: where the last garrison made its stands. */
+  private shootWalls(list: { id: string; x: number; y: number }[]) {
+    const c = this.c, objs = this.walls!; this.holed = true;
+    for (const o of objs) o.updateMatrixWorld(true);
+    let sd = 9; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const mat = new THREE.MeshStandardMaterial({ map: holeTex(), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const geo = new THREE.PlaneGeometry(1, 1), ray = new THREE.Raycaster(), q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), nrm = new THREE.Matrix3();
+    const holes: THREE.Matrix4[] = [];
+    for (const st of list) {
+      const o = new THREE.Vector3(st.x * c.S, c.h(st.x, st.y) + 1.5, st.y * c.S);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + r() * 0.5, d = new THREE.Vector3(Math.cos(a), (r() - 0.4) * 0.25, Math.sin(a)).normalize();
+        ray.set(o, d); ray.far = 14;
+        const hit = ray.intersectObjects(objs, true)[0]; if (!hit?.face) continue;
+        const n = hit.face.normal.clone().applyMatrix3(nrm.getNormalMatrix(hit.object.matrixWorld)).normalize(); if (Math.abs(n.y) > 0.6) continue; // walls, not floors
+        if (n.dot(d) > 0) n.negate();
+        const t1 = new THREE.Vector3(-n.z, 0, n.x).normalize(), up = new THREE.Vector3().crossVectors(n, t1);
+        q.setFromUnitVectors(Z, n);
+        for (let i = 0, m = 5 + Math.floor(r() * 9); i < m; i++) { // a burst: tight group with a few strays
+          const sp = i < 3 ? 0.35 : 1.3, p = hit.point.clone().addScaledVector(t1, (r() - 0.5) * sp * 2).addScaledVector(up, (r() - 0.5) * sp).addScaledVector(n, 0.015), sz = 0.07 + r() * 0.09;
+          const qq = q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Z, r() * 6.28));
+          holes.push(new THREE.Matrix4().compose(p, qq, new THREE.Vector3(sz, sz, sz)));
+        }
+      }
+    }
+    if (!holes.length) return;
+    const im = new THREE.InstancedMesh(geo, mat, holes.length); holes.forEach((m, i) => im.setMatrixAt(i, m)); im.name = 'bullet-holes'; im.renderOrder = 1; im.frustumCulled = false;
+    this.group.add(im);
   }
   /** Re-assert night lighting after async loads (the HDR environment sets its own intensity). */
   envLoaded() { this.c.scene.environmentIntensity = NIGHT.env; }
@@ -118,6 +160,7 @@ export class Night {
       this.torches.set(st.id, { light, flame, base: forge ? NIGHT.forge.intensity : NIGHT.torch.intensity, ph: Math.random() * 10 });
     }
     for (const [id, tq] of this.torches) if (!list.some((s) => s.id === id) && id.startsWith('g_')) { this.group.remove(tq.flame); if (tq.light) this.group.remove(tq.light); this.torches.delete(id); } // an opened gate's torch goes with it
+    if (!this.holed && this.walls && list.length) this.shootWalls(list);
     if (!this.splatted && spawns.length) {
       this.splatted = true; let sd = 5; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
       const tex = [splatTex(3), splatTex(17), splatTex(29)];

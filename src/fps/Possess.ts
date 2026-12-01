@@ -526,7 +526,7 @@ export class Possess {
     this.fort = f; setFineHeights(g.map.id, (x, y) => fortH(f, x, y));
     // t130b: steep battered masonry faces + cordon (reshapes the fine heights in front of each wall first, so the mesh follows)
     this.scene.add(morroPassages(f, S)); // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
-    { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; }
+    { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
     const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl); this.scene.add(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
@@ -541,7 +541,7 @@ export class Possess {
     this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // surf follows the 0.5 m cliffs / sea walls
     this.bakeWet(mesh, true);
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
-    set.group.add(t93.group); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
+    set.group.add(t93.group); this.wallObjs.push(t93.group); this.night?.setWalls(this.wallObjs); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
     set.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.arcade) o.castShadow = true; });
     this.scene.add(set.group); this.morro = set;
     let mas = 0; for (let i = 0; i < f.cls.length; i++) if (f.cls[i]) mas++;
@@ -1197,6 +1197,8 @@ export class Possess {
    *  name / price board; it comes down (dust + a short sink) when the gate is bought. Collision: Overrun.gateBlocks. */
   /** t132: night on El Morro (Hive Rounds) */
   night: Night | null = null;
+  /** El Morro wall / arcade meshes (night: bullet holes are raycast into them) */
+  private wallObjs: THREE.Object3D[] = [];
   private gtGrp: THREE.Group | null = null; private gtSig = ''; private gtFall: { o: THREE.Object3D; t: number }[] = [];
   private syncGates(dt: number) {
     const ov = this.g.overrun as unknown as { closedGates?: () => { id: string; a: [number, number]; b: [number, number] }[]; stationLabel?: (id: string) => { name: string; price: string; color: string } | undefined } | null;
