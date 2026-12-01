@@ -76,6 +76,12 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
 - **Perk drink (Hive Rounds):** buying a perk lowers the gun and you drink a bottle in the station's colour.
 - **Enemies:** bugs turn smoothly. On a hit they flinch (lean back, swell, flash red), and bloons squash. Bugs lunge and dip when they bite,
   bob and rock in step with their legs, and in Overrun they rise out of the ground in a puff of dust.
+- **Combat effects** (`src/fps/fx.ts`): a layered muzzle flash (star, glow and side blades, different every shot) with a light pop on the
+  ground, brass casings flying out of the gun, bullet holes that fade on the ground with a puff of dust (a splash on water),
+  and an ichor spray in the bug's colour when you hit one.
+- **Damage feedback:** the screen edges flash red when you're hit and pulse red at low health, and a red arc points toward the attacker.
+- **Hands and gun:** rounded gloves with fingers curled around the grip, a knuckle guard, a padded cuff and a tapered, wrinkled sleeve with
+  a rolled edge. The held gun's materials get a texture-driven lift, so the gun no longer reads as a black silhouette.
 - Tuning: `WEAPON_FEEL`, `recoilProfile`, `ENEMY_FEEL` in `src/fps/weaponFeel.ts`. Test: `npm run test:feel`.
 
 ## Controller

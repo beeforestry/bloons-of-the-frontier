@@ -46,6 +46,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
+import { MuzzleFlash, Casings, Impacts } from './fx';
 import { WEAPON_FEEL, ENEMY_FEEL, recoilProfile, spring, ease, type Spring } from './weaponFeel';
 
 const SH_R = 22; // t51: half-size (m) of the sun's shadow box
@@ -86,6 +87,8 @@ function enemyR(e: Enemy) { return Math.max(0.45, e.data.radius * SZ * 1.15); }
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
 const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
+/** Ichor colour per bug (hit spray). */
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a };
 function elemTint(e: Enemy): number | null {
   const s = e.el;
   if (s.frozenT > 0) return 0xaee4ff;
@@ -225,9 +228,12 @@ export class Possess {
   private ctxLost = false;
   /** t107: pooled GLB death parts + cursor into g.deaths. */
   deathParts!: FpDeaths; private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
-  private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color }[] = [];
+  private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color; sz?: number }[] = [];
   private seen = new Map<Enemy, { x: number; y: number; z: number; c: number }>();
-  private gun = new THREE.Group(); private flash!: THREE.Mesh; private flashT = 0; private kick = 0;
+  private gun = new THREE.Group(); private flash!: THREE.Object3D; private flashT = 0; private kick = 0;
+  // ---- combat fx (src/fps/fx.ts): layered muzzle flash + light pop, brass casings, bullet holes / dust, ichor
+  private mflash = new MuzzleFlash(); private flashLight = new THREE.PointLight(0xffb060, 0, 10, 2); private casings = new Casings(); impacts = new Impacts();
+  private hurtV = 0; private ddirs: { el: HTMLElement; ang: number; t: number }[] = [];
   // ---- weapon feel (src/fps/weaponFeel.ts): sway lag, spring recoil, camera punch, sprint / ADS / raise / drink poses
   private swayX: Spring = { x: 0, v: 0 }; private swayY: Spring = { x: 0, v: 0 };
   private rcZ: Spring = { x: 0, v: 0 }; private rcP: Spring = { x: 0, v: 0 }; private rcY: Spring = { x: 0, v: 0 };
@@ -543,7 +549,8 @@ export class Possess {
       box(0.15, 0.13, 0.5, lam(0x4f6b3a), 0.06, -0.2, 0.12).rotation.x = 0.35;
       this.gun.scale.setScalar(0.85); this.gun.position.set(0.22, -0.22, -0.45);
     }
-    this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.flash = this.mflash.group;
+    this.flashLight.position.set(0.15, -0.05, -0.9); this.camera.add(this.flashLight); this.camera.add(this.casings.mesh); this.scene.add(this.impacts.group);
     this.flash.position.set(0, 0.02, this.isTower ? -0.85 : -0.78); this.flash.visible = false; this.gun.add(this.flash);
     this.gunBase.copy(this.gun.position); this.gun.traverse((x) => x.layers.set(1));
     this.camera.add(this.gun); this.scene.add(this.camera);
@@ -557,6 +564,7 @@ export class Possess {
       for (const ch of [...this.gun.children]) this.gun.remove(ch);
       this.gun.add(grp); grp.add(this.flash); this.flash.position.copy(muzzle); this.flash.scale.setScalar(flashK);
       this.gun.position.copy(base); this.gunBase.copy(base); this.vm.kind = kind; this.gun.traverse((x) => x.layers.set(1));
+      this.liftViewmodel(grp);
       if (!kind.startsWith('bug_') && this.vmSwaps++ > 0) this.raiseK = 1; // weapon comes up into view (the first model just continues the spawn raise)
     };
     const dark = lam(0x23271f);
@@ -828,7 +836,7 @@ export class Possess {
     const mon = o instanceof Enemy ? ovMonster(o.data.id) : null;
         this.root.insertAdjacentHTML('beforeend', `
       <div class="ps-hud">
-        <div class="ps-cross" id="ps-cross"><s class="t"></s><s class="b"></s><s class="l"></s><s class="r"></s><em class="hm"><u></u><u></u><u></u><u></u></em></div>
+        <div class="ps-blood" id="ps-blood"></div><div class="ps-ddir" id="ps-ddir"></div><div class="ps-cross" id="ps-cross"><s class="t"></s><s class="b"></s><s class="l"></s><s class="r"></s><em class="hm"><u></u><u></u><u></u><u></u></em></div>
         ${this.canScope ? '<div class="ps-scope" id="ps-scope" hidden><div class="lens"><i class="h"></i><i class="v"></i><b></b></div><span>SCOPED · ×5</span></div>' : ''}
         <div class="ps-top"><span class="ps-tag">${this.ovr ? '🪲 OVERRUN' : '👁 POSSESSED'}</span><span class="ps-chip">🌊 Wave <b id="ps-wave"></b></span>
           <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span></div>
@@ -844,7 +852,7 @@ export class Possess {
       <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">FIRE</button></div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2><div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div></div></div>`);
     this.root.querySelector<HTMLElement>('#ps-bug')!.onclick = (e) => { e.stopPropagation(); void import('../ui/BugReport').then((m) => m.openBugReport()); };
-    for (const id of ['cross', 'wave', 'hq', 'hqb', 'cash', 'hits', 'hp', 'cd', 'abil', 'msg', 'pause-ov', 'joy', 'fire', 'veh']) this.el[id] = this.root.querySelector('#ps-' + id) as HTMLElement;
+    for (const id of ['blood', 'ddir', 'cross', 'wave', 'hq', 'hqb', 'cash', 'hits', 'hp', 'cd', 'abil', 'msg', 'pause-ov', 'joy', 'fire', 'veh']) this.el[id] = this.root.querySelector('#ps-' + id) as HTMLElement;
     this.mini = this.root.querySelector('#ps-mini') as HTMLCanvasElement; this.miniImg.src = assetUrl(this.g.map.image);
   }
   private setPause(on: boolean) { const g = this.g; if (g.netPause) g.netPause(on); else g.paused = on; }
@@ -931,7 +939,7 @@ export class Possess {
     spring(this.punchP, 0, F.punchK, F.punchC, st); spring(this.punchY, 0, F.punchK, F.punchC, st);
     // hurt flinch: a jolt of the view when your health drops
     const o = this.obj, hp = o instanceof Enemy ? o.hp : o.health.hp;
-    if (this.lastHp >= 0 && hp < this.lastHp - 0.5) { const k = Math.min(1, (this.lastHp - hp) / 25); this.punchP.v -= F.hurtPunch * k * 30; this.punchY.v += (Math.random() - 0.5) * F.hurtPunch * k * 40; }
+    if (this.lastHp >= 0 && hp < this.lastHp - 0.5) { const k = Math.min(1, (this.lastHp - hp) / 25); this.hurtFx(k); this.punchP.v -= F.hurtPunch * k * 30; this.punchY.v += (Math.random() - 0.5) * F.hurtPunch * k * 40; }
     this.lastHp = hp;
     // perk drink (Hive Rounds): a new perk -> the gun drops, a bottle comes up, tips back
     const ov = this.g.overrun as unknown as { me?: { perks?: string[] } | null; stationLabel?: (id: string) => { color: string } | undefined } | null;
@@ -957,6 +965,23 @@ export class Possess {
       if (show) { const up = Math.min(1, t / 0.3), tip = Math.max(0, Math.min(1, (t - 0.35) / 0.35)), away = Math.max(0, 1 - this.drinkT / 0.25);
         this.bottle.position.set(0.09 - tip * 0.05, -0.4 + up * 0.22 - away * 0.3, -0.42); this.bottle.rotation.set(-0.25 - tip * 1.1, 0, 0.2); this.bottle.scale.setScalar(0.8); }
     }
+  }
+  /** The held gun read as a black silhouette: give its materials a little self-light and a stronger
+   *  reflection so the shape, edges and parts show (each material cloned once, so the world copy is untouched). */
+  private liftViewmodel(root: THREE.Object3D) {
+    root.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.isMesh || m === (this.flash as unknown) || m.userData.lifted) return;
+      const lift = (mat: THREE.Material) => {
+        const s = mat as THREE.MeshStandardMaterial; if (!('emissive' in s) || (s as unknown as { blending: number }).blending === THREE.AdditiveBlending) return mat;
+        const c = s.clone(), base = (c.color ?? new THREE.Color(0x444444)).clone();
+        if (c.map) { c.emissiveMap = c.map; c.emissive = base.multiplyScalar(0.32); } // glow follows the texture: parts / edges keep their contrast
+        else { const lum = base.r * 0.3 + base.g * 0.59 + base.b * 0.11; c.emissive = lum < 0.12 ? new THREE.Color(0x15171b) : base.multiplyScalar(0.14); }
+        if ('envMapIntensity' in c) c.envMapIntensity = Math.max(c.envMapIntensity ?? 1, 1.3);
+        if ('roughness' in c && c.metalness > 0.5) c.roughness = Math.max(0.3, c.roughness * 0.85);
+        return c;
+      };
+      m.material = Array.isArray(m.material) ? m.material.map(lift) : lift(m.material); m.userData.lifted = true;
+    });
   }
   private startDrink(color: string) {
     if (!this.bottle) {
@@ -1019,6 +1044,49 @@ export class Possess {
   private interact(): boolean {
     const ov = this.g.overrun as unknown as { interact?: () => boolean } | null;
     return !!ov?.interact?.();
+  }
+  /** A shot hit an enemy: a spray of ichor (bugs) / rubber (bloons) bits and a mist puff at the hit. */
+  private hitSplat(e: Enemy) {
+    const x = e.x * S, z = e.y * S, y = this.ey(e), bloon = e.data.family === 'bloon';
+    const col = bloon ? enemyCol(e) : ICHOR[e.data.id] ?? 0x9bd34a;
+    this.burst(x, y, z, col, bloon ? 3 : 6, 0.3);
+    if (!bloon) this.impacts.puff(new THREE.Vector3(x, y, z), col, 0.35, 0.35, 0.3);
+  }
+  /** A miss: march the ray to where it meets the ground -> bullet hole + dust. */
+  private missImpact(eye: THREE.Vector3, d: THREE.Vector3, maxM: number) {
+    if (d.y > -0.005) return;
+    const p = new THREE.Vector3();
+    for (let t = 0.5; t <= maxM; t += 0.5) {
+      p.copy(eye).addScaledVector(d, t);
+      const gh = standH(this.g.map, p.x / S, p.z / S);
+      if (p.y <= gh) { // refine between the last two samples
+        let lo = t - 0.5, hi = t; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; p.copy(eye).addScaledVector(d, m); if (p.y <= standH(this.g.map, p.x / S, p.z / S)) hi = m; else lo = m; }
+        p.copy(eye).addScaledVector(d, hi); p.y = standH(this.g.map, p.x / S, p.z / S);
+        if (this.g.isWaterAt(p.x / S, p.z / S)) { this.impacts.puff(p, 0xdff3ff, 0.3, 0.5, 1.4); return; } // splash
+        const gh2 = (x: number, z: number) => standH(this.g.map, x / S, z / S), e = 0.3;
+        const nrm = new THREE.Vector3(gh2(p.x - e, p.z) - gh2(p.x + e, p.z), 2 * e, gh2(p.x, p.z - e) - gh2(p.x, p.z + e)).normalize();
+        this.impacts.ground(p, 0xb9a37e, 0.16, nrm); return;
+      }
+    }
+  }
+  /** Damage feedback HUD: red edge vignette (hit flash + low health pulse) and a direction arc toward the attacker. */
+  private hurtFx(k: number) {
+    this.hurtV = Math.min(1, this.hurtV + 0.45 + k * 0.5);
+    const o = this.obj; let best: Enemy | null = null, bd = Infinity;
+    for (const e of this.g.enemies) if (e.alive && e !== o && (e.hunt || e.blockedBy === o)) { const dd = Math.hypot(e.x - o.x, e.y - o.y); if (dd < bd) { bd = dd; best = e; } }
+    if (!best || bd * S > 14) return;
+    const el = document.createElement('div'); el.className = 'ps-dd'; this.el.ddir?.appendChild(el);
+    this.ddirs.push({ el, ang: Math.atan2(best.y - o.y, best.x - o.x), t: 1.4 });
+  }
+  private hurtHud(dt: number) {
+    const o = this.obj, frac = o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac;
+    this.hurtV = Math.max(0, this.hurtV - dt * 1.6);
+    const low = frac < 0.35 && this.alive ? (0.35 - frac) / 0.35 * (0.55 + 0.25 * Math.sin(performance.now() / 180)) : 0;
+    const v = Math.min(1, Math.max(this.hurtV, low)); if (this.el.blood && Math.abs(+this.el.blood.style.opacity - v) > 0.01) this.el.blood.style.opacity = v.toFixed(2);
+    // screen-space angle: 0 = straight ahead (top of the screen)
+    const camAng = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); // map-space facing of the camera
+    for (const d of this.ddirs) { d.t -= dt; const rel = d.ang - camAng; d.el.style.transform = `translate(-50%, -50%) rotate(${(rel * 180 / Math.PI).toFixed(1)}deg)`; d.el.style.opacity = Math.min(1, d.t).toFixed(2); if (d.t <= 0) d.el.remove(); }
+    this.ddirs = this.ddirs.filter((d) => d.t > 0);
   }
   /** Hive Rounds buy stations in 3D: a dark pedestal, a glowing rim in the station colour, a floating
    *  spinning gem and a name / price label. Rebuilt when the station list arrives or changes. */
@@ -1222,6 +1290,7 @@ export class Possess {
     if (this.lastShot < 0) this.lastShot = shotNo;
     if (shotNo !== this.lastShot) {
       this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1;
+      if (!this.isBug) { this.mflash.pop(1); if (!/rocket|beam|cannon|scorpion|tank|heli/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
       { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
         this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
         this.punchP.v += rp.cam * a * 30; this.punchY.v += r() * rp.cam * a * 18; }
@@ -1235,7 +1304,8 @@ export class Possess {
       this.gunRoll = (Math.random() - 0.5) * 0.05;
       // t101: hit tick from the enemy the sim actually resolved this shot against (crosshair target or hitscan ray)
       const hitE = best ?? g.manualTgt; g.manualTgt = null;
-      if (hitE) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); this.killE = hitE; this.killT = 0.9; }
+      if (hitE) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); this.killE = hitE; this.killT = 0.9; this.hitSplat(hitE); }
+      else if (!railish) this.missImpact(eye, d, Math.min(range, 60));
       }
     }
     this.hitT -= dt; this.el.cross.classList.toggle('hit', this.hitT > 0);
@@ -1246,6 +1316,7 @@ export class Possess {
     // t101: kill confirm when the enemy you just hit goes down (within ~0.9 s of your hit)
     if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
     this.flashT -= dt; this.flash.visible = this.flashT > 0; if (this.flash.visible) this.flash.rotation.z = Math.random() * 3;
+    this.flashLight.intensity = this.flash.visible && this.vm.quality !== 'low' ? 14 * Math.min(2, this.flash.scale.x) : 0;
     // recoil: kick back + muzzle climb + a little random roll; walking bob for troops
     const moving = !this.isTower && (Math.abs(ctl.mx) + Math.abs(ctl.my) > 0.1); this.bob += dt * (moving ? (this.sprintK > 0.5 ? 12.5 : 9) : 1.5);
     const bobA = moving ? WEAPON_FEEL.bobWalk + (WEAPON_FEEL.bobSprint - WEAPON_FEEL.bobWalk) * this.sprintK : WEAPON_FEEL.bobIdle;
@@ -1560,11 +1631,12 @@ export class Possess {
     // Sync 2D beam FX + continuous Harbor Beacon shaft into FP tracers
     this.syncBeams(dt);
     this.syncStations(dt);
+    this.casings.update(dt); this.impacts.update(dt, this.camera); this.hurtHud(dt);
     // particles
     let nbits = 0;
     for (const b of this.bits) {
       if (b.life <= 0) continue; b.life -= dt; b.vy -= 14 * dt; b.x += b.vx * dt; b.y = Math.max(b.floor, b.y + b.vy * dt); b.z += b.vz * dt;
-      D.position.set(b.x, b.y, b.z); D.rotation.set(b.life * 9, b.life * 7, 0); D.scale.setScalar(Math.max(0.1, b.life * 2)); D.updateMatrix();
+      D.position.set(b.x, b.y, b.z); D.rotation.set(b.life * 9, b.life * 7, 0); D.scale.setScalar(Math.max(0.1, b.life * 2) * (b.sz ?? 1)); D.updateMatrix();
       this.bitMesh.setMatrixAt(nbits, D.matrix); this.bitMesh.setColorAt(nbits++, b.c);
     }
     if (this.bits.length > 400) this.bits = this.bits.filter((b) => b.life > 0);
@@ -1622,8 +1694,9 @@ export class Possess {
     for (const [id, v] of this.parkedObjs) if (!live.has(id)) { this.scene.remove(v.g); this.parkedObjs.delete(id); }
     this.vm.parked = g.parked.length; this.vm.parkedGlb = glbN;
   }
-  private burst(x: number, y: number, z: number, color: number, n: number) {
-    for (let i = 0; i < n; i++) { if (this.bits.length > 480) break; const a = Math.random() * 6.283, s = 2 + Math.random() * 4; this.bits.push({ floor: standH(this.g.map, x / S, z / S) + 0.05, x, y, z, vx: Math.cos(a) * s, vy: 2 + Math.random() * 4, vz: Math.sin(a) * s, life: 0.5 + Math.random() * 0.3, c: new THREE.Color(color) }); }
+  /** Particle bits; `sz` scales size and speed (hit droplets are small, death chunks full size). */
+  private burst(x: number, y: number, z: number, color: number, n: number, sz = 1) {
+    for (let i = 0; i < n; i++) { if (this.bits.length > 480) break; const a = Math.random() * 6.283, s = (2 + Math.random() * 4) * (0.5 + sz * 0.5); this.bits.push({ floor: standH(this.g.map, x / S, z / S) + 0.05, x, y, z, vx: Math.cos(a) * s, vy: (2 + Math.random() * 4) * (0.6 + sz * 0.4), vz: Math.sin(a) * s, life: 0.5 + Math.random() * 0.3, c: new THREE.Color(color), sz }); }
   }
   private hud(dt: number) {
     const g = this.g, o = this.obj, w = g.waves;

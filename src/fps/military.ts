@@ -494,11 +494,33 @@ export function hand(sleeve = 0x4f5b3c, glove = 0x5a4a3a): THREE.Group {
   const gm = new THREE.MeshStandardMaterial({ color: glove, map: handTex.glove, normalMap: handTex.gloveN, roughness: 0.62, metalness: 0, envMapIntensity: 0.7 });
   const sm = new THREE.MeshStandardMaterial({ color: new THREE.Color(sleeve).multiplyScalar(1.6), map: handTex.fab, normalMap: handTex.fabN, roughness: 0.95, metalness: 0 });
   gm.name = 'glove_leather'; sm.name = 'sleeve_fabric';
-  h.add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.085), gm));
-  for (let i = 0; i < 4; i++) h.add(at(new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.05, 2, 6).rotateZ(Math.PI / 2), gm), 0.02, 0.06 - i * 0.026, -0.05));
-  h.add(at(new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.05, 2, 6).rotateX(Math.PI / 2.4), gm), -0.045, 0.04, -0.035));
-  h.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.06, 10).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.7 })), 0, -0.065, 0.02)); // cuff
-  const arm = at(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.42, 10), sm), 0.02, -0.28, 0.06); h.add(arm);
+  // palm: a rounded mitt (squashed sphere) instead of a box
+  h.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12).scale(0.95, 1.12, 0.82), gm));
+  // four fingers curled around the grip (torus arcs on a vertical axis), slightly fanned and shrinking to the pinky
+  for (let i = 0; i < 4; i++) {
+    const R = 0.03 - i * 0.0015, tube = 0.0135 - i * 0.0008;
+    const f = new THREE.Mesh(new THREE.TorusGeometry(R, tube, 8, 18, Math.PI * 1.15).rotateX(Math.PI / 2).rotateY(-Math.PI * 0.95), gm);
+    h.add(at(f, 0.012, 0.058 - i * 0.026, -0.028)); f.rotation.z = (i - 1.5) * 0.06;
+  }
+  // knuckle guard (hard plate over the finger roots)
+  h.add(at(new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.085, 3, 8), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.45, metalness: 0.2 })), 0.05, 0.02, -0.03));
+  // thumb: two segments wrapping over the top of the grip
+  const th1 = at(new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.035, 3, 8), gm), -0.04, 0.045, -0.02); th1.rotation.set(Math.PI / 2.6, 0, 0.5); h.add(th1);
+  const th2 = at(new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.03, 3, 8), gm), -0.03, 0.07, -0.055); th2.rotation.set(Math.PI / 2, 0, 1.1); h.add(th2);
+  // gauntlet cuff: padded, a little flared, with a strap
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.7 });
+  h.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.07, 16), dark), 0, -0.07, 0.015));
+  h.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.007, 6, 18).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3a34, roughness: 0.5, metalness: 0.3 })), 0, -0.06, 0.015));
+  // sleeve: a tapered forearm (lathe) with fabric wrinkles, and a rolled cuff at the wrist
+  const prof: THREE.Vector2[] = [];
+  for (let i = 0; i <= 10; i++) { const t = i / 10; prof.push(new THREE.Vector2(0.052 + 0.02 * Math.sin(t * Math.PI * 0.85) + 0.012 * t, -0.21 + t * 0.42)); }
+  prof.reverse(); // wrist (narrow) at the top, elbow at the bottom
+  const sg = new THREE.LatheGeometry(prof.map((v) => new THREE.Vector2(v.x, -v.y)), 18);
+  { const pa = sg.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), a = Math.atan2(z, x), w = 1 + 0.06 * Math.sin(a * 5 + y * 40) * Math.sin(y * 18 + 1.3); pa.setXYZ(i, x * w, y, z * w); }
+    sg.computeVertexNormals(); }
+  const arm = at(new THREE.Mesh(sg, sm), 0.02, -0.28, 0.06); h.add(arm);
+  h.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.012, 8, 20).rotateX(Math.PI / 2), sm), 0.01, -0.1, 0.03)); // rolled sleeve edge
   h.userData.glove = true;
   return h;
 }

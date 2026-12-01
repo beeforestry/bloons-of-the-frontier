@@ -89,6 +89,19 @@ try {
   await E(() => window.__possess.cur.setAds(false));
   check(await until(() => window.__possess.cur.state().feel.fov > 68, 30000), 'releasing aim zooms back out');
 
+  console.log('combat fx');
+  await E(() => { const c = window.__possess.cur; c.pitch = -0.35; c.setFire(true); });
+  check(await until(() => window.__possess.cur.casings.mesh.count > 0, 15000), 'firing ejects brass casings');
+  check(await until(() => window.__possess.cur.impacts.liveHoles > 0, 15000), 'missed shots leave bullet holes + dust on the ground');
+  check(await E(() => { const c = window.__possess.cur; return c.flash.children.length >= 4; }), 'layered muzzle flash (star, glow, two side blades)');
+  await E(() => { const c = window.__possess.cur; c.setFire(false); c.pitch = -0.05; });
+  check(await E(() => { let ok = false; window.__possess.cur.gun.traverse((o) => { if (o.isMesh && o.userData.lifted) ok = true; }); return ok; }), 'held gun materials are lifted out of pure black');
+  // getting hurt: red edge vignette + a direction arc toward the attacker
+  await E(() => { window.__overrun.spawnNear('charger', 1, 50); });
+  await E(() => { const u = window.__overrun.ov.me.unit; u.health.hp = Math.max(30, u.health.hp - 1); });
+  check(await until(() => window.__possess.cur.ddirs.length > 0 || +document.getElementById('ps-blood').style.opacity > 0.2, 30000), 'taking damage flashes the screen edges red / shows where it came from');
+  await E(() => { for (const e of window.__overrun.ov.mobs) e.alive = false; const u = window.__overrun.ov.me.unit; u.health.heal(u.health.max); });
+
   console.log('enemies');
   await E(() => window.__overrun.spawnNear('hunter', 1, 90));
   check(await until(() => { for (const [e, a] of window.__possess.cur.eAnim) if (e.alive && e.data.id === 'hunter') return a.born > 0; return false; }, 15000), 'a freshly spawned bug rises out of the ground (with a dust burst)');
