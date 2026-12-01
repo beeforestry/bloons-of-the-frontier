@@ -18,7 +18,7 @@ import { towerById } from '../data/towers';
 import { ENEMIES } from '../data/enemies';
 import { dist } from '../core/math';
 import type { Vec } from '../core/types';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, type OvShopItem, type OvStation } from './data';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -29,7 +29,7 @@ export interface OvPlayer {
   perks: string[]; forge: number; furyT: number;
 }
 export interface OvOpts { minutes: number; bots: number; humans: number[]; localPid: number }
-type Snap = { ph: string; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][]; rd?: number[]; st?: [string, number, number][] };
+type Snap = { ph: string; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][]; rd?: number[]; st?: [string, number, number][]; og?: string };
 
 const AI_MIX: [string, (p: number) => number, number][] = [
   // id, weight by match progress (0..1), pack size
@@ -61,12 +61,18 @@ export class Overrun {
   roundLeft = 0;
   /** buy stations placed around the spawn */
   stations: { id: string; x: number; y: number }[] = [];
+  /** t131: zombies-style map layout (Hive Rounds on a map that has one): start zone, buyable gates, per-zone bug spawns */
+  readonly layout: OvLayout | null;
+  /** gates bought so far (ids) and the zones they opened; mirrored to clients */
+  gatesOpen: string[] = []; zones = new Set<string>();
   /** run an action as the local player (solo / host directly, client via the host) — set by main */
   actLocal: (a: string, d: Record<string, unknown>) => string = (a, d) => this.action(this.localPid, a, d);
 
   constructor(readonly g: Game, readonly opts: OvOpts) {
     this.S = g.map.mpp ?? 0.05; this.K = Math.min(1, 0.05 / this.S);
     this.rounds = opts.minutes <= 0;
+    this.layout = this.rounds ? OV_LAYOUTS[g.map.id] ?? null : null;
+    if (this.layout) this.zones.add(this.layout.zone0);
     this.total = this.timeLeft = Math.round(Math.max(0, opts.minutes) * 60);
     this.localPid = opts.localPid;
     for (const pid of opts.humans) this.players.push(this.newPlayer(pid, false));
@@ -116,19 +122,26 @@ export class Overrun {
   stationCost(p: OvPlayer, st: OvStation): number {
     if (st.kind === 'forge') return FORGE.cost[p.forge] ?? Infinity;
     if (st.kind === 'perk' && p.perks.includes(st.id)) return Infinity;
+    if (st.kind === 'gate' && this.gatesOpen.includes(st.id)) return Infinity;
     return st.cost;
   }
   /** The station within reach of a map point, if any. */
   stationNear(at: Vec): { id: string; x: number; y: number } | null {
     let best: { id: string; x: number; y: number } | null = null, bd = this.px(RND.reachM);
-    for (const s of this.stations) { const d = dist(s, at); if (d <= bd) { bd = d; best = s; } }
+    for (const s of this.stations) { const d = this.stDist(s, at); if (d <= bd) { bd = d; best = s; } }
     return best;
+  }
+  /** Distance to a station (a gate: to its barrier line, so a wide gate works from anywhere along it). */
+  stDist(s: { id: string; x: number; y: number }, at: Vec) {
+    const gt = s.id.startsWith('g_') ? OV_GATES.find((x) => x.id === s.id) : undefined; if (!gt) return dist(s, at);
+    const [ax, ay] = gt.a, ux = gt.b[0] - ax, uy = gt.b[1] - ay, t = Math.max(0, Math.min(1, ((at.x - ax) * ux + (at.y - ay) * uy) / (ux * ux + uy * uy || 1)));
+    return Math.hypot(at.x - ax - ux * t, at.y - ay - uy * t);
   }
   /** Label for a station as the LOCAL player sees it (first-person sign + prompt). */
   stationLabel(id: string) {
     const st = ovStation(id), p = this.me; if (!st) return undefined;
     const c = p ? this.stationCost(p, st) : st.cost;
-    return { name: `${st.icon} ${st.name}`, icon: st.icon, color: st.color, blurb: st.blurb, cost: c, price: isFinite(c) ? `${c.toLocaleString()} ★` : st.kind === 'forge' ? 'MAX' : 'OWNED' };
+    return { kind: st.kind, name: `${st.icon} ${st.name}`, icon: st.icon, color: st.color, blurb: st.blurb, cost: c, price: isFinite(c) ? `${c.toLocaleString()} ★` : st.kind === 'forge' ? 'MAX' : 'OWNED' };
   }
   /** The station the local survivor stands at (for the prompt), if any. */
   myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; return this.rounds && u?.alive ? this.stationNear(u) : null; }
@@ -145,18 +158,33 @@ export class Overrun {
     const st = ovStation(id), at = this.stations.find((s) => s.id === id), u = p.unit;
     if (!st || !at) return 'Unknown station';
     if (this.phase !== 'live' || p.role !== 'survivor' || !u?.alive) return 'Only survivors can buy';
-    if (dist(u, at) > this.px(RND.reachM) * 1.5) return `Walk up to the ${st.name}`;
+    if (this.stDist(at, u) > this.px(RND.reachM) * 1.5) return `Walk up to the ${st.name}`;
     const cost = this.stationCost(p, st);
-    if (!isFinite(cost)) return st.kind === 'forge' ? 'Your weapon is fully forged' : `You already have ${st.name}`;
+    if (!isFinite(cost)) return st.kind === 'gate' ? `The ${st.name} is already open` : st.kind === 'forge' ? 'Your weapon is fully forged' : `You already have ${st.name}`;
     if (p.points < cost) return `${st.name} costs ${cost} ★ (you have ${p.points})`;
     p.points -= cost;
     const who = p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`;
+    if (st.kind === 'gate') { this.openGate(st.id); this.say(`${who} opened the ${st.name}`); this.g.fx({ kind: 'dust', x: at.x, y: at.y, r: 40, color: '#e8d8b0', dur: 0.6 }); return ''; }
     if (st.kind === 'perk') { p.perks.push(st.id); this.say(`${who} drank ${st.icon} ${st.name}`); }
     else if (st.kind === 'forge') { p.forge++; this.say(`${who} reforged their weapon — ×${FORGE.mul[p.forge]} damage`); }
     else this.say(`${who} opened the Hive Cache: ${this.rollCache(p)}`);
     this.applyPerks(p);
     this.g.fx({ kind: 'ring', x: at.x, y: at.y, r: 40, color: st.color, dur: 0.5 }); this.g.sfx('ability', at.x, at.y);
     return '';
+  }
+  /** t131: a gate opens for everyone: its barrier goes, its zone's bug spawns join the director. */
+  openGate(id: string) {
+    const gt = OV_GATES.find((x) => x.id === id); if (!gt || this.gatesOpen.includes(id)) return;
+    this.gatesOpen.push(id); this.zones.add(gt.opens);
+    this.stations = this.stations.filter((s) => s.id !== id);
+  }
+  /** Closed gates on this map (first-person barriers). */
+  closedGates(): OvGate[] { return this.layout ? this.layout.gates.filter((id) => !this.gatesOpen.includes(id)).map((id) => OV_GATES.find((x) => x.id === id)!).filter(Boolean) : []; }
+  /** Would a survivor's step p -> q run into a closed gate? */
+  gateBlocks(px: number, py: number, qx: number, qy: number): boolean {
+    if (!this.layout || this.phase !== 'live') return false;
+    const pad = this.px(0.45);
+    return this.closedGates().some((gt) => crossesGate(gt, px, py, qx, qy, pad));
   }
   private rollCache(p: OvPlayer): string {
     const missing = OV_PERKS.filter((k) => !p.perks.includes(k)), r = Math.random();
@@ -207,21 +235,24 @@ export class Overrun {
 
   // ------------------------------------------------------------------ match flow
   private beginLive() {
-    const g = this.g, base = g.map.rally ?? [g.map.hq[0] - 300, g.map.hq[1]];
+    const g = this.g, L = this.layout, base = L ? L.start : g.map.rally ?? [g.map.hq[0] - 300, g.map.hq[1]];
     const team = this.players.filter((p) => p.cls);
     team.forEach((p, i) => {
-      const a = (i / Math.max(1, team.length)) * Math.PI * 2, r = team.length > 1 ? 70 : 0;
+      const a = (i / Math.max(1, team.length)) * Math.PI * 2, r = team.length > 1 ? (L ? this.px(2.5) : 70) : 0;
       const at = this.landNear({ x: base[0] + Math.cos(a) * r, y: base[1] + Math.sin(a) * r });
       this.spawnSurvivor(p, at);
     });
     // t80: everyone deploys on foot (or in their picked class); parked Raider Buggies + a Bulwark Scorpion wait by the spawn (F to enter)
-    if (this.host) [['warthog', -150, 70], ['scorpion', 160, 110], ['warthog', 40, -170]].forEach(([k, dx, dy], i) => {
+    if (this.host && !L) [['warthog', -150, 70], ['scorpion', 160, 110], ['warthog', 40, -170]].forEach(([k, dx, dy], i) => {
       const at = this.landNear({ x: base[0] + (dx as number), y: base[1] + (dy as number) });
       if (!g.parked.some((p) => dist(p, at) < 60)) g.park(k as string, at.x, at.y, i * 1.7);
     });
     this.phase = 'live'; this.spawnT = 5;
     if (this.rounds) {
-      this.stations = OV_STATIONS.map((st) => ({ id: st.id, ...this.landNear({ x: base[0] + st.dx, y: base[1] + st.dy }) }));
+      this.stations = L
+        ? [...Object.entries(L.stations).map(([id, [x, y]]) => ({ id, ...this.landNear({ x, y }) })),
+           ...L.gates.map((id) => { const [x, y] = gateMid(OV_GATES.find((gt) => gt.id === id)!); return { id, x, y }; })]
+        : OV_STATIONS.map((st) => ({ id: st.id, ...this.landNear({ x: base[0] + st.dx, y: base[1] + st.dy }) }));
       this.restT = RND.firstRest; this.round = 0;
       g.toast('Hive Rounds — hold out as long as you can!', '#ffd84a');
     } else g.toast(`Overrun — survive ${Math.round(this.total / 60)} minutes!`, '#ffd84a');
@@ -252,6 +283,13 @@ export class Overrun {
   /** A monster spawn point: dry land 380-720 px from the team, never close to any survivor. */
   spawnPoint(): Vec {
     const g = this.g, sv = this.survivors().map((p) => p.unit).filter((u): u is Unit => !!u?.alive);
+    if (this.layout) { // t131: one of the open zones' spawn points — not on top of anyone, preferably within earshot
+      const pts = [...this.zones].flatMap((z) => this.layout!.spawns[z] ?? []).map(([x, y]) => ({ x, y }));
+      const near = (q: Vec) => sv.length ? Math.min(...sv.map((u) => dist(u, q))) : this.px(30);
+      const ok = pts.filter((q) => near(q) >= this.px(9)), close = ok.filter((q) => near(q) <= this.px(75));
+      const pool = close.length ? close : ok.length ? ok : pts;
+      if (pool.length) { const q = pool[Math.floor(Math.random() * pool.length)]; return g.walkable(q.x, q.y) ? q : this.landNear(q); }
+    }
     const c = sv.length ? { x: sv.reduce((s, u) => s + u.x, 0) / sv.length, y: sv.reduce((s, u) => s + u.y, 0) / sv.length } : { x: g.map.width / 2, y: g.map.height / 2 };
     for (let i = 0; i < 40; i++) {
       const a = Math.random() * Math.PI * 2, r = 380 + Math.random() * 340, q = { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
@@ -536,7 +574,7 @@ export class Overrun {
     return {
       ph: this.phase, tl: Math.round(this.timeLeft * 10) / 10, tt: this.total, res: this.result, fd: this.feed,
       pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT)]),
-      ...(this.rounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed)], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]) } : {}),
+      ...(this.rounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed)], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), og: this.gatesOpen.join(',') } : {}),
     };
   }
   /** Client: mirror the host state; `local(hostUid)` resolves to the mirrored entity. */
@@ -545,6 +583,7 @@ export class Overrun {
     for (const [n, t] of s.fd) if (n > this.feedN) { this.feedN = n; this.feed.push([n, t]); if (this.feed.length > 6) this.feed.shift(); this.onFeed(t); }
     if (s.rd) { [this.round, this.roundLeft, this.restT] = s.rd; this.swarm = !!s.rd[3]; this.roundTotal = s.rd[4]; this.elapsed = s.rd[5] ?? 0; }
     if (s.st) this.stations = s.st.map(([id, x, y]) => ({ id, x, y }));
+    if (s.og != null) for (const id of s.og ? s.og.split(',') : []) this.openGate(id);
     for (const row of s.pl) {
       const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?];
       let p = this.player(pid); if (!p) { p = this.newPlayer(pid, !!bot); this.players.push(p); }
@@ -579,6 +618,8 @@ export class Overrun {
       rounds: () => ({ on: this.rounds, round: this.round, left: this.roundLeft, toSpawn: this.toSpawn, rest: this.restT, swarm: this.swarm, total: this.roundTotal, stations: this.stations.map((s) => ({ ...s })) }),
       /** test: skip the breather / jump to a round (the next round to start is n) */
       nextRound: (n?: number) => { for (const e of this.mobs) e.alive = false; this.mobs.clear(); this.round = (n ?? this.round + 1) - 1; this.startRound(); return this.round; },
+      gates: () => ({ open: [...this.gatesOpen], zones: [...this.zones], closed: this.closedGates().map((gt) => ({ id: gt.id, a: gt.a, b: gt.b })) }),
+      openGate: (id: string) => { this.openGate(id); return [...this.gatesOpen]; },
       buy: (id: string, pid = this.localPid) => { const p = this.player(pid); return p ? this.buy(p, id) : 'no player'; },
       perks: (pid = this.localPid) => { const p = this.player(pid), u = p?.unit; return p ? { perks: [...p.perks], forge: p.forge, furyT: p.furyT, dmg: u?.pkDmg, rate: u?.pkRate, speed: u?.pkSpeed, hpMax: u ? Math.round(u.health.max) : 0 } : null; },
       teleport: (x: number, y: number, pid = this.localPid) => { const u = this.player(pid)?.unit; if (u) { u.x = x; u.y = y; } return !!u; },

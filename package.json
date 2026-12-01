@@ -14,7 +14,8 @@
     "single": "npm run build && node scripts/build-single.mjs dist-single/index.html",
     "test:pad": "node tests/e2e_gamepad.mjs",
     "test:rounds": "node tests/e2e_rounds.mjs",
-    "test:feel": "node tests/e2e_feel.mjs"
+    "test:feel": "node tests/e2e_feel.mjs",
+    "test:morro": "node tests/e2e_morro.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

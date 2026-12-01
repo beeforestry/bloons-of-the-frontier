@@ -89,7 +89,8 @@ function enemyR(e: Enemy) { return Math.max(0.45, e.data.radius * SZ * 1.15); }
 const TINT_C = new THREE.Color();
 const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t130b first-person climb rule: look-ahead (m) and the steepest rise a troop can walk up (m per m; stairs ~0.7, fort walls > 2). */
-export const CLIMB = { ahead: 0.45, maxSlope: 1.3 };
+/** t131: the same limit going down: wall faces are walls both ways (you can't drop off a bastion past a closed gate) */
+export const CLIMB = { ahead: 0.45, maxSlope: 1.3, maxDrop: 1.3 };
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
@@ -1076,13 +1077,25 @@ export class Possess {
    *  over a short look-ahead; try sliding along each axis before stopping. */
   climbBlocks = 0;
   private climbFilter(mx: number, my: number): [number, number] {
-    const o = this.obj; if (!(o instanceof Unit) || this.g.map.id !== 'morro' || !this.fort || (Math.abs(mx) + Math.abs(my) < 1e-3)) return [mx, my]; // El Morro only: its routes are verified (tests/e2e_morro_routes)
-    const g = this.g, mpp = g.map.mpp ?? 0.05, ahead = CLIMB.ahead / mpp, here = standH(g.map, o.x, o.y);
-    const steep = (dx: number, dy: number) => { const L = Math.hypot(dx, dy); if (L < 1e-4) return false; return standH(g.map, o.x + (dx / L) * ahead, o.y + (dy / L) * ahead) - here > CLIMB.maxSlope * CLIMB.ahead; };
+    const o = this.obj; if (!(o instanceof Unit) || (Math.abs(mx) + Math.abs(my) < 1e-3)) return [mx, my];
+    const g = this.g, ov = g.overrun as unknown as { gateBlocks?: (px: number, py: number, qx: number, qy: number) => boolean } | null;
+    const slope = g.map.id === 'morro' && !!this.fort; // El Morro only: its routes are verified (scratch reach check + tests/e2e_rounds)
+    const mpp = g.map.mpp ?? 0.05, ahead = CLIMB.ahead / mpp, here = slope ? standH(g.map, o.x, o.y) : 0;
+    const steep = (dx: number, dy: number) => {
+      const L = Math.hypot(dx, dy); if (L < 1e-4) return false;
+      const qx = o.x + (dx / L) * ahead, qy = o.y + (dy / L) * ahead;
+      if (ov?.gateBlocks?.(o.x, o.y, qx, qy)) return true;
+      if (!slope) return false;
+      const d = standH(g.map, qx, qy) - here; return d > CLIMB.maxSlope * CLIMB.ahead || -d > CLIMB.maxDrop * CLIMB.ahead;
+    };
     if (!steep(mx, my)) return [mx, my];
     this.climbBlocks++;
     if (Math.abs(mx) > 0.05 && !steep(mx, 0)) return [mx, 0];
     if (Math.abs(my) > 0.05 && !steep(0, my)) return [0, my];
+    for (const a of [0.6, -0.6, 1.1, -1.1]) { // slide along a slanted wall: the nearest turned direction that is free, slowed by cos
+      const c = Math.cos(a), s2 = Math.sin(a), rx = (mx * c - my * s2) * c, ry = (mx * s2 + my * c) * c;
+      if (!steep(rx, ry)) return [rx, ry];
+    }
     return [0, 0];
   }
   private interact(): boolean {
@@ -1136,9 +1149,9 @@ export class Possess {
    *  spinning gem and a name / price label. Rebuilt when the station list arrives or changes. */
   private stGrp: THREE.Group | null = null; private stSig = '';
   private syncStations(dt: number) {
-    const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; stationLabel?: (id: string) => { name: string; icon: string; color: string; price: string } } | null;
+    const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; stationLabel?: (id: string) => { name: string; icon: string; color: string; price: string; kind: string } } | null;
     const list = ov?.stations ?? [];
-    const sig = list.map((s) => `${s.id}@${s.x},${s.y}:${ov?.stationLabel?.(s.id)?.price ?? ''}`).join('|');
+    const sig = (this.fort ? 'F' : '') + (this.vm.walls ? 'W' : '') + list.map((s) => `${s.id}@${s.x},${s.y}:${ov?.stationLabel?.(s.id)?.price ?? ''}`).join('|');
     if (sig !== this.stSig) {
       this.stSig = sig;
       if (this.stGrp) { this.scene.remove(this.stGrp); this.stGrp.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
@@ -1146,7 +1159,7 @@ export class Possess {
       if (list.length) {
         const grp = new THREE.Group(); grp.name = 'ov-stations';
         for (const st of list) {
-          const lb = ov?.stationLabel?.(st.id); if (!lb) continue;
+          const lb = ov?.stationLabel?.(st.id); if (!lb || lb.kind === 'gate') continue; // gates: their own barricade (syncGates)
           const col = new THREE.Color(lb.color), gy = standH(this.g.map, st.x, st.y);
           const one = new THREE.Group(); one.position.set(st.x * S, gy, st.y * S);
           const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.0, 20), new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.5 })); base.position.y = 0.5;
@@ -1169,6 +1182,48 @@ export class Possess {
       for (const one of this.stGrp.children) one.visible = Math.hypot(one.position.x - cp.x, one.position.z - cp.z) > 0.9; // standing inside it: don't draw it around the camera
       this.stGrp.traverse((o) => { if (o.name === 'gem') { o.rotation.y += dt * 1.6; o.position.y = 1.65 + Math.sin(t * 2 + o.parent!.position.x) * 0.08; } });
     }
+  }
+  /** t131: Hive Rounds gates in 3D — a timber barricade (posts, planks, X-brace, iron bands) across the way with a
+   *  name / price board; it comes down (dust + a short sink) when the gate is bought. Collision: Overrun.gateBlocks. */
+  private gtGrp: THREE.Group | null = null; private gtSig = ''; private gtFall: { o: THREE.Object3D; t: number }[] = [];
+  private syncGates(dt: number) {
+    const ov = this.g.overrun as unknown as { closedGates?: () => { id: string; a: [number, number]; b: [number, number] }[]; stationLabel?: (id: string) => { name: string; price: string; color: string } | undefined } | null;
+    const list = ov?.closedGates?.() ?? [];
+    const sig = (this.fort ? 'F' : '') + (this.vm.walls ? 'W' : '') + list.map((g) => g.id + ':' + (ov?.stationLabel?.(g.id)?.price ?? '')).join('|'); // rebuilt once the fort's cuts are in (heights change)
+    if (sig !== this.gtSig) {
+      const old = new Map((this.gtGrp?.children ?? []).map((o) => [o.name, o]));
+      this.gtSig = sig;
+      if (!this.gtGrp) { this.gtGrp = new THREE.Group(); this.gtGrp.name = 'ov-gates'; this.scene.add(this.gtGrp); }
+      for (const [id, o] of old) if (!list.some((g) => 'gate:' + g.id === id)) { this.gtFall.push({ o, t: 0 }); o.name = ''; this.burst(o.position.x, o.position.y + 1, o.position.z, 0xd8c8a0, 14, 1.2); }
+      const wood = new THREE.MeshStandardMaterial({ color: 0x6e4b2c, roughness: 0.92 }), dark = new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.95 });
+      const iron = new THREE.MeshStandardMaterial({ color: 0x2c2c2e, roughness: 0.55, metalness: 0.7 });
+      for (const gt of list) {
+        const key = 'gate:' + gt.id, prev = old.get(key);
+        if (prev) { this.gtGrp.remove(prev); prev.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
+        const lb = ov?.stationLabel?.(gt.id);
+        const ax = gt.a[0] * S, az = gt.a[1] * S, bx = gt.b[0] * S, bz = gt.b[1] * S, L = Math.hypot(bx - ax, bz - az) + 0.6;
+        const mids = [0.35, 0.5, 0.65].map((t) => standH(this.g.map, gt.a[0] + (gt.b[0] - gt.a[0]) * t, gt.a[1] + (gt.b[1] - gt.a[1]) * t)).sort((p, q) => p - q), base = mids[1]; // the floor of the way (the ends sit in its walls)
+        const one = new THREE.Group(); one.name = key; one.position.set((ax + bx) / 2, base, (az + bz) / 2); one.rotation.y = -Math.atan2(bz - az, bx - ax);
+        const H = 2.7, add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rz = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.z = rz; me.castShadow = true; one.add(me); };
+        for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.32, H + 3, 0.32), dark, sx * (L / 2 - 0.16), (H + 3) / 2 - 3, 0);
+        for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(L - 0.1, 0.3, 0.09), wood, 0, 0.3 + i * 0.4, 0.2 * (i % 2 ? 1 : -1) * 0.4 + 0.12, (i % 2 ? 1 : -1) * 0.012);
+        const dg = Math.atan2(H - 0.6, L - 0.6), dl = Math.hypot(H - 0.6, L - 0.6);
+        for (const sg of [-1, 1]) add(new THREE.BoxGeometry(dl, 0.24, 0.08), dark, 0, H / 2, 0.24, sg * dg);
+        for (const y of [0.55, H - 0.45]) add(new THREE.BoxGeometry(L - 0.05, 0.07, 0.24), iron, 0, y, 0.12);
+        if (lb) {
+          const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160; const c = cv.getContext('2d')!;
+          c.fillStyle = '#2b1d12'; c.fillRect(0, 0, 512, 160); c.strokeStyle = '#a07a4a'; c.lineWidth = 8; c.strokeRect(6, 6, 500, 148);
+          c.fillStyle = '#f3e6c8'; c.font = 'bold 50px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lb.name.replace(/^\S+\s/, ''), 256, 56);
+          c.fillStyle = lb.color; c.font = 'bold 40px sans-serif'; c.fillText(`${lb.price}  ·  F to open`, 256, 116);
+          const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+          for (const sz of [1, -1]) { const board = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.6), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 })); board.position.set(0, 1.55, sz * 0.36); if (sz < 0) board.rotation.y = Math.PI; one.add(board); }
+        }
+        this.gtGrp.add(one);
+      }
+    }
+    for (const f of this.gtFall) { f.t += dt; f.o.position.y -= dt * 2.4 * f.t; f.o.rotation.x = Math.min(1.4, f.t * 1.6); }
+    for (const f of this.gtFall.filter((f) => f.t > 1.2)) { this.gtGrp?.remove(f.o); f.o.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
+    this.gtFall = this.gtFall.filter((f) => f.t <= 1.2);
   }
   /** t78: turned monster ability (Pounce / Charge / Skitter / Spawn brood) — counted press, applied by the host. */
   bugAbility() { if (this.isBug) { this.abN++; logEvent('possess: monster ability'); } }
@@ -1677,7 +1732,7 @@ export class Possess {
     if (this.shotMesh.instanceColor) this.shotMesh.instanceColor.needsUpdate = true;
     // Sync 2D beam FX + continuous Harbor Beacon shaft into FP tracers
     this.syncBeams(dt);
-    this.syncStations(dt);
+    this.syncStations(dt); this.syncGates(dt);
     this.casings.update(dt); this.impacts.update(dt, this.camera); this.hurtHud(dt);
     // particles
     let nbits = 0;
