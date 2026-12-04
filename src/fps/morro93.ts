@@ -20,6 +20,13 @@ export const CASEMATE: [number, number, number, number] = [2878, 1888, 3000, 182
 export const COURT = { x0: 2740, x1: 3110, y0: 1690, y1: 1968, hMax: 18.6 };
 /** t130b: the sally port meets the plaza's west arcade on this line (map px y; morroWalls PASSAGES.gate). */
 export const SALLY_Y = 1608;
+/** t134: wayside panels (map px, yaw rad); skipped where the floor is not level. */
+export const PLAQUES = [
+  { x: 2600, y: 1700, yaw: Math.PI / 2, title: 'Plaza de Armas', sub: 'The main square / La plaza principal' },
+  { x: 2345, y: 1925, yaw: Math.PI, title: 'El Faro', sub: 'The lighthouse bastion / Baluarte del faro' },
+  { x: 2560, y: 1640, yaw: -Math.PI / 2, title: 'Puerta de Socorro', sub: 'The sally port / Salida al foso' },
+  { x: 3020, y: 1625, yaw: Math.PI, title: 'Batería de Santa Bárbara', sub: 'The main gun deck / La batería principal' },
+];
 export const WELL: [number, number] = [2545, 1805]; // the HQ (2D game building) stands on the plaza centre
 
 const C = FORT.cols, R = FORT.rows, ST = FORT.step;
@@ -207,6 +214,22 @@ export function weathered(color: number, map: THREE.Texture, streak = 0.75, wash
   m.customProgramCacheKey = () => `w93|${streak}|${wash}|${side}`;
   return m;
 }
+/** t134: interpretive panel: dark frame, parchment field, bilingual title, a plan sketch of the fort and text lines. */
+function plaqueTex(title: string, sub: string) {
+  return canvasTex(512, 320, (c) => {
+    c.fillStyle = '#3b2a1c'; c.fillRect(0, 0, 512, 320); c.fillStyle = '#e9dcc0'; c.fillRect(10, 10, 492, 300);
+    c.fillStyle = '#6b2418'; c.fillRect(10, 10, 492, 56);
+    c.fillStyle = '#f6eedc'; c.font = 'bold 26px Georgia, serif'; c.fillText(title, 24, 46);
+    c.fillStyle = '#3b2a1c'; c.font = 'italic 18px Georgia, serif'; c.fillText(sub, 24, 92);
+    let s = title.length * 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    c.fillStyle = 'rgba(59,42,28,0.55)'; for (let i = 0; i < 9; i++) c.fillRect(24, 112 + i * 20, 190 + r() * 60, 7); // body text
+    c.strokeStyle = '#5a4430'; c.lineWidth = 3; c.fillStyle = '#d4c19a'; c.beginPath(); // plan of the fort (star trace)
+    const P = [[330, 260], [300, 170], [350, 120], [420, 110], [470, 150], [480, 220], [440, 270], [390, 250]];
+    P.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#6b2418'; c.beginPath(); c.arc(455, 228, 6, 0, Math.PI * 2); c.fill(); // 'you are here'
+    c.fillStyle = 'rgba(0,0,0,0.08)'; for (let i = 0; i < 400; i++) c.fillRect(r() * 512, r() * 320, 2, 2); // weathering
+  });
+}
 function woodDoorTex() {
   return canvasTex(128, 256, (c) => {
     c.fillStyle = '#4a2f1b'; c.fillRect(0, 0, 128, 256);
@@ -337,7 +360,7 @@ export class Merge {
   }
 }
 
-export interface T93Set { group: THREE.Group; stats: { garitas: number; approaches: number; bays: number; chapel: number; rampSteps: number; wideSteps: number; casemates: number; rings: number; cannons: number; arches: number; red: number; deck: number; tris: number } }
+export interface T93Set { group: THREE.Group; stats: { garitas: number; approaches: number; bays: number; chapel: number; rampSteps: number; wideSteps: number; casemates: number; rings: number; cannons: number; arches: number; red: number; deck: number; tris: number; plaques: number; shot: number } }
 
 /** Build every t93 set piece (all merged per material: a dozen draw calls). Heights come from the carved fine grid. */
 export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
@@ -350,7 +373,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     step: new THREE.MeshStandardMaterial({ map: tDk, color: 0x9a948a, roughness: 0.95 }), earth: new THREE.MeshStandardMaterial({ map: tEa, color: new THREE.Color().setRGB(3.4, 4.2, 4.4), roughness: 1 }),
     deckTop: new THREE.MeshStandardMaterial({ map: tDk, color: 0xd9d2c4, roughness: 0.95 }), door: new THREE.MeshStandardMaterial({ map: woodDoorTex(), roughness: 0.85 }),
     iron: new THREE.MeshStandardMaterial({ map: rustTex(), color: 0xffffff, roughness: 0.82, metalness: 0.25 }), /* t132: rusted cast iron (was clean dark grey) */ wood: new THREE.MeshStandardMaterial({ color: 0x5b3f26, roughness: 0.9 }),
-    slit: new THREE.MeshBasicMaterial({ color: 0xe6edf2 }), water: new THREE.MeshStandardMaterial({ color: 0x1d2322, roughness: 0.15, metalness: 0.2 }),
+    slit: new THREE.MeshBasicMaterial({ color: 0xe6edf2 }), rail: new THREE.MeshStandardMaterial({ color: 0x1b1c1d, roughness: 0.55, metalness: 0.6 }), water: new THREE.MeshStandardMaterial({ color: 0x1d2322, roughness: 0.15, metalness: 0.2 }),
     ring: new THREE.MeshStandardMaterial({ map: ringTex(), transparent: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }),
   }
   // t130: extruded facade sides have stretched UVs (any texture smeared into vertical 'wood grain' stripes): the Plaza de Armas
@@ -359,7 +382,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   // reference photos (Commons: 'Main Level Plaza', 'El Morro courtyard'): the pilasters, arches and cornices are bright white
   M.white.map = null; M.white.color.set(0xf3efe6); M.white.needsUpdate = true;;
   const mg = new Merge(); const W = (px: number) => px * S;
-  const st = { garitas: 0, approaches: 0, bays: 0, chapel: 0, rampSteps: 0, wideSteps: 0, casemates: 0, rings: 0, cannons: 0, arches: 0, red: t.red, deck: t.deck, tris: 0 };
+  const st = { garitas: 0, approaches: 0, bays: 0, chapel: 0, rampSteps: 0, wideSteps: 0, casemates: 0, rings: 0, cannons: 0, arches: 0, red: t.red, deck: t.deck, tris: 0, plaques: 0, shot: 0 };
 
   // ------------------------------------------------ Plaza de Armas: 3D arcade (real arched openings, vaulted bays you can walk into)
   const hP = t.hP;
@@ -450,6 +473,14 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     mg.add(extrude(sh, 1.6), M.weath, 2.4, mt);
     mg.add(slab([W(WIDE.x0), W(WIDE.y0) - 0.4], [W(WIDE.x1), W(WIDE.y0) - 0.4], -0.86, 0.86, t.hCourt + 1.0, t.hCourt + 1.14, t.hDeck + 1.0, t.hDeck + 1.14), M.brick, 1.2);
     for (const s of cs) { mg.add(inside(new THREE.BoxGeometry(2.0, 2.7, 3.0).translate(s, 1.35, 1.6 + 1.5)), M.interior, 2.0, mt); st.casemates++; }
+    // t134: painted iron handrails up both sides of the flight (visitor railings, black paint over rust)
+    for (const sx of [-1, 1]) {
+      const lo = sx * (hw - 0.22), y0 = t.hCourt + 0.3, y1 = t.hDeck + 0.3;
+      mg.add(slab([W(WIDE.x0), zc], [W(WIDE.x1), zc], lo - 0.025, lo + 0.025, y0 + 0.88, y0 + 0.93, y1 + 0.88, y1 + 0.93), M.rail, null);
+      mg.add(slab([W(WIDE.x0), zc], [W(WIDE.x1), zc], lo - 0.015, lo + 0.015, y0 + 0.45, y0 + 0.48, y1 + 0.45, y1 + 0.48), M.rail, null);
+      const np = Math.max(2, Math.round(L / 1.6));
+      for (let i = 0; i <= np; i++) { const x = W(WIDE.x0) + (L * i) / np, y = y0 + (dH * i) / np; mg.add(new THREE.BoxGeometry(0.05, 0.93, 0.05).translate(x, y + 0.465, zc + lo), M.rail, null); }
+    }
   }
   { // casemate retaining wall between the lower court and the battery deck
     const [ax, ay, bx, by] = CASEMATE, L = Math.hypot(bx - ax, by - ay) * MPP, ux = (bx - ax) / (L / MPP), uz = (by - ay) / (L / MPP), dH = t.hDeck - t.hCourt;
@@ -462,6 +493,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   }
 
   // ------------------------------------------------ brick gun-pivot rings (+ a cannon on every other one)
+  const ball = new THREE.IcosahedronGeometry(0.075, 1);
   const ringGeo = new THREE.PlaneGeometry(6.4, 3.2).translate(0, 1.6, 0).rotateX(-Math.PI / 2);
   t.rings.forEach((r, i) => {
     const mt = new THREE.Matrix4().makeTranslation(W(r.x), r.h + 0.03, W(r.y)).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(r.ca, r.sa)));
@@ -471,10 +503,19 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
       for (const sx of [-1, 1]) for (const z of [-0.5, -1.7]) mg.add(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10).rotateZ(Math.PI / 2).translate(sx * 0.52, 0.22, z), M.wood, null, mt);
       mg.add(new THREE.CylinderGeometry(0.15, 0.24, 2.7, 12).rotateX(Math.PI / 2).translate(0, 0.78, -0.6), M.iron, null, mt);
       mg.add(new THREE.SphereGeometry(0.2, 10, 6).translate(0, 0.78, -2.0), M.iron, null, mt);
+      // t134: a shot pyramid behind the gun (3 x 3 + 2 x 2 + 1 round shot, ~15 cm 24-pounders), as displayed on the decks
+      for (const [cx, cz] of [[0.85, 1.0], [-0.85, 1.0], [1.45, -1.2], [-1.45, -1.2], [0.9, -3.9], [-0.9, -3.9]]) {
+        const bp = new THREE.Vector3(cx, 0, cz).applyMatrix4(mt), fh = [-0.25, 0.25].flatMap((u) => [-0.25, 0.25].map((v) => fortH(f, (bp.x + u) / S, (bp.z + v) / S) ?? -99));
+        const dy = Math.max(...fh) - (r.h + 0.03); // seat on the floor there; skip slopes / steps / parapets
+        if (Math.max(...fh) - Math.min(...fh) > 0.25 || Math.abs(dy) > 0.5) continue;
+        for (let l = 0; l < 3; l++) for (let a = 0; a < 3 - l; a++) for (let b = 0; b < 3 - l; b++)
+          mg.add(ball.clone().translate(cx + (a - (2 - l) / 2) * 0.15, dy + 0.07 + l * 0.106, cz + (b - (2 - l) / 2) * 0.15), M.iron, null, mt);
+        st.shot++; break;
+      }
       st.cannons++;
     }
   });
-  ringGeo.dispose();
+  ringGeo.dispose(); ball.dispose();
 
   // ------------------------------------------------ garitas (t94u): weathered sentry box + narrow walk between high parapets
   for (const sp of t.spots) {
@@ -489,6 +530,18 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
       mg.add(slab(p, q, sx * 0.52, sx * 1.38, 1.9, 2.0, 1.9, 2.0), M.weathDim, 2.4, mt); // rounded-off coping
     }
     st.approaches++;
+  }
+  // t134: wayside panels (bilingual interpretive signs on two posts, tilted toward the reader) at the main stops
+  for (const pl of PLAQUES) {
+    const hs: number[] = []; for (let dy = -6; dy <= 6; dy += 3) for (let dx = -6; dx <= 6; dx += 3) { const v = fortH(f, pl.x + dx, pl.y + dy); if (v != null) hs.push(v); }
+    if (hs.length < 20 || Math.max(...hs) - Math.min(...hs) > 0.5) continue; // only on level floor
+    const y = median(hs), mt = new THREE.Matrix4().makeTranslation(W(pl.x), y, W(pl.y)).multiply(new THREE.Matrix4().makeRotationY(pl.yaw));
+    const mat = new THREE.MeshStandardMaterial({ map: plaqueTex(pl.title, pl.sub), roughness: 0.6, metalness: 0.1 });
+    for (const sx of [-0.42, 0.42]) mg.add(new THREE.BoxGeometry(0.07, 0.9, 0.07).translate(sx, 0.45, 0), M.rail, null, mt);
+    const tilt = new THREE.Matrix4().makeTranslation(0, 0.98, 0).multiply(new THREE.Matrix4().makeRotationX(-0.6));
+    mg.add(new THREE.BoxGeometry(1.08, 0.7, 0.05).applyMatrix4(tilt).translate(0, 0, 0.0), M.rail, null, mt);
+    mg.add(new THREE.PlaneGeometry(1.0, 0.62).translate(0, 0, 0.027).applyMatrix4(tilt), mat, null, mt);
+    st.plaques++;
   }
   st.tris = mg.build(group, 'morro_t93');
   return { group, stats: st };

@@ -121,6 +121,19 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     pos[k * 3] = px * S; pos[k * 3 + 1] = f.h[s] - (edge ? 1.5 : 0); pos[k * 3 + 2] = py * S;
     uv[k * 2] = px / mapW; uv[k * 2 + 1] = 1 - py / mapH; cls[k] = f.cls[s]; flo[k] = fl ? fl[s] : 0;
   }
+  // t134: packed-earth mask (floor class 1) blurred over ~1 m, thresholded in the shader -> smooth path / plaza outlines
+  // instead of the 1 m stair-steps of the class grid
+  const ea = new Float32Array(cols * rows);
+  if (fl) { const C = FORT.cols, R = FORT.rows, m = new Float32Array(C * R), t = new Float32Array(C * R), rad = 2;
+    for (let k = 0; k < C * R; k++) m[k] = fl[k] === 1 ? 1 : 0;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let r = 0; r < R; r++) { let acc = 0; for (let c = -rad; c <= rad; c++) acc += m[r * C + Math.max(0, Math.min(C - 1, c))];
+        for (let c = 0; c < C; c++) { t[r * C + c] = acc / (2 * rad + 1); acc += m[r * C + Math.min(C - 1, c + rad + 1)] - m[r * C + Math.max(0, c - rad)]; } }
+      for (let c = 0; c < C; c++) { let acc = 0; for (let r = -rad; r <= rad; r++) acc += t[Math.max(0, Math.min(R - 1, r)) * C + c];
+        for (let r = 0; r < R; r++) { m[r * C + c] = acc / (2 * rad + 1); acc += t[Math.min(R - 1, r + rad + 1) * C + c] - t[Math.max(0, r - rad) * C + c]; } }
+    }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) ea[r * cols + c] = m[Math.min(R - 1, r * step) * C + Math.min(C - 1, c * step)];
+  }
   // t130: 3x3 median on the masonry heights — removes lidar speckle (the 'craggy cliff' look) but keeps wall edges and tops sharp
   { const y0 = new Float32Array(cols * rows); for (let k = 0; k < cols * rows; k++) y0[k] = pos[k * 3 + 1];
     const w = new Float32Array(9);
@@ -147,10 +160,10 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
   for (let r0 = 0; r0 < rows - 1; r0 += CH - 1) for (let c0 = 0; c0 < cols - 1; c0 += CH - 1) {
     const rN = Math.min(CH, rows - r0), cN = Math.min(CH, cols - c0);
     if (o.skipBelow != null) { let hi = -1e9; for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) hi = Math.max(hi, pos[((r0 + r) * cols + c0 + c) * 3 + 1]); if (hi < o.skipBelow) continue; }
-    const P = new Float32Array(rN * cN * 3), N = new Float32Array(rN * cN * 3), U = new Float32Array(rN * cN * 2), C = new Float32Array(rN * cN), F = new Float32Array(rN * cN), TP = new Float32Array(rN * cN * 2);
+    const P = new Float32Array(rN * cN * 3), N = new Float32Array(rN * cN * 3), U = new Float32Array(rN * cN * 2), C = new Float32Array(rN * cN), F = new Float32Array(rN * cN), TP = new Float32Array(rN * cN * 2), EA = new Float32Array(rN * cN);
     for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) {
       const src = (r0 + r) * cols + (c0 + c), dst = r * cN + c;
-      P.set(pos.subarray(src * 3, src * 3 + 3), dst * 3); N.set(nrm.subarray(src * 3, src * 3 + 3), dst * 3); U.set(uv.subarray(src * 2, src * 2 + 2), dst * 2); C[dst] = cls[src]; F[dst] = flo[src]; TP[dst * 2] = top[src]; TP[dst * 2 + 1] = low[src];
+      P.set(pos.subarray(src * 3, src * 3 + 3), dst * 3); N.set(nrm.subarray(src * 3, src * 3 + 3), dst * 3); U.set(uv.subarray(src * 2, src * 2 + 2), dst * 2); C[dst] = cls[src]; F[dst] = flo[src]; TP[dst * 2] = top[src]; TP[dst * 2 + 1] = low[src]; EA[dst] = ea[src];
     }
     const idx = new Uint16Array((rN - 1) * (cN - 1) * 6); let n = 0;
     for (let r = 0; r < rN - 1; r++) for (let c = 0; c < cN - 1; c++) {
@@ -164,7 +177,7 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     if (n === 0) continue;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('aCls', new THREE.BufferAttribute(C, 1)); geo.setAttribute('aFl', new THREE.BufferAttribute(F, 1)); geo.setAttribute('aTop', new THREE.BufferAttribute(TP, 2));
+    geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('aCls', new THREE.BufferAttribute(C, 1)); geo.setAttribute('aFl', new THREE.BufferAttribute(F, 1)); geo.setAttribute('aTop', new THREE.BufferAttribute(TP, 2)); geo.setAttribute('aEa', new THREE.BufferAttribute(EA, 1));
     geo.setIndex(new THREE.BufferAttribute(n < idx.length ? idx.slice(0, n) : idx, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = true; m.name = 'fort3d_chunk'; grp.add(m); tris += n / 3;
   }
@@ -186,9 +199,9 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     if (ext) { sh.uniforms.t_br = { value: extTex('mr_brick') }; sh.uniforms.t_as = { value: extTex('concrete') }; }
     else sh.uniforms.t_bk = { value: extTex('mr_brick') }; // t130: El Morro gun decks are worn red brick (reference photos) // t108: sand / rock / cobble re-use detailGround's t_sand / t_rock / t_cobble (same textures) -> 15 samplers, under the 16 most GPUs allow
     sh.uniforms.t_pl = { value: pl }; sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vFN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + WALL_GLSL)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa; vFN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa; uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + WALL_GLSL)
       .replace('diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);\n}', `diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
 }
 {
@@ -227,18 +240,22 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   // 2 = pale worn lime-concrete gun deck (terreplein); the aerial keeps the large-scale stains on the decks.
   float flt93 = smoothstep(0.72, 0.9, nY);
   float bg93 = texture2D(t_gr, vGW.xz / 23.0 + 0.11).b;
-  if (vFl > 0.5 && vFl < 1.5 && flt93 > 0.0) {
-    vec3 tx = texture2D(t_ea, vGW.xz / 2.7).rgb; float tl = dot(tx, vec3(0.2126, 0.7152, 0.0722)) / 0.0655;
-    vec3 e = vec3(0.46, 0.22, 0.13) * mix(vec3(1.0), clamp(tx / vec3(0.1306, 0.0499, 0.0279), 0.3, 3.0), 0.25) * mix(1.0, clamp(tl, 0.2, 2.5), 0.75) * (0.82 + 0.36 * bg93);
-    e = mix(e, e * vec3(1.12, 1.02, 0.9), smoothstep(0.55, 0.8, texture2D(t_gr, vGW.xz / 9.0).b));  // paler trodden patches
-    diffuseColor.rgb = mix(diffuseColor.rgb, e, flt93 * 0.94);
-  } else if (vFl < 0.5 && flt93 > 0.0 && wall < 0.5) {
-    // t130: the 2017 aerial was flown right after Hurricane Maria (dead, brown grass): green the lawns back up.
-    // Only dull yellow-brown pixels change (dry grass); bright sand / pale stone / dark rock keep their colour.
-    vec3 a = diffuseColor.rgb; float l = dot(a, vec3(0.2126, 0.7152, 0.0722));
-    float dry = smoothstep(0.015, 0.07, a.r - a.b) * smoothstep(0.5, 0.25, l) * smoothstep(0.02, 0.05, l) * smoothstep(0.08, 0.02, a.r - a.g * 1.15);
-    vec3 green = vec3(l * 0.72, l * 1.2, l * 0.5) * (0.9 + 0.25 * bg93);
-    diffuseColor.rgb = mix(a, green, dry * flt93 * 0.75);
+  float ew93 = smoothstep(0.4, 0.6, vEa + (texture2D(t_gr, vGW.xz / 1.7 + 0.2).g - 0.3) * 0.14); // t134: smooth, slightly frayed edge
+  if (vFl < 1.5 && flt93 > 0.0) {
+    if (wall < 0.5) {
+      // t130: the 2017 aerial was flown right after Hurricane Maria (dead, brown grass): green the lawns back up.
+      // Only dull yellow-brown pixels change (dry grass); bright sand / pale stone / dark rock keep their colour.
+      vec3 a = diffuseColor.rgb; float l = dot(a, vec3(0.2126, 0.7152, 0.0722));
+      float dry = smoothstep(0.015, 0.07, a.r - a.b) * smoothstep(0.5, 0.25, l) * smoothstep(0.02, 0.05, l) * smoothstep(0.08, 0.02, a.r - a.g * 1.15);
+      vec3 green = vec3(l * 0.72, l * 1.2, l * 0.5) * (0.9 + 0.25 * bg93);
+      diffuseColor.rgb = mix(a, green, dry * flt93 * 0.75 * (1.0 - ew93));
+    }
+    if (ew93 > 0.0) {
+      vec3 tx = texture2D(t_ea, vGW.xz / 2.7).rgb; float tl = dot(tx, vec3(0.2126, 0.7152, 0.0722)) / 0.0655;
+      vec3 e = vec3(0.46, 0.22, 0.13) * mix(vec3(1.0), clamp(tx / vec3(0.1306, 0.0499, 0.0279), 0.3, 3.0), 0.25) * mix(1.0, clamp(tl, 0.2, 2.5), 0.75) * (0.82 + 0.36 * bg93);
+      e = mix(e, e * vec3(1.12, 1.02, 0.9), smoothstep(0.55, 0.8, texture2D(t_gr, vGW.xz / 9.0).b));  // paler trodden patches
+      diffuseColor.rgb = mix(diffuseColor.rgb, e, flt93 * 0.94 * ew93);
+    }
   } else if (vFl > 1.5 && flt93 > 0.0) {
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
     vec3 d = texture2D(t_dk, vGW.xz / 3.6).rgb * vec3(1.0, 0.95, 0.86) * clamp(0.62 + al * 1.6, 0.55, 1.2) * (0.88 + 0.2 * bg93);${ext ? '' : `

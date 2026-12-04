@@ -25,6 +25,7 @@ import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
 import { Night } from './night';
+import { Esplanade } from './esplanade';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, type T93Set } from './morro93';
 import { oldSanJuan } from './oldsj';
@@ -545,6 +546,7 @@ export class Possess {
       pos.needsUpdate = true; geo.computeVertexNormals();
     }
     this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // surf follows the 0.5 m cliffs / sea walls
+    { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night); this.scene.add(e.group); this.esplanade = e; } // t134
     this.bakeWet(mesh, true);
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
     set.group.add(t93.group); this.wallObjs.push(t93.group); this.night?.setWalls(this.wallObjs); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
@@ -1207,7 +1209,7 @@ export class Possess {
   /** t131: Hive Rounds gates in 3D — a timber barricade (posts, planks, X-brace, iron bands) across the way with a
    *  name / price board; it comes down (dust + a short sink) when the gate is bought. Collision: Overrun.gateBlocks. */
   /** t132: night on El Morro (Hive Rounds) */
-  night: Night | null = null;
+  night: Night | null = null; esplanade: Esplanade | null = null;
   /** El Morro wall / arcade meshes (night: bullet holes are raycast into them) */
   private wallObjs: THREE.Object3D[] = [];
   private gtGrp: THREE.Group | null = null; private gtSig = ''; private gtFall: { o: THREE.Object3D; t: number }[] = [];
@@ -1759,7 +1761,7 @@ export class Possess {
     if (this.shotMesh.instanceColor) this.shotMesh.instanceColor.needsUpdate = true;
     // Sync 2D beam FX + continuous Harbor Beacon shaft into FP tracers
     this.syncBeams(dt);
-    this.syncStations(dt); this.syncGates(dt);
+    this.syncStations(dt); this.syncGates(dt); this.esplanade?.update(dt);
     if (this.night) {
       this.night.update(dt);
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
