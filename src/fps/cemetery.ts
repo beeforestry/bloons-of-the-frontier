@@ -68,28 +68,65 @@ export function cemetery(h: (x: number, y: number) => number, S: number): THREE.
   return g;
 }
 
+type P2 = [number, number];
 /** t134: the city wall (muralla) along the top of the cemetery. The 3 m lidar smears its ~8 m drop into a ramp; this lays a
  *  real masonry face along the wall line (parapet, cordon, scarp) and drops the coarse ground in front of it to the foot.
  *  `ground` = shared heightfield (map px -> m); `floor` = the coarse floor geometry (world metres) to reshape in front. */
-export const CITY_WALL = { y: 2436, x0: -40, x1: 742, thick: 3.0 };
+// y puts the face (0.6 m in front of the line) exactly on a row of the 24 px coarse grid, so no lidar slope crosses it
+export const CITY_WALL = { y: 2443.2, x0: -40, x1: 742, thick: 3.0 };
 export function cityWall(ground: (x: number, y: number) => number, S: number, floor: THREE.BufferGeometry | null): THREE.Group {
   const g = new THREE.Group(); g.name = 'city_wall'; const W = CITY_WALL, mg = new Merge();
-  const stone = weathered(0xe6e2d8, mtex('mr_coral'), 0.4, 0.25), cap = weathered(0xf0ece2, mtex('mr_coral'), 0.25, 0.12);
+  // the cemetery face looks south, away from the sun: the fort's pale plaster-washed stone (the coral rubble texture goes mud-brown in shade)
+  const tPl = mtex('mr_plaster'), stone = weathered(0xffffff, tPl, 0.3, 0.04), cap = weathered(0xffffff, tPl, 0.18, 0.02);
   const foot = (x: number) => ground(x, W.y + 44) - 0.6, top = (x: number) => Math.max(ground(x, W.y - 18), ground(x, W.y - 30)) + 0.15;
-  const z0 = W.y * S;
-  for (let x = W.x0; x < W.x1; x += 32) {
-    const xb = Math.min(W.x1, x + 32), cx = ((x + xb) / 2) * S, len = (xb - x) * S + 0.02, t = Math.max(top(x), top(xb)), f = Math.min(foot(x), foot(xb)) - 0.5;
-    mg.add(new THREE.BoxGeometry(len, t - f, W.thick).translate(cx, (t + f) / 2, z0 - W.thick / 2 + 0.6), stone, 3.6);                // wall body (face at the line)
-    mg.add(new THREE.BoxGeometry(len, 0.18, 0.5).translate(cx, t - 0.55, z0 + 0.72), cap, 1.2);                                          // cordon (squared)
-    mg.add(new THREE.CylinderGeometry(0.2, 0.2, len, 8).rotateZ(Math.PI / 2).translate(cx, t - 0.75, z0 + 0.72), cap, 1.2);              // cordon roll
-    mg.add(new THREE.BoxGeometry(len, 1.05, 0.75).translate(cx, t + 0.52, z0 + 0.25), stone, 2.4);                                       // parapet
-    mg.add(new THREE.BoxGeometry(len, 0.12, 0.85).translate(cx, t + 1.1, z0 + 0.25), cap, 1.2);                                          // coping
+  /** one straight run of wall in map px from p to q (face on the left of p->q, i.e. +z for an eastward run), tops t0->t1 and
+   *  feet f0->f1 in m; the top is sloped (no stair-steps), parapet/cordon/coping follow it */
+  const run = (p: P2, q: P2, t0: number, t1: number, f0: number, f1: number, thick = W.thick) => {
+    const dx = (q[0] - p[0]) * S, dz = (q[1] - p[1]) * S, len = Math.hypot(dx, dz) + 0.04, yaw = Math.atan2(-dz, dx);
+    const mt = new THREE.Matrix4().makeTranslation(((p[0] + q[0]) / 2) * S, 0, ((p[1] + q[1]) / 2) * S).multiply(new THREE.Matrix4().makeRotationY(yaw));
+    const lo = Math.min(f0, f1) - 0.5, tm = (t0 + t1) / 2;
+    const put = (geo: THREE.BufferGeometry, m: THREE.Material, uv: number, body = false) => {
+      const ps = geo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < ps.count; i++) { const u = ps.getX(i) / len + 0.5, d = t0 + (t1 - t0) * u - tm; if (!body || ps.getY(i) > lo + 0.01) ps.setY(i, ps.getY(i) + d); }
+      mg.add(geo, m, uv, mt);
+    };
+    put(new THREE.BoxGeometry(len, tm - lo, thick).translate(0, (tm + lo) / 2, -thick / 2 + 0.6), stone, 3.6, true); // body
+    put(new THREE.BoxGeometry(len, 0.18, 0.5).translate(0, tm - 0.55, 0.72), cap, 1.2);                                    // cordon (squared)
+    put(new THREE.CylinderGeometry(0.2, 0.2, len, 8, 4).rotateZ(Math.PI / 2).translate(0, tm - 0.75, 0.72), cap, 1.2);     // cordon roll
+    put(new THREE.BoxGeometry(len, 1.05, 0.75).translate(0, tm + 0.52, 0.25), stone, 2.4);                                 // parapet
+    put(new THREE.BoxGeometry(len, 0.12, 0.85).translate(0, tm + 1.1, 0.25), cap, 1.2);                                    // coping
+  };
+  const EX = W.x1 + 8 + W.thick / S;
+  for (let x = W.x0; x < EX; x += 32) { const xb = Math.min(EX, x + 32); run([x, W.y], [xb, W.y], top(x), top(xb), foot(x), foot(xb)); }
+  // east return: the wall turns down the scarp of the high esplanade ground (a steep drop on the aerial that the lidar smeared
+  // into a bare bank), as a retaining wall facing the lane and the cemetery's east edge
+  const RET: P2[] = [[W.x1 + 8, W.y], [790, 2510], [825, 2590], [860, 2650], [930, 2715]];
+  const nx = (a: P2, b: P2) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }; // perpendicular, pointing east (up the scarp)
+  const retLo = (c: P2, n: number[]) => (c[1] <= W.y + 44 ? foot(W.x1) - 0.5 : ground(c[0] - 24 * n[0], c[1] - 24 * n[1]) - 0.6);
+  for (let k = 0; k + 1 < RET.length; k++) {
+    const a = RET[k], b = RET[k + 1], n = nx(a, b), steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 24);
+    for (let j = 0; j < steps; j++) {
+      const p: P2 = [a[0] + ((b[0] - a[0]) * j) / steps, a[1] + ((b[1] - a[1]) * j) / steps], q: P2 = [a[0] + ((b[0] - a[0]) * (j + 1)) / steps, a[1] + ((b[1] - a[1]) * (j + 1)) / steps];
+      // high side behind the face (east, +n), low side in front (west)
+      const hi = (c: P2) => ground(c[0] + 30 * n[0], c[1] + 30 * n[1]) + 0.15, lo = (c: P2) => retLo(c, n);
+      if (hi(q) - lo(q) < 1.0 && hi(p) - lo(p) < 1.0) continue;
+      run(p, q, hi(p), hi(q), lo(p), lo(q), 6.5); // deep body: covers the lowered lidar cell behind the face; p->q heads south, so the face (local +z) looks west, toward the lane
+    }
   }
-  // a garita at the east corner, as on the walls
   mg.build(g, 'city_wall');
   if (floor) { // drop the coarse ground between the wall line and the foot (cemetery side) to the foot height
     const pos = floor.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) / S, y = pos.getZ(i) / S; if (x < W.x0 || x > W.x1 + 8 || y <= W.y + 2 || y > W.y + 44) continue; pos.setY(i, Math.min(pos.getY(i), foot(x) + 0.4)); }
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) / S, y = pos.getZ(i) / S; if (x < W.x0 || x > W.x1 + 8 || y <= W.y + 2 || y > W.y + 44) continue; pos.setY(i, Math.min(pos.getY(i), Math.min(foot(x), foot(W.x1)) + 0.4)); }
+    for (let i = 0; i < pos.count; i++) { // and in front (west) of the east return, so the smeared scarp doesn't poke through its face
+      const x = pos.getX(i) / S, y = pos.getZ(i) / S;
+      for (let k = 0; k + 1 < RET.length; k++) {
+        const a = RET[k], b = RET[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = nx(a, b);
+        const t = ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (L * L), d = -((x - a[0]) * n[0] + (y - a[1]) * n[1]);
+        if (t < -0.05 || t > 1.05 || d < -19 || d > 30) continue; // behind the face too, under the deep body
+        const c: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        pos.setY(i, Math.min(pos.getY(i), retLo(c, n) + 0.5 + Math.max(0, d - 16) * 0.12 - (d < 4.8 ? 0.3 : 0)));
+      }
+    }
     pos.needsUpdate = true; floor.computeVertexNormals();
   }
   return g;
