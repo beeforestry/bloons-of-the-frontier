@@ -208,6 +208,21 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     c *= mix(1.0, 1.08, smoothstep(1.7, 0.4, dTop) * tall);                                 // parapet a little paler (newer render)
     diffuseColor.rgb = mix(diffuseColor.rgb, c, wall);
   }
+  // t134: steep faces NOT classed as masonry (dry-moat sides, the shore under the sea bastions) were the aerial photo smeared
+  // down a cliff (green 'grass walls', vertical wood-grain stripes). El Morro's moat is faced in masonry on both sides and the
+  // sea fronts rise off grey eolianite rock: triplanar natural rock near the waterline, rubble masonry above it.
+  float cliff = smoothstep(0.78, 0.5, nY) * (1.0 - smoothstep(0.2, 0.8, vCls)) * (1.0 - wall);
+  if (cliff > 0.001) {
+    vec3 n = nW; vec2 w = abs(n.xz) + 0.001; w /= (w.x + w.y);
+    vec3 m = wallCol(vec2(vGW.z, vGW.y)) * w.x + wallCol(vec2(vGW.x, vGW.y)) * w.y;
+    vec3 rk = texture2D(t_rock, vec2(vGW.z, vGW.y) / 2.4).rgb * w.x + texture2D(t_rock, vec2(vGW.x, vGW.y) / 2.4).rgb * w.y;
+    float rl = dot(rk, vec3(0.2126, 0.7152, 0.0722)) / 0.13, bgc = texture2D(t_gr, vec2(vGW.x + vGW.z, vGW.y) / 19.0).b;
+    vec3 rock = vec3(0.34, 0.32, 0.28) * clamp(rl, 0.35, 1.9) * (0.8 + 0.35 * bgc);
+    rock *= mix(0.55, 1.0, smoothstep(0.3, 2.2, vGW.y));                          // wet, dark tide band
+    float mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0);
+    vec3 c = mix(rock, m * 0.9, mas) * (0.8 + 0.2 * smoothstep(-2.0, 6.0, vGW.y));
+    diffuseColor.rgb = mix(diffuseColor.rgb, c, cliff);
+  }
   // t93: floors (flat faces only). 1 = reddish packed earth / aggregate (Plaza de Armas, lower court, garita walks),
   // 2 = pale worn lime-concrete gun deck (terreplein); the aerial keeps the large-scale stains on the decks.
   float flt93 = smoothstep(0.72, 0.9, nY);

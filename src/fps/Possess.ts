@@ -535,8 +535,13 @@ export class Possess {
     const geo = this.floorGeo, T = g.map.terrain!;
     if (geo) {
       const pos = geo.attributes.position as THREE.BufferAttribute, x0 = FORT.x0 * S, z0 = FORT.y0 * S, x1 = (FORT.x0 + (FORT.cols - 1) * FORT.step) * S, z1 = (FORT.y0 + (FORT.rows - 1) * FORT.step) * S;
-      const pad = (W * S) / (T.cols - 1) * 1.05;
-      for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); if (x > x0 + pad && x < x1 - pad && z > z0 + pad && z < z1 - pad) pos.setY(i, pos.getY(i) - 9); }
+      const pad = (W * S) / (T.cols - 1) * 1.05, cpx = W / (T.cols - 1);
+      // t134: -9 m was not enough next to the 20 m+ bastions: the smoothed 3 m lidar smears the wall tops outward and poked
+      // through the fine ground at their feet (dark, stretched 'wood-grain' wedges). Also keep it 2 m under the lowest fine
+      // height within a coarse cell.
+      for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); if (x > x0 + pad && x < x1 - pad && z > z0 + pad && z < z1 - pad) {
+        let lo = 1e9; for (let dy = -1.25; dy <= 1.25; dy += 0.125) for (let dx = -1.25; dx <= 1.25; dx += 0.125) { const h = fortH(f, x / S + dx * cpx, z / S + dy * cpx); if (h != null && h < lo) lo = h; }
+        pos.setY(i, Math.min(pos.getY(i) - 9, lo - 2)); } }
       pos.needsUpdate = true; geo.computeVertexNormals();
     }
     this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // surf follows the 0.5 m cliffs / sea walls
