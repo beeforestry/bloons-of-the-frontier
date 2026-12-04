@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import TOMBS from '../data/morroCemetery.json';
 import { disc } from './esplanade';
 import { assetUrl } from '../assetUrl';
+import { Merge, weathered, tex as mtex } from './morro93';
 
 export const CHAPEL: [number, number] = [253, 2730];
 const TL = new THREE.TextureLoader();
@@ -64,5 +65,32 @@ export function cemetery(h: (x: number, y: number) => number, S: number): THREE.
     const dm = new THREE.Mesh(new THREE.ShapeGeometry(sh, 12), dark); dm.position.set(X + Math.cos(t) * 4.92, base + 0.85, Z + Math.sin(t) * 4.92); dm.rotation.y = Math.PI / 2 - t; g.add(dm);
   }
   g.userData.tombs = nb;
+  return g;
+}
+
+/** t134: the city wall (muralla) along the top of the cemetery. The 3 m lidar smears its ~8 m drop into a ramp; this lays a
+ *  real masonry face along the wall line (parapet, cordon, scarp) and drops the coarse ground in front of it to the foot.
+ *  `ground` = shared heightfield (map px -> m); `floor` = the coarse floor geometry (world metres) to reshape in front. */
+export const CITY_WALL = { y: 2436, x0: -40, x1: 742, thick: 3.0 };
+export function cityWall(ground: (x: number, y: number) => number, S: number, floor: THREE.BufferGeometry | null): THREE.Group {
+  const g = new THREE.Group(); g.name = 'city_wall'; const W = CITY_WALL, mg = new Merge();
+  const stone = weathered(0xe6e2d8, mtex('mr_coral'), 0.4, 0.25), cap = weathered(0xf0ece2, mtex('mr_coral'), 0.25, 0.12);
+  const foot = (x: number) => ground(x, W.y + 44) - 0.6, top = (x: number) => Math.max(ground(x, W.y - 18), ground(x, W.y - 30)) + 0.15;
+  const z0 = W.y * S;
+  for (let x = W.x0; x < W.x1; x += 32) {
+    const xb = Math.min(W.x1, x + 32), cx = ((x + xb) / 2) * S, len = (xb - x) * S + 0.02, t = Math.max(top(x), top(xb)), f = Math.min(foot(x), foot(xb)) - 0.5;
+    mg.add(new THREE.BoxGeometry(len, t - f, W.thick).translate(cx, (t + f) / 2, z0 - W.thick / 2 + 0.6), stone, 3.6);                // wall body (face at the line)
+    mg.add(new THREE.BoxGeometry(len, 0.18, 0.5).translate(cx, t - 0.55, z0 + 0.72), cap, 1.2);                                          // cordon (squared)
+    mg.add(new THREE.CylinderGeometry(0.2, 0.2, len, 8).rotateZ(Math.PI / 2).translate(cx, t - 0.75, z0 + 0.72), cap, 1.2);              // cordon roll
+    mg.add(new THREE.BoxGeometry(len, 1.05, 0.75).translate(cx, t + 0.52, z0 + 0.25), stone, 2.4);                                       // parapet
+    mg.add(new THREE.BoxGeometry(len, 0.12, 0.85).translate(cx, t + 1.1, z0 + 0.25), cap, 1.2);                                          // coping
+  }
+  // a garita at the east corner, as on the walls
+  mg.build(g, 'city_wall');
+  if (floor) { // drop the coarse ground between the wall line and the foot (cemetery side) to the foot height
+    const pos = floor.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) / S, y = pos.getZ(i) / S; if (x < W.x0 || x > W.x1 + 8 || y <= W.y + 2 || y > W.y + 44) continue; pos.setY(i, Math.min(pos.getY(i), foot(x) + 0.4)); }
+    pos.needsUpdate = true; floor.computeVertexNormals();
+  }
   return g;
 }

@@ -15,6 +15,9 @@ export const ESPLANADE = {
   forecourt: { c: [1900, 1562] as P2, r: 12.0 },
   bridge: { pts: [[1990, 1588], [2140, 1597], [2296, 1607]] as P2[], w: 3.6 },
   kites: [[900, 1250], [1300, 1900], [600, 1750], [1500, 1350]] as P2[],
+  /** green park benches seen on the aerial: a ring of four on the lawn + a few along the promenade (x, y, yaw toward the seat front) */
+  benchRing: { c: [1205, 1402] as P2, r: 5.6, n: 4, a0: 0.55 },
+  benches: [[1110, 1492], [1172, 1494], [1228, 1498]] as P2[],
 };
 
 const TL = new THREE.TextureLoader();
@@ -75,6 +78,7 @@ export class Esplanade {
     }
     add(disc(E.forecourt.c, 0, E.forecourt.r, h, S, 0.05, 2.5), pave, 'forecourt');
     add(disc(E.forecourt.c, E.forecourt.r - 0.02, E.forecourt.r + 0.35, h, S, 0.07, 1.2), curb, 'forecourt_curb');
+    this.furniture(h, S, night);
     if (night) return;
     // kites: diamond + ribbon tail, ~35-55 m up, string down to a flyer's spot on the lawn
     E.kites.forEach(([x, y], i) => {
@@ -86,6 +90,49 @@ export class Esplanade {
       o.position.copy(base); this.group.add(o, line); this.kites.push({ o, tail, base, ph: i * 1.7, line, anchor });
     });
   }
+  /** t134: visitors' furniture — green slatted benches on concrete feet, black cast-iron lamp posts along the promenade
+   *  (lanterns glow at night), and a few litter bins. */
+  private furniture(h: (x: number, y: number) => number, S: number, night: boolean) {
+    const E = ESPLANADE, green = new THREE.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.6 }), conc = new THREE.MeshStandardMaterial({ color: 0x9d9890, roughness: 0.9 });
+    const iron = new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.5, metalness: 0.6 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0xfff1cc, emissive: night ? 0xffc46b : 0x000000, emissiveIntensity: night ? 2.2 : 0, roughness: 0.2, transparent: true, opacity: night ? 1 : 0.55 });
+    const parts: [THREE.BufferGeometry, THREE.Material][] = [];
+    const bench = () => { const g: [THREE.BufferGeometry, THREE.Material][] = [];
+      for (let i = 0; i < 4; i++) g.push([new THREE.BoxGeometry(1.8, 0.04, 0.09).translate(0, 0.45, -0.2 + i * 0.12), green]);           // seat slats
+      for (let i = 0; i < 3; i++) g.push([new THREE.BoxGeometry(1.8, 0.09, 0.035).translate(0, 0.6 + i * 0.13, 0.27 + i * 0.02), green]); // back slats
+      for (const x of [-0.75, 0.75]) g.push([new THREE.BoxGeometry(0.12, 0.45, 0.55).translate(x, 0.225, 0.02), conc]);                // feet
+      return g; };
+    const place = (g: [THREE.BufferGeometry, THREE.Material][], x: number, y: number, yaw: number) => { const m = new THREE.Matrix4().makeTranslation(x * S, h(x, y), y * S).multiply(new THREE.Matrix4().makeRotationY(yaw)); for (const [geo, mat] of g) parts.push([geo.clone().applyMatrix4(m), mat]); };
+    const R = E.benchRing; for (let i = 0; i < R.n; i++) { const a = R.a0 + (i / R.n) * Math.PI * 2, x = R.c[0] + (Math.cos(a) * R.r) / S, y = R.c[1] + (Math.sin(a) * R.r) / S; place(bench(), x, y, -a - Math.PI / 2); }
+    // promenade: benches face the path; lamp posts every ~32 m on the north side; bins by some benches
+    const P = E.promenade.pts, w = E.promenade.w; let along = 0, nextLamp = 6, nextBench = 22, side = 1;
+    for (let i = 1; i < P.length; i++) {
+      const [ax, ay] = P[i - 1], [bx, by] = P[i], L = Math.hypot(bx - ax, by - ay) * S, ux = (bx - ax) / (L / S), uy = (by - ay) / (L / S), nx = -uy, ny = ux, yaw = -Math.atan2(uy, ux);
+      while (nextLamp < along + L) { const t = (nextLamp - along) / L, cx = ax + (bx - ax) * t, cy = ay + (by - ay) * t, x = cx - (nx * (w / 2 + 0.7)) / S, y = cy - (ny * (w / 2 + 0.7)) / S;
+        place([[new THREE.CylinderGeometry(0.09, 0.14, 3.6, 8).translate(0, 1.8, 0), iron], [new THREE.CylinderGeometry(0.2, 0.24, 0.35, 8).translate(0, 0.17, 0), iron],
+          [new THREE.CylinderGeometry(0.22, 0.13, 0.5, 6).translate(0, 3.95, 0), glass], [new THREE.ConeGeometry(0.3, 0.3, 6).translate(0, 4.35, 0), iron], [new THREE.SphereGeometry(0.05, 6, 4).translate(0, 4.53, 0), iron]], x, y, 0);
+        if (night) this.lamps.push(new THREE.Vector3(x * S, h(x, y) + 3.95, y * S));
+        nextLamp += 32; }
+      while (nextBench < along + L) { const t = (nextBench - along) / L, cx = ax + (bx - ax) * t, cy = ay + (by - ay) * t, o = (w / 2 + 1.4) * side, x = cx + (nx * o) / S, y = cy + (ny * o) / S;
+        place(bench(), x, y, yaw + (side > 0 ? Math.PI : 0));
+        if (side < 0) place([[new THREE.CylinderGeometry(0.28, 0.25, 0.9, 10).translate(1.4, 0.45, 0), green], [new THREE.CylinderGeometry(0.3, 0.3, 0.06, 10).translate(1.4, 0.92, 0), iron]], x, y, yaw);
+        nextBench += 58; side = -side; }
+      along += L;
+    }
+    for (const [x, y] of E.benches) place(bench(), x, y, Math.PI);
+    // merge per material
+    const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>(); for (const [g, m] of parts) (byMat.get(m) ?? byMat.set(m, []).get(m)!).push(g.index ? g.toNonIndexed() : g);
+    for (const [m, gs] of byMat) { const pos: number[] = [], nor: number[] = []; for (const g of gs) { pos.push(...(g.attributes.position.array as Float32Array)); nor.push(...(g.attributes.normal.array as Float32Array)); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; o.name = 'esplanade_furniture'; this.group.add(o); }
+    if (night && this.lamps.length) { // warm glow halos (sprites, no lights: cheap)
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d')!, gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,210,140,1)'); gr.addColorStop(0.3, 'rgba(255,170,80,0.35)'); gr.addColorStop(1, 'rgba(255,150,60,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+      const sm = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+      for (const p of this.lamps) { const sp = new THREE.Sprite(sm); sp.position.copy(p); sp.scale.setScalar(2.6); this.group.add(sp); }
+    }
+    this.group.userData.lamps = night ? this.lamps.length : 0;
+  }
+  private lamps: THREE.Vector3[] = [];
   update(dt: number) {
     if (!this.kites.length) return; this.t += dt;
     for (const k of this.kites) {

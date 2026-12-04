@@ -28,7 +28,7 @@ const PR_SCALE: Record<string, number> = { ph_calathea_orbifolia_01: 0.8, ph_shr
 export const LOD_FAR: Record<string, number> = { ph_fern_02: 10, ph_shrub_02: 14, ph_shrub_04: 12, ph_calathea_orbifolia_01: 10, palm: 22, oak: 20, jungle: 20, pine: 20, dead: 20, bush: 10, fern: 9, grass: 7, boulder: 16, boulder2: 14, boulder3: 11 };
 const GRASS_MAX = 34;
 const tloader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-type TexModel = { lod: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial };
+export type TexModel = { lod: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial };
 const texModels = new Map<string, Promise<TexModel>>();
 const lowMats = new WeakMap<TexModel, THREE.Material[]>();
 /** Burnt variant: the same texture desaturated and charred (warzone palms / dead trees). */
@@ -112,7 +112,7 @@ function boulderGeo(detail: number, seed: number): THREE.BufferGeometry {
   return ng;
 }
 /** Boulder "model" for the textured LOD path (3 seeded shape variants; each instance also gets its own yaw, tilt and footprint). */
-function boulderModel(seed: number): TexModel {
+export function boulderModel(seed: number): TexModel {
   const near = boulderGeo(6, seed), far = boulderGeo(2, seed);
   const L = new THREE.TextureLoader(), map = L.load(assetUrl('assets/tex/lh_rock.webp')), nor = L.load(assetUrl('assets/tex/lh_rock_n.webp'));
   for (const t of [map, nor]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; } map.colorSpace = THREE.SRGBColorSpace;
