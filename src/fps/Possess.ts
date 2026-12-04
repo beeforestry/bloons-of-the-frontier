@@ -26,6 +26,7 @@ import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
 import { Night } from './night';
 import { Esplanade } from './esplanade';
+import { cemetery } from './cemetery';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, type T93Set } from './morro93';
 import { oldSanJuan } from './oldsj';
@@ -224,7 +225,7 @@ export class Possess {
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
-  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, undead: 0, osm: null as null | OsmSet['stats'] };
+  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, undead: 0, cemetery: 0, osm: null as null | OsmSet['stats'] };
   /** 2026-11-19 living ocean (src/fps/ocean.ts): Gerstner swell + fresnel + shore foam; vm.ocean = test hook. */
   ocean: Ocean | null = null;
   /** 2026-11-23 cliff spray (src/fps/spray.ts): swell-timed white water on cliffs / sea walls / riprap; vm.spray = test hook. */
@@ -547,6 +548,7 @@ export class Possess {
     }
     this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // surf follows the 0.5 m cliffs / sea walls
     { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night); this.scene.add(e.group); this.esplanade = e; } // t134
+    { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.vm.cemetery = c.userData.tombs as number; } // t134
     this.bakeWet(mesh, true);
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
     set.group.add(t93.group); this.wallObjs.push(t93.group); this.night?.setWalls(this.wallObjs); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;

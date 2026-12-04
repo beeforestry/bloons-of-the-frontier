@@ -40,7 +40,7 @@ function drape(pts: P2[], w0: number, w1: number, h: (x: number, y: number) => n
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 /** A disc (or ring r0..r1) draped on the terrain. */
-function disc(c: P2, r0: number, r1: number, h: (x: number, y: number) => number, S: number, lift: number, uvScale: number) {
+export function disc(c: P2, r0: number, r1: number, h: (x: number, y: number) => number, S: number, lift: number, uvScale: number) {
   const pos: number[] = [], uv: number[] = [], idx: number[] = [], A = 48, R = r0 > 0 ? 2 : 8;
   for (let i = 0; i <= R; i++) for (let a = 0; a <= A; a++) {
     const r = r0 + ((r1 - r0) * i) / R, th = (a / A) * Math.PI * 2, x = c[0] + (Math.cos(th) * r) / S, y = c[1] + (Math.sin(th) * r) / S;
