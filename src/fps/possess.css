@@ -68,3 +68,21 @@ body.ps-touch-on .ps-abil button { min-width: 64px; padding: 4px 6px; font-size:
 .ps-veh { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 700; color: #fff; background: #0009; padding: 6px 14px; border-radius: 9px; border: 1px solid #7fe8ff88; pointer-events: none; }
 .ps-veh b { display: inline-block; min-width: 20px; padding: 0 6px; margin-right: 6px; border-radius: 5px; background: #ffd84a; color: #111; }
 .ps-veh[hidden] { display: none; }
+
+/* t126: first-person touch controls must fit short landscape phones */
+@media (max-height: 500px) {
+  body.ps-touch-on .ps-top { top: 6px; left: 6px; right: 200px; gap: 4px; }
+  body.ps-touch-on .ps-btns { top: 6px; right: 6px; gap: 6px; }
+  body.ps-touch-on .ps-btns button { min-width: 44px; min-height: 44px; padding: 4px 8px; font-size: 13px; }
+  body.ps-touch-on .ps-mini { width: 84px; top: 54px; right: 6px; }
+  body.ps-touch-on .ps-joy.home { width: 88px; height: 88px; left: 10px; bottom: 10px; }
+  body.ps-touch-on .ps-joy.home i { width: 36px; height: 36px; left: 26px; top: 26px; }
+  body.ps-touch-on .ps-fire { width: 72px; height: 72px; right: 10px; bottom: 10px; font-size: 14px !important; }
+  body.ps-touch-on .ps-me { left: 108px; bottom: 8px; }
+  body.ps-touch-on .ps-me .hp, body.ps-touch-on .ps-me .cd { width: 110px; }
+  body.ps-touch-on .ps-abil { top: 54px; right: 96px; }
+}
+@media (max-width: 500px) {
+  body.ps-touch-on .ps-top { right: 200px; }
+  body.ps-touch-on .ps-chip { font-size: 10px; padding: 2px 5px; }
+}

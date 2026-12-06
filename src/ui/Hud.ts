@@ -125,6 +125,7 @@ export class Hud {
     this.bindBrief();
     $('#btn-pause').onclick = () => { const on = !this.g.paused; if (this.g.netPause) this.g.netPause(on); else this.g.paused = on; };
     $('#btn-organize').onclick = () => this.g.orderOrganizeFarms();
+    const fab = document.getElementById('btn-possess'); if (fab) fab.onclick = () => this.possessSelected();
     this.buildPowers();
     g.bus.on('toast', (t) => this.toast(t.text, t.color));
     g.bus.on('gameover', (r) => this.gameOver(r.won));
@@ -209,6 +210,7 @@ export class Hud {
     for (const q of this.view.selSquads) q.pulse = 0.6;
     this.g.bus.emit('selection', { kind: t ? 'tower' : s ? 'squad' : 'none' });
     this.lastSel = '\u0000';
+    this.ensureDockForSelection(t, s, group);
     this.refresh(true);
   }
   /** Selected blocked shortcut (rockslide) — shows the risk/reward + Demolish. */
@@ -538,9 +540,16 @@ export class Hud {
       : this.view.boxMode ? 'Box-select: drag a box around troops' : '';
     const orbs = $('#orbs'); if (orbs) orbs.textContent = `${g.stats.orbs}`;
     const bm = $('#btn-box'); if (bm) bm.classList.toggle('on', this.view.boxMode);
-    const au = $('#btn-autoarmy'); if (au) { const on = !!g.autoArmy[g.localPid]; au.classList.toggle('on', on); const t = on ? '🤖 Auto: ON' : '🤖 Auto: OFF'; if (au.textContent !== t) au.textContent = t; }
+    const au = $('#btn-autoarmy'); if (au) {
+      const on = !!g.autoArmy[g.localPid], compact = document.body.classList.contains('hud-compact');
+      au.classList.toggle('on', on); au.title = on ? 'Auto Army ON' : 'Auto Army OFF';
+      const lab = au.querySelector('.btn-lab');
+      if (compact) { if (au.childNodes[0] && au.childNodes[0].nodeType === 3) au.childNodes[0].textContent = '🤖 '; if (lab) lab.textContent = on ? 'ON' : 'OFF'; }
+      else { const t = on ? '🤖 Auto: ON' : '🤖 Auto: OFF'; if (lab) { if (au.childNodes[0] && au.childNodes[0].nodeType === 3) au.childNodes[0].textContent = '🤖 '; lab.textContent = on ? 'Auto: ON' : 'Auto: OFF'; } else if (au.textContent !== t) au.textContent = t; }
+    }
     this.abilityBar();
     this.selPanel();
+    this.syncPossessFab();
   }
 
   toast(text: string, color?: string) {
@@ -658,27 +667,86 @@ export class Hud {
     el.hidden = false;
     void ctOn; void orOn;
   }
-  /** Phones: keep the top HUD to two rows by moving less-used items into a ☰ dropdown
-   *  (moved back into place on wider screens). */
+  /** Compact phone HUD (t126): one-row stats, ☰ overflow, docked powers/troops,
+   *  and a landscape-phone layout when the viewport is short and narrow. */
   private compactTopbar() {
     const more = document.getElementById('hud-more')!, btn = document.getElementById('btn-more')!, sp = document.getElementById('btn-speed')!;
-    const items = ['#tech-stat', '#orbs-stat', '#btn-auto', '[data-speed="1"]', '[data-speed="2"]', '[data-speed="4"]', '#btn-sfx', '#btn-voice'].map((q) => document.querySelector<HTMLElement>('#topbar ' + q)).filter((e): e is HTMLElement => !!e);
+    const items = ['#scrap-stat', '#pop-stat', '#tech-stat', '#energy-stat', '#orbs-stat', '#crit-stat', '#ovl-stat', '#btn-auto', '#btn-pause', '[data-speed="1"]', '[data-speed="2"]', '[data-speed="4"]', '#btn-sfx', '#btn-voice', '#btn-bug'].map((q) => document.querySelector<HTMLElement>('#topbar ' + q)).filter((e): e is HTMLElement => !!e);
     const marks = items.map((e) => { const c = document.createComment('hud-slot'); e.before(c); return c; });
+    const powers = document.getElementById('powers')!, tray = document.getElementById('dock-tray')!, chrome = document.getElementById('dock-chrome')!;
+    const bottom = document.getElementById('bottombar')!, side = document.getElementById('side')!, layout = document.getElementById('layout')!;
+    const powersMark = document.createComment('powers-slot'); powers.before(powersMark);
+    const sideMark = document.createComment('side-slot'); side.before(sideMark);
+    const bottomMark = document.createComment('bottom-slot'); bottom.before(bottomMark);
     const close = () => { more.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.classList.remove('on'); };
     btn.onclick = (ev) => { ev.stopPropagation(); const open = more.hidden; more.hidden = !open; btn.setAttribute('aria-expanded', String(open)); btn.classList.toggle('on', open); };
     document.addEventListener('pointerdown', (ev) => { if (!more.hidden && !more.contains(ev.target as Node) && ev.target !== btn) close(); });
     sp.onclick = () => { const order = [1, 2, 4]; this.g.speed = order[(order.indexOf(this.g.speed) + 1) % order.length] ?? 1; };
-    const mq = window.matchMedia('(max-width: 820px)'), mid = window.matchMedia('(min-width: 821px) and (max-width: 1600px)');
+    const mq = window.matchMedia('(max-width: 820px)');
+    const land = window.matchMedia('(max-height: 500px) and (max-width: 1100px)');
+    const mid = window.matchMedia('(min-width: 821px) and (max-width: 1600px) and (min-height: 501px)');
+    let portraitInited = false;
     const apply = () => {
-      const phone = mq.matches, m = mid.matches; // t108: mid-size desktops (1280..1600) swap 1x/2x/4x for the single cycle button
-      btn.hidden = !phone; sp.hidden = !phone && !m; document.body.classList.toggle('hud-compact', phone); document.body.classList.toggle('hud-mid', m);
-      if (phone) for (const e of items) more.appendChild(e);
-      else { items.forEach((e, i) => marks[i].after(e)); close(); }
+      const compact = mq.matches || land.matches, isLand = land.matches, m = mid.matches;
+      btn.hidden = !compact; sp.hidden = !m; document.body.classList.toggle('hud-compact', compact); document.body.classList.toggle('hud-land', compact && isLand); document.body.classList.toggle('hud-mid', m);
+      if (compact) {
+        for (const e of items) more.appendChild(e);
+        if (tray && chrome && layout) {
+          tray.appendChild(powers);
+          chrome.appendChild(side);
+          chrome.appendChild(bottom);
+          layout.appendChild(tray);
+          layout.appendChild(chrome);
+        }
+        if (!isLand && !portraitInited) { document.body.classList.add('dock-collapsed'); this.syncDockBtn(); portraitInited = true; }
+        if (isLand) { document.body.classList.remove('dock-collapsed'); this.syncDockBtn(); }
+        this.syncFormBtn();
+      } else {
+        items.forEach((e, i) => marks[i].after(e)); close();
+        if (powersMark.parentNode) powersMark.after(powers);
+        if (sideMark.parentNode) sideMark.after(side);
+        if (bottomMark.parentNode) bottomMark.after(bottom);
+        this.syncFormBtn();
+      }
+      this.syncPossessFab();
     };
-    mq.addEventListener('change', apply); mid.addEventListener('change', apply); apply();
+    mq.addEventListener('change', apply); land.addEventListener('change', apply); mid.addEventListener('change', apply); apply();
+  }
+  /** Open the matching drawer tab when the player selects a tower or squad on a phone. */
+  private ensureDockForSelection(t: Tower | null, s: Squad | null, group?: Squad[]) {
+    if (!document.body.classList.contains('hud-compact')) return;
+    if (!(t || s || group?.length)) return;
+    document.body.classList.remove('dock-collapsed');
+    this.syncDockBtn();
+    const id = t ? 'btn-mode-build' : 'btn-mode-troops';
+    const b = document.getElementById(id);
+    if (b && !b.classList.contains('on')) b.click();
+  }
+  private syncDockBtn() {
+    const b = document.getElementById('btn-dock'); if (!b) return;
+    const open = !document.body.classList.contains('dock-collapsed');
+    b.textContent = open ? '▾' : '▴';
+    b.setAttribute('aria-expanded', String(open));
+    b.title = open ? 'Collapse the drawer' : 'Expand the drawer';
+  }
+  private syncFormBtn() {
+    const formBtn = document.getElementById('btn-form'); if (!formBtn) return;
+    const line = this.g.formation === 'line', compact = document.body.classList.contains('hud-compact');
+    const lab = formBtn.querySelector('.btn-lab');
+    if (formBtn.childNodes[0] && formBtn.childNodes[0].nodeType === 3) formBtn.childNodes[0].textContent = line ? '━ ' : '┃ ';
+    if (lab) lab.textContent = line ? 'Line' : 'Column';
+    else formBtn.textContent = compact ? (line ? '━' : '┃') : (line ? '━ Line' : '┃ Column');
+  }
+  private syncPossessFab() {
+    const fab = document.getElementById('btn-possess'); if (!fab) return;
+    const compact = document.body.classList.contains('hud-compact');
+    const t = this.view.selTower, s = this.view.selSquad;
+    const ok = !!(compact && ((t && t.alive && t.combat && this.mine(t)) || (s && s.alive && s.data.role !== 'worker' && this.mine(s) && s.units.some((u) => u.alive && !u.garrison))));
+    fab.hidden = !ok;
   }
 
 }
+
 
 const TAG_NAMES: Record<string, string> = { '⚡': 'fast', '⛨': 'armored', '🪽': 'flying', '🛡': 'shielded', '💀': 'boss', '🐘': 'heavy' };
 function enemyTags(id: string): string[] {

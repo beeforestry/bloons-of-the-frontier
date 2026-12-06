@@ -165,16 +165,32 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
   window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
   const r = new Renderer(canvas, g);
   const hud = new Hud(g, view, document.body);
-  const btnBuild = document.getElementById('btn-mode-build'), btnTroops = document.getElementById('btn-mode-troops');
-  const setMode = (mode: 'build' | 'troops') => {
+  const btnBuild = document.getElementById('btn-mode-build'), btnTroops = document.getElementById('btn-mode-troops'), btnPowers = document.getElementById('btn-mode-powers'), btnDock = document.getElementById('btn-dock');
+  const compactUi = () => window.matchMedia('(max-width: 820px), (max-height: 500px) and (max-width: 1100px)').matches;
+  const syncDockBtn = () => {
+    if (!btnDock) return;
+    const open = !document.body.classList.contains('dock-collapsed');
+    btnDock.textContent = open ? '▾' : '▴';
+    btnDock.setAttribute('aria-expanded', String(open));
+    btnDock.title = open ? 'Collapse the drawer' : 'Expand the drawer';
+  };
+  const setMode = (mode: 'build' | 'troops' | 'powers', opts?: { keepCollapsed?: boolean }) => {
     document.body.classList.toggle('mode-build', mode === 'build');
     document.body.classList.toggle('mode-troops', mode === 'troops');
+    document.body.classList.toggle('mode-powers', mode === 'powers');
+    if (!opts?.keepCollapsed) document.body.classList.remove('dock-collapsed');
     btnBuild?.classList.toggle('on', mode === 'build');
     btnTroops?.classList.toggle('on', mode === 'troops');
+    btnPowers?.classList.toggle('on', mode === 'powers');
+    syncDockBtn();
   };
   btnBuild?.addEventListener('click', () => setMode('build'));
   btnTroops?.addEventListener('click', () => setMode('troops'));
-  if (window.matchMedia('(max-width: 820px)').matches) setMode('build');
+  btnPowers?.addEventListener('click', () => setMode('powers'));
+  btnDock?.addEventListener('click', () => { document.body.classList.toggle('dock-collapsed'); syncDockBtn(); });
+  if (compactUi()) setMode('build', { keepCollapsed: document.body.classList.contains('dock-collapsed') });
+  window.matchMedia('(max-width: 820px)').addEventListener('change', () => { if (compactUi() && !document.body.classList.contains('mode-build') && !document.body.classList.contains('mode-troops') && !document.body.classList.contains('mode-powers')) setMode('build'); });
+  window.matchMedia('(max-height: 500px) and (max-width: 1100px)').addEventListener('change', () => { if (compactUi() && !document.body.classList.contains('mode-build') && !document.body.classList.contains('mode-troops') && !document.body.classList.contains('mode-powers')) setMode('build'); });
   if (!mp && resume) { applySave(g, resume); g.toast(`Resumed at wave ${resume.wave + 1}`, '#9ff7b0'); }
   if (!mp && !ov) g.spawnFreeCollector(0);
   // t55 autosave (single player): every wave end + when the page is hidden; a finished match clears it
@@ -387,7 +403,13 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
   document.getElementById('btn-box')?.addEventListener('click', () => { view.boxMode = !view.boxMode; hud.refresh(true); });
   document.getElementById('btn-autoarmy')?.addEventListener('click', () => { g.setAutoArmy(!g.autoArmy[g.localPid]); hud.refresh(true); });
   const formBtn = document.getElementById('btn-form');
-  const syncForm = () => { if (formBtn) formBtn.textContent = g.formation === 'line' ? '━ Line' : '┃ Column'; };
+  const syncForm = () => {
+    if (!formBtn) return;
+    const line = g.formation === 'line', lab = formBtn.querySelector('.btn-lab');
+    if (formBtn.childNodes[0] && formBtn.childNodes[0].nodeType === 3) formBtn.childNodes[0].textContent = line ? '━ ' : '┃ ';
+    if (lab) lab.textContent = line ? 'Line' : 'Column';
+    else formBtn.textContent = document.body.classList.contains('hud-compact') ? (line ? '━' : '┃') : (line ? '━ Line' : '┃ Column');
+  };
   formBtn?.addEventListener('click', () => { g.formation = g.formation === 'line' ? 'column' : 'line'; syncForm(); hud.refresh(true); });
   // 👁 Possess / First-Person (t37): three.js lives in its own lazy chunk, loaded on first use.
   let possessing = false;
