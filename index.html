@@ -5,18 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Balloons of the Frontier</title>
   <link rel="icon" href="./assets/favicon.png" />
-  <script type="module" crossorigin src="/bloons-of-the-frontier/assets/index-BZcmL3jp.js"></script>
-  <link rel="stylesheet" crossorigin href="/bloons-of-the-frontier/assets/index-CDPbz537.css">
+  <script type="module" crossorigin src="/bloons-of-the-frontier/assets/index-D5MfksTD.js"></script>
+  <link rel="stylesheet" crossorigin href="/bloons-of-the-frontier/assets/index-Ca2m_sug.css">
 </head>
 <body>
   <header id="topbar">
     <div class="brand">🎈 Balloons <small>of the</small> Frontier</div>
     <div class="stat"><img src="./assets/ui/sun.png" alt="">¢ <b id="credits">0</b></div>
     <div class="stat scrap" id="scrap-stat" title="Scrap — salvage currency. Troops gather scrap piles (heavy enemies, ceramic/lead balloons, cleared terrain). Spend it on Raiders, Aegis Operatives, the HQ's Salvage Armory and shortcut demolition.">🔩 <b id="scrap">0</b></div>
-    <div class="stat" title="HQ hit points — if the HQ falls, the frontier is lost"><img src="./assets/ui/heart.png" alt=""><span class="lbl">HQ </span><b id="lives">0</b></div>
-    <div class="stat" title="Army population / cap (HQ + Reactors)">👥 <b id="pop">0</b></div>
+    <div class="stat" id="lives-stat" title="HQ hit points — if the HQ falls, the frontier is lost"><img src="./assets/ui/heart.png" alt=""><span class="lbl">HQ </span><b id="lives">0</b></div>
+    <div class="stat" id="pop-stat" title="Army population / cap (HQ + Reactors)">👥 <b id="pop">0</b></div>
     <div class="stat" id="tech-stat" title="Tech level (Reactors)">⚛ <b id="tech">0</b></div>
-    <div class="stat energy" title="Leader-power energy">⚡ <b id="energy">0</b><span class="ebar"><i id="energy-fill"></i></span></div>
+    <div class="stat energy" id="energy-stat" title="Leader-power energy">⚡ <b id="energy">0</b><span class="ebar"><i id="energy-fill"></i></span></div>
     <div class="stat" id="orbs-stat" title="Energy orbs collected (Sunflowers / Farmhands) — fuel for Orbital Barrage and Heal">🔆 <b id="orbs">0</b></div>
     <div class="stat crit-stat" id="crit-stat" title="Tower critical-hit chance: starts at 10% and rises every wave (cap 33%). Crits deal ×2.5 damage.">✦ <b id="crit">10%</b></div>
     <div class="stat ovl-stat" id="ovl-stat" title="Overload Core level: +5% damage for every tower per level (buy it in the ability bar)">⚙ <b id="ovl">Lv 0</b></div>
@@ -48,13 +48,18 @@
       <div id="powers"></div>
       <div id="abilities"></div>
       <div id="fps" hidden></div>
-      <div id="stage-btns"><button id="btn-panel" class="btn small" title="Hide / show the build panel (H)">◧ Hide</button><button id="btn-box" class="btn small" title="Box-select troops (Q). Desktop: left-drag always box-selects">⬚ Select</button><button id="btn-form" class="btn small" title="Formation for multi-select (V)">━ Line</button><button id="btn-autoarmy" class="btn small" title="Auto Army (G): your squads act on their own — defend threatened lanes, intercept leaks, take cover, heal, auto-cast abilities">🤖 Auto: OFF</button></div>
+      <div id="stage-btns"><button id="btn-panel" class="btn small" title="Hide / show the build panel (H)">◧ <span class="btn-lab">Hide</span></button><button id="btn-box" class="btn small" title="Box-select troops (Q). Desktop: left-drag always box-selects">⬚ <span class="btn-lab">Select</span></button><button id="btn-form" class="btn small" title="Formation for multi-select (V)">━ <span class="btn-lab">Line</span></button><button id="btn-autoarmy" class="btn small" title="Auto Army (G): your squads act on their own — defend threatened lanes, intercept leaks, take cover, heal, auto-cast abilities">🤖 <span class="btn-lab">Auto: OFF</span></button></div>
+      <button type="button" id="btn-possess" class="possess-fab" hidden title="Possess / First person">👁</button>
       <canvas id="minimap" width="220" height="148"></canvas>
     </section>
     <div id="mode-toggle">
-      <button id="btn-mode-build" class="btn on">🏗 Build</button>
-      <button id="btn-mode-troops" class="btn">👥 Troops</button>
+      <button id="btn-mode-powers" class="btn" title="Leader powers">⚡ <span class="btn-lab">Powers</span></button>
+      <button id="btn-mode-build" class="btn on">🏗 <span class="btn-lab">Build</span></button>
+      <button id="btn-mode-troops" class="btn">👥 <span class="btn-lab">Troops</span></button>
+      <button id="btn-dock" class="btn small" title="Collapse or expand the drawer" aria-expanded="true">▾</button>
     </div>
+    <div id="dock-tray"></div>
+    <div id="dock-chrome"></div>
     <aside id="side">
       <div id="faction-tabs"></div>
       <div id="tower-cards"></div>
