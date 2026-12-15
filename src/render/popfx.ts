@@ -24,7 +24,7 @@ export class PopFx {
   cap = 90; markCap = 70;
   stats = { shards: 0, bounces: 0, marks: 0, ready: false };
   constructor() {
-    try { this.engine = Matter.Engine.create({ gravity: { x: 0, y: 0 } }); this.stats.ready = true; } catch (e) { console.warn('[popfx] matter init failed', e); }
+    try { this.engine = Matter.Engine.create({ gravity: { x: 0, y: 0 } }); this.stats.ready = true; Matter.Events.on(this.engine, 'collisionStart', (ev) => { for (const pr of ev.pairs) if (pr.bodyA.isStatic !== pr.bodyB.isStatic) this.stats.bounces++; }); } catch (e) { console.warn('[popfx] matter init failed', e); }
   }
 
   private rebuildSolids(g: Game) {
