@@ -158,3 +158,10 @@ El Morro and Isla de Cabras use real open data: lane routes, the placement grid,
 Old San Juan backdrop come from **© OpenStreetMap contributors** (ODbL 1.0, https://www.openstreetmap.org/copyright).
 The aerial imagery is NOAA NGS Emergency Response Imagery (public domain) and the terrain is the USGS 3DEP 1 m lidar
 DEM (public domain). Full asset credits: CREDITS_military.md. To regenerate the OSM-derived data, see tools/osm/README.md.
+
+## Library credits (t135)
+First-person AI (Part 1) uses **recast-navigation-js** (MIT, Isaac Mason, https://github.com/isaac-mason/recast-navigation-js,
+based on Recast Navigation by Mikko Mononen, zlib) to build a navmesh per map, and **Yuka** (MIT, Mugen87,
+https://github.com/Mugen87/yuka) for steering (path following, offset pursuit, separation). Both load lazily with the
+first-person view only. The navmesh is built from the walkable ground plus the static solids first person draws
+(rocks, HQ / pads, parked vehicles, © OpenStreetMap contributors building footprints).
