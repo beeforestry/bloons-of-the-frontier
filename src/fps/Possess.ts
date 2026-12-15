@@ -221,7 +221,10 @@ export class Possess {
   private war: WarFx | null = null;
   private ctxLost = false;
   /** t107: pooled GLB death parts + cursor into g.deaths. */
-  deathParts!: FpDeaths; private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
+  deathParts!: FpDeaths;
+  /** t135 Part 2: Rapier cosmetic physics (ragdoll deaths, debris, vehicle feel); null on low quality / until loaded. */
+  phys: import('./fpphys').FpPhysics | null = null; private physFeel: typeof import('./fpphys').VehicleFeel | null = null; private vehFeel = new Map<Unit, import('./fpphys').VehicleFeel>();
+  physInfo() { return this.phys ? { ready: this.phys.ready, ...this.phys.stats, liveRags: this.phys.rags.length, liveDebris: this.phys.debris.length } : null; } private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color }[] = [];
   private seen = new Map<Enemy, { x: number; y: number; z: number; c: number }>();
   private gun = new THREE.Group(); private flash!: THREE.Mesh; private flashT = 0; private kick = 0;
@@ -697,6 +700,31 @@ export class Possess {
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.shotMesh, this.bitMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
     // t71: swap procedural bloon/bug geos for Blender GLBs when ready (keep pools usable immediately)
     void this.upgradeEnemyGlbs();
+    if (this.vm.quality !== 'low') void import('./fpphys').then(async (m) => {
+      if (!this.alive || this.vm.quality === 'low') return;
+      const g = this.g, S2 = S;
+      const ph = new m.FpPhysics({
+        scene: this.scene, low: false,
+        ground: (x, z) => standH(g.map, x / S2, z / S2),
+        solids: () => {
+          const out: { x: number; z: number; hx: number; hz: number; h: number; yaw: number }[] = [];
+          const bb = (P: [number, number][]) => { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
+          for (const b of g.map.blocks ?? []) {
+            const P = (b.kind === 'pavilion' ? b.rect : b.poly) as [number, number][];
+            if (b.kind === 'ruin' || b.kind === 'magazine') {
+              for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; const len = Math.hypot(c[0] - a[0], c[1] - a[1]) * S2; out.push({ x: ((a[0] + c[0]) / 2) * S2, z: ((a[1] + c[1]) / 2) * S2, hx: len / 2, hz: 0.4, h: Math.max(1.2, b.h || 2), yaw: -Math.atan2(c[1] - a[1], c[0] - a[0]) }); }
+              if (b.kind === 'magazine' && b.core) { const q = bb(b.core); out.push({ x: ((q.x0 + q.x1) / 2) * S2, z: ((q.y0 + q.y1) / 2) * S2, hx: ((q.x1 - q.x0) / 2) * S2, hz: ((q.y1 - q.y0) / 2) * S2, h: Math.max(2, b.h || 3), yaw: 0 }); }
+            } else if (b.kind === 'pavilion') { const q = bb(P); out.push({ x: ((q.x0 + q.x1) / 2) * S2, z: ((q.y0 + q.y1) / 2) * S2, hx: ((q.x1 - q.x0) / 2) * S2, hz: ((q.y1 - q.y0) / 2) * S2, h: 0.3, yaw: 0 }); }
+            else { const q = bb((b.core ?? P) as [number, number][]); out.push({ x: ((q.x0 + q.x1) / 2) * S2, z: ((q.y0 + q.y1) / 2) * S2, hx: ((q.x1 - q.x0) / 2) * S2, hz: ((q.y1 - q.y0) / 2) * S2, h: Math.max(2, b.h || 3), yaw: 0 }); }
+          }
+          for (const b of g.buildings) if (b.alive) { const h = b.isHQ ? 3 : 1.7; out.push({ x: b.x * S2, z: b.y * S2, hx: h, hz: h, h: b.isHQ ? 4 : 2.4, yaw: 0 }); }
+          for (const o of g.obstacles) if (o.alive && o.kind === 'rock') out.push({ x: o.x * S2, z: o.y * S2, hx: 2, hz: 2, h: 1.8, yaw: 0 });
+          return out;
+        },
+      });
+      await ph.init(); if (!this.alive) { ph.dispose(); return; }
+      this.phys = ph; this.physFeel = m.VehicleFeel;
+    }).catch((e) => console.warn('[possess] rapier', e));
     this.deathParts = new FpDeaths(this.scene, this.touch || this.vm.quality === 'low' ? DEATH_TUNE.caps3d[1] : DEATH_TUNE.caps3d[0]);
     // t67: more tracers for rail/laser/beacon + other towers firing nearby
     const tm = new THREE.LineBasicMaterial({ color: 0xfff0a0, transparent: true, depthWrite: false });
@@ -1229,6 +1257,9 @@ export class Possess {
       D.updateMatrix();
       this.deathParts.spawn(parts, D.matrix, d.dx, d.dy, d.cause, d.boss, gh + 0.05);
     }
+    // t135 Part 2: ragdoll-style death for bugs / monsters (Rapier), plus physical debris on explosions
+    if (this.phys?.ready && !d.layer && !bloon && !data.boss && !data.air) this.phys.ragdoll(x, gh, z, d.dx, d.dy, col, Math.max(0.7, Math.min(1.8, data.radius * SZ * 1.3)), d.cause === 'boom');
+    if (this.phys?.ready && d.cause === 'boom') this.phys.burst(x, gh, z, this.touch ? 5 : 9, 0x5a5046, 1.1);
     const n = d.layer ? 5 : d.boss ? 30 : 8, py = bloon ? y : gh + 0.6;
     switch (d.cause) {
       case 'burn': this.burst(x, py, z, 0xff7a2a, n); this.burst(x, py, z, 0x3a3430, Math.ceil(n / 2)); break;
@@ -1242,6 +1273,7 @@ export class Possess {
   private syncEntities(dt: number) {
     const g = this.g, D = this.dummy, me = this.obj;
     this.syncDeaths();
+    if (this.phys?.ready) { const c = this.camera.position; this.phys.update(dt, c.x, c.z); }
     let nb = 0, ng = 0; const live = new Set<Enemy>();
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
@@ -1409,6 +1441,18 @@ export class Possess {
     const dx = u.x - v.x, dy = u.y - v.y; if (dx * dx + dy * dy > 0.2) { const na = Math.atan2(dy, dx); v.ang += Math.atan2(Math.sin(na - v.ang), Math.cos(na - v.ang)) * Math.min(1, dt * 5); }
     v.x = u.x; v.y = u.y; v.g.visible = true;
     v.g.position.set(u.x * S, standH(this.g.map, u.x, u.y), u.y * S); v.g.rotation.y = -v.ang;
+    // t135 Part 2: suspension lean + crash burst when a driven vehicle hits a solid at speed (visual only)
+    if (this.physFeel && this.phys?.ready) {
+      let f = this.vehFeel.get(u); if (!f) { f = new this.physFeel(); this.vehFeel.set(u, f); }
+      const near = !this.g.walkable(u.x + Math.cos(v.ang) * 2.6 / S, u.y + Math.sin(v.ang) * 2.6 / S) || !this.g.walkable(u.x - Math.cos(v.ang) * 2.6 / S, u.y - Math.sin(v.ang) * 2.6 / S);
+      const r = f.update(u.x * S, u.y * S, -v.ang, dt, near);
+      v.g.rotation.order = 'YXZ'; v.g.rotation.x = f.pitch; v.g.rotation.z = f.roll;
+      if (r.crash > 0) {
+        this.phys.stats.crashes++; this.phys.burst(u.x * S + Math.cos(v.ang) * 2.2, standH(this.g.map, u.x, u.y) + 0.4, u.y * S + Math.sin(v.ang) * 2.2, this.touch ? 6 : 12, 0x6b6258, 0.8 + r.crash);
+        this.burst(u.x * S, standH(this.g.map, u.x, u.y) + 0.8, u.y * S, 0xc9b48a, 14);
+        if (u === this.obj) this.g.shake?.(4 + 4 * r.crash);
+      }
+    }
   }
   /** t80: parked Raider Buggies / Bulwark Scorpions (the t77 GLBs, same per-tier model the driven ones use). */
   private syncParked() {
@@ -1509,6 +1553,7 @@ export class Possess {
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive) this.g.possessCtl(this.obj, null);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
+    this.phys?.dispose(); this.phys = null;
     this.composer?.dispose(); this.envRT?.dispose(); this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
     this.root.remove(); document.body.classList.remove('possess-on', 'ps-touch-on');

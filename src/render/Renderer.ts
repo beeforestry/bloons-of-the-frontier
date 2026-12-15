@@ -24,6 +24,7 @@ import { IMG, HEAD_PIVOT, MIL, body, flashOf, head, tintOf, clearSpriteCaches, t
 import { Faction } from '../core/types';
 import { Particles, PK, QUALITY_CAPS } from './Particles';
 import { Debris, type DebrisSource } from './Debris';
+import { PopFx } from './popfx';
 import { DEATH_TUNE } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
 import type { Barrier, EnvStructure, Obstacle } from '../entities/Garrison';
@@ -72,6 +73,8 @@ export class Renderer {
   readonly parts = new Particles();
   /** t107 physics-lite death debris (pooled, capped by quality / mobile). */
   readonly debris = new Debris();
+  /** t135 Part 2: Matter.js pop shards + structure chip / scorch decals (cosmetic). */
+  readonly popfx = new PopFx();
   private coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   private dlook = new Map<string, ReturnType<DebrisSource['look']>>();
   private readonly dsrc: DebrisSource = {
@@ -216,6 +219,10 @@ export class Renderer {
     this.debris.consume(g.deaths, g.deathSeq, this.dsrc, (x, y) => this.inView(x, y, 120));
     this.debris.update(gdt);
     this.debris.drawGround(c);
+    this.popfx.cap = mob ? 30 : this.quality >= 2 ? 45 : 90;
+    this.popfx.consume(g, (x, y) => this.inView(x, y, 120), mob || this.quality >= 2);
+    this.popfx.update(gdt);
+    this.popfx.drawMarks(c);
     const objs: { y: number; f: () => void }[] = [];
     const sel = new Set(v.selSquads);
     for (const b of g.buildings) objs.push({ y: b.y + 30, f: () => this.building(b, b === v.selBuilding) });
@@ -241,6 +248,7 @@ export class Renderer {
       c.fillText(q.manual ? 'II' : 'A', bx, by + 0.5); c.textBaseline = 'alphabetic';
     }
     this.debris.draw(c, this.vx0 - 60, this.vy0 - 60, this.vx1 + 60, this.vy1 + 60);
+    this.popfx.drawShards(c);
     for (const e of g.enemies) if (e.data.flying && this.inView(e.x, e.y)) this.scaled(e.x, e.y, () => this.enemy(e));
     this.emitAmbient(gdt);
     // Harbor Beacon: constant lighthouse shaft (not a blink) while locked

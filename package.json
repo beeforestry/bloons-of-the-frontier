@@ -14,6 +14,7 @@
     "single": "npm run build && node scripts/build-single.mjs dist-single/index.html"
   },
   "devDependencies": {
+    "@types/matter-js": "^0.20.2",
     "@types/node": "^26.6.5",
     "@types/three": "^0.170.0",
     "tsx": "^4.19.0",
@@ -21,6 +22,8 @@
     "vite": "^5.4.0"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "matter-js": "^0.20.0",
     "peerjs": "^1.5.5",
     "recast-navigation": "^0.44.0",
     "three": "^0.170.0",
