@@ -260,6 +260,7 @@ export class Possess {
     this.yaw = Math.atan2(-(look.x - obj.x), -(look.y - obj.y));
     this.ctl.aim = Math.atan2(look.y - obj.y, look.x - obj.x);
     this.g.possessCtl(obj, this.ctl); this.g.speed = 1;
+    void import('./fpai').then((m) => { if (this.alive) m.startFpAi(this.g); }).catch((e) => console.warn('fp ai', e));
     this.resize(); addEventListener('resize', this.resize);
     logEvent(`possess: ${this.isTower ? 'tower ' : this.isBug ? 'monster ' : 'unit '}${obj.data.id}`);
     this.last = performance.now(); this.raf = requestAnimationFrame(this.loop);
@@ -1512,6 +1513,7 @@ export class Possess {
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
     this.root.remove(); document.body.classList.remove('possess-on', 'ps-touch-on');
     if (cur === this) cur = null;
+    void import('./fpai').then((m) => m.stopFpAi(this.g)).catch(() => {});
     logEvent('possess: exit' + (msg ? ' (' + msg + ')' : ''));
     if (msg) this.g.toast(msg, '#ffd84a');
     this.host.onExit();

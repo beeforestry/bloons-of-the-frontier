@@ -300,8 +300,10 @@ export class Overrun {
     const tgt: Unit | Tower | null = towerFirst ? tw : prey;
     if (!tgt) return;
     const reach = towerFirst ? td : pd - this.px(this.unitBody(tgt as Unit));
-    const ang = Math.atan2(tgt.y - e.y, tgt.x - e.x);
+    let ang = Math.atan2(tgt.y - e.y, tgt.x - e.x);
     if (reach > this.px(me + 0.9)) {
+      // t135: first-person AI — navmesh pathing, flanking and cover (only while first person is open)
+      if (g.fpHooks && !towerFirst && prey && ov.dashT <= 0) { const h = g.fpHooks.monsterHeading(e, prey.x, prey.y, dt); if (h != null) ang = h; }
       if (d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
       let sp = d.speed * this.K * (1 - e.slowAmt) * (ov.dashT > 0 ? 3.6 : 1);
       if (d.id === 'charger' && pd < this.px(22)) sp *= 1.7;

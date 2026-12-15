@@ -103,6 +103,9 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
   if (mp && mp.settings.map !== map.id) mp.settings.map = map.id;
   if (ovs && ovs.map !== map.id) ovs.map = map.id;
   const g = new Game(map, difficultyById(diffId));
+  // t135: co-op host loads the first-person AI when a remote player possesses something (the local view loads it via Possess)
+  let fpLoading = false;
+  g.fpWanted = () => { if (fpLoading) return; fpLoading = true; void import('./fps/fpai').then((m) => m.startFpAi(g)).catch(() => {}).finally(() => { fpLoading = false; }); };
   // t78 Overrun: first-person survival vs the hive (solo/offline or over the co-op netcode)
   const ovMode = !!ovs || mp?.settings.mode === 'overrun';
   if (ovMode) g.mode = 'overrun';

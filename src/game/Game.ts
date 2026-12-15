@@ -111,6 +111,10 @@ export const MANUAL_BONUS = 1.15;
 const SHAKE_CAP = 14, SHAKE_DECAY = 8, SHAKE_MAX_RUN = 1.2;
 
 export class Game {
+  /** t135: first-person AI hooks, set only while first person is open (src/fps/fpai.ts); null otherwise. */
+  /** t135: co-op host — asks for the FP AI module when a (remote) player is in first person. */
+  fpWanted: (() => void) | null = null;
+  fpHooks: { afterUnits(dt: number): void; monsterHeading(e: import('../entities/Enemy').Enemy, tx: number, ty: number, dt: number): number | null } | null = null;
   readonly bus = new EventBus();
   readonly res: ResourceManager;
   readonly grid: PlacementSystem<Tower>;
@@ -1751,6 +1755,7 @@ export class Game {
   }
   private step(dt: number) {
     this.time += dt;
+    if (!this.fpHooks && !this.isClient && (this.overrun || this.towers.some((t) => t.manual) || this.units.some((u) => u.manual) || this.enemies.some((e) => e.manual))) this.fpWanted?.();
     for (const k of Object.keys(this.deployCd)) this.deployCd[k] = Math.max(0, this.deployCd[k] - dt);
     for (const k of Object.keys(this.powerCd)) this.powerCd[k] = Math.max(0, this.powerCd[k] - dt);
     this.energy = Math.min(MAX_ENERGY, this.energy + this.energyRegen * dt);
@@ -1767,7 +1772,13 @@ export class Game {
     if (this.rageCd > 0) this.rageCd = Math.max(0, this.rageCd - dt);
     this.proxT -= dt; if (this.proxT <= 0) { this.proxT = PROX.every; updateProximity(this); }
     for (const t of this.towers) { const n0 = this.projectiles.length; this.curOwner = t.owner; t.update(this, dt); for (let i = n0; i < this.projectiles.length; i++) this.projectiles[i].owner = t.owner; }
+    const fpPre = this.fpHooks ? this.units.map((u) => [u.x, u.y] as const) : null;
     for (const u of this.units) { const n0 = this.projectiles.length; this.curOwner = u.squad.owner; u.update(this, dt); for (let i = n0; i < this.projectiles.length; i++) this.projectiles[i].owner = u.squad.owner; }
+    if (this.fpHooks && fpPre && !this.isClient) {
+      // t135: followers of a possessed troop are re-placed by the FP formation AI (undo their straight-line step first)
+      this.units.forEach((u, k) => { const lead = u.squad.units.find((m) => m.manual); if (lead && lead !== u && !u.manual && fpPre[k]) { u.x = fpPre[k][0]; u.y = fpPre[k][1]; } });
+      this.fpHooks.afterUnits(dt);
+    }
     this.curOwner = -1;
     this.vetAuraTick();
     this.updateGarrisons();
