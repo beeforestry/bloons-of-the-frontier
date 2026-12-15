@@ -225,7 +225,7 @@ export class Possess {
   /** t135 Part 2: Rapier cosmetic physics (ragdoll deaths, debris, vehicle feel); null on low quality / until loaded. */
   phys: import('./fpphys').FpPhysics | null = null;
   /** t135 Part 2: cosmetic chip / scorch decals on structures hit by shots (FP). */
-  private fpMarks: { m: THREE.Mesh; t: number }[] = []; private fpPrevShots = new Map<object, { x: number; y: number }>(); private fpMarkCur = -1;
+  private fpMarks: { m: THREE.Mesh; t: number }[] = []; private fpBeams = new Set<object>(); private fpShotSeen = -1; private fpPrevShots = new Map<object, { x: number; y: number }>(); private fpMarkCur = -1;
   fpMarkCount() { return this.fpMarks.length; } private physFeel: typeof import('./fpphys').VehicleFeel | null = null; private vehFeel = new Map<Unit, import('./fpphys').VehicleFeel>();
   physInfo() { return this.phys ? { ready: this.phys.ready, ...this.phys.stats, liveRags: this.phys.rags.length, liveDebris: this.phys.debris.length } : null; } private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color }[] = [];
@@ -1245,25 +1245,59 @@ export class Possess {
     for (const b of g.buildings) if (b.alive) { const h = (b.isHQ ? 3.2 : 1.9) / S; if (Math.abs(b.x - x) < h + pad && Math.abs(b.y - y) < h + pad) return true; }
     return false;
   }
-  private addFpMark(x: number, y: number, scorch: boolean) {
+  private addFpMark(x: number, y: number, scorch: boolean, z?: number) {
     if (this.fpMarks.some((k) => (k.m.position.x - x * S) ** 2 + (k.m.position.z - y * S) ** 2 < 0.6 && k.t < 2)) return;
     const cap = this.touch || this.vm.quality === 'low' ? 16 : 40;
     if (this.fpMarks.length >= cap) { const k = this.fpMarks.shift()!; this.scene.remove(k.m); (k.m.material as THREE.Material).dispose(); }
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d')!;
-    const gr = c.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, scorch ? 'rgba(10,8,6,0.75)' : 'rgba(40,32,24,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    const gr = c.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, scorch ? 'rgba(8,6,4,0.9)' : 'rgba(28,22,16,0.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
     c.strokeStyle = 'rgba(225,215,190,0.8)'; c.lineWidth = 2;
     for (let i = 0; i < 5; i++) { const a = Math.random() * 6.28, L = 8 + Math.random() * 14; c.beginPath(); c.moveTo(32, 32); c.lineTo(32 + Math.cos(a) * L, 32 + Math.sin(a) * L); c.stroke(); }
     const tex = new THREE.CanvasTexture(cv);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    m.position.set(x * S, standH(this.g.map, x, y) + 0.04, y * S); m.rotation.y = Math.random() * 6.28; m.renderOrder = 2;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.position.set(x * S, z ?? standH(this.g.map, x, y) + 0.04, y * S); if (z != null) { m.rotation.x = Math.PI / 2; const c = this.camera.position; m.rotation.y = Math.atan2(c.x - m.position.x, c.z - m.position.z); } if (z == null) m.rotation.y = Math.random() * 6.28; m.renderOrder = 2;
     this.scene.add(m); this.fpMarks.push({ m, t: 0 });
+  }
+  /** First structure along a hitscan beam; returns a point just on its near face (z = height for upright decals on rocks / walls). */
+  private beamStructureHit(x1: number, y1: number, x2: number, y2: number) {
+    const g = this.g, L = Math.hypot(x2 - x1, y2 - y1) || 1, dx = (x2 - x1) / L, dy = (y2 - y1) / L;
+    let best: { t: number; x: number; y: number; z: number } | null = null;
+    const consider = (cx: number, cy: number, r: number, tall: number) => {
+      const ox = cx - x1, oy = cy - y1, t = ox * dx + oy * dy; if (t < 0 || t > L + r) return;
+      const px = Math.abs(ox * dy - oy * dx); if (px > r) return;
+      const th = Math.max(0, t - Math.sqrt(Math.max(0, r * r - px * px)));
+      if (best && th >= best.t) return;
+      const hx = x1 + dx * th, hy = y1 + dy * th;
+      const nx = hx - cx, ny = hy - cy, nl = Math.hypot(nx, ny) || 1;
+      best = { t: th, x: hx + nx / nl * 1.2 / S, y: hy + ny / nl * 1.2 / S, z: standH(g.map, cx, cy) + tall };
+    };
+    for (const o of g.obstacles) if (o.alive) consider(o.x, o.y, (o.kind === 'rock' ? 2.2 : 0.6) / S, o.kind === 'rock' ? 1.0 : 0.4);
+    for (const b of g.buildings) if (b.alive) consider(b.x, b.y, (b.isHQ ? 3.2 : 1.9) / S, 1.2);
+    return best as { t: number; x: number; y: number; z: number } | null;
   }
   private syncFpMarks(dt: number) {
     const g = this.g;
+    if (this.fpShotSeen < 0) this.fpShotSeen = this.shots;
+    if (this.shots !== this.fpShotSeen) {
+      this.fpShotSeen = this.shots;
+      const me = this.obj, fx = -Math.sin(this.yaw), fy = -Math.cos(this.yaw), R = 45 / S;
+      const h = this.beamStructureHit(me.x, me.y, me.x + fx * R, me.y + fy * R);
+      if (h) {
+        // only if the crosshair ray meets the structure before any enemy it hit
+        const tgt = g.manualTgt as { x: number; y: number } | null;
+        if (!tgt || Math.hypot(tgt.x - me.x, tgt.y - me.y) > h.t) this.addFpMark(h.x, h.y, Math.random() < 0.5, h.z);
+      }
+    }
     const now = new Map<object, { x: number; y: number }>();
     for (const p of g.projectiles) now.set(p, { x: p.x, y: p.y });
-    for (const [p, at] of this.fpPrevShots) if (!now.has(p) && this.nearStructure(at.x, at.y, 12)) this.addFpMark(at.x, at.y, Math.random() < 0.5);
+    // hitscan weapons (Marine rifles etc.) leave beams, not projectiles: a new beam whose line reaches a structure marks its near side
+    for (const e of g.effects) if (e.kind === 'beam' && e.x2 != null && e.y2 != null && !this.fpPrevShots.has(e)) {
+      now.set(e, { x: e.x, y: e.y });
+      if (!this.fpBeams.has(e)) { this.fpBeams.add(e); const h = this.beamStructureHit(e.x, e.y, e.x2, e.y2); if (h) this.addFpMark(h.x, h.y, Math.random() < 0.5, h.z); }
+    }
+    if (this.fpBeams.size > 400) for (const b of this.fpBeams) if (!g.effects.includes(b as Game['effects'][number])) this.fpBeams.delete(b);
+    for (const [p, at] of this.fpPrevShots) if (!now.has(p) && !this.fpBeams.has(p) && this.nearStructure(at.x, at.y, 12)) this.addFpMark(at.x, at.y, Math.random() < 0.5);
     this.fpPrevShots = now;
     if (this.fpMarkCur < 0 || this.fpMarkCur > g.deathSeq) this.fpMarkCur = g.deathSeq;
     for (const d of g.deaths) { if (d.seq <= this.fpMarkCur) continue; this.fpMarkCur = d.seq; if (d.cause === 'boom' && this.nearStructure(d.x, d.y, 40)) this.addFpMark(d.x, d.y, true); }
