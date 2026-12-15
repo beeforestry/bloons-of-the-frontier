@@ -165,3 +165,7 @@ based on Recast Navigation by Mikko Mononen, zlib) to build a navmesh per map, a
 https://github.com/Mugen87/yuka) for steering (path following, offset pursuit, separation). Both load lazily with the
 first-person view only. The navmesh is built from the walkable ground plus the static solids first person draws
 (rocks, HQ / pads, parked vehicles, © OpenStreetMap contributors building footprints).
+Part 2 (cosmetic physics and effects) uses **Rapier** (`@dimforge/rapier3d-compat`, Apache-2.0, Dimforge,
+https://rapier.rs) for first-person ragdoll-style deaths, explosion debris and vehicle crash feel (loaded lazily with
+first person, skipped on low quality), and **Matter.js** (MIT, Liam Brummitt, https://brm.io/matter-js/) for 2D pop
+shards that bounce off rocks, walls and buildings. All of it is visual only: lanes, placement and balance are unchanged.
