@@ -223,7 +223,10 @@ export class Possess {
   /** t107: pooled GLB death parts + cursor into g.deaths. */
   deathParts!: FpDeaths;
   /** t135 Part 2: Rapier cosmetic physics (ragdoll deaths, debris, vehicle feel); null on low quality / until loaded. */
-  phys: import('./fpphys').FpPhysics | null = null; private physFeel: typeof import('./fpphys').VehicleFeel | null = null; private vehFeel = new Map<Unit, import('./fpphys').VehicleFeel>();
+  phys: import('./fpphys').FpPhysics | null = null;
+  /** t135 Part 2: cosmetic chip / scorch decals on structures hit by shots (FP). */
+  private fpMarks: { m: THREE.Mesh; t: number }[] = []; private fpPrevShots = new Map<object, { x: number; y: number }>(); private fpMarkCur = -1;
+  fpMarkCount() { return this.fpMarks.length; } private physFeel: typeof import('./fpphys').VehicleFeel | null = null; private vehFeel = new Map<Unit, import('./fpphys').VehicleFeel>();
   physInfo() { return this.phys ? { ready: this.phys.ready, ...this.phys.stats, liveRags: this.phys.rags.length, liveDebris: this.phys.debris.length } : null; } private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color }[] = [];
   private seen = new Map<Enemy, { x: number; y: number; z: number; c: number }>();
@@ -1134,6 +1137,20 @@ export class Possess {
     if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
     this.morro?.update(dt); this.cabras?.update(dt);
     this.syncParked();
+    // t135 Part 2: the driven vehicle is the camera itself (not drawn by vehicleUnit) — crash burst when it hits a solid at speed
+    if (o instanceof Unit && o.data.vehicle && this.physFeel && this.phys?.ready) {
+      let f = this.vehFeel.get(o); if (!f) { f = new this.physFeel(); this.vehFeel.set(o, f); f.update(o.x * S, o.y * S, 0, 0, false); }
+      const vv = this.unitVeh.get(o), ang = vv ? vv.ang : Math.atan2(o.manual?.my ?? 0, o.manual?.mx ?? 1);
+      const near = [2.6, 3.6, 4.6, 5.6].some((dm) => !this.g.walkable(o.x + Math.cos(ang) * dm / S, o.y + Math.sin(ang) * dm / S) || !this.g.walkable(o.x - Math.cos(ang) * dm / S, o.y - Math.sin(ang) * dm / S));
+      const cr = f.update(o.x * S, o.y * S, -ang, dt, near);
+      if (cr.crash > 0) {
+        this.phys.stats.crashes++;
+        const fx = Math.cos(ang), fy = Math.sin(ang), gh = standH(this.g.map, o.x, o.y);
+        this.phys.burst(o.x * S + fx * 2.4, gh + 0.5, o.y * S + fy * 2.4, this.touch ? 6 : 12, 0x6b6258, 0.8 + cr.crash);
+        this.burst(o.x * S + fx * 2.2, gh + 0.8, o.y * S + fy * 2.2, 0xc9b48a, 16);
+        this.kick = 1.6;
+      }
+    }
     this.syncEntities(dt);
     this.syncElemIcons();
     this.syncFused();
@@ -1222,6 +1239,43 @@ export class Possess {
     }
     for (let i = N; i < this.elemIcons.length; i++) this.elemIcons[i].visible = false;
   }
+  private nearStructure(x: number, y: number, pad: number) {
+    const g = this.g;
+    for (const o of g.obstacles) if (o.alive && Math.hypot(o.x - x, o.y - y) < (o.kind === 'rock' ? 2.2 : 0.6) / S + pad) return true;
+    for (const b of g.buildings) if (b.alive) { const h = (b.isHQ ? 3.2 : 1.9) / S; if (Math.abs(b.x - x) < h + pad && Math.abs(b.y - y) < h + pad) return true; }
+    return false;
+  }
+  private addFpMark(x: number, y: number, scorch: boolean) {
+    if (this.fpMarks.some((k) => (k.m.position.x - x * S) ** 2 + (k.m.position.z - y * S) ** 2 < 0.6 && k.t < 2)) return;
+    const cap = this.touch || this.vm.quality === 'low' ? 16 : 40;
+    if (this.fpMarks.length >= cap) { const k = this.fpMarks.shift()!; this.scene.remove(k.m); (k.m.material as THREE.Material).dispose(); }
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d')!;
+    const gr = c.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, scorch ? 'rgba(10,8,6,0.75)' : 'rgba(40,32,24,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+    c.strokeStyle = 'rgba(225,215,190,0.8)'; c.lineWidth = 2;
+    for (let i = 0; i < 5; i++) { const a = Math.random() * 6.28, L = 8 + Math.random() * 14; c.beginPath(); c.moveTo(32, 32); c.lineTo(32 + Math.cos(a) * L, 32 + Math.sin(a) * L); c.stroke(); }
+    const tex = new THREE.CanvasTexture(cv);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.position.set(x * S, standH(this.g.map, x, y) + 0.04, y * S); m.rotation.y = Math.random() * 6.28; m.renderOrder = 2;
+    this.scene.add(m); this.fpMarks.push({ m, t: 0 });
+  }
+  private syncFpMarks(dt: number) {
+    const g = this.g;
+    const now = new Map<object, { x: number; y: number }>();
+    for (const p of g.projectiles) now.set(p, { x: p.x, y: p.y });
+    for (const [p, at] of this.fpPrevShots) if (!now.has(p) && this.nearStructure(at.x, at.y, 12)) this.addFpMark(at.x, at.y, Math.random() < 0.5);
+    this.fpPrevShots = now;
+    if (this.fpMarkCur < 0 || this.fpMarkCur > g.deathSeq) this.fpMarkCur = g.deathSeq;
+    for (const d of g.deaths) { if (d.seq <= this.fpMarkCur) continue; this.fpMarkCur = d.seq; if (d.cause === 'boom' && this.nearStructure(d.x, d.y, 40)) this.addFpMark(d.x, d.y, true); }
+    this.fpMarkCur = Math.max(this.fpMarkCur, g.deathSeq);
+    for (let i = 0; i < this.fpMarks.length;) {
+      const k = this.fpMarks[i]; k.t += dt;
+      if (k.t > 25) { this.scene.remove(k.m); (k.m.material as THREE.Material).dispose(); this.fpMarks.splice(i, 1); continue; }
+      (k.m.material as THREE.MeshBasicMaterial).opacity = k.t < 18 ? 1 : 1 - (k.t - 18) / 7;
+      i++;
+    }
+  }
+
   /** t107: break freshly killed enemies into GLB parts (+ cause particles). */
   private syncDeaths() {
     const g = this.g; if (this.deathCur < 0 || this.deathCur > g.deathSeq) this.deathCur = g.deathSeq; // only kills after entering
@@ -1274,6 +1328,7 @@ export class Possess {
     const g = this.g, D = this.dummy, me = this.obj;
     this.syncDeaths();
     if (this.phys?.ready) { const c = this.camera.position; this.phys.update(dt, c.x, c.z); }
+    this.syncFpMarks(dt);
     let nb = 0, ng = 0; const live = new Set<Enemy>();
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
@@ -1444,7 +1499,7 @@ export class Possess {
     // t135 Part 2: suspension lean + crash burst when a driven vehicle hits a solid at speed (visual only)
     if (this.physFeel && this.phys?.ready) {
       let f = this.vehFeel.get(u); if (!f) { f = new this.physFeel(); this.vehFeel.set(u, f); }
-      const near = !this.g.walkable(u.x + Math.cos(v.ang) * 2.6 / S, u.y + Math.sin(v.ang) * 2.6 / S) || !this.g.walkable(u.x - Math.cos(v.ang) * 2.6 / S, u.y - Math.sin(v.ang) * 2.6 / S);
+      const near = [2.6, 3.6, 4.6].some((dm) => !this.g.walkable(u.x + Math.cos(v.ang) * dm / S, u.y + Math.sin(v.ang) * dm / S) || !this.g.walkable(u.x - Math.cos(v.ang) * dm / S, u.y - Math.sin(v.ang) * dm / S));
       const r = f.update(u.x * S, u.y * S, -v.ang, dt, near);
       v.g.rotation.order = 'YXZ'; v.g.rotation.x = f.pitch; v.g.rotation.z = f.roll;
       if (r.crash > 0) {
