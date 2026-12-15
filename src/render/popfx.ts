@@ -24,7 +24,7 @@ export class PopFx {
   cap = 90; markCap = 70;
   stats = { shards: 0, bounces: 0, marks: 0, ready: false };
   constructor() {
-    try { this.engine = Matter.Engine.create({ gravity: { x: 0, y: 0.55 } }); this.stats.ready = true; } catch (e) { console.warn('[popfx] matter init failed', e); }
+    try { this.engine = Matter.Engine.create({ gravity: { x: 0, y: 0 } }); this.stats.ready = true; } catch (e) { console.warn('[popfx] matter init failed', e); }
   }
 
   private rebuildSolids(g: Game) {
@@ -89,7 +89,7 @@ export class PopFx {
     for (let i = 0; i < n; i++) {
       if (this.shards.length >= this.cap) { const s = this.shards.shift()!; Matter.Composite.remove(this.engine.world, s.b); }
       const a = Math.atan2(d.dy, d.dx) + (Math.random() - 0.5) * 4.2, sp = 3 + Math.random() * 5, r = 2.5 + Math.random() * 3.5;
-      const b = Matter.Bodies.polygon(d.x, d.y, 3 + (i % 3), r * 1.6, { restitution: 0.55, friction: 0.05, frictionAir: 0.035 });
+      const b = Matter.Bodies.polygon(d.x, d.y, 3 + (i % 3), r * 1.6, { restitution: 0.7, friction: 0.05, frictionAir: 0.05 });
       Matter.Body.setVelocity(b, { x: Math.cos(a) * sp, y: Math.sin(a) * sp });
       Matter.Composite.add(this.engine.world, b);
       this.shards.push({ b, t: 0, life: 1.1 + Math.random() * 0.7, r, color: Math.random() < 0.3 ? '#ffffff' : col, spin: 0 });

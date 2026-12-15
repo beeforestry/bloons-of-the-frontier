@@ -96,9 +96,16 @@ export class FpPhysics {
     }
     W.createImpulseJoint(RAPIER.JointData.spherical({ x: 0, y: 0.1 * s, z: 0 }, { x: 0, y: -0.21 * s, z: 0 }), pelvis.b, torso.b, true);
     W.createImpulseJoint(RAPIER.JointData.spherical({ x: 0, y: 0.21 * s, z: 0 }, { x: 0, y: -0.15 * s, z: 0 }), torso.b, head.b, true);
-    const k = boom ? 9 : 4.5;
+    // ragdoll parts don't collide with each other (overlapping limbs otherwise prop the body up like a statue)
+    const cols = parts.concat(limbs).flatMap((p) => { const out: RAPIER.Collider[] = []; for (let i = 0; i < p.b.numColliders(); i++) out.push(p.b.collider(i)); return out; });
+    for (const c of cols) c.setCollisionGroups(((0x0002 << 16) | 0xfffd) >>> 0);
+    const k = boom ? 7 : 3.2;
     torso.b.applyImpulse({ x: dx * k * 6, y: (boom ? 5 : 2.2) * 6, z: dz * k * 6 }, true);
-    torso.b.setAngvel({ x: (Math.random() - 0.5) * 6, y: (Math.random() - 0.5) * 4, z: (Math.random() - 0.5) * 6 }, true);
+    // tip over: spin around the axis perpendicular to the hit so the body topples backwards / sideways
+    const L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, spin = (boom ? 7 : 4.5) + Math.random() * 2, side = Math.random() < 0.5 ? -1 : 1;
+    torso.b.setAngvel({ x: uz * spin, y: side * 1.5, z: -ux * spin }, true);
+    head.b.setAngvel({ x: uz * spin * 1.2, y: 0, z: -ux * spin * 1.2 }, true);
+    for (const l of limbs) l.b.setAngvel({ x: (Math.random() - 0.5) * 8, y: (Math.random() - 0.5) * 4, z: (Math.random() - 0.5) * 8 }, true);
     const all = parts.concat(limbs);
     this.rags.push({ bodies: all.map((p) => p.b), meshes: all.map((p) => p.m), t: 0, life: 5 });
     this.stats.ragdolls++;

@@ -612,6 +612,7 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
     proxNow: () => updateProximity(g),
     tune: { PROX, SPEC_TUNE, RAGE, CRIT, OVERLOAD, KNOCK },
     // t107 hooks
+    popfx: () => ({ ...r.popfx.stats, live: r.popfx.shards.length, marks: r.popfx.marks.length, solids: r.popfx.solids.length, engine: !!r.popfx.engine }),
     deathFx: () => ({ seq: g.deathSeq, last: g.deaths.slice(-6).map((d) => ({ id: d.id, cause: d.cause, layer: d.layer, boss: d.boss, shatter: d.shatter, dx: +d.dx.toFixed(2), dy: +d.dy.toFixed(2) })), debris: r.debris.live.length, ground: r.debris.ground.length, cap: r.debris.cap, stats: r.debris.stats, byCause: g.stats.deathFx, slowT: g.slowT, kinds: r.debris.live.reduce((m, f) => { m[f.k] = (m[f.k] ?? 0) + 1; return m; }, {} as Record<number, number>), maxZ: Math.max(0, ...r.debris.live.map((f) => f.z)) }),
     debrisBias: () => { const fl = r.debris.live.filter((f) => f.k !== 3 && f.k !== 4 && Math.abs(f.vx) > 10); return fl.length ? fl.filter((f) => f.vx > 0).length / fl.length : null; },
     /** Kill an enemy with a given damage type from a point (x, y) -> death effect of that cause. */
