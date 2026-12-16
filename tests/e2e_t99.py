@@ -106,6 +106,7 @@ with sync_playwright() as p:
 
     # ------------------------------------------------------------ first person: fine terrain, El Canuelo, flora, coast
     check(possess_at(700, 1320), 'possessed a trooper on the lawn by El Canuelo (fine grid loaded)')
+    until('window.__possess.cur && window.__possess.cur.vm.flora > 0', 45000)  # t141: flora loads async (procedural trees) -- poll instead of a fixed wait, as in t80
     st = P('({ c: P.vm.cabras, flora: P.vm.flora, parked: P.vm.parked, glb: P.vm.parkedGlb, q: P.vm.quality, war: P.isWar, props: P.vm.props })'); print('  vm', st)
     c = st['c'] or {}
     check(c.get('tris', 0) > 150000 and c.get('chunks', 0) >= 20, f"fine 0.5 m lidar mesh ({c.get('tris')} tris, {c.get('chunks')} chunks; deep-sea chunks skipped)")
