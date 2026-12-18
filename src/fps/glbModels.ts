@@ -5,9 +5,10 @@
 // t73: tower_sniper + gun_sniper are the refined Marksman Scout (art_src/glb_t73/scripts/build_marksman.py, matches sniper_monkey_2.webp).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { assetUrl } from '../assetUrl';
 
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // t150: Tripo Marksman is meshopt + WebP
 const sceneCache = new Map<string, Promise<THREE.Group>>();
 const geoCache = new Map<string, Promise<THREE.BufferGeometry>>();
 
@@ -88,7 +89,7 @@ export const TOWER_GLB: Record<string, string> = {
   dart_monkey: 'tower_dart',
   ninja_monkey: 'tower_ninja',
   wizard_monkey: 'tower_wizard',
-  sniper_monkey: 'tower_sniper',
+  sniper_monkey: 'tower_sniper_tripo', // t150: Tripo3D Marksman (Sebastian's account), decimated 502k -> 20k tris, 1024 WebP, meshopt
   super_monkey: 'tower_apex',
   glue_slinger: 'tower_glue',
 };
