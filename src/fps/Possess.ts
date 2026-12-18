@@ -3,6 +3,7 @@
 // co-op safe): this module only renders a lazy three.js view of the current entities and feeds
 // aim / fire / move input into the possessed entity's ManualCtl (Game.possessCtl).
 import * as THREE from 'three';
+import { upgrade, meadow, chiringas } from './Coastal';
 import { station } from './Stations';
 import { guns } from '../overrun/Rounds';
 import { cloudDome } from './clouds';
@@ -170,6 +171,8 @@ export class Possess {
   private ear: Listener3d | null = null;
   kills = 0; steps = 0; lastSfx = ''; private killE: Enemy | null = null; private killT = 0; private stepN = 0; private engOn = false;
   /** Which report your own weapon makes (re-read per shot, so boarding a vehicle / tier-ups switch sound). */
+  private grass?: ReturnType<typeof meadow>;
+  private kites?: ReturnType<typeof chiringas>;
   private stations: ReturnType<typeof station>[] = [];
   private modelRequest = 0;
   private get kit() {
@@ -281,7 +284,7 @@ export class Possess {
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld(); this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
     if (this.g.overrun?.rounds) {
-      this.stations = this.g.overrun.rounds.racks.map(station);
+      this.stations = this.g.overrun.rounds.racks.map(r => station(r, () => this.alive));
       for (const s of this.stations) {
         s.root.position.set(s.rack.x*S,0,s.rack.y*S);
         this.scene.add(s.root);
@@ -347,6 +350,12 @@ export class Possess {
     const cabras = this.isCabras;
     const fortP: Promise<unknown> = morro ? loadFort().then((f) => this.addFort(f)).catch((e) => { console.warn('fort3d', e); this.fortFailed = true; })
       : cabras ? loadCabras().then((f) => this.addCabras(f)).catch((e) => { console.warn('cabras3d', e); this.fortFailed = true; }) : Promise.resolve();
+    if (morro || cabras) void fortP.then(() => {
+      if (!this.alive || !this.groundPhoto) return;
+      this.grass = meadow(g.map,this.groundPhoto,this.touch || this.vm.quality === 'low');
+      scene.add(this.grass.mesh);
+      if (morro) this.kites = chiringas(scene,g.map);
+    });
     const gy = (x: number, y: number) => standH(g.map, x, y);
     // t42 military prop clusters: the real CC0 3D models (sandbag nests, crates, barrels, tents, barricades)
     for (const pr of g.props) void fortP.then(() => prop(pr.kind)).then((o) => {
@@ -391,6 +400,10 @@ export class Possess {
         grp.add(at(new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2), new THREE.MeshLambertMaterial({ color: 0xffd84a, side: THREE.DoubleSide })), 1, 12, 0));
       } else { grp.add(at(new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 3.4), stone), 0, 1.2, 0)); grp.add(at(new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.4, 4).rotateY(Math.PI / 4), roof), 0, 3.1, 0)); }
       at(grp, b.x * S, gy(b.x, b.y), b.y * S); scene.add(grp);
+      if (b.isHQ && (morro || cabras)) {
+        upgrade(grp,'coast_watch',()=>this.alive);
+        void fortP.then(() => { if (this.alive) grp.position.y = gy(b.x,b.y); });
+      }
     }
     // range ring on the ground around the possessed entity
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7fe8ff, transparent: true, opacity: 0.55, depthWrite: false }));
@@ -522,6 +535,8 @@ export class Possess {
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
     set.group.add(t93.group); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
     set.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.arcade) o.castShadow = true; });
+    const beacon = set.group.children.find(c => c.userData.lighthouse);
+    if (beacon instanceof THREE.Group) upgrade(beacon,'coast_faro',()=>this.alive);
     this.scene.add(set.group); this.morro = set;
     let mas = 0; for (let i = 0; i < f.cls.length; i++) if (f.cls[i]) mas++;
     this.vm.fort = { verts: mesh.userData.verts as number, tris: mesh.userData.tris as number, garitas: set.garitas, arcades: set.arcades, lighthouse: 1, masonry: +(mas / f.cls.length).toFixed(3) };
@@ -1213,6 +1228,8 @@ export class Possess {
     this.gun.rotation.set(this.kick * 0.09, 0, this.gunRoll * this.kick);
     this.updateAds(dt);
     if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.setAds(false); this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
+    this.grass?.tick(eye,g.time);
+    this.kites?.(g.time);
     this.morro?.update(dt); this.cabras?.update(dt);
     this.syncParked();
     // t135 Part 2: the driven vehicle is the camera itself (not drawn by vehicleUnit) — crash burst when it hits a solid at speed
@@ -1641,8 +1658,8 @@ export class Possess {
   private hud(dt: number) {
     const g = this.g, o = this.obj, w = g.waves;
     if (g.overrun?.rounds && o instanceof Unit) {
-      const t = performance.now()/1000;
-      for (const s of this.stations) s.tick(t,standH(g.map,s.rack.x,s.rack.y));
+      const t = g.time;
+      for (const s of this.stations) s.tick(t,standH(g.map,s.rack.x,s.rack.y),this.camera.position);
       const kit = this.kit, near = kit?.near(o);
       this.el.begin.hidden = !g.overrun.rounds.exploring || g.paused || this.ads;
       const swap = this.el.trade;

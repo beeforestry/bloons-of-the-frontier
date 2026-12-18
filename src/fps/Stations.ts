@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { upgrade } from './Coastal';
 import { guns, type Rack } from '../overrun/Rounds';
 
 // One draw per material. The floating schematic changes when a rifle is traded.
-export function station(rack: Rack) {
+export function station(rack: Rack, alive: () => boolean) {
   const root = new T.Group(), display = new T.Group();
   const light = new T.MeshBasicMaterial({color: guns[rack.gun].color});
   const alloy = new T.MeshStandardMaterial({color:0x344552, metalness:.48, roughness:.52});
@@ -21,7 +22,14 @@ export function station(rack: Rack) {
     lid.push([side*.57,.22,0,.105,.62,.88]);
     trim.push([side*.57,.54,0,.095,.03,.7]);
   }
-  root.add(boxes(lid,alloy),boxes(trim,light),display);
+  const body = new T.Group();
+  body.add(boxes(lid,alloy),boxes(trim,light));
+  upgrade(body,'coast_case',alive);
+  root.add(body,display);
+  const projector = new T.Mesh(new T.CylinderGeometry(.42,.2,.45,24,1,true),
+    new T.MeshBasicMaterial({transparent:true,opacity:.13,depthWrite:false,blending:T.AdditiveBlending}));
+  projector.position.y=.86;
+  root.add(projector);
   const rifles = (['marine','spartan','sniper_monkey'] as const).map(id => {
     const long = id === 'sniper_monkey', heavy = id === 'spartan';
     const parts: Part[] = [[0,0,0,.65,heavy?.16:.105,.09],[-.43,-.03,0,.24,.14,.08],
@@ -31,14 +39,15 @@ export function station(rack: Rack) {
     const mesh = boxes(parts,light); display.add(mesh);
     return {id,mesh};
   });
-  const halo = new T.Mesh(new T.RingGeometry(.56,.58,40),light);
-  halo.rotation.x = -Math.PI/2; halo.position.y = .55; root.add(halo);
-  function tick(t: number, h: number) {
+  const halo = new T.Mesh(new T.RingGeometry(.258,.29,40),light);
+  halo.rotation.x = -Math.PI/2; halo.position.y = .634; root.add(halo);
+  function tick(t: number, h: number, eye: T.Vector3) {
     root.position.y = h;
     light.color.set(guns[rack.gun].color);
     for (const {id,mesh} of rifles) mesh.visible = rack.gun === id;
-    display.position.y = 1 + .07*Math.sin(t*2);
-    display.rotation.y = .65*t;
+    projector.material.color.copy(light.color);
+    display.position.y = 1.2 + .07*Math.sin(t*2);
+    display.rotation.y = Math.atan2(eye.x-root.position.x,eye.z-root.position.z)+.18*Math.sin(t);
   }
   return { root, tick, rack };
 }
