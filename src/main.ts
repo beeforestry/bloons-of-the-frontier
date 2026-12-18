@@ -39,7 +39,7 @@ import { OV_DEFAULT_MIN } from './overrun/data';
 import type { Unit } from './entities/Unit';
 import type { Enemy } from './entities/Enemy';
 /** t78 Overrun (single player / offline): map, match length, AI squadmates. */
-export interface OvStart { map: string; minutes: number; bots: number }
+export interface OvStart { rounds?: boolean; map: string; minutes: number; bots: number }
 import { readSave, writeSave, clearSave, applySave, snapshot, type SaveData } from './game/Save';
 installConsoleCapture();
 
@@ -113,7 +113,7 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
   const sync = mp ? new Sync(g, mp.net, mp.settings, mp.players, mp.localPid) : null;
   const ov = ovMode ? new Overrun(g, mp
     ? { minutes: mp.settings.matchMin || OV_DEFAULT_MIN, bots: mp.settings.ovBots ?? 0, humans: mp.players.map((p) => p.pid), localPid: mp.localPid }
-    : { minutes: ovs!.minutes, bots: ovs!.bots, humans: [0], localPid: 0 }) : null;
+    : { rounds: ovs!.rounds, minutes: ovs!.minutes, bots: ovs!.bots, humans: [0], localPid: 0 }) : null;
   if (ov && !mp) g.waves.start = () => false;
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const view: ViewState = { placing: null, deploying: null, hoverCell: null, mouse: null, selTower: null, selSquad: null, selBuilding: null, selPad: null, power: null, rallyFor: null,
