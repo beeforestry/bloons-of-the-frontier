@@ -35,7 +35,7 @@ import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
-import { loadGlbClone, loadGlbParts, TOWER_GLB, GUN_GLB, unitGlb, unitVmGlb, UNIT_VM } from './glbModels';
+import { loadGlbClone, loadGlbParts, TOWER_GLB, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM } from './glbModels';
 import { setMatQuality, matOf } from './mats';
 import { towerMesh } from './towers3d';
 import { detailGround, groundTime, waterNormal, groundTex, WET } from './groundTex';
@@ -545,6 +545,9 @@ export class Possess {
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.flash.position.set(0, 0.02, this.isTower ? -0.85 : -0.78); this.flash.visible = false; this.gun.add(this.flash);
     this.gunBase.copy(this.gun.position); this.gun.traverse((x) => x.layers.set(1));
+    // t158: dedicated layer-1 viewmodel fill & rim lights so gunmetal, optics & gloves read crisply at any sun angle
+    const vmKey = new THREE.DirectionalLight(0xfff4e0, 1.35); vmKey.position.set(1.2, 1.4, 0.9); vmKey.layers.set(1); this.camera.add(vmKey);
+    const vmRim = new THREE.DirectionalLight(0xb8d4ff, 0.75); vmRim.position.set(-1.3, 0.8, -0.6); vmRim.layers.set(1); this.camera.add(vmRim);
     this.camera.add(this.gun); this.scene.add(this.camera);
     void this.loadViewmodel().catch((e) => console.warn('viewmodel', e));
   }
@@ -598,6 +601,30 @@ export class Possess {
       if (o.data.id === 'unsc_flak') { const m2 = await gun('rifle'); m2.scale.setScalar(1.25); m2.position.x = -0.32; g.add(m2); }
       const mz = (mg.userData.muzzle as THREE.Vector3).clone().multiplyScalar(1.25);
       return swap(g, mz, new THREE.Vector3(0.12, -0.3, -0.42), 'mounted_mg');
+    }
+    // t158: Tripo3D H2.5 hands+weapon FPS viewmodels (marine/odst, sniper_monkey, spartan/super_monkey) — no procedural blocky hands
+    const tripoSpec = !(o instanceof Enemy) && !(o instanceof Unit && o.data.vehicle) ? TRIPO_VM[o.data.id] : undefined;
+    if (tripoSpec) {
+      try {
+        const model = await loadGlbClone(tripoSpec.glb); if (!this.alive) return;
+        model.scale.setScalar(tripoSpec.scale);
+        model.rotation.set(tripoSpec.rot[0], tripoSpec.rot[1], tripoSpec.rot[2]);
+        model.traverse((x) => {
+          const m = x as THREE.Mesh;
+          if (!m.isMesh) return;
+          m.castShadow = false;
+          m.receiveShadow = false;
+          const mat = m.material as THREE.MeshStandardMaterial;
+          if (mat && 'envMapIntensity' in mat) mat.envMapIntensity = 1.25;
+        });
+        const g = new THREE.Group(); g.add(model);
+        this.gun.scale.setScalar(1);
+        this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
+        const narrow = innerWidth < innerHeight;
+        const b = narrow ? tripoSpec.phoneBase : tripoSpec.base;
+        const mz = new THREE.Vector3(tripoSpec.muzzle[0], tripoSpec.muzzle[1], tripoSpec.muzzle[2]).multiplyScalar(tripoSpec.scale);
+        return swap(g, mz, new THREE.Vector3(b[0], b[1], b[2]), 'tripo_' + tripoSpec.glb, tripoSpec.flashK);
+      } catch (e) { console.warn('tripo vm', tripoSpec.glb, e); }
     }
     if (o instanceof Tower && o.t.combat) {
       const proj = o.data.projectile ?? 'dart';

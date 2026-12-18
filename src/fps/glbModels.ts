@@ -86,7 +86,7 @@ export function loadGlbClone(name: string): Promise<THREE.Group> {
 
 /** Tower id → Blender hero GLB (max-tier silhouette / sprite-projected). */
 export const TOWER_GLB: Record<string, string> = {
-  dart_monkey: 'tower_dart',
+  dart_monkey: 'tower_dart_tripo', // t158: Tripo3D H2.5 Frontier Dart Scout Monkey, 20k tris, 1024 WebP, meshopt
   ninja_monkey: 'tower_ninja',
   wizard_monkey: 'tower_wizard',
   sniper_monkey: 'tower_sniper_tripo', // t150: Tripo3D Marksman (Sebastian's account), decimated 502k -> 20k tris, 1024 WebP, meshopt
@@ -137,3 +137,61 @@ export function unitVmGlb(id: string, tier: number): string | undefined {
     default: return undefined;
   }
 }
+
+/** t158: Tripo3D H2.5 first-person weapon + gloved hands viewmodels (barrel along -Z, top +Y). */
+export interface TripoVmSpec {
+  glb: string;
+  base: [number, number, number];
+  phoneBase: [number, number, number];
+  rot: [number, number, number];
+  scale: number;
+  muzzle: [number, number, number];
+  flashK: number;
+}
+export const TRIPO_VM: Record<string, TripoVmSpec> = {
+  marine: {
+    glb: 'vm_rifle_hands_tripo',
+    base: [0.22, -0.26, -0.50],
+    phoneBase: [0.14, -0.27, -0.58],
+    rot: [0.02, 0.08, 0.0],
+    scale: 1.0,
+    muzzle: [-0.13, 0.135, -0.45],
+    flashK: 0.75,
+  },
+  odst: {
+    glb: 'vm_rifle_hands_tripo',
+    base: [0.22, -0.26, -0.50],
+    phoneBase: [0.14, -0.27, -0.58],
+    rot: [0.02, 0.08, 0.0],
+    scale: 1.0,
+    muzzle: [-0.13, 0.135, -0.45],
+    flashK: 0.75,
+  },
+  sniper_monkey: {
+    glb: 'vm_sniper_hands_tripo',
+    base: [0.15, -0.20, -0.52],
+    phoneBase: [0.09, -0.20, -0.58],
+    rot: [0.01, 0.03, 0.0],
+    scale: 1.05,
+    muzzle: [0.048, 0.145, -0.54],
+    flashK: 1.2,
+  },
+  spartan: {
+    glb: 'vm_heavy_hands_tripo',
+    base: [0.22, -0.34, -0.56],
+    phoneBase: [0.13, -0.34, -0.62],
+    rot: [0.02, 0.09, 0.0],
+    scale: 0.92,
+    muzzle: [0.0, 0.14, -0.40],
+    flashK: 1.25,
+  },
+  super_monkey: {
+    glb: 'vm_heavy_hands_tripo',
+    base: [0.22, -0.34, -0.56],
+    phoneBase: [0.13, -0.34, -0.62],
+    rot: [0.02, 0.09, 0.0],
+    scale: 0.92,
+    muzzle: [0.0, 0.14, -0.40],
+    flashK: 1.35,
+  },
+};
