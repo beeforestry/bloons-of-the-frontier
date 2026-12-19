@@ -10,5 +10,9 @@
   "unirig": [
     "VAST-AI-Research/UniRig",
     "6793c6640ff01c8fb389f3993434124bb43d2933"
+  ],
+  "hunyuan": [
+    "Tencent-Hunyuan/Hunyuan3D-2",
+    "f8db63096c8282cb27354314d896feba5ba6ff8a"
   ]
 }

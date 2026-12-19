@@ -4,6 +4,8 @@ import { towerById } from '../data/towers';
 // co-op safe): this module only renders a lazy three.js view of the current entities and feeds
 // aim / fire / move input into the possessed entity's ManualCtl (Game.possessCtl).
 import * as THREE from 'three';
+import { compressedFortTextures, createFortTextureLoader } from './fortTextures';
+import { ArrivalVisual, circuitUnit } from './arrival';
 import { installExhibits, upgrade, meadow, chiringas } from './Coastal';
 import { station } from './Stations';
 import { guns } from '../overrun/Rounds';
@@ -318,7 +320,6 @@ export class Possess {
     this.yaw = Math.atan2(-(look.x - obj.x), -(look.y - obj.y));
     this.ctl.aim = Math.atan2(look.y - obj.y, look.x - obj.x);
     this.g.possessCtl(obj, this.ctl); this.g.speed = 1;
-    void import('./fpai').then((m) => { if (this.alive) m.startFpAi(this.g); }).catch((e) => console.warn('fp ai', e));
     this.resize(); addEventListener('resize', this.resize);
     logEvent(`possess: ${this.isTower ? 'tower ' : this.isBug ? 'monster ' : 'unit '}${obj.data.id}`);
     this.last = performance.now(); this.raf = requestAnimationFrame(this.loop);
@@ -375,6 +376,9 @@ export class Possess {
     const cabras = this.isCabras;
     const fortP: Promise<unknown> = morro ? loadFort().then((f) => this.addFort(f)).catch((e) => { console.warn('fort3d', e); this.fortFailed = true; })
       : cabras ? loadCabras().then((f) => this.addCabras(f)).catch((e) => { console.warn('cabras3d', e); this.fortFailed = true; }) : Promise.resolve();
+    void fortP.then(() => import('./fpai')).then((m) => {
+      if (this.alive) m.startFpAi(this.g);
+    }).catch((e) => console.warn('fp ai', e));
     if (morro || cabras) void fortP.then(() => {
       if (!this.alive || !this.groundPhoto) return;
       this.grass = meadow(g.map,this.groundPhoto,this.touch || this.vm.quality === 'low');
@@ -512,6 +516,31 @@ export class Possess {
   }
 
   private fortFailed = false;
+  private fortTextures: ReturnType<typeof createFortTextureLoader> | null = null;
+  private compressFortTextures(root: THREE.Object3D) {
+    // Keep the direct WebP path for the offline single-file build and for devices
+    // without usable GPU compression. Compare both on the same renderer with ?forttex=webp.
+    if (location.protocol === 'file:' || new URLSearchParams(location.search).get('forttex') === 'webp') return;
+    if (!['WEBGL_compressed_texture_astc', 'WEBGL_compressed_texture_etc', 'WEBGL_compressed_texture_s3tc',
+      'WEBGL_compressed_texture_etc1', 'EXT_texture_compression_bptc'].some(ext => this.renderer.extensions.has(ext))) return;
+    root.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if (!(material instanceof THREE.MeshStandardMaterial) || !material.map) continue;
+        const original = material.map;
+        const name = original.name;
+        if (!compressedFortTextures.has(name)) continue;
+        this.fortTextures ??= createFortTextureLoader(this.renderer);
+        void this.fortTextures.load(name).then(texture => {
+          if (!this.alive || !(texture instanceof THREE.CompressedTexture)) return;
+          material.map = texture;
+          material.needsUpdate = true;
+          original.dispose();
+        }).catch(() => { /* WebP is already installed. */ });
+      }
+    });
+  }
   private cabras: CabrasSet | null = null;
   /** t99: Isla de Cabras — the 0.5 m lidar + El Canuelo fine grid replaces the 3 m terrain in first person; El Morro across the bay. */
   private addCabras(f: CabrasGrid) {
@@ -531,6 +560,7 @@ export class Possess {
     this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // foam follows the 0.5 m riprap / beach
     this.bakeWet(mesh, true);
     const set = cabrasSet(f, S); this.scene.add(set.group); this.cabras = set; this.occl.add(set.group);
+    this.compressFortTextures(set.group);
     installExhibits(set.group, () => this.alive);
     this.vm.cabras = { ...set.stats, chunks: mesh.userData.chunks as number, tris: mesh.userData.tris as number, window: CABRAS.cols * CABRAS.rows };
     this.vm.fortChunks = mesh.userData.chunks as number;
@@ -566,6 +596,7 @@ export class Possess {
     this.occl.add(mesh);
     this.bakeWet(mesh, true);
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
+    this.compressFortTextures(t93.group);
     installExhibits(t93.group, () => this.alive);
     set.group.add(t93.group); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
     set.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.arcade) o.castShadow = true; });
@@ -1660,8 +1691,16 @@ export class Possess {
     }
   }
   /** Mirror the live sim into the instanced meshes. */
+  private arrivalVisual: ArrivalVisual | null = null;
   private syncEntities(dt: number) {
     const g = this.g, D = this.dummy, me = this.obj;
+    if (g.overrun?.rounds) {
+      if (!this.arrivalVisual && g.overrun.rounds.arrival) {
+        this.arrivalVisual = new ArrivalVisual();
+        this.scene.add(this.arrivalVisual.root);
+      }
+      this.arrivalVisual?.sync(g.overrun.rounds.arrival, g.effects, S, (x, y) => standH(g.map, x, y));
+    }
     this.syncDeaths();
     if (this.phys?.ready) { const c = this.camera.position; this.phys.update(dt, c.x, c.z); }
     this.syncFpMarks(dt);
@@ -1672,6 +1711,22 @@ export class Possess {
       if (!e.alive) continue; live.add(e);
       if (e === me) continue; // t78: a turned monster doesn't render its own body (the viewmodel shows its head)
       const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = enemyY(e) + gh, id = e.data.id;
+      if (e.ov.reinforcement) {
+        let model = this.bossModels.get(e);
+        if (!model) {
+          model = circuitUnit();
+          this.bossModels.set(e, model);
+          this.scene.add(model);
+        }
+        model.position.set(x, gh, z);
+        model.rotation.y = -e.ang;
+        const gait = this.walkPhase(e, 1, true);
+        model.rotation.z = Math.sin(gait) * .04;
+        model.position.y += Math.abs(Math.sin(gait)) * .045;
+        (model.userData.eye as THREE.MeshBasicMaterial).color.setHex(e.ov.windup !== undefined ? 0xffdb73 : 0x66deff);
+        this.seen.set(e, { x, y: gh + .9, z, c: 0x60c8dd });
+        continue;
+      }
       if (e.data.boss || id === 'moab' || e.data.air) {
         const m = this.bossModel(e), k = Math.max(1, e.data.radius * SZ * 0.9), glb = m.userData.glb as string | undefined;
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
@@ -1717,7 +1772,16 @@ export class Possess {
     }
     // popped / killed since last frame -> burst of bits
     for (const [e, p] of this.seen) if (!live.has(e)) { this.seen.delete(e); if (!this.dyingUids.has(e.uid)) this.burst(p.x, p.y, p.z, p.c, e.data.boss ? 30 : 8); } // t107: kills already broke apart
-    for (const [e, m] of this.bossModels) if (!live.has(e)) { this.scene.remove(m); this.bossModels.delete(e); }
+    for (const [e, m] of this.bossModels) if (!live.has(e)) {
+      this.scene.remove(m);
+      this.bossModels.delete(e);
+      if (e.ov.reinforcement) m.traverse(part => {
+        if (part instanceof THREE.Mesh) {
+          part.geometry.dispose();
+          (part.material as THREE.Material).dispose();
+        }
+      });
+    }
     for (const m of this.bloonMeshes.values()) { m.count = (m.userData._n as number) || 0; m.userData._n = 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     this.bloonMesh.count = (this.bloonMesh.userData._n as number) || 0; this.bloonMesh.userData._n = 0;
     this.bloonMesh.instanceMatrix.needsUpdate = true; if (this.bloonMesh.instanceColor) this.bloonMesh.instanceColor.needsUpdate = true;
@@ -1923,6 +1987,14 @@ export class Possess {
       c.fillStyle = guns[rack.gun].color; c.strokeStyle = '#071626'; c.lineWidth = 1;
       c.beginPath(); c.arc(rack.x*k,rack.y*k,4,0,Math.PI*2); c.fill(); c.stroke();
     }
+    const arrival = g.overrun?.rounds?.arrival;
+    if (arrival && arrival.elapsed < arrival.unloadAt) {
+      c.strokeStyle = arrival.kind === 'carrier' ? '#ffc368' : '#c4ec83';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.arc(arrival.x * k, arrival.y * k, 6, 0, Math.PI * 2);
+      c.stroke();
+    }
     c.fillStyle = '#fff'; for (const t of g.towers) if (t.alive) c.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
     for (const e of g.enemies) if (e.alive) { c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
@@ -1974,6 +2046,7 @@ export class Possess {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.phys?.dispose(); this.phys = null;
     this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
     this.root.remove(); document.body.classList.remove('possess-on', 'ps-touch-on');
     if (cur === this) cur = null;
