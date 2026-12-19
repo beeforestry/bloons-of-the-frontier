@@ -107,8 +107,9 @@ export class PopFx {
 
   update(dt: number) {
     if (this.engine && this.shards.length) {
-      const steps = Math.min(3, Math.max(1, Math.round(dt / (1 / 60))));
-      for (let i = 0; i < steps; i++) Matter.Engine.update(this.engine, (Math.min(dt, 0.05) * 1000) / steps);
+      // round UP so every sub-step stays <= 16.67 ms (Matter tunnels / warns above that); 50 ms cap -> at most 3 steps
+      const ms = Math.min(dt, 0.05) * 1000, steps = Math.max(1, Math.ceil(ms / (1000 / 60) - 1e-6));
+      for (let i = 0; i < steps; i++) Matter.Engine.update(this.engine, ms / steps);
     }
     for (let i = 0; i < this.shards.length;) {
       const s = this.shards[i]; s.t += dt;
