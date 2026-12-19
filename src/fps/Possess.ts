@@ -6,7 +6,7 @@ import { towerById } from '../data/towers';
 import * as THREE from 'three';
 import { compressedFortTextures, createFortTextureLoader } from './fortTextures';
 import { ArrivalVisual, circuitUnit } from './arrival';
-import { installExhibits, upgrade, meadow, chiringas } from './Coastal';
+import { installExhibits, installGaritas, upgrade, meadow, chiringas } from './Coastal';
 import { station } from './Stations';
 import { guns } from '../overrun/Rounds';
 import { cloudDome } from './clouds';
@@ -39,7 +39,7 @@ import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { FpBuild, type BuildOv } from './build';
 import { Occluders, type WallHit } from './occlusion';
-import { carveMorro, morroT93, type T93Set } from './morro93';
+import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93';
 import { oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
 import { loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
@@ -604,6 +604,10 @@ export class Possess {
     if (beacon instanceof THREE.Group) upgrade(beacon,'coast_faro',()=>this.alive);
     this.wallObjs.push(t93.group); this.night?.setWalls(this.wallObjs);
     this.scene.add(set.group); this.morro = set; this.occl.add(set.group);
+    installGaritas(t93.group, fortPlaster('mr_plaster'), () => this.alive, model => {
+      this.compressFortTextures(model);
+      this.occl.add(model);
+    });
     let mas = 0; for (let i = 0; i < f.cls.length; i++) if (f.cls[i]) mas++;
     this.vm.fort = { verts: mesh.userData.verts as number, tris: mesh.userData.tris as number, garitas: set.garitas, arcades: set.arcades, lighthouse: 1, masonry: +(mas / f.cls.length).toFixed(3) };
     logEvent(`possess: El Morro fort ${this.vm.fort.tris} tris, ${set.garitas} garitas`);
