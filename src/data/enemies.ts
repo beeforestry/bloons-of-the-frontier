@@ -55,6 +55,7 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
       meleeDps: 80, bounty: 1500, leak: 9999, size: 380, radius: 84, swarm: 0, dropChance: 1, children: { id: 'boss_scarab', count: 2 },
       bossKit: { armor1: 0.7, armor2: 0.3, spawn: 'charger', spawnCount: 4, spawnEvery: 6, attack: 'smash', attackEvery: 4, attackDamage: 140, attackRadius: 260, frenzy: true } }),
     BUG({ id: 'gargoyle', name: 'Hive Gargoyle', sprite: 'bug_gargoyle', hp: 16, speed: 78, color: '#9a6bd1', flying: true, air: true, acid: { every: 3.2, damage: 6, range: 150 }, meleeDps: 0, bounty: 6, leak: 2, size: 54, radius: 16, swarm: 0, dropChance: 0.05 }),
+    BUG({ id: 'worm_swarm', name: 'Worm Swarm', sprite: 'worm_swarm', hp: 95, speed: 60, color: '#8e141b', meleeDps: 11, bounty: 18, leak: 4, size: 54, radius: 17, swarm: 8, dropChance: 0.25, split: { hpFrac: 0.28, count: 2, speedMul: 1.32, scale: 0.68, minHp: 14 } }),
   ].map((e) => [e.id, e]),
 );
 

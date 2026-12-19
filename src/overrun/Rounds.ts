@@ -16,10 +16,10 @@ export type Arrival = Vec & { kind: 'breach' | 'carrier'; angle: number; elapsed
 type Reinforcement = { point: Vec; id: string; role?: 'warden' | 'lancer' };
 const waves = [
   ['scavenger','scavenger','hunter','scavenger','hunter'],
-  ['hunter','scavenger','hunter','scavenger','scavenger','charger','hunter'],
+  ['hunter','scavenger','worm_swarm','scavenger','scavenger','charger','hunter'],
   ['charger','hunter','hunter','scavenger','ironback','hunter','charger','scavenger','hunter'],
-  ['ironback','hunter','charger','scavenger','hunter','charger','hunter','ironback','scavenger','hunter','charger'],
-  ['charger','hunter','ironback','hunter','scavenger','charger','hunter','ironback','hunter','charger','hunter','scavenger','bile_titan'],
+  ['ironback','hunter','worm_swarm','scavenger','hunter','charger','hunter','worm_swarm','scavenger','hunter','charger'],
+  ['charger','hunter','worm_swarm','hunter','scavenger','charger','hunter','ironback','worm_swarm','charger','hunter','scavenger','bile_titan'],
 ];
 
 export class Rounds {

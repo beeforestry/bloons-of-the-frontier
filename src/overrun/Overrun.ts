@@ -38,6 +38,7 @@ const AI_MIX: [string, (p: number) => number, number][] = [
   // id, weight by match progress (0..1), pack size
   ['scavenger', () => 1, 4], ['hunter', (p) => 0.25 + 0.55 * p, 1], ['charger', (p) => (p > 0.18 ? 0.12 + 0.25 * p : 0), 1],
   ['brood', (p) => (p > 0.3 ? 0.12 : 0), 1], ['warden', (p) => (p > 0.42 ? 0.1 : 0), 1], ['ironback', (p) => (p > 0.55 ? 0.12 : 0), 1],
+  ['worm_swarm', (p) => (p > 0.12 ? 0.16 + 0.24 * p : 0), 1],
 ];
 const BODY_M: Record<string, number> = {}; // monster body radius in metres (visual size)
 
@@ -60,7 +61,7 @@ export class Overrun {
   // ---- Hive Rounds (match length "Rounds"): endless round-based survival
   readonly hiveRounds: boolean;
   readonly rounds?: Rounds;
-  round = 0; private toSpawn = 0; roundTotal = 0; restT = 0; swarm = false; elapsed = 0;
+  round = 0; private toSpawn = 0; roundTotal = 0; restT = 0; swarm = false; elapsed = 0; private wormQuota = 0;
   /** bugs still to beat this round (to spawn + alive); mirrored to clients */
   roundLeft = 0;
   /** buy stations placed around the spawn */
@@ -320,7 +321,8 @@ export class Overrun {
     // tower-defense stats. Without this, a squadmate's SMG erased packs before
     // they could bite, and the player got no kills or points.
     const ov = OV_MONSTERS.find((m) => m.id === id);
-    const hp = Math.round((ov ? ov.hp : Math.max(e.maxHp, 80)) * hpMul);
+    const baseHp = id === 'worm_swarm' ? 240 : ov ? ov.hp : Math.max(e.maxHp, 80);
+    const hp = Math.round(baseHp * hpMul);
     e.maxHp = e.hp = hp; e.ov.hpK = hpMul;
     this.mobs.add(e);
     return e;
@@ -328,6 +330,12 @@ export class Overrun {
   recycleMob(enemy: Enemy) {
     if (!this.mobs.delete(enemy)) return;
     enemy.alive = false;
+  }
+  /** Register a split child spawned mid-combat so round/wave counters never lose track. */
+  registerSplitChild(e: Enemy, parent?: Enemy) {
+    if (parent) this.mobs.delete(parent);
+    this.mobs.add(e);
+    if (this.hiveRounds) this.roundLeft = this.toSpawn + this.mobs.size;
   }
   private spawnTurned(p: OvPlayer) {
     const g = this.g, m = ovMonster(p.mon || 'hunter'), at = this.spawnPoint();
@@ -360,7 +368,12 @@ export class Overrun {
     if (this.hiveRounds) this.elapsed += dt; else if (!this.rounds) this.timeLeft = Math.max(0, this.timeLeft - dt);
     const prog = this.hiveRounds ? Math.min(1, Math.max(0, this.round - 1) / 14) : 1 - this.timeLeft / Math.max(1, this.total);
     // ---- deaths & kills
-    for (const e of [...this.mobs]) if (!e.alive) { this.mobs.delete(e); this.credit(e, (OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0)); }
+    for (const e of [...this.mobs]) if (!e.alive) {
+      this.mobs.delete(e);
+      if (e.splitDone && !e.isSplitChild) continue; // split parent hands its kill points to its two children
+      const rawPts = (OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0);
+      this.credit(e, e.isSplitChild ? Math.round(rawPts * 0.55) : rawPts);
+    }
     for (const p of this.players) {
       if (p.role === 'survivor' && p.unit && !p.unit.alive) this.survivorDown(p);
       else if (p.role === 'turned' && p.enemy && !p.enemy.alive) {
@@ -423,7 +436,9 @@ export class Overrun {
     this.spawnT = Math.max(RND.gapMin, RND.gap0 * Math.pow(0.9, r - 1)) / Math.sqrt(n) * (this.swarm ? 0.5 : 1);
     const hpMul = Math.min(RND.hpMax, 1 + RND.hpPerRound * (r - 1)) * (1 + 0.25 * (n - 1)) * (this.swarm ? 0.6 : 1);
     let id = 'scavenger', pack = 2;
-    if (!this.swarm) {
+    if (!this.swarm && this.wormQuota > 0 && (this.toSpawn <= this.wormQuota + 2 || Math.random() < 0.35)) {
+      id = 'worm_swarm'; pack = 1; this.wormQuota--;
+    } else if (!this.swarm) {
       const prog = Math.min(1, (r - 1) / 14), ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
       let x = Math.random() * tot, k = 0; while (k < ws.length - 1 && (x -= ws[k]) > 0) k++;
       id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], 2);
@@ -438,6 +453,7 @@ export class Overrun {
     let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)));
     if (this.swarm) count = Math.round(count * 1.3);
     this.toSpawn = this.roundTotal = Math.min(RND.maxCount, count); this.roundLeft = this.toSpawn;
+    this.wormQuota = !this.swarm && this.round >= 2 && (this.round % 2 === 0 || this.round >= 6) ? Math.min(3, 1 + Math.floor(this.round / 4)) : 0;
     this.spawnT = 1.2; this.restT = 0;
     this.say(this.swarm ? `⚠ Round ${this.round}: SKITTER SWARM!` : `Round ${this.round}`);
     this.g.sfx(this.swarm ? 'boss' : 'wave');
@@ -492,16 +508,22 @@ export class Overrun {
       return;
     }
     const me = this.bodyM(e);
-    // prey: nearest survivor; a tower in the way gets chewed first
-    let prey: Unit | null = null, pd = Infinity;
-    for (const u of g.units) if (u.alive && u.dropT <= 0) { const dd = dist(u, e); if (dd < pd) { pd = dd; prey = u; } }
+    // prey: nearest survivor (a split flanker targets a second survivor when present); a tower in the way gets chewed first
+    let prey: Unit | null = null, pd = Infinity, prey2: Unit | null = null, pd2 = Infinity;
+    for (const u of g.units) if (u.alive && u.dropT <= 0) {
+      const dd = dist(u, e);
+      if (dd < pd) { prey2 = prey; pd2 = pd; prey = u; pd = dd; }
+      else if (dd < pd2) { prey2 = u; pd2 = dd; }
+    }
+    if (e.isSplitChild && e.flankSign !== 0 && prey2) { prey = prey2; pd = pd2; }
     let tw: Tower | null = null, td = Infinity;
     for (const t of g.towers) if (t.alive && !t.disabled) { const dd = dist(t, e) - g.towerRadius(t.data.id); if (dd < td) { td = dd; tw = t; } }
     e.progress = 0; e.pathLen = prey ? pd : 99999; // 'First' targeting = closest to the survivors
     if (prey && this.rounds && ov.reinforcement === 'warden') {
       if (this.stepWarden(g, e, prey, pd, dt)) return;
     }
-    const towerFirst = !!tw && td < this.px(me + 1.4) && (!prey || td < pd);
+    const isWorm = d.id === 'worm_swarm';
+    const towerFirst = !isWorm && !!tw && td < this.px(me + 1.4) && (!prey || td < pd);
     const tgt: Unit | Tower | null = towerFirst ? tw : prey;
     if (!tgt) return;
     const reach = towerFirst ? td : pd - this.px(this.unitBody(tgt as Unit));
@@ -514,14 +536,15 @@ export class Overrun {
       const f = this.flow, around = !towerFirst && !!f?.ready && !f.clear(e.x, e.y, tgt.x, tgt.y) ? f.dir(e.x, e.y) : null;
       if (around != null) { ang = around; this.flowSteps++; }
       else if (!towerFirst && ov.dashT <= 0 && !(d.id === 'charger' && pd < this.px(22))) {
-        const slot = ((e.uid * 0.6180339) % 1) * 2 - 1, dm = pd / this.px(1), cl = (v: number) => Math.min(1, Math.max(0, v));
-        ang += slot * 0.9 * cl((dm - 3) / 6) * cl((45 - dm) / 15); // straight in from afar and for the final lunge
+        const dm = pd / this.px(1), cl = (v: number) => Math.min(1, Math.max(0, v));
+        const slot = e.isSplitChild && e.flankSign !== 0 ? e.flankSign * 1.25 : ((e.uid * 0.6180339) % 1) * 2 - 1;
+        ang += slot * 0.9 * cl((dm - 2.5) / 5) * cl((45 - dm) / 15); // straight in from afar and for the final lunge
       }
       if (g.fpHooks && !towerFirst && prey && ov.dashT <= 0) { const h = g.fpHooks.monsterHeading(e, prey.x, prey.y, dt); if (h != null) ang = h; }
       if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
-      let sp = d.speed * this.K * (1 - e.slowAmt) * (ov.dashT > 0 ? 3.6 : 1);
+      let sp = d.speed * e.speedK * this.K * (1 - e.slowAmt) * (ov.dashT > 0 ? 3.6 : 1);
       if ((d.id === 'charger' || ov.reinforcement === 'lancer') && pd < this.px(22)) sp *= 1.7;
-      this.moveMonster(g, e, ang, sp * dt);
+      this.moveMonster(g, e, ang, sp * dt, false, isWorm);
     } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
       const b = OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };
       ov.biteCd = b.every; this.bite(g, e, tgt, b.dmg * (e.ov.hpK ?? 1));
@@ -609,13 +632,13 @@ export class Overrun {
     g.fx({ kind: 'splat', x: (tgt.x + e.x) / 2, y: (tgt.y + e.y) / 2, r: 10, color: '#c0392b', dur: 0.25 });
   }
   /** Step toward `ang`, sliding around rocks / towers / water (tries ±35° / 70° / 105°). */
-  private moveMonster(g: Game, e: Enemy, ang: number, step: number, axes = false) {
+  private moveMonster(g: Game, e: Enemy, ang: number, step: number, axes = false, climb = false) {
     if (step <= 0) return;
     const side = e.ov.side;
     for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
       const a = ang + off * side, nx = e.x + Math.cos(a) * step, ny = e.y + Math.sin(a) * step;
-      if (this.rounds && Math.abs(standH(g.map, nx, ny) - standH(g.map, e.x, e.y)) > Math.max(.26, step * this.S * 1.35)) continue;
-      if (g.walkable(nx, ny, e.x, e.y)) { e.x = nx; e.y = ny; if (off) { e.ov.stuckT += step; if (e.ov.stuckT > 220) { e.ov.side = -side; e.ov.stuckT = 0; } } else e.ov.stuckT = 0; return; }
+      if (this.rounds && !climb && Math.abs(standH(g.map, nx, ny) - standH(g.map, e.x, e.y)) > Math.max(.26, step * this.S * 1.35)) continue;
+      if (g.walkable(nx, ny, e.x, e.y, climb)) { e.x = nx; e.y = ny; if (off) { e.ov.stuckT += step; if (e.ov.stuckT > 220) { e.ov.side = -side; e.ov.stuckT = 0; } } else e.ov.stuckT = 0; return; }
       if (axes) break;
     }
     if (axes) { const nx = e.x + Math.cos(ang) * step, ny = e.y + Math.sin(ang) * step; if (g.walkable(nx, e.y, e.x, e.y)) e.x = nx; else if (g.walkable(e.x, ny, e.x, e.y)) e.y = ny; }

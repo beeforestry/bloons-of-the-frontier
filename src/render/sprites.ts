@@ -53,6 +53,7 @@ export async function loadSprites(mapImages: string[], awaitMaps = true) {
     IMG[`unsc_beacon_icon_${t}`] = IMG[`unsc_beacon_${t}`] ?? navalIcon('beacon', t);
   }
   tint('fx_pea', 'fx_pea_cherry', [255, 70, 60]);
+  IMG['worm_swarm'] = wormSwarmIcon();
   tint('fx_boom', 'fx_boom_fire', [255, 150, 60]);
 }
 
@@ -123,6 +124,31 @@ export function flashOf(im: Img): HTMLCanvasElement {
     flashCache.set(im, (c = cc));
   }
   return c;
+}
+
+/** Procedural dark-red writhing worm cluster icon for HUD wave preview chips. */
+function wormSwarmIcon(): HTMLImageElement {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.lineCap = 'round';
+    const cols = ['#630910', '#841018', '#a31924', '#750c14', '#b8202b'];
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2 + 0.3;
+      const r = 6 + (i % 3) * 6;
+      const x0 = 32 + Math.cos(a) * r, y0 = 34 + Math.sin(a) * (r * 0.72);
+      const x1 = x0 + Math.cos(a + 1.2) * 14, y1 = y0 + Math.sin(a + 1.2) * 11;
+      const cx = (x0 + x1) * 0.5 + Math.cos(a - 0.6) * 8, cy = (y0 + y1) * 0.5 - 6;
+      ctx.strokeStyle = '#310408'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx, cy, x1, y1); ctx.stroke();
+      ctx.strokeStyle = cols[i % cols.length]; ctx.lineWidth = 4.6;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx, cy, x1, y1); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,155,160,0.42)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x0, y0 - 1); ctx.quadraticCurveTo(cx, cy - 1, x1, y1 - 1); ctx.stroke();
+    }
+  }
+  const im = new Image(); im.src = c.toDataURL('image/png');
+  return im;
 }
 
 const norm = (key: string) => key.replace(/^proc:/, '');

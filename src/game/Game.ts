@@ -891,9 +891,10 @@ export class Game {
     return true;
   }
   /** Can a possessed troop stand here? Inside the map, off rocks/logs, towers and buildings. */
-  walkable(x: number, y: number, fx?: number, fy?: number): boolean {
+  walkable(x: number, y: number, fx?: number, fy?: number, climb = false): boolean {
     if (x < 12 || y < 12 || x > this.map.width - 12 || y > this.map.height - 12) return false;
     if (this.overrun && this.isWaterAt(x, y)) return false; // t78: Overrun is fought on foot / wheels — no wading into the sea
+    if (climb) return true; // Worm Swarm climbs over barricades, rocks, and low cover while staying on land
     // t108: solids in metres, matching what first person draws (see SOLID_M); boxes for the HQ keep / pads
     const k = 1 / (this.map.mpp ?? 0.05);
     for (const o of this.obstacles) if (o.alive) { const r = ((o.kind === 'rock' ? SOLID_M.rock : SOLID_M.log) + BODY_M) * k; if ((o.x - x) ** 2 + (o.y - y) ** 2 < r * r) return false; }
@@ -1042,7 +1043,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown): void } | null = null;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;

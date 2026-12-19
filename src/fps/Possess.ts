@@ -46,6 +46,7 @@ import { loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, 
 import { BOARD_M } from '../game/Game';
 import { tank, heli, destroyer, beacon, prop, gun, hand, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
+import { WormSwarm3D } from './wormSwarm';
 import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
@@ -71,7 +72,7 @@ const SZ = 0.05;
 const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, gargoyle: 0x9a6bd1 };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
@@ -95,8 +96,8 @@ export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
 
 /** Enemy -> 3D centre height (m). Aircraft fly high, bloons float, bugs crawl. */
-function enemyY(e: Enemy) { return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.5, e.data.radius * SZ * 0.8); }
-function enemyR(e: Enemy) { return Math.max(0.45, e.data.radius * SZ * 1.15); }
+function enemyY(e: Enemy) { const sc = e.scaleMul || 1; return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
+function enemyR(e: Enemy) { const sc = e.scaleMul || 1; return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
 
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
@@ -227,7 +228,7 @@ export class Possess {
     return 'rifle';
   }
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
-  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private unitMesh!: THREE.InstancedMesh; private shotMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
+  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private unitMesh!: THREE.InstancedMesh; private shotMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   build: FpBuild | null = null;
   occl = new Occluders(); private wall: WallHit | null = null; wallBlocks = 0;
@@ -828,6 +829,7 @@ export class Possess {
     // t68: bug body lit with own painted v3 scavenger sprite; instanceColor tints to each bug's 2D hex
     const bugMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: enemySpriteTex('scavenger') });
     this.bugMesh = new THREE.InstancedMesh(mergeGeometries([body, headG, ...legs].map((x) => x.index ? x.toNonIndexed() : x))!, bugMat, 300);
+    this.wormSwarm = new WormSwarm3D(this.scene, this.touch || this.vm.quality === 'low');
     // troops: capsule body + helmet visor (t64: cloth-tint material so distant troops still read textured)
     const ub = new THREE.CapsuleGeometry(0.32, 0.9, 4, 10).translate(0, 0.78, 0), uh = new THREE.BoxGeometry(0.34, 0.14, 0.22).translate(0.2, 1.4, 0);
     const shoulder = new THREE.BoxGeometry(0.7, 0.18, 0.35).translate(0, 1.25, 0);
@@ -1708,7 +1710,7 @@ export class Possess {
     this.syncDeaths();
     if (this.phys?.ready) { const c = this.camera.position; this.phys.update(dt, c.x, c.z); }
     this.syncFpMarks(dt);
-    let nb = 0, ng = 0; const live = new Set<Enemy>();
+    let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
     for (const e of g.enemies) {
@@ -1729,6 +1731,11 @@ export class Possess {
         model.position.y += Math.abs(Math.sin(gait)) * .045;
         (model.userData.eye as THREE.MeshBasicMaterial).color.setHex(e.ov.windup !== undefined ? 0xffdb73 : 0x66deff);
         this.seen.set(e, { x, y: gh + .9, z, c: 0x60c8dd });
+        continue;
+      }
+      if (id === 'worm_swarm') {
+        liveWorms.push(e);
+        this.seen.set(e, { x, y: gh + 0.45 * (e.scaleMul || 1), z, c: 0x8e141b });
         continue;
       }
       if (e.data.boss || id === 'moab' || e.data.air) {
@@ -1794,6 +1801,7 @@ export class Possess {
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
     if (this.bugMesh.instanceColor) this.bugMesh.instanceColor.needsUpdate = true;
+    this.wormSwarm.update(dt, g, S, liveWorms, elemTint);
     // towers
     const tl = new Set<Tower>();
     for (const t of g.towers) {
@@ -2048,6 +2056,7 @@ export class Possess {
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive) this.g.possessCtl(this.obj, null);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
+    this.wormSwarm?.dispose();
     this.phys?.dispose(); this.phys = null;
     this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.fortTextures?.dispose();

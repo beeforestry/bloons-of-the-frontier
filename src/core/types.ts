@@ -343,6 +343,8 @@ export interface EnemyData {
   scrap?: number;
   /** Heavy: EMP / Hijack stun works on it. */
   heavy?: boolean;
+  /** Near-death split (SAS 4-style): splits into faster smaller sub-swarms below hpFrac. */
+  split?: { hpFrac: number; count: number; speedMul: number; scale: number; minHp: number };
   color: string;
 }
 
