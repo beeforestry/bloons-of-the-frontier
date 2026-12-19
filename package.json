@@ -19,7 +19,8 @@
     "test:build": "node tests/e2e_build.mjs",
     "test:los": "node tests/e2e_los.mjs",
     "test:hunt": "node tests/e2e_hunt.mjs",
-    "test:ao": "node tests/e2e_ao.mjs"
+    "test:ao": "node tests/e2e_ao.mjs",
+    "test:phys": "node tests/e2e_phys.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
@@ -29,9 +30,13 @@
     "vite": "^5.4.0"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "@recast-navigation/three": "0.44.0",
     "n8ao": "2.0.2",
     "peerjs": "^1.5.5",
+    "recast-navigation": "0.44.0",
     "three": "^0.170.0",
-    "three-mesh-bvh": "0.9.18"
+    "three-mesh-bvh": "0.9.18",
+    "yuka": "0.7.8"
   }
 }

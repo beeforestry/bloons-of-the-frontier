@@ -43,6 +43,7 @@ import { loadGlbClone, loadGlbParts, TOWER_GLB, GUN_GLB, unitGlb, unitVmGlb, UNI
 import { setMatQuality, matOf } from './mats';
 import { towerMesh } from './towers3d';
 import { FpBuild, type BuildOv } from './build';
+import { FpPhysics } from './physics';
 import { Occluders, type WallHit } from './occlusion';
 import { towerById } from '../data/towers';
 import { detailGround, groundTime, waterNormal, groundTex, WET } from './groundTex';
@@ -185,6 +186,10 @@ export class Possess {
   build: FpBuild | null = null;
   /** t137: BVH line of sight against static world meshes (walls stop shots, holes land on walls) */
   occl = new Occluders(); private wall: WallHit | null = null; wallBlocks = 0;
+  /** t139: Rapier debris physics (medium/high quality; loads lazily) */
+  phys: FpPhysics | null = null;
+  /** a static world object: indexed for line of sight and (when physics is on) built as colliders */
+  private solid(o: THREE.Object3D | null | undefined) { this.occl.add(o); this.phys?.add(o); }
   joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }; lookId = -1; lookX = 0; lookY = 0;
   ctl: ManualCtl = { aim: 0, fire: false, target: null, mx: 0, my: 0 };
   fps = 60; private fpsAcc = 0; private fpsN = 0; private slow = 0; private pr = 1;
@@ -285,6 +290,8 @@ export class Possess {
     const fq = new URLSearchParams(location.search).get('fpq');
     this.vm.quality = fq === 'low' || fq === 'medium' || fq === 'high' ? fq : this.touch ? 'medium' : 'high';
     this.pinQ = !!fq; // an explicit ?fpq= disables the automatic downgrade
+    // t139 Rapier debris: desktop medium/high (the world colliders are ~650k triangles: too much memory for phones). ?phys=0: off
+    if (this.vm.quality !== 'low' && !this.touch && new URLSearchParams(location.search).get('phys') !== '0') this.phys = new FpPhysics();
     setMatQuality({ high: 2, medium: 1, low: 0 }[this.vm.quality]);
     this.root.appendChild(this.renderer.domElement);
     // t108: a shader that fails to link on the player's GPU (e.g. more samplers than MAX_TEXTURE_IMAGE_UNITS) used to make the
@@ -333,7 +340,7 @@ export class Possess {
     // floor: the map image itself (lanes, paths and decor are painted into it)
     const tex = new THREE.TextureLoader().load(assetUrl(g.map.image)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2).translate(W / 2, 0, D / 2), detailGround(new THREE.MeshLambertMaterial({ map: tex }), { stone: g.map.id === 'morro' || g.map.id === 'fortress' ? 1 : 0.5 }));
-    floor.name = 'floor'; floor.userData.detail = true; scene.add(floor); this.occl.add(floor);
+    floor.name = 'floor'; floor.userData.detail = true; scene.add(floor); this.solid(floor);
     const skirt = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), detailGround(lam(0x5f8f3a))); skirt.position.set(W / 2, -0.05, D / 2); scene.add(skirt);
     // boundary walls + a tree ring outside the map
     const wallM = lam(0x6b5a44);
@@ -383,7 +390,7 @@ export class Possess {
     if (g.map.blocks?.length) void fortP.then(() => {
       if (!this.alive) return;
       const ob = osmBuildings(g.map.blocks!, S, g.map.width, g.map.height, (x, y) => rawH(g.map, x, y), this.groundPhoto);
-      scene.add(ob.group); this.vm.osm = ob.stats; this.occl.add(ob.group);
+      scene.add(ob.group); this.vm.osm = ob.stats; this.solid(ob.group);
     }).catch((e) => console.warn('osm buildings', e));
     // t51: garrisonable bunkers/watchtowers/ruins/garitas as real shapes (was a stray placeholder box)
     // t80: on El Morro the garitas are real domed sentry boxes on the bastion salients (morro3d), seated once the fort loads
@@ -403,7 +410,7 @@ export class Possess {
         grp.add(at(new THREE.Mesh(new THREE.ConeGeometry(2, 2.5, 8), roof), 0, 10.2, 0));
         grp.add(at(new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2), new THREE.MeshLambertMaterial({ color: 0xffd84a, side: THREE.DoubleSide })), 1, 12, 0));
       } else { grp.add(at(new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 3.4), stone), 0, 1.2, 0)); grp.add(at(new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.4, 4).rotateY(Math.PI / 4), roof), 0, 3.1, 0)); }
-      at(grp, b.x * S, gy(b.x, b.y), b.y * S); scene.add(grp); this.occl.add(grp);
+      at(grp, b.x * S, gy(b.x, b.y), b.y * S); scene.add(grp); this.solid(grp);
     }
     // range ring on the ground around the possessed entity
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7fe8ff, transparent: true, opacity: 0.55, depthWrite: false }));
@@ -478,7 +485,7 @@ export class Possess {
     geo.computeVertexNormals();
     const tex = new THREE.TextureLoader().load(assetUrl(T.ground)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     // t53 El Morro: the real NOAA aerial photo drapes the real USGS lidar mesh; CC0 detail textures blend in up close
-    const floor = new THREE.Mesh(geo, detailGround(new THREE.MeshLambertMaterial({ map: tex }), { slope: true, stone: this.real ? 0.25 : 0.4, war: this.isWar, wet: true })); floor.name = 'floor'; floor.userData.detail = true; scene.add(floor); this.occl.add(floor);
+    const floor = new THREE.Mesh(geo, detailGround(new THREE.MeshLambertMaterial({ map: tex }), { slope: true, stone: this.real ? 0.25 : 0.4, war: this.isWar, wet: true })); floor.name = 'floor'; floor.userData.detail = true; scene.add(floor); this.solid(floor);
     this.floorGeo = geo; this.groundPhoto = tex;
     const SEA = this.real ? 3200 : 900; // sea plane at sea level (El Morro: out to the horizon)
     // 2026-11-19 living ocean: animated Gerstner swell, fresnel sky reflection + sun glint, shore foam / surf from the terrain heights
@@ -513,7 +520,7 @@ export class Possess {
     setFineHeights(g.map.id, (x, y) => cabrasH(f, x, y)); this.fort = f;
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
-    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, f.fl, { win: CABRAS, ext: true, skipBelow: -3.2, quadBelow: -1.5 }); mesh.name = 'cabras3d'; this.scene.add(mesh); this.occl.add(mesh); this.fineMesh = mesh;
+    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, f.fl, { win: CABRAS, ext: true, skipBelow: -3.2, quadBelow: -1.5 }); mesh.name = 'cabras3d'; this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh;
     const geo = this.floorGeo, T = g.map.terrain!;
     if (geo) { // sink the 3 m lidar floor under the fine window (its border ring keeps the seam closed)
       const pos = geo.attributes.position as THREE.BufferAttribute, x0 = CABRAS.x0 * S, z0 = CABRAS.y0 * S, x1 = (CABRAS.x0 + (CABRAS.cols - 1) * CABRAS.step) * S, z1 = (CABRAS.y0 + (CABRAS.rows - 1) * CABRAS.step) * S;
@@ -523,7 +530,7 @@ export class Possess {
     }
     this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // foam follows the 0.5 m riprap / beach
     this.bakeWet(mesh, true);
-    const set = cabrasSet(f, S); this.scene.add(set.group); this.cabras = set; this.occl.add(set.group);
+    const set = cabrasSet(f, S); this.scene.add(set.group); this.cabras = set; this.solid(set.group);
     this.vm.cabras = { ...set.stats, chunks: mesh.userData.chunks as number, tris: mesh.userData.tris as number, window: CABRAS.cols * CABRAS.rows };
     this.vm.fortChunks = mesh.userData.chunks as number;
     if (this.vm.quality !== 'low') void distantMorro(S).then((m) => { if (!this.alive) return; this.scene.add(m); set.stats.morro = 1; if (this.vm.cabras) this.vm.cabras.morro = 1; }).catch((e) => console.warn('distant morro', e));
@@ -538,11 +545,11 @@ export class Possess {
     const fc = f as FortGrid & { t93?: ReturnType<typeof carveMorro> }, lay = fc.t93 ?? carveMorro(f, garitaSpots(f, envG));
     this.fort = f; setFineHeights(g.map.id, (x, y) => fortH(f, x, y));
     // t130b: steep battered masonry faces + cordon (reshapes the fine heights in front of each wall first, so the mesh follows)
-    { const ps = morroPassages(f, S); this.scene.add(ps); this.occl.add(ps); } // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
-    { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.occl.add(w.group); }
+    { const ps = morroPassages(f, S); this.scene.add(ps); this.solid(ps); } // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
+    { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
-    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl); this.scene.add(mesh); this.occl.add(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
+    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
     // sink the coarse lidar floor under the fort window (keep its border ring so the seam stays closed)
     const geo = this.floorGeo, T = g.map.terrain!;
     if (geo) {
@@ -560,14 +567,14 @@ export class Possess {
     this.ocean?.setShore((xm, zm) => Math.max(rawH(g.map, xm / S, zm / S), breakwaterH(xm / S, zm / S, wl)), true); // surf follows the 0.5 m cliffs / sea walls
     { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.vm.breakwater = b.userData.rocks as number; }
     { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night); this.scene.add(e.group); this.esplanade = e; } // t134
-    { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.occl.add(c); this.vm.cemetery = c.userData.tombs as number; } // t134
-    { const gh = (x: number, y: number) => groundH(g.map, x, y), cw = cityWall(gh, S, this.floorGeo); this.scene.add(cw); this.occl.add(cw); // t134
+    { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.vm.cemetery = c.userData.tombs as number; } // t134
+    { const gh = (x: number, y: number) => groundH(g.map, x, y), cw = cityWall(gh, S, this.floorGeo); this.scene.add(cw); this.solid(cw); // t134
       const cell = W / (g.map.terrain!.cols - 1); setFineHeights(g.map.id, (x, y) => fortH(f, x, y) ?? cityWallH(gh, cell, x, y)); } // t137: walk on the lane, not through the wall
     this.bakeWet(mesh, true);
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
     set.group.add(t93.group); this.wallObjs.push(t93.group); this.night?.setWalls(this.wallObjs); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
     set.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.arcade) o.castShadow = true; });
-    this.scene.add(set.group); this.morro = set; this.occl.add(set.group);
+    this.scene.add(set.group); this.morro = set; this.solid(set.group);
     let mas = 0; for (let i = 0; i < f.cls.length; i++) if (f.cls[i]) mas++;
     this.vm.fort = { verts: mesh.userData.verts as number, tris: mesh.userData.tris as number, garitas: set.garitas, arcades: set.arcades, lighthouse: 1, masonry: +(mas / f.cls.length).toFixed(3) };
     logEvent(`possess: El Morro fort ${this.vm.fort.tris} tris, ${set.garitas} garitas`);
@@ -782,6 +789,7 @@ export class Possess {
     // t71: swap procedural bloon/bug geos for Blender GLBs when ready (keep pools usable immediately)
     void this.upgradeEnemyGlbs();
     this.deathParts = new FpDeaths(this.scene, this.touch || this.vm.quality === 'low' ? DEATH_TUNE.caps3d[1] : DEATH_TUNE.caps3d[0]);
+    this.deathParts.phys = this.phys;
     // t67: more tracers for rail/laser/beacon + other towers firing nearby
     const tm = new THREE.LineBasicMaterial({ color: 0xfff0a0, transparent: true, depthWrite: false });
     for (let i = 0; i < 48; i++) {
@@ -1465,6 +1473,7 @@ export class Possess {
     const d = this.ray.ray.direction;
     // t137: the first wall along the crosshair: a bug behind it can't be picked, and the sim's hitscan stops there too
     this.occl.pump(this.locked || pad.active ? 4 : 8);
+    if (this.phys?.ready) this.phys.pump(this.occl.pending ? 2 : 4);
     const wall = this.isBug ? null : this.occl.hit(this.ray.ray.origin, d, range + 3); this.wall = wall;
     if (best && wall && wall.dist < bt - enemyR(best) * 0.6 - 0.3) { best = null; this.wallBlocks++; }
     else if (best && !this.inSight(best)) { best = null; this.wallBlocks++; } // the crosshair grazes over the wall, but the bug itself is hidden
@@ -1857,7 +1866,7 @@ export class Possess {
       this.bitMesh.setMatrixAt(nbits, D.matrix); this.bitMesh.setColorAt(nbits++, b.c);
     }
     if (this.bits.length > 400) this.bits = this.bits.filter((b) => b.life > 0);
-    this.deathParts.update(dt);
+    this.phys?.step(dt); this.deathParts.update(dt);
     this.bitMesh.count = nbits; this.bitMesh.instanceMatrix.needsUpdate = true; if (this.bitMesh.instanceColor) this.bitMesh.instanceColor.needsUpdate = true;
     for (const tr of this.tracers) if (tr.life > 0) { tr.life -= dt; if (tr.life <= 0) tr.line.visible = false; }
     // range ring
@@ -1978,7 +1987,7 @@ export class Possess {
   setMove(fwd: number, side: number) { this.joy.x = side; this.joy.y = -fwd; }
   state() {
     const o = this.obj;
-    return { kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, occl: { meshes: this.occl.ready.length, pending: this.occl.pending, tris: Math.round(this.occl.tris), buildMs: Math.round(this.occl.buildMs), blocks: this.wallBlocks, wall: this.wall ? +this.wall.dist.toFixed(2) : null }, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, why: this.build.why, at: this.build.at, placed: this.build.placed, refused: this.build.refused, spots: this.build.spots.length, spotMs: +this.build.spotMs.toFixed(1), firstSpot: this.build.spots[0] ?? null } : null, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), ao: !!this.ao, post: !!this.composer, quality: this.vm.quality, canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3),
+    return { kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, phys: this.phys ? { ready: this.phys.ready, statics: this.phys.statics, pending: this.phys.pending, tris: Math.round(this.phys.tris), buildMs: Math.round(this.phys.buildMs), bodies: this.phys.count, made: this.phys.bodies, deaths: this.deathParts?.stats } : null, occl: { meshes: this.occl.ready.length, pending: this.occl.pending, tris: Math.round(this.occl.tris), buildMs: Math.round(this.occl.buildMs), blocks: this.wallBlocks, wall: this.wall ? +this.wall.dist.toFixed(2) : null }, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, why: this.build.why, at: this.build.at, placed: this.build.placed, refused: this.build.refused, spots: this.build.spots.length, spotMs: +this.build.spotMs.toFixed(1), firstSpot: this.build.spots[0] ?? null } : null, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), ao: !!this.ao, post: !!this.composer, quality: this.vm.quality, canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3),
       feel: { ads: +this.adsK.toFixed(2), sprint: +this.sprintK.toFixed(2), sprintOn: this.sprint, raise: +this.raiseK.toFixed(2), drink: +this.drinkT.toFixed(2), bottle: !!this.bottle?.visible, punch: +this.punchP.x.toFixed(4), recoil: +this.rcZ.x.toFixed(4), sway: +this.swayX.x.toFixed(4), gun: this.gun.position.toArray().map((v) => +v.toFixed(3)), fov: +this.camera.fov.toFixed(1), spread: this.crossSp, cross: this.el.cross.className } };
   }
   /** t101b: horizon tilt in degrees = how far the camera's right axis leans out of the horizontal plane (0 = level). */
@@ -1998,7 +2007,7 @@ export class Possess {
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive) this.g.possessCtl(this.obj, null);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
-    this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
     this.root.remove(); document.body.classList.remove('possess-on', 'ps-touch-on');
     if (cur === this) cur = null;

@@ -6,8 +6,10 @@
 import * as THREE from 'three';
 import type { DeathCause } from '../systems/Deaths';
 
+import type { Body, FpPhysics } from './physics';
+
 export interface PartSrc { geometry: THREE.BufferGeometry; material: THREE.Material; local?: THREE.Matrix4 }
-interface Live { m: THREE.Mesh; vx: number; vy: number; vz: number; wx: number; wy: number; wz: number; t: number; life: number; floor: number; s: THREE.Vector3; rest: boolean }
+interface Live { body?: Body; m: THREE.Mesh; vx: number; vy: number; vz: number; wx: number; wy: number; wz: number; t: number; life: number; floor: number; s: THREE.Vector3; rest: boolean }
 type Chunk = { geo: THREE.BufferGeometry; c: THREE.Vector3; r: number };
 
 const GRAV = 15.5;
@@ -54,8 +56,10 @@ export class FpDeaths {
   readonly live: Live[] = [];
   private chunks = new Map<string, Chunk[]>();
   private mats = new Map<string, THREE.Material>();
-  stats = { events: 0, parts: 0, peak: 0, skipped: 0, landed: 0, bounces: 0, byCause: {} as Record<string, number> };
+  stats = { events: 0, parts: 0, peak: 0, skipped: 0, landed: 0, bounces: 0, physical: 0, byCause: {} as Record<string, number> };
   private M = new THREE.Matrix4(); private P = new THREE.Vector3(); private Q = new THREE.Quaternion(); private S = new THREE.Vector3(); private O = new THREE.Vector3();
+  /** t139: when set (and Rapier is loaded with some world colliders), pieces are rigid bodies against the real world. */
+  phys: FpPhysics | null = null;
   constructor(private scene: THREE.Scene, public cap: number) {}
   private chunk(geo: THREE.BufferGeometry, k: number): Chunk[] {
     const key = geo.uuid + ':' + k; let c = this.chunks.get(key);
@@ -108,6 +112,11 @@ export class FpDeaths {
       const a = Math.atan2(dirZ, dirX) + R(-spread, spread), s = R(2.2, 4.6) * sp;
       const L: Live = { m, vx: Math.cos(a) * s + (this.O.x / ol) * 1.2 * sp, vy: R(2.6, 5.2) * (cause === 'boom' ? 1.4 : 1), vz: Math.sin(a) * s + (this.O.z / ol) * 1.2 * sp,
         wx: R(-7, 7), wy: R(-5, 5), wz: R(-7, 7), t: 0, life: life * R(0.8, 1.15), floor: floor + pc.ch.r * m.scale.y * 0.35, s: m.scale.clone(), rest: false };
+      if (this.phys) { // t139: a tumbling box sized to the piece, launched the same way; lives a little longer to settle
+        const bb = (pc.ch.geo.boundingBox ?? (pc.ch.geo.computeBoundingBox(), pc.ch.geo.boundingBox!)), half = bb.getSize(new THREE.Vector3()).multiply(m.scale).multiplyScalar(0.5);
+        const b = this.phys.spawnBox(m.position, m.quaternion, half, new THREE.Vector3(L.vx, L.vy, L.vz), new THREE.Vector3(L.wx, L.wy, L.wz));
+        if (b) { L.body = b; L.life *= 1.5; this.stats.physical++; }
+      }
       if (!m.parent) this.scene.add(m); m.visible = true;
       this.live.push(L); made++;
     }
@@ -118,9 +127,10 @@ export class FpDeaths {
     const L = this.live;
     for (let i = 0; i < L.length;) {
       const p = L[i]; p.t += dt;
-      if (p.t >= p.life) { p.m.visible = false; this.pool.push(p.m); L[i] = L[L.length - 1]; L.pop(); continue; }
+      if (p.t >= p.life) { if (p.body) this.phys?.remove(p.body); p.m.visible = false; this.pool.push(p.m); L[i] = L[L.length - 1]; L.pop(); continue; }
       const m = p.m;
-      if (!p.rest) {
+      if (p.body && this.phys?.read(p.body, m)) { /* Rapier moved it */ }
+      else if (!p.rest) {
         p.vy -= GRAV * dt; m.position.x += p.vx * dt; m.position.y += p.vy * dt; m.position.z += p.vz * dt;
         m.rotation.x += p.wx * dt; m.rotation.y += p.wy * dt; m.rotation.z += p.wz * dt;
         if (m.position.y <= p.floor) {
@@ -135,7 +145,7 @@ export class FpDeaths {
     }
   }
   dispose() {
-    for (const p of this.live) this.scene.remove(p.m); for (const m of this.pool) this.scene.remove(m);
+    for (const p of this.live) { this.scene.remove(p.m); if (p.body) this.phys?.remove(p.body); } for (const m of this.pool) this.scene.remove(m);
     for (const c of this.chunks.values()) for (const x of c) x.geo.dispose();
     for (const m of this.mats.values()) m.dispose();
     this.live.length = 0; this.pool.length = 0; this.chunks.clear(); this.mats.clear();
