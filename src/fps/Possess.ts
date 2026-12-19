@@ -4,6 +4,7 @@
 // aim / fire / move input into the possessed entity's ManualCtl (Game.possessCtl).
 import * as THREE from 'three';
 import { cloudDome } from './clouds';
+import { GunFx } from './gunfx';
 import { walkBox, walkMaterial, WALK_GLB, strideM } from './walk3d';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import './possess.css';
@@ -232,6 +233,10 @@ export class Possess {
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color }[] = [];
   private seen = new Map<Enemy, { x: number; y: number; z: number; c: number }>();
   private gun = new THREE.Group(); private flash!: THREE.Mesh; private flashT = 0; private kick = 0;
+  private gunFx: GunFx | null = null;
+  /** test hook (2026-12-19 gun juice) */
+  holdGunFx(on: boolean) { if (this.gunFx) this.gunFx.hold = on; }
+    gunFxInfo() { return this.gunFx ? { ...this.gunFx.stats, casingPos: this.gunFx.casingPositions() } : null; }
   private tracers: { line: THREE.Line; life: number }[] = []; private ring!: THREE.Mesh;
   private dummy = new THREE.Object3D(); private tmpC = new THREE.Color(); private raf = 0; private last = 0; private alive = true;
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
@@ -545,6 +550,8 @@ export class Possess {
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.flash.position.set(0, 0.02, this.isTower ? -0.85 : -0.78); this.flash.visible = false; this.gun.add(this.flash);
     this.gunBase.copy(this.gun.position); this.gun.traverse((x) => x.layers.set(1));
+    // 2026-12-19: star muzzle flash + muzzle light, ejected brass, muzzle smoke (gunfx.ts)
+    if (!this.isBug) this.gunFx = new GunFx({ scene: this.scene, camera: this.camera, flash: this.flash, touch: this.touch, ground: (wx, wz) => standH(this.g.map, wx / S, wz / S) });
     // t158: dedicated layer-1 viewmodel fill & rim lights so gunmetal, optics & gloves read crisply at any sun angle
     const vmKey = new THREE.DirectionalLight(0xfff4e0, 1.35); vmKey.position.set(1.2, 1.4, 0.9); vmKey.layers.set(1); this.camera.add(vmKey);
     const vmRim = new THREE.DirectionalLight(0xb8d4ff, 0.75); vmRim.position.set(-1.3, 0.8, -0.6); vmRim.layers.set(1); this.camera.add(vmRim);
@@ -1128,6 +1135,7 @@ export class Possess {
     if (shotNo !== this.lastShot) {
       this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1;
       const ws = this.weaponSfx(); this.lastSfx = ws; g.fpAudio?.shot(ws);
+      if (this.gunFx) { this.gunFx.setReduced(g.reduceFlash); this.gunFx.onShot(ws, this.adsK); }
       if (o instanceof Enemy) { if (this.g.overrun?.prey?.(o, aim)) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); } }
       else {
       const end = best ? new THREE.Vector3(best.x * S, this.ey(best), best.y * S) : eye.clone().addScaledVector(d, Math.min(range, 40));
@@ -1143,7 +1151,8 @@ export class Possess {
     this.hitT -= dt; this.el.cross.classList.toggle('hit', this.hitT > 0);
     // t101: kill confirm when the enemy you just hit goes down (within ~0.9 s of your hit)
     if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
-    this.flashT -= dt; this.flash.visible = this.flashT > 0; if (this.flash.visible) this.flash.rotation.z = Math.random() * 3;
+    this.gunFx?.update(dt);
+    if (!this.gunFx?.owns) { this.flashT -= dt; this.flash.visible = this.flashT > 0 && !this.gunFx?.flashOn; if (this.flash.visible) this.flash.rotation.z = Math.random() * 3; }
     // recoil: kick back + muzzle climb + a little random roll; walking bob for troops
     const moving = !this.isTower && (Math.abs(ctl.mx) + Math.abs(ctl.my) > 0.1); this.bob += dt * (moving ? 9 : 1.5);
     const bobA = moving ? 0.012 : 0.003;

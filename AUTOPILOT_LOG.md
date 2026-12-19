@@ -342,3 +342,30 @@ No commits, branches, stashes or local changes from those days. The box was repl
 - Isla de Cabras first person still reads as a tidy tropical park: bright cartoon bushes and clean palms. Sebastian wants it gritty, so next could be burnt / broken palms, craters, debris and darker grading on the Cabras realism set, without touching the layout.
 - Finer foam breakup at El Morro's south flats; buoys / small boats bobbing on `heightAt()`.
 - Co-op clients still don't hear remote tower shots positionally (forward shot events in Sync).
+
+## 2026-12-19 — First-person gun juice: star muzzle flash + muzzle light, ejected brass, muzzle smoke (shipped)
+
+**What shipped.** Possessed guns now have real shooting feedback, matched to the new Tripo3D M4 / Sniper / Heavy viewmodels (and the older gun viewmodels).
+- **Star muzzle flash.** The old flat orange square is now a procedural 7-petal star with a white-hot core. It is drawn on 3 crossed quads, gets a random roll and size on every shot, and shrinks and fades over ~75 ms. It stays on screen for at least 2 frames, so slow devices still show it. Size depends on the weapon: SMG 0.8, rifle 1.0, chaingun 1.25, Marksman sniper 1.45, cannon 1.9. While scoped it is 20% smaller.
+- **Muzzle light.** A warm point light at the muzzle lights up for ~0.1 s (at least 3 frames). It lights both the world and the viewmodel, so the gun, hands and nearby ground glow with each shot. It is always in the scene at intensity 0 when idle, so the light count never changes and no shaders recompile. "Reduce flashing" makes it and the flash softer.
+- **Ejected brass.** Each rifle / SMG / sniper / chaingun shot throws a brass case (5.56 size, scaled per weapon) out of the right-side port. The case tumbles, falls under gravity, bounces up to twice and settles on the ground, then shrinks away after ~2.6 s. Drawn as one pooled InstancedMesh (28 desktop / 14 phone). Cannons, darts, beams, arrows and bites eject nothing. Darts and other non-gun shots keep the old plain flash.
+- **Muzzle smoke.** 1–3 grey wisps per shot drift forward and up, expand and fade (pooled sprites, 12 desktop / 6 phone).
+- **Code.** New src/fps/gunfx.ts, fully procedural with no assets. Possess.ts gets about 10 lines of hooks. Visual only: no sim, balance, UI or map changes.
+- **Test hooks.** __possess.cur.gunFxInfo() returns stats and live casing positions. __possess.cur.holdGunFx(bool) keeps the flash and light lit for screenshots.
+
+**Tests.**
+- npm run build (tsc + validate-data + vite, BASE=/bloons-of-the-frontier/): OK.
+- New tests/e2e_gunfx1219.py: PASS on desktop 1280x720 and phone landscape 844x390. It checks:
+  - one casing per shot, smoke puffs, light peak
+  - casings fall and settle, then casings and smoke expire
+  - the light returns to 0 when idle
+  - the Marksman sniper ejects brass
+  - no console errors
+  - Note: the first core-test attempt failed only because the tests were served at / while the BASE build expects /bloons-of-the-frontier/. Served under the prefix (/workspace/bof_prefix), they pass.
+- Core e2e_t53, e2e_t80, e2e_t97: PASS.
+
+**Ideas for next time.**
+- Impact sparks and dust puffs where your shots hit stone / fort walls / ground, plus small dirt kicks.
+- Weapon sway / lag and a reload dip when the magazine runs dry (tie it to the cooldown bar).
+- Brass tinks: a short positional metallic bounce sound when a casing lands (reuse sfx3d).
+- Sniper scope glint / lens reflection, and a bolt-cycle animation between Marksman shots.
