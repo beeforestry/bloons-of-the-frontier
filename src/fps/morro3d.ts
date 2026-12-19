@@ -258,10 +258,19 @@ vec3 wallCol(vec2 p) {
 }`;
 
 // ---------------------------------------------------------------- set pieces
-const plasterMat = () => new THREE.MeshStandardMaterial({ color: 0xd9a24a, roughness: 0.95, metalness: 0 });
 /** A garita: round sentry box on a stepped corbel, domed top with a finial, three slit windows, door toward the rampart. */
+let garitaStone: THREE.MeshStandardMaterial | null = null;
+function stoneMat() {
+  if (garitaStone) return garitaStone;
+  const t = new THREE.TextureLoader().load(assetUrl('assets/tex/mr_coral.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1.2); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({ map: t, color: 0xc9c6bd, roughness: 0.93, metalness: 0 });
+  m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vGy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGy = (modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGy;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= 1.0 - 0.28 * smoothstep(0.035, 0.0, abs(fract(vGy / 0.42) - 0.5) - 0.465);'); };
+  m.customProgramCacheKey = () => 'garitaStone';
+  return (garitaStone = m);
+}
 export function garita(): THREE.Group {
-  const g = new THREE.Group(), m = plasterMat(), dark = new THREE.MeshBasicMaterial({ color: 0x17130e }), trim = new THREE.MeshStandardMaterial({ color: 0xe9dcc0, roughness: 0.9 });
+  const g = new THREE.Group(), m = stoneMat(), dark = new THREE.MeshBasicMaterial({ color: 0x17130e }), trim = new THREE.MeshStandardMaterial({ color: 0xbdb8ad, roughness: 0.92 });
   const corbel = new THREE.LatheGeometry([new THREE.Vector2(0.05, -1.7), new THREE.Vector2(0.35, -1.55), new THREE.Vector2(0.62, -1.15), new THREE.Vector2(0.82, -0.6), new THREE.Vector2(0.98, -0.1), new THREE.Vector2(1.02, 0)], 18);
   const body = new THREE.CylinderGeometry(0.9, 0.95, 2.3, 18), ring = new THREE.CylinderGeometry(1.05, 1.05, 0.14, 18);
   const dome = new THREE.SphereGeometry(0.98, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);

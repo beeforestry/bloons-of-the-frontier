@@ -1,3 +1,4 @@
+import { towerById } from '../data/towers';
 // Possess / First-Person (t37). Select one of YOUR towers or troops and press 👁 (or E) to
 // see the LIVE match through its eyes. The 2D sim keeps running underneath (host authoritative,
 // co-op safe): this module only renders a lazy three.js view of the current entities and feeds
@@ -28,7 +29,14 @@ import { logEvent } from '../ui/BugReport';
 import { groundH, heights, standH, setFineHeights, rawH } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
-import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, type FortGrid, type MorroSet } from './morro3d';
+import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
+import { Night } from './night';
+import { Esplanade } from './esplanade';
+import { cemetery, cityWall, cityWallH } from './cemetery';
+import { breakwater, breakwaterH } from './breakwater';
+import { UNDEAD, undeadParts, eyeMaterial } from './undead';
+import { FpBuild, type BuildOv } from './build';
+import { Occluders, type WallHit } from './occlusion';
 import { carveMorro, morroT93, type T93Set } from './morro93';
 import { oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
@@ -50,6 +58,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { N8AOPass } from 'n8ao';
+import { pad, BTN, type PadState } from '../ui/Gamepad';
 
 const SH_R = 22; // t51: half-size (m) of the sun's shadow box
 /** Metres per map pixel for POSITIONS (garden ~110 x 74 m). t53: per map — El Morro is true scale (0.25, real lidar
@@ -217,7 +227,13 @@ export class Possess {
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
   private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private unitMesh!: THREE.InstancedMesh; private shotMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
-  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean }>();
+  build: FpBuild | null = null;
+  occl = new Occluders(); private wall: WallHit | null = null; wallBlocks = 0;
+  night: Night | null = null; esplanade: Esplanade | null = null;
+  private wallObjs: THREE.Object3D[] = [];
+  private stGrp: THREE.Group | null = null; private stSig = '';
+  private gtGrp: THREE.Group | null = null; private gtSig = ''; private gtFall: { o: THREE.Object3D; t: number }[] = [];
+  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; skin?: { scale: number; lean: number; wide: number }; eyes?: THREE.InstancedMesh }>();
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number }>();
   private walkPhase(e: Enemy, k: number, biped: boolean) {
@@ -233,7 +249,7 @@ export class Possess {
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private clouds: THREE.Mesh | null = null; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
-  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0, proc: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, osm: null as null | OsmSet['stats'] };
+  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, breakwater: 0, cemetery: 0, undead: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0, proc: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, osm: null as null | OsmSet['stats'] };
   /** 2026-11-19 living ocean (src/fps/ocean.ts): Gerstner swell + fresnel + shore foam; vm.ocean = test hook. */
   ocean: Ocean | null = null;
   /** 2026-11-23 cliff spray (src/fps/spray.ts): swell-timed white water on cliffs / sea walls / riprap; vm.spray = test hook. */
@@ -288,6 +304,7 @@ export class Possess {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, this.isCabras ? 2800 : this.real ? 1100 : 420); // t99: El Morro is ~1.4 km across the bay from Isla de Cabras
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld(); this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
+    if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.build = new FpBuild({ scene: this.scene, g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y), model: (id) => this.protoModel(id) }, this.g.overrun as unknown as BuildOv);
     if (this.g.overrun?.rounds) {
       this.stations = this.g.overrun.rounds.racks.map(r => station(r, () => this.alive));
       for (const s of this.stations) {
@@ -332,7 +349,7 @@ export class Possess {
     // floor: the map image itself (lanes, paths and decor are painted into it)
     const tex = new THREE.TextureLoader().load(assetUrl(g.map.image)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2).translate(W / 2, 0, D / 2), detailGround(new THREE.MeshLambertMaterial({ map: tex }), { stone: g.map.id === 'morro' || g.map.id === 'fortress' ? 1 : 0.5 }));
-    floor.name = 'floor'; floor.userData.detail = true; scene.add(floor);
+    floor.name = 'floor'; floor.userData.detail = true; scene.add(floor); this.occl.add(floor);
     const skirt = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), detailGround(lam(0x5f8f3a))); skirt.position.set(W / 2, -0.05, D / 2); scene.add(skirt);
     // boundary walls + a tree ring outside the map
     const wallM = lam(0x6b5a44);
@@ -349,6 +366,9 @@ export class Possess {
     }
     }
     this.buildSky(W, D);
+    if (this.ovr && g.map.id === 'morro' && (g.overrun as unknown as { hiveRounds?: boolean } | null)?.hiveRounds) {
+      this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', lighthouse: LIGHTHOUSE });
+    }
     const fl = scene.getObjectByName('floor'); if (fl) fl.receiveShadow = true;
     // t80: El Morro's real walls (fine lidar fort mesh, garitas, lighthouse, plaza) — everything seated on it waits for it
     const morro = g.map.id === 'morro' && !!T;
@@ -386,7 +406,7 @@ export class Possess {
     if (g.map.blocks?.length) void fortP.then(() => {
       if (!this.alive) return;
       const ob = osmBuildings(g.map.blocks!, S, g.map.width, g.map.height, (x, y) => rawH(g.map, x, y), this.groundPhoto);
-      scene.add(ob.group); this.vm.osm = ob.stats;
+      scene.add(ob.group); this.vm.osm = ob.stats; this.occl.add(ob.group);
     }).catch((e) => console.warn('osm buildings', e));
     // t51: garrisonable bunkers/watchtowers/ruins/garitas as real shapes (was a stray placeholder box)
     // t80: on El Morro the garitas are real domed sentry boxes on the bastion salients (morro3d), seated once the fort loads
@@ -510,7 +530,7 @@ export class Possess {
     }
     this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // foam follows the 0.5 m riprap / beach
     this.bakeWet(mesh, true);
-    const set = cabrasSet(f, S); this.scene.add(set.group); this.cabras = set;
+    const set = cabrasSet(f, S); this.scene.add(set.group); this.cabras = set; this.occl.add(set.group);
     installExhibits(set.group, () => this.alive);
     this.vm.cabras = { ...set.stats, chunks: mesh.userData.chunks as number, tris: mesh.userData.tris as number, window: CABRAS.cols * CABRAS.rows };
     this.vm.fortChunks = mesh.userData.chunks as number;
@@ -536,7 +556,14 @@ export class Possess {
       for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); if (x > x0 + pad && x < x1 - pad && z > z0 + pad && z < z1 - pad) pos.setY(i, pos.getY(i) - 9); }
       pos.needsUpdate = true; geo.computeVertexNormals();
     }
-    this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // surf follows the 0.5 m cliffs / sea walls
+    const wl = g.map.terrain!.water;
+    this.ocean?.setShore((xm, zm) => Math.max(rawH(g.map, xm / S, zm / S), breakwaterH(xm / S, zm / S, wl)), true);
+    { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.vm.breakwater = b.userData.rocks as number; }
+    { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night, false); this.scene.add(e.group); this.esplanade = e; }
+    { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.occl.add(c); this.vm.cemetery = c.userData.tombs as number; }
+    { const gh = (x: number, y: number) => groundH(g.map, x, y), cw = cityWall(gh, S, this.floorGeo); this.scene.add(cw); this.occl.add(cw);
+      const cell = (W * S) / (g.map.terrain!.cols - 1); setFineHeights(g.map.id, (x, y) => fortH(f, x, y) ?? cityWallH(gh, cell, x, y)); }
+    this.occl.add(mesh);
     this.bakeWet(mesh, true);
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
     installExhibits(t93.group, () => this.alive);
@@ -544,14 +571,15 @@ export class Possess {
     set.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.arcade) o.castShadow = true; });
     const beacon = set.group.children.find(c => c.userData.lighthouse);
     if (beacon instanceof THREE.Group) upgrade(beacon,'coast_faro',()=>this.alive);
-    this.scene.add(set.group); this.morro = set;
+    this.wallObjs.push(t93.group); this.night?.setWalls(this.wallObjs);
+    this.scene.add(set.group); this.morro = set; this.occl.add(set.group);
     let mas = 0; for (let i = 0; i < f.cls.length; i++) if (f.cls[i]) mas++;
     this.vm.fort = { verts: mesh.userData.verts as number, tris: mesh.userData.tris as number, garitas: set.garitas, arcades: set.arcades, lighthouse: 1, masonry: +(mas / f.cls.length).toFixed(3) };
     logEvent(`possess: El Morro fort ${this.vm.fort.tris} tris, ${set.garitas} garitas`);
     // t101b: Old San Juan beyond the esplanade (real lidar terrain + NOAA aerial + extruded roofs), hazy in the distance
     if (this.vm.quality !== 'low') void oldSanJuan(S, W, H).then((m) => {
       if (!this.alive) return; this.scene.add(m); this.vm.oldsj = { tris: m.userData.tris as number, built: m.userData.built as number, walls: m.userData.walls as number };
-      this.camera.far = 1700; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog | null; if (fog) fog.far = Math.max(fog.far, 1450);
+      this.camera.far = 1700; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog | null; if (fog && !this.night) fog.far = Math.max(fog.far, 1450);
     }).catch((e) => console.warn('old san juan', e));
   }
 
@@ -826,15 +854,20 @@ export class Possess {
           const tpl = await loadGlbClone(glb); if (!this.alive) return;
           this.bossTpl.set(id, tpl);
         } else {
-          const parts = await loadGlbParts(glb); if (!this.alive || !parts.length) return;
+          const sk = this.night ? UNDEAD[id] : undefined;
+          const raw = await loadGlbParts(sk ? sk.glb : glb); if (!this.alive || !raw.length) return;
+          const ud = sk ? undeadParts(raw, sk) : null, parts = ud ? ud.parts : raw;
           const cap = glb.startsWith('bloon_') ? 200 : 300;
-          const gait = WALK_GLB[glb], box = gait ? walkBox(parts.map((p) => p.geometry)) : null; // t108: legged bugs walk
+          const gait = sk ? 'biped' : WALK_GLB[glb], box = gait ? walkBox(parts.map((p) => p.geometry)) : null;
           const walk = gait ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1) : undefined;
           const meshes = parts.map((p) => {
             if (walk) p.geometry.setAttribute('aWalk', walk);
             const im = new THREE.InstancedMesh(p.geometry, gait ? walkMaterial(p.material as THREE.Material, box!, gait === 'biped') : p.material, cap); im.count = 0; im.frustumCulled = false; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); this.scene.add(im); return im;
           });
-          this.enemySets.set(id, { parts: meshes, n: 0, cap, glb, walk, biped: gait === 'biped' });
+          let eyes: THREE.InstancedMesh | undefined;
+          if (ud) { eyes = new THREE.InstancedMesh(ud.eyes, eyeMaterial(), cap); eyes.count = 0; eyes.frustumCulled = false; this.scene.add(eyes); }
+          this.enemySets.set(id, { parts: meshes, n: 0, cap, glb: sk ? sk.glb : glb, walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes });
+          if (sk) this.vm.undead = (this.vm.undead ?? 0) + 1;
           if (gait) this.vm.walk.sets++;
         }
         this.vm.towers3d['glb_' + glb] = 1;
@@ -886,6 +919,13 @@ export class Possess {
       for (let i = 0; i < 6; i++) { const lx = -0.7 + (i % 3) * 0.7, s = i < 3 ? 1 : -1; m.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 1.3), lam(0x222222)), lx, -0.45, s * 1.0)); }
     }
     this.scene.add(m); this.bossModels.set(e, m); return m;
+  }
+  private protoModel(id: string): THREE.Object3D {
+    const root = new THREE.Group(), glb = TOWER_GLB[id];
+    root.scale.setScalar(towerById(id).tiers[0].visual?.scale ?? 1);
+    if (glb) void loadGlbClone(glb).then((m) => { if (!this.alive) return; m.scale.setScalar(1.15); root.add(m); });
+    else { const tm = towerMesh(id, 0); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
+    return root;
   }
   private towerModel(t: Tower) {
     let m = this.towerModels.get(t);
@@ -968,7 +1008,13 @@ export class Possess {
     $('resume').onclick = () => { this.setPause(false); if (!this.touch) void cv.requestPointerLock?.(); };
     for (const id of ['exit', 'pause']) $(id).onpointerdown = (e) => e.stopPropagation();
     this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerdown = (e) => e.stopPropagation(); b.onclick = () => b.dataset.bug ? this.bugAbility() : this.ability(b.dataset.ab as AbilityId); });
+    cv.addEventListener('wheel', (e) => { if (this.build?.active) { e.preventDefault(); this.build.cycle(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
     cv.addEventListener('mousedown', (e) => {
+      if (this.build?.active && !this.touch) {
+        if (e.button === 2) this.build.toggle(false);
+        else if (e.button === 0) { if (!this.locked) void cv.requestPointerLock?.(); else this.build.confirm(e.shiftKey); }
+        return;
+      }
       if (!this.touch && e.button === 2) { this.setAds(true); return; }
       if (this.touch || e.button !== 0) return;
       if (!this.locked) { void cv.requestPointerLock?.(); }
@@ -996,6 +1042,39 @@ export class Possess {
     const fire = this.el.fire;
     fire.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.firing = true; });
     fire.addEventListener('pointerup', () => { this.firing = false; }); fire.addEventListener('pointercancel', () => { this.firing = false; });
+    pad.fp = (s, dt) => this.padInput(s, dt);
+  }
+  // ------------------------------------------------------------------ controller
+  private padMove = { x: 0, y: 0 }; private padFire = false; private padAds = false;
+  private padInput(s: PadState, dt: number): string {
+    if (!this.alive) return '';
+    const curve = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 1.7);
+    const assist = this.ctl.target ? 0.55 : 1;
+    const px = (2.9 / 0.0022) * dt * assist;
+    if (s.rx || s.ry) this.look(curve(s.rx) * px, curve(s.ry) * px * 0.75);
+    this.padMove.x = this.isTower ? 0 : s.lx; this.padMove.y = this.isTower ? 0 : s.ly;
+    this.padFire = s.rt > 0.35;
+    const ads = s.lt > 0.35; if (ads !== this.padAds) { this.padAds = ads; this.setAds(ads); }
+    if (this.build && s.pressed(BTN.BACK)) { if (!this.build.toggle()) { this.g.toast('Only survivors on foot can build', '#ff8a7a'); this.g.sfx('error'); } }
+    if (this.build?.active) {
+      this.padFire = false;
+      if (s.pressed(BTN.LB)) this.build.cycle(-1); if (s.pressed(BTN.RB)) this.build.cycle(1);
+      if (s.pressed(BTN.RT) || s.pressed(BTN.A)) this.build.confirm();
+      if (s.pressed(BTN.B)) this.build.toggle(false);
+      if (s.pressed(BTN.START)) this.setPause(true);
+      return 'LB/RB Pick · RT/Ⓐ Place · Ⓑ Cancel';
+    }
+    if (s.pressed(BTN.B)) { this.exit(); return ''; }
+    if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
+    if (s.pressed(BTN.Y) && !this.interact()) this.toggleVehicle();
+    if (this.isBug) { if (s.pressed(BTN.A) || s.pressed(BTN.X)) this.bugAbility(); return 'RT Bite · Ⓐ Ability · Ⓑ Tactical map · ☰ Pause'; }
+    if (!this.isTower) {
+      const ab = this.g.squadAbilities((this.obj as Unit).squad);
+      const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
+      order.forEach((b, i) => { if (s.pressed(b) && ab[i]) this.ability(ab[i]); });
+      return `RT Fire · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle · Ⓑ Exit · ☰ Pause`;
+    }
+    return `RT Fire${this.canScope ? ' · LT Scope' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
   private onUp = (e?: MouseEvent) => { if (e && e.button === 2) { this.setAds(false); return; } this.firing = false; };
   // t74: Marksman Scout aim-down-scope (hold RMB or Shift): FOV zoom, slower look, scope sight picture
@@ -1024,11 +1103,14 @@ export class Possess {
     const k = e.key.toLowerCase();
     if (k === 'shift' && this.canScope) this.setAds(true);
     e.stopImmediatePropagation(); // the 2D game's hotkeys (WASD pan, Space, Q...) don't apply while possessed
+    if (k === 'escape' && this.build?.active) { this.build.toggle(false); return; }
+    if (k === 'b' && this.build && !e.repeat) { if (!this.build.toggle()) { this.g.toast((this.obj instanceof Unit && !!this.obj.data.vehicle) ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } return; }
+    if (this.build?.active && /^[1-9]$/.test(k)) { this.build.select(+k - 1); return; }
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
     if (k === 'p') { this.setPause(!this.g.paused); return; }
     if (k === 'g' && !e.repeat) this.g.overrun?.rounds?.begin();
     if (k === 'r' && !e.repeat) this.trade();
-    if (k === 'f' && !e.repeat) { this.toggleVehicle(); return; }
+    if (k === 'f' && !e.repeat) { if (!this.interact()) this.toggleVehicle(); return; }
     this.keys.add(k);
     if (k === ' ') e.preventDefault();
     if (this.isBug) { if ((k === 'q' || k === ' ') && !e.repeat) this.bugAbility(); }
@@ -1036,6 +1118,103 @@ export class Possess {
   };
   private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') this.setAds(false); this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
   /** t78: turned monster ability (Pounce / Charge / Skitter / Spawn brood) — counted press, applied by the host. */
+
+  private interact(): boolean {
+    const ov = this.g.overrun as unknown as { interact?: () => boolean } | null;
+    return !!ov?.interact?.();
+  }
+  private inSight(e: Enemy) {
+    const o = this.ray.ray.origin, r = enemyR(e);
+    for (const up of [0, r * 0.8]) {
+      const to = this.v2.set(e.x * S, this.ey(e) + up, e.y * S).sub(o), len = to.length();
+      if (len < 0.5) return true;
+      const h = this.occl.hit(o, to.divideScalar(len), len);
+      if (!h || h.dist > len - r * 0.7 - 0.2) return true;
+    }
+    return false;
+  }
+  private assistReach(d: THREE.Vector3, range: number) {
+    const e = this.ray.ray.origin, hz = Math.hypot(d.x, d.z), lim = Math.min(range, this.wall ? this.wall.dist : Infinity);
+    for (let t = 1; t <= lim; t += 1) {
+      const x = (e.x + d.x * t) / S, z = (e.z + d.z * t) / S, above = e.y + d.y * t - standH(this.g.map, x, z);
+      if (above < -0.2 || above > 3.2) return (t * hz) / S;
+    }
+    return (lim * hz) / S;
+  }
+  private syncStations(dt: number) {
+    const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; stationLabel?: (id: string) => { name: string; icon: string; color: string; price: string; kind: string } } | null;
+    const list = ov?.stations ?? [];
+    const sig = (this.fort ? 'F' : '') + list.map((s) => `${s.id}@${s.x},${s.y}:${ov?.stationLabel?.(s.id)?.price ?? ''}`).join('|');
+    if (sig !== this.stSig) {
+      this.stSig = sig;
+      if (this.stGrp) { this.scene.remove(this.stGrp); this.stGrp.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
+      this.stGrp = null;
+      if (list.length) {
+        const grp = new THREE.Group(); grp.name = 'ov-stations';
+        for (const st of list) {
+          const lb = ov?.stationLabel?.(st.id); if (!lb || lb.kind === 'gate') continue;
+          const col = new THREE.Color(lb.color), gy = standH(this.g.map, st.x, st.y);
+          const one = new THREE.Group(); one.position.set(st.x * S, gy, st.y * S);
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.0, 20), new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.5 })); base.position.y = 0.5;
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: col })); rim.rotation.x = -Math.PI / 2; rim.position.y = 1.02;
+          const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.4, roughness: 0.3 })); gem.position.y = 1.65; gem.name = 'gem';
+          const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 7, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: false })); glow.position.y = 3.5;
+          const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d')!;
+          c.fillStyle = 'rgba(10,14,20,0.82)'; c.beginPath(); c.roundRect?.(4, 4, 504, 120, 22); c.fill(); c.strokeStyle = lb.color; c.lineWidth = 5; c.stroke();
+          c.fillStyle = '#fff'; c.font = 'bold 46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lb.name, 256, 46);
+          c.fillStyle = lb.color; c.font = 'bold 36px sans-serif'; c.fillText(lb.price, 256, 96);
+          const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+          const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true })); label.scale.set(3.4, 0.85, 1); label.position.y = 2.9;
+          one.add(base, rim, gem, glow, label); grp.add(one);
+        }
+        this.scene.add(grp); this.stGrp = grp;
+      }
+    }
+    if (this.stGrp) {
+      const t = performance.now() / 1000, cp = this.camera.position;
+      for (const one of this.stGrp.children) one.visible = Math.hypot(one.position.x - cp.x, one.position.z - cp.z) > 0.9;
+      this.stGrp.traverse((o) => { if (o.name === 'gem') { o.rotation.y += dt * 1.6; o.position.y = 1.65 + Math.sin(t * 2 + o.parent!.position.x) * 0.08; } });
+    }
+  }
+  private syncGates(dt: number) {
+    const ov = this.g.overrun as unknown as { closedGates?: () => { id: string; a: [number, number]; b: [number, number] }[]; stationLabel?: (id: string) => { name: string; price: string; color: string } | undefined } | null;
+    const list = ov?.closedGates?.() ?? [];
+    const sig = (this.fort ? 'F' : '') + list.map((g) => g.id + ':' + (ov?.stationLabel?.(g.id)?.price ?? '')).join('|');
+    if (sig !== this.gtSig) {
+      const old = new Map((this.gtGrp?.children ?? []).map((o) => [o.name, o]));
+      this.gtSig = sig;
+      if (!this.gtGrp) { this.gtGrp = new THREE.Group(); this.gtGrp.name = 'ov-gates'; this.scene.add(this.gtGrp); }
+      for (const [id, o] of old) if (!list.some((g) => 'gate:' + g.id === id)) { this.gtFall.push({ o, t: 0 }); o.name = ''; this.burst(o.position.x, o.position.y + 1, o.position.z, 0xd8c8a0, 14); }
+      const wood = new THREE.MeshStandardMaterial({ color: 0x6e4b2c, roughness: 0.92 }), dark = new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.95 });
+      const iron = new THREE.MeshStandardMaterial({ color: 0x2c2c2e, roughness: 0.55, metalness: 0.7 });
+      for (const gt of list) {
+        const key = 'gate:' + gt.id, prev = old.get(key);
+        if (prev) { this.gtGrp.remove(prev); prev.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
+        const lb = ov?.stationLabel?.(gt.id);
+        const ax = gt.a[0] * S, az = gt.a[1] * S, bx = gt.b[0] * S, bz = gt.b[1] * S, L = Math.hypot(bx - ax, bz - az) + 0.6;
+        const mids = [0.35, 0.5, 0.65].map((t) => standH(this.g.map, gt.a[0] + (gt.b[0] - gt.a[0]) * t, gt.a[1] + (gt.b[1] - gt.a[1]) * t)).sort((p, q) => p - q), base = mids[1];
+        const one = new THREE.Group(); one.name = key; one.position.set((ax + bx) / 2, base, (az + bz) / 2); one.rotation.y = -Math.atan2(bz - az, bx - ax);
+        const H = 2.7, add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rz = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.z = rz; me.castShadow = true; one.add(me); };
+        for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.32, H + 3, 0.32), dark, sx * (L / 2 - 0.16), (H + 3) / 2 - 3, 0);
+        for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(L - 0.1, 0.3, 0.09), wood, 0, 0.3 + i * 0.4, 0.2 * (i % 2 ? 1 : -1) * 0.4 + 0.12, (i % 2 ? 1 : -1) * 0.012);
+        const dg = Math.atan2(H - 0.6, L - 0.6), dl = Math.hypot(H - 0.6, L - 0.6);
+        for (const sg of [-1, 1]) add(new THREE.BoxGeometry(dl, 0.24, 0.08), dark, 0, H / 2, 0.24, sg * dg);
+        for (const y of [0.55, H - 0.45]) add(new THREE.BoxGeometry(L - 0.05, 0.07, 0.24), iron, 0, y, 0.12);
+        if (lb) {
+          const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160; const c = cv.getContext('2d')!;
+          c.fillStyle = '#2b1d12'; c.fillRect(0, 0, 512, 160); c.strokeStyle = '#a07a4a'; c.lineWidth = 8; c.strokeRect(6, 6, 500, 148);
+          c.fillStyle = '#f3e6c8'; c.font = 'bold 50px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lb.name.replace(/^\S+\s/, ''), 256, 56);
+          c.fillStyle = lb.color; c.font = 'bold 40px sans-serif'; c.fillText(`${lb.price}  ·  F to open`, 256, 116);
+          const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+          for (const sz of [1, -1]) { const board = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.6), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 })); board.position.set(0, 1.55, sz * 0.36); if (sz < 0) board.rotation.y = Math.PI; one.add(board); }
+        }
+        this.gtGrp.add(one);
+      }
+    }
+    for (const f of this.gtFall) { f.t += dt; f.o.position.y -= dt * 2.4 * f.t; f.o.rotation.x = Math.min(1.4, f.t * 1.6); }
+    for (const f of this.gtFall.filter((f) => f.t > 1.2)) { this.gtGrp?.remove(f.o); f.o.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
+    this.gtFall = this.gtFall.filter((f) => f.t <= 1.2);
+  }
   bugAbility() { if (this.isBug) { this.abN++; logEvent('possess: monster ability'); } }
   /** t80: F — climb into the parked Raider / Scorpion you stand next to, or step out of the one you drive. */
   toggleVehicle(): boolean {
@@ -1048,7 +1227,7 @@ export class Possess {
   private resize = () => { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(this.pr); this.composer?.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); };
 
   // ------------------------------------------------------------------ per-frame
-  private last0 = performance.now(); private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null;
+  private last0 = performance.now(); private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null; private ao: N8AOPass | null = null;
   private envRT: THREE.WebGLRenderTarget | null = null; private floraGrp: THREE.Group | null = null; private lodT = 0;
   /** t51 post: two render passes (world, then viewmodel over cleared depth) + half-res bloom + ACES output. High quality only. */
   private buildPost() {
@@ -1061,7 +1240,18 @@ export class Possess {
     vm.render = (...a: Parameters<RenderPass['render']>) => { const bg = scene.background; scene.background = null; c.layers.set(1); vr(...a); c.layers.set(0); scene.background = bg; };
     const comp = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.touch ? 0 : 4 }));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.35, 0.92);
-    comp.addPass(world); comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(new OutputPass());
+    if (new URLSearchParams(location.search).get('ao') !== '0') {
+      try {
+        const ao = new N8AOPass(scene, c, innerWidth, innerHeight), cf = ao.configuration;
+        ao.setQualityMode('Medium'); cf.halfRes = true; cf.gammaCorrection = false;
+        cf.aoRadius = 2.0; cf.distanceFalloff = 1.0; cf.intensity = 2.2;
+        ao.beautyRenderTarget.samples = this.touch ? 0 : 4;
+        const ar = ao.render.bind(ao);
+        ao.render = (...a: Parameters<N8AOPass['render']>) => { c.layers.set(0); ar(...a); };
+        this.ao = ao; comp.addPass(ao);
+      } catch { comp.addPass(world); }
+    } else comp.addPass(world);
+    comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(new OutputPass());
     this.composer = comp;
   }
   private pinQ = false;
@@ -1073,8 +1263,8 @@ export class Possess {
     console.info('[possess] slow frames: low quality');
   }
   private dropPost() {
-    if (!this.composer) return; this.composer.dispose(); this.composer = null; this.bloom = null; this.vm.quality = 'medium'; setMatQuality(1); this.ocean?.setMode('medium');
-    console.info('[possess] slow frames: bloom off');
+    if (!this.composer) return; this.ao?.dispose(); this.ao = null; this.composer.dispose(); this.composer = null; this.bloom = null; this.vm.quality = 'medium'; setMatQuality(1); this.ocean?.setMode('medium');
+    console.info('[possess] slow frames: bloom + AO off');
   }
   /** 2026-11-19: 0..1 how close the eye is to open water (distance to the nearest water cell, +a bit when facing the sea) — surf ambience level. */
   private seaNear(): number {
@@ -1170,6 +1360,10 @@ export class Possess {
       if (this.ray.ray.distanceSqToPoint(c) < r * r) { bt = t; best = e; }
     }
     const d = this.ray.ray.direction;
+    this.occl.pump(this.locked || pad.active ? 4 : 8);
+    const wall = this.isBug ? null : this.occl.hit(this.ray.ray.origin, d, range + 3); this.wall = wall;
+    if (best && wall && wall.dist < bt - enemyR(best) * 0.6 - 0.3) { best = null; this.wallBlocks++; }
+    else if (best && !this.inSight(best)) { best = null; this.wallBlocks++; }
     // Breakwater rifles follow the reticle. Do not acquire through lidar ridges.
     if (best && this.kit) {
       for (let m = .5; m < bt-.35; m += .5) {
@@ -1182,15 +1376,17 @@ export class Possess {
     if (best) aim = Math.atan2(best.y - o.y, best.x - o.x);
     else if (d.y < -0.02) { const t = -(eye.y - standH(g.map, o.x, o.y)) / d.y; aim = Math.atan2(eye.z + d.z * t - o.y * S, eye.x + d.x * t - o.x * S); }
     this.el.cross.classList.toggle('on', !!best || (o instanceof Enemy && !!this.g.overrun?.prey?.(o, aim)));
+    if (this.build?.active && !g.paused) this.build.update(this.ray.ray, dt, this.wall?.dist);
     // movement (troops): camera-relative WASD / stick -> world axes (map px)
     let fx = 0, sx = 0;
     if (!this.isTower) {
       if (this.keys.has('w') || this.keys.has('arrowup')) fx += 1; if (this.keys.has('s') || this.keys.has('arrowdown')) fx -= 1;
       if (this.keys.has('d') || this.keys.has('arrowright')) sx += 1; if (this.keys.has('a') || this.keys.has('arrowleft')) sx -= 1;
       fx -= this.joy.y; sx += this.joy.x;
+      fx -= this.padMove.y; sx += this.padMove.x;
     }
     const fwx = -Math.sin(this.yaw), fwz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    const ctl: ManualCtl = { aim, fire: this.firing && !g.paused, target: best, mx: fwx * fx + rx * sx, my: fwz * fx + rz * sx, ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active, target: best, mx: fwx * fx + rx * sx, my: fwz * fx + rz * sx, ...(this.isBug ? { ab: this.abN } : {}) };
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
     this.sendT -= dt;
     if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN !== this.sentAb) { this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN; this.ctl = ctl; g.possessCtl(o, ctl); }
@@ -1499,7 +1695,7 @@ export class Possess {
           this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
         }
         D.updateMatrix(); const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); for (const im of set.parts) { im.setMatrixAt(set.n, D.matrix); im.setColorAt(set.n, this.tmpC); }
-        set.n++; eg[id] = set.glb; continue;
+        set.eyes?.setMatrixAt(set.n, D.matrix); set.n++; eg[id] = set.glb; continue;
       }
       if (e.data.family === 'bloon') {
         const mesh = this.bloonMeshes.get(id) ?? this.bloonMesh;
@@ -1526,7 +1722,7 @@ export class Possess {
     this.bloonMesh.count = (this.bloonMesh.userData._n as number) || 0; this.bloonMesh.userData._n = 0;
     this.bloonMesh.instanceMatrix.needsUpdate = true; if (this.bloonMesh.instanceColor) this.bloonMesh.instanceColor.needsUpdate = true;
     this.bugMesh.count = ng;
-    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; set.n = 0; }
+    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } if (set.eyes) { set.eyes.count = set.n; set.eyes.visible = set.n > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; set.n = 0; }
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
     if (this.bugMesh.instanceColor) this.bugMesh.instanceColor.needsUpdate = true;
@@ -1589,6 +1785,12 @@ export class Possess {
     if (this.shotMesh.instanceColor) this.shotMesh.instanceColor.needsUpdate = true;
     // Sync 2D beam FX + continuous Harbor Beacon shaft into FP tracers
     this.syncBeams(dt);
+    this.syncStations(dt); this.syncGates(dt); this.esplanade?.update(dt);
+    if (this.night) {
+      this.night.update(dt);
+      const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
+      if (this.fort) this.night.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
+    }
     // particles
     let nbits = 0;
     for (const b of this.bits) {
@@ -1702,7 +1904,7 @@ export class Possess {
       const id = b.dataset.ab as AbilityId, left = o.squad.abilityCd[id] ?? 0, tot = ABILITIES[id].cooldown ?? 1;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
-    this.el.msg.hidden = this.locked || this.touch || g.paused; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? 'Click to look & bite · E/Tab: tactical map' : this.ovr ? 'Click to aim & fire · E/Tab: tactical map' : 'Click to aim & fire · Esc/E to exit';
+    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? 'Click to look & bite · E/Tab: tactical map' : this.ovr ? 'Click to aim & fire · E/Tab: tactical map' : 'Click to aim & fire · Esc/E to exit';
     if (this.el.veh) {
       let t = '';
       if (o instanceof Unit && !o.isWorker) {
@@ -1751,7 +1953,7 @@ export class Possess {
   setMove(fwd: number, side: number) { this.joy.x = side; this.joy.y = -fwd; }
   state() {
     const o = this.obj;
-    return { kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3) };
+    return { kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, ao: !!this.ao, night: !!this.night, occl: { meshes: this.occl.ready.length, pending: this.occl.pending, blocks: this.wallBlocks }, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, placed: this.build.placed } : null, post: !!this.composer, quality: this.vm.quality, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3) };
   }
   /** t101b: horizon tilt in degrees = how far the camera's right axis leans out of the horizontal plane (0 = level). */
   horizonRoll(): number {
@@ -1764,17 +1966,18 @@ export class Possess {
     if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null);
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
     this.g.fpAudio?.ambient?.(null, 0); this.g.fpAudio?.listener?.(null);
-    cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null;
     removeEventListener('resize', this.resize); removeEventListener('keydown', this.onKey, true); removeEventListener('keyup', this.onKeyUp, true);
     removeEventListener('mousemove', this.onMouse); removeEventListener('mouseup', this.onUp); document.removeEventListener('pointerlockchange', this.onLock);
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive) this.g.possessCtl(this.obj, null);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.phys?.dispose(); this.phys = null;
-    this.composer?.dispose(); this.envRT?.dispose(); this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
     this.root.remove(); document.body.classList.remove('possess-on', 'ps-touch-on');
     if (cur === this) cur = null;
+    if (pad.fp && !cur) pad.fp = null;
     void import('./fpai').then((m) => m.stopFpAi(this.g)).catch(() => {});
     logEvent('possess: exit' + (msg ? ' (' + msg + ')' : ''));
     if (msg) this.g.toast(msg, '#ffd84a');

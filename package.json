@@ -24,9 +24,11 @@
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
     "matter-js": "^0.20.0",
+    "n8ao": "^2.0.2",
     "peerjs": "^1.5.5",
     "recast-navigation": "^0.44.0",
     "three": "^0.170.0",
+    "three-mesh-bvh": "^0.9.18",
     "yuka": "^0.7.8"
   }
 }

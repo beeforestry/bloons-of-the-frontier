@@ -21,7 +21,7 @@ export class Lobby {
   code = '';
   status = '';
   private el: HTMLElement;
-  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { rounds?: boolean; map: string; minutes: number; bots: number }) => void) {
+  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number }) => void) {
     const panel = document.querySelector('#menu .panel')!;
     const modes = document.createElement('div');
     modes.id = 'modes';
@@ -53,11 +53,12 @@ export class Lobby {
     return `<div class="ov-solo"><p class="hint">Choose a unit (troops or vehicles) and spawn in first person with your squad. Hive monsters hunt you — survive the timer. Kills earn points for towers; fallen players rise as monsters.</p>
       <div class="lobby-settings">
         <label>Map ${sel('ov-map', OV_MAPS.map((m) => [m, mapName(m)]), s.map)}</label>
-        <label>Match ${sel('ov-min', [[3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
+        <label>Match ${sel('ov-min', [[0, 'Hive Rounds (endless)'], [3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
         <label>AI squadmates ${sel('ov-bots', [[0, 'None'], [1, '1'], [2, '2'], [3, '3']], s.ovBots ?? 1)}</label>
       </div>
       <button class="btn big go" id="ov-rounds">◆ Breakwater · 5 rounds</button>
       <p class="hint">Solo · selected map · find rifles, defeat the hive and bring down the Titan. Timer and squad settings apply to timed games only.</p>
+      <button class="btn" id="ov-hive">🌙 Hive Rounds · endless</button>
       <button class="btn" id="ov-solo">▶ Timed Overrun solo</button></div>`;
   }
   private renderEntry() {
@@ -75,6 +76,7 @@ export class Lobby {
       const keep = () => { this.settings.map = resolveMapId(v('ov-map')); this.settings.matchMin = +v('ov-min'); this.settings.ovBots = +v('ov-bots'); };
       for (const id of ['ov-map', 'ov-min', 'ov-bots']) (this.el.querySelector('#' + id) as HTMLSelectElement).onchange = keep;
       (this.el.querySelector('#ov-rounds') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: 0, rounds: true }); };
+      (this.el.querySelector('#ov-hive') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: this.settings.ovBots ?? 0, hiveRounds: true }); };
       (this.el.querySelector('#ov-solo') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: this.settings.matchMin, bots: this.settings.ovBots ?? 0 }); };
     }
     const inp = this.el.querySelector('#mp-code') as HTMLInputElement;

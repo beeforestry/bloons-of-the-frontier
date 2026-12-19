@@ -25,7 +25,9 @@ export class WaveManager {
   constructor(readonly waves: WaveData[], readonly diffHp = 1, readonly diffCount = 1, readonly diffLate = 1) {}
   get total() { return this.waves.length; }
   get current() { return this.active ? this.index + 1 : this.index; }
-  get remainingToSpawn() { return this.queue.length; }
+  get remainingToSpawn() { return this.remoteLeft >= 0 ? this.remoteLeft : this.queue.length; }
+  /** Co-op client mirror: the host's spawn-queue length (-1 = this sim owns the queue). */
+  remoteLeft = -1;
   /** Wave data for 0-based index i (procedural in freeplay). */
   wave(i: number): WaveData | undefined { return this.waves[i] ?? (this.freeplay ? procWave(i + 1) : undefined); }
   get next(): WaveData | undefined { return this.wave(this.index); }
@@ -45,7 +47,29 @@ export class WaveManager {
     });
   }
 
+  /** Share of the current wave's clear bonus paid for calling the next wave early. */
+  static readonly EARLY_CALL = 0.25;
+  /** True while the current wave has finished spawning but stragglers are still alive,
+   *  and another scripted / freeplay wave follows (the finale can't be skipped). */
+  get canCallEarly(): boolean {
+    return this.active && !this.remainingToSpawn && (this.freeplay || this.index + 1 < this.waves.length);
+  }
+  /** Cash the early call would pay right now (0 when it isn't available). */
+  earlyBonus(g: Game): number {
+    if (!this.canCallEarly) return 0;
+    const w = this.wave(this.index);
+    return w ? Math.round(w.bonus * g.waveBonusMul() * WaveManager.EARLY_CALL) : 0;
+  }
+
   start(g: Game): boolean {
+    // Calling early: close out the wave in progress (normal clear bonus + an early bonus),
+    // then send the next one while the last enemies are still on the road.
+    if (this.canCallEarly && g.state === 'playing' && this.plan(g, this.index + 1)) {
+      const early = this.earlyBonus(g);
+      this.finish(g, `Called early! +${early} bonus`);
+      g.res.add(early);
+      g.stats.earlyCalls++;
+    }
     const planned = this.plan(g);
     if (this.active || !planned || g.state !== 'playing') return false;
     this.queue = planned.queue.map((q) => ({ t: q.t, id: q.id, lane: q.lane }));
@@ -68,18 +92,20 @@ export class WaveManager {
     }
     this.t += dt;
     while (this.queue.length && this.queue[0].t <= this.t) { const q = this.queue.shift()!; g.spawnEnemy(q.id, 0, 0, q.lane, this.hpMul); }
-    if (!this.queue.length && !g.enemies.some((e) => e.alive)) {
-      const w = this.wave(this.index)!;
-      const bonus = Math.round(w.bonus * g.waveBonusMul());
-      this.active = false;
-      this.index++;
-      g.res.add(bonus);
-      g.onWaveEnd();
-      g.onWaveContractClear();
-      g.bus.emit('wave', { wave: this.index, total: this.total, active: false });
-      g.bus.emit('toast', { text: `Wave ${this.index} cleared! +${bonus}` });
-      if (this.index >= this.waves.length && !this.freeplay) g.win();
-    }
+    if (!this.queue.length && !g.enemies.some((e) => e.alive)) this.finish(g);
+  }
+  /** Close out the active wave: clear bonus, wave-end income, contract reset, events. */
+  private finish(g: Game, extra = '') {
+    const w = this.wave(this.index)!;
+    const bonus = Math.round(w.bonus * g.waveBonusMul());
+    this.active = false;
+    this.index++;
+    g.res.add(bonus);
+    g.onWaveEnd();
+    g.onWaveContractClear();
+    g.bus.emit('wave', { wave: this.index, total: this.total, active: false });
+    g.bus.emit('toast', { text: `Wave ${this.index} cleared! +${bonus}${extra ? ` · ${extra}` : ''}` });
+    if (this.index >= this.waves.length && !this.freeplay) g.win();
   }
 }
 

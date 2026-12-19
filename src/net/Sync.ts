@@ -422,7 +422,7 @@ export class Sync {
     const garCode = (u: Unit) => { const ga = u.garrison; if (!ga) return 0; if (ga instanceof Tower) return 't' + ga.uid; const i = g.envs.indexOf(ga as EnvStructure); return i >= 0 ? 'e' + i : 0; };
     const base = {
       t: 's', tm: r1(g.time), st: g.state, sp: g.speed, pa: g.paused ? 1 : 0,
-      w: [g.waves.index, g.waves.active ? 1 : 0, g.waves.freeplay ? 1 : 0, Math.ceil(this.waveCountdown)],
+      w: [g.waves.index, g.waves.active ? 1 : 0, g.waves.freeplay ? 1 : 0, Math.ceil(this.waveCountdown), g.waves.remainingToSpawn],
       hq: [r1(g.hq.health.hp), Math.round(g.hq.health.max)],
       all: this.players.map((p) => [p.pid, Math.floor(this.creditsOf(p.pid))]),
       E: [...g.enemies.filter((e) => e.alive).map(en), ...g.allies.filter((e) => e.alive).map(en)],
@@ -460,8 +460,9 @@ export class Sync {
     g.syncing = true;
     try {
       g.speed = s.sp as number; g.paused = !!s.pa; // host pause freezes every mirror
-      const [wi, wa, wf, cd] = s.w as number[];
+      const [wi, wa, wf, cd, wLeft] = s.w as number[];
       g.waves.index = wi; g.waves.active = !!wa; g.waves.freeplay = !!wf; this.waveCountdown = cd;
+      g.waves.remoteLeft = wLeft ?? 1; // older hosts: never offer the early call
       const [hp, hmax] = s.hq as number[];
       if (g.hq.health.max !== hmax) g.hq.health.setBase(hmax, g.hq.health.armor);
       g.hq.health.hp = hp;

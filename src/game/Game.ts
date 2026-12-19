@@ -151,7 +151,7 @@ export class Game {
   unitTiers: Record<string, number> = {};
   /** Deploy cooldown per troop type. */
   deployCd: Record<string, number> = {};
-  stats = { kills: 0, leaked: 0, organizes: 0, pickups: {} as Record<string, number>, supplyIncome: 0, trained: 0, macHits: 0, built: 0,
+  stats = { kills: 0, earlyCalls: 0, leaked: 0, organizes: 0, pickups: {} as Record<string, number>, supplyIncome: 0, trained: 0, macHits: 0, built: 0,
     combos: 0, powers: 0, hover: 0, hypno: 0, allyKills: 0, bossPhase2: 0, bossAttacks: 0, bossKills: 0, chain: 0, devoured: 0, vetAura: 0, rally: 0,
     orbs: 0, scrap: 0, promotions: 0, abilities: 0, possessions: 0, manualShots: 0, manualHits: 0, bananaBank: 0, cleared: 0, shieldsPopped: 0, crits: 0, layers: 0, shortcuts: 0, armory: 0, freeCollectors: 0, scrapBy: {} as Record<string, number>,
     /** t103 element combos triggered, by combo id, and element stamps applied. */
@@ -776,7 +776,7 @@ export class Game {
     // t109: per-target residual (Routing + contracts) is applied in Enemy.takeDamage via hit.tower.
     const om = overloadMul(this.overload); if (om !== 1) c = { ...c, damage: c.damage * om, specialDamage: c.specialDamage != null ? c.specialDamage * om : undefined };
     const crit = Math.random() < critChance(this.waves.index); if (crit) this.stats.crits++;
-    const hit: HitOpts = { antiAir: !!tw.data.antiAir, ap: !!tw.data.armorPiercing || c.pierce >= 3, shred: c.armorShred, shieldBreak: c.shieldBreak, crit, tower: true };
+    const hit: HitOpts = { antiAir: !!tw.data.antiAir, ap: !!tw.data.armorPiercing || c.pierce >= 3, shred: c.armorShred, shieldBreak: c.shieldBreak, crit, tower: true, src: tw };
     // t103 element status + heavy-impact flag (Shatter); the tank's roof MG (secondary) carries neither
     { const el = tw.data.element2 && shotNo % 2 === 1 ? tw.data.element2 : tw.elem; if (el && c.status && shotNo < 900) { hit.elem = el; hit.elemDur = c.status; }
       // t105 proximity: every 3rd shot carries the adjacent ice / fire tower's element instead (combo setups)
@@ -980,8 +980,9 @@ export class Game {
   /** A possessed tower pulls the trigger: its own projectile / damage / rate, aimed by the player. */
   manualTowerFire(tw: Tower, c: CombatStats, shotNo: number) {
     const m = tw.manual!, range = tw.range(c.range), antiAir = !!tw.data.antiAir || (tw.data.hitsAir ?? true);
-    let tgt = m.target && m.target.alive && dist(m.target, tw) <= range * 1.25 + m.target.data.radius ? m.target : null;
-    if (!tgt && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, range * 1.1, antiAir, 10);
+    const reach = m.reach ?? Infinity;
+    let tgt = m.target && m.target.alive && dist(m.target, tw) <= Math.min(range * 1.25, reach) + m.target.data.radius ? m.target : null;
+    if (!tgt && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, Math.min(range * 1.1, reach, m.assist ?? Infinity), antiAir, 10);
     this.stats.manualShots++; this.manualTgt = tgt;
     const direct = !!tgt && tgt === m.target;
     const c2: CombatStats = direct ? { ...c, damage: c.damage * MANUAL_BONUS, specialDamage: c.specialDamage != null ? c.specialDamage * MANUAL_BONUS : undefined } : c;
@@ -997,9 +998,10 @@ export class Game {
   /** A possessed troop fires its own weapon down the crosshair. */
   manualUnitAttack(u: Unit, t: UnitTier) {
     const m = u.manual!, w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir;
-    let tgt = m.target && m.target.alive && dist(m.target, u) <= range * 1.3 + m.target.data.radius ? m.target : null;
+    const reach = m.reach ?? Infinity;
+    let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
-    if (!tgt && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.max(range, 40) * 1.1, antiAir, t.stats.range < 60 ? 18 : 8);
+    if (!tgt && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
     this.stats.manualShots++; this.manualTgt = tgt;
     if (tgt) { if (direct) this.stats.manualHits++; this.unitAttack(u, tgt, t, direct ? MANUAL_BONUS : 1); return; }
     if (t.stats.range < 60) { this.fx({ kind: 'text', x: u.x + Math.cos(m.aim) * 20, y: u.y - 12, text: '⚔', color: '#fff', dur: 0.2 }); return; }
@@ -1040,7 +1042,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown } | null = null;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;
@@ -1274,21 +1276,22 @@ export class Game {
     return land;
   }
   /** Is a tower of `id` allowed with its centre at (x, y)? */
-  spotOk(id: string, x: number, y: number, ignore?: Tower): boolean {
+  spotOk(id: string, x: number, y: number, ignore?: Tower): boolean { return this.spotWhy(id, x, y, ignore) === ''; }
+  spotWhy(id: string, x: number, y: number, ignore?: Tower): string {
     const R = this.towerRadius(id), m = this.map;
-    if (x < R || y < R || x > m.width - R || y > m.height - R) return false;
-    if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.55) return false;
+    if (x < R || y < R || x > m.width - R || y > m.height - R) return 'Off the edge of the map';
+    if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.55) return "That's the bugs' path — keep it clear";
     const k = R * 0.7;
     for (const [sx, sy] of [[x, y], [x + k, y], [x - k, y], [x, y + k], [x, y - k]]) {
-      if (!this.surfaceOk(id, sx, sy)) return false;
+      if (!this.surfaceOk(id, sx, sy)) return this.isWaterAt(sx, sy) && !this.isWaterAt(x, y) ? 'Too close to the water' : this.isWaterAt(x, y) ? "That's water" : "This ground isn't buildable";
       const o = this.grid.occupant(...(Object.values(this.grid.worldToCell({ x: sx, y: sy })) as [number, number]));
-      if (o && o !== ignore && o.alive && this.gridKind(o.data.id)) return false;
+      if (o && o !== ignore && o.alive && this.gridKind(o.data.id)) return 'A wall is in the way';
     }
-    for (const t of this.towers) if (t.alive && t !== ignore && Math.hypot(t.x - x, t.y - y) < (R + this.towerRadius(t.data.id)) * 0.92) return false;
-    for (const b of this.buildings) if (b.alive && Math.hypot(b.x - x, b.y - y) < R + (b.isHQ ? 110 : 50)) return false;
-    for (const e of this.envs) if (Math.hypot(e.x - x, e.y - y) < R + 34) return false;
-    if (this.nearOsm(id, x, y)) return false;
-    return true;
+    for (const t of this.towers) if (t.alive && t !== ignore && Math.hypot(t.x - x, t.y - y) < (R + this.towerRadius(t.data.id)) * 0.92) return `Too close to the ${t.data.name}`;
+    for (const b of this.buildings) if (b.alive && Math.hypot(b.x - x, b.y - y) < R + (b.isHQ ? 110 : 50)) return b.isHQ ? 'Too close to the HQ' : 'Too close to a building';
+    for (const e of this.envs) if (Math.hypot(e.x - x, e.y - y) < R + 34) return 'Too close to a structure';
+    if (this.nearOsm(id, x, y)) return 'Up against a building or vehicle';
+    return '';
   }
   /** t123: a tower's solid (plus a trooper's width either side) may not touch an OSM building or a parked vehicle that first
    *  person draws, so no tower ends up wedged against one (the moved lanes freed grid cells next to some parked vehicles). */
@@ -1411,6 +1414,7 @@ export class Game {
     const add = p.invested + fee;
     this.grid.releaseOwner(p); p.remove();
     this.towers = this.towers.filter((x) => x !== p); this.losVer++;
+    a.pops += p.pops;
     a.applyFusion(this, add);
     this.stats.fusions++;
     this.sfx2dCue('fusion'); this.shake(5);
@@ -1444,6 +1448,7 @@ export class Game {
     for (const t of [base, other]) { this.grid.releaseOwner(t); t.remove(); }
     this.towers = this.towers.filter((t) => t !== base && t !== other);
     const nt = new Tower(data, at, this);
+    nt.pops = base.pops + other.pops;
     nt.owner = owner; nt.invested = inv; nt.aim = aim; nt.targeting = base.targeting; // t106: keeps the base tower's priority
     this.occupyTower(nt); this.towers.push(nt); this.losVer++;
     this.stats.recipes++;

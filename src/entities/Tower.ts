@@ -25,6 +25,8 @@ import { specsFor, branchTier, branchElement } from '../data/specs';
 export class Tower implements Buffable, Garrisonable {
   readonly uid = nextId();
   tier = 0;
+  /** Layers popped / bugs killed by this tower's shots (shown in the panel). */
+  pops = 0;
   /** Player who built it (multiplayer; 0 = host / single player). */
   owner = 0;
   x: number; y: number;

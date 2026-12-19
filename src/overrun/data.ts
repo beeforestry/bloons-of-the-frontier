@@ -58,3 +58,99 @@ export const OV_PLACE_RANGE = 560;
 export const OV_MAPS = ['tropical', 'morro'];
 export const OV_DEFAULT_MIN = 5;
 export const OV_DISPLAY = 'Overrun';
+
+// =============================================================================
+// HIVE ROUNDS (Overrun, match length "Rounds"): endless round-based survival.
+//  * Each round sends a fixed number of hive bugs; kill them all to end the round,
+//    then a short breather before the next one. Bugs get tougher every round, and
+//    every 5th round is a Skitter Swarm (fast scavengers only) that refills health.
+//  * Points for every hit and every kill; spend them at buy stations around the
+//    spawn (walk up, F / gamepad Y) on perks and a weapon forge, or on towers.
+//  * Last survivor down = game over; the score is the round you reached.
+// =============================================================================
+export const RND = {
+  /** breather between rounds (s) */
+  rest: 12, firstRest: 6,
+  /** bugs per round: base + perRound × r, ×(1 + perPlayer × extra survivors) */
+  base: 6, perRound: 3.2, perPlayer: 0.55, maxCount: 140,
+  /** bugs alive at once */
+  capBase: 7, capPerRound: 1.6, capMax: 30,
+  /** HP: ×(1 + hpPerRound × (r − 1)), capped */
+  hpPerRound: 0.17, hpMax: 9,
+  /** spawn gap (s) at round 1 → floor */
+  gap0: 1.8, gapMin: 0.35,
+  /** every Nth round is a Skitter Swarm */
+  swarmEvery: 5,
+  /** points: per hit (rate-limited per bug), per kill on top of the bug's own value, swarm-round bonus */
+  hitPts: 10, hitEvery: 0.25, killPts: 50, swarmBonus: 500,
+  /** tower shop prices are ×this in Hive Rounds (hits pay points, so points come faster) */
+  shopMul: 4,
+  /** buy stations: reach (m) */
+  reachM: 3.2,
+} as const;
+
+export type OvStationKind = 'perk' | 'forge' | 'cache' | 'gate';
+export interface OvStation { id: string; kind: OvStationKind; name: string; icon: string; color: string; cost: number; blurb: string; /** offset from the rally point (px) */ dx: number; dy: number }
+export const OV_STATIONS: OvStation[] = [
+  { id: 'ironhide', kind: 'perk', name: 'Ironhide Tonic', icon: '🛡', color: '#e0503c', cost: 2500, blurb: '+60% max health', dx: -230, dy: -120 },
+  { id: 'quickhand', kind: 'perk', name: 'Quickhand Brew', icon: '⚡', color: '#3cb4e0', cost: 2000, blurb: '+35% fire rate', dx: 230, dy: -110 },
+  { id: 'fleetfoot', kind: 'perk', name: 'Fleetfoot Fizz', icon: '👟', color: '#6fe05a', cost: 1500, blurb: '+25% move speed', dx: -200, dy: 170 },
+  { id: 'secondwind', kind: 'perk', name: 'Second Wind', icon: '❤', color: '#ff9ad5', cost: 1500, blurb: 'Get back up once when you go down', dx: 210, dy: 180 },
+  { id: 'forge', kind: 'forge', name: 'Weapon Forge', icon: '🔥', color: '#ffb02e', cost: 5000, blurb: 'Reforge your weapon: ×1.8 damage (second forge ×2.6, 9000)', dx: 0, dy: -260 },
+  { id: 'cache', kind: 'cache', name: 'Hive Cache', icon: '🎁', color: '#b07cff', cost: 950, blurb: 'Random: a perk, Fury (×2 damage 45 s), a heal + points, or a dud', dx: 0, dy: 250 },
+];
+export const ovStation = (id: string) => OV_STATIONS.find((s) => s.id === id) ?? OV_GATES.find((s) => s.id === id);
+export const OV_PERKS = OV_STATIONS.filter((s) => s.kind === 'perk').map((s) => s.id);
+/** Weapon forge levels: damage multiplier and the price of the NEXT level. */
+export const FORGE = { mul: [1, 1.8, 2.6], cost: [5000, 9000] } as const;
+export const PERK_FX = { ironhide: 1.6, quickhand: 1.35, fleetfoot: 1.25, fury: 2, furyDur: 45 } as const;
+
+// =============================================================================
+// t131 HIVE ROUNDS MAP LAYOUTS: a zombies-style map instead of "stations around the rally point".
+//  The team starts in one zone; buyable gates (walk up, F / Y, the whole team's way opens) lead to
+//  the next. Bugs only come in at the spawn points of the zones that are open (over the sea walls,
+//  down off the arcade roofs, across the esplanade). Gates block survivors in first person (and
+//  the El Morro slope rule keeps you from going round them); bugs climb over everything.
+// =============================================================================
+export interface OvGate extends OvStation { kind: 'gate'; /** the barrier across the way (map px) */ a: [number, number]; b: [number, number]; /** zone it opens */ opens: string }
+const gate = (id: string, name: string, cost: number, a: [number, number], b: [number, number], opens: string, blurb: string): OvGate =>
+  ({ id, kind: 'gate', name, icon: '🚪', color: '#d8b36a', cost, blurb, dx: 0, dy: 0, a, b, opens });
+export const OV_GATES: OvGate[] = [
+  gate('g_stair', 'Bastion Stair', 750, [2483, 1900], [2519, 1900], 'plaza', 'Clear the barricade down to the Plaza de Armas'),
+  gate('g_sally', 'Sally Port', 1000, [2420, 1590], [2420, 1626], 'outer', 'Unbar the west tunnel out to the esplanade'),
+  gate('g_ramp', 'Main Ramp', 1250, [2860, 1562], [2860, 1618], 'outer', 'Open the ramp down to the lower batteries'),
+];
+export interface OvLayout {
+  /** team spawn (map px) and the zone it is in */
+  start: [number, number]; zone0: string;
+  /** station id -> position (map px) — every station that is not a gate */
+  stations: Record<string, [number, number]>;
+  /** gate ids on this map */
+  gates: string[];
+  /** zone -> bug spawn points (map px), used once the zone is open */
+  spawns: Record<string, [number, number][]>;
+}
+/** Picked from the first-person height field (zone flood fill with the climb rule, gates closed): art_src/tools/morro_zones_t131.py + morro_zones_pick_t131.py */
+export const OV_LAYOUTS: Record<string, OvLayout> = {
+  morro: {
+    start: [2330, 1960], zone0: 'bastion',
+    stations: { quickhand: [2298, 2010], cache: [2278, 1866], ironhide: [2558, 1758], fleetfoot: [2574, 1558], forge: [2922, 1830], secondwind: [2698, 1178] },
+    gates: ['g_stair', 'g_sally', 'g_ramp'],
+    spawns: {
+      bastion: [[2434, 1634], [1994, 2134], [2534, 2166], [2182, 1858], [2262, 2114], [2346, 2278]],
+      plaza: [[2526, 1358], [2606, 1790], [2666, 1578], [2510, 1654]],
+      outer: [[2078, 654], [2182, 2626], [3390, 1618], [2314, 1630], [2858, 2202], [2846, 1130], [1698, 2274], [2862, 1670], [2050, 1182], [2182, 2166], [2434, 942], [3230, 2010]],
+    },
+  },
+};
+/** The gate's segment, as a station point (its middle). */
+export const gateMid = (gt: OvGate): [number, number] => [(gt.a[0] + gt.b[0]) / 2, (gt.a[1] + gt.b[1]) / 2];
+/** Does the move p -> q cross a closed gate (with `pad` px of thickness)? */
+export function crossesGate(gt: OvGate, px: number, py: number, qx: number, qy: number, pad: number): boolean {
+  const [ax, ay] = gt.a, [bx, by] = gt.b, ux = bx - ax, uy = by - ay, L = Math.hypot(ux, uy) || 1, nx = -uy / L, ny = ux / L;
+  const sp = (px - ax) * nx + (py - ay) * ny, sq = (qx - ax) * nx + (qy - ay) * ny;
+  const t = ((qx - ax) * ux + (qy - ay) * uy) / (L * L);
+  if (t < -pad / L || t > 1 + pad / L) return false;
+  if (sp !== 0 && Math.sign(sp) !== Math.sign(sq)) return true; // jumps across it
+  return Math.abs(sq) <= pad && Math.abs(sq) < Math.abs(sp); // walks into it (walking back out is fine)
+}

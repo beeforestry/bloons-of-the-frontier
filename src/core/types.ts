@@ -47,7 +47,8 @@ export interface HitOpts {
   shred?: number;
   shieldBreak?: number;
   /** Veterancy receiver (Unit). */
-  src?: { addXp?: (n: number) => void } | null;
+  /** who fired: a troop (XP) or a tower; `pops` counts the layers it popped (BTD6-style). */
+  src?: { addXp?: (n: number) => void; pops?: number } | null;
   /** t109: hit fired by a tower (Overload / Routing / contract multipliers apply). */
   tower?: boolean;
   crit?: boolean;
@@ -408,8 +409,7 @@ export interface BuildingData {
 export interface PowerData { id: 'mac' | 'heal'; name: string; icon: string; energy: number; cooldown: number; desc: string }
 
 /** First-person possession input for one tower / unit (t37). Angles are top-down radians. */
-export interface ManualCtl {
-  /** Aim yaw (top-down) and whether the trigger is held. */
+export interface ManualCtl {/** Aim yaw (top-down) and whether the trigger is held. */
   aim: number; fire: boolean;
   /** Enemy under the crosshair (3D ray pick), if any: direct hits get MANUAL_BONUS. */
   target: import('../entities/Enemy').Enemy | null;
@@ -418,5 +418,4 @@ export interface ManualCtl {
   /** t78: Overrun monster ability press counter. */
   ab?: number;
   /** Player id controlling it. */
-  pid?: number;
-}
+  pid?: number; reach?: number; assist?: number; }

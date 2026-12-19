@@ -453,7 +453,7 @@ export class Hud {
     const el = $('#sel-panel .sp-live'); if (!el) return;
     const b = t.buffs.totals;
     const pl = proxLines(t);
-    el.innerHTML = `HP ${Math.ceil(t.health.hp)}/${Math.ceil(t.health.max)}${b.bonusMaxHp || b.bonusRangePct ? ` · <span class="buff">Cover buff +${b.bonusMaxHp}HP +${Math.round(b.bonusRangePct * 100)}% range</span>` : ''}${t.disabled ? ' · <span class="bad">OFFLINE</span>' : ''}${pl.length ? `<div class="prox" id="sp-prox"><b>Neighbour effects:</b> ${pl.join(' · ')}</div>` : ''}`;
+    el.innerHTML = `${t.combat ? `<b class="pops" title="Layers popped and bugs killed by this tower">💥 ${t.pops.toLocaleString()} pops</b> · ` : ''}HP ${Math.ceil(t.health.hp)}/${Math.ceil(t.health.max)}${b.bonusMaxHp || b.bonusRangePct ? ` · <span class="buff">Cover buff +${b.bonusMaxHp}HP +${Math.round(b.bonusRangePct * 100)}% range</span>` : ''}${t.disabled ? ' · <span class="bad">OFFLINE</span>' : ''}${pl.length ? `<div class="prox" id="sp-prox"><b>Neighbour effects:</b> ${pl.join(' · ')}</div>` : ''}`;
   }
 
   // ---------------------------------------------------------------- per-frame
@@ -499,7 +499,12 @@ export class Hud {
     this.wavePreview();
     this.threatBrief();
     this.bossBar();
-    const sb = $<HTMLButtonElement>('#btn-start'); sb.disabled = g.waves.active || g.state !== 'playing';
+    {
+      const sb = $<HTMLButtonElement>('#btn-start'), early = g.waves.earlyBonus(g);
+      sb.disabled = (g.waves.active && !early) || g.state !== 'playing';
+      const txt = early ? `⏭ Call Early +¢${early}` : '▶ Start Wave';
+      if (sb.textContent !== txt) { sb.textContent = txt; sb.classList.toggle('early', !!early); sb.title = early ? `Send the next wave now (Space): get this wave's clear bonus plus ¢${early} extra. The last enemies stay on the road.` : 'Start the next wave (Space)'; }
+    }
     $('#btn-auto').classList.toggle('on', g.waves.auto);
     $('#btn-pause').textContent = g.paused ? '▶' : '⏸';
     for (const b of Array.from(document.querySelectorAll<HTMLElement>('[data-speed]'))) b.classList.toggle('on', +b.dataset.speed! === g.speed);
