@@ -71,7 +71,8 @@ body.ps-touch-on .ps-abil button { min-width: 64px; padding: 4px 6px; font-size:
 .ps-scope span { position: absolute; left: 50%; bottom: 7vmin; transform: translateX(-50%); color: #ff6a5a; font: 700 13px system-ui; letter-spacing: .1em; text-shadow: 0 0 3px #000; }
 /* t80: parked-vehicle prompt (F to enter / exit) */
 .ps-veh { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 700; color: #fff; background: #0009; padding: 6px 14px; border-radius: 9px; border: 1px solid #7fe8ff88; pointer-events: none; }
-.ps-veh b { display: inline-block; min-width: 20px; padding: 0 6px; margin-right: 6px; border-radius: 5px; background: #ffd84a; color: #111; }
+.ps-veh kbd { display: inline-block; min-width: 20px; padding: 0 6px; margin-right: 6px; border-radius: 5px; background: #ffd84a; color: #111; font: inherit; text-align: center; }
+.ps-veh kbd.pad { display: none; } body.pad-on .ps-veh kbd { display: none; } body.pad-on .ps-veh kbd.pad { display: inline-block; } /* t142: Ⓨ on a controller */
 .ps-veh[hidden] { display: none; }
 /* damage feedback: red edge vignette (hit flash + low-health pulse) and an arc pointing at the attacker */
 .ps-blood { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(150, 0, 0, .45) 80%, rgba(95, 0, 0, .85) 100%); }
@@ -111,3 +112,22 @@ body.pad-on .ps-build kbd.pad, body.pad-on .ps-build-tip kbd.pad { display: inli
 .ps-build-tip { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: rgba(8,10,14,.75); font: 13px/1.4 sans-serif; color: #eee; pointer-events: none; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
 .ps-build-tip.ok b { color: #9dffb2; } .ps-build-tip.no { color: #ffb0a4; }
 .building .ps-cross s { background: #9dffb2; } .building .ps-abil, .building .ps-help { opacity: .25; }
+
+/* t142 phone action buttons: sprint above the move stick; aim + build beside FIRE; USE (vehicle / buy) appears when something is in reach */
+.ps-touch .ps-tb { position: absolute; width: 62px; height: 62px; border-radius: 50% !important; padding: 0 !important; font-size: 22px !important; line-height: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ps-touch .ps-tb small { font-size: 9px; font-weight: 800; letter-spacing: .04em; margin-top: 2px; }
+.ps-touch .ps-tb[hidden], .ps-touch .ps-tuse[hidden] { display: none; }
+.ps-touch .ps-tb.on { background: #ffd84acc !important; color: #111 !important; border-color: #fff !important; }
+.ps-tsprint { left: 46px; bottom: 168px; }
+.ps-tads { right: 128px; bottom: 104px; }
+.ps-tbuild { right: 128px; bottom: 182px; }
+.ps-touch .ps-tuse { position: absolute; left: 50%; transform: translateX(-50%); bottom: 64px; min-width: 96px; max-width: min(40vw, 300px); padding: 10px 14px !important; border-radius: 22px !important; font-size: 15px !important; font-weight: 800; background: #1f6fb8dd !important; border-color: #9fe7ff !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; touch-action: none; }
+.ps-fire.build { background: #2e9b4fdd !important; font-size: 14px !important; }
+body.ps-touch-on .ps-build-tip kbd, body.ps-touch-on .ps-build kbd { display: none; }
+/* t142 phone build bar: a compact strip under the top HUD (icon + cost), clear of the stick, health and action buttons */
+body.ps-touch-on .ps-build { top: 80px; bottom: auto; max-width: calc(100vw - 260px); padding: 4px 6px 5px; }
+body.ps-touch-on .ps-build .hd { font-size: 11px; margin-bottom: 3px; }
+body.ps-touch-on .ps-build button { width: 58px; padding: 2px 2px 3px; }
+body.ps-touch-on .ps-build button img { width: 32px; height: 32px; }
+body.ps-touch-on .ps-build button b, body.ps-touch-on .ps-build button small, body.ps-touch-on .ps-build button i { display: none; }
+body.ps-touch-on .ps-build-tip { top: auto; bottom: 66px; font-size: 12px; max-width: calc(100vw - 420px); white-space: normal; text-align: center; }

@@ -21,7 +21,8 @@
     "test:hunt": "node tests/e2e_hunt.mjs",
     "test:ao": "node tests/e2e_ao.mjs",
     "test:phys": "node tests/e2e_phys.mjs",
-    "test:nav": "node tests/e2e_nav.mjs"
+    "test:nav": "node tests/e2e_nav.mjs",
+    "test:touch": "node tests/e2e_touch.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

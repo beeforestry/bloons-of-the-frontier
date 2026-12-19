@@ -281,6 +281,20 @@ for a pass we don't use, so vite aliases it to a stub (src/vendor/postprocessing
   climb-anything chase applies, so nobody can hide out of reach. The navmesh is built by whoever hosts in first person
   on El Morro. Test: `npm run test:nav`.
 
+## Phone and controller actions in first person (t142)
+On a phone, every first-person action the keyboard has now has an on-screen button. A button appears only when its
+action applies:
+- **🏃 Sprint** (Shift) is a toggle. It runs while you move and ends when you let go of the stick. Pushing the stick all
+  the way forward also sprints.
+- **🎯 Aim** (right-click) raises the sights, or the scope on a sniper tower.
+- **USE** (F) appears next to a parked vehicle (🚙 Enter / 🚶 Exit) or at a Hive Rounds station (🛒 buy).
+- **🛠 Build** (B) opens the tower bar. The bar turns into a compact strip under the top HUD, and FIRE turns into
+  BUILD.
+
+With a controller, the same actions map to L3 sprint, LT aim, Ⓨ use / vehicle / buy, and BACK build. The vehicle prompt
+now shows Ⓨ instead of F once a pad is in use. Test: `npm run test:touch` (Pixel 7 landscape: every button, plus a check
+that no control covers another).
+
 ## Map data credits (t123)
 El Morro and Isla de Cabras use real open data: lane routes, the placement grid, first-person building volumes and the
 Old San Juan backdrop come from **© OpenStreetMap contributors** (ODbL 1.0, https://www.openstreetmap.org/copyright).

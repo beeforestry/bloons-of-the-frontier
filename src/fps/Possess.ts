@@ -12,7 +12,7 @@ import { unitById } from '../data/units';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { Enemy } from '../entities/Enemy';
-import { ovMonster, ovUnit } from '../overrun/data';
+import { ovMonster, ovUnit, ovStation } from '../overrun/data';
 import type { AbilityId, ManualCtl } from '../core/types';
 import { factionInfo } from '../data/factions';
 import { branchMark } from '../data/specs';
@@ -304,7 +304,7 @@ export class Possess {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, this.isCabras ? 2800 : this.real ? 1100 : 420); // t99: El Morro is ~1.4 km across the bay from Isla de Cabras
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld(); this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
-    if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.build = new FpBuild({ scene: this.scene, g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y), model: (id) => this.protoModel(id) }, this.g.overrun as unknown as BuildOv);
+    if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.build = new FpBuild({ scene: this.scene, g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y), model: (id) => this.protoModel(id), touch: this.touch }, this.g.overrun as unknown as BuildOv);
     // face the nearest enemy (or the HQ's lanes) on entry
     const near = (this.isBug ? this.g.units : this.g.enemies).filter((e) => e.alive).sort((a, b) => (a.x - obj.x) ** 2 + (a.y - obj.y) ** 2 - ((b.x - obj.x) ** 2 + (b.y - obj.y) ** 2))[0];
     const look = near ?? { x: this.g.map.width / 2, y: this.g.map.height / 2 };
@@ -938,7 +938,7 @@ export class Possess {
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
-      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">FIRE</button></div>
+      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">FIRE</button>${this.isBug ? '' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button>${this.ovr && !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2><div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div></div></div>`);
     this.root.querySelector<HTMLElement>('#ps-bug')!.onclick = (e) => { e.stopPropagation(); void import('../ui/BugReport').then((m) => m.openBugReport()); };
     for (const id of ['blood', 'ddir', 'cross', 'wave', 'hq', 'hqb', 'cash', 'hits', 'hp', 'cd', 'abil', 'msg', 'pause-ov', 'joy', 'fire', 'veh']) this.el[id] = this.root.querySelector('#ps-' + id) as HTMLElement;
@@ -979,12 +979,19 @@ export class Possess {
       if (e.pointerId === this.joy.id) {
         let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy; const L = Math.hypot(dx, dy); if (L > 50) { dx *= 50 / L; dy *= 50 / L; }
         this.joy.x = dx / 50; this.joy.y = dy / 50; (this.el.joy.firstElementChild as HTMLElement).style.transform = `translate(${dx}px,${dy}px)`;
+        if (this.joy.y < -0.92 && Math.abs(this.joy.x) < 0.45 && this.canIron && !this.ads && !this.sprint) this.sprint = true; // t142: stick pushed to the top edge = sprint
       } else if (e.pointerId === this.lookId) { this.look((e.clientX - this.lookX) * 2.2, (e.clientY - this.lookY) * 2.2); this.lookX = e.clientX; this.lookY = e.clientY; }
     });
     const up = (e: PointerEvent) => { if (e.pointerId === this.joy.id) { this.joy.id = -1; this.joy.x = this.joy.y = 0; this.el.joy.removeAttribute('style'); this.el.joy.classList.add('home'); (this.el.joy.firstElementChild as HTMLElement).style.transform = ''; } if (e.pointerId === this.lookId) this.lookId = -1; };
     tl.addEventListener('pointerup', up); tl.addEventListener('pointercancel', up);
     const fire = this.el.fire;
-    fire.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.firing = true; });
+    fire.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (this.build?.active) { this.build.confirm(); return; } this.firing = true; });
+    // t142 touch action buttons: sprint (toggle; also full forward on the stick), aim (toggle), use (vehicle / buy), build
+    const tb = (id: string, fn: () => void) => { const b = this.root.querySelector<HTMLElement>('#ps-' + id); if (!b) return; b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); fn(); }); };
+    tb('tsprint', () => { if (!this.canIron) return; this.sprint = !this.sprint; if (this.sprint) this.setAds(false); });
+    tb('tads', () => { this.setAds(!this.ads); if (this.ads) this.sprint = false; });
+    tb('tuse', () => { if (!this.interact()) this.toggleVehicle(); });
+    tb('tbuild', () => { if (!this.build) return; if (!this.build.toggle()) { this.g.toast(this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } });
     fire.addEventListener('pointerup', () => { this.firing = false; }); fire.addEventListener('pointercancel', () => { this.firing = false; });
     pad.fp = (s, dt) => this.padInput(s, dt);
   }
@@ -1948,12 +1955,29 @@ export class Possess {
     if (this.el.veh) {
       let t = '';
       if (o instanceof Unit && !o.isWorker) {
-        if (o.data.vehicle && (o.onFoot || g.net === 'client')) t = '<b>F</b> exit ' + o.data.tiers[g.unitTier(o.data.id)].name;
-        else if (!o.data.vehicle) { const p = g.nearParked(o); if (p) { const d = unitById(p.kind); t = '<b>F</b> enter ' + (d?.tiers[g.unitTier(p.kind)].name ?? p.kind); } }
+        if (o.data.vehicle && (o.onFoot || g.net === 'client')) t = '<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit ' + o.data.tiers[g.unitTier(o.data.id)].name;
+        else if (!o.data.vehicle) { const p = g.nearParked(o); if (p) { const d = unitById(p.kind); t = '<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter ' + (d?.tiers[g.unitTier(p.kind)].name ?? p.kind); } }
       }
       this.el.veh.hidden = !t; if (t && this.el.veh.innerHTML !== t) this.el.veh.innerHTML = t;
+      if (this.touch) this.touchButtons(t);
     }
     this.miniT -= dt; if (this.miniT <= 0) { this.miniT = 0.1; this.drawMini(); }
+  }
+  /** t142: the phone's action buttons follow what you can do right now. `veh` = the vehicle prompt ('' = none). */
+  private sprintMoved = false;
+  private touchButtons(veh: string) {
+    const q = (id: string) => this.root.querySelector<HTMLElement>('#ps-' + id), show = (el: HTMLElement | null, on: boolean) => { if (el && el.hidden === on) el.hidden = !on; };
+    const sp = q('tsprint'), ad = q('tads'), use = q('tuse'), bd = q('tbuild'), building = !!this.build?.active;
+    // armed by the button, it runs once you move; letting go of the stick after that ends it
+    const m = Math.hypot(this.joy.x, this.joy.y); if (!this.sprint) this.sprintMoved = false; else if (m > 0.3) this.sprintMoved = true; else if (this.sprintMoved) this.sprint = this.sprintMoved = false;
+    show(sp, this.canIron && !building); sp?.classList.toggle('on', this.sprint);
+    show(ad, (this.canIron || this.canScope) && !building); ad?.classList.toggle('on', this.ads);
+    bd?.classList.toggle('on', building);
+    const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null } | null, st = ov?.myStation?.();
+    const label = st ? `🛒 ${ovStation(st.id)?.name ?? 'Buy'}` : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
+    show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
+    if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
+    const f = this.el.fire, fl = building ? 'BUILD' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
   }
   private drawMini() {
     const c = this.mini.getContext('2d'); if (!c) return;

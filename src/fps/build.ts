@@ -21,6 +21,8 @@ export interface BuildHost {
   h: (x: number, y: number) => number;
   /** a fresh model of tower `id` at tier 0 (root stands on y=0, already scaled like the placed tower) */
   model: (id: string) => THREE.Object3D;
+  /** t142: phone controls (the tip names the on-screen BUILD / 🛠 buttons instead of mouse / pad) */
+  touch?: boolean;
 }
 
 const REACH_M = 28;        // the crosshair ray looks this far for ground (m); placement range still applies on top
@@ -122,12 +124,12 @@ export class FpBuild {
     this.ring.visible = rng > 0.5; if (this.ring.visible) { this.drape(this.ringPos, RING_N, at, rng / S, 0.12); this.ringMat.color.set(this.ok ? 0x9dffb2 : 0xffa090); this.ring.geometry.attributes.position.needsUpdate = true; }
     // HUD
     this.tip.hidden = false; this.tip.className = 'ps-build-tip ' + (this.ok ? 'ok' : 'no');
-    const it = OV_SHOP[this.sel], tip = this.ok ? `<b>${esc(towerById(it.id).name)}</b> · ${chk.cost} ★ — <kbd>Click</kbd><kbd class="pad">RT</kbd> build · <kbd>Right-click</kbd><kbd class="pad">Ⓑ</kbd> cancel` : `⛔ ${esc(chk.why)}${this.spots.length && /ground|water|path|wall|structure|building|HQ/.test(chk.why) ? ' — build on the <b>green markers</b>' : !this.spots.length && /ground|water|path/.test(chk.why) ? ' — no buildable ground near you, move on' : ''}`;
+    const it = OV_SHOP[this.sel], tip = this.ok ? `<b>${esc(towerById(it.id).name)}</b> · ${chk.cost} ★ — ${this.host.touch ? 'tap <b>BUILD</b> · 🛠 to close' : '<kbd>Click</kbd><kbd class="pad">RT</kbd> build · <kbd>Right-click</kbd><kbd class="pad">Ⓑ</kbd> cancel'}` : `⛔ ${esc(chk.why)}${this.spots.length && /ground|water|path|wall|structure|building|HQ/.test(chk.why) ? ' — build on the <b>green markers</b>' : !this.spots.length && /ground|water|path/.test(chk.why) ? ' — no buildable ground near you, move on' : ''}`;
     if (this.tip.innerHTML !== tip) this.tip.innerHTML = tip;
     const sig = `${this.sel}|${p.points}|${p.towers}`;
     if (sig !== this.sig) {
       this.sig = sig;
-      this.bar.innerHTML = `<div class="hd">🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · <kbd>1-${OV_SHOP.length}</kbd>/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> pick</small></div><div class="row">${OV_SHOP.map((s, i) => {
+      this.bar.innerHTML = `<div class="hd">🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · ${this.host.touch ? 'tap a tower' : `<kbd>1-${OV_SHOP.length}</kbd>/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> pick`}</small></div><div class="row">${OV_SHOP.map((s, i) => {
         const c = this.ov.shopCost(s), can = p.points >= c;
         return `<button data-i="${i}" class="${i === this.sel ? 'on' : ''}${can ? '' : ' poor'}"><i>${i + 1}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em>${c} ★</em></button>`;
       }).join('')}</div>`;
