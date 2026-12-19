@@ -80,20 +80,23 @@ export class FpBuild {
   private firstAffordable() { for (let i = 0; i < OV_SHOP.length; i++) if (this.affordable(i)) return i; return -1; }
 
   /** Per frame: crosshair ray -> ground point, snapped spot, ghost + rings + HUD. */
-  update(ray: THREE.Ray, dt: number) {
+  update(ray: THREE.Ray, dt: number, wallDist?: number) {
     if (!this.active) return;
     if (!this.can()) { this.toggle(false); return; }
     const { S, h } = this.host, p = this.ov.me!;
     this.ensureModel();
     // march the crosshair ray against the walkable ground (heightfield: the same surface towers stand on)
     let hit: THREE.Vector3 | null = null; const o = ray.origin, d = ray.direction;
-    for (let t = 0.6, prev = 0.6; t <= REACH_M; prev = t, t += t < 8 ? 0.25 : 0.5) {
+    const lim = Math.min(REACH_M, wallDist ?? Infinity);
+    for (let t = 0.6, prev = 0.6; t <= lim; prev = t, t += t < 8 ? 0.25 : 0.5) {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
       if (y <= h(x / S, z / S)) { // bisect the crossing for a steady point on slopes
         let a = prev, b = t; for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (o.y + d.y * m <= h((o.x + d.x * m) / S, (o.z + d.z * m) / S)) b = m; else a = m; }
         hit = this.v.set(o.x + d.x * b, 0, o.z + d.z * b); break;
       }
     }
+    // looking at a wall before any ground: the ghost goes to the wall's foot on your side
+    if (!hit && wallDist != null && wallDist <= REACH_M) { const b = Math.max(0.6, wallDist - 0.6); hit = this.v.set(o.x + d.x * b, 0, o.z + d.z * b); }
     // looking at the sky / too far: hold the ghost at the reach limit along your view so it stays in sight
     if (!hit) { const L = Math.hypot(d.x, d.z) || 1, r = Math.min(REACH_M, OV_PLACE_RANGE * S) * 0.6; hit = this.v.set(o.x + (d.x / L) * r, 0, o.z + (d.z / L) * r); }
     { const ex = hit.x - o.x, ez = hit.z - o.z, L = Math.hypot(ex, ez), hx = Math.hypot(d.x, d.z) || 1;

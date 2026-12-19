@@ -240,6 +240,31 @@ The pipeline is in `art_src/tools` (cutout → split → WebP + `src/render/art.
 ![art sheet](docs/media/art_sheet.jpg)
 ![before/after](docs/media/before_after.jpg)
 
+## Cover, crowds and walls (t137)
+- **Walls stop shots.** In first person the static world (fort, walls, buildings, terrain, cemetery, city wall: ~250k
+  triangles) gets a bounding-volume hierarchy from [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh)
+  (MIT, Garrett Johnson). Meshes are indexed a few per frame so entering first person doesn't hitch. A bug behind a wall
+  can't be picked by the crosshair, the sim's forgiving hitscan stops at the first wall, misses leave bullet holes on the
+  wall itself, and the build ghost stops at walls. Test: `npm run test:los`.
+- **Packs flank.** Hunting bugs each keep their own approach slot, a bend of up to ~50° off the straight line within ~3–45 m
+  of their prey. A pack fans out and comes at you from several sides instead of queueing single file. This is
+  Reynolds-style steering, written natively.
+- **Bugs path around things.** A 2 m flow field is flooded from every survivor ~3×/s (a multi-source BFS, under a
+  millisecond on El Morro). A bug whose straight line is blocked by water, a building or a closed gate follows it around.
+- **The city wall is solid.** First person walks the lane at the wall's foot (it used to float on the smeared lidar ramp)
+  and can't walk up through the wall. Test: `npm run test:hunt`.
+
+Libraries looked at and not used:
+- Rapier (physics, Apache-2.0): the game's sim is 2D and deterministic for co-op. A 3D physics world would have to be
+  mirrored to peers for little gain.
+- yuka (steering/AI, MIT): last released in 2022. The two behaviours needed here (flanking, flow-field pathing) are
+  ~80 lines natively.
+- recast-navigation-js (navmesh, MIT): bugs move on the 2D map, where a grid flow field fits better. A navmesh would add a
+  WebAssembly dependency and a build step.
+- three-pathfinding (MIT): needs a hand-authored navmesh.
+- n8ao / postprocessing (SSAO, CC0 / Zlib): would look nicer, but they cost frame time on the low-end and phone targets.
+  They are a candidate for the high quality tier only.
+
 ## Map data credits (t123)
 El Morro and Isla de Cabras use real open data: lane routes, the placement grid, first-person building volumes and the
 Old San Juan backdrop come from **© OpenStreetMap contributors** (ODbL 1.0, https://www.openstreetmap.org/copyright).

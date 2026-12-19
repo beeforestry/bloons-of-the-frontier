@@ -976,8 +976,9 @@ export class Game {
   /** A possessed tower pulls the trigger: its own projectile / damage / rate, aimed by the player. */
   manualTowerFire(tw: Tower, c: CombatStats, shotNo: number) {
     const m = tw.manual!, range = tw.range(c.range), antiAir = !!tw.data.antiAir || (tw.data.hitsAir ?? true);
-    let tgt = m.target && m.target.alive && dist(m.target, tw) <= range * 1.25 + m.target.data.radius ? m.target : null;
-    if (!tgt && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, range * 1.1, antiAir, 10);
+    const reach = m.reach ?? Infinity; // t137: the first wall along the crosshair (first person)
+    let tgt = m.target && m.target.alive && dist(m.target, tw) <= Math.min(range * 1.25, reach) + m.target.data.radius ? m.target : null;
+    if (!tgt && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, Math.min(range * 1.1, reach, m.assist ?? Infinity), antiAir, 10);
     this.stats.manualShots++; this.manualTgt = tgt;
     const direct = !!tgt && tgt === m.target;
     const c2: CombatStats = direct ? { ...c, damage: c.damage * MANUAL_BONUS, specialDamage: c.specialDamage != null ? c.specialDamage * MANUAL_BONUS : undefined } : c;
@@ -992,10 +993,10 @@ export class Game {
   }
   /** A possessed troop fires its own weapon down the crosshair. */
   manualUnitAttack(u: Unit, t: UnitTier) {
-    const m = u.manual!, w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir;
-    let tgt = m.target && m.target.alive && dist(m.target, u) <= range * 1.3 + m.target.data.radius ? m.target : null;
+    const m = u.manual!, w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
+    let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
-    if (!tgt && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.max(range, 40) * 1.1, antiAir, t.stats.range < 60 ? 18 : 8);
+    if (!tgt && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
     this.stats.manualShots++; this.manualTgt = tgt;
     if (tgt) { if (direct) this.stats.manualHits++; this.unitAttack(u, tgt, t, direct ? MANUAL_BONUS : 1); return; }
     if (t.stats.range < 60) { this.fx({ kind: 'text', x: u.x + Math.cos(m.aim) * 20, y: u.y - 12, text: '⚔', color: '#fff', dur: 0.2 }); return; }

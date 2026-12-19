@@ -74,11 +74,52 @@ type P2 = [number, number];
  *  `ground` = shared heightfield (map px -> m); `floor` = the coarse floor geometry (world metres) to reshape in front. */
 // y puts the face (0.6 m in front of the line) exactly on a row of the 24 px coarse grid, so no lidar slope crosses it
 export const CITY_WALL = { y: 2443.2, x0: -40, x1: 742, thick: 3.0 };
+const cwFoot = (ground: (x: number, y: number) => number, x: number) => ground(x, CITY_WALL.y + 44) - 0.6;
+const cwTop = (ground: (x: number, y: number) => number, x: number) => Math.max(ground(x, CITY_WALL.y - 18), ground(x, CITY_WALL.y - 30)) + 0.15;
+const RET: P2[] = [[CITY_WALL.x1 + 8, CITY_WALL.y], [790, 2510], [825, 2590], [860, 2650], [930, 2715]];
+const retN = (a: P2, b: P2) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }; // perpendicular, pointing east (up the scarp)
+const retLoG = (ground: (x: number, y: number) => number, c: P2, n: number[]) => (c[1] <= CITY_WALL.y + 44 ? cwFoot(ground, CITY_WALL.x1) - 0.5 : ground(c[0] - 24 * n[0], c[1] - 24 * n[1]) - 0.6);
+/** the coarse floor's height at one grid node after cityWall() lowered it in front of the wall (null = untouched) */
+function cwNode(ground: (x: number, y: number) => number, x: number, y: number): number {
+  const W = CITY_WALL; let h = ground(x, y);
+  if (x >= W.x0 && x <= W.x1 + 8 && y > W.y + 2 && y <= W.y + 44) h = Math.min(h, Math.min(cwFoot(ground, x), cwFoot(ground, W.x1)) + 0.4);
+  for (let k = 0; k + 1 < RET.length; k++) {
+    const a = RET[k], b = RET[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = retN(a, b);
+    const t = ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (L * L), d = -((x - a[0]) * n[0] + (y - a[1]) * n[1]);
+    if (t < -0.05 || t > 1.05 || d < -19 || d > 30) continue;
+    const c: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    h = Math.min(h, retLoG(ground, c, n) + 0.5 + Math.max(0, d - 16) * 0.12 - (d < 4.8 ? 0.3 : 0));
+  }
+  return h;
+}
+/** t137: the walking surface the city wall makes, first person only (the 2D sim keeps the shared heightfield): the lane in
+ *  front of the wall is down at its foot like the floor mesh (it used to float on the smeared lidar ramp), the wall body is a
+ *  solid block at its rampart height with the parapet on top, so the climb rule stops you walking up through it.
+ *  `cell` = the coarse floor's grid step in map px (the floor mesh is the heightfield on that grid). null = not near the wall. */
+export function cityWallH(ground: (x: number, y: number) => number, cell: number, x: number, y: number): number | null {
+  const W = CITY_WALL;
+  if (x < W.x0 - cell || x > 960 || y < W.y - 40 || y > 2760) return null;
+  if (x >= W.x0 && x <= W.x1 + 8 + W.thick / 0.125) { // the wall itself: rampart walk behind, parapet along the face
+    if (y >= W.y - 1 && y <= W.y + 5) return cwTop(ground, x) + 1.1;
+    if (y > W.y - 19 && y < W.y - 1 && x <= W.x1 + 8) return cwTop(ground, x);
+  }
+  for (let k = 0; k + 1 < RET.length; k++) { // the east return wall: a solid block from its face back up the scarp
+    const a = RET[k], b = RET[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = retN(a, b);
+    const t = ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (L * L), d = -((x - a[0]) * n[0] + (y - a[1]) * n[1]);
+    if (t < 0 || t > 1 || d > 4.8 || d < -40) continue;
+    const c: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], hi = ground(c[0] + 30 * n[0], c[1] + 30 * n[1]) + 0.15;
+    if (hi - retLoG(ground, c, n) >= 1.0) return Math.max(hi, ground(x, y));
+  }
+  // otherwise the floor as cityWall() reshaped it, bilinear between its grid nodes
+  const i = Math.floor(x / cell), j = Math.floor(y / cell), u = x / cell - i, v = y / cell - j;
+  const h = (a: number, b: number) => cwNode(ground, a * cell, b * cell);
+  return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v;
+}
 export function cityWall(ground: (x: number, y: number) => number, S: number, floor: THREE.BufferGeometry | null): THREE.Group {
   const g = new THREE.Group(); g.name = 'city_wall'; const W = CITY_WALL, mg = new Merge();
   // the cemetery face looks south, away from the sun: the fort's pale plaster-washed stone (the coral rubble texture goes mud-brown in shade)
   const tPl = mtex('mr_plaster'), stone = weathered(0xffffff, tPl, 0.3, 0.04), cap = weathered(0xffffff, tPl, 0.18, 0.02);
-  const foot = (x: number) => ground(x, W.y + 44) - 0.6, top = (x: number) => Math.max(ground(x, W.y - 18), ground(x, W.y - 30)) + 0.15;
+  const foot = (x: number) => cwFoot(ground, x), top = (x: number) => cwTop(ground, x);
   /** one straight run of wall in map px from p to q (face on the left of p->q, i.e. +z for an eastward run), tops t0->t1 and
    *  feet f0->f1 in m; the top is sloped (no stair-steps), parapet/cordon/coping follow it */
   const run = (p: P2, q: P2, t0: number, t1: number, f0: number, f1: number, thick = W.thick) => {
@@ -100,9 +141,7 @@ export function cityWall(ground: (x: number, y: number) => number, S: number, fl
   for (let x = W.x0; x < EX; x += 32) { const xb = Math.min(EX, x + 32); run([x, W.y], [xb, W.y], top(x), top(xb), foot(x), foot(xb)); }
   // east return: the wall turns down the scarp of the high esplanade ground (a steep drop on the aerial that the lidar smeared
   // into a bare bank), as a retaining wall facing the lane and the cemetery's east edge
-  const RET: P2[] = [[W.x1 + 8, W.y], [790, 2510], [825, 2590], [860, 2650], [930, 2715]];
-  const nx = (a: P2, b: P2) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }; // perpendicular, pointing east (up the scarp)
-  const retLo = (c: P2, n: number[]) => (c[1] <= W.y + 44 ? foot(W.x1) - 0.5 : ground(c[0] - 24 * n[0], c[1] - 24 * n[1]) - 0.6);
+  const nx = retN, retLo = (c: P2, n: number[]) => retLoG(ground, c, n);
   for (let k = 0; k + 1 < RET.length; k++) {
     const a = RET[k], b = RET[k + 1], n = nx(a, b), steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 24);
     for (let j = 0; j < steps; j++) {

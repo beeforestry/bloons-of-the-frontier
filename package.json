@@ -16,7 +16,9 @@
     "test:rounds": "node tests/e2e_rounds.mjs",
     "test:feel": "node tests/e2e_feel.mjs",
     "test:morro": "node tests/e2e_morro.mjs",
-    "test:build": "node tests/e2e_build.mjs"
+    "test:build": "node tests/e2e_build.mjs",
+    "test:los": "node tests/e2e_los.mjs",
+    "test:hunt": "node tests/e2e_hunt.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
@@ -27,6 +29,7 @@
   },
   "dependencies": {
     "peerjs": "^1.5.5",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "three-mesh-bvh": "0.9.18"
   }
 }

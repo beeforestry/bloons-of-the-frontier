@@ -18,6 +18,7 @@ import { towerById } from '../data/towers';
 import { ENEMIES } from '../data/enemies';
 import { dist } from '../core/math';
 import type { Vec } from '../core/types';
+import { FlowField } from './flow';
 import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'turning' | 'turned' | 'out';
@@ -345,6 +346,7 @@ export class Overrun {
       return;
     }
     if (this.phase !== 'live') return;
+    this.stepFlow(g, dt);
     if (this.rounds) this.elapsed += dt; else this.timeLeft = Math.max(0, this.timeLeft - dt);
     const prog = this.rounds ? Math.min(1, Math.max(0, this.round - 1) / 14) : 1 - this.timeLeft / Math.max(1, this.total);
     // ---- deaths & kills
@@ -486,8 +488,18 @@ export class Overrun {
     const tgt: Unit | Tower | null = towerFirst ? tw : prey;
     if (!tgt) return;
     const reach = towerFirst ? td : pd - this.px(this.unitBody(tgt as Unit));
-    const ang = Math.atan2(tgt.y - e.y, tgt.x - e.x);
+    let ang = Math.atan2(tgt.y - e.y, tgt.x - e.x);
     if (reach > this.px(me + 0.9)) {
+      // t137 pack flanking (boids-style, after Reynolds' steering behaviours): each bug keeps its own approach slot, a bend
+      // of up to ~50 deg off the straight line within ~3-45 m of the prey, so a pack fans out and closes from
+      // several sides instead of queueing single file down one lane. Leaps, charges and tower chewing stay straight.
+      // t137: no straight line to the prey (a building, the water, a closed gate): follow the flow field around it
+      const f = this.flow, around = !towerFirst && !!f?.ready && !f.clear(e.x, e.y, tgt.x, tgt.y) ? f.dir(e.x, e.y) : null;
+      if (around != null) { ang = around; this.flowSteps++; }
+      else if (!towerFirst && ov.dashT <= 0 && !(d.id === 'charger' && pd < this.px(22))) {
+        const slot = ((e.uid * 0.6180339) % 1) * 2 - 1, dm = pd / this.px(1), cl = (v: number) => Math.min(1, Math.max(0, v));
+        ang += slot * 0.9 * cl((dm - 3) / 6) * cl((45 - dm) / 15); // straight in from afar and for the final lunge
+      }
       if (d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
       let sp = d.speed * this.K * (1 - e.slowAmt) * (ov.dashT > 0 ? 3.6 : 1);
       if (d.id === 'charger' && pd < this.px(22)) sp *= 1.7;
@@ -562,6 +574,16 @@ export class Overrun {
       if (axes) break;
     }
     if (axes) { const nx = e.x + Math.cos(ang) * step, ny = e.y + Math.sin(ang) * step; if (g.walkable(nx, e.y, e.x, e.y)) e.x = nx; else if (g.walkable(e.x, ny, e.x, e.y)) e.y = ny; }
+  }
+  /** t137: the hunting flow field (see flow.ts): a few grid rows reclassified per tick, re-flooded from the survivors ~3x/s. */
+  flow: FlowField | null = null; private flowT = 0; flowSteps = 0;
+  private stepFlow(g: Game, dt: number) {
+    const f = (this.flow ??= new FlowField(g.map.width, g.map.height, this.px(2)));
+    f.classify((x, y) => g.walkable(x, y), 4);
+    if (!f.ready || (this.flowT -= dt) > 0) return;
+    this.flowT = 0.3;
+    const src = g.units.filter((u) => u.alive && u.dropT <= 0);
+    f.flood(src, this.layout ? (ax, ay, bx, by) => this.gateBlocks(ax, ay, bx, by) : undefined);
   }
   /** Keep monsters from stacking into one blob. */
   private separate(g: Game, e: Enemy, me: number) {

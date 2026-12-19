@@ -414,6 +414,10 @@ export interface ManualCtl {
   aim: number; fire: boolean;
   /** Enemy under the crosshair (3D ray pick), if any: direct hits get MANUAL_BONUS. */
   target: import('../entities/Enemy').Enemy | null;
+  /** t137: distance (map px, top-down) to the first wall along the crosshair: shots stop there. Absent = clear. */
+  reach?: number;
+  /** t137: how far the 2D hitscan fallback may look for a bug (the crosshair is still near the ground there). */
+  assist?: number;
   /** Move input in world axes (-1..1), units only. */
   mx: number; my: number;
   /** t78: Overrun monster ability press counter. */
