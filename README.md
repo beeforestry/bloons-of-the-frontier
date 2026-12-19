@@ -295,6 +295,20 @@ With a controller, the same actions map to L3 sprint, LT aim, Ⓨ use / vehicle 
 now shows Ⓨ instead of F once a pad is in use. Test: `npm run test:touch` (Pixel 7 landscape: every button, plus a check
 that no control covers another).
 
+## Survival events in timed Overrun (t143)
+Before this, timed Overrun ramped up in a straight line until the clock ran out. It now has a rhythm (src/overrun/data.ts `SURV`):
+- **📦 Supply drops** start about 45 s in and come every 70 s after that. A crate lands 18–40 m from a survivor, under a
+  40 m light beam, with four bugs already on it. Walk up and press F / Ⓨ / USE to get a full heal, +100 ★ and one boon:
+  Fury (double damage, 30 s), an airstrike on the crate, a team heal, or a free Auto MG. A crate nobody opens within
+  45 s is taken by the hive.
+- **⚠ Hive surges** come every ~2 minutes, with a warning first. For 24 s bugs spawn twice as fast and more of them are
+  on the field at once. Every survivor gets +150 ★ for holding one. The last minute is one long Final Surge.
+- **🪲 Hive Brutes** lead the second surge onward and the Final Surge. A Brute is a charger, or an ironback late in the
+  match, with ×7 HP, ×1.7 size and a harder bite. It has its own health bar and pays a 400 ★ bounty.
+
+The HUD shows a surge / drop chip with the crate's distance and time left, banners, a minimap marker, and the end screen
+counts surges held and drops opened. Hive Rounds is unchanged. Test: `npm run test:survival`.
+
 ## Map data credits (t123)
 El Morro and Isla de Cabras use real open data: lane routes, the placement grid, first-person building volumes and the
 Old San Juan backdrop come from **© OpenStreetMap contributors** (ODbL 1.0, https://www.openstreetmap.org/copyright).

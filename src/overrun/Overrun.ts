@@ -22,7 +22,7 @@ import { FlowField } from './flow';
 import { PackSteer } from './pack';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import { rawH } from '../data/terrain';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -33,7 +33,7 @@ export interface OvPlayer {
   perks: string[]; forge: number; furyT: number;
 }
 export interface OvOpts { minutes: number; bots: number; humans: number[]; localPid: number }
-type Snap = { ph: string; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][]; rd?: number[]; st?: [string, number, number][]; og?: string };
+type Snap = { ph: string; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][]; rd?: number[]; st?: [string, number, number][]; og?: string; ev?: number[] };
 
 const AI_MIX: [string, (p: number) => number, number][] = [
   // id, weight by match progress (0..1), pack size
@@ -69,6 +69,17 @@ export class Overrun {
   readonly layout: OvLayout | null;
   /** gates bought so far (ids) and the zones they opened; mirrored to clients */
   gatesOpen: string[] = []; zones = new Set<string>();
+  // ---- t143 survival events (timed Overrun): supply drops, hive surges, Hive Brutes
+  /** the supply crate on the field (t = seconds before the hive takes it), and the countdown to the next one */
+  drop: { x: number; y: number; t: number } | null = null; dropT: number = SURV.dropFirst;
+  /** surge: seconds left of the one running, seconds to the next, how many so far, the Final Surge */
+  surgeLeft = 0; surgeT: number = SURV.surgeFirst; surgeN = 0; final = false; private warned = false;
+  /** the Hive Brute leading the current surge */
+  brute: Enemy | null = null;
+  dropsOpened = 0; surgesHeld = 0;
+  /** test hook: freeze the event clock (drops / surges) */
+  noEvents = false;
+  get surging() { return this.final || this.surgeLeft > 0; }
   /** run an action as the local player (solo / host directly, client via the host) — set by main */
   actLocal: (a: string, d: Record<string, unknown>) => string = (a, d) => this.action(this.localPid, a, d);
 
@@ -127,6 +138,7 @@ export class Overrun {
     if (st.kind === 'forge') return FORGE.cost[p.forge] ?? Infinity;
     if (st.kind === 'perk' && p.perks.includes(st.id)) return Infinity;
     if (st.kind === 'gate' && this.gatesOpen.includes(st.id)) return Infinity;
+    if (st.kind === 'drop' && !this.drop) return Infinity;
     return st.cost;
   }
   /** The station within reach of a map point, if any. */
@@ -145,10 +157,10 @@ export class Overrun {
   stationLabel(id: string) {
     const st = ovStation(id), p = this.me; if (!st) return undefined;
     const c = p ? this.stationCost(p, st) : st.cost;
-    return { kind: st.kind, name: `${st.icon} ${st.name}`, icon: st.icon, color: st.color, blurb: st.blurb, cost: c, price: isFinite(c) ? `${c.toLocaleString()} ★` : st.kind === 'forge' ? 'MAX' : 'OWNED' };
+    return { kind: st.kind, name: `${st.icon} ${st.name}`, icon: st.icon, color: st.color, blurb: st.blurb, cost: c, price: st.kind === 'drop' ? `OPEN · ${Math.max(0, Math.ceil(this.drop?.t ?? 0))}s` : isFinite(c) ? `${c.toLocaleString()} ★` : st.kind === 'forge' ? 'MAX' : 'OWNED' };
   }
   /** The station the local survivor stands at (for the prompt), if any. */
-  myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; return this.rounds && u?.alive ? this.stationNear(u) : null; }
+  myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; return (this.rounds || this.drop) && u?.alive ? this.stationNear(u) : null; }
   /** Local F / gamepad Y: buy at the station you stand at. true = there was one (the key is used). */
   interact(): boolean {
     const st = this.myStation(); if (!st) return false;
@@ -158,7 +170,7 @@ export class Overrun {
   }
   /** Hive Rounds: buy a perk / forge / cache roll at a station the survivor stands next to. */
   buy(p: OvPlayer, id: string): string {
-    if (!this.rounds) return 'Buy stations are a Hive Rounds feature';
+    if (!this.rounds && id !== OV_DROP.id) return 'Buy stations are a Hive Rounds feature';
     const st = ovStation(id), at = this.stations.find((s) => s.id === id), u = p.unit;
     if (!st || !at) return 'Unknown station';
     if (this.phase !== 'live' || p.role !== 'survivor' || !u?.alive) return 'Only survivors can buy';
@@ -168,6 +180,7 @@ export class Overrun {
     if (p.points < cost) return `${st.name} costs ${cost} ★ (you have ${p.points})`;
     p.points -= cost;
     const who = p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`;
+    if (st.kind === 'drop') { this.openDrop(p, at); return ''; }
     if (st.kind === 'gate') { this.openGate(st.id); this.say(`${who} opened the ${st.name}`); this.g.fx({ kind: 'dust', x: at.x, y: at.y, r: 40, color: '#e8d8b0', dur: 0.6 }); return ''; }
     if (st.kind === 'perk') { p.perks.push(st.id); this.say(`${who} drank ${st.icon} ${st.name}`); }
     else if (st.kind === 'forge') { p.forge++; this.say(`${who} reforged their weapon — ×${FORGE.mul[p.forge]} damage`); }
@@ -342,7 +355,7 @@ export class Overrun {
   update(g: Game, dt: number) {
     // survivor HP scaling also on client mirrors (snapshot carries hp, not max)
     for (const u of g.units) if (u.alive && u.hpMul === 1) { const ou = OV_UNITS.find((x) => x.id === u.data.id); if (ou) { u.armorMax = ou.armor; u.ovDmg = ou.dmg; u.hpMul = ou.hp / u.data.tiers[0].stats.maxHp; } }
-    if (this.rounds) for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); }
+    for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive && (this.rounds || p.furyT > 0 || p.unit.pkDmg !== 1)) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); } // t143: Fury from a supply drop in timed Overrun too
     if (!this.host) return;
     if (this.phase === 'pick') {
       if (this.humans().length > 1) { this.pickT -= dt; if (this.pickT <= 0) { for (const h of this.humans()) if (!h.cls) h.cls = 'marine'; this.beginLive(); } }
@@ -354,7 +367,7 @@ export class Overrun {
     if (this.rounds) this.elapsed += dt; else this.timeLeft = Math.max(0, this.timeLeft - dt);
     const prog = this.rounds ? Math.min(1, Math.max(0, this.round - 1) / 14) : 1 - this.timeLeft / Math.max(1, this.total);
     // ---- deaths & kills
-    for (const e of [...this.mobs]) if (!e.alive) { this.mobs.delete(e); this.credit(e, (OV_POINTS[e.data.id] ?? 10) + (this.rounds ? RND.killPts : 0)); }
+    for (const e of [...this.mobs]) if (!e.alive) { this.mobs.delete(e); if (e === this.brute) { this.brute = null; this.say('💀 The Hive Brute is down!'); this.g.shake(10); } this.credit(e, e.ov.brute ? SURV.brutePts : (OV_POINTS[e.data.id] ?? 10) + (this.rounds ? RND.killPts : 0)); }
     for (const p of this.players) {
       if (p.role === 'survivor' && p.unit && !p.unit.alive) this.survivorDown(p);
       else if (p.role === 'turned' && p.enemy && !p.enemy.alive) {
@@ -382,11 +395,12 @@ export class Overrun {
     if (!this.rounds && this.timeLeft <= 0) { this.end('survivors'); return; }
     // ---- spawn director
     if (this.rounds) { this.roundDirector(dt); return; }
+    this.events(dt, prog);
     if (this.noSpawn) return;
     this.spawnT -= dt;
-    const n = this.survivors().length, cap = Math.round((6 + 13 * prog) * (1 + 0.35 * (n - 1)));
+    const n = this.survivors().length, cap = Math.round((6 + 13 * prog) * (1 + 0.35 * (n - 1)) * (this.surging ? SURV.surgeCap : 1));
     if (this.spawnT <= 0) {
-      this.spawnT = (3.0 - 1.8 * prog) / Math.sqrt(n);
+      this.spawnT = (3.0 - 1.8 * prog) / Math.sqrt(n) * (this.surging ? SURV.surgeGap : 1);
       if (this.mobs.size < cap) {
         const at = this.spawnPoint(), hpMul = 1 + 0.5 * prog + 0.25 * (n - 1);
         const ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
@@ -395,6 +409,88 @@ export class Overrun {
         for (let i = 0; i < Math.min(pack, cap - this.mobs.size); i++) this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul);
       }
     }
+  }
+  /** t143: the timed match's events: supply drops and hive surges (each surge from the 2nd, and the Final one, led by a Brute). */
+  private events(dt: number, prog: number) {
+    if (this.noEvents) return;
+    // supply drops
+    if (this.drop) { this.drop.t -= dt; if (this.drop.t <= 0) { this.clearDrop(); this.say('📦 The hive took the supply drop'); } }
+    else if ((this.dropT -= dt) <= 0) { this.dropT = SURV.dropEvery; if (this.timeLeft > 25) this.landDrop(prog); }
+    // surges
+    if (!this.final && this.timeLeft <= SURV.finalLen) {
+      this.final = true; this.surgeLeft = 0; this.surgeN++;
+      this.say('⚠ FINAL SURGE — hold on to the end!'); this.g.sfx('boss'); this.spawnBrute(prog);
+    } else if (this.final) return;
+    else if (this.surgeLeft > 0) {
+      this.surgeLeft -= dt;
+      if (this.surgeLeft <= 0) {
+        this.surgeLeft = 0; this.surgesHeld++;
+        for (const p of this.survivors()) if (!p.bot) { p.points += SURV.surgePts; p.earned += SURV.surgePts; }
+        this.say(`Surge ${this.surgeN} held — +${SURV.surgePts} ★`);
+      }
+    } else if (this.timeLeft - SURV.surgeLen > SURV.finalLen + 15) {
+      this.surgeT -= dt;
+      if (!this.warned && this.surgeT <= SURV.surgeWarn) { this.warned = true; this.say('The hive is stirring…'); }
+      if (this.surgeT <= 0) {
+        this.surgeT = SURV.surgeEvery; this.warned = false; this.surgeN++; this.surgeLeft = SURV.surgeLen;
+        this.say(`⚠ HIVE SURGE ${this.surgeN}!`); this.g.sfx('wave');
+        if (this.surgeN >= SURV.bruteFrom) this.spawnBrute(prog);
+      }
+    }
+  }
+  /** A Hive Brute: a charger (an ironback late on) with ×7 HP, ×1.7 size and a harder bite. */
+  private spawnBrute(prog: number) {
+    if (this.noSpawn || this.brute?.alive) return;
+    const n = this.survivors().length, hpMul = (1 + 0.5 * prog + 0.25 * (n - 1)) * SURV.bruteHp;
+    const e = this.spawnMob(prog > 0.55 ? 'ironback' : 'charger', this.spawnPoint(), hpMul);
+    e.ov.brute = true; this.brute = e;
+    this.say('🪲 A HIVE BRUTE leads the surge!');
+  }
+  /** Drop a supply crate 18-40 m from a survivor, on open walkable ground, with a few bugs already on it. */
+  private landDrop(prog: number) {
+    const g = this.g, sv = this.survivors().filter((p) => p.unit?.alive), who = (sv.filter((p) => !p.bot)[0] ?? sv[0])?.unit; if (!who) return;
+    let at: Vec | null = null;
+    for (let i = 0; i < 60 && !at; i++) {
+      const a = Math.random() * Math.PI * 2, r = this.px(SURV.dropMinM + Math.random() * (SURV.dropMaxM - SURV.dropMinM)), q = { x: who.x + Math.cos(a) * r, y: who.y + Math.sin(a) * r };
+      if (q.x < 40 || q.y < 40 || q.x > g.map.width - 40 || q.y > g.map.height - 40) continue;
+      if (!g.walkable(q.x, q.y) || !g.grid.isLandAt(q.x, q.y) || this.gateBlocks(who.x, who.y, q.x, q.y)) continue;
+      if (this.flow?.ready && !this.flow.clear(who.x, who.y, q.x, q.y) && this.flow.dir(q.x, q.y) == null) continue; // somewhere a survivor can walk to
+      at = q;
+    }
+    if (!at) at = this.landNear({ x: who.x + this.px(20), y: who.y });
+    this.drop = { x: at.x, y: at.y, t: SURV.dropLife }; this.stations = [{ id: OV_DROP.id, x: at.x, y: at.y }];
+    const m = Math.round(dist(who, at) * this.S), dir = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][Math.round(((Math.atan2(at.y - who.y, at.x - who.x) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+    this.say(`📦 Supply drop — ${m} m ${dir}. Get there first!`);
+    g.fx({ kind: 'ring', x: at.x, y: at.y, r: 60, color: OV_DROP.color, dur: 0.8 }); g.sfx('command', at.x, at.y);
+    if (!this.noSpawn) { // the hive smells it too
+      const hpMul = 1 + 0.5 * prog;
+      for (let i = 0; i < SURV.dropGuards + 1; i++) { const a = (i / (SURV.dropGuards + 1)) * Math.PI * 2, q = this.landNear({ x: at.x + Math.cos(a) * this.px(9), y: at.y + Math.sin(a) * this.px(9) }); this.spawnMob(i === SURV.dropGuards ? 'hunter' : 'scavenger', q, hpMul); }
+    }
+  }
+  private clearDrop() { this.drop = null; this.stations = this.stations.filter((s) => s.id !== OV_DROP.id); }
+  /** Open the crate: full heal, ★ and one boon (Fury / airstrike / team heal / a free auto-MG). */
+  private openDrop(p: OvPlayer, at: Vec) {
+    const g = this.g, u = p.unit!, who = p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`;
+    this.clearDrop(); this.dropsOpened++;
+    u.health.heal(u.health.max); p.points += SURV.dropPts; p.earned += SURV.dropPts; p.hurtT = 99;
+    const boons = ['fury', 'strike', 'medic', 'turret'].filter((b) => b !== 'turret' || p.towers < OV_MAX_TOWERS);
+    let b = boons[Math.floor(Math.random() * boons.length)], text = '';
+    if (b === 'turret') {
+      const id = 'unsc_autoturret'; let s = g.placementSpot(id, at);
+      for (let i = 0; !s && i < 16; i++) { const a = i * 0.785, r = this.px(2.5 + (i >> 3) * 3); s = g.placementSpot(id, { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r }); } // a ring round the crate
+      if (s) { const t = new Tower(towerById(id), { ...g.grid.worldToCell({ x: s.x ?? at.x, y: s.y ?? at.y }), x: s.x, y: s.y }, g); t.owner = p.pid; g.occupyTower(t); g.towers.push(t); g.losVer++; p.towers++; text = '🔫 a free Auto MG, set up on the spot'; }
+      else b = 'fury';
+    }
+    if (b === 'fury') { p.furyT = SURV.furyDur; this.applyPerks(p); text = `💢 Fury — double damage for ${SURV.furyDur}s`; }
+    if (b === 'strike') {
+      let n = 0;
+      for (const e of this.mobs) if (e.alive && dist(e, at) < this.px(SURV.strikeM)) { e.lastUnitSrc = u as unknown as Enemy['lastUnitSrc']; e.takeDamage(g, SURV.strikeDmg * (e.ov.brute ? 0.35 : 1), 'explosive', at); n++; }
+      for (let i = 0; i < 6; i++) { const a = i * 1.05, r = this.px(4 + (i % 3) * 5); g.fx({ kind: 'boom', x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r, r: 50, dur: 0.7 }); }
+      g.shake(14); g.sfx('mac', at.x, at.y); text = `💥 an airstrike on the crate (${n} bug${n === 1 ? '' : 's'} hit)`;
+    }
+    if (b === 'medic') { for (const q of this.survivors()) { const v = q.unit; if (v?.alive) v.health.heal(v.health.max); } text = '❤ field medic — the whole team healed'; }
+    this.say(`${who} opened the supply drop: ${text} (+${SURV.dropPts} ★)`);
+    g.fx({ kind: 'ring', x: at.x, y: at.y, r: 60, color: OV_DROP.color, dur: 0.6 }); g.sfx('ability', at.x, at.y);
   }
   /** Hive Rounds: breather -> round r (fixed bug count, spawned under an on-field cap) -> cleared. */
   private roundDirector(dt: number) {
@@ -520,7 +616,7 @@ export class Overrun {
       this.moveMonster(g, e, ang, sp * dt);
     } else if (ov.biteCd <= 0) {
       const b = OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };
-      ov.biteCd = b.every; this.bite(g, e, tgt, b.dmg * (e.ov.hpK ?? 1));
+      ov.biteCd = b.every; this.bite(g, e, tgt, b.dmg * (e.ov.brute ? SURV.bruteBite : e.ov.hpK ?? 1));
     }
     e.ang = ang;
     if (d.spawns) { ov.spawnT -= dt; if (ov.spawnT <= 0) { ov.spawnT = d.spawns.every * 1.6; if (this.mobs.size < 40) for (let i = 0; i < 2; i++) this.spawnMob(d.spawns.id, { x: e.x + (i ? 14 : -14), y: e.y + 10 }, 1); } }
@@ -631,7 +727,7 @@ export class Overrun {
     }
   }
   /** Visual body radius (m) of a monster, matching the first-person model scale. */
-  bodyM(e: Enemy) { return BODY_M[e.data.id] ??= Math.max(0.35, e.data.radius * 0.05 * 1.15); }
+  bodyM(e: Enemy) { return (BODY_M[e.data.id] ??= Math.max(0.35, e.data.radius * 0.05 * 1.15)) * (e.ov.brute ? SURV.bruteScale : 1); }
   unitBody(u: Unit) { return ovUnit(u.data.id).body; }
 
   // ------------------------------------------------------------------ network (host -> clients)
@@ -639,6 +735,7 @@ export class Overrun {
     return {
       ph: this.phase, tl: Math.round(this.timeLeft * 10) / 10, tt: this.total, res: this.result, fd: this.feed,
       pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT)]),
+      ...(this.rounds ? {} : { st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), ev: [this.drop ? Math.round(this.drop.x) : -1, this.drop ? Math.round(this.drop.y) : -1, Math.round((this.drop?.t ?? 0) * 10) / 10, Math.round(this.surgeLeft * 10) / 10, Math.round(this.surgeT * 10) / 10, this.final ? 1 : 0, this.brute?.alive ? uidOf(this.brute) : -1, this.surgeN, this.dropsOpened, this.surgesHeld] }),
       ...(this.rounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed)], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), og: this.gatesOpen.join(',') } : {}),
     };
   }
@@ -649,6 +746,11 @@ export class Overrun {
     if (s.rd) { [this.round, this.roundLeft, this.restT] = s.rd; this.swarm = !!s.rd[3]; this.roundTotal = s.rd[4]; this.elapsed = s.rd[5] ?? 0; }
     if (s.st) this.stations = s.st.map(([id, x, y]) => ({ id, x, y }));
     if (s.og != null) for (const id of s.og ? s.og.split(',') : []) this.openGate(id);
+    if (s.ev) {
+      const [dx, dy, dt, sl, st, fi, bu, sn, dop, sh] = s.ev;
+      this.drop = dx >= 0 ? { x: dx, y: dy, t: dt } : null; this.surgeLeft = sl; this.surgeT = st; this.final = !!fi; this.surgeN = sn; this.dropsOpened = dop; this.surgesHeld = sh;
+      const b = bu >= 0 ? (local(bu) as Enemy | undefined) ?? null : null; if (b) b.ov.brute = true; this.brute = b;
+    }
     for (const row of s.pl) {
       const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?];
       let p = this.player(pid); if (!p) { p = this.newPlayer(pid, !!bot); this.players.push(p); }
@@ -689,6 +791,12 @@ export class Overrun {
       openGate: (id: string) => { this.openGate(id); return [...this.gatesOpen]; },
       buy: (id: string, pid = this.localPid) => { const p = this.player(pid); return p ? this.buy(p, id) : 'no player'; },
       perks: (pid = this.localPid) => { const p = this.player(pid), u = p?.unit; return p ? { perks: [...p.perks], forge: p.forge, furyT: p.furyT, dmg: u?.pkDmg, rate: u?.pkRate, speed: u?.pkSpeed, hpMax: u ? Math.round(u.health.max) : 0 } : null; },
+      /** t143: event state, and test triggers */
+      events: () => ({ drop: this.drop ? { ...this.drop } : null, dropT: this.dropT, surging: this.surging, surgeLeft: this.surgeLeft, surgeT: this.surgeT, surgeN: this.surgeN, final: this.final, dropsOpened: this.dropsOpened, surgesHeld: this.surgesHeld,
+        brute: this.brute?.alive ? { hp: Math.round(this.brute.hp), max: this.brute.maxHp, id: this.brute.data.id, x: Math.round(this.brute.x), y: Math.round(this.brute.y) } : null }),
+      noEvents: (on: boolean) => { this.noEvents = on; },
+      landDrop: () => { this.landDrop(0.3); return this.drop ? { ...this.drop } : null; },
+      surgeNow: (n?: number) => { if (n != null) this.surgeN = n - 1; this.surgeT = 0.01; this.warned = true; this.surgeLeft = 0; },
       teleport: (x: number, y: number, pid = this.localPid) => { const u = this.player(pid)?.unit; if (u) { u.x = x; u.y = y; } return !!u; },
     };
   }

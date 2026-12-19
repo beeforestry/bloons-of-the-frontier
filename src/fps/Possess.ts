@@ -12,7 +12,7 @@ import { unitById } from '../data/units';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { Enemy } from '../entities/Enemy';
-import { ovMonster, ovUnit, ovStation } from '../overrun/data';
+import { ovMonster, ovUnit, ovStation, SURV } from '../overrun/data';
 import type { AbilityId, ManualCtl } from '../core/types';
 import { factionInfo } from '../data/factions';
 import { branchMark } from '../data/specs';
@@ -93,8 +93,8 @@ export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
 
 /** Enemy -> 3D centre height (m). Aircraft fly high, bloons float, bugs crawl. */
-function enemyY(e: Enemy) { return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.5, e.data.radius * SZ * 0.8); }
-function enemyR(e: Enemy) { return Math.max(0.45, e.data.radius * SZ * 1.15); }
+function enemyY(e: Enemy) { return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.5, e.data.radius * SZ * 0.8) * (e.ov?.brute ? SURV.bruteScale : 1); }
+function enemyR(e: Enemy) { return Math.max(0.45, e.data.radius * SZ * 1.15) * (e.ov?.brute ? SURV.bruteScale : 1); }
 
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
@@ -1254,7 +1254,7 @@ export class Possess {
   private syncStations(dt: number) {
     const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; stationLabel?: (id: string) => { name: string; icon: string; color: string; price: string; kind: string } } | null;
     const list = ov?.stations ?? [];
-    const sig = (this.fort ? 'F' : '') + (this.vm.walls ? 'W' : '') + list.map((s) => `${s.id}@${s.x},${s.y}:${ov?.stationLabel?.(s.id)?.price ?? ''}`).join('|');
+    const sig = (this.fort ? 'F' : '') + (this.vm.walls ? 'W' : '') + list.map((s) => `${s.id}@${s.x},${s.y}:${s.id === 'drop' ? '' : ov?.stationLabel?.(s.id)?.price ?? ''}`).join('|');
     if (sig !== this.stSig) {
       this.stSig = sig;
       if (this.stGrp) { this.scene.remove(this.stGrp); this.stGrp.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
@@ -1265,6 +1265,20 @@ export class Possess {
           const lb = ov?.stationLabel?.(st.id); if (!lb || lb.kind === 'gate') continue; // gates: their own barricade (syncGates)
           const col = new THREE.Color(lb.color), gy = standH(this.g.map, st.x, st.y);
           const one = new THREE.Group(); one.position.set(st.x * S, gy, st.y * S);
+          if (lb.kind === 'drop') { // t143 supply crate: olive box with straps + a tall beam you can see across the map
+            const wood = new THREE.MeshStandardMaterial({ color: 0x5d6b3a, roughness: 0.85 }), strap = new THREE.MeshStandardMaterial({ color: 0x2b2b26, roughness: 0.6, metalness: 0.4 });
+            const box = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.8), wood); box.position.y = 0.4; box.rotation.y = 0.5;
+            for (const dx of [-0.32, 0.32]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.84, 0.84), strap); sp.position.set(dx, 0, 0); box.add(sp); }
+            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshBasicMaterial({ color: col })); lamp.position.y = 0.95; lamp.name = 'gem';
+            const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); beam.position.y = 20; beam.name = 'beam';
+            const core = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 40, 8, 1, true), new THREE.MeshBasicMaterial({ color: col.clone().lerp(new THREE.Color(0xffffff), 0.5), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); core.position.y = 20; one.add(core);
+            const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d')!;
+            c.fillStyle = 'rgba(10,14,20,0.82)'; c.beginPath(); c.roundRect?.(4, 4, 504, 120, 22); c.fill(); c.strokeStyle = lb.color; c.lineWidth = 5; c.stroke();
+            c.fillStyle = '#fff'; c.font = 'bold 50px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lb.name, 256, 64);
+            const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+            const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true })); label.scale.set(3.0, 0.75, 1); label.position.y = 2.2;
+            one.add(box, lamp, beam, label); grp.add(one); continue;
+          }
           const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.0, 20), new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.5 })); base.position.y = 0.5;
           const rim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: col })); rim.rotation.x = -Math.PI / 2; rim.position.y = 1.02;
           const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.4, roughness: 0.3 })); gem.position.y = 1.65; gem.name = 'gem';
@@ -1283,7 +1297,7 @@ export class Possess {
     if (this.stGrp) {
       const t = performance.now() / 1000, cp = this.camera.position;
       for (const one of this.stGrp.children) one.visible = Math.hypot(one.position.x - cp.x, one.position.z - cp.z) > 0.9; // standing inside it: don't draw it around the camera
-      this.stGrp.traverse((o) => { if (o.name === 'gem') { o.rotation.y += dt * 1.6; o.position.y = 1.65 + Math.sin(t * 2 + o.parent!.position.x) * 0.08; } });
+      this.stGrp.traverse((o) => { if (o.name === 'beam') ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.12 * Math.sin(t * 4); if (o.name === 'gem') { o.rotation.y += dt * 1.6; o.position.y = 1.65 + Math.sin(t * 2 + o.parent!.position.x) * 0.08; } });
     }
   }
   /** t131: Hive Rounds gates in 3D — a timber barricade (posts, planks, X-brace, iron bands) across the way with a
@@ -1760,7 +1774,7 @@ export class Possess {
           D.position.set(x, y + bob, z); D.rotation.order = 'XYZ'; D.rotation.set(Math.sin(t * 0.7) * 0.06, e.uid * 1.7, Math.cos(t * 0.6) * 0.06); D.scale.set(k * (1 + 0.1 * hf), k * (1 - 0.14 * hf), k * (1 + 0.1 * hf));
           this.seen.set(e, { x, y, z, c: enemyCol(e) }); nb++;
         } else {
-          const k = set.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6), ph = this.walkPhase(e, k, !!set.biped);
+          const k = (set.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1), ph = this.walkPhase(e, k, !!set.biped);
           hf = this.enemyPose(D, e, x, gh, z, k, set.walk ? ph : null, dt);
           if (set.skin) { D.rotation.z -= set.skin.lean + Math.sin(ph * 0.5 + e.uid) * 0.05; D.scale.x *= set.skin.wide; D.scale.z *= set.skin.wide; } // hunched, swaying stagger
           if (set.walk) set.walk.setX(set.n, ph);
@@ -1783,7 +1797,7 @@ export class Possess {
         this.seen.set(e, { x, y, z, c: enemyCol(e) });
       } else {
         if (ng >= 300) continue;
-        const k = Math.max(0.6, e.data.radius * SZ * 1.6);
+        const k = Math.max(0.6, e.data.radius * SZ * 1.6) * (e.ov.brute ? SURV.bruteScale : 1);
         hf = this.enemyPose(D, e, x, gh, z, k, null, dt); D.updateMatrix();
         this.bugMesh.setMatrixAt(ng, D.matrix); { const tn = elemTint(e); this.tmpC.setHex(enemyCol(e)); if (tn != null) this.tmpC.lerp(TINT_C.setHex(tn), 0.6); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); } this.bugMesh.setColorAt(ng++, this.tmpC);
         this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
@@ -1974,7 +1988,7 @@ export class Possess {
     show(ad, (this.canIron || this.canScope) && !building); ad?.classList.toggle('on', this.ads);
     bd?.classList.toggle('on', building);
     const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null } | null, st = ov?.myStation?.();
-    const label = st ? `🛒 ${ovStation(st.id)?.name ?? 'Buy'}` : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
+    const label = st ? (st.id === 'drop' ? '📦 Open drop' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
     const f = this.el.fire, fl = building ? 'BUILD' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
@@ -1986,6 +2000,10 @@ export class Possess {
     c.fillStyle = '#fff'; for (const t of g.towers) if (t.alive) c.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
     for (const e of g.enemies) if (e.alive) { c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
+    // t143: the supply drop (pulsing) and the Hive Brute
+    const ovx = g.overrun as unknown as { drop?: { x: number; y: number } | null; brute?: Enemy | null } | null;
+    if (ovx?.drop) { const r = 4 + 2 * Math.sin(performance.now() / 150); c.fillStyle = '#46e0c4'; c.strokeStyle = '#000'; c.beginPath(); c.rect(ovx.drop.x * k - r, ovx.drop.y * k - r, r * 2, r * 2); c.fill(); c.stroke(); }
+    if (ovx?.brute?.alive) { c.fillStyle = '#ff6a4a'; c.beginPath(); c.arc(ovx.brute.x * k, ovx.brute.y * k, 5, 0, 6.283); c.fill(); c.stroke(); }
     // me + view cone
     const o = this.obj, x = o.x * k, y = o.y * k, a = this.ctl.aim;
     c.fillStyle = '#ffe14a33'; c.beginPath(); c.moveTo(x, y); c.arc(x, y, 26, a - 0.6, a + 0.6); c.closePath(); c.fill();

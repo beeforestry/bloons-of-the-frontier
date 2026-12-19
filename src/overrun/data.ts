@@ -89,7 +89,7 @@ export const RND = {
   reachM: 3.2,
 } as const;
 
-export type OvStationKind = 'perk' | 'forge' | 'cache' | 'gate';
+export type OvStationKind = 'perk' | 'forge' | 'cache' | 'gate' | 'drop';
 export interface OvStation { id: string; kind: OvStationKind; name: string; icon: string; color: string; cost: number; blurb: string; /** offset from the rally point (px) */ dx: number; dy: number }
 export const OV_STATIONS: OvStation[] = [
   { id: 'ironhide', kind: 'perk', name: 'Ironhide Tonic', icon: '🛡', color: '#e0503c', cost: 2500, blurb: '+60% max health', dx: -230, dy: -120 },
@@ -99,7 +99,7 @@ export const OV_STATIONS: OvStation[] = [
   { id: 'forge', kind: 'forge', name: 'Weapon Forge', icon: '🔥', color: '#ffb02e', cost: 5000, blurb: 'Reforge your weapon: ×1.8 damage (second forge ×2.6, 9000)', dx: 0, dy: -260 },
   { id: 'cache', kind: 'cache', name: 'Hive Cache', icon: '🎁', color: '#b07cff', cost: 950, blurb: 'Random: a perk, Fury (×2 damage 45 s), a heal + points, or a dud', dx: 0, dy: 250 },
 ];
-export const ovStation = (id: string) => OV_STATIONS.find((s) => s.id === id) ?? OV_GATES.find((s) => s.id === id);
+export const ovStation = (id: string) => OV_STATIONS.find((s) => s.id === id) ?? OV_GATES.find((s) => s.id === id) ?? (id === OV_DROP.id ? OV_DROP : undefined);
 export const OV_PERKS = OV_STATIONS.filter((s) => s.kind === 'perk').map((s) => s.id);
 /** Weapon forge levels: damage multiplier and the price of the NEXT level. */
 export const FORGE = { mul: [1, 1.8, 2.6], cost: [5000, 9000] } as const;
@@ -154,3 +154,25 @@ export function crossesGate(gt: OvGate, px: number, py: number, qx: number, qy: 
   if (sp !== 0 && Math.sign(sp) !== Math.sign(sq)) return true; // jumps across it
   return Math.abs(sq) <= pad && Math.abs(sq) < Math.abs(sp); // walks into it (walking back out is fine)
 }
+
+// =============================================================================
+// t143 SURVIVAL EVENTS (timed Overrun): the clock used to be one straight ramp. Now it has a rhythm.
+//  * Supply drops: a crate lands 18-40 m from a survivor under a tall beam, with a few bugs on it. Walk up, F / Y / USE:
+//    a heal, ★ and a random boon. Nobody opens it in time and the hive takes it.
+//  * Hive surges: every ~2 min the hive pushes (warned a few seconds ahead): bugs come twice as fast and more at once.
+//    Hold it and every survivor gets ★. The last minute is one long Final Surge.
+//  * Hive Brutes: from the second surge on, a huge armoured bug leads it (its own health bar, a big bounty).
+// =============================================================================
+export const SURV = {
+  /** supply drops: first one (s into the match), then every, how long it waits, distance from the survivor (m), ★, guards */
+  dropFirst: 45, dropEvery: 70, dropLife: 45, dropMinM: 18, dropMaxM: 40, dropPts: 100, dropGuards: 3,
+  /** surges: first start (s into the match), then every, length, warning, spawn gap ×, on-field cap ×, ★ for holding one */
+  surgeFirst: 95, surgeEvery: 110, surgeLen: 24, surgeWarn: 6, surgeGap: 0.45, surgeCap: 1.6, surgePts: 150,
+  /** the Final Surge: the last this-many seconds */
+  finalLen: 60,
+  /** Hive Brute: HP ×, size ×, bite ×, bounty, from which surge on (the Final Surge always has one) */
+  bruteHp: 7, bruteScale: 1.7, bruteBite: 1.8, brutePts: 400, bruteFrom: 2,
+  /** boons: Fury length (s), airstrike radius (m) and damage */
+  furyDur: 30, strikeM: 22, strikeDmg: 900,
+} as const;
+export const OV_DROP: OvStation = { id: 'drop', kind: 'drop', name: 'Supply Drop', icon: '📦', color: '#46e0c4', cost: 0, blurb: `Heal + ${SURV.dropPts} ★ + a random boon`, dx: 0, dy: 0 };
