@@ -19,6 +19,7 @@ import { ENEMIES } from '../data/enemies';
 import { dist } from '../core/math';
 import type { Vec } from '../core/types';
 import { FlowField } from './flow';
+import { PackSteer } from './pack';
 import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'turning' | 'turned' | 'out';
@@ -347,6 +348,7 @@ export class Overrun {
     }
     if (this.phase !== 'live') return;
     this.stepFlow(g, dt);
+    this.stepPack(g, dt);
     if (this.rounds) this.elapsed += dt; else this.timeLeft = Math.max(0, this.timeLeft - dt);
     const prog = this.rounds ? Math.min(1, Math.max(0, this.round - 1) / 14) : 1 - this.timeLeft / Math.max(1, this.total);
     // ---- deaths & kills
@@ -497,6 +499,8 @@ export class Overrun {
       const f = this.flow, around = !towerFirst && !!f?.ready && !f.clear(e.x, e.y, tgt.x, tgt.y) ? f.dir(e.x, e.y) : null;
       if (around != null) { ang = around; this.flowSteps++; }
       else if (!towerFirst && ov.dashT <= 0 && !(d.id === 'charger' && pd < this.px(22))) {
+        // t140: yuka pack steering (pursuit + separation + alignment, see pack.ts) proposes the heading beyond ~2.5 m
+        const yh = pd > this.px(2.5) ? this.pack?.heading(e, tgt, dt) ?? null : null; if (yh != null) ang = yh;
         const slot = ((e.uid * 0.6180339) % 1) * 2 - 1, dm = pd / this.px(1), cl = (v: number) => Math.min(1, Math.max(0, v));
         ang += slot * 0.9 * cl((dm - 3) / 6) * cl((45 - dm) / 15); // straight in from afar and for the final lunge
       }
@@ -584,6 +588,13 @@ export class Overrun {
     this.flowT = 0.3;
     const src = g.units.filter((u) => u.alive && u.dropT <= 0);
     f.flood(src, this.layout ? (ax, ay, bx, by) => this.gateBlocks(ax, ay, bx, by) : undefined);
+  }
+  /** t140: yuka pack steering, synced once per sim step (host only). */
+  pack: PackSteer | null = null;
+  private stepPack(g: Game, dt: number) {
+    const p = (this.pack ??= new PackSteer(this.S));
+    const bugs = g.enemies.filter((e) => e.alive && e.hunt && !e.manual).map((e) => ({ key: e, x: e.x, y: e.y, speedM: e.data.speed * this.K * this.S }));
+    p.update(dt, g.units.filter((u) => u.alive && u.dropT <= 0), bugs);
   }
   /** Keep monsters from stacking into one blob. */
   private separate(g: Game, e: Enemy, me: number) {

@@ -1,5 +1,5 @@
 // Hunting bugs and the city wall (t137).
-//   A pack of bugs fans out and closes from several sides (flanking slots), the hunting flow field covers the map and
+//   A pack of bugs fans out and closes from several sides (yuka pursuit/separation + flanking slots), the hunting flow field covers the map and
 //   steers around solids, and the city wall is solid in first person: the lane in front of it is walkable at its foot.
 // Usage: npm run build && node tests/e2e_hunt.mjs [--url http://localhost:4173/] [--no-shots]
 import { createRequire } from 'node:module';
@@ -84,6 +84,8 @@ try {
   let s1 = s0; for (let t = 0; t < 40; t++) { await pg.waitForTimeout(250); s1 = await spread(u0); if (s1.d < 13) break; }
   check(pack === 8 && s1.d < s0.d - 6, `the pack closes in (${s0.d.toFixed(1)} → ${s1.d.toFixed(1)} m)`);
   check(s1.sd > s0.sd + 0.2, `…and fans out around the survivor (bearing spread ${(s0.sd * 57.3).toFixed(0)}° → ${(s1.sd * 57.3).toFixed(0)}°)`);
+  const ps = await E(() => { const p = window.__overrun.ov.pack; return { steered: p.steered, size: p.size }; });
+  check(ps.steered > 20 && ps.size >= 1, `yuka pack steering drives them (${ps.steered} headings, ${ps.size} vehicles)`);
   await shot('pack');
   await E(() => window.__overrun.killMobs());
 
