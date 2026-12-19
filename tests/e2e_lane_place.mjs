@@ -1,4 +1,4 @@
-// Towers can stand close to the lanes on every listed map (t144).
+// Towers can stand close to the lanes on every listed map (t144), and the HQ gun reaches bugs mauling the gate (t145).
 //   Walks each lane, steps out perpendicular from its edge and records the first spot a dart monkey may stand.
 //   The median gap must stay small; El Morro's coarse land grid used to leave a ~85 px dead strip on both sides.
 // Usage: npm run build && node tests/e2e_lane_place.mjs [--url http://localhost:4173/]
@@ -42,6 +42,13 @@ try {
     check(r.n > 100 && r.median <= 20, `${mp}: towers stand within ${r.median} px of the lane edge (median over ${r.n} probes)`);
     check(r.onLane === 0, `${mp}: still no tower on the lane itself`);
   }
+  // t145: two scavengers parked at the gate with no tower in range get shot by the HQ gun
+  await pg.goto(`${base}index.html?map=morro`); await pg.waitForFunction(() => window.__game?.g, null, { timeout: 60000 }); await pg.waitForTimeout(800);
+  const uids = await pg.evaluate(() => { const H = window.__game; H.g.state = 'playing'; H.setSpeed(3); return [H.spawn('scavenger', 1, 0.995), H.spawn('scavenger', 1, 0.995)]; });
+  const gone = await pg.waitForFunction((u) => !window.__game.g.enemies.some((e) => u.includes(e.uid) && e.alive), uids, { timeout: 90000, polling: 300 }).then(() => true, () => false);
+  const hq = await pg.evaluate(() => [Math.round(window.__game.g.hq.health.hp), window.__game.g.hq.health.max]);
+  check(gone, 'the HQ gun kills bugs mauling the gate');
+  check(hq[0] >= hq[1] * 0.9, `the HQ barely scratched (${hq[0]}/${hq[1]})`);
   check(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs[0] : ''));
 } finally { await browser.close(); srv?.kill(); }
 console.log(`\n${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

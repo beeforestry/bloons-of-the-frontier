@@ -121,7 +121,10 @@ export class Building {
     if (s.gun && !g.overrun) { // t78: the HQ gun stays silent in Overrun (survivors earn their own kills)
       this.gunCd -= dt;
       if (this.gunCd <= 0) {
-        const tg = pickTargets(g.enemies, this, s.gun.range, TargetingMode.Close, { hitsAir: true, hitsGround: true, antiAir: true }, s.gun.pierce);
+        let tg = pickTargets(g.enemies, this, s.gun.range, TargetingMode.Close, { hitsAir: true, hitsGround: true, antiAir: true }, s.gun.pierce);
+        // t145: bugs mauling the gate are always in reach of the HQ gun, even where a lane ends beyond its range (El Morro's
+        // lanes stop ~276 px out). Before, two 4 HP scavengers there could wear down a full HQ and stall the wave forever.
+        if (!tg.length && this.isHQ) tg = g.enemies.filter((e) => e.alive && e.atBase && !e.ally).sort((a, b) => a.hp - b.hp).slice(0, s.gun.pierce);
         if (tg.length) {
           this.gunCd = 1 / s.gun.fireRate; this.recoil = 1;
           this.aim = Math.atan2(tg[0].y - this.y, tg[0].x - this.x);
