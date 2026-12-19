@@ -8,6 +8,8 @@ import { compressedFortTextures, createFortTextureLoader } from './fortTextures'
 import { ArrivalVisual, circuitUnit } from './arrival';
 import { installExhibits, installGaritas, upgrade, meadow, chiringas } from './Coastal';
 import { station } from './Stations';
+import { FpPerkKit } from './perks';
+import type { Overrun } from '../overrun/Overrun';
 import { guns } from '../overrun/Rounds';
 import { cloudDome } from './clouds';
 import { GunFx } from './gunfx';
@@ -231,6 +233,8 @@ export class Possess {
   private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private unitMesh!: THREE.InstancedMesh; private shotMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   build: FpBuild | null = null;
+  /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
+  perkKit: FpPerkKit | null = null;
   occl = new Occluders(); private wall: WallHit | null = null; wallBlocks = 0;
   night: Night | null = null; esplanade: Esplanade | null = null;
   private wallObjs: THREE.Object3D[] = [];
@@ -307,6 +311,9 @@ export class Possess {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, this.isCabras ? 2800 : this.real ? 1100 : 420); // t99: El Morro is ~1.4 km across the bay from Isla de Cabras
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld(); this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
+    if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.perkKit = new FpPerkKit({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, touch: this.touch, ov: this.g.overrun as unknown as Overrun, g: this.g,
+      weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
+      project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.build = new FpBuild({ scene: this.scene, g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y), model: (id) => this.protoModel(id) }, this.g.overrun as unknown as BuildOv);
     if (this.g.overrun?.rounds) {
       this.stations = this.g.overrun.rounds.racks.map(r => station(r, () => this.alive));
@@ -1012,9 +1019,9 @@ export class Possess {
           <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span></div>
         <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? '🗺 Tactical map (E/Tab)' : '⏏ Exit (Esc/E)'}</button></div>
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
-          <small>${mon ? `${mon.blurb} · bite ${mon.bite}` : `${this.isTower ? 'Stationary turret' : this.ovr ? 'WASD move' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞`}</small></div>
+          <small>${mon ? `${mon.blurb} · bite ${mon.bite}` : `${this.isTower ? 'Stationary turret' : this.ovr ? 'WASD move' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ${this.ovr && !this.isTower ? 'R reload · V perks' : 'ammo ∞'}`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">🦷 ${mon.ability}<br><small>Q / Space</small><i></i></button>` : ''}</div>
-        <div class="ps-help">${mon ? 'Mouse look · click/hold: bite · WASD prowl · Q/Space: ' + mon.ability : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · Q/1-2 abilities · F: enter/exit parked vehicle'}`}<br>${this.ovr ? 'E / Tab: tactical map (place towers)' : 'Esc or E: back to the 2D map'} · P pause</div>
+        <div class="ps-help">${mon ? 'Mouse look · click/hold: bite · WASD prowl · Q/Space: ' + mon.ability : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · Q/1-2 abilities · F: enter/exit parked vehicle'}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : ' · R reload · V perks'}` : 'Esc or E: back to the 2D map'} · P pause</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
@@ -1101,6 +1108,7 @@ export class Possess {
       if (s.pressed(BTN.START)) this.setPause(true);
       return 'LB/RB Pick · RT/Ⓐ Place · Ⓑ Cancel';
     }
+    const ph = this.perkKit?.pad(s); if (ph != null) { this.padFire = false; return ph; } // LB perks · RB reload (the shop owns the pad while open)
     if (s.pressed(BTN.B)) { this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
     if (s.pressed(BTN.Y) && !this.interact()) this.toggleVehicle();
@@ -1109,7 +1117,7 @@ export class Possess {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
       order.forEach((b, i) => { if (s.pressed(b) && ab[i]) this.ability(ab[i]); });
-      return `RT Fire · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle · Ⓑ Exit · ☰ Pause`;
+      return `RT Fire · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle${this.perkKit ? ' · RB Reload · LB Perks' : ''} · Ⓑ Exit · ☰ Pause`;
     }
     return `RT Fire${this.canScope ? ' · LT Scope' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
@@ -1140,13 +1148,14 @@ export class Possess {
     const k = e.key.toLowerCase();
     if (k === 'shift' && this.canScope) this.setAds(true);
     e.stopImmediatePropagation(); // the 2D game's hotkeys (WASD pan, Space, Q...) don't apply while possessed
+    if (!this.build?.active && this.perkKit?.key(k, e.repeat)) return; // V perks (and the shop's own keys while it is open)
     if (k === 'escape' && this.build?.active) { this.build.toggle(false); return; }
     if (k === 'b' && this.build && !e.repeat) { if (!this.build.toggle()) { this.g.toast((this.obj instanceof Unit && !!this.obj.data.vehicle) ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } return; }
     if (this.build?.active && /^[1-9]$/.test(k)) { this.build.select(+k - 1); return; }
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
     if (k === 'p') { this.setPause(!this.g.paused); return; }
     if (k === 'g' && !e.repeat) this.g.overrun?.rounds?.begin();
-    if (k === 'r' && !e.repeat) this.trade();
+    if (k === 'r' && !e.repeat) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.perkKit?.reload(); }
     if (k === 'f' && !e.repeat) { if (!this.interact()) this.toggleVehicle(); return; }
     this.keys.add(k);
     if (k === ' ') e.preventDefault();
@@ -1423,7 +1432,7 @@ export class Possess {
       fx -= this.padMove.y; sx += this.padMove.x;
     }
     const fwx = -Math.sin(this.yaw), fwz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    const ctl: ManualCtl = { ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active, target: best, mx: fwx * fx + rx * sx, my: fwz * fx + rz * sx, ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.perkKit?.canFire() ?? true), target: best, mx: fwx * fx + rx * sx, my: fwz * fx + rz * sx, ...(this.isBug ? { ab: this.abN } : {}) };
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
     this.sendT -= dt;
     if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN !== this.sentAb) { this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN; this.ctl = ctl; g.possessCtl(o, ctl); }
@@ -1432,7 +1441,7 @@ export class Possess {
     const shotNo = o instanceof Tower ? o.combat?.shotCount ?? 0 : o instanceof Enemy ? o.ov.bites : g.stats.manualShots;
     if (this.lastShot < 0) this.lastShot = shotNo;
     if (shotNo !== this.lastShot) {
-      this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1;
+      this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1; this.perkKit?.onShot();
       const ws = this.weaponSfx(); this.lastSfx = ws; g.fpAudio?.shot(ws);
       if (this.gunFx) { this.gunFx.setReduced(g.reduceFlash); this.gunFx.onShot(ws, this.adsK); }
       if (o instanceof Enemy) { if (this.g.overrun?.prey?.(o, aim)) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); } }
@@ -1444,13 +1453,14 @@ export class Possess {
       this.gunRoll = (Math.random() - 0.5) * 0.05;
       // t101: hit tick from the enemy the sim actually resolved this shot against (crosshair target or hitscan ray)
       const hitE = best ?? g.manualTgt; g.manualTgt = null;
-      if (hitE) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); this.killE = hitE; this.killT = 0.9; }
+      if (hitE) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); this.killE = hitE; this.killT = 0.9; this.perkKit?.onHit(hitE); }
       }
     }
     this.hitT -= dt; this.el.cross.classList.toggle('hit', this.hitT > 0);
     // t101: kill confirm when the enemy you just hit goes down (within ~0.9 s of your hit)
-    if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
+    if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.perkKit?.onKill(); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
     this.gunFx?.update(dt);
+    this.perkKit?.update(dt, (this.firing || this.padFire) && !g.paused && !this.build?.active);
     if (!this.gunFx?.owns) { this.flashT -= dt; this.flash.visible = this.flashT > 0 && !this.gunFx?.flashOn; if (this.flash.visible) this.flash.rotation.z = Math.random() * 3; }
     // recoil: kick back + muzzle climb + a little random roll; walking bob for troops
     const moving = !this.isTower && (Math.abs(ctl.mx) + Math.abs(ctl.my) > 0.1); this.bob += dt * (moving ? 9 : 1.5);
@@ -2037,7 +2047,8 @@ export class Possess {
   setMove(fwd: number, side: number) { this.joy.x = side; this.joy.y = -fwd; }
   state() {
     const o = this.obj;
-    return { kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, ao: !!this.ao, night: !!this.night, occl: { meshes: this.occl.ready.length, pending: this.occl.pending, blocks: this.wallBlocks }, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, placed: this.build.placed } : null, post: !!this.composer, quality: this.vm.quality, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3) };
+    const pk = this.perkKit;
+    return { perk: pk ? { mag: pk.mag.left, size: pk.mag.size, reloadT: +pk.mag.reloadT.toFixed(2), reloads: pk.mag.reloads, key: pk.mag.key, shop: pk.open, toast: pk.fb.lastToast, fb: { ...pk.fb.stats }, audio: { ...pk.audio.count } } : null, kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, ao: !!this.ao, night: !!this.night, occl: { meshes: this.occl.ready.length, pending: this.occl.pending, blocks: this.wallBlocks }, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, placed: this.build.placed } : null, post: !!this.composer, quality: this.vm.quality, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3) };
   }
   /** t101b: horizon tilt in degrees = how far the camera's right axis leans out of the horizontal plane (0 = level). */
   horizonRoll(): number {
@@ -2057,6 +2068,7 @@ export class Possess {
     if (this.obj.alive) this.g.possessCtl(this.obj, null);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose();
+    this.perkKit?.dispose(); this.perkKit = null;
     this.phys?.dispose(); this.phys = null;
     this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.fortTextures?.dispose();

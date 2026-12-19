@@ -21,6 +21,8 @@ export class Sfx {
   muted = false;
   volume = 0.35;
   /** t55: modest default, saved by the 🔉 button (0 = muted). */
+  /** survival perks: the running context + master gain for extra procedural cues (null while muted / suspended). */
+  bus(): { ctx: AudioContext; out: AudioNode } | null { return this.ctx && this.master && !this.muted && this.ctx.state === 'running' ? { ctx: this.ctx, out: this.master } : null; }
   setVolume(v: number) { this.volume = v; this.muted = v <= 0; if (this.master) this.master.gain.value = v; }
   unlock() {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
