@@ -215,16 +215,22 @@ export class Overrun {
     const p = this.me, it = OV_SHOP.find((s) => s.id === id), u = p?.unit;
     return !!p && !!it && p.role === 'survivor' && p.points >= this.shopCost(it) && p.towers < OV_MAX_TOWERS && !!u && u.alive && dist(u, at) <= OV_PLACE_RANGE;
   }
+  /** Why `p` can't build `id` at `at` ('' = it can), and the snapped spot. No side effects: the first-person build
+   *  preview and the real placement share it, so the ghost's colour never disagrees with the result. */
+  placeCheck(p: OvPlayer, id: string, at: Vec): { why: string; spot: ReturnType<Game['placementSpot']>; cost: number } {
+    const it = OV_SHOP.find((s) => s.id === id), cost = it ? this.shopCost(it) : 0, no = (why: string) => ({ why, spot: null, cost });
+    if (!it) return no('Not in the Overrun shop');
+    if (this.phase !== 'live') return no('Wait for the match to start');
+    if (p.role !== 'survivor' || !p.unit?.alive) return no('Only survivors can place towers');
+    if (p.towers >= OV_MAX_TOWERS) return no(`Tower limit reached (${OV_MAX_TOWERS})`);
+    if (p.points < cost) return no(`Need ${cost} ★ (have ${p.points})`);
+    if (dist(p.unit, at) > OV_PLACE_RANGE) return no('Too far from your unit — place towers near you');
+    const g = this.g, spot = g.placementSpot(id, at);
+    return spot ? { why: '', spot, cost } : no((!g.gridKind(id) && g.spotWhy(id, Math.round(at.x), Math.round(at.y))) || "Can't build there");
+  }
   place(p: OvPlayer, id: string, at: Vec): string {
-    const g = this.g, it = OV_SHOP.find((s) => s.id === id);
-    if (!it) return 'Not in the Overrun shop';
-    if (this.phase !== 'live') return 'Wait for the match to start';
-    if (p.role !== 'survivor' || !p.unit?.alive) return 'Only survivors can place towers';
-    const cost = this.shopCost(it);
-    if (p.points < cost) return `Need ${cost} pts (have ${p.points})`;
-    if (p.towers >= OV_MAX_TOWERS) return `Tower limit reached (${OV_MAX_TOWERS})`;
-    if (dist(p.unit, at) > OV_PLACE_RANGE) return 'Too far from your unit — place towers near you';
-    const s = g.placementSpot(id, at); if (!s) return "Can't build there";
+    const g = this.g, chk = this.placeCheck(p, id, at), s = chk.spot, cost = chk.cost;
+    if (chk.why || !s) return chk.why || "Can't build there";
     const t = new Tower(towerById(id), { ...g.grid.worldToCell({ x: s.x ?? at.x, y: s.y ?? at.y }), x: s.x, y: s.y }, g);
     t.owner = p.pid; g.occupyTower(t); g.towers.push(t); g.losVer++;
     p.points -= cost; p.towers++;

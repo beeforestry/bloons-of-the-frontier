@@ -210,7 +210,7 @@ export class OverrunUI {
         <div class="ov-grid">${OV_UNITS.map((u) => `<button class="ov-pick${u.vehicle ? ' veh' : ''}${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
           <img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${u.vehicle ? '🚙 VEHICLE · ' : ''}${esc(u.role)} · ❤ ${u.hp}</small><p>${esc(u.blurb)}</p></button>`).join('')}</div>
         ${roster}${kind === 'wait' ? '<p class="ov-wait">Waiting for the squad to pick…</p>' : ''}
-        <p class="ov-help">${ov.rounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS}). Press <b>E</b> for the tactical map to place towers.</p></div>`;
+        <p class="ov-help">${ov.rounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS}). Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map.</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => {
         const why = this.h.act('pick', { id: b.dataset.cls }); if (why) { this.h.g.toast(why, '#ff8a7a'); return; }
         this.picked = b.dataset.cls!; this.tick();

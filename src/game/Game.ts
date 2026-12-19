@@ -1270,21 +1270,23 @@ export class Game {
     return land;
   }
   /** Is a tower of `id` allowed with its centre at (x, y)? */
-  spotOk(id: string, x: number, y: number, ignore?: Tower): boolean {
+  spotOk(id: string, x: number, y: number, ignore?: Tower): boolean { return this.spotWhy(id, x, y, ignore) === ''; }
+  /** Why a free-placed tower can't stand at (x, y): '' = it can (t136: the first-person build preview shows the reason). */
+  spotWhy(id: string, x: number, y: number, ignore?: Tower): string {
     const R = this.towerRadius(id), m = this.map;
-    if (x < R || y < R || x > m.width - R || y > m.height - R) return false;
-    if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.55) return false;
+    if (x < R || y < R || x > m.width - R || y > m.height - R) return 'Off the edge of the map';
+    if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.55) return "That's the bugs' path — keep it clear";
     const k = R * 0.7;
     for (const [sx, sy] of [[x, y], [x + k, y], [x - k, y], [x, y + k], [x, y - k]]) {
-      if (!this.surfaceOk(id, sx, sy)) return false;
+      if (!this.surfaceOk(id, sx, sy)) return this.isWaterAt(sx, sy) && !this.isWaterAt(x, y) ? 'Too close to the water' : this.isWaterAt(x, y) ? "That's water" : "This ground isn't buildable";
       const o = this.grid.occupant(...(Object.values(this.grid.worldToCell({ x: sx, y: sy })) as [number, number]));
-      if (o && o !== ignore && o.alive && this.gridKind(o.data.id)) return false;
+      if (o && o !== ignore && o.alive && this.gridKind(o.data.id)) return 'A wall is in the way';
     }
-    for (const t of this.towers) if (t.alive && t !== ignore && Math.hypot(t.x - x, t.y - y) < (R + this.towerRadius(t.data.id)) * 0.92) return false;
-    for (const b of this.buildings) if (b.alive && Math.hypot(b.x - x, b.y - y) < R + (b.isHQ ? 110 : 50)) return false;
-    for (const e of this.envs) if (Math.hypot(e.x - x, e.y - y) < R + 34) return false;
-    if (this.nearOsm(id, x, y)) return false;
-    return true;
+    for (const t of this.towers) if (t.alive && t !== ignore && Math.hypot(t.x - x, t.y - y) < (R + this.towerRadius(t.data.id)) * 0.92) return `Too close to the ${t.data.name}`;
+    for (const b of this.buildings) if (b.alive && Math.hypot(b.x - x, b.y - y) < R + (b.isHQ ? 110 : 50)) return b.isHQ ? 'Too close to the HQ' : 'Too close to a building';
+    for (const e of this.envs) if (Math.hypot(e.x - x, e.y - y) < R + 34) return 'Too close to a structure';
+    if (this.nearOsm(id, x, y)) return 'Up against a building or vehicle';
+    return '';
   }
   /** t123: a tower's solid (plus a trooper's width either side) may not touch an OSM building or a parked vehicle that first
    *  person draws, so no tower ends up wedged against one (the moved lanes freed grid cells next to some parked vehicles). */

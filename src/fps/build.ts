@@ -1,0 +1,183 @@
+// t136: place Overrun towers from first person. B (pad: View) opens a build bar; a see-through copy of the picked tower
+// follows the crosshair on the ground (green = it fits, red = it doesn't, with the reason under the crosshair), its range
+// ring drapes over the terrain, green markers show every buildable spot around you (a magnet snaps onto them), and click / RT / Ⓐ builds it through the same host action as the tactical map.
+import * as THREE from 'three';
+import { towerById } from '../data/towers';
+import { OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE } from '../overrun/data';
+import { assetUrl } from '../assetUrl';
+import type { Game } from '../game/Game';
+import type { Vec } from '../core/types';
+
+/** What the build mode needs from the overrun match (kept structural so this file doesn't pull the whole mode in). */
+export interface BuildOv {
+  me: { points: number; towers: number; unit: { x: number; y: number; alive: boolean } | null } | null;
+  placeCheck(p: NonNullable<BuildOv['me']>, id: string, at: Vec): { why: string; spot: { x?: number; y?: number; c: number; r: number } | null; cost: number };
+  shopCost(it: (typeof OV_SHOP)[number]): number;
+  actLocal?: (a: string, d: Record<string, unknown>) => string;
+}
+export interface BuildHost {
+  scene: THREE.Scene; g: Game; S: number; root: HTMLElement;
+  /** ground height (m) under map px */
+  h: (x: number, y: number) => number;
+  /** a fresh model of tower `id` at tier 0 (root stands on y=0, already scaled like the placed tower) */
+  model: (id: string) => THREE.Object3D;
+}
+
+const REACH_M = 28;        // the crosshair ray looks this far for ground (m); placement range still applies on top
+const MIN_M = 4.5;         // never closer than this (horizontal m): a tower dropped at your feet would wall you in and fill the view
+const RING_N = 72;
+const SPOT_M = 2.0;        // build-marker spacing (m)
+const SPOT_R = 34;         // markers are shown this far around you (m)
+const SPOT_MAX = 900;
+const MAGNET_M = 2.6;      // a crosshair this close to a marker snaps the ghost onto it
+
+export class FpBuild {
+  active = false; sel = 0; at: Vec | null = null; ok = false; why = '';
+  placed = 0; refused = 0;
+  private ghost = new THREE.Group(); private model: THREE.Object3D | null = null; private modelId = '';
+  private ring: THREE.LineLoop; private ringPos: Float32Array; private foot: THREE.Mesh;
+  private okMat = new THREE.MeshStandardMaterial({ color: 0x7dff9a, emissive: 0x1f7a34, transparent: true, opacity: 0.5, depthWrite: false, roughness: 0.6 });
+  private badMat = new THREE.MeshStandardMaterial({ color: 0xff6a5a, emissive: 0x7a1f1a, transparent: true, opacity: 0.45, depthWrite: false, roughness: 0.6 });
+  private ringMat = new THREE.LineBasicMaterial({ color: 0x9dffb2, transparent: true, opacity: 0.95, depthWrite: false });
+  private bar: HTMLDivElement; private tip: HTMLDivElement; private sig = '';
+  /** buildable spots around you for the picked tower (map px), drawn as green ground markers */
+  spots: Vec[] = []; private spotKey = ''; private spotT = 0; private spotMesh: THREE.InstancedMesh; spotMs = 0;
+  private spotMat = new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+  private m4 = new THREE.Matrix4();
+  private v = new THREE.Vector3();
+
+  constructor(private host: BuildHost, private ov: BuildOv) {
+    const mk = (n: number) => new Float32Array(n * 3);
+    this.ringPos = mk(RING_N);
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(this.ringPos, 3));
+    this.ring = new THREE.LineLoop(rg, this.ringMat); this.ring.frustumCulled = false; this.ring.renderOrder = 5;
+    this.foot = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, opacity: 0.28, depthWrite: false }));
+    this.foot.renderOrder = 4;
+    this.spotMesh = new THREE.InstancedMesh(new THREE.RingGeometry(0.2, 0.38, 4, 1).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), this.spotMat, SPOT_MAX);
+    this.spotMesh.count = 0; this.spotMesh.frustumCulled = false; this.spotMesh.renderOrder = 4; this.spotMesh.name = 'fp_build_spots';
+    this.ghost.add(this.foot); this.ghost.visible = false; this.ghost.name = 'fp_build_ghost';
+    for (const o of [this.ghost, this.ring, this.spotMesh]) { o.userData.arcade = true; o.visible = false; host.scene.add(o); }
+    this.bar = document.createElement('div'); this.bar.className = 'ps-build'; this.bar.hidden = true;
+    this.tip = document.createElement('div'); this.tip.className = 'ps-build-tip'; this.tip.hidden = true;
+    host.root.append(this.bar, this.tip);
+    this.bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.bar.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); if (b) this.select(+b.dataset.i!); });
+  }
+  get id() { return OV_SHOP[this.sel].id; }
+  /** Survivor on foot in a live match: the only time the build bar opens. */
+  can() { const p = this.ov.me; return !!p?.unit?.alive; }
+  toggle(on = !this.active) {
+    if (on && !this.can()) return false;
+    this.active = on; this.sig = '';
+    if (on) { const i = this.firstAffordable(); if (i >= 0 && !this.affordable(this.sel)) this.sel = i; }
+    else { this.ghost.visible = this.ring.visible = this.spotMesh.visible = false; this.tip.hidden = true; }
+    this.bar.hidden = !on; this.host.root.classList.toggle('building', on);
+    return true;
+  }
+  select(i: number) { if (i < 0 || i >= OV_SHOP.length) return; this.sel = i; this.sig = ''; this.spotKey = ''; if (!this.active) this.toggle(true); }
+  cycle(d: number) { this.select((this.sel + d + OV_SHOP.length) % OV_SHOP.length); }
+  private affordable(i: number) { const p = this.ov.me; return !!p && p.points >= this.ov.shopCost(OV_SHOP[i]); }
+  private firstAffordable() { for (let i = 0; i < OV_SHOP.length; i++) if (this.affordable(i)) return i; return -1; }
+
+  /** Per frame: crosshair ray -> ground point, snapped spot, ghost + rings + HUD. */
+  update(ray: THREE.Ray, dt: number) {
+    if (!this.active) return;
+    if (!this.can()) { this.toggle(false); return; }
+    const { S, h } = this.host, p = this.ov.me!;
+    this.ensureModel();
+    // march the crosshair ray against the walkable ground (heightfield: the same surface towers stand on)
+    let hit: THREE.Vector3 | null = null; const o = ray.origin, d = ray.direction;
+    for (let t = 0.6, prev = 0.6; t <= REACH_M; prev = t, t += t < 8 ? 0.25 : 0.5) {
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+      if (y <= h(x / S, z / S)) { // bisect the crossing for a steady point on slopes
+        let a = prev, b = t; for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (o.y + d.y * m <= h((o.x + d.x * m) / S, (o.z + d.z * m) / S)) b = m; else a = m; }
+        hit = this.v.set(o.x + d.x * b, 0, o.z + d.z * b); break;
+      }
+    }
+    // looking at the sky / too far: hold the ghost at the reach limit along your view so it stays in sight
+    if (!hit) { const L = Math.hypot(d.x, d.z) || 1, r = Math.min(REACH_M, OV_PLACE_RANGE * S) * 0.6; hit = this.v.set(o.x + (d.x / L) * r, 0, o.z + (d.z / L) * r); }
+    { const ex = hit.x - o.x, ez = hit.z - o.z, L = Math.hypot(ex, ez), hx = Math.hypot(d.x, d.z) || 1;
+      if (L < MIN_M) { const ux = L > 0.3 ? ex / L : d.x / hx, uz = L > 0.3 ? ez / L : d.z / hx; hit.set(o.x + ux * MIN_M, 0, o.z + uz * MIN_M); } }
+    this.refreshSpots(p, dt);
+    let want = { x: hit.x / S, y: hit.z / S }, chk = this.ov.placeCheck(p, this.id, want);
+    if (chk.why && this.spots.length) { // magnet: just off a buildable patch -> snap onto its nearest marker
+      let best: Vec | null = null, bd = (MAGNET_M / S) ** 2;
+      for (const q of this.spots) { const dd = (q.x - want.x) ** 2 + (q.y - want.y) ** 2; if (dd < bd) { bd = dd; best = q; } }
+      if (best) { const c2 = this.ov.placeCheck(p, this.id, best); if (!c2.why) { want = best; chk = c2; } }
+    }
+    const at = chk.spot && chk.spot.x !== undefined ? { x: chk.spot.x, y: chk.spot.y! } : chk.spot ? this.host.g.grid.cellCenter(chk.spot.c, chk.spot.r) : want;
+    this.at = at; this.ok = !chk.why; this.why = chk.why;
+    // ghost: model + footprint, tinted; a slow bob so it reads as a preview, not a built tower
+    const gy = h(at.x, at.y);
+    this.ghost.visible = true; this.ghost.position.set(at.x * S, gy + 0.03 + (this.ok ? Math.sin(performance.now() / 260) * 0.04 : 0), at.y * S);
+    this.ghost.rotation.y += dt * 0.35;
+    const mat = this.ok ? this.okMat : this.badMat;
+    this.model?.traverse((m) => { if ((m as THREE.Mesh).isMesh && (m as THREE.Mesh).material !== mat) (m as THREE.Mesh).material = mat; });
+    const fr = this.host.g.towerRadius(this.id) * S; this.foot.scale.setScalar(Math.max(0.6, fr)); (this.foot.material as THREE.MeshBasicMaterial).color.set(this.ok ? 0x7dff9a : 0xff6a5a);
+    // range ring, draped over the ground
+    const rng = (towerById(this.id).tiers[0].combat?.range ?? 0) * S;
+    this.ring.visible = rng > 0.5; if (this.ring.visible) { this.drape(this.ringPos, RING_N, at, rng / S, 0.12); this.ringMat.color.set(this.ok ? 0x9dffb2 : 0xffa090); this.ring.geometry.attributes.position.needsUpdate = true; }
+    // HUD
+    this.tip.hidden = false; this.tip.className = 'ps-build-tip ' + (this.ok ? 'ok' : 'no');
+    const it = OV_SHOP[this.sel], tip = this.ok ? `<b>${esc(towerById(it.id).name)}</b> · ${chk.cost} ★ — <kbd>Click</kbd><kbd class="pad">RT</kbd> build · <kbd>Right-click</kbd><kbd class="pad">Ⓑ</kbd> cancel` : `⛔ ${esc(chk.why)}${this.spots.length && /ground|water|path|wall|structure|building|HQ/.test(chk.why) ? ' — build on the <b>green markers</b>' : !this.spots.length && /ground|water|path/.test(chk.why) ? ' — no buildable ground near you, move on' : ''}`;
+    if (this.tip.innerHTML !== tip) this.tip.innerHTML = tip;
+    const sig = `${this.sel}|${p.points}|${p.towers}`;
+    if (sig !== this.sig) {
+      this.sig = sig;
+      this.bar.innerHTML = `<div class="hd">🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · <kbd>1-${OV_SHOP.length}</kbd>/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> pick</small></div><div class="row">${OV_SHOP.map((s, i) => {
+        const c = this.ov.shopCost(s), can = p.points >= c;
+        return `<button data-i="${i}" class="${i === this.sel ? 'on' : ''}${can ? '' : ' poor'}"><i>${i + 1}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em>${c} ★</em></button>`;
+      }).join('')}</div>`;
+    }
+  }
+  /** Re-sample the buildable spots around you when you move, pick another tower or a tower goes up (and every 2 s). */
+  private refreshSpots(p: NonNullable<BuildOv['me']>, dt: number) {
+    const { S, h, g } = this.host, u = p.unit!, step = SPOT_M / S, id = this.id;
+    const key = `${id}|${Math.round(u.x / (3 / S))}|${Math.round(u.y / (3 / S))}|${g.towers.length}|${p.points >= this.ov.shopCost(OV_SHOP[this.sel]) ? 1 : 0}`;
+    this.spotT -= dt; if (key === this.spotKey && this.spotT > 0) return;
+    this.spotKey = key; this.spotT = 2; const t0 = performance.now();
+    const R = Math.min(SPOT_R / S, OV_PLACE_RANGE), grid = g.gridKind(id), out: Vec[] = [];
+    const ox = Math.round(u.x / step) * step, oy = Math.round(u.y / step) * step; // world-anchored lattice: markers don't swim as you walk
+    for (let y = oy - R; y <= oy + R && out.length < SPOT_MAX; y += step) for (let x = ox - R; x <= ox + R && out.length < SPOT_MAX; x += step) {
+      const dx = x - u.x, dy = y - u.y; if (dx * dx + dy * dy > R * R || dx * dx + dy * dy < (MIN_M / S) ** 2) continue;
+      if (grid ? g.placementSpot(id, { x, y }) : !g.spotWhy(id, Math.round(x), Math.round(y))) out.push({ x, y });
+    }
+    this.spots = out; this.spotMesh.count = out.length;
+    out.forEach((q, i) => { this.m4.makeTranslation(q.x * S, h(q.x, q.y) + 0.05, q.y * S); this.spotMesh.setMatrixAt(i, this.m4); });
+    this.spotMesh.instanceMatrix.needsUpdate = true; this.spotMesh.visible = out.length > 0;
+    this.spotMs = performance.now() - t0;
+  }
+  /** Build at the ghost. Returns the refusal ('' = sent). Stays in build mode with Shift held (or after a refusal). */
+  confirm(keep = false): string {
+    if (!this.active || !this.at) return 'not building';
+    const p = this.ov.me; if (!p) return 'no player';
+    const chk = this.ov.placeCheck(p, this.id, this.at);
+    const why = chk.why || (this.ov.actLocal?.('place', { id: this.id, x: Math.round(this.at.x), y: Math.round(this.at.y) }) ?? 'no match');
+    const g = this.host.g;
+    if (why) { this.refused++; g.toast(why, '#ff8a7a'); g.sfx('error'); this.flash('no'); return why; }
+    this.placed++; g.toast(`${towerById(this.id).name} built`, '#9ff7b0'); this.flash('ok'); this.sig = '';
+    if (!keep) this.toggle(false);
+    return '';
+  }
+  private flash(k: string) { this.bar.classList.remove('flash-ok', 'flash-no'); void this.bar.offsetWidth; this.bar.classList.add('flash-' + k); }
+  private ensureModel() {
+    if (this.modelId === this.id) return;
+    if (this.model) this.ghost.remove(this.model);
+    this.modelId = this.id; this.model = this.host.model(this.id);
+    this.model.traverse((m) => { m.castShadow = false; m.receiveShadow = false; m.renderOrder = 3; });
+    this.ghost.add(this.model); this.ghost.rotation.y = 0;
+  }
+  /** ring of radius r map px around c, lifted `lift` m over the ground at each vertex */
+  private drape(buf: Float32Array, n: number, c: Vec, r: number, lift: number) {
+    const { S, h } = this.host;
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, x = c.x + Math.cos(a) * r, y = c.y + Math.sin(a) * r; buf[i * 3] = x * S; buf[i * 3 + 1] = h(x, y) + lift; buf[i * 3 + 2] = y * S; }
+  }
+  dispose() {
+    for (const o of [this.ghost, this.ring, this.spotMesh]) this.host.scene.remove(o);
+    this.spotMesh.geometry.dispose(); this.spotMat.dispose();
+    this.ring.geometry.dispose(); this.foot.geometry.dispose();
+    for (const m of [this.okMat, this.badMat, this.ringMat, this.foot.material as THREE.Material]) m.dispose();
+    this.bar.remove(); this.tip.remove();
+  }
+}
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

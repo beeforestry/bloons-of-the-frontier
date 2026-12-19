@@ -42,6 +42,8 @@ import { ENEMIES } from '../data/enemies';
 import { loadGlbClone, loadGlbParts, TOWER_GLB, GUN_GLB, unitGlb, unitVmGlb, UNIT_VM } from './glbModels';
 import { setMatQuality, matOf } from './mats';
 import { towerMesh } from './towers3d';
+import { FpBuild, type BuildOv } from './build';
+import { towerById } from '../data/towers';
 import { detailGround, groundTime, waterNormal, groundTex, WET } from './groundTex';
 import { floraField, decoTo3D, type FloraItem, type FloraKind } from './flora';
 import { buildWarzone, envStructure, type WarFx } from './warzone';
@@ -177,6 +179,8 @@ export class Possess {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   root: HTMLDivElement; touch = coarse();
   yaw = 0; pitch = -0.12; keys = new Set<string>(); firing = false; locked = false;
+  /** t136: first-person tower placement (Overrun survivors on foot) */
+  build: FpBuild | null = null;
   joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }; lookId = -1; lookX = 0; lookY = 0;
   ctl: ManualCtl = { aim: 0, fire: false, target: null, mx: 0, my: 0 };
   fps = 60; private fpsAcc = 0; private fpsN = 0; private slow = 0; private pr = 1;
@@ -288,6 +292,7 @@ export class Possess {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, this.isCabras ? 2800 : this.real ? 1100 : 420); // t99: El Morro is ~1.4 km across the bay from Isla de Cabras
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld(); this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
+    if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.build = new FpBuild({ scene: this.scene, g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y), model: (id) => this.protoModel(id) }, this.g.overrun as unknown as BuildOv);
     // face the nearest enemy (or the HQ's lanes) on entry
     const near = (this.isBug ? this.g.units : this.g.enemies).filter((e) => e.alive).sort((a, b) => (a.x - obj.x) ** 2 + (a.y - obj.y) ** 2 - ((b.x - obj.x) ** 2 + (b.y - obj.y) ** 2))[0];
     const look = near ?? { x: this.g.map.width / 2, y: this.g.map.height / 2 };
@@ -855,6 +860,14 @@ export class Possess {
     }
     this.scene.add(m); this.bossModels.set(e, m); return m;
   }
+  /** t136: a tier-0 model of tower `id` with no Tower behind it (the first-person build ghost), scaled like a placed one. */
+  private protoModel(id: string): THREE.Object3D {
+    const root = new THREE.Group(), glb = TOWER_GLB[id];
+    root.scale.setScalar(towerById(id).tiers[0].visual?.scale ?? 1);
+    if (glb) void loadGlbClone(glb).then((m) => { if (!this.alive) return; m.scale.setScalar(1.15); root.add(m); });
+    else { const tm = towerMesh(id, 0); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
+    return root;
+  }
   private towerModel(t: Tower) {
     let m = this.towerModels.get(t);
     if (m && m.tier !== t.tier) { this.scene.remove(m.root); this.towerModels.delete(t); m = undefined; }
@@ -905,7 +918,7 @@ export class Possess {
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} · bite ${mon.bite}` : `${this.isTower ? 'Stationary turret' : this.ovr ? 'WASD move' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">🦷 ${mon.ability}<br><small>Q / Space</small><i></i></button>` : ''}</div>
-        <div class="ps-help">${mon ? 'Mouse look · click/hold: bite · WASD prowl · Q/Space: ' + mon.ability : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}`}<br>${this.ovr ? 'E / Tab: tactical map (place towers)' : 'Esc or E: back to the 2D map'} · P pause</div>
+        <div class="ps-help">${mon ? 'Mouse look · click/hold: bite · WASD prowl · Q/Space: ' + mon.ability : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b>' : ''}`}<br>${this.ovr ? 'E / Tab: tactical map (place towers)' : 'Esc or E: back to the 2D map'} · P pause</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
@@ -925,6 +938,11 @@ export class Possess {
     for (const id of ['exit', 'pause']) $(id).onpointerdown = (e) => e.stopPropagation();
     this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerdown = (e) => e.stopPropagation(); b.onclick = () => b.dataset.bug ? this.bugAbility() : this.ability(b.dataset.ab as AbilityId); });
     cv.addEventListener('mousedown', (e) => {
+      if (this.build?.active && !this.touch) { // building: left builds, right cancels (no shots, no aim)
+        if (e.button === 2) this.build.toggle(false);
+        else if (e.button === 0) { if (!this.locked) void cv.requestPointerLock?.(); else this.build.confirm(e.shiftKey); }
+        return;
+      }
       if (!this.touch && e.button === 2) { this.setAds(true); return; }
       if (this.touch || e.button !== 0) return;
       if (!this.locked) { void cv.requestPointerLock?.(); }
@@ -932,6 +950,7 @@ export class Possess {
     });
     addEventListener('mouseup', this.onUp);
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    cv.addEventListener('wheel', (e) => { if (this.build?.active) { e.preventDefault(); this.build.cycle(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
     document.addEventListener('pointerlockchange', this.onLock);
     addEventListener('mousemove', this.onMouse);
     addEventListener('keydown', this.onKey, true); addEventListener('keyup', this.onKeyUp, true);
@@ -969,6 +988,15 @@ export class Possess {
     const ads = s.lt > 0.35; if (ads !== this.padAds) { this.padAds = ads; this.setAds(ads); }
     if (s.pressed(BTN.L3) && this.canIron) { this.sprint = !this.sprint; if (this.sprint) this.setAds(false); }
     if (this.sprint && Math.hypot(s.lx, s.ly) < 0.3 && this.keys.size === 0) this.sprint = false; // stopped: sprint ends (CoD-style toggle)
+    if (this.build && s.pressed(BTN.BACK)) { if (!this.build.toggle()) { this.g.toast('Only survivors on foot can build', '#ff8a7a'); this.g.sfx('error'); } }
+    if (this.build?.active) { // building: LB/RB pick, RT/Ⓐ build, Ⓑ cancel; no shots, no abilities
+      this.padFire = false;
+      if (s.pressed(BTN.LB)) this.build.cycle(-1); if (s.pressed(BTN.RB)) this.build.cycle(1);
+      if (s.pressed(BTN.RT) || s.pressed(BTN.A)) this.build.confirm();
+      if (s.pressed(BTN.B)) this.build.toggle(false);
+      if (s.pressed(BTN.START)) this.setPause(true);
+      return 'LB/RB Pick tower · RT/Ⓐ Build · Ⓑ Cancel · ☰ Pause';
+    }
     if (s.pressed(BTN.B)) { this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
     if (s.pressed(BTN.Y) && !this.interact()) this.toggleVehicle();
@@ -977,7 +1005,7 @@ export class Possess {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
       order.forEach((b, i) => { if (s.pressed(b) && ab[i]) this.ability(ab[i]); });
-      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy · Ⓑ Exit`;
+      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''} · Ⓑ Exit`;
     }
     return `RT Fire${this.canScope ? ' · LT Scope' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
@@ -1092,7 +1120,10 @@ export class Possess {
     if (k === 'shift' && this.canScope) this.setAds(true);
     else if (k === 'shift' && this.canIron) { this.sprint = true; this.setAds(false); }
     e.stopImmediatePropagation(); // the 2D game's hotkeys (WASD pan, Space, Q...) don't apply while possessed
+    if (k === 'escape' && this.build?.active) { this.build.toggle(false); return; } // Esc first closes the build bar
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
+    if (k === 'b' && this.build && !e.repeat) { if (!this.build.toggle()) { this.g.toast(this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } return; }
+    if (this.build?.active && /^[1-9]$/.test(k)) { this.build.select(+k - 1); return; } // number keys pick a tower while building
     if (k === 'p') { this.setPause(!this.g.paused); return; }
     if (k === 'f' && !e.repeat) { if (!this.interact()) this.toggleVehicle(); return; }
     this.keys.add(k);
@@ -1398,6 +1429,7 @@ export class Possess {
     if (best) aim = Math.atan2(best.y - o.y, best.x - o.x);
     else if (d.y < -0.02) { const t = -(eye.y - standH(g.map, o.x, o.y)) / d.y; aim = Math.atan2(eye.z + d.z * t - o.y * S, eye.x + d.x * t - o.x * S); }
     this.el.cross.classList.toggle('on', !!best || (o instanceof Enemy && !!this.g.overrun?.prey?.(o, aim)));
+    if (this.build?.active && !g.paused) this.build.update(this.ray.ray, dt);
     // movement (troops): camera-relative WASD / stick -> world axes (map px)
     let fx = 0, sx = 0;
     if (!this.isTower) {
@@ -1413,7 +1445,7 @@ export class Possess {
     const sprinting = this.sprint && this.canIron && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     if (sprinting && (this.firing || this.padFire)) this.sprint = false;
-    const ctl: ManualCtl = { aim, fire: (this.firing || this.padFire) && !g.paused && this.sprintK < 0.35 && this.raiseK < 0.6, target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && this.sprintK < 0.35 && this.raiseK < 0.6, target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
@@ -1858,7 +1890,7 @@ export class Possess {
       const id = b.dataset.ab as AbilityId, left = o.squad.abilityCd[id] ?? 0, tot = ABILITIES[id].cooldown ?? 1;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
-    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? 'Click to look & bite · E/Tab: tactical map' : this.ovr ? 'Click to aim & fire · E/Tab: tactical map' : 'Click to aim & fire · Esc/E to exit';
+    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? 'Click to look & bite · E/Tab: tactical map' : this.ovr ? 'Click to aim & fire · B: build · E/Tab: tactical map' : 'Click to aim & fire · Esc/E to exit';
     if (this.el.veh) {
       let t = '';
       if (o instanceof Unit && !o.isWorker) {
@@ -1903,7 +1935,7 @@ export class Possess {
   setMove(fwd: number, side: number) { this.joy.x = side; this.joy.y = -fwd; }
   state() {
     const o = this.obj;
-    return { kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3),
+    return { kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, why: this.build.why, at: this.build.at, placed: this.build.placed, refused: this.build.refused, spots: this.build.spots.length, spotMs: +this.build.spotMs.toFixed(1), firstSpot: this.build.spots[0] ?? null } : null, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3),
       feel: { ads: +this.adsK.toFixed(2), sprint: +this.sprintK.toFixed(2), sprintOn: this.sprint, raise: +this.raiseK.toFixed(2), drink: +this.drinkT.toFixed(2), bottle: !!this.bottle?.visible, punch: +this.punchP.x.toFixed(4), recoil: +this.rcZ.x.toFixed(4), sway: +this.swayX.x.toFixed(4), gun: this.gun.position.toArray().map((v) => +v.toFixed(3)), fov: +this.camera.fov.toFixed(1), spread: this.crossSp, cross: this.el.cross.className } };
   }
   /** t101b: horizon tilt in degrees = how far the camera's right axis leans out of the horizontal plane (0 = level). */
@@ -1917,7 +1949,7 @@ export class Possess {
     if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null);
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
     this.g.fpAudio?.ambient?.(null, 0); this.g.fpAudio?.listener?.(null);
-    cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null;
     removeEventListener('resize', this.resize); removeEventListener('keydown', this.onKey, true); removeEventListener('keyup', this.onKeyUp, true);
     removeEventListener('mousemove', this.onMouse); removeEventListener('mouseup', this.onUp); document.removeEventListener('pointerlockchange', this.onLock);
     if (document.pointerLockElement) void document.exitPointerLock();
