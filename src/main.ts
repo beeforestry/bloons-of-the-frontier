@@ -7,7 +7,7 @@ import './style.css';
 import { Game } from './game/Game';
 import { Renderer, dmgTextPx, type ViewState } from './render/Renderer';
 import { Hud } from './ui/Hud';
-import { loadSprites, IMG } from './render/sprites';
+import { loadSprites, loadMapImage, mapThumb, IMG } from './render/sprites';
 import { assetUrl } from './assetUrl';
 import { PLAYABLE_MAPS, DEFAULT_MAP, resolveMap, resolveMapId } from './data/maps';
 import { validateAll, towerPower } from './data/validate';
@@ -51,15 +51,17 @@ async function boot() {
   // Dev-time upgrade-rule validation (also enforced in `npm run build`).
   const issues = validateAll();
   if (issues.length) { console.warn(`[validate] ${issues.length} data issue(s):`); for (const i of issues) console.warn('  ' + i); }
-  await loadSprites(PLAYABLE_MAPS.map((m) => m.image));
   const menu = document.getElementById('maps')!;
   for (const m of PLAYABLE_MAPS) {
     const b = document.createElement('button');
     b.className = 'map-pick'; b.dataset.map = m.id;
-    b.innerHTML = `<img src="${assetUrl(m.image)}" alt=""><span>${m.name}</span>`;
+    b.innerHTML = `<img src="${assetUrl(mapThumb(m.image))}" alt="" fetchpriority="high"><span>${m.name}</span>`;
     b.onclick = () => start(m.id, diff);
     menu.appendChild(b);
   }
+  // Menu cards first (their small thumbnails go out ahead), then everything else in the background: game sprites (~3 MB) and full map art keep loading while the player picks a mode;
+  // start() waits for the sprites only if someone clicks before they land.
+  spritesReady = loadSprites(PLAYABLE_MAPS.map((m) => m.image), false).then(() => { spritesDone = true; });
   // Difficulty select (remembered). Medium is the default so a bare map click = Medium.
   const qs = new URLSearchParams(location.search);
   let diff = (qs.get('diff') ?? LS.get('bof.difficulty') ?? 'medium') as DifficultyId;
@@ -96,9 +98,22 @@ async function boot() {
   if (q) start(resolveMapId(q), diff);
 }
 
-function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = false, mp?: MpStart, resume?: SaveData, ovs?: OvStart) {
+let spritesReady: Promise<void> = Promise.resolve();
+let spritesDone = false;
+let startQueued = false;
+function start(...args: Parameters<typeof startNow>) {
+  if (spritesDone) return startNow(...args);
+  if (startQueued) return;
+  startQueued = true;
+  const note = document.createElement('div');
+  note.id = 'boot-loading'; note.textContent = 'Loading…';
+  document.body.appendChild(note);
+  void spritesReady.then(() => { note.remove(); startQueued = false; startNow(...args); });
+}
+function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = false, mp?: MpStart, resume?: SaveData, ovs?: OvStart) {
   document.getElementById('menu')!.classList.remove('show');
   const map = resolveMap(mapId);
+  void loadMapImage(map.image); // already in flight from boot; this is a no-op unless the map was not preloaded
   if (resume && resume.map !== map.id) resume = undefined; // hidden/unknown save: start El Morro fresh, do not crash
   if (mp && mp.settings.map !== map.id) mp.settings.map = map.id;
   if (ovs && ovs.map !== map.id) ovs.map = map.id;

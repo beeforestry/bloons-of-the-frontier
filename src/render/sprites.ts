@@ -29,8 +29,18 @@ function load(key: string, src: string) {
   });
 }
 
-export async function loadSprites(mapImages: string[]) {
-  await Promise.all([...Object.entries(FILES).map(([k, v]) => load(k, v)), ...mapImages.map((m) => load('map:' + m, m))]);
+/** Full-size map art loads on its own (not awaited by the menu): the renderer and minimap draw a plain field until it lands. */
+const mapLoads = new Map<string, Promise<void>>();
+export function loadMapImage(src: string): Promise<void> {
+  let p = mapLoads.get(src);
+  if (!p) { p = load('map:' + src, src); mapLoads.set(src, p); }
+  return p;
+}
+/** Menu card thumbnail for a map image (assets/maps/x.webp -> assets/maps/x_thumb.webp); falls back to the full image. */
+export const mapThumb = (src: string) => (/\.webp$/.test(src) ? src.replace(/\.webp$/, '_thumb.webp') : src);
+export async function loadSprites(mapImages: string[], awaitMaps = true) {
+  const maps = mapImages.map(loadMapImage);
+  await Promise.all([...Object.entries(FILES).map(([k, v]) => load(k, v)), ...(awaitMaps ? maps : [])]);
   for (const k of ['unsc_autoturret', 'unsc_rail', 'unsc_flak']) for (let t = 0; t < 3; t++) IMG[`${k}_icon_${t}`] = turretIcon(k, t);
   // t64: painted v3 vehicle/naval sprites for HUD; mil yaw / procedural icons are fallbacks only.
   for (const k of ['tank', 'heli']) for (let t = 0; t < 3; t++) {
