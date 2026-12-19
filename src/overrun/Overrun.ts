@@ -11,6 +11,8 @@ import { standH } from '../data/terrain';
 //    owner); points buy base-tier towers placed near your survivor.
 // =============================================================================
 import { Rounds } from './Rounds';
+import { perkFx, perkBuy, perkOnHit, perkStep } from '../fps/perks';
+import type { HitOpts } from '../core/types';
 import type { Game } from '../game/Game';
 import { Enemy } from '../entities/Enemy';
 import { Squad, Unit } from '../entities/Unit';
@@ -30,6 +32,8 @@ export interface OvPlayer {
   unit: Unit | null; enemy: Enemy | null; unitUid: number; enemyUid: number; hurtT: number;
   /** Hive Rounds: perks owned, weapon forge level, Fury seconds left */
   perks: string[]; forge: number; furyT: number;
+  /** survival perks + weapon mods bought in first person (src/fps/perks.ts) */
+  fp: string[];
 }
 export interface OvOpts { rounds?: boolean; hiveRounds?: boolean; minutes: number; bots: number; humans: number[]; localPid: number }
 type Snap = { ph: string; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][]; rd?: number[]; st?: [string, number, number][]; og?: string };
@@ -87,7 +91,7 @@ export class Overrun {
     g.overrun = this;
   }
   private newPlayer(pid: number, bot: boolean): OvPlayer {
-    return { pid, bot, role: 'pick', cls: '', mon: '', points: 0, earned: 0, kills: 0, deaths: 0, respawnT: 0, towers: 0, unit: null, enemy: null, unitUid: -1, enemyUid: -1, hurtT: 99, perks: [], forge: 0, furyT: 0 };
+    return { pid, bot, role: 'pick', cls: '', mon: '', points: 0, earned: 0, kills: 0, deaths: 0, respawnT: 0, towers: 0, unit: null, enemy: null, unitUid: -1, enemyUid: -1, hurtT: 99, perks: [], forge: 0, furyT: 0, fp: [] };
   }
   get host() { return !this.g.isClient; }
   player(pid: number) { return this.players.find((p) => p.pid === pid) ?? null; }
@@ -121,6 +125,7 @@ export class Overrun {
     }
     if (a === 'place') return this.place(p, String(d.id ?? ''), { x: +(d.x as number), y: +(d.y as number) });
     if (a === 'buy') return this.buy(p, String(d.id ?? ''));
+    if (a === 'perk') { const why = perkBuy(this, p, String(d.id ?? '')); if (!why) { this.applyPerks(p); this.say(`${p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`} picked up a perk`); } return why; }
     return 'unknown action';
   }
   /** Tower price in points (×RND.shopMul in Hive Rounds, where every hit pays). */
@@ -208,9 +213,12 @@ export class Overrun {
     u.pkRate = p.perks.includes('quickhand') ? PERK_FX.quickhand : 1;
     u.pkSpeed = p.perks.includes('fleetfoot') ? PERK_FX.fleetfoot : 1;
     u.pkDmg = (FORGE.mul[p.forge] ?? 1) * (p.furyT > 0 ? PERK_FX.fury : 1);
+    // survival perks (src/fps/perks.ts) stack on top
+    const fx = perkFx(p.fp); u.hpMul *= fx.hp; u.pkDmg *= fx.dmg; u.pkSpeed *= fx.speed; u.pkAp = fx.ap; u.pkCrit = fx.crit;
   }
   /** Hive Rounds: points for every hit a survivor lands (rate-limited per bug). */
-  onHit(e: Enemy, src: unknown) {
+  onHit(e: Enemy, src: unknown, hit?: HitOpts) {
+    if (this.host && this.phase === 'live' && src instanceof Unit) perkOnHit(this, e, src, hit); // incendiary / cryo ammo
     if (!this.hiveRounds || !this.host || this.phase !== 'live' || !(src instanceof Unit)) return;
     const p = this.player(src.squad.owner); if (!p || p.bot || p.role !== 'survivor') return;
     const o = e.ov as Enemy['ov'] & { ptT?: number };
@@ -357,7 +365,8 @@ export class Overrun {
   update(g: Game, dt: number) {
     // survivor HP scaling also on client mirrors (snapshot carries hp, not max)
     for (const u of g.units) if (u.alive && u.hpMul === 1) { const ou = OV_UNITS.find((x) => x.id === u.data.id); if (ou) { u.armorMax = ou.armor; u.ovDmg = ou.dmg; u.hpMul = ou.hp / u.data.tiers[0].stats.maxHp; } }
-    if (this.hiveRounds) for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); }
+    if (this.host && this.phase === 'live') perkStep(this, dt);
+    for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive && (this.hiveRounds || p.fp.length)) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); }
     if (!this.host) return;
     if (this.phase === 'pick') {
       if (this.humans().length > 1) { this.pickT -= dt; if (this.pickT <= 0) { for (const h of this.humans()) if (!h.cls) h.cls = 'marine'; this.beginLive(); } }
@@ -669,7 +678,7 @@ export class Overrun {
   snapshot(uidOf: (o: object) => number = (o) => (o as { uid: number }).uid): Snap {
     return {
       ph: this.phase, tl: Math.round(this.timeLeft * 10) / 10, tt: this.total, res: this.result, fd: this.feed,
-      pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT)]),
+      pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT), p.fp.join(',')]),
       ...(this.hiveRounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed)], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), og: this.gatesOpen.join(',') } : {}),
     };
   }
@@ -681,9 +690,9 @@ export class Overrun {
     if (s.st) this.stations = s.st.map(([id, x, y]) => ({ id, x, y }));
     if (s.og != null) for (const id of s.og ? s.og.split(',') : []) this.openGate(id);
     for (const row of s.pl) {
-      const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?];
+      const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy, fp] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?, string?];
       let p = this.player(pid); if (!p) { p = this.newPlayer(pid, !!bot); this.players.push(p); }
-      Object.assign(p, { role, cls, mon, points: pts, earned, kills, deaths, respawnT: rt, towers, unitUid: uu, enemyUid: eu, perks: pk ? pk.split(',') : [], forge: fg ?? 0, furyT: fy ?? 0 });
+      Object.assign(p, { role, cls, mon, points: pts, earned, kills, deaths, respawnT: rt, towers, unitUid: uu, enemyUid: eu, perks: pk ? pk.split(',') : [], forge: fg ?? 0, furyT: fy ?? 0, fp: fp ? fp.split(',') : [] });
       p.unit = uu >= 0 ? (local(uu) as Unit | undefined) ?? null : null;
       p.enemy = eu >= 0 ? (local(eu) as Enemy | undefined) ?? null : null;
     }
