@@ -35,9 +35,9 @@
     "vite": "^5.4.0"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "0.21.0",
     "@recast-navigation/core": "0.44.0",
     "@recast-navigation/generators": "0.44.0",
+    "jolt-physics": "1.1.2",
     "n8ao": "2.0.2",
     "peerjs": "^1.5.5",
     "three": "^0.170.0",

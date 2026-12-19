@@ -1,4 +1,4 @@
-// Rapier debris physics in first person (t139).
+// Jolt debris physics in first person (t139).
 //   The static world becomes trimesh colliders; a killed bug breaks into rigid bodies that fall, collide with the
 //   real deck/walls (never through them) and settle; ?phys=0 falls back to the old analytic bounce.
 // Usage: npm run build && node tests/e2e_phys.mjs [--url http://localhost:4173/] [--no-shots]
@@ -60,9 +60,9 @@ const kill = async () => {
   }));
 };
 try {
-  console.log('Debris physics (Rapier, El Morro)');
+  console.log('Debris physics (Jolt, El Morro)');
   await start('?fpq=high');
-  check(await until(() => window.__possess.cur.state().phys?.ready, 60000), 'Rapier loads (lazily, its own chunk)');
+  check(await until(() => window.__possess.cur.state().phys?.ready, 60000), 'Jolt loads (lazily, its own chunk)');
   await until(() => window.__possess.cur.state().occl.tris > 100000, 90000); // the fort is in the scene
   const t0 = Date.now(); await E(() => { const p = window.__possess.cur.phys; while (p.pending) p.pump(1e4); });
   const p0 = (await st()).phys;

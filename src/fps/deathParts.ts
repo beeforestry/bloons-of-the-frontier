@@ -58,7 +58,7 @@ export class FpDeaths {
   private mats = new Map<string, THREE.Material>();
   stats = { events: 0, parts: 0, peak: 0, skipped: 0, landed: 0, bounces: 0, physical: 0, byCause: {} as Record<string, number> };
   private M = new THREE.Matrix4(); private P = new THREE.Vector3(); private Q = new THREE.Quaternion(); private S = new THREE.Vector3(); private O = new THREE.Vector3();
-  /** t139: when set (and Rapier is loaded with some world colliders), pieces are rigid bodies against the real world. */
+  /** t139: when set (and Jolt is loaded with some world colliders), pieces are rigid bodies against the real world. */
   phys: FpPhysics | null = null;
   constructor(private scene: THREE.Scene, public cap: number) {}
   private chunk(geo: THREE.BufferGeometry, k: number): Chunk[] {
@@ -129,7 +129,7 @@ export class FpDeaths {
       const p = L[i]; p.t += dt;
       if (p.t >= p.life) { if (p.body) this.phys?.remove(p.body); p.m.visible = false; this.pool.push(p.m); L[i] = L[L.length - 1]; L.pop(); continue; }
       const m = p.m;
-      if (p.body && this.phys?.read(p.body, m)) { /* Rapier moved it */ }
+      if (p.body && this.phys?.read(p.body, m)) { /* Jolt moved it */ }
       else if (!p.rest) {
         p.vy -= GRAV * dt; m.position.x += p.vx * dt; m.position.y += p.vy * dt; m.position.z += p.vz * dt;
         m.rotation.x += p.wx * dt; m.rotation.y += p.wy * dt; m.rotation.z += p.wz * dt;

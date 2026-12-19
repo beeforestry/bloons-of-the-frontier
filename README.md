@@ -265,10 +265,11 @@ off for A/B. Slow frames drop it together with bloom. n8ao's bundle also imports
 for a pass we don't use, so vite aliases it to a stub (src/vendor/postprocessing-stub.ts). Test: `npm run test:ao`.
 
 ## Debris physics, pack steering, fort navmesh (t139–t141)
-- **Rapier debris (t139).** [Rapier](https://rapier.rs) (Apache-2.0, Dimforge) breaks dead bugs into rigid bodies that
-  tumble down the fort's stairs and bounce off its walls. The static world (the same meshes the line-of-sight index
-  uses) is built into trimesh colliders a few per frame. It is cosmetic and local: the 2D sim and co-op never see it.
-  Rapier's ~4 MB wasm loads lazily in its own chunk, only on desktop medium/high quality. `?phys=0` turns it off.
+- **Debris physics (t139, Jolt since t146).** [Jolt Physics](https://github.com/jrouwe/JoltPhysics.js) (MIT) breaks dead
+  bugs into rigid bodies that tumble down the fort's stairs and bounce off its walls. The static world (the same meshes
+  the line-of-sight index uses) is built into mesh colliders a few per frame, written straight into Jolt's memory. It is
+  cosmetic and local: the 2D sim and co-op never see it. Jolt's ~2 MB wasm (~0.75 MB gzipped) loads lazily as its own
+  file, only on desktop medium/high quality. `?phys=0` turns it off. (t139 used Rapier; Jolt is about half the download.)
   Test: `npm run test:phys`.
 - **yuka pack steering (t140).** Each hunting bug is a [yuka](https://github.com/Mugen87/yuka) (MIT, Mugen87) Vehicle,
   steered host-side by three blended behaviours. Pursuit aims where the survivor is going, so a sprinting player gets cut

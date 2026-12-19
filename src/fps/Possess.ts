@@ -187,7 +187,7 @@ export class Possess {
   build: FpBuild | null = null;
   /** t137: BVH line of sight against static world meshes (walls stop shots, holes land on walls) */
   occl = new Occluders(); private wall: WallHit | null = null; wallBlocks = 0;
-  /** t139: Rapier debris physics (medium/high quality; loads lazily) */
+  /** t139: debris physics (Jolt since t146) (medium/high quality; loads lazily) */
   phys: FpPhysics | null = null;
   /** a static world object: indexed for line of sight and (when physics is on) built as colliders */
   private solid(o: THREE.Object3D | null | undefined) { this.occl.add(o); this.phys?.add(o); }
@@ -291,7 +291,7 @@ export class Possess {
     const fq = new URLSearchParams(location.search).get('fpq');
     this.vm.quality = fq === 'low' || fq === 'medium' || fq === 'high' ? fq : this.touch ? 'medium' : 'high';
     this.pinQ = !!fq; // an explicit ?fpq= disables the automatic downgrade
-    // t139 Rapier debris: desktop medium/high (the world colliders are ~650k triangles: too much memory for phones). ?phys=0: off
+    // t139 debris physics (Jolt): desktop medium/high (the world colliders are ~650k triangles: too much memory for phones). ?phys=0: off
     if (this.vm.quality !== 'low' && !this.touch && new URLSearchParams(location.search).get('phys') !== '0') this.phys = new FpPhysics();
     setMatQuality({ high: 2, medium: 1, low: 0 }[this.vm.quality]);
     this.root.appendChild(this.renderer.domElement);
