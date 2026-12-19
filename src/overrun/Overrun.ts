@@ -9,6 +9,7 @@
 //  * kills pay points to the survivor who tagged the bug (or 50% to the tower's
 //    owner); points buy base-tier towers placed near your survivor.
 // =============================================================================
+import { Rounds } from './Rounds';
 import type { Game } from '../game/Game';
 import { Enemy } from '../entities/Enemy';
 import { Squad, Unit } from '../entities/Unit';
@@ -26,7 +27,7 @@ export interface OvPlayer {
   points: number; earned: number; kills: number; deaths: number; respawnT: number; towers: number;
   unit: Unit | null; enemy: Enemy | null; unitUid: number; enemyUid: number; hurtT: number;
 }
-export interface OvOpts { minutes: number; bots: number; humans: number[]; localPid: number }
+export interface OvOpts { rounds?: boolean; minutes: number; bots: number; humans: number[]; localPid: number }
 type Snap = { ph: string; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][] };
 
 const AI_MIX: [string, (p: number) => number, number][] = [
@@ -50,6 +51,7 @@ export class Overrun {
   readonly localPid: number;
   /** test hook: freeze the spawn director. */
   noSpawn = false;
+  readonly rounds?: Rounds;
   /** UI hook: an event for the local screen (kill feed, deaths...). */
   onFeed: (text: string) => void = () => {};
 
@@ -60,6 +62,7 @@ export class Overrun {
     for (const pid of opts.humans) this.players.push(this.newPlayer(pid, false));
     const botCls = ['odst', 'warthog', 'marine'];
     for (let i = 0; i < opts.bots; i++) { const p = this.newPlayer(10 + i, true); p.cls = botCls[i % botCls.length]; this.players.push(p); }
+    if (opts.rounds) this.rounds = new Rounds(this);
     g.overrun = this;
   }
   private newPlayer(pid: number, bot: boolean): OvPlayer {
@@ -81,6 +84,7 @@ export class Overrun {
     const p = this.player(pid); if (!p) return 'not in this match';
     if (a === 'pick') {
       const id = String(d.id ?? '');
+      if (this.rounds && id !== "marine") return "Deploy as a rifleman";
       if (!OV_UNITS.some((u) => u.id === id)) return 'unknown unit';
       if (this.phase !== 'pick' || p.role !== 'pick') return 'already deployed';
       p.cls = id;
@@ -121,7 +125,7 @@ export class Overrun {
 
   // ------------------------------------------------------------------ match flow
   private beginLive() {
-    const g = this.g, base = g.map.rally ?? [g.map.hq[0] - 300, g.map.hq[1]];
+    const g = this.g, base = this.rounds && g.map.id === 'morro' ? [1380,1560] : g.map.rally ?? [g.map.hq[0] - 300, g.map.hq[1]];
     const team = this.players.filter((p) => p.cls);
     team.forEach((p, i) => {
       const a = (i / Math.max(1, team.length)) * Math.PI * 2, r = team.length > 1 ? 70 : 0;
@@ -134,6 +138,7 @@ export class Overrun {
       if (!g.parked.some((p) => dist(p, at) < 60)) g.park(k as string, at.x, at.y, i * 1.7);
     });
     this.phase = 'live'; this.spawnT = 5;
+    if (this.rounds) { this.rounds.start(this.me!.unit!); return; }
     g.toast(`Overrun — survive ${Math.round(this.total / 60)} minutes!`, '#ffd84a');
   }
   private spawnSurvivor(p: OvPlayer, at: Vec) {
@@ -210,7 +215,7 @@ export class Overrun {
       return;
     }
     if (this.phase !== 'live') return;
-    this.timeLeft = Math.max(0, this.timeLeft - dt);
+    if (!this.rounds) this.timeLeft = Math.max(0, this.timeLeft - dt);
     const prog = 1 - this.timeLeft / Math.max(1, this.total);
     // ---- deaths & kills
     for (const e of [...this.mobs]) if (!e.alive) { this.mobs.delete(e); this.credit(e, OV_POINTS[e.data.id] ?? 10); }
@@ -238,6 +243,10 @@ export class Overrun {
     for (const t of [...g.towers]) if (t.alive && t.disabled) { g.grid.releaseOwner(t); t.remove(); g.towers = g.towers.filter((x) => x !== t); g.losVer++; const o = this.player(t.owner); if (o) o.towers = Math.max(0, o.towers - 1); g.fx({ kind: 'boom', x: t.x, y: t.y, r: 30, dur: 0.5 }); }
     // ---- win / lose
     if (!this.survivors().length) { this.end('turned'); return; }
+    if (this.rounds) {
+      if (!this.noSpawn && this.rounds.step(dt, (id, at, hp) => this.spawnMob(id, at, hp))) this.end('survivors');
+      return;
+    }
     if (this.timeLeft <= 0) { this.end('survivors'); return; }
     // ---- spawn director
     if (this.noSpawn) return;

@@ -999,7 +999,7 @@ export class Game {
     const m = u.manual!, w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir;
     let tgt = m.target && m.target.alive && dist(m.target, u) <= range * 1.3 + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
-    if (!tgt && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.max(range, 40) * 1.1, antiAir, t.stats.range < 60 ? 18 : 8);
+    if (!tgt && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.max(range, 40) * 1.1, antiAir, t.stats.range < 60 ? 18 : 8);
     this.stats.manualShots++; this.manualTgt = tgt;
     if (tgt) { if (direct) this.stats.manualHits++; this.unitAttack(u, tgt, t, direct ? MANUAL_BONUS : 1); return; }
     if (t.stats.range < 60) { this.fx({ kind: 'text', x: u.x + Math.cos(m.aim) * 20, y: u.y - 12, text: '⚔', color: '#fff', dur: 0.2 }); return; }
@@ -1040,7 +1040,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown } | null = null;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;

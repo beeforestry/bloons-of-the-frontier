@@ -1,0 +1,142 @@
+import * as T from 'three';
+import type { MapDef } from '../data/maps';
+import { standH } from '../data/terrain';
+import { loadGlbClone } from './glbModels';
+
+// Keep the procedural model if the GLB can't be fetched (including offline).
+export function upgrade(proxy: T.Group, name: string, alive: () => boolean) {
+  void loadGlbClone(name).then(model => {
+    if (!alive()) return;
+    model.name = name;
+    for (const part of proxy.children) part.visible = false;
+    proxy.add(model);
+  }).catch(e => console.warn('Using fallback for', name, e));
+}
+
+// Grass blades share one draw. Only sample the photo when crossing a tile boundary.
+// A fixed spatial hash keeps patches in the same place when revisiting a tile.
+export function meadow(map: MapDef, photo: T.Texture, low: boolean) {
+  const scale = map.mpp!, step = low ? .49 : .37, radius = low ? 15 : 19;
+  const pos: number[] = [], rgb: number[] = [];
+  for (let i=0; i<9; i++) {
+    const a=i*2.4, x=Math.sin(a), z=Math.cos(a), k=.035+.013*i;
+    const h=.11+.025*(i%4), w=.015;
+    pos.push(x*k-z*w,-.035,z*k+x*w, x*k+z*w,-.035,z*k-x*w, x*(k+.056),h,z*(k+.056));
+    rgb.push(.034,.05,.009, .052,.065,.015, .21,.242,.055);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  const clock={value:0};
+  mat.onBeforeCompile=sh=>{
+    sh.uniforms.gustTime=clock;
+    sh.vertexShader='uniform float gustTime;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 offsetG = instanceMatrix[3].xyz;
+      float sway = sin(offsetG.x*.83 + offsetG.z*.42 + gustTime*2.4);
+      transformed.x += max(0.,position.y)*(.13+.19*sway);
+      float proximity=1.-smoothstep(3.,${radius-2}.0,distance(cameraPosition.xz,offsetG.xz));
+      transformed.y -= max(0.,position.y+.035)*(1.-proximity);
+    `);
+  };
+  mat.customProgramCacheKey=()=> 'meadow-'+radius;
+  const span=Math.ceil(radius/step), mesh=new T.InstancedMesh(geo,mat,(2*span+1)**2);
+  mesh.name='coastal-grass'; mesh.frustumCulled=false; mesh.count=0;
+  const dummy=new T.Object3D(), tint=new T.Color();
+  const w=Math.ceil(map.width*scale), h=Math.ceil(map.height*scale);
+  let pixels: Uint8ClampedArray | undefined, tx=Infinity,tz=Infinity;
+  function tick(eye: T.Vector3, time: number) {
+    clock.value=time;
+    if (!pixels) {
+      if (!photo.image?.width) return;
+      const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+      const ctx=cv.getContext('2d'); if (!ctx) return;
+      ctx.drawImage(photo.image,0,0,w,h);
+      pixels=ctx.getImageData(0,0,w,h).data;
+    }
+    const cx=Math.round(eye.x/2)*2, cz=Math.round(eye.z/2)*2;
+    if(cx===tx && cz===tz) return;
+    tx=cx; tz=cz; mesh.count=0;
+    for(let j=-span; j<=span; j++) for(let i=-span; i<=span; i++) {
+      const u=Math.round(cx/step)+i, v=Math.round(cz/step)+j;
+      let seed=Math.imul(u,73856093)^Math.imul(v,19349663);
+      const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+      const x=(u+random())*step,z=(v+random())*step;
+      if (x<1 || x>=w-1 || z<1 || z>=h-1 || (x-cx)**2+(z-cz)**2>radius**2) continue;
+      const p=4*(Math.floor(x)+w*Math.floor(z)), r=pixels[p], g=pixels[p+1], b=pixels[p+2];
+      if(g<45 || g+4<r || g-b<21 || r-b<10 || g>159) continue;
+      const px=x/scale, py=z/scale, y=standH(map,px,py);
+      if(y<map.terrain!.water+.4 || Math.abs(standH(map,px+2,py)-y)>.18 || Math.abs(standH(map,px,py+2)-y)>.18) continue;
+      dummy.position.set(x,y,z); dummy.scale.set(1.34,.37+random()*.82,1.34);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(mesh.count,dummy.matrix);
+      mesh.setColorAt(mesh.count++,tint.setScalar(.29+random()*.59));
+    }
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
+  }
+  return {mesh,tick};
+}
+
+// The kites are decorative and confined to the open esplanade.
+export function chiringas(scene: T.Scene, map: MapDef) {
+  const blue=0x0867c4, red=0xf63443, white=0xfffbea, gold=0xffb425;
+  const entries=[[1740,1850,12],[1640,1450,16],[1360,1320,19],[1520,1900,10]];
+  const fleet=entries.map(([x,z,height],i)=>{
+    const root=new T.Group(), verts:number[]=[], colors:number[]=[];
+    const corners=[[0,.83,0],[.8,0,-.17],[0,-1.15,0],[-.8,0,-.17]];
+    const palette=i%2 ? [red,white,blue,red] : [gold,red,blue,white];
+    for(let j=0;j<4;j++){
+      verts.push(0,0,.21,...corners[j],...corners[(j+1)%4]);
+      const c=new T.Color(palette[j]);
+      for(let k=0;k<3;k++) colors.push(c.r,c.g,c.b);
+    }
+    const sail=new T.BufferGeometry();
+    sail.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+    sail.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    root.add(new T.Mesh(sail,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));
+    const tail=new T.PlaneGeometry(.084,4,1,20);
+    root.add(new T.Mesh(tail,new T.MeshBasicMaterial({color:palette[0],side:T.DoubleSide})));
+    const y=standH(map,x,z)+height;
+    root.name='chiringa'; root.position.set(x*map.mpp!,y,z*map.mpp!);
+    root.rotation.order='YXZ';
+    scene.add(root);
+    return {root,y,tail:tail.attributes.position};
+  });
+  return (time:number)=>fleet.forEach(({root,y,tail},i)=>{
+    const t=time+i*3.37;
+    root.position.y=y+.54*Math.sin(t*.82);
+    root.rotation.set(-.38,-2.16+.22*Math.sin(t*.5),.3*Math.cos(t*1.1));
+    for(let k=0;k<tail.count;k++) {
+      const f=Math.floor(k/2)/20;
+      tail.setXYZ(k, (k%2-.5)*.084+f*(.42*Math.sin(12*f-4*t)+.8),-1.14-3.4*f,-1.7*f+.2*f*Math.sin(10*f-3*t));
+    }
+    tail.needsUpdate=true;
+  });
+}
+
+// Draw all copies with one instanced batch per material. Preserve the GLB
+// node transforms, including the scale used to decode meshopt positions.
+export function installExhibits(parent: T.Group, alive: () => boolean) {
+  const anchors: T.Matrix4[] = parent.userData.exhibits;
+  if (!anchors?.length) return;
+  void loadGlbClone('coast_exhibit').then(model => {
+    if (!alive()) return;
+    model.updateMatrixWorld(true);
+    const batch = new T.Group();
+    model.traverse(part => {
+      if (!(part instanceof T.Mesh)) return;
+      const copies = new T.InstancedMesh(part.geometry,part.material,anchors.length);
+      copies.name = 'coast_exhibit';
+      const transform = new T.Matrix4();
+      anchors.forEach((anchor,i) => copies.setMatrixAt(i,transform.multiplyMatrices(anchor,part.matrixWorld)));
+      copies.castShadow = copies.receiveShadow = true;
+      copies.computeBoundingSphere();
+      batch.add(copies);
+    });
+    if (!batch.children.length) return;
+    for (const mesh of parent.children) if (mesh.name === 'exhibit_proxy') mesh.visible = false;
+    parent.add(batch);
+  }).catch(e => console.warn('Keeping low-detail exhibits', e));
+}

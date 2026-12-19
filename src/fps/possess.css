@@ -86,3 +86,13 @@ body.ps-touch-on .ps-abil button { min-width: 64px; padding: 4px 6px; font-size:
   body.ps-touch-on .ps-top { right: 200px; }
   body.ps-touch-on .ps-chip { font-size: 10px; padding: 2px 5px; }
 }
+.ps-begin, .ps-trade, .ps-zoom {
+  pointer-events: auto; position: absolute; padding: 10px 16px; min-height: 44px;
+  background: #081b29ed; border: 1px solid #83e4ff; border-radius: 12px;
+  color: #eaffff; font: 700 15px system-ui; box-shadow: 0 3px 12px #0005;
+}
+.ps-trade { top: 62%; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.ps-zoom { right: 126px; bottom: 100px; }
+@media (max-height: 520px) { .ps-zoom { right: 94px; bottom: 20px; } }
+.ps-begin { top: 10px; left: 12px; background: #86f1cd; color: #042327; border: none; }
+@media (max-width: 600px) { .ps-begin { top: 64px; left: 8px; } }

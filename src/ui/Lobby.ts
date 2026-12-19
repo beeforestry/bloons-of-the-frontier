@@ -21,14 +21,14 @@ export class Lobby {
   code = '';
   status = '';
   private el: HTMLElement;
-  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { map: string; minutes: number; bots: number }) => void) {
+  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { rounds?: boolean; map: string; minutes: number; bots: number }) => void) {
     const panel = document.querySelector('#menu .panel')!;
     const modes = document.createElement('div');
     modes.id = 'modes';
     modes.innerHTML = `<button class="mode-pick on" data-mode="solo">🎈 <b>Single Player</b><small>classic campaign</small></button>
       <button class="mode-pick" data-mode="coop">🤝 <b>Co-Op Defense</b><small>2–4 players · shared HQ</small></button>
       <button class="mode-pick" data-mode="versus">⚔ <b>1v1 Versus</b><small>Defender vs Invader</small></button>
-      <button class="mode-pick" data-mode="overrun">🪲 <b>Overrun</b><small>first-person survival · solo or 2–4</small></button>`;
+      <button class="mode-pick" data-mode="overrun">🪲 <b>Overrun</b><small>FPS · rounds or timed survival</small></button>`;
     panel.insertBefore(modes, panel.querySelector('.diff-title'));
     this.el = document.createElement('div'); this.el.id = 'mp-panel'; this.el.hidden = true;
     panel.insertBefore(this.el, panel.querySelector('.hint'));
@@ -56,7 +56,9 @@ export class Lobby {
         <label>Match ${sel('ov-min', [[3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
         <label>AI squadmates ${sel('ov-bots', [[0, 'None'], [1, '1'], [2, '2'], [3, '3']], s.ovBots ?? 1)}</label>
       </div>
-      <button class="btn big go" id="ov-solo">▶ Play Overrun solo</button></div>`;
+      <button class="btn big go" id="ov-rounds">◆ Breakwater · 5 rounds</button>
+      <p class="hint">Solo · selected map · find rifles, defeat the hive and bring down the Titan. Timer and squad settings apply to timed games only.</p>
+      <button class="btn" id="ov-solo">▶ Timed Overrun solo</button></div>`;
   }
   private renderEntry() {
     const ovr = this.settings.mode === 'overrun';
@@ -72,6 +74,7 @@ export class Lobby {
       const v = (id: string) => (this.el.querySelector('#' + id) as HTMLSelectElement).value;
       const keep = () => { this.settings.map = resolveMapId(v('ov-map')); this.settings.matchMin = +v('ov-min'); this.settings.ovBots = +v('ov-bots'); };
       for (const id of ['ov-map', 'ov-min', 'ov-bots']) (this.el.querySelector('#' + id) as HTMLSelectElement).onchange = keep;
+      (this.el.querySelector('#ov-rounds') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: 0, rounds: true }); };
       (this.el.querySelector('#ov-solo') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: this.settings.matchMin, bots: this.settings.ovBots ?? 0 }); };
     }
     const inp = this.el.querySelector('#mp-code') as HTMLInputElement;

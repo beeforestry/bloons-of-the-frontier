@@ -432,17 +432,19 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     for (const c of cs) { mg.add(inside(new THREE.BoxGeometry(2.4, 3.2, 3.6).translate(c, 1.6, 1.9 + 1.8)), M.interior, 2.0, mt); mg.add(new THREE.PlaneGeometry(1.1, 2.0).rotateY(Math.PI).translate(c, 1.0, 1.9 + 3.55), M.door, null, mt); st.casemates++; }
   }
 
+  const proxy = new Merge(), exhibits: THREE.Matrix4[] = [];
+  group.userData.exhibits = exhibits;
   // ------------------------------------------------ brick gun-pivot rings (+ a cannon on every other one)
   const ringGeo = new THREE.PlaneGeometry(6.4, 3.2).translate(0, 1.6, 0).rotateX(-Math.PI / 2);
   t.rings.forEach((r, i) => {
     const mt = new THREE.Matrix4().makeTranslation(W(r.x), r.h + 0.03, W(r.y)).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(r.ca, r.sa)));
     mg.add(ringGeo, M.ring, null, mt); st.rings++;
     if (i % 2 === 0) { // iron gun on a wooden garrison carriage, muzzle to the embrasure
-      mg.add(new THREE.BoxGeometry(0.95, 0.5, 1.7).translate(0, 0.35, -1.1), M.wood, null, mt);
-      for (const sx of [-1, 1]) for (const z of [-0.5, -1.7]) mg.add(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10).rotateZ(Math.PI / 2).translate(sx * 0.52, 0.22, z), M.wood, null, mt);
-      mg.add(new THREE.CylinderGeometry(0.15, 0.24, 2.7, 12).rotateX(Math.PI / 2).translate(0, 0.78, -0.6), M.iron, null, mt);
-      mg.add(new THREE.SphereGeometry(0.2, 10, 6).translate(0, 0.78, -2.0), M.iron, null, mt);
-      st.cannons++;
+      proxy.add(new THREE.BoxGeometry(0.95, 0.5, 1.7).translate(0, 0.35, -1.1), M.wood, null, mt);
+      for (const sx of [-1, 1]) for (const z of [-0.5, -1.7]) proxy.add(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10).rotateZ(Math.PI / 2).translate(sx * 0.52, 0.22, z), M.wood, null, mt);
+      proxy.add(new THREE.CylinderGeometry(0.15, 0.24, 2.7, 12).rotateX(Math.PI / 2).translate(0, 0.78, -0.6), M.iron, null, mt);
+      proxy.add(new THREE.SphereGeometry(0.2, 10, 6).translate(0, 0.78, -2.0), M.iron, null, mt);
+      exhibits.push(mt); st.cannons++;
     }
   });
   ringGeo.dispose();
@@ -461,7 +463,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     }
     st.approaches++;
   }
-  st.tris = mg.build(group, 'morro_t93');
+  st.tris = proxy.build(group, 'exhibit_proxy') + mg.build(group, 'morro_t93');
   return { group, stats: st };
 }
 
