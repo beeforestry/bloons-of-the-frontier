@@ -25,15 +25,27 @@ export class PlacementSystem<T extends Occupant = Occupant> {
     const lanes = map.lanes ?? [map.waypoints], pw = map.pathWidth, hq = map.hq, pads = map.pads ?? [];
     this.land = this.buildable.slice();
     const segD = (px: number, py: number, a: number[], b: number[]) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / L)); return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy); };
+    // t144: grow outward from real land, ring by ring, into the strip the coarse trace left beside each lane (El Morro's
+    // grid drops ~1.5 cells either side), so towers can stand right at the lane edge like on the finely masked maps.
+    const reach = pw / 2 + this.cell * 2 + 4, near: number[] = [];
     for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) {
       const i = this.idx(c, r); if (this.buildable[i]) continue;
       const p = this.cellCenter(c, r);
       if (Math.abs(p.x - hq[0]) < 130 && Math.abs(p.y - hq[1]) < 130) continue;
       if (pads.some(([x, y]) => Math.abs(p.x - x) < 70 && Math.abs(p.y - y) < 70)) continue;
       let d = Infinity; for (const l of lanes) for (let k = 0; k < l.length - 1; k++) d = Math.min(d, segD(p.x, p.y, l[k] as number[], l[k + 1] as number[]));
-      if (d > pw / 2 + this.cell * 0.42 + 4) continue;
-      let nb = false; for (let dc = -1; dc <= 1 && !nb; dc++) for (let dr = -1; dr <= 1; dr++) if (this.inBounds(c + dc, r + dr) && this.buildable[this.idx(c + dc, r + dr)]) { nb = true; break; }
-      if (nb) this.land[i] = true;
+      if (d <= reach) near.push(i);
+    }
+    for (let ring = 0; ring < 3; ring++) {
+      const add: number[] = [];
+      for (const i of near) {
+        if (this.land[i]) continue;
+        const c = i % this.cols, r = (i / this.cols) | 0;
+        let nb = false; for (let dc = -1; dc <= 1 && !nb; dc++) for (let dr = -1; dr <= 1; dr++) if (this.inBounds(c + dc, r + dr) && this.land[this.idx(c + dc, r + dr)]) { nb = true; break; }
+        if (nb) add.push(i);
+      }
+      if (!add.length) break;
+      for (const i of add) this.land[i] = true;
     }
     const fine = (g as { land?: string; landRes?: number });
     if (fine.land && fine.landRes) {

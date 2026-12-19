@@ -23,7 +23,8 @@
     "test:phys": "node tests/e2e_phys.mjs",
     "test:nav": "node tests/e2e_nav.mjs",
     "test:touch": "node tests/e2e_touch.mjs",
-    "test:survival": "node tests/e2e_survival.mjs"
+    "test:survival": "node tests/e2e_survival.mjs",
+    "test:lanes": "node tests/e2e_lane_place.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

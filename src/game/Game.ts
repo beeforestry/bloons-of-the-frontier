@@ -1264,7 +1264,7 @@ export class Game {
     const d = towerById(id);
     const place = d.placeOn ?? (d.airborne ? 'air' : 'land');
     const water = this.isWaterAt(x, y), land = this.grid.isLandAt(x, y);
-    if (place === 'land') return land;
+    if (place === 'land') return land && !water;
     if (place === 'water') return water;
     if (place === 'air') return water || land || this.onShoal(x, y);
     if (place === 'amphibious') return water || (land && this.nearWater(x, y)) || this.isShoreAt(x, y);
@@ -1286,6 +1286,7 @@ export class Game {
     for (const t of this.towers) if (t.alive && t !== ignore && Math.hypot(t.x - x, t.y - y) < (R + this.towerRadius(t.data.id)) * 0.92) return `Too close to the ${t.data.name}`;
     for (const b of this.buildings) if (b.alive && Math.hypot(b.x - x, b.y - y) < R + (b.isHQ ? 110 : 50)) return b.isHQ ? 'Too close to the HQ' : 'Too close to a building';
     for (const e of this.envs) if (Math.hypot(e.x - x, e.y - y) < R + 34) return 'Too close to a structure';
+    for (const [wx, wy, wr] of this.map.walls ?? []) if (Math.hypot(wx - x, wy - y) < wr + R * 0.6) return 'Up against the fort wall';
     if (this.nearOsm(id, x, y)) return 'Up against a building or vehicle';
     return '';
   }
