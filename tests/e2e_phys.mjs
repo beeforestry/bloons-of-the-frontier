@@ -52,8 +52,9 @@ const kill = async () => {
   return E(() => new Promise((r) => {
     const c = window.__possess.cur, d = c.deathParts, ps = d.live.slice(), track = []; let n = 0;
     const f = () => {
-      track.push(ps.filter((p) => d.live.includes(p)).map((p) => { const q = p.m.position; return { x: q.x, y: q.y, z: q.z, g: c.groundAt(q.x / 0.125, q.z / 0.125), body: !!p.body }; }));
-      if (++n > 40 || !track[track.length - 1].length) r(track.filter((t) => t.length)); else requestAnimationFrame(f);
+      // one entry per piece (null once it has expired), so piece i is the same piece in every frame
+      track.push(ps.map((p) => { if (!d.live.includes(p)) return null; const q = p.m.position; return { x: q.x, y: q.y, z: q.z, g: c.groundAt(q.x / 0.125, q.z / 0.125), body: !!p.body }; }));
+      if (++n > 40 || track[track.length - 1].every((q) => !q)) r(track.filter((t) => t.some(Boolean))); else requestAnimationFrame(f);
     };
     f();
   }));
@@ -66,11 +67,11 @@ try {
   const t0 = Date.now(); await E(() => { const p = window.__possess.cur.phys; while (p.pending) p.pump(1e4); });
   const p0 = (await st()).phys;
   check(p0.statics > 50 && p0.tris > 100000, `the world is colliders (${p0.statics} trimeshes, ${(p0.tris / 1000).toFixed(0)}k tris, ${p0.buildMs} ms to build)`);
-  const tr = await kill(), first = tr.find((f) => f.length) ?? [], last = tr[tr.length - 1];
-  check(first.length >= 2 && first.every((q) => q.body), `the dead bug breaks into ${first.length} rigid bodies`);
-  const moved = first.length && last.length ? Math.max(...last.map((q, i) => Math.hypot(q.x - (first[i]?.x ?? q.x), q.z - (first[i]?.z ?? q.z), q.y - (first[i]?.y ?? q.y)))) : 0;
+  const tr = await kill(), first = tr[0] ?? [];
+  check(first.length >= 2 && first.every((q) => q?.body), `the dead bug breaks into ${first.length} rigid bodies`);
+  let moved = 0; for (const f of tr) f.forEach((q, i) => { const a = first[i]; if (q && a) moved = Math.max(moved, Math.hypot(q.x - a.x, q.y - a.y, q.z - a.z)); });
   check(moved > 0.3, `…they fly and tumble (moved up to ${moved.toFixed(2)} m)`);
-  const under = tr.flat().filter((q) => q.y < q.g - 0.5);
+  const under = tr.flat().filter((q) => q && q.y < q.g - 0.5);
   check(!under.length, `…and never sink through the ground (${under.length} samples below it)`);
   await shot('debris');
   const s1 = (await st()).phys;
@@ -79,8 +80,8 @@ try {
   await start('?fpq=high&phys=0');
   const s2 = await st();
   check(s2.phys === null, '?phys=0 turns it off');
-  const tr2 = await kill(), f2 = tr2.find((f) => f.length) ?? [];
-  check(f2.length >= 2 && f2.every((q) => !q.body), `…and pieces use the old bounce (${f2.length})`);
+  const tr2 = await kill(), f2 = tr2[0] ?? [];
+  check(f2.length >= 2 && f2.every((q) => q && !q.body), `…and pieces use the old bounce (${f2.length})`);
 } catch (e) { fails++; console.error('ERROR', e); }
 const bad = errs.filter((e) => !/WebGL|GPU|favicon|net::|Failed to load resource|AudioContext/i.test(e));
 check(bad.length === 0, `no page errors${bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''}`);

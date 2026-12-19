@@ -71,7 +71,9 @@ export class FpPhysics {
   remove(b: Body) { const rb = this.live.get(b.h); if (rb && this.world) { this.world.removeRigidBody(rb); this.live.delete(b.h); } }
   step(dt: number) {
     const w = this.world; if (!w || !this.live.size) return;
-    w.timestep = Math.min(1 / 30, Math.max(1 / 240, dt)); w.step();
+    // fixed-ish 1/60 s substeps (up to 4 per frame), so debris keeps real time down to ~15 fps instead of going slow-motion
+    const n = Math.min(4, Math.max(1, Math.ceil(dt * 60))); w.timestep = Math.min(1 / 30, Math.max(1 / 240, dt / n));
+    for (let i = 0; i < n; i++) w.step();
   }
   get count() { return this.live.size; }
   dispose() { this.dead = true; this.world?.free(); this.world = null; this.live.clear(); this.ready = false; }
