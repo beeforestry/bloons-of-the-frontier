@@ -452,7 +452,15 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   // ------------------------------------------------ garitas (t94u): weathered sentry box + narrow walk between high parapets
   for (const sp of t.spots) {
     const mt = new THREE.Matrix4().makeTranslation(W(sp.x), sp.deck, W(sp.y)).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(sp.ca, sp.sa)));
-    garita93(mg, M, mt); st.garitas++;
+    const fallback = new Merge();
+    const seat = new THREE.Group();
+    seat.name = 'garita-seat';
+    seat.matrix.copy(mt);
+    seat.matrixAutoUpdate = false;
+    garita93(fallback, M, new THREE.Matrix4());
+    st.tris += fallback.build(seat, 'garita-fallback');
+    group.add(seat);
+    st.garitas++;
     // approach (local: -z = inward toward the gun deck)
     const p: [number, number] = [0, -0.35], q: [number, number] = [0, -5.45];
     mg.add(slab([0, -0.8], q, -0.58, 0.58, -0.3, 0.03, -0.3, 0.03), M.earth, 2.0, mt);
@@ -463,7 +471,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     }
     st.approaches++;
   }
-  st.tris = proxy.build(group, 'exhibit_proxy') + mg.build(group, 'morro_t93');
+  st.tris += proxy.build(group, 'exhibit_proxy') + mg.build(group, 'morro_t93');
   return { group, stats: st };
 }
 

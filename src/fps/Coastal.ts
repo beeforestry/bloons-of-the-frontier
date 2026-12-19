@@ -140,3 +140,42 @@ export function installExhibits(parent: T.Group, alive: () => boolean) {
     parent.add(batch);
   }).catch(e => console.warn('Keeping low-detail exhibits', e));
 }
+
+
+/** Replace each shell independently so the fort approach and lidar stay aligned. */
+export function installGaritas(
+  root: T.Group, plaster: T.Texture, alive: () => boolean, onReady: (model: T.Object3D) => void,
+) {
+  const seats = root.children.filter(object => object.name === 'garita-seat');
+  if (!seats.length) return;
+  void loadGlbClone('coast_garita').then(template => {
+    if (!alive()) {
+      plaster.dispose();
+      return;
+    }
+    const materials = new Map<T.Material, T.MeshStandardMaterial>();
+    template.traverse(object => {
+      if (!(object instanceof T.Mesh) || !(object.material instanceof T.MeshStandardMaterial)) return;
+      let material = materials.get(object.material);
+      if (!material) {
+        material = object.material.clone();
+        material.map = plaster;
+        materials.set(object.material, material);
+      }
+      object.material = material;
+    });
+    for (const seat of seats) {
+      const model = template.clone(true);
+      model.name = 'coast_garita';
+      for (const fallback of [...seat.children]) {
+        seat.remove(fallback);
+        if (fallback instanceof T.Mesh) fallback.geometry.dispose();
+      }
+      seat.add(model);
+      onReady(model);
+    }
+  }).catch(error => {
+    plaster.dispose();
+    console.warn('Keeping procedural garitas', error);
+  });
+}
