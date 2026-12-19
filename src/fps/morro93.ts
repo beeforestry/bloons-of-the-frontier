@@ -172,7 +172,7 @@ function placeRings(f: FortGrid, fl: Uint8Array, occ: Uint8Array): Ring[] {
 
 // ---------------------------------------------------------------- textures / materials
 const TL = new THREE.TextureLoader();
-export function tex(n: string) { const t = TL.load(assetUrl(`assets/tex/${n}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+export function tex(n: string) { const t = TL.load(assetUrl(`assets/tex/${n}.webp`)); t.name = n; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = false) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d')!);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;

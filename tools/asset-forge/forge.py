@@ -37,7 +37,7 @@ def check_cuda(name):
     if r.returncode or not r.stdout.strip().isdigit():
         return 'PyTorch/CUDA probe failed'
     gib=int(r.stdout.strip())/2**30
-    if not gib or gib < {'trellis':23,'triposg':7.5,'unirig':0}[name]:
+    if not gib or gib < {'trellis':23,'triposg':7.5,'unirig':0,'hunyuan':6}[name]:
         return f'check GPU memory ({gib:.1f} GiB available on device)'
     return ''
 
@@ -70,9 +70,10 @@ def main():
     subs.add_parser('fetch').add_argument('model',choices=SOURCES)
     p=subs.add_parser('build')
     p.add_argument('job',type=Path)
-    p.add_argument('--backend',choices=['glb','blender','triposg','trellis'],default='glb')
+    p.add_argument('--backend',choices=['glb','blender','triposg','trellis','hunyuan'],default='glb')
     p.add_argument('--input',type=Path)
     p.add_argument('--profile',choices=BUDGETS,default='prop')
+    p.add_argument('--paint',action='store_true',help='Run Hunyuan texture synthesis after geometry')
     p.add_argument('--rig',action='store_true')
     a=cli.parse_args()
     if a.cmd=='doctor':
@@ -94,6 +95,8 @@ def main():
             cli.error('Expected .glb')
     elif source:
         cli.error('Blender builds the included museum asset. Omit --input.')
+    if a.paint and a.backend != 'hunyuan':
+        cli.error('--paint requires --backend hunyuan')
     if a.rig and a.backend=='blender':
         cli.error('The museum exhibit is static')
     backends=[k for k in (a.backend,'unirig' if a.rig else '') if k in SOURCES]
@@ -101,6 +104,11 @@ def main():
         reason=check_cuda(k)
         if reason:
             cli.error(k+': '+reason)
+    if a.paint:
+        py = interpreter('hunyuan')
+        total = int(sp.check_output([py, '-c', 'import torch;print(torch.cuda.get_device_properties(0).total_memory)'], text=True))
+        if total < 15.5 * 2**30:
+            cli.error('Hunyuan shape and paint require about 16 GiB VRAM')
     job=a.job.resolve()
     job.mkdir(parents=True,exist_ok=False)
     raw=job/'raw.glb'
@@ -112,6 +120,9 @@ def main():
                            '--faces',faces,'--output-path',raw],raw)
     elif a.backend=='trellis':
         run_gpu('trellis',[interpreter('trellis'),ROOT/'trellis_backend.py',source,raw,faces,size],raw)
+    elif a.backend=='hunyuan':
+        run_gpu('hunyuan',[interpreter('hunyuan'),ROOT/'hunyuan_backend.py',source,raw,
+                           '--paint' if a.paint else '--shape'],raw)
     else:
         raw=source
     if a.rig:
@@ -123,6 +134,8 @@ def main():
         dest.unlink()
         raise SystemExit('No GLB skin after UniRig')
     report['source']=a.backend
+    if a.backend == 'hunyuan':
+        report['paint'] = a.paint
     report['upstreams']={k:SOURCES[k] for k in backends}
     (job/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print(dest,report['after']['tris'],'triangles,',report['after']['bytes'],'bytes')

@@ -1,3 +1,4 @@
+import { standH } from '../data/terrain';
 // =============================================================================
 // t78 OVERRUN controller (sim side). Host / solo are authoritative; a co-op client
 // keeps a mirror (applySnap) and only predicts its own turned monster's movement.
@@ -324,6 +325,10 @@ export class Overrun {
     this.mobs.add(e);
     return e;
   }
+  recycleMob(enemy: Enemy) {
+    if (!this.mobs.delete(enemy)) return;
+    enemy.alive = false;
+  }
   private spawnTurned(p: OvPlayer) {
     const g = this.g, m = ovMonster(p.mon || 'hunter'), at = this.spawnPoint();
     const e = g.spawnEnemy(m.id, 0, 0, 0, 1);
@@ -493,6 +498,9 @@ export class Overrun {
     let tw: Tower | null = null, td = Infinity;
     for (const t of g.towers) if (t.alive && !t.disabled) { const dd = dist(t, e) - g.towerRadius(t.data.id); if (dd < td) { td = dd; tw = t; } }
     e.progress = 0; e.pathLen = prey ? pd : 99999; // 'First' targeting = closest to the survivors
+    if (prey && this.rounds && ov.reinforcement === 'warden') {
+      if (this.stepWarden(g, e, prey, pd, dt)) return;
+    }
     const towerFirst = !!tw && td < this.px(me + 1.4) && (!prey || td < pd);
     const tgt: Unit | Tower | null = towerFirst ? tw : prey;
     if (!tgt) return;
@@ -510,17 +518,43 @@ export class Overrun {
         ang += slot * 0.9 * cl((dm - 3) / 6) * cl((45 - dm) / 15); // straight in from afar and for the final lunge
       }
       if (g.fpHooks && !towerFirst && prey && ov.dashT <= 0) { const h = g.fpHooks.monsterHeading(e, prey.x, prey.y, dt); if (h != null) ang = h; }
-      if (d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
+      if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
       let sp = d.speed * this.K * (1 - e.slowAmt) * (ov.dashT > 0 ? 3.6 : 1);
-      if (d.id === 'charger' && pd < this.px(22)) sp *= 1.7;
+      if ((d.id === 'charger' || ov.reinforcement === 'lancer') && pd < this.px(22)) sp *= 1.7;
       this.moveMonster(g, e, ang, sp * dt);
-    } else if (ov.biteCd <= 0) {
+    } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
       const b = OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };
       ov.biteCd = b.every; this.bite(g, e, tgt, b.dmg * (e.ov.hpK ?? 1));
     }
     e.ang = ang;
     if (d.spawns) { ov.spawnT -= dt; if (ov.spawnT <= 0) { ov.spawnT = d.spawns.every * 1.6; if (this.mobs.size < 40) for (let i = 0; i < 2; i++) this.spawnMob(d.spawns.id, { x: e.x + (i ? 14 : -14), y: e.y + 10 }, 1); } }
     this.separate(g, e, me);
+  }
+  private stepWarden(g: Game, enemy: Enemy, target: Unit, distance: number, dt: number) {
+    const state = enemy.ov;
+    if (distance > this.px(20) || !this.rounds!.clearFire(enemy, target)) {
+      state.windup = undefined;
+      return false;
+    }
+    enemy.ang = Math.atan2(target.y - enemy.y, target.x - enemy.x);
+    if (state.windup !== undefined) {
+      state.windup -= dt;
+      if (state.windup <= 0) {
+        state.windup = undefined;
+        state.biteCd = 1.7;
+        target.takeDamage(g, 9 * (state.hpK ?? 1));
+        const player = this.player(target.squad.owner);
+        if (player) player.hurtT = 0;
+        g.fx({ kind: 'beam', x: enemy.x, y: enemy.y, x2: target.x, y2: target.y, color: '#66e2ff', width: 3, dur: .16 });
+        g.sfx('ability', enemy.x, enemy.y);
+      }
+    } else if (state.biteCd <= 0) {
+      state.windup = .68;
+    } else if (distance < this.px(6)) {
+      this.moveMonster(g, enemy, enemy.ang + Math.PI * .64 * state.side, this.px(2.2) * dt);
+    }
+    this.separate(g, enemy, this.bodyM(enemy));
+    return true;
   }
   /** A turned player's monster: WASD prowl, click bite, ability on Q / Space. */
   private stepTurned(g: Game, e: Enemy, dt: number) {
@@ -580,6 +614,7 @@ export class Overrun {
     const side = e.ov.side;
     for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
       const a = ang + off * side, nx = e.x + Math.cos(a) * step, ny = e.y + Math.sin(a) * step;
+      if (this.rounds && Math.abs(standH(g.map, nx, ny) - standH(g.map, e.x, e.y)) > Math.max(.26, step * this.S * 1.35)) continue;
       if (g.walkable(nx, ny, e.x, e.y)) { e.x = nx; e.y = ny; if (off) { e.ov.stuckT += step; if (e.ov.stuckT > 220) { e.ov.side = -side; e.ov.stuckT = 0; } } else e.ov.stuckT = 0; return; }
       if (axes) break;
     }
