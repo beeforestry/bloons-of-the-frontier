@@ -65,7 +65,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 1280, 'height': 720})
     pg.add_init_script("localStorage.setItem('bof.tutorialDone','1')")
     pg.on('pageerror', lambda e: errors.append(str(e)))
-    pg.goto(URL); pg.wait_for_selector('.mode-pick[data-mode="overrun"]', timeout=60000); pg.click('.mode-pick[data-mode="overrun"]')
+    pg.goto(URL); pg.wait_for_selector('#menu-survival', timeout=60000); pg.click('#menu-survival')
     pg.wait_for_selector('#ov-solo', timeout=8000); pg.select_option('#ov-map', 'tropical'); pg.select_option('#ov-min', '3'); pg.select_option('#ov-bots', '0')
     pg.click('#ov-solo'); pg.wait_for_selector('.ov-pick[data-cls="marine"]', timeout=20000); pg.click('.ov-pick[data-cls="marine"]')
     pg.wait_for_function('window.__fpai && window.__fpai.info().ready', timeout=90000)

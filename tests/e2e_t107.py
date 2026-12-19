@@ -250,7 +250,7 @@ with sync_playwright() as p:
                 time.sleep(0.2)
             return None
         host, cli = newp(br, 'host'), newp(b2, 'client')
-        host.goto(BASEURL + 'index.html'); host.wait_for_selector('.mode-pick'); host.click('.mode-pick[data-mode="coop"]'); host.click('#mp-host')
+        host.goto(BASEURL + 'index.html'); host.click('#menu-defense'); host.wait_for_selector('.mode-pick'); host.click('.mode-pick[data-mode="coop"]'); host.click('#mp-host')
         code = wait(host, "(() => { const e = document.getElementById('room-code'); return e && e.textContent })()", 30000)
         check(bool(code), f'co-op room {code}')
         if code:

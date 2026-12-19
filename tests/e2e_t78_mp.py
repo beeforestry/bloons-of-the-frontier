@@ -32,7 +32,7 @@ with sync_playwright() as p:
         pg.on('pageerror', lambda e, n=name: errors.append(f'[{n}] PAGEERROR {e}'))
         pages.append(pg)
     host, cl = pages
-    host.goto(BASE); host.wait_for_selector('.mode-pick[data-mode="overrun"]'); host.click('.mode-pick[data-mode="overrun"]'); host.click('#mp-host')
+    host.goto(BASE); host.wait_for_selector('#menu-survival'); host.click('#menu-survival'); host.click('#mp-host')
     code = until(host, "(() => { const e = document.getElementById('room-code'); return e && e.textContent })()", 30000)
     check(bool(code), f'host opened an Overrun room {code}')
     check('Overrun' in host.inner_text('.lobby-code'), 'lobby labelled Overrun')

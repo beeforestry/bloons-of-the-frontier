@@ -69,17 +69,44 @@
     <div id="troop-bar"></div>
     <button id="btn-organize" class="btn organize">🧹 Organize Farms</button>
   </footer>
-  <div id="menu" class="overlay show">
-    <div class="panel">
-      <h1>🎈 Balloons of the Frontier</h1>
-      <p>Primates, Flora and the Vanguard hold the line against balloons and the bug hive.
-        Build towers, deploy troops, buff them with Cover, farm Credits and keep your farms organized.</p>
-      <div class="diff-title">Difficulty</div>
-      <div id="diffs"></div>
-      <div id="maps"></div>
-      <div class="row menu-row"><button id="btn-tutorial" class="btn" title="Guided first play on Isla de Cabras">🎓 Tutorial</button><button id="btn-combos" class="btn" title="How element statuses combine · Cómo se combinan los elementos">⚗ Element combos</button><button id="btn-menu-bug" class="btn" title="Report a bug, balance issue or idea">🐞 Report a problem</button></div>
-      <p class="hint desktop-hint">Left-drag box-selects troops (Shift-click queues waypoints, P patrols, V formation, G Auto Army, 1–9 abilities, F FPS) · right-drag / WASD / screen edges pan · wheel or pinch zooms · minimap jumps · click a glowing pad by your HQ to build Supply, Reactors and Barracks · ☄ Orbital Barrage (M) and ✚ Heal Drop (J) use Energy · H hides the build panel · Space starts a wave · keep the HQ alive</p>
-      <p class="hint mobile-hint">Tap to place towers or select units. Drag to move the camera. Pinch to zoom. Use <b>🏗 Build</b> to pick a tower and <b>👥 Troops</b> to deploy or command squads. Tap Start Wave when ready. Keep your HQ alive.</p>
+  <div id="menu" class="overlay show" role="dialog" aria-modal="true" aria-labelledby="menu-title" data-screen="home">
+    <div class="panel launcher">
+      <header class="launcher-brand">
+        <span class="launcher-eyebrow">BEEFORESTRY GAMES</span>
+        <h1 id="menu-title">Balloons <span>of the</span> Frontier</h1>
+      </header>
+      <section id="menu-home" aria-labelledby="home-title">
+        <div class="launcher-heading"><span class="launcher-kicker">01 / CHOOSE YOUR GAME</span><h2 id="home-title">The frontier awaits.</h2><p>Command the battlefield or enter it yourself.</p></div>
+        <div id="continue-slot"></div>
+        <div class="launcher-cards">
+          <button id="menu-defense" disabled class="launcher-card defense-card" type="button">
+            <span class="launcher-art" aria-hidden="true"><img class="launcher-map" src="./assets/maps/morro.webp" alt=""><img class="launcher-unit unit-left" src="./assets/v3/dart_monkey_2.webp" alt=""><img class="launcher-unit unit-right" src="./assets/v3/unsc_tank_1.webp" alt=""><img class="launcher-unit unit-bloon" src="./assets/v3/bloon_moab.webp" alt=""></span>
+            <span class="launcher-card-copy"><span class="launcher-tag">STRATEGY / TOP-DOWN</span><strong>Tower Defense</strong><span>Build your defenses, command squads and protect your HQ.</span><span class="launcher-cta">Choose Defense <span aria-hidden="true">→</span></span></span>
+          </button>
+          <button id="menu-survival" disabled class="launcher-card survival-card" type="button">
+            <span class="launcher-art" aria-hidden="true"><img class="launcher-map" src="./assets/maps/tropical.webp" alt=""><img class="launcher-unit unit-bug" src="./assets/v3/bug_titan.webp" alt=""><img class="launcher-unit unit-marine" src="./assets/v3/marine_1.webp" alt=""></span>
+            <span class="launcher-card-copy"><span class="launcher-tag">ACTION / FIRST PERSON</span><strong>Survival</strong><span>Enter the frontier, explore the forts and survive the hive.</span><span class="launcher-cta">Choose Survival <span aria-hidden="true">→</span></span></span>
+          </button>
+        </div>
+      </section>
+      <section id="menu-setup" hidden aria-labelledby="setup-title">
+        <div class="launcher-subhead"><button id="menu-back" class="btn launcher-back" type="button">← Main menu</button><span class="launcher-kicker">02 / SET UP YOUR GAME</span></div>
+        <div class="launcher-heading"><h2 id="setup-title" tabindex="-1">Tower Defense</h2><p id="setup-description"></p></div>
+        <div id="mode-slot"></div>
+        <div id="solo-setup">
+          <div class="diff-title launcher-step">1 · Choose difficulty</div>
+          <div id="diffs"></div>
+          <div class="launcher-step">2 · Select a battlefield to start</div>
+          <div id="maps"></div>
+          <button id="btn-tutorial" class="btn launcher-tutorial" title="Guided first play on Isla de Cabras">Tutorial · Learn the basics →</button>
+          <details class="launcher-help"><summary>Game controls</summary>
+            <p class="hint desktop-hint">Left-drag box-selects troops (Shift-click queues waypoints, P patrols, V formation, G Auto Army, 1–9 abilities, F FPS) · right-drag / WASD / screen edges pan · wheel or pinch zooms · minimap jumps · click a glowing pad by your HQ to build Supply, Reactors and Barracks · Orbital Barrage (M) and Heal Drop (J) use Energy · H hides the build panel · Space starts a wave · keep the HQ alive.</p>
+            <p class="hint mobile-hint">Tap to place towers or select units. Drag to move the camera. Pinch to zoom. Use <b>Build</b> to pick a tower and <b>Troops</b> to deploy or command squads. Tap Start Wave when ready. Keep your HQ alive.</p>
+          </details>
+        </div>
+        <div id="mp-slot"></div>
+      </section>
+      <footer class="launcher-footer"><span>PUERTO RICO · THE FRONTIER</span><div class="row"><button id="btn-combos" class="btn" title="How element statuses combine · Cómo se combinan los elementos">Element guide</button><button id="btn-menu-bug" class="btn" title="Report a bug, balance issue or idea">Report a problem</button></div></footer>
     </div>
   </div>
   <div id="gameover" class="overlay"></div>

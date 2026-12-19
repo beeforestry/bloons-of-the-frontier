@@ -54,6 +54,7 @@ with sync_playwright() as p:
 
     resp = pg.goto(URL, timeout=90000)
     check(resp is not None and resp.status == 200, f'HTTP 200 on {URL}')
+    pg.click('#menu-defense')
     pg.wait_for_selector('[data-map]', timeout=30000)
     map_ids = pg.evaluate("Array.from(document.querySelectorAll('[data-map]')).filter(e => e.offsetParent !== null).map(e => e.getAttribute('data-map'))")
     check(set(map_ids) == {'morro', 'tropical'}, f'Map selector shows only morro & tropical ({map_ids})')
@@ -116,7 +117,7 @@ with sync_playwright() as p:
     pg2.wait_for_function('window.__lobby', timeout=45000)
     pg2.wait_for_timeout(800)
     # Start Overrun on El Morro via real Lobby UI (daytime for crystal-clear crimson Verlet worm screenshots)
-    pg2.click('.mode-pick[data-mode="overrun"]')
+    pg2.click('#menu-survival')
     pg2.wait_for_selector('#ov-solo', timeout=15000)
     pg2.evaluate("const s = document.querySelector('#mp-panel select'); if (s) { s.value = 'morro'; s.dispatchEvent(new Event('change')); }")
     pg2.click('#ov-solo')

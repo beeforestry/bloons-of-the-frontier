@@ -25,7 +25,7 @@ with sync_playwright() as p:
     pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
     pg.on('pageerror', lambda e: errors.append(str(e)))
     # --- title + menu rename
-    pg.goto(URL + 'index.html', timeout=60000); pg.wait_for_selector('.map-pick', timeout=60000)
+    pg.goto(URL + 'index.html', timeout=60000); pg.click('#menu-defense'); pg.wait_for_selector('.map-pick', timeout=60000)
     title = pg.title(); brand = pg.inner_text('.brand')
     check('Bloons' not in title and 'Balloons' in title, f'title de-Bloons: {title}')
     check('Bloons' not in brand and 'Balloons' in brand, f'brand: {brand}')

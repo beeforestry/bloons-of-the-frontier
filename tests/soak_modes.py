@@ -41,8 +41,8 @@ def run(p, name, fn):
 def overrun(map_id):
     def fn(pg):
         pg.goto(URL + 'index.html', timeout=60000)
-        pg.wait_for_selector('.mode-pick[data-mode="overrun"]', timeout=60000)
-        pg.click('.mode-pick[data-mode="overrun"]'); pg.wait_for_selector('#ov-solo', timeout=10000)
+        pg.wait_for_selector('#menu-survival', timeout=60000)
+        pg.click('#menu-survival'); pg.wait_for_selector('#ov-solo', timeout=10000)
         pg.select_option('#ov-map', map_id); pg.select_option('#ov-min', pg.eval_on_selector('#ov-min', 'e => e.options[0].value')); pg.select_option('#ov-bots', '3')
         pg.click('#ov-solo'); pg.wait_for_function('window.__overrun && window.__overrun.state', timeout=60000)
         pg.wait_for_selector('.ov-pick[data-cls="marine"]', timeout=20000); pg.click('.ov-pick[data-cls="marine"]')

@@ -50,6 +50,7 @@ declare global { interface Window { __game?: ReturnType<typeof testHooks>; __lob
 
 async function boot() {
   startGamepad();
+  for (const id of ['topbar', 'layout', 'bottombar']) document.getElementById(id)!.inert = true;
   // Dev-time upgrade-rule validation (also enforced in `npm run build`).
   const issues = validateAll();
   if (issues.length) { console.warn(`[validate] ${issues.length} data issue(s):`); for (const i of issues) console.warn('  ' + i); }
@@ -87,10 +88,9 @@ async function boot() {
     box.innerHTML = `<button id="btn-continue" class="btn continue">▶ Continue <b>${m.name}</b> · ${d?.icon ?? ''} ${d?.name ?? sv.diff} · Wave ${sv.wave + 1} · ❤ ${sv.hq} · ¢${sv.credits}</button>
       <button id="btn-discard" class="btn small" title="Delete this save">✕</button>
       <div class="cont-hint">Autosaved ${new Date(sv.at).toLocaleString()} · single player only — co-op and versus matches are not saved</div>`;
-    const panel = document.querySelector('#menu .panel') ?? document.getElementById('menu')!, intro = panel.querySelector(':scope > p');
-    panel.insertBefore(box, intro ? intro.nextSibling : panel.firstChild);
+    document.getElementById('continue-slot')!.appendChild(box);
     document.getElementById('btn-continue')!.onclick = () => start(sv.map, sv.diff, false, undefined, sv);
-    document.getElementById('btn-discard')!.onclick = () => { clearSave(); box.remove(); };
+    document.getElementById('btn-discard')!.onclick = () => { if (window.confirm('Delete your saved tower defense match?')) { clearSave(); box.remove(); } };
   }
   setTimeout(() => { void flushQueue().then((n) => { if (n) console.info(`[report] sent ${n} queued report(s)`); }); }, 1500);
   document.getElementById('btn-tutorial')!.onclick = () => { LS.set(TUTORIAL_KEY, '0'); start(DEFAULT_MAP, diff, true); };
@@ -107,13 +107,15 @@ function start(...args: Parameters<typeof startNow>) {
   if (spritesDone) return startNow(...args);
   if (startQueued) return;
   startQueued = true;
+  document.getElementById('menu')!.inert = true;
   const note = document.createElement('div');
-  note.id = 'boot-loading'; note.textContent = 'Loading…';
+  note.id = 'boot-loading'; note.setAttribute('role', 'status'); note.textContent = 'Loading…';
   document.body.appendChild(note);
   void spritesReady.then(() => { note.remove(); startQueued = false; startNow(...args); });
 }
 function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = false, mp?: MpStart, resume?: SaveData, ovs?: OvStart) {
   document.getElementById('menu')!.classList.remove('show');
+  for (const id of ['topbar', 'layout', 'bottombar']) document.getElementById(id)!.inert = false;
   const map = resolveMap(mapId);
   void loadMapImage(map.image); // already in flight from boot; this is a no-op unless the map was not preloaded
   if (resume && resume.map !== map.id) resume = undefined; // hidden/unknown save: start El Morro fresh, do not crash

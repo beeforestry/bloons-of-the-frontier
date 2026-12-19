@@ -33,7 +33,7 @@ with sync_playwright() as p:
     pg.add_init_script("localStorage.setItem('bof.tutorialDone','1')")
     attach(pg)
     pg.goto(f'http://127.0.0.1:{port}/index.html')
-    pg.wait_for_selector('.map-pick')
+    pg.click('#menu-defense'); pg.wait_for_selector('.map-pick')
     pg.screenshot(path=f'{SHOTS}/01_menu.png')
     pg.click(f'.map-pick[data-map="{args.map}"]')
     pg.wait_for_function('window.__game')

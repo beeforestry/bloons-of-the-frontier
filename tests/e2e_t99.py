@@ -169,7 +169,7 @@ with sync_playwright() as p:
 
     # ------------------------------------------------------------ Overrun on Isla de Cabras
     pg.goto(URL + ('index.html' if not URL.endswith('.html') else ''), timeout=90000)
-    pg.wait_for_selector('.mode-pick[data-mode="overrun"]', timeout=60000); pg.click('.mode-pick[data-mode="overrun"]')
+    pg.wait_for_selector('#menu-survival', timeout=60000); pg.click('#menu-survival')
     pg.wait_for_selector('#ov-solo', timeout=8000); pg.select_option('#ov-map', 'tropical'); pg.select_option('#ov-min', '3'); pg.select_option('#ov-bots', '0')
     pg.click('#ov-solo'); pg.wait_for_selector('.ov-pick[data-cls="marine"]', timeout=20000); pg.click('.ov-pick[data-cls="marine"]')
     check(until('window.__possess && window.__possess.cur && window.__overrun.inFP() && window.__possess.cur.vm.cabras', 90000), 'Overrun on Isla de Cabras: first person on foot, fine grid loaded')

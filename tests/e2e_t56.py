@@ -22,7 +22,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
     pg.on('pageerror', lambda e: errors.append(str(e)))
-    pg.goto(URL + 'index.html', timeout=60000); pg.wait_for_selector('.map-pick', timeout=60000)
+    pg.goto(URL + 'index.html', timeout=60000); pg.click('#menu-defense'); pg.wait_for_selector('.map-pick', timeout=60000)
     ids = pg.eval_on_selector_all('.map-pick', 'els => els.map(e => e.dataset.map)')
     check(sorted(ids) == ['morro', 'tropical'], f'menu maps {ids}')
     for mp in ['tropical', 'morro']:

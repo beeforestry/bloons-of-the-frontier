@@ -23,7 +23,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
     pg.on('pageerror', lambda e: errors.append(str(e)))
-    pg.goto(URL); pg.wait_for_selector('.map-pick[data-map=tropical]', timeout=15000)
+    pg.goto(URL); pg.click('#menu-defense'); pg.wait_for_selector('.map-pick[data-map=tropical]', timeout=15000)
     check(pg.is_visible('.map-pick[data-map=tropical]'), 'Tropical Island in the map select')
     pg.goto(URL + ('&' if '?' in URL else '?') + 'map=tropical'); pg.wait_for_function('window.__game', timeout=20000)
     G = lambda js: pg.evaluate(f'(async () => {{ const H = window.__game; return await eval({json.dumps(js)}); }})()')

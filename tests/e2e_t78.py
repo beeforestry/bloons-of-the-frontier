@@ -30,8 +30,8 @@ ME = '() => window.__overrun.state().players.find((p) => p.pid === 0)'
 
 def open_overrun(pg, bots, minutes=3, map_id='tropical'):
     pg.goto(URL + 'index.html', timeout=60000)
-    pg.wait_for_selector('.mode-pick[data-mode="overrun"]', timeout=60000)
-    pg.click('.mode-pick[data-mode="overrun"]')
+    pg.wait_for_selector('#menu-survival', timeout=60000)
+    pg.click('#menu-survival')
     pg.wait_for_selector('#ov-solo', timeout=5000)
     pg.select_option('#ov-map', map_id); pg.select_option('#ov-min', str(minutes)); pg.select_option('#ov-bots', str(bots))
     return pg
