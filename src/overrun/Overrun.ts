@@ -20,6 +20,8 @@ import { dist } from '../core/math';
 import type { Vec } from '../core/types';
 import { FlowField } from './flow';
 import { PackSteer } from './pack';
+import { morroNav, type MorroNav, type PathPt } from './nav';
+import { rawH } from '../data/terrain';
 import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'turning' | 'turned' | 'out';
@@ -496,13 +498,21 @@ export class Overrun {
       // of up to ~50 deg off the straight line within ~3-45 m of the prey, so a pack fans out and closes from
       // several sides instead of queueing single file down one lane. Leaps, charges and tower chewing stay straight.
       // t137: no straight line to the prey (a building, the water, a closed gate): follow the flow field around it
-      const f = this.flow, around = !towerFirst && !!f?.ready && !f.clear(e.x, e.y, tgt.x, tgt.y) ? f.dir(e.x, e.y) : null;
-      if (around != null) { ang = around; this.flowSteps++; }
+      // t141: El Morro's navmesh: when the walkable route bends (ramps, stairs, the sally port), follow it
+      const nav = !towerFirst && g.map.id === 'morro' ? morroNav() : null, routed = nav ? this.navHeading(g, e, tgt, nav, dt) : null;
+      const f = this.flow, around = routed == null && !towerFirst && !!f?.ready && !f.clear(e.x, e.y, tgt.x, tgt.y) ? f.dir(e.x, e.y) : null;
+      if (routed != null) { ang = routed; this.navSteps++; }
+      else if (around != null) { ang = around; this.flowSteps++; }
       else if (!towerFirst && ov.dashT <= 0 && !(d.id === 'charger' && pd < this.px(22))) {
         // t140: yuka pack steering (pursuit + separation + alignment, see pack.ts) proposes the heading beyond ~2.5 m
         const yh = pd > this.px(2.5) ? this.pack?.heading(e, tgt, dt) ?? null : null; if (yh != null) ang = yh;
         const slot = ((e.uid * 0.6180339) % 1) * 2 - 1, dm = pd / this.px(1), cl = (v: number) => Math.min(1, Math.max(0, v));
         ang += slot * 0.9 * cl((dm - 3) / 6) * cl((45 - dm) / 15); // straight in from afar and for the final lunge
+        // t141: on El Morro's real heights, don't let the bend walk a bug off its route onto a ledge or up a wall face
+        if (nav) {
+          const h0 = rawH(g.map, e.x, e.y), ahead = this.px(1.5), steep = (a: number) => Math.abs(rawH(g.map, e.x + Math.cos(a) * ahead, e.y + Math.sin(a) * ahead) - h0) > 1.0;
+          if (steep(ang)) ang = Math.atan2(tgt.y - e.y, tgt.x - e.x);
+        }
       }
       if (d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
       let sp = d.speed * this.K * (1 - e.slowAmt) * (ov.dashT > 0 ? 3.6 : 1);
@@ -589,6 +599,22 @@ export class Overrun {
     const src = g.units.filter((u) => u.alive && u.dropT <= 0);
     f.flood(src, this.layout ? (ax, ay, bx, by) => this.gateBlocks(ax, ay, bx, by) : undefined);
   }
+  /** t141: per-bug navmesh routes (re-planned every ~0.7 s or when the prey moves 3 m). */
+  private routes = new WeakMap<Enemy, { pts: PathPt[] | null; t: number; tx: number; ty: number }>(); navSteps = 0;
+  /** Heading along the navmesh route to the prey, or null when the route is a straight line / there is none (see nav.ts). */
+  private navHeading(g: Game, e: Enemy, tgt: { x: number; y: number }, nav: MorroNav, dt: number): number | null {
+    let r = this.routes.get(e);
+    if (!r) { r = { pts: null, t: (e.uid % 7) * 0.1, tx: tgt.x, ty: tgt.y }; this.routes.set(e, r); } // staggered first plan
+    r.t -= dt;
+    if (r.t <= 0 || Math.hypot(tgt.x - r.tx, tgt.y - r.ty) > this.px(3)) {
+      r.t = 0.7; r.tx = tgt.x; r.ty = tgt.y;
+      r.pts = nav.path(e.x, e.y, rawH(g.map, e.x, e.y), tgt.x, tgt.y, rawH(g.map, tgt.x, tgt.y));
+    }
+    const p = r.pts; if (!p) return null;
+    while (p.length > 1 && Math.hypot(p[0].x - e.x, p[0].y - e.y) < this.px(1)) p.shift();
+    if (p.length < 2) return null; // the last leg is straight: pack steering / flanking take it from here
+    return Math.atan2(p[0].y - e.y, p[0].x - e.x);
+  }
   /** t140: yuka pack steering, synced once per sim step (host only). */
   pack: PackSteer | null = null;
   private stepPack(g: Game, dt: number) {
@@ -644,6 +670,8 @@ export class Overrun {
           enemy: p.enemy ? { id: p.enemy.data.id, x: Math.round(p.enemy.x), y: Math.round(p.enemy.y), hp: Math.round(p.enemy.hp), max: p.enemy.maxHp, manual: !!p.enemy.manual } : null })) }),
       setTime: (s: number) => { this.timeLeft = Math.max(0, s); if (this.timeLeft <= 0 && this.phase === "live") this.end("survivors"); },
       noSpawn: (on: boolean) => { this.noSpawn = on; },
+      /** t141: the navmesh route between two map points (null = none reaches) */
+      navPath: (ax: number, ay: number, bx: number, by: number) => morroNav()?.path(ax, ay, rawH(g.map, ax, ay), bx, by, rawH(g.map, bx, by)) ?? null,
       addPoints: (n: number, pid = this.localPid) => { const p = this.player(pid); if (p) { p.points += n; p.earned += n; } return p?.points ?? 0; },
       /** Spawn AI monsters right next to a survivor (default: the local one). */
       spawnNear: (id: string, n = 1, distPx = 60, pid = this.localPid) => {
