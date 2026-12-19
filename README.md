@@ -262,8 +262,13 @@ Libraries looked at and not used:
 - recast-navigation-js (navmesh, MIT): bugs move on the 2D map, where a grid flow field fits better. A navmesh would add a
   WebAssembly dependency and a build step.
 - three-pathfinding (MIT): needs a hand-authored navmesh.
-- n8ao / postprocessing (SSAO, CC0 / Zlib): would look nicer, but they cost frame time on the low-end and phone targets.
-  They are a candidate for the high quality tier only.
+
+## Ambient occlusion (t138)
+On the high quality tier (desktop), [n8ao](https://github.com/N8python/n8ao) (CC0, N8python) replaces the world render
+pass. It adds contact shadows where walls meet the deck and inside embrasures, arcades and recesses. It runs at half
+resolution with depth-aware upsampling and keeps MSAA on the scene. The viewmodel stays un-occluded. `?ao=0` turns it
+off for A/B. Slow frames drop it together with bloom. n8ao's bundle also imports the pmndrs `postprocessing` library
+for a pass we don't use, so vite aliases it to a stub (src/vendor/postprocessing-stub.ts). Test: `npm run test:ao`.
 
 ## Map data credits (t123)
 El Morro and Isla de Cabras use real open data: lane routes, the placement grid, first-person building volumes and the

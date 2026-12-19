@@ -18,7 +18,8 @@
     "test:morro": "node tests/e2e_morro.mjs",
     "test:build": "node tests/e2e_build.mjs",
     "test:los": "node tests/e2e_los.mjs",
-    "test:hunt": "node tests/e2e_hunt.mjs"
+    "test:hunt": "node tests/e2e_hunt.mjs",
+    "test:ao": "node tests/e2e_ao.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
@@ -28,6 +29,7 @@
     "vite": "^5.4.0"
   },
   "dependencies": {
+    "n8ao": "2.0.2",
     "peerjs": "^1.5.5",
     "three": "^0.170.0",
     "three-mesh-bvh": "0.9.18"
