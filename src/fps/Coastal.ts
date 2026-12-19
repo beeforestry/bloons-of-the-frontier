@@ -115,3 +115,28 @@ export function chiringas(scene: T.Scene, map: MapDef) {
     tail.needsUpdate=true;
   });
 }
+
+// Draw all copies with one instanced batch per material. Preserve the GLB
+// node transforms, including the scale used to decode meshopt positions.
+export function installExhibits(parent: T.Group, alive: () => boolean) {
+  const anchors: T.Matrix4[] = parent.userData.exhibits;
+  if (!anchors?.length) return;
+  void loadGlbClone('coast_exhibit').then(model => {
+    if (!alive()) return;
+    model.updateMatrixWorld(true);
+    const batch = new T.Group();
+    model.traverse(part => {
+      if (!(part instanceof T.Mesh)) return;
+      const copies = new T.InstancedMesh(part.geometry,part.material,anchors.length);
+      copies.name = 'coast_exhibit';
+      const transform = new T.Matrix4();
+      anchors.forEach((anchor,i) => copies.setMatrixAt(i,transform.multiplyMatrices(anchor,part.matrixWorld)));
+      copies.castShadow = copies.receiveShadow = true;
+      copies.computeBoundingSphere();
+      batch.add(copies);
+    });
+    if (!batch.children.length) return;
+    for (const mesh of parent.children) if (mesh.name === 'exhibit_proxy') mesh.visible = false;
+    parent.add(batch);
+  }).catch(e => console.warn('Keeping low-detail exhibits', e));
+}

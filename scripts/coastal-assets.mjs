@@ -8,7 +8,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 globalThis.FileReader = class {
   async readAsArrayBuffer(blob) { this.result = await blob.arrayBuffer(); this.onloadend(); }
 };
-const out='public/assets/glb/';
+const out=process.env.COAST_OUT ? process.env.COAST_OUT+'/' : 'public/assets/glb/';
 mkdirSync(out,{recursive:true});
 const pi=Math.PI, parts=new Map();
 let yaw=0;

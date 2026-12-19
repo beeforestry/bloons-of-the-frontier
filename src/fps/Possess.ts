@@ -3,7 +3,7 @@
 // co-op safe): this module only renders a lazy three.js view of the current entities and feeds
 // aim / fire / move input into the possessed entity's ManualCtl (Game.possessCtl).
 import * as THREE from 'three';
-import { upgrade, meadow, chiringas } from './Coastal';
+import { installExhibits, upgrade, meadow, chiringas } from './Coastal';
 import { station } from './Stations';
 import { guns } from '../overrun/Rounds';
 import { cloudDome } from './clouds';
@@ -506,6 +506,7 @@ export class Possess {
     this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // foam follows the 0.5 m riprap / beach
     this.bakeWet(mesh, true);
     const set = cabrasSet(f, S); this.scene.add(set.group); this.cabras = set;
+    installExhibits(set.group, () => this.alive);
     this.vm.cabras = { ...set.stats, chunks: mesh.userData.chunks as number, tris: mesh.userData.tris as number, window: CABRAS.cols * CABRAS.rows };
     this.vm.fortChunks = mesh.userData.chunks as number;
     if (this.vm.quality !== 'low') void distantMorro(S).then((m) => { if (!this.alive) return; this.scene.add(m); set.stats.morro = 1; if (this.vm.cabras) this.vm.cabras.morro = 1; }).catch((e) => console.warn('distant morro', e));
@@ -533,6 +534,7 @@ export class Possess {
     this.ocean?.setShore((xm, zm) => rawH(g.map, xm / S, zm / S), true); // surf follows the 0.5 m cliffs / sea walls
     this.bakeWet(mesh, true);
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
+    installExhibits(t93.group, () => this.alive);
     set.group.add(t93.group); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
     set.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.arcade) o.castShadow = true; });
     const beacon = set.group.children.find(c => c.userData.lighthouse);
