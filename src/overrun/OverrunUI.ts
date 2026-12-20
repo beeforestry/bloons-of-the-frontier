@@ -44,6 +44,7 @@ export class OverrunUI {
   constructor(readonly h: OvUIHost) {
     document.body.classList.add('ov-mode');
     this.root = document.createElement('div'); this.root.id = 'ov-ui';
+    this.root.classList.toggle('breakwater', !!h.ov.rounds);
     this.root.innerHTML = `
       <div class="ov-hud" id="ov-hud">
         <span class="ov-chip ov-time" id="ov-time-chip" title="Survive until the timer runs out">⏱ <b id="ov-time">0:00</b></span>
@@ -67,7 +68,7 @@ export class OverrunUI {
       <div class="ov-screen" id="ov-screen" hidden></div>`;
     document.body.appendChild(this.root);
     for (const id of ['ov-hud', 'ov-time', 'ov-time-chip', 'ov-surv', 'ov-mon', 'ov-pts', 'ov-kills', 'ov-role', 'ov-feed', 'ov-vig', 'ov-shop', 'ov-fp', 'ov-screen', 'ov-round', 'ov-banner', 'ov-perks', 'ov-prompt', 'ov-popups', 'ov-event', 'ov-boss', 'ov-boss-hp']) this.el[id] = this.root.querySelector('#' + id)!;
-    if (h.ov.rounds) document.body.classList.add('ov-rounds');
+    if (h.ov.hiveRounds) document.body.classList.add('ov-rounds');
     this.el['ov-fp'].onclick = () => this.backToFP();
     h.ov.onFeed = (t) => this.feed(t);
     addEventListener('keydown', (e) => {
@@ -97,7 +98,7 @@ export class OverrunUI {
     const { g, ov } = this.h, p = this.me;
     if (!p) return;
     // HUD chips
-    this.el['ov-time'].textContent = ov.phase === 'pick' ? mmss(ov.total) : mmss(ov.timeLeft);
+    if (ov.rounds) { this.el['ov-time'].textContent = ov.rounds.status; } else this.el['ov-time'].textContent = ov.phase === 'pick' ? mmss(ov.total) : mmss(ov.timeLeft);
     this.el['ov-surv'].textContent = String(ov.survivors().length);
     this.el['ov-mon'].textContent = String(g.enemies.filter((e) => e.alive && e.hunt && e.turnedBy < 0).length);
     this.el['ov-pts'].textContent = String(p.points);
@@ -105,8 +106,8 @@ export class OverrunUI {
     this.el['ov-role'].textContent = p.role === 'survivor' ? `🧍 ${ovUnit(p.cls).name}` : p.role === 'turned' ? `🪲 ${ovMonster(p.mon).name}` : p.role === 'turning' ? '🪲 Turning…' : p.role === 'out' ? '💀 Overrun' : '…';
     this.el['ov-role'].className = 'ov-chip ov-role ' + (p.role === 'turned' || p.role === 'turning' ? 'bug' : '');
     this.el['ov-hud'].hidden = ov.phase === 'pick';
-    if (ov.rounds) this.roundsHud(p); else this.timedHud(p);
-    this.sharedHud(p);
+    if (ov.hiveRounds) this.roundsHud(p); else if (!ov.rounds) this.timedHud(p);
+    if (!ov.rounds) this.sharedHud(p);
     document.body.classList.toggle('ov-tactical', !this.h.inFP() && ov.phase === 'live');
     // hurt vignette (local survivor / monster)
     const body = p.role === 'survivor' ? p.unit : p.role === 'turned' ? p.enemy : null;
@@ -234,11 +235,11 @@ export class OverrunUI {
       const sig = kind + '|' + roster + '|' + this.picked;
       if (sc.dataset.sig === sig) return; sc.dataset.sig = sig;
       sc.innerHTML = `<div class="ov-card"><h2>🪲 Overrun</h2>
-        <p class="ov-sub">The hive is loose on ${esc(this.h.g.map.name)}. Pick your unit — the team spawns together in first person. ${ov.rounds ? `<b>Hive Rounds</b>: endless rounds that get tougher every time. Every hit and kill pays ★ — spend it at the glowing stations around the spawn (perks, a Weapon Forge, the Hive Cache). Best so far: <b>round ${this.best()}</b>.` : `Survive <b>${Math.round(ov.total / 60)} min</b>.`} Fall, and you rise as a monster.</p>
-        <div class="ov-grid">${OV_UNITS.map((u) => `<button class="ov-pick${u.vehicle ? ' veh' : ''}${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
+        <p class="ov-sub">The hive is loose on ${esc(this.h.g.map.name)}. Pick your unit — the team spawns together in first person. ${ov.hiveRounds ? `<b>Hive Rounds</b>: endless rounds that get tougher every time. Every hit and kill pays ★ — spend it at the glowing stations around the spawn (perks, a Weapon Forge, the Hive Cache). Best so far: <b>round ${this.best()}</b>.` : `Survive <b>${Math.round(ov.total / 60)} min</b>.`} Fall, and you rise as a monster.</p>
+        <div class="ov-grid">${OV_UNITS.filter((u) => !ov.rounds || u.id === 'marine').map((u) => `<button class="ov-pick${u.vehicle ? ' veh' : ''}${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
           <img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${u.vehicle ? '🚙 VEHICLE · ' : ''}${esc(u.role)} · ❤ ${u.hp}</small><p>${esc(u.blurb)}</p></button>`).join('')}</div>
         ${roster}${kind === 'wait' ? '<p class="ov-wait">Waiting for the squad to pick…</p>' : ''}
-        <p class="ov-help">${ov.rounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS}). Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map.${ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b> — the last minute is the Final Surge.`}</p></div>`;
+        <p class="ov-help">${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS}). Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b> — the last minute is the Final Surge.`}</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => {
         const why = this.h.act('pick', { id: b.dataset.cls }); if (why) { this.h.g.toast(why, '#ff8a7a'); return; }
         this.picked = b.dataset.cls!; this.tick();
@@ -265,11 +266,11 @@ export class OverrunUI {
       if (sc.dataset.sig === 'end') return; sc.dataset.sig = 'end';
       const surv = ov.result === 'survivors', mine = p.role === 'survivor' || (p.role !== 'turned' && p.role !== 'turning' && surv);
       const won = surv ? mine : p.role === 'turned' || p.role === 'turning';
-      const title = ov.rounds ? (won ? `🪲 The hive wins — round ${ov.round}` : `💀 Overrun at round ${ov.round}`) : surv ? (won ? '🏆 You survived the Overrun!' : '🪲 The survivors held out') : won ? '🪲 The hive wins — they were all overrun' : '💀 Overrun — the last survivor fell';
-      const best = ov.rounds ? this.best() : 0; if (ov.rounds) this.best(ov.round);
+      const title = ov.rounds ? (surv ? 'Breakwater · Island secured' : 'Breakwater · Overrun') : ov.hiveRounds ? (won ? `🪲 The hive wins — round ${ov.round}` : `💀 Overrun at round ${ov.round}`) : surv ? (won ? '🏆 You survived the Overrun!' : '🪲 The survivors held out') : won ? '🪲 The hive wins — they were all overrun' : '💀 Overrun — the last survivor fell';
+      const best = ov.hiveRounds ? this.best() : 0; if (ov.hiveRounds) this.best(ov.round);
       const rows = ov.players.map((q) => `<tr style="--pc:${PCOLORS[q.pid % PCOLORS.length]}"><td><i></i>${esc(pname(q))}</td><td>${q.role === 'survivor' ? '🧍 ' + esc(ovUnit(q.cls).name) : q.mon ? '🪲 ' + esc(ovMonster(q.mon).name) : '💀'}</td><td>${q.kills}</td><td>${q.earned}</td><td>${q.deaths}</td></tr>`).join('');
       sc.innerHTML = `<div class="ov-card end ${won ? 'won' : 'lost'}"><h2>${title}</h2>
-        <p class="ov-sub">${ov.rounds ? `Reached <b>round ${ov.round}</b> in ${mmss(ov.elapsed)}${ov.round > best ? ' · 🏅 new best!' : ` · best: round ${best}`}` : `${surv ? `Time survived ${mmss(ov.total)}` : `Fell with ${mmss(ov.timeLeft)} left`} · ⚠ ${ov.surgesHeld} surge${ov.surgesHeld === 1 ? '' : 's'} held · 📦 ${ov.dropsOpened} supply drop${ov.dropsOpened === 1 ? '' : 's'} opened`} · ${this.h.g.stats.kills} monsters killed</p>
+        <p class="ov-sub">${ov.hiveRounds ? `Reached <b>round ${ov.round}</b> in ${mmss(ov.elapsed)}${ov.round > best ? ' · 🏅 new best!' : ` · best: round ${best}`}` : `${surv ? `Time survived ${mmss(ov.total)}` : `Fell with ${mmss(ov.timeLeft)} left`}${ov.rounds ? '' : ` · ⚠ ${ov.surgesHeld} surge${ov.surgesHeld === 1 ? '' : 's'} held · 📦 ${ov.dropsOpened} supply drop${ov.dropsOpened === 1 ? '' : 's'} opened`}`} · ${this.h.g.stats.kills} monsters killed</p>
         <table class="ov-table"><tr><th>Player</th><th>Ended as</th><th>Kills</th><th>★ earned</th><th>Deaths</th></tr>${rows}</table>
         <div class="row"><button class="btn big go" id="ov-again">↻ Main menu</button></div></div>`;
       (sc.querySelector('#ov-again') as HTMLElement).onclick = () => this.h.menu();

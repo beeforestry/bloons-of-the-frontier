@@ -74,9 +74,9 @@ with sync_playwright() as p:
     check(st['wave'] == 5 and st['cr'] == before['credits'] and st['hq'] == 150 and st['map'] == 'tropical', f'wave/credits/HQ/map restored {st}')
     check(st['sq'] == sorted(s['id'] for s in before['squads']), f'squads restored (incl. the pre-placed Farmhand, no duplicate) {st["sq"]}')
     # --- incompatible save ignored
-    goto(''); pg.wait_for_selector('#maps .map-pick', timeout=30000)  # leave the match first (its pagehide autosaves)
+    goto(''); pg.click('#menu-defense'); pg.wait_for_selector('#maps .map-pick', timeout=30000)  # leave the match first (its pagehide autosaves)
     pg.evaluate("localStorage.setItem('bof.save', JSON.stringify({ v: 0, map: 'tropical' }))")
-    goto(''); pg.wait_for_selector('#maps .map-pick', timeout=30000); pg.wait_for_timeout(500)
+    goto(''); pg.click('#menu-defense'); pg.wait_for_selector('#maps .map-pick', timeout=30000); pg.wait_for_timeout(500)
     check(pg.locator('#btn-continue').count() == 0 and pg.evaluate("localStorage.getItem('bof.save')") is None, 'old/incompatible save ignored and cleared')
     print('errors:', errors[:6]); check(not errors, 'no console errors')
     b.close()

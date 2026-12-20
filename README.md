@@ -320,3 +320,20 @@ El Morro and Isla de Cabras use real open data: lane routes, the placement grid,
 Old San Juan backdrop come from **© OpenStreetMap contributors** (ODbL 1.0, https://www.openstreetmap.org/copyright).
 The aerial imagery is NOAA NGS Emergency Response Imagery (public domain) and the terrain is the USGS 3DEP 1 m lidar
 DEM (public domain). Full asset credits: CREDITS_military.md. To regenerate the OSM-derived data, see tools/osm/README.md.
+
+## Library credits (t135)
+First-person AI (Part 1) uses **recast-navigation-js** (MIT, Isaac Mason, https://github.com/isaac-mason/recast-navigation-js,
+based on Recast Navigation by Mikko Mononen, zlib) to build a navmesh per map, and **Yuka** (MIT, Mugen87,
+https://github.com/Mugen87/yuka) for steering (path following, offset pursuit, separation). Both load lazily with the
+first-person view only. The navmesh is built from the walkable ground plus the static solids first person draws
+(rocks, HQ / pads, parked vehicles, © OpenStreetMap contributors building footprints).
+Part 2 (cosmetic physics and effects) uses **Rapier** (`@dimforge/rapier3d-compat`, Apache-2.0, Dimforge,
+https://rapier.rs) for first-person ragdoll-style deaths, explosion debris and vehicle crash feel (loaded lazily with
+first person, skipped on low quality), and **Matter.js** (MIT, Liam Brummitt, https://brm.io/matter-js/) for 2D pop
+shards that bounce off rocks, walls and buildings. All of it is visual only: lanes, placement and balance are unchanged.
+
+First-person trees (t141): on El Morro and Isla de Cabras the palms and trees are grown by code from a seed
+(`src/fps/proctree.ts`): trunk, branches, twigs and leaf cards, or a curved ringed trunk with arching fronds for palms.
+The branching approach follows **ez-tree** (MIT, Daniel Greenheck, https://github.com/dgreenheck/ez-tree), rewritten
+in compact TypeScript; ez-tree itself and its textures are not bundled. Leaf, frond, needle and palm-bark textures are
+drawn at runtime on a canvas (original, CC0); broadleaf bark is the existing Poly Haven "Bark Brown 01" (CC0).

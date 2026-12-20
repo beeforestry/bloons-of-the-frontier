@@ -95,3 +95,12 @@ body.ov-rounds .ov-time { border-color: rgba(255,255,255,.18); font-size: 14px; 
 body.ps-touch-on .ov-event { top: 44px; } body.ps-touch-on .ov-event b { font-size: 12px; padding: 2px 9px; }
 body.ps-touch-on .ov-boss { top: 72px; width: min(300px, 44vw); }
 body.ov-mode:not(.ov-rounds) .ov-banner { top: 19%; } /* t143: clear of the event chip and the Brute's bar */
+
+#ov-ui.breakwater .ov-hud { flex-wrap: nowrap; gap: 4px; }
+#ov-ui.breakwater .ov-chip:has(#ov-surv, #ov-mon), #ov-ui.breakwater .ov-role { display: none; }
+#ov-ui.breakwater .ov-chip { font: 700 13px/22px system-ui; border-radius: 7px; background: #061923df; }
+#ov-ui.breakwater .ov-time { border-color: #76ecc8; color: #9fffe4; }
+@media (max-width: 760px) {
+  #ov-ui.breakwater .ov-hud { left: 6px; transform: none; }
+  #ov-ui.breakwater .ov-chip:not(.ov-time) { display: none; }
+}

@@ -33,7 +33,7 @@ with sync_playwright() as p:
     pg.add_init_script("localStorage.setItem('bof.tutorialDone','1')")
     attach(pg)
     pg.goto(f'http://127.0.0.1:{port}/index.html')
-    pg.wait_for_selector('.map-pick')
+    pg.click('#menu-defense'); pg.wait_for_selector('.map-pick')
     pg.screenshot(path=f'{SHOTS}/01_menu.png')
     pg.click(f'.map-pick[data-map="{args.map}"]')
     pg.wait_for_function('window.__game')
@@ -91,7 +91,9 @@ with sync_playwright() as p:
     combat = ['ninja_monkey', 'wizard_monkey', 'super_monkey', 'solar_pea_fusion', 'gatling_cherry_bomber', 'flame_melon_mortar', 'star_emperor',
               'frost_wallnut_bastion', 'unsc_autoturret', 'unsc_rail', 'unsc_firebase', 'unsc_autoturret', 'unsc_rail', 'ninja_monkey', 'gatling_cherry_bomber']
     # spread towers over all lanes: take every k-th path-adjacent cell
-    placed = sum(G(f'H.placeTower("{tid}", {near[2 + i * 5][0]}, {near[2 + i * 5][1]})') for i, tid in enumerate(combat))
+    # stride adapts to how many path-adjacent cells the map has (the OSM Cabras/Morro layouts have fewer than the old maps)
+    step = max(1, (len(near) - 2) // len(combat)); cell = lambda i: near[(2 + i * step) % len(near)]
+    placed = sum(G(f'H.placeTower("{tid}", {cell(i)[0]}, {cell(i)[1]})') for i, tid in enumerate(combat))
     check(placed == len(combat), f'placed {placed}/{len(combat)} towers across 3 factions on every lane')
 
     far = G('''(() => { const fc = H.freeCells().filter(([c,r]) => H.g.nearestLane(H.g.grid.cellCenter(c,r)).dist > 90); const pick = []; for (const cell of fc) { if (pick.every(p => Math.abs(p[0]-cell[0]) + Math.abs(p[1]-cell[1]) >= 5)) pick.push(cell); if (pick.length >= 5) break; } return pick; })()''')

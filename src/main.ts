@@ -7,7 +7,7 @@ import './style.css';
 import { Game } from './game/Game';
 import { Renderer, dmgTextPx, type ViewState } from './render/Renderer';
 import { Hud } from './ui/Hud';
-import { loadSprites, IMG } from './render/sprites';
+import { loadSprites, loadMapImage, mapThumb, IMG } from './render/sprites';
 import { assetUrl } from './assetUrl';
 import { PLAYABLE_MAPS, DEFAULT_MAP, resolveMap, resolveMapId } from './data/maps';
 import { validateAll, towerPower } from './data/validate';
@@ -40,7 +40,7 @@ import { OV_DEFAULT_MIN } from './overrun/data';
 import type { Unit } from './entities/Unit';
 import type { Enemy } from './entities/Enemy';
 /** t78 Overrun (single player / offline): map, match length, AI squadmates. */
-export interface OvStart { map: string; minutes: number; bots: number }
+export interface OvStart { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number }
 import { readSave, writeSave, clearSave, applySave, snapshot, type SaveData } from './game/Save';
 installConsoleCapture();
 
@@ -50,18 +50,21 @@ declare global { interface Window { __game?: ReturnType<typeof testHooks>; __lob
 
 async function boot() {
   startGamepad();
+  for (const id of ['topbar', 'layout', 'bottombar']) document.getElementById(id)!.inert = true;
   // Dev-time upgrade-rule validation (also enforced in `npm run build`).
   const issues = validateAll();
   if (issues.length) { console.warn(`[validate] ${issues.length} data issue(s):`); for (const i of issues) console.warn('  ' + i); }
-  await loadSprites(PLAYABLE_MAPS.map((m) => m.image));
   const menu = document.getElementById('maps')!;
   for (const m of PLAYABLE_MAPS) {
     const b = document.createElement('button');
     b.className = 'map-pick'; b.dataset.map = m.id;
-    b.innerHTML = `<img src="${assetUrl(m.image)}" alt=""><span>${m.name}</span>`;
+    b.innerHTML = `<img src="${assetUrl(mapThumb(m.image))}" alt="" fetchpriority="high"><span>${m.name}</span>`;
     b.onclick = () => start(m.id, diff);
     menu.appendChild(b);
   }
+  // Menu cards first (their small thumbnails go out ahead), then everything else in the background: game sprites (~3 MB) and full map art keep loading while the player picks a mode;
+  // start() waits for the sprites only if someone clicks before they land.
+  spritesReady = loadSprites(PLAYABLE_MAPS.map((m) => m.image), false).then(() => { spritesDone = true; });
   // Difficulty select (remembered). Medium is the default so a bare map click = Medium.
   const qs = new URLSearchParams(location.search);
   let diff = (qs.get('diff') ?? LS.get('bof.difficulty') ?? 'medium') as DifficultyId;
@@ -85,10 +88,9 @@ async function boot() {
     box.innerHTML = `<button id="btn-continue" class="btn continue">▶ Continue <b>${m.name}</b> · ${d?.icon ?? ''} ${d?.name ?? sv.diff} · Wave ${sv.wave + 1} · ❤ ${sv.hq} · ¢${sv.credits}</button>
       <button id="btn-discard" class="btn small" title="Delete this save">✕</button>
       <div class="cont-hint">Autosaved ${new Date(sv.at).toLocaleString()} · single player only — co-op and versus matches are not saved</div>`;
-    const panel = document.querySelector('#menu .panel') ?? document.getElementById('menu')!, intro = panel.querySelector(':scope > p');
-    panel.insertBefore(box, intro ? intro.nextSibling : panel.firstChild);
+    document.getElementById('continue-slot')!.appendChild(box);
     document.getElementById('btn-continue')!.onclick = () => start(sv.map, sv.diff, false, undefined, sv);
-    document.getElementById('btn-discard')!.onclick = () => { clearSave(); box.remove(); };
+    document.getElementById('btn-discard')!.onclick = () => { if (window.confirm('Delete your saved tower defense match?')) { clearSave(); box.remove(); } };
   }
   setTimeout(() => { void flushQueue().then((n) => { if (n) console.info(`[report] sent ${n} queued report(s)`); }); }, 1500);
   document.getElementById('btn-tutorial')!.onclick = () => { LS.set(TUTORIAL_KEY, '0'); start(DEFAULT_MAP, diff, true); };
@@ -98,13 +100,31 @@ async function boot() {
   if (q) start(resolveMapId(q), diff);
 }
 
-function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = false, mp?: MpStart, resume?: SaveData, ovs?: OvStart) {
+let spritesReady: Promise<void> = Promise.resolve();
+let spritesDone = false;
+let startQueued = false;
+function start(...args: Parameters<typeof startNow>) {
+  if (spritesDone) return startNow(...args);
+  if (startQueued) return;
+  startQueued = true;
+  document.getElementById('menu')!.inert = true;
+  const note = document.createElement('div');
+  note.id = 'boot-loading'; note.setAttribute('role', 'status'); note.textContent = 'Loading…';
+  document.body.appendChild(note);
+  void spritesReady.then(() => { note.remove(); startQueued = false; startNow(...args); });
+}
+function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = false, mp?: MpStart, resume?: SaveData, ovs?: OvStart) {
   document.getElementById('menu')!.classList.remove('show');
+  for (const id of ['topbar', 'layout', 'bottombar']) document.getElementById(id)!.inert = false;
   const map = resolveMap(mapId);
+  void loadMapImage(map.image); // already in flight from boot; this is a no-op unless the map was not preloaded
   if (resume && resume.map !== map.id) resume = undefined; // hidden/unknown save: start El Morro fresh, do not crash
   if (mp && mp.settings.map !== map.id) mp.settings.map = map.id;
   if (ovs && ovs.map !== map.id) ovs.map = map.id;
   const g = new Game(map, difficultyById(diffId));
+  // t135: co-op host loads the first-person AI when a remote player possesses something (the local view loads it via Possess)
+  let fpLoading = false;
+  g.fpWanted = () => { if (fpLoading) return; fpLoading = true; void import('./fps/fpai').then((m) => m.startFpAi(g)).catch(() => {}).finally(() => { fpLoading = false; }); };
   // t78 Overrun: first-person survival vs the hive (solo/offline or over the co-op netcode)
   const ovMode = !!ovs || mp?.settings.mode === 'overrun';
   if (ovMode) g.mode = 'overrun';
@@ -112,7 +132,7 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
   const sync = mp ? new Sync(g, mp.net, mp.settings, mp.players, mp.localPid) : null;
   const ov = ovMode ? new Overrun(g, mp
     ? { minutes: mp.settings.matchMin ?? OV_DEFAULT_MIN, bots: mp.settings.ovBots ?? 0, humans: mp.players.map((p) => p.pid), localPid: mp.localPid }
-    : { minutes: ovs!.minutes, bots: ovs!.bots, humans: [0], localPid: 0 }) : null;
+    : { rounds: ovs!.rounds, hiveRounds: ovs!.hiveRounds, minutes: ovs!.minutes, bots: ovs!.bots, humans: [0], localPid: 0 }) : null;
   if (ov && !mp) g.waves.start = () => false;
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const view: ViewState = { placing: null, deploying: null, hoverCell: null, mouse: null, selTower: null, selSquad: null, selBuilding: null, selPad: null, power: null, rallyFor: null,
@@ -167,16 +187,32 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
   window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
   const r = new Renderer(canvas, g);
   const hud = new Hud(g, view, document.body);
-  const btnBuild = document.getElementById('btn-mode-build'), btnTroops = document.getElementById('btn-mode-troops');
-  const setMode = (mode: 'build' | 'troops') => {
+  const btnBuild = document.getElementById('btn-mode-build'), btnTroops = document.getElementById('btn-mode-troops'), btnPowers = document.getElementById('btn-mode-powers'), btnDock = document.getElementById('btn-dock');
+  const compactUi = () => window.matchMedia('(max-width: 820px), (max-height: 500px) and (max-width: 1100px)').matches;
+  const syncDockBtn = () => {
+    if (!btnDock) return;
+    const open = !document.body.classList.contains('dock-collapsed');
+    btnDock.textContent = open ? '▾' : '▴';
+    btnDock.setAttribute('aria-expanded', String(open));
+    btnDock.title = open ? 'Collapse the drawer' : 'Expand the drawer';
+  };
+  const setMode = (mode: 'build' | 'troops' | 'powers', opts?: { keepCollapsed?: boolean }) => {
     document.body.classList.toggle('mode-build', mode === 'build');
     document.body.classList.toggle('mode-troops', mode === 'troops');
+    document.body.classList.toggle('mode-powers', mode === 'powers');
+    if (!opts?.keepCollapsed) document.body.classList.remove('dock-collapsed');
     btnBuild?.classList.toggle('on', mode === 'build');
     btnTroops?.classList.toggle('on', mode === 'troops');
+    btnPowers?.classList.toggle('on', mode === 'powers');
+    syncDockBtn();
   };
   btnBuild?.addEventListener('click', () => setMode('build'));
   btnTroops?.addEventListener('click', () => setMode('troops'));
-  if (window.matchMedia('(max-width: 820px)').matches) setMode('build');
+  btnPowers?.addEventListener('click', () => setMode('powers'));
+  btnDock?.addEventListener('click', () => { document.body.classList.toggle('dock-collapsed'); syncDockBtn(); });
+  if (compactUi()) setMode('build', { keepCollapsed: document.body.classList.contains('dock-collapsed') });
+  window.matchMedia('(max-width: 820px)').addEventListener('change', () => { if (compactUi() && !document.body.classList.contains('mode-build') && !document.body.classList.contains('mode-troops') && !document.body.classList.contains('mode-powers')) setMode('build'); });
+  window.matchMedia('(max-height: 500px) and (max-width: 1100px)').addEventListener('change', () => { if (compactUi() && !document.body.classList.contains('mode-build') && !document.body.classList.contains('mode-troops') && !document.body.classList.contains('mode-powers')) setMode('build'); });
   if (!mp && resume) { applySave(g, resume); g.toast(`Resumed at wave ${resume.wave + 1}`, '#9ff7b0'); }
   if (!mp && !ov) g.spawnFreeCollector(0);
   // t55 autosave (single player): every wave end + when the page is hidden; a finished match clears it
@@ -389,7 +425,13 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
   document.getElementById('btn-box')?.addEventListener('click', () => { view.boxMode = !view.boxMode; hud.refresh(true); });
   document.getElementById('btn-autoarmy')?.addEventListener('click', () => { g.setAutoArmy(!g.autoArmy[g.localPid]); hud.refresh(true); });
   const formBtn = document.getElementById('btn-form');
-  const syncForm = () => { if (formBtn) formBtn.textContent = g.formation === 'line' ? '━ Line' : '┃ Column'; };
+  const syncForm = () => {
+    if (!formBtn) return;
+    const line = g.formation === 'line', lab = formBtn.querySelector('.btn-lab');
+    if (formBtn.childNodes[0] && formBtn.childNodes[0].nodeType === 3) formBtn.childNodes[0].textContent = line ? '━ ' : '┃ ';
+    if (lab) lab.textContent = line ? 'Line' : 'Column';
+    else formBtn.textContent = document.body.classList.contains('hud-compact') ? (line ? '━' : '┃') : (line ? '━ Line' : '┃ Column');
+  };
   formBtn?.addEventListener('click', () => { g.formation = g.formation === 'line' ? 'column' : 'line'; syncForm(); hud.refresh(true); });
   // 👁 Possess / First-Person (t37): three.js lives in its own lazy chunk, loaded on first use.
   let possessing = false;
@@ -730,6 +772,7 @@ function start(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = f
     proxNow: () => updateProximity(g),
     tune: { PROX, SPEC_TUNE, RAGE, CRIT, OVERLOAD, KNOCK },
     // t107 hooks
+    popfx: () => ({ ...r.popfx.stats, live: r.popfx.shards.length, marks: r.popfx.marks.length, solids: r.popfx.solids.length, engine: !!r.popfx.engine }),
     deathFx: () => ({ seq: g.deathSeq, last: g.deaths.slice(-6).map((d) => ({ id: d.id, cause: d.cause, layer: d.layer, boss: d.boss, shatter: d.shatter, dx: +d.dx.toFixed(2), dy: +d.dy.toFixed(2) })), debris: r.debris.live.length, ground: r.debris.ground.length, cap: r.debris.cap, stats: r.debris.stats, byCause: g.stats.deathFx, slowT: g.slowT, kinds: r.debris.live.reduce((m, f) => { m[f.k] = (m[f.k] ?? 0) + 1; return m; }, {} as Record<number, number>), maxZ: Math.max(0, ...r.debris.live.map((f) => f.z)) }),
     debrisBias: () => { const fl = r.debris.live.filter((f) => f.k !== 3 && f.k !== 4 && Math.abs(f.vx) > 10); return fl.length ? fl.filter((f) => f.vx > 0).length / fl.length : null; },
     /** Kill an enemy with a given damage type from a point (x, y) -> death effect of that cause. */

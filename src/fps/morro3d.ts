@@ -154,15 +154,34 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     const nx = (H(c - 1, r) - H(c + 1, r)) / (2 * d), nz = (H(c, r - 1) - H(c, r + 1)) / (2 * d), L = Math.hypot(nx, 1, nz), k = (r * cols + c) * 3;
     nrm[k] = nx / L; nrm[k + 1] = 1 / L; nrm[k + 2] = nz / L;
   }
+  // Estimate sky occlusion at two distances on the lidar grid before splitting
+  // chunks. A packed vertex colour keeps both maps within mobile sampler limits.
+  const shade = new Uint8Array(rows * cols);
+  const far = Math.max(2, Math.round(4 / d));
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r*cols+c, y = pos[i*3+1];
+    let cover = 0;
+    if (r >= far && c >= far && r < rows-far && c < cols-far) {
+      for (const offset of [1,-1,cols,-cols]) {
+        const a = (pos[(i+offset)*3+1]-y)/d;
+        const b = (pos[(i+far*offset)*3+1]-y)/(d*far);
+        cover += Math.min(1,Math.max(0,a-.22,b-.22));
+      }
+    }
+    shade[i] = 255 - Math.min(91,Math.round(cover*42));
+  }
   const mat = fortMaterial(base, ground, !!o.ext);
+  mat.vertexColors = true;
   // 64-vertex chunks: frustum culling (camera AND the tight sun-shadow box) skips most of the fort every frame
   const CH = 64, grp = new THREE.Group(); grp.name = 'fort3d'; let tris = 0;
   for (let r0 = 0; r0 < rows - 1; r0 += CH - 1) for (let c0 = 0; c0 < cols - 1; c0 += CH - 1) {
     const rN = Math.min(CH, rows - r0), cN = Math.min(CH, cols - c0);
     if (o.skipBelow != null) { let hi = -1e9; for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) hi = Math.max(hi, pos[((r0 + r) * cols + c0 + c) * 3 + 1]); if (hi < o.skipBelow) continue; }
+    const colors = new Uint8Array(rN*cN*3);
     const P = new Float32Array(rN * cN * 3), N = new Float32Array(rN * cN * 3), U = new Float32Array(rN * cN * 2), C = new Float32Array(rN * cN), F = new Float32Array(rN * cN), TP = new Float32Array(rN * cN * 2), EA = new Float32Array(rN * cN);
     for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) {
       const src = (r0 + r) * cols + (c0 + c), dst = r * cN + c;
+      colors.fill(shade[src],dst*3,dst*3+3);
       P.set(pos.subarray(src * 3, src * 3 + 3), dst * 3); N.set(nrm.subarray(src * 3, src * 3 + 3), dst * 3); U.set(uv.subarray(src * 2, src * 2 + 2), dst * 2); C[dst] = cls[src]; F[dst] = flo[src]; TP[dst * 2] = top[src]; TP[dst * 2 + 1] = low[src]; EA[dst] = ea[src];
     }
     const idx = new Uint16Array((rN - 1) * (cN - 1) * 6); let n = 0;
@@ -176,6 +195,7 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     }
     if (n === 0) continue;
     const geo = new THREE.BufferGeometry();
+    geo.setAttribute('color', new THREE.BufferAttribute(colors,3,true));
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('aCls', new THREE.BufferAttribute(C, 1)); geo.setAttribute('aFl', new THREE.BufferAttribute(F, 1)); geo.setAttribute('aTop', new THREE.BufferAttribute(TP, 2)); geo.setAttribute('aEa', new THREE.BufferAttribute(EA, 1));
     geo.setIndex(new THREE.BufferAttribute(n < idx.length ? idx.slice(0, n) : idx, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
@@ -303,8 +323,7 @@ vec3 wallCol(vec2 p) {
 }`;
 
 // ---------------------------------------------------------------- set pieces
-/** t130: garita stone (Commons photos 'Bartizan … and the Atlantic', 'Lookout Station', 'castillo del Morro 13'): weathered grey
- *  masonry in horizontal courses with pale lime patches — the scanned coral stone, greyed, plus a course-line overlay. */
+/** A garita: round sentry box on a stepped corbel, domed top with a finial, three slit windows, door toward the rampart. */
 let garitaStone: THREE.MeshStandardMaterial | null = null;
 function stoneMat() {
   if (garitaStone) return garitaStone;
@@ -315,7 +334,6 @@ function stoneMat() {
   m.customProgramCacheKey = () => 'garitaStone';
   return (garitaStone = m);
 }
-/** A garita: round sentry box on a stepped corbel, domed top with a finial, three slit windows, door toward the rampart. */
 export function garita(): THREE.Group {
   const g = new THREE.Group(), m = stoneMat(), dark = new THREE.MeshBasicMaterial({ color: 0x17130e }), trim = new THREE.MeshStandardMaterial({ color: 0xbdb8ad, roughness: 0.92 });
   const corbel = new THREE.LatheGeometry([new THREE.Vector2(0.05, -1.7), new THREE.Vector2(0.35, -1.55), new THREE.Vector2(0.62, -1.15), new THREE.Vector2(0.82, -0.6), new THREE.Vector2(0.98, -0.1), new THREE.Vector2(1.02, 0)], 18);

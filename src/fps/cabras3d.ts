@@ -74,15 +74,17 @@ export function cabrasSet(f: CabrasGrid, S: number): CabrasSet {
     mg.add(slab(p0, P(C.doorA, C.hs + 0.75), -w - 0.25, w + 0.25, 1.4, 3.75, 1.4, 3.75), M.weathDim, 1.0); st.lintel++; }
   // cistern curb + mouth in the middle of the gun deck (HABS sheet 1)
   { const [x, z] = P(0.5, 1.5); mg.add(new THREE.CylinderGeometry(0.75, 0.8, 0.5, 18).translate(x, C.deck + 0.25, z), M.weath, 1.2); mg.add(new THREE.CircleGeometry(0.55, 16).rotateX(-Math.PI / 2).translate(x, C.deck + 0.51, z), M.dark, null); }
+  const proxy = new Merge(), exhibits: THREE.Matrix4[] = [];
+  group.userData.exhibits = exhibits;
   // two iron guns on garrison carriages behind north-face embrasures (muzzle out through the notch)
   for (const s of [-4.6, 2.2]) {
-    const [x, z] = P(C.hs - 3.1, s), mt = new THREE.Matrix4().makeTranslation(x, C.deck, z).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(-C.ua[0], -C.ua[1])));
-    mg.add(new THREE.BoxGeometry(0.95, 0.5, 1.7).translate(0, 0.35, -1.1), M.wood, null, mt);
-    for (const sx of [-1, 1]) for (const zz of [-0.5, -1.7]) mg.add(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10).rotateZ(Math.PI / 2).translate(sx * 0.52, 0.22, zz), M.wood, null, mt);
-    mg.add(new THREE.CylinderGeometry(0.15, 0.24, 2.7, 12).rotateX(Math.PI / 2).translate(0, 0.78, -0.6), M.iron, null, mt); st.cannons++;
+    const [x, z] = P(C.hs - 5.2, s), mt = new THREE.Matrix4().makeTranslation(x, C.deck, z).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(-C.ua[0], -C.ua[1])));
+    proxy.add(new THREE.BoxGeometry(0.95, 0.5, 1.7).translate(0, 0.35, -1.1), M.wood, null, mt);
+    for (const sx of [-1, 1]) for (const zz of [-0.5, -1.7]) proxy.add(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10).rotateZ(Math.PI / 2).translate(sx * 0.52, 0.22, zz), M.wood, null, mt);
+    proxy.add(new THREE.CylinderGeometry(0.15, 0.24, 2.7, 12).rotateX(Math.PI / 2).translate(0, 0.78, -0.6), M.iron, null, mt); exhibits.push(mt); st.cannons++;
   }
   st.embrasures = 12;
-  st.tris = mg.build(group, 'cabras_canuelo');
+  st.tris = proxy.build(group, 'exhibit_proxy') + mg.build(group, 'cabras_canuelo');
   group.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return { group, update: () => {}, stats: st };
 }

@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, type MpSettings, type PlayerInfo, type Mode } from '.
 import { PLAYABLE_MAPS as MAPS, resolveMapId } from '../data/maps';
 import { DIFFICULTIES } from '../data/difficulty';
 import { PCOLORS, PNAMES } from '../core/players';
+import { assetUrl } from '../assetUrl';
 import { OV_MAPS, OV_DEFAULT_MIN } from '../overrun/data';
 
 export interface MpStart { net: NetSession; settings: MpSettings; players: PlayerInfo[]; localPid: number }
@@ -21,50 +22,98 @@ export class Lobby {
   code = '';
   status = '';
   private el: HTMLElement;
-  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { map: string; minutes: number; bots: number }) => void) {
-    const panel = document.querySelector('#menu .panel')!;
+  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number }) => void) {
     const modes = document.createElement('div');
     modes.id = 'modes';
-    modes.innerHTML = `<button class="mode-pick on" data-mode="solo">🎈 <b>Single Player</b><small>classic campaign</small></button>
-      <button class="mode-pick" data-mode="coop">🤝 <b>Co-Op Defense</b><small>2–4 players · shared HQ</small></button>
-      <button class="mode-pick" data-mode="versus">⚔ <b>1v1 Versus</b><small>Defender vs Invader</small></button>
-      <button class="mode-pick" data-mode="overrun">🪲 <b>Overrun</b><small>first-person survival · solo or 2–4</small></button>`;
-    panel.insertBefore(modes, panel.querySelector('.diff-title'));
+    modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'Tower defense mode');
+    modes.innerHTML = `<button class="mode-pick on" data-mode="solo" aria-pressed="true"><b>Single Player</b><small>Classic campaign</small></button>
+      <button class="mode-pick" data-mode="coop" aria-pressed="false"><b>Co-Op Defense</b><small>2–4 players · shared HQ</small></button>
+      <button class="mode-pick" data-mode="versus" aria-pressed="false"><b>1v1 Versus</b><small>Defender vs Invader</small></button>`;
+    document.getElementById('mode-slot')!.appendChild(modes);
     this.el = document.createElement('div'); this.el.id = 'mp-panel'; this.el.hidden = true;
-    panel.insertBefore(this.el, panel.querySelector('.hint'));
+    document.getElementById('mp-slot')!.appendChild(this.el);
     for (const b of Array.from(modes.children) as HTMLElement[]) b.onclick = () => this.pickMode(b.dataset.mode as 'solo' | Mode);
+    const defense = document.getElementById('menu-defense') as HTMLButtonElement;
+    const survival = document.getElementById('menu-survival') as HTMLButtonElement;
+    defense.onclick = () => this.pickMode('solo'); survival.onclick = () => this.pickMode('overrun');
+    defense.disabled = survival.disabled = false;
+    document.getElementById('menu-back')!.onclick = () => this.home();
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.querySelector('#menu.show[data-screen="setup"]') &&
+          !document.querySelector('#bug-report, #combo-guide')) this.home();
+    });
     const room = new URLSearchParams(location.search).get('room');
     (window as unknown as { __lobby?: Lobby }).__lobby = this;
     if (room && /^\d{4}$/.test(room)) { this.pickMode('coop', true); void this.join(room); }
   }
+  private hosting = false;
+  private get navigationLocked() { return !!this.net || this.joining || this.hosting || this.testing; }
+  private syncNavigation() {
+    const locked = this.navigationLocked;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#menu-back, #modes button, #ov-rounds, #ov-hive, #ov-solo, #mp-host, #mp-joinb, #mp-testb')) b.disabled = locked;
+    const back = document.getElementById('menu-back')!;
+    back.title = this.net ? 'Leave your room first to return to the main menu' : locked ? 'Wait for the connection check to finish' : 'Return to the main menu';
+  }
+  private showScreen(screen: 'home' | 'setup', focus?: HTMLElement) {
+    const menu = document.getElementById('menu')!;
+    const changed = menu.dataset.screen !== screen;
+    menu.dataset.screen = screen;
+    document.getElementById('menu-home')!.hidden = screen !== 'home';
+    document.getElementById('menu-setup')!.hidden = screen !== 'setup';
+    if (changed) { menu.scrollTop = 0; focus?.focus({ preventScroll: true }); }
+  }
+  private home() {
+    if (this.navigationLocked || document.getElementById('menu')!.inert) return;
+    this.showScreen('home', document.getElementById(document.getElementById('mode-slot')!.hidden ? 'menu-survival' : 'menu-defense')!);
+    document.body.classList.remove('menu-mp');
+  }
   private pickMode(m: 'solo' | Mode, silent = false) {
-    if (this.net && !silent) return; // already in a lobby
-    for (const b of Array.from(document.querySelectorAll<HTMLElement>('.mode-pick'))) b.classList.toggle('on', b.dataset.mode === m);
+    if (this.navigationLocked && !silent) return;
+    for (const b of document.querySelectorAll<HTMLElement>('.mode-pick')) {
+      const selected = b.dataset.mode === m;
+      b.classList.toggle('on', selected); b.setAttribute('aria-pressed', String(selected));
+    }
+    document.getElementById('mode-slot')!.hidden = m === 'overrun';
+    document.getElementById('solo-setup')!.hidden = m !== 'solo';
     document.body.classList.toggle('menu-mp', m !== 'solo');
     this.el.hidden = m === 'solo';
+    if (m !== 'solo' && m !== this.settings.mode && !silent) { this.prog = null; this.status = ''; }
     if (m === 'overrun' && this.settings.mode !== 'overrun') { this.settings.matchMin = OV_DEFAULT_MIN; this.settings.ovBots ??= 1; }
     if (m !== 'overrun' && this.settings.matchMin <= 0) this.settings.matchMin = 8; // Hive Rounds (0) is Overrun-only
     this.settings.map = resolveMapId(this.settings.map);
+    const title = document.getElementById('setup-title')!;
+    title.textContent = m === 'overrun' ? 'Survival' : 'Tower Defense';
+    document.getElementById('setup-description')!.textContent = m === 'overrun' ? 'Choose a survival game and battlefield.' : 'Plan your defense alone, together or against a rival.';
+    this.showScreen('setup', silent ? undefined : title);
     if (m !== 'solo') { this.settings.mode = m; this.renderEntry(); }
+    this.syncNavigation();
   }
   /** t78 Overrun: single-player / offline setup (map, length, AI squadmates). */
   private ovSoloHtml() {
     const s = this.settings, mapName = (id: string) => MAPS.find((m) => m.id === id)?.name ?? id;
     const sel = (id: string, opts: [string | number, string][], v: string | number) => `<select id="${id}">${opts.map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
-    return `<div class="ov-solo"><p class="hint">Choose a unit (troops or vehicles) and spawn in first person with your squad. Hive monsters hunt you — survive the timer. Kills earn points for towers; fallen players rise as monsters.</p>
+    return `<div class="ov-solo">
+      <div class="launcher-step">1 · Choose a battlefield</div>
       <div class="lobby-settings">
         <label>Map ${sel('ov-map', OV_MAPS.map((m) => [m, mapName(m)]), s.map)}</label>
-        <label>Match ${sel('ov-min', [[0, '♾ Hive Rounds'], [3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
+        <label>Timed match ${sel('ov-min', [[3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin || OV_DEFAULT_MIN)}</label>
         <label>AI squadmates ${sel('ov-bots', [[0, 'None'], [1, '1'], [2, '2'], [3, '3']], s.ovBots ?? 1)}</label>
       </div>
-      <button class="btn big go" id="ov-solo">▶ Play Overrun solo</button></div>`;
+      <div class="launcher-step">2 · Choose a solo survival game</div>
+      <div class="survival-games">
+        <button class="survival-game" id="ov-rounds"><img src="${assetUrl('assets/maps/tropical_thumb.webp')}" alt=""><span><b>Breakwater</b><small>5 rounds · solo · finale encounter</small></span><span aria-hidden="true">→</span></button>
+        <button class="survival-game" id="ov-hive"><img src="${assetUrl('assets/v3/bug_titan.webp')}" alt=""><span><b>Hive Rounds</b><small>Endless waves · survival with AI squadmates</small></span><span aria-hidden="true">→</span></button>
+        <button class="survival-game" id="ov-solo"><img src="${assetUrl('assets/v3/marine_1.webp')}" alt=""><span><b>Timed Overrun</b><small>Survive the timer · solo with AI squadmates</small></span><span aria-hidden="true">→</span></button>
+      </div>
+      <p class="hint">Breakwater uses your selected map. The time limit applies to Timed Overrun; AI squadmates are available in Hive Rounds and Timed Overrun.</p>
+    </div>`;
   }
   private renderEntry() {
     const ovr = this.settings.mode === 'overrun';
-    this.el.innerHTML = `${ovr ? this.ovSoloHtml() + '<p class="hint">— or play together over the network (2–4 players) —</p>' : ''}<div class="mp-entry">
+    this.el.innerHTML = `${ovr ? this.ovSoloHtml() + '<div class="launcher-step online-step">3 · Or play online with friends (2–4 players)</div>' : ''}<div class="mp-entry">
       <button class="btn big go" id="mp-host">🏠 Host a ${this.settings.mode === 'coop' ? 'Co-Op' : ovr ? 'Overrun' : 'Versus'} room</button>
       <div class="mp-join"><input id="mp-code" inputmode="numeric" maxlength="4" placeholder="1234" aria-label="Room code" value="${esc(this.typed)}"><button class="btn big" id="mp-joinb" ${this.joining ? 'disabled' : ''}>${this.joining ? 'Joining…' : 'Join'}</button></div>
-      </div><p class="mp-status${this.status.startsWith('⚠') ? ' err' : ''}" id="mp-status">${esc(this.status)}</p>
+      </div><p class="mp-status${this.status.startsWith('⚠') ? ' err' : ''}" id="mp-status" role="status">${esc(this.status)}</p>
       <div id="mp-prog">${this.progHtml()}</div>
       <div class="mp-test"><button class="btn small" id="mp-testb" ${this.testing ? 'disabled' : ''}>🔌 ${this.testing ? 'Testing…' : 'Test connection'}</button><span id="mp-testr">${this.testRes}</span></div>
       <p class="hint">Peer-to-peer (WebRTC, TURN relay fallback). Share the 4-digit code or the link. Works on most home/office networks; some strict mobile/corporate NATs can block direct connections.</p>`;
@@ -73,12 +122,15 @@ export class Lobby {
       const v = (id: string) => (this.el.querySelector('#' + id) as HTMLSelectElement).value;
       const keep = () => { this.settings.map = resolveMapId(v('ov-map')); this.settings.matchMin = +v('ov-min'); this.settings.ovBots = +v('ov-bots'); };
       for (const id of ['ov-map', 'ov-min', 'ov-bots']) (this.el.querySelector('#' + id) as HTMLSelectElement).onchange = keep;
+      (this.el.querySelector('#ov-rounds') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: 0, rounds: true }); };
+      (this.el.querySelector('#ov-hive') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: this.settings.ovBots ?? 0, hiveRounds: true }); };
       (this.el.querySelector('#ov-solo') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: this.settings.matchMin, bots: this.settings.ovBots ?? 0 }); };
     }
     const inp = this.el.querySelector('#mp-code') as HTMLInputElement;
     (this.el.querySelector('#mp-joinb') as HTMLElement).onclick = () => { if (this.joining) return; if (/^\d{4}$/.test(inp.value.trim())) void this.join(inp.value.trim()); else this.setStatus('⚠ Enter the 4-digit room code'); };
     (this.el.querySelector('#mp-testb') as HTMLElement).onclick = () => void this.testConn();
     this.bindProg();
+    this.syncNavigation();
     inp.onkeydown = (e) => { if (e.key === 'Enter') (this.el.querySelector('#mp-joinb') as HTMLElement).click(); };
   }
   private joining = false;
@@ -113,6 +165,7 @@ export class Lobby {
   /** test hook / UI: show a failure state without a real network failure. */
   showFail(code: FailCode, msg: string, room = '1234', stage: Stage = 'link') { this.prog = { code: room, stage, fail: { code, msg } }; this.status = ''; this.joining = false; this.renderEntry(); }
   async testConn() {
+    if (this.navigationLocked) return;
     this.testing = true; this.testRes = 'Gathering network candidates…'; this.renderEntry();
     let html: string;
     try {
@@ -131,9 +184,12 @@ export class Lobby {
   get link() { return `${location.origin}${location.pathname}?room=${this.code}`; }
 
   async host() {
+    if (this.navigationLocked) return;
+    this.hosting = true; this.syncNavigation();
     const n = new NetSession('host', this.settings.mode === 'versus' ? 2 : 4);
     this.setStatus('Opening room…');
-    try { this.code = await n.host(); } catch (e) { this.setStatus(`⚠ Could not open a room: ${(e as Error).message}`); return; }
+    try { this.code = await n.host(); } catch (e) { this.hosting = false; this.syncNavigation(); this.setStatus(`⚠ Could not open a room: ${(e as Error).message}`); return; }
+    this.hosting = false;
     this.net = n; this.localPid = 0;
     this.players = [{ pid: 0, name: 'P1 (host)', ready: true }];
     n.onJoin = (pid) => { this.players = this.players.filter((p) => p.pid !== pid); this.players.push({ pid, name: `P${pid + 1}`, ready: false }); this.players.sort((a, b) => a.pid - b.pid); this.setStatus(`P${pid + 1} joined`); this.pushLobby(); };
@@ -146,6 +202,7 @@ export class Lobby {
     this.renderLobby();
   }
   async join(code: string) {
+    if (this.navigationLocked) return;
     this.typed = code;
     const n = new NetSession('client');
     this.status = ''; this.prog = { code, stage: 'signal' };
@@ -176,6 +233,7 @@ export class Lobby {
   private pushLobby() { this.net?.broadcast({ t: 'lobby', players: this.players, settings: this.settings, code: this.code }); this.renderLobby(); }
   private get canStart() { const n = this.players.length; return n >= 2 && (this.settings.mode !== 'versus' ? n <= 4 : n === 2) && this.players.every((p) => p.ready); }
   renderLobby() {
+    this.syncNavigation();
     const host = this.net?.role === 'host', s = this.settings;
     const me = this.players.find((p) => p.pid === this.localPid);
     const roleOf = (pid: number) => s.mode !== 'versus' ? '' : (pid === 0) === (s.hostRole === 'defender') ? '🛡 Defender' : '🦠 Invader';
@@ -202,7 +260,7 @@ export class Lobby {
         ${host ? `<button class="btn big go" id="btn-mpstart" ${this.canStart ? '' : 'disabled'}>▶ Start match</button>` : '<span class="hint">The host starts the match</span>'}
         <button class="btn" id="btn-leave">Leave</button>
       </div>
-      <p class="mp-status" id="mp-status">${esc(this.status)}</p></div>`;
+      <p class="mp-status" id="mp-status" role="status">${esc(this.status)}</p></div>`;
     const $ = (id: string) => this.el.querySelector('#' + id) as HTMLElement | null;
     $('copy-link')!.onclick = () => {
       const i = $('room-link') as HTMLInputElement; i.select();

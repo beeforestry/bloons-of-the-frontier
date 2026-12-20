@@ -44,7 +44,7 @@ with sync_playwright() as p:
         errs = []
         pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and not any(s in (m.text or '') for s in IGNORE) else None)
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.goto(URL, timeout=60000); pg.wait_for_selector('.map-pick', timeout=60000)
+        pg.goto(URL, timeout=60000); pg.click('#menu-defense'); pg.wait_for_selector('.map-pick', timeout=60000)
         maps = menu_maps(pg)
         ids = [m['id'] for m in maps]; names = [m['name'] for m in maps]
         check(sorted(ids) == ['morro', 'tropical'], f'{tag} menu ids {ids}')
@@ -55,7 +55,7 @@ with sync_playwright() as p:
         shot(pg, f'{tag}_menu')
 
         # Overrun solo picker (visible without hosting)
-        pg.click('.mode-pick[data-mode="overrun"]'); pg.wait_for_selector('#ov-map', timeout=10000)
+        pg.click('#menu-back'); pg.click('#menu-survival'); pg.wait_for_selector('#ov-map', timeout=10000)
         ov = lobby_opts(pg, '#ov-map')
         check(ov is not None and sorted(x['id'] for x in ov) == ['morro', 'tropical'] and len(ov) == 2, f'{tag} overrun solo maps {ov}')
         check(any(x['id'] == 'tropical' and x['name'] == 'Isla de Cabras' for x in (ov or [])), f'{tag} overrun solo tropical label {ov}')
@@ -79,7 +79,7 @@ with sync_playwright() as p:
 
         # Start each available map from the menu
         for mid, expect_name in [('morro', 'El Morro'), ('tropical', 'Isla de Cabras')]:
-            pg.goto(BASE, timeout=60000); pg.wait_for_selector(f'.map-pick[data-map="{mid}"]', timeout=60000)
+            pg.goto(BASE, timeout=60000); pg.click('#menu-defense'); pg.wait_for_selector(f'.map-pick[data-map="{mid}"]', timeout=60000)
             pg.click(f'.map-pick[data-map="{mid}"]')
             pg.wait_for_function('window.__game && window.__game.g', timeout=60000)
             info = pg.evaluate('() => ({id: window.__game.g.map.id, name: window.__game.g.map.name})')
@@ -100,7 +100,7 @@ with sync_playwright() as p:
           v:2, at: Date.now(), map:'garden', mapW:2208, mapH:1488, diff:'medium', wave:3, freeplay:false,
           credits:400, scrap:0, energy:0, hq:100, unitTiers:{}, armory:[], towers:[], buildings:[], squads:[]
         })); }""")
-        pg.goto(BASE, timeout=60000); pg.wait_for_selector('.map-pick', timeout=60000)
+        pg.goto(BASE, timeout=60000); pg.click('#menu-defense'); pg.wait_for_selector('.map-pick', timeout=60000)
         cont = pg.evaluate("() => { const b = document.getElementById('btn-continue'); return b ? b.textContent : null; }")
         check(cont is None or 'Garden' not in (cont or ''), f'{tag} hidden-save continue {cont!r}')
         check(pg.locator('.map-pick').count() == 2, f'{tag} menu still 2 maps after hidden save')

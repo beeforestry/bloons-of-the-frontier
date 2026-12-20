@@ -85,7 +85,11 @@ export class Enemy {
   manual: import('../core/types').ManualCtl | null = null;
   possessedBy = -1;
   /** t78 Overrun per-monster AI / attack state (owned by the Overrun controller). */
-  ov: { biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; brute?: boolean } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
+  ov: { biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; brute?: boolean } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
+  /** SAS 4-style near-death split state (Worm Swarm). */
+  isSplitChild = false; splitDone = false; scaleMul = 1; flankSign = 0;
+  /** Impact scatter pulse for Verlet 3D / 2D worm swarm visuals. */
+  scatterSeq = 0; scatterPower = 0; scatterFx = NaN; scatterFy = NaN;
 
   constructor(public data: EnemyData, progress: number, lateral = 0, lane = 0, hpMul = 1) {
     this.hpMul = hpMul;
@@ -263,9 +267,22 @@ export class Enemy {
       if (dot > 0.35) { amount *= 0.25; if (Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); }
     }
     this.hitFlash = 0.08;
+    if (d.id === 'worm_swarm') {
+      this.scatterSeq++;
+      this.scatterPower = type === 'explosive' ? 1.85 : 0.72;
+      this.scatterFx = from ? from.x : NaN;
+      this.scatterFy = from ? from.y : NaN;
+    }
     const dealt = Math.min(this.hp, amount);
     g.dmgNumber(this.x, this.y - d.size * 0.4, amount, hit?.crit ? '#ffe14d' : '#ffffff', hit?.crit, this.uid);
-    this.hp -= amount;
+    const nextHp = this.hp - amount;
+    // SAS 4-style near-death split: triggers at <= hpFrac even on a lethal overkill hit
+    if (d.split && !this.isSplitChild && !this.splitDone && nextHp <= this.maxHp * d.split.hpFrac) {
+      this.hp = Math.max(1, nextHp);
+      this.splitSwarm(g, Math.max(0, nextHp), from);
+      return dealt;
+    }
+    this.hp = nextHp;
     if (this.hp <= 0) this.popLayers(g, -this.hp);
     elemOnHit(g, this, raw, type, hit);
     if (hit?.kb && this.alive) this.shove(g, hit.kb);
@@ -311,9 +328,64 @@ export class Enemy {
     }
     this.die(g, 0);
   }
+  /** Split a near-death parent swarm into smaller, faster sub-swarms carrying the remaining low HP. */
+  private splitSwarm(g: Game, remHp: number, from?: Vec) {
+    const d = this.data, sp = d.split!;
+    this.splitDone = true;
+    const count = sp.count;
+    const minEach = Math.round(sp.minHp * (this.hunt ? 1.6 : 1));
+    const pool = Math.max(minEach * count, Math.min(this.maxHp * sp.hpFrac, Math.max(remHp, this.maxHp * 0.2)));
+    const childHp = Math.max(minEach, Math.round(pool / count));
+    const childMaxHp = Math.max(childHp, Math.round(this.maxHp * 0.45));
+    const perp = this.ang + Math.PI / 2;
+    const flankDir = Math.random() < 0.5 ? 1 : -1;
+
+    for (let i = 0; i < count; i++) {
+      const side = i === 0 ? -1 : 1;
+      const progOff = this.hunt ? 0 : (i === 0 ? 6 : -10);
+      const latOff = this.hunt ? 0 : this.lateral + side * 15;
+      const child = g.spawnEnemy(d.id, Math.max(0, this.progress + progOff), latOff, this.lane, this.hpMul);
+      child.route = this.route;
+      child.isSplitChild = true;
+      child.splitDone = true;
+      child.scaleMul = sp.scale;
+      child.speedK = this.speedK * sp.speedMul;
+      child.maxHp = childMaxHp;
+      child.hp = childHp;
+      child.hunt = this.hunt;
+      child.ov.hpK = this.ov.hpK;
+      child.ov.side = side;
+      child.flankSign = i === 0 ? 0 : flankDir;
+      child.lastSrc = this.lastSrc;
+      child.lastUnitSrc = this.lastUnitSrc;
+      child.scatterSeq = 1;
+      child.scatterPower = 2.2;
+      child.scatterFx = from ? from.x : this.x;
+      child.scatterFy = from ? from.y : this.y;
+      if (this.hunt) {
+        const off = 22 * side;
+        const nx = this.x + Math.cos(perp) * off, ny = this.y + Math.sin(perp) * off;
+        if (g.walkable(nx, ny, this.x, this.y, true)) { child.x = nx; child.y = ny; }
+        else { child.x = this.x; child.y = this.y; }
+        child.ang = this.ang;
+        g.overrun?.registerSplitChild?.(child, this);
+      } else {
+        const path = child.route ?? g.paths[child.lane] ?? g.path;
+        const p = path.at(child.progress);
+        child.x = p.x - Math.sin(p.ang) * child.lateral;
+        child.y = p.y + Math.cos(p.ang) * child.lateral;
+        child.ang = p.ang;
+      }
+    }
+    this.alive = false;
+    if (!g.sfx3d('splat', this.x, this.y, 1.0)) g.sfx('splat');
+    g.fx({ kind: 'splat', x: this.x, y: this.y, r: d.size * 0.72, color: '#a8141c', dur: 0.45 });
+    g.fx({ kind: 'text', x: this.x, y: this.y - 26, text: 'SPLIT!', color: '#ff4d5a', dur: 0.65 });
+  }
+
   /** Bounty / kill / XP / scrap / pop fx for one popped layer. */
   private reward(g: Game, d: EnemyData) {
-    g.res.add(d.bounty * g.bountyMul);
+    g.res.add(d.bounty * (this.isSplitChild ? 0.55 : 1) * g.bountyMul);
     g.stats.kills++;
     if (d.bossKit) { g.stats.bossKills++; g.toast(`💀 ${d.name} destroyed!`, '#ffd84a'); g.shake(18); g.fx({ kind: 'boom', x: this.x, y: this.y, r: d.size * 0.7, dur: 0.9 }); g.voice('Target down! Outstanding!'); }
     g.stats.layers = (g.stats.layers ?? 0) + 1;

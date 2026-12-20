@@ -87,6 +87,7 @@ Shared FP materials live in `src/fps/mats.ts` and tile maps under `public/assets
 | tex/leather.webp, leather_n.webp | Brown Leather — https://polyhaven.com/a/brown_leather | Poly Haven CC0 |
 | tex/fur.webp, fur_n.webp | Original procedural fur tile (numpy) | Original CC0 |
 | tex/leaf.webp, leaf_n.webp | Original procedural leaf tile (numpy) | Original CC0 |
+| t141 procedural trees (src/fps/proctree.ts): leaf / frond / needle / palm-bark canvas textures | Original, drawn in code | Original CC0 (branching approach after ez-tree, MIT, Daniel Greenheck) |
 | tex/skin.webp | Original procedural skin tile (numpy) | Original CC0 |
 
 Painted 2D (exception redo, matching v3 monkey quality): `public/assets/v3/unsc_{tank,heli,destroyer,beacon}_{0,1,2}.webp` — original AI-assisted digital paintings keyed to transparency; not traced from any commercial game. Sources under `art_src/military/paint_t64/`.

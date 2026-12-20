@@ -111,6 +111,10 @@ export const MANUAL_BONUS = 1.15;
 const SHAKE_CAP = 14, SHAKE_DECAY = 8, SHAKE_MAX_RUN = 1.2;
 
 export class Game {
+  /** t135: first-person AI hooks, set only while first person is open (src/fps/fpai.ts); null otherwise. */
+  /** t135: co-op host — asks for the FP AI module when a (remote) player is in first person. */
+  fpWanted: (() => void) | null = null;
+  fpHooks: { afterUnits(dt: number): void; monsterHeading(e: import('../entities/Enemy').Enemy, tx: number, ty: number, dt: number): number | null } | null = null;
   readonly bus = new EventBus();
   readonly res: ResourceManager;
   readonly grid: PlacementSystem<Tower>;
@@ -887,9 +891,10 @@ export class Game {
     return true;
   }
   /** Can a possessed troop stand here? Inside the map, off rocks/logs, towers and buildings. */
-  walkable(x: number, y: number, fx?: number, fy?: number): boolean {
+  walkable(x: number, y: number, fx?: number, fy?: number, climb = false): boolean {
     if (x < 12 || y < 12 || x > this.map.width - 12 || y > this.map.height - 12) return false;
     if (this.overrun && this.isWaterAt(x, y)) return false; // t78: Overrun is fought on foot / wheels — no wading into the sea
+    if (climb) return true; // Worm Swarm climbs over barricades, rocks, and low cover while staying on land
     // t108: solids in metres, matching what first person draws (see SOLID_M); boxes for the HQ keep / pads
     const k = 1 / (this.map.mpp ?? 0.05);
     for (const o of this.obstacles) if (o.alive) { const r = ((o.kind === 'rock' ? SOLID_M.rock : SOLID_M.log) + BODY_M) * k; if ((o.x - x) ** 2 + (o.y - y) ** 2 < r * r) return false; }
@@ -996,7 +1001,7 @@ export class Game {
     const m = u.manual!, w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
-    if (!tgt && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
+    if (!tgt && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
     this.stats.manualShots++; this.manualTgt = tgt;
     if (tgt) { if (direct) this.stats.manualHits++; this.unitAttack(u, tgt, t, direct ? MANUAL_BONUS : 1); return; }
     if (t.stats.range < 60) { this.fx({ kind: 'text', x: u.x + Math.cos(m.aim) * 20, y: u.y - 12, text: '⚔', color: '#fff', dur: 0.2 }); return; }
@@ -1037,7 +1042,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown): void } | null = null;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;
@@ -1757,6 +1762,7 @@ export class Game {
   }
   private step(dt: number) {
     this.time += dt;
+    if (!this.fpHooks && !this.isClient && (this.overrun || this.towers.some((t) => t.manual) || this.units.some((u) => u.manual) || this.enemies.some((e) => e.manual))) this.fpWanted?.();
     for (const k of Object.keys(this.deployCd)) this.deployCd[k] = Math.max(0, this.deployCd[k] - dt);
     for (const k of Object.keys(this.powerCd)) this.powerCd[k] = Math.max(0, this.powerCd[k] - dt);
     this.energy = Math.min(MAX_ENERGY, this.energy + this.energyRegen * dt);
@@ -1773,7 +1779,13 @@ export class Game {
     if (this.rageCd > 0) this.rageCd = Math.max(0, this.rageCd - dt);
     this.proxT -= dt; if (this.proxT <= 0) { this.proxT = PROX.every; updateProximity(this); }
     for (const t of this.towers) { const n0 = this.projectiles.length; this.curOwner = t.owner; t.update(this, dt); for (let i = n0; i < this.projectiles.length; i++) this.projectiles[i].owner = t.owner; }
+    const fpPre = this.fpHooks ? this.units.map((u) => [u.x, u.y] as const) : null;
     for (const u of this.units) { const n0 = this.projectiles.length; this.curOwner = u.squad.owner; u.update(this, dt); for (let i = n0; i < this.projectiles.length; i++) this.projectiles[i].owner = u.squad.owner; }
+    if (this.fpHooks && fpPre && !this.isClient) {
+      // t135: followers of a possessed troop are re-placed by the FP formation AI (undo their straight-line step first)
+      this.units.forEach((u, k) => { const lead = u.squad.units.find((m) => m.manual); if (lead && lead !== u && !u.manual && fpPre[k]) { u.x = fpPre[k][0]; u.y = fpPre[k][1]; } });
+      this.fpHooks.afterUnits(dt);
+    }
     this.curOwner = -1;
     this.vetAuraTick();
     this.updateGarrisons();

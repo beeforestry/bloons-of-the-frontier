@@ -29,7 +29,7 @@ with sync_playwright() as p:
     bh = p.chromium.launch(executable_path=CHROME, headless=True)
     bc = p.chromium.launch(executable_path=CHROME, headless=True)
     host = page(bh, 'host'); cli = page(bc, 'client')
-    host.goto(URL + 'index.html' + Q); host.wait_for_selector('.mode-pick', timeout=20000)
+    host.goto(URL + 'index.html' + Q); host.click('#menu-defense'); host.wait_for_selector('.mode-pick', timeout=20000)
     host.click('.mode-pick[data-mode="coop"]'); host.click('#mp-host')
     code = until(host, "(() => { const e = document.getElementById('room-code'); return e && e.textContent })()", 30000)
     print('stage broker+room claim:', 'OK code ' + code if code else 'FAIL', '| host status:', host.evaluate("document.getElementById('mp-status')?.textContent"))

@@ -106,6 +106,7 @@ with sync_playwright() as p:
 
     # ------------------------------------------------------------ first person: fine terrain, El Canuelo, flora, coast
     check(possess_at(700, 1320), 'possessed a trooper on the lawn by El Canuelo (fine grid loaded)')
+    until('window.__possess.cur && window.__possess.cur.vm.flora > 0', 45000)  # t141: flora loads async (procedural trees) -- poll instead of a fixed wait, as in t80
     st = P('({ c: P.vm.cabras, flora: P.vm.flora, parked: P.vm.parked, glb: P.vm.parkedGlb, q: P.vm.quality, war: P.isWar, props: P.vm.props })'); print('  vm', st)
     c = st['c'] or {}
     check(c.get('tris', 0) > 150000 and c.get('chunks', 0) >= 20, f"fine 0.5 m lidar mesh ({c.get('tris')} tris, {c.get('chunks')} chunks; deep-sea chunks skipped)")
@@ -168,7 +169,7 @@ with sync_playwright() as p:
 
     # ------------------------------------------------------------ Overrun on Isla de Cabras
     pg.goto(URL + ('index.html' if not URL.endswith('.html') else ''), timeout=90000)
-    pg.wait_for_selector('.mode-pick[data-mode="overrun"]', timeout=60000); pg.click('.mode-pick[data-mode="overrun"]')
+    pg.wait_for_selector('#menu-survival', timeout=60000); pg.click('#menu-survival')
     pg.wait_for_selector('#ov-solo', timeout=8000); pg.select_option('#ov-map', 'tropical'); pg.select_option('#ov-min', '3'); pg.select_option('#ov-bots', '0')
     pg.click('#ov-solo'); pg.wait_for_selector('.ov-pick[data-cls="marine"]', timeout=20000); pg.click('.ov-pick[data-cls="marine"]')
     check(until('window.__possess && window.__possess.cur && window.__overrun.inFP() && window.__possess.cur.vm.cabras', 90000), 'Overrun on Isla de Cabras: first person on foot, fine grid loaded')

@@ -1,0 +1,205 @@
+import type { Overrun } from './Overrun';
+import type { Unit } from '../entities/Unit';
+import type { Enemy } from '../entities/Enemy';
+import type { UnitTier, Vec } from '../core/types';
+import { dist } from '../core/math';
+import { standH } from '../data/terrain';
+
+export const guns = {
+  marine: { name: 'M4', color: '#68ffbe', damage: 21, rate: 8, range: 260 },
+  spartan: { name: 'Heavy DMR', color: '#ffc257', damage: 80, rate: 2.4, range: 430 },
+  sniper_monkey: { name: 'Marksman', color: '#65ddff', damage: 240, rate: 0.8, range: 820 },
+};
+export type Gun = keyof typeof guns;
+export type Rack = Vec & { gun: Gun };
+export type Arrival = Vec & { kind: 'breach' | 'carrier'; angle: number; elapsed: number; unloadAt: number; endAt: number; size: number };
+type Reinforcement = { point: Vec; id: string; role?: 'warden' | 'lancer' };
+const waves = [
+  ['scavenger','scavenger','hunter','scavenger','hunter'],
+  ['hunter','scavenger','worm_swarm','scavenger','scavenger','charger','hunter'],
+  ['charger','hunter','hunter','scavenger','ironback','hunter','charger','scavenger','hunter'],
+  ['ironback','hunter','worm_swarm','scavenger','hunter','charger','hunter','worm_swarm','scavenger','hunter','charger'],
+  ['charger','hunter','worm_swarm','hunter','scavenger','charger','hunter','ironback','worm_swarm','charger','hunter','scavenger','bile_titan'],
+];
+
+export class Rounds {
+  weapon: Gun = 'marine';
+  racks: Rack[] = [];
+  round = 0;
+  exploring = true;
+  wait = 4;
+  begin() {
+    if (!this.ov.g.paused && this.ov.phase === 'live') this.exploring = false;
+  }
+  private queue: string[] = [];
+  private delay = 0;
+  arrival: Arrival | null = null;
+  private manifest: Reinforcement[] = [];
+  private group = 0;
+  private tracking = new WeakMap<Enemy, { at: Vec; time: number }>();
+  constructor(readonly ov: Overrun) {}
+  get status() {
+    if (this.exploring) return 'Explore';
+    if (this.arrival && this.manifest.length) {
+      return 'R' + this.round + '/5 · ' + (this.arrival.kind === 'carrier' ? 'Carrier inbound' : 'Hive breach');
+    }
+    return this.wait > 0 ? 'R' + (this.round + 1) + '/5 · ' + Math.ceil(this.wait) + 's'
+      : 'R' + this.round + '/5 · ' + (this.queue.length + this.ov.mobs.size) + ' left';
+  }
+  // Check the entire approach on the same grid that handles first-person movement.
+  clearRoute(a: Vec, b: Vec) {
+    const n = Math.ceil(dist(a,b) / this.ov.px(0.45)), g = this.ov.g;
+    let x = a.x, y = a.y;
+    for (let i = 1; i <= n; i++) {
+      const nx = a.x + (b.x-a.x)*i/n, ny = a.y + (b.y-a.y)*i/n;
+      if (Math.abs(standH(g.map,nx,ny) - standH(g.map,x,y)) > .95 || !g.walkable(nx,ny,x,y) || !g.grid.isLandAt(nx,ny)) return false;
+      x = nx; y = ny;
+    }
+    return true;
+  }
+  private spot(u: Unit, angle: number, metres: number) {
+    for (const scale of [1, .72, .48, .3]) for (let i = 0; i < 32; i++) {
+      const a = angle + i * 2.4, r = this.ov.px(metres * scale);
+      const p = { x: u.x + r*Math.cos(a), y: u.y + r*Math.sin(a) };
+      if (this.racks.every(b => dist(b,p) > this.ov.px(3)) && this.clearRoute(u,p)) return p;
+    }
+  }
+  start(u: Unit) {
+    const map = this.ov.g.map, a = Math.atan2(map.height/2-u.y, map.width/2-u.x);
+    const add = (gun: Gun, angle: number, d: number) => {
+      const p = this.spot(u,angle,d);
+      if (p) this.racks.push({ ...p, gun });
+    };
+    add('sniper_monkey',a,8);
+    add('spartan',a+1.6,17);
+    add('marine',a-2,25);
+  }
+  active(u: Unit) { return this.ov.me?.unit === u && !u.data.vehicle && u.alive; }
+  near(u: Unit) {
+    const map = this.ov.g.map;
+    return this.active(u) && this.racks.find(b => dist(b,u) <= this.ov.px(2.5) &&
+      Math.abs(standH(map,b.x,b.y) - standH(map,u.x,u.y)) < 1.8 && this.clearRoute(u,b)) || undefined;
+  }
+  swap(u: Unit) {
+    const b = this.near(u);
+    if (!b || this.ov.g.paused || this.ov.phase !== 'live' || !u.manual) return;
+    [this.weapon,b.gun] = [b.gun,this.weapon];
+    u.cooldown = Math.max(u.cooldown,.32);
+  }
+  tier(t: UnitTier): UnitTier {
+    const w = guns[this.weapon];
+    return { ...t, stats: { ...t.stats, attackRate: w.rate, damage: w.damage, range: w.range },
+      weapon: { name: w.name, type: 'ballistic', hitscan: true, hitsAir: true, antiAir: true, armorPiercing: this.weapon !== 'marine' } };
+  }
+  private planArrival(u: Unit) {
+    const desired = Math.min(this.round < 3 ? 2 : 3, this.queue.length, 8 - this.ov.mobs.size);
+    const angle = Math.random() * Math.PI * 2;
+    const center = this.spot(u, angle, 33) ?? this.spot(u, angle, 23);
+    if (!center || dist(center, u) < this.ov.px(7)) return false;
+    const carrier = this.round >= 2 && (this.group + this.round) % 2 === 0
+      && this.queue[0] !== 'bile_titan';
+    const points = [center];
+    const spacing = this.ov.px(2.1);
+    for (let i = 0; i < 12 && points.length < desired; i++) {
+      const a = angle + i * Math.PI / 6;
+      const p = { x: center.x + Math.cos(a) * spacing, y: center.y + Math.sin(a) * spacing };
+      if (points.every(q => dist(p, q) >= spacing * .8) && this.clearRoute(center, p)) points.push(p);
+    }
+    this.group++;
+    this.manifest = points.map((point, i) => {
+      const id = this.queue.shift()!;
+      const role = carrier && id !== 'bile_titan' ? (i === 0 ? 'warden' : 'lancer') : undefined;
+      return { point, id, role };
+    });
+    this.arrival = {
+      ...center, angle: Math.atan2(center.y - u.y, center.x - u.x),
+      kind: carrier ? 'carrier' : 'breach', elapsed: 0,
+      unloadAt: carrier ? 3.5 : 2.1, endAt: carrier ? 6.4 : 3.1, size: points.length,
+    };
+    this.ov.onFeed(carrier ? 'Carrier detected · watch the amber landing zone' : 'Hive breach · watch the ground signal');
+    this.ov.g.sfx('ability', center.x, center.y);
+    return true;
+  }
+
+  step(dt: number, spawn: (id: string, p: Vec, mul: number) => Enemy) {
+    const u = this.ov.me?.unit;
+    if (!u?.alive || this.exploring) return;
+    if (this.wait > 0) {
+      this.wait = Math.max(0, this.wait - dt);
+      if (this.wait) return;
+      this.queue = [...waves[this.round++]];
+      this.group = 0;
+      this.delay = 0;
+    }
+    if (this.arrival) {
+      this.arrival.elapsed += dt;
+      if (this.manifest.length && this.arrival.elapsed >= this.arrival.unloadAt) {
+        const blocked = this.manifest.some(({ point }) => !this.ov.g.walkable(point.x, point.y)
+          || dist(u, point) < this.ov.px(2.5));
+        if (blocked) {
+          this.queue.unshift(...this.manifest.map(({ id }) => id));
+        } else {
+          for (const { id, point, role } of this.manifest) {
+            const enemy = spawn(id, point, 1 + .1 * (this.round - 1));
+            if (role) {
+              enemy.ov.reinforcement = role;
+              enemy.ov.biteCd = 1 + (enemy.uid % 4) * .22;
+            }
+          }
+          this.ov.g.sfx('ability', this.arrival.x, this.arrival.y);
+        }
+        this.manifest = [];
+      }
+      if (this.arrival.elapsed >= this.arrival.endAt) {
+        this.arrival = null;
+        this.delay = 1.3;
+      }
+    } else if (this.queue.length && this.ov.mobs.size < 8 && (this.delay -= dt) <= 0) {
+      if (!this.planArrival(u)) {
+        // A player on an isolated ledge still gets a wave at a valid ground entrance.
+        const point = this.ov.spawnPoint(), g = this.ov.g;
+        if (g.walkable(point.x, point.y) && g.grid.isLandAt(point.x, point.y) && dist(point, u) > this.ov.px(7)) {
+          const id = this.queue.shift()!;
+          this.manifest = [{ id, point }];
+          this.arrival = { ...point, kind: 'breach', angle: 0, elapsed: 0, unloadAt: 2.1, endAt: 3.1, size: 1 };
+          this.ov.onFeed('Hive breach · outer approach');
+        }
+        this.delay = 1.2;
+      }
+    }
+    for (const e of this.ov.mobs) {
+      const tracked = this.tracking.get(e);
+      // Ranged units are allowed to hold their position while they have a clear shot.
+      const holding = e.ov.reinforcement === 'warden' && dist(e, u) < this.ov.px(22) && this.clearFire(e, u);
+      if (!tracked || holding || dist(tracked.at, e) > this.ov.px(2) || dist(e, u) < this.ov.px(5)) {
+        this.tracking.set(e, { at: { x: e.x, y: e.y }, time: 0 });
+      } else if ((tracked.time += dt) > 18 && !this.arrival) {
+        const exit = this.spot(u, Math.random() * Math.PI * 2, 28);
+        if (exit && dist(exit, u) > this.ov.px(9) && !this.clearFire(exit, u)) {
+          Object.assign(e, exit);
+          this.tracking.delete(e);
+        } else if (tracked.time > 32) {
+          // A disconnected nav island must never permanently block a round. Requeue its count.
+          this.ov.recycleMob(e);
+          this.queue.unshift(e.data.id);
+          this.tracking.delete(e);
+        }
+      }
+    }
+    if (this.queue.length || this.arrival || this.ov.mobs.size) return;
+    if (this.round === waves.length) return true;
+    this.wait = 14;
+    this.ov.onFeed('Sector clear · regroup and swap weapons');
+  }
+
+  clearFire(a: Vec, b: Vec) {
+    const g = this.ov.g, steps = Math.max(1, Math.ceil(dist(a, b) / this.ov.px(.75)));
+    const from = standH(g.map, a.x, a.y) + 1.05;
+    const to = standH(g.map, b.x, b.y) + 1.2;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+      if (standH(g.map, x, y) > from + (to - from) * t - .12 || !g.walkable(x, y)) return false;
+    }
+    return true;
+  }
+}

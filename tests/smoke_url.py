@@ -13,7 +13,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.on('requestfailed', lambda r: failed.append(r.url[:120]))
     pg.goto(url)
-    pg.wait_for_selector('.map-pick', timeout=20000)
+    pg.click('#menu-defense'); pg.wait_for_selector('.map-pick', timeout=20000)
     imgs_ok = pg.evaluate("[...document.querySelectorAll('img')].every(i => i.complete && i.naturalWidth > 0)")
     print('menu loaded; maps:', pg.locator('.map-pick').count(), 'all <img> decoded:', imgs_ok)
     pg.click('.map-pick[data-map="tropical"]')

@@ -24,6 +24,7 @@ import { IMG, HEAD_PIVOT, MIL, body, flashOf, head, tintOf, clearSpriteCaches, t
 import { Faction } from '../core/types';
 import { Particles, PK, QUALITY_CAPS } from './Particles';
 import { Debris, type DebrisSource } from './Debris';
+import { PopFx } from './popfx';
 import { DEATH_TUNE } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
 import type { Barrier, EnvStructure, Obstacle } from '../entities/Garrison';
@@ -72,6 +73,8 @@ export class Renderer {
   readonly parts = new Particles();
   /** t107 physics-lite death debris (pooled, capped by quality / mobile). */
   readonly debris = new Debris();
+  /** t135 Part 2: Matter.js pop shards + structure chip / scorch decals (cosmetic). */
+  readonly popfx = new PopFx();
   private coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   private dlook = new Map<string, ReturnType<DebrisSource['look']>>();
   private readonly dsrc: DebrisSource = {
@@ -216,6 +219,10 @@ export class Renderer {
     this.debris.consume(g.deaths, g.deathSeq, this.dsrc, (x, y) => this.inView(x, y, 120));
     this.debris.update(gdt);
     this.debris.drawGround(c);
+    this.popfx.cap = mob ? 30 : this.quality >= 2 ? 45 : 90;
+    this.popfx.consume(g, (x, y) => this.inView(x, y, 120), mob || this.quality >= 2);
+    this.popfx.update(gdt);
+    this.popfx.drawMarks(c);
     const objs: { y: number; f: () => void }[] = [];
     const sel = new Set(v.selSquads);
     for (const b of g.buildings) objs.push({ y: b.y + 30, f: () => this.building(b, b === v.selBuilding) });
@@ -241,6 +248,7 @@ export class Renderer {
       c.fillText(q.manual ? 'II' : 'A', bx, by + 0.5); c.textBaseline = 'alphabetic';
     }
     this.debris.draw(c, this.vx0 - 60, this.vy0 - 60, this.vx1 + 60, this.vy1 + 60);
+    this.popfx.drawShards(c);
     for (const e of g.enemies) if (e.data.flying && this.inView(e.x, e.y)) this.scaled(e.x, e.y, () => this.enemy(e));
     this.emitAmbient(gdt);
     // Harbor Beacon: constant lighthouse shaft (not a blink) while locked
@@ -1179,6 +1187,7 @@ export class Renderer {
     const c = this.ctx, d = e.data, im0 = body(d.sprite), time = this.g.time + (e.uid % 13) * 0.7;
     const im = im0 && e.ally ? tintOf(im0, '#ff3fd2') : im0;
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
+    if (d.id === 'worm_swarm') { this.drawWormSwarm(e, time); return; }
     const bug = d.family === 'bug';
     if (!im) { c.fillStyle = d.color; c.beginPath(); c.arc(e.x, e.y, d.radius, 0, 7); c.fill(); return; }
     const flip = Math.cos(e.ang) < -0.05;
@@ -1231,6 +1240,44 @@ export class Renderer {
     if (e.maxShield > 0 && e.shield > 0) this.bar(e.x, e.y - h * 0.6 - 10, d.boss ? 70 : 28, e.shield / e.maxShield, '#7fe8ff');
     if (d.boss || (e.maxHp > 1 && e.hp < e.maxHp)) this.bar(e.x, e.y - h * 0.6 - 4, d.boss ? 70 : 28, e.hp / e.maxHp, d.boss ? '#ff5a5a' : '#ffb347', e.uid);
     void footY;
+  }
+
+  /** Bespoke 2D animated writhing crimson worm cluster (scatters outward on hit & shrinks when split). */
+  private drawWormSwarm(e: Enemy, time: number) {
+    const c = this.ctx, d = e.data, sc = e.scaleMul || 1;
+    const R = d.radius * sc, w = d.size * sc, h = d.size * sc * 0.8;
+    const count = e.isSplitChild ? 8 : 13;
+    const scatter = e.hitFlash > 0 ? Math.min(1, e.hitFlash * 12) * 0.65 : 0;
+    this.shadowAt(e.x, e.y + R * 0.55, R * 1.25, R * 0.55, 0.42);
+    c.save();
+    c.lineCap = 'round';
+    const cols = ['#660910', '#841018', '#9e1721', '#750c14', '#b6202b', '#8d131c'];
+    for (let i = 0; i < count; i++) {
+      const seed = (e.uid * 1.73 + i * 2.39996) % 6.28318;
+      const orbit = seed + time * (2.6 + (i % 3) * 0.85) * (i % 2 ? 1 : -1);
+      const rad = R * (0.22 + ((i * 37) % 100) / 145) * (1 + scatter * 1.15);
+      const wx = e.x + Math.cos(orbit) * rad;
+      const wy = e.y + Math.sin(orbit) * rad * 0.68 - Math.abs(Math.sin(time * 5 + seed)) * 3.5 * sc;
+      const len = (10 + (i % 4) * 3.2) * sc;
+      const dir = e.ang + Math.sin(time * 6.5 + seed) * 1.25 + (i % 2 ? 0.5 : -0.5);
+      const x0 = wx - Math.cos(dir) * len * 0.5, y0 = wy - Math.sin(dir) * len * 0.42;
+      const x1 = wx + Math.cos(dir) * len * 0.5, y1 = wy + Math.sin(dir) * len * 0.42;
+      const bend = Math.sin(time * 9.5 + i * 1.9) * 5.2 * sc;
+      const cx = wx - Math.sin(dir) * bend, cy = wy + Math.cos(dir) * bend - 2 * sc;
+      const lw = (3.4 + (i % 3) * 0.55) * sc;
+      c.strokeStyle = '#2d0407'; c.lineWidth = lw + 2 * sc;
+      c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(cx, cy, x1, y1); c.stroke();
+      c.strokeStyle = e.ally ? '#c934c4' : (e.hitFlash > 0 ? '#e8454f' : cols[i % cols.length]); c.lineWidth = lw;
+      c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(cx, cy, x1, y1); c.stroke();
+      c.strokeStyle = 'rgba(255,165,170,0.36)'; c.lineWidth = Math.max(1, lw * 0.28);
+      c.beginPath(); c.moveTo(x0, y0 - 0.8); c.quadraticCurveTo(cx, cy - 0.8, x1, y1 - 0.8); c.stroke();
+    }
+    c.restore();
+    if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.28)'; c.beginPath(); c.ellipse(e.x, e.y, w * 0.48, h * 0.42, 0, 0, 7); c.fill(); }
+    this.elemFx(e, w, h, time);
+    if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 14, e.y - h * 0.6 + Math.sin(a) * 4, '✦', '#fff27a', 10); }
+    if (e.ally) { c.globalAlpha = 0.8; this.ringAt(e.x, e.y + h * 0.25, R + 6, '#ff4dd8', 2); c.globalAlpha = 1; this.bar(e.x, e.y - h * 0.6 - 4, 28, e.hp / e.maxHp, '#ff7ae6', e.uid); return; }
+    if (e.maxHp > 1 && e.hp < e.maxHp) this.bar(e.x, e.y - h * 0.6 - 4, e.isSplitChild ? 22 : 30, e.hp / e.maxHp, '#ff5a5a', e.uid);
   }
 
   /** t103 element statuses: tint/overlay per status + a small icon row above the HP bar. */

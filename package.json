@@ -28,6 +28,7 @@
     "test:susp": "npx tsx tests/susp_unit.ts && node tests/e2e_susp.mjs"
   },
   "devDependencies": {
+    "@types/matter-js": "^0.20.2",
     "@types/node": "^26.6.5",
     "@types/three": "^0.170.0",
     "@types/yuka": "0.7.4",
@@ -39,8 +40,10 @@
     "@recast-navigation/core": "0.44.0",
     "@recast-navigation/generators": "0.44.0",
     "jolt-physics": "1.1.2",
+    "matter-js": "^0.20.0",
     "n8ao": "2.0.2",
     "peerjs": "^1.5.5",
+    "recast-navigation": "^0.44.0",
     "three": "^0.170.0",
     "three-mesh-bvh": "0.9.18",
     "yuka": "0.7.8"

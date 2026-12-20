@@ -36,7 +36,7 @@ with sync_playwright() as p:
         pg.goto(URL + '?map=morro&diff=medium', timeout=90000)
         try: pg.wait_for_function('window.__game', timeout=20000)
         except Exception:
-            pg.evaluate("document.getElementById('menu') && document.querySelector('#maps button') && document.querySelector('#maps button').click()")
+            pg.evaluate("document.getElementById('menu-defense')?.click(); document.querySelector('#maps button')?.click()")
             pg.wait_for_function('window.__game', timeout=30000)
         pg.wait_for_timeout(2500)
 

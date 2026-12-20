@@ -189,7 +189,7 @@ function placeRings(f: FortGrid, fl: Uint8Array, occ: Uint8Array): Ring[] {
 
 // ---------------------------------------------------------------- textures / materials
 const TL = new THREE.TextureLoader();
-export function tex(n: string) { const t = TL.load(assetUrl(`assets/tex/${n}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+export function tex(n: string) { const t = TL.load(assetUrl(`assets/tex/${n}.webp`)); t.name = n; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = false) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d')!);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
@@ -492,6 +492,8 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     for (const c of cs) { mg.add(inside(new THREE.BoxGeometry(2.4, 3.2, 3.6).translate(c, 1.6, 1.9 + 1.8)), M.interior, 2.0, mt); mg.add(new THREE.PlaneGeometry(1.1, 2.0).rotateY(Math.PI).translate(c, 1.0, 1.9 + 3.55), M.door, null, mt); st.casemates++; }
   }
 
+  const proxy = new Merge(), exhibits: THREE.Matrix4[] = [];
+  group.userData.exhibits = exhibits;
   // ------------------------------------------------ brick gun-pivot rings (+ a cannon on every other one)
   const ball = new THREE.IcosahedronGeometry(0.075, 1);
   const ringGeo = new THREE.PlaneGeometry(6.4, 3.2).translate(0, 1.6, 0).rotateX(-Math.PI / 2);
@@ -499,10 +501,10 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     const mt = new THREE.Matrix4().makeTranslation(W(r.x), r.h + 0.03, W(r.y)).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(r.ca, r.sa)));
     mg.add(ringGeo, M.ring, null, mt); st.rings++;
     if (i % 2 === 0) { // iron gun on a wooden garrison carriage, muzzle to the embrasure
-      mg.add(new THREE.BoxGeometry(0.95, 0.5, 1.7).translate(0, 0.35, -1.1), M.wood, null, mt);
-      for (const sx of [-1, 1]) for (const z of [-0.5, -1.7]) mg.add(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10).rotateZ(Math.PI / 2).translate(sx * 0.52, 0.22, z), M.wood, null, mt);
-      mg.add(new THREE.CylinderGeometry(0.15, 0.24, 2.7, 12).rotateX(Math.PI / 2).translate(0, 0.78, -0.6), M.iron, null, mt);
-      mg.add(new THREE.SphereGeometry(0.2, 10, 6).translate(0, 0.78, -2.0), M.iron, null, mt);
+      proxy.add(new THREE.BoxGeometry(0.95, 0.5, 1.7).translate(0, 0.35, -1.1), M.wood, null, mt);
+      for (const sx of [-1, 1]) for (const z of [-0.5, -1.7]) proxy.add(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10).rotateZ(Math.PI / 2).translate(sx * 0.52, 0.22, z), M.wood, null, mt);
+      proxy.add(new THREE.CylinderGeometry(0.15, 0.24, 2.7, 12).rotateX(Math.PI / 2).translate(0, 0.78, -0.6), M.iron, null, mt);
+      proxy.add(new THREE.SphereGeometry(0.2, 10, 6).translate(0, 0.78, -2.0), M.iron, null, mt);
       // t134: a shot pyramid behind the gun (3 x 3 + 2 x 2 + 1 round shot, ~15 cm 24-pounders), as displayed on the decks
       for (const [cx, cz] of [[0.85, 1.0], [-0.85, 1.0], [1.45, -1.2], [-1.45, -1.2], [0.9, -3.9], [-0.9, -3.9]]) {
         const bp = new THREE.Vector3(cx, 0, cz).applyMatrix4(mt), fh = [-0.25, 0.25].flatMap((u) => [-0.25, 0.25].map((v) => fortH(f, (bp.x + u) / S, (bp.z + v) / S) ?? -99));
@@ -512,7 +514,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
           mg.add(ball.clone().translate(cx + (a - (2 - l) / 2) * 0.15, dy + 0.07 + l * 0.106, cz + (b - (2 - l) / 2) * 0.15), M.iron, null, mt);
         st.shot++; break;
       }
-      st.cannons++;
+      exhibits.push(mt); st.cannons++;
     }
   });
   ringGeo.dispose(); ball.dispose();
@@ -520,7 +522,15 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   // ------------------------------------------------ garitas (t94u): weathered sentry box + narrow walk between high parapets
   for (const sp of t.spots) {
     const mt = new THREE.Matrix4().makeTranslation(W(sp.x), sp.deck, W(sp.y)).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(sp.ca, sp.sa)));
-    garita93(mg, M, mt); st.garitas++;
+    const fallback = new Merge();
+    const seat = new THREE.Group();
+    seat.name = 'garita-seat';
+    seat.matrix.copy(mt);
+    seat.matrixAutoUpdate = false;
+    garita93(fallback, M, new THREE.Matrix4());
+    st.tris += fallback.build(seat, 'garita-fallback');
+    group.add(seat);
+    st.garitas++;
     // approach (local: -z = inward toward the gun deck)
     const p: [number, number] = [0, -0.35], q: [number, number] = [0, -5.45];
     mg.add(slab([0, -0.8], q, -0.58, 0.58, -0.3, 0.03, -0.3, 0.03), M.earth, 2.0, mt);
@@ -543,7 +553,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     mg.add(new THREE.PlaneGeometry(1.0, 0.62).translate(0, 0, 0.027).applyMatrix4(tilt), mat, null, mt);
     st.plaques++;
   }
-  st.tris = mg.build(group, 'morro_t93');
+  st.tris += proxy.build(group, 'exhibit_proxy') + mg.build(group, 'morro_t93');
   return { group, stats: st };
 }
 

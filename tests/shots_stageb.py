@@ -52,7 +52,7 @@ with sync_playwright() as p:
     check(dk.evaluate("document.querySelectorAll('#topbar > [data-speed]').length === 3 && document.querySelector('#btn-voice').previousElementSibling.id === 'btn-speed'"), 'resize back restores original order')
     # phone lobby (host on phone, friend on desktop in another browser process)
     b2 = p.chromium.launch(executable_path=CH, headless=True)
-    hp = page(b, BASE + 'index.html', relay=True, **PHONE); hp.wait_for_selector('.mode-pick')
+    hp = page(b, BASE + 'index.html', relay=True, **PHONE); hp.click('#menu-defense'); hp.wait_for_selector('.mode-pick')
     menu_w = hp.evaluate("Math.max(...[...document.querySelectorAll('.mode-pick')].map(e => e.getBoundingClientRect().right))")
     check(menu_w <= 390, f'phone: mode buttons fit the screen (right edge {menu_w:.0f}px)')
     hp.tap('.mode-pick[data-mode="coop"]'); hp.tap('#mp-host')

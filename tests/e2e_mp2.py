@@ -44,10 +44,10 @@ with sync_playwright() as p:
     ctxs = [ctx_of(procs[i], f'P{i+1}') for i in range(5)]
     host = page_of(ctxs[0], 'P1')
     # ---------- normal main menu shows the 3 modes (no ?mp=1)
-    host.goto(BASE); host.wait_for_selector('.mode-pick')
-    check(host.evaluate("document.querySelectorAll('.mode-pick').length") == 4, 'main menu shows Single Player / Co-Op / Versus / Overrun (t78) without ?mp=1')
+    host.goto(BASE); host.click('#menu-defense'); host.wait_for_selector('.mode-pick')
+    check(host.evaluate("document.querySelectorAll('.mode-pick').length") == 3 and host.locator('#menu-survival').count() == 1, 'launcher offers Survival and three Tower Defense modes without ?mp=1')
     # ---------- room not found
-    c1 = page_of(ctxs[1], 'P2'); c1.goto(BASE); c1.wait_for_selector('.mode-pick'); c1.click('.mode-pick[data-mode="coop"]')
+    c1 = page_of(ctxs[1], 'P2'); c1.goto(BASE); c1.click('#menu-defense'); c1.wait_for_selector('.mode-pick'); c1.click('.mode-pick[data-mode="coop"]')
     c1.fill('#mp-code', '0999'); c1.click('#mp-joinb')
     s = until(c1, "(() => { const s = document.getElementById('mp-status'); return s && s.classList.contains('err') && s.textContent })()", 40000) or ''
     check('not found' in s, f'room not found error: "{s}"')

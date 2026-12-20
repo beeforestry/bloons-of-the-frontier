@@ -65,7 +65,7 @@ export class Esplanade {
   readonly group = new THREE.Group();
   private kites: { o: THREE.Group; tail: THREE.Mesh; base: THREE.Vector3; ph: number; line: THREE.Line; anchor: THREE.Vector3 }[] = [];
   private t = 0;
-  constructor(h: (x: number, y: number) => number, S: number, night: boolean) {
+  constructor(h: (x: number, y: number) => number, S: number, night: boolean, kites = false) {
     this.group.name = 'esplanade';
     const pave = new THREE.MeshStandardMaterial({ map: tex('mr_deck'), color: 0xf2ece2, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     const curb = new THREE.MeshStandardMaterial({ map: tex('mr_brick'), color: 0xc7a596, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });

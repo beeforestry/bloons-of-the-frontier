@@ -20,7 +20,7 @@ export const ovUnit = (id: string) => OV_UNITS.find((u) => u.id === id) ?? OV_UN
 /** AI-monster bite stats (per bite; discrete hits so armour reads like it does in the main game). */
 export const OV_BITE: Record<string, { dmg: number; every: number }> = {
   scavenger: { dmg: 5, every: 0.7 }, hunter: { dmg: 9, every: 0.8 }, charger: { dmg: 20, every: 1.0 }, brood: { dmg: 6, every: 0.8 },
-  ironback: { dmg: 14, every: 1.0 }, warden: { dmg: 9, every: 0.9 },
+  ironback: { dmg: 14, every: 1.0 }, warden: { dmg: 9, every: 0.9 }, worm_swarm: { dmg: 11, every: 0.7 },
 };
 
 /** Monster classes a turned player can pick (own enemy GLB + bite + one ability). */
@@ -34,7 +34,7 @@ export const OV_MONSTERS: OvMonster[] = [
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45 };
+export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, worm_swarm: 50 };
 export const OV_TURNED_POINTS = 120;
 /** Share of the value paid to a tower's owner when no survivor tagged the kill. */
 export const OV_TOWER_SHARE = 0.5;

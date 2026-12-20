@@ -121,7 +121,10 @@ export class Unit implements Buffable {
     this.buffs.onChange = (tot) => this.health.setBonus(tot.bonusMaxHp);
   }
   tier(g: Game) { return g.unitTier(this.data.id); }
-  t(g: Game): UnitTier { return this.data.tiers[this.tier(g)]; }
+  t(g: Game): UnitTier {
+    const t = this.data.tiers[this.tier(g)], mode = g.overrun?.rounds;
+    return this.manual && mode?.active(this) ? mode.tier(t) : t;
+  }
   range(g: Game) { return scaledRange(this.t(g).stats.range) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
   get isWorker() { return this.data.role === 'worker'; }
   get blockCap() { return this.data.blockCap ?? 2; }

@@ -343,6 +343,8 @@ export interface EnemyData {
   scrap?: number;
   /** Heavy: EMP / Hijack stun works on it. */
   heavy?: boolean;
+  /** Near-death split (SAS 4-style): splits into faster smaller sub-swarms below hpFrac. */
+  split?: { hpFrac: number; count: number; speedMul: number; scale: number; minHp: number };
   color: string;
 }
 
@@ -409,8 +411,7 @@ export interface BuildingData {
 export interface PowerData { id: 'mac' | 'heal'; name: string; icon: string; energy: number; cooldown: number; desc: string }
 
 /** First-person possession input for one tower / unit (t37). Angles are top-down radians. */
-export interface ManualCtl {
-  /** Aim yaw (top-down) and whether the trigger is held. */
+export interface ManualCtl {/** Aim yaw (top-down) and whether the trigger is held. */
   aim: number; fire: boolean;
   /** Enemy under the crosshair (3D ray pick), if any: direct hits get MANUAL_BONUS. */
   target: import('../entities/Enemy').Enemy | null;
@@ -425,5 +426,4 @@ export interface ManualCtl {
   /** First person: sprinting (troops on foot; can't fire while sprinting). */
   sprint?: boolean;
   /** Player id controlling it. */
-  pid?: number;
-}
+  pid?: number; }

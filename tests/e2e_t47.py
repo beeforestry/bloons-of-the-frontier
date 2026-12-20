@@ -26,7 +26,7 @@ with sync_playwright() as p:
         pg = ctx.new_page()
         pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text and 'peerjs' not in m.text.lower() and 'ERR_FAILED' not in m.text else None)
         pg.on('pageerror', lambda e: errors.append(str(e)))
-        pg.goto(URL); pg.wait_for_function('window.__lobby', timeout=20000); pg.click('.mode-pick[data-mode=coop]'); return pg
+        pg.goto(URL); pg.wait_for_function('window.__lobby', timeout=20000); pg.click('#menu-defense'); pg.click('.mode-pick[data-mode=coop]'); return pg
     def join(pg, code): pg.fill('#mp-code', code); pg.click('#mp-joinb')
     if RELAY:
         pg = page(RELAY); join(pg, '9999')
