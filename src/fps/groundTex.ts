@@ -4,7 +4,7 @@
 // and modulated by that material's tiled detail (texel / texture mean), so hue is kept but grain is added.
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
-import { NT_GLSL, ntUniforms } from './antiTile';
+import { NT_GLSL, ntBumpChunk, ntUniforms } from './antiTile';
 
 const NAMES = ['grass', 'sand', 'dirt', 'cobble', 'rock'] as const;
 // t50 warzone set (Poly Haven CC0): burned_ground_01, dry_ground_01 (cracked), brown_mud — swapped into the same slots
@@ -60,7 +60,7 @@ varying vec2 vWet; uniform float uWetOn, uSea, uWetT, uWetReach, uWetBand, uWetS
 #endif
 // anti-tiling (antiTile.ts): cell-varied lookup with explicit gradients (gx, gy = world xz derivatives / metres per tile)
 vec3 gnorm(vec3 c, vec3 m) { vec3 r = c / m; float l = dot(c, vec3(.2126,.7152,.0722)) / dot(m, vec3(.2126,.7152,.0722)); return clamp(mix(vec3(l), r, 0.35), 0.25, 2.2); }
-vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc) { return gnorm(ntTexG(t, uv, gx, gy, rc).rgb, m); }`)
+vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { vec3 c = ntTexG(t, uv, gx, gy, rc).rgb; ntDH += ntSlope(t) * w; return gnorm(c, m); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   vec3 s = sqrt(max(diffuseColor.rgb, 0.0));
@@ -76,10 +76,10 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc) { return gnor
   ntBegin(vGW);
   // only layers with weight are sampled (explicit gradients keep the mips right inside the branches)
   vec3 det = vec3(0.0);
-  if (wG > 0.002) det += gdet(t_grass, m_grass, uv / 2.6, gx / 2.6, gy / 2.6, NT_ORGANIC) * wG;
-  if (wSa > 0.002) det += gdet(t_sand, m_sand, uv / 3.2, gx / 3.2, gy / 3.2, NT_ORGANIC) * wSa;
-  if (wD > 0.002) det += gdet(t_dirt, m_dirt, uv / 2.8, gx / 2.8, gy / 2.8, NT_ORGANIC) * wD;
-  if (wS > 0.002) det += gdet(t_cobble, m_cobble, uv / 2.4, gx / 2.4, gy / 2.4, NT_STONES) * wS;
+  if (wG > 0.002) det += gdet(t_grass, m_grass, uv / 2.6, gx / 2.6, gy / 2.6, NT_ORGANIC, wG) * wG;
+  if (wSa > 0.002) det += gdet(t_sand, m_sand, uv / 3.2, gx / 3.2, gy / 3.2, NT_ORGANIC, wSa) * wSa;
+  if (wD > 0.002) det += gdet(t_dirt, m_dirt, uv / 2.8, gx / 2.8, gy / 2.8, NT_ORGANIC, wD) * wD;
+  if (wS > 0.002) det += gdet(t_cobble, m_cobble, uv / 2.4, gx / 2.4, gy / 2.4, NT_STONES, wS) * wS;
   det = (wG + wSa + wD + wS) > 0.002 ? det / (wG + wSa + wD + wS) : vec3(1.0);
   // steep ground: triplanar rock (no stretching down cliffs / banks)
   if (wR > 0.002) det = mix(det, gnorm(ntTri(t_rock, vGW, normalize(vGN), 4.0, NT_ORGANIC), m_rock), wR);
@@ -87,6 +87,7 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc) { return gnor
   vec2 wn = texture2D(t_wn, uv / 7.0 + vec2(uTime * 0.018, uTime * 0.011)).xy * 2.0 - 1.0;
   det = mix(det, vec3(1.0 + 0.22 * (wn.x + wn.y)), wW);
   diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
+  ntDH *= (1.0 - wW) / max(wG + wSa + wD + wS, 1e-3);   // relief from the detail only (not the painted map's lane edges), flat on water
 }
 #ifdef GWET
 {
@@ -114,8 +115,9 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc) { return gnor
   }
 }
 #endif`);
+    sh.fragmentShader = ntBumpChunk(sh.fragmentShader);
   };
-  mat.customProgramCacheKey = () => 'gdetnt' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.stone ?? 0.6);
+  mat.customProgramCacheKey = () => 'gdetntb' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.stone ?? 0.6);
   mat.needsUpdate = true;
   return mat;
 }

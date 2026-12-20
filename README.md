@@ -117,11 +117,18 @@ MicroSplat. It needs no new art and no extra texture samplers (the fort shader i
 - **Distance blend:** past about 45 m a sparser tap of the same texture fades in (up to 30 % at 90 m), so the grid stops
   reading at range.
 - **Macro and micro noise:** `ntMacro()` is ALU-only value noise at 30, 9 and 2 m that varies brightness by about ±9 %.
+- **Detail relief (high quality only):** the Lambert materials had no normal maps, so stone looked flat in low sun. Texture
+  luminance now serves as height ("darker crevices lower"). `ntSlope(t)` takes two forward-difference taps at the dominant
+  cell's varied UVs, as three's bump map does, so the relief is per pixel and matches the varied albedo. `NT_BUMP`, inserted
+  after `normal_fragment_maps`, bends the lighting normal in world units, so the relief fades with distance by itself.
+  `?bump=0` turns it off and `?bump=0.03` sets the strength in metres (default 0.018). Walls use the masonry tap, cliffs the
+  triplanar rock, and floors and ground their dominant layers. Water and the painted map's lane edges stay flat.
 
 **Quality** is one shared uniform, so changing it needs no shader recompile. It follows the first-person tier:
 - high = 3 taps
 - medium = 2 taps (the noise-indexed offset blend from Inigo Quilez's "texture repetition", technique 3)
 - low = plain lookups and no macro noise (phones on low, and the automatic slow-frame downgrade)
+- relief is on only at high, because it costs 2–3 extra taps per layer
 
 Layers with no weight are not sampled. `?tile=0|1|2` pins the level for A/B comparisons, and
 `node tests/shots_antitile.mjs` saves before and after shots to `screenshots/antitile/` and fails on shader compile errors.

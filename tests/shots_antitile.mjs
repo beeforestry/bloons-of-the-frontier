@@ -16,6 +16,7 @@ const VIEWS = [
   { n: 'lawn', at: [1700, 1500], look: [2300, 1700], pitch: -0.18 },
   { n: 'walls', at: [2000, 1650], look: [2330, 1900], pitch: 0.02 },
   { n: 'bastion', at: [2330, 1960], look: [2100, 1800], pitch: -0.3 },
+  { n: 'wallnear', at: [2260, 1830], look: [2330, 1960], pitch: 0.05 },
   { n: 'far', at: [1500, 1300], look: [2400, 1900], pitch: -0.06 },
 ];
 let fails = 0;
@@ -26,7 +27,7 @@ for (const q of (argv.includes('--quick') ? ['0', '2'] : ['0', '1', '2'])) {
   const pg = await ctx.newPage(), errs = [];
   pg.on('pageerror', (e) => errs.push(String(e))); pg.on('console', (m) => { if (m.type() === 'error' || /Shader Error|ERROR: 0:/.test(m.text())) errs.push(m.text()); });
   const E = (fn, a) => pg.evaluate(fn, a);
-  await pg.goto(`http://127.0.0.1:${port}/?fpq=high&tile=${q}`); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
+  await pg.goto(`http://127.0.0.1:${port}/?fpq=high&tile=${q}${process.env.QS ?? ''}`); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
   await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
   await pg.selectOption('#ov-map', 'morro'); await pg.selectOption('#ov-bots', '0'); await pg.click('#ov-solo');
   await pg.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await pg.click('.ov-pick[data-cls="marine"]');

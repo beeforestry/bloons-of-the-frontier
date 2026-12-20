@@ -232,7 +232,8 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   float wall = smoothstep(0.9, 0.62, nY) * smoothstep(0.2, 0.8, vCls); // t130: smoothed normals make battered walls read shallow -> any steep-ish masonry is stone (no brown aerial bleed)
   if (wall > 0.001) {
     vec3 n = nW; vec2 w = abs(n.xz) + 0.001; w /= (w.x + w.y);
-    vec3 c = wallCol(vec2(vGW.z, vGW.y)) * w.x + wallCol(vec2(vGW.x, vGW.y)) * w.y;
+    vec3 c = wallCol(vec2(vGW.z, vGW.y)) * w.x; vec2 wsl = ntWS * w.x;
+    c += wallCol(vec2(vGW.x, vGW.y)) * w.y; wsl += ntWS * w.y;
     c *= 0.8 + 0.2 * smoothstep(-2.0, 6.0, vGW.y);           // damp, darker foot of the wall
     // t130: HABS elevations — sloped scarp, a rounded cordon ~2 m below the top, the parapet above (tall walls only)
     float tall = smoothstep(4.5, 7.0, vTop.y), dTop = vTop.x;
@@ -240,7 +241,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     c = mix(c, c * mix(1.3, 0.6, sh) * vec3(1.03, 1.0, 0.95), cord * tall);
     c *= 1.0 - 0.38 * smoothstep(2.2, 2.28, dTop) * smoothstep(2.75, 2.35, dTop) * tall;   // shadow under the roll
     c *= mix(1.0, 1.08, smoothstep(1.7, 0.4, dTop) * tall);                                 // parapet a little paler (newer render)
-    diffuseColor.rgb = mix(diffuseColor.rgb, c, wall);
+    diffuseColor.rgb = mix(diffuseColor.rgb, c, wall); ntDH = mix(ntDH, wsl, wall);   // masonry relief
   }
   // t134: steep faces NOT classed as masonry (dry-moat sides, the shore under the sea bastions) were the aerial photo smeared
   // down a cliff (green 'grass walls', vertical wood-grain stripes). El Morro's moat is faced in masonry on both sides and the
@@ -248,14 +249,15 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   float cliff = smoothstep(0.78, 0.5, nY) * (1.0 - smoothstep(0.2, 0.8, vCls)) * (1.0 - wall);
   if (cliff > 0.001) {
     vec3 n = nW; vec2 w = abs(n.xz) + 0.001; w /= (w.x + w.y);
-    vec3 m = wallCol(vec2(vGW.z, vGW.y)) * w.x + wallCol(vec2(vGW.x, vGW.y)) * w.y;
+    vec3 m = wallCol(vec2(vGW.z, vGW.y)) * w.x; vec2 msl = ntWS * w.x;
+    m += wallCol(vec2(vGW.x, vGW.y)) * w.y; msl += ntWS * w.y;
     vec3 rk = ntTri(t_rock, vGW, n, 2.4, NT_ORGANIC);   // anti-tiling triplanar (antiTile.ts)
     float rl = dot(rk, vec3(0.2126, 0.7152, 0.0722)) / 0.13, bgc = texture2D(t_gr, vec2(vGW.x + vGW.z, vGW.y) / 19.0).b;
     vec3 rock = vec3(0.34, 0.32, 0.28) * clamp(rl, 0.35, 1.9) * (0.8 + 0.35 * bgc) * ntMacro(vGW.xz + vGW.y);
     rock *= mix(0.55, 1.0, smoothstep(0.3, 2.2, vGW.y));                          // wet, dark tide band
     float mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0);
     vec3 c = mix(rock, m * 0.9, mas) * (0.8 + 0.2 * smoothstep(-2.0, 6.0, vGW.y));
-    diffuseColor.rgb = mix(diffuseColor.rgb, c, cliff);
+    diffuseColor.rgb = mix(diffuseColor.rgb, c, cliff); ntDH = mix(ntDH, mix(ntTS * 1.4, msl, mas), cliff);
   }
   // t93: floors (flat faces only). 1 = reddish packed earth / aggregate (Plaza de Armas, lower court, garita walks),
   // 2 = pale worn lime-concrete gun deck (terreplein); the aerial keeps the large-scale stains on the decks.
@@ -272,22 +274,22 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
       diffuseColor.rgb = mix(a, green, dry * flt93 * 0.75 * (1.0 - ew93));
     }
     if (ew93 > 0.0) {
-      vec3 tx = ntTex(t_ea, vGW.xz / 2.7, NT_ORGANIC).rgb; float tl = dot(tx, vec3(0.2126, 0.7152, 0.0722)) / 0.0655;
+      vec3 tx = ntTex(t_ea, vGW.xz / 2.7, NT_ORGANIC).rgb; vec2 esl = ntSlope(t_ea); float tl = dot(tx, vec3(0.2126, 0.7152, 0.0722)) / 0.0655;
       vec3 e = vec3(0.46, 0.22, 0.13) * mix(vec3(1.0), clamp(tx / vec3(0.1306, 0.0499, 0.0279), 0.3, 3.0), 0.25) * mix(1.0, clamp(tl, 0.2, 2.5), 0.75) * (0.82 + 0.36 * bg93);
       e = mix(e, e * vec3(1.12, 1.02, 0.9), smoothstep(0.55, 0.8, texture2D(t_gr, vGW.xz / 9.0).b));  // paler trodden patches
-      diffuseColor.rgb = mix(diffuseColor.rgb, e, flt93 * 0.94 * ew93);
+      diffuseColor.rgb = mix(diffuseColor.rgb, e, flt93 * 0.94 * ew93); ntDH = mix(ntDH, esl, flt93 * ew93);
     }
   } else if (vFl > 1.5 && flt93 > 0.0) {
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
-    vec3 d = ntTex(t_dk, vGW.xz / 3.6, NT_ORGANIC).rgb * vec3(1.0, 0.95, 0.86) * clamp(0.62 + al * 1.6, 0.55, 1.2) * (0.88 + 0.2 * bg93);${ext ? '' : `
+    vec3 d = ntTex(t_dk, vGW.xz / 3.6, NT_ORGANIC).rgb * vec3(1.0, 0.95, 0.86) * clamp(0.62 + al * 1.6, 0.55, 1.2) * (0.88 + 0.2 * bg93); vec2 dsl = ntSlope(t_dk);${ext ? '' : `
     // t130: worn red brick paving with grey lime-concrete patches (Commons: 'Second Level East View', 'Top Level South View')
     vec3 bk = texture2D(t_bk, vGW.xz / 1.7).rgb; bk = mix(vec3(dot(bk, vec3(0.2126, 0.7152, 0.0722))), bk, 0.55) * vec3(0.86, 0.72, 0.66) * clamp(0.7 + al * 1.3, 0.6, 1.2) * (0.85 + 0.25 * bg93);
     d = mix(bk, d, smoothstep(0.5, 0.72, texture2D(t_gr, vGW.xz / 13.0 + 0.6).b));`}
-    diffuseColor.rgb = mix(a, d * ntMacro(vGW.xz), flt93 * 0.82);
+    diffuseColor.rgb = mix(a, d * ntMacro(vGW.xz), flt93 * 0.82); ntDH = mix(ntDH, dsl, flt93);
   }${ext ? EXT_GLSL : ''}
 }`);
   };
-  mat.customProgramCacheKey = () => prevKey() + '|fort93nt' + (ext ? 'x' : '');
+  mat.customProgramCacheKey = () => prevKey() + '|fort93ntb' + (ext ? 'x' : '');
   mat.needsUpdate = true;
   return mat;
 }
@@ -308,9 +310,11 @@ const EXT_GLSL = `
     else if (vFl > 6.5) { vec3 t = texture2D(t_br, q / 1.6).rgb; diffuseColor.rgb = mix(a, t * vec3(1.05, 0.95, 0.9) * (0.75 + al * 1.2), fx * 0.85); }
   }`;
 const WALL_GLSL = `
+vec2 ntWS = vec2(0.0);   // height slope of the last wallCol() (masonry relief)
 vec3 wallCol(vec2 p) {
   // t130: the scanned textures carry the colour (was flat colours x texture brightness, which smeared into a cliff-like look)
-  vec3 st = ntTex(t_st, p / 3.4, NT_UPRIGHT).rgb, st2 = texture2D(t_st, p / 9.5 + 0.31).rgb, pl = ntTex(t_pl, p / 2.6, NT_UPRIGHT).rgb;
+  vec3 st = ntTex(t_st, p / 3.4, NT_UPRIGHT).rgb; ntWS = ntSlope(t_st) * 1.3;
+  vec3 st2 = texture2D(t_st, p / 9.5 + 0.31).rgb, pl = ntTex(t_pl, p / 2.6, NT_UPRIGHT).rgb;
   vec4 gm = texture2D(t_gr, p / vec2(11.0, 16.0)); float big = texture2D(t_gr, p / 31.0 + 0.37).b;
   // reference photos: weathered grey-brown stone, darker and greyer than the scan, with buff / ochre patches
   vec3 sc = mix(st, st2, 0.35); float sl = dot(sc, vec3(0.2126, 0.7152, 0.0722));
