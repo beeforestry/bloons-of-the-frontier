@@ -59,6 +59,7 @@ import { newRig, poseRig, stepRig, suspSpec, type GroundFn, type Rig } from './s
 import { buildMorroNav, morroNav } from '../overrun/nav';
 import { Occluders, type WallHit } from './occlusion';
 import { detailGround, groundTime, waterNormal, groundTex, WET } from './groundTex';
+import { antiTile, setAntiTileQuality } from './antiTile';
 import { floraField, decoTo3D, type FloraItem, type FloraKind } from './flora';
 import { buildWarzone, envStructure, type WarFx } from './warzone';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
@@ -337,7 +338,7 @@ export class Possess {
     this.pinQ = !!fq; // an explicit ?fpq= disables the automatic downgrade
     // t139 debris physics (Jolt): desktop medium/high (the world colliders are ~650k triangles: too much memory for phones). ?phys=0: off
     if (this.vm.quality !== 'low' && !this.touch && new URLSearchParams(location.search).get('phys') !== '0') this.phys = new FpPhysics();
-    setMatQuality({ high: 2, medium: 1, low: 0 }[this.vm.quality]);
+    setMatQuality({ high: 2, medium: 1, low: 0 }[this.vm.quality]); setAntiTileQuality({ high: 2, medium: 1, low: 0 }[this.vm.quality]);
     this.root.appendChild(this.renderer.domElement);
     // t108: a shader that fails to link on the player's GPU (e.g. more samplers than MAX_TEXTURE_IMAGE_UNITS) used to make the
     // Isla de Cabras fine ground silently vanish ("no floor"). Count failures; the fine-ground material falls back to plain Lambert.
@@ -400,7 +401,7 @@ export class Possess {
     // boundary walls + a tree ring outside the map
     const wallM = lam(0x6b5a44);
     const stoneWall = g.map.id === 'morro' || g.map.id === 'fortress'; // t46: masonry walls, tiled at ~2.4 m per cobble tile
-    const wallFor = (len: number) => { if (!stoneWall) return wallM; const c = groundTex('cobble').clone(); c.repeat.set(len / 2.4, 0.46); c.needsUpdate = true; return new THREE.MeshLambertMaterial({ map: c, color: 0xd8cbb4 }); };
+    const wallFor = (len: number) => { if (!stoneWall) return wallM; const c = groundTex('cobble').clone(); c.repeat.set(len / 2.4, 0.46); c.needsUpdate = true; return antiTile(new THREE.MeshLambertMaterial({ map: c, color: 0xd8cbb4 }), 'NT_STONES'); };
     for (const [x, z, w, d] of [[W / 2, -0.4, W + 1.6, 0.8], [W / 2, D + 0.4, W + 1.6, 0.8], [-0.4, D / 2, 0.8, D], [W + 0.4, D / 2, 0.8, D]]) scene.add(at(new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, d), wallFor(Math.max(w, d))), x, 0.55, z));
     // t50: a ring of real 3D trees outside the walls (Kenney Nature Kit), mixed per map theme
     let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -1543,13 +1544,13 @@ export class Possess {
   private pinQ = false;
   /** Slow frames even without bloom: no HDRI env, no sun shadows, Lambert plants. */
   private dropToLow() {
-    this.vm.quality = 'low'; setMatQuality(0); this.scene.environment = null; this.sun.castShadow = false; this.renderer.shadowMap.enabled = false; this.ocean?.setMode('low'); (this.clouds?.userData.setLow as (() => void) | undefined)?.();
+    this.vm.quality = 'low'; setMatQuality(0); setAntiTileQuality(0); this.scene.environment = null; this.sun.castShadow = false; this.renderer.shadowMap.enabled = false; this.ocean?.setMode('low'); (this.clouds?.userData.setLow as (() => void) | undefined)?.();
     (this.floraGrp?.userData.setDetail as ((d: number) => void) | undefined)?.(0);
     this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
     console.info('[possess] slow frames: low quality');
   }
   private dropPost() {
-    if (!this.composer) return; this.ao?.dispose(); this.ao = null; this.composer.dispose(); this.composer = null; this.bloom = null; this.vm.quality = 'medium'; setMatQuality(1); this.ocean?.setMode('medium');
+    if (!this.composer) return; this.ao?.dispose(); this.ao = null; this.composer.dispose(); this.composer = null; this.bloom = null; this.vm.quality = 'medium'; setMatQuality(1); setAntiTileQuality(1); this.ocean?.setMode('medium');
     console.info('[possess] slow frames: bloom + AO off');
   }
   /** 2026-11-19: 0..1 how close the eye is to open water (distance to the nearest water cell, +a bit when facing the sea) — surf ambience level. */

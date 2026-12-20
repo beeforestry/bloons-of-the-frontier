@@ -96,6 +96,48 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
 - **Infantry gun:** on foot, troops hold the scanned Poly Haven rifle (pistol for pistol troops).
 - Sources and authors: `CREDITS_military.md` (t130). Converters: `art_src/tools/sky_t130.py`, `ph_flora_t130.mjs`, `ph_props_t130.mjs`.
 
+## Anti-tiling for terrain and walls
+Large tiled surfaces in first person (ground, fort walls, cliffs, deck floors, boundary walls, garitas) are sampled through
+`src/fps/antiTile.ts`, so the same texture no longer repeats in a visible grid. The approach is inspired by Repetitionless and
+MicroSplat. It needs no new art and no extra texture samplers (the fort shader is already at 15 of 16):
+- **Cell variation:** a triangle (hex) cell grid lies over texture space. Each cell samples with its own random offset and
+  ±10 % scale, and with random rotation for textures that have no direction (grass, sand, dirt, rock, earth, concrete). The
+  three cells are blended with sharpened weights and a variance-preserving step (the texture's last mip is its mean), so the
+  result keeps its contrast instead of going mushy.
+- **Triplanar:** `ntTri()` projects from X, Y and Z, blends by the world normal and skips axes with under 3 % weight. It is
+  used for steep ground and for the rock under the sea bastions, so cliffs and banks don't stretch.
+- **Distance blend:** past about 45 m a sparser tap of the same texture fades in (up to 30 % at 90 m), so the grid stops
+  reading at range.
+- **Macro and micro noise:** `ntMacro()` is ALU-only value noise at 30, 9 and 2 m that varies brightness by about ±9 %.
+
+**Quality** is one shared uniform, so changing it needs no shader recompile. It follows the first-person tier:
+- high = 3 taps
+- medium = 2 taps (the noise-indexed offset blend from Inigo Quilez's "texture repetition", technique 3)
+- low = plain lookups and no macro noise (phones on low, and the automatic slow-frame downgrade)
+
+Layers with no weight are not sampled. `?tile=0|1|2` pins the level for A/B comparisons, and
+`node tests/shots_antitile.mjs` saves before and after shots to `screenshots/antitile/` and fails on shader compile errors.
+
+**How to assign it:**
+- **Main terrain:** `detailGround(mat, opts)` in `src/fps/groundTex.ts` already uses it for every splat layer (grass, sand,
+  dirt and cobble planar; rock triplanar on slopes). Any Lambert terrain material passed through `detailGround` gets it,
+  as in Possess's lidar ground, the skirt, Cabras and the TD floors.
+- **Fort walls:** `fortMaterial()` in `src/fps/morro3d.ts` puts `NT_GLSL` before `WALL_GLSL`. `wallCol()` uses
+  `ntTex(t, p, NT_UPRIGHT)`, which offsets and scales but doesn't rotate, so the masonry courses stay level. The cliff rock
+  uses `ntTri`, and the floors use `NT_ORGANIC`. Brick paving stays a plain lookup, because shifting a brick bond per cell
+  would ghost the joints.
+- **Any other material with a tiled `map`:** use `antiTile(new THREE.MeshLambertMaterial({ map }), 'NT_STONES')`. It
+  also works with Standard and Phong materials and chains onto an existing `onBeforeCompile`. The TD boundary walls and the
+  garitas use it.
+- **A hand-written shader:** add `NT_GLSL` to the fragment globals, then `Object.assign(shader.uniforms, ntUniforms())`.
+  Call `ntBegin(worldPos)` once, then replace `texture2D(t, uv)` with one of:
+  - `ntTex(t, uv, NT_ORGANIC | NT_STONES | NT_UPRIGHT)`
+  - `ntTexG(t, uv, dFdx(uv), dFdy(uv), preset)`, with gradients taken outside branches
+  - `ntTri(t, worldPos, worldNormal, metresPerTile, preset)`
+
+  Add something like `'|nt'` to the material's `customProgramCacheKey`.
+- Colliders, nav and map data are untouched: this only changes fragment colour.
+
 ## Controller
 Plug in or pair any gamepad the browser supports (Xbox, PlayStation, Switch Pro, 8BitDo…) and press a button. The pad and the mouse/keyboard
 can be used together: moving the mouse hides the pad cursor until the pad is touched again. A hint bar at the bottom shows

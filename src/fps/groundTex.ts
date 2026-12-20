@@ -4,6 +4,7 @@
 // and modulated by that material's tiled detail (texel / texture mean), so hue is kept but grain is added.
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
+import { NT_GLSL, ntUniforms } from './antiTile';
 
 const NAMES = ['grass', 'sand', 'dirt', 'cobble', 'rock'] as const;
 // t50 warzone set (Poly Haven CC0): burned_ground_01, dry_ground_01 (cracked), brown_mud — swapped into the same slots
@@ -43,21 +44,23 @@ export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: num
   mat.userData.detail = true; if (opts.wet) mat.userData.wet = true;
   mat.onBeforeCompile = (sh) => {
     for (const n of NAMES) { const src = opts.war ? WAR[n] : n; sh.uniforms['t_' + n] = { value: tx[src] }; sh.uniforms['m_' + n] = { value: new THREE.Vector3(...MEAN[src]) }; }
-    sh.uniforms.t_wn = { value: tx.water_n }; sh.uniforms.uTime = groundTime; sh.uniforms.uStone = { value: opts.stone ?? 0.6 };
+    Object.assign(sh.uniforms, ntUniforms()); sh.uniforms.t_wn = { value: tx.water_n }; sh.uniforms.uTime = groundTime; sh.uniforms.uStone = { value: opts.stone ?? 0.6 };
     if (opts.wet) {
       Object.assign(sh.uniforms, { uWetOn: WET.on, uSea: WET.sea, uWetT: WET.time, uWetReach: WET.reach, uWetBand: WET.bandH, uWetSpray: WET.sprayH, uWetAlgae: WET.algae, uWetSun: WET.sun, uWetSunCol: WET.sunCol, uWetSky: WET.sky, uWetGloss: WET.gloss });
       sh.defines = { ...(sh.defines ?? {}), GWET: 1 };
     }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vGNy;' + (opts.wet ? '\nattribute vec2 aWet; varying vec2 vWet;' : ''))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz; vGNy = normalize(mat3(modelMatrix) * objectNormal).y;' + (opts.wet ? ' vWet = aWet;' : ''));
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vGNy; varying vec3 vGN;' + (opts.wet ? '\nattribute vec2 aWet; varying vec2 vWet;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz; vGN = normalize(mat3(modelMatrix) * objectNormal); vGNy = vGN.y;' + (opts.wet ? ' vWet = aWet;' : ''));
     const decl = NAMES.map(n => `uniform sampler2D t_${n}; uniform vec3 m_${n};`).join('\n');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vGW; varying float vGNy; ${decl}\nuniform sampler2D t_wn; uniform float uTime; uniform float uStone;
+      .replace('#include <common>', `#include <common>\nvarying vec3 vGW; varying float vGNy; varying vec3 vGN; ${decl}${NT_GLSL}\nuniform sampler2D t_wn; uniform float uTime; uniform float uStone;
 #ifdef GWET
 varying vec2 vWet; uniform float uWetOn, uSea, uWetT, uWetReach, uWetBand, uWetSpray, uWetAlgae, uWetGloss; uniform vec3 uWetSun, uWetSunCol, uWetSky;
 #endif
-vec3 gdet(sampler2D t, vec3 m, vec2 uv) { vec3 c = texture2D(t, uv).rgb; vec3 r = c / m; float l = dot(c, vec3(.2126,.7152,.0722)) / dot(m, vec3(.2126,.7152,.0722)); return clamp(mix(vec3(l), r, 0.35), 0.25, 2.2); }`)
+// anti-tiling (antiTile.ts): cell-varied lookup with explicit gradients (gx, gy = world xz derivatives / metres per tile)
+vec3 gnorm(vec3 c, vec3 m) { vec3 r = c / m; float l = dot(c, vec3(.2126,.7152,.0722)) / dot(m, vec3(.2126,.7152,.0722)); return clamp(mix(vec3(l), r, 0.35), 0.25, 2.2); }
+vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc) { return gnorm(ntTexG(t, uv, gx, gy, rc).rgb, m); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   vec3 s = sqrt(max(diffuseColor.rgb, 0.0));
@@ -69,10 +72,18 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv) { vec3 c = texture2D(t, uv).rgb; vec3 r 
   float bright = smoothstep(0.55, 0.72, mx);
   float wSa = warm * bright, wD = warm * (1.0 - bright);
   float wR = ${opts.slope ? 'smoothstep(0.86, 0.62, vGNy) * (1.0 - wW)' : '0.0'};
-  vec2 uv = vGW.xz;
-  vec3 det = (gdet(t_grass, m_grass, uv / 2.6) * wG + gdet(t_sand, m_sand, uv / 3.2) * wSa + gdet(t_dirt, m_dirt, uv / 2.8) * wD
-            + gdet(t_cobble, m_cobble, uv / 2.4) * wS) / max(wG + wSa + wD + wS, 1e-3);
-  det = mix(det, gdet(t_rock, m_rock, uv / 4.0), wR);
+  vec2 uv = vGW.xz, gx = dFdx(uv), gy = dFdy(uv);
+  ntBegin(vGW);
+  // only layers with weight are sampled (explicit gradients keep the mips right inside the branches)
+  vec3 det = vec3(0.0);
+  if (wG > 0.002) det += gdet(t_grass, m_grass, uv / 2.6, gx / 2.6, gy / 2.6, NT_ORGANIC) * wG;
+  if (wSa > 0.002) det += gdet(t_sand, m_sand, uv / 3.2, gx / 3.2, gy / 3.2, NT_ORGANIC) * wSa;
+  if (wD > 0.002) det += gdet(t_dirt, m_dirt, uv / 2.8, gx / 2.8, gy / 2.8, NT_ORGANIC) * wD;
+  if (wS > 0.002) det += gdet(t_cobble, m_cobble, uv / 2.4, gx / 2.4, gy / 2.4, NT_STONES) * wS;
+  det = (wG + wSa + wD + wS) > 0.002 ? det / (wG + wSa + wD + wS) : vec3(1.0);
+  // steep ground: triplanar rock (no stretching down cliffs / banks)
+  if (wR > 0.002) det = mix(det, gnorm(ntTri(t_rock, vGW, normalize(vGN), 4.0, NT_ORGANIC), m_rock), wR);
+  det *= mix(ntMacro(vGW.xz), 1.0, wW);   // macro / micro brightness breakup (not on water)
   vec2 wn = texture2D(t_wn, uv / 7.0 + vec2(uTime * 0.018, uTime * 0.011)).xy * 2.0 - 1.0;
   det = mix(det, vec3(1.0 + 0.22 * (wn.x + wn.y)), wW);
   diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
@@ -104,7 +115,7 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv) { vec3 c = texture2D(t, uv).rgb; vec3 r 
 }
 #endif`);
   };
-  mat.customProgramCacheKey = () => 'gdet' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.stone ?? 0.6);
+  mat.customProgramCacheKey = () => 'gdetnt' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.stone ?? 0.6);
   mat.needsUpdate = true;
   return mat;
 }

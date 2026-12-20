@@ -6,6 +6,7 @@
 // Look references (HABS PR-48 drawings/photos, Wikimedia ground photos): garitas (round domed sentry boxes on corbels at the
 // bastion salients), the yellow Plaza de Armas with white arches, the grey/black lighthouse, the three flags over the plaza.
 import * as THREE from 'three';
+import { NT_GLSL, antiTile } from './antiTile';
 import { assetUrl } from '../assetUrl';
 
 /** Fort window on the 4416 x 2976 morro map (game px of sample (0,0), px per sample). Mirrors morro_fort3d.py. */
@@ -221,7 +222,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     sh.uniforms.t_pl = { value: pl }; sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa; vFN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa; uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + WALL_GLSL)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa; uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + WALL_GLSL)
       .replace('diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);\n}', `diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
 }
 {
@@ -248,9 +249,9 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   if (cliff > 0.001) {
     vec3 n = nW; vec2 w = abs(n.xz) + 0.001; w /= (w.x + w.y);
     vec3 m = wallCol(vec2(vGW.z, vGW.y)) * w.x + wallCol(vec2(vGW.x, vGW.y)) * w.y;
-    vec3 rk = texture2D(t_rock, vec2(vGW.z, vGW.y) / 2.4).rgb * w.x + texture2D(t_rock, vec2(vGW.x, vGW.y) / 2.4).rgb * w.y;
+    vec3 rk = ntTri(t_rock, vGW, n, 2.4, NT_ORGANIC);   // anti-tiling triplanar (antiTile.ts)
     float rl = dot(rk, vec3(0.2126, 0.7152, 0.0722)) / 0.13, bgc = texture2D(t_gr, vec2(vGW.x + vGW.z, vGW.y) / 19.0).b;
-    vec3 rock = vec3(0.34, 0.32, 0.28) * clamp(rl, 0.35, 1.9) * (0.8 + 0.35 * bgc);
+    vec3 rock = vec3(0.34, 0.32, 0.28) * clamp(rl, 0.35, 1.9) * (0.8 + 0.35 * bgc) * ntMacro(vGW.xz + vGW.y);
     rock *= mix(0.55, 1.0, smoothstep(0.3, 2.2, vGW.y));                          // wet, dark tide band
     float mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0);
     vec3 c = mix(rock, m * 0.9, mas) * (0.8 + 0.2 * smoothstep(-2.0, 6.0, vGW.y));
@@ -271,22 +272,22 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
       diffuseColor.rgb = mix(a, green, dry * flt93 * 0.75 * (1.0 - ew93));
     }
     if (ew93 > 0.0) {
-      vec3 tx = texture2D(t_ea, vGW.xz / 2.7).rgb; float tl = dot(tx, vec3(0.2126, 0.7152, 0.0722)) / 0.0655;
+      vec3 tx = ntTex(t_ea, vGW.xz / 2.7, NT_ORGANIC).rgb; float tl = dot(tx, vec3(0.2126, 0.7152, 0.0722)) / 0.0655;
       vec3 e = vec3(0.46, 0.22, 0.13) * mix(vec3(1.0), clamp(tx / vec3(0.1306, 0.0499, 0.0279), 0.3, 3.0), 0.25) * mix(1.0, clamp(tl, 0.2, 2.5), 0.75) * (0.82 + 0.36 * bg93);
       e = mix(e, e * vec3(1.12, 1.02, 0.9), smoothstep(0.55, 0.8, texture2D(t_gr, vGW.xz / 9.0).b));  // paler trodden patches
       diffuseColor.rgb = mix(diffuseColor.rgb, e, flt93 * 0.94 * ew93);
     }
   } else if (vFl > 1.5 && flt93 > 0.0) {
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
-    vec3 d = texture2D(t_dk, vGW.xz / 3.6).rgb * vec3(1.0, 0.95, 0.86) * clamp(0.62 + al * 1.6, 0.55, 1.2) * (0.88 + 0.2 * bg93);${ext ? '' : `
+    vec3 d = ntTex(t_dk, vGW.xz / 3.6, NT_ORGANIC).rgb * vec3(1.0, 0.95, 0.86) * clamp(0.62 + al * 1.6, 0.55, 1.2) * (0.88 + 0.2 * bg93);${ext ? '' : `
     // t130: worn red brick paving with grey lime-concrete patches (Commons: 'Second Level East View', 'Top Level South View')
     vec3 bk = texture2D(t_bk, vGW.xz / 1.7).rgb; bk = mix(vec3(dot(bk, vec3(0.2126, 0.7152, 0.0722))), bk, 0.55) * vec3(0.86, 0.72, 0.66) * clamp(0.7 + al * 1.3, 0.6, 1.2) * (0.85 + 0.25 * bg93);
     d = mix(bk, d, smoothstep(0.5, 0.72, texture2D(t_gr, vGW.xz / 13.0 + 0.6).b));`}
-    diffuseColor.rgb = mix(a, d, flt93 * 0.82);
+    diffuseColor.rgb = mix(a, d * ntMacro(vGW.xz), flt93 * 0.82);
   }${ext ? EXT_GLSL : ''}
 }`);
   };
-  mat.customProgramCacheKey = () => prevKey() + '|fort93' + (ext ? 'x' : '');
+  mat.customProgramCacheKey = () => prevKey() + '|fort93nt' + (ext ? 'x' : '');
   mat.needsUpdate = true;
   return mat;
 }
@@ -298,18 +299,18 @@ const EXT_GLSL = `
   {
     float fx = smoothstep(0.55, 0.85, nY) * (1.0 - wall); vec2 q = vGW.xz;
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
-    if (vFl > 2.5 && vFl < 3.5) { vec3 t = texture2D(t_sand, q / 2.6).rgb / vec3(0.2268, 0.1742, 0.1096); diffuseColor.rgb = mix(a, a * clamp(mix(vec3(dot(t, vec3(0.33))), t, 0.3), 0.55, 1.6) * vec3(1.04, 1.0, 0.94), fx * 0.92); }
-    else if (vFl > 3.5 && vFl < 4.5) { vec3 t = texture2D(t_rock, q / 1.9).rgb / vec3(0.1719, 0.1232, 0.0515); float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
+    if (vFl > 2.5 && vFl < 3.5) { vec3 t = ntTex(t_sand, q / 2.6, NT_ORGANIC).rgb / vec3(0.2268, 0.1742, 0.1096); diffuseColor.rgb = mix(a, a * clamp(mix(vec3(dot(t, vec3(0.33))), t, 0.3), 0.55, 1.6) * vec3(1.04, 1.0, 0.94), fx * 0.92); }
+    else if (vFl > 3.5 && vFl < 4.5) { vec3 t = ntTex(t_rock, q / 1.9, NT_STONES).rgb / vec3(0.1719, 0.1232, 0.0515); float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
       vec3 c = vec3(0.30, 0.29, 0.27) * clamp(tl, 0.35, 1.9) * (0.75 + al * 1.1); diffuseColor.rgb = mix(a, c, 0.8 * smoothstep(0.15, 0.5, nY) * (1.0 - wall)); }
-    else if (vFl > 4.5 && vFl < 5.5) { vec3 t = texture2D(t_as, q / 3.0).rgb; float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
+    else if (vFl > 4.5 && vFl < 5.5) { vec3 t = ntTex(t_as, q / 3.0, NT_ORGANIC).rgb; float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
       diffuseColor.rgb = mix(a, vec3(0.085, 0.085, 0.09) * (0.6 + tl * 1.6) * (0.8 + al * 1.4), fx * 0.85); }
-    else if (vFl > 5.5 && vFl < 6.5) { vec3 t = texture2D(t_cobble, q / 1.8).rgb / vec3(0.3016, 0.276, 0.2305); diffuseColor.rgb = mix(a, vec3(0.36, 0.33, 0.28) * clamp(t, 0.4, 1.7), 1.0 - wall); }
+    else if (vFl > 5.5 && vFl < 6.5) { vec3 t = ntTex(t_cobble, q / 1.8, NT_STONES).rgb / vec3(0.3016, 0.276, 0.2305); diffuseColor.rgb = mix(a, vec3(0.36, 0.33, 0.28) * clamp(t, 0.4, 1.7), 1.0 - wall); }
     else if (vFl > 6.5) { vec3 t = texture2D(t_br, q / 1.6).rgb; diffuseColor.rgb = mix(a, t * vec3(1.05, 0.95, 0.9) * (0.75 + al * 1.2), fx * 0.85); }
   }`;
 const WALL_GLSL = `
 vec3 wallCol(vec2 p) {
   // t130: the scanned textures carry the colour (was flat colours x texture brightness, which smeared into a cliff-like look)
-  vec3 st = texture2D(t_st, p / 3.4).rgb, st2 = texture2D(t_st, p / 9.5 + 0.31).rgb, pl = texture2D(t_pl, p / 2.6).rgb;
+  vec3 st = ntTex(t_st, p / 3.4, NT_UPRIGHT).rgb, st2 = texture2D(t_st, p / 9.5 + 0.31).rgb, pl = ntTex(t_pl, p / 2.6, NT_UPRIGHT).rgb;
   vec4 gm = texture2D(t_gr, p / vec2(11.0, 16.0)); float big = texture2D(t_gr, p / 31.0 + 0.37).b;
   // reference photos: weathered grey-brown stone, darker and greyer than the scan, with buff / ochre patches
   vec3 sc = mix(st, st2, 0.35); float sl = dot(sc, vec3(0.2126, 0.7152, 0.0722));
@@ -319,7 +320,7 @@ vec3 wallCol(vec2 p) {
   vec3 ochre = mix(vec3(pll), pl, 0.35) * vec3(1.12, 1.07, 0.95) * (0.95 + big * 0.25);      // remains of the pale lime render (cream, reference photos)
   float plaster = smoothstep(0.86, 0.97, big * 0.75 + (1.0 - gm.g) * 0.3);                   // scattered patches only, mostly fallen off
   vec3 c = mix(stone, ochre, plaster * 0.85);
-  return c * (1.0 - gm.r * 0.32) * 1.08;                                                    // soft rain / mould streaks (was 0.7: read as wood grain)
+  return c * (1.0 - gm.r * 0.32) * 1.08 * ntMacro(p * vec2(1.0, 1.6));                    // anti-tiling macro breakup                                                    // soft rain / mould streaks (was 0.7: read as wood grain)
 }`;
 
 // ---------------------------------------------------------------- set pieces
@@ -332,7 +333,7 @@ function stoneMat() {
   m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vGy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGy = (modelMatrix * vec4(transformed, 1.0)).y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGy;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= 1.0 - 0.28 * smoothstep(0.035, 0.0, abs(fract(vGy / 0.42) - 0.5) - 0.465);'); };
   m.customProgramCacheKey = () => 'garitaStone';
-  return (garitaStone = m);
+  return (garitaStone = antiTile(m, 'NT_UPRIGHT'));
 }
 export function garita(): THREE.Group {
   const g = new THREE.Group(), m = stoneMat(), dark = new THREE.MeshBasicMaterial({ color: 0x17130e }), trim = new THREE.MeshStandardMaterial({ color: 0xbdb8ad, roughness: 0.92 });
