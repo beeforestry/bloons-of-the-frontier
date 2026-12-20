@@ -45,8 +45,8 @@ const toDrop = async () => { const d = (await ev()).drop; await E((d) => window.
 
 try {
   console.log('Survival events (timed Overrun)');
-  await pg.goto(base); await pg.waitForSelector('.mode-pick[data-mode="overrun"]', { timeout: 30000 });
-  await pg.click('.mode-pick[data-mode="overrun"]'); await pg.waitForSelector('#ov-solo');
+  await pg.goto(base); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
+  await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
   await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-min', '5'); await pg.selectOption('#ov-bots', '0');
   await pg.click('#ov-solo'); await pg.waitForSelector('.ov-pick[data-cls="marine"]');
   check(/supply drops/.test(await E(() => document.getElementById('ov-screen').textContent)), 'the class screen mentions supply drops and surges');

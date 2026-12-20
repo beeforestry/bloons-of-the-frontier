@@ -88,11 +88,11 @@ try {
 
   // ---------------------------------------------------------------- B. Hive Rounds
   console.log('B. Hive Rounds');
-  await pg.goto(base); await pg.waitForSelector('.mode-pick[data-mode="overrun"]', { timeout: 30000 });
-  await pg.click('.mode-pick[data-mode="overrun"]'); await pg.waitForSelector('#ov-solo');
-  check(await E(() => [...document.querySelectorAll('#ov-min option')].some((o) => o.value === '0' && /Hive Rounds/.test(o.textContent))), 'the match-length picker offers ♾ Hive Rounds');
-  await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-min', '0'); await pg.selectOption('#ov-bots', '0');
-  await pg.click('#ov-solo');
+  await pg.goto(base); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
+  await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
+  check(await E(() => !!document.querySelector('#ov-hive')), 'the launcher offers a Hive Rounds button');
+  await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-bots', '0');
+  await pg.click('#ov-hive');
   await pg.waitForFunction(() => window.__overrun?.rounds, null, { timeout: 30000 });
   await pg.waitForSelector('.ov-pick[data-cls="odst"]');
   check((await pg.innerText('#ov-screen')).includes('Hive Rounds'), 'class select explains Hive Rounds');

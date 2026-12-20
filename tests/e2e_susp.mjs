@@ -36,8 +36,8 @@ const until = async (fn, ms = 8000, arg) => { const t0 = Date.now(); while (Date
 const frames = (n = 3) => E((n) => new Promise((r) => { const f = () => (n-- <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 const st = () => E(() => window.__possess.cur.state());
 const start = async (q) => {
-  await pg.goto(base + q); await pg.waitForSelector('.mode-pick[data-mode="overrun"]', { timeout: 30000 });
-  await pg.click('.mode-pick[data-mode="overrun"]'); await pg.waitForSelector('#ov-solo');
+  await pg.goto(base + q); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
+  await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
   await pg.selectOption('#ov-map', 'morro'); await pg.selectOption('#ov-min', '5'); await pg.selectOption('#ov-bots', '0');
   await pg.click('#ov-solo'); await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
   await until(() => !!window.__possess?.cur, 40000);

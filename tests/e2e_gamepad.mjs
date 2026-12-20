@@ -60,7 +60,8 @@ try {
   check(await E(() => window.__pad.pad.active), 'pad becomes the active device on first input');
   const f0 = await E(() => window.__pad.focused());
   check(!!f0, `a menu button gets the focus ring (${f0})`);
-  await tap(B.DOWN); await tap(B.DOWN);
+  await E(() => document.querySelector('#menu-defense')?.click()); await pg.waitForTimeout(300); // launcher: open the Tower Defense panel
+  await tap(B.UP); await tap(B.UP);
   const f1 = await E(() => window.__pad.focused());
   check(f1 && f1 !== f0, `D-pad moves the focus (${f1})`);
   // focus the Hard difficulty with the stick + A

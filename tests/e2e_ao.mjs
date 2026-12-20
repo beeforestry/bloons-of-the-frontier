@@ -24,8 +24,8 @@ const run = async (q) => {
   pg.on('pageerror', (e) => errs.push(String(e))); pg.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   const E = (fn, a) => pg.evaluate(fn, a);
   const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await E(fn)) return true; await pg.waitForTimeout(200); } return false; };
-  await pg.goto(`http://127.0.0.1:${port}/?fpq=high${q}`); await pg.waitForSelector('.mode-pick[data-mode="overrun"]', { timeout: 30000 });
-  await pg.click('.mode-pick[data-mode="overrun"]'); await pg.waitForSelector('#ov-solo');
+  await pg.goto(`http://127.0.0.1:${port}/?fpq=high${q}`); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
+  await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
   await pg.selectOption('#ov-map', 'morro'); await pg.selectOption('#ov-min', '5'); await pg.selectOption('#ov-bots', '0');
   await pg.click('#ov-solo'); await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
   await until(() => !!window.__possess?.cur, 40000);

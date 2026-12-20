@@ -54,6 +54,8 @@ export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: bool
   ambient?(kind: AmbientKind | null, height: number, near?: number): void;
   /** 2026-11-23: breaker crashes synthesized so far (cliff spray throws a big burst on each new one). */
   crashes?(): number;
+  /** survival perks: the game's audio bus (master gain), so extra cues follow volume / mute */
+  bus?(): { ctx: AudioContext; out: AudioNode } | null;
   /** 2026-11-24: first-person ear (camera) for positional sound, mutated in place each frame; null = left first person. */
   listener?(l: Listener3d | null): void }
 /** 2026-11-24: the first-person listener. x/y/z = camera in metres (three.js axes: x = px*S, z = py*S, y up), yaw as Possess,
@@ -724,7 +726,10 @@ export class Game {
    * growing number instead of a spray of tiny ones. Throttled.
    */
   private dmgAgg = new Map<string, Effect>();
+  /** survival perks: every damage number (host and mirrors), for the first-person floating numbers / crit marker */
+  onDmg: ((key: number | undefined, n: number, crit: boolean, color: string) => void) | null = null;
   dmgNumber(x: number, y: number, n: number, color: string, crit = false, key?: number) {
+    this.onDmg?.(key, n, crit, color);
     if (!this.dmgNumbers || n < 0.05) return;
     const k = key !== undefined ? `${key}:${color}` : '';
     const prev = k ? this.dmgAgg.get(k) : undefined;
@@ -1042,7 +1047,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown, hit?: HitOpts): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;
@@ -1100,10 +1105,10 @@ export class Game {
     else this.fx({ kind: look, x, y, r, dur: 0.35 });
   }
   unitAttack(u: Unit, tgt: Enemy, t: UnitTier, mul = 1) {
-    const w = t.weapon, crit = Math.random() < 0.08, dmg = mul * t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
+    const w = t.weapon, crit = Math.random() < 0.08 + u.pkCrit, dmg = mul * t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
     if (crit) this.stats.crits++;
     this.unitShotSfx(u, w, t.stats.range >= 60);
-    const hit: HitOpts = { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit };
+    const hit: HitOpts = { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap') || u.pkAp, src: u, crit };
     if (t.stats.range < 60) {
       if (w.splash) this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, u, 'boom', { ...hit, ap: true });
       else tgt.takeDamage(this, dmg, w.type, u, hit);

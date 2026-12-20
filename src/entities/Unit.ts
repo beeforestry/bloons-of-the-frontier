@@ -106,6 +106,8 @@ export class Unit implements Buffable {
   armorMax = Infinity; ovDmg = 1;
   /** Hive Rounds perks / forge: damage, fire-rate and move-speed multipliers (1 = none). */
   pkDmg = 1; pkRate = 1; pkSpeed = 1;
+  /** survival perks: Hollow Point armour-piercing + extra crit chance */
+  pkAp = false; pkCrit = 0;
   /** t80: driving a parked world vehicle — what to restore on stepping out (infantry data, hp fraction, Overrun stats). */
   onFoot: { data: UnitData; frac: number; hpMul: number; armorMax: number; ovDmg: number } | null = null;
   private appliedTier = -1;

@@ -327,9 +327,8 @@ based on Recast Navigation by Mikko Mononen, zlib) to build a navmesh per map, a
 https://github.com/Mugen87/yuka) for steering (path following, offset pursuit, separation). Both load lazily with the
 first-person view only. The navmesh is built from the walkable ground plus the static solids first person draws
 (rocks, HQ / pads, parked vehicles, © OpenStreetMap contributors building footprints).
-Part 2 (cosmetic physics and effects) uses **Rapier** (`@dimforge/rapier3d-compat`, Apache-2.0, Dimforge,
-https://rapier.rs) for first-person ragdoll-style deaths, explosion debris and vehicle crash feel (loaded lazily with
-first person, skipped on low quality), and **Matter.js** (MIT, Liam Brummitt, https://brm.io/matter-js/) for 2D pop
+Part 2 (cosmetic physics and effects): first-person death chunks and debris run on **Jolt** (see the debris section
+above; it replaced the earlier Rapier ragdolls, and vehicle lean is the Jolt-raycast suspension), and **Matter.js** (MIT, Liam Brummitt, https://brm.io/matter-js/) for 2D pop
 shards that bounce off rocks, walls and buildings. All of it is visual only: lanes, placement and balance are unchanged.
 
 First-person trees (t141): on El Morro and Isla de Cabras the palms and trees are grown by code from a seed
@@ -337,3 +336,38 @@ First-person trees (t141): on El Morro and Isla de Cabras the palms and trees ar
 The branching approach follows **ez-tree** (MIT, Daniel Greenheck, https://github.com/dgreenheck/ez-tree), rewritten
 in compact TypeScript; ez-tree itself and its textures are not bundled. Leaf, frond, needle and palm-bark textures are
 drawn at runtime on a canvas (original, CC0); broadleaf bark is the existing Poly Haven "Bark Brown 01" (CC0).
+
+## Survival perks, weapon mods and combat feedback
+The first-person survival modes (timed Overrun, Breakwater rounds and night Hive Rounds) have a perk shop
+(`src/fps/perks.ts`). Perks are paid for in match points:
+
+| Perk | Effect | Price |
+|---|---|---|
+| ✋ Fast Hands | reload 45% faster | 450 ★ |
+| 🎯 Hollow Point | +25% damage, armour-piercing, +10% crit chance | 800 ★ |
+| 🧰 Extended Mag | +60% magazine | 400 ★ |
+| 🛡 Juggernaut Plate | +50% max health | 900 ★ |
+| 👟 Sprint Boost | +20% move speed | 500 ★ |
+| 🔥 Incendiary / ❄ Cryo Rounds | burn for 3 s, or −35% speed for 2 s; you can own one of the two | 650 ★ |
+
+Hive Rounds prices are ×3, because every hit pays points there.
+
+**Where you can buy:** in Hive Rounds, during the breather or at a station; in Breakwater, between waves or at a rifle
+rack; in timed Overrun, whenever no bug is within 15 m.
+
+**Controls:**
+- Keyboard: V opens the shop, 1–7 buys.
+- Gamepad: LB opens the shop, D-pad picks, Ⓐ buys, Ⓑ closes.
+- Phone: the 🧪 button.
+
+**Magazines:** survivors on foot now have a magazine (30 rounds for the rifleman, 40 for the shock trooper, 60 for the
+Aegis beam; per-rifle sizes in Breakwater). Reload with R, gamepad RB or the phone's ↻ button. An empty magazine
+reloads on its own.
+
+**Combat feedback:**
+- A hitmarker on the reticle: white on a hit, red on a crit or a kill.
+- Damage numbers rising from the bug.
+- Procedural Web Audio cues for crit, buy, refusal, reload and dry fire. They play through the game's master gain, so
+  the volume and mute setting applies.
+
+Test: `npm run build && npm run test:perks`.

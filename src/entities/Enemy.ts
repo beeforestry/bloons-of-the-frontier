@@ -241,7 +241,7 @@ export class Enemy {
     // t109: Overload Routing + contracts — only tower-sourced hits (units / leaks unchanged)
     if (hit?.tower) amount *= g.towerHitMul(this);
     if (hit?.src) { this.lastSrc = hit.src; if (hit.src.addXp) this.lastUnitSrc = hit.src; }
-    if (this.hunt && hit?.src) g.overrun?.onHit?.(this, hit.src); // Hive Rounds: points per hit
+    if (this.hunt && hit?.src) g.overrun?.onHit?.(this, hit.src, hit); // Hive Rounds: points per hit
     this.lastType = type; this.lastElem = hit?.elem; if (from) { this.lastFx = from.x; this.lastFy = from.y; } else { this.lastFx = NaN; }
     amount *= elemPreHit(g, this, type, hit);
     const raw = amount;

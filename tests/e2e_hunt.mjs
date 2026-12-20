@@ -38,8 +38,8 @@ const me = () => E(() => window.__overrun.state().players[0].unit);
 
 try {
   console.log('Hunting bugs + city wall (El Morro, Overrun)');
-  await pg.goto(base); await pg.waitForSelector('.mode-pick[data-mode="overrun"]', { timeout: 30000 });
-  await pg.click('.mode-pick[data-mode="overrun"]'); await pg.waitForSelector('#ov-solo');
+  await pg.goto(base); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
+  await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
   await pg.selectOption('#ov-map', 'morro'); await pg.selectOption('#ov-min', '5'); await pg.selectOption('#ov-bots', '0');
   await pg.click('#ov-solo');
   await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
@@ -81,7 +81,9 @@ try {
     return { sd, d: mobs.reduce((s, e) => s + Math.hypot(e.x - u.x, e.y - u.y), 0) / mobs.length / 8, n: mobs.length };
   }, u);
   const s0 = await spread(u0);
-  let s1 = s0; for (let t = 0; t < 40; t++) { await pg.waitForTimeout(250); s1 = await spread(u0); if (s1.d < 13) break; }
+  // by game time, not wall time: on a slow software-GL runner the heavier El Morro scene runs well under 60 fps (dt is capped)
+  const gt0 = await E(() => window.__game.g.time);
+  let s1 = s0; for (let t = 0; t < 160; t++) { await pg.waitForTimeout(250); s1 = await spread(u0); if (s1.d < Math.min(13, s0.d - 6.5) || (await E(() => window.__game.g.time)) - gt0 > 12) break; }
   check(pack === 8 && s1.d < s0.d - 6, `the pack closes in (${s0.d.toFixed(1)} → ${s1.d.toFixed(1)} m)`);
   check(s1.sd > s0.sd + 0.2, `…and fans out around the survivor (bearing spread ${(s0.sd * 57.3).toFixed(0)}° → ${(s1.sd * 57.3).toFixed(0)}°)`);
   const ps = await E(() => { const p = window.__overrun.ov.pack; return { steered: p.steered, size: p.size }; });

@@ -41,10 +41,10 @@ const me = () => E(() => window.__overrun.state().players[0].unit);
 const peak = async (fn, ms) => { let m = -Infinity; const t0 = Date.now(); while (Date.now() - t0 < ms) { m = Math.max(m, await E(fn)); await pg.waitForTimeout(40); } return m; };
 
 try {
-  await pg.goto(base); await pg.waitForSelector('.mode-pick[data-mode="overrun"]', { timeout: 30000 });
-  await pg.click('.mode-pick[data-mode="overrun"]'); await pg.waitForSelector('#ov-solo');
-  await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-min', '0'); await pg.selectOption('#ov-bots', '0');
-  await pg.click('#ov-solo'); await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
+  await pg.goto(base); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
+  await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
+  await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-bots', '0');
+  await pg.click('#ov-hive'); await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
   check(await until(() => !!window.__possess?.cur, 30000), 'in first person');
   await E(() => window.__overrun.noSpawn(true));
   console.log('weapon (headless WebGL here runs ~1-2 FPS, so every check waits for frames)');
