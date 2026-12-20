@@ -271,6 +271,11 @@ for a pass we don't use, so vite aliases it to a stub (src/vendor/postprocessing
   cosmetic and local: the 2D sim and co-op never see it. Jolt's ~2 MB wasm (~0.75 MB gzipped) loads lazily as its own
   file, only on desktop medium/high quality. `?phys=0` turns it off. (t139 used Rapier; Jolt is about half the download.)
   Test: `npm run test:phys`.
+- **Vehicle suspension (t147).** Parked and driven Raider Buggies and Scorpions ride a spring-damper suspension: every
+  wheel (five road wheels per track on the Scorpion) casts a Jolt ray onto the world colliders, so the body pitches up
+  the ramps, rolls across cambers, squats when it pulls away, dives when it brakes and leans out of turns. The driver's
+  camera rides the body. Cosmetic and local, like the debris; without Jolt (phones, low quality, `?phys=0`) the wheels
+  read the terrain height instead. Code: `src/fps/suspension.ts`. Test: `npm run test:susp`.
 - **yuka pack steering (t140).** Each hunting bug is a [yuka](https://github.com/Mugen87/yuka) (MIT, Mugen87) Vehicle,
   steered host-side by three blended behaviours. Pursuit aims where the survivor is going, so a sprinting player gets cut
   off. Separation and a little alignment spread the pack. yuka only proposes the heading: the flanking slot bends it,

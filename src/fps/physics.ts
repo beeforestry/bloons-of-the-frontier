@@ -115,10 +115,25 @@ export class FpPhysics {
     const n = Math.min(4, Math.max(1, Math.ceil(dt * 60)));
     j.Step(Math.min(n / 30, Math.max(1 / 240, dt)), n);
   }
+  /** t147: height of the world colliders under (x, z), searching from `top` down `depth` metres; null = no hit or not loaded.
+   *  Hits static geometry only (never debris), ignoring back faces, so a ray starting inside a wall finds the floor below. */
+  groundY(x: number, z: number, top: number, depth: number): number | null {
+    const Jt = this.J, j = this.jolt; if (!Jt || !j || !this.statics) return null;
+    if (!this.ray) {
+      this.ray = { r: new Jt.RRayCast(), set: new Jt.RayCastSettings(), bp: new Jt.SpecifiedBroadPhaseLayerFilter(new Jt.BroadPhaseLayer(0)), ol: new Jt.SpecifiedObjectLayerFilter(L_STATIC), bf: new Jt.BodyFilter(), sf: new Jt.ShapeFilter() };
+    }
+    const q = this.ray, col = new Jt.CastRayClosestHitCollisionCollector();
+    this.trv!.Set(x, top, z); this.tv!.Set(0, -depth, 0); q.r.mOrigin = this.trv!; q.r.mDirection = this.tv!;
+    j.GetPhysicsSystem().GetNarrowPhaseQuery().CastRay(q.r, q.set, col, q.bp, q.ol, q.bf, q.sf);
+    const y = col.HadHit() ? top - depth * col.mHit.mFraction : null; Jt.destroy(col); this.rays++;
+    return y;
+  }
+  rays = 0;
+  private ray: { r: JoltNS.RRayCast; set: JoltNS.RayCastSettings; bp: JoltNS.BroadPhaseLayerFilter; ol: JoltNS.ObjectLayerFilter; bf: JoltNS.BodyFilter; sf: JoltNS.ShapeFilter } | null = null;
   get count() { return this.live.size; }
   dispose() {
     this.dead = true; this.ready = false;
-    const Jt = this.J; if (Jt && this.jolt) { for (const v of [this.tv, this.trv, this.tq]) if (v) Jt.destroy(v); Jt.destroy(this.jolt); }
+    const Jt = this.J; if (Jt && this.jolt) { for (const v of [this.tv, this.trv, this.tq]) if (v) Jt.destroy(v); if (this.ray) for (const v of Object.values(this.ray)) Jt.destroy(v); Jt.destroy(this.jolt); }
     this.jolt = null; this.bi = null; this.live.clear();
   }
 }

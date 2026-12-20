@@ -44,6 +44,7 @@ import { setMatQuality, matOf } from './mats';
 import { towerMesh } from './towers3d';
 import { FpBuild, type BuildOv } from './build';
 import { FpPhysics } from './physics';
+import { newRig, poseRig, stepRig, suspSpec, type GroundFn, type Rig } from './suspension';
 import { buildMorroNav, morroNav } from '../overrun/nav';
 import { Occluders, type WallHit } from './occlusion';
 import { towerById } from '../data/towers';
@@ -67,6 +68,7 @@ const SH_R = 22; // t51: half-size (m) of the sun's shadow box
 export let S = 0.05;
 const SZ = 0.05;
 const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
+const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
 const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, gargoyle: 0x9a6bd1 };
@@ -234,7 +236,13 @@ export class Possess {
     return w.ph;
   } private bossTpl = new Map<string, THREE.Group>();
   private bossModels = new Map<Enemy, THREE.Group>(); private towerModels = new Map<Tower, { root: THREE.Group; head: THREE.Group; veh?: 'tank' | 'heli' | 'destroyer' | 'beacon'; tier?: number; model?: THREE.Group; base?: number }>();
-  private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string }>();
+  private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string; rig?: Rig }>();
+  /** t147: suspension rigs for parked vehicles and the one you drive (wheel rays on the Jolt world, else the terrain). */
+  private parkedRig = new Map<number, Rig>(); private myRig: (Rig & { hd: number; ux: number; uy: number }) | null = null;
+  private wheelGround: GroundFn = (x, z) => {
+    const t = standH(this.g.map, x / S, z / S), y = this.phys?.groundY(x, z, t + 1.6, 4);
+    return y != null && Math.abs(y - t) < 1.2 ? y : t;
+  };
   /** t77: Vanguard troop GLBs — per (unit, tier) instanced sets for infantry, clone templates for Raider / Scorpion (lazy, on first sight). */
   private troopSets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number }>(); private vehTpl = new Map<string, THREE.Group>(); private unitGlbReq = new Set<string>();
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
@@ -1481,6 +1489,7 @@ export class Possess {
     // camera
     const eye = this.eye(); this.camera.position.copy(eye); this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
     if (!this.isTower && !this.inVehicle) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
+    this.rideCamera(dt);
     this.sky.position.copy(eye); this.placeSun(eye);
     // crosshair ray -> enemy under the crosshair (manual direct hit) / aim point on the ground
     this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
@@ -1927,7 +1936,8 @@ export class Possess {
     }
     const dx = u.x - v.x, dy = u.y - v.y; if (dx * dx + dy * dy > 0.2) { const na = Math.atan2(dy, dx); v.ang += Math.atan2(Math.sin(na - v.ang), Math.cos(na - v.ang)) * Math.min(1, dt * 5); }
     v.x = u.x; v.y = u.y; v.g.visible = true;
-    v.g.position.set(u.x * S, standH(this.g.map, u.x, u.y), u.y * S); v.g.rotation.y = -v.ang;
+    const r = (v.rig ??= newRig()), base = standH(this.g.map, u.x, u.y);
+    stepRig(r, suspSpec(id), u.x * S, u.y * S, v.ang, base, dt, this.wheelGround); poseRig(v.g, r, u.x * S, u.y * S, v.ang);
   }
   /** t80: parked Raider Buggies / Bulwark Scorpions (the t77 GLBs, same per-tier model the driven ones use). */
   private syncParked() {
@@ -1938,9 +1948,10 @@ export class Possess {
       const want = unitGlb(p.kind, g.unitTier(p.kind));
       if (want && v.glb !== want) { const tpl = this.vehTpl.get(want); if (tpl) { v.g.clear(); const m = tpl.clone(true); m.traverse((x) => { x.castShadow = true; }); v.g.add(m); v.glb = want; } else this.requestUnitGlb(want, true); }
       if (v.glb) glbN++;
-      v.g.position.set(p.x * S, standH(g.map, p.x, p.y), p.y * S); v.g.rotation.y = -p.ang;
+      let pr = this.parkedRig.get(p.id); if (!pr) { pr = newRig(); this.parkedRig.set(p.id, pr); }
+      stepRig(pr, suspSpec(p.kind), p.x * S, p.y * S, p.ang, standH(g.map, p.x, p.y), 1 / 60, this.wheelGround); poseRig(v.g, pr, p.x * S, p.y * S, p.ang);
     }
-    for (const [id, v] of this.parkedObjs) if (!live.has(id)) { this.scene.remove(v.g); this.parkedObjs.delete(id); }
+    for (const [id, v] of this.parkedObjs) if (!live.has(id)) { this.scene.remove(v.g); this.parkedObjs.delete(id); this.parkedRig.delete(id); }
     this.vm.parked = g.parked.length; this.vm.parkedGlb = glbN;
   }
   /** Particle bits; `sz` scales size and speed (hit droplets are small, death chunks full size). */
@@ -2035,6 +2046,30 @@ export class Possess {
       feel: { ads: +this.adsK.toFixed(2), sprint: +this.sprintK.toFixed(2), sprintOn: this.sprint, raise: +this.raiseK.toFixed(2), drink: +this.drinkT.toFixed(2), bottle: !!this.bottle?.visible, punch: +this.punchP.x.toFixed(4), recoil: +this.rcZ.x.toFixed(4), sway: +this.swayX.x.toFixed(4), gun: this.gun.position.toArray().map((v) => +v.toFixed(3)), fov: +this.camera.fov.toFixed(1), spread: this.crossSp, cross: this.el.cross.className } };
   }
   /** t101b: horizon tilt in degrees = how far the camera's right axis leans out of the horizontal plane (0 = level). */
+  /** t147: while you drive a Raider / Scorpion, the cabin rides its suspension: the camera rises and falls with the body and
+   *  takes its pitch / roll, seen from wherever you are looking (look out the side on a camber and the view tips that way). */
+  private rideCamera(dt: number) {
+    const o = this.obj;
+    if (!(o instanceof Unit) || !o.data.vehicle) { this.myRig = null; return; }
+    const r = this.myRig ??= Object.assign(newRig(), { hd: o.facing > 0 ? 0 : Math.PI, ux: o.x, uy: o.y });
+    const dx = o.x - r.ux, dy = o.y - r.uy;
+    if (dx * dx + dy * dy > 0.04) { const na = Math.atan2(dy, dx); r.hd += Math.atan2(Math.sin(na - r.hd), Math.cos(na - r.hd)) * Math.min(1, dt * 6); }
+    r.ux = o.x; r.uy = o.y;
+    const base = standH(this.g.map, o.x, o.y);
+    stepRig(r, suspSpec(o.data.id), o.x * S, o.y * S, r.hd, base, dt, this.wheelGround);
+    // body tilt seen from the camera: F = body forward, R = body right (+z), f = where the camera looks (all in x/z)
+    const ca = Math.cos(r.hd), sa = Math.sin(r.hd), fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    const cd = fx * ca + fz * sa, sd = fx * -sa + fz * ca, K = RIDE_CAM;
+    this.camera.position.y += r.y - base;
+    this.camera.rotation.x += (r.pitch * cd - r.roll * sd) * K;
+    this.camera.rotation.z += (-r.roll * cd - r.pitch * sd) * K;
+  }
+  /** t147: test hook — the suspension state of what you drive / of parked vehicles. */
+  suspState() {
+    const p = [...this.parkedRig.entries()].map(([id, r]) => ({ id, y: +r.y.toFixed(3), pitch: +r.pitch.toFixed(4), roll: +r.roll.toFixed(4), hits: r.hits.map((h) => +h.toFixed(3)) }));
+    const m = this.myRig, u = [...this.unitVeh.values()].filter((v) => v.rig).map((v) => ({ y: +v.rig!.y.toFixed(3), pitch: +v.rig!.pitch.toFixed(4), roll: +v.rig!.roll.toFixed(4) }));
+    return { rays: this.phys?.rays ?? 0, jolt: !!this.phys?.ready && (this.phys?.statics ?? 0) > 0, parked: p, units: u, me: m ? { y: +m.y.toFixed(3), pitch: +m.pitch.toFixed(4), roll: +m.roll.toFixed(4), speed: +m.speed.toFixed(2), hd: +m.hd.toFixed(3) } : null, cam: { pitch: +this.camera.rotation.x.toFixed(4), roll: +this.camera.rotation.z.toFixed(4) } };
+  }
   horizonRoll(): number {
     this.camera.updateMatrixWorld(); const r = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
     return +(Math.asin(Math.max(-1, Math.min(1, r.y))) * 180 / Math.PI).toFixed(2);
