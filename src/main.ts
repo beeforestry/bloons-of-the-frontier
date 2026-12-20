@@ -97,7 +97,10 @@ async function boot() {
   // Single Player / Co-Op Defense / 1v1 Versus on the main menu; ?room=1234 invite links auto-join.
   window.__lobby = new Lobby((mp) => start(mp.settings.map, mp.settings.diff, false, mp), (o) => start(o.map, 'medium', false, undefined, undefined, o));
   const q = qs.get('map');
-  if (q) start(resolveMapId(q), diff);
+  if (qs.get('mission') === 'last-signal' && !qs.has('room')) {
+    const map = resolveMapId(q ?? 'morro');
+    start(map, 'medium', false, undefined, undefined, { map, rounds: true, minutes: 0, bots: 0 });
+  } else if (q && !qs.has('room')) start(resolveMapId(q), diff);
 }
 
 let spritesReady: Promise<void> = Promise.resolve();
@@ -179,7 +182,15 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     set2dSfxSettings({ muted: VOLS[vi] <= 0, volume: VOLS[vi] });
     if (sBtn) { sBtn.textContent = VICONS[vi]; sBtn.title = `Sound: ${vi ? Math.round(VOLS[vi] * 100) + '%' : 'muted'} (click to change)`; sBtn.classList.toggle('on', vi > 0); }
   };
-  sBtn?.addEventListener('click', () => { vi = (vi + 1) % VOLS.length; LS.set('bof.vol', String(VOLS[vi])); sfx.unlock(); syncVol(); if (vi) sfx.play('select'); });
+  const cycleVolume = () => {
+    vi = (vi + 1) % VOLS.length;
+    LS.set('bof.vol', String(VOLS[vi])); sfx.unlock(); syncVol();
+    if (vi) sfx.play('select');
+    return VOLS[vi];
+  };
+  sBtn?.addEventListener('click', cycleVolume);
+  g.fpAudio.volume = () => VOLS[vi];
+  g.fpAudio.cycleVolume = cycleVolume;
   syncVol();
   g.bus.on('wave', (e) => { if (e.active) g.sfx('wave', g.hq.x, g.hq.y); else playGameCue('wave-end'); });
   g.bus.on('gameover', (e) => g.sfx(e.won ? 'victory' : 'defeat', g.hq.x, g.hq.y));

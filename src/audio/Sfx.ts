@@ -58,6 +58,17 @@ export class Sfx {
   }
   private recipe2d(n: SfxName) {
     switch (n) {
+      case 'radioCall':
+        this.burst(.14, .065, 2100);
+        this.tone('triangle', 440, 442, .14, .15, .08);
+        this.tone('sine', 660, 660, .32, .16, .26);
+        break;
+      case 'radioPulse':
+        this.tone('sine', 740, 748, .12, .14);
+        break;
+      case 'radioLock':
+        [440, 554, 659, 880].forEach((f, i) => this.tone('triangle', f, f * 1.002, i === 3 ? .55 : .19, .14, i * .15));
+        break;
       case 'select': this.tone('sine', 880, 1320, 0.07, 0.18); break;
       case 'command': this.tone('triangle', 520, 780, 0.06, 0.16); this.tone('triangle', 780, 1040, 0.05, 0.12, 0.06); break;
       case 'fire': this.burst(0.05, 0.12, 3500, 1.5); break;

@@ -100,6 +100,51 @@ body.ov-mode:not(.ov-rounds) .ov-banner { top: 19%; } /* t143: clear of the even
 #ov-ui.breakwater .ov-chip:has(#ov-surv, #ov-mon), #ov-ui.breakwater .ov-role { display: none; }
 #ov-ui.breakwater .ov-chip { font: 700 13px/22px system-ui; border-radius: 7px; background: #061923df; }
 #ov-ui.breakwater .ov-time { border-color: #76ecc8; color: #9fffe4; }
+body.possess-on #ov-ui.breakwater .ov-hud { display: none; }
+#ov-ui.breakwater .ov-screen:is(.pick,.end) {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: center; align-content: safe center; background: #071719ed;
+  padding: clamp(12px, 4vw, 48px); font-family: system-ui, sans-serif;
+}
+#ov-ui.breakwater .ov-feed { top: 10px; left: 50%; right: auto; transform: translateX(-50%); width: min(30vw, 340px); align-items: center; text-align: center; }
+#ov-ui.breakwater .ov-feed div { font: 550 12px/1.45 system-ui; color: #e1f4e9; background: #0c2126da; }
+#ov-ui.breakwater .ov-feed div:not(:first-child) { display: none; }
+@media (max-width: 600px) {
+  #ov-ui.breakwater .ov-feed { top: auto; bottom: 112px; width: min(78vw, 340px); }
+}
+.mission-brief {
+  position: relative; isolation: isolate; overflow: hidden; width: min(100%, 1000px);
+  border: 1px solid #7aa39e66; border-radius: 16px; background: #0b2022; box-shadow: 0 22px 70px #0008;
+}
+.mission-brief > img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 68% center; }
+.mission-brief::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #061a1bf5 4%, #071b1cdd 29%, #06181988 61%, #06131605), linear-gradient(0deg, #05141699, transparent 60%); }
+.mission-copy { max-width: 565px; padding: clamp(24px, 5.5vw, 70px); }
+.mission-location, .mission-radio { color: #a6f2d8; font: 750 11px/1.5 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.mission-location { margin: 0 0 14px; }
+.mission-location span { color: #e7ae70; padding: 0 6px; }
+.mission-copy h2 { font: 700 clamp(40px, 7vw, 82px)/.97 Georgia, serif; letter-spacing: -.055em; color: #fff2d9; margin: 0 0 18px; text-wrap: balance; }
+.mission-intro { color: #e6efeb; font: 450 clamp(14px, 1.7vw, 17px)/1.6 system-ui,sans-serif; margin: 0; max-width: 41ch; }
+.mission-radio { margin: 23px 0 0; padding-left: 11px; border-left: 2px solid #dca867; color: #ffd292; }
+.mission-radio span { display: block; font: 450 13px/1.55 system-ui; text-transform: none; letter-spacing: normal; color: #dce9df; }
+.mission-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
+.mission-actions button { min-height: 44px; border: 1px solid #cadbd277; border-radius: 6px; padding: 9px 15px; background: #102324e6; color: #e8efe8; cursor: pointer; font: 700 14px/1.3 system-ui; }
+.mission-actions .mission-primary { display: inline-flex; flex-direction: row; gap: 16px; background: #9ce6cc; border-color: #9ce6cc; color: #0b2420; }
+.mission-actions button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+.mission-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin: 20px 0 0; }
+.mission-stats div { border-top: 1px solid #c0ddc742; padding-top: 7px; }
+.mission-stats dt { font-size: 12px; color: #bad0c5; }
+.mission-stats dd { color: #fff4db; margin: 2px 0 0; font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .mission-brief { padding-top: clamp(80px, 26vw, 135px); }
+  .mission-brief::before { background: linear-gradient(0deg, #081a19 18%, #081a19e6 51%, #081a1920 100%); }
+  .mission-copy { padding: 20px; }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  #ov-ui.breakwater .ov-screen:is(.pick,.end) { padding: 8px; }
+  .mission-copy { max-width: 75%; padding: 16px 24px; }
+  .mission-copy h2 { font-size: 38px; margin-bottom: 8px; }
+  .mission-radio, .mission-actions, .mission-stats { margin-top: 11px; }
+  .mission-location { margin-bottom: 5px; }
+}
 @media (max-width: 760px) {
   #ov-ui.breakwater .ov-hud { left: 6px; transform: none; }
   #ov-ui.breakwater .ov-chip:not(.ov-time) { display: none; }

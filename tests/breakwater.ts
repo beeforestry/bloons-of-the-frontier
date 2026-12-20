@@ -8,6 +8,7 @@ import { setFineHeights } from '../src/data/terrain';
 import { Game } from '../src/game/Game';
 import { resolveMap } from '../src/data/maps';
 import { Overrun } from '../src/overrun/Overrun';
+import { SIGNAL } from '../src/overrun/Rounds';
 
 function match(map: string, rounds = true) {
   const g = new Game(resolveMap(map));
@@ -36,10 +37,41 @@ for (const id of ['morro','tropical']) {
   run.begin();
   ov.update(ov.g,1);
   assert.equal(ov.mobs.size,0);
-  let total = 0, titan = false, wardens = 0, lancers = 0;
+  let titan = false, wardens = 0, lancers = 0, sawSupply = false, sawRescue = false;
+  const deployed = () => ov.g.enemies.filter(e => e.hunt && !e.isSplitChild).length;
   const arrivals = new Set<string>();
   for (let n=0; n<4000 && ov.phase==='live'; n++) {
     ov.update(ov.g,.1);
+    const post = run.signal;
+    if (post?.kind === 'supply') {
+      sawSupply = true;
+      if (id === 'morro' && !run.supplied) {
+        const points = ov.me!.points;
+        Object.assign(u, { x: post.x, y: post.y });
+        u.health.hp = u.health.max / 2;
+        ov.update(ov.g, SIGNAL.supplySeconds);
+        assert.equal(ov.me!.points - points, SIGNAL.supplyPoints);
+        assert.equal(u.health.hp, u.health.max);
+        assert(run.supplied && !run.signal);
+      }
+    }
+    if (post?.kind === 'rescue' && !sawRescue) {
+      assert.equal(run.round, 5);
+      assert.equal(ov.phase, 'live');
+      assert.equal(post.seconds, 0);
+      assert(run.clearRoute(u, post));
+      assert.equal(deployed(), 45, 'five complete waves before the beacon activates');
+      const approach = { x: u.x, y: u.y };
+      Object.assign(u, { x: post.x, y: post.y });
+      ov.update(ov.g, .5);
+      assert.equal(post.seconds, .5);
+      Object.assign(u, approach);
+      ov.update(ov.g, .5);
+      assert.equal(post.seconds, .5, 'progress is banked outside the ring');
+      assert(!post.inRange);
+      Object.assign(u, { x: post.x, y: post.y });
+      sawRescue = true;
+    }
     if (run.arrival) {
       arrivals.add(run.arrival.kind);
       assert(run.arrival.size <= 3);
@@ -52,14 +84,16 @@ for (const id of ['morro','tropical']) {
       u.manual.target = mob;
       for (let i=0; i<30 && mob.alive; i++) ov.g.manualUnitAttack(u,u.t(ov.g));
       assert(!mob.alive,mob.data.id);
-      total++;
     }
   }
-  assert.equal(total,45);
+  assert(sawSupply && sawRescue);
+  assert.equal(run.supplied, id === 'morro');
+  assert.equal(run.pickup, SIGNAL.pickupSeconds);
+  assert.equal(deployed(),48, '45 authored hostiles plus three at extraction, before swarm splits');
   assert(titan);
   assert(wardens > 0 && lancers > 0);
   assert.deepEqual([...arrivals].sort(), ['breach', 'carrier']);
-  assert.equal(ov.me!.kills,total);
+  assert.equal(ov.me!.kills, ov.g.enemies.filter(e => e.hunt && !e.alive && (!e.splitDone || e.isSplitChild)).length);
   assert.equal(ov.g.state,'won');
   const loss = match(id);
   loss.me!.unit!.alive = false;

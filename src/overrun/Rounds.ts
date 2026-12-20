@@ -13,6 +13,8 @@ export const guns = {
 export type Gun = keyof typeof guns;
 export type Rack = Vec & { gun: Gun };
 export type Arrival = Vec & { kind: 'breach' | 'carrier'; angle: number; elapsed: number; unloadAt: number; endAt: number; size: number };
+export const SIGNAL = { radiusM: 4.5, supplySeconds: 4, rescueSeconds: 12, pickupSeconds: 4, supplyPoints: 100 } as const;
+export type SignalPost = Vec & { kind: 'supply' | 'rescue'; seconds: number; required: number; inRange: boolean };
 type Reinforcement = { point: Vec; id: string; role?: 'warden' | 'lancer' };
 const waves = [
   ['scavenger','scavenger','hunter','scavenger','hunter'],
@@ -28,6 +30,10 @@ export class Rounds {
   round = 0;
   exploring = true;
   wait = 4;
+  elapsed = 0;
+  signal: SignalPost | null = null;
+  supplied = false;
+  pickup: number | null = null;
   begin() {
     if (!this.ov.g.paused && this.ov.phase === 'live') this.exploring = false;
   }
@@ -38,13 +44,16 @@ export class Rounds {
   private group = 0;
   private tracking = new WeakMap<Enemy, { at: Vec; time: number }>();
   constructor(readonly ov: Overrun) {}
+  get remaining() { return this.queue.length + this.manifest.length + this.ov.mobs.size; }
   get status() {
+    if (this.pickup !== null) return 'Rescue inbound';
+    if (this.signal?.kind === 'rescue') return 'Extraction · ' + Math.floor(100 * this.signal.seconds / this.signal.required) + '%';
     if (this.exploring) return 'Explore';
     if (this.arrival && this.manifest.length) {
       return 'R' + this.round + '/5 · ' + (this.arrival.kind === 'carrier' ? 'Carrier inbound' : 'Hive breach');
     }
     return this.wait > 0 ? 'R' + (this.round + 1) + '/5 · ' + Math.ceil(this.wait) + 's'
-      : 'R' + this.round + '/5 · ' + (this.queue.length + this.ov.mobs.size) + ' left';
+      : 'R' + this.round + '/5 · ' + this.remaining + ' left';
   }
   // Check the entire approach on the same grid that handles first-person movement.
   clearRoute(a: Vec, b: Vec) {
@@ -73,6 +82,44 @@ export class Rounds {
     add('sniper_monkey',a,8);
     add('spartan',a+1.6,17);
     add('marine',a-2,25);
+  }
+  private deploySignal(u: Unit, kind: SignalPost['kind']) {
+    const angle = Math.atan2(this.ov.g.map.height / 2 - u.y, this.ov.g.map.width / 2 - u.x);
+    // Use the same walkable approach as the racks. An isolated player can always call for rescue.
+    const at = this.spot(u, angle, kind === 'rescue' ? 23 : 15) ?? u;
+    this.signal = { x: at.x, y: at.y, kind, seconds: 0, required: kind === 'rescue' ? SIGNAL.rescueSeconds : SIGNAL.supplySeconds, inRange: false };
+    this.ov.onFeed(kind === 'rescue' ? 'Rescue frequency open. Reach the blue beacon.' : 'Field relay online until the end of round 3. Link up for supplies.');
+    this.ov.g.sfx('radioCall', at.x, at.y);
+  }
+  private linkSignal(u: Unit, dt: number) {
+    const post = this.signal;
+    if (!post) return;
+    post.inRange = dist(u, post) <= this.ov.px(SIGNAL.radiusM) && this.clearRoute(u, post);
+    if (!post.inRange) return;
+    if (post.seconds === 0 && post.kind === 'rescue') {
+      this.queue.push('hunter', 'scavenger', 'scavenger');
+      this.delay = 0;
+    }
+    const previousSeconds = post.seconds;
+    post.seconds = Math.min(post.required, post.seconds + dt);
+    if (post.seconds < post.required && Math.floor(post.seconds / 3) > Math.floor(previousSeconds / 3)) {
+      this.ov.g.sfx('radioPulse', post.x, post.y);
+    }
+    if (post.seconds < post.required) return;
+    if (post.kind === 'rescue') {
+      this.pickup = 0;
+      this.ov.onFeed('Signal locked. Rescue flight on final approach.');
+      this.ov.g.sfx('radioLock', post.x, post.y);
+      return;
+    }
+    const p = this.ov.me!;
+    p.points += SIGNAL.supplyPoints;
+    p.earned += SIGNAL.supplyPoints;
+    u.health.heal(u.health.max);
+    this.supplied = true;
+    this.signal = null;
+    this.ov.onFeed('Supplies received · health restored · +' + SIGNAL.supplyPoints + ' points');
+    this.ov.g.sfx('upgrade', post.x, post.y);
   }
   active(u: Unit) { return this.ov.me?.unit === u && !u.data.vehicle && u.alive; }
   near(u: Unit) {
@@ -123,7 +170,14 @@ export class Rounds {
 
   step(dt: number, spawn: (id: string, p: Vec, mul: number) => Enemy) {
     const u = this.ov.me?.unit;
-    if (!u?.alive || this.exploring) return;
+    if (!u?.alive || this.exploring || dt <= 0) return;
+    this.elapsed += dt;
+    if (this.pickup !== null) {
+      this.pickup = Math.min(SIGNAL.pickupSeconds, this.pickup + dt);
+      return this.pickup >= SIGNAL.pickupSeconds;
+    }
+    this.linkSignal(u, dt);
+    if (this.pickup !== null) return;
     if (this.wait > 0) {
       this.wait = Math.max(0, this.wait - dt);
       if (this.wait) return;
@@ -186,10 +240,17 @@ export class Rounds {
         }
       }
     }
-    if (this.queue.length || this.arrival || this.ov.mobs.size) return;
-    if (this.round === waves.length) return true;
+    if (this.queue.length || this.arrival || this.ov.mobs.size || this.signal?.kind === 'rescue') return;
+    if (this.round === waves.length) {
+      this.deploySignal(u, 'rescue');
+      return;
+    }
     this.wait = 14;
-    this.ov.onFeed('Sector clear · regroup and swap weapons');
+    if (this.round === 2) this.deploySignal(u, 'supply');
+    else {
+      if (this.round === 3) this.signal = null;
+      this.ov.onFeed('Sector clear · regroup and swap weapons');
+    }
   }
 
   clearFire(a: Vec, b: Vec) {

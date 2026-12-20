@@ -3,6 +3,7 @@
 // Tier visuals: a distinct painted sprite per tier + scale + glow ring + tier pips.
 // =============================================================================
 import { scaledRange, SCALE } from '../core/scale';
+import { SIGNAL } from '../overrun/Rounds';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { branchMark } from '../data/specs';
@@ -273,6 +274,13 @@ export class Renderer {
       for (const st of ov?.stations ?? []) { const lb = ov?.stationLabel?.(st.id); if (!lb) continue;
         c.globalAlpha = 0.35; c.fillStyle = lb.color; c.beginPath(); c.arc(st.x, st.y, 22, 0, 7); c.fill(); c.globalAlpha = 1;
         this.ringAt(st.x, st.y, 22, lb.color, 3); this.label(st.x, st.y - 30, `${lb.name} · ${lb.price}`, '#fff', 12); } }
+    const mission = g.overrun?.rounds, post = mission?.signal;
+    if (mission && post) {
+      const rescue = post.kind === 'rescue', color = rescue ? '#81ffe1' : '#ffd085';
+      const radius = mission.ov.px(SIGNAL.radiusM);
+      this.ringAt(post.x, post.y, radius, color, 3);
+      this.label(post.x, post.y - radius - 10, rescue ? 'Rescue beacon' : 'Field relay', color, 14);
+    }
     // rally points: barracks always (faint), selected squads full with waypoint / patrol lines
     for (const b of g.buildingsOf('barracks')) if (b !== v.selBuilding) { c.globalAlpha = 0.5; this.flag(b.door, b.rally, '#ffd84a'); c.globalAlpha = 1; }
     for (const q of (v.selSquads.length ? v.selSquads : v.selSquad ? [v.selSquad] : [])) if (q.alive) this.rally(q);

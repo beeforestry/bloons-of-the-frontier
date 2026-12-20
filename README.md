@@ -2,6 +2,14 @@
 
 **▶ Play:** https://beeforestry.github.io/bloons-of-the-frontier/
 
+### Breakwater · Last Signal
+
+Deploy on [El Morro](https://beeforestry.github.io/bloons-of-the-frontier/?mission=last-signal&map=morro) or [Isla de Cabras](https://beeforestry.github.io/bloons-of-the-frontier/?mission=last-signal&map=tropical) for a solo first-person mission. Pick a rifle at a rack, start the first round, and repel five waves. Carrier and breach warnings point toward incoming enemies.
+
+After round two, the amber field relay offers a full heal and 100 build points for a four-second link. It closes when round three ends. After round five, follow the teal beacon and hold inside its ring for twelve seconds to call the rescue tiltrotor. You can leave the ring and finish the transmission on your return. Stay alive through the flight's final approach.
+
+Use **G** to start and **R** to swap at a rack. Touch uses the on-screen buttons. On a standard controller, press D-pad left to start and click the right stick to swap.
+
 ![combat](docs/media/combat.jpg)
 
 Tower defense + light RTS in the browser. Three factions (Primates, Flora, UNSC/Frontier) hold the line against

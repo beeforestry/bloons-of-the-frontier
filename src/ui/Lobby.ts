@@ -101,7 +101,7 @@ export class Lobby {
       </div>
       <div class="launcher-step">2 · Choose a solo survival game</div>
       <div class="survival-games">
-        <button class="survival-game" id="ov-rounds"><img src="${assetUrl('assets/maps/tropical_thumb.webp')}" alt=""><span><b>Breakwater</b><small>5 rounds · solo · finale encounter</small></span><span aria-hidden="true">→</span></button>
+        <button class="survival-game" id="ov-rounds"><img src="${assetUrl('assets/campaign/last-signal.webp')}" alt=""><span><b>Breakwater <em>Last Signal</em></b><small>Solo mission · five rounds and a coastal extraction</small></span><span aria-hidden="true">→</span></button>
         <button class="survival-game" id="ov-hive"><img src="${assetUrl('assets/v3/bug_titan.webp')}" alt=""><span><b>Hive Rounds</b><small>Endless waves · survival with AI squadmates</small></span><span aria-hidden="true">→</span></button>
         <button class="survival-game" id="ov-solo"><img src="${assetUrl('assets/v3/marine_1.webp')}" alt=""><span><b>Timed Overrun</b><small>Survive the timer · solo with AI squadmates</small></span><span aria-hidden="true">→</span></button>
       </div>

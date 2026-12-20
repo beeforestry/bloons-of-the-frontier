@@ -6,6 +6,8 @@ import { towerById } from '../data/towers';
 import * as THREE from 'three';
 import { compressedFortTextures, createFortTextureLoader } from './fortTextures';
 import { ArrivalVisual, circuitUnit } from './arrival';
+import { RescueVisual } from './rescue';
+import { MissionHud } from './missionHud';
 import { installExhibits, installGaritas, upgrade, meadow, chiringas } from './Coastal';
 import { station } from './Stations';
 import { FpPerkKit } from './perks';
@@ -214,6 +216,8 @@ export class Possess {
   private grass?: ReturnType<typeof meadow>;
   private kites?: ReturnType<typeof chiringas>;
   private stations: ReturnType<typeof station>[] = [];
+  private missionHud?: MissionHud;
+  private rescue?: RescueVisual;
   private modelRequest = 0;
   private get kit() {
     const mode = this.g.overrun?.rounds;
@@ -354,6 +358,8 @@ export class Possess {
       project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.build = new FpBuild({ scene: this.scene, g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y), model: (id) => this.protoModel(id), touch: this.touch }, this.g.overrun as unknown as BuildOv);
     if (this.g.overrun?.rounds) {
+      this.rescue = new RescueVisual();
+      this.scene.add(this.rescue.root);
       this.stations = this.g.overrun.rounds.racks.map(r => station(r, () => this.alive));
       for (const s of this.stations) {
         s.root.position.set(s.rack.x*S,0,s.rack.y*S);
@@ -377,7 +383,14 @@ export class Possess {
     // warm late-afternoon light (t42, after the user's FPS reference): soft sky fill + low golden sun, shadows on desktop
     const war = this.isWar; // t50: Tropical = warzone (smoky, dimmer, orange sun through haze)
     const hemi = war ? new THREE.HemisphereLight(0xd8cfc0, 0x3a342c, 1.05) : new THREE.HemisphereLight(0xfff0d8, 0x56603a, 1.25); hemi.layers.enableAll(); scene.add(hemi);
-    const sun = new THREE.DirectionalLight(war ? 0xffb878 : 0xfff0dc, war ? 2.0 : 2.4); /* t130: high midday sun (photo sky) is near white */ sun.position.copy(this.sunDir).multiplyScalar(80); scene.add(sun, sun.target); this.sun = sun; sun.layers.enableAll();
+    const sun = new THREE.DirectionalLight(war ? 0xffb878 : 0xfff0dc, war ? 2.0 : 2.4);
+    if (g.overrun?.rounds) {
+      this.sunDir.set(-.72, .25, -.55).normalize();
+      sun.color.setHex(0xffbb7b);
+      hemi.color.setHex(0xc0d8e7);
+      hemi.groundColor.setHex(0x596659);
+    }
+    sun.position.copy(this.sunDir).multiplyScalar(80); scene.add(sun, sun.target); this.sun = sun; sun.layers.enableAll();
     if (!this.touch && this.vm.quality !== 'low') {
       // t51: 2k map over a tighter box that follows the possessed view (see placeSun) -> ~2.7 cm texels near you
       this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -490,12 +503,14 @@ export class Possess {
   /** Gradient sky dome + sun glow + horizon fog + a ring of distant hazy hills (cheap: ~3 draw calls). */
   private buildSky(W: number, D: number) {
     const war = this.isWar, photo = !war;
-    if (photo) { // t130: the photo sky's sun is 48° up: keep the old compass direction, raise the light to match (shadows agree with the sky)
+    const dusk = !!this.g.overrun?.rounds;
+    if (photo && !dusk) { // t130: the photo sky's sun is 48° up: keep the old compass direction, raise the light to match (shadows agree with the sky)
       const az = Math.atan2(this.sunDir.z, this.sunDir.x), e = SKY_PHOTO.elev;
       this.sunDir.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)).normalize();
       this.sun?.position.copy(this.sunDir).multiplyScalar(80);
     }
     const { scene } = this, HOR = new THREE.Color(war ? 0x9b9387 : photo ? SKY_PHOTO.horizon : 0xdde4df), ZEN = new THREE.Color(war ? 0x5e646c : 0x5f97cf), WARM = new THREE.Color(war ? 0xe0a060 : 0xffe2b8), LOW = new THREE.Color(war ? 0x6a645a : 0xa9b5a6);
+    if (dusk) { HOR.setHex(0xe0bfa1); ZEN.setHex(0x365b77); WARM.setHex(0xffb466); LOW.setHex(0x819795); }
     scene.background = HOR.clone(); scene.fog = this.isCabras ? new THREE.Fog(HOR.getHex(), 260, 3200) : this.real ? new THREE.Fog(HOR.getHex(), 180, 1000) : new THREE.Fog(HOR.getHex(), war ? 28 : 40, war ? 150 : 185);
     const sky = new THREE.Group(); sky.name = 'sky';
     const geo = new THREE.SphereGeometry(360, 32, 16), pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color(), n = new THREE.Vector3();
@@ -512,13 +527,23 @@ export class Possess {
       // t130: photographed sky (Poly Haven CC0 pure-sky HDRI, upper hemisphere) over the gradient; the gradient stays as the
       // below-horizon fill and as the fallback until the texture arrives. Rotated so the photo's sun sits where the light comes from.
       const pg = new THREE.SphereGeometry(355, 64, 24, 0, Math.PI * 2, 0, Math.PI * SKY_PHOTO.crop);
+      if (dusk) {
+        // Lower the photographed sun to the mission light while keeping the horizon and zenith fixed.
+        const pos = pg.getAttribute('position'), v = new THREE.Vector3();
+        const ratio = Math.tan(Math.asin(this.sunDir.y)) / Math.tan(SKY_PHOTO.elev);
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i); v.y *= ratio; v.setLength(355);
+          pos.setXYZ(i, v.x, v.y, v.z);
+        }
+      }
       const pm = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, transparent: true, opacity: 0 });
+      if (dusk) pm.color.setHex(0xffc49e);
       const pd = new THREE.Mesh(pg, pm); pd.renderOrder = -1; pd.name = 'skyphoto';
       const phi = SKY_PHOTO.u * Math.PI * 2, azLocal = Math.atan2(Math.sin(phi), -Math.cos(phi));
       pd.rotation.y = azLocal - Math.atan2(this.sunDir.z, this.sunDir.x);
       new THREE.TextureLoader().load(assetUrl('assets/tex/sky_photo.webp'), (t) => {
         if (!this.alive) { t.dispose(); return; }
-        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; pm.map = t; pm.opacity = 1; pm.transparent = false; pm.needsUpdate = true; this.vm.skyPhoto = true;
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; pm.map = t; pm.opacity = dusk ? .84 : 1; pm.transparent = dusk; pm.needsUpdate = true; this.vm.skyPhoto = true;
       }, undefined, (e) => console.warn('sky photo', e));
       sky.add(pd);
     }
@@ -527,7 +552,7 @@ export class Possess {
     x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
     const sg = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
     sg.position.copy(this.sunDir).multiplyScalar(330); sg.scale.setScalar(150); sg.name = 'sunglow'; sky.add(sg);
-    if (this.g.map.id === 'morro' || this.isCabras) { this.clouds = cloudDome(this.sunDir, this.vm.quality); sky.add(this.clouds); } // t143
+    if (this.g.map.id === 'morro' || this.isCabras) { this.clouds = cloudDome(this.sunDir, this.vm.quality, dusk); sky.add(this.clouds); }
     scene.add(sky); this.sky = sky;
     // two rings of low-poly hills beyond the map edge, pre-hazed toward the horizon colour (fog-free so they stay visible)
     const hills = new THREE.Group(); hills.name = 'hills';
@@ -1080,10 +1105,32 @@ export class Possess {
     for (const id of ['blood', 'ddir', 'cross', 'wave', 'hq', 'hqb', 'cash', 'hits', 'hp', 'cd', 'abil', 'msg', 'pause-ov', 'joy', 'fire', 'veh']) this.el[id] = this.root.querySelector('#ps-' + id) as HTMLElement;
     if (this.g.overrun?.rounds) {
       const hud = this.root.querySelector('.ps-hud')!;
+      this.root.classList.add('last-signal');
+      this.root.querySelector<HTMLElement>('#ps-exit')!.textContent = this.touch ? 'Map' : 'Tactical map · E';
+      this.root.querySelector<HTMLElement>('.ps-help')!.textContent = 'WASD move · R reload or swap at rack · V perks · B build · P pause';
+      this.el.healthText = this.root.querySelector<HTMLElement>('.ps-me small')!;
       hud.insertAdjacentHTML('beforeend','<button hidden class="ps-trade" id="ps-trade"></button><button class="ps-begin" id="ps-begin">Start R1 · G</button><button hidden class="ps-zoom" id="ps-zoom">Scope</button>');
       const begin = this.el.begin = this.root.querySelector<HTMLButtonElement>('#ps-begin')!;
-      begin.textContent = this.touch ? 'Start R1' : 'Start R1 · G';
       begin.onclick = () => this.g.overrun?.rounds?.begin();
+      this.missionHud = new MissionHud(hud, begin);
+      const marker = this.el.beacon = document.createElement('div');
+      marker.className = 'ps-beacon'; marker.hidden = true; marker.setAttribute('aria-hidden', 'true');
+      marker.innerHTML = '<i></i>';
+      hud.appendChild(marker);
+      const pauseActions = this.el['pause-ov'].querySelector('.row')!;
+      const audio = this.g.fpAudio;
+      if (audio?.volume && audio.cycleVolume) {
+        const volume = document.createElement('button');
+        volume.className = 'btn'; volume.id = 'ps-sound';
+        const showVolume = (v: number) => { volume.textContent = v ? 'Sound ' + Math.round(v * 100) + '%' : 'Sound muted'; };
+        showVolume(audio.volume());
+        volume.onclick = () => showVolume(audio.cycleVolume!());
+        pauseActions.appendChild(volume);
+      }
+      const leave = document.createElement('button');
+      leave.className = 'btn'; leave.textContent = 'Main menu';
+      leave.onclick = () => location.assign(location.pathname);
+      pauseActions.appendChild(leave);
       for (const id of ['trade','zoom']) {
         const b = this.el[id] = this.root.querySelector<HTMLButtonElement>('#ps-'+id)!;
         b.onpointerdown = e => e.stopPropagation();
@@ -1170,13 +1217,16 @@ export class Possess {
     const ph = this.perkKit?.pad(s); if (ph != null) { this.padFire = false; return ph; } // LB perks · RB reload (the shop owns the pad while open)
     if (s.pressed(BTN.B)) { this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
+    if (this.g.overrun?.rounds?.exploring && s.pressed(BTN.LEFT)) { this.g.overrun.rounds.begin(); return 'Round starting'; }
+    if (this.kit && s.pressed(BTN.R3)) this.trade();
     if (s.pressed(BTN.Y) && !this.interact()) this.toggleVehicle();
     if (this.isBug) { if (s.pressed(BTN.A) || s.pressed(BTN.X)) this.bugAbility(); return 'RT Bite · Ⓐ Ability · Ⓑ Tactical map · ☰ Pause'; }
     if (!this.isTower) {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
       order.forEach((b, i) => { if (s.pressed(b) && ab[i]) this.ability(ab[i]); });
-      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks' : ''} · Ⓑ Exit`;
+      const missionKeys = this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap' : ' · R3 Swap') : '';
+      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks' : ''}${missionKeys} · Ⓑ Exit`;
     }
     return `RT Fire${this.canScope ? ' · LT Scope' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
@@ -1987,6 +2037,7 @@ export class Possess {
   private syncEntities(dt: number) {
     const g = this.g, D = this.dummy, me = this.obj;
     if (g.overrun?.rounds) {
+      this.rescue?.sync(g.overrun.rounds, me, S, (x, y) => standH(g.map, x, y), g.time);
       if (!this.arrivalVisual && g.overrun.rounds.arrival) {
         this.arrivalVisual = new ArrivalVisual();
         this.scene.add(this.arrivalVisual.root);
@@ -2231,14 +2282,30 @@ export class Possess {
     const g = this.g, o = this.obj, w = g.waves;
     if (g.overrun?.rounds && o instanceof Unit) {
       const t = g.time;
+      const post = g.overrun.rounds.signal, marker = this.el.beacon;
+      marker.hidden = true;
+      if (post && !post.inRange && !this.ads && !g.paused) {
+        const p = this.v2.set(post.x * S, standH(g.map, post.x, post.y) + 5.1, post.y * S).project(this.camera);
+        if (p.z > -1 && p.z < 1 && Math.abs(p.x) < .94 && Math.abs(p.y) < .88) {
+          marker.hidden = false;
+          marker.style.left = (50 + p.x * 50) + '%'; marker.style.top = (50 - p.y * 50) + '%';
+          marker.classList.toggle('supply', post.kind === 'supply');
+        }
+      }
       for (const s of this.stations) s.tick(t,standH(g.map,s.rack.x,s.rack.y),this.camera.position);
       const kit = this.kit, near = kit?.near(o);
+      const healthText = Math.ceil(o.health.hp) + ' / ' + Math.ceil(o.health.max) + ' HP';
+      if (this.el.healthText.textContent !== healthText) this.el.healthText.textContent = healthText;
       this.el.begin.hidden = !g.overrun.rounds.exploring || g.paused || this.ads;
+      if (!this.el.begin.hidden) {
+        const startText = 'Start round' + (pad.active ? ' · D-pad left' : this.touch ? '' : ' · G');
+        if (this.el.begin.textContent !== startText) this.el.begin.textContent = startText;
+      }
       const swap = this.el.trade;
       swap.hidden = !near || g.paused || this.ads;
-      if (near && swap.dataset.gun !== near.gun) {
-        swap.dataset.gun = near.gun;
-        swap.textContent = (this.touch ? 'Swap · ' : '[R] Swap · ') + guns[near.gun].name;
+      if (near) {
+        const label = (pad.active ? '[R3] Swap · ' : this.touch ? 'Swap · ' : '[R] Swap · ') + guns[near.gun].name;
+        if (swap.textContent !== label) swap.textContent = label;
       }
       this.el.zoom.hidden = !this.touch || !this.canScope || g.paused;
       if (kit) {
@@ -2273,7 +2340,12 @@ export class Possess {
       this.el.veh.hidden = !t; if (t && this.el.veh.innerHTML !== t) this.el.veh.innerHTML = t;
       if (this.touch) this.touchButtons(t);
     }
-    this.miniT -= dt; if (this.miniT <= 0) { this.miniT = 0.1; this.drawMini(); }
+    this.miniT -= dt;
+    if (this.miniT <= 0) {
+      this.miniT = 0.1;
+      this.drawMini();
+      if (g.overrun?.rounds) this.missionHud?.update(g.overrun.rounds, o, this.yaw, S);
+    }
   }
   /** t142: the phone's action buttons follow what you can do right now. `veh` = the vehicle prompt ('' = none). */
   private sprintMoved = false;
@@ -2298,6 +2370,13 @@ export class Possess {
     for (const {rack} of this.stations) {
       c.fillStyle = guns[rack.gun].color; c.strokeStyle = '#071626'; c.lineWidth = 1;
       c.beginPath(); c.arc(rack.x*k,rack.y*k,4,0,Math.PI*2); c.fill(); c.stroke();
+    }
+    const signal = g.overrun?.rounds?.signal;
+    if (signal) {
+      const x = signal.x * k, y = signal.y * k;
+      c.fillStyle = signal.kind === 'rescue' ? '#7affe1' : '#ffcb73';
+      c.strokeStyle = '#142c31'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(x, y - 6); c.lineTo(x + 5, y); c.lineTo(x, y + 6); c.lineTo(x - 5, y); c.closePath(); c.fill(); c.stroke();
     }
     const arrival = g.overrun?.rounds?.arrival;
     if (arrival && arrival.elapsed < arrival.unloadAt) {
