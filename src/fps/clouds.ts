@@ -58,12 +58,12 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function cloudDome(sunDir: THREE.Vector3, quality: 'high' | 'medium' | 'low') {
+export function cloudDome(sunDir: THREE.Vector3, quality: 'high' | 'medium' | 'low', dusk = false) {
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
     uniforms: {
       uTime: { value: 0 }, uOct: { value: quality === 'low' ? 3 : 5 }, uSun: { value: sunDir.clone().normalize() },
-      uLit: { value: new THREE.Color(0xfff8ee) }, uShade: { value: new THREE.Color(0x9fb0c2) }, uHor: { value: new THREE.Color(0xdde4df) },
+      uLit: { value: new THREE.Color(dusk ? 0xffdbac : 0xfff8ee) }, uShade: { value: new THREE.Color(dusk ? 0x647c91 : 0x9fb0c2) }, uHor: { value: new THREE.Color(dusk ? 0xe0bfa1 : 0xdde4df) },
     },
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(345, 40, 20), mat);

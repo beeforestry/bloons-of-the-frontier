@@ -9,6 +9,7 @@ import type { Overrun, OvPlayer } from './Overrun';
 import { OV_UNITS, OV_MONSTERS, OV_SHOP, OV_MAX_TOWERS, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, RND, ovStation, FORGE, SURV, OV_DROP } from './data';
 import { towerById } from '../data/towers';
 import { assetUrl } from '../assetUrl';
+import { SIGNAL } from './Rounds';
 import { PCOLORS } from '../core/players';
 import type { Unit } from '../entities/Unit';
 import type { Enemy } from '../entities/Enemy';
@@ -225,10 +226,43 @@ export class OverrunUI {
     this.shopSig = ''; return true;
   }
 
+  private missionScreen(kind: 'pick' | 'end', sc: HTMLElement, p: OvPlayer) {
+    if (sc.dataset.sig === kind) return;
+    sc.dataset.sig = kind;
+    const { ov, g } = this.h, run = ov.rounds!;
+    const brief = kind === 'pick', won = ov.result === 'survivors';
+    const cleared = run.signal?.kind === 'rescue' || won ? 5 : Math.max(0, run.wait > 0 ? run.round : run.round - 1);
+    const title = brief ? 'Last Signal' : won ? 'Extraction complete' : 'Signal lost';
+    const description = brief ? 'Five waves are closing on the coast. Choose a rifle at the racks, repel the hive, then hold the rescue beacon until the flight crew locks on.'
+      : won ? 'The crew has you aboard.' : run.signal?.kind === 'rescue' ? 'The landing zone fell before the flight crew could reach you.' : 'The hive overran your position.';
+    const metrics = brief ? '' : `<dl class="mission-stats"><div><dt>Rounds cleared</dt><dd>${cleared} / 5</dd></div><div><dt>Field time</dt><dd>${mmss(run.elapsed)}</dd></div><div><dt>Hostiles defeated</dt><dd>${p.kills}</dd></div><div><dt>Field relay</dt><dd>${run.supplied ? 'Linked' : 'Offline'}</dd></div></dl>`;
+    sc.innerHTML = `<section class="mission-brief" role="dialog" aria-modal="true" aria-labelledby="mission-title">
+      <img src="${assetUrl('assets/campaign/last-signal.webp')}" alt="">
+      <div class="mission-copy"><p class="mission-location">Breakwater <span>/</span> ${esc(g.map.name)}</p>
+      <h2 id="mission-title">${title}</h2><p class="mission-intro">${description}</p>${metrics}
+      ${brief ? `<p class="mission-radio">Field relay <span>After wave two, link for ${SIGNAL.supplyPoints} points and a full heal.</span></p>` : ''}
+      <div class="mission-actions"><button type="button" class="mission-primary${brief ? ' ov-pick' : ''}" ${brief ? 'data-cls="marine"' : 'id="ov-retry"'}>${brief ? 'Deploy as rifleman' : 'Replay mission'} <span aria-hidden="true">→</span></button>
+      <button type="button" id="ov-again">Main menu</button></div></div></section>`;
+    const primary = sc.querySelector<HTMLButtonElement>('.mission-primary')!;
+    primary.onclick = () => {
+      if (brief) {
+        const why = this.h.act('pick', { id: 'marine' });
+        if (why) g.toast(why, '#ff8a7a'); else this.tick();
+      } else {
+        const url = new URL(location.href);
+        url.searchParams.set('mission', 'last-signal'); url.searchParams.set('map', g.map.id);
+        location.assign(url.href);
+      }
+    };
+    sc.querySelector<HTMLButtonElement>('#ov-again')!.onclick = () => this.h.menu();
+    primary.focus({ preventScroll: true });
+  }
+
   private render(kind: string) {
     const { ov } = this.h, sc = this.el['ov-screen'], p = this.me!;
     this.screen = kind; sc.hidden = !kind; sc.className = 'ov-screen ' + kind;
     if (!kind) { sc.innerHTML = ''; return; }
+    if (ov.rounds && (kind === 'pick' || kind === 'end')) { this.missionScreen(kind, sc, p); return; }
     if (kind === 'pick' || kind === 'wait') {
       const others = ov.players.filter((q) => q !== p);
       const roster = others.length ? `<div class="ov-roster">${others.map((q) => `<span style="--pc:${PCOLORS[q.pid % PCOLORS.length]}"><i></i>${esc(pname(q))} · ${q.cls ? '✔ ' + esc(ovUnit(q.cls).name) : 'choosing…'}</span>`).join('')}</div>` : '';
@@ -266,7 +300,7 @@ export class OverrunUI {
       if (sc.dataset.sig === 'end') return; sc.dataset.sig = 'end';
       const surv = ov.result === 'survivors', mine = p.role === 'survivor' || (p.role !== 'turned' && p.role !== 'turning' && surv);
       const won = surv ? mine : p.role === 'turned' || p.role === 'turning';
-      const title = ov.rounds ? (surv ? 'Breakwater · Island secured' : 'Breakwater · Overrun') : ov.hiveRounds ? (won ? `🪲 The hive wins — round ${ov.round}` : `💀 Overrun at round ${ov.round}`) : surv ? (won ? '🏆 You survived the Overrun!' : '🪲 The survivors held out') : won ? '🪲 The hive wins — they were all overrun' : '💀 Overrun — the last survivor fell';
+      const title = ov.hiveRounds ? (won ? `🪲 The hive wins — round ${ov.round}` : `💀 Overrun at round ${ov.round}`) : surv ? (won ? '🏆 You survived the Overrun!' : '🪲 The survivors held out') : won ? '🪲 The hive wins — they were all overrun' : '💀 Overrun — the last survivor fell';
       const best = ov.hiveRounds ? this.best() : 0; if (ov.hiveRounds) this.best(ov.round);
       const rows = ov.players.map((q) => `<tr style="--pc:${PCOLORS[q.pid % PCOLORS.length]}"><td><i></i>${esc(pname(q))}</td><td>${q.role === 'survivor' ? '🧍 ' + esc(ovUnit(q.cls).name) : q.mon ? '🪲 ' + esc(ovMonster(q.mon).name) : '💀'}</td><td>${q.kills}</td><td>${q.earned}</td><td>${q.deaths}</td></tr>`).join('');
       sc.innerHTML = `<div class="ov-card end ${won ? 'won' : 'lost'}"><h2>${title}</h2>

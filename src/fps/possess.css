@@ -160,3 +160,45 @@ body.ps-touch-on .ps-build button { width: 58px; padding: 2px 2px 3px; }
 body.ps-touch-on .ps-build button img { width: 32px; height: 32px; }
 body.ps-touch-on .ps-build button b, body.ps-touch-on .ps-build button small, body.ps-touch-on .ps-build button i { display: none; }
 body.ps-touch-on .ps-build-tip { top: auto; bottom: 66px; font-size: 12px; max-width: calc(100vw - 420px); white-space: normal; text-align: center; }
+
+.ps-mission {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
+  width: fit-content; max-width: min(340px, calc(100vw - 205px)); padding: 9px 13px 10px;
+  display: grid; justify-items: start; gap: 3px; border-left: 3px solid #94ead0;
+  color: #f1faf3; background: linear-gradient(100deg, #081d22ee 55%, #0b2024bb);
+  border-radius: 0 5px 5px 0; text-shadow: none; font-family: system-ui, sans-serif;
+}
+.ps-mission small { font-size: 10px; color: #9ce5d0; font-weight: 750; line-height: 1.3; letter-spacing: .12em; text-transform: uppercase; }
+.ps-mission strong { font-size: clamp(15px, 1.5vw, 21px); line-height: 1.2; }
+.mission-detail { display: flex; gap: 5px; align-items: center; color: #d4e8e0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mission-detail i { font: 800 17px/1 system-ui; color: #ffcf84; }
+.ps-mission progress { width: 100%; height: 5px; margin-top: 4px; accent-color: #8ee6ca; background: #2a4044; border: 0; }
+.ps-mission [hidden] { display: none; }
+.ps-beacon { position: absolute; width: 23px; height: 23px; transform: translate(-50%,-50%) rotate(45deg); border: 2px solid currentColor; background: #10262beb; color: #9cffe2; box-shadow: 0 1px 4px #08182099; }
+.ps-beacon.supply { color: #ffd485; }
+.ps-beacon i { position: absolute; inset: 4px; transform: rotate(-45deg); background: linear-gradient(currentColor, currentColor) center 2px / 3px 10px no-repeat, linear-gradient(currentColor, currentColor) left center / 2px 5px no-repeat, linear-gradient(currentColor, currentColor) right center / 2px 5px no-repeat; }
+.ps-mission .ps-begin { position: static; margin-top: 5px; min-height: 44px; padding: 7px 13px; border-radius: 5px; background: #a6ead2; color: #0b2828; font: 700 13px system-ui; cursor: pointer; }
+.last-signal .ps-me { min-width: 0; padding: 8px 12px; border-left: 2px solid #9fe9d0; background: linear-gradient(100deg, #081c22e8, #081c2270); font: 600 13px system-ui; }
+.last-signal .ps-me .nm { font: 700 16px/1.3 system-ui; }
+.last-signal .ps-me small { font: 650 11px/1.4 system-ui; color: #e2f3e8; opacity: 1; font-variant-numeric: tabular-nums; }
+.last-signal .ps-me .hp { width: 145px; height: 5px; background: #5c3834; }
+.last-signal .ps-me .hp b { background: #95e4bd; }
+.last-signal .ps-me .cd { display: none; }
+.last-signal .ps-msg { top: auto; bottom: 76px; font: 550 12px/1.5 system-ui; padding: 4px 9px; }
+.last-signal .ps-btns button { font: 650 13px system-ui; min-height: 44px; min-width: 44px; border-radius: 6px; border-width: 1px; }
+.last-signal .ps-help { color: #e2eee8; font: 500 12px/1.5 system-ui; padding: 4px 8px; background: #07181b99; }
+.last-signal .ps-fire { background: #753d2ceb !important; border-color: #f0bd8a99; font-family: system-ui; }
+.last-signal .ps-trade, .last-signal .ps-zoom { border-radius: 6px; }
+.last-signal .ps-mini { top: 62px; }
+.last-signal .ps-pause .panel { border: 1px solid #92bbae88; background: #0b2427f5; color: #f5efdd; border-radius: 12px; padding: 20px; }
+.last-signal .ps-pause .row { flex-wrap: wrap; justify-content: center; }
+.last-signal .ps-pause button { min-height: 44px; border: 1px solid #92bbae88; background: #183638; color: #edf9ef; border-radius: 5px; font: 650 14px system-ui; }
+body.ps-touch-on .last-signal .ps-help { display: none; }
+@media (max-width: 640px), (max-height: 500px) {
+  .ps-mission { top: 6px; left: 6px; padding: 6px 8px; max-width: min(250px, calc(100vw - 160px)); }
+  .mission-detail { font-size: 11px; }
+  .last-signal .ps-btns { top: 6px; right: 6px; gap: 4px; }
+  .last-signal .ps-mini { top: 55px; right: 6px; width: 84px; }
+  body.ps-touch-on .last-signal .ps-me { padding: 4px 7px; }
+  body.ps-touch-on .last-signal .ps-me .hp { width: 90px; }
+}
