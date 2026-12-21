@@ -339,6 +339,23 @@ resolution with depth-aware upsampling and keeps MSAA on the scene. The viewmode
 off for A/B. Slow frames drop it together with bloom. n8ao's bundle also imports the pmndrs `postprocessing` library
 for a pass we don't use, so vite aliases it to a stub (src/vendor/postprocessing-stub.ts). Test: `npm run test:ao`.
 
+## Film look in first person (AAA lighting pass)
+`src/fps/grade.ts` gives first person a graded, film-style image. Possess.ts only installs it after the world is built and swaps the
+final post pass.
+- **Colour grade (high + medium):** three's `CustomToneMapping` is ACES filmic plus a split tone (cool shadows, warm highlights), a mild
+  filmic S-curve and saturation, tuned for each lighting mode: day, dusk (Breakwater/Hive rounds on Isla de Cabras), night (Hive Rounds on
+  El Morro) and war. On medium the materials apply it as they draw, with no extra pass. On high the final pass applies it once.
+- **Aerial perspective (high + medium):** the fog keeps its tuned distances, but its colour leans warm toward the sun and cool away from it.
+  It is denser low down and thinner up high. Real-scale maps (El Morro, Isla de Cabras) add a faint long-range haze, so the far fort, the
+  city and the sea horizon read with depth. It works by patching three's fog shader chunks, which also covers the ocean and spray shaders.
+- **Lens (high):** a vignette, film grain (which also dithers sky banding) and chromatic aberration that only appears toward the screen
+  edges, so the crosshair stays sharp. All of it runs in the one final pass that already did tone mapping and sRGB, replacing `OutputPass`,
+  so it adds no pass. Medium gets a CSS vignette instead (composited, no GPU pass). Low gets none of this: plain ACES and stock fog.
+- Slow frames: dropping post on high moves the grade into the materials and the vignette to CSS. Dropping to low restores plain ACES.
+- The chunk patches are global to three.js, so they are restored when first person exits.
+- Toggles: `?grade=0` (all off, the old look), `?lens=0` (no vignette, grain or CA), `?aerial=0` (stock fog).
+  Test and A/B shots: `node tests/shots_look.mjs [--quick]` (images in `screenshots/look/`).
+
 ## Debris physics, pack steering, fort navmesh (t139–t141)
 - **Debris physics (t139, Jolt since t146).** [Jolt Physics](https://github.com/jrouwe/JoltPhysics.js) (MIT) breaks dead
   bugs into rigid bodies that tumble down the fort's stairs and bounce off its walls. The static world (the same meshes

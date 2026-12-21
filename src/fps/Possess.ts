@@ -70,6 +70,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { Look } from './grade';
 import { N8AOPass } from 'n8ao';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroWalls, morroPassages, type WallStats } from './morroWalls';
@@ -367,7 +368,10 @@ export class Possess {
     this.renderer.domElement.addEventListener('webglcontextrestored', () => { this.ctxLost = false; if (this.composer) this.composer.setSize(innerWidth, innerHeight); });
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, this.isCabras ? 2800 : this.real ? 1100 : 420); // t99: El Morro is ~1.4 km across the bay from Isla de Cabras
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
-    this.buildWorld(); this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
+    this.buildWorld();
+    // AAA look (src/fps/grade.ts): film grade + aerial perspective (high/medium), lens pass (high). ?grade=0 off
+    this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.overrun?.rounds ? 'dusk' : 'day', this.vm.quality, this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root });
+    this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.perkKit = new FpPerkKit({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, touch: this.touch, ov: this.g.overrun as unknown as Overrun, g: this.g,
       weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
       project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
@@ -1604,19 +1608,19 @@ export class Possess {
         this.ao = ao; comp.addPass(ao);
       } catch { comp.addPass(world); }
     } else comp.addPass(world);
-    comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(new OutputPass());
+    comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook?.info.on ? this.fpLook.pass() : new OutputPass());
     this.composer = comp;
   }
-  private pinQ = false;
+  private pinQ = false; fpLook: Look | null = null;
   /** Slow frames even without bloom: no HDRI env, no sun shadows, Lambert plants. */
   private dropToLow() {
-    this.vm.quality = 'low'; setMatQuality(0); setAntiTileQuality(0); this.scene.environment = null; this.sun.castShadow = false; this.renderer.shadowMap.enabled = false; this.ocean?.setMode('low'); (this.clouds?.userData.setLow as (() => void) | undefined)?.();
+    this.fpLook?.dropToLow(); this.vm.quality = 'low'; setMatQuality(0); setAntiTileQuality(0); this.scene.environment = null; this.sun.castShadow = false; this.renderer.shadowMap.enabled = false; this.ocean?.setMode('low'); (this.clouds?.userData.setLow as (() => void) | undefined)?.();
     (this.floraGrp?.userData.setDetail as ((d: number) => void) | undefined)?.(0);
     this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
     console.info('[possess] slow frames: low quality');
   }
   private dropPost() {
-    if (!this.composer) return; this.ao?.dispose(); this.ao = null; this.composer.dispose(); this.composer = null; this.bloom = null; this.vm.quality = 'medium'; setMatQuality(1); setAntiTileQuality(1); this.ocean?.setMode('medium');
+    if (!this.composer) return; this.ao?.dispose(); this.ao = null; this.composer.dispose(); this.composer = null; this.bloom = null; this.fpLook?.dropPost(this.root); this.vm.quality = 'medium'; setMatQuality(1); setAntiTileQuality(1); this.ocean?.setMode('medium');
     console.info('[possess] slow frames: bloom + AO off');
   }
   /** 2026-11-19: 0..1 how close the eye is to open water (distance to the nearest water cell, +a bit when facing the sea) — surf ambience level. */
@@ -2487,7 +2491,7 @@ export class Possess {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose();
     this.perkKit?.dispose(); this.perkKit = null;
-    this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
     this.root.remove(); document.body.classList.remove('possess-on', 'ps-touch-on');
