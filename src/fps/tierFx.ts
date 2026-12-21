@@ -151,18 +151,72 @@ const FX: Record<string, Maker> = {
     void box; let t = 0;
     return { group, update(dt) { if (!dt) return; t += dt; beacon.rotation.y += dt * 4; if (crate) crate.position.y = 0.5 + (0.5 - 0.5 * Math.cos(t * 0.9)) * 2.4; } };
   },
-  /** Barracks. Tier 1: a blinking mast light. Tier 2: + a floodlight sweeping the drill yard. */
+  /** Freestanding field marker, upgraded to a signal mast and finally an armoured beacon. */
   barracks(tier, box) {
-    if (tier < 1) return null;
     const group = new THREE.Group();
-    const lamp = mesh(new THREE.SphereGeometry(0.07, 8, 6), basicGlow(0xff3030, 1), 'barracks_lamp'); lamp.position.set(0.9, 2.55, 0); group.add(lamp);
-    let flood: THREE.Object3D | null = null;
-    if (tier >= 2) {
-      flood = new THREE.Group(); flood.name = 'barracks_flood'; flood.position.set(-0.4, 2.55, -0.2);
-      const beam = mesh(new THREE.ConeGeometry(0.5, 2.4, 12, 1, true), basicGlow(0xfff1c0, 0.1), 'barracks_beam'); beam.rotation.z = Math.PI / 2 + 0.5; beam.position.set(1.05, -0.55, 0); flood.add(beam); group.add(flood);
+    // Stand just inside the front corner of the pad, independent of the roof silhouette.
+    group.position.set(box.max.x - 0.58, box.min.y, box.max.z - 0.14);
+    const iron = steel();
+    const postHeight = tier === 0 ? 0.92 : Math.max(1.7, (box.max.y - box.min.y) * 0.83);
+    function plate(name: string, w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) {
+      const part = mesh(new THREE.BoxGeometry(w, h, d), mat, name);
+      part.position.set(x, y, z);
+      group.add(part);
+      return part;
     }
-    void box; let t = 0;
-    return { group, update(dt) { if (!dt) return; t += dt; lamp.visible = (t % 1.4) < 0.3; if (flood) flood.rotation.y = Math.sin(t * 0.4) * 1.2; } };
+    plate('barracks_post', 0.075, postHeight, 0.075, 0, postHeight / 2, 0, iron);
+    plate('barracks_sign', 0.45, 0.27, 0.06, 0, 0.76, 0.05, iron);
+    const paint = new THREE.MeshStandardMaterial({ color: 0xffcf70, roughness: 0.85 });
+    for (const side of [-1, 1]) {
+      const stripe = plate('barracks_chevron', 0.16, 0.045, 0.012, side * 0.07, 0.76, 0.085, paint);
+      stripe.rotation.z = -side * 0.42;
+    }
+    if (tier === 0) return { group, update() {} };
+
+    const lens = basicGlow(0xffeac1, 0.96);
+    for (const side of [-1, 1]) {
+      plate('barracks_floodlight', 0.17, 0.14, 0.11, side * 0.105, postHeight - 0.09, 0, iron);
+      plate('barracks_lens', 0.14, 0.10, 0.015, side * 0.105, postHeight - 0.09, 0.06, lens);
+    }
+    const cloth = new THREE.PlaneGeometry(0.57, 0.25, 8, 2);
+    cloth.translate(-0.285, -0.125, 0);
+    const flag = mesh(cloth, new THREE.MeshBasicMaterial({ color: tier === 1 ? 0xbf7627 : 0x426db2, side: THREE.DoubleSide }), 'barracks_flag');
+    flag.position.set(-0.036, postHeight - 0.20, 0);
+    group.add(flag);
+    const vertices = cloth.getAttribute('position') as THREE.BufferAttribute;
+    vertices.setUsage(THREE.DynamicDrawUsage);
+    let beacon: THREE.Mesh | undefined;
+    if (tier === 2) {
+      for (const side of [-1, 1]) {
+        const guard = plate('barracks_armour', 0.10, 0.68, 0.20, side * 0.13, 0.35, 0, iron);
+        guard.rotation.z = side * 0.18;
+      }
+      const panel = new THREE.MeshStandardMaterial({ color: 0x405568, metalness: 0.22, roughness: 0.75 });
+      const shieldLight = basicGlow(0x78cfff, 0.88);
+      for (const side of [-1, 1]) {
+        const x = cx(box) - group.position.x + side * (box.max.x - box.min.x) * 0.30;
+        const wall = plate('barracks_blast_shield', 0.64, 0.72, 0.16, x, 0.54, -0.04, panel);
+        wall.rotation.x = -0.12;
+        plate('barracks_shield_strip', 0.40, 0.035, 0.022, x, 0.65, 0.035, shieldLight);
+      }
+      beacon = mesh(new THREE.OctahedronGeometry(0.15), basicGlow(0x80ddff, 0.95), 'barracks_beacon');
+      beacon.position.y = postHeight + 0.14;
+      group.add(beacon);
+    }
+    let seconds = 0;
+    return { group, update(dt) {
+      if (dt <= 0) return;
+      seconds += dt;
+      for (let i = 0; i < vertices.count; i++) {
+        const x = vertices.getX(i);
+        vertices.setZ(i, x * (0.18 * Math.sin(9 * x - 4 * seconds) + 0.06 * Math.sin(17 * x - 6 * seconds)));
+      }
+      vertices.needsUpdate = true;
+      if (beacon) {
+        beacon.rotation.y = seconds * 1.4;
+        beacon.scale.setScalar(1 + 0.12 * Math.sin(seconds * 3));
+      }
+    } };
   },
 };
 

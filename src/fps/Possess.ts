@@ -1168,7 +1168,7 @@ export class Possess {
       m.body.add(model); m.model = model; const k = src + ':' + key; this.vm.pads3d[k] = (this.vm.pads3d[k] ?? 0) + 1;
     };
     const proc = () => { const bm = buildingMesh3d(b.data.id, tier); if (bm) use(bm.root, 'proc'); };
-    const glb = buildingGlb(b.data.id);
+    const glb = buildingGlb(b.data.id, tier);
     if (glb) void loadGlbClone(glb).then((model) => { if (this.alive && this.padModels.get(b) === m) use(model, 'glb'); }).catch(() => { if (this.alive && this.padModels.get(b) === m && !m.model) proc(); });
     else proc();
     this.scene.add(root); this.padModels.set(b, m); return m;

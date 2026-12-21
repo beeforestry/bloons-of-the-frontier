@@ -298,3 +298,7 @@ Generated with Microsoft TRELLIS (https://github.com/microsoft/TRELLIS, MIT) thr
 | glb/tower_tesla_coil_trellis.glb | Microsoft TRELLIS image-to-3D from our own 2D sprite of the Tesla Coil (3.0 m tall, 10,959 tris, 110 KB) | Generated from our own art; TRELLIS code MIT | Tesla Coil tower in first person (all tiers; tier accents from tierFx.ts) |
 | glb/tower_flame_melon_mortar_trellis.glb | Microsoft TRELLIS image-to-3D from our own 2D sprite of the Flame Melon Mortar (3.0 m tall, 7,775 tris, 94 KB) | Generated from our own art; TRELLIS code MIT | Flame Melon Mortar tower in first person |
 | glb/tower_unsc_firebase_trellis.glb | Microsoft TRELLIS image-to-3D from our own 2D sprite of the UNSC Firebase; the flat ground slab TRELLIS added around it was trimmed, 2.6 m tall, 12,000 tris, 103 KB | Generated from our own art; TRELLIS code MIT | UNSC Firebase bunker tower in first person |
+
+## Barracks pad tiers
+
+BeeForestry's original Barracks references are [Tier 0](public/assets/v3/barracks_0.webp), [Tier 1](public/assets/v3/barracks_1.webp) and [Tier 2](public/assets/v3/barracks_2.webp). The tactical sign, animated field flag, floodlights and armoured beacon in the first-person view are procedural geometry created for this game. The three sprite-derived GLBs are pending generation with [Microsoft TRELLIS](https://github.com/microsoft/TRELLIS).
