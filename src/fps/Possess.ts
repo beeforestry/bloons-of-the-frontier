@@ -64,6 +64,7 @@ import { Occluders, type WallHit } from './occlusion';
 import { detailGround, groundTime, waterNormal, groundTex, WET } from './groundTex';
 import { antiTile, setAntiTileQuality } from './antiTile';
 import { breezeTime } from './breeze';
+import type { OpenPropsRig } from './openProps';
 import { floraField, decoTo3D, type FloraItem, type FloraKind } from './flora';
 import { buildWarzone, envStructure, type WarFx } from './warzone';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
@@ -330,6 +331,7 @@ export class Possess {
   /** sprint held (Shift on foot / gamepad L3 toggle) */
   sprint = false; private vmSwaps = 0; private lastHp = -1; private perkN = -1; private fovNow = 70; private crossSp = 0; private killsSeen = 0; private killMarkT = 0;
   /** t135 Part 2: cosmetic chip / scorch decals on structures hit by shots (FP). */
+  private openProps: OpenPropsRig | null = null;
   private fpMarks: { m: THREE.Mesh; t: number }[] = []; private fpBeams = new Set<object>(); private fpShotSeen = -1; private fpPrevShots = new Map<object, { x: number; y: number }>(); private fpMarkCur = -1;
   fpMarkCount() { return this.fpMarks.length; }
   /** Jolt physics summary (death chunks are rigid bodies when it is up). */
@@ -464,7 +466,8 @@ export class Possess {
       if (!this.alive) return;
       const m = await import('./openProps');
       if (!this.alive) return;
-      await m.placeOpenProps(g.map.id, this.scene, { stand: (x, y) => standH(g.map, x, y), raw: (x, y) => rawH(g.map, x, y), water: g.map.terrain!.water, S }, () => this.alive);
+      const rig = await m.placeOpenProps(g.map.id, this.scene, { stand: (x, y) => standH(g.map, x, y), raw: (x, y) => rawH(g.map, x, y), water: g.map.terrain!.water, S }, () => this.alive);
+      if (this.alive) this.openProps = rig; else rig?.dispose();
     }).catch((e) => console.warn('open props', e));
     if (morro || cabras) void fortP.then(() => {
       if (!this.alive || !this.groundPhoto) return;
@@ -1828,6 +1831,7 @@ export class Possess {
     this.grass?.tick(eye,g.time);
     this.kites?.(g.time);
     this.morro?.update(dt); this.cabras?.update(dt);
+    this.openProps?.update(dt, g.paused, g.reduceFlash, this.ocean);
     this.syncParked();
     this.syncEntities(dt);
     this.syncElemIcons();
@@ -2480,6 +2484,8 @@ export class Possess {
     this.camera.rotation.x += (r.pitch * cd - r.roll * sd) * K;
     this.camera.rotation.z += (-r.roll * cd - r.pitch * sd) * K;
   }
+  /** 2026-12-21: read-only inspector for live Batch 1 openProps (buoyancy, lantern glow, plant sway). */
+  openPropsInfo() { return this.openProps?.info() ?? null; }
   /** t147: test hook — the suspension state of what you drive / of parked vehicles. */
   suspState() {
     const p = [...this.parkedRig.entries()].map(([id, r]) => ({ id, y: +r.y.toFixed(3), pitch: +r.pitch.toFixed(4), roll: +r.roll.toFixed(4), hits: r.hits.map((h) => +h.toFixed(3)) }));
@@ -2505,6 +2511,7 @@ export class Possess {
     this.wormSwarm?.dispose();
     this.perkKit?.dispose(); this.perkKit = null;
     this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
     this.root.remove(); document.body.classList.remove('possess-on', 'ps-touch-on');

@@ -369,3 +369,25 @@ No commits, branches, stashes or local changes from those days. The box was repl
 - Weapon sway / lag and a reload dip when the magazine runs dry (tie it to the cooldown bar).
 - Brass tinks: a short positional metallic bounce sound when a casing lands (reuse sfx3d).
 - Sniper scope glint / lens reflection, and a bolt-cycle animation between Marksman shots.
+
+## 2026-12-21 — Live coastal 3D props in first person: wave buoyancy, flickering lanterns, breeze-swaying plants (shipped)
+
+**What shipped.** Brought the Batch 1 coastal 3D props (`src/fps/openProps.ts`) to life in first person ("Possess") on El Morro and Isla de Cabras:
+- **Wave-driven 4-point buoyancy on `Ocean.heightAt()`** for water vessels (`ph_dutch_ship_medium` in the bay north of El Morro, `oad_rowboat` off the south shore of Isla de Cabras): samples bow/stern/port/starboard wave heights to drive damped heave (clamped above seabed `bottom`), pitch, roll, subtle mooring yaw sway, and a procedural waterline foam/ripple ring (zero extra scene lights, zero custom shaders). Heavy merchant ship rolls slowly and majestically; light rowboat bobs nimbly.
+- **Warm flickering colonial lantern glow** (`ph_wooden_lantern_01` on El Morro and Isla de Cabras): flame core mesh + soft additive radial halo sprite positioned from each lantern's bounding box, smoothly flickering over time (steady/subtle when `reduceFlash` is active; zero extra PointLights).
+- **Gentle coastal breeze sway** on tropical PBR plants (`ph_pachira_aquatica_01`, `ph_anthurium_botany_01` on Isla de Cabras), synchronized with the coastal wind direction and gust rhythm in `src/fps/breeze.ts`.
+- **Pause-safe animation** following `af654ea`: holds phase, vessel kinematics, lantern glow, and plant sway completely steady while paused and resumes cleanly on unpause.
+- **Test hook:** `window.__possess.cur.openPropsInfo()` exposes vessel kinematics, lantern count/intensities, plant count/tilts, and tick count.
+
+**Live bundle.** `assets/index-BFHiI5nL.js` (built with `BASE=/bloons-of-the-frontier/`).
+
+**Tests.**
+- `BASE=/bloons-of-the-frontier/ npm run build` (tsc + validate-data + vite): PASS.
+- `tests/e2e_openprops_live.py`: PASS on El Morro and Isla de Cabras (buoyancy heave/pitch/roll, waterline foam ring, lantern glow & flicker, tropical plant sway, pause hold & unpause resume, 0 console/page errors).
+- Core `tests/e2e_t53.py` and `tests/e2e_t97.py` (served under `/bloons-of-the-frontier/`): PASS (0 console errors).
+- Core `tests/e2e_t80.py`: matches pre-existing `0a25db9` live baseline (same 3 pre-existing checks: parked GLB count timing, plaza/deck height delta, warthog exit prompt; 0 console errors).
+
+**Ideas for next time.**
+- Subtle spatialized creaking timber / lapping hull water audio near the moored rowboat and anchored Dutch ship (reusing `sfx3d`).
+- Night-mode lantern glow boost + faint ground warm decal on El Morro Overrun night rounds.
+- Fix the 3 pre-existing `e2e_t80.py` baseline checks (async parked GLB wait + plaza height delta).
