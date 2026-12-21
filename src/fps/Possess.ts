@@ -215,7 +215,7 @@ export class Possess {
   phys: FpPhysics | null = null;
   /** a static world object: indexed for line of sight and (when physics is on) built as colliders */
   private solid(o: THREE.Object3D | null | undefined) { this.occl.add(o); this.phys?.add(o); }
-  joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }; lookId = -1; lookX = 0; lookY = 0;
+  joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }; lookId = -1; lookX = 0; lookY = 0; fireId = -1; fireX = 0; fireY = 0;
   ctl: ManualCtl = { aim: 0, fire: false, target: null, mx: 0, my: 0 };
   fps = 60; private fpsAcc = 0; private fpsN = 0; private slow = 0; private pr = 1;
   /** t101 first-person audio: per-weapon report, hit tick, kill confirm, footsteps, vehicle engine. */
@@ -1257,14 +1257,24 @@ export class Possess {
     const up = (e: PointerEvent) => { if (e.pointerId === this.joy.id) { this.joy.id = -1; this.joy.x = this.joy.y = 0; this.el.joy.removeAttribute('style'); this.el.joy.classList.add('home'); (this.el.joy.firstElementChild as HTMLElement).style.transform = ''; } if (e.pointerId === this.lookId) this.lookId = -1; };
     tl.addEventListener('pointerup', up); tl.addEventListener('pointercancel', up);
     const fire = this.el.fire;
-    fire.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (this.build?.active) { this.build.confirm(); return; } this.firing = true; });
+    // fire like a mobile shooter: hold to shoot, and drag the same thumb on the button to aim while firing
+    fire.addEventListener('pointerdown', (e) => {
+      e.stopPropagation(); e.preventDefault();
+      if (this.fireId < 0) { this.fireId = e.pointerId; this.fireX = e.clientX; this.fireY = e.clientY; try { fire.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } }
+      if (this.build?.active) { this.build.confirm(); return; } this.firing = true;
+    });
+    fire.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.fireId) return; e.stopPropagation();
+      this.look((e.clientX - this.fireX) * 2.2, (e.clientY - this.fireY) * 2.2); this.fireX = e.clientX; this.fireY = e.clientY;
+    });
     // t142 touch action buttons: sprint (toggle; also full forward on the stick), aim (toggle), use (vehicle / buy), build
     const tb = (id: string, fn: () => void) => { const b = this.root.querySelector<HTMLElement>('#ps-' + id); if (!b) return; b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); fn(); }); };
     tb('tsprint', () => { if (!this.canIron) return; this.sprint = !this.sprint; if (this.sprint) this.setAds(false); });
     tb('tads', () => { this.setAds(!this.ads); if (this.ads) this.sprint = false; });
     tb('tuse', () => { if (!this.interact()) this.toggleVehicle(); });
     tb('tbuild', () => { if (!this.build) return; if (!this.build.toggle()) { this.g.toast(this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } });
-    fire.addEventListener('pointerup', () => { this.firing = false; }); fire.addEventListener('pointercancel', () => { this.firing = false; });
+    const fireUp = (e: PointerEvent) => { e.stopPropagation(); if (e.pointerId === this.fireId) this.fireId = -1; this.firing = false; };
+    fire.addEventListener('pointerup', fireUp); fire.addEventListener('pointercancel', fireUp);
     pad.fp = (s, dt) => this.padInput(s, dt);
   }
   // ------------------------------------------------------------------ controller
