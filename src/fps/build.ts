@@ -62,8 +62,8 @@ export class FpBuild {
     this.bar = document.createElement('div'); this.bar.className = 'ps-build'; this.bar.hidden = true;
     this.tip = document.createElement('div'); this.tip.className = 'ps-build-tip'; this.tip.hidden = true;
     host.root.append(this.bar, this.tip);
-    this.bar.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.bar.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); if (b) this.select(+b.dataset.i!); });
+    // pick on pointerdown: the bar re-renders when your points change, and a re-render between press and release would eat a click
+    this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); if (b) this.select(+b.dataset.i!); });
   }
   get id() { return OV_SHOP[this.sel].id; }
   /** Survivor on foot in a live match: the only time the build bar opens. */

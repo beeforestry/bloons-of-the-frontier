@@ -99,6 +99,20 @@ try {
     check(!(await st()).veh, '…tap it again to step out');
   }
 
+  // FIRE: hold to shoot, drag the same thumb to aim (mobile-shooter style)
+  { const fb = await (await pg.$('#ps-fire')).boundingBox(); const vh = await E(() => innerHeight);
+    check(fb.y + fb.height < vh - 60, `FIRE sits up off the bottom edge (bottom at ${Math.round(fb.y + fb.height)} of ${vh})`);
+    const cdp = await ctx.newCDPSession(pg); const x0 = fb.x + fb.width / 2, y0 = fb.y + fb.height / 2;
+    const cur = () => E(() => ({ yaw: window.__possess.cur.yaw, firing: window.__possess.cur.firing }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 7 }] }); await frames(2);
+    const h = await cur();
+    for (let k = 1; k <= 8; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 - k * 12, y: y0, id: 7 }] }); await frames(1); }
+    const d = await cur();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await frames(2);
+    const u = await cur();
+    check(h.firing && d.firing && Math.abs(d.yaw - h.yaw) > 0.1, `holding FIRE shoots and dragging it turns the view (yaw ${h.yaw.toFixed(2)} → ${d.yaw.toFixed(2)})`);
+    check(!u.firing, '…letting go stops firing'); await cdp.detach(); }
+
   // build
   await E(() => window.__overrun.addPoints(5000));
   await tap('ps-tbuild'); await frames(3);
@@ -111,6 +125,12 @@ try {
   const bov = await E(() => { const bar = document.querySelector('.ps-build').getBoundingClientRect(); return ['ps-fire', 'ps-tbuild', 'ps-joy', 'ps-tuse'].filter((id) => { const el = document.getElementById(id); if (!el || el.hidden) return false; const b = el.getBoundingClientRect(); return b.width && !(b.right < bar.left || b.left > bar.right || b.bottom < bar.top || b.top > bar.bottom); }); });
   check(bov.length === 0, `…the tower bar covers no control${bov.length ? ': ' + bov.join(', ') : ''}`);
   await shot('build');
+  // tapping a tower card picks it (the look layer used to sit on top of the bar and swallow the tap)
+  const card = await E(() => { const b = document.querySelectorAll('.ps-build [data-i]')[2]; if (!b) return null; const q = b.getBoundingClientRect(); const x = q.x + q.width / 2, y = q.y + q.height / 2; return { x, y, hit: !!document.elementFromPoint(x, y)?.closest('.ps-build') }; });
+  const id0 = (await st()).build.id;
+  if (card) { await pg.touchscreen.tap(card.x, card.y); await frames(3); }
+  const id1 = (await st()).build.id;
+  check(!!card && card.hit && id1 !== id0, `tapping a tower card picks it (${id0} → ${id1})`);
   await tap('ps-tbuild'); await frames(2);
   check(!(await st()).build.active && await E(() => document.getElementById('ps-fire').textContent) === 'FIRE', 'tap BUILD again to close it');
 
