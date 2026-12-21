@@ -282,6 +282,7 @@ export class Possess {
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number }>();
   private walkPhase(e: Enemy, k: number, biped: boolean) {
     let w = this.walkPh.get(e); if (!w) { w = { x: e.x, y: e.y, ph: (e.uid * 1.37) % 6.283 }; this.walkPh.set(e, w); }
+    if (this.g.paused) { w.x = e.x; w.y = e.y; return w.ph; }
     const d = Math.min(2, Math.hypot(e.x - w.x, e.y - w.y) * S); w.x = e.x; w.y = e.y; w.ph += (d / strideM(k, biped)) * Math.PI * 2;
     if (this.walkPh.size > 1500) for (const q of this.walkPh.keys()) if (!q.alive) this.walkPh.delete(q);
     return w.ph;

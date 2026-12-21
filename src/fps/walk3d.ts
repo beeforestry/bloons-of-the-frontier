@@ -16,9 +16,9 @@ const f = (n: number) => n.toFixed(4);
 /** Clone `mat` with the leg warp. biped = two legs under the body (no side mask). */
 export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): THREE.Material {
   const m = mat.clone(), u = { value: 0 }; m.userData.walkU = u; walkInfo.materials++;
-  const top = box.h * (biped ? 0.4 : 0.48), x0 = biped ? 0 : box.x * 0.32, x1 = biped ? 0.001 : box.x * 0.75;
+  const top = box.h * (biped ? 0.4 : 0.48);
   const amp = (biped ? 0.16 : 0.13) * box.z, lift = box.h * (biped ? 0.06 : 0.1);
-  const prev = mat.onBeforeCompile?.bind(mat), key = `walk${biped ? 'b' : 'm'}${f(top)}${f(x0)}${f(amp)}`;
+  const prev = mat.onBeforeCompile?.bind(mat), key = `walk${biped ? 'b' : 'm'}${f(top)}${f(amp)}`;
   m.onBeforeCompile = (sh, r) => {
     prev?.(sh, r);
     sh.uniforms.uWalkU = u;
@@ -27,14 +27,17 @@ export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): 
 {
   float wph = uWalkU + aWalk;
   float hw = 1.0 - smoothstep(0.0, ${f(top)}, transformed.y);
-  float lw = ${biped ? '1.0' : `smoothstep(${f(x0)}, ${f(x1)}, abs(transformed.x))`};
-  float gp = clamp(transformed.x / ${f(box.x * 0.15)}, -1.0, 1.0)${biped ? '' : ` * clamp(transformed.z / ${f(box.z * 0.2)}, -1.0, 1.0)`};
-  float k = hw * lw;
-  transformed.z += sin(wph) * gp * ${f(amp)} * k;
-  transformed.y += max(0.0, cos(wph) * gp) * ${f(lift)} * k;
+  // Models face +X. Separate the feet across Z and sweep along the heading.
+  float side = smoothstep(-0.12, 0.12, transformed.z / ${f(box.z)});
+  float row = clamp(transformed.x / ${f(box.x)}, -1.0, 1.0);
+  float phase = wph + side * 3.141593 ${biped ? '' : '+ row * 4.712389'};
+  float foot = hw * ${biped ? '1.0' : `smoothstep(0.18, 0.72, abs(transformed.z) / ${f(box.z)})`};
+  float swing = max(0.0, cos(phase));
+  transformed.x += sin(phase) * ${f(amp)} * foot;
+  transformed.y += swing * swing * ${f(lift)} * foot;
 }`);
   };
-  const pk = mat.customProgramCacheKey?.bind(mat); m.customProgramCacheKey = () => (pk ? pk() : '') + key;
+  const pk = mat.customProgramCacheKey?.bind(mat); m.customProgramCacheKey = () => (pk ? pk() : '') + key + ':' + f(box.x) + ':' + f(box.z) + ':' + f(lift);
   return m;
 }
 /** GLBs that walk on legs (balloons, blimps and the flying Gargoyle don't). */
