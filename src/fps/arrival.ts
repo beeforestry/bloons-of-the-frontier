@@ -36,6 +36,8 @@ export function circuitUnit() {
 export class ArrivalVisual {
   readonly root = new THREE.Group();
   readonly ship = new THREE.Group();
+  private readonly rift = new THREE.Mesh(new THREE.OctahedronGeometry(1),
+    new THREE.MeshBasicMaterial({ color: 0xc28bff }));
   private readonly pods: THREE.InstancedMesh;
   private readonly halo: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly columns = new THREE.Group();
@@ -46,13 +48,35 @@ export class ArrivalVisual {
   constructor() {
     this.root.name = 'breakwater-arrival';
     this.ship.name = 'circuit-carrier';
-    this.ship.add(panels([[9.2,1.35,2.9,0,0,0],[2.9,.85,2.35,4.2,.12,0,-.14],
-      [3.0,.54,7.8,-.7,.47,0],[4.3,.83,1.52,-.32,.1,3.8],[4.3,.83,1.52,-.32,.1,-3.8],
-      [2.6,1.08,1.42,-3.6,.66,2.4],[2.6,1.08,1.42,-3.6,.66,-2.4]], hull()));
-    this.ship.add(panels([[1.85,.28,2.0,3.05,.78,0],[4,.43,1.8,-.45,-.86,0],
-      [1.5,1.52,.26,-4.2,.72,1.6],[1.5,1.52,.26,-4.2,.72,-1.6]], dark()));
-    this.ship.add(panels([[.14,.18,1.65,3.98,.77,0],[1.8,.10,.10,-.28,-.34,4.55],
-      [1.8,.10,.10,-.28,-.34,-4.55],[.14,.25,.74,-4.92,.14,0]], lamp(0xfcb664)));
+    // Each shard is cut from six points. Sweeping its tip aft makes the ship
+    // read as a hooked crescent, including when silhouetted against the sky.
+    const shards: THREE.BufferGeometry[] = [];
+    function shard(x: number, y: number, z: number, length: number, height: number, width: number, sweep: number) {
+      const g = new THREE.OctahedronGeometry(1);
+      const vertices = g.getAttribute('position');
+      for (let i = 0; i < vertices.count; i++) {
+        const lateral = vertices.getZ(i);
+        vertices.setXYZ(i, x + vertices.getX(i) * length - Math.abs(lateral) * sweep,
+          y + vertices.getY(i) * height + Math.abs(lateral) * .38, z + lateral * width);
+      }
+      g.computeVertexNormals();
+      shards.push(g);
+    }
+    shard(0, .15, 0, 6.4, 1.45, 2.05, 1.2);
+    for (const side of [-1, 1]) {
+      shard(-.7, .35, side * 2.15, 3.5, .85, 2.4, 2.2);
+      shard(-3.1, .55, side * 4.15, 2.7, .57, 1.4, 1.9);
+      shard(1.75, -.06, side * 1.23, 3.5, .61, .71, .8);
+    }
+    const armor = new THREE.Mesh(mergeGeometries(shards), new THREE.MeshStandardMaterial({
+      color: 0x302939, metalness: .54, roughness: .36, flatShading: true
+    }));
+    for (const shardGeometry of shards) shardGeometry.dispose();
+    armor.castShadow = armor.receiveShadow = true;
+    this.ship.add(armor, this.rift);
+    this.rift.position.set(.7, -.87, 0);
+    this.ship.add(panels([[2.7,.09,.09,1.0,-.4,1.44],[2.7,.09,.09,1.0,-.4,-1.44],
+      [1.5,.08,.10,-3.25,.25,4.47],[1.5,.08,.10,-3.25,.25,-4.47]], lamp(0xad68ff)));
     this.hatch = panels([[2.8,.16,1.4,0,0,0]], dark());
     this.ship.add(this.hatch);
     const floor = new THREE.RingGeometry(2.55, 2.7, 48).rotateX(-Math.PI / 2);
@@ -94,7 +118,7 @@ export class ArrivalVisual {
     this.halo.visible = true;
     this.halo.position.y = .14;
     this.halo.scale.setScalar(1 + .12 * Math.sin(elapsed * 7));
-    this.halo.material.color.setHex(isCarrier ? 0xffad55 : 0xb2e086);
+    this.halo.material.color.setHex(isCarrier ? 0xb984ff : 0xb2e086);
     this.halo.material.opacity = elapsed > unloadAt ? .28 : .66;
     this.ship.visible = isCarrier;
     this.pods.visible = false;
@@ -109,6 +133,8 @@ export class ArrivalVisual {
       8 + incoming * 28 + leaving * 34,
       Math.sin(angle) * incoming * 78 - Math.sin(outboundAngle) * leaving * 72);
     this.ship.rotation.set(0, -angle + Math.PI - leaving * .56, -.11 * incoming + leaving * .22);
+    const pulse = 1 + .11 * Math.sin(elapsed * 5);
+    this.rift.scale.set(2.55 * pulse, .56 * pulse, .91 * pulse);
     this.hatch.position.set(-.35, -1.15 - Math.sin(Math.PI * THREE.MathUtils.smoothstep(elapsed, 2.24, unloadAt + .28)) * .7, 0);
     const falling = (elapsed - (unloadAt - .8)) / .8;
     if (falling >= 0 && falling < 1) {
