@@ -63,6 +63,7 @@ import { buildMorroNav, morroNav } from '../overrun/nav';
 import { Occluders, type WallHit } from './occlusion';
 import { detailGround, groundTime, waterNormal, groundTex, WET } from './groundTex';
 import { antiTile, setAntiTileQuality } from './antiTile';
+import { breezeTime } from './breeze';
 import { floraField, decoTo3D, type FloraItem, type FloraKind } from './flora';
 import { buildWarzone, envStructure, type WarFx } from './warzone';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
@@ -1817,6 +1818,7 @@ export class Possess {
     this.weaponFeel(dt, bobA);
     this.updateAds(dt);
     if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.setAds(false); this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
+    breezeTime.value = g.time;
     this.grass?.tick(eye,g.time);
     this.kites?.(g.time);
     this.morro?.update(dt); this.cabras?.update(dt);
@@ -2409,7 +2411,7 @@ export class Possess {
     }
     const arrival = g.overrun?.rounds?.arrival;
     if (arrival && arrival.elapsed < arrival.unloadAt) {
-      c.strokeStyle = arrival.kind === 'carrier' ? '#ffc368' : '#c4ec83';
+      c.strokeStyle = arrival.kind === 'carrier' ? '#b984ff' : '#c4ec83';
       c.lineWidth = 1.5;
       c.beginPath();
       c.arc(arrival.x * k, arrival.y * k, 6, 0, Math.PI * 2);

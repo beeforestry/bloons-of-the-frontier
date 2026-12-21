@@ -1,3 +1,4 @@
+import { gustGLSL } from './breeze';
 import * as T from 'three';
 import type { MapDef } from '../data/maps';
 import { standH } from '../data/terrain';
@@ -31,11 +32,11 @@ export function meadow(map: MapDef, photo: T.Texture, low: boolean) {
   const clock={value:0};
   mat.onBeforeCompile=sh=>{
     sh.uniforms.gustTime=clock;
-    sh.vertexShader='uniform float gustTime;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+    sh.vertexShader='uniform float gustTime;\n'+gustGLSL+'\n'+sh.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 offsetG = instanceMatrix[3].xyz;
-      float sway = sin(offsetG.x*.83 + offsetG.z*.42 + gustTime*2.4);
-      transformed.x += max(0.,position.y)*(.13+.19*sway);
+      float sway = coastGust(offsetG.xz, gustTime);
+      transformed.xz += vec2(.895,.446)*max(0.,position.y)*(.06+.28*sway);
       float proximity=1.-smoothstep(3.,${radius-2}.0,distance(cameraPosition.xz,offsetG.xz));
       transformed.y -= max(0.,position.y+.035)*(1.-proximity);
     `);

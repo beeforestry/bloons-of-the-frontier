@@ -400,7 +400,7 @@ export function lighthouse(): THREE.Group {
 function flagpole(kind: string, t: number): THREE.Group {
   const g = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 11, 8), new THREE.MeshStandardMaterial({ color: 0xdedbd3, roughness: 0.6, metalness: 0.3 }));
   pole.position.y = 5.5; pole.castShadow = true; g.add(pole);
-  const geo = new THREE.PlaneGeometry(2.4, 1.5, 12, 1); geo.translate(1.2, 0, 0);
+  const geo = new THREE.PlaneGeometry(2.4, 1.5, 16, 4); geo.translate(1.2, 0, 0);
   const flag = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: flagTex(kind), side: THREE.DoubleSide, roughness: 0.9 }));
   flag.position.y = 10.1; flag.userData.wave = t; g.add(flag); g.userData.flag = flag; return g;
 }
@@ -468,7 +468,18 @@ export function morroSet(f: FortGrid, S: number, envs: [number, number][], t93 =
   let time = 0;
   const update = (dt: number) => {
     time += dt;
-    for (const fl of flags) { const pos = (fl.geometry as THREE.BufferGeometry).attributes.position as THREE.BufferAttribute; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setZ(i, Math.sin(x * 2.2 - time * 5 + (fl.userData.wave as number)) * 0.12 * (x / 2.4)); } pos.needsUpdate = true; }
+    for (const flag of flags) {
+      const geo = flag.geometry, pos = geo.getAttribute('position'), uv = geo.getAttribute('uv');
+      const phase = flag.userData.wave as number;
+      for (let i = 0; i < pos.count; i++) {
+        const u = uv.getX(i), v = uv.getY(i), wave = u * 6.1 - time * 4.4 + phase;
+        const gust = .65 + .3 * Math.sin(time * 1.15 + phase * .24);
+        pos.setY(i, (v - .5) * 1.5 - u * u * (.19 - .13 * gust) + .038 * u * Math.sin(wave));
+        pos.setZ(i, u * gust * (.22 * Math.sin(wave + .7*v) + .06 * Math.sin(2*wave - v)));
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
   };
   return { group, garitas, arcades, update };
 }

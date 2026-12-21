@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { inBreeze } from './breeze';
 import { assetUrl } from '../assetUrl';
 import { procTree, procMaterial, hash2, type ProcKind, type ProcPart } from './proctree';
 
@@ -222,7 +223,7 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
   // textured plants: two instanced meshes per model (near LOD0 / far LOD1), re-bucketed by updateLod()
   const lodSets: { file: string; near: THREE.InstancedMesh; far: THREE.InstancedMesh; mats: THREE.Matrix4[]; cols: THREE.Color[]; pos: THREE.Vector3[] }[] = [];
   await Promise.all([...tex].map(async ([fk, list]) => {
-    const [file, b] = fk.split('#'), burnt = !!b, tm = await loadTex(file), mat = matFor(tm, detail, burnt);
+    const [file, b] = fk.split('#'), burnt = !!b, tm = await loadTex(file), mat = inBreeze(matFor(tm, detail, burnt), !burnt && !file.startsWith('boulder') && file !== 'dead');
     const near = new THREE.InstancedMesh(tm.lod[0], mat, list.length), far = new THREE.InstancedMesh(tm.lod[1], mat, list.length);
     near.userData.texModel = far.userData.texModel = tm; near.userData.burnt = far.userData.burnt = burnt;
     const set = { file, near, far, mats: [] as THREE.Matrix4[], cols: [] as THREE.Color[], pos: [] as THREE.Vector3[] };
@@ -258,7 +259,7 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
     procN += list.length;
     for (const part of ['bark', 'leaf'] as ProcPart[]) {
       const gn = near[part], gf = far[part]; if (!gn || !gf) continue;
-      const mat = procMaterial(part, pk, detail, burnt), mn = new THREE.InstancedMesh(gn, mat, list.length), mf = new THREE.InstancedMesh(gf, mat, list.length);
+      const mat = inBreeze(procMaterial(part, pk, detail, burnt), !burnt && pk !== 'dead'), mn = new THREE.InstancedMesh(gn, mat, list.length), mf = new THREE.InstancedMesh(gf, mat, list.length);
       for (const m of [mn, mf]) {
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
         m.castShadow = shadows; m.receiveShadow = shadows; m.userData.flora = 'proc_' + pk; m.userData.proc = { part, kind: pk, burnt }; m.userData.tex = true; m.frustumCulled = false; grp.add(m);
@@ -293,8 +294,8 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
   /** Runtime quality drop (slow frames): cheaper plant materials, no shadows. */
   grp.userData.setDetail = (dl: number) => grp.traverse((o) => { const m = o as THREE.InstancedMesh;
     const pr = m.userData.proc as { part: ProcPart; kind: ProcKind; burnt: boolean } | undefined;
-    if (pr) { m.material = procMaterial(pr.part, pr.kind, dl, pr.burnt); if (dl === 0) m.castShadow = m.receiveShadow = false; return; }
-    if (!m.userData.texModel) return; m.material = matFor(m.userData.texModel as TexModel, dl, !!m.userData.burnt); if (dl === 0) m.castShadow = m.receiveShadow = false; });
+    if (pr) { m.material = inBreeze(procMaterial(pr.part, pr.kind, dl, pr.burnt), !pr.burnt && pr.kind !== 'dead'); if (dl === 0) m.castShadow = m.receiveShadow = false; return; }
+    if (!m.userData.texModel) return; m.material = inBreeze(matFor(m.userData.texModel as TexModel, dl, !!m.userData.burnt), !m.userData.burnt && !String(m.userData.flora).startsWith('boulder') && m.userData.flora !== 'dead'); if (dl === 0) m.castShadow = m.receiveShadow = false; });
   await Promise.all([...groups].map(async ([key, list]) => {
     const kind = key.split('#')[0] as FloraKind, burnt = key.endsWith('#b');
     for (const part of await load(kind, burnt)) {

@@ -434,12 +434,39 @@ async function phPiece(name: string, len: number, x: number, z: number, ry = 0, 
   o.traverse((c) => { const m = c as THREE.Mesh; if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; const mt = m.material as THREE.MeshStandardMaterial; if ('envMapIntensity' in mt) mt.envMapIntensity = 0.8; });
   return o;
 }
+// A low shipping pallet grounds the stacked crates and leaves two fork openings.
+function cratePallet() {
+  const timber = photoMat({ map: 'wood', nor: 'wood_n', rep: 1, color: 0xa58f74, metal: 0, rough: .89 });
+  const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(), timber, 10);
+  const plank = new THREE.Object3D();
+  for (let i = 0; i < 10; i++) {
+    const runner = i < 3;
+    plank.position.set(runner ? -1 + i : 0, runner ? .06 : .145, runner ? 0 : (i - 6) * .19);
+    plank.scale.set(runner ? .15 : 2.42, runner ? .12 : .05, runner ? 1.34 : .16);
+    plank.updateMatrix();
+    slats.setMatrixAt(i, plank.matrix);
+  }
+  slats.name = 'supply-pallet';
+  slats.position.set(-.05, 0, -.34);
+  slats.castShadow = slats.receiveShadow = true;
+  return slats;
+}
 /** t130: supply / fuel / barrier clusters from the scanned props (wooden crates, ammo cans, steel drums, jerrycans, jersey barriers). */
 async function phProp(k: PropKind): Promise<THREE.Group | null> {
   const g = new THREE.Group();
   if (k === 'supply') {
-    g.add(await phPiece('ph_wooden_crate_01', 1.05, -0.65, -0.3, 0.1), await phPiece('ph_wooden_crate_01', 1.05, 0.55, -0.4, -0.08));
-    g.add(await phPiece('ph_ammo_box', 0.36, -0.7, -0.32, 1.65, 0.53), await phPiece('ph_ammo_box', 0.36, -0.35, -0.25, 1.5, 0.53), await phPiece('ph_ammo_box', 0.36, 0.55, -0.4, 1.4, 0.53));
+    const crates = await Promise.all([
+      phPiece('ph_wooden_crate_01', 1.05, -.65, -.3, .1),
+      phPiece('ph_wooden_crate_01', 1.05, .55, -.4, -.08)
+    ]);
+    g.add(cratePallet());
+    for (const crate of crates) crate.position.y = .17;
+    g.add(...crates);
+    const bounds = new THREE.Box3();
+    const leftTop = bounds.setFromObject(crates[0]).max.y, rightTop = bounds.setFromObject(crates[1]).max.y;
+    g.add(await phPiece('ph_ammo_box', .36, -.78, -.32, 1.65, leftTop),
+      await phPiece('ph_ammo_box', .36, -.39, -.25, 1.5, leftTop),
+      await phPiece('ph_ammo_box', .36, .55, -.4, 1.4, rightTop));
     g.add(await phPiece('ph_barrel_01', 0.6, 1.45, 0.55, 0.4, 0, 0.9), await phPiece('ph_barrel_01', 0.6, -1.35, 0.8, 1.9, 0, 0.9));
     g.add(await phPiece('ph_metal_jerrycan_green', 0.36, 0.3, 0.75, 0.3, 0, 0.47), await phPiece('ph_metal_jerrycan_green', 0.36, 0.7, 0.85, -0.2, 0, 0.47));
   } else if (k === 'fuel') {
