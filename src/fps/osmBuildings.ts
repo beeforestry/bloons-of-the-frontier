@@ -146,7 +146,20 @@ export function osmBuildings(blocks: OsmBlock[], S: number, mapW: number, mapH: 
     }
     if (b.kind === 'pavilion') {
       const eave = gAvg + b.h;
-      for (const [px, py] of pavilionPosts(b, S)) mg.add(new THREE.CylinderGeometry(POST_R, POST_R * 1.15, eave - y0, 10).translate(X(px), (eave + y0) / 2, X(py)), M.post, 1.0);
+      const posts = pavilionPosts(b, S);
+      for (let i = 0; i < posts.length; i++) {
+        const [px, py] = posts[i], [qx, qy] = posts[(i + 1) % posts.length];
+        const dx = X(qx - px), dz = X(qy - py), span = Math.hypot(dx, dz);
+        mg.add(new THREE.CylinderGeometry(POST_R, POST_R * 1.15, eave - y0, 10)
+          .translate(X(px), (eave + y0) / 2, X(py)), M.post, 1.0);
+        // Perimeter lintel meets both column heads and sits below the roof lining.
+        mg.add(new THREE.BoxGeometry(span, .24, .22).rotateY(-Math.atan2(dz, dx))
+          .translate(X((px + qx) / 2), eave - .15, X((py + qy) / 2)), M.under);
+        mg.add(new THREE.BoxGeometry(POST_R * 2.7, .13, POST_R * 2.7)
+          .rotateY(-Math.atan2(dz, dx)).translate(X(px), eave - .31, X(py)), M.post, 1.0);
+      }
+      // Close the gap between the aerial roof surface and the soffit at the drip edge.
+      mg.add(walls(b.rect as P[], eave - .065, eave, true), M.under);
       hip(b.rect as P[], eave, b.roof ?? 1.6, (b.roof ?? 1.6) > 2 ? 0.78 : 1);
     }
   }
