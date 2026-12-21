@@ -827,6 +827,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     ambSfx: () => ({ kind: sfx.ambKind, level: sfx.ambLevel, wind: sfx.ambWind, gulls: sfx.gulls, crashes: sfx.crashes, calls: ambCalls, h: +ambH.toFixed(2), surf: sfx.ambSurf, near: sfx.ambNear }),
     sfx2d: () => get2dSfxDiagnostics(),
     sfx3d: () => sfx.spInfo(),
+    mix: () => sfx.mixInfo(),
+    mixPeaks: () => sfx.mix?.peaks() ?? null,
     sfx3dAt: (n: Sfx3dName, x: number, y: number, lift = 1.5) => sfx.at3d(n, x, y, lift),
     sfx3dMeter: (ms = 500) => sfx.spMeter(ms),
     sfx3dTime: (n = 400) => { const t0 = performance.now(); for (let i = 0; i < n; i++) sfx.at3d('rifle', (i * 37) % g.map.width, (i * 53) % g.map.height, 2); return +((performance.now() - t0) / n).toFixed(4); },

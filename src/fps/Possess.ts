@@ -77,6 +77,7 @@ import { morroWalls, morroPassages, type WallStats } from './morroWalls';
 import { MuzzleFlash, Casings, Impacts } from './fx';
 import { CombatFeel } from './viewmodelAnim';
 import { Sparks, MuzzleSmoke } from './impactFx';
+import { SpaceProbe } from '../audio/space';
 import { WEAPON_FEEL, ENEMY_FEEL, recoilProfile, spring, ease, type Spring } from './weaponFeel';
 
 const SH_R = 22; // t51: half-size (m) of the sun's shadow box
@@ -214,7 +215,7 @@ export class Possess {
   ctl: ManualCtl = { aim: 0, fire: false, target: null, mx: 0, my: 0 };
   fps = 60; private fpsAcc = 0; private fpsN = 0; private slow = 0; private pr = 1;
   /** t101 first-person audio: per-weapon report, hit tick, kill confirm, footsteps, vehicle engine. */
-  private ear: Listener3d | null = null;
+  private ear: Listener3d | null = null; readonly space = new SpaceProbe();
   kills = 0; steps = 0; lastSfx = ''; private killE: Enemy | null = null; private killT = 0; private stepN = 0; private engOn = false;
   /** Which report your own weapon makes (re-read per shot, so boarding a vehicle / tier-ups switch sound). */
   private grass?: ReturnType<typeof meadow>;
@@ -1807,6 +1808,9 @@ export class Possess {
     // 2026-11-24: positional sound: the camera is the ear (HRTF unless on the low tier; fewer voices on touch / low)
     const ear = this.ear ??= { x: 0, y: 0, z: 0, yaw: 0, S, ground: (px: number, py: number) => standH(g.map, px, py), hrtf: true, cap: 14 };
     ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.S = S; ear.hrtf = this.vm.quality !== 'low'; ear.cap = this.vm.quality === 'low' ? 6 : this.touch ? 8 : 14;
+    // aaa audio: surroundings (reverb / ambience dulling), health (low-hp muffle) and wall occlusion for the mix
+    this.space.losBudget = this.touch ? 3 : 4; this.space.update(this.occl, eye, this.vm.quality === 'low' ? 0 : this.touch ? 11 : 22); ear.walls = this.space.walls; ear.roof = this.space.roof; ear.touch = this.touch;
+    ear.hp = o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac; ear.los ??= (x, y, z) => this.space.blocked(this.occl, this.camera.position, x, y, z);
     g.fpAudio?.listener?.(ear);
     this.kick = Math.max(0, this.kick - dt * 9);
     this.weaponFeel(dt, bobA);

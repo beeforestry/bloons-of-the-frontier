@@ -4,6 +4,7 @@
 // Audio unlocks on the first pointer/key (browser autoplay policy).
 // =============================================================================
 import type { AmbientKind, FpSfxName, SfxName, Listener3d, Sfx3dName } from '../game/Game';
+import { Mix } from './mix';
 
 /** 2026-11-24: 2D recipe names that can also play positionally in first person (pops, hits, blasts). */
 const SP_2D = new Set<string>(['pop', 'splat', 'explosion', 'smash', 'zap', 'boss', 'mac', 'laser', 'hypno', 'emp', 'fuse']);
@@ -12,24 +13,34 @@ const SP_LOUD: Record<string, number> = { cannon: 1, explosion: 1, mac: 1, smash
   zap: 0.5, emp: 0.6, dart: 0.4, arrow: 0.4, melee: 0.45, bite: 0.45, pop: 0.42, splat: 0.42, hypno: 0.4, fuse: 0.35, hit: 0.3 };
 /** Inverse-distance model reference (m): full level within REF, then REF / d. */
 const SP_REF = 5;
+/** aaa audio: own shots that briefly duck the ambience (depth, release s, optional dip of the world bus) so the report punches through. */
+const OWN_DUCK: Partial<Record<FpSfxName, [number, number, number?]>> = { cannon: [0.55, 0.9, 0.25], marksman: [0.4, 0.7, 0.15], rail: [0.35, 0.6], rifle: [0.12, 0.3], chaingun: [0.1, 0.25], kill: [0.18, 0.4] };
+/** world sounds that duck the ambience by their (distance-scaled) loudness */
+const WORLD_DUCK = new Set<string>(['explosion', 'mac', 'smash', 'boss', 'cannon', 'emp']);
+/** close-up foley / feedback that bypasses the world (no muffle, no reverb) */
+const FP_UI = new Set<string>(['hit', 'kill', 'scope']);
+/** ?mix=0 turns off reverb / echo / wall occlusion / distance delay (A/B); the buses + limiter stay. */
+const MIX_ON = (() => { try { return new URLSearchParams(location.search).get('mix') !== '0'; } catch { return true; } })();
 
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** aaa audio: bus graph (buses, ducking, reverb, limiter); master above = its UI bus. */
+  mix: Mix | null = null;
   private noise: AudioBuffer | null = null;
   private last = new Map<string, number>();
   muted = false;
   volume = 0.35;
   /** t55: modest default, saved by the 🔉 button (0 = muted). */
   /** survival perks: the running context + master gain for extra procedural cues (null while muted / suspended). */
-  bus(): { ctx: AudioContext; out: AudioNode } | null { return this.ctx && this.master && !this.muted && this.ctx.state === 'running' ? { ctx: this.ctx, out: this.master } : null; }
-  setVolume(v: number) { this.volume = v; this.muted = v <= 0; if (this.master) this.master.gain.value = v; }
+  bus(): { ctx: AudioContext; out: AudioNode } | null { return this.ctx && this.master && !this.muted && this.ctx.state === 'running' ? { ctx: this.ctx, out: this.mix?.ui ?? this.master } : null; }
+  setVolume(v: number) { this.volume = v; this.muted = v <= 0; this.mix?.setVolume(v); }
   unlock() {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
     try {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AC();
-      this.master = this.ctx.createGain(); this.master.gain.value = this.volume; this.master.connect(this.ctx.destination);
+      this.mix = new Mix(this.ctx, this.volume, MIX_ON); this.master = this.mix.ui;
       const len = this.ctx.sampleRate * 0.6, b = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.noise = b;
@@ -37,14 +48,16 @@ export class Sfx {
   }
   /** 2026-11-24: while a positional voice is being built, recipes route into its chain (dst) at scale vs; spEnd = last stop time. */
   private dst: AudioNode | null = null; private vs = 1; private spEnd = 0;
+  /** aaa audio: extra start delay for far positional voices (sound travels ~343 m/s) */
+  private dOff = 0;
   private tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0) {
-    const c = this.ctx!, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain(); vol *= this.vs; this.spEnd = Math.max(this.spEnd, t + dur + 0.02);
+    const c = this.ctx!, t = c.currentTime + delay + this.dOff, o = c.createOscillator(), g = c.createGain(); vol *= this.vs; this.spEnd = Math.max(this.spEnd, t + dur + 0.02);
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(this.dst ?? this.master!); o.start(t); o.stop(t + dur + 0.02);
   }
   private burst(dur: number, vol: number, freq: number, q = 0.8, delay = 0) {
-    const c = this.ctx!, t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); vol *= this.vs; this.spEnd = Math.max(this.spEnd, t + dur);
+    const c = this.ctx!, t = c.currentTime + delay + this.dOff, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); vol *= this.vs; this.spEnd = Math.max(this.spEnd, t + dur);
     s.buffer = this.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(60, freq * 0.15), t + dur); f.Q.value = q;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g); g.connect(this.dst ?? this.master!); s.start(t); s.stop(t + dur);
@@ -110,7 +123,12 @@ export class Sfx {
     const now = performance.now(), gap = n === 'step' ? 120 : n === 'chaingun' ? 38 : n === 'hit' || n === 'kill' ? 50 : 28;
     if (now - (this.fpLast.get(n) ?? 0) < gap) return;
     this.fpLast.set(n, now); this.fpPlayed++;
-    this.fpRecipe(n, k);
+    const m = this.mix;
+    // own gun + steps → own bus (reverb send, low-hp muffle); hit / kill / scope ticks stay dry and clear.
+    // ±0.8 dB per-shot level jitter on top of the recipe's pitch jitter, so full auto never sounds looped
+    this.dst = m ? (FP_UI.has(n) ? m.ui : m.own) : null; this.vs = FP_UI.has(n) || n === 'step' ? 1 : 0.91 + Math.random() * 0.18;
+    try { this.fpRecipe(n, k); } finally { this.dst = null; this.vs = 1; }
+    const dk = OWN_DUCK[n]; if (dk && m && this.sp) { m.duck(dk[0], dk[1], dk[2] ?? 0); this.mixStats.ownDucks++; }
   }
   private fpRecipe(n: FpSfxName, k = 1) {
     const j = 0.94 + Math.random() * 0.12; // small per-shot pitch jitter so auto fire doesn't sound like a loop
@@ -149,15 +167,17 @@ export class Sfx {
   private spVoices: { n: string; out: GainNode; pan: PannerNode; lp: BiquadFilterNode; end: number; pri: number; d: number; az: number }[] = [];
   private spLast = new Map<string, number>();
   private spMeterN: { l: AnalyserNode; r: AnalyserNode } | null = null;
-  spStats = { played: 0, culled: 0, stolen: 0, dropped: 0, throttled: 0, own: 0, peak: 0, byName: {} as Record<string, number>, last: null as null | { n: string; d: number; gain: number; az: number; lp: number } };
+  spStats = { played: 0, culled: 0, stolen: 0, dropped: 0, throttled: 0, own: 0, peak: 0, byName: {} as Record<string, number>, last: null as null | { n: string; d: number; gain: number; az: number; lp: number; occ: boolean } };
+  mixStats = { ownDucks: 0, worldDucks: 0, occluded: 0, delayed: 0, coqui: 0, birds: 0, insects: 0 };
   /** Possess hands over its (mutated-in-place) listener each frame; null = left first person. */
   listen(l: Listener3d | null) {
     const c = this.ctx;
-    if (!l) { if (this.sp) { this.sp = null; for (const v of this.spVoices) this.spKill(v, 0.03); this.spVoices = []; } return; }
+    if (!l) { if (this.sp) { this.sp = null; for (const v of this.spVoices) this.spKill(v, 0.03); this.spVoices = []; this.mixFp(null); } return; }
     this.sp = l;
     if (!c) return;
+    this.mixFp(l);
     if (!this.spBus) {
-      this.spBus = c.createGain(); this.spBus.gain.value = 0.9; this.spBus.connect(this.master!);
+      this.spBus = c.createGain(); this.spBus.gain.value = 0.9; this.spBus.connect(this.mix?.world ?? this.master!);
       // the browser loads its HRTF database lazily (first HRTF panner); warm it up on entry so the first shots are already panned
       try { const w = c.createPanner(), z = c.createGain(); w.panningModel = 'HRTF'; z.gain.value = 0; w.connect(z); z.connect(c.destination); setTimeout(() => { try { w.disconnect(); z.disconnect(); } catch { /* */ } }, 3000); } catch { /* */ }
     }
@@ -166,6 +186,17 @@ export class Sfx {
     else { L.setPosition(l.x, l.y, l.z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
   }
   get spOn() { return !!this.sp; }
+  private mixLast = { w: -1, r: -1, hp: -1 };
+  /** aaa audio: hand the listener's surroundings + health to the mix (only when they change). */
+  private mixFp(l: Listener3d | null) {
+    const m = this.mix; if (!m) return;
+    m.setSpaceActive(!!l, !l || !l.hrtf, !!l?.touch || (l?.cap ?? 14) <= 8);
+    const w = l?.walls ?? 0, r = l?.roof ?? 0, hp = l ? l.hp ?? 1 : -1, L = this.mixLast;
+    if (Math.abs(w - L.w) > 0.02 || Math.abs(r - L.r) > 0.02) { L.w = w; L.r = r; m.setSpace(w, r); }
+    if (Math.abs(hp - L.hp) > 0.01) { L.hp = hp; m.setHealth(l ? hp : null); }
+  }
+  /** tests / debug: the mix graph state */
+  mixInfo() { return this.mix ? { ...this.mix.info(), ...this.mixStats, ctx: this.ctx?.state ?? 'none' } : null; }
   private spKill(v: { out: GainNode; pan: PannerNode }, fade: number) {
     const c = this.ctx!; try { v.out.gain.cancelScheduledValues(c.currentTime); v.out.gain.setTargetAtTime(0, c.currentTime, fade / 3); } catch { /* */ }
     setTimeout(() => { try { v.pan.disconnect(); v.out.disconnect(); } catch { /* */ } }, fade * 1000 + 80);
@@ -195,17 +226,25 @@ export class Sfx {
     const fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), rx = Math.cos(l.yaw), rz = -Math.sin(l.yaw);
     const az = Math.round(Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz) * 180 / Math.PI); // + = to your right
     const out = c.createGain(), lp = c.createBiquadFilter(), pan = c.createPanner();
-    const lpf = Math.round(Math.max(1600, Math.min(20000, 22000 * Math.exp(-d / 70))));
-    lp.type = 'lowpass'; lp.frequency.value = lpf; lp.Q.value = 0.5;
+    let lpf = Math.round(Math.max(1600, Math.min(20000, 22000 * Math.exp(-d / 70))));
+    // aaa audio: a wall between you and the sound: dull + quieter (BVH ray, budgeted; never on the low tier)
+    const occ = MIX_ON && l.hrtf && d > 3 && !!l.los?.(x, y, z);
+    if (occ) { lpf = Math.min(lpf, 750); this.mixStats.occluded++; }
+    lp.Q.value = occ ? 0.7 : 0.5;
+    lp.type = 'lowpass'; lp.frequency.value = lpf;
     pan.panningModel = l.hrtf ? 'HRTF' : 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = SP_REF; pan.rolloffFactor = 1; pan.maxDistance = 10000;
     if (pan.positionX) { pan.positionX.value = x; pan.positionY.value = y; pan.positionZ.value = z; } else pan.setPosition(x, y, z);
     out.connect(lp); lp.connect(pan); pan.connect(this.spBus);
-    this.dst = out; this.vs = SP_2D.has(n) ? Math.min(1.4, loud * 1.6) : loud * 0.85; this.spEnd = t;
+    const jit = 0.9 + Math.random() * 0.2;
+    this.dst = out; this.vs = (SP_2D.has(n) ? Math.min(1.4, loud * 1.6) : loud * 0.85) * (occ ? 0.55 : 1) * jit; this.spEnd = t;
+    // far shots arrive late (speed of sound), capped so a 300 m volley doesn't feel laggy
+    this.dOff = MIX_ON && d > 20 ? Math.min(0.25, d / 343) : 0; if (this.dOff) this.mixStats.delayed++;
     try { if (SP_2D.has(n)) this.recipe2d(n as SfxName); else this.fpRecipe(n as FpSfxName); }
-    finally { this.dst = null; this.vs = 1; }
+    finally { this.dst = null; this.vs = 1; this.dOff = 0; }
+    if (WORLD_DUCK.has(n) && this.mix && gain > 0.2) { this.mix.duck(Math.min(0.6, gain * 0.7), 0.8); this.mixStats.worldDucks++; }
     this.spVoices.push({ n, out, pan, lp, end: this.spEnd + 0.05, pri: gain, d, az });
     this.spStats.played++; this.spStats.byName[n] = (this.spStats.byName[n] ?? 0) + 1; this.spStats.peak = Math.max(this.spStats.peak, this.spVoices.length);
-    this.spStats.last = { n, d: +d.toFixed(1), gain: +gain.toFixed(3), az, lp: lpf };
+    this.spStats.last = { n, d: +d.toFixed(1), gain: +gain.toFixed(3), az, lp: lpf, occ };
     return true;
   }
   spInfo() {
@@ -230,7 +269,7 @@ export class Sfx {
     if (!this.eng) {
       const o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
       o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.Q.value = 2; g.gain.value = 0.0001;
-      o1.connect(f); o2.connect(f); f.connect(g); g.connect(this.master!); o1.start(); o2.start();
+      o1.connect(f); o2.connect(f); f.connect(g); g.connect(this.mix?.engine ?? this.master!); o1.start(); o2.start();
       this.eng = { o1, o2, f, g };
     }
     const e = this.eng, t = c.currentTime, s = Math.max(0, Math.min(1, speed));
@@ -252,9 +291,9 @@ export class Sfx {
   // All synthesized (looped filtered noise + LFO swells, glided sine gull
   // calls), so no audio files and no licensing questions.
   // ---------------------------------------------------------------------------
-  private amb: { kind: AmbientKind; src: AudioBufferSourceNode; surfF: BiquadFilterNode; surfG: GainNode; windF: BiquadFilterNode; windG: GainNode; lfos: OscillatorNode[]; out: GainNode } | null = null;
+  private amb: { kind: AmbientKind; src: AudioBufferSourceNode; surfF: BiquadFilterNode; surfG: GainNode; windF: BiquadFilterNode; windG: GainNode; lfos: AudioScheduledSourceNode[]; out: GainNode; bugG?: GainNode } | null = null;
   private ambBuf: AudioBuffer | null = null;
-  private ambNext = 0; private ambGullAt = 0; private ambCrashAt = 0;
+  private ambNext = 0; private ambGullAt = 0; private ambCrashAt = 0; private ambFrogAt = 0; private ambBirdAt = 0; private bugBuf: AudioBuffer | null = null;
   ambKind: AmbientKind | null = null; ambLevel = 0; ambWind = 0; ambSurf = 0; ambNear = 0.5; gulls = 0; crashes = 0;
   private gullCall(pan: number, vol: number, delay = 0) {
     // "kyow-kyow": 2-3 falling glides with a fast vibrato, slightly panned
@@ -269,6 +308,30 @@ export class Sfx {
       o.connect(bp); bp.connect(g); g.connect(p); o.start(t); v.start(t); o.stop(t + 0.22); v.stop(t + 0.22);
     }
     this.gulls++;
+  }
+  /** aaa audio: the coquí (Puerto Rico's tree frog): a short "ko" then a rising "kee", far off in the brush. */
+  private coqui(pan: number, vol: number) {
+    const c = this.ctx!, p = c.createStereoPanner(); p.pan.value = pan; p.connect(this.amb!.out);
+    const t0 = c.currentTime, f = 1050 + Math.random() * 120;
+    ([[f, f * 0.97, 0, 0.09], [f * 1.82, f * 1.95, 0.13, 0.16]] as const).forEach(([a, b, dt, len]) => {
+      const t = t0 + dt, o = c.createOscillator(), g = c.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(a, t); o.frequency.linearRampToValueAtTime(b, t + len);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.setValueAtTime(vol, t + len * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g); g.connect(p); o.start(t); o.stop(t + len + 0.02);
+    });
+    this.mixStats.coqui++;
+  }
+  /** aaa audio: a quick tropical songbird trill (4-7 fast up-sweeps) for Isla de Cabras' trees. */
+  private bird(pan: number, vol: number) {
+    const c = this.ctx!, p = c.createStereoPanner(); p.pan.value = pan; p.connect(this.amb!.out);
+    const n = 4 + ((Math.random() * 4) | 0), f0 = 2600 + Math.random() * 1400, gap = 0.055 + Math.random() * 0.03;
+    for (let i = 0; i < n; i++) {
+      const t = c.currentTime + i * gap, o = c.createOscillator(), g = c.createGain(), f = f0 * (1 + 0.04 * Math.sin(i * 1.7));
+      o.type = 'sine'; o.frequency.setValueAtTime(f * 0.8, t); o.frequency.exponentialRampToValueAtTime(f * 1.25, t + gap * 0.7);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + gap * 0.8);
+      o.connect(g); g.connect(p); o.start(t); o.stop(t + gap);
+    }
+    this.mixStats.birds++;
   }
   private waveCrash(vol: number) {
     // a single breaker hitting rock: rising hiss, low thud, foam tail
@@ -305,7 +368,7 @@ export class Sfx {
     }
     const morro = kind === 'morro';
     if (!this.amb) {
-      const out = c.createGain(); out.gain.value = 0.0001; out.connect(this.master!);
+      const out = c.createGain(); out.gain.value = 0.0001; out.connect(this.mix?.amb ?? this.master!);
       const src = c.createBufferSource(); src.buffer = this.ambBuf; src.loop = true;
       // surf: lowpassed bed whose loudness swells with two slow, detuned LFOs (sets of waves)
       const surfF = c.createBiquadFilter(), surfG = c.createGain(); surfF.type = 'lowpass'; surfF.frequency.value = morro ? 420 : 760; surfF.Q.value = 0.6; surfG.gain.value = morro ? 0.5 : 0.42;
@@ -317,7 +380,19 @@ export class Sfx {
       const l3 = c.createOscillator(), l3g = c.createGain(); l3.frequency.value = 0.07; l3g.gain.value = morro ? 260 : 200; l3.connect(l3g); l3g.connect(windF.frequency);
       src.connect(surfF); surfF.connect(surfG); surfG.connect(out); src.connect(windF); windF.connect(windG); windG.connect(out);
       src.start(0, Math.random() * 3); [l1, l2, l3].forEach((l) => l.start());
-      this.amb = { kind, src, surfF, surfG, windF, windG, lfos: [l1, l2, l3], out };
+      const lfos: AudioScheduledSourceNode[] = [l1, l2, l3]; let bugG: GainNode | undefined;
+      if (!morro) {
+        // aaa audio: insects in the island scrub: narrow-band hiss, amplitude-chopped ~23 Hz (cicada / cricket buzz), slowly swelling
+        if (!this.bugBuf) { const len = c.sampleRate * 2, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; this.bugBuf = b; }
+        const bs = c.createBufferSource(), bf = c.createBiquadFilter(), am = c.createGain(), sw = c.createGain(), ao = c.createOscillator(), aog = c.createGain(), so = c.createOscillator(), sog = c.createGain();
+        bs.buffer = this.bugBuf; bs.loop = true; bf.type = 'bandpass'; bf.frequency.value = 5200; bf.Q.value = 7;
+        am.gain.value = 0.5; ao.type = 'square'; ao.frequency.value = 23; aog.gain.value = 0.5; ao.connect(aog); aog.connect(am.gain);
+        sw.gain.value = 0.3; so.frequency.value = 0.045; sog.gain.value = 0.12; so.connect(sog); sog.connect(sw.gain);
+        bs.connect(bf); bf.connect(am); am.connect(sw); sw.connect(out); bs.start(0, Math.random()); ao.start(); so.start();
+        lfos.push(bs, ao, so); bugG = sw; this.mixStats.insects++;
+        this.ambFrogAt = now + 2000 + Math.random() * 3000; this.ambBirdAt = now + 3000 + Math.random() * 4000;
+      }
+      this.amb = { kind, src, surfF, surfG, windF, windG, lfos, out, bugG };
       this.ambGullAt = now + 1500 + Math.random() * 3000; this.ambCrashAt = now + 2500 + Math.random() * 3000;
       this.ambKind = kind;
     }
@@ -331,6 +406,12 @@ export class Sfx {
     this.ambNear = +near.toFixed(2); this.ambSurf = +((morro ? 0.5 : 0.42) * (0.55 + 0.75 * near)).toFixed(3);
     a.surfG.gain.setTargetAtTime(this.ambSurf, t, 0.9);
     if (now >= this.ambGullAt) { this.gullCall(Math.random() * 1.6 - 0.8, (morro ? 0.05 : 0.08) * (0.6 + Math.random() * 0.4)); this.ambGullAt = now + (morro ? 9000 : 4500) + Math.random() * (morro ? 12000 : 7000); }
+    if (!morro) {
+      // coquís + birds inland, fewer right at the shoreline (the surf covers them)
+      if (now >= this.ambFrogAt) { this.coqui(Math.random() * 1.4 - 0.7, 0.035 * (1.1 - 0.6 * near)); this.ambFrogAt = now + 2500 + Math.random() * 5000; }
+      if (now >= this.ambBirdAt) { this.bird(Math.random() * 1.6 - 0.8, 0.03 * (1.1 - 0.5 * near) * (0.6 + Math.random() * 0.4)); this.ambBirdAt = now + 7000 + Math.random() * 9000; }
+      if (a.bugG) a.bugG.gain.setTargetAtTime(0.3 * (1.15 - 0.7 * near), t, 1.2);
+    }
     if (now >= this.ambCrashAt) { this.waveCrash((morro ? 0.4 : 0.2) * (1 - 0.4 * h) * (0.6 + 0.6 * near)); this.ambCrashAt = now + (morro ? 6000 : 4500) + Math.random() * 5000; }
   }
 }
