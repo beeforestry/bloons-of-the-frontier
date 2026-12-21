@@ -272,3 +272,5 @@ Poly Haven assets: https://polyhaven.com/license (CC0, no attribution required; 
 | glb/tower_arcane_obelisk_trellis.glb | AI-generated with Microsoft TRELLIS.2 (https://github.com/microsoft/TRELLIS.2, MIT) through the public Hugging Face Space copy `cpuai/TRELLIS-2`, from our own 2D game sprite `public/assets/v3/arcane_obelisk_0.webp`. Optimised by `scripts/trellis2-optimize.mjs` (275k -> 12k tris, 512 px WebP, emissive rune mask, meshopt): 20.7 MB -> 328 KB | Generated from our own art; TRELLIS.2 code MIT | Arcane Mystic Obelisk tower in first person (all tiers; tiers 1-2 add floating crystals) |
 
 Pipeline: `scripts/trellis2-generate.py` (image -> raw GLB) then `scripts/trellis2-optimize.mjs` (raw GLB -> game GLB).
+
+The first-person field tent uses a project-authored flysheet, posts and guy lines with the existing [Poly Haven Fabric Pattern 05](https://polyhaven.com/a/fabric_pattern_05) material ([CC0](https://polyhaven.com/license)). The overhead tent sprite retains the Kenney Survival Kit reference listed above.
