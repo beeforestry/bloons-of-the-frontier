@@ -18,6 +18,7 @@ import { walkBox, walkMaterial, WALK_GLB, strideM } from './walk3d';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import './possess.css';
 import './perks.css'; // survival perks UI (kept out of perks.ts so the sim can load in node tests)
+import './hud.css'; // HUD polish layer (glass panels, health number, prompts)
 import type { FpSfxName, Game, Listener3d } from '../game/Game';
 import { MANUAL_BONUS } from '../game/Game';
 import { unitById } from '../data/units';
@@ -222,6 +223,16 @@ export class Possess {
   private get kit() {
     const mode = this.g.overrun?.rounds;
     return this.obj instanceof Unit && mode?.active(this.obj) ? mode : undefined;
+  }
+  private hudHpSig = '';
+  /** HUD: hit-point number next to the unit name and a `.low` state on the health panel (hud.css). */
+  private hudHp(hp: number, frac: number) {
+    const low = frac > 0 && frac < 0.3, sig = `${hp}|${low}`;
+    if (sig === this.hudHpSig) return;
+    this.hudHpSig = sig;
+    const me = this.el.hp.closest('.ps-me'), nm = me?.querySelector<HTMLElement>('.nm');
+    if (!me || !nm) return;
+    nm.dataset.hp = String(Math.max(0, hp)); me.classList.toggle('low', low);
   }
   private trade() {
     const mode = this.kit;
@@ -2317,7 +2328,9 @@ export class Possess {
     this.el.wave.textContent = w.freeplay ? `${w.index} (free)` : `${w.index}/${w.total}`;
     this.el.hq.textContent = String(Math.ceil(g.hq.health.hp)); this.el.hqb.style.width = `${Math.max(0, g.hq.health.frac) * 100}%`;
     this.el.cash.textContent = String(Math.floor(g.res.credits)); this.el.hits.textContent = String(this.hits);
-    this.el.hp.style.width = `${Math.max(0, o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac) * 100}%`;
+    const hpFrac = Math.max(0, o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac);
+    this.el.hp.style.width = `${hpFrac * 100}%`;
+    this.hudHp(Math.ceil(o instanceof Enemy ? o.hp : o.health.hp), hpFrac);
     const cd = o instanceof Enemy ? 1 - Math.max(0, o.ov.biteCd) / ovMonster(o.data.id).every : o instanceof Tower ? (o.combat ? 1 - Math.max(0, o.combat.cooldown) / Math.max(0.01, o.combat.period) : 1) : (() => { const per = 1 / (o.t(g).stats.attackRate * o.rateMul); return 1 - Math.max(0, o.cooldown) / per; })();
     this.el.cd.style.width = `${Math.max(0, Math.min(1, cd)) * 100}%`;
     this.el['pause-ov'].hidden = !g.paused;

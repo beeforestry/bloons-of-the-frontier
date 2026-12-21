@@ -1,0 +1,115 @@
+/* First-person HUD polish (tokens live in src/ui/polish.css). Restyles the existing HUD pieces only;
+   the touch buttons (.ps-touch …) keep their size and position. */
+@keyframes hud-in-left { from { opacity: 0; translate: -14px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes hud-in-right { from { opacity: 0; translate: 14px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes hud-in-down { from { opacity: 0; translate: 0 -10px; } to { opacity: 1; translate: 0 0; } }
+@keyframes hud-help-rest { to { opacity: .38; } }
+@keyframes hud-low { 50% { opacity: .55; } }
+@keyframes hud-fade { from { opacity: 0; } to { opacity: 1; } }
+
+#possess-root { animation: hud-fade .35s var(--ease-out) both; }
+.ps-hud { font-family: var(--font-ui); text-shadow: 0 1px 2px rgba(0, 0, 0, .7); }
+
+/* ---- shared glass plate for HUD panels and prompts */
+.ps-chip, .ps-me, .ps-msg, .ps-veh, .ps-trade, .ps-help, .ps-btns button, .ps-build, .ps-build-tip {
+  background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--line); box-shadow: var(--shadow-1);
+}
+
+/* ---- top strip (possessed tower-defense units) */
+.ps-top { top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); animation: hud-in-down var(--t-slow) var(--ease-out) both; }
+.ps-chip { border-radius: var(--r-pill); padding: 4px 11px; font: 600 var(--fs-md)/1.35 var(--font-ui); font-variant-numeric: tabular-nums; }
+.ps-chip b { font-weight: 800; color: #fff; }
+.ps-tag { border-radius: var(--r-sm); font: 800 var(--fs-xs)/1.6 var(--font-ui); letter-spacing: var(--track-caps); background: var(--accent); color: var(--accent-ink); }
+.ps-bar { background: rgba(255, 255, 255, .12); border-radius: 3px; height: 6px; }
+
+/* ---- top-right buttons: 44px targets, glass, clear focus */
+.ps-btns { top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); animation: hud-in-down var(--t-slow) var(--ease-out) both; }
+.ps-btns button { min-width: 44px; min-height: 44px; border-radius: var(--r-md); font: 650 var(--fs-md)/1.2 var(--font-ui); color: var(--text); transition: background var(--t-fast), border-color var(--t-fast); }
+.ps-btns button:hover { background: rgba(30, 58, 70, .85); border-color: var(--line-strong); }
+.ps-btns .ps-exit { border-color: rgba(143, 232, 204, .7); }
+.ps-btns button:focus-visible, .ps-btns .pad-focus, .ps-pause button:focus-visible, .ps-pause .pad-focus { outline: 3px solid var(--focus) !important; outline-offset: 2px; }
+.ps-mini { border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--shadow-1); right: max(12px, env(safe-area-inset-right)); }
+
+/* ---- bottom-left: unit name, health with a number + segment ticks, cooldown */
+.ps-me { left: max(14px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); min-width: 0; padding: 9px 12px 10px; border-radius: var(--r-md); border-left: 3px solid var(--accent); animation: hud-in-left var(--t-slow) var(--ease-out) .05s both; }
+.ps-me .nm { display: flex; align-items: baseline; gap: var(--sp-3); font: 750 var(--fs-md)/1.3 var(--font-ui); letter-spacing: .02em; }
+.ps-me .nm[data-hp]::after { content: attr(data-hp); margin-left: auto; font: 400 var(--fs-xl)/1 var(--font-display); color: #fff; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.ps-me .hp { position: relative; width: 220px; height: 9px; border-radius: 3px; background: rgba(120, 30, 24, .55); margin: 6px 0 5px; }
+.ps-me .hp b { background: linear-gradient(90deg, #47d98a, #b9f77c); transition: width .18s var(--ease-out); }
+.ps-me .hp::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(6, 12, 17, .55) calc(10% - 1px) 10%); }
+.ps-me .cd { width: 220px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .12); }
+.ps-me .cd b { background: var(--gold); }
+.ps-me small { display: block; max-width: 260px; font: 500 var(--fs-xs)/1.45 var(--font-ui); color: var(--text-dim); opacity: 1; }
+/* low health: bar and number go red and pulse, and a LOW label is added (not colour alone) */
+.ps-me.low { border-left-color: var(--danger); }
+.ps-me.low .hp b { background: linear-gradient(90deg, #e2402f, #ff7a5a); animation: hud-low .9s ease-in-out infinite; }
+.ps-me.low .nm[data-hp]::after { color: #ff8f7f; }
+.ps-me.low .nm[data-hp]::before { content: 'LOW'; order: 2; margin-left: auto; padding: 1px 6px; border-radius: 4px; background: var(--danger); color: #1a0503; font: 800 10px/1.5 var(--font-ui); letter-spacing: .1em; text-shadow: none; }
+.ps-me.low .nm[data-hp]::after { order: 3; margin-left: 0; }
+/* Last Signal already prints "hp / max HP" under the name */
+.last-signal .ps-me .nm[data-hp]::after, .last-signal .ps-me.low .nm[data-hp]::before { content: none; }
+
+/* ---- abilities */
+.ps-abil button { border-radius: var(--r-md); background: var(--glass-strong); border: 1px solid var(--line-strong); font: 650 var(--fs-sm)/1.3 var(--font-ui); }
+.ps-abil button small { color: var(--text-mute); font-weight: 600; }
+
+/* ---- controls hint: readable at first, then steps back so it does not compete with the fight */
+.ps-help { right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); max-width: 400px; padding: 6px 10px; border-radius: var(--r-md); font: 500 var(--fs-xs)/1.55 var(--font-ui); color: var(--text-dim);
+  opacity: .92; animation: hud-in-right var(--t-slow) var(--ease-out) .1s both, hud-help-rest 1.2s ease 14s forwards; }
+.ps-help b { color: var(--text); font-weight: 700; }
+.ps-help:hover { opacity: 1; }
+
+/* ---- centre messages and context prompts share one style */
+.ps-msg { border-radius: var(--r-md); padding: 9px 18px; font: 700 var(--fs-lg)/1.35 var(--font-ui); letter-spacing: .01em; animation: bf-in-scale var(--t-med) var(--ease-out) both; }
+.ps-veh, .ps-trade, .ps-build-tip { border-radius: var(--r-md); font-family: var(--font-ui); color: var(--text); }
+.ps-veh { font-size: var(--fs-md); padding: 7px 14px; animation: bf-in-up var(--t-med) var(--ease-out) both; }
+.ps-trade { border-color: rgba(143, 232, 204, .6); }
+.ps-veh kbd, .ps-build kbd, .ps-build-tip kbd { border-radius: 5px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .25); font-family: var(--font-ui); }
+.ps-build { border-radius: var(--r-lg); }
+.ps-build .hd { font-family: var(--font-ui); }
+.ps-build button { font-family: var(--font-ui); transition: background var(--t-fast), border-color var(--t-fast); }
+
+/* ---- ammo (Survival): big tabular numerals on a glass plate, LOW / EMPTY labels as well as colour */
+.pk-ammo { right: max(22px, env(safe-area-inset-right)); padding: 6px 12px 7px; border-radius: var(--r-md); background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--line); border-right: 3px solid var(--accent); font: 400 34px/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: .02em; min-width: 96px; animation: hud-in-right var(--t-slow) var(--ease-out) .05s both; }
+.pk-ammo small { font: 400 17px/1 var(--font-display); color: var(--text-mute); opacity: 1; }
+.pk-ammo::before { display: block; font: 800 10px/1.4 var(--font-ui); letter-spacing: .14em; color: var(--text-mute); content: 'AMMO'; margin-bottom: 2px; }
+.pk-ammo.low { border-right-color: #ffb02e; } .pk-ammo.low::before { content: 'LOW AMMO'; color: #ffc46b; }
+.pk-ammo.empty { border-right-color: var(--danger); } .pk-ammo.empty::before { content: 'EMPTY · RELOAD'; color: #ff9c8f; }
+.pk-ammo em { font: 800 var(--fs-sm)/1.3 var(--font-ui); letter-spacing: .12em; }
+.pk-ammo i { height: 5px; }
+.pk-owned span { border-radius: var(--r-sm); background: var(--glass-strong); }
+/* desktop: sit above the controls hint panel */
+body:not(.ps-touch-on) .pk-ammo { bottom: 116px; }
+body:not(.ps-touch-on) .pk-owned { bottom: 186px; }
+body.ps-touch-on .pk-ammo { font-size: 26px; padding: 4px 9px 5px; min-width: 76px; }
+body.ps-touch-on .pk-ammo::before { font-size: 9px; }
+
+/* ---- pause: blurred world, glass card */
+.ps-pause { background: rgba(4, 9, 13, .55); backdrop-filter: blur(6px) saturate(.8); -webkit-backdrop-filter: blur(6px) saturate(.8); }
+.ps-pause:not([hidden]) { animation: hud-fade var(--t-med) var(--ease-out) both; }
+.ps-pause .panel { background: var(--glass-strong); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-2); font-family: var(--font-ui); animation: bf-in-scale var(--t-med) var(--ease-out) both; }
+.ps-pause .panel h2 { font: 400 var(--fs-2xl)/1.1 var(--font-display); color: #f8ead2; margin: 0 0 var(--sp-2); }
+.ps-pause .btn { min-height: 44px; border-radius: var(--r-md); font: 650 var(--fs-md)/1.2 var(--font-ui); padding: 8px 16px; }
+.ps-pause .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+/* ---- portrait "turn your phone" card */
+@media (orientation: portrait) and (max-width: 900px) {
+  body.ps-touch-on .ps-rotate { background: radial-gradient(ellipse at 50% 30%, #183b44 0%, transparent 60%), rgba(6, 12, 17, .96); font-family: var(--font-ui); }
+  body.ps-touch-on .ps-rotate b { font: 400 26px/1.15 var(--font-display); color: #f8ead2; }
+  body.ps-touch-on .ps-rotate small { color: var(--text-dim); opacity: 1; }
+}
+
+/* ---- phones: keep the panels compact */
+body.ps-touch-on .ps-me { padding: 5px 8px 6px; }
+body.ps-touch-on .ps-me .nm { font-size: var(--fs-sm); gap: var(--sp-2); }
+body.ps-touch-on .ps-me .nm[data-hp]::after { font-size: var(--fs-lg); }
+body.ps-touch-on .ps-me .hp { height: 7px; margin: 4px 0 3px; }
+body.ps-touch-on .ps-btns button { min-width: 44px; min-height: 44px; }
+body.ps-touch-on .ps-chip { padding: 2px 7px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #possess-root, #possess-root .ps-hud *, .pk-ammo, .ps-pause, .ps-pause .panel { animation: none !important; transition: none !important; }
+  .ps-help { opacity: .9; }
+}

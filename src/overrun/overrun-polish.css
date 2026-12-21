@@ -1,0 +1,109 @@
+/* Overrun / Survival UI polish: HUD chips, class picker, shop, prompts and end screens.
+   Tokens come from src/ui/polish.css. Breakwater's own #ov-ui.breakwater rules still win where they apply. */
+#ov-ui { font-family: var(--font-ui); }
+
+/* ---- top HUD chips: glass pills, tabular numbers, the timer set in the display face */
+.ov-hud { top: max(8px, env(safe-area-inset-top)); animation: bf-in-up var(--t-slow) var(--ease-out) both; }
+.ov-chip { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line); box-shadow: var(--shadow-1);
+  font: 600 var(--fs-md)/1.4 var(--font-ui); color: var(--text); padding: 4px 12px; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.ov-chip b { display: inline-block; font-weight: 800; min-width: 1ch; text-align: center; }
+.ov-chip b.tick { animation: bf-tick .32s var(--ease-spring); }
+.ov-time { border-color: rgba(255, 216, 74, .5); padding-inline: 14px; }
+.ov-time b { font: 400 20px/1 var(--font-display); letter-spacing: .03em; vertical-align: -1px; }
+.ov-pts { border-color: rgba(255, 216, 74, .7); color: #ffe58a; }
+.ov-pts b { color: #fff3c4; }
+
+/* ---- kill feed, prompts, popups */
+.ov-feed { right: max(12px, env(safe-area-inset-right)); }
+.ov-feed div { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line); border-radius: var(--r-sm);
+  font: 550 var(--fs-sm)/1.4 var(--font-ui); color: var(--text); animation: bf-in-up var(--t-med) var(--ease-out) both; }
+.ov-prompt { background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  box-shadow: var(--shadow-1); font: 550 var(--fs-md)/1.45 var(--font-ui); color: var(--text); animation: bf-in-up var(--t-med) var(--ease-out) both; }
+.ov-prompt kbd { border-radius: 5px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .25); font-family: var(--font-ui); }
+.ov-event b { background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); font-family: var(--font-ui); letter-spacing: .03em; }
+.ov-perks span { background: var(--glass-strong); border-radius: var(--r-sm); }
+
+/* ---- tactical-map shop */
+.ov-shop { background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2); padding: var(--sp-2) var(--sp-3) var(--sp-3); font-family: var(--font-ui); animation: bf-in-up var(--t-med) var(--ease-out) both; }
+.ov-shop-h { font-size: var(--fs-md); } .ov-shop-hint { color: var(--text-dim); opacity: 1; }
+.ov-buy { background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: var(--r-md); font-family: var(--font-ui);
+  transition: transform var(--t-med) var(--ease-out), border-color var(--t-fast), background var(--t-fast); }
+.ov-buy:hover:not(:disabled), .ov-buy:focus-visible, .ov-buy.pad-focus { transform: translateY(-2px); border-color: var(--gold); background: rgba(255, 216, 74, .08); }
+.ov-buy.on { border-color: var(--gold); background: rgba(255, 216, 74, .14); box-shadow: inset 0 0 0 1px var(--gold); }
+.ov-buy:disabled em { color: #ffb0a4; }
+.ov-fp { border-radius: var(--r-md); border: 1px solid #a8f0b8; font-family: var(--font-display); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); animation: bf-in-up var(--t-med) var(--ease-out) both; }
+
+/* ---- full-screen cards (class picker, turned, end screen) */
+.ov-screen { backdrop-filter: blur(5px) saturate(.85); -webkit-backdrop-filter: blur(5px) saturate(.85); background: radial-gradient(ellipse at 50% 20%, rgba(18, 40, 46, .72), rgba(3, 7, 10, .92)); }
+.ov-screen.out { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ov-card { background: linear-gradient(160deg, rgba(20, 38, 47, .94), rgba(10, 19, 26, .95) 60%); border: 1px solid var(--line-strong); border-radius: 20px;
+  padding: var(--sp-5) var(--sp-5) var(--sp-4); box-shadow: var(--shadow-2); font-family: var(--font-ui); color: var(--text); }
+/* entrance only on screens that render once (the respawn screen re-renders every second) */
+.ov-screen:is(.pick, .end, .out) > .ov-card { animation: bf-in-scale .38s var(--ease-out) both; }
+.ov-card.bug { background: linear-gradient(160deg, rgba(40, 30, 22, .95), rgba(18, 14, 12, .96) 60%); border-color: rgba(143, 220, 90, .45); }
+.ov-card h2 { font: 400 var(--fs-2xl)/1.1 var(--font-display); letter-spacing: .01em; color: #f8ead2; text-shadow: 0 2px 0 #3d2a17; margin-bottom: var(--sp-2); }
+.ov-card.bug h2 { color: #d6ffb0; }
+.ov-sub { color: var(--text-dim); font-size: var(--fs-md); line-height: 1.55; max-width: 90ch; }
+.ov-sub b { color: var(--text); }
+.ov-help { color: var(--text-mute); opacity: 1; line-height: 1.55; border-top: 1px solid var(--line); padding-top: var(--sp-3); margin-top: var(--sp-4); }
+.ov-help b { color: var(--text-dim); }
+.ov-wait { font-weight: 600; }
+.ov-wait::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border-radius: 50%; border: 2px solid rgba(255, 229, 138, .3); border-top-color: #ffe58a; animation: bf-spin .8s linear infinite; }
+
+/* class / monster picks */
+.ov-grid { gap: var(--sp-3); }
+.ov-pick { position: relative; isolation: isolate; overflow: hidden; gap: 4px; padding: var(--sp-3) var(--sp-2) var(--sp-3); border-radius: 14px; border: 1px solid var(--line-strong);
+  background: linear-gradient(180deg, rgba(36, 58, 66, .55), rgba(14, 24, 30, .9) 62%); font-family: var(--font-ui); color: var(--text);
+  transition: transform var(--t-med) var(--ease-out), border-color var(--t-fast), box-shadow var(--t-med) var(--ease-out); }
+.ov-screen.pick .ov-pick { animation: bf-in-up .4s var(--ease-out) both; }
+.ov-pick:nth-child(2) { animation-delay: .04s; } .ov-pick:nth-child(3) { animation-delay: .08s; } .ov-pick:nth-child(4) { animation-delay: .12s; } .ov-pick:nth-child(5) { animation-delay: .16s; }
+.ov-pick::before { content: ''; position: absolute; inset: 0 0 auto; height: 70%; z-index: -1; background: radial-gradient(ellipse at 50% 55%, rgba(143, 232, 204, .16), transparent 65%); transition: opacity var(--t-med); }
+.ov-pick.veh { background: linear-gradient(180deg, rgba(66, 54, 36, .55), rgba(24, 20, 14, .9) 62%); }
+.ov-pick.veh::before { background: radial-gradient(ellipse at 50% 55%, rgba(255, 194, 126, .16), transparent 65%); }
+.ov-pick.bug { background: linear-gradient(180deg, rgba(58, 66, 30, .5), rgba(22, 20, 14, .92) 62%); }
+.ov-pick img { transition: transform .45s var(--ease-out); }
+.ov-pick b { font: 750 var(--fs-lg)/1.25 var(--font-ui); letter-spacing: -.005em; color: #fff; }
+.ov-pick small { display: inline-block; padding: 2px 9px; border-radius: var(--r-sm); background: rgba(255, 216, 74, .12); border: 1px solid rgba(255, 216, 74, .3);
+  font: 650 var(--fs-xs)/1.5 var(--font-ui); color: #ffe58a; letter-spacing: .02em; }
+.ov-pick.veh small { background: rgba(255, 194, 126, .12); border-color: rgba(255, 194, 126, .35); color: #ffd3a0; }
+.ov-pick.bug small { background: rgba(143, 220, 90, .12); border-color: rgba(143, 220, 90, .35); }
+.ov-pick p { color: var(--text-dim); opacity: 1; font-size: var(--fs-sm); line-height: 1.45; margin-top: 4px; }
+.ov-pick:is(:hover, :focus-visible, .pad-focus):not(:disabled) { transform: translateY(-4px); border-color: var(--gold); box-shadow: 0 16px 34px rgba(0, 0, 0, .5), 0 0 0 1px var(--gold), 0 0 26px rgba(255, 216, 74, .18); }
+.ov-pick:is(:hover, :focus-visible, .pad-focus):not(:disabled) img { transform: scale(1.07) translateY(-2px); }
+.ov-pick:is(:hover, :focus-visible, .pad-focus):not(:disabled)::before { opacity: 1.6; }
+.ov-pick:focus-visible, .ov-pick.pad-focus { outline: 3px solid var(--focus) !important; outline-offset: 3px; }
+.ov-pick:active:not(:disabled) { transform: translateY(-1px) scale(.99); }
+.ov-pick.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 24px rgba(255, 216, 74, .2); }
+/* selected = check badge too, not only a gold border */
+.ov-pick.on::after { content: '✓ Selected'; position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--gold); color: #241a00; font: 800 10px/1.5 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; }
+.ov-roster { color: var(--text-dim); }
+.ov-roster span { padding: 3px 10px; border-radius: var(--r-pill); background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+.ov-table th { font: 700 var(--fs-xs)/1.4 var(--font-ui); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--text-mute); }
+.ov-table td { font-variant-numeric: tabular-nums; }
+.ov-card .row .btn { border-radius: var(--r-md); min-height: 48px; }
+
+body.ps-touch-on .ov-chip { font-size: var(--fs-sm); padding: 2px 8px; }
+body.ps-touch-on .ov-time b { font-size: 16px; }
+@media (max-width: 700px) {
+  .ov-screen:not(.out) { align-items: flex-start; padding: max(10px, env(safe-area-inset-top)) 10px 10px; }
+  .ov-card { padding: var(--sp-4) var(--sp-3) var(--sp-3); border-radius: 16px; }
+  .ov-card h2 { font-size: 24px; }
+  .ov-sub { font-size: var(--fs-sm); margin-bottom: var(--sp-3); }
+  /* two columns instead of a long single stack: the whole roster fits on one phone screen */
+  .ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+  .ov-pick { padding: var(--sp-2) 6px var(--sp-3); }
+  .ov-pick:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .ov-pick b { font-size: var(--fs-md); }
+  .ov-pick small { font-size: 10px; padding: 1px 7px; }
+  .ov-pick.on::after { top: 5px; right: 5px; content: '✓'; padding: 1px 7px; font-size: 12px; }
+  .ov-help { font-size: var(--fs-xs); }
+  .ov-chip { font-size: var(--fs-sm); padding: 3px 9px; }
+  .ov-time b { font-size: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ov-ui *, #ov-ui *::before { animation: none !important; transition: none !important; }
+  .ov-pick:is(:hover, :focus-visible, .pad-focus), .ov-buy:hover { transform: none !important; }
+  .ov-pick:is(:hover, :focus-visible, .pad-focus) img { transform: none !important; }
+}
