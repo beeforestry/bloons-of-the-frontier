@@ -4,6 +4,8 @@ import { openComboGuide } from './ui/ComboGuide';
 import { ELEM_TUNE } from './systems/Elements';
 import { canSee, blockers as losBlockers } from './systems/LineOfSight';
 import './style.css';
+import './ui/polish.css';
+import { showLoading } from './ui/loading';
 import { Game } from './game/Game';
 import { Renderer, dmgTextPx, type ViewState } from './render/Renderer';
 import { Hud } from './ui/Hud';
@@ -111,10 +113,8 @@ function start(...args: Parameters<typeof startNow>) {
   if (startQueued) return;
   startQueued = true;
   document.getElementById('menu')!.inert = true;
-  const note = document.createElement('div');
-  note.id = 'boot-loading'; note.setAttribute('role', 'status'); note.textContent = 'Loading…';
-  document.body.appendChild(note);
-  void spritesReady.then(() => { note.remove(); startQueued = false; startNow(...args); });
+  const hide = showLoading();
+  void spritesReady.then(() => { hide(); startQueued = false; startNow(...args); });
 }
 function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial = false, mp?: MpStart, resume?: SaveData, ovs?: OvStart) {
   document.getElementById('menu')!.classList.remove('show');

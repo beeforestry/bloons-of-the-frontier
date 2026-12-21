@@ -14,6 +14,7 @@ import { PCOLORS } from '../core/players';
 import type { Unit } from '../entities/Unit';
 import type { Enemy } from '../entities/Enemy';
 import './overrun.css';
+import './overrun-polish.css';
 
 export interface OvUIHost {
   g: Game; ov: Overrun; view: ViewState; mp: boolean;
@@ -31,6 +32,14 @@ export interface OvUIHost {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const mmss = (t: number) => { const s = Math.max(0, Math.ceil(t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const pname = (p: OvPlayer) => (p.bot ? `${ovUnit(p.cls).name} (AI)` : `P${p.pid + 1}`);
+
+/** Set a HUD counter and replay its short "tick" animation when the value goes up (overrun-polish.css). */
+function bump(el: HTMLElement, v: string) {
+  if (el.textContent === v) return;
+  const up = +v > +(el.textContent || 0); el.textContent = v;
+  if (!up) return;
+  el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick');
+}
 
 export class OverrunUI {
   readonly root: HTMLElement;
@@ -102,8 +111,8 @@ export class OverrunUI {
     if (ov.rounds) { this.el['ov-time'].textContent = ov.rounds.status; } else this.el['ov-time'].textContent = ov.phase === 'pick' ? mmss(ov.total) : mmss(ov.timeLeft);
     this.el['ov-surv'].textContent = String(ov.survivors().length);
     this.el['ov-mon'].textContent = String(g.enemies.filter((e) => e.alive && e.hunt && e.turnedBy < 0).length);
-    this.el['ov-pts'].textContent = String(p.points);
-    this.el['ov-kills'].textContent = String(p.kills);
+    bump(this.el['ov-pts'], String(p.points));
+    bump(this.el['ov-kills'], String(p.kills));
     this.el['ov-role'].textContent = p.role === 'survivor' ? `🧍 ${ovUnit(p.cls).name}` : p.role === 'turned' ? `🪲 ${ovMonster(p.mon).name}` : p.role === 'turning' ? '🪲 Turning…' : p.role === 'out' ? '💀 Overrun' : '…';
     this.el['ov-role'].className = 'ov-chip ov-role ' + (p.role === 'turned' || p.role === 'turning' ? 'bug' : '');
     this.el['ov-hud'].hidden = ov.phase === 'pick';
