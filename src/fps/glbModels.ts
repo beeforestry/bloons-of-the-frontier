@@ -228,6 +228,11 @@ export const BUILDING_GLB: Record<string, string> = {
   supply: 'bldg_supply_trellis',
   barracks: 'bldg_barracks_trellis',
 };
-export function buildingGlb(id: string): string | undefined {
+const BUILDING_TIER_GLB: Partial<Record<string, readonly string[]>> = {
+  barracks: ['bldg_barracks_0', 'bldg_barracks_1', 'bldg_barracks_2'],
+};
+export function buildingGlb(id: string, tier = 0): string | undefined {
+  const variant = BUILDING_TIER_GLB[id]?.[tier];
+  if (variant && glbShipped(variant)) return variant;
   const n = BUILDING_GLB[id]; return n && glbShipped(n) ? n : undefined;
 }
