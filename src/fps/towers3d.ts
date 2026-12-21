@@ -115,14 +115,38 @@ function monkey(b: B, o: MO): { rh: V3; lh: V3 } {
   return { rh, lh };
 }
 const P = (a: V3, dx: number, dy: number, dz: number): V3 => [a[0] + dx, a[1] + dy, a[2] + dz];
+// t170: UNSC emplacements in first person. Explicit matte paint / concrete (grey hexes infer as polished metal and went
+// near black in daylight), real hardware per tier: sandbags + ammo at tier 1, hazard paint + floodlight at tier 2.
+const OL = 0x7d8459, OL2 = 0x646b4a, GUN = 0x5a5e62, STEEL = 0xa7adb2, CON = 0xd6d1c4, BAG = 0xb3a274, AMMO = 0x66733f;
+const mp = (o: PO = {}): PO => ({ mat: 'paint', ...o });
+function sandbags(b: B, n: number, R: number, y: number, a0 = 0, arc = Math.PI * 2) {
+  for (let i = 0; i < n; i++) { const a = a0 + (i / n) * arc; b.sph(0.3, 0.15, 0.19, [Math.cos(a) * R, y, Math.sin(a) * R], i % 3 ? BAG : 0xa39468, { r: [0, -a + Math.PI / 2, 0], mat: 'cloth' }); }
+}
+function crate(b: B, p: V3, w = 0.5, h = 0.3, d = 0.32) {
+  b.box(w, h, d, p, AMMO, mp()); b.box(w + 0.02, 0.04, d + 0.02, P(p, 0, h / 2 - 0.02, 0), OL2, mp());
+  b.box(0.06, h * 0.5, 0.02, P(p, -w * 0.25, 0, d / 2 + 0.01), 0xd8c070, mp()); // stencil
+}
 function turretBase(b: B, t: number) {
   b.head = false;
-  b.cyl(1.15, 1.28, 0.75, [0, 0.38, 0], [0x535a4d, 0x4c5248, 0x474b42][t], { seg: 8 });
-  b.cyl(0.72, 0.8, 0.14, [0, 0.82, 0], 0x33382f, { seg: 8 });
-  b.box(0.1, 0.22, 0.6, [1.17, 0.38, 0], t ? 0x5a7ac0 : 0x3a6ad0, { glow: t === 0 });
-  if (t >= 1) b.ring(4, 1.12, 0, (x, z, a) => b.box(0.35, 0.5, 0.06, [x, 0.4, z], 0x3e4239, { r: [0, -a + Math.PI / 2, 0] }), Math.PI / 4);
-  if (t >= 2) b.ring(16, 1.22, 0, (x, z, a, i) => b.box(0.08, 0.12, 0.42, [x, 0.6, z], i % 2 ? 0xd8a020 : 0x222222, { r: [0, -a, 0] }));
+  b.cyl(1.3, 1.4, 0.22, [0, 0.11, 0], CON, { seg: 8, mat: 'concrete' });
+  b.cyl(0.78, 0.98, 0.6, [0, 0.52, 0], OL2, mp({ seg: 8 }));
+  b.ring(8, 0.9, 0, (x, z, a) => b.box(0.06, 0.42, 0.6, [x, 0.5, z], OL, mp({ r: [0, -a, 0] })), Math.PI / 8);
+  b.ring(12, 0.7, 0, (x, z) => b.cyl(0.035, 0.035, 0.06, [x, 0.84, z], STEEL, { seg: 6, mat: 'metal' }));
+  b.cyl(0.74, 0.74, 0.08, [0, 0.86, 0], 0x4a4f42, mp({ seg: 16 }));
+  b.box(0.06, 0.3, 0.4, [0.95, 0.45, 0], 0x565c42, mp()); b.box(0.05, 0.06, 0.14, [0.98, 0.68, 0], t ? 0x7fd3ff : 0x60ff80, { glow: true });
+  b.limb([-1.0, 0.22, 0.5], [-0.8, 0.72, 0.42], 0.05, 0x3a3d40, mp());
+  if (t >= 1) { sandbags(b, 13, 1.55, 0.17, Math.PI * 0.35, Math.PI * 1.3); sandbags(b, 9, 1.52, 0.44, Math.PI * 0.5, Math.PI); crate(b, [-1.0, 0.37, 0.78]); crate(b, [-0.95, 0.37, -0.82], 0.42, 0.3, 0.3); }
+  if (t >= 2) {
+    b.ring(16, 1.33, 0, (x, z, a, i) => b.box(0.08, 0.03, 0.5, [x, 0.235, z], i % 2 ? 0xe0b030 : 0x26282a, mp({ r: [0, -a, 0] })));
+    b.limb([-0.95, 0.22, -0.95], [-0.95, 2.3, -0.95], 0.04, 0x8a8f94, mp()); b.box(0.22, 0.16, 0.3, [-0.88, 2.32, -0.95], 0x3a3d40, mp()); b.box(0.02, 0.12, 0.24, [-0.76, 2.32, -0.95], 0xfff4c0, { glow: true });
+  }
   b.pivot = [0, 1.15, 0]; b.head = true;
+}
+/** rotary cannon along +X from p: drive housing, six barrels, two clamps. */
+function rotary(b: B, p: V3, len: number, R = 0.085) {
+  b.cyl(R * 2.1, R * 2.1, 0.34, P(p, 0.17, 0, 0), OL2, mp({ r: [0, 0, Math.PI / 2], seg: 10 }));
+  b.ring(6, R, 0, (y, z) => b.barrel([p[0] + 0.3, p[1] + y, p[2] + z], len, R * 0.36, GUN, mp()));
+  for (const k of [0.45, 0.9]) b.cyl(R * 1.7, R * 1.7, 0.05, P(p, 0.3 + len * k, 0, 0), STEEL, { r: [0, 0, Math.PI / 2], seg: 10, mat: 'metal' });
 }
 
 // ---------------------------------------------------------------------------------------------- per tower
@@ -222,28 +246,51 @@ const T: Record<string, Fn> = {
       if (t === 2) b.sph(0.35, 0.35, 0.35, [0, 2.1, 0], 0x60c0ff, { glow: true }); }
   },
   unsc_autoturret(b, t) {
-    turretBase(b, t); const hy = 1.15, hc = [0x5a6050, 0x55594c, 0x4c5046][t];
-    b.sph(0.6 + t * 0.06, 0.48, 0.6 + t * 0.06, [0, hy, 0], hc); b.box(0.5, 0.35, 0.9, [-0.1, hy + 0.15, 0], 0x464b40);
-    const zs = t === 2 ? [-0.18, 0.18] : [0]; for (const z of zs) { b.barrel([0.4, hy, z], 1.1 + t * 0.2, 0.09, 0x2a2d2e); b.cyl(0.13, 0.13, 0.22, [1.5 + t * 0.2, hy, z], 0x1e2022, { r: [0, 0, Math.PI / 2], seg: 8 }); }
-    if (t >= 1) for (const s of [1, -1]) b.box(0.6, 0.35, 0.08, [0.1, hy, 0.62 * s], 0x3e4239);
-    if (t === 2) { b.cyl(0.08, 0.08, 0.35, [0.1, hy + 0.5, 0], 0x222222, { r: [0, 0, Math.PI / 2] }); b.cyl(0.06, 0.06, 0.02, [0.28, hy + 0.5, 0], 0xff5050, { r: [0, 0, Math.PI / 2], glow: true }); }
+    turretBase(b, t); const hy = 1.15;
+    b.cyl(0.42, 0.5, 0.2, [0, 0.96, 0], OL2, mp({ seg: 10 }));
+    if (t === 0) { // pintle heavy machine gun behind a shield
+      b.box(0.8, 0.3, 0.34, [0, hy, 0], OL, mp()); b.box(0.7, 0.06, 0.3, [0, hy + 0.18, 0], OL2, mp());
+      b.box(0.07, 0.7, 1.1, [0.45, hy + 0.1, 0], OL, mp()); b.box(0.08, 0.12, 0.24, [0.46, hy + 0.08, 0], 0x1c1e20, mp());
+      b.barrel([0.4, hy + 0.02, 0], 0.55, 0.09, GUN, mp()); b.barrel([0.4, hy + 0.02, 0], 1.2, 0.05, GUN, mp()); b.cyl(0.075, 0.075, 0.14, [1.62, hy + 0.02, 0], 0x3a3d40, mp({ r: [0, 0, Math.PI / 2], seg: 8 }));
+      b.box(0.32, 0.26, 0.18, [-0.05, hy - 0.04, -0.3], AMMO, mp()); for (const s2 of [1, -1]) b.limb([-0.4, hy, 0.1 * s2], [-0.6, hy + 0.05, 0.14 * s2], 0.025, 0x2a2c2e, mp());
+    } else { // rotary cannon(s) in an armoured cupola
+      const zs = t === 2 ? [-0.3, 0.3] : [0];
+      b.box(1.0, 0.5, t === 2 ? 1.15 : 0.8, [-0.1, hy + 0.05, 0], OL, mp()); b.box(0.5, 0.08, t === 2 ? 1.1 : 0.76, [0.32, hy + 0.32, 0], OL2, mp({ r: [0, 0, -0.35] }));
+      for (const z of zs) rotary(b, [0.35, hy, z], 1.15 + t * 0.15);
+      for (const s2 of [1, -1]) { b.box(0.7, 0.42, 0.07, [-0.05, hy + 0.02, (t === 2 ? 0.6 : 0.43) * s2], OL2, mp()); b.box(0.45, 0.3, 0.22, [-0.25, hy - 0.05, (t === 2 ? 0.76 : 0.58) * s2], AMMO, mp()); }
+      b.box(0.22, 0.12, 0.14, [0.1, hy + 0.36, 0], 0x2a2c2e, mp()); b.cyl(0.045, 0.045, 0.02, [0.22, hy + 0.36, 0], 0x7fd3ff, { r: [0, 0, Math.PI / 2], glow: true });
+      if (t === 2) { b.hemi(0.22, 0.2, 0.22, [-0.35, hy + 0.3, 0], 0xd9dccf, mp()); b.cyl(0.05, 0.05, 0.02, [0.24, hy + 0.36, 0.06], 0xff4040, { r: [0, 0, Math.PI / 2], glow: true }); }
+    }
   },
   unsc_flak(b, t) {
-    turretBase(b, t); const hy = 1.15;
-    b.sph(0.6, 0.52, 0.65, [0, hy, 0], [0x585e4f, 0x535849, 0x4c5046][t]); b.box(0.4, 0.3, 0.5, [-0.25, hy + 0.3, 0], 0x464b40);
-    const zs = t === 0 ? [0] : t === 1 ? [-0.32, 0.32] : [-0.36, -0.18, 0.18, 0.36], r = t === 2 ? 0.07 : 0.1;
-    for (const z of zs) { b.barrel([0.3, hy, z], 1.05 + t * 0.1, r, 0x2a2d2e); b.cyl(r * 1.5, r * 1.5, 0.25, [1.3 + t * 0.1, hy, z], 0x1e2022, { r: [0, 0, Math.PI / 2], seg: 8 }); }
-    if (t >= 1) for (const s of [1, -1]) b.sph(0.3, 0.3, 0.2, [0, hy, 0.62 * s], 0x40453c);
-    if (t === 2) { b.box(0.25, 0.14, 0.2, [-0.2, hy + 0.55, 0], 0x3a6aff, { glow: true }); b.tor(0.62, 0.03, [0, hy - 0.1, 0], 0xd8a020, { r: [Math.PI / 2, 0, 0] }); }
+    turretBase(b, t); const hy = 1.2, e = 0.38, ce = Math.cos(e), se = Math.sin(e);
+    b.cyl(0.5, 0.56, 0.22, [0, 0.98, 0], OL2, mp({ seg: 10 }));
+    const zs = t === 0 ? [0] : t === 1 ? [-0.3, 0.3] : [-0.42, -0.16, 0.16, 0.42], w = t === 2 ? 1.25 : t === 1 ? 1.0 : 0.7;
+    b.box(0.95, 0.5, w, [-0.1, hy + 0.08, 0], OL, mp()); for (const s2 of [1, -1]) b.cyl(0.14, 0.14, 0.12, [0, hy + 0.12, (w / 2 + 0.05) * s2], OL2, mp({ r: [Math.PI / 2, 0, 0], seg: 10 }));
+    const L = 1.35 + t * 0.1;
+    for (const z of zs) {
+      const s0: V3 = [0.25, hy + 0.22, z], end: V3 = [s0[0] + ce * L, s0[1] + se * L, z];
+      b.limb(s0, [s0[0] + ce * 0.45, s0[1] + se * 0.45, z], 0.1, OL2, mp()); b.limb(s0, end, 0.055, GUN, mp());
+      b.limb([end[0] - ce * 0.22, end[1] - se * 0.22, z], [end[0] + ce * 0.05, end[1] + se * 0.05, z], 0.085, 0x3a3d40, mp()); // muzzle brake
+      b.limb([s0[0], s0[1] + 0.12, z], [s0[0] + ce * 0.6, s0[1] + 0.12 + se * 0.6, z], 0.025, STEEL, { mat: 'metal' }); // recoil spring
+      b.box(0.18, 0.3, 0.16, [-0.05, hy + 0.48, z], AMMO, mp()); for (const dz of [-0.04, 0.04]) b.sph(0.03, 0.05, 0.03, [-0.05, hy + 0.66, z + dz], 0xd8b040, { mat: 'gold' });
+    }
+    b.tor(0.12, 0.015, [0.1, hy + 0.55, w / 2 + 0.05], 0x2a2c2e, mp({ r: [0, Math.PI / 2, 0] })); // ring sight
+    if (t >= 1) { b.box(0.3, 0.05, 0.26, [-0.55, hy - 0.1, w / 2 + 0.2], 0x3a3d40, mp()); b.limb([-0.55, 0.95, w / 2 + 0.2], [-0.55, hy - 0.12, w / 2 + 0.2], 0.03, 0x3a3d40, mp()); }
+    if (t === 2) { b.limb([-0.55, hy + 0.3, 0], [-0.55, hy + 0.9, 0], 0.04, 0x8a8f94, mp()); b.hemi(0.38, 0.12, 0.38, [-0.5, hy + 0.95, 0], 0xd9dccf, mp({ r: [0, 0, -1.3] })); b.sph(0.05, 0.05, 0.05, [-0.38, hy + 0.97, 0], 0x7fd3ff, { glow: true }); }
   },
   unsc_rail(b, t) {
-    turretBase(b, t); const hy = 1.2;
-    b.sph(0.95, 0.42, 0.5, [-0.1, hy, 0], [0x5a6068, 0x555b62, 0x4a4f55][t]); b.box(0.9, 0.2, 0.6, [-0.3, hy + 0.3, 0], 0x40454b);
-    for (const s of [1, -1]) b.box(1.7 + t * 0.2, 0.1, 0.07, [1.35 + t * 0.1, hy, 0.13 * s], 0x2a2d30);
-    const n = 6 + t * 2; for (let i = 0; i < n; i++) b.tor(0.13, 0.035, [0.65 + i * 0.22, hy, 0], 0x40e0ff, { r: [0, Math.PI / 2, 0], glow: true });
-    b.barrel([0.5, hy, 0], 1.7 + t * 0.2, 0.05, 0x9af4ff, { glow: true });
-    if (t >= 1) for (const s of [1, -1]) { b.sph(0.45, 0.15, 0.15, [-0.1, hy, 0.62 * s], 0x50555c); b.limb([-0.1, hy, 0.5 * s], [-0.1, hy, 0.3 * s], 0.05, 0x333333); }
-    if (t === 2) { b.sph(0.2, 0.2, 0.2, [0.45, hy, 0], 0x80ffff, { glow: true }); for (const s of [1, -1]) b.box(1.2, 0.04, 0.04, [-0.1, hy + 0.2, 0.5 * s], 0xd8a020); }
+    turretBase(b, t); const hy = 1.25, HUL = 0x6a737c, RAIL = 0x464c52;
+    b.cyl(0.46, 0.52, 0.24, [0, 0.98, 0], OL2, mp({ seg: 10 }));
+    b.box(1.15, 0.46, 0.72, [-0.25, hy, 0], HUL, mp()); b.box(0.9, 0.08, 0.6, [-0.3, hy + 0.27, 0], 0x55606a, mp());
+    for (let i = 0; i < 6; i++) b.box(0.04, 0.16, 0.56, [-0.65 + i * 0.12, hy + 0.36, 0], 0x4a525a, mp()); // heat fins
+    const L = 1.8 + t * 0.25;
+    for (const s2 of [1, -1]) { b.box(L, 0.12, 0.08, [0.3 + L / 2, hy, 0.14 * s2], RAIL, mp()); b.box(L * 0.9, 0.04, 0.1, [0.3 + L * 0.45, hy + 0.08, 0.14 * s2], 0x2e3236, mp()); }
+    const n = 6 + t * 2; for (let i = 0; i < n; i++) b.tor(0.15, 0.03, [0.55 + i * (L - 0.4) / n, hy, 0], 0x40e0ff, { r: [0, Math.PI / 2, 0], glow: true });
+    b.barrel([0.35, hy, 0], L, 0.045, 0x9af4ff, { glow: true });
+    const caps = 2 + t; for (const s2 of [1, -1]) for (let i = 0; i < caps; i++) { const x = -0.6 + i * 0.28; b.cyl(0.1, 0.1, 0.42, [x, hy - 0.02, 0.47 * s2], 0x3c4650, mp({ seg: 10 })); b.cyl(0.105, 0.105, 0.04, [x, hy + 0.12, 0.47 * s2], 0x40e0ff, { glow: true, seg: 10 }); }
+    if (t >= 1) for (const s2 of [1, -1]) b.limb([-0.8, hy - 0.15, 0.3 * s2], [-0.8, 0.86, 0.55 * s2], 0.04, 0x2a2c2e, mp()); // power cables
+    if (t === 2) { b.sph(0.2, 0.2, 0.2, [0.4, hy, 0], 0x80ffff, { glow: true }); for (const s2 of [1, -1]) b.box(1.2, 0.04, 0.04, [-0.1, hy + 0.25, 0.37 * s2], 0xe0b030, mp()); }
   },
   unsc_firebase(b, t) {
     const m = [0x5b5f55, 0x4f534c, 0x464a44][t];
@@ -336,12 +383,12 @@ const T: Record<string, Fn> = {
     b.sph(0.14, 0.14, 0.14, [0.1, 1.95, 0], 0xffd040, { glow: true }); b.ring(6, 0.18, 0, (x, z) => b.cyl(0, 0.03, 0.2, [0.1 + x, 1.95, z], 0xff8020, { glow: true, seg: 4, r: [z * 5, 0, -x * 5] }));
   },
   stone_wall(b, t) {
-    const st = [0x6a6660, 0x5e5a55, 0x4a4845][t], h = 0.9 + t * 0.25;
+    const st = [0xe4dccb, 0xd8d0bf, 0xc9c1b1][t], h = 0.9 + t * 0.25; // t170: was grey 'metal' (near black); now stone
     b.ring(12, 1.35, 0, (x, z, a) => b.sph(0.32, 0.17, 0.2, [x * 1.05, 0.17, z * 0.95], 0xa89a70, { r: [0, -a + Math.PI / 2, 0] }));
-    b.box(2.2, h, 0.32, [0, h / 2, 0.8], st); b.box(2.2, h, 0.32, [0, h / 2, -0.8], st); b.box(0.32, h, 1.9, [0.95, h / 2, 0], st); b.box(0.32, h, 1.9, [-0.95, h / 2, 0], st);
+    b.box(2.2, h, 0.32, [0, h / 2, 0.8], st, { mat: 'stone' }); b.box(2.2, h, 0.32, [0, h / 2, -0.8], st, { mat: 'stone' }); b.box(0.32, h, 1.9, [0.95, h / 2, 0], st, { mat: 'stone' }); b.box(0.32, h, 1.9, [-0.95, h / 2, 0], st, { mat: 'stone' });
     b.box(1.7, 0.1, 1.3, [0, 0.12, 0], 0x4a4036);
-    if (t >= 1) { for (let i = 0; i < 5; i++) { b.box(0.28, 0.25, 0.36, [-0.88 + i * 0.44, h + 0.12, 0.8], st); b.box(0.28, 0.25, 0.36, [-0.88 + i * 0.44, h + 0.12, -0.8], st); } b.box(0.05, 0.6, 0.45, [1.12, 0.3, 0], 0x2a2018); }
-    if (t === 2) { b.box(0.9, 1.9, 0.9, [-0.2, 0.95, 0], 0x3e3c3a); b.box(0.92, 0.06, 0.92, [-0.2, 1.4, 0], 0x40a0ff, { glow: true }); b.box(1.0, 0.12, 1.0, [-0.2, 1.95, 0], 0x2a2a2a);
+    if (t >= 1) { for (let i = 0; i < 5; i++) { b.box(0.28, 0.25, 0.36, [-0.88 + i * 0.44, h + 0.12, 0.8], st, { mat: 'stone' }); b.box(0.28, 0.25, 0.36, [-0.88 + i * 0.44, h + 0.12, -0.8], st, { mat: 'stone' }); } b.box(0.05, 0.6, 0.45, [1.12, 0.3, 0], 0x2a2018); }
+    if (t === 2) { b.box(0.9, 1.9, 0.9, [-0.2, 0.95, 0], 0xc9c1b1, { mat: 'stone' }); b.box(0.92, 0.06, 0.92, [-0.2, 1.4, 0], 0x40a0ff, { glow: true }); b.box(1.0, 0.12, 1.0, [-0.2, 1.95, 0], 0x55595e, { mat: 'paint' });
       b.limb([-0.2, 2.0, 0], [-0.2, 3.1, 0], 0.03, 0x999999); b.sph(0.06, 0.06, 0.06, [-0.2, 3.12, 0], 0xff3030, { glow: true }); }
   },
   boomerang_monkey(b, t) {

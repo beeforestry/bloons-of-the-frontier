@@ -282,7 +282,7 @@ export async function heli(t: number): Promise<THREE.Group> {
 /** Tidebreaker Destroyer: waterline hull ~12-16 m, deck guns aim via userData.turret. */
 export function destroyer(t: number): THREE.Group {
   const g = new THREE.Group(), L = [12, 14, 16][Math.min(2, t)];
-  const dark = lam(0x2a3038, 'iron'), hull = lam(0x5a6a78, 'metal'), deck = lam(0x6a7888, 'metal');
+  const dark = lam(0x434a53, 'paint'), hull = lam(0x7c8994, 'paint'), deck = lam(0x8d98a3, 'paint'); // t170: naval grey paint (polished 'metal' read black)
   const white = lam(0xd8dce0, 'paint'), rust = lam(0x6a4a3a, 'rust'), gold = lam(0xffb35a, 'gold');
   // hull with slight bow rake + waterline rust streak
   g.add(at(new THREE.Mesh(new THREE.BoxGeometry(L, 1.4, 3.2 + t * 0.3), hull), 0, 0.7, 0));
