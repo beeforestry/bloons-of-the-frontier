@@ -87,6 +87,11 @@ export function loadGlbClone(name: string): Promise<THREE.Group> {
   return loadScene(name).then((s) => s.clone(true));
 }
 
+/** t169: GLB names (no extension) present in public/assets/glb at build time (vite.config.ts `__GLB_FILES__`). */
+declare const __GLB_FILES__: string[] | undefined;
+const SHIPPED = new Set<string>(typeof __GLB_FILES__ !== 'undefined' ? __GLB_FILES__ : []);
+export const glbShipped = (name: string) => SHIPPED.has(name);
+
 /** Tower id → Blender hero GLB (max-tier silhouette / sprite-projected). */
 export const TOWER_GLB: Record<string, string> = {
   dart_monkey: 'tower_dart_tripo', // t158: Tripo3D H2.5 Frontier Dart Scout Monkey, 20k tris, 1024 WebP, meshopt
@@ -199,3 +204,30 @@ export const TRIPO_VM: Record<string, TripoVmSpec> = {
     flashK: 1.35,
   },
 };
+
+/** t169: the next TRELLIS.2 tower models (scripts/trellis2-generate.py + trellis2-optimize.mjs). Each one is used as soon as
+ *  public/assets/glb/<name>.glb is committed (no code change); until then the tower keeps its procedural towers3d.ts model.
+ *  Either way Possess adds the per-tier accents from tierFx.ts on top. */
+export const TOWER_GLB_NEXT: Record<string, string> = {
+  tesla_coil: 'tower_tesla_coil_trellis',
+  flame_melon_mortar: 'tower_flame_melon_mortar_trellis',
+  unsc_firebase: 'tower_unsc_firebase_trellis',
+  unsc_depot: 'tower_unsc_depot_trellis',
+};
+/** Tower id → GLB to load, or undefined for the procedural model. */
+export function towerGlb(id: string): string | undefined {
+  const n = TOWER_GLB[id] ?? TOWER_GLB_NEXT[id];
+  return n && (id in TOWER_GLB || glbShipped(n)) ? n : undefined;
+}
+
+/** t169: pad building id (src/data/buildings.ts) → GLB, same pattern as TOWER_GLB (GLTFLoader + MeshoptDecoder, base on y=0,
+ *  centred, fits the 3.4 m pad). Loaded automatically once public/assets/glb/<name>.glb exists; until then Possess draws
+ *  buildingMesh3d() from towers3d.ts. The tier accents in tierFx.ts go on top of either. */
+export const BUILDING_GLB: Record<string, string> = {
+  reactor: 'bldg_reactor_trellis',
+  supply: 'bldg_supply_trellis',
+  barracks: 'bldg_barracks_trellis',
+};
+export function buildingGlb(id: string): string | undefined {
+  const n = BUILDING_GLB[id]; return n && glbShipped(n) ? n : undefined;
+}

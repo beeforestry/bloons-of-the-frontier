@@ -46,16 +46,18 @@ import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93
 import { oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
 import { loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
-import { BOARD_M } from '../game/Game';
+import { BOARD_M, SOLID_M } from '../game/Game';
 import { tank, heli, destroyer, beacon, prop, gun, hand, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
 import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
-import { loadGlbClone, loadGlbParts, TOWER_GLB, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM } from './glbModels';
+import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM } from './glbModels';
 import { setMatQuality, matOf } from './mats';
-import { towerMesh } from './towers3d';
+import { towerMesh, buildingMesh3d, BUILDING_3D_IDS } from './towers3d';
+import { tierFx, localBox, type TierFx } from './tierFx';
+import type { Building } from '../entities/Building';
 import { FpBuild, type BuildOv } from './build';
 import { FpPhysics } from './physics';
 import { newRig, poseRig, stepRig, suspSpec, type GroundFn, type Rig } from './suspension';
@@ -289,7 +291,9 @@ export class Possess {
     if (this.walkPh.size > 1500) for (const q of this.walkPh.keys()) if (!q.alive) this.walkPh.delete(q);
     return w.ph;
   } private bossTpl = new Map<string, THREE.Group>();
-  private bossModels = new Map<Enemy, THREE.Group>(); private towerModels = new Map<Tower, { root: THREE.Group; head: THREE.Group; veh?: 'tank' | 'heli' | 'destroyer' | 'beacon'; tier?: number; model?: THREE.Group; base?: number }>();
+  private bossModels = new Map<Enemy, THREE.Group>(); private towerModels = new Map<Tower, { root: THREE.Group; head: THREE.Group; veh?: 'tank' | 'heli' | 'destroyer' | 'beacon'; tier?: number; model?: THREE.Group; base?: number; fx?: TierFx }>();
+  /** t169: pad buildings (Supply / Reactor / Barracks) drawn per building and tier, rebuilt when one is built or upgraded. */
+  private padModels = new Map<Building, { root: THREE.Group; body: THREE.Group; key: string; gy: number; model?: THREE.Object3D; fx?: TierFx }>();
   private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string; rig?: Rig }>();
   /** t147: suspension rigs for parked vehicles and the one you drive (wheel rays on the Jolt world, else the terrain). */
   private parkedRig = new Map<number, Rig>(); private myRig: (Rig & { hd: number; ux: number; uy: number }) | null = null;
@@ -302,7 +306,7 @@ export class Possess {
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private clouds: THREE.Mesh | null = null; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
-  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0, proc: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, undead: 0, cemetery: 0, breakwater: 0, osm: null as null | OsmSet['stats'] };
+  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0, proc: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, pads3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, undead: 0, cemetery: 0, breakwater: 0, osm: null as null | OsmSet['stats'] };
   /** 2026-11-19 living ocean (src/fps/ocean.ts): Gerstner swell + fresnel + shore foam; vm.ocean = test hook. */
   ocean: Ocean | null = null;
   /** 2026-11-23 cliff spray (src/fps/spray.ts): swell-timed white water on cliffs / sea walls / riprap; vm.spray = test hook. */
@@ -508,10 +512,10 @@ export class Possess {
       if (morro && e.kind === 'garita') { void fortP.then(() => { if (!this.fortFailed || !this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); scene.add(b); }); continue; }
       void fortP.then(() => { if (!this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); b.rotation.y = ((e.x * 13 + e.y * 7) % 628) / 100; scene.add(b); });
     }
-    // buildings (HQ keep + pads)
+    // buildings: the HQ keep is static here; pad buildings are drawn per tier by syncPads() (t169)
     const stone = lam(g.map.id === 'morro' ? 0xc9a462 : 0x8b8f99), roof = lam(g.map.id === 'morro' ? 0x8a4a2e : 0x3a6fd0); // t80: El Morro HQ in ochre plaster + terracotta
     const colonial = g.map.id === 'morro' ? colonialMats() : null;
-    for (const b of g.buildings) if (b.alive) {
+    for (const b of g.buildings) if (b.alive && (b.isHQ || !BUILDING_3D_IDS.includes(b.data.id))) {
       const grp = new THREE.Group();
       if (colonial) { grp.add(b.isHQ ? guardhouse(colonial) : hut(colonial)); grp.rotation.y = 0.35; }
       else if (b.isHQ) {
@@ -1069,28 +1073,11 @@ export class Possess {
   }
   /** t136: a tier-0 model of tower `id` with no Tower behind it (the first-person build ghost), scaled like a placed one. */
   private protoModel(id: string): THREE.Object3D {
-    const root = new THREE.Group(), glb = TOWER_GLB[id];
+    const root = new THREE.Group(), glb = towerGlb(id);
     root.scale.setScalar(towerById(id).tiers[0].visual?.scale ?? 1);
     if (glb) void loadGlbClone(glb).then((m) => { if (!this.alive) return; m.scale.setScalar(1.15); root.add(m); });
     else { const tm = towerMesh(id, 0); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
     return root;
-  }
-  /** t168: Arcane Mystic Obelisk (TRELLIS.2 model of our 2D sprite, ~3.6 m tall). Tier 1 adds the floating crystal on top,
-   *  tier 2 adds four orbiting shards, matching arcane_obelisk_1/2.webp so each upgrade looks bigger and brighter. */
-  private obeliskTierFx(model: THREE.Group, tier: number) {
-    if (tier < 1) return;
-    const crystal = (r: number, h: number, color: number) => {
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.1 + tier * 0.35, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.92 }));
-      m.scale.set(r, h, r); m.castShadow = false; return m;
-    };
-    const top = crystal(0.2, 0.42, 0xb98cff); top.name = 'obelisk_crystal'; top.position.set(0, 3.95, 0); model.add(top);
-    if (tier >= 2) {
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2 + Math.PI / 4;
-        const c = crystal(0.1, 0.24, 0xd0a8ff); c.name = 'obelisk_shard';
-        c.position.set(Math.cos(a) * 0.85, 3.75 + (i % 2) * 0.18, Math.sin(a) * 0.85); model.add(c);
-      }
-    }
   }
   private towerModel(t: Tower) {
     let m = this.towerModels.get(t);
@@ -1100,21 +1087,22 @@ export class Possess {
     if (mid === 'unsc_tank' || mid === 'unsc_heli' || mid === 'unsc_destroyer' || mid === 'unsc_beacon') {
       const root = new THREE.Group(), head = new THREE.Group(); root.add(head);
       const veh = (mid === 'unsc_tank' ? 'tank' : mid === 'unsc_heli' ? 'heli' : mid === 'unsc_destroyer' ? 'destroyer' : 'beacon') as 'tank' | 'heli' | 'destroyer' | 'beacon';
-      const mm: { root: THREE.Group; head: THREE.Group; veh: typeof veh; tier: number; model: THREE.Group | undefined; base?: number } = { root, head, veh, tier: t.tier, model: undefined };
+      const mm: { root: THREE.Group; head: THREE.Group; veh: typeof veh; tier: number; model: THREE.Group | undefined; base?: number; fx?: TierFx } = { root, head, veh, tier: t.tier, model: undefined };
       const load = veh === 'tank' ? tank(mt) : veh === 'heli' ? heli(mt) : Promise.resolve(veh === 'destroyer' ? destroyer(mt) : beacon(mt));
       void load.then((model) => { if (!this.alive) return; model.traverse((x) => { x.castShadow = true; }); head.add(model); mm.model = model; this.vm.vehicles++; const z = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()); this.vm.size[veh] = [z.x, z.y, z.z].map((n) => +n.toFixed(2)); });
       root.userData.veh = veh; this.scene.add(root); this.towerModels.set(t, mm); return mm;
     }
     // t71: Blender hero GLB for key towers (sprite-projected); head group aims with turret
-    const glbName = TOWER_GLB[mid];
+    const glbName = towerGlb(mid); // t169: TRELLIS.2 towers switch from procedural to GLB as soon as their file ships
     if (glbName) {
       const root = new THREE.Group(), head = new THREE.Group(); root.add(head);
-      const mm: { root: THREE.Group; head: THREE.Group; veh?: undefined; tier: number; model?: THREE.Group; base?: number } = { root, head, tier: t.tier, base: 1, model: undefined };
+      const mm: { root: THREE.Group; head: THREE.Group; veh?: undefined; tier: number; model?: THREE.Group; base?: number; fx?: TierFx } = { root, head, tier: t.tier, base: 1, model: undefined };
       void loadGlbClone(glbName).then((model) => {
-        if (!this.alive || !this.towerModels.get(t)) return;
+        if (!this.alive || this.towerModels.get(t) !== mm) return;
         // Model stands on y=0 facing +X; put in head so aim yaw rotates the whole hero
         model.scale.setScalar(1.15);
-        if (mid === 'arcane_obelisk') this.obeliskTierFx(model, mt); // t168: TRELLIS.2 base model + floating crystals that grow with the tier
+        // t168/t169: one GLB per tower + procedural accents that grow with the tier (tierFx.ts: obelisk crystals, tesla rings, …)
+        const fx = tierFx(mid, mt, localBox(model)); if (fx) { model.add(fx.group); mm.fx = fx; }
         head.add(model); mm.model = model; this.vm.towers3d['glb_' + glbName] = (this.vm.towers3d['glb_' + glbName] ?? 0) + 1;
         const z = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
         this.vm.size[glbName] = [z.x, z.y, z.z].map((n) => +n.toFixed(2));
@@ -1122,10 +1110,50 @@ export class Possess {
       this.scene.add(root); this.towerModels.set(t, mm); return mm;
     }
     const tm = towerMesh(mid, mt); // t44: per-tower, per-tier procedural model (merged + cached geometry)
-    if (tm) { this.vm.towers3d[tm.root.userData.tower3d] = (this.vm.towers3d[tm.root.userData.tower3d] ?? 0) + 1; this.scene.add(tm.root); m = { root: tm.root, head: tm.head, tier: t.tier, base: tm.root.scale.x }; this.towerModels.set(t, m); return m; }
+    if (tm) { this.vm.towers3d[tm.root.userData.tower3d] = (this.vm.towers3d[tm.root.userData.tower3d] ?? 0) + 1; this.scene.add(tm.root);
+      const fx = tierFx(mid, mt, localBox(tm.root)); if (fx) tm.root.add(fx.group); // t169: the same animated tier accents as on the GLB
+      m = { root: tm.root, head: tm.head, tier: t.tier, base: tm.root.scale.x, ...(fx ? { fx } : {}) }; this.towerModels.set(t, m); return m; }
     const root = new THREE.Group(), head = new THREE.Group(); root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0));
     head.add(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(new THREE.Color(factionInfo(t.data.faction).color).getHex()))); head.position.y = 2.0; root.add(head);
     this.scene.add(root); m = { root, head, tier: t.tier }; this.towerModels.set(t, m); return m;
+  }
+
+  /** t169: draw every built / constructing pad building at its tier, seated on the first-person ground (standH).
+   *  A new tier (build finished, upgrade finished) swaps the model; a construction grows up out of the pad with its progress. */
+  private syncPads(dt: number) {
+    const g = this.g, seen = new Set<Building>();
+    for (const b of g.buildings) {
+      if (!b.alive || b.isHQ || !BUILDING_3D_IDS.includes(b.data.id)) continue;
+      seen.add(b);
+      const tier = Math.max(0, b.tier), key = b.data.id + ':' + tier;
+      let m = this.padModels.get(b);
+      // rebuild on a new tier, or when the ground under the pad changed (El Morro's fine heights arrive after the scene)
+      if (m && (m.key !== key || Math.abs(standH(g.map, b.x, b.y) - m.gy) > 0.05)) { this.scene.remove(m.root); this.padModels.delete(b); m = undefined; }
+      if (!m) m = this.padModel(b, tier, key);
+      const vs = b.t.visual?.scale ?? 1, grow = b.tier < 0 ? 0.12 + 0.88 * b.progress : 1;
+      m.root.position.set(b.x * S, m.gy, b.y * S);
+      m.body.scale.set(1, vs * grow, 1); // footprint stays on the 3.4 m pad collider; taller with the tier
+      if (m.fx) { m.fx.group.visible = b.tier >= 0; m.fx.update(g.paused || b.tier < 0 ? 0 : dt); }
+    }
+    for (const [b, m] of this.padModels) if (!seen.has(b)) { this.scene.remove(m.root); this.padModels.delete(b); }
+  }
+  private padModel(b: Building, tier: number, key: string) {
+    const root = new THREE.Group(); root.name = 'pad_' + key; root.userData.building3d = key;
+    // seat on the ground under the pad's centre; where the ground falls away under a corner (pads on El Morro's slopes),
+    // a concrete foundation runs down to the lowest corner so the building never overhangs a drop
+    const H = SOLID_M.padHalf, gy = standH(this.g.map, b.x, b.y), low = Math.min(...[[H, H], [-H, H], [H, -H], [-H, -H]].map(([dx, dz]) => standH(this.g.map, b.x + dx / S, b.y + dz / S)));
+    const body = new THREE.Group(); root.add(body);
+    const m: { root: THREE.Group; body: THREE.Group; key: string; gy: number; model?: THREE.Object3D; fx?: TierFx } = { root, body, key, gy };
+    if (gy - low > 0.08) { const d = Math.min(12, gy - low) + 0.1, fg = new THREE.BoxGeometry(H * 2, d, H * 2); fg.setAttribute('color', new THREE.Float32BufferAttribute(new Array(fg.attributes.position.count * 3).fill(0.82), 3)); const f = new THREE.Mesh(fg, matOf('concrete')); f.name = 'pad_foundation'; f.position.y = -d / 2 + 0.02; f.castShadow = true; f.receiveShadow = true; root.add(f); root.userData.foundation = +d.toFixed(2); }
+    const use = (model: THREE.Object3D, src: string) => {
+      const fx = tierFx(b.data.id, tier, localBox(model)); if (fx) { model.add(fx.group); m.fx = fx; }
+      m.body.add(model); m.model = model; const k = src + ':' + key; this.vm.pads3d[k] = (this.vm.pads3d[k] ?? 0) + 1;
+    };
+    const proc = () => { const bm = buildingMesh3d(b.data.id, tier); if (bm) use(bm.root, 'proc'); };
+    const glb = buildingGlb(b.data.id);
+    if (glb) void loadGlbClone(glb).then((model) => { if (this.alive && this.padModels.get(b) === m) use(model, 'glb'); }).catch(() => { if (this.alive && this.padModels.get(b) === m && !m.model) proc(); });
+    else proc();
+    this.scene.add(root); this.padModels.set(b, m); return m;
   }
 
   // ------------------------------------------------------------------ HUD + input
@@ -2206,8 +2234,10 @@ export class Possess {
       m.root.visible = t !== me; m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S); m.head.rotation.y = -t.aim;
       if (m.veh === 'heli') { m.root.position.y += 6 + Math.sin(performance.now() / 640 + t.uid) * 0.3; const md = m.model?.userData; if (md) { (md.rotor as THREE.Object3D).rotation.y += dt * 24; (md.tail as THREE.Object3D).rotation.z += dt * 40; } }
       else if (!m.veh) m.root.scale.setScalar((m.base ?? 1) * (t.t.visual.scale ?? 1));
+      m.fx?.update(g.paused ? 0 : dt); // t169: tier accents freeze while paused
     }
     for (const [t, m] of this.towerModels) if (!tl.has(t)) { this.scene.remove(m.root); this.towerModels.delete(t); }
+    this.syncPads(dt);
     // troops (instanced), coloured by faction / co-op owner. t77: Vanguard troops use their own per-tier Blender GLB set.
     let nu = 0; const ug: Record<string, string[]> = {};
     for (const u of g.units) {
