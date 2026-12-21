@@ -8,6 +8,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { assetUrl } from '../assetUrl';
 
+import { detailSurface } from './surfaceDetail';
+
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // t150: Tripo Marksman is meshopt + WebP
 const sceneCache = new Map<string, Promise<THREE.Group>>();
 const geoCache = new Map<string, Promise<THREE.BufferGeometry>>();
@@ -23,6 +25,7 @@ function loadScene(name: string): Promise<THREE.Group> {
         m.castShadow = true;
         m.receiveShadow = true;
         const mat = m.material as THREE.MeshStandardMaterial;
+        if (mat && m.geometry.hasAttribute('uv')) detailSurface(mat);
         if (mat && 'envMapIntensity' in mat) mat.envMapIntensity = 0.85;
       });
       return root;
