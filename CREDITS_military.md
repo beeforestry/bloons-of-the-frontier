@@ -287,3 +287,6 @@ Sizes are the shipped files.
 | props/oad_palisade_bamboo.glb | Special palisade bamboo long — 0 A.D. art by Wildfire Games, https://www.wildfiregames.com/ (GLB conversion: CodePawl, https://huggingface.co/datasets/codepawl/0ad-art-glb, `objects/structures-special-palisade-bamboo-long`) | Wildfire Games | CC BY-SA 3.0 — https://creativecommons.org/licenses/by-sa/3.0/ | bamboo palisade lines on the El Morro land approach and the Isla de Cabras south shore (153 KB) |
 | props/ph_modular_wooden_pier.glb | Modular Wooden Pier — https://polyhaven.com/a/modular_wooden_pier | Rico Cilliers, Poly Haven | CC0-1.0 | Isla de Cabras: wooden pier running from the south shore into the bay (405 KB) |
 The bamboo palisade GLB is an adaptation (transforms baked, meshopt re-encoded) of CC BY-SA 3.0 art; `props/oad_palisade_bamboo.glb` and its adapted mesh/texture data are distributed under CC BY-SA 3.0.
+
+## Field tent canopy (PR #17)
+The first-person field tent uses a project-authored flysheet, posts and guy lines with the existing [Poly Haven Fabric Pattern 05](https://polyhaven.com/a/fabric_pattern_05) material ([CC0](https://polyhaven.com/license)). The overhead tent sprite retains the Kenney Survival Kit reference listed above.

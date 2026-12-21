@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { assetUrl } from '../assetUrl';
+import { fieldTent } from './fieldTent';
 import { matOf, type MatKind } from './mats';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -479,6 +480,7 @@ async function phProp(k: PropKind): Promise<THREE.Group | null> {
 }
 export async function prop(k: PropKind): Promise<THREE.Group> {
   if (k === 'sandbags') return sandbags();
+  if (k === 'tent') return fieldTent();
   try { const p = await phProp(k); if (p) return p; } catch (e) { console.warn('ph prop', k, e); } // fall back to the Kenney set below
   const g = new THREE.Group();
   if (k === 'supply') { // ammo crates + barrels on a pallet footprint ~3 x 2.4 m
@@ -487,8 +489,6 @@ export async function prop(k: PropKind): Promise<THREE.Group> {
     g.add(await piece('barrel', SIZE.barrel, 1.45, 0.55, 0, 0, 0x4f5f3a), await piece('barrel', SIZE.barrel, -1.35, 0.8, 0, 0, 0x4f5f3a));
   } else if (k === 'fuel') {
     for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [1.4, 0.1]]) g.add(await piece('barrel', SIZE.barrel, x, z, x * 2, 0, x > 1 ? 0x8a2e22 : 0x4f5f3a));
-  } else if (k === 'tent') {
-    const t = await piece('tent', SIZE.tent, 0, 0, 0); recolor(t, () => 0x6f7550, true); g.add(t);
   } else if (k === 'barrier') {
     g.add(await piece('barrier', SIZE.barrier, -1.25, 0, 0.15, 0, 0x8a7a5a), await piece('barrier', SIZE.barrier, 1.25, 0, -0.15, 0, 0x8a7a5a));
   }
