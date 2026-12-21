@@ -92,6 +92,24 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   a rolled edge. The held gun's materials get a texture-driven lift, so the gun no longer reads as a black silhouette.
 - Tuning: `WEAPON_FEEL`, `recoilProfile`, `ENEMY_FEEL` in `src/fps/weaponFeel.ts`. Test: `npm run test:feel`.
 
+### Combat feel polish (AAA pass)
+- **Reload motion:** on R / RB / ↻ the gun rolls onto its side and dips, jerks down as the magazine comes out, jolts up
+  as the new one goes in, racks back, then settles (driven by the magazine timer, so Fast Hands speeds it up).
+- **Kill confirm:** when the enemy you hit dies, a ~40 ms hitstop freezes the gun and local effects, the view
+  punches in ~2° of FOV (more for bosses and Brutes), and the camera gets a light thump.
+- **Drops and landing:** stepping off a ledge or wall top no longer snaps the eye down. You fall with gravity and the
+  view and gun dip when you land. Stairs, teleports, vehicles and towers are not affected.
+- **Smoother aim:** the aim-down-sights pose and FOV follow an eased curve instead of a straight ramp.
+- **Wall sparks:** shots that hit stone throw hot streaks that bounce and fade, on top of the bullet hole and dust.
+- **Barrel smoke:** sustained fire heats the barrel. A hot barrel sheds grey wisps from the muzzle and keeps
+  smoking briefly after you let go.
+- **Accessibility and cost:** the camera thump and landing dip follow the screen-shake setting (none when Off). With
+  '⚡ Reduce flashing', sparks are fewer, dimmer and not additive. Sparks and smoke are pooled, with smaller caps
+  on phones and on medium/low quality.
+- Code: `src/fps/viewmodelAnim.ts` (`COMBAT_FEEL`, `CombatFeel`, `reloadPose`) and `src/fps/impactFx.ts` (`Sparks`,
+  `MuzzleSmoke`). Tests: `npx tsx tests/unit_viewmodelAnim.ts`, `npm run test:feel` (36 checks),
+  `node tests/shots_feel.mjs` (fires into an El Morro wall and saves screenshots).
+
 ## Photoreal pass (t130, free CC0 assets from Poly Haven)
 - **Sky:** a photographed partly cloudy sky (Poly Haven pure-sky HDRI) replaces the gradient dome. The environment light comes from the
   same sky, and the sun light sits where the photo's sun is (48° up, near-white midday light). War maps keep their smoky sky.
