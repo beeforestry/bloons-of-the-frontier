@@ -1,0 +1,51 @@
+{
+  "batch": "batch2-defenses",
+  "out": "public/assets/props",
+  "assets": [
+    {
+      "name": "ph_wooden_barrels_01",
+      "source": "polyhaven",
+      "id": "wooden_barrels_01",
+      "tris": 6000,
+      "tex": 512,
+      "keep": [
+        "barrel0[12]$"
+      ]
+    },
+    {
+      "name": "ph_wine_barrel_01",
+      "source": "polyhaven",
+      "id": "wine_barrel_01",
+      "tris": 4000,
+      "tex": 512
+    },
+    {
+      "name": "gp_sandbag_wall",
+      "source": "codepawl/google-poly-glb",
+      "id": "sand-bag-wall-1-5jck-lptf4f",
+      "tris": 3000,
+      "tex": 512
+    },
+    {
+      "name": "ob_watch_tower",
+      "source": "codepawl/objaverse-clean-glb",
+      "id": "watch-tower-cb1bea64",
+      "tris": 4000,
+      "tex": 512
+    },
+    {
+      "name": "oad_palisade_bamboo",
+      "source": "codepawl/0ad-art-glb",
+      "id": "structures-special-palisade-bamboo-long",
+      "tris": 3000,
+      "tex": 512
+    },
+    {
+      "name": "ph_modular_wooden_pier",
+      "source": "polyhaven",
+      "id": "modular_wooden_pier",
+      "tris": 8000,
+      "tex": 512
+    }
+  ]
+}

@@ -9,7 +9,10 @@
 //   - Warm flickering colonial lantern glow (flame core + soft additive halo sprite, zero extra PointLights, reduceFlash-aware).
 //   - Gentle coastal breeze sway on the tropical PBR plants (pachira, anthurium).
 //   - Pause-safe animation (holds phase cleanly while paused) + openPropsInfo() telemetry hook.
-// Credits: CREDITS_military.md → "Batch 1".
+// Batch 2 defenses & fortifications (scripts/open-assets/batch2-defenses.json): Poly Haven CC0 powder barrels / wine kegs
+//   and a modular wooden pier, Google Poly sandbag walls (CC-BY-3.0), Objaverse wooden watchtower (CC-BY-4.0),
+//   0 A.D. bamboo palisade (CC BY-SA 3.0). Batch 1 polish: the dark iron cannons are brightened (metalness cap + albedo lift).
+// Credits: CREDITS_military.md → "Batch 1" and "Batch 2".
 // =============================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -74,6 +77,25 @@ const MORRO: Place[] = [
   { name: 'ph_wooden_lantern_01', x: 2200, y: 1562, ry: -0.4, s: 1.6, glow: true },
   // merchant ship at anchor in the bay, north of the fort
   { name: 'ph_dutch_ship_medium', x: 2950, y: 760, ry: 2.2, s: 1.0, mode: 'water', draft: 0.6 },
+  // ---- Batch 2 defenses & fortifications ----
+  // Santa Barbara battery: powder barrels + keg behind the guns, sandbag traverses at both ends of the gun line
+  { name: 'ph_wooden_barrels_01', x: 2300, y: 1232, ry: 0.15, s: 1.15 },
+  { name: 'ph_wine_barrel_01', x: 2336, y: 1240, ry: 0.8, s: 1.2 },
+  { name: 'ph_wine_barrel_01', x: 2346, y: 1244, ry: 2.1, s: 1.1 },
+  { name: 'gp_sandbag_wall', x: 2248, y: 1186, ry: Math.PI + 0.1, s: 2.6 },
+  { name: 'gp_sandbag_wall', x: 2412, y: 1192, ry: Math.PI + 0.4, s: 2.6 },
+  // main plaza gun deck: powder kegs and barrels behind the two west-facing cannons, sandbags beside them
+  { name: 'ph_wooden_barrels_01', x: 2472, y: 1532, ry: Math.PI / 2, s: 1.1 },
+  { name: 'ph_wine_barrel_01', x: 2468, y: 1482, ry: 0.3, s: 1.2 },
+  { name: 'gp_sandbag_wall', x: 2422, y: 1458, ry: -Math.PI / 2, s: 2.4 },
+  { name: 'gp_sandbag_wall', x: 2430, y: 1578, ry: -Math.PI / 2, s: 2.4 },
+  // land approach from the esplanade (west): wooden watchtower + bamboo palisade line + sandbags covering the road
+  { name: 'ob_watch_tower', x: 2095, y: 1408, ry: 1.35, s: 6.5 },
+  { name: 'oad_palisade_bamboo', x: 2138, y: 1362, ry: 1.25, s: 0.8, dy: -2.3 },
+  { name: 'oad_palisade_bamboo', x: 2122, y: 1652, ry: 1.75, s: 0.8, dy: -2.3 },
+  { name: 'gp_sandbag_wall', x: 2168, y: 1448, ry: 1.45, s: 2.6 },
+  { name: 'gp_sandbag_wall', x: 2162, y: 1572, ry: 1.7, s: 2.6 },
+  { name: 'ph_wine_barrel_01', x: 2186, y: 1452, ry: 1.0, s: 1.15 },
 ];
 
 const CABRAS: Place[] = [
@@ -94,6 +116,22 @@ const CABRAS: Place[] = [
   { name: 'ph_anthurium_botany_01', x: 540, y: 1262, ry: 0.2, s: 2.2 },
   { name: 'ph_pachira_aquatica_01', x: 1010, y: 1500, ry: 3.0, s: 2.4 },
   { name: 'ph_anthurium_botany_01', x: 1060, y: 1520, ry: 1.1, s: 2.2 },
+  // ---- Batch 2 defenses & fortifications ----
+  // coastal defense perimeter on the south shore by El Canuelo: sandbag posts + bamboo palisade line facing the sea
+  { name: 'gp_sandbag_wall', x: 668, y: 1524, ry: 0.1, s: 2.6 },
+  { name: 'gp_sandbag_wall', x: 694, y: 1526, ry: 0.1, s: 2.6 },
+  { name: 'oad_palisade_bamboo', x: 830, y: 1462, ry: 0.05, s: 0.8, dy: -2.3 },
+  { name: 'oad_palisade_bamboo', x: 874, y: 1464, ry: 0.05, s: 0.8, dy: -2.3 },
+  { name: 'gp_sandbag_wall', x: 905, y: 1532, ry: -0.05, s: 2.6 },
+  // supply / ammo cluster by the shore stores
+  { name: 'ph_wooden_barrels_01', x: 636, y: 1448, ry: 0.6, s: 1.15 },
+  { name: 'ph_wine_barrel_01', x: 652, y: 1462, ry: 1.9, s: 1.2 },
+  { name: 'ph_wine_barrel_01', x: 578, y: 1444, ry: 0.4, s: 1.1 },
+  // wooden watchtower guarding the fort approach
+  { name: 'ob_watch_tower', x: 520, y: 1330, ry: 2.6, s: 6.5 },
+  { name: 'gp_sandbag_wall', x: 556, y: 1362, ry: 1.2, s: 2.4 },
+  // harbor pier running out from the south shore into the bay (deck above the water, piles below)
+  { name: 'ph_modular_wooden_pier', x: 960, y: 1612, ry: 0.0, s: 1.0, dy: -1.2 },
 ];
 
 const SWAY_PLANTS = new Set(['ph_pachira_aquatica_01', 'ph_anthurium_botany_01']);
@@ -102,17 +140,31 @@ function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-function prep(o: THREE.Object3D) {
+/** Props whose (near-)black metal read too dark in daylight: cap metalness and lift the albedo a little. */
+const BRIGHTEN: Record<string, { metalMax: number; roughMin: number; lift: number }> = {
+  ph_cannon_01: { metalMax: 0.45, roughMin: 0.5, lift: 1.45 },
+};
+
+function prep(o: THREE.Object3D, name = '') {
+  const br = BRIGHTEN[name];
   o.traverse((c) => {
     const m = c as THREE.Mesh;
     if (!m.isMesh) return;
     m.castShadow = true; m.receiveShadow = true;
     const mats = Array.isArray(m.material) ? m.material : [m.material];
-    for (const mm of mats) {
-      const st = mm as THREE.MeshStandardMaterial;
+    const out = mats.map((mm) => {
+      let st = mm as THREE.MeshStandardMaterial;
+      if (br && st.isMeshStandardMaterial && !st.userData.brightened) {
+        st = st.clone(); st.userData.brightened = true;
+        st.metalness = Math.min(st.metalness, br.metalMax);
+        st.roughness = Math.max(st.roughness, br.roughMin);
+        st.color.multiplyScalar(br.lift);
+      }
       if ('envMapIntensity' in st) st.envMapIntensity = 0.85;
       if (st.alphaMap || st.alphaTest > 0) st.side = THREE.DoubleSide;
-    }
+      return st;
+    });
+    m.material = Array.isArray(m.material) ? out : out[0];
   });
 }
 
@@ -392,7 +444,7 @@ export async function placeOpenProps(mapId: string, scene: THREE.Scene, g: Groun
   for (let idx = 0; idx < list.length; idx++) {
     const p = list[idx];
     const src = loaded.get(p.name); if (!src) continue;
-    const o = src.clone(true); prep(o);
+    const o = src.clone(true); prep(o, p.name);
     const s = p.s ?? 1; o.scale.setScalar(s); o.rotation.order = 'YXZ'; o.rotation.y = p.ry ?? 0;
     const box = new THREE.Box3().setFromObject(src);
     const wx = p.x * g.S, wz = p.y * g.S;

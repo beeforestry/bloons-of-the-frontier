@@ -272,3 +272,18 @@ Poly Haven assets: https://polyhaven.com/license (CC0, no attribution required; 
 | glb/tower_arcane_obelisk_trellis.glb | AI-generated with Microsoft TRELLIS.2 (https://github.com/microsoft/TRELLIS.2, MIT) through the public Hugging Face Space copy `cpuai/TRELLIS-2`, from our own 2D game sprite `public/assets/v3/arcane_obelisk_0.webp`. Optimised by `scripts/trellis2-optimize.mjs` (275k -> 12k tris, 512 px WebP, emissive rune mask, meshopt): 20.7 MB -> 328 KB | Generated from our own art; TRELLIS.2 code MIT | Arcane Mystic Obelisk tower in first person (all tiers; tiers 1-2 add floating crystals) |
 
 Pipeline: `scripts/trellis2-generate.py` (image -> raw GLB) then `scripts/trellis2-optimize.mjs` (raw GLB -> game GLB).
+
+
+## Batch 2 open-source defenses & fortifications — El Morro + Isla de Cabras (0 credits)
+Downloaded and optimised by `scripts/fetch-open-assets.mjs` with the manifest `scripts/open-assets/batch2-defenses.json`
+(node transforms baked, simplified to a triangle budget, 512 px WebP textures, meshopt). Placed by `src/fps/openProps.ts`.
+Sizes are the shipped files.
+| File | Source asset | Author(s) | License | Used for |
+|---|---|---|---|---|
+| props/ph_wooden_barrels_01.glb | Wooden Barrels 01 — https://polyhaven.com/a/wooden_barrels_01 (only the two intact barrels kept; broken pieces removed) | James Ray Cock, Poly Haven | CC0-1.0 | powder barrels: El Morro Santa Barbara battery + main plaza gun deck; Isla de Cabras shore supply cluster (295 KB) |
+| props/ph_wine_barrel_01.glb | Wine Barrel 01 — https://polyhaven.com/a/wine_barrel_01 | James Ray Cock, Poly Haven | CC0-1.0 | powder kegs beside the barrels on both maps (156 KB) |
+| props/gp_sandbag_wall.glb | sand bag wall 1 — Jeremy Eyring, Google Poly (archived at https://polygone.art/#page=model&guid=5JCK_lpTf4F; GLB conversion: CodePawl, https://huggingface.co/datasets/codepawl/google-poly-glb, `objects/sand-bag-wall-1-5jck-lptf4f`) | Jeremy Eyring | CC-BY-3.0 — https://creativecommons.org/licenses/by/3.0/ | sandbag traverses / firing posts on both maps (39 KB) |
+| props/ob_watch_tower.glb | Watch Tower — tylerlherring, https://sketchfab.com/3d-models/cb1bea64a32f40dab5dcbab1e590588f (GLB conversion: CodePawl, https://huggingface.co/datasets/codepawl/objaverse-clean-glb, `objects/watch-tower-cb1bea64`) | tylerlherring | CC-BY-4.0 — https://creativecommons.org/licenses/by/4.0/ | wooden watchtower on the El Morro land approach and the Isla de Cabras fort approach (313 KB) |
+| props/oad_palisade_bamboo.glb | Special palisade bamboo long — 0 A.D. art by Wildfire Games, https://www.wildfiregames.com/ (GLB conversion: CodePawl, https://huggingface.co/datasets/codepawl/0ad-art-glb, `objects/structures-special-palisade-bamboo-long`) | Wildfire Games | CC BY-SA 3.0 — https://creativecommons.org/licenses/by-sa/3.0/ | bamboo palisade lines on the El Morro land approach and the Isla de Cabras south shore (153 KB) |
+| props/ph_modular_wooden_pier.glb | Modular Wooden Pier — https://polyhaven.com/a/modular_wooden_pier | Rico Cilliers, Poly Haven | CC0-1.0 | Isla de Cabras: wooden pier running from the south shore into the bay (405 KB) |
+The bamboo palisade GLB is an adaptation (transforms baked, meshopt re-encoded) of CC BY-SA 3.0 art; `props/oad_palisade_bamboo.glb` and its adapted mesh/texture data are distributed under CC BY-SA 3.0.
