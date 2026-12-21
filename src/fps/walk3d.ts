@@ -21,8 +21,8 @@ export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): 
   const prev = mat.onBeforeCompile?.bind(mat), key = `walk${biped ? 'b' : 'm'}${f(top)}${f(amp)}`;
   m.onBeforeCompile = (sh, r) => {
     prev?.(sh, r);
-    sh.uniforms.uWalkU = u;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWalk; uniform float uWalkU;')
+    sh.uniforms.uWalkU = u; const uc = { value: 0 }; sh.uniforms.uCripple = uc; m.userData.crippleU = uc;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWalk; uniform float uWalkU;\nattribute float aCripple; uniform float uCripple; varying float vCripple;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   float wph = uWalkU + aWalk;
@@ -35,7 +35,13 @@ export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): 
   float swing = max(0.0, cos(phase));
   transformed.x += sin(phase) * ${f(amp)} * foot;
   transformed.y += swing * swing * ${f(lift)} * foot;
+  // t177: broken legs collapse: the lower (leg) vertices shrink in toward the body and drop, so the mob sags
+  float cr = max(aCripple, uCripple); vCripple = cr * hw;
+  transformed.xz *= 1.0 - 0.62 * cr * hw;
+  transformed.y *= 1.0 - 0.45 * cr * hw;
 }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCripple;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.2, 0.16), vCripple * 0.85);');
   };
   const pk = mat.customProgramCacheKey?.bind(mat); m.customProgramCacheKey = () => (pk ? pk() : '') + key + ':' + f(box.x) + ':' + f(box.z) + ':' + f(lift);
   return m;

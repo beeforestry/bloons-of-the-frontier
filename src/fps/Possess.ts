@@ -125,6 +125,10 @@ const TINT_C = new THREE.Color();
 const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t130b first-person climb rule: look-ahead (m) and the steepest rise a troop can walk up (m per m; stairs ~0.7, fort walls > 2). */
 /** t131: the same limit going down: wall faces are walls both ways (you can't drop off a bastion past a closed gate) */
+/** t177 weakspots: body fractions (of the drawn height) — at/above WEAK_HEAD = head / core crit, at/below WEAK_LEGS = legs. */
+export const WEAK_HEAD = 0.68, WEAK_LEGS = 0.36;
+/** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
+const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, bile_titan: 2.65 };
 export const CLIMB = { ahead: 0.45, maxSlope: 1.3, maxDrop: 1.3 };
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
@@ -281,7 +285,7 @@ export class Possess {
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
   perkKit: FpPerkKit | null = null;
-  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; eyes?: THREE.InstancedMesh }>();
+  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh }>();
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number }>();
   private walkPhase(e: Enemy, k: number, biped: boolean) {
@@ -343,6 +347,12 @@ export class Possess {
   private tracers: { line: THREE.Line; life: number }[] = []; private ring!: THREE.Mesh;
   private dummy = new THREE.Object3D(); private tmpC = new THREE.Color(); private raf = 0; private last = 0; private alive = true;
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
+  /** t177 weakspots: glowing head / core markers (one instanced octahedron per ground mob) + feedback state. */
+  private weakCore!: THREE.InstancedMesh; private weakLegs!: THREE.InstancedMesh; private weakSeen = new WeakMap<Enemy, { seq: number; broken: boolean }>();
+  private wsCall: HTMLElement | null = null; private wsCallT = 0;
+  readonly weakStats = { crits: 0, legHits: 0, breaks: 0, zone: '' as string };
+  /** t177: weakspot zone under the crosshair this frame. */
+  aimZone: 'head' | 'body' | 'legs' | undefined;
   private ray = new THREE.Raycaster(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3s = new THREE.Vector3();
 
   constructor(readonly host: PossessHost, obj: Target, opts: PossessOpts = {}) {
@@ -967,6 +977,11 @@ export class Possess {
     // t68: bug body lit with own painted v3 scavenger sprite; instanceColor tints to each bug's 2D hex
     const bugMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: enemySpriteTex('scavenger') });
     this.bugMesh = new THREE.InstancedMesh(mergeGeometries([body, headG, ...legs].map((x) => x.index ? x.toNonIndexed() : x))!, bugMat, 300);
+    { const cg = new THREE.OctahedronGeometry(0.075, 0); this.weakCore = new THREE.InstancedMesh(cg, new THREE.MeshBasicMaterial({ color: 0xffb23a, toneMapped: false, fog: false, transparent: true, opacity: 0.9 }), 300); this.weakCore.count = 0; this.weakCore.frustumCulled = false; this.weakCore.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(900).fill(1), 3); this.scene.add(this.weakCore); }
+    { // t177: broken-off leg chunks lying by a crippled mob's feet (dark, charred)
+      const parts = [0, 1, 2].map((i) => new THREE.BoxGeometry(0.34, 0.05, 0.06).rotateY(i * 1.1).translate(Math.cos(i * 2.1) * 0.42, 0.03, Math.sin(i * 2.1) * 0.42));
+      this.weakLegs = new THREE.InstancedMesh(mergeGeometries(parts.map((x) => x.toNonIndexed()))!, new THREE.MeshLambertMaterial({ color: 0x2a160e }), 300); this.weakLegs.count = 0; this.weakLegs.frustumCulled = false; this.scene.add(this.weakLegs);
+    }
     this.wormSwarm = new WormSwarm3D(this.scene, this.touch || this.vm.quality === 'low');
     // troops: capsule body + helmet visor (t64: cloth-tint material so distant troops still read textured)
     const ub = new THREE.CapsuleGeometry(0.32, 0.9, 4, 10).translate(0, 0.78, 0), uh = new THREE.BoxGeometry(0.34, 0.14, 0.22).translate(0.2, 1.4, 0);
@@ -1017,7 +1032,10 @@ export class Possess {
           });
           let eyes: THREE.InstancedMesh | undefined;
           if (ud) { eyes = new THREE.InstancedMesh(ud.eyes, eyeMaterial(), cap); eyes.count = 0; eyes.frustumCulled = false; this.scene.add(eyes); }
-          this.enemySets.set(id, { parts: meshes, n: 0, cap, glb: sk ? sk.glb : glb, walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes });
+          let top = 0.1; for (const p of parts) { p.geometry.computeBoundingBox(); top = Math.max(top, p.geometry.boundingBox!.max.y); }
+          const cripple = gait ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1) : undefined;
+          if (cripple) for (const p of parts) p.geometry.setAttribute('aCripple', cripple);
+          this.enemySets.set(id, { parts: meshes, n: 0, cap, glb: sk ? sk.glb : glb, walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes, top, cripple });
           if (sk) this.vm.undead = (this.vm.undead ?? 0) + 1;
           if (gait) this.vm.walk.sets++;
         }
@@ -1777,15 +1795,29 @@ export class Possess {
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     // crosshair ray -> enemy under the crosshair (manual direct hit) / aim point on the ground
     this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
-    let best: Enemy | null = null, bt = Infinity;
+    let best: Enemy | null = null, bt = Infinity, bestHy = 0;
     const range = this.rangePx() * S * 1.3;
+    const ro = this.ray.ray.origin, rd = this.ray.ray.direction, hh = Math.hypot(rd.x, rd.z);
     for (const e of this.isBug ? [] : g.enemies) {
       if (!e.alive || e === o) continue;
       const c = this.v2.set(e.x * S, this.ey(e), e.y * S), r = enemyR(e) * (e.data.boss || e.data.id === 'moab' ? 2.2 : 1.25);
+      // t177 weakspots: ground mobs are picked along their whole drawn body (a vertical capsule from the feet to the head),
+      // so aiming high at the head or low at the legs still counts; bloons / flyers keep the old centre sphere.
+      const col = this.weakColumn(e);
+      if (col && hh > 1e-4) {
+        const t = ((e.x * S - ro.x) * rd.x + (e.y * S - ro.z) * rd.z) / (hh * hh);
+        if (t <= 0 || t > range + r || t >= bt) continue;
+        const px = ro.x + rd.x * t - e.x * S, pz = ro.z + rd.z * t - e.y * S, py = ro.y + rd.y * t;
+        const cy = Math.max(col.y0, Math.min(col.y1, py)), dy = py - cy;
+        if (px * px + pz * pz + dy * dy < r * r) { bt = t; best = e; bestHy = (Math.max(col.y0 - r * 0.3, Math.min(col.y1, py)) - col.gy) / col.h; }
+        continue;
+      }
       const t = c.clone().sub(this.ray.ray.origin).dot(this.ray.ray.direction);
       if (t <= 0 || t > range + r || t >= bt) continue;
       if (this.ray.ray.distanceSqToPoint(c) < r * r) { bt = t; best = e; }
     }
+    const zone: 'head' | 'body' | 'legs' | undefined = best && this.weakColumn(best) ? (bestHy >= WEAK_HEAD ? 'head' : bestHy <= WEAK_LEGS ? 'legs' : 'body') : undefined;
+    this.aimZone = zone;
     const d = this.ray.ray.direction;
     // t137: the first wall along the crosshair: a bug behind it can't be picked, and the sim's hitscan stops there too
     this.occl.pump(this.locked || pad.active ? 4 : 8);
@@ -1821,7 +1853,7 @@ export class Possess {
     const sprinting = this.sprint && this.canIron && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     if (sprinting && (this.firing || this.padFire)) this.sprint = false;
-    const ctl: ManualCtl = { ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && this.sprintK < 0.35 && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && this.sprintK < 0.35 && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
@@ -2175,6 +2207,10 @@ export class Possess {
         else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, 0); m.scale.setScalar(k); }
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (glb) eg[id] = glb;
+        if (e.legsBroken) { // t177
+          const cu = m.userData.crippleU as { value: number } | undefined; m.traverse((q) => { const mm = (q as THREE.Mesh).material as THREE.Material | undefined; const c2 = mm?.userData.crippleU as { value: number } | undefined; if (c2) c2.value = 1; }); void cu;
+          m.position.y -= 0.12 * k; m.rotation.z += 0.08;
+        } else m.traverse((q) => { const c2 = ((q as THREE.Mesh).material as THREE.Material | undefined)?.userData.crippleU as { value: number } | undefined; if (c2 && c2.value) c2.value = 0; });
         this.seen.set(e, { x, y, z, c: BOSS_COL[id] ?? 0x8a3fd8 }); continue;
       }
       const set = this.enemySets.get(id); let hf = 0;
@@ -2190,6 +2226,8 @@ export class Possess {
           hf = this.enemyPose(D, e, x, gh, z, k, set.walk ? ph : null, dt);
           if (set.skin) { D.rotation.z -= set.skin.lean + Math.sin(ph * 0.5 + e.uid) * 0.05; D.scale.x *= set.skin.wide; D.scale.z *= set.skin.wide; } // hunched, swaying stagger
           if (set.walk) set.walk.setX(set.n, ph);
+        if (set.cripple) set.cripple.setX(set.n, e.legsBroken ? 1 : 0);
+        if (e.legsBroken) { D.position.y -= 0.08 * k; D.rotation.x += 0.1; D.rotation.z += Math.sin(ph * 0.5 + e.uid) * 0.09; D.updateMatrix(); } // t177: sag + hobble
           this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
         }
         D.updateMatrix(); const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); for (const im of set.parts) { im.setMatrixAt(set.n, D.matrix); im.setColorAt(set.n, this.tmpC); }
@@ -2215,6 +2253,7 @@ export class Possess {
         this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
       }
     }
+    this.syncWeakspots(dt, live);
     // popped / killed since last frame -> burst of bits
     for (const [e, p] of this.seen) if (!live.has(e)) { this.seen.delete(e); if (!this.dyingUids.has(e.uid)) this.burst(p.x, p.y, p.z, p.c, e.data.boss ? 30 : 8); } // t107: kills already broke apart
     for (const [e, m] of this.bossModels) if (!live.has(e)) {
@@ -2232,7 +2271,7 @@ export class Possess {
     this.bloonMesh.count = (this.bloonMesh.userData._n as number) || 0; this.bloonMesh.userData._n = 0;
     this.bloonMesh.instanceMatrix.needsUpdate = true; if (this.bloonMesh.instanceColor) this.bloonMesh.instanceColor.needsUpdate = true;
     this.bugMesh.count = ng;
-    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } if (set.eyes) { set.eyes.count = set.n; set.eyes.visible = set.n > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; set.n = 0; }
+    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } if (set.eyes) { set.eyes.count = set.n; set.eyes.visible = set.n > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; if (set.cripple) set.cripple.needsUpdate = true; set.n = 0; }
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
     if (this.bugMesh.instanceColor) this.bugMesh.instanceColor.needsUpdate = true;
@@ -2375,6 +2414,63 @@ export class Possess {
   private burst(x: number, y: number, z: number, color: number, n: number, sz = 1) {
     for (let i = 0; i < n; i++) { if (this.bits.length > 480) break; const a = Math.random() * 6.283, s = (2 + Math.random() * 4) * (0.5 + sz * 0.5); this.bits.push({ floor: standH(this.g.map, x / S, z / S) + 0.05, x, y, z, vx: Math.cos(a) * s, vy: (2 + Math.random() * 4) * (0.6 + sz * 0.4), vz: Math.sin(a) * s, life: 0.5 + Math.random() * 0.3, c: new THREE.Color(color), sz }); }
   }
+  /** t177 weakspots: draw the glowing head / core marker on every ground mob, and react to weakspot hits
+   *  (crit spark burst on the head, leg hits, leg-break burst + callout). Runs on the render clock, which stops while paused. */
+  private weakT = 0;
+  private syncWeakspots(dt: number, live: Set<Enemy>) {
+    if (!this.g.paused) this.weakT += dt;
+    const pulse = 1 + Math.sin(this.weakT * 5) * 0.18;
+    let n = 0, nl = 0; const ml = new THREE.Matrix4(); const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
+    for (const e of live) {
+      if (e === this.obj) continue;
+      const col = this.weakColumn(e);
+      if (col && n < 300) {
+        const set = this.enemySets.get(e.data.id);
+        const k = e.data.boss ? Math.max(1, e.data.radius * SZ * 0.9) : (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
+        // head centre: bipeds / tall hunters carry the head near the top and forward (+X model = heading); low bugs glow on the front of the upper shell
+        const fwd = (set?.biped ? 0.12 : 0.28) * k * (e.scaleMul || 1), hy = col.gy + col.h * (set?.biped || e.data.id === 'hunter' ? 0.86 : 0.74);
+        pos.set(e.x * S + Math.cos(e.ang) * fwd, hy - (e.legsBroken ? 0.08 * k : 0), e.y * S + Math.sin(e.ang) * fwd);
+        const sz = Math.max(0.7, k * (e.scaleMul || 1)) * pulse * (e.data.boss ? 1.8 : 1);
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.weakT * 2);
+        m.compose(pos, q, sc.set(sz, sz * 1.25, sz)); this.weakCore.setMatrixAt(n, m);
+        this.weakCore.setColorAt(n, this.tmpC.setHex(e.legsBroken ? 0xff7a2a : 0xffb23a)); n++;
+        if (e.legsBroken && nl < 300) { const kk = Math.max(0.6, k * (e.scaleMul || 1)); ml.compose(new THREE.Vector3(e.x * S, col.gy, e.y * S), q, sc.set(kk, 1, kk)); this.weakLegs.setMatrixAt(nl++, ml); }
+      }
+      const seen = this.weakSeen.get(e);
+      if (!seen) { this.weakSeen.set(e, { seq: e.wsSeq, broken: e.legsBroken }); continue; }
+      if (e.wsSeq !== seen.seq) {
+        seen.seq = e.wsSeq;
+        const x = e.x * S, z = e.y * S;
+        if (e.wsKind === 'crit') {
+          this.weakStats.crits++;
+          this.burst(x, col ? col.gy + col.h * 0.85 : this.ey(e), z, 0xffd23a, 12, 0.7);
+          this.sparks.burst(new THREE.Vector3(x, col ? col.gy + col.h * 0.85 : this.ey(e), z), new THREE.Vector3(0, 1, 0), this.ray.ray.direction, this.vm.quality === 'low' ? 'low' : 'medium', this.g.reduceFlash);
+          this.weakMark('crit'); this.weakCall('CRITICAL!', '#ffd23a');
+        } else if (e.wsKind === 'break') {
+          this.weakStats.breaks++;
+          this.burst(x, col ? col.gy + 0.15 : this.ey(e) - 0.3, z, 0xff8a2a, 18, 0.9); this.burst(x, col ? col.gy + 0.2 : this.ey(e) - 0.3, z, 0x6b3a1a, 8, 0.6);
+          this.impacts.puff(new THREE.Vector3(x, (col?.gy ?? this.ey(e)) + 0.25, z), 0x8a5a2a, 0.8, 0.6, 0.5);
+          this.weakMark('break'); this.weakCall('LEGS BROKEN!', '#ff9a3a'); this.perkKit?.audio.play('crit');
+        } else if (e.wsKind === 'legs') {
+          this.weakStats.legHits++;
+          this.burst(x, col ? col.gy + 0.15 : this.ey(e) - 0.3, z, 0xffb35a, 4, 0.4);
+        }
+      }
+      seen.broken = e.legsBroken;
+    }
+    this.weakLegs.count = nl; this.weakLegs.instanceMatrix.needsUpdate = true;
+    this.weakCore.count = n; this.weakCore.instanceMatrix.needsUpdate = true; if (this.weakCore.instanceColor) this.weakCore.instanceColor.needsUpdate = true;
+    if (this.wsCallT > 0 && !this.g.paused) { this.wsCallT -= dt; if (this.wsCallT <= 0 && this.wsCall) this.wsCall.style.opacity = '0'; }
+  }
+  private weakMark(kind: 'crit' | 'break') {
+    const hm = this.root.querySelector<HTMLElement>('#pk-hm');
+    if (hm) { hm.classList.remove('show', 'red', 'big', 'gold', 'brk'); void hm.offsetWidth; hm.classList.add('show', kind === 'crit' ? 'gold' : 'brk'); if (kind === 'break') hm.classList.add('big'); }
+    if (kind === 'crit') this.perkKit?.audio.play('crit');
+  }
+  private weakCall(text: string, color: string) {
+    if (!this.wsCall) { const d = document.createElement('div'); d.id = 'ps-weak'; d.style.cssText = 'position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);pointer-events:none;font:900 22px/1 Fredoka,sans-serif;letter-spacing:1px;text-shadow:0 2px 4px #000,0 0 10px rgba(255,180,40,.8);transition:opacity .25s;z-index:7'; this.root.appendChild(d); this.wsCall = d; }
+    this.wsCall.textContent = text; this.wsCall.style.color = color; this.wsCall.style.opacity = '1'; this.wsCallT = 0.8;
+  }
   private hud(dt: number) {
     const g = this.g, o = this.obj, w = g.waves;
     if (g.overrun?.rounds && o instanceof Unit) {
@@ -2515,6 +2611,20 @@ export class Possess {
   }
   /** Enemy centre height including the ground under it. */
   private ey(e: Enemy) { return enemyY(e) + standH(this.g.map, e.x, e.y); }
+  /** t177: vertical body column of a ground mob (metres): ground, feet, top of the drawn model, drawn height. Null for bloons / flyers. */
+  weakColumn(e: Enemy): { gy: number; y0: number; y1: number; h: number } | null {
+    if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.ov.reinforcement) return null;
+    const gy = standH(this.g.map, e.x, e.y);
+    let h: number;
+    if (e.data.boss) { const k = Math.max(1, e.data.radius * SZ * 0.9); h = (BUG_TOP[e.data.id] ?? 2.2) * k; }
+    else {
+      const set = this.enemySets.get(e.data.id);
+      const k = (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
+      h = (set?.top ?? BUG_TOP[e.data.id] ?? 1) * k;
+    }
+    h = Math.max(0.5, h * (e.scaleMul || 1));
+    return { gy, y0: gy + h * 0.12, y1: gy + h * 0.97, h };
+  }
   setFire(on: boolean) { this.firing = on; }
   setMove(fwd: number, side: number) { this.joy.x = side; this.joy.y = -fwd; }
   state() {
@@ -2522,6 +2632,26 @@ export class Possess {
     const pk = this.perkKit;
     return { perk: pk ? { mag: pk.mag.left, size: pk.mag.size, reloadT: +pk.mag.reloadT.toFixed(2), reloads: pk.mag.reloads, key: pk.mag.key, shop: pk.open, toast: pk.fb.lastToast, fb: { ...pk.fb.stats }, audio: { ...pk.audio.count } } : null, kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, nav: (() => { const n = morroNav(); return n ? { ms: Math.round(n.buildMs), tris: n.tris, queries: n.queries, found: n.found } : null; })(), phys: this.phys ? { ready: this.phys.ready, statics: this.phys.statics, pending: this.phys.pending, tris: Math.round(this.phys.tris), buildMs: Math.round(this.phys.buildMs), bodies: this.phys.count, made: this.phys.bodies, deaths: this.deathParts?.stats } : null, occl: { meshes: this.occl.ready.length, pending: this.occl.pending, tris: Math.round(this.occl.tris), buildMs: Math.round(this.occl.buildMs), blocks: this.wallBlocks, wall: this.wall ? +this.wall.dist.toFixed(2) : null }, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, why: this.build.why, at: this.build.at, placed: this.build.placed, refused: this.build.refused, spots: this.build.spots.length, spotMs: +this.build.spotMs.toFixed(1), firstSpot: this.build.spots[0] ?? null } : null, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), ao: !!this.ao, night: !!this.night, post: !!this.composer, quality: this.vm.quality, canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3),
       feel: { ads: +this.adsK.toFixed(2), sprint: +this.sprintK.toFixed(2), sprintOn: this.sprint, raise: +this.raiseK.toFixed(2), drink: +this.drinkT.toFixed(2), bottle: !!this.bottle?.visible, punch: +this.punchP.x.toFixed(4), recoil: +this.rcZ.x.toFixed(4), sway: +this.swayX.x.toFixed(4), gun: this.gun.position.toArray().map((v) => +v.toFixed(3)), gunRz: +this.gun.rotation.z.toFixed(3), fov: +this.camera.fov.toFixed(1), spread: this.crossSp, cross: this.el.cross.className, cf: this.cfeel.state(), sparks: this.sparks.spawned, sparksLive: this.sparks.liveCount, smoke: this.smoke.emitted, smokeLive: this.smoke.live, heat: +this.smoke.heat.toFixed(2) } };
+  }
+  /** t177 test hook: weakspot zones / state of the live mobs, and where the crosshair ray passes each one's body. */
+  weakInfo() {
+    this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    const ro = this.ray.ray.origin, rd = this.ray.ray.direction, hh = Math.hypot(rd.x, rd.z);
+    const mobs = this.g.enemies.filter((e) => e.alive && e !== this.obj).map((e) => {
+      const col = this.weakColumn(e); let frac: number | null = null, off: number | null = null, t = 0;
+      if (col && hh > 1e-4) {
+        t = ((e.x * S - ro.x) * rd.x + (e.y * S - ro.z) * rd.z) / (hh * hh);
+        const py = ro.y + rd.y * t; off = Math.hypot(ro.x + rd.x * t - e.x * S, ro.z + rd.z * t - e.y * S);
+        frac = (Math.max(col.y0 - 0.2, Math.min(col.y1, py)) - col.gy) / col.h;
+      }
+      return { uid: e.uid, id: e.data.id, x: e.x, y: e.y, hp: +e.hp.toFixed(2), maxHp: e.maxHp, legHp: +e.legHp.toFixed(2), legMax: +e.legMax.toFixed(2), legsBroken: e.legsBroken, crippleK: e.crippleK, wsSeq: e.wsSeq, wsKind: e.wsKind, col: col ? { gy: +col.gy.toFixed(2), h: +col.h.toFixed(2) } : null, frac: frac == null ? null : +frac.toFixed(3), off: off == null ? null : +off.toFixed(2), dist: +t.toFixed(2) };
+    });
+    return { zone: this.aimZone ?? null, target: !!this.ctl.target, stats: { ...this.weakStats }, cores: this.weakCore?.count ?? 0, call: this.wsCall?.style.opacity === '1' ? this.wsCall.textContent : null, mobs };
+  }
+  /** t177 test hook: aim at a body fraction (0 = feet, 1 = top) of enemy uid. */
+  aimWeak(uid: number, frac: number) {
+    const e = this.g.enemies.find((q) => q.uid === uid && q.alive); if (!e) return false;
+    const col = this.weakColumn(e); this.aimAt(e.x, e.y, col ? col.gy + col.h * frac : this.ey(e)); return true;
   }
   /** t101b: horizon tilt in degrees = how far the camera's right axis leans out of the horizontal plane (0 = level). */
   /** t147: while you drive a Raider / Scorpion, the cabin rides its suspension: the camera rises and falls with the body and

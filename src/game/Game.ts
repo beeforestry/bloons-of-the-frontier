@@ -252,6 +252,8 @@ export class Game {
   fpAudio: FpAudio | null = null;
   /** t101: the real enemy the last manual (possessed) shot was resolved against — first-person hit tick / kill confirm. */
   manualTgt: Enemy | null = null;
+  /** t177: weakspot zone of the manual shot being resolved (stamped onto its HitOpts). */
+  shotWeak: { zone: HitOpts['zone']; zoneUid: number } | null = null;
   /** Floating damage numbers on/off (quality governor) + live count. */
   dmgNumbers = true;
   private dmgLive = 0;
@@ -797,7 +799,7 @@ export class Game {
   toast(text: string, color?: string) { this.bus.emit('toast', { text, color }); }
 
   // ------------------------------------------------------------------ combat
-  towerFire(tw: Tower, targets: Enemy[], c: CombatStats, shotNo: number) {
+  towerFire(tw: Tower, targets: Enemy[], c: CombatStats, shotNo: number, weak?: { zone: HitOpts['zone']; zoneUid: number }) {
     this.towerShotSfx(tw);
     const type = tw.data.damageType ?? 'sharp';
     const kind = tw.data.projectile ?? 'dart';
@@ -808,6 +810,7 @@ export class Game {
     const om = overloadMul(this.overload); if (om !== 1) c = { ...c, damage: c.damage * om, specialDamage: c.specialDamage != null ? c.specialDamage * om : undefined };
     const crit = Math.random() < critChance(this.waves.index); if (crit) this.stats.crits++;
     const hit: HitOpts = { antiAir: !!tw.data.antiAir, ap: !!tw.data.armorPiercing || c.pierce >= 3, shred: c.armorShred, shieldBreak: c.shieldBreak, crit, tower: true, src: tw };
+    if (weak) { hit.zone = weak.zone; hit.zoneUid = weak.zoneUid; } // t177 weakspots (possessed tower aimed by the player)
     // t103 element status + heavy-impact flag (Shatter); the tank's roof MG (secondary) carries neither
     { const el = tw.data.element2 && shotNo % 2 === 1 ? tw.data.element2 : tw.elem; if (el && c.status && shotNo < 900) { hit.elem = el; hit.elemDur = c.status; }
       // t105 proximity: every 3rd shot carries the adjacent ice / fire tower's element instead (combo setups)
@@ -1027,7 +1030,7 @@ export class Game {
       tgt = { x: ex, y: ey, ang: m.aim, alive: false, data: { speed: 0, boss: false, radius: 0 }, maxHp: Infinity } as unknown as Enemy;
     }
     if (direct) this.stats.manualHits++;
-    this.towerFire(tw, [tgt], c2, shotNo);
+    this.towerFire(tw, [tgt], c2, shotNo, direct && m.zone && tgt ? { zone: m.zone, zoneUid: tgt.uid } : undefined);
   }
   /** A possessed troop fires its own weapon down the crosshair. */
   manualUnitAttack(u: Unit, t: UnitTier) {
@@ -1040,7 +1043,11 @@ export class Game {
     const direct = !!tgt;
     if (!tgt && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
     this.stats.manualShots++; this.manualTgt = tgt;
-    if (tgt) { if (direct) this.stats.manualHits++; this.unitAttack(u, tgt, t, direct ? MANUAL_BONUS : 1); return; }
+    if (tgt) {
+      if (direct) this.stats.manualHits++;
+      this.shotWeak = direct && m.zone && tgt === m.target ? { zone: m.zone, zoneUid: tgt.uid } : null; // t177 weakspots
+      this.unitAttack(u, tgt, t, direct ? MANUAL_BONUS : 1); this.shotWeak = null; return;
+    }
     if (t.stats.range < 60) { this.fx({ kind: 'text', x: u.x + Math.cos(m.aim) * 20, y: u.y - 12, text: '⚔', color: '#fff', dur: 0.2 }); return; }
     const from = { x: u.x + u.facing * 8, y: u.y - 12 };
     this.unitShotSfx(u, w, true); // a teammate's free shot down their crosshair is heard too
@@ -1145,6 +1152,7 @@ export class Game {
     if (crit) this.stats.crits++;
     this.unitShotSfx(u, w, t.stats.range >= 60);
     const hit: HitOpts = { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap') || u.pkAp, src: u, crit, fp: !!u.manual };
+    if (this.shotWeak && u.manual) { hit.zone = this.shotWeak.zone; hit.zoneUid = this.shotWeak.zoneUid; }
     if (t.stats.range < 60) {
       if (w.splash) this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, u, 'boom', { ...hit, ap: true });
       else tgt.takeDamage(this, dmg, w.type, u, hit);

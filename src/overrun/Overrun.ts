@@ -681,7 +681,7 @@ export class Overrun {
       }
       if (!nav && g.fpHooks && !towerFirst && prey && ov.dashT <= 0) { const h = g.fpHooks.monsterHeading(e, prey.x, prey.y, dt); if (h != null) ang = h; }
       if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
-      let sp = d.speed * e.speedK * this.K * FP_MOB_SPEED * (1 - e.slowAmt) * (ov.dashT > 0 ? 3.6 : 1);
+      let sp = d.speed * e.speedK * this.K * FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * (ov.dashT > 0 ? 3.6 : 1);
       if ((d.id === 'charger' || ov.reinforcement === 'lancer') && pd < this.px(22)) sp *= 1.7;
       this.moveMonster(g, e, ang, sp * dt, false, isWorm);
     } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
@@ -713,7 +713,7 @@ export class Overrun {
     } else if (state.biteCd <= 0) {
       state.windup = .68;
     } else if (distance < this.px(6)) {
-      this.moveMonster(g, enemy, enemy.ang + Math.PI * .64 * state.side, this.px(2.2) * FP_MOB_SPEED * dt);
+      this.moveMonster(g, enemy, enemy.ang + Math.PI * .64 * state.side, this.px(2.2) * FP_MOB_SPEED * enemy.crippleK * dt);
     }
     this.separate(g, enemy, this.bodyM(enemy));
     return true;
@@ -724,7 +724,7 @@ export class Overrun {
     const L = Math.hypot(m.mx, m.my);
     if (m.ab != null && m.ab !== ov.ab) { const first = ov.ab == null; ov.ab = m.ab; if (!first) this.monsterAbility(g, e); }
     if (L > 0.05) {
-      const sp = e.data.speed * cls.speed * this.K * (1 - e.slowAmt) * (ov.dashT > 0 ? (e.data.id === 'hunter' ? 4 : e.data.id === 'charger' ? 2.3 : 1.8) : 1);
+      const sp = e.data.speed * cls.speed * this.K * (1 - e.slowAmt) * e.crippleK * (ov.dashT > 0 ? (e.data.id === 'hunter' ? 4 : e.data.id === 'charger' ? 2.3 : 1.8) : 1);
       this.moveMonster(g, e, Math.atan2(m.my, m.mx), sp * Math.min(1, L) * dt, true);
     }
     e.ang = m.aim;

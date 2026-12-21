@@ -37,3 +37,7 @@
 .ps-touch .pk-treload { right: 132px; bottom: 30px; } .ps-touch .pk-tshop { right: 130px; bottom: 258px; } /* above AIM + BUILD */
 body.ps-touch-on .pk-ammo { right: 200px; bottom: 30px; font-size: 22px; } body.ps-touch-on .pk-owned { right: 200px; bottom: 84px; }
 body.ps-touch-on .pk-shop { bottom: auto; top: 70px; } body.ps-touch-on .pk-row button { width: 96px; } body.ps-touch-on .pk-row button small { display: none; }
+/* t177 weakspots: golden crit hitmarker, orange limb-break hitmarker */
+.pk-hm.gold i { background: #ffd23a; box-shadow: 0 0 6px #ff9a1a, 0 0 2px #000; }
+.pk-hm.gold.show { animation: pk-hm-big .3s ease-out forwards; }
+.pk-hm.brk i { background: #ff9a3a; box-shadow: 0 0 6px #ff5a1a, 0 0 2px #000; }

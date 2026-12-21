@@ -56,6 +56,10 @@ export interface HitOpts {
   elem?: Element;
   /** t176: a player-aimed (first-person) shot from a survivor: hunting monsters get pushed back. */
   fp?: boolean;
+  /** t177 weakspots: where the crosshair hit the aimed mob ('head' = crit, 'legs' = leg damage). */
+  zone?: 'head' | 'body' | 'legs';
+  /** t177: uid of the mob the crosshair was on: only that mob gets the weakspot effect (not pierce / splash victims). */
+  zoneUid?: number;
   /** Seconds the element status lasts. */
   elemDur?: number;
   /** Heavy impact (explosive, rail, Marksman, tank shell, Snapjaw bite): shatters chilled enemies. */
@@ -421,6 +425,8 @@ export interface ManualCtl {/** Aim yaw (top-down) and whether the trigger is he
   reach?: number;
   /** t137: how far the 2D hitscan fallback may look for a bug (the crosshair is still near the ground there). */
   assist?: number;
+  /** t177 weakspots: body zone under the crosshair on `target` (head / core = crit, legs = leg damage). */
+  zone?: 'head' | 'body' | 'legs';
   /** Move input in world axes (-1..1), units only. */
   mx: number; my: number;
   /** t78: Overrun monster ability press counter. */

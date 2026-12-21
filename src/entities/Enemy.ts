@@ -15,6 +15,10 @@ import { nextId, rand, dist } from '../core/math';
 import { ENEMIES, totalLeak, totalStrength } from '../data/enemies';
 import type { Game } from '../game/Game';
 import { KNOCK } from '../systems/Boosts';
+
+/** t177 weakspots (first-person shots): head / core = critical hit; legs have their own integrity pool (fraction of max HP)
+ *  and, once broken, the mob is crippled to `slow` of its speed (bosses `bossSlow`). Leg hits also deal `legDmg` to the body. */
+export const WEAK = { crit: 1.9, legDmg: 1.15, leg: 0.3, legHeavy: 0.36, legBoss: 0.42, slow: 0.45, bossSlow: 0.6 };
 import { newElemState, onHit as elemOnHit, preHit as elemPreHit, tick as elemTick, type ElemState } from '../systems/Elements';
 /** Anything that can physically hold a ground enemy (troops, Wall-Nut barriers). */
 export interface Blocker { x: number; y: number; alive: boolean; garrison: unknown; takeDamage(g: Game, n: number): void }
@@ -123,6 +127,14 @@ export class Enemy {
   kbRes = 0;
   /** t176 bullet pushback velocity (map px/s, world axes) for free-roaming Overrun monsters; decays with damping. */
   pushX = 0; pushY = 0; pushRes = 0;
+  /** t177 weakspots: leg integrity left (-1 = untouched); 0 = legs broken (crippled: much slower, limping). */
+  legHp = -1;
+  legsBroken = false;
+  /** t177: last weakspot event for the first-person feedback (seq bumps on every weakspot hit). */
+  wsSeq = 0; wsKind: '' | 'crit' | 'legs' | 'break' = ''; wsDmg = 0;
+  /** t177: crippled mobs move at this fraction of their speed (bosses shrug off more). */
+  get crippleK() { return this.legsBroken ? (this.data.boss ? WEAK.bossSlow : WEAK.slow) : 1; }
+  get legMax() { return this.maxHp * (this.data.boss ? WEAK.legBoss : this.data.heavy ? WEAK.legHeavy : WEAK.leg); }
   /** t176: a player bullet shoves a hunting monster away from the shooter along the shot's horizontal direction. */
   private bulletPush(g: Game, from: Vec | undefined, hit: HitOpts) {
     let dx = from ? this.x - from.x : Math.cos(this.ang), dy = from ? this.y - from.y : Math.sin(this.ang);
@@ -167,7 +179,7 @@ export class Enemy {
     if (this.stunT > 0) { this.stunT -= dt; return; }
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);
-    const speedMul = (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1);
+    const speedMul = (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK;
 
     // --- blocking by troops (ground only; Bile Titans stomp through)
     if (!d.flying && !this.leapAnim) {
@@ -261,6 +273,20 @@ export class Enemy {
     if (hit?.tower) amount *= g.towerHitMul(this);
     if (hit?.src) { this.lastSrc = hit.src; if (hit.src.addXp) this.lastUnitSrc = hit.src; }
     if (this.hunt && hit?.src) g.overrun?.onHit?.(this, hit.src, hit, from);
+    // t177 weakspots: the crosshair zone on the aimed mob (head / core = crit, legs = leg integrity)
+    let ws: '' | 'crit' | 'legs' | 'break' = '';
+    if (hit?.zone && hit.zoneUid === this.uid && !this.ally && !(this.data.air && this.data.family === 'bloon')) {
+      if (hit.zone === 'head') { if (!hit.crit) amount *= WEAK.crit; hit = { ...hit, crit: true }; ws = 'crit'; g.stats.crits++; }
+      else if (hit.zone === 'legs' && !this.data.air && this.data.family !== 'bloon') {
+        amount *= WEAK.legDmg;
+        if (!this.legsBroken) {
+          if (this.legHp < 0) this.legHp = this.legMax;
+          this.legHp -= amount;
+          if (this.legHp <= 0) { this.legHp = 0; this.legsBroken = true; ws = 'break'; } else ws = 'legs';
+        } else ws = 'legs';
+      }
+    }
+    if (ws) { this.wsSeq++; this.wsKind = ws; this.wsDmg = amount; }
     if (this.hunt && hit?.fp && !g.isClient) this.bulletPush(g, from, hit); // Hive Rounds: points per hit
     this.lastType = type; this.lastElem = hit?.elem; if (from) { this.lastFx = from.x; this.lastFy = from.y; } else { this.lastFx = NaN; }
     amount *= elemPreHit(g, this, type, hit);
