@@ -24,3 +24,6 @@ autopilot_shots/
 
 # t123 OSM tools: re-downloadable aerial tiles / intermediates (see tools/osm/README.md)
 data/osm/cache/
+
+# open-asset pipeline download cache (re-downloadable)
+.cache-open-assets/

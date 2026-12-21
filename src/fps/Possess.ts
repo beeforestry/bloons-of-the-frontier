@@ -460,6 +460,12 @@ export class Possess {
     void fortP.then(() => import('./fpai')).then((m) => {
       if (this.alive) m.startFpAi(this.g);
     }).catch((e) => console.warn('fp ai', e));
+    if (morro || cabras) void fortP.then(async () => { // Batch 1 open-source props (cannons, ship, lanterns, crates, boats, tropical plants)
+      if (!this.alive) return;
+      const m = await import('./openProps');
+      if (!this.alive) return;
+      await m.placeOpenProps(g.map.id, this.scene, { stand: (x, y) => standH(g.map, x, y), raw: (x, y) => rawH(g.map, x, y), water: g.map.terrain!.water, S }, () => this.alive);
+    }).catch((e) => console.warn('open props', e));
     if (morro || cabras) void fortP.then(() => {
       if (!this.alive || !this.groundPhoto) return;
       this.grass = meadow(g.map,this.groundPhoto,this.touch || this.vm.quality === 'low');

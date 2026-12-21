@@ -1,0 +1,72 @@
+{
+  "batch": "batch1-morro-cabras",
+  "out": "public/assets/props",
+  "assets": [
+    {
+      "name": "ph_cannon_01",
+      "source": "polyhaven",
+      "id": "cannon_01",
+      "tris": 9000,
+      "tex": 512
+    },
+    {
+      "name": "ph_dutch_ship_medium",
+      "source": "polyhaven",
+      "id": "dutch_ship_medium",
+      "tris": 8000,
+      "tex": 512,
+      "error": 0.03,
+      "normal": false,
+      "mr": false,
+      "blenderDecimate": true
+    },
+    {
+      "name": "ph_wooden_lantern_01",
+      "source": "polyhaven",
+      "id": "wooden_lantern_01",
+      "tris": 2500,
+      "tex": 512
+    },
+    {
+      "name": "ph_treasure_chest",
+      "source": "polyhaven",
+      "id": "treasure_chest",
+      "tris": 5000,
+      "tex": 512
+    },
+    {
+      "name": "ph_wooden_crate_02",
+      "source": "polyhaven",
+      "id": "wooden_crate_02",
+      "tris": 3000,
+      "tex": 512
+    },
+    {
+      "name": "ph_anthurium_botany_01",
+      "source": "polyhaven",
+      "id": "anthurium_botany_01",
+      "tris": 3500,
+      "tex": 512,
+      "keep": [
+        "_a$"
+      ]
+    },
+    {
+      "name": "ph_pachira_aquatica_01",
+      "source": "polyhaven",
+      "id": "pachira_aquatica_01",
+      "tris": 6000,
+      "tex": 512,
+      "keep": [
+        "_a$"
+      ]
+    },
+    {
+      "name": "oad_rowboat",
+      "source": "codepawl/0ad-art-glb",
+      "id": "structures-celts-rowboat",
+      "tris": 2000,
+      "tex": 512
+    }
+  ]
+}

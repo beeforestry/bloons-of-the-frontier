@@ -248,3 +248,20 @@ Downloaded through the Poly Haven API and converted by `art_src/tools/sky_t130.p
 | military/ph_wooden_crate_01.glb | Wooden Crate 01 — https://polyhaven.com/a/wooden_crate_01 | James Ray Cock | supply crates |
 | military/ph_concrete_road_barrier.glb | Concrete Road Barrier — https://polyhaven.com/a/concrete_road_barrier | Amal Kumar | barriers |
 The infantry viewmodel now uses the existing Poly Haven rifle / pistol (t51) on foot. The El Morro guardhouse (HQ) and huts are our own procedural models.
+
+## Batch 1 open-source props — El Morro + Isla de Cabras (0 credits)
+Downloaded and optimised by `scripts/fetch-open-assets.mjs` with the manifest `scripts/open-assets/batch1-morro-cabras.json`
+(node transforms baked, simplified to a triangle budget, 512 px WebP textures, meshopt). Placed by `src/fps/openProps.ts`.
+Sizes are the shipped files.
+| File | Source asset | Author(s) | License | Used for |
+|---|---|---|---|---|
+| props/ph_cannon_01.glb | Cannon 01 — https://polyhaven.com/a/cannon_01 | Yann Kervran (rigging), James Ray Cock (modelling & textures), Poly Haven | CC0-1.0 | El Morro: naval cannons on the Santa Barbara battery and the main plaza |
+| props/ph_dutch_ship_medium.glb | Dutch Ship Medium — https://polyhaven.com/a/dutch_ship_medium | James Ray Cock, Rico Cilliers, Nicolò Zubbini, Poly Haven | CC0-1.0 | El Morro: merchant ship at anchor in the bay (normal + metal/rough maps dropped, Blender decimated) |
+| props/ph_wooden_lantern_01.glb | Wooden Lantern 01 — https://polyhaven.com/a/wooden_lantern_01 | James Ray Cock, Poly Haven | CC0-1.0 | El Morro battery + esplanade foot; Isla de Cabras shore |
+| props/ph_treasure_chest.glb | Treasure Chest — https://polyhaven.com/a/treasure_chest | Rico Cilliers, Poly Haven | CC0-1.0 | El Morro battery + esplanade foot; Isla de Cabras shore |
+| props/ph_wooden_crate_02.glb | Wooden Crate 02 — https://polyhaven.com/a/wooden_crate_02 | James Ray Cock, Jurita Burger, Poly Haven | CC0-1.0 | colonial crates on both maps |
+| props/ph_anthurium_botany_01.glb | Anthurium Botany 01 — https://polyhaven.com/a/anthurium_botany_01 | Rob Tuytel (scan), Rico Cilliers (modelling), Poly Haven | CC0-1.0 | Isla de Cabras: tropical undergrowth on the south shore |
+| props/ph_pachira_aquatica_01.glb | Pachira Aquatica 01 — https://polyhaven.com/a/pachira_aquatica_01 | Rob Tuytel (scan), Rico Cilliers (modelling), Poly Haven | CC0-1.0 | Isla de Cabras: small tropical trees on the south shore |
+| props/oad_rowboat.glb | Celts rowboat — 0 A.D. art by Wildfire Games, https://www.wildfiregames.com/ (GLB conversion: CodePawl, https://huggingface.co/datasets/codepawl/0ad-art-glb, `objects/structures-celts-rowboat`) | Wildfire Games | CC BY-SA 3.0 — https://creativecommons.org/licenses/by-sa/3.0/ | Isla de Cabras: wooden rowboat moored off the south shore by El Cañuelo |
+The rowboat GLB is an adaptation (transforms baked, meshopt re-encoded) of CC BY-SA 3.0 art; `props/oad_rowboat.glb` and its adapted mesh/texture data are distributed under CC BY-SA 3.0.
+Poly Haven assets: https://polyhaven.com/license (CC0, no attribution required; credited anyway).
