@@ -428,6 +428,50 @@ Before this, timed Overrun ramped up in a straight line until the clock ran out.
 The HUD shows a surge / drop chip with the crate's distance and time left, banners, a minimap marker, and the end screen
 counts surges held and drops opened. Hive Rounds is unchanged. Test: `npm run test:survival`.
 
+## Pad buildings and tier accents in first person (t169)
+
+- **Pad buildings**: Supply Pad, Reactor and Barracks are now drawn in first person for every built pad. They used to be a single generic hut drawn once when you possessed. The model follows the building as it changes:
+  - **Construction** grows out of the pad as construction progresses.
+  - **Upgrades** swap the model when one finishes (tiers 0 → 1 → 2), with more hardware each tier. Tier 1 is trimmed in cyan, tier 2 in gold.
+  - **Demolished** or destroyed buildings leave the pad empty.
+- **Placement**: the footprint stays inside the 3.4 m pad collider, and each building sits on the first-person ground (`standH`). On slopes (some El Morro pads), a concrete foundation runs down to the lowest corner, so nothing floats or hangs over a drop.
+- **Building models**: procedural ones live in `buildingMesh3d()` in `src/fps/towers3d.ts`. `BUILDING_GLB` in `src/fps/glbModels.ts` maps each building to a GLB (`bldg_reactor_trellis`, `bldg_supply_trellis`, `bldg_barracks_trellis`).
+- **Automatic GLB swap**: commit `public/assets/glb/<name>.glb` and the next build uses it. Vite lists the folder at build time (`__GLB_FILES__`), so a missing GLB is never requested. The same applies to `TOWER_GLB_NEXT` for the coming TRELLIS.2 towers: `tower_tesla_coil_trellis`, `tower_flame_melon_mortar_trellis`, `tower_unsc_firebase_trellis` and `tower_unsc_depot_trellis`.
+- **Tier accents** (`src/fps/tierFx.ts`): one base model per id (GLB or procedural) plus procedural accents that grow with the tier. They are sized from the model's bounds, so they fit a GLB as well as the fallback.
+
+  | Model | Tier 1 | Tier 2 |
+  |---|---|---|
+  | Arcane Obelisk | floating crystal | + four orbiting shards |
+  | Tesla Coil | charged ring + arcs | + a counter-rotating gold ring, more arcs |
+  | Flame Melon Mortar | iron hoop + ember glow | + a second hoop, rising embers |
+  | Firebase | mast with a blinking light | + a scanning turret dome, faint shield |
+  | Supply Depot (tower) | rotating beacon | + radar dish |
+  | Reactor | breathing core (from tier 0) + a containment ring | 3 rings, gold core |
+  | Supply Pad | beacon | + the freight lift riding up and down |
+  | Barracks | mast light | + a sweeping floodlight |
+
+  All accents freeze while the game is paused.
+- **Adding accents for a new id**: add one entry to `FX` in `tierFx.ts`.
+- **Materials**: large grey hulls on pads and UNSC bunkers use concrete or matte paint instead of polished metal, which read near-black on both maps.
+- **Test**: `npm run build && node tests/e2e_pads3d.mjs [--map morro|tropical]`. Screenshots go to `screenshots/pads3d/`.
+
+## Free 2D → 3D (t169)
+
+Two routes, both free:
+
+- **TRELLIS.2** (Microsoft, MIT): `scripts/trellis2-generate.py` + `scripts/trellis2-optimize.mjs`. It gives the best shapes, but runs on a free Hugging Face Space whose anonymous GPU quota runs out. A free Hugging Face account token in `HF_TOKEN` raises the quota.
+- **`scripts/sprite-to-3d.py`**: needs no GPU, no AI model and no account. It runs offline on Pillow, NumPy and SciPy, so it always works.
+  - `--mode lathe` revolves each row of the sprite's silhouette into a ring and projects the sprite onto it front and back. It suits round things: tesla coil, reactor, obelisk, barrels, potted plants.
+  - `--mode inflate` puffs the silhouette up like a balloon, with the sprite on both faces. It suits irregular or flat shapes: mortar plant, signs, banners, pickups.
+  - Output is a single GLB with its base on y=0, front facing +X, sized by `--height` in metres, with a JPEG texture. Typically it's 6–10k triangles and 100–350 KB.
+  - The result is derived only from the sprite, so it carries the sprite's licence (our own art stays ours).
+
+  ```
+  python3 scripts/sprite-to-3d.py public/assets/v3/tesla_coil_2.webp public/assets/glb/tower_tesla_coil_trellis.glb --mode lathe --height 3.4
+  ```
+
+  Thin details such as antennas and arcs come out thicker, and hidden sides are guessed. For hero towers, prefer TRELLIS.2 when it's available; this is the always-available fallback.
+
 ## Map data credits (t123)
 El Morro and Isla de Cabras use real open data: lane routes, the placement grid, first-person building volumes and the
 Old San Juan backdrop come from **© OpenStreetMap contributors** (ODbL 1.0, https://www.openstreetmap.org/copyright).
