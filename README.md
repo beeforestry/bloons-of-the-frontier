@@ -92,6 +92,27 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   a rolled edge. The held gun's materials get a texture-driven lift, so the gun no longer reads as a black silhouette.
 - Tuning: `WEAPON_FEEL`, `recoilProfile`, `ENEMY_FEEL` in `src/fps/weaponFeel.ts`. Test: `npm run test:feel`.
 
+## Audio mix (all procedural WebAudio, no sound files)
+- **Buses** (`src/audio/mix.ts`): your own gun and steps, world sounds (positional shots, pops and blasts), the vehicle engine,
+  the ambience bed and UI ticks each get their own gain bus. Everything goes through the volume button's master gain, then a
+  brick-wall limiter (-2 dB, 20:1) with a trim that cancels the compressor's makeup gain. Normal levels stay as they were, and
+  stacked explosions can't clip.
+- **Ducking:** close blasts (explosion, MAC, smash, boss, enemy cannon) and your own heavy shots (cannon, Marksman, rail, plus a
+  little for rifle and chaingun fire and kill confirms) briefly dip the ambience, then let it back in over about 0.3 to 0.9 s.
+- **Space** (`src/audio/space.ts`): in first person, 8 horizontal rays and 3 upward rays through the hitscan BVH measure walls
+  and roof. The rays are spread over frames: a full probe every 0.5 s on desktop, every 1 s on touch, none on the low tier. In a narrow stone passage or under a roof (the Sally
+  Port tunnel, casemates), shots get a generated convolution room tail and the sea and wind outside go dull and quieter. On open ground a faint delayed valley echo replaces the room.
+- **Positional sounds:** a wall between you and a sound makes it quieter and dull (a budgeted line-of-sight ray, at most 4 per
+  100 ms, or 3 on touch). Shots more than 20 m away start late, at the speed of sound (capped at 0.25 s). Every shot varies its level by ±0.8 dB
+  on top of the existing pitch jitter, so full auto doesn't sound like a loop.
+- **Low health:** below 35% hp the world fades under a lowpass that closes as you weaken. UI ticks stay clear.
+- **Ambience:** El Morro keeps its surf, wind, gulls and breakers. Isla de Cabras adds an insect buzz in the scrub, coquí frog calls
+  and songbird trills, which get quieter near the shoreline.
+- **Toggles and cost:** the 🔉 button still sets the volume and mutes. `?mix=0` turns off reverb, echo, occlusion and the distance delay
+  for A/B testing. The low quality tier disconnects the reverb and echo and skips occlusion. Touch devices use a shorter room impulse
+  (0.9 s instead of 1.5 s). The audio context still starts only on the first click or key press.
+- Debug: `__game.mix()` reports the graph state. Test: `npm run test:mix`.
+
 ## Photoreal pass (t130, free CC0 assets from Poly Haven)
 - **Sky:** a photographed partly cloudy sky (Poly Haven pure-sky HDRI) replaces the gradient dome. The environment light comes from the
   same sky, and the sun light sits where the photo's sun is (48° up, near-white midday light). War maps keep their smoky sky.
