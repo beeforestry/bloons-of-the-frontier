@@ -1,3 +1,4 @@
+import { RACK_PIERCE } from '../game/Game';
 import type { Overrun } from './Overrun';
 import type { Unit } from '../entities/Unit';
 import type { Enemy } from '../entities/Enemy';
@@ -136,7 +137,7 @@ export class Rounds {
   tier(t: UnitTier): UnitTier {
     const w = guns[this.weapon];
     return { ...t, stats: { ...t.stats, attackRate: w.rate, damage: w.damage, range: w.range },
-      weapon: { name: w.name, type: 'ballistic', hitscan: true, hitsAir: true, antiAir: true, armorPiercing: this.weapon !== 'marine' } };
+      weapon: { name: w.name, type: 'ballistic', hitscan: true, hitsAir: true, antiAir: true, armorPiercing: this.weapon !== 'marine', pierce: RACK_PIERCE[this.weapon] } };
   }
   private planArrival(u: Unit) {
     const desired = Math.min(this.round < 3 ? 2 : 3, this.queue.length, 8 - this.ov.mobs.size);

@@ -13,7 +13,7 @@ export const OV_UNITS: OvUnit[] = [
   { id: 'odst', name: 'Orbital Drop Troopers', role: 'Shock trooper', hp: 200, armor: 1, dmg: 1.2, blurb: 'Fast SMG trooper. Q: Stim (+fire rate, +speed) · 2: EMP.', portrait: 'assets/v3/odst_0.webp', body: 0.45 },
   { id: 'spartan', name: 'Aegis Operative', role: 'Heavy hero', hp: 380, armor: 3, dmg: 1, blurb: 'Piercing Aegis Beam melts lines of bugs. Slow to turn a crowd.', portrait: 'assets/v3/spartan_0.webp', body: 0.5 },
   { id: 'warthog', name: 'Raider Buggy', role: 'Fast vehicle', hp: 320, armor: 2, dmg: 1.1, vehicle: true, blurb: 'Fastest unit. Chaingun fires on the move — kite the swarm.', portrait: 'assets/v3/warthog_0.webp', body: 1.9 },
-  { id: 'scorpion', name: 'Bulwark Scorpion', role: 'Heavy vehicle', hp: 440, armor: 3, dmg: 0.45, vehicle: true, blurb: 'Slow tank. 90mm shells splash crowds; reloads slowly up close.', portrait: 'assets/v3/scorpion_0.webp', body: 2.5 },
+  { id: 'scorpion', name: 'Bulwark Scorpion', role: 'Heavy vehicle', hp: 440, armor: 3, dmg: 0.7, vehicle: true, blurb: 'Slow tank. 90mm HE hits hardest of all and blasts whole packs; reloads slowly.', portrait: 'assets/v3/scorpion_0.webp', body: 2.5 },
 ];
 export const ovUnit = (id: string) => OV_UNITS.find((u) => u.id === id) ?? OV_UNITS[0];
 

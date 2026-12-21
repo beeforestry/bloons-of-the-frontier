@@ -259,7 +259,7 @@ export interface UnitTier {
   visual: TierVisual;
   stats: UnitStats;
   /** Weapon at this tier. */
-  weapon: { name: string; type: DamageType; hitsAir: boolean; projectile?: ProjectileKind; hitscan?: boolean; splash?: number; antiAir?: boolean; armorPiercing?: boolean; beam?: boolean };
+  weapon: { name: string; type: DamageType; hitsAir: boolean; projectile?: ProjectileKind; hitscan?: boolean; splash?: number; antiAir?: boolean; armorPiercing?: boolean; beam?: boolean; /** hitscan rounds: bodies a round passes through (default 1) */ pierce?: number };
   /** Reactor tech level required to research this tier (defaults to tier index). */
   tech?: number;
   /** Optional special every N seconds (Line Watch Power Shot). */

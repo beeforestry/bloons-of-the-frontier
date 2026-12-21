@@ -450,6 +450,20 @@ The branching approach follows **ez-tree** (MIT, Daniel Greenheck, https://githu
 in compact TypeScript; ez-tree itself and its textures are not bundled. Leaf, frond, needle and palm-bark textures are
 drawn at runtime on a canvas (original, CC0); broadleaf bark is the existing Poly Haven "Bark Brown 01" (CC0).
 
+## Heavy weapons when you aim them
+When you fire a weapon yourself (first person or possession), heavy calibres hit like they should. The profiles are in
+`MANUAL_KIT` in `src/game/Game.ts`; the automatic tower-defense balance is unchanged.
+- **Tank (Bulwark Scorpion):** ×2.6 per shell, armour-piercing, and a blast of at least 72 px that hurts the whole pack.
+  The shell detonates where it lands (the bug, the crosshair's wall or max range) instead of flying on. In Survival the
+  tank's class multiplier went from 0.45 to 0.7, so a shell now does ~46 to every bug in the blast (rifle ~1.5, vehicle MG ~2.4).
+- **Vehicle and mounted MGs** (Raider Buggy, Autoturret, Flak, gunship chin gun): ×1.5–1.6 per round; the buggy's
+  heavy MG is armour-piercing.
+- **Marksman:** ×1.9 per round and +2 pierce on the Marksman Scout tower. The Breakwater Marksman rack gun passes through
+  3 bugs, and the heavy DMR through 2.
+- Player-aimed shells now fly straight at the bug under the crosshair. Before, they led the target along the lane path,
+  which threw them sideways at bugs that roam off the lanes in Survival.
+- Test: `node --import tsx tests/manual_weapons.ts`.
+
 ## Survival perks, weapon mods and combat feedback
 The first-person survival modes (timed Overrun, Breakwater rounds and night Hive Rounds) have a perk shop
 (`src/fps/perks.ts`). Perks are paid for in match points:

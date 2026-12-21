@@ -114,6 +114,23 @@ const fmtDmg = (n: number) => (n >= 10 ? `${Math.round(n)}` : `${Math.round(n * 
 /** Camera shake tuning: max amplitude (screen px), exponential decay rate (1/s), longest continuous run (s). */
 /** First-person possession: direct (crosshair) hits deal +15% damage. */
 export const MANUAL_BONUS = 1.15;
+/** Player-aimed (possessed / first-person) weapon profiles, so heavy calibres hit like they should when YOU pull the trigger
+ *  (the automatic tower-defense balance is untouched). dmg multiplies per-shot damage on top of MANUAL_BONUS; splash is a
+ *  minimum blast radius (px); pierce adds targets per round; ap = armour-piercing; burst = HE shells detonate where they
+ *  land (crosshair, first wall or max range) instead of flying on harmlessly.
+ *  Per-shot order (tier 1, before Overrun class multipliers): rifle ~1.2 < vehicle MG ~2.2 < sniper ~14 (through 3) < tank ~66 + blast. */
+export const MANUAL_KIT: Record<string, { dmg?: number; splash?: number; pierce?: number; ap?: boolean; burst?: boolean }> = {
+  scorpion: { dmg: 2.6, splash: 72, ap: true, burst: true }, // 90-120 mm HE: the heaviest hit in the game, the blast clears a pack
+  warthog: { dmg: 1.6, ap: true },                           // pintle heavy MG (.50 cal class) punches light armour
+  unsc_autoturret: { dmg: 1.6 }, unsc_flak: { dmg: 1.5 }, unsc_heli: { dmg: 1.5 }, // mounted MGs / chin gun
+  sniper_monkey: { dmg: 1.9, pierce: 2 },                    // full-power AP rifle round goes through the first bodies
+};
+/** Breakwater rack guns that over-penetrate (rounds pass through this many bodies). */
+export const RACK_PIERCE: Record<string, number> = { sniper_monkey: 3, spartan: 2 };
+function kitTier(t: UnitTier, k: (typeof MANUAL_KIT)[string]): UnitTier {
+  const w = t.weapon;
+  return { ...t, stats: { ...t.stats, damage: t.stats.damage * (k.dmg ?? 1) }, weapon: { ...w, splash: k.splash ? Math.max(w.splash ?? 0, k.splash) : w.splash, armorPiercing: !!w.armorPiercing || !!k.ap } };
+}
 const SHAKE_CAP = 14, SHAKE_DECAY = 8, SHAKE_MAX_RUN = 1.2;
 
 export class Game {
@@ -989,6 +1006,8 @@ export class Game {
   }
   /** A possessed tower pulls the trigger: its own projectile / damage / rate, aimed by the player. */
   manualTowerFire(tw: Tower, c: CombatStats, shotNo: number) {
+    const kit = MANUAL_KIT[tw.data.id];
+    if (kit) c = { ...c, damage: c.damage * (kit.dmg ?? 1), pierce: (c.pierce ?? 1) + (kit.pierce ?? 0), splash: kit.splash ? Math.max(c.splash ?? 0, kit.splash) : c.splash };
     const m = tw.manual!, range = tw.range(c.range), antiAir = !!tw.data.antiAir || (tw.data.hitsAir ?? true);
     const reach = m.reach ?? Infinity; // t137: the first wall along the crosshair (first person)
     let tgt = m.target && m.target.alive && dist(m.target, tw) <= Math.min(range * 1.25, reach) + m.target.data.radius ? m.target : null;
@@ -1007,6 +1026,8 @@ export class Game {
   }
   /** A possessed troop fires its own weapon down the crosshair. */
   manualUnitAttack(u: Unit, t: UnitTier) {
+    const kit = MANUAL_KIT[u.data.id];
+    if (kit) t = kitTier(t, kit);
     const m = u.manual!, w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
@@ -1018,8 +1039,10 @@ export class Game {
     this.unitShotSfx(u, w, true); // a teammate's free shot down their crosshair is heard too
     if (w.hitscan) { this.fx({ kind: 'beam', x: from.x, y: from.y, x2: u.x + Math.cos(m.aim) * range, y2: u.y + Math.sin(m.aim) * range, color: '#ffe08a', width: 1.5, dur: 0.08 }); return; }
     const crit = Math.random() < 0.08, dmg = t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
-    this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir,
-      hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit } }));
+    const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir,
+      hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit }, burst: kit?.burst });
+    if (kit?.burst) pr.life = Math.max(40, Math.min(range, reach)) / 800; // the shell lands where the crosshair meets the ground / wall
+    this.projectiles.push(pr);
   }
   /** Tesla Coil: lightning jumps target -> nearest unhit enemy (80% damage per jump). */
   teslaChain(tw: Tower, first: Enemy, dmg: number, c: CombatStats, hit: HitOpts) {
@@ -1122,10 +1145,12 @@ export class Game {
     if (w.hitscan) {
       if (w.splash) { this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, from, 'boom', hit); this.fx({ kind: 'beam', x: from.x, y: from.y, x2: tgt.x, y2: tgt.y, color: '#ffb35a', width: 3, dur: 0.1 }); return; }
       if (w.beam) this.beam(from, tgt, dmg, w.type, 6, '#ff5040', 3, hit);
-      else this.beam(from, tgt, dmg, w.type, 1, '#ffe08a', 1.5, hit);
+      else this.beam(from, tgt, dmg, w.type, w.pierce ?? 1, '#ffe08a', 1.5, hit, w.pierce ? { reach: Math.max(dist(from, tgt) + 60, t.stats.range) } : undefined);
       return;
     }
-    const ulp = this.leadPoint({ x: u.x, y: u.y - 10 }, tgt, 800), ang = Math.atan2(ulp.y - (u.y - 10), ulp.x - u.x);
+    // a player-aimed shot flies at the bug under the crosshair; path-based lead is for the AI (Overrun bugs roam off the lanes,
+    // so leading them along the path threw shells sideways)
+    const ulp = u.manual ? { x: tgt.x, y: tgt.y } : this.leadPoint({ x: u.x, y: u.y - 10 }, tgt, 800), ang = Math.atan2(ulp.y - (u.y - 10), ulp.x - u.x);
     this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: ang, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir, hit }));
   }
   lobAcid(from: Enemy, target: Damageable, dmg: number) {

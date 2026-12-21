@@ -15,6 +15,8 @@ export interface ProjectileOpts {
   track?: boolean;
   /** t104: the centre (aimed) shot of a volley — counted separately in projAimShots / projAimHits. */
   aimed?: boolean;
+  /** HE shell: detonates (splash) when its flight time runs out instead of just vanishing. */
+  burst?: boolean;
 }
 
 export class Projectile {
@@ -47,7 +49,7 @@ export class Projectile {
       if (this.boomT > 1.05) { this.alive = false; return; }
     }
     this.spin += dt * 14;
-    if (this.life <= 0) { this.alive = false; return; }
+    if (this.life <= 0) { this.alive = false; if (this.o.burst && this.o.splash) g.splash(this.x, this.y, this.o.splash, this.o.damage, this.o.type, this.origin, 'boom', this.o.hit); return; }
     const o = this.o;
     if (o.lob) {
       this.lobT += dt / o.lob.dur;
