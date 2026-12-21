@@ -73,6 +73,8 @@ import { N8AOPass } from 'n8ao';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroWalls, morroPassages, type WallStats } from './morroWalls';
 import { MuzzleFlash, Casings, Impacts } from './fx';
+import { CombatFeel } from './viewmodelAnim';
+import { Sparks, MuzzleSmoke } from './impactFx';
 import { WEAPON_FEEL, ENEMY_FEEL, recoilProfile, spring, ease, type Spring } from './weaponFeel';
 
 const SH_R = 22; // t51: half-size (m) of the sun's shadow box
@@ -302,6 +304,8 @@ export class Possess {
   private gun = new THREE.Group(); private flash!: THREE.Object3D; private flashT = 0; private kick = 0;
   // ---- combat fx (src/fps/fx.ts): layered muzzle flash + light pop, brass casings, bullet holes / dust, ichor
   private mflash = new MuzzleFlash(); private flashLight = new THREE.PointLight(0xffb060, 0, 10, 2); private casings = new Casings(); impacts = new Impacts();
+  // AAA feel pass (viewmodelAnim.ts / impactFx.ts): reload motion, kill hitstop + FOV punch, drop / landing, wall sparks, barrel smoke
+  cfeel = new CombatFeel(); sparks = new Sparks(); smoke = new MuzzleSmoke();
   private hurtV = 0; private ddirs: { el: HTMLElement; ang: number; t: number }[] = [];
   // ---- weapon feel (src/fps/weaponFeel.ts): sway lag, spring recoil, camera punch, sprint / ADS / raise / drink poses
   private swayX: Spring = { x: 0, v: 0 }; private swayY: Spring = { x: 0, v: 0 };
@@ -318,7 +322,7 @@ export class Possess {
   private tracers: { line: THREE.Line; life: number }[] = []; private ring!: THREE.Mesh;
   private dummy = new THREE.Object3D(); private tmpC = new THREE.Color(); private raf = 0; private last = 0; private alive = true;
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
-  private ray = new THREE.Raycaster(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3();
+  private ray = new THREE.Raycaster(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3s = new THREE.Vector3();
 
   constructor(readonly host: PossessHost, obj: Target, opts: PossessOpts = {}) {
     this.g = host.g; this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
@@ -754,7 +758,7 @@ export class Possess {
       this.gun.scale.setScalar(0.85); this.gun.position.set(0.22, -0.22, -0.45);
     }
     this.flash = this.mflash.group;
-    this.flashLight.position.set(0.15, -0.05, -0.9); this.camera.add(this.flashLight); this.camera.add(this.casings.mesh); this.scene.add(this.impacts.group);
+    this.flashLight.position.set(0.15, -0.05, -0.9); this.camera.add(this.flashLight); this.camera.add(this.casings.mesh); this.scene.add(this.impacts.group, this.sparks.lines, this.smoke.group);
     this.flash.position.set(0, 0.02, this.isTower ? -0.85 : -0.78); this.flash.visible = false; this.gun.add(this.flash);
     this.gunBase.copy(this.gun.position); this.gun.traverse((x) => x.layers.set(1));
     // muzzle flash / light, brass and impacts come from fx.ts (MuzzleFlash, Casings, Impacts)
@@ -1239,7 +1243,7 @@ export class Possess {
    *  with camera punch, sprint pose, iron-sight ADS pose, weapon raise, perk drink, flinch when hurt. */
   private weaponFeel(dt: number, bobA: number) {
     dt = Math.max(0, dt);
-    const F = WEAPON_FEEL, st = Math.min(dt, 0.1);
+    const F = WEAPON_FEEL, st = Math.min(dt, 0.1) * this.cfeel.timeScale;
     // sway: look velocity pushes the gun the other way, a spring brings it back
     const lvx = this.lookAcc.x / Math.max(dt, 1e-3), lvy = this.lookAcc.y / Math.max(dt, 1e-3); this.lookAcc.x = this.lookAcc.y = 0;
     const sk = (1 - 0.8 * this.adsK) * (this.inVehicle || this.isTower ? 0.35 : 1);
@@ -1258,17 +1262,18 @@ export class Possess {
     this.drinkT = Math.max(0, this.drinkT - dt);
     const down = Math.max(ease(this.raiseK), this.drinkT > 0 ? Math.sin(Math.min(1, (F.drinkDur - this.drinkT) / 0.2) * Math.PI / 2) * Math.min(1, this.drinkT / 0.25) : 0);
     // poses
-    const a = this.adsK, sp = this.sprintK * (1 - a), b = this.gunBase;
+    const a = ease(this.adsK), sp = this.sprintK * (1 - a), b = this.gunBase;
+    const mg = this.perkKit?.mag, rl = this.cfeel.reload(mg?.reloadT ?? 0, mg?.dur ?? 0), dip = this.cfeel.dip.x * 0.6;
     const ax = b.x * (1 - a) + 0 * a, ay = b.y * (1 - a) + b.y * F.adsY * a, az = b.z * (1 - a) + b.z * F.adsZ * a;
     const fig = this.bob, bx = Math.cos(fig) * bobA * (1 - 0.75 * a), by = Math.abs(Math.sin(fig)) * bobA * 1.3 * (1 - 0.75 * a);
     this.gun.position.set(
-      ax + bx + this.swayX.x + sp * 0.06 + this.rcY.x * 0.2,
-      ay + by + this.swayY.x - sp * 0.05 - down * 0.42 + this.rcP.x * 0.15,
-      az + this.rcZ.x + sp * 0.03);
+      ax + bx + this.swayX.x + sp * 0.06 + this.rcY.x * 0.2 + rl.x,
+      ay + by + this.swayY.x - sp * 0.05 - down * 0.42 + this.rcP.x * 0.15 + rl.y + dip,
+      az + this.rcZ.x + sp * 0.03 + rl.z);
     this.gun.rotation.set(
-      this.rcP.x + this.swayY.x * 2 - sp * 0.32 - down * 0.9,
-      this.rcY.x - this.swayX.x * 2.5 + sp * 0.55,
-      this.gunRoll * this.kick + this.swayX.x * 3 - sp * 0.25);
+      this.rcP.x + this.swayY.x * 2 - sp * 0.32 - down * 0.9 + rl.rx + dip * 1.5,
+      this.rcY.x - this.swayX.x * 2.5 + sp * 0.55 + rl.ry,
+      this.gunRoll * this.kick + this.swayX.x * 3 - sp * 0.25 + rl.rz);
     if (this.bottle) {
       const t = F.drinkDur - this.drinkT, show = this.drinkT > 0;
       this.bottle.visible = show;
@@ -1316,7 +1321,7 @@ export class Possess {
   }
   private updateAds(dt: number) {
     const k = Math.max(0, Math.min(1, this.adsK + (this.ads ? 1 : -1) * dt * (this.canScope ? 7 : 9)));
-    const fov = this.canScope ? 70 + (ADS_FOV - 70) * k : 70 + (WEAPON_FEEL.adsFov - 70) * k + WEAPON_FEEL.sprintFov * this.sprintK;
+    const ek = ease(k), fov = (this.canScope ? 70 + (ADS_FOV - 70) * ek : 70 + (WEAPON_FEEL.adsFov - 70) * ek + WEAPON_FEEL.sprintFov * this.sprintK) + this.cfeel.fov.x;
     if (Math.abs(fov - this.fovNow) > 0.01) { this.fovNow = fov; this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     if (k === this.adsK) return; this.adsK = k;
     if (this.canScope) {
@@ -1683,7 +1688,7 @@ export class Possess {
     if (!o.alive || g.state !== 'playing' || (o.possessedBy >= 0 && o.possessedBy !== g.localPid && g.net !== 'solo')) { this.exit(o.alive ? undefined : this.ovr ? undefined : `${this.isTower ? 'Tower' : 'Troop'} lost — back to the map`); return false; }
     if (g.speed !== 1) g.speed = 1;
     // camera
-    const eye = this.eye(); this.camera.position.copy(eye); this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
+    const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.inVehicle, g.shakeScale, eye.x, eye.z); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
     if (!this.isTower && !this.inVehicle) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
     this.rideCamera(dt);
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
@@ -1745,7 +1750,7 @@ export class Possess {
     if (this.lastShot < 0) this.lastShot = shotNo;
     if (shotNo !== this.lastShot) {
       this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1; this.perkKit?.onShot();
-      if (!this.isBug) { this.mflash.pop(1); if (!/rocket|beam|cannon|scorpion|tank|heli/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
+      if (!this.isBug) { this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank/.test(this.vm.kind) ? 3 : 1); if (!/rocket|beam|cannon|scorpion|tank|heli/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
       { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
         this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
         this.punchP.v += rp.cam * a * 30; this.punchY.v += r() * rp.cam * a * 18; }
@@ -1760,7 +1765,7 @@ export class Possess {
       // t101: hit tick from the enemy the sim actually resolved this shot against (crosshair target or hitscan ray)
       const hitE = best ?? g.manualTgt; g.manualTgt = null;
       if (hitE) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); this.killE = hitE; this.killT = 0.9; this.hitSplat(hitE); this.perkKit?.onHit(hitE); }
-      else if (!railish) { const w = this.wall; if (w && w.dist < Math.min(range, 60) && w.normal.y < 0.7) this.impacts.ground(w.point, 0xc9bca2, 0.14, w.normal); else this.missImpact(eye, d, Math.min(range, 60, w ? w.dist + 0.3 : Infinity)); }
+      else if (!railish) { const w = this.wall; if (w && w.dist < Math.min(range, 60) && w.normal.y < 0.7) { this.impacts.ground(w.point, 0xc9bca2, 0.14, w.normal); this.sparks.burst(w.point, w.normal, d, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality, g.reduceFlash); } else this.missImpact(eye, d, Math.min(range, 60, w ? w.dist + 0.3 : Infinity)); }
       }
     }
     this.hitT -= dt; this.el.cross.classList.toggle('hit', this.hitT > 0);
@@ -1769,7 +1774,7 @@ export class Possess {
     if (this.kills !== this.killsSeen) { this.killsSeen = this.kills; this.killMarkT = 0.32; }
     this.killMarkT -= dt; this.el.cross.classList.toggle('kill', this.killMarkT > 0);
     // t101: kill confirm when the enemy you just hit goes down (within ~0.9 s of your hit)
-    if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.perkKit?.onKill(); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
+    if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.perkKit?.onKill(); this.punchP.v += this.cfeel.onKill(!!(this.killE.data.boss || this.killE.ov?.brute), g.shakeScale); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
     this.flashT -= dt; this.flash.visible = this.flashT > 0; if (this.flash.visible) this.flash.rotation.z = Math.random() * 3;
     this.flashLight.intensity = this.flash.visible && this.vm.quality !== 'low' ? 14 * Math.min(2, this.flash.scale.x) : 0;
     this.perkKit?.update(dt, (this.firing || this.padFire) && !g.paused && !this.build?.active);
@@ -2209,7 +2214,9 @@ export class Possess {
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
       if (this.fort && this.vm.walls) this.night.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
     }
-    this.casings.update(dt); this.impacts.update(dt, this.camera); this.hurtHud(dt);
+    { const fdt = dt * this.cfeel.timeScale; this.casings.update(fdt); this.impacts.update(fdt, this.camera); this.sparks.update(fdt);
+      this.smoke.update(fdt, this.camera, this.isBug ? null : this.flash.getWorldPosition(this.v3s), (this.firing || this.padFire) && !this.g.paused, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality); }
+    this.hurtHud(dt);
     // particles
     let nbits = 0;
     for (const b of this.bits) {
@@ -2422,7 +2429,7 @@ export class Possess {
     const o = this.obj;
     const pk = this.perkKit;
     return { perk: pk ? { mag: pk.mag.left, size: pk.mag.size, reloadT: +pk.mag.reloadT.toFixed(2), reloads: pk.mag.reloads, key: pk.mag.key, shop: pk.open, toast: pk.fb.lastToast, fb: { ...pk.fb.stats }, audio: { ...pk.audio.count } } : null, kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, nav: (() => { const n = morroNav(); return n ? { ms: Math.round(n.buildMs), tris: n.tris, queries: n.queries, found: n.found } : null; })(), phys: this.phys ? { ready: this.phys.ready, statics: this.phys.statics, pending: this.phys.pending, tris: Math.round(this.phys.tris), buildMs: Math.round(this.phys.buildMs), bodies: this.phys.count, made: this.phys.bodies, deaths: this.deathParts?.stats } : null, occl: { meshes: this.occl.ready.length, pending: this.occl.pending, tris: Math.round(this.occl.tris), buildMs: Math.round(this.occl.buildMs), blocks: this.wallBlocks, wall: this.wall ? +this.wall.dist.toFixed(2) : null }, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, why: this.build.why, at: this.build.at, placed: this.build.placed, refused: this.build.refused, spots: this.build.spots.length, spotMs: +this.build.spotMs.toFixed(1), firstSpot: this.build.spots[0] ?? null } : null, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), ao: !!this.ao, night: !!this.night, post: !!this.composer, quality: this.vm.quality, canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3),
-      feel: { ads: +this.adsK.toFixed(2), sprint: +this.sprintK.toFixed(2), sprintOn: this.sprint, raise: +this.raiseK.toFixed(2), drink: +this.drinkT.toFixed(2), bottle: !!this.bottle?.visible, punch: +this.punchP.x.toFixed(4), recoil: +this.rcZ.x.toFixed(4), sway: +this.swayX.x.toFixed(4), gun: this.gun.position.toArray().map((v) => +v.toFixed(3)), fov: +this.camera.fov.toFixed(1), spread: this.crossSp, cross: this.el.cross.className } };
+      feel: { ads: +this.adsK.toFixed(2), sprint: +this.sprintK.toFixed(2), sprintOn: this.sprint, raise: +this.raiseK.toFixed(2), drink: +this.drinkT.toFixed(2), bottle: !!this.bottle?.visible, punch: +this.punchP.x.toFixed(4), recoil: +this.rcZ.x.toFixed(4), sway: +this.swayX.x.toFixed(4), gun: this.gun.position.toArray().map((v) => +v.toFixed(3)), gunRz: +this.gun.rotation.z.toFixed(3), fov: +this.camera.fov.toFixed(1), spread: this.crossSp, cross: this.el.cross.className, cf: this.cfeel.state(), sparks: this.sparks.spawned, sparksLive: this.sparks.liveCount, smoke: this.smoke.emitted, smokeLive: this.smoke.live, heat: +this.smoke.heat.toFixed(2) } };
   }
   /** t101b: horizon tilt in degrees = how far the camera's right axis leans out of the horizontal plane (0 = level). */
   /** t147: while you drive a Raider / Scorpion, the cabin rides its suspension: the camera rises and falls with the body and

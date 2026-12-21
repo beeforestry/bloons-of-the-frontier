@@ -94,7 +94,23 @@ try {
   check(await until(() => window.__possess.cur.casings.mesh.count > 0, 15000), 'firing ejects brass casings');
   check(await until(() => window.__possess.cur.impacts.liveHoles > 0, 15000), 'missed shots leave bullet holes + dust on the ground');
   check(await E(() => { const c = window.__possess.cur; return c.flash.children.length >= 4; }), 'layered muzzle flash (star, glow, two side blades)');
+  check(await until(() => window.__possess.cur.state().feel.smoke > 0, 15000), 'a hot barrel sheds smoke wisps');
+  const heat = (await F()).heat;
   await E(() => { const c = window.__possess.cur; c.setFire(false); c.pitch = -0.05; });
+  check(heat > 0, `barrel heat builds while firing (${heat})`);
+  // wall sparks: a burst on a stone face just ahead of the eye (also the reduced-flash path)
+  const sp0 = await E(() => { const c = window.__possess.cur, T = c.camera.position.clone(), d = c.ray.ray.direction.clone(), p = T.clone().addScaledVector(d, 3), n = d.clone().negate();
+    c.sparks.burst(p, n, d, 'high', false); const a = c.sparks.liveCount; window.__game.g.reduceFlash = true; c.sparks.burst(p, n, d, 'high', true); const b = c.sparks.liveCount - a; window.__game.g.reduceFlash = false; return { a, b }; });
+  check(sp0.a >= 5 && sp0.b > 0 && sp0.b < sp0.a, `a wall hit throws sparks (${sp0.a}; ${sp0.b} with reduce flashing)`);
+  await shot('g_sparks');
+  check(await until(() => window.__possess.cur.state().feel.sparksLive === 0, 15000), 'sparks burn out');
+  // reload motion: the gun rolls onto its side and dips, then settles back
+  await E(() => window.__possess.cur.perkKit.reload());
+  const roll = await peak(() => window.__possess.cur.state().feel.gunRz, 4000);
+  await shot('h_reload');
+  check(roll > 0.2, `reloading rolls the gun onto its side (roll ${roll.toFixed(2)} rad)`);
+  check(await until(() => { const f = window.__possess.cur.state(); return f.perk.reloadT === 0 && Math.abs(f.feel.gunRz) < 0.08; }, 30000), 'the gun settles after the reload');
+  check((await F()).cf.reloadFrames > 0, 'reload pose was driven from the magazine timer');
   check(await E(() => { let ok = false; window.__possess.cur.gun.traverse((o) => { if (o.isMesh && o.userData.lifted) ok = true; }); return ok; }), 'held gun materials are lifted out of pure black');
   // getting hurt: red edge vignette + a direction arc toward the attacker
   await E(() => { window.__overrun.spawnNear('charger', 1, 50); });
@@ -119,6 +135,10 @@ try {
   while (Date.now() - t1 < 15000 && !kill) { await aim(); await pg.waitForTimeout(120); kill = await E(() => (window.__possess.cur.state().feel.cross.includes('kill') ? 1 : 0)); }
   await E(() => window.__possess.cur.setFire(false));
   check(kill === 1, 'red X hitmarker on a kill');
+  const cf = (await F()).cf;
+  check(cf.kills > 0 && cf.hitstops > 0, `kill confirm beat: hitstop (${cf.hitstops})`);
+  check(cf.maxFovPunch > 0.4, `kill confirm beat: FOV punch-in (${cf.maxFovPunch}°)`);
+  check(await until(() => Math.abs(window.__possess.cur.state().feel.cf.fovPunch) < 0.05, 15000), 'FOV punch settles');
 
   console.log('perk drink');
   await E(() => window.__overrun.addPoints(5000));
