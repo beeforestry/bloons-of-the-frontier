@@ -27,12 +27,12 @@ export class MissionHud {
     let phase = 'Breakwater', title: string, detail: string, target: Vec | undefined;
     let progress: number | null = null;
     if (run.pickup !== null) {
-      phase = 'Extraction'; title = 'Rescue inbound'; detail = 'Signal locked · stay alive for pickup';
+      phase = 'Extraction'; title = 'Rescue inbound'; detail = 'Stay alive · pickup in ' + Math.ceil(SIGNAL.pickupSeconds - run.pickup) + 's';
     } else if (post && (post.kind === 'rescue' || post.inRange || !arrival || arrival.elapsed >= arrival.unloadAt)) {
       const rescue = post.kind === 'rescue';
       phase = rescue ? 'Extraction' : 'Optional · field relay';
       title = post.inRange ? 'Transmitting' : rescue ? 'Reach the rescue beacon' : 'Link up for supplies';
-      detail = post.inRange ? 'Hold inside the marked ring' : post.seconds ? 'Link paused · return to the ring' : rescue ? 'Hold the signal for pickup' : 'Health + ' + SIGNAL.supplyPoints + ' points';
+      detail = post.inRange ? 'Hold the ring · ' + Math.ceil(post.required - post.seconds) + 's left' : post.seconds ? 'Link paused · return to the ring' : rescue ? 'Hold the signal for pickup' : 'Health + ' + SIGNAL.supplyPoints + ' points';
       target = post;
       progress = Math.floor(100 * post.seconds / post.required);
     } else if (run.exploring) {

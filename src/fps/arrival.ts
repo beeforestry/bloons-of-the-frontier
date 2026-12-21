@@ -42,7 +42,9 @@ export class ArrivalVisual {
   private readonly halo: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly columns = new THREE.Group();
   private readonly marker = new THREE.Object3D();
-  private readonly hatch: THREE.Mesh;
+  private readonly doors: THREE.Group[] = [];
+  private readonly impacts = new THREE.InstancedMesh(new THREE.RingGeometry(.82, 1, 28).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({ color: 0xc79aff, transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide }), 3);
   private readonly pulsePositions = new THREE.BufferAttribute(new Float32Array(8 * 6), 3);
   private readonly pulses = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x66e2ff }));
   constructor() {
@@ -77,8 +79,16 @@ export class ArrivalVisual {
     this.rift.position.set(.7, -.87, 0);
     this.ship.add(panels([[2.7,.09,.09,1.0,-.4,1.44],[2.7,.09,.09,1.0,-.4,-1.44],
       [1.5,.08,.10,-3.25,.25,4.47],[1.5,.08,.10,-3.25,.25,-4.47]], lamp(0xad68ff)));
-    this.hatch = panels([[2.8,.16,1.4,0,0,0]], dark());
-    this.ship.add(this.hatch);
+    const doorMetal = dark();
+    for (const side of [-1, 1]) {
+      const hinge = new THREE.Group();
+      hinge.position.set(-.35, -1.1, side * .82);
+      hinge.add(panels([[2.8,.13,.82,0,0,-side * .41]], doorMetal));
+      this.ship.add(hinge);
+      this.doors.push(hinge);
+    }
+    this.impacts.frustumCulled = false;
+    this.root.add(this.impacts);
     const floor = new THREE.RingGeometry(2.55, 2.7, 48).rotateX(-Math.PI / 2);
     this.halo = new THREE.Mesh(floor, new THREE.MeshBasicMaterial({
       transparent: true, opacity: .72, color: 0xfcb664, depthWrite: false, side: THREE.DoubleSide,
@@ -102,6 +112,7 @@ export class ArrivalVisual {
     const pulses = effects.filter(fx => fx.kind === 'beam' && fx.color === '#66e2ff' && fx.x2 !== undefined && fx.y2 !== undefined).slice(-8);
     this.root.visible = !!arrival || pulses.length > 0;
     this.ship.visible = this.halo.visible = this.columns.visible = this.pods.visible = false;
+    this.impacts.visible = false;
     this.root.position.set(0, 0, 0);
     if (arrival) this.root.position.set(arrival.x * scale, height(arrival.x, arrival.y), arrival.y * scale);
     const { x: ox, y: oy, z: oz } = this.root.position;
@@ -135,17 +146,40 @@ export class ArrivalVisual {
     this.ship.rotation.set(0, -angle + Math.PI - leaving * .56, -.11 * incoming + leaving * .22);
     const pulse = 1 + .11 * Math.sin(elapsed * 5);
     this.rift.scale.set(2.55 * pulse, .56 * pulse, .91 * pulse);
-    this.hatch.position.set(-.35, -1.15 - Math.sin(Math.PI * THREE.MathUtils.smoothstep(elapsed, 2.24, unloadAt + .28)) * .7, 0);
-    const falling = (elapsed - (unloadAt - .8)) / .8;
-    if (falling >= 0 && falling < 1) {
-      this.pods.visible = true;
-      this.pods.count = Math.min(size, 3);
-      for (let i = 0; i < this.pods.count; i++) {
-        this.marker.position.set((i - (size - 1) / 2) * (1.2 + falling), 1 + 5.5 * (1 - falling ** 2), 0);
+    const open = THREE.MathUtils.smoothstep(elapsed, unloadAt - 1.6, unloadAt - .83)
+      * (1 - THREE.MathUtils.smoothstep(elapsed, unloadAt + .12, unloadAt + .8));
+    this.doors.forEach((door, i) => { door.rotation.x = (i ? -1 : 1) * open * 1.32; });
+    const age = elapsed - unloadAt;
+    if (age < -.86 || age >= .66 || arrival.aborted) return;
+    const sites = arrival.landingSites;
+    const count = Math.min(3, sites?.length ?? size);
+    this.pods.count = this.impacts.count = count;
+    this.pods.visible = age < 0;
+    this.impacts.visible = age >= 0;
+    const impact = Math.max(0, age / .66);
+    this.impacts.material.opacity = .56 * (1 - impact) ** 2;
+    for (let i = 0; i < count; i++) {
+      const site = sites?.[i] ?? arrival;
+      const x = (site.x - arrival.x) * scale, z = (site.y - arrival.y) * scale;
+      const floor = height(site.x, site.y) - oy;
+      const fall = THREE.MathUtils.clamp(1 + age / (.86 - .075 * i), 0, 1);
+      if (age < 0) {
+        const travel = THREE.MathUtils.smoothstep(fall, 0, 1);
+        const lane = (i - (count - 1) / 2) * .68;
+        this.marker.position.set(THREE.MathUtils.lerp(Math.cos(angle) * lane, x, travel),
+          THREE.MathUtils.lerp(6.7, floor + .77, fall * fall),
+          THREE.MathUtils.lerp(Math.sin(angle) * lane, z, travel));
+        this.marker.scale.setScalar(1);
         this.marker.updateMatrix();
         this.pods.setMatrixAt(i, this.marker.matrix);
+      } else {
+        this.marker.position.set(x, floor + .12, z);
+        this.marker.scale.setScalar(.42 + 2.15 * impact);
+        this.marker.updateMatrix();
+        this.impacts.setMatrixAt(i, this.marker.matrix);
       }
-      this.pods.instanceMatrix.needsUpdate = true;
     }
+    if (age < 0) this.pods.instanceMatrix.needsUpdate = true;
+    else this.impacts.instanceMatrix.needsUpdate = true;
   }
 }

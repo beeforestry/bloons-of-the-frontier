@@ -13,7 +13,7 @@ export const guns = {
 };
 export type Gun = keyof typeof guns;
 export type Rack = Vec & { gun: Gun };
-export type Arrival = Vec & { kind: 'breach' | 'carrier'; angle: number; elapsed: number; unloadAt: number; endAt: number; size: number };
+export type Arrival = Vec & { kind: 'breach' | 'carrier'; angle: number; elapsed: number; unloadAt: number; endAt: number; size: number; landingSites?: Vec[]; aborted?: boolean };
 export const SIGNAL = { radiusM: 4.5, supplySeconds: 4, rescueSeconds: 12, pickupSeconds: 4, supplyPoints: 100 } as const;
 export type SignalPost = Vec & { kind: 'supply' | 'rescue'; seconds: number; required: number; inRange: boolean };
 type Reinforcement = { point: Vec; id: string; role?: 'warden' | 'lancer' };
@@ -162,9 +162,9 @@ export class Rounds {
     this.arrival = {
       ...center, angle: Math.atan2(center.y - u.y, center.x - u.x),
       kind: carrier ? 'carrier' : 'breach', elapsed: 0,
-      unloadAt: carrier ? 3.5 : 2.1, endAt: carrier ? 6.4 : 3.1, size: points.length,
+      unloadAt: carrier ? 3.5 : 2.1, endAt: carrier ? 6.4 : 3.1, size: points.length, landingSites: carrier ? points : undefined,
     };
-    this.ov.onFeed(carrier ? 'Carrier detected · watch the amber landing zone' : 'Hive breach · watch the ground signal');
+    this.ov.onFeed(carrier ? 'Carrier detected · watch the violet landing ring' : 'Hive breach · watch the ground signal');
     this.ov.g.sfx('ability', center.x, center.y);
     return true;
   }
@@ -192,6 +192,7 @@ export class Rounds {
         const blocked = this.manifest.some(({ point }) => !this.ov.g.walkable(point.x, point.y)
           || dist(u, point) < this.ov.px(2.5));
         if (blocked) {
+          this.arrival.aborted = true;
           this.queue.unshift(...this.manifest.map(({ id }) => id));
         } else {
           for (const { id, point, role } of this.manifest) {

@@ -41,6 +41,8 @@ export class RescueVisual {
   private flare = new THREE.MeshBasicMaterial({ color: 0x76ffe0, transparent: true, vertexColors: true, opacity: .48, depthWrite: false, toneMapped: false });
   private boundary = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x73ffdc, transparent: true, opacity: .85 }));
   private ring = new THREE.BufferAttribute(new Float32Array(32 * 6), 3);
+  private ringTones = new THREE.BufferAttribute(new Float32Array(32 * 6).fill(1), 3);
+  private litSegments = -1;
   private previousPost: SignalPost | null = null;
   private previousHeight = -Infinity;
   constructor() {
@@ -58,6 +60,8 @@ export class RescueVisual {
     }
     bulbs.push(new THREE.CylinderGeometry(.13, .13, .22, 12).translate(0, 3.63, 0));
     this.boundary.geometry.setAttribute('position', this.ring);
+    this.boundary.geometry.setAttribute('color', this.ringTones);
+    this.boundary.material.vertexColors = true;
     this.boundary.frustumCulled = false;
     this.post.add(batch(graphite, frame), batch(enamel, caps), batch(this.lamp, bulbs), this.boundary);
     const beam = new THREE.CylinderGeometry(.055, .34, 9, 12, 1, true);
@@ -110,6 +114,15 @@ export class RescueVisual {
       this.lamp.color.setHex(post.kind === 'rescue' ? 0x7cffe5 : 0xffca75);
       this.boundary.material.color.copy(this.lamp.color);
       this.flare.color.copy(this.lamp.color);
+      const filled = Math.floor(32 * post.seconds / post.required);
+      if (filled !== this.litSegments) {
+        for (let i = 0; i < this.ringTones.count; i++) {
+          const value = i < 2 * filled ? 1 : .43;
+          this.ringTones.setXYZ(i, value, value, value);
+        }
+        this.ringTones.needsUpdate = true;
+        this.litSegments = filled;
+      }
       this.flare.opacity = .40 + .35 * post.seconds / post.required;
       this.boundary.material.opacity = post.inRange ? 1 : .68;
     }
