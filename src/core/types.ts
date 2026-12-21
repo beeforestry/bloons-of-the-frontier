@@ -54,6 +54,8 @@ export interface HitOpts {
   crit?: boolean;
   /** t103 element status this hit applies (see src/systems/Elements.ts). */
   elem?: Element;
+  /** t176: a player-aimed (first-person) shot from a survivor: hunting monsters get pushed back. */
+  fp?: boolean;
   /** Seconds the element status lasts. */
   elemDur?: number;
   /** Heavy impact (explosive, rail, Marksman, tank shell, Snapjaw bite): shatters chilled enemies. */

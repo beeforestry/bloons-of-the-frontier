@@ -114,6 +114,11 @@ const fmtDmg = (n: number) => (n >= 10 ? `${Math.round(n)}` : `${Math.round(n * 
 /** Camera shake tuning: max amplitude (screen px), exponential decay rate (1/s), longest continuous run (s). */
 /** First-person possession: direct (crosshair) hits deal +15% damage. */
 export const MANUAL_BONUS = 1.15;
+/** t176: Overrun / Survival / Hive Rounds — player-aimed gun damage multiplier per class (touch-friendly time-to-kill). */
+export const FP_DMG: Record<string, number> = { marine: 10, odst: 9, spartan: 8, warthog: 7, scorpion: 2.2, monkey_soldier: 4, line_watch: 3, ranger: 3, paladin: 2.5 };
+export const FP_DMG_DEFAULT = 7;
+/** t176: Hive Rounds / Last Signal rack guns (M4 21, DMR 80, Marksman 240) are already calibre-tuned: a lighter boost. */
+export const FP_DMG_ROUNDS = 2;
 /** Player-aimed (possessed / first-person) weapon profiles, so heavy calibres hit like they should when YOU pull the trigger
  *  (the automatic tower-defense balance is untouched). dmg multiplies per-shot damage on top of MANUAL_BONUS; splash is a
  *  minimum blast radius (px); pierce adds targets per round; ap = armour-piercing; burst = HE shells detonate where they
@@ -1028,6 +1033,8 @@ export class Game {
   manualUnitAttack(u: Unit, t: UnitTier) {
     const kit = MANUAL_KIT[u.data.id];
     if (kit) t = kitTier(t, kit);
+    // t176: in Overrun / Survival / Hive Rounds the survivor's own gun hits much harder (TD balance untouched)
+    if (this.overrun) { const k = this.overrun.rounds ? FP_DMG_ROUNDS : FP_DMG[u.data.id] ?? FP_DMG_DEFAULT; t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
     const m = u.manual!, w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
@@ -1040,7 +1047,7 @@ export class Game {
     if (w.hitscan) { this.fx({ kind: 'beam', x: from.x, y: from.y, x2: u.x + Math.cos(m.aim) * range, y2: u.y + Math.sin(m.aim) * range, color: '#ffe08a', width: 1.5, dur: 0.08 }); return; }
     const crit = Math.random() < 0.08, dmg = t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
     const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir,
-      hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit }, burst: kit?.burst });
+      hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit, fp: true }, burst: kit?.burst });
     if (kit?.burst) pr.life = Math.max(40, Math.min(range, reach)) / 800; // the shell lands where the crosshair meets the ground / wall
     this.projectiles.push(pr);
   }
@@ -1074,7 +1081,9 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown, hit?: HitOpts): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+    /** t176: integrate bullet pushback on a hunting monster. */
+    pushStep?(g: Game, e: Enemy, dt: number): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;
@@ -1135,7 +1144,7 @@ export class Game {
     const w = t.weapon, crit = Math.random() < 0.08 + u.pkCrit, dmg = mul * t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
     if (crit) this.stats.crits++;
     this.unitShotSfx(u, w, t.stats.range >= 60);
-    const hit: HitOpts = { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap') || u.pkAp, src: u, crit };
+    const hit: HitOpts = { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap') || u.pkAp, src: u, crit, fp: !!u.manual };
     if (t.stats.range < 60) {
       if (w.splash) this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, u, 'boom', { ...hit, ap: true });
       else tgt.takeDamage(this, dmg, w.type, u, hit);

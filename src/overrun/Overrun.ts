@@ -1,4 +1,6 @@
 import { standH } from '../data/terrain';
+/** t176: hunting monsters in Overrun / Survival / Hive Rounds move 30% slower, so they are easier to track and kite on touch. */
+export const FP_MOB_SPEED = 0.7;
 // =============================================================================
 // t78 OVERRUN controller (sim side). Host / solo are authoritative; a co-op client
 // keeps a mirror (applySnap) and only predicts its own turned monster's movement.
@@ -609,6 +611,23 @@ export class Overrun {
 
   // ------------------------------------------------------------------ monster behaviour (Enemy.update -> here)
   stepMonster(g: Game, e: Enemy, dt: number) {
+    this.stepHunt(g, e, dt);
+    this.pushStep(g, e, dt);
+  }
+  /** t176: bullet pushback — slide the monster along its shove velocity with damping, never through walls / off the map. */
+  pushStep(g: Game, e: Enemy, dt: number) {
+    e.pushRes = Math.max(0, e.pushRes - 0.9 * dt);
+    const v = Math.hypot(e.pushX, e.pushY);
+    if (v < 0.5 || !e.alive) { e.pushX = e.pushY = 0; return; }
+    const step = v * dt, a = Math.atan2(e.pushY, e.pushX), nx = e.x + Math.cos(a) * step, ny = e.y + Math.sin(a) * step;
+    const inMap = nx > 8 && ny > 8 && nx < g.map.width - 8 && ny < g.map.height - 8;
+    if (inMap && g.walkable(nx, ny, e.x, e.y)) { e.x = nx; e.y = ny; }
+    else if (inMap && g.walkable(nx, e.y, e.x, e.y)) e.x = nx;
+    else if (inMap && g.walkable(e.x, ny, e.x, e.y)) e.y = ny;
+    else { e.pushX = e.pushY = 0; return; }
+    const k = Math.exp(-7 * dt); e.pushX *= k; e.pushY *= k;
+  }
+  private stepHunt(g: Game, e: Enemy, dt: number) {
     const ov = e.ov, d = e.data;
     ov.biteCd -= dt; ov.abilCd -= dt; ov.dashT -= dt;
     if (e.turnedBy >= 0 && e.manual) { this.stepTurned(g, e, dt); return; }
@@ -662,7 +681,7 @@ export class Overrun {
       }
       if (!nav && g.fpHooks && !towerFirst && prey && ov.dashT <= 0) { const h = g.fpHooks.monsterHeading(e, prey.x, prey.y, dt); if (h != null) ang = h; }
       if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
-      let sp = d.speed * e.speedK * this.K * (1 - e.slowAmt) * (ov.dashT > 0 ? 3.6 : 1);
+      let sp = d.speed * e.speedK * this.K * FP_MOB_SPEED * (1 - e.slowAmt) * (ov.dashT > 0 ? 3.6 : 1);
       if ((d.id === 'charger' || ov.reinforcement === 'lancer') && pd < this.px(22)) sp *= 1.7;
       this.moveMonster(g, e, ang, sp * dt, false, isWorm);
     } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
@@ -694,7 +713,7 @@ export class Overrun {
     } else if (state.biteCd <= 0) {
       state.windup = .68;
     } else if (distance < this.px(6)) {
-      this.moveMonster(g, enemy, enemy.ang + Math.PI * .64 * state.side, this.px(2.2) * dt);
+      this.moveMonster(g, enemy, enemy.ang + Math.PI * .64 * state.side, this.px(2.2) * FP_MOB_SPEED * dt);
     }
     this.separate(g, enemy, this.bodyM(enemy));
     return true;

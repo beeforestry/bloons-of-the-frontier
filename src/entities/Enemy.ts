@@ -121,6 +121,25 @@ export class Enemy {
   /** MAC Blast knockback. */
   /** t106 knockback resistance (0..KNOCK.resMax): each shove adds some, it fades over time -> no stun-lock. */
   kbRes = 0;
+  /** t176 bullet pushback velocity (map px/s, world axes) for free-roaming Overrun monsters; decays with damping. */
+  pushX = 0; pushY = 0; pushRes = 0;
+  /** t176: a player bullet shoves a hunting monster away from the shooter along the shot's horizontal direction. */
+  private bulletPush(g: Game, from: Vec | undefined, hit: HitOpts) {
+    let dx = from ? this.x - from.x : Math.cos(this.ang), dy = from ? this.y - from.y : Math.sin(this.ang);
+    let L = Math.hypot(dx, dy);
+    if (L < 1) { dx = Math.cos(this.ang); dy = Math.sin(this.ang); L = 1; }
+    const src = hit.src as { data?: { id?: string; vehicle?: boolean } } | null | undefined;
+    const id = src?.data?.id ?? '';
+    // impulse in metres/second by weapon class
+    const mps = id === 'scorpion' ? 9 : id === 'sniper_monkey' ? 6.5 : id === 'spartan' ? 4.5 : id === 'warthog' ? 2.6 : 3.2;
+    const heavy = this.data.boss ? 0.35 : this.data.heavy ? 0.6 : 1;
+    const mpp = g.map.mpp ?? 0.05;
+    const v = (mps / mpp) * heavy * (1 - this.pushRes) * (hit.crit ? 1.2 : 1);
+    this.pushRes = Math.min(0.7, this.pushRes + 0.12);
+    const cap = 11 / mpp, nx = this.pushX + (dx / L) * v, ny = this.pushY + (dy / L) * v, n = Math.hypot(nx, ny);
+    if (n > cap) { this.pushX = nx * cap / n; this.pushY = ny * cap / n; } else { this.pushX = nx; this.pushY = ny; }
+    this.hitFlash = Math.max(this.hitFlash, 0.12);
+  }
   /** t106: impact shove back ALONG THE PATH (path distance; never leaves the road). Bosses resist. */
   shove(g: Game, px: number) {
     if (!this.alive || this.ally || this.hunt || this.leapAnim || this.data.air) return 0;
@@ -241,7 +260,8 @@ export class Enemy {
     // t109: Overload Routing + contracts — only tower-sourced hits (units / leaks unchanged)
     if (hit?.tower) amount *= g.towerHitMul(this);
     if (hit?.src) { this.lastSrc = hit.src; if (hit.src.addXp) this.lastUnitSrc = hit.src; }
-    if (this.hunt && hit?.src) g.overrun?.onHit?.(this, hit.src, hit); // Hive Rounds: points per hit
+    if (this.hunt && hit?.src) g.overrun?.onHit?.(this, hit.src, hit, from);
+    if (this.hunt && hit?.fp && !g.isClient) this.bulletPush(g, from, hit); // Hive Rounds: points per hit
     this.lastType = type; this.lastElem = hit?.elem; if (from) { this.lastFx = from.x; this.lastFy = from.y; } else { this.lastFx = NaN; }
     amount *= elemPreHit(g, this, type, hit);
     const raw = amount;
