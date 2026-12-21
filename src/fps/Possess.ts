@@ -1075,6 +1075,23 @@ export class Possess {
     else { const tm = towerMesh(id, 0); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
     return root;
   }
+  /** t168: Arcane Mystic Obelisk (TRELLIS.2 model of our 2D sprite, ~3.6 m tall). Tier 1 adds the floating crystal on top,
+   *  tier 2 adds four orbiting shards, matching arcane_obelisk_1/2.webp so each upgrade looks bigger and brighter. */
+  private obeliskTierFx(model: THREE.Group, tier: number) {
+    if (tier < 1) return;
+    const crystal = (r: number, h: number, color: number) => {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.1 + tier * 0.35, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.92 }));
+      m.scale.set(r, h, r); m.castShadow = false; return m;
+    };
+    const top = crystal(0.2, 0.42, 0xb98cff); top.name = 'obelisk_crystal'; top.position.set(0, 3.95, 0); model.add(top);
+    if (tier >= 2) {
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        const c = crystal(0.1, 0.24, 0xd0a8ff); c.name = 'obelisk_shard';
+        c.position.set(Math.cos(a) * 0.85, 3.75 + (i % 2) * 0.18, Math.sin(a) * 0.85); model.add(c);
+      }
+    }
+  }
   private towerModel(t: Tower) {
     let m = this.towerModels.get(t);
     if (m && m.tier !== t.tier) { this.scene.remove(m.root); this.towerModels.delete(t); m = undefined; }
@@ -1097,6 +1114,7 @@ export class Possess {
         if (!this.alive || !this.towerModels.get(t)) return;
         // Model stands on y=0 facing +X; put in head so aim yaw rotates the whole hero
         model.scale.setScalar(1.15);
+        if (mid === 'arcane_obelisk') this.obeliskTierFx(model, mt); // t168: TRELLIS.2 base model + floating crystals that grow with the tier
         head.add(model); mm.model = model; this.vm.towers3d['glb_' + glbName] = (this.vm.towers3d['glb_' + glbName] ?? 0) + 1;
         const z = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
         this.vm.size[glbName] = [z.x, z.y, z.z].map((n) => +n.toFixed(2));

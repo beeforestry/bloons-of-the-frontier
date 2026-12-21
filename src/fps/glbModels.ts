@@ -95,6 +95,7 @@ export const TOWER_GLB: Record<string, string> = {
   sniper_monkey: 'tower_sniper_tripo', // t150: Tripo3D Marksman (Sebastian's account), decimated 502k -> 20k tris, 1024 WebP, meshopt
   super_monkey: 'tower_apex',
   glue_slinger: 'tower_glue',
+  arcane_obelisk: 'tower_arcane_obelisk_trellis', // t168: TRELLIS.2 image-to-3D from our own 2D sprite arcane_obelisk_0.webp, 12k tris, 512 WebP, meshopt, 328 KB
 };
 
 /** Projectile / tower role → Blender viewmodel gun GLB. */

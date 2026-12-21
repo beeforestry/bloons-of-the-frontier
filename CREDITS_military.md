@@ -265,3 +265,10 @@ Sizes are the shipped files.
 | props/oad_rowboat.glb | Celts rowboat — 0 A.D. art by Wildfire Games, https://www.wildfiregames.com/ (GLB conversion: CodePawl, https://huggingface.co/datasets/codepawl/0ad-art-glb, `objects/structures-celts-rowboat`) | Wildfire Games | CC BY-SA 3.0 — https://creativecommons.org/licenses/by-sa/3.0/ | Isla de Cabras: wooden rowboat moored off the south shore by El Cañuelo |
 The rowboat GLB is an adaptation (transforms baked, meshopt re-encoded) of CC BY-SA 3.0 art; `props/oad_rowboat.glb` and its adapted mesh/texture data are distributed under CC BY-SA 3.0.
 Poly Haven assets: https://polyhaven.com/license (CC0, no attribution required; credited anyway).
+
+## TRELLIS.2 image-to-3D test (t168)
+| File | Source | License | Used for |
+|---|---|---|---|
+| glb/tower_arcane_obelisk_trellis.glb | AI-generated with Microsoft TRELLIS.2 (https://github.com/microsoft/TRELLIS.2, MIT) through the public Hugging Face Space copy `cpuai/TRELLIS-2`, from our own 2D game sprite `public/assets/v3/arcane_obelisk_0.webp`. Optimised by `scripts/trellis2-optimize.mjs` (275k -> 12k tris, 512 px WebP, emissive rune mask, meshopt): 20.7 MB -> 328 KB | Generated from our own art; TRELLIS.2 code MIT | Arcane Mystic Obelisk tower in first person (all tiers; tiers 1-2 add floating crystals) |
+
+Pipeline: `scripts/trellis2-generate.py` (image -> raw GLB) then `scripts/trellis2-optimize.mjs` (raw GLB -> game GLB).
