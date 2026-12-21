@@ -290,3 +290,11 @@ The bamboo palisade GLB is an adaptation (transforms baked, meshopt re-encoded) 
 
 ## Field tent canopy (PR #17)
 The first-person field tent uses a project-authored flysheet, posts and guy lines with the existing [Poly Haven Fabric Pattern 05](https://polyhaven.com/a/fabric_pattern_05) material ([CC0](https://polyhaven.com/license)). The overhead tent sprite retains the Kenney Survival Kit reference listed above.
+
+## TRELLIS image-to-3D towers (t179)
+Generated with Microsoft TRELLIS (https://github.com/microsoft/TRELLIS, MIT) through the public Hugging Face Space `trellis-community/TRELLIS`, from our own 2D game sprites. Optimised by `scripts/trellis2-optimize.mjs` (≤12k tris, 512 px WebP, metalness 0 / roughness 0.85, meshopt) and brightened (gamma 0.6, saturation 1.15).
+| File | Source | License | Used for |
+|---|---|---|---|
+| glb/tower_tesla_coil_trellis.glb | Microsoft TRELLIS image-to-3D from our own 2D sprite of the Tesla Coil (3.0 m tall, 10,959 tris, 110 KB) | Generated from our own art; TRELLIS code MIT | Tesla Coil tower in first person (all tiers; tier accents from tierFx.ts) |
+| glb/tower_flame_melon_mortar_trellis.glb | Microsoft TRELLIS image-to-3D from our own 2D sprite of the Flame Melon Mortar (3.0 m tall, 7,775 tris, 94 KB) | Generated from our own art; TRELLIS code MIT | Flame Melon Mortar tower in first person |
+| glb/tower_unsc_firebase_trellis.glb | Microsoft TRELLIS image-to-3D from our own 2D sprite of the UNSC Firebase; the flat ground slab TRELLIS added around it was trimmed, 2.6 m tall, 12,000 tris, 103 KB | Generated from our own art; TRELLIS code MIT | UNSC Firebase bunker tower in first person |
