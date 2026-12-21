@@ -63,8 +63,11 @@ def first_path(x):
     return None
 
 def run():
-    kw = {'hf_token': os.environ['HF_TOKEN']} if os.environ.get('HF_TOKEN') else {}
-    c = Client(a.space, verbose=False, **kw)
+    tok = os.environ.get('HF_TOKEN')
+    try:  # gradio_client >= 2 calls it `token`, older releases `hf_token`
+        c = Client(a.space, verbose=False, **({'token': tok} if tok else {}))
+    except TypeError:
+        c = Client(a.space, verbose=False, **({'hf_token': tok} if tok else {}))
     eps = set(c.endpoints and [e.api_name for e in c.endpoints.values()] or [])
     t0 = time.time()
     img = c.predict(handle_file(a.image), api_name='/preprocess_image')

@@ -132,7 +132,7 @@ const FX: Record<string, Maker> = {
     const group = new THREE.Group(), x = cx(box), z = cz(box), y = top(box), col = tier === 2 ? G2 : G1;
     const core = mesh(new THREE.SphereGeometry(0.22 + tier * 0.05, 14, 10), basicGlow(col, 0.9), 'reactor_core'); core.position.set(x, y + 0.2 + tier * 0.15, z); group.add(core);
     const rings: THREE.Mesh[] = [];
-    for (let i = 0; i < (tier === 0 ? 0 : tier === 1 ? 1 : 3); i++) { const r = ring(1.05 + i * 0.12, 0.035, glowMat(i ? G2 : G1, 1.5), 'reactor_ring'); r.position.set(x, y * (0.45 + i * 0.18), z); r.rotation.y = i * 1.1; group.add(r); rings.push(r); }
+    for (let i = 0; i < (tier === 0 ? 0 : tier === 1 ? 1 : 3); i++) { const r = ring(Math.max(1.05, halfW(box) * 1.04) + i * 0.12, 0.035, glowMat(i ? G2 : G1, 1.5), 'reactor_ring'); r.position.set(x, y * (0.45 + i * 0.18), z); r.rotation.y = i * 1.1; group.add(r); rings.push(r); }
     let t = 0;
     return { group, update(dt) {
       if (!dt) return; t += dt; core.scale.setScalar(1 + Math.sin(t * (2 + tier)) * 0.12);
