@@ -100,7 +100,8 @@ export const TOWER_GLB: Record<string, string> = {
   sniper_monkey: 'tower_sniper_tripo', // t150: Tripo3D Marksman (Sebastian's account), decimated 502k -> 20k tris, 1024 WebP, meshopt
   super_monkey: 'tower_apex',
   glue_slinger: 'tower_glue_slinger_trellis', // t187: Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS) from our own sprite glue_slinger_2.webp; replaces the old tower_glue.glb
-  arcane_obelisk: 'tower_arcane_obelisk_trellis', // t168: TRELLIS.2 image-to-3D from our own 2D sprite arcane_obelisk_0.webp, 12k tris, 512 WebP, meshopt, 328 KB
+  arcane_obelisk: 'tower_arcane_obelisk_trellis',
+  unsc_autoturret: 'tower_unsc_autoturret', // t189: Blender hard-surface Frontier Autoturret (art_src/glb_t189/build_autoturret.py) after our own sprites turret_base_* / unsc_autoturret_head_*; 9.6k tris, meshopt, base on y=0, barrels +X // t168: TRELLIS.2 image-to-3D from our own 2D sprite arcane_obelisk_0.webp, 12k tris, 512 WebP, meshopt, 328 KB
 };
 
 /** Projectile / tower role → Blender viewmodel gun GLB. */
