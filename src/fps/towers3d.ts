@@ -122,6 +122,55 @@ const mp = (o: PO = {}): PO => ({ mat: 'paint', ...o });
 function sandbags(b: B, n: number, R: number, y: number, a0 = 0, arc = Math.PI * 2) {
   for (let i = 0; i < n; i++) { const a = a0 + (i / n) * arc; b.sph(0.3, 0.15, 0.19, [Math.cos(a) * R, y, Math.sin(a) * R], i % 3 ? BAG : 0xa39468, { r: [0, -a + Math.PI / 2, 0], mat: 'cloth' }); }
 }
+/** t173: one banana: tapered, curved upward finger from p along yaw (radians, 0 = +X), yellow with a green neck and brown tip. */
+function banana(b: B, p: V3, yaw: number, s = 1, tilt: V3 = [0, 0, 0]) {
+  const dx = Math.cos(yaw), dz = -Math.sin(yaw), Y = 0xf0cf3a;
+  const pt = (f: number, u: number): V3 => [p[0] + dx * f * s + tilt[0], p[1] + u * s + tilt[1], p[2] + dz * f * s + tilt[2]];
+  const a = pt(0, 0), m1 = pt(0.06, 0.02), m2 = pt(0.13, 0.06), e = pt(0.17, 0.12);
+  b.limb(a, m1, 0.016 * s, 0x8aa030, { r2: 0.024 * s, mat: 'paint' }); b.limb(m1, m2, 0.024 * s, Y, { r2: 0.025 * s, mat: 'paint' }); b.limb(m2, e, 0.025 * s, Y, { r2: 0.014 * s, mat: 'paint' });
+  b.sph(0.024 * s, 0.024 * s, 0.024 * s, m1, Y, { mat: 'paint' }); b.sph(0.025 * s, 0.025 * s, 0.025 * s, m2, Y, { mat: 'paint' }); b.sph(0.012 * s, 0.014 * s, 0.012 * s, e, 0x4a3a20, { mat: 'wood' });
+}
+/** a hand of bananas: a short stalk with fingers fanned round it, curving up. */
+function bunch(b: B, p: V3, s = 1, yaw0 = 0) {
+  b.limb([p[0], p[1], p[2]], [p[0], p[1] + 0.05 * s, p[2]], 0.022 * s, 0x6a6a30, { mat: 'wood' });
+  for (let i = 0; i < 6; i++) { const yaw = yaw0 + (i / 6) * Math.PI * 1.6 - 0.8; banana(b, [p[0] + Math.cos(yaw) * 0.025 * s, p[1] + 0.02 * s, p[2] - Math.sin(yaw) * 0.025 * s], yaw, s); }
+}
+/** bananas heaped over a crate top (w x d). */
+function bananaHeap(b: B, p: V3, w: number, d: number) {
+  for (let ix = 0; ix < 2; ix++) for (let iz = 0; iz < 2; iz++) bunch(b, [p[0] + (ix - 0.5) * w * 0.45, p[1] - 0.04 + ((ix + iz) % 2) * 0.03, p[2] + (iz - 0.5) * d * 0.45], 1.3, ix * 1.7 + iz * 0.9);
+}
+/** slatted produce crate (open top): corner posts + 3 planks a side with gaps, light weathered wood. */
+function slatCrate(b: B, p: V3, w: number, h: number, d: number) {
+  const W = 0xa67c4c, P = 0x7a5432, ph = h * 0.26, y0 = p[1];
+  for (let k = 0; k < 3; k++) { const y = y0 + ph * 0.5 + k * (h - ph) / 2;
+    for (const s2 of [-1, 1]) { b.box(w, ph, 0.03, [p[0], y, p[2] + s2 * (d / 2 - 0.015)], W, { mat: 'wood' }); b.box(0.03, ph, d - 0.06, [p[0] + s2 * (w / 2 - 0.015), y, p[2]], W, { mat: 'wood' }); } }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.06, h, 0.06, [p[0] + sx * (w / 2 - 0.03), y0 + h / 2, p[2] + sz * (d / 2 - 0.03)], P, { mat: 'wood' });
+  b.box(w - 0.06, 0.03, d - 0.06, [p[0], y0 + 0.02, p[2]], W, { mat: 'wood' });
+}
+/** shipping pallet: 3 runners under 6 top boards. */
+function pallet(b: B, p: V3, w: number, d: number) {
+  for (const z of [-1, 0, 1]) b.box(w, 0.1, 0.12, [p[0], p[1] + 0.05, p[2] + z * (d / 2 - 0.06)], 0x7a5a38, { mat: 'wood' });
+  for (let k = 0; k < 7; k++) b.box(w / 7 - 0.04, 0.035, d, [p[0] - w / 2 + (k + 0.5) * w / 7, p[1] + 0.12, p[2]], 0x9a7448, { mat: 'wood' });
+}
+/** braced timber platform (t1 drop zone), deck top at y. */
+function timberDeck(b: B, y: number) {
+  for (let k = 0; k < 9; k++) b.box(0.2, 0.06, 1.5, [-0.84 + k * 0.21, y, 0], k % 3 ? 0x8a643c : 0x7a5632, { mat: 'wood' });
+  for (const z of [-0.68, 0.68]) b.box(1.9, 0.1, 0.1, [0, y - 0.08, z], 0x5a3e24, { mat: 'wood' });
+  for (const x of [-0.85, 0.85]) for (const z of [-0.62, 0.62]) b.box(0.1, y, 0.1, [x, y / 2, z], 0x5a3e24, { mat: 'wood' });
+  for (const z of [-0.62, 0.62]) { b.limb([-0.85, 0.1, z], [0.85, y - 0.12, z], 0.03, 0x5a3e24, { mat: 'wood' }); b.limb([0.85, 0.1, z], [-0.85, y - 0.12, z], 0.03, 0x5a3e24, { mat: 'wood' }); }
+  for (const x of [-0.85, 0.85]) b.limb([x, 0.1, -0.62], [x, y - 0.12, 0.62], 0.03, 0x5a3e24, { mat: 'wood' });
+}
+/** yellow-painted steel cargo box with a darker frame. */
+function container(b: B, p: V3, w: number, h: number, d: number) {
+  b.box(w, h, d, [p[0], p[1] + h / 2, p[2]], 0xd9a828, { mat: 'paint' });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.05, h + 0.01, 0.05, [p[0] + sx * w / 2, p[1] + h / 2, p[2] + sz * d / 2], 0x8a6a18, { mat: 'paint' });
+  for (let k = 1; k < 4; k++) b.box(0.012, h * 0.8, d + 0.01, [p[0] - w / 2 + k * w / 4, p[1] + h / 2, p[2]], 0xb88a1c, { mat: 'paint' });
+}
+/** t173: a cluster of gold coin stacks (n stacks within radius R around p, floor at p[1]); matte paint, since polished gold reads near black without a reflection. */
+function coinStacks(b: B, p: V3, n: number, R: number) {
+  for (let i = 0; i < n; i++) { const a = i * 2.39996, r = R * Math.sqrt((i + 0.5) / n), h = 0.05 + b.rnd() * 0.22;
+    b.cyl(0.065, 0.065, h, [p[0] + Math.cos(a) * r, p[1] + h / 2, p[2] + Math.sin(a) * r], 0xe8b838, { seg: 12, mat: 'paint' }); b.cyl(0.06, 0.06, 0.006, [p[0] + Math.cos(a) * r, p[1] + h + 0.003, p[2] + Math.sin(a) * r], 0xffd860, { seg: 12, mat: 'paint' }); }
+}
 function crate(b: B, p: V3, w = 0.5, h = 0.3, d = 0.32) {
   b.box(w, h, d, p, AMMO, mp()); b.box(w + 0.02, 0.04, d + 0.02, P(p, 0, h / 2 - 0.02, 0), OL2, mp());
   b.box(0.06, h * 0.5, 0.02, P(p, -w * 0.25, 0, d / 2 + 0.01), 0xd8c070, mp()); // stencil
@@ -185,26 +234,38 @@ const T: Record<string, Fn> = {
     monkey(b, { torso: top, legs: leg, arms: top, cape: [0xb01e1e, 0x1a2a6a, 0xd8a830][t], armor: t >= 1 ? [0, 0x3a6ad0, 0xf0d070][t] : undefined, gem: t >= 1 ? [0, 0x6ad0ff, 0xffffff][t] : 0xffd040, punch: true, boots: [0xb01e1e, 0x15204a, 0xb08020][t], hat: t === 1 ? 'helmet' : 'none', hatC: 0x2a4ab0 });
   },
   money_monkey(b, t) {
-    const desk = 0x6a4026;
-    b.box(1.0, 0.09, 1.9, [0.15, 0.86, 0], desk); for (const s of [1, -1]) b.box(0.9, 0.8, 0.45, [0.15, 0.4, 0.68 * s], 0x5a3420);
-    b.box(0.45, 0.9, 0.6, [-0.95, 0.75, 0], 0x2a2a2a); // chair back
+    // t173: after the 2D sprites — t0 laptop + coin stacks, t1 shirt + tie, twin chart monitors and a money sack,
+    // t2 suit, three monitors, server rack, gold safe and a pile of coin stacks
+    const desk = 0x7a5232, front = 0x8a5e3a;
+    b.box(1.05, 0.08, 1.95, [0.15, 0.86, 0], desk, { mat: 'wood' });
+    for (const s2 of [1, -1]) { b.box(0.9, 0.8, 0.5, [0.15, 0.41, 0.7 * s2], desk, { mat: 'wood' });
+      for (let k = 0; k < 3; k++) { b.box(0.02, 0.22, 0.42, [0.61, 0.17 + k * 0.25, 0.7 * s2], front, { mat: 'wood' }); b.box(0.03, 0.03, 0.12, [0.63, 0.2 + k * 0.25, 0.7 * s2], C.gold); } }
+    b.box(0.02, 0.5, 0.92, [0.61, 0.55, 0], desk, { mat: 'wood' }); // modesty panel
+    b.box(0.5, 0.08, 0.55, [-0.9, 0.48, 0], 0x3a2a22, { mat: 'leather' }); b.box(0.1, 0.75, 0.55, [-1.12, 0.9, 0], 0x3a2a22, { mat: 'leather' }); b.limb([-0.9, 0.05, 0], [-0.9, 0.44, 0], 0.035, 0x333333, { mat: 'metal' });
     b.off = [-0.7, -0.4, 0];
     monkey(b, { torso: [0x7a5a3a, 0xeeeeee, 0x22252a][t], arms: [0x7a5a3a, 0xeeeeee, 0x22252a][t], legs: 0x333333 });
-    if (t >= 1) b.box(0.03, 0.4, 0.08, [0.36, 1.33, 0], t === 2 ? 0x8a1a1a : 0x2a4a8a);
+    if (t >= 1) b.box(0.03, 0.4, 0.08, [0.36, 1.33, 0], t === 2 ? 0xd8a020 : 0x2a4a8a, { mat: t === 2 ? 'gold' : 'cloth' });
     b.off = [0, 0, 0];
-    if (t === 0) { b.box(0.4, 0.03, 0.5, [0.05, 0.92, 0], 0x333333); b.box(0.03, 0.32, 0.5, [0.25, 1.08, 0], 0x333333, { r: [0, 0, 0.25] }); b.box(0.02, 0.27, 0.44, [0.235, 1.08, 0], 0x7ab0ff, { r: [0, 0, 0.25], glow: true }); }
-    else for (const z of t === 2 ? [-0.5, 0, 0.5] : [-0.3, 0.3]) { b.box(0.06, 0.42, 0.5, [0.35, 1.22, z], 0x222222); b.box(0.02, 0.36, 0.44, [0.31, 1.22, z], 0x2a8a4a, { glow: true }); b.box(0.06, 0.25, 0.06, [0.38, 0.98, z], 0x222222); }
-    const coins = t === 0 ? 2 : t === 1 ? 3 : 5; for (let i = 0; i < coins; i++) b.cyl(0.11, 0.11, 0.1 + i * 0.05, [0.45, 0.95 + i * 0.025, -0.75 + i * 0.12], C.gold, { seg: 10 });
-    if (t >= 1) b.sph(0.2, 0.24, 0.2, [0.4, 1.12, 0.78], 0xb08a50);
-    if (t === 2) { b.box(0.7, 2.0, 0.75, [-0.6, 1.0, -1.3], 0x1c1f24); for (let i = 0; i < 6; i++) b.box(0.02, 0.05, 0.5, [-0.24, 0.35 + i * 0.28, -1.3], i % 2 ? 0x40ff80 : 0x40a0ff, { glow: true });
-      b.ring(7, 0.5, 0, (x, z) => b.cyl(0, 0.32, 0.4 + b.rnd() * 0.25, [0.9 + x, 0.2, 1.2 + z], C.gold, { seg: 7 })); b.box(0.6, 0.6, 0.6, [0.9, 0.3, -1.2], 0x8a7a50); b.cyl(0.08, 0.08, 0.05, [1.21, 0.35, -1.2], 0x333333, { r: [0, 0, Math.PI / 2] }); }
+    const screen = (z: number) => { b.box(0.06, 0.42, 0.52, [0.38, 1.24, z], 0x222428, { mat: 'paint' }); b.box(0.02, 0.36, 0.46, [0.345, 1.24, z], 0x0e2a18, { glow: true });
+      for (let k = 0; k < 5; k++) b.box(0.01, 0.025, 0.09, [0.335, 1.12 + [0, 0.06, 0.03, 0.12, 0.18][k], z - 0.18 + k * 0.09], 0x40ff80, { glow: true, r: [k % 2 ? 0.5 : -0.4, 0, 0] });
+      b.box(0.06, 0.22, 0.06, [0.4, 0.99, z], 0x222428, { mat: 'paint' }); b.box(0.2, 0.02, 0.2, [0.4, 0.9, z], 0x222428, { mat: 'paint' }); };
+    if (t === 0) { b.box(0.4, 0.03, 0.5, [0.05, 0.92, 0], 0x55595e, { mat: 'paint' }); b.box(0.03, 0.32, 0.5, [0.25, 1.08, 0], 0x55595e, { r: [0, 0, 0.25], mat: 'paint' }); b.box(0.02, 0.27, 0.44, [0.235, 1.08, 0], 0x7ab0ff, { r: [0, 0, 0.25], glow: true }); }
+    else for (const z of t === 2 ? [-0.52, 0, 0.52] : [-0.3, 0.3]) screen(z);
+    coinStacks(b, [0.35, 0.9, -0.72], t === 0 ? 3 : 5, 0.25);
+    if (t >= 1) { b.sph(0.22, 0.26, 0.22, [0.35, 1.15, 0.75], 0xc8a46a, { mat: 'cloth' }); b.limb([0.35, 1.36, 0.75], [0.35, 1.48, 0.75], 0.05, 0xc8a46a, { mat: 'cloth', r2: 0.08 }); b.tor(0.06, 0.015, [0.35, 1.38, 0.75], 0x6a4a2a, { r: [Math.PI / 2, 0, 0], mat: 'leather' }); b.box(0.02, 0.12, 0.08, [0.57, 1.16, 0.75], C.gold); }
+    if (t === 2) {
+      b.box(0.7, 2.0, 0.75, [-0.6, 1.0, -1.3], 0x23262b, { mat: 'paint' }); for (let i = 0; i < 6; i++) { b.box(0.02, 0.2, 0.62, [-0.24, 0.3 + i * 0.28, -1.3], 0x34383e, { mat: 'paint' }); b.box(0.02, 0.04, 0.4, [-0.23, 0.3 + i * 0.28, -1.3], i % 2 ? 0x40ff80 : 0x40a0ff, { glow: true }); }
+      b.box(0.62, 0.7, 0.62, [0.95, 0.35, -1.2], 0xc9a23a, { mat: 'paint' }); b.box(0.02, 0.58, 0.5, [1.27, 0.35, -1.2], 0xb08a28, { mat: 'paint' });
+      b.cyl(0.1, 0.1, 0.04, [1.29, 0.42, -1.2], 0x2a2a2a, { r: [0, 0, Math.PI / 2], mat: 'metal' }); b.limb([1.3, 0.25, -1.32], [1.3, 0.25, -1.1], 0.02, 0x2a2a2a, { mat: 'metal' });
+      coinStacks(b, [0.95, 0, 1.1], 14, 0.55);
+    }
   },
   solar_pea_fusion(b, t) {
     mound(b); for (let i = 0; i < 6; i++) b.leaf([0, 0.35, 0], i * 1.05 + 0.3, 0.55 + 0.1 * t, C.leaf, 0.25);
     b.chain([[0, 0.3, 0], [-0.08, 0.9, 0], [0.02, 1.5, 0]], 0.1, 0x4a8a2a); b.leaf([0, 1.0, 0], 2, 0.4, C.leaf, 0.5); b.leaf([0, 1.0, 0], -1.1, 0.4, C.leaf, 0.5);
     b.pivot = [0.02, 1.75, 0]; b.head = true; const hy = 1.75;
     if (t === 0) { b.sph(0.45, 0.42, 0.42, [0, hy, 0], 0x5a8a2a); for (const s of [-0.18, 0, 0.18]) b.tor(0.4, 0.02, [s, hy, 0], 0x3a6a1a, { r: [0, Math.PI / 2, 0] }); }
-    else { b.sph(0.4, 0.4, 0.4, [-0.1, hy, 0], 0x6a5020); b.ring(12, 0.55 + t * 0.08, 0, (x, z, a) => b.sph(0.05, 0.12, 0.26, [-0.12, hy + x, z], 0xf5c518, { r: [a, 0, 0] })); }
+    else { b.sph(0.4, 0.4, 0.4, [-0.1, hy, 0], 0x6a5020); b.ring(12, 0.55 + t * 0.08, 0, (x, z, a) => b.sph(0.05, 0.12, 0.26, [-0.12, hy + x, z], 0xf5c518, { r: [a, 0, 0], mat: 'paint' })); }
     const nb = t + 1, zs = nb === 1 ? [0] : nb === 2 ? [-0.24, 0.24] : [-0.38, 0, 0.38];
     for (const z of zs) { b.barrel([0.15, hy, z], 0.45, 0.19, 0xd9b030, { seg: 12 }); b.cyl(0.16, 0.16, 0.04, [0.61, hy, z], 0xfff070, { r: [0, 0, Math.PI / 2], glow: true }); }
   },
@@ -329,22 +390,49 @@ const T: Record<string, Fn> = {
       b.cyl(r * 0.8, r * 0.8, 0.04, P(rh, L - 0.15, 0, -0.05), 0x8aff40, { r: [0, 0, Math.PI / 2], glow: true }); b.sph(0.06, 0.06, 0.06, lh, 0x8aff40); }
   },
   banana_drop(b, t) {
-    const ban = (p: V3) => { for (let i = 0; i < 4; i++) b.tor(0.13, 0.035, [p[0] + (i - 1.5) * 0.08, p[1], p[2]], 0xf0d020, { r: [0, Math.PI / 2, i * 0.3] }); };
-    if (t === 0) { b.box(2.0, 0.15, 2.0, [0, 0.08, 0], 0x7a5a3a); for (const [x, z] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]] as [number, number][]) { b.box(0.8, 0.55, 0.8, [x, 0.43, z], C.wood); ban([x, 0.75, z]); }
-      b.limb([-0.8, 0.2, -0.8], [-0.8, 2.6, -0.8], 0.03, 0x6a4a2a); b.box(0.04, 0.6, 0.8, [-0.8, 2.25, -0.4], 0xeee8d8); ban([-0.76, 2.25, -0.4]); }
-    else if (t === 1) { b.box(1.8, 0.08, 1.4, [0, 1.0, 0], C.wood); for (const x of [-0.8, 0.8]) for (const z of [-0.6, 0.6]) b.limb([x, 0, z], [x, 1.0, z], 0.05, 0x5a3a20);
-      b.box(0.7, 0.45, 0.6, [-0.3, 1.27, 0], C.wood); ban([-0.3, 1.55, 0]); ban([0.4, 1.12, 0.2]);
-      b.limb([0.6, 1.0, -0.4], [0.6, 2.7, -0.4], 0.03, 0xdddddd); b.ring(8, 0, 0, (_, __, a, i) => b.cyl(0, 0.9, 0.45, [0.6, 2.55, -0.4], i % 2 ? 0xf0d040 : 0x4a9a3a, { seg: 8, r: [0, a, 0] })); }
-    else { b.cyl(1.25, 1.35, 0.3, [0, 0.15, 0], 0x3a3d40, { seg: 8 }); b.ring(8, 1.2, 0, (x, z, a, i) => b.box(0.06, 0.06, 0.5, [x, 0.32, z], i % 2 ? 0xd8a020 : 0x222222, { r: [0, -a, 0] }));
-      for (const [x, z] of [[-0.5, 0.5], [0.5, 0.6], [0.2, -0.6]] as [number, number][]) { b.box(0.6, 0.5, 0.6, [x, 0.55, z], 0xd8a020); ban([x, 0.85, z]); }
-      b.limb([-0.8, 0.3, -0.6], [-0.8, 2.6, -0.6], 0.08, 0x555555); b.limb([-0.8, 2.55, -0.6], [0.4, 2.3, 0.0], 0.06, 0x555555); b.sph(0.08, 0.08, 0.08, [-0.8, 2.7, -0.6], 0xffa030, { glow: true });
-      b.ring(4, 1.0, 0, (x, z) => b.sph(0.06, 0.06, 0.06, [x, 0.36, z], 0x40ff80, { glow: true }), Math.PI / 4); }
+    // t173: after the 2D sprites — t0 pallet of slatted crates heaped with bananas + banana flag, t1 parachute drop on a braced
+    // timber platform + radio mast, t2 steel helipad with a lattice crane lowering a crate, yellow containers and a beacon
+    if (t === 0) {
+      pallet(b, [0, 0, 0], 2.0, 1.8);
+      for (const [x, z] of [[-0.45, -0.42], [0.45, -0.42], [-0.45, 0.42], [0.45, 0.42]] as [number, number][]) { slatCrate(b, [x, 0.16, z], 0.82, 0.5, 0.76); bananaHeap(b, [x, 0.66, z], 0.82, 0.76); }
+      b.limb([-0.92, 0.16, -0.85], [-0.92, 2.7, -0.85], 0.035, 0x6a4a2a, { mat: 'wood' }); b.sph(0.05, 0.05, 0.05, [-0.92, 2.72, -0.85], C.gold);
+      b.box(0.9, 0.6, 0.025, [-0.45, 2.33, -0.85], 0xece2c4, { mat: 'cloth' }); banana(b, [-0.6, 2.2, -0.83], 0, 2.2, [0, 0, 0]);
+    } else if (t === 1) {
+      timberDeck(b, 1.0);
+      slatCrate(b, [-0.2, 1.08, 0.05], 0.75, 0.5, 0.65); bananaHeap(b, [-0.2, 1.58, 0.05], 0.75, 0.65);
+      // canopy: 8 striped panels + rim, 4 cords to the crate corners
+      const cy = 2.5; b.ring(8, 0, 0, (_, __, a, i) => b.cyl(0, 0.95, 0.42, [-0.2, cy, 0.05], i % 2 ? 0xe8c840 : 0x4f8f3a, { seg: 8, r: [0, a, 0], mat: 'cloth' }));
+      b.tor(0.95, 0.02, [-0.2, cy - 0.2, 0.05], 0x3a6a2a, { r: [Math.PI / 2, 0, 0], mat: 'cloth' });
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as [number, number][]) b.limb([-0.2 + x * 0.66, cy - 0.2, 0.05 + z * 0.66], [-0.2 + x * 0.36, 1.58, 0.05 + z * 0.31], 0.008, 0xd8d0b8, { mat: 'cloth' });
+      b.limb([0.75, 1.04, -0.55], [0.75, 2.9, -0.55], 0.03, 0x8a8f94, { mat: 'paint' }); for (const y of [2.3, 2.6]) b.limb([0.55, y, -0.55], [0.95, y, -0.55], 0.012, 0x8a8f94, { mat: 'paint' });
+      b.box(0.18, 0.22, 0.14, [0.75, 1.75, -0.44], 0x3d4a3a, { mat: 'paint' }); b.sph(0.04, 0.04, 0.04, [0.75, 2.93, -0.55], 0xff5030, { glow: true });
+      bunch(b, [0.45, 1.06, 0.4], 0.9);
+    } else {
+      // helipad: dark steel deck on a frame, yellow landing square, edge lights
+      b.box(2.5, 0.12, 2.5, [0, 0.42, 0], 0x4a4f55, { mat: 'paint' }); b.box(2.3, 0.36, 2.3, [0, 0.18, 0], 0x33373c, { mat: 'paint' });
+      for (const x of [-1.1, 1.1]) for (const z of [-1.1, 1.1]) b.box(0.12, 0.4, 0.12, [x, 0.2, z], 0x26292d, { mat: 'paint' });
+      for (const s2 of [-1, 1]) { b.box(1.1, 0.01, 0.06, [0.05, 0.485, s2 * 0.52], 0xe8b820, { mat: 'paint' }); b.box(0.06, 0.01, 1.1, [0.05 + s2 * 0.52, 0.485, 0], 0xe8b820, { mat: 'paint' }); }
+      b.box(0.5, 0.01, 0.06, [0.05, 0.485, 0], 0xe8b820, { mat: 'paint' }); b.box(0.06, 0.01, 0.5, [0.05, 0.485, 0], 0xe8b820, { mat: 'paint' });
+      for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, r = 1.2 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); b.sph(0.035, 0.035, 0.035, [Math.cos(a) * Math.min(r, 1.7), 0.5, Math.sin(a) * Math.min(r, 1.7)], 0xffd060, { glow: true }); }
+      // lattice crane at the back corner, jib over the pad, crate on the hook
+      const mx = 0.85, mz = -0.85, top = 3.0, Y = 0xd8a020;
+      for (const [dx, dz] of [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]] as [number, number][]) b.limb([mx + dx, 0.48, mz + dz], [mx + dx, top, mz + dz], 0.022, Y, { mat: 'paint' });
+      for (let y = 0.7; y < top; y += 0.42) for (const [a1, a2] of [[[-0.12, -0.12], [0.12, 0.12]], [[0.12, -0.12], [-0.12, 0.12]]] as [number, number][][]) b.limb([mx + a1[0], y, mz + a1[1]], [mx + a2[0], y + 0.4, mz + a2[1]], 0.01, Y, { mat: 'paint' });
+      b.limb([mx, top + 0.05, mz], [-0.25, top + 0.05, 0.2], 0.05, Y, { mat: 'paint' }); b.limb([mx, top + 0.05, mz], [mx + 0.45, top + 0.05, mz - 0.4], 0.05, Y, { mat: 'paint' });
+      b.box(0.3, 0.25, 0.3, [mx + 0.45, top - 0.05, mz - 0.4], 0x55595e, { mat: 'paint' }); b.box(0.28, 0.24, 0.3, [mx, top + 0.25, mz], 0x2e3236, { mat: 'paint' });
+      b.limb([-0.25, top, 0.2], [-0.25, 1.95, 0.2], 0.008, 0x222222, { mat: 'iron' }); slatCrate(b, [-0.25, 1.4, 0.2], 0.6, 0.5, 0.55); bananaHeap(b, [-0.25, 1.9, 0.2], 0.6, 0.55);
+      // yellow containers along the front edge
+      for (const [x, z, h] of [[-0.65, 0.65, 0.62], [0.05, 0.85, 0.5], [0.75, 0.55, 0.62]] as [number, number, number][]) container(b, [x, 0.48, z], 0.62, h, 0.62);
+      bananaHeap(b, [0.05, 0.98, 0.85], 0.55, 0.55);
+      // beacon mast
+      b.limb([-1.05, 0.48, -1.05], [-1.05, 2.4, -1.05], 0.04, 0x55595e, { mat: 'paint' }); b.cyl(0.09, 0.09, 0.16, [-1.05, 2.5, -1.05], 0xff9030, { glow: true }); b.cyl(0.11, 0.11, 0.03, [-1.05, 2.6, -1.05], 0x2e3236, { mat: 'paint' });
+    }
   },
   sunflower(b, t) {
     mound(b); for (let i = 0; i < 6; i++) b.leaf([0, 0.35, 0], i * 1.05, 0.5, C.leaf, 0.3);
     const head = (p: V3, s: number) => {
       b.cyl(0.32 * s, 0.32 * s, 0.14 * s, p, 0x6a4020, { r: [0, 0, Math.PI / 2], seg: 14 });
-      b.ring(14, 0.42 * s, 0, (y, z, a) => b.sph(0.05 * s, 0.24 * s, 0.11 * s, [p[0] - 0.02, p[1] + y, p[2] + z], t === 2 ? 0xffd040 : 0xf5c518, { r: [a - Math.PI / 2, 0, 0] }));
+      b.ring(14, 0.42 * s, 0, (y, z, a) => b.sph(0.05 * s, 0.24 * s, 0.11 * s, [p[0] - 0.02, p[1] + y, p[2] + z], t === 2 ? 0xffd040 : 0xf5c518, { r: [a - Math.PI / 2, 0, 0], mat: 'paint' }));
       for (const z of [-0.1, 0.1]) b.sph(0.04 * s, 0.06 * s, 0.04 * s, [p[0] + 0.08 * s, p[1] + 0.06 * s, p[2] + z * s], 0x111111);
       b.tor(0.1 * s, 0.02, [p[0] + 0.08 * s, p[1] - 0.08 * s, p[2]], 0x111111, { r: [0, Math.PI / 2, 0] });
       if (t === 2) b.sph(0.12 * s, 0.3 * s, 0.3 * s, [p[0] + 0.02, p[1], p[2]], 0xffe680, { glow: true });

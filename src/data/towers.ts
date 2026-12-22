@@ -368,12 +368,12 @@ export const TOWERS: TowerData[] = [
     id: 'hypno_shroom', name: 'Charmcap', faction: Faction.Flora, kind: 'hypno', sprite: 'hypno_shroom',
     desc: 'Puffs hypnotic spores: the strongest non-boss enemy in range switches sides at FULL health and marches back down the road fighting its old friends.',
     tiers: [
-      { name: 'Charmcap', cost: 450, blurb: '1 convert at a time, up to 30 HP enemies.', visual: { level: 0, scale: 1 }, maxHp: 90,
-        hypno: { perMin: 4.3, maxConverted: 1, maxHp: 30, range: 150, power: 1 } },
-      { name: 'Mesmer Cap', cost: 550, blurb: '2 converts, up to 120 HP, faster spores.', visual: { level: 1, scale: 1.08, glow: G1 }, maxHp: 120,
-        hypno: { perMin: 6, maxConverted: 2, maxHp: 120, range: 170, power: 1.4 } },
-      { name: 'Grand Hypnotist', cost: 1200, blurb: '4 converts, up to 400 HP (Ironbacks, Chargers), x2 power.', visual: { level: 2, scale: 1.16, glow: G2 }, maxHp: 160,
-        hypno: { perMin: 8.5, maxConverted: 4, maxHp: 400, range: 190, power: 2 } },
+      { name: 'Charmcap', cost: 450, blurb: 'Spores every 5 s, holds 3 converts, up to 30 HP enemies.', visual: { level: 0, scale: 1 }, maxHp: 90,
+        hypno: { perMin: 12, maxConverted: 3, maxHp: 30, range: 150, power: 1 } },
+      { name: 'Mesmer Cap', cost: 550, blurb: 'Spores every 4.5 s, 4 converts, up to 120 HP.', visual: { level: 1, scale: 1.08, glow: G1 }, maxHp: 120,
+        hypno: { perMin: 13.4, maxConverted: 4, maxHp: 120, range: 170, power: 1.4 } },
+      { name: 'Grand Hypnotist', cost: 1200, blurb: 'Spores every 4 s, 6 converts, up to 400 HP (Ironbacks, Chargers), x2 power.', visual: { level: 2, scale: 1.16, glow: G2 }, maxHp: 160,
+        hypno: { perMin: 15, maxConverted: 6, maxHp: 400, range: 190, power: 2 } },
     ],
   },
   {
