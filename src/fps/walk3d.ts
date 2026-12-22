@@ -50,6 +50,7 @@ export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): 
 export const WALK_GLB: Record<string, 'many' | 'biped'> = {
   bug_scavenger: 'many', bug_hunter: 'many', bug_charger: 'many', bug_brood: 'many', bug_ironback: 'many', bug_warden: 'many',
   bug_titan: 'many', boss_scarab: 'many', boss_leviathan: 'many', boss_dreadnought: 'biped',
+  bile_titan_trellis: 'many', boss_scarab_trellis: 'many', boss_leviathan_trellis: 'many', boss_dreadnought_trellis: 'biped',
 };
 /** Metres walked per full gait cycle for a model drawn at scale k. */
 export const strideM = (k: number, biped: boolean) => (biped ? 1.6 : 0.9) * k;

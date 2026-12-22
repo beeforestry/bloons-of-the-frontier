@@ -317,3 +317,11 @@ Generated with Microsoft TRELLIS (https://github.com/microsoft/TRELLIS, MIT) thr
 | File | Source | License | Used for |
 |---|---|---|---|
 | glb/tower_unsc_autoturret.glb | Project-authored in Blender 4.3 by `art_src/glb_t189/build_autoturret.py`, modelled after our own 2D sprites turret_base_*.webp and unsc_autoturret_head_*.webp: octagonal olive armoured pedestal with hazard-striped corners, round socket ring, faceted ball turret, side ammo boxes with brass feed, top optics with amber lens and twin autocannons with cooling rings and muzzle brakes. 1.76 m tall, 9,640 tris, 13 flat PBR materials, meshopt + quantization, 126 KB | Original project art | Frontier Autoturret tower in first person (all tiers) |
+
+## t191 — TRELLIS 3D boss GLBs (from project-authored v3 sprites)
+Generated via Hugging Face TRELLIS (`trellis-community/TRELLIS`) from the project's own painted 2D sprites under `public/assets/v3/`, aligned to the `+X` enemy forward axis, daylight-lifted, and compressed with 768 px WebP + meshopt:
+- `public/assets/glb/boss_scarab_trellis.glb` — Heavy Scarab Walker (from `boss_scarab.webp`, 178 KB, 13,270 tris, green plasma emissive)
+- `public/assets/glb/boss_zeppelin_trellis.glb` — Giant Balloon Zeppelin (from `boss_zeppelin.webp`, 118 KB, 8,738 tris, origin-centred flyer)
+- `public/assets/glb/boss_dreadnought_trellis.glb` — Zombie Dreadnought (from `boss_dreadnought.webp`, 180 KB, 13,530 tris)
+- `public/assets/glb/boss_leviathan_trellis.glb` — Hive Leviathan — Final Boss (from `boss_leviathan.webp`, 215 KB, 16,999 tris, magenta eye emissive)
+- `public/assets/glb/bile_titan_trellis.glb` — Bile Titan (from `bug_titan.webp`, 194 KB, 16,000 tris, green bile-sac emissive)

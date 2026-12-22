@@ -52,8 +52,8 @@ export const ENEMY_GLB: Record<string, string> = {
   red: 'bloon_red', blue: 'bloon_blue', green: 'bloon_green', yellow: 'bloon_yellow', pink: 'bloon_pink',
   lead: 'bloon_lead', ceramic: 'bloon_ceramic', moab: 'bloon_moab',
   scavenger: 'bug_scavenger', hunter: 'bug_hunter', charger: 'bug_charger', brood: 'bug_brood',
-  ironback: 'bug_ironback', warden: 'bug_warden', gargoyle: 'bug_gargoyle', bile_titan: 'bug_titan',
-  boss_scarab: 'boss_scarab', boss_zeppelin: 'boss_zeppelin', boss_dreadnought: 'boss_dreadnought', boss_leviathan: 'boss_leviathan',
+  ironback: 'bug_ironback', warden: 'bug_warden', gargoyle: 'bug_gargoyle', bile_titan: 'bile_titan_trellis',
+  boss_scarab: 'boss_scarab_trellis', boss_zeppelin: 'boss_zeppelin_trellis', boss_dreadnought: 'boss_dreadnought_trellis', boss_leviathan: 'boss_leviathan_trellis',
 };
 /** t76: GLBs authored centred on the origin (balloons / blimps / flyer); the rest stand with feet at y=0. */
-export const CENTRED_GLB = new Set(['bloon_moab', 'boss_zeppelin', 'bug_gargoyle']);
+export const CENTRED_GLB = new Set(['bloon_moab', 'boss_zeppelin', 'boss_zeppelin_trellis', 'bug_gargoyle']);
