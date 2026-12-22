@@ -564,3 +564,10 @@ The survivor build menu (`OV_SHOP` in src/overrun/data.ts) grows from 7 to 16 ba
 - Every new tower was placed on El Morro and Isla de Cabras through the same validation the game uses.
 
 Test: `npm run build && node tests/e2e_build.mjs --no-shots` (33 checks).
+
+## Acid Gunner: exponential acid + spreading puddles (t188)
+The Corrosive Glue Slinger (Acid Gunner) now leaves real damage over time (`CombatStats.acid`, `Enemy.acidDotT`):
+- Every hit sets an **acid burn** that ticks twice a second and **grows exponentially** each tick (x1.2 / x1.27 / x1.34 per tier) while it lasts, capped at 12x the base so a sustained stream tops out at 30 / 54 / 96 dps per target. Re-hits refresh the timer and add to the grown value; bosses take half. It ignores Ironback plating.
+- **AOE:** each tick also splashes half its damage onto up to 6 bugs within 34 / 48 / 70 px and infects clean ones, so a pack catches fire together.
+- **Puddles** are now real: 3 / 5.5 / 10 dps for 4.5 / 5.5 / 7.5 s, wider than before, and they re-apply the acid burn to any bug that crosses them (they used to do about 0.3 dps).
+- The tower card shows the burn and its spread; survival and tower defence use the same tower.

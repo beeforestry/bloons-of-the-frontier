@@ -52,6 +52,7 @@ function statLine(t: TowerTier, td?: TowerData): string {
   if (t.orbs) s.push(`🔆 ${t.orbs.energy}⚡×${t.orbs.perMin}/min`);
   if (t.hypno) s.push(`🌀 ${t.hypno.maxConverted} max`, `⏱ ${t.hypno.perMin}/min`, `≤${t.hypno.maxHp}HP foes`, `◎ ${t.hypno.range}`);
   if (t.combat?.chain) s.push(`⚡ chains ${t.combat.chain}`);
+  if (t.combat?.acid) s.push(`☣ ${t.combat.acid.dps}/s ×${t.combat.acid.grow} per 0.5s, ${t.combat.acid.dur}s`, `◎ spreads ${t.combat.acid.aoe}`, `🟢 pool ${t.combat.acid.poolDps}/s ×${t.combat.acid.poolDur}s`);
   if (t.combat?.devour) s.push(`🍽 devours ≤${t.combat.devour}HP`);
   if (t.barrier) s.push(t.barrier.blast ? `💥 ${t.barrier.blast} r${t.barrier.blastRadius}` : `🧱 blocks ${t.barrier.blockCap}`);
   s.push(`❤ ${t.maxHp}`);
