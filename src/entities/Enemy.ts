@@ -11,7 +11,7 @@
 // =============================================================================
 import type { DeathCause } from '../systems/Deaths';
 import type { DamageType, EnemyData, HitOpts, Vec } from '../core/types';
-import { nextId, rand, dist } from '../core/math';
+import { nextId, rand, dist, dist2 } from '../core/math';
 import { ENEMIES, totalLeak, totalStrength } from '../data/enemies';
 import type { Game } from '../game/Game';
 import { KNOCK } from '../systems/Boosts';
@@ -35,6 +35,8 @@ export class Enemy {
   lateral: number;
   private phase = Math.random() * 10;
   slowT = 0; slowAmt = 0;
+  /** t188 acid damage over time: seconds left, current dps (grows each tick), tick accumulator, the hit that applied it (keeps kill credit), base dps, growth per tick, spread radius. */
+  acidDotT = 0; acidDps = 0; private acidAcc = 0; private acidHit?: HitOpts; private acidBase = 0; private acidGrow = 1; private acidAoe = 0;
   blockedBy: Blocker | null = null;
   /** Ironback plating left (0..1 damage reduction). Corroded by glue / arcane. */
   armor: number;
@@ -170,6 +172,27 @@ export class Enemy {
     if (this.shatterT > 0) this.shatterT -= dt;
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slowAmt = 0; }
     if (!g.isClient) { elemTick(g, this, dt); if (!this.alive) return; }
+    if (this.acidDotT > 0 && !g.isClient) {
+      this.acidDotT -= dt; this.acidAcc += dt;
+      if (this.acidDotT <= 0) { this.acidDps = 0; this.acidAcc = 0; this.acidHit = undefined; }
+      else if (this.acidAcc >= 0.5) {
+        this.acidAcc -= 0.5;
+        const tick = this.acidDps * 0.5, hit: HitOpts = { ...this.acidHit, acidDot: undefined, ap: true, crit: false };
+        g.fx({ kind: 'dust', x: this.x + (Math.random() - 0.5) * d.size * 0.4, y: this.y - d.size * 0.3, r: 9 + Math.min(14, this.acidDps * 0.4), color: '#8fe03a', dur: 0.4 });
+        // t188 AOE: the corrosion splashes onto bugs around it (half the tick) and infects clean ones
+        if (this.acidAoe > 0) {
+          let n = 0;
+          for (const o of g.enemies) {
+            if (o === this || !o.alive || o.ally || o.data.air || dist2(o, this) > (this.acidAoe + o.data.radius) ** 2) continue;
+            o.takeDamage(g, tick * 0.5, 'magic', undefined, { ...hit, acidDot: o.acidDotT > 0 ? undefined : { dps: this.acidBase * 0.6, dur: Math.min(3, this.acidDotT + 1), grow: this.acidGrow, aoe: this.acidAoe } });
+            if (++n >= 6) break;
+          }
+        }
+        this.takeDamage(g, tick, 'magic', undefined, hit);
+        if (!this.alive) return;
+        this.acidDps = Math.min(this.acidBase * 12, this.acidDps * this.acidGrow); // exponential ramp while it burns
+      }
+    }
     if (this.maxShield > 0 && !this.shieldDown && this.shield < this.maxShield) { this.shieldIdle += dt; if (this.shieldIdle > 4) this.shield = Math.min(this.maxShield, this.shield + 10 * dt); }
     const path = this.route ?? g.paths[this.lane] ?? g.path; this.pathLen = path.length;
     if (this.empT > 0) this.empT -= dt;
@@ -262,6 +285,12 @@ export class Enemy {
       this.hitFlash = 0.08;
       if (!this.ally && !(d.air && !hit?.antiAir)) g.dmgNumber(this.x, this.y - d.size * 0.4, amount, hit?.crit ? '#ffe14d' : '#ffffff', hit?.crit, this.uid);
       return 0;
+    }
+    if (hit?.acidDot && !this.ally) { // t188: acid sticks: re-hits refresh the timer and add to the (already grown) dps; bosses take half
+      const k = d.boss ? 0.5 : 1, a = hit.acidDot, base = a.dps * k;
+      this.acidDps = this.acidDotT > 0 ? Math.min(Math.max(this.acidBase, base) * 12, this.acidDps + base * 0.25) : base;
+      this.acidBase = Math.max(this.acidDotT > 0 ? this.acidBase : 0, base); this.acidGrow = a.grow ?? 1.25; this.acidAoe = a.aoe ?? 0;
+      this.acidDotT = Math.max(this.acidDotT, a.dur); this.acidHit = hit;
     }
     if (this.ally) { // hypnotized: hurt by the enemies it brawls
       this.hp -= amount; this.hitFlash = 0.08;

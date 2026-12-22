@@ -1124,14 +1124,16 @@ export class Game {
   private fireAcid(tw: Tower, tgt: Enemy, c: CombatStats, muzzle: Vec, dmg: number, type: DamageType, hit: HitOpts) {
     const d = Math.cos(tw.aim) >= 0 ? 1 : -1; muzzle = { x: tw.x + d * 22, y: tw.y - [42, 32, 30][tw.tier] }; // slingshot pouch / sprayer nozzle / cannon mouth on the sprite
     const lead = (s: number) => this.leadLob(tgt, s, s); // t104: true path prediction over the lob time
+    const ac = c.acid, apool = ac ? { r: ac.poolR, dur: ac.poolDur, dps: ac.poolDps } : undefined;
+    if (ac) hit = { ...hit, acidDot: { dps: ac.dps, dur: ac.dur, grow: ac.grow, aoe: ac.aoe } };
     const base = { x: muzzle.x, y: muzzle.y, angle: 0, speed: 0, damage: dmg, type, pierce: 1, splash: c.splash, slow: c.slow, hit, hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround };
-    if (tw.tier === 0) { const p = this.leadAim ? lead(0.55) : lead(0.4); this.shoot({ ...base, kind: 'acid_vial', lob: { tx: p.x, ty: p.y, dur: 0.55, arc: 70 }, pool: { r: (c.splash ?? 28) * 0.75, dur: 2, dps: dmg * 0.3 } }); return; }
+    if (tw.tier === 0) { const p = this.leadAim ? lead(0.55) : lead(0.4); this.shoot({ ...base, kind: 'acid_vial', lob: { tx: p.x, ty: p.y, dur: 0.55, arc: 70 }, pool: apool ?? { r: (c.splash ?? 28) * 0.75, dur: 2, dps: dmg * 0.3 } }); return; }
     if (tw.tier === 1) {
       const sp = c.projectileSpeed ?? 500, lp = this.leadPoint(muzzle, tgt, sp * 0.93), a = Math.atan2(lp.y - muzzle.y, lp.x - muzzle.x);
-      for (let i = 0; i < 3; i++) { const pr = new Projectile({ ...base, kind: 'acid_spray', angle: a + (i - 1) * 0.05, speed: sp * (1 - i * 0.07), damage: dmg / 3, pool: i === 0 ? { r: (c.splash ?? 40) * 0.6, dur: 2.5, dps: dmg * 0.3 } : undefined, track: true, aimed: i === 0 }); pr.life = (c.range * 1.25) / (sp * (1 - i * 0.07)); this.stats.projShots++; if (i === 0) this.stats.projAimShots++; this.projectiles.push(pr); }
+      for (let i = 0; i < 3; i++) { const pr = new Projectile({ ...base, kind: 'acid_spray', angle: a + (i - 1) * 0.05, speed: sp * (1 - i * 0.07), damage: dmg / 3, pool: i === 0 ? (apool ?? { r: (c.splash ?? 40) * 0.6, dur: 2.5, dps: dmg * 0.3 }) : undefined, track: true, aimed: i === 0 }); pr.life = (c.range * 1.25) / (sp * (1 - i * 0.07)); this.stats.projShots++; if (i === 0) this.stats.projAimShots++; this.projectiles.push(pr); }
       return;
     }
-    const p = this.leadAim ? lead(0.48) : lead(0.3); this.shoot({ ...base, kind: 'acid_can', lob: { tx: p.x, ty: p.y, dur: 0.48, arc: 42 }, pool: { r: (c.splash ?? 60) * 0.8, dur: 3, dps: dmg * 0.3 } });
+    const p = this.leadAim ? lead(0.48) : lead(0.3); this.shoot({ ...base, kind: 'acid_can', lob: { tx: p.x, ty: p.y, dur: 0.48, arc: 42 }, pool: apool ?? { r: (c.splash ?? 60) * 0.8, dur: 3, dps: dmg * 0.3 } });
   }
   splash(x: number, y: number, r: number, dmg: number, type: DamageType, from?: Vec, look: 'boom' | 'boom_fire' | 'acid' = 'boom', hit?: HitOpts, slow?: number) {
     if (type === 'explosive' || type === 'fire') r *= this.comboMul(x, y, r);

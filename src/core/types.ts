@@ -54,6 +54,8 @@ export interface HitOpts {
   crit?: boolean;
   /** t103 element status this hit applies (see src/systems/Elements.ts). */
   elem?: Element;
+  /** t188 acid: corrosive damage over time this hit leaves on the target (grows exponentially every 0.5 s tick, up to 12x, splashes to bugs within aoe px and refreshes on re-hit). */
+  acidDot?: { dps: number; dur: number; grow?: number; aoe?: number };
   /** t176: a player-aimed (first-person) shot from a survivor: hunting monsters get pushed back. */
   fp?: boolean;
   /** t177 weakspots: where the crosshair hit the aimed mob ('head' = crit, 'legs' = leg damage). */
@@ -98,6 +100,8 @@ export interface CombatStats {
   shots?: number;
   /** Splash radius for explosive / magic bursts (0 = none). */
   splash?: number;
+  /** t188 Acid Gunner: damage over time on every hit target, plus the puddle each burst leaves behind (hurts anything that crosses it). */
+  acid?: { dps: number; dur: number; grow: number; aoe: number; poolDps: number; poolDur: number; poolR: number };
   projectileSpeed?: number;
   /** Every Nth shot is special (cherry bomb). Lower is better, so we store "bonusEvery" as frequency 1/N in `specialRate`. */
   specialRate?: number;

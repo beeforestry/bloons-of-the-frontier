@@ -201,14 +201,14 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'glue_slinger', name: 'Corrosive Glue Slinger', faction: Faction.Primates, kind: 'combat', sprite: 'glue_slinger',
-    desc: 'Acid that slows by 40% and corrodes armor (Ironbacks lose plating). Slingshot vials → acid sprayer → hazmat canister cannon; every burst splashes and leaves a corrosive puddle.', damageType: 'sharp', element: 'wet', projectile: 'glue',
+    desc: 'Acid that slows by 40%, corrodes armor (Ironbacks lose plating) and keeps burning: every hit leaves acid damage over time that grows exponentially and splashes onto nearby bugs. Slingshot vials → acid sprayer → hazmat canister cannon; every burst splashes and leaves a corrosive puddle that hurts every bug that crosses it.', damageType: 'sharp', element: 'wet', projectile: 'glue',
     tiers: [
-      { name: 'Glue Slinger', cost: 270, blurb: 'Slingshots acid vials: small splash + puddle, 40% slow.', visual: { level: 0, scale: 1 }, maxHp: 110,
-        combat: { damage: 1.13, fireRate: 1.32, range: 150, pierce: 2, slow: 0.4, armorShred: 0.12, splash: 26, projectileSpeed: 460 } },
-      { name: 'Corrosive Glue', cost: 300, blurb: 'Acid sprayer: 3-jet stream, wider splash, more range.', visual: { level: 1, scale: 1.06, glow: G1 }, maxHp: 140,
-        combat: { damage: 1.82, fireRate: 1.32, range: 175, pierce: 3, slow: 0.45, armorShred: 0.2, splash: 38, projectileSpeed: 620, status: 2.5 } },
-      { name: 'Balloon Dissolver', cost: 745, blurb: 'Hazmat cannon: acid canisters, big splash + pool.', visual: { level: 2, scale: 1.12, glow: G2 }, maxHp: 170,
-        combat: { damage: 2.92, fireRate: 1.54, range: 205, pierce: 4, slow: 0.5, armorShred: 0.3, splash: 56, projectileSpeed: 660, status: 3 } },
+      { name: 'Glue Slinger', cost: 270, blurb: 'Acid vials: splash, 4 s acid burn that ramps up and spreads, plus a puddle that eats bugs. 40% slow.', visual: { level: 0, scale: 1 }, maxHp: 110,
+        combat: { damage: 1.13, fireRate: 1.32, range: 150, pierce: 2, slow: 0.4, armorShred: 0.12, splash: 26, projectileSpeed: 460, acid: { dps: 2.5, dur: 4, grow: 1.2, aoe: 34, poolDps: 3, poolDur: 4.5, poolR: 26 } } },
+      { name: 'Corrosive Glue', cost: 300, blurb: 'Acid sprayer: 3 jets, faster-growing burn (5 s), wider spread, bigger puddle.', visual: { level: 1, scale: 1.06, glow: G1 }, maxHp: 140,
+        combat: { damage: 1.82, fireRate: 1.32, range: 175, pierce: 3, slow: 0.45, armorShred: 0.2, splash: 38, projectileSpeed: 620, status: 2.5, acid: { dps: 4.5, dur: 5, grow: 1.27, aoe: 48, poolDps: 5.5, poolDur: 5.5, poolR: 34 } } },
+      { name: 'Balloon Dissolver', cost: 745, blurb: 'Hazmat cannon: big splash, 6 s exponential burn that engulfs the pack, wide long-lasting pool.', visual: { level: 2, scale: 1.12, glow: G2 }, maxHp: 170,
+        combat: { damage: 2.92, fireRate: 1.54, range: 205, pierce: 4, slow: 0.5, armorShred: 0.3, splash: 56, projectileSpeed: 660, status: 3, acid: { dps: 8, dur: 6, grow: 1.34, aoe: 70, poolDps: 10, poolDur: 7.5, poolR: 56 } } },
     ],
   },
   {
