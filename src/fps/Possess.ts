@@ -59,6 +59,7 @@ import { towerMesh, buildingMesh3d, BUILDING_3D_IDS } from './towers3d';
 import { tierFx, localBox, type TierFx } from './tierFx';
 import type { Building } from '../entities/Building';
 import { FpBuild, type BuildOv } from './build';
+import { TowerMenu, type TowerMenuOv } from './towerMenu';
 import { FpPhysics } from './physics';
 import { newRig, poseRig, stepRig, suspSpec, type GroundFn, type Rig } from './suspension';
 import { buildMorroNav, morroNav } from '../overrun/nav';
@@ -215,6 +216,7 @@ export class Possess {
   yaw = 0; pitch = -0.12; keys = new Set<string>(); firing = false; locked = false;
   /** t136: first-person tower placement (Overrun survivors on foot) */
   build: FpBuild | null = null;
+  towerMenu: TowerMenu | null = null;
   /** t137: BVH line of sight against static world meshes (walls stop shots, holes land on walls) */
   occl = new Occluders(); private wall: WallHit | null = null; wallBlocks = 0;
   /** t139: debris physics (Jolt since t146) (medium/high quality; loads lazily) */
@@ -398,6 +400,7 @@ export class Possess {
       weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
       project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.build = new FpBuild({ scene: this.scene, g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y), model: (id) => this.protoModel(id), touch: this.touch }, this.g.overrun as unknown as BuildOv);
+    if (this.build) this.towerMenu = new TowerMenu({ g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y) }, this.g.overrun as unknown as TowerMenuOv);
     if (this.g.overrun?.rounds) {
       this.rescue = new RescueVisual();
       this.scene.add(this.rescue.root);
@@ -1197,7 +1200,7 @@ export class Possess {
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} · bite ${mon.bite}` : `${this.isTower ? 'Stationary turret' : this.ovr ? 'WASD move' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ${this.ovr && !this.isTower ? 'R reload · V perks' : 'ammo ∞'}`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">🦷 ${mon.ability}<br><small>Q / Space</small><i></i></button>` : ''}</div>
-        <div class="ps-help">${mon ? 'Mouse look · click/hold: bite · WASD prowl · Q/Space: ' + mon.ability : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b>' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : ' · R reload · V perks'}` : 'Esc or E: back to the 2D map'} · P pause</div>
+        <div class="ps-help">${mon ? 'Mouse look · click/hold: bite · WASD prowl · Q/Space: ' + mon.ability : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : ' · R reload · V perks'}` : 'Esc or E: back to the 2D map'} · P pause</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
@@ -1334,12 +1337,15 @@ export class Possess {
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
     if (this.g.overrun?.rounds?.exploring && s.pressed(BTN.LEFT)) { this.g.overrun.rounds.begin(); return 'Round starting'; }
     if (this.kit && s.pressed(BTN.R3)) this.trade();
-    if (s.pressed(BTN.Y) && !this.interact()) this.toggleVehicle();
+    const tm = this.towerMenu?.focus ? this.towerMenu : null; // t193: looking at your own tower, Y and D-pad up / down work on it
+    if (s.pressed(BTN.Y) && !this.interact() && !tm?.upgrade(0)) this.toggleVehicle();
+    if (tm && s.pressed(BTN.UP)) tm.upgrade(1);
+    if (tm && s.pressed(BTN.DOWN)) tm.sell();
     if (this.isBug) { if (s.pressed(BTN.A) || s.pressed(BTN.X)) this.bugAbility(); return 'RT Bite · Ⓐ Ability · Ⓑ Tactical map · ☰ Pause'; }
     if (!this.isTower) {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
-      order.forEach((b, i) => { if (s.pressed(b) && ab[i]) this.ability(ab[i]); });
+      order.forEach((b, i) => { if (s.pressed(b) && ab[i] && !(tm && (b === BTN.UP || b === BTN.DOWN))) this.ability(ab[i]); });
       const missionKeys = this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap' : ' · R3 Swap') : '';
       return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks' : ''}${missionKeys} · Ⓑ Exit`;
     }
@@ -1462,6 +1468,7 @@ export class Possess {
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
     if (k === 'b' && this.build && !e.repeat) { if (!this.build.toggle()) { this.g.toast(this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } return; }
     if (this.build?.active && /^Digit[0-9]$/.test(e.code)) { const d = +e.code.slice(5); this.build.select((d || 10) - 1 + (e.shiftKey ? 10 : 0)); return; } // 1-9, 0 = 10th, Shift+1.. = 11th.. tower while building
+    if (!e.repeat && !this.g.paused && (k === 'u' ? this.towerMenu?.upgrade(0) : k === 'i' ? this.towerMenu?.upgrade(1) : k === 'x' ? this.towerMenu?.sell() : false)) return; // t193
     if (k === 'p') { this.setPause(!this.g.paused); return; }
     if (k === 'g' && !e.repeat) this.g.overrun?.rounds?.begin();
     if (k === 'r' && !e.repeat) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.perkKit?.reload(); }
@@ -1848,6 +1855,7 @@ export class Possess {
     else if (d.y < -0.02) { const t = -(eye.y - standH(g.map, o.x, o.y)) / d.y; aim = Math.atan2(eye.z + d.z * t - o.y * S, eye.x + d.x * t - o.x * S); }
     this.el.cross.classList.toggle('on', !!best || (o instanceof Enemy && !!this.g.overrun?.prey?.(o, aim)));
     if (this.build?.active && !g.paused) this.build.update(this.ray.ray, dt, this.wall?.dist);
+    this.towerMenu?.update(this.ray.ray, dt, !this.build?.active && !g.paused && !this.inVehicle && !this.perkKit?.open, this.wall?.dist);
     // movement (troops): camera-relative WASD / stick -> world axes (map px)
     let fx = 0, sx = 0;
     if (!this.isTower) {
@@ -2707,7 +2715,7 @@ export class Possess {
     if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null);
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
     this.g.fpAudio?.ambient?.(null, 0); this.g.fpAudio?.listener?.(null);
-    cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null;
+    cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null; this.towerMenu?.dispose(); this.towerMenu = null;
     removeEventListener('resize', this.resize); removeEventListener('keydown', this.onKey, true); removeEventListener('keyup', this.onKeyUp, true);
     removeEventListener('mousemove', this.onMouse); removeEventListener('mouseup', this.onUp); document.removeEventListener('pointerlockchange', this.onLock);
     if (document.pointerLockElement) void document.exitPointerLock();

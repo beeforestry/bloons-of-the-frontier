@@ -122,6 +122,12 @@ export class Tower implements Buffable, Garrisonable {
   upgrade(g: Game, branch?: number): boolean {
     const n = this.nextTier;
     if (!n || this.disabled || !g.res.spend({ credits: n.cost })) return false;
+    this.raise(g, branch); g.sfx2dCue('upgrade');
+    return true;
+  }
+  /** One tier up without paying (t193: survival pays in ★ through Overrun). */
+  raise(g: Game, branch?: number) {
+    const n = this.nextTier; if (!n) return;
     if (this.branchPick) this.branch = branch === 1 ? 1 : 0; // t105: permanent tier-3 branch (default: first)
     this.tier++;
     this.invested += n.cost;
@@ -129,10 +135,8 @@ export class Tower implements Buffable, Garrisonable {
     this.attachModules();
     this.cover?.aura.refresh();
     this.flora?.aura.refresh();
-    g.sfx2dCue('upgrade');
     g.fx({ kind: 'ring', x: this.x, y: this.y, r: 40, color: this.t.visual.glow ?? '#fff', dur: 0.6 });
     g.fx({ kind: 'text', x: this.x, y: this.y - 40, text: this.t.name + '!', color: '#ffe27a', dur: 1 });
-    return true;
   }
 
   /** t104: become the fused super-tower (no spend here: Game.fuseTowers pays the fee / Save + Sync replay it). */

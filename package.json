@@ -22,6 +22,7 @@
     "test:hunt": "node tests/e2e_hunt.mjs",
     "test:ao": "node tests/e2e_ao.mjs",
     "test:charmcap": "node tests/e2e_charmcap.mjs",
+    "test:towermenu": "node tests/e2e_tower_menu.mjs",
     "test:fortshader": "node tests/e2e_fortshader.mjs",
     "test:phys": "node tests/e2e_phys.mjs",
     "test:nav": "node tests/e2e_nav.mjs",

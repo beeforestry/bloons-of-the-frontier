@@ -140,6 +140,7 @@ export class Overrun {
       return '';
     }
     if (a === 'place') return this.place(p, String(d.id ?? ''), { x: +(d.x as number), y: +(d.y as number) });
+    if (a === 'upgrade' || a === 'sell') return this.manageTower(p, a, Number(d.uid), d.b === 1 ? 1 : 0);
     if (a === 'buy') return this.buy(p, String(d.id ?? ''));
     if (a === 'perk') { const why = perkBuy(this, p, String(d.id ?? '')); if (!why) { this.applyPerks(p); this.say(`${p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`} picked up a perk`); } return why; }
     return 'unknown action';
@@ -260,6 +261,33 @@ export class Overrun {
     if (dist(p.unit, at) > OV_PLACE_RANGE) return no('Too far from your unit — place towers near you');
     const g = this.g, spot = g.placementSpot(id, at);
     return spot ? { why: '', spot, cost } : no((!g.gridKind(id) && g.spotWhy(id, Math.round(at.x), Math.round(at.y))) || "Can't build there");
+  }
+  // ---- t193: upgrade / sell your own towers for ★ (first person: src/fps/towerMenu.ts)
+  /** ★ for tier `i` of a shop tower: its shop price, then the tower-defence price steps in the same proportion. */
+  private tierStars(t: Tower, i: number): number {
+    const it = OV_SHOP.find((s) => s.id === t.data.id), T = t.data.tiers; if (!it || !T[i]) return Infinity;
+    return i === 0 ? this.shopCost(it) : Math.round((T[i].cost / T[0].cost) * it.cost / 10) * 10 * (this.shopCost(it) / it.cost);
+  }
+  towerUpCost(t: Tower) { return this.tierStars(t, t.tier + 1); }
+  /** Selling gives back half of what the tower and its tiers cost. */
+  towerSell(t: Tower) { let sum = 0; for (let i = 0; i <= t.tier; i++) { const c = this.tierStars(t, i); if (isFinite(c)) sum += c; } return Math.floor(sum / 2); }
+  private manageTower(p: OvPlayer, a: 'upgrade' | 'sell', uid: number, branch: number): string {
+    const g = this.g, t = g.towers.find((x) => x.uid === uid), u = p.unit;
+    if (this.phase !== 'live' || p.role !== 'survivor' || !u?.alive) return 'Only survivors can manage towers';
+    if (!t?.alive || t.disabled) return 'That tower is gone';
+    if (t.owner !== p.pid) return 'Not your tower';
+    if (dist(t, u) - g.towerRadius(t.data.id) > this.px(10)) return 'Get closer to the tower';
+    if (a === 'sell') {
+      const back = this.towerSell(t); g.grid.releaseOwner(t); t.remove(); g.towers = g.towers.filter((x) => x !== t); g.losVer++;
+      p.points += back; p.towers = Math.max(0, p.towers - 1);
+      g.fx({ kind: 'dust', x: t.x, y: t.y + 16, r: 26, color: '#e8d8b0', dur: 0.4 }); g.sfx('command', t.x, t.y);
+      return '';
+    }
+    const cost = this.towerUpCost(t);
+    if (!t.nextTier || !isFinite(cost)) return 'Already fully upgraded';
+    if (p.points < cost) return `Need ${cost} ★ (have ${p.points})`;
+    p.points -= cost; t.raise(g, branch); g.sfx('upgrade', t.x, t.y);
+    return '';
   }
   place(p: OvPlayer, id: string, at: Vec): string {
     const g = this.g, chk = this.placeCheck(p, id, at), s = chk.spot, cost = chk.cost;
