@@ -1460,7 +1460,7 @@ export class Possess {
     if (k === 'escape' && this.build?.active) { this.build.toggle(false); return; } // Esc first closes the build bar
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
     if (k === 'b' && this.build && !e.repeat) { if (!this.build.toggle()) { this.g.toast(this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } return; }
-    if (this.build?.active && /^[1-9]$/.test(k)) { this.build.select(+k - 1); return; } // number keys pick a tower while building
+    if (this.build?.active && /^Digit[0-9]$/.test(e.code)) { const d = +e.code.slice(5); this.build.select((d || 10) - 1 + (e.shiftKey ? 10 : 0)); return; } // 1-9, 0 = 10th, Shift+1.. = 11th.. tower while building
     if (k === 'p') { this.setPause(!this.g.paused); return; }
     if (k === 'g' && !e.repeat) this.g.overrun?.rounds?.begin();
     if (k === 'r' && !e.repeat) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.perkKit?.reload(); }

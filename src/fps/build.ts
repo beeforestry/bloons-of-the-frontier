@@ -129,10 +129,11 @@ export class FpBuild {
     const sig = `${this.sel}|${p.points}|${p.towers}`;
     if (sig !== this.sig) {
       this.sig = sig;
-      this.bar.innerHTML = `<div class="hd">🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · ${this.host.touch ? 'tap a tower' : `<kbd>1-${OV_SHOP.length}</kbd>/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> pick`}</small></div><div class="row">${OV_SHOP.map((s, i) => {
+      this.bar.innerHTML = `<div class="hd">🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · ${this.host.touch ? 'tap a tower' : `<kbd>1-9 0</kbd>${OV_SHOP.length > 10 ? `<kbd>⇧1-${OV_SHOP.length - 10}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> pick`}</small></div><div class="row">${OV_SHOP.map((s, i) => {
         const c = this.ov.shopCost(s), can = p.points >= c;
-        return `<button data-i="${i}" class="${i === this.sel ? 'on' : ''}${can ? '' : ' poor'}"><i>${i + 1}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em>${c} ★</em></button>`;
+        return `<button data-i="${i}" class="${i === this.sel ? 'on' : ''}${can ? '' : ' poor'}"><i>${i < 9 ? i + 1 : i === 9 ? 0 : `⇧${i - 9}`}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em>${c} ★</em></button>`;
       }).join('')}</div>`;
+      this.bar.querySelector<HTMLElement>('button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); // keep the picked tower in view (16 don't fit on a phone)
     }
   }
   /** Re-sample the buildable spots around you when you move, pick another tower or a tower goes up (and every 2 s). */

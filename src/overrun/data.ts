@@ -49,8 +49,18 @@ export const OV_SHOP: OvShopItem[] = [
   { id: 'unsc_autoturret', cost: 200, label: 'Auto MG', icon: 'assets/v3/unsc_autoturret_head_0.webp' },
   { id: 'sniper_monkey', cost: 220, label: 'Long-range', icon: 'assets/v3/sniper_monkey_0.webp' },
   { id: 'tesla_coil', cost: 300, label: 'Chain lightning', icon: 'assets/v3/tesla_coil_0.webp' },
+  // t174: more survival towers (base tier, priced at ~0.55× their tower-defence cost like the rest)
+  { id: 'chomper', cost: 170, label: 'Swallows small bugs', icon: 'assets/v3/chomper_0.webp' },
+  { id: 'boomerang_monkey', cost: 180, label: 'Piercing boomerangs', icon: 'assets/v3/boomerang_monkey_0.webp' },
+  { id: 'frost_wallnut_bastion', cost: 190, label: 'Freezing cover', icon: 'assets/v3/frost_wallnut_bastion_0.webp' },
+  { id: 'wizard_monkey', cost: 210, label: 'Splash magic', icon: 'assets/v3/wizard_monkey_0.webp' },
+  { id: 'ninja_monkey', cost: 220, label: 'Fast shuriken', icon: 'assets/v3/ninja_monkey_0.webp' },
+  { id: 'hypno_shroom', cost: 250, label: 'Turns bugs to your side', icon: 'assets/v3/hypno_shroom_0.webp' },
+  { id: 'flame_melon_mortar', cost: 300, label: 'Burning mortar', icon: 'assets/v3/flame_melon_mortar_0.webp' },
+  { id: 'repeater_gatling', cost: 320, label: 'Pea minigun', icon: 'assets/v3/repeater_gatling_0.webp' },
+  { id: 'arcane_obelisk', cost: 360, label: 'Armour-cracking blasts', icon: 'assets/v3/arcane_obelisk_0.webp' },
 ];
-export const OV_MAX_TOWERS = 6;
+export const OV_MAX_TOWERS = 8;
 /** Towers must go down within this many px of your survivor (protection, not a remote fortress). */
 export const OV_PLACE_RANGE = 560;
 

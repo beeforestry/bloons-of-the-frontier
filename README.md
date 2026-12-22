@@ -556,3 +556,11 @@ reloads on its own.
   the volume and mute setting applies.
 
 Test: `npm run build && npm run test:perks`.
+
+## More survival towers (t174)
+The survivor build menu (`OV_SHOP` in src/overrun/data.ts) grows from 7 to 16 base-tier towers, and you can hold 8 at once (was 6):
+- **New:** Snapjaw (chomper, 170 ★), Boomerang Monkey (180), Frost Bastion (190), Wizard Monkey (210), Ninja Monkey (220), Charmcap (250, converts a bug to your side; spores every 5 s), Flame Melon Mortar (300), Repeater Gatling (320) and Arcane Obelisk (360). Hive Rounds multiplies prices by 4 as before.
+- **Picking in first person:** `1`-`9` pick towers 1-9, `0` picks the 10th, `Shift`+`1`-`6` pick the 11th to 16th; the mouse wheel and gamepad LB / RB cycle through all of them. The bar scrolls to keep the selected tower in view.
+- Every new tower was placed on El Morro and Isla de Cabras through the same validation the game uses.
+
+Test: `npm run build && node tests/e2e_build.mjs --no-shots` (33 checks).
