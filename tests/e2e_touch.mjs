@@ -16,7 +16,7 @@ const SHOTS = !argv.includes('--no-shots');
 const OUT = path.join(ROOT, 'screenshots', 'touch'); mkdirSync(OUT, { recursive: true });
 let srv = null, base = urlArg;
 if (!base) {
-  const port = 4800 + Math.floor(Math.random() * 500);
+  const port = 4800 + Math.floor(Math.random() * 250); // stays below 5060 / 5061, which Chromium refuses
   srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
   base = `http://127.0.0.1:${port}/`;
   await new Promise((r) => setTimeout(r, 800));
@@ -136,7 +136,23 @@ try {
   check(!!card && card.hit && id1 !== id0, `tapping a tower card picks it (${id0} → ${id1})`);
   const far = await E(() => { const r = document.querySelector('.ps-build .row'); r.scrollLeft = 9999; const b = [...r.querySelectorAll('[data-i]')].pop().getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, pan: getComputedStyle(r).touchAction }; });
   await pg.touchscreen.tap(far.x, far.y); await frames(3);
-  check(far.pan === 'pan-x' && (await st()).build.id === 'arcane_obelisk', `the row swipes to the last tower and a tap picks it (${(await st()).build.id})`);
+  check(far.pan === 'pan-x' && (await st()).build.id === 'super_monkey', `the row swipes to the last tower and a tap picks it (${(await st()).build.id})`);
+  // t192: the 21-tower bar on common phone sizes: one row, clear of every control, a real finger swipe brings each tower on screen
+  const sw = await ctx.newCDPSession(pg), vp0 = pg.viewportSize();
+  for (const [width, height] of [[844, 390], [667, 375]]) {
+    await sw.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true }); await frames(3);
+    const g0 = await E(() => { const r = document.querySelector('.ps-build .row'); r.scrollLeft = 0; const bar = document.querySelector('.ps-build').getBoundingClientRect(), q = r.getBoundingClientRect();
+      const hit = ['ps-fire', 'ps-tbuild', 'ps-joy', 'ps-tuse'].filter((id) => { const el = document.getElementById(id); if (!el) return false; const h = el.hidden; el.hidden = false; const b = el.getBoundingClientRect(); el.hidden = h; return b.width && !(b.right < bar.left || b.left > bar.right || b.bottom < bar.top || b.top > bar.bottom); });
+      return { hit, bottom: Math.round(bar.bottom), x: q.right - 30, y: q.top + q.height / 2, rows: new Set([...r.children].map((b) => b.offsetTop)).size }; });
+    check(!g0.hit.length && g0.rows === 1 && g0.bottom < height / 2, `${width}x${height}: one row, above the crosshair, covers no control${g0.hit.length ? ': ' + g0.hit.join(', ') : ''}`);
+    const seen = new Set(), note = async () => (await E(() => { const r = document.querySelector('.ps-build .row').getBoundingClientRect(); return [...document.querySelectorAll('.ps-build [data-i]')].filter((b) => { const q = b.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1; }).map((b) => +b.dataset.i); })).forEach((i) => seen.add(i));
+    await note();
+    for (let n = 0; n < 12 && seen.size < 21; n++) { const T = (type, x) => sw.send('Input.dispatchTouchEvent', { type, touchPoints: x == null ? [] : [{ x, y: g0.y, id: 9 }] });
+      await T('touchStart', g0.x); for (let k = 1; k <= 8; k++) { await T('touchMove', g0.x - k * 25); await frames(1); } await T('touchEnd'); await pg.waitForTimeout(300); await note(); }
+    check(seen.size === 21, `…swiping shows all 21 towers (${seen.size})`);
+    await shot(`build_${width}`);
+  }
+  await sw.send('Emulation.setDeviceMetricsOverride', { ...vp0, deviceScaleFactor: 1, mobile: true }); await sw.detach(); await frames(3);
   await tap('ps-tbuild'); await frames(2);
   check(!(await st()).build.active && await E(() => document.getElementById('ps-fire').textContent) === 'FIRE', 'tap BUILD again to close it');
 

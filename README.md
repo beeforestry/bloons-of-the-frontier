@@ -576,4 +576,21 @@ The Corrosive Glue Slinger (Acid Gunner) now leaves real damage over time (`Comb
 - **Charmcap** fires one spore every 5 s at every tier. It no longer stalls when full: the oldest convert wears off to make room.
 - In survival it could never fire, because bugs there have 80+ HP and its base limit is 30. Survival bugs are now judged by species (base tier: Scavengers and Hunters). A converted bug leaves the round count, pays like a kill, attacks the hive and otherwise follows you.
 - First person draws converted bugs, tinted pink, and shows them on the minimap. They used to be invisible.
-- **Phone:** with 16 towers the build bar covered the BUILD button. It now sits clear of it. All 16 fit in two rows; phones narrower than 800 px get one row you swipe.
+- **Phone:** with 16 towers the build bar covered the BUILD button. It now sits clear of it (one row you swipe since t192).
+
+## Gun towers in the survival shop (t192)
+The survivor build menu grows from 16 to 21 base-tier towers (still 8 at once). Measured with a real tower and survival bugs on both maps; "pack" is the damage to 12 free-roaming bugs in 30 s (El Morro / Isla de Cabras, one run, varies between runs):
+
+| Tower | Price | Damage per second, one pinned Hunter | Pack |
+|---|---|---|---|
+| Solar Pea Fusion | 140 ★ | 2.4 / 2.4 (plus a fire-rate aura) | 65 / 26 |
+| Star Emperor | 260 ★ | 4.1 / 4.5, ignores plating | 392 / 339 |
+| Rail Lance | 340 ★ | 6.1 / 6.1, ignores plating | 470 / 434 |
+| Gatling Berry Bomber | 380 ★ | 6.5 / 7.5, splash | 854 / 936 |
+| Apex Laser Scout | 700 ★ | 12.2 / 12.2 | 593 / 507 |
+
+- **Left out:** Flak (cannot hit ground bugs, and survival has no aircraft), Harbor Beacon and Destroyer (need shore or water), Skyranger (an aircraft), Battle Tank (a 3x3 vehicle with few spots that fit on El Morro).
+- **Keys:** `1`-`9`, `0`, `Shift`+`1`-`9`, `Shift`+`0` pick towers 1-20. The 21st has no key: use the mouse wheel, LB / RB or a tap.
+- **Phone:** the build bar is always one row that you swipe, so it stays above the crosshair.
+
+Test: `npm run build && node tests/e2e_turrets.mjs`.

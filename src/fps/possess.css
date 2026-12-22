@@ -129,6 +129,7 @@ body.ps-touch-on .ps-abil button { min-width: 64px; padding: 4px 6px; font-size:
 .ps-build button small { display: block; opacity: .7; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ps-build button em { display: block; font-style: normal; font-weight: 700; color: #ffd84a; margin-top: 1px; }
 .ps-build button i { position: absolute; left: 5px; top: 3px; font: 700 10px sans-serif; font-style: normal; opacity: .6; }
+@media (max-width: 1180px) { .ps-build button { width: 80px; } } /* t192: 21 towers stay on two rows down to a 1024 px window */
 .ps-build button.on { border-color: #7dff9a; background: rgba(125,255,154,.16); }
 .ps-build button.poor { opacity: .5; } .ps-build button.poor em { color: #ff8a7a; }
 .ps-build.flash-ok { animation: psb-ok .5s; } .ps-build.flash-no { animation: psb-no .4s; }
@@ -157,7 +158,7 @@ body.ps-touch-on .ps-build-tip kbd, body.ps-touch-on .ps-build kbd { display: no
 /* t190: shifted left of centre so its right edge always clears BUILD / FIRE (their left edge is 190px in) */
 body.ps-touch-on .ps-build { top: 80px; bottom: auto; left: calc(50% - 100px); box-sizing: border-box; max-width: calc(100vw - 212px); padding: 4px 6px 5px; }
 body.ps-touch-on .ps-build .row { touch-action: pan-x; }
-@media (max-width: 800px) { body.ps-touch-on .ps-build .row { flex-wrap: nowrap; } } /* small phones: one row to swipe, three would reach the stick */
+body.ps-touch-on .ps-build .row { flex-wrap: nowrap; } /* one row to swipe on every phone (t192): with 21 towers a wrapped bar is three rows and hides the crosshair */
 body.ps-touch-on .ps-build .hd { font-size: 11px; margin-bottom: 3px; }
 body.ps-touch-on .ps-build button { width: 58px; padding: 2px 2px 3px; }
 body.ps-touch-on .ps-build button img { width: 32px; height: 32px; }

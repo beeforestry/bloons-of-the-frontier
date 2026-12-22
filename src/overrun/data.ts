@@ -59,6 +59,13 @@ export const OV_SHOP: OvShopItem[] = [
   { id: 'flame_melon_mortar', cost: 300, label: 'Burning mortar', icon: 'assets/v3/flame_melon_mortar_0.webp' },
   { id: 'repeater_gatling', cost: 320, label: 'Pea minigun', icon: 'assets/v3/repeater_gatling_0.webp' },
   { id: 'arcane_obelisk', cost: 360, label: 'Armour-cracking blasts', icon: 'assets/v3/arcane_obelisk_0.webp' },
+  // t192: gun towers, priced by the damage they really do to survival bugs (tests/e2e_turrets.mjs), not only by their TD cost.
+  // Append only: the number keys follow this order.
+  { id: 'solar_pea_fusion', cost: 140, label: 'Peas + fire-rate aura', icon: 'assets/v3/solar_pea_fusion_0.webp' },
+  { id: 'star_emperor', cost: 260, label: 'Armour-piercing stars', icon: 'assets/v3/star_emperor_0.webp' },
+  { id: 'unsc_rail', cost: 340, label: 'Long-range rail gun', icon: 'assets/v3/unsc_rail_head_0.webp' },
+  { id: 'gatling_cherry_bomber', cost: 380, label: 'Minigun + bombs', icon: 'assets/v3/gatling_cherry_bomber_0.webp' },
+  { id: 'super_monkey', cost: 700, label: 'Rapid laser beams', icon: 'assets/v3/super_monkey_0.webp' },
 ];
 export const OV_MAX_TOWERS = 8;
 /** Towers must go down within this many px of your survivor (protection, not a remote fortress). */

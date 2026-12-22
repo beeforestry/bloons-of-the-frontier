@@ -17,7 +17,7 @@ const SHOTS = !argv.includes('--no-shots');
 const OUT = path.join(ROOT, 'screenshots', 'build'); mkdirSync(OUT, { recursive: true });
 let srv = null, base = urlArg;
 if (!base) {
-  const port = 4800 + Math.floor(Math.random() * 500);
+  const port = 4800 + Math.floor(Math.random() * 250); // stays below 5060 / 5061, which Chromium refuses
   srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
   base = `http://127.0.0.1:${port}/`;
   await new Promise((r) => setTimeout(r, 800));
@@ -57,9 +57,15 @@ try {
   // open, pick, aim at the ground ahead
   await pg.keyboard.press('b');
   check((await B()).active, 'B opens build mode');
-  check(await E(() => !document.querySelector('.ps-build').hidden && document.querySelectorAll('.ps-build button').length === 16), 'the build bar lists the 16 shop towers');
+  check(await E(() => !document.querySelector('.ps-build').hidden && document.querySelectorAll('.ps-build button').length === 21), 'the build bar lists the 21 shop towers');
   await pg.keyboard.press('0'); check((await B()).id === 'frost_wallnut_bastion', 'key 0 picks the 10th tower (Frost Bastion)');
   await pg.keyboard.press('Shift+Digit6'); check((await B()).id === 'arcane_obelisk', 'Shift+6 picks the 16th tower (Arcane Obelisk)');
+  await pg.keyboard.press('Shift+Digit0'); check((await B()).id === 'gatling_cherry_bomber', 'Shift+0 picks the 20th tower (Gatling Berry Bomber)');
+  await frames(); await pg.mouse.move(683, 410); await pg.mouse.wheel(0, 120); await frames();
+  const last = await E(() => { const r = document.querySelector('.ps-build .row').getBoundingClientRect(), c = [...document.querySelectorAll('.ps-build button')], b = c[20].getBoundingClientRect(); return { on: c[20].classList.contains('on'), seen: b.left >= r.left - 1 && b.right <= r.right + 1, keys: c.map((q) => q.querySelector('i').textContent).join(' '), hd: document.querySelector('.ps-build .hd').textContent }; });
+  check((await B()).id === 'super_monkey' && last.on && last.seen, 'the wheel reaches the 21st tower (Apex Laser) and the bar scrolls it into view');
+  check(last.keys === '1 2 3 4 5 6 7 8 9 0 ⇧1 ⇧2 ⇧3 ⇧4 ⇧5 ⇧6 ⇧7 ⇧8 ⇧9 ⇧0 ' && /1-9 0⇧1-9 0\/wheel/.test(last.hd), `the cards and the header name the right keys (${last.keys}| ${last.hd})`);
+  await shot('bar_last');
   await pg.keyboard.press('2');
   check((await B()).id === 'dart_monkey', 'number key 2 picks the Dart sentry');
   await frames();
