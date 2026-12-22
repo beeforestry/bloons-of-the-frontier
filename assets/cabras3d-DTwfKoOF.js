@@ -1,4 +1,4 @@
-import{a as We,$ as bu}from"./index-BHrLmC4O.js";/**
+import{a as We,$ as bu}from"./index-Cqd4V9Vb.js";/**
  * @license
  * Copyright 2010-2024 Three.js Authors
  * SPDX-License-Identifier: MIT
