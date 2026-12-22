@@ -252,7 +252,11 @@ export class Hud {
     if (b && !b.alive) { this.selectBase(null, null); return true; }
     if (pad && pad.building) { this.selectBase(pad.building, null); return true; }
     if (!b && !pad) return false;
-    const key = b ? `b${b.uid}:${b.tier}:${!!b.build}:${b.queue.length}:${b.queue[0]?.held}:${g.tech}:${Math.floor(g.res.credits / 50)}:${g.res.scrap}:${g.armory.size}` : `p${pad!.uid}:${Math.floor(g.res.credits / 50)}`;
+    const training = b?.data.id === 'barracks' && b.built;
+    const queueLimit = b?.t.stats.queue ?? 3;
+    const queueFull = training && b.queue.length >= queueLimit;
+    const trainable = training ? UNITS.map(u => Number(g.res.canAfford(g.deployCost(u.id, true)))).join('') : '';
+    const key = b ? `b${trainable}:${b.uid}:${b.tier}:${!!b.build}:${b.queue.map(order => order.unitId).join(',')}:${b.queue[0]?.held}:${g.tech}:${Math.floor(g.res.credits / 50)}:${g.res.scrap}:${g.armory.size}` : `p${pad!.uid}:${Math.floor(g.res.credits / 50)}`;
     if (key === this.lastSel) { this.liveBase(); return true; }
     this.lastSel = key;
     p.classList.add('show'); p.style.setProperty('--fc', '#7fd3ff');
@@ -269,10 +273,15 @@ export class Hud {
       <div class="sp-sub">${bb.data.name} · Tier ${Math.max(0, bb.tier) + 1}/${bb.data.tiers.length}</div></div></div>
       <div class="sp-stats">${bldLine(bb.t)}</div><div class="sp-sub">${bb.data.desc}</div><div class="sp-live"></div>
       ${bb.built && n ? `<button class="btn up" id="sp-up" ${g.res.credits < n.cost || bb.build ? 'disabled' : ''}>⬆ ${n.name} <b>¢${n.cost}</b> · ⏱${n.buildTime}s<div class="delta">${n.blurb}<br>${bldLine(n)}</div></button>` : bb.built ? '<div class="maxed">★ Max tier</div>' : ''}
-      ${bb.data.id === 'barracks' && bb.built ? `<div class="sp-sub">Train (¢ −${Math.round((1 - TRAIN_DISCOUNT) * 100)}% vs drop pod, one at a time):</div><div class="train-list">${UNITS.map((u) => {
+      ${training ? `<div class="sp-sub">Train (¢ −${Math.round((1 - TRAIN_DISCOUNT) * 100)}% vs drop pod, one at a time):</div><div class="train-list">${UNITS.map((u) => {
         const c = g.deployCost(u.id, true), lock = g.tech < u.tech;
-        return `<button class="btn train" data-train="${u.id}" ${lock || !g.res.canAfford(c) ? 'disabled' : ''} title="${u.desc}">${th(u.tiers[0].visual.sprite ?? u.sprite, 0, 30)}<span>${u.name}<br><small>${g.costLabel(c)} · 👥${u.population}${lock ? ' · ⚛' + u.tech : ''}</small></span></button>`; }).join('')}</div>
-        <div class="queue" id="sp-queue"></div><button class="btn" id="sp-rally">🚩 Set rally point</button>` : ''}
+        return `<button class="btn train" data-train="${u.id}" ${queueFull || lock || !g.res.canAfford(c) ? 'disabled' : ''} title="${u.desc}">${th(u.tiers[0].visual.sprite ?? u.sprite, 0, 30)}<span>${u.name}<br><small>${g.costLabel(c)} · 👥${u.population}${lock ? ' · ⚛' + u.tech : ''}</small></span></button>`; }).join('')}</div>
+        <div class="sp-sub">Training queue · ${bb.queue.length}/${queueLimit}${queueFull ? ' · Full' : ''}</div>
+        <div class="sp-sub" id="sp-training-status"></div>
+        <div class="queue" id="sp-queue">${bb.queue.map((order, index) => {
+          const unit = unitById(order.unitId), label = `Cancel ${unit.name} (refund)`;
+          return `<button class="qi${order.held ? ' held' : ''}" data-q="${index}" title="${label}" aria-label="${label}">${th(unit.sprite, 0, 26)}<i></i></button>`;
+        }).join('')}</div><button class="btn" id="sp-rally">🚩 Set rally point</button>` : ''}
       ${bb.isHQ && bb.built ? `<div class="sp-sub armory-h">🔩 Salvage Armory — scrap-only tech (you have <b>${g.res.scrap}🔩</b>):</div><div class="armory">${ARMORY.map((a) => {
         const own = g.armory.has(a.id);
         return `<button class="btn arm${own ? ' owned' : ''}" data-armory="${a.id}" ${own || g.res.scrap < a.scrap ? 'disabled' : ''} title="${a.desc}"><span>${a.name}<br><small>${a.desc}</small></span><b>${own ? '✔ Owned' : a.scrap + '🔩'}</b></button>`; }).join('')}</div>` : ''}
@@ -280,6 +289,7 @@ export class Hud {
     const up = $('#sp-up', p); if (up) up.onclick = () => { bb.upgrade(g); this.lastSel = ''; this.refresh(true); };
     for (const el of Array.from(p.querySelectorAll<HTMLElement>('[data-train]'))) el.onclick = () => { bb.enqueue(g, el.dataset.train!); this.lastSel = ''; this.refresh(true); };
     for (const el of Array.from(p.querySelectorAll<HTMLElement>('[data-armory]'))) el.onclick = () => { g.buyArmory(el.dataset.armory as ArmoryId); this.lastSel = ''; this.refresh(true); };
+    for (const el of Array.from(p.querySelectorAll<HTMLElement>('[data-q]'))) el.onclick = () => { bb.cancel(g, Number(el.dataset.q)); this.lastSel = ''; this.refresh(true); };
     const ra = $('#sp-rally', p); if (ra) ra.onclick = () => { this.view.rallyFor = bb; this.view.power = null; this.refresh(true); };
     const se = $('#sp-sell', p); if (se) se.onclick = () => { g.demolish(bb); this.selectBase(null, null); };
     $('#sp-desel', p).onclick = () => this.selectBase(null, null);
@@ -290,10 +300,18 @@ export class Hud {
     const b = this.view.selBuilding; if (!b) return;
     const el = $('#sel-panel .sp-live');
     if (el) el.innerHTML = `HP ${Math.ceil(b.health.hp)}/${Math.ceil(b.health.max)}${b.build ? ` · <span class="buff">${b.built ? 'Upgrading' : 'Building'} ${Math.round(b.progress * 100)}%</span>` : ''}${b.isHQ ? ` · Pop ${this.g.pop}/${this.g.popCap} · Tech ${this.g.tech}` : ''}`;
-    const q = $('#sp-queue');
-    if (q) {
-      q.innerHTML = b.queue.map((o, i) => `<button class="qi${o.held ? ' held' : ''}" data-q="${i}" title="Click to cancel (refund)">${th(unitById(o.unitId).sprite, 0, 26)}<i style="width:${Math.min(100, (o.t / o.dur) * 100)}%"></i>${o.held ? `<em>${o.held}</em>` : ''}</button>`).join('') || '<span class="sp-sub">Queue empty</span>';
-      for (const el of Array.from(q.querySelectorAll<HTMLElement>('[data-q]'))) el.onclick = () => { b.cancel(this.g, +el.dataset.q!); this.lastSel = ''; };
+    const status = $('#sp-training-status');
+    if (status) {
+      const order = b.queue[0];
+      let message = 'Queue empty';
+      if (order) {
+        const unit = unitById(order.unitId);
+        const remaining = Math.max(0, Math.ceil((order.dur - order.t) / (b.t.stats.trainSpeed ?? 1)));
+        message = order.held ? `${unit.name} ready · ${order.held}` : `${unit.name} · ${remaining}s remaining`;
+        const bar = $('#sp-queue .qi i');
+        if (bar) bar.style.width = `${Math.min(100, 100 * order.t / order.dur)}%`;
+      }
+      if (status.textContent !== message) status.textContent = message;
     }
   }
   private selPanel() {
