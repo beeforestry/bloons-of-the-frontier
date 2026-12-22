@@ -57,7 +57,9 @@ try {
   // open, pick, aim at the ground ahead
   await pg.keyboard.press('b');
   check((await B()).active, 'B opens build mode');
-  check(await E(() => !document.querySelector('.ps-build').hidden && document.querySelectorAll('.ps-build button').length === 7), 'the build bar lists the 7 shop towers');
+  check(await E(() => !document.querySelector('.ps-build').hidden && document.querySelectorAll('.ps-build button').length === 16), 'the build bar lists the 16 shop towers');
+  await pg.keyboard.press('0'); check((await B()).id === 'frost_wallnut_bastion', 'key 0 picks the 10th tower (Frost Bastion)');
+  await pg.keyboard.press('Shift+Digit6'); check((await B()).id === 'arcane_obelisk', 'Shift+6 picks the 16th tower (Arcane Obelisk)');
   await pg.keyboard.press('2');
   check((await B()).id === 'dart_monkey', 'number key 2 picks the Dart sentry');
   await frames();
