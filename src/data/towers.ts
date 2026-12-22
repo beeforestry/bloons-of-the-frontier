@@ -249,7 +249,7 @@ export const TOWERS: TowerData[] = [
     ],
   },
   {
-    id: 'langstrom_beebox', name: 'Langstrom Beebox', faction: Faction.Flora, kind: 'combat', sprite: 'langstrom_beebox',
+    id: 'langstrom_beebox', name: 'Langstrom Beebox', faction: Faction.Frontier, kind: 'combat', sprite: 'langstrom_beebox',
     desc: 'Wooden Langstroth apiary table that spawns hovering bee drones. Bees fly out to seek enemies, sting for sharp damage, and die on contact. Higher tiers add more beeboxes and honey supers for faster swarms.',
     damageType: 'sharp', projectile: 'bee', hitsAir: true, hitsGround: true,
     tiers: [

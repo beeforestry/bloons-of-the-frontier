@@ -134,14 +134,15 @@ export class FpBuild {
     const sig = `${this.sel}|${p.points}|${p.towers}`;
     if (sig !== this.sig) {
       this.sig = sig;
-      const scroll = this.bar.querySelector('.row')?.scrollLeft ?? 0;
-      this.bar.innerHTML = `<div class="hd">🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · ${this.host.touch ? 'swipe for more, tap to pick' : `<kbd>1-9 0</kbd>${OV_SHOP.length > 10 ? `<kbd>⇧${OV_SHOP.length >= 20 ? '1-9 0' : `1-${OV_SHOP.length - 10}`}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> ${OV_SHOP.length > 20 ? 'all' : 'pick'}`}</small></div><div class="row">${OV_SHOP.map((s, i) => {
-        const c = this.ov.shopCost(s), can = p.points >= c;
-        return `<button data-i="${i}" class="${i === this.sel ? 'on' : ''}${can ? '' : ' poor'}"><i>${keyLabel(i)}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em>${c} ★</em></button>`;
-      }).join('')}</div>`;
-      // The re-render resets the row's scroll: restore it, and bring a newly picked tower into view
+      // t196: the cards are built once and updated in place, so earning points mid-swipe does not cut the swipe off
+      if (!this.bar.querySelector('.row')) this.bar.innerHTML = `<div class="hd"></div><div class="row">${OV_SHOP.map((s, i) =>
+        `<button data-i="${i}"><i>${keyLabel(i)}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em></em></button>`).join('')}</div>`;
+      this.bar.querySelector('.hd')!.innerHTML = `🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · ${this.host.touch ? 'swipe for more, tap to pick' : `<kbd>1-9 0</kbd>${OV_SHOP.length > 10 ? `<kbd>⇧${OV_SHOP.length >= 20 ? '1-9 0' : `1-${OV_SHOP.length - 10}`}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> ${OV_SHOP.length > 20 ? 'all' : 'pick'}`}</small>`;
+      this.bar.querySelectorAll<HTMLElement>('.row button').forEach((b, i) => {
+        const c = this.ov.shopCost(OV_SHOP[i]); b.classList.toggle('on', i === this.sel); b.classList.toggle('poor', p.points < c); b.querySelector('em')!.textContent = `${c} ★`;
+      });
+      // bring a newly picked tower into view
       const row = this.bar.querySelector<HTMLElement>('.row')!, on = row.querySelector<HTMLElement>('button.on');
-      row.scrollLeft = scroll;
       if (on && this.shown !== this.sel) { const l = on.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft, w = on.offsetWidth; if (l < row.scrollLeft) row.scrollLeft = l - 4; else if (l + w > row.scrollLeft + row.clientWidth) row.scrollLeft = l + w - row.clientWidth + 4; }
       this.shown = this.sel;
     }

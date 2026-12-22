@@ -17,6 +17,7 @@
 .ov-shop-h { font-size: 15px; margin-bottom: 2px; }
 .ov-shop-hint { font-size: 12px; opacity: 0.8; margin-bottom: 6px; }
 .ov-shop-row { display: flex; gap: 6px; overflow-x: auto; }
+.ov-shop-row, .ov-shop-row .ov-buy { touch-action: pan-x; } /* t196: a sideways swipe scrolls the strip */
 .ov-buy { flex: 1 0 104px; display: flex; flex-direction: column; align-items: center; gap: 1px; background: #252b22; color: #eee; border: 2px solid #3d4636; border-radius: 9px; padding: 5px 4px; cursor: pointer; font: inherit; }
 .ov-buy img { width: 46px; height: 46px; object-fit: contain; }
 .ov-buy b { font-size: 12px; } .ov-buy small { font-size: 10.5px; opacity: 0.75; } .ov-buy em { font-style: normal; color: #ffe58a; font-weight: 700; font-size: 13px; }

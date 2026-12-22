@@ -606,3 +606,9 @@ Tests: `npm run build && npm run test:towermenu`; two players: `python tests/e2e
 
 ## Sunflower in 3D with TRELLIS (t194)
 The Sunflower has a TRELLIS model in first person. Its upgrades add pollen (tier 2) and circling suns (tier 3) in `tierFx.ts`. `scripts/trellis-clean.mjs` tidies a raw TRELLIS file (floating specks, normals, dark colours) before `trellis2-optimize.mjs`. Six more ids are wired in `TOWER_GLB_NEXT` and switch over when their file is committed.
+
+## Langstrom Beebox in survival (t195)
+The Beebox (PR 32) joins the survival shop as the 22nd tower for 520 ★. Measured there, it does about 13 damage per second to one bug, like the 700 ★ Apex Laser, but about 40% less to a loose pack (343-395 against 555-733 in 30 s). Like the 21st, it has no number key: use the wheel, LB / RB or a tap.
+
+## Swiping through towers in portrait (t196)
+On a phone held upright, a sideways swipe now scrolls the tower strip in tower defense (it used to be blocked, or picked a tower); drag a card up to place it. In survival the strip no longer jumps back to the start whenever you earn points. The Langstrom Beebox moved to the Frontier category. Test: `npm run test:portrait`.

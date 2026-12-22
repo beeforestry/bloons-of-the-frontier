@@ -146,7 +146,7 @@ export class Hud {
   }
   private buildCards() {
     for (const b of Array.from(document.querySelectorAll<HTMLElement>('#faction-tabs .tab'))) b.classList.toggle('on', b.dataset.faction === this.tab);
-    const list = $('#tower-cards'); list.innerHTML = '';
+    const list = $('#tower-cards'); list.innerHTML = ''; list.scrollLeft = list.scrollTop = 0; // a new tab opens at its first tower
     const info = factionInfo(this.tab);
     list.style.setProperty('--fc', info.color);
     list.appendChild(h('div', 'faction-blurb', info.blurb));

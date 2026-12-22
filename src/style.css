@@ -842,6 +842,9 @@ body:not(.pad-on) #pad-hint { display: none; }
 body.pad-on #game { cursor: none; }
 /* drag a tower card onto the map (BTD6 style) */
 #tower-cards .card { touch-action: pan-y; }
+/* t196: held upright the cards are one sideways strip, so a sideways swipe scrolls it (dragging a card up still places it) */
+@media (max-width: 820px) { body:not(.hud-land) #tower-cards .card { touch-action: pan-x; } }
+body.hud-compact:not(.hud-land) #tower-cards .card { touch-action: pan-x; }
 body.dragging-tower, body.dragging-tower * { cursor: grabbing !important; user-select: none; }
 body.dragging-tower #tower-cards .card.on { opacity: .55; }
 .sp-live .pops { color: #ffd84a; }

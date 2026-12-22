@@ -214,16 +214,22 @@ export class OverrunUI {
     const sig = `${p.points}|${p.towers}|${this.h.view.placing ?? ''}`;
     if (sig === this.shopSig) return; this.shopSig = sig;
     const full = p.towers >= OV_MAX_TOWERS;
-    this.el['ov-shop'].innerHTML = `<div class="ov-shop-h"><b>Tactical map</b> · ★ ${p.points} pts · towers ${p.towers}/${OV_MAX_TOWERS}</div>
-      <div class="ov-shop-hint">${this.h.view.placing ? 'Click near your unit to place · right-click / Esc cancels' : 'Kills earn points. Spend them on towers near your unit (they guard you, bugs can chew them down).'}</div>
-      <div class="ov-shop-row">${OV_SHOP.map((it) => {
-        const cost = this.h.ov.shopCost(it), ok = p.points >= cost && !full, on = this.h.view.placing === it.id;
-        return `<button class="ov-buy${on ? ' on' : ''}" data-id="${it.id}" ${ok ? '' : 'disabled'} title="${esc(towerById(it.id).name)} — ${esc(it.label)}"><img src="${assetUrl(it.icon)}" alt=""><b>${esc(towerById(it.id).name)}</b><small>${esc(it.label)}</small><em>★ ${cost}</em></button>`;
-      }).join('')}</div>`;
-    this.el['ov-shop'].querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b) => b.onclick = () => {
-      const id = b.dataset.id!; this.h.view.placing = this.h.view.placing === id ? null : id; this.shopSig = '';
-      const u = this.me?.unit; if (u && this.h.view.placing) this.h.focus(u.x, u.y);
-      this.tick();
+    // t196: built once, then updated in place: a rebuild on every kill reset the strip's scroll and cut off a swipe
+    const root = this.el['ov-shop'];
+    if (!root.querySelector('.ov-shop-row')) {
+      root.innerHTML = `<div class="ov-shop-h"></div><div class="ov-shop-hint"></div><div class="ov-shop-row">${OV_SHOP.map((it) =>
+        `<button class="ov-buy" data-id="${it.id}" title="${esc(towerById(it.id).name)} — ${esc(it.label)}"><img src="${assetUrl(it.icon)}" alt=""><b>${esc(towerById(it.id).name)}</b><small>${esc(it.label)}</small><em></em></button>`).join('')}</div>`;
+      root.querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b) => b.onclick = () => {
+        const id = b.dataset.id!; this.h.view.placing = this.h.view.placing === id ? null : id; this.shopSig = '';
+        const u = this.me?.unit; if (u && this.h.view.placing) this.h.focus(u.x, u.y);
+        this.tick();
+      });
+    }
+    root.querySelector('.ov-shop-h')!.innerHTML = `<b>Tactical map</b> · ★ ${p.points} pts · towers ${p.towers}/${OV_MAX_TOWERS}`;
+    root.querySelector('.ov-shop-hint')!.textContent = this.h.view.placing ? 'Click near your unit to place · right-click / Esc cancels' : 'Kills earn points. Spend them on towers near your unit (they guard you, bugs can chew them down).';
+    root.querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b, i) => {
+      const it = OV_SHOP[i], cost = this.h.ov.shopCost(it);
+      b.disabled = p.points < cost || full; b.classList.toggle('on', this.h.view.placing === it.id); b.querySelector('em')!.textContent = `★ ${cost}`;
     });
   }
   /** Map click while placing (tactical view). */
