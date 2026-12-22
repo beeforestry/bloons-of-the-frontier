@@ -262,7 +262,10 @@ export class Sync {
   card(id: string, lane: number) { this.op('card', { id, lane }); }
   spell(id: string, at: Vec) { this.op('spell', { id, x: at.x, y: at.y }); }
   /** t78 Overrun action (pick / turn / place) — host runs it, a client asks the host. */
-  ovAct(a: string, d: Record<string, unknown>) { this.op('ov', { a, d }); }
+  ovAct(a: string, d: Record<string, unknown>) {
+    if (typeof d.uid === 'number') { const t = this.g.towers.find((x) => x.uid === d.uid); d = { ...d, uid: (t && this.l2h.get(t)) ?? -1 }; } // t193: a guest's tower ids are its own
+    this.op('ov', { a, d });
+  }
   pause(on: boolean) { if (this.isHost) this.setPause(this.localPid, on); else if (this.coop || this.ovr) this.op('pause', { on }); else this.g.toast('Only the host can pause a Versus match', '#ffd24a'); }
   private setPause(pid: number, on: boolean) { if (this.g.paused === on) return; this.g.paused = on; this.event({ k: 'paused', pid, on }); this.snapT = 0; }
 

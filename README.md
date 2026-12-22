@@ -595,3 +595,11 @@ The survivor build menu grows from 16 to 21 base-tier towers (still 8 at once). 
 - **Phone:** the build bar is always one row that you swipe, so it stays above the crosshair.
 
 Test: `npm run build && node tests/e2e_turrets.mjs`.
+
+## Upgrade and sell towers in first person (t193)
+Survival towers used to stay at their base tier for the whole match. Look at one of **your own** towers from within 8 m and a panel offers its next tier and a sale (`src/fps/towerMenu.ts`; the host decides in `Overrun.manageTower`).
+- **Price:** the shop price scaled by the tower-defence price steps (Dart Scout 120 ★, then 140 and 320). Hive Rounds multiplies it by 4 like the shop. Selling returns half of everything the tower cost and frees its slot.
+- **Last tier:** towers with two branches let you pick one, for good.
+- **Keys:** `U` upgrade / branch 1, `I` branch 2, `X` twice sell. **Controller:** Y, D-pad up, D-pad down twice. **Phone:** tap the panel.
+
+Tests: `npm run build && npm run test:towermenu`; two players: `python tests/e2e_tower_menu_mp.py`.
