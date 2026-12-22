@@ -353,6 +353,25 @@ export class Overrun {
     this.mobs.add(e);
     return e;
   }
+  /** t190: bugs a Charmcap may turn (not a turned player, a Brute, a reinforcement or a worm swarm, which splits). */
+  charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0 && !e.ov.brute && !e.ov.reinforcement && e.data.id !== 'worm_swarm'; }
+  /** t190: a charmed bug leaves the hive: it stops counting towards the round and pays like a kill. */
+  onCharmed(e: Enemy) { if (this.mobs.delete(e)) this.credit(e, (OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0)); }
+  /** t190: a charmed bug runs at the nearest hive bug within 30 m, else it follows the nearest survivor. */
+  stepCharmed(g: Game, e: Enemy, dt: number) {
+    let to: { x: number; y: number } | null = null, bd = this.px(30);
+    for (const o of g.enemies) if (o.alive && !o.data.air) { const dd = dist(o, e); if (dd < bd) { bd = dd; to = o; } }
+    if (!to) {
+      bd = Infinity; for (const u of g.units) if (u.alive && u.dropT <= 0) { const dd = dist(u, e); if (dd < bd) { bd = dd; to = u; } }
+      if (bd < this.px(4)) return;
+    }
+    if (!to) return;
+    // around walls like the hive does: El Morro's navmesh, or the flow field (it leads to the survivors) elsewhere
+    const nav = g.map.id === 'morro' ? morroNav() : null, f = this.flow;
+    const routed = nav ? this.navHeading(g, e, to, nav, dt) : to instanceof Unit && f?.ready && !f.clear(e.x, e.y, to.x, to.y) ? f.dir(e.x, e.y) : null;
+    e.ang = routed ?? Math.atan2(to.y - e.y, to.x - e.x);
+    this.moveMonster(g, e, e.ang, e.data.speed * e.speedK * this.K * FP_MOB_SPEED * dt);
+  }
   recycleMob(enemy: Enemy) {
     if (!this.mobs.delete(enemy)) return;
     enemy.alive = false;
