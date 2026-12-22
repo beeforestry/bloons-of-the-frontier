@@ -194,6 +194,7 @@ function badgeTex(k: Badge): THREE.CanvasTexture {
   } else { c.lineWidth = 4; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(22 + i * 10, 48); c.bezierCurveTo(16 + i * 10, 38, 28 + i * 10, 30, 22 + i * 10, 16); c.stroke(); } }
   t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; BADGES.set(k, t); return t;
 }
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export class Possess {
   readonly g: Game; readonly obj: Target; readonly isTower: boolean;
   /** t78: possessing a turned Overrun monster (bite + ability instead of a gun). */
@@ -219,6 +220,7 @@ export class Possess {
   phys: FpPhysics | null = null;
   /** a static world object: indexed for line of sight and (when physics is on) built as colliders */
   private solid(o: THREE.Object3D | null | undefined) { this.occl.add(o); this.phys?.add(o); }
+  worldReady = false; private curtainT0 = performance.now(); private curtainDone = false; // t171 deploy curtain
   joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }; lookId = -1; lookX = 0; lookY = 0; fireId = -1; fireX = 0; fireY = 0;
   ctl: ManualCtl = { aim: 0, fire: false, target: null, mx: 0, my: 0 };
   fps = 60; private fpsAcc = 0; private fpsN = 0; private slow = 0; private pr = 1;
@@ -473,6 +475,7 @@ export class Possess {
     const cabras = this.isCabras;
     const fortP: Promise<unknown> = morro ? loadFort().then((f) => this.addFort(f)).catch((e) => { console.warn('fort3d', e); this.fortFailed = true; })
       : cabras ? loadCabras().then((f) => this.addCabras(f)).catch((e) => { console.warn('cabras3d', e); this.fortFailed = true; }) : Promise.resolve();
+    void fortP.finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
     void fortP.then(() => import('./fpai')).then((m) => {
       if (this.alive) m.startFpAi(this.g);
     }).catch((e) => console.warn('fp ai', e));
@@ -1196,8 +1199,10 @@ export class Possess {
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
       <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">FIRE</button>${this.isBug ? '' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button>${this.ovr && !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2><div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div></div></div>`);
+    // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
+    this.root.insertAdjacentHTML('beforeend', `<div class="ps-curtain" id="ps-curtain" aria-hidden="true"><div><small>${this.ovr ? 'Hive Rounds' : 'Deploying'} · ${esc(this.g.map.name)}</small><b>${esc(name)}</b><i><em></em></i></div></div>`);
     this.root.querySelector<HTMLElement>('#ps-bug')!.onclick = (e) => { e.stopPropagation(); void import('../ui/BugReport').then((m) => m.openBugReport()); };
-    for (const id of ['blood', 'ddir', 'cross', 'wave', 'hq', 'hqb', 'cash', 'hits', 'hp', 'cd', 'abil', 'msg', 'pause-ov', 'joy', 'fire', 'veh']) this.el[id] = this.root.querySelector('#ps-' + id) as HTMLElement;
+    for (const id of ['blood', 'ddir', 'cross', 'wave', 'hq', 'hqb', 'cash', 'hits', 'hp', 'cd', 'abil', 'msg', 'pause-ov', 'joy', 'fire', 'veh', 'curtain']) this.el[id] = this.root.querySelector('#ps-' + id) as HTMLElement;
     if (this.g.overrun?.rounds) {
       const hud = this.root.querySelector('.ps-hud')!;
       this.root.classList.add('last-signal');
@@ -2358,7 +2363,7 @@ export class Possess {
     this.bitMesh.count = nbits; this.bitMesh.instanceMatrix.needsUpdate = true; if (this.bitMesh.instanceColor) this.bitMesh.instanceColor.needsUpdate = true;
     for (const tr of this.tracers) if (tr.life > 0) { tr.life -= dt; if (tr.life <= 0) tr.line.visible = false; }
     // range ring
-    const r = this.rangePx() * S; this.ring.visible = r < 60; // t55: a huge ring on terrain reads as a cyan horizon line
+    const r = this.rangePx() * S; this.ring.visible = r < 15; // t55/t171: a wide ring floats over lower ground and reads as a cyan line across the horizon -> only short ranges
     this.ring.position.set(me.x * S, standH(g.map, me.x, me.y) + 0.06, me.y * S); this.ring.scale.set(r, 1, r);
   }
   /** Vehicle troops at real size. t77: Raider Buggy / Bulwark Scorpion = own per-tier Blender GLB (warthog_*, scorpion_* sprites);
@@ -2473,6 +2478,12 @@ export class Possess {
   }
   private hud(dt: number) {
     const g = this.g, o = this.obj, w = g.waves;
+    // t171: hold a curtain over the first frames until the real weapon and the fort / island set are in (no box-gun pop-in)
+    if (!this.curtainDone && this.el.curtain) {
+      const t = performance.now() - this.curtainT0, ready = this.worldReady && this.vm.kind !== 'box';
+      this.el.curtain.style.setProperty('--p', String(Math.min(0.95, (this.worldReady ? 0.5 : 0) + (this.vm.kind !== 'box' ? 0.45 : 0) + Math.min(0.1, t / 20000))));
+      if ((ready && t > 300) || t > 9000) { this.curtainDone = true; const c = this.el.curtain; c.classList.add('out'); this.raiseK = 1; setTimeout(() => c.remove(), 650); }
+    }
     if (g.overrun?.rounds && o instanceof Unit) {
       const t = g.time;
       const post = g.overrun.rounds.signal, marker = this.el.beacon;

@@ -51,6 +51,9 @@ try {
   await pg.selectOption('#ov-map', 'morro'); await pg.selectOption('#ov-min', '5'); await pg.selectOption('#ov-bots', '0');
   await pg.click('#ov-solo'); await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
   check(await until(() => !!window.__possess?.cur, 40000), 'in first person');
+  const cur0 = await E(() => { const c = document.getElementById('ps-curtain'); return c ? { pe: getComputedStyle(c).pointerEvents, z: +getComputedStyle(c).zIndex } : null; });
+  check(!cur0 || (cur0.pe === 'none' && cur0.z > 3), `the deploy curtain covers the load without eating taps (${JSON.stringify(cur0)})`);
+  check(await until(() => !document.getElementById('ps-curtain'), 30000), '…and lifts once the scene is in (or after its 9 s cap)');
   await E(() => { window.__overrun.noSpawn(true); window.__overrun.killMobs(); });
   check((await st()).touch, 'touch controls are on');
   await frames(3);
