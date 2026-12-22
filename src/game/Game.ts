@@ -92,7 +92,7 @@ export const SOLID_M = { rock: 2.0, log: 0.2, hqHalf: 3, padHalf: 1.7, tower: 0.
 export const TOWER_SOLID_M: Record<string, number> = {
   dart_monkey: 0.35, ninja_monkey: 0.35, wizard_monkey: 0.35, super_monkey: 0.35, sniper_monkey: 0.35, boomerang_monkey: 0.35, glue_slinger: 0.4,
   money_monkey: 0.85, banana_drop: 0.95, unsc_autoturret: 1.2, unsc_rail: 1.2, unsc_flak: 1.2, unsc_firebase: 1.55, unsc_depot: 0.9,
-  frost_wallnut_bastion: 1.0, stone_wall: 0.95, hypno_shroom: 1.05, tesla_coil: 1.0, arcane_obelisk: 0.7, unsc_beacon: 1.6,
+  frost_wallnut_bastion: 1.0, stone_wall: 0.95, hypno_shroom: 1.05, langstrom_beebox: 0.95, tesla_coil: 1.0, arcane_obelisk: 0.7, unsc_beacon: 1.6,
   unsc_tank: 2.3, unsc_heli: 1.2, unsc_destroyer: 2.25,
 };
 export const MAP_EASE: Record<string, number> = { jungle: 0.88, fortress: 0.95, morro: 0.92, tropical: 0.8 }; // t108: El Morro 0.8 -> 0.92 offsets the x1.4 ranged reach (Cabras' bot run is bimodal at wave 19, kept)
@@ -861,6 +861,19 @@ export class Game {
     const tgt = targets[0];
     const special = c.specialRate && shotNo % Math.round(1 / c.specialRate) === 0;
     if (kind === 'glue') { this.fireAcid(tw, tgt, c, muzzle, dmg0, type, hit); return; }
+    if (kind === 'bee') {
+      const pSpeed = c.projectileSpeed ?? 220;
+      const boxSpan = tw.tier === 0 ? 0 : tw.tier === 1 ? 14 : 22;
+      const boxOff = boxSpan ? ((shotNo % (tw.tier + 1)) - tw.tier * 0.5) * (boxSpan * 2 / tw.tier) : 0;
+      const sx = muzzle.x + boxOff, sy = muzzle.y - 6 - tw.tier * 3;
+      const launchAng = Math.atan2(tgt.y - sy, tgt.x - sx) + (Math.random() - 0.5) * 0.7;
+      this.shoot({
+        kind: 'bee', x: sx, y: sy, angle: launchAng, speed: pSpeed,
+        damage: dmg0, type, pierce: 1, splash: c.splash, homing: tgt,
+        scale: 1 + tw.tier * 0.08, hit, hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround,
+      }, true);
+      return;
+    }
     if (kind === 'melon') {
       const lp = this.leadLob(tgt, 0.75, 0.5), n = c.shots ?? 1, ang = Math.atan2(lp.y - muzzle.y, lp.x - muzzle.x);
       for (let i = 0; i < n; i++) { // t105 Inferno Battery: a volley of melons spread across the lane

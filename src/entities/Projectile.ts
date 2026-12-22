@@ -31,6 +31,7 @@ export class Projectile {
     this.vx = Math.cos(o.angle) * o.speed; this.vy = Math.sin(o.angle) * o.speed;
     this.pierce = o.pierce;
     this.origin = { x: o.x, y: o.y };
+    if (o.kind === 'bee') { this.life = 3.2; this.height = 14; }
   }
   /** Height above ground for lobbed shots (render offset). */
   height = 0;
@@ -60,7 +61,29 @@ export class Projectile {
       if (t >= 1) { this.alive = false; g.splash(this.x, this.y, o.splash ?? 40, o.damage, o.type, this.origin, o.kind === 'melon' ? 'boom_fire' : o.kind.startsWith('acid') ? 'acid' : 'boom', o.hit, o.slow); if (o.pool) g.acidPool(this.x, this.y, o.pool, o.slow, o.type, o.hit); }
       return;
     }
-    if (o.homing && o.homing.alive) {
+    if (o.kind === 'bee') {
+      // Hovering bee drone: re-acquire nearby enemy if original target died, weave gently, then dive to sting and die
+      if (!o.homing || !o.homing.alive) {
+        let best: Enemy | null = null, bestD2 = 220 * 220;
+        for (const e of g.enemies) {
+          if (!e.alive || !canHit(e, { hitsAir: o.hitsAir, hitsGround: o.hitsGround, antiAir: o.hit?.antiAir })) continue;
+          const d2 = dist2(e, this);
+          if (d2 < bestD2) { bestD2 = d2; best = e; }
+        }
+        o.homing = best;
+      }
+      this.height = 14 + Math.sin(this.spin * 0.72) * 5;
+      if (o.homing && o.homing.alive) {
+        const d2 = dist2(o.homing, this);
+        const weave = d2 > 45 * 45 ? Math.sin(this.spin * 0.55) * 0.35 : 0;
+        const want = Math.atan2(o.homing.y - this.y, o.homing.x - this.x) + weave;
+        let d = want - this.angle;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        this.angle += Math.max(-11 * dt, Math.min(11 * dt, d));
+        this.vx = Math.cos(this.angle) * o.speed; this.vy = Math.sin(this.angle) * o.speed;
+      }
+    } else if (o.homing && o.homing.alive) {
       const want = Math.atan2(o.homing.y - this.y, o.homing.x - this.x);
       let d = want - this.angle;
       while (d > Math.PI) d -= Math.PI * 2;

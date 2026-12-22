@@ -104,7 +104,7 @@ const SHOT_COL: Record<string, number> = {
   dart: 0xd9c48a, pea: 0x5adf4a, gpea: 0xff5a5a, shuriken: 0xc0c6d0, magic: 0xc77dff, melon: 0xff8a3a,
   star: 0xffe066, bullet: 0xffe08a, laser: 0xff5050, rail: 0x8fd0ff, ice: 0xa8e8ff, glue: 0xa6ff4d,
   acid_vial: 0xa6ff4d, acid_spray: 0xa6ff4d, acid_can: 0x9cff3a, flak: 0xffa040, seed: 0xb6f78f,
-  boomerang: 0xd7a35a, tesla: 0x9fe7ff, arrow: 0xd9dde2, shell: 0x6a7078,
+  boomerang: 0xd7a35a, tesla: 0x9fe7ff, arrow: 0xd9dde2, shell: 0x6a7078, bee: 0xffd22a,
 };
 const BOSS_COL: Record<string, number> = { moab: 0x2f6fd8, boss_zeppelin: 0x8a3fd8, boss_leviathan: 0x1f9a8a, boss_scarab: 0xb8862b, boss_dreadnought: 0x3a3f48, gargoyle: 0x707070 };
 const coarse = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -286,7 +286,7 @@ export class Possess {
     return 'rifle';
   }
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
-  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private unitMesh!: THREE.InstancedMesh; private shotMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
+  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private unitMesh!: THREE.InstancedMesh; private shotMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
   perkKit: FpPerkKit | null = null;
@@ -1008,7 +1008,16 @@ export class Possess {
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
     this.acidMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 8), new THREE.MeshBasicMaterial({ color: 0x8cff3a }), 200);
     this.poolMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7ee02c, transparent: true, opacity: 0.6, depthWrite: false }), 48);
-    for (const m of [this.acidMesh, this.poolMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
+    // Cute 3D hovering bee drones (yellow plump body + dark stripes/head + fluttering white wings)
+    const beeBodyGeo = new THREE.SphereGeometry(0.18, 10, 8); beeBodyGeo.scale(1.35, 0.92, 0.92);
+    this.beeBodyMesh = new THREE.InstancedMesh(beeBodyGeo, new THREE.MeshLambertMaterial({ color: 0xffce1c, emissive: 0x4a3400 }), 200);
+    const s1 = new THREE.CylinderGeometry(0.168, 0.168, 0.06, 10).rotateZ(Math.PI / 2).translate(-0.07, 0, 0);
+    const s2 = new THREE.CylinderGeometry(0.168, 0.168, 0.06, 10).rotateZ(Math.PI / 2).translate(0.06, 0, 0);
+    const hd = new THREE.SphereGeometry(0.105, 8, 6).translate(0.22, 0.02, 0);
+    this.beeStripeMesh = new THREE.InstancedMesh(mergeGeometries([s1.toNonIndexed(), s2.toNonIndexed(), hd.toNonIndexed()])!, new THREE.MeshLambertMaterial({ color: 0x181410 }), 200);
+    const wGeo = new THREE.PlaneGeometry(0.20, 0.28); wGeo.rotateX(-Math.PI / 2);
+    this.beeWingMesh = new THREE.InstancedMesh(wGeo, new THREE.MeshBasicMaterial({ color: 0xf0f8ff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 400);
+    for (const m of [this.acidMesh, this.poolMesh, this.beeBodyMesh, this.beeStripeMesh, this.beeWingMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.shotMesh, this.bitMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
     // t71: swap procedural bloon/bug geos for Blender GLBs when ready (keep pools usable immediately)
     void this.upgradeEnemyGlbs();
@@ -1102,7 +1111,7 @@ export class Possess {
   }
   /** t136: a tier-0 model of tower `id` with no Tower behind it (the first-person build ghost), scaled like a placed one. */
   private protoModel(id: string): THREE.Object3D {
-    const root = new THREE.Group(), glb = towerGlb(id);
+    const root = new THREE.Group(), glb = towerGlb(id, 0);
     root.scale.setScalar(towerById(id).tiers[0].visual?.scale ?? 1);
     if (glb) void loadGlbClone(glb).then((m) => { if (!this.alive) return; m.scale.setScalar(1.15); root.add(m); });
     else { const tm = towerMesh(id, 0); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
@@ -1122,7 +1131,7 @@ export class Possess {
       root.userData.veh = veh; this.scene.add(root); this.towerModels.set(t, mm); return mm;
     }
     // t71: Blender hero GLB for key towers (sprite-projected); head group aims with turret
-    const glbName = towerGlb(mid); // t169: TRELLIS.2 towers switch from procedural to GLB as soon as their file ships
+    const glbName = towerGlb(mid, mt); // t169: TRELLIS.2 / tiered towers load per-tier GLBs
     if (glbName) {
       const root = new THREE.Group(), head = new THREE.Group(); root.add(head);
       const mm: { root: THREE.Group; head: THREE.Group; veh?: undefined; tier: number; model?: THREE.Group; base?: number; fx?: TierFx } = { root, head, tier: t.tier, base: 1, model: undefined };
@@ -2298,7 +2307,7 @@ export class Possess {
     const tl = new Set<Tower>();
     for (const t of g.towers) {
       if (!t.alive) continue; tl.add(t); const m = this.towerModel(t);
-      m.root.visible = t !== me; m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S); m.head.rotation.y = -t.aim;
+      m.root.visible = t !== me; m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S); m.head.rotation.y = t.data.id === 'langstrom_beebox' ? 0 : -t.aim;
       if (m.veh === 'heli') { m.root.position.y += 6 + Math.sin(performance.now() / 640 + t.uid) * 0.3; const md = m.model?.userData; if (md) { (md.rotor as THREE.Object3D).rotation.y += dt * 24; (md.tail as THREE.Object3D).rotation.z += dt * 40; } }
       else if (!m.veh) m.root.scale.setScalar((m.base ?? 1) * (t.t.visual.scale ?? 1));
       m.fx?.update(g.paused ? 0 : dt); // t169: tier accents freeze while paused
@@ -2338,8 +2347,33 @@ export class Possess {
     let nq = 0;
     for (const pl of g.acidPools) { if (nq >= 48) break; const k = Math.min(1, (pl.dur - pl.t) / 0.6); D.position.set(pl.x * S, standH(g.map, pl.x, pl.y) + 0.06, pl.y * S); D.rotation.set(0, 0, 0); D.scale.set(pl.r * S * k, 1, pl.r * S * k); D.updateMatrix(); this.poolMesh.setMatrixAt(nq++, D.matrix); }
     this.poolMesh.count = nq; this.poolMesh.instanceMatrix.needsUpdate = true;
+    let nbBee = 0, nwBee = 0;
     for (const p of g.projectiles) {
-      if (!p.alive || np >= 500 || p.o.kind.startsWith('acid')) continue;
+      if (!p.alive || p.o.kind !== 'bee' || nbBee >= 200) continue;
+      const ang = Math.atan2(p.vy, p.vx), sc = (p.o.scale ?? 1) * 1.15;
+      const y = standH(g.map, p.x, p.y) + 1.35 + p.height * SZ * 1.25;
+      D.position.set(p.x * S, y, p.y * S);
+      D.rotation.set(0, -ang, Math.sin(p.spin * 1.2) * 0.14);
+      D.scale.setScalar(sc); D.updateMatrix();
+      this.beeBodyMesh.setMatrixAt(nbBee, D.matrix);
+      this.beeStripeMesh.setMatrixAt(nbBee++, D.matrix);
+      // Left & right rapidly fluttering wings
+      const flap = Math.sin(p.spin * 5.2) * 0.65;
+      for (const side of [-1, 1]) {
+        if (nwBee >= 400) break;
+        const wx = p.x * S - Math.sin(ang) * side * 0.16 * sc;
+        const wz = p.y * S + Math.cos(ang) * side * 0.16 * sc;
+        D.position.set(wx, y + 0.18 * sc, wz);
+        D.rotation.set(side * (0.45 + flap), -ang, 0);
+        D.scale.setScalar(sc); D.updateMatrix();
+        this.beeWingMesh.setMatrixAt(nwBee++, D.matrix);
+      }
+    }
+    this.beeBodyMesh.count = nbBee; this.beeBodyMesh.instanceMatrix.needsUpdate = true;
+    this.beeStripeMesh.count = nbBee; this.beeStripeMesh.instanceMatrix.needsUpdate = true;
+    this.beeWingMesh.count = nwBee; this.beeWingMesh.instanceMatrix.needsUpdate = true;
+    for (const p of g.projectiles) {
+      if (!p.alive || np >= 500 || p.o.kind.startsWith('acid') || p.o.kind === 'bee') continue;
       const k = p.o.kind, ang = Math.atan2(p.vy, p.vx), sc = p.o.scale ?? 1;
       const y = standH(g.map, p.x, p.y) + 1.5 + p.height * SZ;
       D.position.set(p.x * S, y, p.y * S);

@@ -224,8 +224,14 @@ export const TOWER_GLB_NEXT: Record<string, string> = {
   gatling_cherry_bomber: 'tower_gatling_cherry_bomber_trellis',
   banana_drop: 'tower_banana_drop_trellis',
 };
-/** Tower id → GLB to load, or undefined for the procedural model. */
-export function towerGlb(id: string): string | undefined {
+/** Per-tier tower GLBs (Tier 0 / 1 / 2 swap models on upgrade in FPS). */
+export const TOWER_TIER_GLB: Record<string, readonly string[]> = {
+  langstrom_beebox: ['tower_langstrom_beebox_0', 'tower_langstrom_beebox_1', 'tower_langstrom_beebox_2'],
+};
+/** Tower id (+ optional tier) → GLB to load, or undefined for the procedural model. */
+export function towerGlb(id: string, tier = 0): string | undefined {
+  const tiered = TOWER_TIER_GLB[id];
+  if (tiered) return tiered[Math.max(0, Math.min(tier, tiered.length - 1))];
   const n = TOWER_GLB[id] ?? TOWER_GLB_NEXT[id];
   return n && (id in TOWER_GLB || glbShipped(n)) ? n : undefined;
 }
