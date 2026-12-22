@@ -223,9 +223,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa; vFN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa; uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + WALL_GLSL)
-      .replace('diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);\n}', `diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
-}
-{
+      .replace('//#gdet_end', `{
   // t80: wall faces of the fort -> weathered ochre plaster / rubble stone with black mould streaks (El Morro ground photos)
   vec3 nW = normalize(vFN); float nY = vFN.y;${ext ? `
   nW = normalize(cross(dFdx(vGW), dFdy(vGW))); nW *= sign(nW.y + 1e-4); nY = nW.y;   // t99: faceted normal -> crisp wall/floor split on the 0.5 m steps` : ''}
@@ -288,6 +286,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     diffuseColor.rgb = mix(a, d * ntMacro(vGW.xz), flt93 * 0.82); ntDH = mix(ntDH, dsl, flt93);
   }${ext ? EXT_GLSL : ''}
 }`);
+    if (!sh.fragmentShader.includes('t80: wall faces')) console.warn('fort shader: //#gdet_end anchor missing, fort floors / walls fall back to plain ground'); // t172
   };
   mat.customProgramCacheKey = () => prevKey() + '|fort93ntb' + (ext ? 'x' : '');
   mat.needsUpdate = true;
