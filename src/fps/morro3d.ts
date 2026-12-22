@@ -124,17 +124,23 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
   }
   // t134: packed-earth mask (floor class 1) blurred over ~1 m, thresholded in the shader -> smooth path / plaza outlines
   // instead of the 1 m stair-steps of the class grid
-  const ea = new Float32Array(cols * rows);
-  if (fl) { const C = FORT.cols, R = FORT.rows, m = new Float32Array(C * R), t = new Float32Array(C * R), rad = 2;
-    for (let k = 0; k < C * R; k++) m[k] = fl[k] === 1 ? 1 : 0;
+  // t134 / t172: soft per-class masks (box blur ~1 m, 2 passes, on the full grid, sampled per vertex). Interpolating the class
+  // NUMBER between vertices passes through the classes in between (0 -> 5 drew sand / riprap / deck bands along a road edge)
+  // and steps at the vertex grid; a blurred 0/1 mask per class, thresholded in the shader, gives a smooth, frayed border.
+  const mask = (want: number) => { const out = new Float32Array(cols * rows); if (!fl) return out;
+    const C = FORT.cols, R = FORT.rows, m = new Float32Array(C * R), t = new Float32Array(C * R), rad = 2;
+    for (let k = 0; k < C * R; k++) m[k] = fl[k] === want ? 1 : 0;
     for (let pass = 0; pass < 2; pass++) {
       for (let r = 0; r < R; r++) { let acc = 0; for (let c = -rad; c <= rad; c++) acc += m[r * C + Math.max(0, Math.min(C - 1, c))];
         for (let c = 0; c < C; c++) { t[r * C + c] = acc / (2 * rad + 1); acc += m[r * C + Math.min(C - 1, c + rad + 1)] - m[r * C + Math.max(0, c - rad)]; } }
       for (let c = 0; c < C; c++) { let acc = 0; for (let r = -rad; r <= rad; r++) acc += t[Math.max(0, Math.min(R - 1, r)) * C + c];
         for (let r = 0; r < R; r++) { m[r * C + c] = acc / (2 * rad + 1); acc += t[Math.min(R - 1, r + rad + 1) * C + c] - t[Math.max(0, r - rad) * C + c]; } }
     }
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) ea[r * cols + c] = m[Math.min(R - 1, r * step) * C + Math.min(C - 1, c * step)];
-  }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out[r * cols + c] = m[Math.min(R - 1, r * step) * C + Math.min(C - 1, c * step)];
+    return out; };
+  const ea = mask(1); // packed earth (El Morro plaza / court / garita walks)
+  // Isla de Cabras: 2 deck, 3 sand, 4 riprap, 5 asphalt -> aM1; 6 worn stone, 7 brick -> aM2.xy
+  const xm = o.ext ? [2, 3, 4, 5, 6, 7].map(mask) : null;
   // t130: 3x3 median on the masonry heights — removes lidar speckle (the 'craggy cliff' look) but keeps wall edges and tops sharp
   { const y0 = new Float32Array(cols * rows); for (let k = 0; k < cols * rows; k++) y0[k] = pos[k * 3 + 1];
     const w = new Float32Array(9);
@@ -179,11 +185,12 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     const rN = Math.min(CH, rows - r0), cN = Math.min(CH, cols - c0);
     if (o.skipBelow != null) { let hi = -1e9; for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) hi = Math.max(hi, pos[((r0 + r) * cols + c0 + c) * 3 + 1]); if (hi < o.skipBelow) continue; }
     const colors = new Uint8Array(rN*cN*3);
-    const P = new Float32Array(rN * cN * 3), N = new Float32Array(rN * cN * 3), U = new Float32Array(rN * cN * 2), C = new Float32Array(rN * cN), F = new Float32Array(rN * cN), TP = new Float32Array(rN * cN * 2), EA = new Float32Array(rN * cN);
+    const P = new Float32Array(rN * cN * 3), N = new Float32Array(rN * cN * 3), U = new Float32Array(rN * cN * 2), C = new Float32Array(rN * cN), F = new Float32Array(rN * cN), TP = new Float32Array(rN * cN * 2), EA = new Float32Array(rN * cN), M1 = xm ? new Float32Array(rN * cN * 4) : null, M2 = xm ? new Float32Array(rN * cN * 2) : null;
     for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) {
       const src = (r0 + r) * cols + (c0 + c), dst = r * cN + c;
       colors.fill(shade[src],dst*3,dst*3+3);
       P.set(pos.subarray(src * 3, src * 3 + 3), dst * 3); N.set(nrm.subarray(src * 3, src * 3 + 3), dst * 3); U.set(uv.subarray(src * 2, src * 2 + 2), dst * 2); C[dst] = cls[src]; F[dst] = flo[src]; TP[dst * 2] = top[src]; TP[dst * 2 + 1] = low[src]; EA[dst] = ea[src];
+      if (xm && M1 && M2) { for (let q = 0; q < 4; q++) M1[dst * 4 + q] = xm[q][src]; M2[dst * 2] = xm[4][src]; M2[dst * 2 + 1] = xm[5][src]; }
     }
     const idx = new Uint16Array((rN - 1) * (cN - 1) * 6); let n = 0;
     for (let r = 0; r < rN - 1; r++) for (let c = 0; c < cN - 1; c++) {
@@ -199,6 +206,7 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     geo.setAttribute('color', new THREE.BufferAttribute(colors,3,true));
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('aCls', new THREE.BufferAttribute(C, 1)); geo.setAttribute('aFl', new THREE.BufferAttribute(F, 1)); geo.setAttribute('aTop', new THREE.BufferAttribute(TP, 2)); geo.setAttribute('aEa', new THREE.BufferAttribute(EA, 1));
+    if (M1 && M2) { geo.setAttribute('aM1', new THREE.BufferAttribute(M1, 4)); geo.setAttribute('aM2', new THREE.BufferAttribute(M2, 2)); }
     geo.setIndex(new THREE.BufferAttribute(n < idx.length ? idx.slice(0, n) : idx, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = true; m.name = 'fort3d_chunk'; grp.add(m); tris += n / 3;
   }
@@ -220,9 +228,9 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     if (ext) { sh.uniforms.t_br = { value: extTex('mr_brick') }; sh.uniforms.t_as = { value: extTex('concrete') }; }
     else sh.uniforms.t_bk = { value: extTex('mr_brick') }; // t130: El Morro gun decks are worn red brick (reference photos) // t108: sand / rock / cobble re-use detailGround's t_sand / t_rock / t_cobble (same textures) -> 15 samplers, under the 16 most GPUs allow
     sh.uniforms.t_pl = { value: pl }; sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa; vFN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa; uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + WALL_GLSL)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;' + (ext ? '\nattribute vec4 aM1; attribute vec2 aM2; varying vec4 vM1; varying vec2 vM2;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa; vFN = normalize(mat3(modelMatrix) * objectNormal);' + (ext ? ' vM1 = aM1; vM2 = aM2;' : ''));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;' + (ext ? ' varying vec4 vM1; varying vec2 vM2;' : '') + ' uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + WALL_GLSL)
       .replace('//#gdet_end', `{
   // t80: wall faces of the fort -> weathered ochre plaster / rubble stone with black mould streaks (El Morro ground photos)
   vec3 nW = normalize(vFN); float nY = vFN.y;${ext ? `
@@ -262,14 +270,15 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   float flt93 = smoothstep(0.72, 0.9, nY);
   float bg93 = texture2D(t_gr, vGW.xz / 23.0 + 0.11).b;
   float ew93 = smoothstep(0.4, 0.6, vEa + (texture2D(t_gr, vGW.xz / 1.7 + 0.2).g - 0.3) * 0.14); // t134: smooth, slightly frayed edge
-  if (vFl < 1.5 && flt93 > 0.0) {
+  float dk93 = ${ext ? 'smoothstep(0.46, 0.54, vM1.x + (texture2D(t_gr, vGW.xz / 1.7 + 0.2).g - 0.3) * 0.06)' : 'step(1.5, vFl)'};   // t172: deck weight
+  if (dk93 < 0.5 && flt93 > 0.0) {
     if (wall < 0.5) {
       // t130: the 2017 aerial was flown right after Hurricane Maria (dead, brown grass): green the lawns back up.
       // Only dull yellow-brown pixels change (dry grass); bright sand / pale stone / dark rock keep their colour.
       vec3 a = diffuseColor.rgb; float l = dot(a, vec3(0.2126, 0.7152, 0.0722));
       float dry = smoothstep(0.015, 0.07, a.r - a.b) * smoothstep(0.5, 0.25, l) * smoothstep(0.02, 0.05, l) * smoothstep(0.08, 0.02, a.r - a.g * 1.15);
       vec3 green = vec3(l * 0.72, l * 1.2, l * 0.5) * (0.9 + 0.25 * bg93);
-      diffuseColor.rgb = mix(a, green, dry * flt93 * 0.75 * (1.0 - ew93));
+      diffuseColor.rgb = mix(a, green, dry * flt93 * 0.75 * (1.0 - ew93)${ext ? ' * (1.0 - smoothstep(0.3, 0.6, vM1.y + vM1.z + vM1.w + vM2.x + vM2.y))' : ''});   // t172: Cabras floors keep their own colour
     }
     if (ew93 > 0.0) {
       vec3 tx = ntTex(t_ea, vGW.xz / 2.7, NT_ORGANIC).rgb; vec2 esl = ntSlope(t_ea); float tl = dot(tx, vec3(0.2126, 0.7152, 0.0722)) / 0.0655;
@@ -277,18 +286,19 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
       e = mix(e, e * vec3(1.12, 1.02, 0.9), smoothstep(0.55, 0.8, texture2D(t_gr, vGW.xz / 9.0).b));  // paler trodden patches
       diffuseColor.rgb = mix(diffuseColor.rgb, e, flt93 * 0.94 * ew93); ntDH = mix(ntDH, esl, flt93 * ew93);
     }
-  } else if (vFl > 1.5 && flt93 > 0.0) {
+  }
+  if (dk93 > 0.0 && flt93 > 0.0) {
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
     vec3 d = ntTex(t_dk, vGW.xz / 3.6, NT_ORGANIC).rgb * vec3(1.0, 0.95, 0.86) * clamp(0.62 + al * 1.6, 0.55, 1.2) * (0.88 + 0.2 * bg93); vec2 dsl = ntSlope(t_dk);${ext ? '' : `
     // t130: worn red brick paving with grey lime-concrete patches (Commons: 'Second Level East View', 'Top Level South View')
     vec3 bk = texture2D(t_bk, vGW.xz / 1.7).rgb; bk = mix(vec3(dot(bk, vec3(0.2126, 0.7152, 0.0722))), bk, 0.55) * vec3(0.86, 0.72, 0.66) * clamp(0.7 + al * 1.3, 0.6, 1.2) * (0.85 + 0.25 * bg93);
     d = mix(bk, d, smoothstep(0.5, 0.72, texture2D(t_gr, vGW.xz / 13.0 + 0.6).b));`}
-    diffuseColor.rgb = mix(a, d * ntMacro(vGW.xz), flt93 * 0.82); ntDH = mix(ntDH, dsl, flt93);
+    diffuseColor.rgb = mix(a, d * ntMacro(vGW.xz), flt93 * 0.82 * dk93); ntDH = mix(ntDH, dsl, flt93 * dk93);
   }${ext ? EXT_GLSL : ''}
 }`);
     if (!sh.fragmentShader.includes('t80: wall faces')) console.warn('fort shader: //#gdet_end anchor missing, fort floors / walls fall back to plain ground'); // t172
   };
-  mat.customProgramCacheKey = () => prevKey() + '|fort93ntb' + (ext ? 'x' : '');
+  mat.customProgramCacheKey = () => prevKey() + '|fort93ntb' + (ext ? 'x172' : '');
   mat.needsUpdate = true;
   return mat;
 }
@@ -298,15 +308,19 @@ function extTex(n: string) { let t = EXT_TEX.get(n); if (!t) { t = new THREE.Tex
  *  5 park asphalt, 6 worn stone (El Canuelo's entrance + stair), 7 brick promenade. Detail = CC0 texture / its mean (hue from the photo). */
 const EXT_GLSL = `
   {
+    // t172: each class has its own blurred mask (vM1 = deck, sand, riprap, asphalt; vM2 = worn stone, brick), thresholded with a
+    // slightly frayed edge and layered -> smooth borders, no bands of the classes 'between' two numbers
     float fx = smoothstep(0.55, 0.85, nY) * (1.0 - wall); vec2 q = vGW.xz;
+    float fr = (texture2D(t_gr, q / 1.7 + 0.2).g - 0.3) * 0.14;
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
-    if (vFl > 2.5 && vFl < 3.5) { vec3 t = ntTex(t_sand, q / 2.6, NT_ORGANIC).rgb / vec3(0.2268, 0.1742, 0.1096); diffuseColor.rgb = mix(a, a * clamp(mix(vec3(dot(t, vec3(0.33))), t, 0.3), 0.55, 1.6) * vec3(1.04, 1.0, 0.94), fx * 0.92); }
-    else if (vFl > 3.5 && vFl < 4.5) { vec3 t = ntTex(t_rock, q / 1.9, NT_STONES).rgb / vec3(0.1719, 0.1232, 0.0515); float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
-      vec3 c = vec3(0.30, 0.29, 0.27) * clamp(tl, 0.35, 1.9) * (0.75 + al * 1.1); diffuseColor.rgb = mix(a, c, 0.8 * smoothstep(0.15, 0.5, nY) * (1.0 - wall)); }
-    else if (vFl > 4.5 && vFl < 5.5) { vec3 t = ntTex(t_as, q / 3.0, NT_ORGANIC).rgb; float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
-      diffuseColor.rgb = mix(a, vec3(0.085, 0.085, 0.09) * (0.6 + tl * 1.6) * (0.8 + al * 1.4), fx * 0.85); }
-    else if (vFl > 5.5 && vFl < 6.5) { vec3 t = ntTex(t_cobble, q / 1.8, NT_STONES).rgb / vec3(0.3016, 0.276, 0.2305); diffuseColor.rgb = mix(a, vec3(0.36, 0.33, 0.28) * clamp(t, 0.4, 1.7), 1.0 - wall); }
-    else if (vFl > 6.5) { vec3 t = texture2D(t_br, q / 1.6).rgb; diffuseColor.rgb = mix(a, t * vec3(1.05, 0.95, 0.9) * (0.75 + al * 1.2), fx * 0.85); }
+    float w3 = smoothstep(0.4, 0.6, vM1.y + fr), w4 = smoothstep(0.4, 0.6, vM1.z + fr), w5 = smoothstep(0.47, 0.53, vM1.w + fr * 0.4), w6 = smoothstep(0.46, 0.54, vM2.x + fr * 0.6), w7 = smoothstep(0.47, 0.53, vM2.y + fr * 0.4);   // paved: crisp kerb-like edge
+    if (w3 > 0.002) { vec3 t = ntTex(t_sand, q / 2.6, NT_ORGANIC).rgb / vec3(0.2268, 0.1742, 0.1096); diffuseColor.rgb = mix(diffuseColor.rgb, a * clamp(mix(vec3(dot(t, vec3(0.33))), t, 0.3), 0.55, 1.6) * vec3(1.04, 1.0, 0.94), fx * 0.92 * w3); }
+    if (w4 > 0.002) { vec3 t = ntTex(t_rock, q / 1.9, NT_STONES).rgb / vec3(0.1719, 0.1232, 0.0515); float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
+      vec3 c = vec3(0.30, 0.29, 0.27) * clamp(tl, 0.35, 1.9) * (0.75 + al * 1.1); diffuseColor.rgb = mix(diffuseColor.rgb, c, 0.8 * smoothstep(0.15, 0.5, nY) * (1.0 - wall) * w4); }
+    if (w5 > 0.002) { vec3 t = ntTex(t_as, q / 3.0, NT_ORGANIC).rgb; float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.085, 0.09) * (0.6 + tl * 1.6) * (0.8 + al * 1.4), fx * 0.85 * w5); }
+    if (w6 > 0.002) { vec3 t = ntTex(t_cobble, q / 1.8, NT_STONES).rgb / vec3(0.3016, 0.276, 0.2305); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.28) * clamp(t, 0.4, 1.7), (1.0 - wall) * w6); }
+    if (w7 > 0.002) { vec3 t = texture2D(t_br, q / 1.6).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, t * vec3(1.05, 0.95, 0.9) * (0.75 + al * 1.2), fx * 0.85 * w7); }
   }`;
 const WALL_GLSL = `
 vec2 ntWS = vec2(0.0);   // height slope of the last wallCol() (masonry relief)

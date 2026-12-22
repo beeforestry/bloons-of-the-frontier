@@ -488,7 +488,11 @@ export class Possess {
     }).catch((e) => console.warn('open props', e));
     if (morro || cabras) void fortP.then(() => {
       if (!this.alive || !this.groundPhoto) return;
-      this.grass = meadow(g.map,this.groundPhoto,this.touch || this.vm.quality === 'low');
+      // t172: no grass blades on the fine grid's floor classes (Cabras 2-7: deck, sand, riprap, asphalt, stone, brick; El Morro 1-2: earth, deck)
+      const fw = cabras ? CABRAS : FORT, ffl = cabras ? (this.fort as CabrasGrid | null)?.fl : (this.fort as (FortGrid & { t93?: { fl: Uint8Array } }) | null)?.t93?.fl;
+      const paved = ffl ? (px: number, py: number) => { const i = Math.round((px - fw.x0) / fw.step), j = Math.round((py - fw.y0) / fw.step);
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
+      this.grass = meadow(g.map,this.groundPhoto,this.touch || this.vm.quality === 'low', paved);
       scene.add(this.grass.mesh);
       if (morro) this.kites = chiringas(scene,g.map);
     });
