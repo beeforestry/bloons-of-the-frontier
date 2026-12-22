@@ -44,7 +44,7 @@ export interface OvShopItem { id: string; cost: number; label: string; icon: str
 export const OV_SHOP: OvShopItem[] = [
   { id: 'stone_wall', cost: 90, label: 'Barricade wall', icon: 'assets/v3/stone_wall_0.webp' },
   { id: 'dart_monkey', cost: 120, label: 'Dart sentry', icon: 'assets/v3/dart_monkey_0.webp' },
-  { id: 'glue_slinger', cost: 150, label: 'Slows + corrodes', icon: 'assets/v3/glue_slinger_0.webp' },
+  { id: 'glue_slinger', cost: 450, label: 'Spreading acid + slow', icon: 'assets/v3/glue_slinger_0.webp' },
   { id: 'unsc_firebase', cost: 180, label: 'Cover bunker', icon: 'assets/v3/unsc_firebase_0.webp' },
   { id: 'unsc_autoturret', cost: 200, label: 'Auto MG', icon: 'assets/v3/unsc_autoturret_head_0.webp' },
   { id: 'sniper_monkey', cost: 220, label: 'Long-range', icon: 'assets/v3/sniper_monkey_0.webp' },
