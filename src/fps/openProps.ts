@@ -694,15 +694,18 @@ export async function placeOpenProps(mapId: string, scene: THREE.Scene, g: Groun
         pivot.position.set(o.position.x + bcx, o.position.y + fp0.minY, o.position.z + bcz);
         o.position.set(-bcx, -fp0.minY, -bcz);
         pivot.rotation.order = 'YXZ';
-        pivot.rotation.y = p.ry ?? 0;
-        o.rotation.y = 0;
+        // Recentered plants keep their own yaw on the mesh: the base-centre offset (bcx, bcz) is in the
+        // already-rotated frame, so moving the yaw to the pivot would swing the mesh away from its spot.
+        const keepYaw = RECENTER.has(p.name);
+        pivot.rotation.y = keepYaw ? 0 : (p.ry ?? 0);
+        if (!keepYaw) o.rotation.y = 0;
         pivot.add(o);
         pivot.name = `openprop_${p.name}`;
         group.add(pivot);
         plants.push({
           obj: pivot,
           wx, wz,
-          baseRy: p.ry ?? 0,
+          baseRy: keepYaw ? 0 : (p.ry ?? 0),
           amp: p.name === 'ph_anthurium_botany_01' ? 0.055 : p.name === 'gp_royal_palm' ? 0.022 : 0.042,
           phase: idx * 1.73 + (p.x * 0.019) % 6.283,
           tilt: 0,
