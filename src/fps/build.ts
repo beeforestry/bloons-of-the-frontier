@@ -135,9 +135,9 @@ export class FpBuild {
     if (sig !== this.sig) {
       this.sig = sig;
       const scroll = this.bar.querySelector('.row')?.scrollLeft ?? 0;
-      this.bar.innerHTML = `<div class="hd">🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · ${this.host.touch ? 'tap a tower' : `<kbd>1-9 0</kbd>${OV_SHOP.length > 10 ? `<kbd>⇧1-${OV_SHOP.length - 10}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> pick`}</small></div><div class="row">${OV_SHOP.map((s, i) => {
+      this.bar.innerHTML = `<div class="hd">🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · ${this.host.touch ? 'swipe for more, tap to pick' : `<kbd>1-9 0</kbd>${OV_SHOP.length > 10 ? `<kbd>⇧${OV_SHOP.length >= 20 ? '1-9 0' : `1-${OV_SHOP.length - 10}`}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> ${OV_SHOP.length > 20 ? 'all' : 'pick'}`}</small></div><div class="row">${OV_SHOP.map((s, i) => {
         const c = this.ov.shopCost(s), can = p.points >= c;
-        return `<button data-i="${i}" class="${i === this.sel ? 'on' : ''}${can ? '' : ' poor'}"><i>${i < 9 ? i + 1 : i === 9 ? 0 : `⇧${i - 9}`}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em>${c} ★</em></button>`;
+        return `<button data-i="${i}" class="${i === this.sel ? 'on' : ''}${can ? '' : ' poor'}"><i>${keyLabel(i)}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em>${c} ★</em></button>`;
       }).join('')}</div>`;
       // The re-render resets the row's scroll: restore it, and bring a newly picked tower into view
       const row = this.bar.querySelector<HTMLElement>('.row')!, on = row.querySelector<HTMLElement>('button.on');
@@ -196,4 +196,6 @@ export class FpBuild {
     this.bar.remove(); this.tip.remove();
   }
 }
+/** Number key of the i-th card: 1-9, 0, ⇧1-⇧9, ⇧0; later cards have none (wheel / LB RB / a tap reach them). */
+const keyLabel = (i: number) => i >= 20 ? '' : `${i >= 10 ? '⇧' : ''}${(i + 1) % 10}`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
