@@ -312,6 +312,7 @@ Generated with Microsoft TRELLIS (https://github.com/microsoft/TRELLIS, MIT) thr
 | glb/tower_unsc_firebase_trellis.glb | Microsoft TRELLIS image-to-3D from our own 2D sprite of the UNSC Firebase; the flat ground slab TRELLIS added around it was trimmed, 2.6 m tall, 12,000 tris, 103 KB | Generated from our own art; TRELLIS code MIT | UNSC Firebase bunker tower in first person |
 | glb/tower_glue_slinger_trellis.glb | Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS, seed 42) from our own 2D sprite glue_slinger_2.webp; the round ground slab TRELLIS added under it was trimmed, 1.8 m tall, 12,000 tris, 123 KB | Generated from our own art; TRELLIS code MIT | Acid Gunner (Corrosive Glue Slinger) tower in first person, replacing the old tower_glue.glb |
 | glb/tower_money_monkey_trellis.glb | Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS, seed 7) from our own 2D sprite money_monkey_1.webp; the flat ground plate TRELLIS added under it was trimmed, 1.8 m tall, 11,986 tris, 104 KB | Generated from our own art; TRELLIS code MIT | Money Monkey tower in first person (was procedural) |
+| glb/tower_sunflower_trellis.glb | Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS, seed 101) from our own 2D Sunflower sprite; cleaned with scripts/trellis-clean.mjs, 2.4 m tall, 11,224 tris, 293 KB | Generated from our own art; TRELLIS code MIT | Sunflower tower in first person (was procedural) |
 
 ## Blender hard-surface towers (t189)
 | File | Source | License | Used for |

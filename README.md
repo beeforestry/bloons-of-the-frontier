@@ -603,3 +603,6 @@ Survival towers used to stay at their base tier for the whole match. Look at one
 - **Keys:** `U` upgrade / branch 1, `I` branch 2, `X` twice sell. **Controller:** Y, D-pad up, D-pad down twice. **Phone:** tap the panel.
 
 Tests: `npm run build && npm run test:towermenu`; two players: `python tests/e2e_tower_menu_mp.py`.
+
+## Sunflower in 3D with TRELLIS (t194)
+The Sunflower has a TRELLIS model in first person. Its upgrades add pollen (tier 2) and circling suns (tier 3) in `tierFx.ts`. `scripts/trellis-clean.mjs` tidies a raw TRELLIS file (floating specks, normals, dark colours) before `trellis2-optimize.mjs`. Six more ids are wired in `TOWER_GLB_NEXT` and switch over when their file is committed.
