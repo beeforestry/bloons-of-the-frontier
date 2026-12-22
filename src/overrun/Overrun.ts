@@ -191,8 +191,17 @@ export class Overrun {
   }
   /** The station the local survivor stands at (for the prompt), if any. */
   myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; return (this.hiveRounds || this.drop) && u?.alive ? this.stationNear(u) : null; }
+  /** Players who lost their connection (host): what they steered goes back to the AI, and they don't hold the boss slot. */
+  private gone = new Set<number>();
+  playerLeft(pid: number) {
+    const p = this.player(pid); if (!p) return; this.gone.add(pid);
+    for (const o of [p.unit, p.enemy]) if (o) { o.manual = null; o.possessedBy = -1; }
+    if (p.unit) p.unit.squad.manual = false;
+    if (p.role === 'turning') p.mon = '';
+  }
+  playerBack(pid: number) { this.gone.delete(pid); }
   /** t197: another player who is (or is about to rise as) a boss. */
-  bossOf(p: OvPlayer) { return this.players.find((q) => q !== p && (q.role === 'turned' || q.role === 'turning') && !!q.mon && !!ovMonster(q.mon).boss) ?? null; }
+  bossOf(p: OvPlayer) { return this.players.find((q) => q !== p && !this.gone.has(q.pid) && (q.role === 'turned' || q.role === 'turning') && !!q.mon && !!ovMonster(q.mon).boss) ?? null; }
   /** How far (px) a unit can stand from a body and still revive. */
   private reviveReach(u: Unit) { return this.px(DOWN.reviveM + (u.data.vehicle ? this.unitBody(u) : 0)); }
   /** The downed ally a unit stands at, if any (nearest first). */
@@ -523,7 +532,7 @@ export class Overrun {
         this.credit(p.enemy, boss ? OV_TURNED_BOSS_POINTS : OV_TURNED_POINTS);
         p.enemy = null; p.enemyUid = -1; p.role = 'turning'; p.respawnT = boss ? DOWN.againBoss : DOWN.againMob; p.deaths++;
         this.say(`${this.nameOf(p)}'s ${ovMonster(p.mon).name} was killed`);
-        if (p.bot) this.botTurn(p);
+        if (this.gone.has(p.pid)) p.mon = ''; else if (p.bot) this.botTurn(p);
       } else if (p.role === 'turning') { p.respawnT = Math.max(0, p.respawnT - dt); if (p.respawnT <= 0 && p.mon) this.spawnTurned(p); }
     }
     if (this.phase !== 'live') return;
@@ -728,7 +737,7 @@ export class Overrun {
   /** An AI squadmate picks what it rises as: mostly mobs, a boss when the hive has none. */
   private botTurn(p: OvPlayer) {
     const boss = Math.random() < 0.3 && !this.bossOf(p), pool = OV_MONSTERS.filter((m) => !!m.boss === boss);
-    p.mon = ''; this.action(p.pid, 'turn', { id: pool[Math.floor(Math.random() * pool.length)].id });
+    this.action(p.pid, 'turn', { id: pool[Math.floor(Math.random() * pool.length)].id });
   }
   // ------------------------------------------------------------------ monster behaviour (Enemy.update -> here)
   stepMonster(g: Game, e: Enemy, dt: number) {

@@ -11,12 +11,14 @@ class Q(http.server.SimpleHTTPRequestHandler):
         self.send_response(204); self.send_header('Access-Control-Allow-Headers', '*'); self.send_header('Content-Length', '0'); self.end_headers()
     def do_POST(self):
         if not self.path.startswith('/__relay/send'): self.send_error(404); return
-        n = int(self.headers.get('Content-Length', 0)); m = json.loads(self.rfile.read(n))
-        with QL: q = QS.get(m['to'])
-        if q: q.put({'from': m['from'], 'kind': m['kind'], 'm': m.get('m')})
-        else:
-            with QL: back = QS.get(m['from'])
-            if back and m['kind'] == 'hello': back.put({'from': m['to'], 'kind': 'nopeer'})
+        n = int(self.headers.get('Content-Length', 0))
+        for line in self.rfile.read(n).split(b'\n'):  # one message per line (bof.relayBatch), or just one
+            m = json.loads(line)
+            with QL: q = QS.get(m['to'])
+            if q: q.put({'from': m['from'], 'kind': m['kind'], 'm': m.get('m')})
+            else:
+                with QL: back = QS.get(m['from'])
+                if back and m['kind'] == 'hello': back.put({'from': m['to'], 'kind': 'nopeer'})
         self.send_response(204); self.send_header('Content-Length', '0'); self.end_headers()
     def do_GET(self):
         if not self.path.startswith('/__relay/sse'): return super().do_GET()

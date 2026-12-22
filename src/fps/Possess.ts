@@ -1835,6 +1835,7 @@ export class Possess {
   private startSpec(u: Unit) {
     this.spec = true; this.obj = u; this.setAds(false); this.firing = this.padFire = false; this.sprint = false; this.keys.clear();
     this.build?.toggle(false); if (this.perkKit?.open) this.perkKit.shop.toggle(false);
+    this.flashT = 0; this.flash.visible = false; this.flashLight.intensity = 0; // the last shot's light must not hang over the ally you watch
     this.root.classList.add('spec'); this.gun.visible = false; this.specName(); this.behind(u);
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
   }
@@ -1876,7 +1877,7 @@ export class Possess {
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     this.occl.pump(this.locked || pad.active ? 4 : 8); this.ctl.aim = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); this.ctl.fire = false; this.ctl.target = null;
     g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, eye.y, this.seaNear());
-    if (this.ear) { this.ear.x = eye.x; this.ear.y = eye.y; this.ear.z = eye.z; this.ear.yaw = this.yaw; g.fpAudio?.listener?.(this.ear); }
+    const ear = this.earOf(); ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.hp = 1; g.fpAudio?.listener?.(ear);
     this.ambient(dt, eye); const ov = this.ov2, me = ov?.me;
     if (ov && me?.role === 'down') {
       const bar = (this.specBar ??= new SpecBar(this.root, (d) => this.specStep(d))), L = this.allies(); bar.el.hidden = false;
@@ -1884,6 +1885,7 @@ export class Possess {
     }
     this.hud(dt); return true;
   }
+  private earOf() { const g = this.g; return this.ear ??= { x: 0, y: 0, z: 0, yaw: 0, S, ground: (px: number, py: number) => standH(g.map, px, py), hrtf: true, cap: 14 }; }
   /** The living world around the view, whoever is looking. */
   private ambient(dt: number, eye: THREE.Vector3) {
     const g = this.g; breezeTime.value = g.time;
@@ -2016,7 +2018,7 @@ export class Possess {
     // ambience (2026-11-18): sea / wind / gull ambience bed for the coastal maps (stronger wind up on the walls)
     g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, this.camera.position.y, this.seaNear());
     // 2026-11-24: positional sound: the camera is the ear (HRTF unless on the low tier; fewer voices on touch / low)
-    const ear = this.ear ??= { x: 0, y: 0, z: 0, yaw: 0, S, ground: (px: number, py: number) => standH(g.map, px, py), hrtf: true, cap: 14 };
+    const ear = this.earOf();
     ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.S = S; ear.hrtf = this.vm.quality !== 'low'; ear.cap = this.vm.quality === 'low' ? 6 : this.touch ? 8 : 14;
     // aaa audio: surroundings (reverb / ambience dulling), health (low-hp muffle) and wall occlusion for the mix
     this.space.losBudget = this.touch ? 3 : 4; this.space.update(this.occl, eye, this.vm.quality === 'low' ? 0 : this.touch ? 11 : 22); ear.walls = this.space.walls; ear.roof = this.space.roof; ear.touch = this.touch;
@@ -2500,7 +2502,7 @@ export class Possess {
   private yaws = new WeakMap<Unit, { a: number; x: number; y: number }>();
   private unitYaw(u: Unit, dt: number) {
     let r = this.yaws.get(u); if (!r) { r = { a: u.manual?.aim ?? (u.facing > 0 ? 0 : Math.PI), x: u.x, y: u.y }; this.yaws.set(u, r); }
-    let want = u.manual ? u.manual.aim : this.g.net === 'client' || this.ovr ? r.a : u.facing > 0 ? 0 : Math.PI;
+    let want = u.manual ? u.manual.aim : this.g.net === 'client' || this.ovr || u.moving ? r.a : u.facing > 0 ? 0 : Math.PI;
     if (!u.manual && Math.hypot(u.x - r.x, u.y - r.y) > 2) { want = Math.atan2(u.y - r.y, u.x - r.x); r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * 0.35; r.x = u.x; r.y = u.y; return r.a; }
     if (u.manual) { r.x = u.x; r.y = u.y; }
     r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * Math.min(1, dt * 12); return r.a;

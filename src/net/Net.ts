@@ -92,7 +92,7 @@ export function seatToken(): string {
   try { let t = localStorage.getItem('bof.mpTok'); if (!t) { t = Math.random().toString(36).slice(2, 12); localStorage.setItem('bof.mpTok', t); } return t; }
   catch { return Math.random().toString(36).slice(2, 12); }
 }
-const HB_MS = 2000, DEAD_MS = 9000;
+const HB_MS = 2000, DEAD_MS = 15000; // a slow phone can freeze for seconds while the 3D view loads
 
 const randCode = () => String(1000 + Math.floor(Math.random() * 9000));
 
@@ -132,10 +132,13 @@ class RelayEndpoint {
     };
   }
   private q: Promise<unknown> = Promise.resolve();
-  /** Posts are chained so the relay preserves order like a reliable DataChannel. */
+  private batch = (() => { try { return !!localStorage.getItem('bof.relayBatch'); } catch { return false; } })();
+  private wait: string[] = [];
+  /** Posts are chained so the relay preserves order like a reliable DataChannel. With `bof.relayBatch` (a relay that reads
+   *  one message per line) everything that queued up behind a slow post goes out together, so a slow machine can't fall behind. */
   post(to: string, kind: string, m?: unknown) {
-    const body = JSON.stringify({ from: this.id, to, kind, m });
-    this.q = this.q.then(() => fetch(`${this.base}/send`, { method: 'POST', body }).catch(() => {}));
+    this.wait.push(JSON.stringify({ from: this.id, to, kind, m }));
+    this.q = this.q.then(() => { const body = this.wait.splice(0, this.batch ? this.wait.length : 1).join('\n'); return body ? fetch(`${this.base}/send`, { method: 'POST', body }).catch(() => {}) : undefined; });
   }
   connect(to: string): RelayConn { const c = new RelayConn(this, to); this.conns.set(to, c); this.post(to, 'hello'); return c; }
   destroy() { for (const c of [...this.conns.values()]) c.close(); this.es.close(); }
@@ -173,8 +176,11 @@ export class NetSession {
   endReason = '';
   private startHb() {
     if (this.hb) return;
+    let last = performance.now();
     this.hb = window.setInterval(() => {
-      const now = performance.now();
+      const now = performance.now(), froze = now - last - HB_MS; last = now;
+      // this side stood still: what the others sent meanwhile is still queued, so that time isn't silence on their part
+      if (froze > 500) for (const [c, t] of this.lastRx) this.lastRx.set(c, Math.min(now, t + froze));
       for (const [pid, c] of [...this.conns]) {
         this.send(pid, { t: 'hb' });
         const rx = this.lastRx.get(c) ?? now;

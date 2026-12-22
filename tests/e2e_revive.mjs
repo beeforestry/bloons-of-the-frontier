@@ -98,6 +98,8 @@ const parts = {
         c.setMove(-1, 0); await raf(); const x0 = e.x, y0 = e.y; go(60); c.setMove(0, 0); return { hp: e.maxHp, hit, d, eye: c.camera.position.y, ms: Math.hypot(e.x - x0, e.y - y0) * o.ov.S }; });
       check(q.hp >= 1500 && q.hit > 5, `…its ${dmg} hurts a survivor ${q.d.toFixed(1)} m away (−${q.hit.toFixed(0)})`); check(q.ms > 1.8 && q.ms < 5.5, `…and it walks at ${q.ms.toFixed(1)} m/s`); await shot('as_' + id);
     }
+    const left = await E(() => { const ov = window.__overrun.ov, p = ov.player(11), held = !!ov.bossOf(p); ov.playerLeft(0); const r = [held, !ov.bossOf(p), !ov.me.enemy.manual]; ov.playerBack(0); return r; });
+    check(left.every(Boolean), 'a boss who disconnects goes to the AI and frees the boss slot');
     await E(() => { window.__overrun.killUnit(10); window.__overrun.killUnit(11); }); await until(() => window.__overrun.state().phase === 'done');
     check((await E(() => window.__overrun.state())).result === 'turned', 'when the last survivor falls the hive wins, downed or not'); await pg.waitForTimeout(400); await shot('end');
   }),
