@@ -213,6 +213,14 @@ export const TOWER_GLB_NEXT: Record<string, string> = {
   flame_melon_mortar: 'tower_flame_melon_mortar_trellis',
   unsc_firebase: 'tower_unsc_firebase_trellis',
   unsc_depot: 'tower_unsc_depot_trellis',
+  // next batch (sprites ready in public/assets/v3/*_0.webp)
+  boomerang_monkey: 'tower_boomerang_monkey_trellis',
+  gatling_cherry_bomber: 'tower_gatling_cherry_bomber_trellis',
+  star_emperor: 'tower_star_emperor_trellis',
+  frost_wallnut_bastion: 'tower_frost_wallnut_bastion_trellis',
+  solar_pea_fusion: 'tower_solar_pea_fusion_trellis',
+  banana_drop: 'tower_banana_drop_trellis',
+  sunflower: 'tower_sunflower_trellis',
 };
 /** Tower id → GLB to load, or undefined for the procedural model. */
 export function towerGlb(id: string): string | undefined {
