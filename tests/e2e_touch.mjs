@@ -134,6 +134,9 @@ try {
   if (card) { await pg.touchscreen.tap(card.x, card.y); await frames(3); }
   const id1 = (await st()).build.id;
   check(!!card && card.hit && id1 !== id0, `tapping a tower card picks it (${id0} → ${id1})`);
+  const far = await E(() => { const r = document.querySelector('.ps-build .row'); r.scrollLeft = 9999; const b = [...r.querySelectorAll('[data-i]')].pop().getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, pan: getComputedStyle(r).touchAction }; });
+  await pg.touchscreen.tap(far.x, far.y); await frames(3);
+  check(far.pan === 'pan-x' && (await st()).build.id === 'arcane_obelisk', `the row swipes to the last tower and a tap picks it (${(await st()).build.id})`);
   await tap('ps-tbuild'); await frames(2);
   check(!(await st()).build.active && await E(() => document.getElementById('ps-fire').textContent) === 'FIRE', 'tap BUILD again to close it');
 

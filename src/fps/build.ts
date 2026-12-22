@@ -63,8 +63,13 @@ export class FpBuild {
     this.tip = document.createElement('div'); this.tip.className = 'ps-build-tip'; this.tip.hidden = true;
     host.root.append(this.bar, this.tip);
     // pick on pointerdown: the bar re-renders when your points change, and a re-render between press and release would eat a click
-    this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); if (b) this.select(+b.dataset.i!); });
+    // t190: a finger picks on release instead, so you can swipe the row to the later towers (a swipe ends in pointercancel)
+    let tapI = -1, tapX = 0;
+    this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); tapI = -1; if (!b) return; if (e.pointerType === 'touch') { tapI = +b.dataset.i!; tapX = e.clientX; } else this.select(+b.dataset.i!); });
+    this.bar.addEventListener('pointerup', (e) => { if (tapI >= 0 && Math.abs(e.clientX - tapX) < 12) this.select(tapI); tapI = -1; });
+    this.bar.addEventListener('pointercancel', () => { tapI = -1; });
   }
+  private shown = -1;
   get id() { return OV_SHOP[this.sel].id; }
   /** Survivor on foot in a live match: the only time the build bar opens. */
   can() { const p = this.ov.me; return !!p?.unit?.alive; }
@@ -129,11 +134,16 @@ export class FpBuild {
     const sig = `${this.sel}|${p.points}|${p.towers}`;
     if (sig !== this.sig) {
       this.sig = sig;
+      const scroll = this.bar.querySelector('.row')?.scrollLeft ?? 0;
       this.bar.innerHTML = `<div class="hd">🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · ${this.host.touch ? 'tap a tower' : `<kbd>1-9 0</kbd>${OV_SHOP.length > 10 ? `<kbd>⇧1-${OV_SHOP.length - 10}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> pick`}</small></div><div class="row">${OV_SHOP.map((s, i) => {
         const c = this.ov.shopCost(s), can = p.points >= c;
         return `<button data-i="${i}" class="${i === this.sel ? 'on' : ''}${can ? '' : ' poor'}"><i>${i < 9 ? i + 1 : i === 9 ? 0 : `⇧${i - 9}`}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em>${c} ★</em></button>`;
       }).join('')}</div>`;
-      this.bar.querySelector<HTMLElement>('button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); // keep the picked tower in view (16 don't fit on a phone)
+      // The re-render resets the row's scroll: restore it, and bring a newly picked tower into view
+      const row = this.bar.querySelector<HTMLElement>('.row')!, on = row.querySelector<HTMLElement>('button.on');
+      row.scrollLeft = scroll;
+      if (on && this.shown !== this.sel) { const l = on.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft, w = on.offsetWidth; if (l < row.scrollLeft) row.scrollLeft = l - 4; else if (l + w > row.scrollLeft + row.clientWidth) row.scrollLeft = l + w - row.clientWidth + 4; }
+      this.shown = this.sel;
     }
   }
   /** Re-sample the buildable spots around you when you move, pick another tower or a tower goes up (and every 2 s). */

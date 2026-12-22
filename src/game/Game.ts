@@ -644,6 +644,7 @@ export class Game {
     e.stunT = 0; e.slowT = 0; e.blockedBy = null; e.atBase = false;
     this.enemies = this.enemies.filter((x) => x !== e);
     this.allies.push(e);
+    if (e.hunt) this.overrun?.onCharmed?.(e);
     this.stats.hypno++;
     this.fx({ kind: 'ring', x: e.x, y: e.y, r: 40, color: '#ff4dd8', dur: 0.7 });
     if (tw) this.fx({ kind: 'beam', x: tw.x, y: tw.y - 20, x2: e.x, y2: e.y, color: '#ff4dd8', width: 5, dur: 0.25 });
@@ -1088,7 +1089,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */

@@ -135,6 +135,7 @@ const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 
 /** Ichor colour per bug (hit spray). */
 const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a };
 function elemTint(e: Enemy): number | null {
+  if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
   if (s.frozenT > 0) return 0xaee4ff;
   if (s.burn > 0) return 0xffbb88;
@@ -2183,7 +2184,7 @@ export class Possess {
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
-    for (const e of g.enemies) {
+    for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e);
       if (e === me) continue; // t78: a turned monster doesn't render its own body (the viewmodel shows its head)
       const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = enemyY(e) + gh, id = e.data.id;
@@ -2599,6 +2600,7 @@ export class Possess {
     c.fillStyle = '#fff'; for (const t of g.towers) if (t.alive) c.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
     for (const e of g.enemies) if (e.alive) { c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
+    c.fillStyle = '#ff7ae6'; for (const e of g.allies) if (e.alive) c.fillRect(e.x * k - 1.5, e.y * k - 1.5, 3, 3);
     // t143: the supply drop (pulsing) and the Hive Brute
     const ovx = g.overrun as unknown as { drop?: { x: number; y: number } | null; brute?: Enemy | null } | null;
     if (ovx?.drop) { const r = 4 + 2 * Math.sin(performance.now() / 150); c.fillStyle = '#46e0c4'; c.strokeStyle = '#000'; c.beginPath(); c.rect(ovx.drop.x * k - r, ovx.drop.y * k - r, r * 2, r * 2); c.fill(); c.stroke(); }

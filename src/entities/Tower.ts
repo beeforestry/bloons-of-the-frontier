@@ -436,22 +436,24 @@ export class FloraTower {
 
 /** Hypno-Shroom: puffs hypnotic spores at a non-boss enemy, converting it to fight
  *  for you at FULL health (walks back up the lane brawling enemies). Tiers raise
- *  conversions/min, how many allies it can hold and the max enemy size. */
+ *  how many allies it can hold and the max enemy size. t190: it never stalls when full: the
+ *  oldest convert wears off to make room, so there is a spore every 60 / perMin seconds. */
 export class HypnoTower {
   timer = 2.5;
   mine: Enemy[] = [];
   update(tw: Tower, g: Game, dt: number) {
     const h = tw.t.hypno!;
     this.mine = this.mine.filter((e) => e.alive);
-    const full = this.mine.length >= h.maxConverted;
     this.timer -= dt;
     const period = 60 / h.perMin;
-    tw.charge = full ? 0 : Math.max(0, Math.min(1, 1 - this.timer / Math.max(0.3, period * 0.35)));
-    if (full || this.timer > 0) return;
+    tw.charge = Math.max(0, Math.min(1, 1 - this.timer / Math.max(0.3, period * 0.35)));
+    if (this.timer > 0) return;
     const r = tw.range(h.range);
     let best: Enemy | null = null, bs = -1;
     for (const e of g.enemies) {
-      if (!e.alive || e.data.boss || e.data.air || e.maxHp > h.maxHp || e.ally) continue;
+      if (!e.alive || e.data.boss || e.data.air || e.ally) continue;
+      // survival bugs carry ~10-20x the HP of their tower-defence version: judge them by species, never a player or a Brute
+      if (e.hunt ? !g.overrun?.charmable?.(e) || e.data.hp > h.maxHp : e.maxHp > h.maxHp) continue;
       const d2 = (e.x - tw.x) ** 2 + (e.y - tw.y) ** 2;
       if (d2 > (r + e.data.radius) ** 2) continue;
       const s = e.maxHp * 1e4 - e.remaining; // strongest it can hold
@@ -462,8 +464,9 @@ export class HypnoTower {
     tw.aim = Math.atan2(best.y - tw.y, best.x - tw.x);
     this.timer = period / (1 + tw.buffs.totals.ratePct);
     tw.recoil = 1; tw.sinceFire = 0;
-    g.hypnotize(best, tw, h.power);
+    if (!g.hypnotize(best, tw, h.power)) return;
     this.mine.push(best);
+    while (this.mine.length > h.maxConverted) { const old = this.mine.shift()!; old.alive = false; g.fx({ kind: 'ring', x: old.x, y: old.y, r: 24, color: '#d86bff', dur: 0.4 }); }
   }
 }
 

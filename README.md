@@ -571,3 +571,9 @@ The Corrosive Glue Slinger (Acid Gunner) now leaves real damage over time (`Comb
 - **AOE:** each tick also splashes half its damage onto up to 6 bugs within 34 / 48 / 70 px and infects clean ones, so a pack catches fire together.
 - **Puddles** are now real: 3 / 5.5 / 10 dps for 4.5 / 5.5 / 7.5 s, wider than before, and they re-apply the acid burn to any bug that crosses them (they used to do about 0.3 dps).
 - The tower card shows the burn and its spread; survival and tower defence use the same tower.
+
+## Charmcap in survival, and the phone build bar (t190)
+- **Charmcap** fires one spore every 5 s at every tier. It no longer stalls when full: the oldest convert wears off to make room.
+- In survival it could never fire, because bugs there have 80+ HP and its base limit is 30. Survival bugs are now judged by species (base tier: Scavengers and Hunters). A converted bug leaves the round count, pays like a kill, attacks the hive and otherwise follows you.
+- First person draws converted bugs, tinted pink, and shows them on the minimap. They used to be invisible.
+- **Phone:** with 16 towers the build bar covered the BUILD button. It now sits clear of it. All 16 fit in two rows; phones narrower than 800 px get one row you swipe.

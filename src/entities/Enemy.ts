@@ -560,11 +560,12 @@ export class Enemy {
       // bloon foes don't block, so they "bump" the ally instead
       if (foe.blockedBy !== this) this.takeDamage(g, Math.max(foe.data.meleeDps ?? 0, 2 + foe.maxHp * 0.06) * dt * 0.6);
       if (Math.random() < dt * 3) g.fx({ kind: 'text', x: (this.x + foe.x) / 2, y: (this.y + foe.y) / 2 - 16, text: '💥', color: '#d86bff', dur: 0.3 });
-    } else {
+    } else if (!this.hunt) {
       this.progress -= d.speed * 0.75 * dt;
       if (this.progress <= 0) { this.alive = false; g.fx({ kind: 'ring', x: this.x, y: this.y, r: 24, color: '#d86bff', dur: 0.4 }); return; }
     }
     this.phase += dt * 6;
+    if (this.hunt) { if (foe) this.ang = Math.atan2(foe.y - this.y, foe.x - this.x); else g.overrun?.stepCharmed?.(g, this, dt); return; } // t190 survival: no lanes, it hunts the hive
     const p = path.at(Math.max(0, this.progress));
     this.x = p.x - Math.sin(p.ang) * this.lateral;
     this.y = p.y + Math.cos(p.ang) * this.lateral;
