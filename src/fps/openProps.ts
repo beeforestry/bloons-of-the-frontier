@@ -12,6 +12,9 @@
 // Batch 2 defenses & fortifications (scripts/open-assets/batch2-defenses.json): Poly Haven CC0 powder barrels / wine kegs
 //   and a modular wooden pier, Google Poly sandbag walls (CC-BY-3.0), Objaverse wooden watchtower (CC-BY-4.0),
 //   0 A.D. bamboo palisade (CC BY-SA 3.0). Batch 1 polish: the dark iron cannons are brightened (metalness cap + albedo lift).
+// Batch 3 frontier props (scripts/open-assets/batch3-frontier.json): Google Poly royal palms (CC-BY-3.0) and a harbour
+//   anchor (CC-BY-3.0), an Objaverse stone well with shingled roof (CC-BY-4.0), Poly Haven CC0 stone fire pit, wooden
+//   step ladder and lifebuoy. Palms sway in the coastal breeze; the fire pit gets a flickering flame + warm glow.
 // Credits: CREDITS_military.md → "Batch 1" and "Batch 2".
 // =============================================================================
 import * as THREE from 'three';
@@ -55,6 +58,8 @@ type Place = {
   dy?: number;
   /** tint for night readability of lantern glass */
   glow?: boolean;
+  /** extra pitch (rad), e.g. a lifebuoy leaning back against a crate */
+  pitch?: number;
 };
 
 const MORRO: Place[] = [
@@ -96,6 +101,19 @@ const MORRO: Place[] = [
   { name: 'gp_sandbag_wall', x: 2168, y: 1448, ry: 1.45, s: 2.6 },
   { name: 'gp_sandbag_wall', x: 2162, y: 1572, ry: 1.7, s: 2.6 },
   { name: 'ph_wine_barrel_01', x: 2186, y: 1452, ry: 1.0, s: 1.15 },
+  // ---- Batch 3 frontier props ----
+  // Santa Barbara battery: step ladder + harbour anchor by the powder stores behind the gun line
+  { name: 'ph_wooden_ladder', x: 2268, y: 1262, ry: 0.35, s: 2.0 },
+  { name: 'gp_anchor', x: 2384, y: 1240, ry: 2.9, s: 2.1 },
+  // main plaza: stone well with shingle roof east of the gun deck, lifebuoy leaning by the plaza stores
+  { name: 'ob_old_well', x: 2478, y: 1444, ry: -1.2, s: 3.0 },
+  { name: 'ph_lifebuoy', x: 2484, y: 1500, ry: -1.4, s: 1.0, pitch: -0.2 },
+  // land approach camp by the watchtower: stone fire pit with flickering flame
+  { name: 'ph_stone_fire_pit', x: 2118, y: 1444, ry: 0.4, s: 1.6 },
+  // royal palms on the grassy glacis north of the battery and on the esplanade side
+  { name: 'gp_royal_palm', x: 2252, y: 1082, ry: 0.3, s: 9.5 },
+  { name: 'gp_royal_palm', x: 2162, y: 1290, ry: 2.2, s: 8.5 },
+  { name: 'gp_royal_palm', x: 2058, y: 1722, ry: 1.1, s: 9.0 },
 ];
 
 const CABRAS: Place[] = [
@@ -132,9 +150,21 @@ const CABRAS: Place[] = [
   { name: 'gp_sandbag_wall', x: 556, y: 1362, ry: 1.2, s: 2.4 },
   // harbor pier running out from the south shore into the bay (deck above the water, piles below)
   { name: 'ph_modular_wooden_pier', x: 960, y: 1612, ry: 0.0, s: 1.0, dy: -1.2 },
+  // ---- Batch 3 frontier props ----
+  // royal palms behind the south-shore supply cluster and by the fort approach
+  { name: 'gp_royal_palm', x: 590, y: 1418, ry: 0.8, s: 9.5 },
+  { name: 'gp_royal_palm', x: 770, y: 1432, ry: 2.6, s: 8.5 },
+  { name: 'gp_royal_palm', x: 470, y: 1290, ry: 1.7, s: 9.0 },
+  // shore camp: stone well, fire pit with flickering flame, step ladder by the stores
+  { name: 'ob_old_well', x: 676, y: 1418, ry: 2.9, s: 3.0 },
+  { name: 'ph_stone_fire_pit', x: 612, y: 1404, ry: 0.2, s: 1.6 },
+  { name: 'ph_wooden_ladder', x: 566, y: 1456, ry: 1.1, s: 2.0 },
+  // harbour gear by the pier and the moored rowboat: anchor on the sand, lifebuoy leaning by the pier head
+  { name: 'gp_anchor', x: 926, y: 1538, ry: 0.3, s: 2.1 },
+  { name: 'ph_lifebuoy', x: 944, y: 1552, ry: 0.2, s: 1.0, pitch: -0.22 },
 ];
 
-const SWAY_PLANTS = new Set(['ph_pachira_aquatica_01', 'ph_anthurium_botany_01']);
+const SWAY_PLANTS = new Set(['ph_pachira_aquatica_01', 'ph_anthurium_botany_01', 'gp_royal_palm']);
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -143,6 +173,7 @@ function clamp(v: number, lo: number, hi: number): number {
 /** Props whose (near-)black metal read too dark in daylight: cap metalness and lift the albedo a little. */
 const BRIGHTEN: Record<string, { metalMax: number; roughMin: number; lift: number }> = {
   ph_cannon_01: { metalMax: 0.45, roughMin: 0.5, lift: 1.45 },
+  gp_anchor: { metalMax: 0.45, roughMin: 0.5, lift: 1.3 },
 };
 
 function prep(o: THREE.Object3D, name = '') {
@@ -446,6 +477,7 @@ export async function placeOpenProps(mapId: string, scene: THREE.Scene, g: Groun
     const src = loaded.get(p.name); if (!src) continue;
     const o = src.clone(true); prep(o, p.name);
     const s = p.s ?? 1; o.scale.setScalar(s); o.rotation.order = 'YXZ'; o.rotation.y = p.ry ?? 0;
+    if (p.pitch) o.rotation.x = p.pitch;
     const box = new THREE.Box3().setFromObject(src);
     const wx = p.x * g.S, wz = p.y * g.S;
     let y: number;
@@ -565,12 +597,56 @@ export async function placeOpenProps(mapId: string, scene: THREE.Scene, g: Groun
           phase: idx * 2.13 + (p.x * 0.013 + p.y * 0.017) % 6.283,
           intensity: 0.9,
         });
+      } else if (p.name === 'ph_stone_fire_pit') {
+        // Batch 3: warm campfire glow inside the stone ring (flame tongues + additive halo, no PointLight, reduceFlash-aware)
+        if (!haloTex) {
+          haloTex = makeLanternHaloTex();
+          if (haloTex) textures.push(haloTex);
+        }
+        const cx = (box.min.x + box.max.x) * 0.5;
+        const cz = (box.min.z + box.max.z) * 0.5;
+        const top = box.max.y;
+        const flameMat = new THREE.MeshBasicMaterial({
+          color: 0xffa13a, transparent: true, opacity: 0.88, depthWrite: false, blending: THREE.AdditiveBlending,
+        });
+        const flame = new THREE.Group() as unknown as THREE.Mesh;
+        const mk = (r: number, h: number, dx: number, dz: number, col: number) => {
+          const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), flameMat);
+          m.position.set(cx + dx, top * 0.55 + h * 0.5, cz + dz);
+          m.name = 'firepit_tongue';
+          void col;
+          return m;
+        };
+        flame.add(mk(0.2, 0.62, 0, 0, 0));
+        flame.add(mk(0.12, 0.42, 0.14, 0.06, 0));
+        flame.add(mk(0.11, 0.36, -0.12, -0.08, 0));
+        flame.name = 'firepit_flame';
+        flame.position.set(0, 0, 0);
+        const flameBase = new THREE.Vector3(1, 1, 1);
+        o.add(flame);
+
+        const haloMat = new THREE.SpriteMaterial({
+          map: haloTex ?? undefined, color: 0xff8a2a, transparent: true, opacity: 0.7,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        });
+        const halo = new THREE.Sprite(haloMat);
+        halo.name = 'firepit_halo';
+        halo.position.set(cx, top * 0.55 + 0.3, cz);
+        const haloBase = 1.9;
+        halo.scale.set(haloBase, haloBase, 1);
+        o.add(halo);
+
+        lanterns.push({
+          flame, flameMat, halo, haloMat, flameBase, haloBase,
+          phase: idx * 2.13 + (p.x * 0.013 + p.y * 0.017) % 6.283,
+          intensity: 0.9,
+        });
       } else if (SWAY_PLANTS.has(p.name)) {
         plants.push({
           obj: o,
           wx, wz,
           baseRy: p.ry ?? 0,
-          amp: p.name === 'ph_anthurium_botany_01' ? 0.055 : 0.042,
+          amp: p.name === 'ph_anthurium_botany_01' ? 0.055 : p.name === 'gp_royal_palm' ? 0.022 : 0.042,
           phase: idx * 1.73 + (p.x * 0.019) % 6.283,
           tilt: 0,
         });

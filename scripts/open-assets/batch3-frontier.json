@@ -1,0 +1,48 @@
+{
+  "batch": "batch3-frontier",
+  "out": "public/assets/props",
+  "assets": [
+    {
+      "name": "gp_royal_palm",
+      "source": "codepawl/google-poly-glb",
+      "id": "royal-palm-tree-7b7jn9ax3qs",
+      "tris": 4000,
+      "tex": 512
+    },
+    {
+      "name": "ob_old_well",
+      "source": "codepawl/objaverse-clean-glb",
+      "id": "old-well-7fa29793",
+      "tris": 7000,
+      "tex": 512
+    },
+    {
+      "name": "ph_stone_fire_pit",
+      "source": "polyhaven",
+      "id": "stone_fire_pit",
+      "tris": 4000,
+      "tex": 512
+    },
+    {
+      "name": "ph_wooden_ladder",
+      "source": "polyhaven",
+      "id": "wooden_ladder",
+      "tris": 4000,
+      "tex": 512
+    },
+    {
+      "name": "ph_lifebuoy",
+      "source": "polyhaven",
+      "id": "lifebuoy",
+      "tris": 4000,
+      "tex": 512
+    },
+    {
+      "name": "gp_anchor",
+      "source": "codepawl/google-poly-glb",
+      "id": "anchor-fjawiostqhy",
+      "tris": 3000,
+      "tex": 512
+    }
+  ]
+}

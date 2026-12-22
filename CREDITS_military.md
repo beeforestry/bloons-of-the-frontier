@@ -288,6 +288,20 @@ Sizes are the shipped files.
 | props/ph_modular_wooden_pier.glb | Modular Wooden Pier — https://polyhaven.com/a/modular_wooden_pier | Rico Cilliers, Poly Haven | CC0-1.0 | Isla de Cabras: wooden pier running from the south shore into the bay (405 KB) |
 The bamboo palisade GLB is an adaptation (transforms baked, meshopt re-encoded) of CC BY-SA 3.0 art; `props/oad_palisade_bamboo.glb` and its adapted mesh/texture data are distributed under CC BY-SA 3.0.
 
+## Batch 3 open-source frontier props — El Morro + Isla de Cabras (0 credits)
+Downloaded and optimised by `scripts/fetch-open-assets.mjs` with the manifest `scripts/open-assets/batch3-frontier.json`
+(node transforms baked, simplified to a triangle budget, 512 px WebP textures, meshopt). Three models got a small material
+fix afterwards so they read well in bright daylight (well: metallic map removed + albedo lifted; anchor: near-black iron
+lifted to weathered grey; royal palm: base-colour factor 0.5 -> 1.0). Placed by `src/fps/openProps.ts`. Sizes are the shipped files.
+| File | Source asset | Author(s) | License | Used for |
+|---|---|---|---|---|
+| props/gp_royal_palm.glb | Royal palm tree — Google Poly (archived at https://polygone.art/#page=model&guid=7b7jN9aX3qS; GLB conversion: CodePawl, https://huggingface.co/datasets/codepawl/google-poly-glb, `objects/royal-palm-tree-7b7jn9ax3qs`) | Poly by Google | CC-BY-3.0 — https://creativecommons.org/licenses/by/3.0/ | royal palms on the El Morro glacis / esplanade side and the Isla de Cabras south shore; gentle breeze sway (115 KB) |
+| props/ob_old_well.glb | Old Well — Glowbox 3D, https://sketchfab.com/3d-models/7fa29793eff14a7587ee0af15446a675 (GLB conversion: CodePawl, https://huggingface.co/datasets/codepawl/objaverse-clean-glb, `objects/old-well-7fa29793`) | Glowbox 3D | CC-BY-4.0 — https://creativecommons.org/licenses/by/4.0/ | stone well with shingled roof on the El Morro main plaza and the Isla de Cabras shore camp (147 KB) |
+| props/ph_stone_fire_pit.glb | Stone Fire Pit — https://polyhaven.com/a/stone_fire_pit | Sebastian Platen, Poly Haven | CC0-1.0 | camp fire pit with flickering flame by the El Morro land-approach watchtower and the Isla de Cabras shore camp (175 KB) |
+| props/ph_wooden_ladder.glb | Wooden Ladder — https://polyhaven.com/a/wooden_ladder | Miroslav Turura, Poly Haven | CC0-1.0 | wooden step ladder by the El Morro Santa Barbara battery stores and the Isla de Cabras shore stores (159 KB) |
+| props/ph_lifebuoy.glb | Lifebuoy — https://polyhaven.com/a/lifebuoy | Hank Kaamura, Poly Haven | CC0-1.0 | lifebuoy leaning by the El Morro plaza wall and the Isla de Cabras pier head (166 KB) |
+| props/gp_anchor.glb | Anchor — Google Poly (archived at https://polygone.art/#page=model&guid=fjAwIosTQHy; GLB conversion: CodePawl, https://huggingface.co/datasets/codepawl/google-poly-glb, `objects/anchor-fjawiostqhy`) | Poly by Google | CC-BY-3.0 — https://creativecommons.org/licenses/by/3.0/ | harbour anchor on the El Morro Santa Barbara battery and by the Isla de Cabras pier (13 KB) |
+
 ## Field tent canopy (PR #17)
 The first-person field tent uses a project-authored flysheet, posts and guy lines with the existing [Poly Haven Fabric Pattern 05](https://polyhaven.com/a/fabric_pattern_05) material ([CC0](https://polyhaven.com/license)). The overhead tent sprite retains the Kenney Survival Kit reference listed above.
 
