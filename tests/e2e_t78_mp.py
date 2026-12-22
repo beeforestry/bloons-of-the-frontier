@@ -25,19 +25,20 @@ with sync_playwright() as p:
     procs = [p.chromium.launch(executable_path=CHROME, headless=True, args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']) for _ in range(2)]
     pages = []
     for i, b in enumerate(procs):
-        ctx = b.new_context(viewport={'width': 1100, 'height': 700})
+        ctx = b.new_context(viewport={'width': 640, 'height': 400})
         ctx.add_init_script(f"localStorage.setItem('bof.tutorialDone','1');localStorage.setItem('bof.relay','{RELAY}')")
         pg = ctx.new_page(); name = f'P{i+1}'
         pg.on('console', lambda m, n=name: errors.append(f'[{n}] {m.text}') if m.type == 'error' and 'peerjs' not in m.text.lower() and 'favicon' not in m.text else None)
         pg.on('pageerror', lambda e, n=name: errors.append(f'[{n}] PAGEERROR {e}'))
         pages.append(pg)
     host, cl = pages
-    host.goto(BASE); host.wait_for_selector('#menu-survival'); host.click('#menu-survival'); host.click('#mp-host')
+    # t197: light rendering, two full-quality software renderers starve the relay
+    host.goto(BASE + '?fpq=low'); host.wait_for_selector('#menu-survival'); host.click('#menu-survival'); host.click('#mp-host')
     code = until(host, "(() => { const e = document.getElementById('room-code'); return e && e.textContent })()", 30000)
     check(bool(code), f'host opened an Overrun room {code}')
     check('Overrun' in host.inner_text('.lobby-code'), 'lobby labelled Overrun')
     link = host.evaluate("document.getElementById('room-link').value")
-    cl.goto(link)
+    cl.goto(link.replace('?', '?fpq=low&') if '?' in link else link.replace('#', '?fpq=low#') if '#' in link else link + '?fpq=low')
     check(bool(until(host, "document.querySelectorAll('.lobby-players li:not(.empty)').length === 2", 30000)), 'client joined')
     host.select_option('#set-bots', '0'); host.select_option('#set-match', '3')
     until(cl, "!!document.getElementById('btn-ready')", 10000); cl.click('#btn-ready')
@@ -74,7 +75,22 @@ with sync_playwright() as p:
     check(bool(until(cl, "window.__game.g.towers.some((t) => t.owner === 1)", 6000)), 'tower mirrored on the client')
     check(bool(until(cl, "window.__overrun.ov.me.points === 180", 6000)), 'client points spent (300 -> 180)')
     cl.click('#ov-fp'); until(cl, "window.__overrun.inFP()", 15000)
-    # client falls -> its own monster picker
+    # t197: first fall -> the client watches the host until the host revives them
+    host.evaluate("() => window.__overrun.killUnit(1)")
+    check(bool(until(cl, "window.__overrun.ov.me.role === 'down' && window.__possess.cur && window.__possess.cur.spec", 8000)), 'first fall: the client is down and watching')
+    check(bool(until(cl, "window.__possess.cur.obj === window.__overrun.ov.player(0).unit", 5000)), '...the host, over their shoulder')
+    check(bool(until(host, "/P2 is down/.test(document.getElementById('ov-down').textContent)", 5000)), 'the host is told who is down')
+    host.evaluate("() => { const o = window.__overrun, p = o.ov.player(1); o.teleport(p.bodyX - 14, p.bodyY); }")
+    check(bool(until(host, "/revive/.test(document.getElementById('ov-prompt').textContent)", 5000)), 'the host gets the revive prompt'); host.keyboard.press('f')
+    check(bool(until(cl, "/P1 is reviving you/.test((document.querySelector('.ps-spec') || {}).innerText || '')", 8000)), 'the client sees who is reviving them')
+    check(bool(until(cl, "window.__overrun.ov.me.role === 'survivor' && !window.__possess.cur.spec && window.__possess.cur.state().id === 'warthog'", 15000)), 'the client is back in its own buggy')
+    # the other way round: the client revives the host
+    host.evaluate("() => window.__overrun.killUnit(0)")
+    check(bool(until(host, "window.__overrun.ov.me.role === 'down' && window.__possess.cur && window.__possess.cur.spec", 8000)), 'the host can go down too and watch the client')
+    host.evaluate("() => { const o = window.__overrun, p = o.ov.player(0); o.teleport(p.bodyX - 14, p.bodyY, 1); }")
+    check(bool(until(cl, "!!window.__overrun.ov.myDowned()", 8000)), 'the client stands over the host'); cl.keyboard.press('f')
+    check(bool(until(host, "window.__overrun.ov.me.role === 'survivor' && !window.__possess.cur.spec", 15000)), 'the client revives the host over the network')
+    # second fall -> its own monster picker
     host.evaluate("() => window.__overrun.killUnit(1)")
     check(bool(until(cl, "window.__overrun.screen().includes('turn')", 8000)), 'fallen client gets the monster picker')
     check(host.evaluate("window.__overrun.screen()") == '', 'host keeps playing (no picker on the host)')

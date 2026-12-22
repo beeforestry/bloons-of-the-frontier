@@ -150,3 +150,12 @@ body.possess-on #ov-ui.breakwater .ov-hud { display: none; }
   #ov-ui.breakwater .ov-hud { left: 6px; transform: none; }
   #ov-ui.breakwater .ov-chip:not(.ov-time) { display: none; }
 }
+/* t197: fallen squadmates, the revive prompt's bar and the boss cards */
+.ov-down { top: 100px; flex-direction: column; align-items: center; gap: 5px; }
+.ov-event.ov-down b { color: #ff9db0; border-color: #ff5a78; }
+body.ps-touch-on .ov-down { top: 72px; }
+.ov-rev { display: block; height: 6px; margin-top: 7px; border-radius: 4px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+.ov-rev s { display: block; height: 100%; background: #9ff7b0; }
+.ov-pick.boss { position: relative; border-color: #8a4a63; background: #33212a; }
+.ov-pick.boss .tag { position: absolute; top: 8px; right: 8px; padding: 1px 7px; border-radius: 6px; background: #ff5a78; color: #21060d; font-size: 11px; font-weight: 700; }
+body.ps-touch-on .ov-prompt kbd { display: none; }

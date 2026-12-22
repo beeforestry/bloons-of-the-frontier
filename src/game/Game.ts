@@ -1052,13 +1052,13 @@ export class Game {
     if (kit) t = kitTier(t, kit);
     // t176: in Overrun / Survival / Hive Rounds the survivor's own gun hits much harder (TD balance untouched)
     if (this.overrun) { const k = this.overrun.rounds ? FP_DMG_ROUNDS : FP_DMG[u.data.id] ?? FP_DMG_DEFAULT; t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
-    const m = u.manual!, w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
+    const m = u.manual!, own = !(m.pid! >= 10), w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
     if (!tgt && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
-    this.stats.manualShots++; this.manualTgt = tgt;
+    if (own) { this.stats.manualShots++; this.manualTgt = tgt; } // t197: an AI squadmate's shots aren't this screen's
     if (tgt) {
-      if (direct) this.stats.manualHits++;
+      if (direct && own) this.stats.manualHits++;
       this.shotWeak = direct && m.zone && tgt === m.target ? { zone: m.zone, zoneUid: tgt.uid } : null; // t177 weakspots
       this.unitAttack(u, tgt, t, direct ? MANUAL_BONUS : 1); this.shotWeak = null; return;
     }
@@ -1202,7 +1202,7 @@ export class Game {
     const e = new Enemy(ENEMIES[id], progress, lateral, lane, hpMul);
     if (this.isClient && !this.syncing) { e.alive = false; return e; } // host owns spawning
     e.speedK = this.diff.speed > 1 ? 1 + (this.diff.speed - 1) * Math.min(1, 0.35 + this.waves.index / 25) : this.diff.speed;
-    if (e.data.bossKit) { this.toast(`⚠ ${e.data.name} approaches! Phase 1: plated + shielded`, '#ff6b6b'); this.sfx('boss'); this.voice('Under attack! Boss inbound!'); }
+    if (e.data.bossKit && !this.overrun) { this.toast(`⚠ ${e.data.name} approaches! Phase 1: plated + shielded`, '#ff6b6b'); this.sfx('boss'); this.voice('Under attack! Boss inbound!'); }
     const ps = this.paths[lane]; e.pathLen = ps.length;
     const p = ps.at(progress);
     e.x = p.x; e.y = p.y;

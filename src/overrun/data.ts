@@ -24,18 +24,35 @@ export const OV_BITE: Record<string, { dmg: number; every: number }> = {
 };
 
 /** Monster classes a turned player can pick (own enemy GLB + bite + one ability). */
-export interface OvMonster { id: string; name: string; hp: number; speed: number; bite: number; every: number; ability: string; abilCd: number; blurb: string; portrait: string }
+export interface OvMonster { id: string; name: string; hp: number; speed: number; bite: number; every: number; ability: string; abilCd: number; blurb: string; portrait: string; /** t197: a boss: a longer wait, and only one player at a time */ boss?: true }
 export const OV_MONSTERS: OvMonster[] = [
   { id: 'scavenger', name: 'Scavenger', hp: 80, speed: 1.15, bite: 10, every: 0.55, ability: 'Skitter', abilCd: 5, blurb: 'Fastest. Weak bite — swarm with the hive.', portrait: 'assets/v3/bug_scavenger.webp' },
   { id: 'hunter', name: 'Hunter', hp: 140, speed: 1.0, bite: 18, every: 0.7, ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
   { id: 'charger', name: 'Charger', hp: 340, speed: 1.0, bite: 32, every: 0.95, ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
   { id: 'brood', name: 'Brood Sac', hp: 260, speed: 1.15, bite: 10, every: 0.7, ability: 'Spawn brood', abilCd: 14, blurb: 'Slow tank that births three Scavengers on command.', portrait: 'assets/v3/bug_brood.webp' },
+  // t197: bosses. Their own data speeds are lane speeds (11-18 px/s), so `speed` brings them to about a survivor's walk.
+  { id: 'bile_titan', name: 'Bile Titan', hp: 1500, speed: 3.0, bite: 42, every: 1.2, ability: 'Acid burst', abilCd: 8, blurb: 'Spits acid over a wide patch in front of it. Hits troops and towers.', portrait: 'assets/v3/bug_titan.webp', boss: true },
+  { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 1800, speed: 3.3, bite: 46, every: 1.3, ability: 'Hive laser', abilCd: 9, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
+  { id: 'boss_dreadnought', name: 'Zombie Dreadnought', hp: 2300, speed: 3.9, bite: 55, every: 1.5, ability: 'Ground smash', abilCd: 10, blurb: 'The toughest. Its smash hits everything within 8 m.', portrait: 'assets/v3/boss_dreadnought.webp', boss: true },
 ];
+/** t197: boss abilities (metres / damage): acid patch ahead, laser line, smash around. */
+export const BOSS_ABIL = { acidAheadM: 9, acidM: 6, acidDmg: 38, laserM: 30, laserWideM: 1.6, laserDmg: 50, smashM: 8, smashDmg: 48 } as const;
+/** t197 going down: the first fall leaves you on the ground until an ally revives you; the second makes you a monster. */
+export const DOWN = {
+  /** falls before you turn */
+  falls: 2,
+  /** an ally within this many metres of the body, for this many seconds, gets you up with this share of your health */
+  reviveM: 2.8, reviveT: 3.5, hp: 0.5, pts: 100,
+  /** respawn waits (s): first time as a mob / boss, then after your monster is killed */
+  turnMob: 3, turnBoss: 12, againMob: 5, againBoss: 30,
+} as const;
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */
 export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, worm_swarm: 50 };
 export const OV_TURNED_POINTS = 120;
+/** t197: a player's boss pays like a Hive Brute */
+export const OV_TURNED_BOSS_POINTS = 400;
 /** Share of the value paid to a tower's owner when no survivor tagged the kill. */
 export const OV_TOWER_SHARE = 0.5;
 

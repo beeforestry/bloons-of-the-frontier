@@ -89,6 +89,7 @@ with sync_playwright() as p:
     shot(pg, 'fp_survivors_raider')
 
     # ---------------------------------------------------------------- 3. monsters hunt the survivors
+    pg.evaluate("() => window.__overrun.noBrains(true)")  # t197: the AI squadmate would clear them before they arrive
     pg.evaluate("() => window.__overrun.spawnNear('scavenger', 4, 230)")
     pg.evaluate("() => window.__overrun.spawnNear('hunter', 2, 260)")
     st = pg.evaluate(ST); check(st['monsters'] >= 6, f"hive monsters on the field ({st['monsters']})")
@@ -171,10 +172,10 @@ with sync_playwright() as p:
       else if (p.unit) p.unit.health.hp = p.unit.health.max;
       p.role = 'survivor'; p.respawnT = 0;
     }""")
-    pg.evaluate("() => window.__overrun.killUnit(0)")
+    pg.evaluate("() => { window.__overrun.noBrains(true); window.__overrun.setDowns(1); window.__overrun.killUnit(0); }")  # t197: the first fall is a revive; see e2e_revive
     check(until(pg, "() => window.__overrun.screen().includes('turn')", 6000), 'dying (team still alive) opens the monster class picker')
     mons = pg.evaluate("() => [...document.querySelectorAll('.ov-pick[data-mon]')].map((b) => b.dataset.mon)")
-    check(mons == ['scavenger', 'hunter', 'charger', 'brood'], f'monster classes offered: {mons}')
+    check(mons == ['scavenger', 'hunter', 'charger', 'brood', 'bile_titan', 'boss_scarab', 'boss_dreadnought'], f'monster classes offered: {mons}')
     pg.wait_for_function("() => [...document.querySelectorAll('.ov-pick img')].every((i) => i.complete && i.naturalWidth > 0)", timeout=15000)
     shot(pg, 'enemy_class_picker')
     pg.click('.ov-pick[data-mon="hunter"]')

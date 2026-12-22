@@ -230,3 +230,12 @@ body.pad-on .ps-tower kbd { display: none; } body.pad-on .ps-tower kbd.pad { dis
 body.ps-touch-on .ps-tower kbd { display: none; }
 body.ps-touch-on .ps-tower { top: 80px; left: 116px; transform: none; width: min(270px, calc(50vw - 142px)); /* between SPRINT and the crosshair */ padding: 5px; font-size: 12px; }
 body.ps-touch-on .ps-tower button { padding: 4px 6px; min-height: 34px; } body.ps-touch-on .ps-tower button small { -webkit-line-clamp: 1; font-size: 10px; }
+/* t197: watching the team while you're down */
+#possess-root.spec :is(.ps-me, .ps-cross, .ps-abil, .ps-help, .ps-veh, .ps-joy, .ps-fire, .ps-tb, .ps-msg, .pk-ammo, .pk-owned, .pk-fx, .pk-tb, .ps-blood) { display: none !important; }
+.ps-spec { position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 12px; max-width: 94vw; padding: 10px 14px; border-radius: 14px; background: rgba(28, 8, 14, .84); border: 1px solid #ff5a7899; color: #fff; font-family: var(--font-ui, sans-serif); pointer-events: auto; }
+.ps-spec[hidden], .ps-spec [hidden] { display: none; }
+.ps-spec .mid { max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 210px; text-align: center; }
+.ps-spec b { font-size: 16px; } .ps-spec span { font-size: 14px; color: #ffc4cf; } .ps-spec small { font-size: 12px; opacity: .8; }
+.ps-spec i { display: block; width: 100%; height: 7px; margin: 4px 0; border-radius: 4px; background: rgba(255, 255, 255, .18); overflow: hidden; } .ps-spec s { display: block; height: 100%; background: #9ff7b0; }
+.ps-spec button { min-width: 48px; min-height: 48px; border: 0; border-radius: 12px; background: #ff5a7833; color: #fff; font-size: 28px; line-height: 1; cursor: pointer; }
+.ps-spec button:hover { background: #ff5a7866; }
