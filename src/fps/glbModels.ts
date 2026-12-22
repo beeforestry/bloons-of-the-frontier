@@ -99,7 +99,7 @@ export const TOWER_GLB: Record<string, string> = {
   wizard_monkey: 'tower_wizard',
   sniper_monkey: 'tower_sniper_tripo', // t150: Tripo3D Marksman (Sebastian's account), decimated 502k -> 20k tris, 1024 WebP, meshopt
   super_monkey: 'tower_apex',
-  glue_slinger: 'tower_glue',
+  glue_slinger: 'tower_glue_slinger_trellis', // t187: Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS) from our own sprite glue_slinger_2.webp; replaces the old tower_glue.glb
   arcane_obelisk: 'tower_arcane_obelisk_trellis', // t168: TRELLIS.2 image-to-3D from our own 2D sprite arcane_obelisk_0.webp, 12k tris, 512 WebP, meshopt, 328 KB
 };
 
@@ -213,6 +213,7 @@ export const TOWER_GLB_NEXT: Record<string, string> = {
   flame_melon_mortar: 'tower_flame_melon_mortar_trellis',
   unsc_firebase: 'tower_unsc_firebase_trellis',
   unsc_depot: 'tower_unsc_depot_trellis',
+  money_monkey: 'tower_money_monkey_trellis', // t187: Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS) from our own sprite money_monkey_1.webp
 };
 /** Tower id → GLB to load, or undefined for the procedural model. */
 export function towerGlb(id: string): string | undefined {
