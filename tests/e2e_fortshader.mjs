@@ -43,7 +43,7 @@ const run = async (map, meshName) => {
       const prog = P.renderer.properties.get(mat).currentProgram;
       if (!prog) return { compiled: false };
       const fs = gl.getAttachedShaders(prog.program).map((s) => gl.getShaderSource(s)).find((s) => s.includes('gl_FragColor') || s.includes('pc_fragColor')) ?? '';
-      return { compiled: true, linked: !!gl.getProgramParameter(prog.program, gl.LINK_STATUS), walls: fs.includes('t80: wall faces'), floors: fs.includes('t93: floors'), cabras: fs.includes('t99 Isla de Cabras floors') || fs.includes('vFl > 6.5'), audit: P.samplerAudit() };
+      return { compiled: true, linked: !!gl.getProgramParameter(prog.program, gl.LINK_STATUS), walls: fs.includes('t80: wall faces'), floors: fs.includes('t93: floors'), cabras: fs.includes('w7 = smoothstep') && fs.includes('vM1'), audit: P.samplerAudit() };
     }, meshName);
     check(r.compiled && r.linked, `the ${meshName} shader compiles and links (${JSON.stringify({ compiled: r.compiled, linked: r.linked })})`);
     check(r.walls && r.floors, `…with the masonry wall + floor shading injected (walls ${r.walls}, floors ${r.floors})`);

@@ -16,7 +16,8 @@ export function upgrade(proxy: T.Group, name: string, alive: () => boolean) {
 
 // Grass blades share one draw. Only sample the photo when crossing a tile boundary.
 // A fixed spatial hash keeps patches in the same place when revisiting a tile.
-export function meadow(map: MapDef, photo: T.Texture, low: boolean) {
+/** `skip(px, py)` (game px): true where no blades may grow (t172: paved / sand / deck floor classes of the fine grid). */
+export function meadow(map: MapDef, photo: T.Texture, low: boolean, skip?: (px: number, py: number) => boolean) {
   const scale = map.mpp!, step = low ? .49 : .37, radius = low ? 15 : 19;
   const pos: number[] = [], rgb: number[] = [];
   for (let i=0; i<9; i++) {
@@ -67,7 +68,9 @@ export function meadow(map: MapDef, photo: T.Texture, low: boolean) {
       if (x<1 || x>=w-1 || z<1 || z>=h-1 || (x-cx)**2+(z-cz)**2>radius**2) continue;
       const p=4*(Math.floor(x)+w*Math.floor(z)), r=pixels[p], g=pixels[p+1], b=pixels[p+2];
       if(g<45 || g+4<r || g-b<21 || r-b<10 || g>159) continue;
-      const px=x/scale, py=z/scale, y=standH(map,px,py);
+      const px=x/scale, py=z/scale;
+      if (skip?.(px,py)) continue;
+      const y=standH(map,px,py);
       if(y<map.terrain!.water+.4 || Math.abs(standH(map,px+2,py)-y)>.18 || Math.abs(standH(map,px,py+2)-y)>.18) continue;
       dummy.position.set(x,y,z); dummy.scale.set(1.34,.37+random()*.82,1.34);
       dummy.updateMatrix();

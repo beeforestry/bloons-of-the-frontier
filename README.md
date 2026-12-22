@@ -383,6 +383,8 @@ final post pass.
 - **Fix.** `detailGround` now ends with a fixed `//#gdet_end` marker on its own line, and `fortMaterial` inserts its block there. If the marker ever goes missing, it logs a `fort shader:` warning.
 - **Back on screen.** Worn red brick and lime-concrete gun decks, red earth in the Plaza de Armas, masonry and rock on the walls and cliffs, and the Cabras sand, riprap, asphalt, stone and brick floors.
 - **Test.** `npm run test:fortshader` (`tests/e2e_fortshader.mjs`) checks both maps: the shader compiles and links with the wall + floor code, stays at 16 samplers or fewer, and logs no fallback warnings.
+- **Smooth floor borders on Isla de Cabras.** The floor class per vertex used to be interpolated as a number. Between asphalt (5) and nothing (0) it passed through riprap, sand and deck, which drew thin wrong-material bands and stair-steps along road edges. Now each class (deck, sand, riprap, asphalt, worn stone, brick) has its own blurred mask (attributes `aM1` / `aM2`, built in `fortMesh`). The shader thresholds them: paved floors get a crisp, curved kerb-like edge, and sand and riprap get a soft, frayed one.
+- **No grass blades on paved floors.** The 3D grass (`meadow` in `src/fps/Coastal.ts`) skips the fine grid's floor classes: Cabras deck, sand, riprap, asphalt, stone and brick, and El Morro's earth and gun decks.
 
 ## Deploy curtain and a clean horizon (t171)
 
