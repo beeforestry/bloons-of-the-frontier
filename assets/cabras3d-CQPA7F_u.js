@@ -1,4 +1,4 @@
-import{a as We,$ as bu}from"./index-ApNcEJfM.js";/**
+import{a as We,$ as bu}from"./index-ClK8ZW_P.js";/**
  * @license
  * Copyright 2010-2024 Three.js Authors
  * SPDX-License-Identifier: MIT
@@ -3920,10 +3920,7 @@ attribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float 
 vCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa; vFN = normalize(mat3(modelMatrix) * objectNormal);`),u.fragmentShader=u.fragmentShader.replace("#include <common>",`#include <common>
 varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa; uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;`+(e?"":" uniform sampler2D t_bk;")+`
 `+(e?`uniform sampler2D t_br; uniform sampler2D t_as;
-`:"")+gl+bx).replace(`diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
-}`,`diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
-}
-{
+`:"")+gl+bx).replace("//#gdet_end",`{
   // t80: wall faces of the fort -> weathered ochre plaster / rubble stone with black mould streaks (El Morro ground photos)
   vec3 nW = normalize(vFN); float nY = vFN.y;${e?`
   nW = normalize(cross(dFdx(vGW), dFdy(vGW))); nW *= sign(nW.y + 1e-4); nY = nW.y;   // t99: faceted normal -> crisp wall/floor split on the 0.5 m steps`:""}
@@ -3985,7 +3982,7 @@ varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; vary
     d = mix(bk, d, smoothstep(0.5, 0.72, texture2D(t_gr, vGW.xz / 13.0 + 0.6).b));`}
     diffuseColor.rgb = mix(a, d * ntMacro(vGW.xz), flt93 * 0.82); ntDH = mix(ntDH, dsl, flt93);
   }${e?Sx:""}
-}`)},i.customProgramCacheKey=()=>h()+"|fort93ntb"+(e?"x":""),i.needsUpdate=!0,i}const sh=new Map;function Ka(i){let t=sh.get(i);return t||(t=new Mi().load(We(`assets/tex/${i}.webp`)),t.wrapS=t.wrapT=dn,t.colorSpace=Me,t.anisotropy=4,sh.set(i,t)),t}const Sx=`
+}`),u.fragmentShader.includes("t80: wall faces")||console.warn("fort shader: //#gdet_end anchor missing, fort floors / walls fall back to plain ground")},i.customProgramCacheKey=()=>h()+"|fort93ntb"+(e?"x":""),i.needsUpdate=!0,i}const sh=new Map;function Ka(i){let t=sh.get(i);return t||(t=new Mi().load(We(`assets/tex/${i}.webp`)),t.wrapS=t.wrapT=dn,t.colorSpace=Me,t.anisotropy=4,sh.set(i,t)),t}const Sx=`
   {
     float fx = smoothstep(0.55, 0.85, nY) * (1.0 - wall); vec2 q = vGW.xz;
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
@@ -4066,6 +4063,8 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { ve
   diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
   ntDH *= (1.0 - wW) / max(wG + wSa + wD + wS, 1e-3);   // relief from the detail only (not the painted map's lane edges), flat on water
 }
+// fixed anchor (own line, nothing after it): morro3d.ts fortMaterial inserts the fort / Cabras floor + wall shading here
+//#gdet_end
 #ifdef GWET
 {
   // 2026-11-25 wet shore: the swash band above the waterline and the cliff faces the spray soaks are darker,
