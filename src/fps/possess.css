@@ -202,3 +202,13 @@ body.ps-touch-on .last-signal .ps-help { display: none; }
   body.ps-touch-on .last-signal .ps-me { padding: 4px 7px; }
   body.ps-touch-on .last-signal .ps-me .hp { width: 90px; }
 }
+
+/* t171: deploy curtain - covers the first-person load (fort / island set, real viewmodel), then lifts */
+.ps-curtain { position: absolute; inset: 0; z-index: 9; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; pointer-events: none; display: flex; align-items: flex-end; justify-content: flex-start; padding: 0 0 12vh 7vw;
+  background: radial-gradient(ellipse at 50% 40%, #1b2630 0%, #0a0f14 70%, #05080b 100%); color: #f3e6c8; transition: opacity .6s ease, filter .6s ease; }
+.ps-curtain > div { display: flex; flex-direction: column; gap: 6px; min-width: min(380px, 70vw); }
+.ps-curtain small { font: 800 12px system-ui; letter-spacing: .22em; text-transform: uppercase; color: #9fc7d8; }
+.ps-curtain b { font-size: clamp(24px, 4.2vw, 44px); font-weight: 900; letter-spacing: .01em; text-shadow: 0 2px 12px #000a; }
+.ps-curtain i { display: block; height: 3px; margin-top: 8px; background: #ffffff1f; border-radius: 2px; overflow: hidden; }
+.ps-curtain i em { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, #ffd84a, #ffb347); transition: width .35s ease; }
+.ps-curtain.out { opacity: 0; filter: blur(6px); }

@@ -377,6 +377,11 @@ final post pass.
 - Toggles: `?grade=0` (all off, the old look), `?lens=0` (no vignette, grain or CA), `?aerial=0` (stock fog).
   Test and A/B shots: `node tests/shots_look.mjs [--quick]` (images in `screenshots/look/`).
 
+## Deploy curtain and a clean horizon (t171)
+
+- **Deploy curtain.** Entering first person shows a dark title card ("Deploying · El Morro", the squad name, a progress bar). It covers the HUD, the minimap and the touch controls. It lifts with a blur fade once the real weapon model and the fort / island set are in, so you never see the placeholder box gun or untextured walls. The weapon raises into view as it lifts. It never blocks input (`pointer-events: none`) and gives up after 9 s on slow devices. Code: `hud()` in `src/fps/Possess.ts`, styles `.ps-curtain` in `src/fps/possess.css`.
+- **No cyan line across the horizon.** The range ring of the possessed unit is only drawn for short ranges (under 15 m). A wider ring floated at the player's ground height over the lower terrain and the sea, and read as a thin cyan line cutting across the fort walls.
+
 ## Debris physics, pack steering, fort navmesh (t139–t141)
 - **Debris physics (t139, Jolt since t146).** [Jolt Physics](https://github.com/jrouwe/JoltPhysics.js) (MIT) breaks dead
   bugs into rigid bodies that tumble down the fort's stairs and bounce off its walls. The static world (the same meshes
