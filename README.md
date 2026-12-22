@@ -377,6 +377,13 @@ final post pass.
 - Toggles: `?grade=0` (all off, the old look), `?lens=0` (no vignette, grain or CA), `?aerial=0` (stock fog).
   Test and A/B shots: `node tests/shots_look.mjs [--quick]` (images in `screenshots/look/`).
 
+## Fort and island floors restored (t172)
+
+- **Bug fixed.** Since 2026-12-20 the El Morro fort mesh and the Isla de Cabras mesh were drawn with the plain ground shader. A later change to `detailGround` (`src/fps/groundTex.ts`) moved the line that `fortMaterial` (`src/fps/morro3d.ts`) searched for, so its shading was silently never injected. The gun decks read as blurry sand with dark aerial-photo smudges, and the walls, plaza and Cabras floors lost their materials.
+- **Fix.** `detailGround` now ends with a fixed `//#gdet_end` marker on its own line, and `fortMaterial` inserts its block there. If the marker ever goes missing, it logs a `fort shader:` warning.
+- **Back on screen.** Worn red brick and lime-concrete gun decks, red earth in the Plaza de Armas, masonry and rock on the walls and cliffs, and the Cabras sand, riprap, asphalt, stone and brick floors.
+- **Test.** `npm run test:fortshader` (`tests/e2e_fortshader.mjs`) checks both maps: the shader compiles and links with the wall + floor code, stays at 16 samplers or fewer, and logs no fallback warnings.
+
 ## Deploy curtain and a clean horizon (t171)
 
 - **Deploy curtain.** Entering first person shows a dark title card ("Deploying · El Morro", the squad name, a progress bar). It covers the HUD, the minimap and the touch controls. It lifts with a blur fade once the real weapon model and the fort / island set are in, so you never see the placeholder box gun or untextured walls. The weapon raises into view as it lifts. It never blocks input (`pointer-events: none`) and gives up after 9 s on slow devices. Code: `hud()` in `src/fps/Possess.ts`, styles `.ps-curtain` in `src/fps/possess.css`.

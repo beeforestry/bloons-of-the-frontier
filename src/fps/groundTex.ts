@@ -89,6 +89,8 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { ve
   diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
   ntDH *= (1.0 - wW) / max(wG + wSa + wD + wS, 1e-3);   // relief from the detail only (not the painted map's lane edges), flat on water
 }
+// fixed anchor (own line, nothing after it): morro3d.ts fortMaterial inserts the fort / Cabras floor + wall shading here
+//#gdet_end
 #ifdef GWET
 {
   // 2026-11-25 wet shore: the swash band above the waterline and the cliff faces the spray soaks are darker,
