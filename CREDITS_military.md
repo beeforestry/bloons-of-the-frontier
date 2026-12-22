@@ -312,6 +312,7 @@ Generated with Microsoft TRELLIS (https://github.com/microsoft/TRELLIS, MIT) thr
 | glb/tower_unsc_firebase_trellis.glb | Microsoft TRELLIS image-to-3D from our own 2D sprite of the UNSC Firebase; the flat ground slab TRELLIS added around it was trimmed, 2.6 m tall, 12,000 tris, 103 KB | Generated from our own art; TRELLIS code MIT | UNSC Firebase bunker tower in first person |
 | glb/tower_glue_slinger_trellis.glb | Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS, seed 42) from our own 2D sprite glue_slinger_2.webp; the round ground slab TRELLIS added under it was trimmed, 1.8 m tall, 12,000 tris, 123 KB | Generated from our own art; TRELLIS code MIT | Acid Gunner (Corrosive Glue Slinger) tower in first person, replacing the old tower_glue.glb |
 | glb/tower_money_monkey_trellis.glb | Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS, seed 7) from our own 2D sprite money_monkey_1.webp; the flat ground plate TRELLIS added under it was trimmed, 1.8 m tall, 11,986 tris, 104 KB | Generated from our own art; TRELLIS code MIT | Money Monkey tower in first person (was procedural) |
+| glb/tower_sunflower_trellis.glb | Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS, seed 101) from our own 2D Sunflower sprite; cleaned with scripts/trellis-clean.mjs, 2.4 m tall, 11,224 tris, 293 KB | Generated from our own art; TRELLIS code MIT | Sunflower tower in first person (was procedural) |
 
 ## Blender hard-surface towers (t189)
 | File | Source | License | Used for |
@@ -325,3 +326,9 @@ Generated via Hugging Face TRELLIS (`trellis-community/TRELLIS`) from the projec
 - `public/assets/glb/boss_dreadnought_trellis.glb` — Zombie Dreadnought (from `boss_dreadnought.webp`, 180 KB, 13,530 tris)
 - `public/assets/glb/boss_leviathan_trellis.glb` — Hive Leviathan — Final Boss (from `boss_leviathan.webp`, 215 KB, 16,999 tris, magenta eye emissive)
 - `public/assets/glb/bile_titan_trellis.glb` — Bile Titan (from `bug_titan.webp`, 194 KB, 16,000 tris, green bile-sac emissive)
+
+## t193 — Langstrom Beebox (Flora tower)
+| Asset | Source | License |
+|---|---|---|
+| `public/assets/glb/tower_langstrom_beebox_{0,1,2}.glb` | Original 3D Langstroth apiary models generated locally in Blender (`art_src/glb_t193/build_langstrom_beebox.py`) for Balloons of the Frontier | Original / generated for the project |
+| `public/assets/v3/langstrom_beebox_{0,1,2}.webp`, `public/assets/v3/bee_drone.webp` | Original painterly 2D sprites rendered & stylized from our Blender models for Balloons of the Frontier | Original / generated for the project |

@@ -249,6 +249,19 @@ export const TOWERS: TowerData[] = [
     ],
   },
   {
+    id: 'langstrom_beebox', name: 'Langstrom Beebox', faction: Faction.Frontier, kind: 'combat', sprite: 'langstrom_beebox',
+    desc: 'Wooden Langstroth apiary table that spawns hovering bee drones. Bees fly out to seek enemies, sting for sharp damage, and die on contact. Higher tiers add more beeboxes and honey supers for faster swarms.',
+    damageType: 'sharp', projectile: 'bee', hitsAir: true, hitsGround: true,
+    tiers: [
+      { name: 'Langstrom Beebox', cost: 340, blurb: 'Single hive on table. Spawns seeking bee drones.', visual: { level: 0, scale: 1 }, maxHp: 130,
+        combat: { damage: 14, fireRate: 0.8, range: 230, pierce: 1, projectileSpeed: 210 } },
+      { name: 'Twin Hive Bench', cost: 420, blurb: 'Two beeboxes: faster swarm, harder sting.', visual: { level: 1, scale: 1.06, glow: G1 }, maxHp: 165,
+        combat: { damage: 22, fireRate: 1.4, range: 265, pierce: 1, projectileSpeed: 235 } },
+      { name: 'Triple Super Apiary', cost: 920, blurb: 'Three hives with honey supers: rapid swarm + sting splash.', visual: { level: 2, scale: 1.12, glow: G2 }, maxHp: 210,
+        combat: { damage: 32, fireRate: 2.2, range: 305, pierce: 1, splash: 38, projectileSpeed: 260 } },
+    ],
+  },
+  {
     id: 'wallnut_barrier', name: 'Oakshield Barrier Sprout', faction: Faction.Flora, kind: 'path', sprite: 'wallnut_barrier', singleUse: true,
     desc: 'PATH. Place ON the road: a high-HP blocker that holds up to 6 ground bugs. Dies when chewed through.',
     tiers: [

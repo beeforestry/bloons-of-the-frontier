@@ -81,6 +81,14 @@ const FX: Record<string, Maker> = {
       if (k <= 0) { k = 0.07 + Math.random() * 0.06; arc.roll(); (arc.line.material as THREE.LineBasicMaterial).opacity = 0.5 + Math.random() * 0.5; }
     } };
   },
+  /** Sunflower (t194). Tier 1: golden pollen drifting up. Tier 2: + more of it and three little suns circling the bloom. */
+  sunflower(tier, box) {
+    if (tier < 1) return null;
+    const group = new THREE.Group(), h = top(box), em = embers(tier >= 2 ? 26 : 12, h * 0.55, halfW(box) * 0.8, h * 0.7, 0xffe27a, 0.07); group.add(em.pts);
+    const orbit = new THREE.Group(); orbit.position.set(cx(box), h * 0.78, cz(box)); group.add(orbit);
+    if (tier >= 2) for (let i = 0; i < 3; i++) { const a = i * 2.094, o = mesh(new THREE.SphereGeometry(0.09, 12, 8), basicGlow(G2, 0.95), 'sun_orb'); o.position.set(Math.cos(a) * halfW(box) * 1.15, Math.sin(a) * 0.12, Math.sin(a) * halfW(box) * 1.15); orbit.add(o); }
+    return { group, update(dt) { if (!dt) return; em.update(dt); orbit.rotation.y += dt * 0.8; } };
+  },
   /** Flame Melon Mortar. Tier 1: an iron reinforcing hoop + warm ember glow. Tier 2: a second hoop and a column of rising embers. */
   flame_melon_mortar(tier, box) {
     if (tier < 1) return null;

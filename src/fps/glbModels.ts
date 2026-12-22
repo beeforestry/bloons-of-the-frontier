@@ -215,9 +215,23 @@ export const TOWER_GLB_NEXT: Record<string, string> = {
   unsc_firebase: 'tower_unsc_firebase_trellis',
   unsc_depot: 'tower_unsc_depot_trellis',
   money_monkey: 'tower_money_monkey_trellis', // t187: Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS) from our own sprite money_monkey_1.webp
+  // t194: sunflower ships; the others switch over as soon as their file is committed (TRELLIS, then scripts/trellis-clean.mjs)
+  sunflower: 'tower_sunflower_trellis',
+  repeater_gatling: 'tower_repeater_gatling_trellis',
+  chomper: 'tower_chomper_trellis',
+  hypno_shroom: 'tower_hypno_shroom_trellis',
+  solar_pea_fusion: 'tower_solar_pea_fusion_trellis',
+  gatling_cherry_bomber: 'tower_gatling_cherry_bomber_trellis',
+  banana_drop: 'tower_banana_drop_trellis',
 };
-/** Tower id → GLB to load, or undefined for the procedural model. */
-export function towerGlb(id: string): string | undefined {
+/** Per-tier tower GLBs (Tier 0 / 1 / 2 swap models on upgrade in FPS). */
+export const TOWER_TIER_GLB: Record<string, readonly string[]> = {
+  langstrom_beebox: ['tower_langstrom_beebox_0', 'tower_langstrom_beebox_1', 'tower_langstrom_beebox_2'],
+};
+/** Tower id (+ optional tier) → GLB to load, or undefined for the procedural model. */
+export function towerGlb(id: string, tier = 0): string | undefined {
+  const tiered = TOWER_TIER_GLB[id];
+  if (tiered) return tiered[Math.max(0, Math.min(tier, tiered.length - 1))];
   const n = TOWER_GLB[id] ?? TOWER_GLB_NEXT[id];
   return n && (id in TOWER_GLB || glbShipped(n)) ? n : undefined;
 }

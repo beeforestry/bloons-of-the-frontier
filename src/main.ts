@@ -506,8 +506,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   // ------------------------------------------------------------ drag-to-place (BTD6 style)
   // Press a tower card and drag it onto the map: the ghost + range ring follow the pointer,
   // releasing on open ground builds it there (Shift keeps placing), releasing back over the
-  // panel cancels. A plain click on a card still arms placement as before. On touch, a mostly
-  // vertical swipe keeps scrolling the card list instead.
+  // panel cancels. A plain click on a card still arms placement as before. On touch, a swipe
+  // along the card list keeps scrolling it instead.
   let drag: { id: string; x: number; y: number; moved: boolean; pid: number; touch: boolean } | null = null;
   const overCanvas = (ev: { clientX: number; clientY: number }) => { const b = canvas.getBoundingClientRect(); return ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom && !(document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#side, #topbar, #bottombar, #minimap, #abilities, #powers, #stage-btns')); };
   const endDrag = () => { drag = null; document.body.classList.remove('dragging-tower'); };
@@ -523,7 +523,10 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (!drag.moved) {
       const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
       if (Math.hypot(dx, dy) < 10) return;
-      if (drag.touch && Math.abs(dy) > Math.abs(dx) * 1.2) { endDrag(); return; } // scrolling the card list
+      if (drag.touch) { // a swipe along the list scrolls it: up/down in the landscape column, sideways in the portrait strip
+        const strip = getComputedStyle(document.getElementById('tower-cards')!).flexDirection === 'row';
+        if (strip ? Math.abs(dx) > Math.abs(dy) * 0.8 : Math.abs(dy) > Math.abs(dx) * 1.2) { endDrag(); return; }
+      }
       drag.moved = true;
       view.placing = drag.id; view.deploying = null; view.power = null; view.rallyFor = null; hud.select(null, null); hud.refresh(true);
       document.body.classList.add('dragging-tower');
