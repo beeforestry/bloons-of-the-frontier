@@ -287,6 +287,7 @@ const FIRE_VOICE: Record<string, { family: number; base: number }> = {
   flame_melon_mortar: { family: 3, base: 180 },
   star_emperor: { family: 4, base: 700 },
   repeater_gatling: { family: 1, base: 480 },
+  langstrom_beebox: { family: 5, base: 340 },
   chomper: { family: 5, base: 160 },
   hypno_shroom: { family: 4, base: 300 },
   unsc_autoturret: { family: 1, base: 400 },

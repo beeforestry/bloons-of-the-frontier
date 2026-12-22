@@ -325,3 +325,9 @@ Generated via Hugging Face TRELLIS (`trellis-community/TRELLIS`) from the projec
 - `public/assets/glb/boss_dreadnought_trellis.glb` — Zombie Dreadnought (from `boss_dreadnought.webp`, 180 KB, 13,530 tris)
 - `public/assets/glb/boss_leviathan_trellis.glb` — Hive Leviathan — Final Boss (from `boss_leviathan.webp`, 215 KB, 16,999 tris, magenta eye emissive)
 - `public/assets/glb/bile_titan_trellis.glb` — Bile Titan (from `bug_titan.webp`, 194 KB, 16,000 tris, green bile-sac emissive)
+
+## t193 — Langstrom Beebox (Flora tower)
+| Asset | Source | License |
+|---|---|---|
+| `public/assets/glb/tower_langstrom_beebox_{0,1,2}.glb` | Original 3D Langstroth apiary models generated locally in Blender (`art_src/glb_t193/build_langstrom_beebox.py`) for Balloons of the Frontier | Original / generated for the project |
+| `public/assets/v3/langstrom_beebox_{0,1,2}.webp`, `public/assets/v3/bee_drone.webp` | Original painterly 2D sprites rendered & stylized from our Blender models for Balloons of the Frontier | Original / generated for the project |

@@ -34,7 +34,7 @@ import type { Shortcut } from '../systems/Shortcuts';
 import type { MapProp } from '../data/props';
 import { LOS, losTable, usesLOS } from '../systems/LineOfSight';
 const hex = (s: string) => parseInt(s.replace('#', '').slice(0, 6), 16);
-const FLORA_TOWERS = new Set(['sunflower', 'solar_pea_fusion', 'gatling_cherry_bomber', 'frost_wallnut_bastion', 'flame_melon_mortar', 'repeater_gatling', 'hypno_shroom', 'chomper']);
+const FLORA_TOWERS = new Set(['sunflower', 'solar_pea_fusion', 'gatling_cherry_bomber', 'frost_wallnut_bastion', 'flame_melon_mortar', 'repeater_gatling', 'hypno_shroom', 'chomper', 'langstrom_beebox']);
 /** Tower animation state handed to towerImg (wind-up, throw, plant sway). */
 export interface TowerAnim { charge: number; since: number; engaged: boolean; }
 
@@ -743,7 +743,11 @@ export class Renderer {
     const flora = td?.faction === Faction.Flora, monkey = td?.faction === Faction.Primates && td.id !== 'super_monkey' && td.kind === 'combat';
     const ch = an ? an.charge : 0, wind = ch > 0 ? ch * ch : 0; // eased wind-up
     const since = an ? an.since : 9, thr = since < 0.28 ? 1 - since / 0.28 : 0; // follow-through after a shot
-    if (flora) {
+    if (td?.id === 'langstrom_beebox') {
+      // wooden Langstroth apiary table stays solidly planted; subtle buzz pulse when spawning a bee
+      const buzz = recoil * 0.028;
+      this.feet(img, x, footY, w, h, false, 1 + buzz, 1 - buzz * 0.7, 0);
+    } else if (flora) {
       // plants: idle sway about the root, coil back during wind-up, snap forward on fire
       const sway = Math.sin(time * 1.7) * 0.045 + Math.sin(time * 3.9) * 0.015;
       const rot = sway - dir * wind * 0.16 + dir * thr * thr * 0.2;
@@ -1351,7 +1355,7 @@ export class Renderer {
     const ang = Math.atan2(p.vy, p.vx);
     // glowing trails on high-tier / magical shots
     if (dt && this.quality < 2) {
-      const trail: Record<string, number> = { magic: 0xc77dff, star: 0xffe066, flak: 0xffa040, glue: 0xa6ff4d, acid_vial: 0xa6ff4d, acid_spray: 0xa6ff4d, acid_can: 0x9cff3a, seed: 0xb6f78f, gpea: 0xff5a5a, melon: 0xff8a3a };
+      const trail: Record<string, number> = { magic: 0xc77dff, star: 0xffe066, flak: 0xffa040, glue: 0xa6ff4d, acid_vial: 0xa6ff4d, acid_spray: 0xa6ff4d, acid_can: 0x9cff3a, seed: 0xb6f78f, gpea: 0xff5a5a, melon: 0xff8a3a, bee: 0xffe066 };
       const col = trail[k] ?? (s > 1.3 ? 0xfff0b0 : 0);
       if (col && Math.random() < (this.quality ? 0.5 : 1)) this.parts.spawn(k === 'melon' ? PK.Ember : PK.Glow, p.x + (Math.random() - 0.5) * 4, y + (Math.random() - 0.5) * 4, -p.vx * 0.05 + (Math.random() - 0.5) * 20, -p.vy * 0.05 + (Math.random() - 0.5) * 20, 0.35, (k === 'magic' ? 9 : 6) * s, col);
     }
@@ -1371,6 +1375,20 @@ export class Renderer {
         c.beginPath(); c.roundRect(-7, -12, 14, 24, 4); c.fill(); c.stroke(); c.fillStyle = '#9cff3a'; c.fillRect(-7, -3, 14, 6); c.fillStyle = '#ffd23a'; c.fillRect(-4, -12, 8, 3);
         c.restore(); this.additive(IMG.fx_magic, p.x, y, 26, p.spin, 0.45); break; }
       case 'seed': this.additive(IMG.fx_pea, p.x, y, 18 * s, ang); break;
+      case 'bee': {
+        this.shadowAt(p.x, p.y, 6 * s, 2.5 * s, 0.28);
+        const tilt = Math.sin(p.spin * 1.4) * 0.14;
+        if (IMG.bee_drone) {
+          this.img(IMG.bee_drone, p.x, y, 22 * s, Math.cos(ang) > 0, tilt);
+        } else {
+          c.save(); c.translate(p.x, y); c.rotate(ang);
+          c.fillStyle = '#ffd22a'; c.beginPath(); c.ellipse(0, 0, 6 * s, 4 * s, 0, 0, 7); c.fill();
+          c.fillStyle = '#181410'; c.fillRect(-2 * s, -4 * s, 2 * s, 8 * s); c.fillRect(2 * s, -3.5 * s, 1.8 * s, 7 * s);
+          c.fillStyle = 'rgba(235,248,255,0.85)'; c.beginPath(); c.ellipse(0, -4.5 * s, 3.5 * s, 2 * s, -0.3, 0, 7); c.fill();
+          c.restore();
+        }
+        break;
+      }
       case 'dart': if (IMG.fx_dart) this.img(IMG.fx_dart, p.x, y, 24 * s, false, ang); break;
       case 'pea': this.additive(IMG.fx_pea, p.x, y, 22 * s, ang); break;
       case 'gpea': if (IMG.fx_cherry) { this.additive(IMG.fx_pea_cherry, p.x, y, 22 * s, ang, 0.7); this.img(IMG.fx_cherry, p.x, y, 12 * s, false, p.spin * 0.3); } break;
