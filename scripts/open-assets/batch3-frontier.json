@@ -36,13 +36,6 @@
       "id": "lifebuoy",
       "tris": 4000,
       "tex": 512
-    },
-    {
-      "name": "gp_anchor",
-      "source": "codepawl/google-poly-glb",
-      "id": "anchor-fjawiostqhy",
-      "tris": 3000,
-      "tex": 512
     }
   ]
 }

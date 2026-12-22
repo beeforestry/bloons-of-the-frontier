@@ -12,8 +12,7 @@
 // Batch 2 defenses & fortifications (scripts/open-assets/batch2-defenses.json): Poly Haven CC0 powder barrels / wine kegs
 //   and a modular wooden pier, Google Poly sandbag walls (CC-BY-3.0), Objaverse wooden watchtower (CC-BY-4.0),
 //   0 A.D. bamboo palisade (CC BY-SA 3.0). Batch 1 polish: the dark iron cannons are brightened (metalness cap + albedo lift).
-// Batch 3 frontier props (scripts/open-assets/batch3-frontier.json): Google Poly royal palms (CC-BY-3.0) and a harbour
-//   anchor (CC-BY-3.0), an Objaverse stone well with shingled roof (CC-BY-4.0), Poly Haven CC0 stone fire pit, wooden
+// Batch 3 frontier props (scripts/open-assets/batch3-frontier.json): Google Poly royal palms (CC-BY-3.0), an Objaverse stone well with shingled roof (CC-BY-4.0), Poly Haven CC0 stone fire pit, wooden
 //   step ladder and lifebuoy. Palms sway in the coastal breeze; the fire pit gets a flickering flame + warm glow.
 // Credits: CREDITS_military.md → "Batch 1" and "Batch 2".
 // =============================================================================
@@ -58,15 +57,15 @@ type Place = {
   dy?: number;
   /** tint for night readability of lantern glass */
   glow?: boolean;
-  /** extra pitch (rad), e.g. a lifebuoy leaning back against a crate */
+  /** extra pitch (rad), e.g. a lifebuoy laid flat (Math.PI / 2) */
   pitch?: number;
 };
 
 const MORRO: Place[] = [
   // Santa Barbara battery (upper north-west terreplein, ~42.5 m), guns pointing out to the ocean
   { name: 'ph_cannon_01', x: 2290, y: 1175, ry: Math.PI + 0.1, s: 1.6 },
-  { name: 'ph_cannon_01', x: 2350, y: 1160, ry: Math.PI + 0.3, s: 1.6 },
-  { name: 'ph_cannon_01', x: 2405, y: 1170, ry: Math.PI + 0.5, s: 1.6 },
+  { name: 'ph_cannon_01', x: 2350, y: 1176, ry: Math.PI + 0.3, s: 1.6 },
+  { name: 'ph_cannon_01', x: 2396, y: 1186, ry: Math.PI + 0.5, s: 1.6 },
   { name: 'ph_wooden_crate_02', x: 2320, y: 1215, ry: 0.4 },
   { name: 'ph_treasure_chest', x: 2380, y: 1210, ry: -0.6 },
   { name: 'ph_wooden_lantern_01', x: 2262, y: 1212, ry: 0.3, s: 1.6, glow: true },
@@ -77,7 +76,7 @@ const MORRO: Place[] = [
   // foot of the fort on the esplanade side (moat / glacis, ~32 m): lanterns, crates, chest
   { name: 'ph_wooden_lantern_01', x: 2255, y: 1560, ry: 0.3, s: 1.6, glow: true },
   { name: 'ph_wooden_crate_02', x: 2230, y: 1530, ry: 1.2 },
-  { name: 'ph_wooden_crate_02', x: 2236, y: 1542, ry: 1.0, dy: 0.46 },
+  { name: 'ph_wooden_crate_02', x: 2237, y: 1543, ry: 1.0 },
   { name: 'ph_treasure_chest', x: 2270, y: 1548, ry: 2.4 },
   { name: 'ph_wooden_lantern_01', x: 2200, y: 1562, ry: -0.4, s: 1.6, glow: true },
   // merchant ship at anchor in the bay, north of the fort
@@ -96,23 +95,22 @@ const MORRO: Place[] = [
   { name: 'gp_sandbag_wall', x: 2430, y: 1578, ry: -Math.PI / 2, s: 2.4 },
   // land approach from the esplanade (west): wooden watchtower + bamboo palisade line + sandbags covering the road
   { name: 'ob_watch_tower', x: 2095, y: 1408, ry: 1.35, s: 6.5 },
-  { name: 'oad_palisade_bamboo', x: 2138, y: 1362, ry: 1.25, s: 0.8, dy: -2.3 },
-  { name: 'oad_palisade_bamboo', x: 2122, y: 1652, ry: 1.75, s: 0.8, dy: -2.3 },
+  { name: 'oad_palisade_bamboo', x: 2112, y: 1388, ry: 1.25, s: 0.8, dy: -2.3 },
+  { name: 'oad_palisade_bamboo', x: 2090, y: 1634, ry: 1.75, s: 0.8, dy: -2.3 },
   { name: 'gp_sandbag_wall', x: 2168, y: 1448, ry: 1.45, s: 2.6 },
   { name: 'gp_sandbag_wall', x: 2162, y: 1572, ry: 1.7, s: 2.6 },
   { name: 'ph_wine_barrel_01', x: 2186, y: 1452, ry: 1.0, s: 1.15 },
   // ---- Batch 3 frontier props ----
-  // Santa Barbara battery: step ladder + harbour anchor by the powder stores behind the gun line
+  // Santa Barbara battery: step ladder by the powder stores behind the gun line
   { name: 'ph_wooden_ladder', x: 2268, y: 1262, ry: 0.35, s: 2.0 },
-  { name: 'gp_anchor', x: 2384, y: 1240, ry: 2.9, s: 2.1 },
-  // main plaza: stone well with shingle roof east of the gun deck, lifebuoy leaning by the plaza stores
+  // main plaza: stone well with shingle roof east of the gun deck, lifebuoy laid flat by the plaza stores
   { name: 'ob_old_well', x: 2478, y: 1444, ry: -1.2, s: 3.0 },
-  { name: 'ph_lifebuoy', x: 2484, y: 1500, ry: -1.4, s: 1.0, pitch: -0.2 },
+  { name: 'ph_lifebuoy', x: 2484, y: 1500, ry: -1.4, s: 1.0, pitch: Math.PI / 2 },
   // land approach camp by the watchtower: stone fire pit with flickering flame
   { name: 'ph_stone_fire_pit', x: 2118, y: 1444, ry: 0.4, s: 1.6 },
   // royal palms on the grassy glacis north of the battery and on the esplanade side
-  { name: 'gp_royal_palm', x: 2252, y: 1082, ry: 0.3, s: 9.5 },
-  { name: 'gp_royal_palm', x: 2162, y: 1290, ry: 2.2, s: 8.5 },
+  { name: 'gp_royal_palm', x: 2252, y: 1100, ry: 0.3, s: 9.5 },
+  { name: 'gp_royal_palm', x: 2215, y: 1290, ry: 2.2, s: 8.5 },
   { name: 'gp_royal_palm', x: 2058, y: 1722, ry: 1.1, s: 9.0 },
 ];
 
@@ -125,12 +123,12 @@ const CABRAS: Place[] = [
   { name: 'ph_treasure_chest', x: 590, y: 1486, ry: -0.8 },
   { name: 'ph_wooden_lantern_01', x: 600, y: 1458, ry: 0.2, s: 1.6, glow: true },
   // tropical PBR plants along the south shore and around the fort approach
-  { name: 'ph_pachira_aquatica_01', x: 720, y: 1490, ry: 0.4, s: 2.2 },
-  { name: 'ph_pachira_aquatica_01', x: 840, y: 1500, ry: 2.1, s: 2.6 },
+  { name: 'ph_pachira_aquatica_01', x: 720, y: 1462, ry: 0.4, s: 2.2 },
+  { name: 'ph_pachira_aquatica_01', x: 800, y: 1440, ry: 2.1, s: 2.6 },
   { name: 'ph_pachira_aquatica_01', x: 560, y: 1230, ry: 1.3, s: 2.4 },
   { name: 'ph_anthurium_botany_01', x: 700, y: 1512, ry: 0.9, s: 2.0 },
-  { name: 'ph_anthurium_botany_01', x: 760, y: 1520, ry: 2.4, s: 2.2 },
-  { name: 'ph_anthurium_botany_01', x: 880, y: 1525, ry: 1.7, s: 2.0 },
+  { name: 'ph_anthurium_botany_01', x: 760, y: 1520, ry: 2.4, s: 2.2, dy: -0.08 },
+  { name: 'ph_anthurium_botany_01', x: 890, y: 1478, ry: 1.7, s: 2.0 },
   { name: 'ph_anthurium_botany_01', x: 540, y: 1262, ry: 0.2, s: 2.2 },
   { name: 'ph_pachira_aquatica_01', x: 1010, y: 1500, ry: 3.0, s: 2.4 },
   { name: 'ph_anthurium_botany_01', x: 1060, y: 1520, ry: 1.1, s: 2.2 },
@@ -159,9 +157,8 @@ const CABRAS: Place[] = [
   { name: 'ob_old_well', x: 676, y: 1418, ry: 2.9, s: 3.0 },
   { name: 'ph_stone_fire_pit', x: 612, y: 1404, ry: 0.2, s: 1.6 },
   { name: 'ph_wooden_ladder', x: 566, y: 1456, ry: 1.1, s: 2.0 },
-  // harbour gear by the pier and the moored rowboat: anchor on the sand, lifebuoy leaning by the pier head
-  { name: 'gp_anchor', x: 926, y: 1538, ry: 0.3, s: 2.1 },
-  { name: 'ph_lifebuoy', x: 944, y: 1552, ry: 0.2, s: 1.0, pitch: -0.22 },
+  // harbour gear by the pier: lifebuoy laid flat on the flat shore ground at the pier entrance (t185)
+  { name: 'ph_lifebuoy', x: 930, y: 1512, ry: 0.2, s: 1.0, pitch: Math.PI / 2 },
 ];
 
 const SWAY_PLANTS = new Set(['ph_pachira_aquatica_01', 'ph_anthurium_botany_01', 'gp_royal_palm']);
@@ -173,7 +170,6 @@ function clamp(v: number, lo: number, hi: number): number {
 /** Props whose (near-)black metal read too dark in daylight: cap metalness and lift the albedo a little. */
 const BRIGHTEN: Record<string, { metalMax: number; roughMin: number; lift: number }> = {
   ph_cannon_01: { metalMax: 0.45, roughMin: 0.5, lift: 1.45 },
-  gp_anchor: { metalMax: 0.45, roughMin: 0.5, lift: 1.3 },
 };
 
 function prep(o: THREE.Object3D, name = '') {
@@ -199,12 +195,55 @@ function prep(o: THREE.Object3D, name = '') {
   });
 }
 
-/** Lowest terrain height under the footprint (so a prop on a slope does not hover on its downhill side). */
-function seat(g: Ground, x: number, y: number, r: number) {
-  let lo = Infinity;
-  for (const [dx, dy] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) lo = Math.min(lo, g.stand(x + dx, y + dy));
-  return lo;
+/**
+ * t185 grounding: seat a prop on the LOWEST terrain under its real contact footprint.
+ * Several source models have their pivot far from the mesh (pachira / anthurium ~1-2 model units off, barrel stacks
+ * ~1.5 units off), so sampling around the placement point seated them on the wrong ground and left them hovering
+ * (some ended up standing in the sea). Here the base vertices (within `band` m of the lowest point, measured on the
+ * placed, rotated clone) give the contact footprint: its centre is moved onto the placement point (recenter), then the
+ * terrain is sampled at the centre, the footprint corners / edge midpoints and every base vertex. The prop is lowered so
+ * its lowest point is `sink` m under the minimum of those samples -> no corner can have air under it on slopes.
+ */
+type Footprint = { minY: number; cx: number; cz: number; pts: [number, number][]; slope: number };
+const _fv = new THREE.Vector3();
+function footprint(o: THREE.Object3D, recenter: boolean, wx: number, wz: number): Footprint {
+  o.position.set(0, 0, 0);
+  o.updateMatrixWorld(true);
+  const verts: [number, number, number][] = [];
+  let minY = Infinity;
+  o.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.attributes?.position) return;
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      _fv.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      verts.push([_fv.x, _fv.y, _fv.z]);
+      if (_fv.y < minY) minY = _fv.y;
+    }
+  });
+  let maxY = -Infinity; for (const v of verts) if (v[1] > maxY) maxY = v[1];
+  const band = Math.max(0.06, (maxY - minY) * 0.05);
+  const base = verts.filter((v) => v[1] <= minY + band);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const v of base) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); z0 = Math.min(z0, v[2]); z1 = Math.max(z1, v[2]); }
+  const cx = recenter ? (x0 + x1) / 2 : 0, cz = recenter ? (z0 + z1) / 2 : 0;
+  const ox = wx - cx, oz = wz - cz;
+  const mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz;
+  const pts: [number, number][] = [[mx, mz]];
+  for (const x of [x0 + ox, x1 + ox]) for (const z of [z0 + oz, z1 + oz]) pts.push([x, z]);
+  pts.push([mx, z0 + oz], [mx, z1 + oz], [x0 + ox, mz], [x1 + ox, mz]);
+  const step = Math.max(1, Math.floor(base.length / 160));
+  for (let i = 0; i < base.length; i += step) pts.push([base[i][0] + ox, base[i][2] + oz]);
+  return { minY, cx, cz, pts, slope: 0 };
 }
+
+/** Models whose visible outer base sits above the mesh minimum: extra sink (model units x scale). */
+const BASE_LIFT: Record<string, number> = {
+  // the well's stone ring starts ~0.15 model units above its narrow bottom disc -> the ring hovered over a dark gap
+  ob_old_well: 0.155,
+};
+/** Plants whose pivot is far from the mesh: move the base centre onto the placement point. */
+const RECENTER = new Set(['ph_pachira_aquatica_01', 'ph_anthurium_botany_01']);
 
 /** Soft warm radial glow sprite texture for colonial lanterns (no extra PointLights). */
 function makeLanternHaloTex(): THREE.CanvasTexture | null {
@@ -481,6 +520,7 @@ export async function placeOpenProps(mapId: string, scene: THREE.Scene, g: Groun
     const box = new THREE.Box3().setFromObject(src);
     const wx = p.x * g.S, wz = p.y * g.S;
     let y: number;
+    let fp0: Footprint = { minY: 0, cx: 0, cz: 0, pts: [], slope: 0 };
 
     if (p.mode === 'water') {
       const bottom = g.raw(p.x, p.y);
@@ -545,9 +585,14 @@ export async function placeOpenProps(mapId: string, scene: THREE.Scene, g: Groun
         foamScale: 1,
       });
     } else {
-      const r = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * 0.35 * s / g.S;
-      y = seat(g, p.x, p.y, Math.min(r, 12)) - 0.03 + (p.dy ?? 0) - box.min.y * s;
-      o.position.set(wx, y, wz);
+      const fp = footprint(o, RECENTER.has(p.name), wx, wz);
+      fp0 = fp;
+      let lo = Infinity, hi = -Infinity;
+      for (const [sx, sz] of fp.pts) { const h = g.stand(sx / g.S, sz / g.S); if (h < lo) lo = h; if (h > hi) hi = h; }
+      // base sink: 6 cm, plus a little more where the footprint straddles a slope
+      const sink = 0.06 + Math.min(0.12, Math.max(0, hi - lo) * 0.25) + (BASE_LIFT[p.name] ?? 0) * s;
+      y = lo - sink + (p.dy ?? 0) - fp.minY;
+      o.position.set(wx - fp.cx, y, wz - fp.cz);
 
       if (p.name === 'ph_wooden_lantern_01') {
         if (!haloTex) {
@@ -642,8 +687,20 @@ export async function placeOpenProps(mapId: string, scene: THREE.Scene, g: Groun
           intensity: 0.9,
         });
       } else if (SWAY_PLANTS.has(p.name)) {
+        // t185: sway around the base centre (these plant pivots sit far from the mesh), so the
+        // trunk / roots never lift off the ground while the breeze tilts the plant.
+        const pivot = new THREE.Group();
+        const bcx = RECENTER.has(p.name) ? fp0.cx : 0, bcz = RECENTER.has(p.name) ? fp0.cz : 0;
+        pivot.position.set(o.position.x + bcx, o.position.y + fp0.minY, o.position.z + bcz);
+        o.position.set(-bcx, -fp0.minY, -bcz);
+        pivot.rotation.order = 'YXZ';
+        pivot.rotation.y = p.ry ?? 0;
+        o.rotation.y = 0;
+        pivot.add(o);
+        pivot.name = `openprop_${p.name}`;
+        group.add(pivot);
         plants.push({
-          obj: o,
+          obj: pivot,
           wx, wz,
           baseRy: p.ry ?? 0,
           amp: p.name === 'ph_anthurium_botany_01' ? 0.055 : p.name === 'gp_royal_palm' ? 0.022 : 0.042,
@@ -653,8 +710,8 @@ export async function placeOpenProps(mapId: string, scene: THREE.Scene, g: Groun
       }
     }
 
-    o.name = `openprop_${p.name}`;
-    group.add(o); placed[p.name] = (placed[p.name] ?? 0) + 1;
+    if (!o.parent) { o.name = `openprop_${p.name}`; group.add(o); }
+    placed[p.name] = (placed[p.name] ?? 0) + 1;
   }
   group.userData.placed = placed;
   scene.add(group);
