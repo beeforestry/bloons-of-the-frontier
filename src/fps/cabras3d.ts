@@ -27,8 +27,20 @@ export function loadCabras(): Promise<CabrasGrid> {
     const buf = gz ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : raw;
     const n = CABRAS.cols * CABRAS.rows, q = new Uint16Array(buf, 0, n), h = new Float32Array(n);
     for (let i = 0; i < n; i++) h[i] = q[i] / 100 + CABRAS.off;
-    return { h, cls: new Uint8Array(buf, n * 2, n), fl: new Uint8Array(buf, n * 3, n) };
+    const fl = new Uint8Array(buf, n * 3, n); dropSpecks(fl, 5, 260);
+    return { h, cls: new Uint8Array(buf, n * 2, n), fl };
   }));
+}
+/** t208: the classification left puddle-sized blots of asphalt on the lawns: patches of `id` smaller than `min` cells (0.25 m² each) go back to grass. */
+function dropSpecks(fl: Uint8Array, id: number, min: number) {
+  const { cols, rows } = CABRAS, seen = new Uint8Array(fl.length), st: number[] = [];
+  for (let s = 0; s < fl.length; s++) {
+    if (fl[s] !== id || seen[s]) continue;
+    const got = [s]; seen[s] = 1; st.push(s);
+    while (st.length) { const k = st.pop()!, i = k % cols, j = (k / cols) | 0;
+      for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) { if (a < 0 || b < 0 || a >= cols || b >= rows) continue; const m = b * cols + a; if (fl[m] === id && !seen[m]) { seen[m] = 1; got.push(m); st.push(m); } } }
+    if (got.length < min) for (const k of got) fl[k] = 0;
+  }
 }
 /** Fine (0.5 m) height at map px, or null outside the window. */
 export function cabrasH(f: FortGrid, x: number, y: number): number | null {

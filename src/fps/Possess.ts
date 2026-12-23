@@ -38,7 +38,7 @@ import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
 import { Night } from './night';
-import { Esplanade } from './esplanade';
+import { Esplanade, onPromenade } from './esplanade';
 import { cemetery, cityWall, cityWallH } from './cemetery';
 import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
@@ -529,7 +529,7 @@ export class Possess {
       const fw = cabras ? CABRAS : FORT, ffl = cabras ? (this.fort as CabrasGrid | null)?.fl : (this.fort as (FortGrid & { t93?: { fl: Uint8Array } }) | null)?.t93?.fl;
       const paved = ffl ? (px: number, py: number) => { const i = Math.round((px - fw.x0) / fw.step), j = Math.round((py - fw.y0) / fw.step);
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
-      this.grass = meadow(g.map,this.groundPhoto,this.touch || this.vm.quality === 'low', paved, this.vm.quality === 'high' && !this.touch);
+      this.grass = meadow(g.map, this.groundPhoto, this.touch || this.vm.quality === 'low' ? 0 : this.vm.quality === 'medium' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved);
       scene.add(this.grass.mesh);
       if (morro) this.kites = chiringas(scene,g.map);
     });
@@ -670,7 +670,7 @@ export class Possess {
     geo.computeVertexNormals();
     const tex = new THREE.TextureLoader().load(assetUrl(T.ground)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     // t53 El Morro: the real NOAA aerial photo drapes the real USGS lidar mesh; CC0 detail textures blend in up close
-    const floor = new THREE.Mesh(geo, detailGround(new THREE.MeshLambertMaterial({ map: tex }), { slope: true, stone: this.real ? 0.25 : 0.4, war: this.isWar, wet: true })); floor.name = 'floor'; floor.userData.detail = true; scene.add(floor); this.solid(floor);
+    const floor = new THREE.Mesh(geo, detailGround(new THREE.MeshLambertMaterial({ map: tex }), { slope: true, stone: this.real ? 0.25 : 0.4, war: this.isWar, wet: true, lawn: this.real })); floor.name = 'floor'; floor.userData.detail = true; scene.add(floor); this.solid(floor);
     this.floorGeo = geo; this.groundPhoto = tex;
     const SEA = this.real ? 3200 : 900; // sea plane at sea level (El Morro: out to the horizon)
     // 2026-11-19 living ocean: animated Gerstner swell, fresnel sky reflection + sun glint, shore foam / surf from the terrain heights
