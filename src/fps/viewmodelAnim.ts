@@ -67,13 +67,13 @@ export class CombatFeel {
     return C.killThump * 30 * shake;
   }
   /** Ground eye height in, smoothed eye height out (troops on foot only; others pass `onFoot` false). */
-  eye(y: number, dt: number, onFoot: boolean, shake: number, x = 0, z = 0): number {
+  eye(y: number, dt: number, onFoot: boolean, shake: number, x = 0, z = 0, hop = true): number {
     const C = COMBAT_FEEL, jumped = Math.hypot(x - this.lastX, z - this.lastZ) > 2.5; this.lastX = x; this.lastZ = z; // teleports / respawns don't fall
     if (!onFoot || jumped || !Number.isFinite(this.lastEye) || dt <= 0) { this.lastEye = y; this.drop = 0; this.dropV = 0; this.lift = 0; return y; }
     const fell = this.lastEye - y; this.lastEye = y;
     if (fell > C.dropMin && fell < 45) { if (this.drop <= 0) this.stats.falls++; this.drop += fell; this.stats.maxDrop = Math.max(this.stats.maxDrop, this.drop); }
     else if (fell < -0.02 && this.drop > 0) this.drop = Math.max(0, this.drop + fell); // stepping back up eats the fall
-    else if (fell < -C.liftMin * Math.max(dt, 1 / 60) * 60) this.lift = Math.min(C.liftMax, this.lift - fell); // t209: hopping up onto a ledge: rise over a moment instead of in one frame
+    else if (hop && fell < -C.liftMin * Math.max(dt, 1 / 60) * 60) this.lift = Math.min(C.liftMax, this.lift - fell); // t209: hopping up onto a ledge: rise over a moment instead of in one frame
     this.lift = Math.max(0, this.lift - (C.liftV + this.lift * 6) * dt);
     if (this.drop > 0) {
       this.dropV += C.gravity * dt; this.drop -= this.dropV * dt;

@@ -246,7 +246,7 @@ class Brain {
         let s = d; if (e === this.target) s -= this.px(3); if (e.hp < e.maxHp * 0.35) s -= this.px(2);
         if (fallen) s += D(e, fallen) * 0.5; if (e.data.flying) s += this.px(2);
         if (s >= bs) continue; if (++looked > 8) break;
-        if (!this.ov.canSee(u, e, 1.6, 0.8)) continue;
+        if (!this.ov.canSee(u, e, 1.6, e.ov.alt != null ? Math.max(0.8, e.ov.alt - standH(this.g.map, e.x, e.y)) : 0.8)) continue;
         bs = s; best = e;
       }
       if (best !== this.target) { this.target = best; this.reactT = BOT.react + Math.random() * BOT.reactVar + (best && Math.abs(wrap(Math.atan2(best.y - u.y, best.x - u.x) - this.aim)) > BOT.view ? BOT.behind : 0); this.roll(u); }

@@ -199,7 +199,7 @@ export const PASSAGES = {
   ramp: { pts: [[2501, 1962], [2501, 1874]] as P2[], half: 1.4, from: 35.4, to: 42.1, flat: 0.6, mask: 41.6 },
 };
 /** t209: slits one cell (0.5 m) wide and deeper than a step: nobody fits in, but on foot they stopped you dead in the middle of a
- *  deck. Close them level with the lower side. (Runs before the passages are cut; closing twice changes nothing.) */
+ *  deck. Close them level with the lower side. (Runs once, before the passages are cut.) */
 export function fillSlits(f: FortGrid): number {
   const C = FORT.cols, R = FORT.rows, h = f.h; let n = 0;
   for (let r = 1; r < R - 1; r++) for (let c = 1; c < C - 1; c++) {

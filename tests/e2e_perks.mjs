@@ -50,8 +50,8 @@ const start = async (page, btn, map = 'tropical') => {
   const t0 = Date.now(); while (Date.now() - t0 < 40000) { if (await page.evaluate(() => !!window.__possess?.cur)) return true; await page.waitForTimeout(200); } return false;
 };
 /** a bug ~d px straight ahead, the crosshair on it */
-const target = (id, d = 160) => E(([id, d]) => { const o = window.__overrun; o.killMobs(); o.spawnNear(id, 1, d); const e = [...o.ov.mobs][0]; e.ov.biteCd = 99; const c = window.__possess.cur; c.aimAt(e.x, e.y, 0.9); return e.uid; }, [id, d]);
-const fireFor = async (ms) => { await E(() => { const e = [...window.__overrun.ov.mobs].find((x) => x.alive); if (e) window.__possess.cur.aimAt(e.x, e.y, 0.9); window.__possess.cur.setFire(true); }); await pg.waitForTimeout(ms); await E(() => window.__possess.cur.setFire(false)); await frames(2); };
+const target = (id, d = 160) => E(([id, d]) => { const o = window.__overrun; o.killMobs(); o.spawnNear(id, 1, d); const e = [...o.ov.mobs][0]; e.ov.biteCd = 99; const c = window.__possess.cur; c.aimAt(e.x, e.y, c.standAt(e.x, e.y) + 0.6); return e.uid; }, [id, d]);
+const fireFor = async (ms) => { await E(() => { const e = [...window.__overrun.ov.mobs].find((x) => x.alive); if (e) window.__possess.cur.aimAt(e.x, e.y, window.__possess.cur.standAt(e.x, e.y) + 0.6); window.__possess.cur.setFire(true); }); await pg.waitForTimeout(ms); await E(() => window.__possess.cur.setFire(false)); await frames(2); };
 
 try {
   console.log('Survival perks — timed Overrun');

@@ -1,4 +1,4 @@
-import { standH, floorH, hasFine } from '../data/terrain';
+import { standH, floorH, hasFine, roofOf, inRoof } from '../data/terrain';
 /** t176: hunting monsters in Overrun / Survival / Hive Rounds move 30% slower, so they are easier to track and kite on touch. */
 export const FP_MOB_SPEED = 0.7;
 // =============================================================================
@@ -34,7 +34,7 @@ import { Powers } from './powers';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import { rawH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -203,7 +203,7 @@ export class Overrun {
   private gone = new Set<number>();
   playerLeft(pid: number) {
     const p = this.player(pid); if (!p) return; this.gone.add(pid);
-    for (const o of [p.unit, p.enemy]) if (o) { o.manual = null; o.possessedBy = -1; }
+    for (const o of [p.unit, p.enemy]) if (o) { o.manual = null; o.possessedBy = -1; } if (p.unit) p.unit.holdFire = false;
     if (p.unit) p.unit.squad.manual = false;
     if (p.role === 'turning') p.mon = '';
   }
@@ -314,9 +314,9 @@ export class Overrun {
   /** t209: you can jump down off the walls past a closed gate. The gate stays shut (it is the way back up), but the hive comes in
    *  wherever you landed: that zone's spawn points open. */
   private stepZones() {
-    const L = this.layout; if (!L?.zoneOf || !hasFine(this.g.map)) return;
+    const L = this.layout; if (!L?.zoneOf || !hasFine(this.g.map)) return; const R = roofOf(this.g.map); // over the sally port the ground is the tunnel's
     for (const p of this.survivors()) {
-      const u = p.unit; if (!u?.alive || u.dropT > 0) continue; const z = L.zoneOf(u.x, u.y, floorH(this.g.map, u.x, u.y));
+      const u = p.unit; if (!u?.alive || u.dropT > 0 || (R && inRoof(R, u.x, u.y))) continue; const z = L.zoneOf(u.x, u.y, floorH(this.g.map, u.x, u.y));
       if (z && L.spawns[z] && !this.zones.has(z)) { this.zones.add(z); this.say(`${this.nameOf(p)} jumped the wall: the hive comes in there too`); }
     }
   }
@@ -800,13 +800,21 @@ export class Overrun {
     else { e.pushX = e.pushY = 0; return; }
     const k = Math.exp(-7 * dt); e.pushX *= k; e.pushY *= k;
   }
+  /** t211: a boss left alone heals (host); every screen sees the glow. Broken legs knit once it is whole again. */
+  private mend(g: Game, e: Enemy, dt: number) {
+    const v = e.ov, was = v.hpWas ?? e.hp; v.calm = e.hp < was - 0.01 ? 0 : (v.calm ?? 0) + dt;
+    if (this.host && v.calm > BOSS_REGEN.wait && e.hp < e.maxHp) { e.hp = Math.min(e.maxHp, e.hp + e.maxHp * BOSS_REGEN.rate * dt); if (e.hp >= e.maxHp) { e.legHp = -1; e.legsBroken = false; } }
+    if (e.hp > was + 0.01) { v.glowT = (v.glowT ?? 0) - dt; if (v.glowT <= 0) { v.glowT = 1; g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(this.bodyM(e) * 1.6), color: '#7dffa0', dur: 0.8 }); g.fx({ kind: 'text', x: e.x, y: e.y - 30, text: `+${Math.round(e.maxHp * BOSS_REGEN.rate)}`, color: '#7dffa0', dur: 0.8 }); } }
+    v.hpWas = e.hp;
+  }
   private stepHunt(g: Game, e: Enemy, dt: number) {
     const ov = e.ov, d = e.data;
     ov.biteCd -= dt; ov.abilCd -= dt; ov.dashT -= dt; if (ov.abil2Cd != null) ov.abil2Cd -= dt;
+    if (ov.brute || (e.turnedBy >= 0 && d.boss)) this.mend(g, e, dt);
     if (e.turnedBy >= 0 && e.manual) { this.stepTurned(g, e, dt); return; }
     if (!this.host) { // mirror: glide to the host position between snapshots
       const t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
-      if (t.tx != null) { const k = 1 - Math.exp(-12 * dt); e.x += (t.tx - e.x) * k; e.y += (t.ty! - e.y) * k; if (ov.alt != null && t.ta != null) ov.alt += (t.ta - ov.alt) * k; }
+      if (t.tx != null) { const k = 1 - Math.exp(-12 * dt), x0 = e.x, y0 = e.y; e.x += (t.tx - e.x) * k; e.y += (t.ty! - e.y) * k; if (e.turnedBy >= 0 && dt > 0) { const m = Math.hypot(e.x - x0, e.y - y0) * this.S; if (m < 3) this.powers.stomp(e, m, m / dt > 6.2); } if (ov.alt != null && t.ta != null) ov.alt += (t.ta - ov.alt) * k; }
       return;
     }
     const me = this.bodyM(e), turned = e.turnedBy >= 0 ? ovMonster(d.id) : null;
@@ -940,7 +948,7 @@ export class Overrun {
     const ov = e.ov, cls = ovMonster(e.data.id);
     if (n === 2) { if (!cls.ability2 || (ov.abil2Cd ?? 0) > 0) return false; ov.abil2Cd = cls.abil2Cd ?? 12; }
     else { if (ov.abilCd > 0) return false; ov.abilCd = cls.abilCd; if (e.data.id === 'hunter' || e.data.id === 'charger' || e.data.id === 'scavenger') ov.dashT = e.data.id === 'hunter' ? 0.4 : e.data.id === 'charger' ? 1.6 : 1.2; }
-    if (this.host) this.powers.use(e, n);
+    if (this.host) { this.powers.use(e, n); g.netHook.onPower?.(e, n); }
     g.sfx('ability', e.x, e.y);
     return true;
   }
@@ -949,7 +957,7 @@ export class Overrun {
     const m = this.g.map, L = dist(a, b), n = Math.max(1, Math.ceil(L / this.px(1))), za = standH(m, a.x, a.y) + ha, zb = standH(m, b.x, b.y) + hb;
     for (let i = 1; i < n; i++) {
       const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-      if (standH(m, x, y) > za + (zb - za) * t || blockDepth(m, x, y) > 0.35) return false;
+      if (standH(m, x, y) > za + (zb - za) * t || (blockDepth(m, x, y) > 0.35 && za + (zb - za) * t < standH(m, x, y) + FLY.roofM)) return false;
     }
     return true;
   }

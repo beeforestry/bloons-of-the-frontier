@@ -118,6 +118,7 @@ export class Sync {
       this.waveCountdown = settings.mode === 'coop' ? settings.waveTimer : 0;
       // t36: one free Sprout Farmhand per defending player (co-op: everyone; versus: the defender)
       if (settings.mode !== 'overrun') for (const pid of settings.mode === 'versus' ? [this.defenderPid] : players.map((p) => p.pid)) g.spawnFreeCollector(pid);
+      g.netHook.onPower = (e, n) => this.event({ k: 'pow', u: e.uid, n, a: r2(e.ang) });
       g.netHook.onCombo = (x, y) => this.event({ k: 'combo', x: Math.round(x), y: Math.round(y) });
       net.onMsg = (pid, m) => this.hostMsg(pid, m);
       const roster = players.map((p) => ({ ...p })), startEnergy = g.energy, startRes = g.res.dump();
@@ -337,6 +338,7 @@ export class Sync {
       case 'paused': g.paused = !!ev.on; g.toast(`${ev.on ? '⏸ Paused' : '▶ Resumed'} by P${(ev.pid as number) + 1}`, '#ffd24a'); break;
       case 'ping': g.addPing({ x: ev.x as number, y: ev.y as number, kind: ev.kind as PingKind, pid: ev.pid as number }); break;
       case 'combo': if (!this.isHost) g.fx({ kind: 'text', x: ev.x as number, y: (ev.y as number) - 30, text: 'COMBO! +20% AoE', color: '#ffd84a', dur: 1.2 }); break;
+      case 'pow': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined, pw = (g.overrun as unknown as { powers?: { use(e: Enemy, n: 1 | 2): void } } | null)?.powers; if (e?.alive && pw) { const a = e.ang; e.ang = ev.a as number; pw.use(e, ev.n as 1 | 2); e.ang = a; } } break;
       case 'toast': g.bus.emit('toast', { text: ev.text as string, color: ev.color as string }); break;
       case 'tele': if (!this.isHost) { g.telegraphs.push({ x: ev.x as number, y: ev.y as number, lane: ev.lane as number, t: 0, dur: ev.dur as number, label: ev.label as string }); g.sfx('boss'); } break;
       case 'spell': if (!this.isHost) this.spellFx(ev); break;
@@ -453,7 +455,7 @@ export class Sync {
   private r1 = (n: number) => Math.round(n * 10) / 10;
   private broadcastSnap() {
     const g = this.g, r1 = this.r1;
-    const en = (e: Enemy) => [e.uid, e.data.id, e.lane, r1(e.progress), r1(e.lateral), r1(e.hp), Math.round(e.maxHp), r1(e.shield), (e.ally ? 1 : 0) | (e.atBase ? 2 : 0) | (e.shieldDown ? 4 : 0) | elemBits(e), r1(e.stunT), r1(e.slowT), r1(e.smokeT), r1(e.surgeT), e.bossPhase, r1(e.allyPower), Math.round(e.x), Math.round(e.y), e.hunt ? e.turnedBy + 2 : 0, r1(e.ang), e.possessedBy, ...(e.ov.alt != null ? [r1(e.ov.alt)] : [])];
+    const en = (e: Enemy) => [e.uid, e.data.id, e.lane, r1(e.progress), r1(e.lateral), r1(e.hp), Math.round(e.maxHp), r1(e.shield), (e.ally ? 1 : 0) | (e.atBase ? 2 : 0) | (e.shieldDown ? 4 : 0) | elemBits(e) | (e.hunt && e.legsBroken ? 512 : 0), r1(e.stunT), r1(e.slowT), r1(e.smokeT), r1(e.surgeT), e.bossPhase, r1(e.allyPower), Math.round(e.x), Math.round(e.y), e.hunt ? e.turnedBy + 2 : 0, r1(e.ang), e.possessedBy, ...(e.hunt && (e.turnedBy >= 0 || e.ov.alt != null) ? [e.ov.alt != null ? r1(e.ov.alt) : null, r2(e.slowAmt)] : [])];
     const garCode = (u: Unit) => { const ga = u.garrison; if (!ga) return 0; if (ga instanceof Tower) return 't' + ga.uid; const i = g.envs.indexOf(ga as EnvStructure); return i >= 0 ? 'e' + i : 0; };
     const base = {
       t: 's', tm: r1(g.time), st: g.state, sp: g.speed, pa: g.paused ? 1 : 0,
@@ -542,7 +544,7 @@ export class Sync {
   private syncEnemies(E: unknown[][]) {
     const g = this.g, seen = new Set<number>();
     for (const row of E) {
-      const [uid, id, lane, prog, lat, hp, maxHp, sh, fl, stun, slow, smoke, surge, phase, ap, hx, hy, hunt, ang, pby, alt] = row as [number, string, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?, number?, number?];
+      const [uid, id, lane, prog, lat, hp, maxHp, sh, fl, stun, slow, smoke, surge, phase, ap, hx, hy, hunt, ang, pby, alt, slowK] = row as [number, string, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?, number?, (number | null)?, number?];
       seen.add(uid);
       let e = this.h2l.get(uid) as Enemy | undefined;
       if (!e || !e.alive) {
@@ -554,7 +556,8 @@ export class Sync {
         e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow;
         const mine = e.turnedBy === this.localPid && !!e.manual, off = Math.hypot(hx - e.x, hy - e.y), t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
         if (alt != null) { if (e.ov.alt == null || Math.abs(alt - e.ov.alt) > 7) e.ov.alt = alt; t.ta = alt; }
-        if (mine) { delete t.tx; if (off > Math.max(60, 5 / (g.map.mpp ?? 0.05))) { e.x = hx; e.y = hy; } }
+        if (e.turnedBy >= 0) { e.legsBroken = !!(fl & 512); if (slowK != null) e.slowAmt = slowK; } // or its own player would run ahead of the host's copy
+        if (mine) { delete t.tx; const c = e.manual!; if (off > Math.max(60, 5 / (g.map.mpp ?? 0.05))) { e.x = hx; e.y = hy; } else if (Math.hypot(c.mx, c.my, c.mz ?? 0) < 0.05) { e.x += (hx - e.x) * 0.12; e.y += (hy - e.y) * 0.12; if (alt != null && e.ov.alt != null) e.ov.alt += (alt - e.ov.alt) * 0.12; } }
         else { t.tx = hx; t.ty = hy; if (off > 200) { e.x = hx; e.y = hy; } e.ang = ang ?? e.ang; e.possessedBy = pby ?? -1; }
         continue;
       }

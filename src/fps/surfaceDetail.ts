@@ -48,3 +48,13 @@ export function detailSurface(mat: THREE.MeshStandardMaterial) {
   mat.normalMap = relief(kind);
   mat.normalScale.setScalar(kind === 'metal' ? .16 : .29);
 }
+
+/** t211: things that fly are seen from below, against the sky, where the sun never reaches: some light comes back up off the ground. */
+export function groundBounce(mat: THREE.MeshStandardMaterial, k = 1.1) {
+  const was = mat.onBeforeCompile.bind(mat), key = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (sh, r) => { was(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#if NUM_HEMI_LIGHTS > 0
+  totalEmissiveRadiance += diffuseColor.rgb * hemisphereLights[0].skyColor * ${k.toFixed(2)} * max(0.0, 0.35 - 0.65 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+#endif`); };
+  mat.customProgramCacheKey = () => key() + 'gb'; mat.needsUpdate = true;
+}

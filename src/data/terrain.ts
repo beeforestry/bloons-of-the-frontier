@@ -28,7 +28,8 @@ export const CLIMB = { ahead: 0.45, maxSlope: 1.3, maxDrop: 1.3, /** t209: a tro
  *  `on` says which one the person at this screen is on: the roof while they came from the deck, else the floor of the tunnel. */
 export interface Roof { x0: number; y0: number; x1: number; y1: number; h: number }
 let roof: (Roof & { id: string; on: boolean }) | null = null;
-export function setRoof(id: string | null, r?: Roof) { roof = id && r ? { ...r, id, on: false } : null; }
+let was: { id: string; on: boolean } | null = null; // t211: back from the tactical map you stand on the level you left
+export function setRoof(id: string | null, r?: Roof) { if (roof) was = { id: roof.id, on: roof.on }; roof = id && r ? { ...r, id, on: was?.id === id && was.on } : null; }
 /** Which level is the player at (x, y) on? Decided by the ground they walk up from, kept while on / under the roof. */
 export function roofLevel(map: MapDef, x: number, y: number) {
   const r = roof; if (!r || r.id !== map.id || inRoof(r, x, y)) return;

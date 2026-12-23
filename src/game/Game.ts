@@ -35,7 +35,7 @@ import type { Buffable } from '../systems/BuffSystem';
 import { Tower } from '../entities/Tower';
 import { Enemy } from '../entities/Enemy';
 import { Squad, Unit, WorkerUnit } from '../entities/Unit';
-import { Projectile, type ProjectileOpts } from '../entities/Projectile';
+import { Projectile, BOOM_TURN, type ProjectileOpts } from '../entities/Projectile';
 import { Pickup } from '../entities/Pickup';
 import { BuildPad, Building } from '../entities/Building';
 import { BUILDINGS, HEAL, MAC, MAX_ENERGY, POWERS, TRAIN_DISCOUNT, buildingById } from '../data/buildings';
@@ -291,7 +291,7 @@ export class Game {
   /** Client mirror: true only while applying a host snapshot (allows entity creation). */
   syncing = false;
   /** Network hooks: client actions become commands, the host reports events (pings, combos, telegraphs). */
-  netHook: { onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
+  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
   get isClient() { return this.net === 'client'; }
   /** Map pings (Defend Here / Attack Here / Enemy Spawning) and versus spawn telegraphs; rendered for everyone. */
   pings: Ping[] = [];
@@ -893,8 +893,8 @@ export class Game {
     const heliRocket = tw.data.id === 'unsc_heli' && tw.tier >= 1 && shotNo % 4 === 0;
     // t104: lead the target (boomerangs curve and fixed-lane guns don't aim, so they keep the old aim)
     const pSpeed = heliRocket ? (c.projectileSpeed ?? 600) * 0.75 : c.projectileSpeed ?? 600;
-    const aimAt = kind === 'boomerang' || tw.fixedAim != null ? tgt : this.leadPoint(muzzle, tgt, pSpeed);
-    const base = (tw.fixedAim ?? Math.atan2(aimAt.y - muzzle.y, aimAt.x - muzzle.x)) + (kind === 'boomerang' ? -0.8 : 0);
+    const lane = tw.manual ? null : tw.fixedAim, aimAt = kind === 'boomerang' || lane != null ? tgt : this.leadPoint(muzzle, tgt, pSpeed);
+    const base = (lane ?? Math.atan2(aimAt.y - muzzle.y, aimAt.x - muzzle.x)) + (kind === 'boomerang' ? -0.8 : 0);
     for (let i = 0; i < shots; i++) {
       const spread = shots > 1 ? (i - (shots - 1) / 2) * (kind === 'shuriken' ? 0.22 : kind === 'boomerang' ? 0.5 : heliRocket ? 0.12 : 0.16) : 0;
       const pk = special ? 'gpea' : heliRocket ? 'shell' : kind;
@@ -932,8 +932,11 @@ export class Game {
     if (!o || !o.alive) return false;
     const pid = this.actingPid ?? 0;
     if (ctl) {
+      for (const k of ['mx', 'my', 'mz', 'aim', 'ab', 'ab2'] as const) if (ctl[k] != null && !Number.isFinite(ctl[k])) return false; // from a broken or tampered client
       if (o instanceof Tower && !o.t.combat) return false;
       if (o.possessedBy >= 0 && o.possessedBy !== pid) return false;
+      if (!o.manual && o instanceof Enemy) Object.assign(o.ov, { ab: ctl.ab, ab2: ctl.ab2 }); // t211: back from the map: the presses start counting anew, none goes off by itself
+      if (o instanceof Unit) o.holdFire = false;
       if (!o.manual) { this.stats.possessions++; this.bus.emit('possess', { on: true, pid }); }
       o.manual = { ...ctl, pid }; o.possessedBy = pid;
       if (o instanceof Unit) {
@@ -944,7 +947,7 @@ export class Game {
       }
     } else {
       o.manual = null; o.possessedBy = -1;
-      if (o instanceof Unit) { o.squad.manual = false; o.squad.rally = { x: o.x, y: o.y }; }
+      if (o instanceof Unit) { o.squad.manual = false; o.squad.rally = { x: o.x, y: o.y }; o.holdFire = !!this.overrun && pid < 10; } // t211: your survivor doesn't shoot by itself while you look at the map
     }
     return true;
   }
@@ -1031,19 +1034,30 @@ export class Game {
     (u as unknown as { data: Unit['data'] }).data = d;
     if (u.squad.units.every((x) => x === u || !x.alive)) (u.squad as unknown as { data: Unit['data'] }).data = d;
   }
-  /** The first enemy along a top-down ray (manual hitscan / melee fallback). */
+  /** The first enemy along a top-down ray (manual swings), within 40° of where you look: never beside or behind you. */
   private rayEnemy(from: Vec, ang: number, len: number, antiAir: boolean, pad = 4): Enemy | null {
-    const to = { x: from.x + Math.cos(ang) * len, y: from.y + Math.sin(ang) * len };
+    const ca = Math.cos(ang), sa = Math.sin(ang), to = { x: from.x + ca * len, y: from.y + sa * len }, K = this.slim;
     let best: Enemy | null = null, bd = Infinity;
-    for (const e of this.enemies) if (e.alive && (!e.data.air || antiAir) && segDist(e, from, to) < e.data.radius + pad) { const d = dist2(e, from); if (d < bd) { bd = d; best = e; } }
+    for (const e of this.enemies) if (e.alive && (!e.data.air || antiAir) && (e.x - from.x) * ca + (e.y - from.y) * sa > dist(e, from) * 0.766 && segDist(e, from, to) < (e.data.radius + pad) * K) { const d = dist2(e, from); if (d < bd) { bd = d; best = e; } }
     return best;
   }
   /** t209: a shot with nobody under the crosshair flies on, but it isn't an aimbot: it stops where the crosshair meets the ground or a
    *  wall, and only hits a body it really passes through on the way. */
-  private freeShot(p: Projectile, m: ManualCtl, range: number) {
-    if (!m.skim) return;
-    p.life = Math.min(p.life, Math.max(20, Math.min(range, m.skim[2])) / Math.max(1, p.o.speed)); p.o.live = [m.skim[0], Math.min(range, m.skim[1])]; p.o.tight = Math.min(1, 0.05 / (this.map.mpp ?? 0.05)); p.o.hitsAir = false;
+  private freeShot(p: Projectile, m: ManualCtl, range: number, by: Vec) {
+    if (!m.skim) return; const o = p.o; o.live = [m.skim[0], Math.min(range, m.skim[1])]; o.tight = this.slim;
+    if (o.kind === 'boomerang') { this.curveTo(p, Math.min(range, m.skim[2])); if (m.skim[1] < 0) o.live = [1e9, 0]; else delete o.live; return; } // it curves: only a throw into the sky is a miss for sure
+    p.startAt(by.x + Math.cos(p.angle) * 14, by.y + Math.sin(p.angle) * 14);
+    if (o.kind === 'bee') { o.homing = null; o.seek = 0; p.angle = m.aim; p.vx = Math.cos(m.aim) * o.speed; p.vy = Math.sin(m.aim) * o.speed; } // nobody to chase: it flies where you point
+    const end = Math.min(range, m.skim[2]); if (end - o.live[1] > 16) o.burst = false; // ended up in the air or high on a wall
+    p.life = Math.min(p.life, Math.max(20, end) / Math.max(1, o.speed));
   }
+  /** t211: a shot at the bug under the crosshair is for that bug: the ones beside the line are only hit if it touches them as drawn. */
+  private aimedShot(p: Projectile, tgt: Enemy) { const o = p.o; o.tight = this.slim; if (o.kind === 'boomerang') { this.curveTo(p, dist(p, tgt)); return; } // a glaive cuts all along its curve
+    if (o.aimed !== false) o.mark = tgt; if (o.kind === 'bee') o.seek = 3 / (this.map.mpp ?? 0.05); }
+  /** t211: throw a glaive wide by just enough that its curve crosses the line of sight at the distance aimed at. */
+  private curveTo(p: Projectile, d: number) { const R = p.o.speed / BOOM_TURN; p.angle += 0.8 - Math.asin(Math.min(1, d / (2 * R))); }
+  /** How much narrower than the 2D game's hit circles bodies are drawn in first person (the big maps have few px per metre). */
+  private get slim() { return Math.min(1, 0.05 / (this.map.mpp ?? 0.05)); }
   /** A possessed tower pulls the trigger: its own projectile / damage / rate, aimed by the player. */
   manualTowerFire(tw: Tower, c: CombatStats, shotNo: number) {
     const kit = MANUAL_KIT[tw.data.id];
@@ -1056,7 +1070,8 @@ export class Game {
     const direct = !!tgt && tgt === m.target;
     const c2: CombatStats = direct ? { ...c, damage: c.damage * MANUAL_BONUS, specialDamage: c.specialDamage != null ? c.specialDamage * MANUAL_BONUS : undefined } : c;
     if (!tgt) {
-      const ex = tw.x + Math.cos(m.aim) * range, ey = tw.y + Math.sin(m.aim) * range;
+      const lobs = tw.data.projectile === 'melon' || tw.data.projectile === 'glue', far = lobs && m.skim ? Math.max(3 / (this.map.mpp ?? 0.05), Math.min(range, m.skim[2])) : range; // t211: a lob lands where you point
+      const ex = tw.x + Math.cos(m.aim) * far, ey = tw.y + Math.sin(m.aim) * far;
       if (tw.data.hitscan || c.chain || c.devour != null) { this.fx({ kind: 'beam', x: tw.x, y: tw.y - 14, x2: ex, y2: ey, color: '#ffe08a', width: 2, dur: 0.08 }); this.towerShotSfx(tw); return; }
       // a free shot down the crosshair: fake 'target' at the aim point (projectiles fly on and can still hit)
       tgt = { x: ex, y: ey, ang: m.aim, alive: false, data: { speed: 0, boss: false, radius: 0 }, maxHp: Infinity } as unknown as Enemy;
@@ -1064,7 +1079,7 @@ export class Game {
     if (direct) this.stats.manualHits++;
     const n0 = this.projectiles.length;
     this.towerFire(tw, [tgt], c2, shotNo, direct && m.zone && tgt ? { zone: m.zone, zoneUid: tgt.uid } : undefined);
-    if (!direct) for (const p of this.projectiles.slice(n0)) if (!p.o.lob && p.o.kind !== 'bee' && p.o.kind !== 'boomerang') this.freeShot(p, m, Math.min(range, reach));
+    if (m.skim) for (const p of this.projectiles.slice(n0)) if (!p.o.lob) { if (direct) this.aimedShot(p, tgt); else this.freeShot(p, m, Math.min(range, reach), tw); }
   }
   /** A possessed troop fires its own weapon down the crosshair. */
   manualUnitAttack(u: Unit, t: UnitTier) {
@@ -1080,17 +1095,19 @@ export class Game {
     if (tgt) {
       if (direct && own) this.stats.manualHits++;
       this.shotWeak = direct && m.zone && tgt === m.target ? { zone: m.zone, zoneUid: tgt.uid } : null; // t177 weakspots
-      this.unitAttack(u, tgt, t, direct ? MANUAL_BONUS : 1); this.shotWeak = null; return;
+      const n0 = this.projectiles.length; this.unitAttack(u, tgt, t, direct ? MANUAL_BONUS : 1); this.shotWeak = null;
+      if (direct && m.skim) for (const p of this.projectiles.slice(n0)) this.aimedShot(p, tgt);
+      return;
     }
     if (t.stats.range < 60) { this.fx({ kind: 'text', x: u.x + Math.cos(m.aim) * 20, y: u.y - 12, text: '⚔', color: '#fff', dur: 0.2 }); return; }
     const from = { x: u.x + u.facing * 8, y: u.y - 12 };
     this.unitShotSfx(u, w, true); // a teammate's free shot down their crosshair is heard too
     if (w.hitscan) { this.fx({ kind: 'beam', x: from.x, y: from.y, x2: u.x + Math.cos(m.aim) * range, y2: u.y + Math.sin(m.aim) * range, color: '#ffe08a', width: 1.5, dur: 0.08 }); return; }
     const crit = Math.random() < 0.08, dmg = t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
-    const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir,
+    const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: m.skim ? u.y : u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir,
       hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit, fp: true }, burst: kit?.burst });
     if (kit?.burst) pr.life = Math.max(40, Math.min(range, reach)) / 800; // the shell lands where the crosshair meets the ground / wall
-    else this.freeShot(pr, m, Math.min(range, reach));
+    this.freeShot(pr, m, Math.min(range, reach), u);
     this.projectiles.push(pr);
   }
   /** Tesla Coil: lightning jumps target -> nearest unhit enemy (80% damage per jump). */
@@ -1114,7 +1131,8 @@ export class Game {
     const ang = Math.atan2(tgt.y - from.y, tgt.x - from.x);
     const len = Math.max(dist(from, tgt) + 40, opts?.reach ?? (dist(from, tgt) + 60));
     const ex = from.x + Math.cos(ang) * len, ey = from.y + Math.sin(ang) * len;
-    const hits = this.enemies.filter((e) => e.alive && (!e.data.air || hit?.antiAir) && segDist(e, from, { x: ex, y: ey }) < e.data.radius + 4)
+    const K = (hit?.src as Unit | Tower | undefined)?.manual?.skim ? this.slim : 0; // t211: a player's own shot: the one under the crosshair, and with a piercing round whoever it really goes through
+    const hits = this.enemies.filter((e) => e.alive && (!e.data.air || hit?.antiAir) && (!K || pierce > 1 || e === tgt) && segDist(e, from, { x: ex, y: ey }) < (e.data.radius + 4) * (K || 1))
       .sort((a, b) => dist2(a, from) - dist2(b, from)).slice(0, pierce);
     if (!hits.includes(tgt) && tgt.alive) hits.unshift(tgt);
     for (const e of hits) e.takeDamage(this, dmg, type, from, hit);
@@ -1212,7 +1230,8 @@ export class Game {
     const hit: HitOpts = { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap') || u.pkAp, src: u, crit, fp: !!u.manual };
     if (this.shotWeak && u.manual) { hit.zone = this.shotWeak.zone; hit.zoneUid = this.shotWeak.zoneUid; }
     if (t.stats.range < 60) {
-      if (w.splash) this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, u, 'boom', { ...hit, ap: true });
+      const K = u.manual?.skim ? this.slim : 1; // t211: seen from behind the hammer, its shockwave is as wide as it looks (it reached 6 m around you on the big maps)
+      if (w.splash) this.splash(tgt.x, tgt.y, K < 1 ? Math.max(6, w.splash * K - 14 * (1 - K)) : w.splash, dmg, w.type, u, 'boom', { ...hit, ap: true });
       else tgt.takeDamage(this, dmg, w.type, u, hit);
       this.fx({ kind: 'text', x: tgt.x, y: tgt.y - 12, text: '⚔', color: '#fff', dur: 0.25 }); return;
     }
@@ -1225,7 +1244,7 @@ export class Game {
     }
     // a player-aimed shot flies at the bug under the crosshair; path-based lead is for the AI (Overrun bugs roam off the lanes,
     // so leading them along the path threw shells sideways)
-    const ulp = u.manual ? { x: tgt.x, y: tgt.y } : this.leadPoint({ x: u.x, y: u.y - 10 }, tgt, 800), ang = Math.atan2(ulp.y - (u.y - 10), ulp.x - u.x);
+    const ulp = u.manual && this.overrun ? { x: tgt.x, y: tgt.y } : this.leadPoint({ x: u.x, y: u.y - 10 }, tgt, 800), ang = Math.atan2(ulp.y - (u.y - 10), ulp.x - u.x);
     this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: ang, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir, hit }));
   }
   lobAcid(from: Enemy, target: Damageable, dmg: number) {

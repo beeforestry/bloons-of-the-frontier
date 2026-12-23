@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { assetUrl } from '../assetUrl';
 
-import { detailSurface } from './surfaceDetail';
+import { detailSurface, groundBounce } from './surfaceDetail';
 import { BUG_BUILD } from './bugs3d';
 import { TROOP_BUILD, spartanShield } from './troops3d';
 import { buildTrooper } from './trooper3d';
@@ -51,6 +51,7 @@ function loadScene(name: string): Promise<THREE.Group> {
         const mat = m.material as THREE.MeshStandardMaterial;
         if (mat && m.geometry.hasAttribute('uv')) detailSurface(mat);
         if (mat && 'envMapIntensity' in mat) mat.envMapIntensity = 0.85;
+        if (mat?.isMeshStandardMaterial && /zeppelin|moab|gargoyle/.test(name)) groundBounce(mat);
       });
       return root;
     });

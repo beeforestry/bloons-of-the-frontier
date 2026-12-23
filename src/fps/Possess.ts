@@ -25,7 +25,7 @@ import { unitById } from '../data/units';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { Enemy } from '../entities/Enemy';
-import { ovMonster, ovUnit, ovStation, SURV } from '../overrun/data';
+import { ovMonster, ovUnit, ovStation, SURV, BOSS_REGEN } from '../overrun/data';
 import { Lobs3d } from './lobs3d';
 import type { AbilityId, ManualCtl } from '../core/types';
 import { factionInfo } from '../data/factions';
@@ -220,6 +220,8 @@ export class Possess {
   readonly isBug: boolean; readonly ovr: boolean;
   /** t210: the playable blimp: flies where you look. */
   readonly isFly: boolean;
+  /** t210: bosses and the Beekeeper are played from behind, so you see them walk, turn and fight; insects stay in first person. */
+  readonly third: boolean; private body = { h: 2.5, len: 3 }; private hideMe = false; private bodyAng = 0; private faceT = 0; private faceN = 0;
   /** t78: monster ability presses (sent with the control state). */
   abN = 0; ab2N = 0; private sentAb = 0; private bugEye = 0.9;
   /** t50 warzone styling is Tropical only (terrain alone no longer implies it: El Morro has real terrain too). */
@@ -394,7 +396,7 @@ export class Possess {
   private ray = new THREE.Raycaster(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3s = new THREE.Vector3();
 
   constructor(readonly host: PossessHost, obj: Target, opts: PossessOpts = {}) {
-    this.g = host.g; this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.isFly = obj instanceof Enemy && !!ovMonster(obj.data.id).fly; this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
+    this.g = host.g; this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.isFly = obj instanceof Enemy && !!ovMonster(obj.data.id).fly; this.third = obj instanceof Enemy && (!!obj.data.boss || obj.data.id === 'apiarist'); this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
     this.g.footRule = (u, x0, y0, x1, y1) => u === this.obj && !this.spec && this.footBlocked(x0, y0, x1, y1);
     this.root = document.createElement('div'); this.root.id = 'possess-root'; document.body.appendChild(this.root);
     document.body.classList.add('possess-on'); document.body.classList.toggle('ps-touch-on', this.touch);
@@ -762,7 +764,7 @@ export class Possess {
     const fc = f as FortGrid & { t93?: ReturnType<typeof carveMorro> }, lay = fc.t93 ?? carveMorro(f, garitaSpots(f, envG));
     this.fort = f; setFineHeights(g.map.id, (x, y) => fortH(f, x, y));
     // t130b: steep battered masonry faces + cordon (reshapes the fine heights in front of each wall first, so the mesh follows)
-    fillSlits(f);
+    { const fs = f as typeof f & { slits?: boolean }; if (!fs.slits) { fs.slits = true; fillSlits(f); } } // once: the grid is kept, and by the next visit the passages are cut into it
     { const ps = morroPassages(f, S); setRoof(g.map.id, PASSAGES.roof); this.scene.add(ps); this.solid(ps); } // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
     { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
     const step = this.vm.quality === 'high' ? 1 : 2;
@@ -882,14 +884,9 @@ export class Possess {
       this.bugEye = Math.max(0.55, h * 0.95);
       // eye just behind the head: the front ~third of the body shows under the crosshair
       model.position.set(-(box.min.x + box.max.x) / 2, -box.min.y - this.bugEye - h * 0.14, -box.min.z - len * 0.4);
-      if (o.data.boss) { // t197: a boss is seen from just behind and above its head, so its shoulders and arms fill the bottom of the view
-        this.bugEye = h * 0.98; model.position.y = -box.min.y - this.bugEye - h * 0.1; model.position.z = -(box.min.z + box.max.z) / 2 - len * 0.5 - h * 0.32;
-      }
-      if (o.data.id === 'apiarist') { // t210: over the Beekeeper's shoulder: hat and tank at the bottom of the view
-        const q = 2 / (h / k); model.scale.setScalar(q); this.bugEye = 2.35; model.position.set(-(box.min.x + box.max.x) / 2 * q / k, -box.min.y * q / k - 2.55, -(box.min.z + box.max.z) / 2 * q / k - 1.45);
-      }
-      if (this.isFly) { // t210: from just over the stern: the whole hull ahead of you, below the crosshair
-        this.bugEye = h * 0.62; model.position.set(-(box.min.x + box.max.x) / 2, -(box.min.y + box.max.y) / 2 - this.bugEye - h * 0.1, -(box.min.z + box.max.z) / 2 - len * 0.62);
+      if (this.third) { // t210: its own body stands in the world like everyone else's: the camera turns around a point over its head
+        const q = o.data.boss ? 1 : 2 / h; this.body = { h: h * q, len: len * q }; this.bugEye = this.isFly ? h * 0.42 : h * q * 1.06;
+        return swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_' + glb, 0.01);
       }
       model.traverse((x) => { x.castShadow = false; });
       const g = new THREE.Group(); g.add(model);
@@ -1288,7 +1285,7 @@ export class Possess {
           <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span></div>
         <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? '🗺 Tactical map (E/Tab)' : '⏏ Exit (Esc/E)'}</button></div>
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
-          <small>${mon ? `${mon.blurb} · bite ${mon.bite}` : `${this.isTower ? 'Stationary turret' : this.ovr ? 'WASD move' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ${this.ovr && !this.isTower ? 'R reload · V perks' : 'ammo ∞'}`}</small></div>
+          <small>${mon ? `${mon.blurb} · bite ${mon.bite}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : `${this.isTower ? 'Stationary turret' : this.ovr ? 'WASD move' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ${this.ovr && !this.isTower ? 'R reload · V perks' : 'ammo ∞'}`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">${mon.icons[0]} ${mon.ability}<br><small>Q${mon.fly ? '' : ' / Space'}</small><i></i></button>${mon.ability2 ? `<button data-bug="2">${mon.icons[1]} ${mon.ability2}<br><small>R / 2</small><i></i></button>` : ''}` : ''}</div>
         <div class="ps-help${mon ? ' mon' : ''}">${mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : ' · R reload · V perks'}` : 'Esc or E: back to the 2D map'} · P pause</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
@@ -1551,7 +1548,7 @@ export class Possess {
     this.el.cross.style.display = k >= 0.55 ? 'none' : '';
   }
   /** t209: the window lost focus (a call, another app, alt-tab): nothing stays pressed, so the gun never fires by itself. */
-  private letGo = () => { this.firing = this.padFire = false; this.fireId = -1; this.keys.clear(); this.sprint = false; };
+  private letGo = () => { this.firing = this.padFire = false; this.fireId = -1; this.keys.clear(); this.sprint = false; this.padMove.x = this.padMove.y = 0; if (!this.spec && this.alive && this.obj.manual) this.g.possessCtl(this.obj, { ...this.ctl, fire: false, mx: 0, my: 0, mz: 0 }); }; // the sim goes on without frames
   private onLock = () => { this.locked = document.pointerLockElement === this.renderer.domElement; if (!this.locked) { this.firing = false; this.setAds(false); } };
   private onMouse = (e: MouseEvent) => { if (this.locked && !this.g.paused) this.look(e.movementX, e.movementY); };
   private look(dx: number, dy: number) {
@@ -1633,12 +1630,13 @@ export class Possess {
   }
   /** t199: the ground you can reach on foot from here, on a 0.5 m grid; null = plenty (t209: 80 m²; you can jump down anywhere, so
    *  less than that is a pit you jumped into). */
-  private pit(x0: number, y0: number): Set<number> | null {
+  private pit(x0: number, y0: number, home?: Set<number>, ox = 0, oy = 0): Set<number> | null {
     const g = this.g, st = 0.5 / (g.map.mpp ?? 0.05), seen = new Set<number>([0]), q: [number, number][] = [[0, 0]];
     for (let n = 0; n < q.length; n++) {
       const [i, j] = q[n], x = x0 + i * st, y = y0 + j * st;
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const k = (i + a) * 4096 + j + b; if (seen.has(k)) continue;
+        if (home?.has(Math.round((x + a * st - ox) / st) * 4096 + Math.round((y + b * st - oy) / st))) continue; // back into the pit it left: known ground
         if (!g.walkable(x + a * st, y + b * st, x, y) || this.footBlocked(x, y, x + a * st, y + b * st)) continue;
         seen.add(k); if (seen.size >= 320) return null; q.push([i + a, j + b]);
       }
@@ -1657,7 +1655,7 @@ export class Possess {
       at.push([r + Math.abs(standH(g.map, x, y) - h0) * 0.8, x, y]);
     }
     at.sort((a, b) => a[0] - b[0]);
-    for (const [, x, y] of at.slice(0, 24)) if (!this.pit(x, y)) { o.x = x; o.y = y; this.rescues++; return; }
+    for (const [, x, y] of at.slice(0, 24)) if (!this.pit(x, y, pit, o.x, o.y)) { o.x = x; o.y = y; this.rescues++; return; }
   }
   rescues = 0; private pushT = 0; private pushX = 0; private pushY = 0; private landed = false;
   /** Once when the walls have loaded, then whenever you push for a second and get nowhere. */
@@ -1717,13 +1715,14 @@ export class Possess {
     const e = this.ray.ray.origin, k = Math.hypot(d.x, d.z) / S, lim = Math.min(range, this.wall ? this.wall.dist : Infinity); let from = -1, to = -1, t = 0;
     for (; t <= lim; t += 0.5) {
       const above = e.y + d.y * t - standH(this.g.map, (e.x + d.x * t) / S, (e.z + d.z * t) / S);
-      if (above < -0.1) break; if (above < 2.1) { if (from < 0) from = t; if (to < 0 || t - to < 0.6) to = t; }
+      if (above < -0.1) break; if (above < 2.1) { if (to < 0 || t - to > 0.6) from = t; to = t; } // the last stretch: over the edge of your own ledge and down to where it lands
     }
     return [from < 0 ? 1e9 : from * k, to * k, t * k].map(Math.round) as [number, number, number];
   }
   /** t137: how far (map px, top-down) the crosshair ray stays within ~3 m of the ground: a swing or a flying dart may only hit
    *  bugs that far, so a shot that sails over a parapet into the sky can't tag a bug behind it. */
   private assistReach(d: THREE.Vector3, range: number) {
+    if (d.y > 0.6) return 0; // looking up into the sky
     const e = this.ray.ray.origin, hz = Math.hypot(d.x, d.z), lim = Math.min(range, this.wall ? this.wall.dist : Infinity);
     for (let t = 1; t <= lim; t += 1) {
       const x = (e.x + d.x * t) / S, z = (e.z + d.z * t) / S, above = e.y + d.y * t - standH(this.g.map, x, z);
@@ -2037,6 +2036,7 @@ export class Possess {
   }
   /** One frame of watching: a camera over the ally's shoulder that you can turn freely. */
   private specTick(dt: number): boolean {
+    this.level(this.obj.x, this.obj.y);
     const g = this.g, o = this.obj as Unit, S0 = S, h = standH(g.map, o.x, o.y), pivot = new THREE.Vector3(o.x * S0, h + (o.data.vehicle ? 2.8 : 1.9), o.y * S0);
     this.camera.rotation.set(this.pitch, this.yaw, 0); const back = new THREE.Vector3(0, 0, 1).applyEuler(this.camera.rotation);
     const far = o.data.vehicle ? 7.5 : 4.2, w = this.occl.hit(pivot, back, far + 0.3), want = Math.max(0.6, w ? w.dist - 0.3 : far);
@@ -2070,45 +2070,17 @@ export class Possess {
   /** Returns false once possession ended. */
   tick(dt: number): boolean {
     if (this.ovr && !this.isBug && !this.isTower && this.g.state === 'playing') { if (!this.specSync(dt)) return false; if (this.spec) { if (this.g.speed !== 1) this.g.speed = 1; return this.specTick(dt); } }
-    const g = this.g, o = this.obj;
+    const g = this.g, o = this.obj; if (!pad.active && (this.padFire || this.padMove.x || this.padMove.y)) { this.padFire = false; this.padMove.x = this.padMove.y = 0; } // the pad went away
     if (!o.alive || g.state !== 'playing' || (o.possessedBy >= 0 && o.possessedBy !== g.localPid && g.net !== 'solo')) { this.exit(o.alive ? undefined : this.ovr ? undefined : `${this.isTower ? 'Tower' : 'Troop'} lost — back to the map`); return false; }
     if (g.speed !== 1) g.speed = 1;
     // camera
-    const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.inVehicle && !this.isFly, g.shakeScale, eye.x, eye.z); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
-    if (!this.isTower && !this.inVehicle && !this.isFly) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
-    this.rideCamera(dt);
+    const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.isFly, g.shakeScale, eye.x, eye.z, !this.inVehicle); if (this.isBug && !this.isFly) eye.y = Math.max(eye.y, standH(g.map, o.x, o.y) + 0.35); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
+    if (!this.isTower && !this.inVehicle && !this.third) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
+    this.rideCamera(dt); if (this.third) this.follow(dt, eye);
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     // crosshair ray -> enemy under the crosshair (manual direct hit) / aim point on the ground
     this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
-    let best: Enemy | null = null, core: Enemy | null = null, bt = Infinity, bestHy = 0;
-    const range = this.rangePx() * S * 1.3;
-    const ro = this.ray.ray.origin, rd = this.ray.ray.direction, hh = Math.hypot(rd.x, rd.z);
-    // t209: aim assist, not an aimbot: only when nothing is under the crosshair, a second look a hair wider than the bodies (an angle, so
-    // it doesn't grow into a net up close; a thumb gets more than a mouse). Anything further off is a miss.
-    const tol = this.touch ? AIM_ASSIST.touch : pad.active ? AIM_ASSIST.pad : AIM_ASSIST.mouse, wide = (t: number) => Math.min(AIM_ASSIST.maxM, t * tol * (1 - 0.5 * this.adsK));
-    for (let pass = 0; pass < 2 && !best; pass++) for (const e of this.isBug ? [] : g.enemies) {
-      if (!e.alive || e === o) continue;
-      const c = this.v2.set(e.x * S, this.ey(e), e.y * S), r = enemyR(e) * (e.data.boss || e.data.id === 'moab' ? 1.3 : 1.25);
-      // t177 weakspots: ground mobs are picked along their whole drawn body (a vertical capsule from the feet to the head),
-      // so aiming high at the head or low at the legs still counts; bloons / flyers keep the old centre sphere.
-      const col = this.weakColumn(e), ws = col ? this.weakAt.get(e) : undefined;
-      if (ws) { // t203: the weak spot is hit first, even on a leg that sticks out of the body capsule
-        const t = (ws.x - ro.x) * rd.x + (ws.y - ro.y) * rd.y + (ws.z - ro.z) * rd.z, wr = this.weakR(e, t);
-        if (t > 0 && t <= range + r && t < bt && this.ray.ray.distanceSqToPoint(ws) < wr * wr) { bt = t; best = core = e; continue; }
-      }
-      if (col && hh > 1e-4) {
-        const t = ((e.x * S - ro.x) * rd.x + (e.y * S - ro.z) * rd.z) / (hh * hh);
-        if (t <= 0 || t > range + r || t >= bt) continue;
-        const px = ro.x + rd.x * t - e.x * S, pz = ro.z + rd.z * t - e.y * S, py = ro.y + rd.y * t;
-        const cy = Math.max(col.y0, Math.min(col.y1, py)), dy = py - cy;
-        const q = r + (pass ? wide(t) : 0);
-        if (px * px + pz * pz + dy * dy < q * q) { bt = t; best = e; bestHy = (Math.max(col.y0 - r * 0.3, Math.min(col.y1, py)) - col.gy) / col.h; }
-        continue;
-      }
-      const t = c.clone().sub(this.ray.ray.origin).dot(this.ray.ray.direction);
-      if (t <= 0 || t > range + r || t >= bt) continue;
-      { const q = r + (pass ? wide(t) : 0); if (this.ray.ray.distanceSqToPoint(c) < q * q) { bt = t; best = e; } }
-    }
+    const range = this.rangePx() * S * 1.3, hit = this.pick(range), { core, bt, bestHy } = hit; let best = hit.best;
     const zone: 'head' | 'body' | 'legs' | undefined = best && this.weakColumn(best) ? (core === best ? 'head' : bestHy <= WEAK_LEGS ? 'legs' : 'body') : undefined;
     this.aimZone = zone;
     const d = this.ray.ray.direction;
@@ -2127,7 +2099,7 @@ export class Possess {
       }
     }
     let aim = Math.atan2(d.z, d.x);
-    if (best) aim = Math.atan2(best.y - o.y, best.x - o.x);
+    if (this.third) { /* the camera looks past its head: straight ahead of both */ } else if (best) aim = Math.atan2(best.y - o.y, best.x - o.x);
     else if (d.y < -0.02) { const t = -(eye.y - standH(g.map, o.x, o.y)) / d.y; aim = Math.atan2(eye.z + d.z * t - o.y * S, eye.x + d.x * t - o.x * S); }
     this.el.cross.classList.toggle('on', !!best || (o instanceof Enemy && !!this.g.overrun?.prey?.(o, aim)));
     if (this.build?.active && !g.paused) this.build.update(this.ray.ray, dt, this.wall?.dist);
@@ -2151,6 +2123,7 @@ export class Possess {
       wish[0] = fwx * fx * cp + rx * sx; wish[1] = fwz * fx * cp + rz * sx; mz = Math.max(-1, Math.min(1, Math.sin(this.pitch) * fx + up));
     }
     this.watchStuck(dt, Math.abs(fx) + Math.abs(sx) > 0.3);
+    if (this.third) { if (this.firing || this.padFire || this.abN + this.ab2N !== this.faceN) { this.faceN = this.abN + this.ab2N; this.faceT = 0.9; } this.faceT -= dt; this.bodyAng = this.faceT <= 0 && Math.abs(wish[0]) + Math.abs(wish[1]) > 0.1 ? Math.atan2(wish[1], wish[0]) : aim; } // it turns the way it walks, and to where you aim when it strikes
     const sprinting = this.sprint && this.canRun && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     if (sprinting && !this.isBug && (this.firing || this.padFire)) this.sprint = false;
@@ -2459,7 +2432,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private fpStart = performance.now() / 1000;
   /** Pose a walking enemy into `o` (position / rotation / scale); returns the hit-flash amount 0..1 for tinting. */
   private enemyPose(o: THREE.Object3D, e: Enemy, x: number, gh: number, z: number, k: number, ph: number | null, dt: number): number {
-    const A = ENEMY_FEEL, now = performance.now() / 1000, want = -e.ang;
+    const A = ENEMY_FEEL, now = performance.now() / 1000, want = -(e === this.obj ? this.bodyAng : e.ang);
     let a = this.eAnim.get(e);
     if (!a) {
       a = { yaw: want, fl: 0, hf: 0, hp: e.hp, bite: e.ov?.biteCd ?? 0, lunge: 0, born: e.hunt && now - this.fpStart > 1.5 ? now : -1 };
@@ -2507,7 +2480,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const eg: Record<string, string> = {};
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e);
-      if (e === me) continue; // t78: a turned monster doesn't render its own body (the viewmodel shows its head)
+      if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
       const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id;
       if (e.ov.reinforcement) {
         let model = this.bossModels.get(e);
@@ -2531,7 +2504,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         continue;
       }
       if (e.data.boss || id === 'moab' || e.data.air) {
-        const m = this.bossModel(e), k = Math.max(1, e.data.radius * SZ * 0.9), glb = m.userData.glb as string | undefined;
+        const m = this.bossModel(e), k = Math.max(1, e.data.radius * SZ * 0.9), glb = m.userData.glb as string | undefined; if (e === me) m.visible = true;
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
         const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh;
         if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, gh, z, k, null, dt); // walkers: smooth turn + flinch (no step bob on giants)
@@ -2998,6 +2971,39 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const e = this.g.enemies.filter((x) => x.alive && (x.x - o.x) ** 2 + (x.y - o.y) ** 2 < r * r).sort((a, b) => (a.x - o.x) ** 2 + (a.y - o.y) ** 2 - ((b.x - o.x) ** 2 + (b.y - o.y) ** 2))[0];
     if (!e) return false; this.aimAt(e.x, e.y, this.ey(e)); return true;
   }
+  /** The enemy on the aim ray (this.ray), within `range` metres: exactly, else with a little aim assist. `core` = its weak spot. */
+  private pick(range: number) {
+    let best: Enemy | null = null, core: Enemy | null = null, bt = Infinity, bestHy = 0;
+    const ro = this.ray.ray.origin, rd = this.ray.ray.direction, hh = Math.hypot(rd.x, rd.z);
+    // t209: aim assist, not an aimbot: only when nothing is under the crosshair, a second look a hair wider than the bodies (an angle, so
+    // it doesn't grow into a net up close; a thumb gets more than a mouse). Anything further off is a miss.
+    const tol = this.touch ? AIM_ASSIST.touch : pad.active ? AIM_ASSIST.pad : AIM_ASSIST.mouse, wide = (t: number) => Math.min(AIM_ASSIST.maxM, t * tol * (1 - 0.5 * this.adsK));
+    for (let pass = 0; pass < 2 && !best; pass++) for (const e of this.isBug ? [] : this.g.enemies) {
+      if (!e.alive || e === this.obj) continue;
+      const c = this.v2.set(e.x * S, this.ey(e), e.y * S), r = enemyR(e) * (e.data.boss || e.data.id === 'moab' ? 1.3 : 1.25);
+      { const ex = c.x - ro.x, ez = c.z - ro.z, d = Math.hypot(ex, ez); if (hh > 0.35 && d < r * 1.4 && ex * rd.x + ez * rd.z < d * hh * 0.45) continue; } // t211: right up against your back or side is not in front of you
+      // t177 weakspots: ground mobs are picked along their whole drawn body (a vertical capsule from the feet to the head),
+      // so aiming high at the head or low at the legs still counts; bloons / flyers keep the old centre sphere.
+      const col = this.weakColumn(e), ws = col ? this.weakAt.get(e) : undefined;
+      if (ws) { // t203: the weak spot is hit first, even on a leg that sticks out of the body capsule
+        const t = (ws.x - ro.x) * rd.x + (ws.y - ro.y) * rd.y + (ws.z - ro.z) * rd.z, wr = this.weakR(e, t);
+        if (t > 0 && t <= range + r && t < bt && this.ray.ray.distanceSqToPoint(ws) < wr * wr) { bt = t; best = core = e; continue; }
+      }
+      if (col && hh > 1e-4) {
+        const t = ((e.x * S - ro.x) * rd.x + (e.y * S - ro.z) * rd.z) / (hh * hh);
+        if (t <= 0 || t > range + r || t >= bt) continue;
+        const px = ro.x + rd.x * t - e.x * S, pz = ro.z + rd.z * t - e.y * S, py = ro.y + rd.y * t;
+        const cy = Math.max(col.y0, Math.min(col.y1, py)), dy = py - cy;
+        const q = r + (pass ? wide(t) : 0);
+        if (px * px + pz * pz + dy * dy < q * q) { bt = t; best = e; bestHy = (Math.max(col.y0 - r * 0.3, Math.min(col.y1, py)) - col.gy) / col.h; }
+        continue;
+      }
+      const t = c.clone().sub(this.ray.ray.origin).dot(this.ray.ray.direction);
+      if (t <= 0 || t > range + r || t >= bt) continue;
+      { const q = r + (pass ? wide(t) : 0); if (this.ray.ray.distanceSqToPoint(c) < q * q) { bt = t; best = e; } }
+    }
+    return { best, core, bt, bestHy } as { best: Enemy | null; core: Enemy | null; bt: number; bestHy: number };
+  }
   /** Enemy centre height including the ground under it. */
   private ey(e: Enemy) { return e.ov.alt ?? enemyY(e) + standH(this.g.map, e.x, e.y); }
   /** t177: vertical body column of a ground mob (metres): ground, feet, top of the drawn model, drawn height. Null for bloons / flyers. */
@@ -3050,6 +3056,14 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   /** t101b: horizon tilt in degrees = how far the camera's right axis leans out of the horizontal plane (0 = level). */
   /** t147: while you drive a Raider / Scorpion, the cabin rides its suspension: the camera rises and falls with the body and
    *  takes its pitch / roll, seen from wherever you are looking (look out the side on a camber and the view tips that way). */
+  /** t210: third person: behind and above the boss you play, closer when a wall is in the way. Moves `eye` to where the camera is. */
+  private follow(dt: number, eye: THREE.Vector3) {
+    const B = this.body, back = new THREE.Vector3(0, 0, 1).applyEuler(this.camera.rotation), far = Math.max(3.6, this.isFly ? B.len * 0.95 + B.h * 0.5 : B.h * 1.6 + B.len * 0.5);
+    const w = this.occl.hit(this.camera.position, back, far + 0.4), want = Math.max(0.5, w ? w.dist - 0.35 : far);
+    this.specD = want < this.specD ? want : this.specD + (want - this.specD) * Math.min(1, dt * 4);
+    const c = this.camera.position.addScaledVector(back, this.specD); c.y = Math.max(c.y, standH(this.g.map, c.x / S, c.z / S) + 0.6, 0.6);
+    this.hideMe = this.specD < Math.max(1.4, far * 0.3); eye.copy(c);
+  }
   private rideCamera(dt: number) {
     const o = this.obj;
     if (!(o instanceof Unit) || !o.data.vehicle) { this.myRig = null; return; }

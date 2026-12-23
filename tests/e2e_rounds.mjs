@@ -115,7 +115,7 @@ try {
   const pts0 = await E(() => window.__overrun.state().players[0].points);
   await E(() => { window.__overrun.spawnNear('charger', 1, 70); });
   await pg.waitForTimeout(300);
-  await E(() => { const c = window.__possess.cur, ov = window.__overrun.ov, e = [...ov.mobs].find((m) => m.alive && m.data.id === 'charger'); if (e) c.aimAt(e.x, e.y, 0.8); });
+  await E(() => { const c = window.__possess.cur, ov = window.__overrun.ov, e = [...ov.mobs].find((m) => m.alive && m.data.id === 'charger'); if (e) c.aimAt(e.x, e.y, c.standAt(e.x, e.y) + 0.6); });
   await E(() => window.__possess.cur.setFire(true)); await pg.waitForTimeout(2500); await E(() => window.__possess.cur.setFire(false));
   const pts1 = await E(() => window.__overrun.state().players[0].points);
   check(pts1 > pts0, `hits / kills pay points (${pts0} → ${pts1} ★)`);

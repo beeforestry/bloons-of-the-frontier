@@ -319,7 +319,7 @@ export class OverrunUI {
       sc.innerHTML = `<div class="ov-card bug"><h2>☠ You were overrun</h2>
         <p class="ov-sub">The hive takes you. Choose the mob or boss you rise as, then hunt down the survivors. ${p.respawnT > 0 ? `Respawn in <b>${Math.ceil(p.respawnT)}</b>s` : p.mon ? 'Rising…' : '<b>Pick a monster</b>'}${taken ? ` ${esc(pname(taken))} is already the hive's boss.` : ''}</p>
         <div class="ov-grid">${OV_MONSTERS.map((m) => `<button class="ov-pick bug${m.boss ? ' boss' : ''}${p.mon === m.id ? ' on' : ''}" data-mon="${m.id}"${m.boss && taken ? ' disabled' : ''}>${m.boss ? '<span class="tag">BOSS</span>' : ''}
-          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${m.hp} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? 'ram' : 'bite ' + m.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}</small><p>${esc(m.blurb)}</p></button>`).join('')}</div>
+          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${m.hp}${m.boss ? ' (heals)' : ''} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? 'ram' : 'bite ' + m.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}</small><p>${esc(m.blurb)}</p></button>`).join('')}</div>
         <p class="ov-help">Click / hold to bite · WASD prowl · <b>Shift: run</b> · <b>Q</b> and <b>R</b>: abilities. The Zeppelin flies where you look. You can't place towers as a monster.</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => { const why = this.h.act('turn', { id: b.dataset.mon }); if (why) this.h.g.toast(why, '#ff8a7a'); else { p.mon = b.dataset.mon!; sc.dataset.sig = ''; this.tick(); } });
       return;

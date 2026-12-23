@@ -654,10 +654,16 @@ On El Morro you could step through walls, drop off them, walk out to sea and rea
 ## El Morro without invisible walls (t209)
 You can jump down from anything and hop onto low steps; only what is drawn as a wall stops you. The vault over the sally port is back, so the north and south decks connect. In Hive Rounds, jumping the bastion wall opens that zone. AI squadmates jump down after you. Tests: `npm run test:reach` floods the fort with the walking rules and checks that every deck, yard and lawn can be reached; `node tests/e2e_walls.mjs` checks that nobody walks through or up a wall, out to sea or off the map.
 
-## You have to aim (t209)
-In first person a shot only hits what the crosshair is on. Aim assist (`AIM_ASSIST` in `Possess.ts`) widens the bodies by a hair with a mouse and a little more with a thumb or a pad, and slows the look while on target. Before, a shot that missed could still hit whoever stood along the way you faced. A tower's homing bees still pick their own target. Losing the window lets go of the trigger. Test: `npm run test:aim`.
+## You have to aim (t209, t211)
+In first person a shot only hits what the crosshair is on. Aim assist (`AIM_ASSIST` in `Possess.ts`) widens the bodies by a hair with a mouse and a little more with a thumb or a pad, and slows the look while on target. Before, a shot that missed could still hit whoever stood along the way you faced, and on the big maps (0.125 m per map px) the 2D hit circles reached bugs up to 3 m beside the line.
 
-## Playable monsters (t209)
+- A shot at the bug under the crosshair is for that bug (`mark`); the ones beside the line are only hit if it touches them as drawn (`tight`, `Game.slim`). A miss flies on to where the crosshair meets the ground (`skim`) and hits only who it passes through on the way.
+- Blades, the Tesla Coil and the Snapjaw reach what is within 40° of where you look, never behind you. Bees fly where you point and only chase what you aimed at. Mortar and glue lobs land where you point; a glaive's curve crosses the crosshair.
+- Shots leave on your line of sight, not from the 2D sprite's muzzle.
+- Losing the window or the pad lets go of the trigger, and your survivor holds fire while you are on the tactical map.
+- Tests: `npm run test:aim`, `npx tsx tests/manual_weapons.ts`.
+
+## Playable monsters (t209, t211)
 Survivors run at about 5 m/s, so every monster now keeps up when it runs (Shift, L3 or RUN on touch).
 
 | Monster | Walk / run (m/s) | Q | R |
@@ -672,7 +678,13 @@ Survivors run at about 5 m/s, so every monster now keeps up when it runs (Shift,
 | Zombie Dreadnought (boss) | 4.6 / 7.8 | Ground smash | Hurl boulder |
 | Balloon Zeppelin (boss) | 8 / 12.5 | Carpet bombs | Drop the swarm |
 
-The giants' steps hurt whoever is near, more when they run. The Zeppelin flies where you look (Space up, C down), over walls and water, and rams: the faster, the harder. Numbers: `OV_MONSTERS`, `STOMP`, `FLY`, `LOB` in `src/overrun/data.ts`; rules in `powers.ts`. Test: `npm run test:monster`.
+Bosses and the Beekeeper are played in third person (`Possess.follow`): the camera hangs behind and above, comes closer when a wall is in the way, and the body turns to where it walks, or to the crosshair when it attacks. Insects stay in first person.
+
+Bosses have 2600 (Titan), 3000 (Scarab), 4000 (Dreadnought) and 2800 (Zeppelin) health, the Hive Brute 9 × its bug's. After 5 s without being hurt they heal 2% a second (`BOSS_REGEN`), and broken legs knit once they are whole again.
+
+In co-op the host decides every hit; the others see the same abilities, steps, bombs and boulders (`pow` event, `powers.load`).
+
+The giants' steps hurt whoever is near, more when they run. A boulder is thrown at the nearest survivor or tower in front of it. The Zeppelin flies where you look (Space up, C down), over walls and water, and rams: the faster, the harder. Numbers: `OV_MONSTERS`, `STOMP`, `FLY`, `LOB` in `src/overrun/data.ts`; rules in `powers.ts`. Test: `npm run test:monster`.
 
 ## Bug reports without an account (t199)
 **Send** in the 🐞 form (F8) used to open a GitHub page, so testers without a GitHub account could not report. It now delivers the report itself, with the picture, and says so. If there is no connection the report is kept and sent the next time the game opens. GitHub is still there as its own button. The turn-your-phone card in first person has its own report button.

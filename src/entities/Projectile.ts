@@ -7,7 +7,7 @@ import type { Enemy } from './Enemy';
 
 export interface ProjectileOpts {
   kind: ProjectileKind; x: number; y: number; angle: number; speed: number; damage: number; type: DamageType;
-  /** t209: a player's shot with nobody under the crosshair: it can only hit bodies as drawn, between these distances flown (map px) */ live?: [number, number]; tight?: number;
+  /** t209: a player's shot with nobody under the crosshair: it can only hit bodies as drawn, between these distances flown (map px) */ live?: [number, number]; tight?: number; /** t211: the bug the player had under the crosshair: the shot is for that one, it doesn't stop on others the crosshair passes over */ mark?: Enemy | null; /** t211: how far (map px) a bee looks for a new target; default 220 */ seek?: number;
   pierce: number; splash?: number; slow?: number; homing?: Enemy | null; lob?: { tx: number; ty: number; dur: number; arc?: number };
   /** t45 acid: lingering corrosive puddle left where it bursts. */
   pool?: { r: number; dur: number; dps: number };
@@ -20,6 +20,8 @@ export interface ProjectileOpts {
   burst?: boolean;
 }
 
+/** How fast a glaive's flight turns (rad/s). */
+export const BOOM_TURN = 3.1;
 export class Projectile {
   x: number; y: number; vx: number; vy: number; angle: number;
   alive = true; life = 2.2; spin = 0;
@@ -34,6 +36,8 @@ export class Projectile {
     this.origin = { x: o.x, y: o.y };
     if (o.kind === 'bee') { this.life = 3.2; this.height = 14; }
   }
+  /** t211: start on the line the player looks down (map px), not at the 2D sprite's muzzle. */
+  startAt(x: number, y: number) { this.x = this.sx = this.origin.x = x; this.y = this.sy = this.origin.y = y; }
   /** Height above ground for lobbed shots (render offset). */
   height = 0;
   /** Boomerang: arcs out and curves back to the thrower; enemies can be hit again on the return. */
@@ -44,7 +48,7 @@ export class Projectile {
     this.life -= dt;
     if (this.o.kind === 'boomerang') {
       this.boomT += dt;
-      const turn = 3.1; // rad/s curve -> ~1s loop
+      const turn = BOOM_TURN; // rad/s curve -> ~1s loop
       this.angle += turn * dt;
       this.vx = Math.cos(this.angle) * this.o.speed; this.vy = Math.sin(this.angle) * this.o.speed;
       if (!this.returned && this.boomT > 0.5) { this.returned = true; this.hit.clear(); }
@@ -65,7 +69,7 @@ export class Projectile {
     if (o.kind === 'bee') {
       // Hovering bee drone: re-acquire nearby enemy if original target died, weave gently, then dive to sting and die
       if (!o.homing || !o.homing.alive) {
-        let best: Enemy | null = null, bestD2 = 220 * 220;
+        let best: Enemy | null = null, bestD2 = (o.seek ?? 220) ** 2;
         for (const e of g.enemies) {
           if (!e.alive || !canHit(e, { hitsAir: o.hitsAir, hitsGround: o.hitsGround, antiAir: o.hit?.antiAir })) continue;
           const d2 = dist2(e, this);
@@ -95,10 +99,11 @@ export class Projectile {
     this.x += this.vx * dt; this.y += this.vy * dt;
     if (this.x < -50 || this.y < -50 || this.x > g.map.width + 50 || this.y > g.map.height + 50) { this.alive = false; return; }
     if (o.live) { const f = Math.hypot(this.x - this.sx, this.y - this.sy); if (f < o.live[0] || f > o.live[1]) return; }
+    const only = o.mark?.alive && !this.hit.has(o.mark) ? o.mark : null;
     for (const e of g.enemies) {
-      if (!e.alive || this.hit.has(e)) continue;
+      if (!e.alive || this.hit.has(e) || (only && e !== only) || (o.live && e.data.air)) continue;
       if (!canHit(e, { hitsAir: o.hitsAir, hitsGround: o.hitsGround, antiAir: o.hit?.antiAir })) continue;
-      if (dist2(e, this) > ((e.data.radius + 6) * (o.tight ?? 1)) ** 2) continue;
+      if (dist2(e, this) > ((e.data.radius + 6) * (e === o.mark ? 1 : o.tight ?? 1)) ** 2) continue;
       if (o.track && this.hit.size === 0) { g.stats.projHits++; if (o.aimed) g.stats.projAimHits++; }
       this.hit.add(e);
       if (o.splash) { this.alive = false; g.splash(this.x, this.y, o.splash, o.damage, o.type, this.origin, o.kind === 'flak' ? 'boom_fire' : o.kind.startsWith('acid') ? 'acid' : 'boom', o.hit, o.slow); if (o.pool) g.acidPool(this.x, this.y, o.pool, o.slow, o.type, o.hit); return; }

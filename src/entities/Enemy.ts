@@ -94,7 +94,7 @@ export class Enemy {
   possessedBy = -1;
   /** t78 Overrun per-monster AI / attack state (owned by the Overrun controller). */
   ov: { biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; brute?: boolean;
-    /** t210: second ability cooldown; height of a flying blimp (m, absolute) and its velocity (m/s); stride of a giant */ abil2Cd?: number; alt?: number; vel?: [number, number, number]; stride?: number; foot?: number } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
+    /** t210: second ability cooldown; height of a flying blimp (m, absolute) and its velocity (m/s); stride of a giant */ abil2Cd?: number; alt?: number; vel?: [number, number, number]; stride?: number; foot?: number; /** t211: health last step, seconds since it was last hurt, time to the next healing glow */ hpWas?: number; calm?: number; glowT?: number } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
   /** SAS 4-style near-death split state (Worm Swarm). */
   isSplitChild = false; splitDone = false; scaleMul = 1; flankSign = 0;
   /** Impact scatter pulse for Verlet 3D / 2D worm swarm visuals. */
@@ -390,7 +390,7 @@ export class Enemy {
   private popLayers(g: Game, overflow: number) {
     let over = overflow;
     for (let guard = 0; guard < 16; guard++) {
-      const child = this.childLayer;
+      const child = this.hunt ? null : this.childLayer; // t211: in survival a blimp (yours too) goes down in one piece
       if (!child) { this.die(g, over); return; }
       const d = this.data, count = d.children!.count;
       this.reward(g, d);
