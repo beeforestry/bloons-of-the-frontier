@@ -234,7 +234,7 @@ export class Renderer {
     for (const b of g.barriers) if (this.inView(b.x, b.y)) objs.push({ y: b.y, f: () => this.barrier(b) });
     for (const p of g.parked) if (this.inView(p.x, p.y, 120)) objs.push({ y: p.y, f: () => this.parkedVeh(p) });
     const mp = g.net !== 'solo';
-    for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y)) objs.push({ y: u.y, f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
+    for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y)) objs.push({ y: u.y, f: () => this.scaled(u.x, u.y + 14, () => { if (mp && (g.mode === 'coop' || g.mode === 'versus')) this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner % PCOLORS.length] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
     for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
@@ -971,7 +971,7 @@ export class Renderer {
       for (let i = 0; i < 4; i++) { const k = i / 4; c.beginPath(); c.arc(t.slide.fx + (t.x - t.slide.fx) * k, t.slide.fy + (t.y - t.slide.fy) * k + 18, 4 + i * 2, 0, 7); c.fill(); }
     }
     const big = (t.data.footprint ?? 1) > 1, top = big ? (t.data.airborne ? 230 : 140) : 38, pw = big ? 2.6 : 1;
-    if (this.g.net !== 'solo' && this.g.mode === 'coop') this.ownerRing(t.x, t.y + 18, 30 * pw, PCOLORS[t.owner] ?? '#fff');
+    if (this.g.net !== 'solo' && (this.g.mode === 'coop' || this.g.mode === 'versus')) this.ownerRing(t.x, t.y + 18, 30 * pw, PCOLORS[t.owner % PCOLORS.length] ?? '#fff');
     const bm = branchMark(t);
     if (this.g.rageT > 0 && t.t.combat) { // t106 Rage: flickering red-orange heat ring under every gun
       const c = this.ctx, T = this.g.time, k = 0.55 + 0.45 * Math.sin(T * 14 + t.uid);
@@ -990,7 +990,7 @@ export class Renderer {
     if (t.fused) this.fusedBadge(t.x + 22 * pw, t.y - top + 6);
     if (bm) this.specBadge(t.x - (t.fused ? 22 : -22) * pw, t.y - top + 6, bm.color, bm.glyph);
     if (t.possessedBy >= 0) this.possessBadge(t.x, t.y - top - 16, t.possessedBy);
-    if (t.health.frac < 0.999 || (this.g.net !== 'solo' && this.g.mode === 'coop')) this.bar(t.x, t.y - top, big ? 84 : 40, t.health.frac, t.disabled ? '#888' : this.g.net !== 'solo' && this.g.mode === 'coop' ? PCOLORS[t.owner] ?? '#5fe06a' : '#5fe06a', t.uid);
+    if (t.health.frac < 0.999 || (this.g.net !== 'solo' && (this.g.mode === 'coop' || this.g.mode === 'versus'))) this.bar(t.x, t.y - top, big ? 84 : 40, t.health.frac, t.disabled ? '#888' : this.g.net !== 'solo' && (this.g.mode === 'coop' || this.g.mode === 'versus') ? PCOLORS[t.owner % PCOLORS.length] ?? '#5fe06a' : '#5fe06a', t.uid);
     if (t.disabled) this.label(t.x, t.y - 46, 'OFFLINE', '#ff8a7a');
     if (t.garrisoned.length) this.label(t.x, t.y + 40, '●'.repeat(t.garrisoned.length) + '○'.repeat(Math.max(0, t.gSlots() - t.garrisoned.length)), '#7fd3ff', 11);
     if (t.farm && t.farm.crates > 0) { const n = Math.min(6, Math.ceil(t.farm.crates / 15)); for (let i = 0; i < n; i++) if (IMG.fx_crate) this.img(IMG.fx_crate, t.x + 26 + (i % 2) * 12, t.y + 14 - Math.floor(i / 2) * 11, 18); this.label(t.x + 32, t.y - 24, `¢${t.farm.crates}`, '#ffe14d', 11); }

@@ -1,6 +1,7 @@
 // =============================================================================
-// 1v1 ASYMMETRIC VERSUS (host-authoritative). The DEFENDER plays the normal kit
-// and earns credits from kills; the INVADER spends regenerating Threat Energy
+// 1-VS-ALL ASYMMETRIC VERSUS (host-authoritative, 2–8 players: 1 Invader vs
+// 1–7 Defenders). DEFENDERS play the normal kit and share HQ defense; the
+// INVADER spends regenerating Threat Energy (scaled with Defender count)
 // on enemy cards per lane, eco cards that raise regen, and three spells.
 // Major / boss cards are TELEGRAPHED (red marker) 2 s before they spawn.
 // Win: defender survives the match timer + the final Boss Push; invader wins
@@ -29,7 +30,7 @@ export const SPELLS: Spell[] = [
 ];
 export const TE_MAX = 100, TE_BASE = 1.6, ECO_MAX = 5, TELEGRAPH_S = 2;
 
-export interface VersusState { te: number; regen: number; eco: number; timer: number; total: number; phase: 'battle' | 'push' | 'done'; cd: Record<string, number>; inv: number; def: number; winner: 'defender' | 'invader' | null; played: number }
+export interface VersusState { te: number; regen: number; eco: number; timer: number; total: number; phase: 'battle' | 'push' | 'done'; cd: Record<string, number>; inv: number; def: number; defs: number[]; defScale: number; winner: 'defender' | 'invader' | null; played: number }
 
 export class Versus {
   s: VersusState;
@@ -38,11 +39,18 @@ export class Versus {
   private pushT = -1;
   /** Event sink (host broadcasts to clients). */
   emit: (ev: Record<string, unknown>) => void = () => {};
-  constructor(matchSeconds: number, inv: number, def: number) {
-    this.s = { te: 30, regen: TE_BASE, eco: 0, timer: matchSeconds, total: matchSeconds, phase: 'battle', cd: { emp: 0, surge: 0, smoke: 0 }, inv, def, winner: null, played: 0 };
+  private readonly teScale: number;
+  private readonly hpScale: number;
+  constructor(matchSeconds: number, inv: number, defs: number | number[]) {
+    const defList = Array.isArray(defs) ? (defs.length ? [...defs] : [inv === 0 ? 1 : 0]) : [defs];
+    const n = Math.max(1, defList.length);
+    this.teScale = 1 + 0.35 * (n - 1);
+    this.hpScale = 1 + 0.2 * (n - 1);
+    const startTe = Math.min(TE_MAX, Math.round(30 * (1 + 0.15 * (n - 1))));
+    this.s = { te: startTe, regen: TE_BASE * this.teScale, eco: 0, timer: matchSeconds, total: matchSeconds, phase: 'battle', cd: { emp: 0, surge: 0, smoke: 0 }, inv, def: defList[0], defs: defList, defScale: this.teScale, winner: null, played: 0 };
   }
-  /** Card HP grows over the match so late cards stay relevant vs upgraded towers. */
-  hpMul() { const el = this.s.total - Math.max(0, this.s.timer); return 1 + el / 150; }
+  /** Card HP grows over the match and scales with Defender count so 1v2–1v7 stays balanced. */
+  hpMul() { const el = this.s.total - Math.max(0, this.s.timer); return (1 + el / 150) * this.hpScale; }
   lanePoint(g: Game, lane: number) { const p = g.paths[Math.min(lane, g.paths.length - 1)].at(40); return { x: p.x, y: p.y }; }
 
   playCard(g: Game, id: string, lane: number): string | null {
@@ -51,7 +59,7 @@ export class Versus {
     if (this.s.te < c.cost) return `Need ${c.cost} Threat Energy`;
     if (c.eco && this.s.eco >= ECO_MAX) return 'Hive Supply maxed';
     this.s.te -= c.cost; this.s.played++;
-    if (c.eco) { this.s.eco++; this.s.regen = TE_BASE + this.s.eco * c.eco; g.toast(`Invader grew the hive: +${c.eco} TE/s`, '#d86bff'); return null; }
+    if (c.eco) { this.s.eco++; this.s.regen = (TE_BASE + this.s.eco * c.eco) * this.teScale; g.toast(`Invader grew the hive: +${(c.eco * this.teScale).toFixed(1)} TE/s`, '#d86bff'); return null; }
     lane = Math.max(0, Math.min(g.paths.length - 1, lane));
     const delay = c.major ? TELEGRAPH_S : 0;
     if (c.major) this.telegraph(g, lane, c.name);
@@ -106,7 +114,8 @@ export class Versus {
         for (let l = 0; l < g.paths.length; l++) {
           this.telegraph(g, l, 'BOSS PUSH');
           this.q.push({ t: TELEGRAPH_S, id: 'boss_scarab', lane: l, major: true });
-          for (let i = 0; i < 4; i++) this.q.push({ t: TELEGRAPH_S + 1 + i * 0.6, id: 'charger', lane: l, major: true });
+          const extra = Math.min(4, Math.max(0, this.s.defs.length - 1));
+          for (let i = 0; i < 4 + extra; i++) this.q.push({ t: TELEGRAPH_S + 1 + i * 0.55, id: 'charger', lane: l, major: true });
         }
         this.q.sort((a, b) => a.t - b.t);
       }

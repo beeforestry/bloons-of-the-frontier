@@ -74,6 +74,7 @@ export class Sync {
   resPid = 0;
   allowAlly = new Map<number, boolean>();
   players: PlayerInfo[];
+  readonly roster: PlayerInfo[];
   versus: Versus | null = null;
   /** Co-op auto wave timer (host). */
   waveCountdown = 0;
@@ -96,6 +97,7 @@ export class Sync {
   constructor(readonly g: Game, readonly net: NetSession, readonly settings: MpSettings, players: PlayerInfo[], readonly localPid: number) {
     this.isHost = net.role === 'host';
     this.players = players;
+    this.roster = players.map((p) => ({ ...p }));
     ACTIVE = this; patchProtos();
     g.net = this.isHost ? 'host' : 'client';
     g.mode = settings.mode;
@@ -107,17 +109,17 @@ export class Sync {
     g.res.load({ ...g.res.dump(), credits: settings.credits, scrap: 0 }, true);
     if (this.isHost) {
       for (const p of players) if (p.pid !== this.resPid) this.wallets.set(p.pid, { res: { ...g.res.dump() }, energy: g.energy, powerCd: {}, deployCd: {}, acc: 0 });
-      if (settings.mode === 'coop' && n > 1) g.res.splitHook = (amt, type) => this.split(amt, type);
+      if ((settings.mode === 'coop' && n > 1) || (settings.mode === 'versus' && this.defenderPids.length > 1)) g.res.splitHook = (amt, type) => this.split(amt, type);
       if (settings.mode === 'overrun') g.waves.start = () => false; // t78: the Overrun director replaces waves
       if (settings.mode === 'versus') {
-        this.versus = new Versus(settings.matchMin * 60, this.invaderPid, this.defenderPid);
+        this.versus = new Versus(settings.matchMin * 60, this.invaderPid, this.defenderPids);
         this.versus.emit = (ev) => this.event(ev);
         (g as unknown as { versus: Versus }).versus = this.versus;
         g.waves.start = () => false; // no scripted waves in versus: the invader is the wave
       }
       this.waveCountdown = settings.mode === 'coop' ? settings.waveTimer : 0;
-      // t36: one free Sprout Farmhand per defending player (co-op: everyone; versus: the defender)
-      if (settings.mode !== 'overrun') for (const pid of settings.mode === 'versus' ? [this.defenderPid] : players.map((p) => p.pid)) g.spawnFreeCollector(pid);
+      // t36: one free Sprout Farmhand per defending player (co-op: everyone; versus: every defender)
+      if (settings.mode !== 'overrun') for (const pid of settings.mode === 'versus' ? this.defenderPids : players.map((p) => p.pid)) g.spawnFreeCollector(pid);
       g.netHook.onCombo = (x, y) => this.event({ k: 'combo', x: Math.round(x), y: Math.round(y) });
       net.onMsg = (pid, m) => this.hostMsg(pid, m);
       const roster = players.map((p) => ({ ...p }));
@@ -146,10 +148,11 @@ export class Sync {
   get coop() { return this.settings.mode === 'coop'; }
   /** t78: Overrun (first-person survival vs the hive). */
   get ovr() { return this.settings.mode === 'overrun'; }
-  get defenderPid() { return this.settings.hostRole === 'defender' ? 0 : 1; }
-  get invaderPid() { return this.settings.hostRole === 'defender' ? 1 : 0; }
-  get localRole(): 'coop' | 'defender' | 'invader' { return this.coop || this.ovr ? 'coop' : this.localPid === this.defenderPid ? 'defender' : 'invader'; }
-  color(pid: number) { return PCOLORS[pid] ?? '#fff'; }
+  get invaderPid() { return this.settings.hostRole === 'invader' ? 0 : (this.roster.find((p) => p.pid !== 0)?.pid ?? 1); }
+  get defenderPids() { return this.players.filter((p) => p.pid !== this.invaderPid).map((p) => p.pid); }
+  get defenderPid() { return this.defenderPids[0] ?? (this.invaderPid === 0 ? 1 : 0); }
+  get localRole(): 'coop' | 'defender' | 'invader' { return this.coop || this.ovr ? 'coop' : this.localPid === this.invaderPid ? 'invader' : 'defender'; }
+  color(pid: number) { return PCOLORS[pid % PCOLORS.length] ?? '#fff'; }
   dispose() { if (ACTIVE === this) ACTIVE = null; this.net.close(); }
 
   // ------------------------------------------------------------------ actions
@@ -185,10 +188,10 @@ export class Sync {
     }
     if (!this.coop) {
       const inv = pid === this.invaderPid;
-      if (inv && !name.startsWith('vs.')) return 'You are the Invader — play cards and spells from your hand';
-      if (!inv && name.startsWith('vs.')) return 'Only the Invader can do that';
+      if (inv) return name.startsWith('vs.') ? null : 'You are the Invader — play cards and spells from your hand';
+      if (name.startsWith('vs.')) return 'Only the Invader can do that';
       if (name === 'startFreeplay') return 'No freeplay in Versus';
-      return null;
+      // Multi-defender Versus enforces the same per-player tower/squad ownership rules as Co-Op below.
     }
     if (name === 'startFreeplay' && pid !== 0) return 'Only the host can start Freeplay';
     const a0 = args[0];
@@ -236,7 +239,8 @@ export class Sync {
   private loadWallet(w: Wallet) { const g = this.g; g.res.load(w.res, true); g.energy = w.energy; g.powerCd = { ...w.powerCd }; g.deployCd = { ...w.deployCd }; }
   /** Co-op income split: the earner (tower/troop owner) keeps 50%, the rest is shared evenly. */
   private split(amount: number, type: 'credits' | 'power' | 'scrap') {
-    const g = this.g, pids = this.players.map((p) => p.pid), n = pids.length;
+    const g = this.g, pids = this.settings.mode === 'versus' ? this.defenderPids : this.players.map((p) => p.pid), n = pids.length;
+    if (n <= 1) return amount;
     const owner = g.actingPid !== this.localPid || this.inExec ? g.actingPid : (g as unknown as { curOwner: number }).curOwner;
     const shareOf = (pid: number) => (owner >= 0 && pids.includes(owner) ? (pid === owner ? 0.5 : 0) + 0.5 / n : 1 / n) * amount;
     for (const pid of pids) {
@@ -277,8 +281,9 @@ export class Sync {
     if (op === 'ping') { const ev = { k: 'ping', kind: d.kind, x: d.x, y: d.y, pid }; this.event(ev); return; }
     if (op === 'allow') { this.allowAlly.set(pid, !!d.on); this.event({ k: 'allow', pid, on: !!d.on }); return; }
     if (op === 'donate') {
-      if (!this.coop) return;
       const to = d.to as number, amt = Math.max(0, Math.floor(d.amount as number));
+      if (this.ovr) return;
+      if (!this.coop && (pid === this.invaderPid || to === this.invaderPid)) return;
       if (to === pid || !this.players.some((p) => p.pid === to)) return;
       const have = this.creditsOf(pid), give = Math.min(have, amt);
       if (give <= 0) { this.toastTo(pid, 'Nothing to donate'); return; }

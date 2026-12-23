@@ -26,7 +26,7 @@
 .ov-screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(10, 14, 10, 0.72), rgba(0, 0, 0, 0.9)); overflow: auto; padding: 16px; }
 .ov-screen.turn { background: radial-gradient(ellipse at center, rgba(30, 10, 10, 0.72), rgba(0, 0, 0, 0.92)); }
 .ov-screen.out { background: rgba(0, 0, 0, 0.35); align-items: flex-start; padding-top: 90px; pointer-events: none !important; }
-.ov-card { width: min(1060px, 100%); background: rgba(20, 24, 18, 0.94); border: 1px solid #ffd84a55; border-radius: 16px; padding: 16px 18px; box-shadow: 0 10px 40px #000; }
+.ov-card { width: min(1060px, 100%); max-height: 90vh; overflow-y: auto; background: rgba(20, 24, 18, 0.94); border: 1px solid #ffd84a55; border-radius: 16px; padding: 16px 18px; box-shadow: 0 10px 40px #000; }
 .ov-card.bug { border-color: #8fdc5a77; }
 .ov-card.small { width: auto; }
 .ov-card h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.5px; }

@@ -73,7 +73,8 @@ export interface Strike { kind: 'mac' | 'heal'; x: number; y: number; ang: numbe
 export interface Decal { x: number; y: number; r: number; ang: number; t: number }
 
 export const START_CREDITS = 750;
-export { PCOLORS } from '../core/players';
+import { MAX_PLAYERS } from '../core/players';
+export { MAX_PLAYERS, PCOLORS } from '../core/players';
 export type PingKind = 'defend' | 'attack' | 'spawn';
 export interface Ping { x: number; y: number; kind: PingKind; pid: number; t: number }
 export interface Telegraph { x: number; y: number; lane: number; t: number; dur: number; label: string }
@@ -267,7 +268,7 @@ export class Game {
   /** Player whose wallet / ownership applies to the action being executed (host swaps wallets per command). */
   actingPid = 0;
   /** Auto Army toggle per player (new squads inherit it). */
-  autoArmy: boolean[] = [false, false];
+  autoArmy: boolean[] = Array(MAX_PLAYERS).fill(false);
   /** >0 while the Auto Army AI is issuing orders (host-internal: bypasses MP command routing). */
   aiDepth = 0;
   /** Run a squad order on behalf of the Auto Army AI (doesn't count as a manual override). */
@@ -1110,7 +1111,7 @@ export class Game {
   private comboT = 0;
   /** Co-op synergy: an explosion on enemies an ALLY slowed/glued in the last 2.5 s gets +20% AoE. */
   comboMul(x: number, y: number, r: number): number {
-    if (this.mode !== 'coop') return 1;
+    if (this.mode !== 'coop' && this.mode !== 'versus') return 1;
     for (const e of this.enemies) if (e.alive && e.slowBy >= 0 && e.slowBy !== this.curOwner && this.time - e.slowAt < 2.5 && dist2(e, { x, y }) <= (r + e.data.radius) ** 2) {
       this.stats.combos++;
       if (this.time - this.comboT > 0.4) { this.comboT = this.time; this.fx({ kind: 'text', x, y: y - 40, text: 'COMBO! +20% AoE', color: '#ffd84a', dur: 1.1 }); this.netHook.onCombo?.(x, y); }
