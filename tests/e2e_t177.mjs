@@ -53,7 +53,7 @@ try {
   const shootZone = async (uid, frac, want, maxShots = 10) => {
     const n0 = (await playerHits(uid)).length;
     for (let i = 0; i < maxShots; i++) {
-      await E(([u, f]) => window.__possess.cur.aimWeak(u, f), [uid, frac]); await pg.waitForTimeout(70);
+      await E(([u, f]) => (f > 1 ? window.__possess.cur.aimLimb(u) : window.__possess.cur.aimWeak(u, f)), [uid, frac]); await pg.waitForTimeout(70);
       await fire(40); await pg.waitForTimeout(260);
       const ph = await playerHits(uid);
       if (ph.length > n0 && (!want || ph[ph.length - 1].zone === want)) return ph.slice(n0);
@@ -67,7 +67,7 @@ try {
   res.bodyHits = await shootZone(uid, 0.52, 'body');
   // ---- B) head / core crit
   res.beforeHead = await one(uid);
-  res.headHits = await shootZone(uid, 0.86, 'head');
+  res.headHits = await shootZone(uid, 2, 'head');
   res.allHitsA = (await hits()).filter((h) => h.uid === uid);
   await E(([u]) => window.__possess.cur.aimWeak(u, 0.9), [uid]); await pg.waitForTimeout(40);
   res.afterHead = await E(() => { const w = window.__possess.cur.weakInfo(); return { stats: w.stats, call: w.call, hm: document.querySelector('#pk-hm')?.className }; });

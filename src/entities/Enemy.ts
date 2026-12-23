@@ -16,7 +16,7 @@ import { ENEMIES, totalLeak, totalStrength } from '../data/enemies';
 import type { Game } from '../game/Game';
 import { KNOCK } from '../systems/Boosts';
 
-/** t177 weakspots (first-person shots): head / core = critical hit; legs have their own integrity pool (fraction of max HP)
+/** t177 weakspots (first-person shots): the glowing spot on a limb (zone 'head') = critical hit; legs have their own integrity pool (fraction of max HP)
  *  and, once broken, the mob is crippled to `slow` of its speed (bosses `bossSlow`). Leg hits also deal `legDmg` to the body. */
 export const WEAK = { crit: 1.9, legDmg: 1.15, leg: 0.3, legHeavy: 0.36, legBoss: 0.42, slow: 0.45, bossSlow: 0.6 };
 import { newElemState, onHit as elemOnHit, preHit as elemPreHit, tick as elemTick, type ElemState } from '../systems/Elements';
