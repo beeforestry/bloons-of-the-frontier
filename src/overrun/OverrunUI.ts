@@ -132,7 +132,7 @@ export class OverrunUI {
     const frac = body ? hp / Math.max(1, (body as Unit).health ? (body as Unit).health.max : (body as Enemy).maxHp) : 1;
     this.el['ov-vig'].style.opacity = String(Math.min(1, this.hurt * 0.8 + (frac < 0.35 ? 0.35 : 0)));
     // screens
-    const want = ov.phase === 'done' ? 'end' : ov.phase === 'pick' ? (p.cls ? 'wait' : 'pick') : p.role === 'turning' ? 'turn' : p.role === 'out' ? 'out' : '';
+    const want = ov.phase === 'done' ? 'end' : ov.phase === 'pick' ? (p.cls ? 'wait' : 'pick') : p.role === 'pick' ? 'pick' : p.role === 'turning' ? 'turn' : p.role === 'out' ? 'out' : '';
     if (want !== this.screen || want === 'pick' || want === 'wait' || want === 'turn') this.render(want);
     // auto first person: on spawn (survivor) and on each respawn (monster)
     if (this.h.inFP() && p.role === 'survivor' && p.unit?.alive) { this.fpFor = p.unit.uid; this.fpKind = p.role; } // t197: revived without leaving the 3D view
@@ -302,7 +302,7 @@ export class OverrunUI {
       const sig = kind + '|' + roster + '|' + this.picked;
       if (sc.dataset.sig === sig) return; sc.dataset.sig = sig;
       sc.innerHTML = `<div class="ov-card"><h2>🪲 Overrun</h2>
-        <p class="ov-sub">The hive is loose on ${esc(this.h.g.map.name)}. Pick your unit — the team spawns together in first person. ${ov.hiveRounds ? `<b>Hive Rounds</b>: endless rounds that get tougher every time. Every hit and kill pays ★ — spend it at the glowing stations around the spawn (perks, a Weapon Forge, the Hive Cache). Best so far: <b>round ${this.best()}</b>.` : `Survive <b>${Math.round(ov.total / 60)} min</b>.`}${ov.players.length > 1 ? ' If you fall, a teammate can revive you. Fall twice and you rise as a monster or a boss.' : ''}</p>
+        <p class="ov-sub">The hive is loose on ${esc(this.h.g.map.name)}. ${ov.phase === 'live' ? '<b>The match is under way</b>: pick your unit and you land beside your team.' : 'Pick your unit — the team spawns together in first person.'} ${ov.hiveRounds ? `<b>Hive Rounds</b>: endless rounds that get tougher every time. Every hit and kill pays ★ — spend it at the glowing stations around the spawn (perks, a Weapon Forge, the Hive Cache). Best so far: <b>round ${this.best()}</b>.` : `Survive <b>${Math.round(ov.total / 60)} min</b>.`}${ov.players.length > 1 ? ' If you fall, a teammate can revive you. Fall twice and you rise as a monster or a boss.' : ''}</p>
         <div class="ov-grid">${OV_UNITS.filter((u) => !ov.rounds || u.id === 'marine').map((u) => `<button class="ov-pick${u.vehicle ? ' veh' : ''}${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
           <img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${u.vehicle ? '🚙 VEHICLE · ' : ''}${esc(u.role)} · ❤ ${u.hp}</small><p>${esc(u.blurb)}</p></button>`).join('')}</div>
         ${roster}${kind === 'wait' ? '<p class="ov-wait">Waiting for the squad to pick…</p>' : ''}

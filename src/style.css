@@ -286,6 +286,9 @@ body.role-invader #tower-cards, body.role-invader #faction-tabs, body.role-invad
 #ping-menu { position: absolute; z-index: 8; display: flex; flex-direction: column; gap: 4px; transform: translate(-50%, -110%); background: #151b22ee; border: 2px solid var(--me, #7fd3ff); border-radius: 10px; padding: 6px; }
 #ping-menu[hidden] { display: none; }
 @media (max-width: 700px) { .mode-pick { min-width: 120px; font-size: 15px; } .lobby-code b { font-size: 30px; } #mp-bar { font-size: 11px; } .vs-card small { display: none; } }
+#net-box { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 9500; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; background: #14202bf5; border: 2px solid #ffb84a; border-radius: 12px; color: #fff; font-weight: 700; padding: 8px 14px; }
+#net-box .btn { min-height: 40px; }
+#menu-rejoin { display: block; margin: 0 auto 14px; }
 #tele-banner button { pointer-events: auto; margin-left: 6px; }
 .mp-status.err { color: #ff8a7a; background: #3a1010aa; border: 1px solid #ff6b6b; border-radius: 8px; padding: 6px 10px; }
 /* ---- Phone top HUD: two rows; less-used items live in the ☰ dropdown */

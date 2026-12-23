@@ -660,6 +660,14 @@ On El Morro you could step through walls, drop off them, walk out to sea and rea
 - High quality: thick grass lit and shadowed like the lawn. El Morro: the glacis is lawn instead of stair-stepped brick.
 - Test: `node tests/e2e_graphics.mjs --map morro|tropical --q high|medium|low [--phone]`.
 
+### Joining a running match, teams of eight, the scope (t205)
+- **Coming back**: a player who drops keeps the seat, wallet, towers and survivor. The page reconnects by itself for four minutes; after a reload or a closed tab, the main menu shows "Rejoin your match". A returning browser is recognised by its seat token and replaces its own old link, so nobody has to wait for the 15 s timeout.
+- **Joining late**: in Co-Op Defense (4 seats) and Survival (8), friends can enter with the code while the match runs, and the host may start alone. They get half of what the others have earned on average. Versus only takes back the two who started.
+- **Survival teams**: 1-8 between players and AI squadmates. When the team is full, someone who joins replaces an AI squadmate. Past four the number of bugs alive at once grows slower and the host sends 10 updates a second instead of 15.
+- **Room code**: a host that loses the matchmaking server for a moment keeps the room; it used to close it when the server still held the old code.
+- **Marksman scope**: a real reticle, drawn under the HUD and the touch buttons (the black surround used to hide FIRE and AIM on phones).
+- Tests: `tests/e2e_join.py [coop|survival]`, `tests/e2e_scope.mjs [tower|breakwater] [phone|desktop]`.
+
 ### Sculpted towers (t204)
 
 - `src/fps/towerSculpt.ts` models eleven towers in code after their 2D art, three tiers each: Shadow / Arcane / Apex / Glaive Scout, Seedstream Gatling, Gatling Berry Bomber, Solar Pea Fusion, Star Emperor, Frost Oakshield Bastion, Charmcap and Snapjaw. They replace the block monkeys (`tower_ninja|wizard|apex.glb`, no longer loaded) and the cone-and-ball plants.

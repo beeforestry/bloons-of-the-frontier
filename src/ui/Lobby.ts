@@ -3,16 +3,18 @@
 // lobby: 4-digit room code, copyable ?room=1234 link, player list with ready
 // state, and host-only match settings.
 // =============================================================================
-import { NetSession, NetError, testIce, ICE_LABEL, type Msg, type Stage, type FailCode } from '../net/Net';
+import { NetSession, NetError, testIce, lastRoom, setLastRoom, ICE_LABEL, type Msg, type Stage, type FailCode } from '../net/Net';
 import { DEFAULT_SETTINGS, type MpSettings, type PlayerInfo, type Mode } from '../net/Sync';
 import { PLAYABLE_MAPS as MAPS, resolveMapId } from '../data/maps';
 import { DIFFICULTIES } from '../data/difficulty';
-import { PCOLORS, PNAMES } from '../core/players';
+import { PCOLORS, PNAMES, MAX_TEAM, maxSeats } from '../core/players';
 import { assetUrl } from '../assetUrl';
 import { OV_MAPS, OV_DEFAULT_MIN } from '../overrun/data';
 
 export interface MpStart { net: NetSession; settings: MpSettings; players: PlayerInfo[]; localPid: number }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+const botOpts = (max: number): [number, string][] => Array.from({ length: Math.max(0, max) + 1 }, (_, i) => [i, i ? String(i) : 'None']);
 
 export class Lobby {
   net: NetSession | null = null;
@@ -44,9 +46,15 @@ export class Lobby {
     });
     const room = new URLSearchParams(location.search).get('room');
     (window as unknown as { __lobby?: Lobby }).__lobby = this;
+    const last = room ? null : lastRoom();
+    if (last) { // dropped out and came back through the front door: one tap to the same match
+      const b = document.createElement('button'); b.id = 'menu-rejoin'; b.className = 'btn big go'; b.type = 'button'; b.textContent = `↩ Rejoin your match · room ${last}`;
+      b.onclick = () => { this.pickMode('coop', true); void this.join(last); }; document.getElementById('continue-slot')!.after(b);
+    }
     if (room && /^\d{4}$/.test(room)) { this.pickMode('coop', true); void this.join(room); }
   }
   private hosting = false;
+  private launched = false;
   private get navigationLocked() { return !!this.net || this.joining || this.hosting || this.testing; }
   private syncNavigation() {
     const locked = this.navigationLocked;
@@ -97,7 +105,7 @@ export class Lobby {
       <div class="lobby-settings">
         <label>Map ${sel('ov-map', OV_MAPS.map((m) => [m, mapName(m)]), s.map)}</label>
         <label>Timed match ${sel('ov-min', [[3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin || OV_DEFAULT_MIN)}</label>
-        <label>AI squadmates ${sel('ov-bots', [[0, 'None'], [1, '1'], [2, '2'], [3, '3']], s.ovBots ?? 1)}</label>
+        <label>AI squadmates ${sel('ov-bots', botOpts(MAX_TEAM - 1), s.ovBots ?? 1)}</label>
       </div>
       <div class="launcher-step">2 · Choose a solo survival game</div>
       <div class="survival-games">
@@ -110,13 +118,13 @@ export class Lobby {
   }
   private renderEntry() {
     const ovr = this.settings.mode === 'overrun';
-    this.el.innerHTML = `${ovr ? this.ovSoloHtml() + '<div class="launcher-step online-step">3 · Or play online with friends (2–4 players)</div>' : ''}<div class="mp-entry">
+    this.el.innerHTML = `${ovr ? this.ovSoloHtml() + '<div class="launcher-step online-step">3 · Or play online with friends (up to 8, AI squadmates included)</div>' : ''}<div class="mp-entry">
       <button class="btn big go" id="mp-host">🏠 Host a ${this.settings.mode === 'coop' ? 'Co-Op' : ovr ? 'Overrun' : 'Versus'} room</button>
       <div class="mp-join"><input id="mp-code" inputmode="numeric" maxlength="4" placeholder="1234" aria-label="Room code" value="${esc(this.typed)}"><button class="btn big" id="mp-joinb" ${this.joining ? 'disabled' : ''}>${this.joining ? 'Joining…' : 'Join'}</button></div>
       </div><p class="mp-status${this.status.startsWith('⚠') ? ' err' : ''}" id="mp-status" role="status">${esc(this.status)}</p>
       <div id="mp-prog">${this.progHtml()}</div>
       <div class="mp-test"><button class="btn small" id="mp-testb" ${this.testing ? 'disabled' : ''}>🔌 ${this.testing ? 'Testing…' : 'Test connection'}</button><span id="mp-testr">${this.testRes}</span></div>
-      <p class="hint">Peer-to-peer (WebRTC, TURN relay fallback). Share the 4-digit code or the link. Works on most home/office networks; some strict mobile/corporate NATs can block direct connections.</p>`;
+      <p class="hint">Peer-to-peer (WebRTC, TURN relay fallback). Share the 4-digit code or the link.${this.settings.mode === 'versus' ? '' : ' Friends can also join after the match has started.'} Works on most home/office networks; some strict mobile/corporate NATs can block direct connections.</p>`;
     (this.el.querySelector('#mp-host') as HTMLElement).onclick = () => void this.host();
     if (ovr) {
       const v = (id: string) => (this.el.querySelector('#' + id) as HTMLSelectElement).value;
@@ -186,17 +194,17 @@ export class Lobby {
   async host() {
     if (this.navigationLocked) return;
     this.hosting = true; this.syncNavigation();
-    const n = new NetSession('host', this.settings.mode === 'versus' ? 2 : 4);
+    const n = new NetSession('host', maxSeats(this.settings.mode));
     this.setStatus('Opening room…');
     try { this.code = await n.host(); } catch (e) { this.hosting = false; this.syncNavigation(); this.setStatus(`⚠ Could not open a room: ${(e as Error).message}`); return; }
     this.hosting = false;
     this.net = n; this.localPid = 0;
     this.players = [{ pid: 0, name: 'P1 (host)', ready: true }];
-    n.onJoin = (pid) => { this.players = this.players.filter((p) => p.pid !== pid); this.players.push({ pid, name: `P${pid + 1}`, ready: false }); this.players.sort((a, b) => a.pid - b.pid); this.setStatus(`P${pid + 1} joined`); this.pushLobby(); };
-    n.onLeave = (pid) => { this.players = this.players.filter((p) => p.pid !== pid); this.setStatus(`P${pid + 1} left the room`); this.pushLobby(); };
+    n.onJoin = (pid) => { if (this.launched) return; this.players = this.players.filter((p) => p.pid !== pid); this.players.push({ pid, name: `P${pid + 1}`, ready: false }); this.players.sort((a, b) => a.pid - b.pid); this.setStatus(`P${pid + 1} joined`); this.pushLobby(); };
+    n.onLeave = (pid) => { if (this.launched) return; this.players = this.players.filter((p) => p.pid !== pid); this.setStatus(`P${pid + 1} left the room`); this.pushLobby(); };
     window.addEventListener('beforeunload', () => n.bye());
     n.onMsg = (pid, m) => this.hostMsg(pid, m);
-    n.onStatus = (s) => this.setStatus(s);
+    n.onStatus = (s) => { if (!this.launched) this.setStatus(s); };
     history.replaceState(null, '', `?room=${this.code}`);
     this.status = 'Room open — share the code or the invite link';
     this.renderLobby();
@@ -213,6 +221,7 @@ export class Lobby {
     try { await n.join(code); } catch (e) {
       this.joining = false; const er = e as Error;
       this.prog = { code, stage: n.stage, fail: { code: er instanceof NetError ? er.code : 'timeout', msg: er.message } };
+      if (code === lastRoom() && er instanceof NetError && (er.code === 'not-found' || er.code === 'started')) setLastRoom(null);
       this.renderEntry(); return;
     }
     this.prog = null;
@@ -231,7 +240,8 @@ export class Lobby {
     else if (m.t === 'start') { this.settings = m.settings as MpSettings; this.settings.map = resolveMapId(this.settings.map); this.players = m.players as PlayerInfo[]; this.launch(); }
   }
   private pushLobby() { this.net?.broadcast({ t: 'lobby', players: this.players, settings: this.settings, code: this.code }); this.renderLobby(); }
-  private get canStart() { const n = this.players.length; return n >= 2 && (this.settings.mode !== 'versus' ? n <= 4 : n === 2) && this.players.every((p) => p.ready); }
+  /** Co-op and Survival can start with the host alone: friends come in with the code later. */
+  private get canStart() { const n = this.players.length; return n <= maxSeats(this.settings.mode) && (this.settings.mode !== 'versus' || n === 2) && this.players.every((p) => p.ready); }
   renderLobby() {
     this.syncNavigation();
     const host = this.net?.role === 'host', s = this.settings;
@@ -243,11 +253,12 @@ export class Lobby {
         <button class="btn small" id="copy-link" title="${esc(this.link)}">🔗 Copy invite link</button>${'share' in navigator ? '<button class="btn small" id="share-link">📤 Share</button>' : ''}</div>
       <input class="lobby-link" id="room-link" readonly value="${esc(this.link)}">
       <ul class="lobby-players">${this.players.map((p) => `<li style="--pc:${PCOLORS[p.pid]}"><i></i><b>P${p.pid + 1}</b> ${PNAMES[p.pid]}${p.pid === 0 ? ' · host' : ''}${p.pid === this.localPid ? ' (you)' : ''} <em>${roleOf(p.pid)}</em><span class="${p.ready ? 'ok' : 'wait'}">${p.ready ? '✔ Ready' : '… not ready'}</span></li>`).join('')}
-        ${Array.from({ length: Math.max(0, (s.mode === 'coop' ? 2 : 2) - this.players.length) }, () => '<li class="empty"><i></i>Waiting for a player…</li>').join('')}</ul>
+        ${Array.from({ length: Math.max(0, 2 - this.players.length) }, () => '<li class="empty"><i></i>Waiting for a player…</li>').join('')}</ul>
+      ${s.mode === 'versus' ? '' : `<p class="hint">${this.players.length}/${maxSeats(s.mode)} seats taken. Friends can also join after the match starts${s.mode === 'overrun' ? '; they replace an AI squadmate if the team is full' : ''}.</p>`}
       <div class="lobby-settings">${s.mode === 'overrun' ? `
         <label>Map ${sel('set-map', MAPS.filter((m) => OV_MAPS.includes(m.id)).map((m) => [m.id, m.name]), s.map)}</label>
         <label>Match ${sel('set-match', [[0, '♾ Hive Rounds'], [3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
-        <label>AI squadmates ${sel('set-bots', [[0, 'None'], [1, '1'], [2, '2']], s.ovBots ?? 0)}</label>` : `
+        <label>AI squadmates ${sel('set-bots', botOpts(MAX_TEAM - this.players.length), Math.min(s.ovBots ?? 0, MAX_TEAM - this.players.length))}</label>` : `
         <label>Map ${sel('set-map', MAPS.map((m) => [m.id, m.name]), s.map)}</label>
         <label>Difficulty ${sel('set-diff', DIFFICULTIES.map((d) => [d.id, `${d.icon} ${d.name}`]), s.diff)}</label>
         <label>Starting ¢ ${sel('set-credits', [[400, '400'], [650, '650'], [900, '900'], [1500, '1500'], [3000, '3000']], s.credits)}</label>
@@ -279,8 +290,10 @@ export class Lobby {
   }
   private launch() {
     if (!this.net) return;
-    // mid-match only the original seats may (re)join; Sync handles the rejoin
-    if (this.net.role === 'host') this.net.lockSlots(this.players.map((p) => p.pid));
+    this.launched = true;
+    this.settings.ovBots = Math.max(0, Math.min(this.settings.ovBots ?? 0, MAX_TEAM - this.players.length));
+    // from here Sync takes care of who drops, comes back or joins late (Versus: only the two who started)
+    if (this.net.role === 'host') this.net.lockSlots(this.players.map((p) => p.pid), this.settings.mode !== 'versus');
     this.onStart({ net: this.net, settings: { ...this.settings, map: resolveMapId(this.settings.map) }, players: this.players.map((p) => ({ ...p })), localPid: this.localPid });
   }
 }

@@ -32,6 +32,8 @@ import { ENEMIES } from './data/enemies';
 import { Lobby, type MpStart } from './ui/Lobby';
 import { Sync } from './net/Sync';
 import { NetHud } from './ui/NetHud';
+import { NetBox } from './ui/NetBox';
+import { setLastRoom } from './net/Net';
 import type { PingKind, Sfx3dName } from './game/Game';
 import { installConsoleCapture, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
 import { PauseMenu } from './ui/PauseMenu';
@@ -240,6 +242,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   g.bus.on('wave', (e) => logEvent(`wave ${e.wave}/${e.total} ${e.active ? 'started' : 'cleared'} hq=${Math.ceil(g.hq.health.hp)} cash=${Math.floor(g.res.credits)}`));
   g.bus.on('gameover', (e) => logEvent(`gameover won=${e.won} wave=${g.waves.index}`));
   g.bus.on('toast', (e) => logEvent(`toast ${e.text}`));
+  if (sync && !sync.isHost) { const box = new NetBox(); sync.onEvent = (ev) => { box.on(ev); }; g.bus.on('gameover', () => setLastRoom(null)); }
   const netHud = sync && !ov ? new NetHud(g, sync) : null;
   window.addEventListener('resize', () => r.resize());
   new ResizeObserver(() => r.resize()).observe(canvas);

@@ -38,7 +38,7 @@ export class NetHud {
     this.pingMenu = document.createElement('div'); this.pingMenu.id = 'ping-menu'; this.pingMenu.hidden = true;
     document.getElementById('stage')!.appendChild(this.pingMenu);
     if (s.localRole === 'invader') this.buildInvader();
-    s.onEvent = (ev) => this.onEvent(ev);
+    const net = s.onEvent; s.onEvent = (ev) => { net(ev); this.onEvent(ev); };
     g.bus.on('gameover', (r) => setTimeout(() => this.gameOver(r.won), 0));
     if (!s.coop) for (const id of ['btn-start', 'btn-auto']) { const e = document.getElementById(id); if (e) e.hidden = true; }
     document.addEventListener('pointerdown', (ev) => { if (!this.pingMenu.hidden && !this.pingMenu.contains(ev.target as Node)) this.pingMenu.hidden = true; }, true);
@@ -109,12 +109,6 @@ export class NetHud {
     if (ev.k === 'tele') {
       this.banner.hidden = false; this.banner.textContent = `⚠ ${ev.label} incoming — Lane ${(ev.lane as number) + 1} in ${ev.dur}s`;
       clearTimeout(this.bannerT); this.bannerT = window.setTimeout(() => { this.banner.hidden = true; }, ((ev.dur as number) + 1.5) * 1000);
-    } else if (ev.k === 'disconnected') {
-      this.banner.hidden = false; clearTimeout(this.bannerT);
-      if (ev.bye) this.banner.innerHTML = '⚠ The host left — the match has ended <button class="btn small" id="mp-tomenu">Menu</button>';
-      else this.banner.innerHTML = '⚠ Lost connection to the host <button class="btn small go" id="mp-rejoin">↻ Rejoin</button> <button class="btn small" id="mp-tomenu">Menu</button>';
-      const rj = document.getElementById('mp-rejoin'); if (rj) rj.onclick = () => location.reload();
-      document.getElementById('mp-tomenu')!.onclick = () => { location.href = location.pathname; };
     } else if (ev.k === 'vsend') { this.winner = ev.winner as 'defender' | 'invader'; this.gameOver(false); }
   }
   private gameOver(won: boolean) {

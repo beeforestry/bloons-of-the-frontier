@@ -96,6 +96,12 @@ const SH_R = 22; // t51: half-size (m) of the sun's shadow box
  * terrain), set in the constructor from map.mpp. Object SIZES keep the game scale SZ so units/bloons look the same. */
 export let S = 0.05;
 const SZ = 0.05;
+/** Marksman sight picture: fine crosshair to the middle, heavy posts, a mil dot scale and a lit centre dot. */
+const SCOPE = (() => {
+  const mil = [1, 2, 3, 4].flatMap((n) => [[n, 0], [-n, 0], [0, n], [0, -n]]).map(([x, y]) => `<circle cx="${x * 7}" cy="${y * 7}" r=".62"/>`).join('');
+  const post = [[-50, -1, 16, 2], [34, -1, 16, 2], [-1, -50, 2, 16], [-1, 34, 2, 16]].map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('');
+  return `<div class="ps-scope" id="ps-scope" hidden><div class="lens"><svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="M-34 0H-1.6M1.6 0H34M0 -34V-1.6M0 1.6V34"/>${mil}${post}<circle class="dot" r=".75"/></svg></div><span>×5</span></div>`;
+})();
 const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
@@ -1258,10 +1264,11 @@ export class Possess {
     const o = this.obj, name = o instanceof Tower ? o.t.name : o instanceof Enemy ? ovMonster(o.data.id).name : this.ovr ? ovUnit(o.data.id).name : o.squad.data.tiers[this.g.unitTier(o.squad.data.id)].name;
     const abil = o instanceof Unit ? this.g.squadAbilities(o.squad) : [];
     const mon = o instanceof Enemy ? ovMonster(o.data.id) : null;
+    // the scope sits under the HUD and the touch buttons: its black surround used to hide FIRE and AIM on a phone
+    if (this.canScope || this.g.overrun?.rounds) this.root.insertAdjacentHTML('beforeend', SCOPE);
         this.root.insertAdjacentHTML('beforeend', `
       <div class="ps-hud">
         <div class="ps-blood" id="ps-blood"></div><div class="ps-ddir" id="ps-ddir"></div><div class="ps-cross" id="ps-cross"><s class="t"></s><s class="b"></s><s class="l"></s><s class="r"></s><em class="hm"><u></u><u></u><u></u><u></u></em></div>
-        ${this.canScope || this.g.overrun?.rounds ? '<div class="ps-scope" id="ps-scope" hidden><div class="lens"><i class="h"></i><i class="v"></i><b></b></div><span>SCOPED · ×5</span></div>' : ''}
         <div class="ps-top"><span class="ps-tag">${this.ovr ? '🪲 OVERRUN' : '👁 POSSESSED'}</span><span class="ps-chip">🌊 Wave <b id="ps-wave"></b></span>
           <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span></div>
         <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? '🗺 Tactical map (E/Tab)' : '⏏ Exit (Esc/E)'}</button></div>
@@ -2786,7 +2793,7 @@ export class Possess {
         const label = (pad.active ? '[R3] Swap · ' : this.touch ? 'Swap · ' : '[R] Swap · ') + guns[near.gun].name;
         if (swap.textContent !== label) swap.textContent = label;
       }
-      this.el.zoom.hidden = !this.touch || !this.canScope || g.paused;
+      this.el.zoom.hidden = true; // the AIM button in the same corner does this now
       if (kit) {
         const label = this.root.querySelector<HTMLElement>('.ps-me .nm')!;
         const name = guns[kit.weapon].name + (this.canScope && !this.touch ? ' · Shift ×5' : '');

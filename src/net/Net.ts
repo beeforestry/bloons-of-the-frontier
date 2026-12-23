@@ -88,11 +88,18 @@ export async function testIce(timeoutMs = 9000): Promise<{ host: number; srflx: 
   return { ...n, source: iceSource, ms: Math.round(performance.now() - t0) };
 }
 /** Stable per-browser seat token: rejoining with it gives back the same player slot. */
+let memTok = ''; // a browser that blocks storage still keeps one token for as long as the page is open
 export function seatToken(): string {
-  try { let t = localStorage.getItem('bof.mpTok'); if (!t) { t = Math.random().toString(36).slice(2, 12); localStorage.setItem('bof.mpTok', t); } return t; }
-  catch { return Math.random().toString(36).slice(2, 12); }
+  try { let t = localStorage.getItem('bof.mpTok'); if (!t) { t = memTok || Math.random().toString(36).slice(2, 12); localStorage.setItem('bof.mpTok', t); } return t; }
+  catch { return (memTok ||= Math.random().toString(36).slice(2, 12)); }
 }
-const HB_MS = 2000, DEAD_MS = 15000; // a slow phone can freeze for seconds while the 3D view loads
+/** The match this browser was last playing as a guest, so the main menu can offer the way back in. */
+const LAST = 'bof.lastRoom', LAST_MS = 45 * 60000;
+export function lastRoom(): string | null {
+  try { const r = JSON.parse(localStorage.getItem(LAST) ?? 'null') as { code: string; at: number } | null; return r && /^\d{4}$/.test(r.code) && Date.now() - r.at < LAST_MS ? r.code : null; } catch { return null; }
+}
+export function setLastRoom(code: string | null) { try { if (code) localStorage.setItem(LAST, JSON.stringify({ code, at: Date.now() })); else localStorage.removeItem(LAST); } catch { /* */ } }
+const HB_MS = 2000, STALE_MS = 5000, DEAD_MS = 15000; // a slow phone can freeze for seconds while the 3D view loads
 
 const randCode = () => String(1000 + Math.floor(Math.random() * 9000));
 
@@ -167,9 +174,13 @@ export class NetSession {
   private async opts() { return { debug: 1 as const, config: { iceServers: await iceServers() } }; }
   /** host: seat token -> pid (kept after a drop so a rejoin restores the slot). */
   private seats = new Map<string, number>();
-  /** host: once the match starts only these pids may (re)join. */
+  /** host: the match has started; these seats belong to someone, connected or not. */
   private locked: number[] | null = null;
-  lockSlots(pids: number[]) { this.locked = [...pids]; }
+  /** host: friends may take a new seat while the match runs (not in Versus). */
+  private lateJoin = false;
+  lockSlots(pids: number[], lateJoin = false) { this.locked = [...pids]; this.lateJoin = lateJoin; }
+  /** client: the seat the host gave us. */
+  pid = -1;
   private lastRx = new Map<Conn, number>();
   private hb = 0;
   /** client: why the link ended ('bye' = host left on purpose). */
@@ -212,12 +223,13 @@ export class NetSession {
         const p = new Peer(PEER_PREFIX + c, opts);
         p.on('open', () => { this.peer = p; this.code = c; this.onStatus(`Room ${c} open`); resolve(c); });
         p.on('error', (err: { type?: string; message?: string }) => {
-          if (err.type === 'unavailable-id' && left > 0) { p.destroy(); attempt(randCode(), left - 1); return; }
+          if (err.type === 'unavailable-id' && !this.peer && left > 0) { // only while opening: when a running room gets its own code back, the server may still hold it for a moment, and giving up here would close the room
+            p.destroy(); attempt(randCode(), left - 1); return; }
           if (!this.peer) { reject(new Error(brokerErr(err))); return; }
           this.onStatus(`Network: ${err.type ?? err.message}`);
         });
         p.on('connection', (conn) => this.accept(conn));
-        p.on('disconnected', () => { this.onStatus('Matchmaking link lost — reconnecting…'); setTimeout(() => { try { if (!p.destroyed) p.reconnect(); } catch { /* */ } }, 1000); });
+        p.on('disconnected', () => { this.onStatus('Matchmaking link lost — reconnecting…'); setTimeout(() => { try { if (!p.destroyed && p.disconnected) p.reconnect(); } catch { /* */ } }, 1500); });
       };
       attempt(code, tries);
     }));
@@ -232,15 +244,24 @@ export class NetSession {
     });
     conn.on('close', () => { this.lastRx.delete(conn); if (pid >= 0 && this.conns.get(pid) === conn) { this.conns.delete(pid); this.onLeave(pid); } });
   }
-  /** Pick the slot for a new connection: its old seat if free, else the lowest free one. */
+  /** Pick the slot for a new connection. Its old seat comes first, even if the old link still looks alive (a phone that lost its
+   *  signal says no goodbye, and the host only notices after DEAD_MS). Then, in a running match: a new seat if the mode
+   *  takes late players and there is room, else the seat of someone who dropped. */
   private async seat(conn: Conn, tok: string): Promise<number> {
     const free = (p: number) => !this.conns.has(p);
     const deny = (t: string) => { conn.send({ t }); setTimeout(() => conn.close(), 400); return -1; };
     let pid = tok ? this.seats.get(tok) ?? -1 : -1;
-    if (pid >= 0 && !free(pid)) pid = -1;
+    if (pid >= 0 && !free(pid)) {
+      const old = this.conns.get(pid)!;
+      if (this.locked || performance.now() - (this.lastRx.get(old) ?? 0) > STALE_MS) this.replace(pid, old); else pid = -1; // in the lobby, a second tab is a second player
+    }
     if (this.locked) {
-      if (pid < 0 || !this.locked.includes(pid)) pid = this.locked.find((p) => p !== 0 && free(p)) ?? -1;
-      if (pid < 0) return deny('started');
+      if (pid < 0 || !this.locked.includes(pid)) {
+        pid = -1;
+        if (this.lateJoin) { let n = 1; while (this.locked.includes(n) || this.conns.has(n)) n++; if (n < this.maxPlayers) { pid = n; this.locked.push(n); } }
+        if (pid < 0) pid = this.locked.find((p) => p !== 0 && free(p)) ?? -1;
+      }
+      if (pid < 0) return deny(this.lateJoin ? 'full' : 'started');
     } else if (pid < 0) {
       pid = 1; while (this.conns.has(pid)) pid++;
       if (pid >= this.maxPlayers) return deny('full');
@@ -252,6 +273,13 @@ export class NetSession {
     this.onJoin(pid, rejoin);
     return pid;
   }
+  /** Host: the same player came back on a new link; let go of the old one. */
+  private replace(pid: number, old: Conn) {
+    this.conns.delete(pid); this.lastRx.delete(old); this.excused.delete(old); this.onLeave(pid);
+    try { old.send({ t: 'replaced' }); } catch { /* */ } setTimeout(() => { try { old.close(); } catch { /* */ } }, 300);
+  }
+  /** Client: drop what is left of the link and join the same room again (the host gives the same seat back). */
+  rejoin(timeoutMs = 12000): Promise<void> { this.close(); this.endReason = ''; this.stage = 'signal'; return this.join(this.code, timeoutMs); }
   /** Client: connect to room `code`; resolves once the host has given us a seat. Rejects with a NetError. */
   join(code: string, timeoutMs = 25000): Promise<void> {
     this.code = code;
@@ -281,11 +309,11 @@ export class NetSession {
             if (m.t === 'full') return fail('full', `Room ${code} is full.`);
             if (m.t === 'started') return fail('started', `Room ${code} is already in a match (no free seat).`);
             if (m.t !== 'welcome') return;
-            done = true; clearTimeout(to); clearInterval(poll); this.conns.set(0, conn); this.startHb();
+            done = true; this.pid = m.pid as number; clearTimeout(to); clearInterval(poll); this.conns.set(0, conn); this.startHb();
             void routeKind(pc()).then((k) => { this.route = k; this.setStage('done', k); });
             resolve();
           }
-          if (m.t === 'bye') this.endReason = 'bye';
+          if (m.t === 'bye' || m.t === 'replaced') this.endReason = m.t;
           this.onMsg(0, m);
         });
         conn.on('close', () => { this.lastRx.delete(conn); if (!done) return fail('closed', `Room ${code} closed while joining.`); if (this.conns.get(0) === conn) { this.conns.delete(0); this.onLeave(0); } });

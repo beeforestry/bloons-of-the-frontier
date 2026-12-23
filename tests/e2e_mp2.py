@@ -49,7 +49,7 @@ with sync_playwright() as p:
     # ---------- room not found
     c1 = page_of(ctxs[1], 'P2'); c1.goto(BASE); c1.click('#menu-defense'); c1.wait_for_selector('.mode-pick'); c1.click('.mode-pick[data-mode="coop"]')
     c1.fill('#mp-code', '0999'); c1.click('#mp-joinb')
-    s = until(c1, "(() => { const s = document.getElementById('mp-status'); return s && s.classList.contains('err') && s.textContent })()", 40000) or ''
+    s = until(c1, "document.querySelector('.mp-fail')?.textContent", 40000) or ''
     check('not found' in s, f'room not found error: "{s}"')
     c1.fill('#mp-code', '12'); c1.click('#mp-joinb'); check('4-digit' in status(c1), 'bad code -> "Enter the 4-digit room code"')
     # ---------- host a co-op room, 3 clients join (link) -> 4 players
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     check(pids == [1, 2, 3], f'clients got seats {pids}')
     # ---------- 5th player -> room full
     c5 = page_of(ctxs[4], 'P5'); c5.goto(link)
-    s = until(c5, "(() => { const s = document.getElementById('mp-status'); return s && s.classList.contains('err') && s.textContent })()", 30000) or ''
+    s = until(c5, "document.querySelector('.mp-fail')?.textContent", 30000) or ''
     check('full' in s, f'5th player gets "room full": "{s}"')
     # ---------- ready + start
     for c in clients: until(c, "!!document.getElementById('btn-ready')", 10000); c.click('#btn-ready')
