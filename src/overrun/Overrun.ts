@@ -382,7 +382,7 @@ export class Overrun {
     const from = !L && !this.rounds && g.map.id === 'morro' ? [2280, 1662] : base;
     const team = this.players.filter((p) => p.cls);
     team.forEach((p, i) => {
-      const a = (i / Math.max(1, team.length)) * Math.PI * 2, r = team.length > 1 ? this.px(L ? 2.5 : 3.5) : 0;
+      const a = (i / Math.max(1, team.length)) * Math.PI * 2, r = team.length > 4 ? this.px(L ? 3.2 : 4.2) : team.length > 1 ? this.px(L ? 2.5 : 3.5) : 0;
       const at = this.landNear({ x: from[0] + Math.cos(a) * r, y: from[1] + Math.sin(a) * r });
       this.spawnSurvivor(p, at);
     });

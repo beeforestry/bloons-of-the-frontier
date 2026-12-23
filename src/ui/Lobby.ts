@@ -1,5 +1,5 @@
 // =============================================================================
-// Main-menu modes (Single Player / Co-Op Defense / 1v1 Versus) + the network
+// Main-menu modes (Single Player / Co-Op Defense / Versus 1 vs All) + the network
 // lobby: 4-digit room code, copyable ?room=1234 link, player list with ready
 // state, and host-only match settings.
 // =============================================================================
@@ -7,7 +7,7 @@ import { NetSession, NetError, testIce, ICE_LABEL, type Msg, type Stage, type Fa
 import { DEFAULT_SETTINGS, type MpSettings, type PlayerInfo, type Mode } from '../net/Sync';
 import { PLAYABLE_MAPS as MAPS, resolveMapId } from '../data/maps';
 import { DIFFICULTIES } from '../data/difficulty';
-import { PCOLORS, PNAMES } from '../core/players';
+import { MAX_PLAYERS, PCOLORS, PNAMES } from '../core/players';
 import { assetUrl } from '../assetUrl';
 import { OV_MAPS, OV_DEFAULT_MIN } from '../overrun/data';
 
@@ -27,8 +27,8 @@ export class Lobby {
     modes.id = 'modes';
     modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'Tower defense mode');
     modes.innerHTML = `<button class="mode-pick on" data-mode="solo" aria-pressed="true"><b>Single Player</b><small>Classic campaign</small></button>
-      <button class="mode-pick" data-mode="coop" aria-pressed="false"><b>Co-Op Defense</b><small>2–4 players · shared HQ</small></button>
-      <button class="mode-pick" data-mode="versus" aria-pressed="false"><b>1v1 Versus</b><small>Defender vs Invader</small></button>`;
+      <button class="mode-pick" data-mode="coop" aria-pressed="false"><b>Co-Op Defense</b><small>2–8 players · shared HQ</small></button>
+      <button class="mode-pick" data-mode="versus" aria-pressed="false"><b>Versus</b><small>1 Invader vs all · 2–8 players</small></button>`;
     document.getElementById('mode-slot')!.appendChild(modes);
     this.el = document.createElement('div'); this.el.id = 'mp-panel'; this.el.hidden = true;
     document.getElementById('mp-slot')!.appendChild(this.el);
@@ -110,7 +110,7 @@ export class Lobby {
   }
   private renderEntry() {
     const ovr = this.settings.mode === 'overrun';
-    this.el.innerHTML = `${ovr ? this.ovSoloHtml() + '<div class="launcher-step online-step">3 · Or play online with friends (2–4 players)</div>' : ''}<div class="mp-entry">
+    this.el.innerHTML = `${ovr ? this.ovSoloHtml() + '<div class="launcher-step online-step">3 · Or play online with friends (2–8 players)</div>' : ''}<div class="mp-entry">
       <button class="btn big go" id="mp-host">🏠 Host a ${this.settings.mode === 'coop' ? 'Co-Op' : ovr ? 'Overrun' : 'Versus'} room</button>
       <div class="mp-join"><input id="mp-code" inputmode="numeric" maxlength="4" placeholder="1234" aria-label="Room code" value="${esc(this.typed)}"><button class="btn big" id="mp-joinb" ${this.joining ? 'disabled' : ''}>${this.joining ? 'Joining…' : 'Join'}</button></div>
       </div><p class="mp-status${this.status.startsWith('⚠') ? ' err' : ''}" id="mp-status" role="status">${esc(this.status)}</p>
@@ -186,7 +186,7 @@ export class Lobby {
   async host() {
     if (this.navigationLocked) return;
     this.hosting = true; this.syncNavigation();
-    const n = new NetSession('host', this.settings.mode === 'versus' ? 2 : 4);
+    const n = new NetSession('host', MAX_PLAYERS);
     this.setStatus('Opening room…');
     try { this.code = await n.host(); } catch (e) { this.hosting = false; this.syncNavigation(); this.setStatus(`⚠ Could not open a room: ${(e as Error).message}`); return; }
     this.hosting = false;
@@ -231,18 +231,19 @@ export class Lobby {
     else if (m.t === 'start') { this.settings = m.settings as MpSettings; this.settings.map = resolveMapId(this.settings.map); this.players = m.players as PlayerInfo[]; this.launch(); }
   }
   private pushLobby() { this.net?.broadcast({ t: 'lobby', players: this.players, settings: this.settings, code: this.code }); this.renderLobby(); }
-  private get canStart() { const n = this.players.length; return n >= 2 && (this.settings.mode !== 'versus' ? n <= 4 : n === 2) && this.players.every((p) => p.ready); }
+  private get canStart() { const n = this.players.length; return n >= 2 && n <= MAX_PLAYERS && this.players.every((p) => p.ready); }
   renderLobby() {
     this.syncNavigation();
     const host = this.net?.role === 'host', s = this.settings;
     const me = this.players.find((p) => p.pid === this.localPid);
-    const roleOf = (pid: number) => s.mode !== 'versus' ? '' : (pid === 0) === (s.hostRole === 'defender') ? '🛡 Defender' : '🦠 Invader';
+    const invPid = s.hostRole === 'invader' ? 0 : (this.players.find((p) => p.pid !== 0)?.pid ?? 1);
+    const roleOf = (pid: number) => s.mode === 'versus' ? (pid === invPid ? '🦠 Invader' : '🛡 Defender') : s.mode === 'overrun' ? '🧍 Survivor' : '🛡 Defender';
     const sel = (id: string, opts: [string | number, string][], v: string | number) => `<select id="${id}" ${host ? '' : 'disabled'}>${opts.map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     this.el.innerHTML = `<div class="lobby">
-      <div class="lobby-code"><span>${s.mode === 'coop' ? '🤝 Co-Op Defense' : s.mode === 'overrun' ? '🪲 Overrun' : '⚔ 1v1 Versus'} · Room</span><b id="room-code">${this.code}</b>
+      <div class="lobby-code"><span>${s.mode === 'coop' ? '🤝 Co-Op Defense' : s.mode === 'overrun' ? '🪲 Overrun' : '⚔ Versus · 1 vs All'} · Room</span><b id="room-code">${this.code}</b><span class="lobby-count">${this.players.length}/${MAX_PLAYERS} players</span>
         <button class="btn small" id="copy-link" title="${esc(this.link)}">🔗 Copy invite link</button>${'share' in navigator ? '<button class="btn small" id="share-link">📤 Share</button>' : ''}</div>
       <input class="lobby-link" id="room-link" readonly value="${esc(this.link)}">
-      <ul class="lobby-players">${this.players.map((p) => `<li style="--pc:${PCOLORS[p.pid]}"><i></i><b>P${p.pid + 1}</b> ${PNAMES[p.pid]}${p.pid === 0 ? ' · host' : ''}${p.pid === this.localPid ? ' (you)' : ''} <em>${roleOf(p.pid)}</em><span class="${p.ready ? 'ok' : 'wait'}">${p.ready ? '✔ Ready' : '… not ready'}</span></li>`).join('')}
+      <ul class="lobby-players">${this.players.map((p) => `<li style="--pc:${PCOLORS[p.pid % PCOLORS.length]}"><i></i><b>P${p.pid + 1}</b> ${PNAMES[p.pid % PNAMES.length]}${p.pid === 0 ? ' · host' : ''}${p.pid === this.localPid ? ' (you)' : ''} <em>${roleOf(p.pid)}</em><span class="${p.ready ? 'ok' : 'wait'}">${p.ready ? '✔ Ready' : '… not ready'}</span></li>`).join('')}
         ${Array.from({ length: Math.max(0, (s.mode === 'coop' ? 2 : 2) - this.players.length) }, () => '<li class="empty"><i></i>Waiting for a player…</li>').join('')}</ul>
       <div class="lobby-settings">${s.mode === 'overrun' ? `
         <label>Map ${sel('set-map', MAPS.filter((m) => OV_MAPS.includes(m.id)).map((m) => [m.id, m.name]), s.map)}</label>

@@ -7,6 +7,7 @@
 // =============================================================================
 import { Peer, type DataConnection } from 'peerjs';
 import { meteredUrl } from '../config/turn';
+import { MAX_PLAYERS } from '../core/players';
 
 export const PEER_PREFIX = 'bof-frontier-';
 export const ICE: RTCIceServer[] = [
@@ -162,7 +163,7 @@ export class NetSession {
   private setStage(st: Stage, d?: string) { this.stage = st; this.onStage(st, d); }
   /** Bytes sent (debug / HUD). */
   sent = 0;
-  constructor(readonly role: 'host' | 'client', readonly maxPlayers = 4) {}
+  constructor(readonly role: 'host' | 'client', readonly maxPlayers = MAX_PLAYERS) {}
 
   private async opts() { return { debug: 1 as const, config: { iceServers: await iceServers() } }; }
   /** host: seat token -> pid (kept after a drop so a rejoin restores the slot). */

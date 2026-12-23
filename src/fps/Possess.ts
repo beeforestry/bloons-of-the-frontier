@@ -2406,7 +2406,7 @@ export class Possess {
         else if (set.n < set.cap) { for (const im of set.parts) im.setMatrixAt(set.n, D.matrix); set.n++; (ug[uid] ??= []).includes(glb) || ug[uid].push(glb); continue; }
       }
       this.unitMesh.setMatrixAt(nu, D.matrix);
-      const col = g.net !== 'solo' && g.mode === 'coop' ? PCOLORS[u.squad.owner] ?? '#fff' : factionInfo(u.squad.data.faction).color;
+      const col = g.net !== 'solo' && (g.mode === 'coop' || g.mode === 'versus') ? PCOLORS[u.squad.owner % PCOLORS.length] ?? '#fff' : factionInfo(u.squad.data.faction).color;
       this.unitMesh.setColorAt(nu++, this.tmpC.set(col));
     }
     if (this.ov2?.downed) for (const p of this.ov2.downed()) { // t197: fallen squadmates lie where they fell
