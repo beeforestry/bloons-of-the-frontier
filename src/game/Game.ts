@@ -1038,6 +1038,12 @@ export class Game {
     for (const e of this.enemies) if (e.alive && (!e.data.air || antiAir) && segDist(e, from, to) < e.data.radius + pad) { const d = dist2(e, from); if (d < bd) { bd = d; best = e; } }
     return best;
   }
+  /** t209: a shot with nobody under the crosshair flies on, but it isn't an aimbot: it stops where the crosshair meets the ground or a
+   *  wall, and only hits a body it really passes through on the way. */
+  private freeShot(p: Projectile, m: ManualCtl, range: number) {
+    if (!m.skim) return;
+    p.life = Math.min(p.life, Math.max(20, Math.min(range, m.skim[2])) / Math.max(1, p.o.speed)); p.o.live = [m.skim[0], Math.min(range, m.skim[1])]; p.o.tight = Math.min(1, 0.05 / (this.map.mpp ?? 0.05)); p.o.hitsAir = false;
+  }
   /** A possessed tower pulls the trigger: its own projectile / damage / rate, aimed by the player. */
   manualTowerFire(tw: Tower, c: CombatStats, shotNo: number) {
     const kit = MANUAL_KIT[tw.data.id];
@@ -1045,7 +1051,7 @@ export class Game {
     const m = tw.manual!, range = tw.range(c.range), antiAir = !!tw.data.antiAir || (tw.data.hitsAir ?? true);
     const reach = m.reach ?? Infinity; // t137: the first wall along the crosshair (first person)
     let tgt = m.target && m.target.alive && dist(m.target, tw) <= Math.min(range * 1.25, reach) + m.target.data.radius ? m.target : null;
-    if (!tgt && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, Math.min(range * 1.1, reach, m.assist ?? Infinity), antiAir, 10);
+    if (!tgt && m.assist !== 0 && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, Math.min(range * 1.1, reach, m.assist ?? Infinity), antiAir, 10);
     this.stats.manualShots++; this.manualTgt = tgt;
     const direct = !!tgt && tgt === m.target;
     const c2: CombatStats = direct ? { ...c, damage: c.damage * MANUAL_BONUS, specialDamage: c.specialDamage != null ? c.specialDamage * MANUAL_BONUS : undefined } : c;
@@ -1056,7 +1062,9 @@ export class Game {
       tgt = { x: ex, y: ey, ang: m.aim, alive: false, data: { speed: 0, boss: false, radius: 0 }, maxHp: Infinity } as unknown as Enemy;
     }
     if (direct) this.stats.manualHits++;
+    const n0 = this.projectiles.length;
     this.towerFire(tw, [tgt], c2, shotNo, direct && m.zone && tgt ? { zone: m.zone, zoneUid: tgt.uid } : undefined);
+    if (!direct) for (const p of this.projectiles.slice(n0)) if (!p.o.lob && p.o.kind !== 'bee' && p.o.kind !== 'boomerang') this.freeShot(p, m, Math.min(range, reach));
   }
   /** A possessed troop fires its own weapon down the crosshair. */
   manualUnitAttack(u: Unit, t: UnitTier) {
@@ -1067,7 +1075,7 @@ export class Game {
     const m = u.manual!, own = !(m.pid! >= 10), w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
-    if (!tgt && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
+    if (!tgt && m.assist !== 0 && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
     if (own) { this.stats.manualShots++; this.manualTgt = tgt; } // t197: an AI squadmate's shots aren't this screen's
     if (tgt) {
       if (direct && own) this.stats.manualHits++;
@@ -1082,6 +1090,7 @@ export class Game {
     const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir,
       hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit, fp: true }, burst: kit?.burst });
     if (kit?.burst) pr.life = Math.max(40, Math.min(range, reach)) / 800; // the shell lands where the crosshair meets the ground / wall
+    else this.freeShot(pr, m, Math.min(range, reach));
     this.projectiles.push(pr);
   }
   /** Tesla Coil: lightning jumps target -> nearest unhit enemy (80% damage per jump). */

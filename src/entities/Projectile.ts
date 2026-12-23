@@ -7,6 +7,7 @@ import type { Enemy } from './Enemy';
 
 export interface ProjectileOpts {
   kind: ProjectileKind; x: number; y: number; angle: number; speed: number; damage: number; type: DamageType;
+  /** t209: a player's shot with nobody under the crosshair: it can only hit bodies as drawn, between these distances flown (map px) */ live?: [number, number]; tight?: number;
   pierce: number; splash?: number; slow?: number; homing?: Enemy | null; lob?: { tx: number; ty: number; dur: number; arc?: number };
   /** t45 acid: lingering corrosive puddle left where it bursts. */
   pool?: { r: number; dur: number; dps: number };
@@ -93,10 +94,11 @@ export class Projectile {
     }
     this.x += this.vx * dt; this.y += this.vy * dt;
     if (this.x < -50 || this.y < -50 || this.x > g.map.width + 50 || this.y > g.map.height + 50) { this.alive = false; return; }
+    if (o.live) { const f = Math.hypot(this.x - this.sx, this.y - this.sy); if (f < o.live[0] || f > o.live[1]) return; }
     for (const e of g.enemies) {
       if (!e.alive || this.hit.has(e)) continue;
       if (!canHit(e, { hitsAir: o.hitsAir, hitsGround: o.hitsGround, antiAir: o.hit?.antiAir })) continue;
-      if (dist2(e, this) > (e.data.radius + 6) ** 2) continue;
+      if (dist2(e, this) > ((e.data.radius + 6) * (o.tight ?? 1)) ** 2) continue;
       if (o.track && this.hit.size === 0) { g.stats.projHits++; if (o.aimed) g.stats.projAimHits++; }
       this.hit.add(e);
       if (o.splash) { this.alive = false; g.splash(this.x, this.y, o.splash, o.damage, o.type, this.origin, o.kind === 'flak' ? 'boom_fire' : o.kind.startsWith('acid') ? 'acid' : 'boom', o.hit, o.slow); if (o.pool) g.acidPool(this.x, this.y, o.pool, o.slow, o.type, o.hit); return; }

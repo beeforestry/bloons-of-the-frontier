@@ -113,3 +113,4 @@ body.ps-touch-on .ps-chip { padding: 2px 7px; }
   #possess-root, #possess-root .ps-hud *, .pk-ammo, .ps-pause, .ps-pause .panel { animation: none !important; transition: none !important; }
   .ps-help { opacity: .9; }
 }
+@media (max-width: 1250px) { .ps-help.mon { max-width: 236px; } }

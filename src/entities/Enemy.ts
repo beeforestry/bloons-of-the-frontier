@@ -93,7 +93,8 @@ export class Enemy {
   manual: import('../core/types').ManualCtl | null = null;
   possessedBy = -1;
   /** t78 Overrun per-monster AI / attack state (owned by the Overrun controller). */
-  ov: { biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; brute?: boolean } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
+  ov: { biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; brute?: boolean;
+    /** t210: second ability cooldown; height of a flying blimp (m, absolute) and its velocity (m/s); stride of a giant */ abil2Cd?: number; alt?: number; vel?: [number, number, number]; stride?: number; foot?: number } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
   /** SAS 4-style near-death split state (Worm Swarm). */
   isSplitChild = false; splitDone = false; scaleMul = 1; flankSign = 0;
   /** Impact scatter pulse for Verlet 3D / 2D worm swarm visuals. */
@@ -202,7 +203,7 @@ export class Enemy {
     if (this.kbRes > 0) this.kbRes = Math.max(0, this.kbRes - KNOCK.resDecay * dt);
     if (this.smokeT > 0) { this.smokeT -= dt; this.targetable = this.smokeT <= 0; }
     if (this.stunT > 0) { this.stunT -= dt; return; }
-    if (d.smoker && !this.ally && (this.fumeT -= dt) <= 0) { // t202: also runs on co-op clients, so everyone sees the cloud
+    if (d.smoker && !this.ally && this.turnedBy < 0 && (this.fumeT -= dt) <= 0) { // t202: also runs on co-op clients, so everyone sees the cloud
       const s = d.smoker; this.fumeT = s.every; g.smokeCloud(this.x, this.y, this.hunt ? g.overrun?.px?.(6) ?? s.radius : s.radius, s.cloud, s.last, s.slow);
     }
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }

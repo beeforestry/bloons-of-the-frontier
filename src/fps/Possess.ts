@@ -26,6 +26,7 @@ import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { Enemy } from '../entities/Enemy';
 import { ovMonster, ovUnit, ovStation, SURV } from '../overrun/data';
+import { Lobs3d } from './lobs3d';
 import type { AbilityId, ManualCtl } from '../core/types';
 import { factionInfo } from '../data/factions';
 import { branchMark } from '../data/specs';
@@ -33,7 +34,7 @@ import { ABILITIES } from '../data/abilities';
 import { PCOLORS } from '../core/players';
 import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
-import { groundH, heights, standH, setFineHeights, rawH, hasFine, CLIMB } from '../data/terrain';
+import { groundH, heights, standH, setFineHeights, setRoof, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
@@ -86,7 +87,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Look } from './grade';
 import { N8AOPass } from 'n8ao';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
-import { morroWalls, morroPassages, type WallStats } from './morroWalls';
+import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
 import { MuzzleFlash, Casings, Impacts } from './fx';
 import { CombatFeel } from './viewmodelAnim';
 import { Sparks, MuzzleSmoke } from './impactFx';
@@ -127,6 +128,8 @@ type Target = Tower | Unit | Enemy;
 
 /** Enemy -> 3D centre height (m). Aircraft fly high, bloons float, bugs crawl. */
 function enemyY(e: Enemy) { const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
+/** t209: aim assist in radians off the body's edge, and its cap in metres. */
+const AIM_ASSIST = { mouse: 0.004, pad: 0.022, touch: 0.026, maxM: 0.45 } as const;
 function enemyR(e: Enemy) { const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
 
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
@@ -215,8 +218,10 @@ export class Possess {
   readonly g: Game; obj: Target; readonly isTower: boolean;
   /** t78: possessing a turned Overrun monster (bite + ability instead of a gun). */
   readonly isBug: boolean; readonly ovr: boolean;
+  /** t210: the playable blimp: flies where you look. */
+  readonly isFly: boolean;
   /** t78: monster ability presses (sent with the control state). */
-  abN = 0; private sentAb = 0; private bugEye = 0.9;
+  abN = 0; ab2N = 0; private sentAb = 0; private bugEye = 0.9;
   /** t50 warzone styling is Tropical only (terrain alone no longer implies it: El Morro has real terrain too). */
   get isWar() { return this.g.map.id === 'tropical' && this.g.map.flavor !== 'cabras'; }
   /** t99: Isla de Cabras realism pass (fine lidar heights, El Canuelo, aerial-placed flora) instead of the t50 warzone. */
@@ -389,7 +394,7 @@ export class Possess {
   private ray = new THREE.Raycaster(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3s = new THREE.Vector3();
 
   constructor(readonly host: PossessHost, obj: Target, opts: PossessOpts = {}) {
-    this.g = host.g; this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
+    this.g = host.g; this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.isFly = obj instanceof Enemy && !!ovMonster(obj.data.id).fly; this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
     this.g.footRule = (u, x0, y0, x1, y1) => u === this.obj && !this.spec && this.footBlocked(x0, y0, x1, y1);
     this.root = document.createElement('div'); this.root.id = 'possess-root'; document.body.appendChild(this.root);
     document.body.classList.add('possess-on'); document.body.classList.toggle('ps-touch-on', this.touch);
@@ -757,7 +762,8 @@ export class Possess {
     const fc = f as FortGrid & { t93?: ReturnType<typeof carveMorro> }, lay = fc.t93 ?? carveMorro(f, garitaSpots(f, envG));
     this.fort = f; setFineHeights(g.map.id, (x, y) => fortH(f, x, y));
     // t130b: steep battered masonry faces + cordon (reshapes the fine heights in front of each wall first, so the mesh follows)
-    { const ps = morroPassages(f, S); this.scene.add(ps); this.solid(ps); } // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
+    fillSlits(f);
+    { const ps = morroPassages(f, S); setRoof(g.map.id, PASSAGES.roof); this.scene.add(ps); this.solid(ps); } // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
     { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
@@ -878,6 +884,12 @@ export class Possess {
       model.position.set(-(box.min.x + box.max.x) / 2, -box.min.y - this.bugEye - h * 0.14, -box.min.z - len * 0.4);
       if (o.data.boss) { // t197: a boss is seen from just behind and above its head, so its shoulders and arms fill the bottom of the view
         this.bugEye = h * 0.98; model.position.y = -box.min.y - this.bugEye - h * 0.1; model.position.z = -(box.min.z + box.max.z) / 2 - len * 0.5 - h * 0.32;
+      }
+      if (o.data.id === 'apiarist') { // t210: over the Beekeeper's shoulder: hat and tank at the bottom of the view
+        const q = 2 / (h / k); model.scale.setScalar(q); this.bugEye = 2.35; model.position.set(-(box.min.x + box.max.x) / 2 * q / k, -box.min.y * q / k - 2.55, -(box.min.z + box.max.z) / 2 * q / k - 1.45);
+      }
+      if (this.isFly) { // t210: from just over the stern: the whole hull ahead of you, below the crosshair
+        this.bugEye = h * 0.62; model.position.set(-(box.min.x + box.max.x) / 2, -(box.min.y + box.max.y) / 2 - this.bugEye - h * 0.1, -(box.min.z + box.max.z) / 2 - len * 0.62);
       }
       model.traverse((x) => { x.castShadow = false; });
       const g = new THREE.Group(); g.add(model);
@@ -1277,13 +1289,13 @@ export class Possess {
         <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? '🗺 Tactical map (E/Tab)' : '⏏ Exit (Esc/E)'}</button></div>
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} · bite ${mon.bite}` : `${this.isTower ? 'Stationary turret' : this.ovr ? 'WASD move' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ${this.ovr && !this.isTower ? 'R reload · V perks' : 'ammo ∞'}`}</small></div>
-        <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">🦷 ${mon.ability}<br><small>Q / Space</small><i></i></button>` : ''}</div>
-        <div class="ps-help">${mon ? 'Mouse look · click/hold: bite · WASD prowl · Q/Space: ' + mon.ability : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : ' · R reload · V perks'}` : 'Esc or E: back to the 2D map'} · P pause</div>
+        <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">${mon.icons[0]} ${mon.ability}<br><small>Q${mon.fly ? '' : ' / Space'}</small><i></i></button>${mon.ability2 ? `<button data-bug="2">${mon.icons[1]} ${mon.ability2}<br><small>R / 2</small><i></i></button>` : ''}` : ''}</div>
+        <div class="ps-help${mon ? ' mon' : ''}">${mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : ' · R reload · V perks'}` : 'Esc or E: back to the 2D map'} · P pause</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
-      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">FIRE</button>${this.isBug ? '' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button>${this.ovr && !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
+      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button>${this.ovr && !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2><div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div></div></div>`);
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
     this.root.insertAdjacentHTML('beforeend', `<div class="ps-curtain" id="ps-curtain" aria-hidden="true"><div><small>${this.ovr ? 'Hive Rounds' : 'Deploying'} · ${esc(this.g.map.name)}</small><b>${esc(name)}</b><i><em></em></i></div></div>`);
@@ -1332,7 +1344,7 @@ export class Possess {
     $('pause').onclick = () => this.setPause(true);
     $('resume').onclick = () => { this.setPause(false); if (!this.touch) void cv.requestPointerLock?.(); };
     for (const id of ['exit', 'pause']) $(id).onpointerdown = (e) => e.stopPropagation();
-    this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerdown = (e) => e.stopPropagation(); b.onclick = () => b.dataset.bug ? this.bugAbility() : this.ability(b.dataset.ab as AbilityId); });
+    this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerdown = (e) => e.stopPropagation(); b.onclick = () => b.dataset.bug ? this.bugAbility(+b.dataset.bug) : this.ability(b.dataset.ab as AbilityId); });
     cv.addEventListener('wheel', (e) => { if (this.build?.active) { e.preventDefault(); this.build.cycle(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
     cv.addEventListener('mousedown', (e) => {
       if (this.build?.active && !this.touch) { // building: left builds, right cancels (no shots, no aim)
@@ -1346,7 +1358,7 @@ export class Possess {
       if (!this.locked) { void cv.requestPointerLock?.(); }
       this.firing = true;
     });
-    addEventListener('mouseup', this.onUp);
+    addEventListener('mouseup', this.onUp); addEventListener('blur', this.letGo); document.addEventListener('visibilitychange', this.letGo);
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', this.onLock);
     addEventListener('mousemove', this.onMouse);
@@ -1361,8 +1373,8 @@ export class Possess {
       if (e.pointerId === this.joy.id) {
         let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy; const L = Math.hypot(dx, dy); if (L > 50) { dx *= 50 / L; dy *= 50 / L; }
         this.joy.x = dx / 50; this.joy.y = dy / 50; (this.el.joy.firstElementChild as HTMLElement).style.transform = `translate(${dx}px,${dy}px)`;
-        if (this.joy.y < -0.92 && Math.abs(this.joy.x) < 0.45 && this.canIron && !this.ads && !this.sprint) this.sprint = true; // t142: stick pushed to the top edge = sprint
-      } else if (e.pointerId === this.lookId) { this.look((e.clientX - this.lookX) * 2.2, (e.clientY - this.lookY) * 2.2); this.lookX = e.clientX; this.lookY = e.clientY; }
+        if (this.joy.y < -0.92 && Math.abs(this.joy.x) < 0.45 && this.canRun && !this.ads && !this.sprint) this.sprint = true; // t142: stick pushed to the top edge = sprint
+      } else if (e.pointerId === this.lookId) { const k = 2.2 * this.onTarget; this.look((e.clientX - this.lookX) * k, (e.clientY - this.lookY) * k); this.lookX = e.clientX; this.lookY = e.clientY; }
     });
     const up = (e: PointerEvent) => { if (e.pointerId === this.joy.id) { this.joy.id = -1; this.joy.x = this.joy.y = 0; this.el.joy.removeAttribute('style'); this.el.joy.classList.add('home'); (this.el.joy.firstElementChild as HTMLElement).style.transform = ''; } if (e.pointerId === this.lookId) this.lookId = -1; };
     tl.addEventListener('pointerup', up); tl.addEventListener('pointercancel', up);
@@ -1375,27 +1387,28 @@ export class Possess {
     });
     fire.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.fireId) return; e.stopPropagation();
-      this.look((e.clientX - this.fireX) * 2.2, (e.clientY - this.fireY) * 2.2); this.fireX = e.clientX; this.fireY = e.clientY;
+      const k = 2.2 * this.onTarget; this.look((e.clientX - this.fireX) * k, (e.clientY - this.fireY) * k); this.fireX = e.clientX; this.fireY = e.clientY;
     });
     // t142 touch action buttons: sprint (toggle; also full forward on the stick), aim (toggle), use (vehicle / buy), build
     const tb = (id: string, fn: () => void) => { const b = this.root.querySelector<HTMLElement>('#ps-' + id); if (!b) return; b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); fn(); }); };
-    tb('tsprint', () => { if (!this.canIron) return; this.sprint = !this.sprint; if (this.sprint) this.setAds(false); });
+    tb('tsprint', () => { if (!this.canRun) return; this.sprint = !this.sprint; if (this.sprint) this.setAds(false); });
     tb('tads', () => { this.setAds(!this.ads); if (this.ads) this.sprint = false; });
     tb('tuse', () => { if (!this.interact()) this.toggleVehicle(); });
     tb('tbuild', () => { if (!this.build) return; if (!this.build.toggle()) { this.g.toast(this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } });
     const fireUp = (e: PointerEvent) => { e.stopPropagation(); if (e.pointerId === this.fireId) this.fireId = -1; this.firing = false; };
-    fire.addEventListener('pointerup', fireUp); fire.addEventListener('pointercancel', fireUp);
+    fire.addEventListener('pointerup', fireUp); fire.addEventListener('pointercancel', fireUp); fire.addEventListener('lostpointercapture', fireUp);
     pad.fp = (s, dt) => this.padInput(s, dt);
   }
   // ------------------------------------------------------------------ controller
+  /** Light aim assist: looking around slows down while the crosshair is on an enemy (thumb on glass). */
+  private get onTarget() { return this.ctl.target?.alive ? 0.7 : 1; }
   private padMove = { x: 0, y: 0 }; private padFire = false; private padAds = false;
   /** Gamepad in first person: left stick move, right stick look (slower on target), RT fire, LT scope,
    *  A / X / D-pad abilities, Y vehicle, B exit, Start pause. Returns the hint line. */
   private padInput(s: PadState, dt: number): string {
     if (!this.alive) return '';
     const curve = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 1.7);
-    const assist = this.ctl.target ? 0.55 : 1; // light aim assist: look slows while the crosshair is on an enemy
-    const px = (2.9 / 0.0022) * dt * assist; // ~2.9 rad/s at full tilt
+    const px = (2.9 / 0.0022) * dt * (this.ctl.target ? 0.55 : 1); // ~2.9 rad/s at full tilt
     if (s.rx || s.ry) this.look(curve(s.rx) * px, curve(s.ry) * px * 0.75);
     if (this.spec) {
       if (s.pressed(BTN.B)) { this.exit(); return ''; } if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
@@ -1405,7 +1418,7 @@ export class Possess {
     this.padMove.x = this.isTower ? 0 : s.lx; this.padMove.y = this.isTower ? 0 : s.ly;
     this.padFire = s.rt > 0.35;
     const ads = s.lt > 0.35; if (ads !== this.padAds) { this.padAds = ads; this.setAds(ads); }
-    if (s.pressed(BTN.L3) && this.canIron) { this.sprint = !this.sprint; if (this.sprint) this.setAds(false); }
+    if (s.pressed(BTN.L3) && this.canRun) { this.sprint = !this.sprint; if (this.sprint) this.setAds(false); }
     if (this.sprint && Math.hypot(s.lx, s.ly) < 0.3 && this.keys.size === 0) this.sprint = false; // stopped: sprint ends (CoD-style toggle)
     if (this.build && s.pressed(BTN.BACK)) { if (!this.build.toggle()) { this.g.toast('Only survivors on foot can build', '#ff8a7a'); this.g.sfx('error'); } }
     if (this.build?.active) { // building: LB/RB pick, RT/Ⓐ build, Ⓑ cancel; no shots, no abilities
@@ -1425,7 +1438,7 @@ export class Possess {
     if (s.pressed(BTN.Y) && !this.interact() && !tm?.upgrade(0)) this.toggleVehicle();
     if (tm && s.pressed(BTN.UP)) tm.upgrade(1);
     if (tm && s.pressed(BTN.DOWN)) tm.sell();
-    if (this.isBug) { if (s.pressed(BTN.A) || s.pressed(BTN.X)) this.bugAbility(); return 'RT Bite · Ⓐ Ability · Ⓑ Tactical map · ☰ Pause'; }
+    if (this.isBug) { if (s.pressed(BTN.A)) this.bugAbility(); if (s.pressed(BTN.X)) this.bugAbility(2); return `RT ${this.isFly ? 'Bomb' : 'Bite'} · L3 Run · Ⓐ/Ⓧ Abilities${this.isFly ? ' · Look up / down to climb / dive' : ''} · Ⓑ Tactical map · ☰ Pause`; }
     if (!this.isTower) {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
@@ -1518,6 +1531,8 @@ export class Possess {
     this.drinkT = WEAPON_FEEL.drinkDur; this.g.fpAudio?.shot('scope');
   }
   /** Aim down sights with the gun itself (troops on foot): iron-sight zoom, gun to the centre. */
+  /** Who can run: troops on foot, and every monster. */
+  get canRun(): boolean { return this.canIron || this.isBug; }
   get canIron(): boolean { return this.obj instanceof Unit && !this.obj.data.vehicle; }
   setAds(on: boolean) {
     const was = this.ads; this.ads = on && this.alive && (this.canScope || this.canIron);
@@ -1535,6 +1550,8 @@ export class Possess {
     }
     this.el.cross.style.display = k >= 0.55 ? 'none' : '';
   }
+  /** t209: the window lost focus (a call, another app, alt-tab): nothing stays pressed, so the gun never fires by itself. */
+  private letGo = () => { this.firing = this.padFire = false; this.fireId = -1; this.keys.clear(); this.sprint = false; };
   private onLock = () => { this.locked = document.pointerLockElement === this.renderer.domElement; if (!this.locked) { this.firing = false; this.setAds(false); } };
   private onMouse = (e: MouseEvent) => { if (this.locked && !this.g.paused) this.look(e.movementX, e.movementY); };
   private look(dx: number, dy: number) {
@@ -1549,7 +1566,7 @@ export class Possess {
     if ((e.target as HTMLElement)?.closest?.('input,textarea,#bug-report,.br-overlay')) return;
     const k = e.key.toLowerCase();
     if (this.spec) { /* handled below */ } else if (k === 'shift' && this.canScope) this.setAds(true);
-    else if (k === 'shift' && this.canIron) { this.sprint = true; this.setAds(false); }
+    else if (k === 'shift' && this.canRun) { this.sprint = true; this.setAds(false); }
     if (this.spec) { // t197: watching: switch ally, tactical map, pause
       e.stopImmediatePropagation(); if (k === 'tab' || k === ' ') e.preventDefault(); if (e.repeat) return;
       if (k === 'escape' || k === 'e' || k === 'tab') this.exit(); else if (k === 'p') this.setPause(!this.g.paused);
@@ -1569,7 +1586,7 @@ export class Possess {
     if (k === 'f' && !e.repeat) { if (!this.interact()) this.toggleVehicle(); return; }
     this.keys.add(k);
     if (k === ' ') e.preventDefault();
-    if (this.isBug) { if ((k === 'q' || k === ' ') && !e.repeat) this.bugAbility(); }
+    if (this.isBug) { if (!e.repeat) { if (k === 'q' || k === '1' || (k === ' ' && !this.isFly)) this.bugAbility(); else if (k === 'r' || k === '2') this.bugAbility(2); } }
     else if (!this.isTower) { const ab = this.g.squadAbilities((this.obj as Unit).squad); const i = k === 'q' ? 0 : /^[1-9]$/.test(k) ? +k - 1 : -1; if (i >= 0 && ab[i]) this.ability(ab[i]); }
   };
   private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') { if (this.canScope) this.setAds(false); this.sprint = false; } this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
@@ -1588,38 +1605,59 @@ export class Possess {
     if (w != null && g.isWaterAt(x1, y1)) { const h = Math.min(rawH(m, qx, qy), rawH(m, x1, y1)), was = rawH(m, x0, y0); if (h < w - FOOT.wade && (was >= w - FOOT.wade || h <= was || !g.isWaterAt(x0, y0))) return true; }
     const h0 = standH(m, x0, y0), h1 = standH(m, qx, qy);
     if ((morro && this.fort) || (hasFine(m) && this.fortWindow(x0, y0) && this.fortWindow(qx, qy))) {
-      const up = CLIMB.maxSlope * CLIMB.ahead, down = CLIMB.maxDrop * CLIMB.ahead; // the step itself, half way and the look-ahead: thin wall tops too
-      for (const d of [h1 - h0, standH(m, x1, y1) - h0, standH(m, (x0 + qx) / 2, (y0 + qy) / 2) - h0]) if (d > up || -d > down) return true;
+      // t209: a drop never stops you (you jump down); a rise does, unless it's a stair's slope or low enough to hop onto
+      const up = CLIMB.maxSlope * CLIMB.ahead; // the step itself, half way and the look-ahead: thin wall tops too
+      for (const d of [h1 - h0, standH(m, x1, y1) - h0, standH(m, (x0 + qx) / 2, (y0 + qy) / 2) - h0]) if (d > up) { if (this.vaults(x0, y0, ux, uy, h0)) break; return true; }
     }
     // the walls as drawn: two level rays (hip and chest) with a body's room in front
-    const far = L * mpp + (this.inVehicle ? FOOT.car : FOOT.body), rise = (h1 - h0) * (far / (a * mpp));
+    const far = L * mpp + (this.inVehicle ? FOOT.car : FOOT.body), rise = h1 < h0 - CLIMB.maxDrop * CLIMB.ahead ? 0 : (h1 - h0) * (far / (a * mpp)); // level when jumping off: a parapet still holds you
     for (const up of FOOT.rays) {
       const h = this.occl.hit(this.footO.set(x0 * S, h0 + up, y0 * S), this.footD.set(ux * far, rise, uy * far).normalize(), Math.hypot(far, rise));
-      if (!h || h.back || Math.abs(h.normal.y) > 0.5) return false;
+      if (!h || h.back || Math.abs(h.normal.y) > 0.5 || (h.normal.y < -0.08 && h1 < h0 - 0.5)) return false; // t209: hanging on a battered face with the wall leaning over you: you may always drop off it
     }
     return true;
   }
-  /** t199: is there room to walk from here (about 25 m² of ground you can reach on foot)? */
-  private roomy(x0: number, y0: number): boolean {
-    const g = this.g, st = 0.3 / (g.map.mpp ?? 0.05), seen = new Set<number>([0]), q: [number, number][] = [[0, 0]];
+  /** t209: over or under the sally port's roof? */
+  level(x: number, y: number) { roofLevel(this.g.map, x, y); }
+  /** t209: is what's in front low enough to hop onto, with level ground on top? (Looking past the edge keeps you from hopping up a steep face.) */
+  private vaults(x0: number, y0: number, ux: number, uy: number, h0: number): boolean {
+    if (this.inVehicle) return false;
+    const m = this.g.map, k = 1 / (m.mpp ?? 0.05); for (let d = 0.15; d <= 1.1; d += 0.19) if (standH(m, x0 + ux * d * k, y0 + uy * d * k) - h0 > CLIMB.vault) return false;
+    return true;
+  }
+  /** t209: on the face of a wall or a cliff (steep above and below): the way down, so you never hang there. */
+  private slide(): [number, number] | null {
+    const o = this.obj, m = this.g.map; if (!(o instanceof Unit) || o.dropT > 0 || !this.fort || !hasFine(m)) return null;
+    const r = 0.2 / (m.mpp ?? 0.05), h = (a: number, b: number) => standH(m, o.x + a * r, o.y + b * r), gx = h(-1, 0) - h(1, 0), gy = h(0, -1) - h(0, 1), L = Math.hypot(gx, gy); if (L < 0.5) return null;
+    const ux = gx / L, uy = gy / L, h0 = h(0, 0); return h(-ux, -uy) - h0 > 0.28 && h0 - h(ux, uy) > 0.28 ? [ux, uy] : null;
+  }
+  /** t199: the ground you can reach on foot from here, on a 0.5 m grid; null = plenty (t209: 80 m²; you can jump down anywhere, so
+   *  less than that is a pit you jumped into). */
+  private pit(x0: number, y0: number): Set<number> | null {
+    const g = this.g, st = 0.5 / (g.map.mpp ?? 0.05), seen = new Set<number>([0]), q: [number, number][] = [[0, 0]];
     for (let n = 0; n < q.length; n++) {
       const [i, j] = q[n], x = x0 + i * st, y = y0 + j * st;
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const k = (i + a) * 4096 + j + b; if (seen.has(k)) continue;
         if (!g.walkable(x + a * st, y + b * st, x, y) || this.footBlocked(x, y, x + a * st, y + b * st)) continue;
-        seen.add(k); if (seen.size >= 280) return true; q.push([i + a, j + b]);
+        seen.add(k); if (seen.size >= 320) return null; q.push([i + a, j + b]);
       }
     }
-    return false;
+    return seen;
   }
-  /** t199: orders from the map can leave a trooper on top of a wall, with no way off on foot. Step down to the nearest open ground. */
+  /** t199: orders from the map can leave a trooper on top of a wall, and you can jump into a pit with no way out on foot: get to the
+   *  nearest open ground (t209: the easiest climb first). */
   private unstick() {
-    const o = this.obj, g = this.g; if (!(o instanceof Unit) || o.garrison || this.roomy(o.x, o.y)) return;
-    const mpp = g.map.mpp ?? 0.05;
+    const o = this.obj, g = this.g; if (!(o instanceof Unit) || o.garrison) return;
+    const pit = this.pit(o.x, o.y); if (!pit) return;
+    const mpp = g.map.mpp ?? 0.05, st = 0.5 / mpp, h0 = standH(g.map, o.x, o.y), at: [number, number, number][] = [];
     for (let r = 0.75; r <= 7; r += 0.75) for (let k = 0, n = Math.ceil(r * 6); k < n; k++) { // 7 m: as far as the host lets a co-op guest move at once
-      const a = (k / n) * Math.PI * 2, x = o.x + Math.cos(a) * r / mpp, y = o.y + Math.sin(a) * r / mpp;
-      if (g.walkable(x, y) && !g.isWaterAt(x, y) && this.roomy(x, y)) { o.x = x; o.y = y; this.rescues++; return; }
+      const a = (k / n) * Math.PI * 2, dx = Math.cos(a) * r / mpp, dy = Math.sin(a) * r / mpp, x = o.x + dx, y = o.y + dy;
+      if (pit.has(Math.round(dx / st) * 4096 + Math.round(dy / st)) || !g.walkable(x, y) || g.isWaterAt(x, y)) continue;
+      at.push([r + Math.abs(standH(g.map, x, y) - h0) * 0.8, x, y]);
     }
+    at.sort((a, b) => a[0] - b[0]);
+    for (const [, x, y] of at.slice(0, 24)) if (!this.pit(x, y)) { o.x = x; o.y = y; this.rescues++; return; }
   }
   rescues = 0; private pushT = 0; private pushX = 0; private pushY = 0; private landed = false;
   /** Once when the walls have loaded, then whenever you push for a second and get nowhere. */
@@ -1633,10 +1671,11 @@ export class Possess {
   /** Isla de Cabras: on or around the little fort (its walls are 4-7 m high). */
   private fortWindow(x: number, y: number) { return Math.hypot(x - CANUELO.x, y - CANUELO.y) < 480; }
   /** Climb rule for possessed troops (fine first-person heights): block any move that rises faster than CLIMB.maxSlope
-   *  over a short look-ahead; try sliding along each axis before stopping. */
+   *  over a short look-ahead (t209: except onto a low ledge); try sliding along each axis before stopping. */
   climbBlocks = 0;
   private climbFilter(mx: number, my: number): [number, number] {
-    const o = this.obj; if (!(o instanceof Unit) || (Math.abs(mx) + Math.abs(my) < 1e-3)) return [mx, my];
+    const o = this.obj; if (!(o instanceof Unit)) return [mx, my];
+    if (Math.abs(mx) + Math.abs(my) < 1e-3) return this.slide() ?? [mx, my];
     const ahead = CLIMB.ahead / (this.g.map.mpp ?? 0.05);
     const steep = (dx: number, dy: number) => { const L = Math.hypot(dx, dy); return L >= 1e-4 && this.footBlocked(o.x, o.y, o.x + (dx / L) * ahead, o.y + (dy / L) * ahead); };
     if (!steep(mx, my)) return [mx, my];
@@ -1647,7 +1686,7 @@ export class Possess {
       const c = Math.cos(a), s2 = Math.sin(a), rx = (mx * c - my * s2) * c, ry = (mx * s2 + my * c) * c;
       if (!steep(rx, ry)) return [rx, ry];
     }
-    return [0, 0];
+    return this.slide() ?? [0, 0];
   }
   private interact(): boolean {
     const ov = this.g.overrun as unknown as { interact?: () => boolean } | null;
@@ -1671,8 +1710,19 @@ export class Possess {
     }
     return false;
   }
-  /** t137: how far (map px, top-down) the crosshair ray stays within ~3 m of the ground: the sim's forgiving 2D hitscan
-   *  fallback may only hit bugs that far, so a shot that sails over a parapet into the sky can't tag a bug behind it. */
+  /** t209: a weapon that swings or arcs (blades, the Tesla Coil, the Chomper) finds what's in front of it; guns hit only what you aim at. */
+  private swings() { const o = this.obj; return o instanceof Tower ? !!o.t.combat?.chain || o.t.combat?.devour != null : o instanceof Unit && o.t(this.g).stats.range < 60; }
+  /** t209: from where to where (map px, top-down) a shot down the crosshair is at body height, and where it hits the ground / a wall. */
+  private skim(d: THREE.Vector3, range: number): [number, number, number] {
+    const e = this.ray.ray.origin, k = Math.hypot(d.x, d.z) / S, lim = Math.min(range, this.wall ? this.wall.dist : Infinity); let from = -1, to = -1, t = 0;
+    for (; t <= lim; t += 0.5) {
+      const above = e.y + d.y * t - standH(this.g.map, (e.x + d.x * t) / S, (e.z + d.z * t) / S);
+      if (above < -0.1) break; if (above < 2.1) { if (from < 0) from = t; if (to < 0 || t - to < 0.6) to = t; }
+    }
+    return [from < 0 ? 1e9 : from * k, to * k, t * k].map(Math.round) as [number, number, number];
+  }
+  /** t137: how far (map px, top-down) the crosshair ray stays within ~3 m of the ground: a swing or a flying dart may only hit
+   *  bugs that far, so a shot that sails over a parapet into the sky can't tag a bug behind it. */
   private assistReach(d: THREE.Vector3, range: number) {
     const e = this.ray.ray.origin, hz = Math.hypot(d.x, d.z), lim = Math.min(range, this.wall ? this.wall.dist : Infinity);
     for (let t = 1; t <= lim; t += 1) {
@@ -1816,7 +1866,7 @@ export class Possess {
     this.gtFall = this.gtFall.filter((f) => f.t <= 1.2);
   }
   /** t78: turned monster ability (Pounce / Charge / Skitter / Spawn brood) — counted press, applied by the host. */
-  bugAbility() { if (this.isBug) { this.abN++; logEvent('possess: monster ability'); } }
+  bugAbility(n = 1) { if (this.isBug) { if (n === 2) this.ab2N++; else this.abN++; logEvent('possess: monster ability ' + n); } }
   /** t80: F — climb into the parked Raider / Scorpion you stand next to, or step out of the one you drive. */
   toggleVehicle(): boolean {
     const o = this.obj; if (!(o instanceof Unit) || !o.alive) return false;
@@ -1942,13 +1992,14 @@ export class Possess {
   private eye(): THREE.Vector3 {
     const o = this.obj;
     const gh = standH(this.g.map, o.x, o.y);
-    if (o instanceof Enemy) return this.v.set(o.x * S, gh + this.bugEye, o.y * S);
+    if (o instanceof Enemy) return this.v.set(o.x * S, (o.ov.alt ?? gh) + this.bugEye, o.y * S);
     if (o instanceof Tower) return this.v.set(o.x * S, gh + (o.data.id === 'unsc_tank' ? 3.4 : o.data.id === 'unsc_heli' ? 7.6 + Math.sin(performance.now() / 640) * 0.15 : o.data.id === 'unsc_destroyer' ? 4.2 : o.data.id === 'unsc_beacon' ? 9.5 + o.tier * 0.4 : 2.7 + o.tier * 0.15), o.y * S);
     return this.v.set(o.x * S, gh + (o.data.id === 'scorpion' ? 3.3 : o.data.vehicle ? 2.4 : 1.65), o.y * S);
   }
   // ------------------------------------------------------------------ t197: watching the team while you're down
   /** Watching an ally from outside (you're on the ground); `obj` is then that ally. */
   spec = false; private specBar: SpecBar | null = null; private downed: DownedMarks | null = null; private lostT = 0; private specD = 4.2;
+  private lobs3d: Lobs3d | null = null;
   private get ov2() { return this.g.overrun as unknown as Overrun | null; }
   private allies() { return this.ov2?.survivors().filter((p) => p.unit?.alive) ?? []; }
   private startSpec(u: Unit) {
@@ -2023,8 +2074,8 @@ export class Possess {
     if (!o.alive || g.state !== 'playing' || (o.possessedBy >= 0 && o.possessedBy !== g.localPid && g.net !== 'solo')) { this.exit(o.alive ? undefined : this.ovr ? undefined : `${this.isTower ? 'Tower' : 'Troop'} lost — back to the map`); return false; }
     if (g.speed !== 1) g.speed = 1;
     // camera
-    const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.inVehicle, g.shakeScale, eye.x, eye.z); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
-    if (!this.isTower && !this.inVehicle) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
+    const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.inVehicle && !this.isFly, g.shakeScale, eye.x, eye.z); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
+    if (!this.isTower && !this.inVehicle && !this.isFly) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
     this.rideCamera(dt);
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     // crosshair ray -> enemy under the crosshair (manual direct hit) / aim point on the ground
@@ -2032,9 +2083,12 @@ export class Possess {
     let best: Enemy | null = null, core: Enemy | null = null, bt = Infinity, bestHy = 0;
     const range = this.rangePx() * S * 1.3;
     const ro = this.ray.ray.origin, rd = this.ray.ray.direction, hh = Math.hypot(rd.x, rd.z);
-    for (const e of this.isBug ? [] : g.enemies) {
+    // t209: aim assist, not an aimbot: only when nothing is under the crosshair, a second look a hair wider than the bodies (an angle, so
+    // it doesn't grow into a net up close; a thumb gets more than a mouse). Anything further off is a miss.
+    const tol = this.touch ? AIM_ASSIST.touch : pad.active ? AIM_ASSIST.pad : AIM_ASSIST.mouse, wide = (t: number) => Math.min(AIM_ASSIST.maxM, t * tol * (1 - 0.5 * this.adsK));
+    for (let pass = 0; pass < 2 && !best; pass++) for (const e of this.isBug ? [] : g.enemies) {
       if (!e.alive || e === o) continue;
-      const c = this.v2.set(e.x * S, this.ey(e), e.y * S), r = enemyR(e) * (e.data.boss || e.data.id === 'moab' ? 2.2 : 1.25);
+      const c = this.v2.set(e.x * S, this.ey(e), e.y * S), r = enemyR(e) * (e.data.boss || e.data.id === 'moab' ? 1.3 : 1.25);
       // t177 weakspots: ground mobs are picked along their whole drawn body (a vertical capsule from the feet to the head),
       // so aiming high at the head or low at the legs still counts; bloons / flyers keep the old centre sphere.
       const col = this.weakColumn(e), ws = col ? this.weakAt.get(e) : undefined;
@@ -2047,12 +2101,13 @@ export class Possess {
         if (t <= 0 || t > range + r || t >= bt) continue;
         const px = ro.x + rd.x * t - e.x * S, pz = ro.z + rd.z * t - e.y * S, py = ro.y + rd.y * t;
         const cy = Math.max(col.y0, Math.min(col.y1, py)), dy = py - cy;
-        if (px * px + pz * pz + dy * dy < r * r) { bt = t; best = e; bestHy = (Math.max(col.y0 - r * 0.3, Math.min(col.y1, py)) - col.gy) / col.h; }
+        const q = r + (pass ? wide(t) : 0);
+        if (px * px + pz * pz + dy * dy < q * q) { bt = t; best = e; bestHy = (Math.max(col.y0 - r * 0.3, Math.min(col.y1, py)) - col.gy) / col.h; }
         continue;
       }
       const t = c.clone().sub(this.ray.ray.origin).dot(this.ray.ray.direction);
       if (t <= 0 || t > range + r || t >= bt) continue;
-      if (this.ray.ray.distanceSqToPoint(c) < r * r) { bt = t; best = e; }
+      { const q = r + (pass ? wide(t) : 0); if (this.ray.ray.distanceSqToPoint(c) < q * q) { bt = t; best = e; } }
     }
     const zone: 'head' | 'body' | 'legs' | undefined = best && this.weakColumn(best) ? (core === best ? 'head' : bestHy <= WEAK_LEGS ? 'legs' : 'body') : undefined;
     this.aimZone = zone;
@@ -2088,18 +2143,24 @@ export class Possess {
     const fwx = -Math.sin(this.yaw), fwz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     // t130b: walls are solid where they are drawn: troops can't walk up anything steeper than a stair (the drawn fine heights),
     // they slide along the wall instead; ramps / stairs / gate passages stay open, dropping down is allowed. Bugs still climb.
+    this.level(o.x, o.y);
     const wish = this.climbFilter(fwx * fx + rx * sx, fwz * fx + rz * sx);
+    let mz = 0;
+    if (this.isFly) { // t210: the blimp goes where you look: forward is up when you look up; Space / C climb and sink on the spot
+      const cp = Math.cos(this.pitch), up = (this.keys.has(' ') ? 1 : 0) - (this.keys.has('c') || this.keys.has('control') ? 1 : 0);
+      wish[0] = fwx * fx * cp + rx * sx; wish[1] = fwz * fx * cp + rz * sx; mz = Math.max(-1, Math.min(1, Math.sin(this.pitch) * fx + up));
+    }
     this.watchStuck(dt, Math.abs(fx) + Math.abs(sx) > 0.3);
-    const sprinting = this.sprint && this.canIron && fx > 0.3 && this.adsK < 0.2;
+    const sprinting = this.sprint && this.canRun && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
-    if (sprinting && (this.firing || this.padFire)) this.sprint = false;
-    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(g.net === 'client' && o instanceof Unit ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && this.sprintK < 0.35 && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    if (sprinting && !this.isBug && (this.firing || this.padFire)) this.sprint = false;
+    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(g.net === 'client' && o instanceof Unit ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
     this.sendT -= dt;
-    if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN !== this.sentAb) { this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN; this.ctl = ctl; g.possessCtl(o, ctl); }
-    else if (o.manual) { o.manual.aim = aim; o.manual.mx = ctl.mx; o.manual.my = ctl.my; o.manual.target = best; } // local prediction
+    if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN + this.ab2N !== this.sentAb) { this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN + this.ab2N; this.ctl = ctl; g.possessCtl(o, ctl); }
+    else if (o.manual) { o.manual.aim = aim; o.manual.sprint = ctl.sprint; o.manual.mz = ctl.mz; o.manual.mx = ctl.mx; o.manual.my = ctl.my; o.manual.target = best; } // local prediction
     // shot feedback (muzzle flash, tracer, hit marker)
     const shotNo = o instanceof Tower ? o.combat?.shotCount ?? 0 : o instanceof Enemy ? o.ov.bites : g.stats.manualShots;
     if (this.lastShot < 0) this.lastShot = shotNo;
@@ -2139,7 +2200,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // t101: footsteps on each stride (troops on foot + turned monsters); engine loop in Raider / Scorpion / Tank
     const inVeh = (o instanceof Unit && !!o.data.vehicle) || (o instanceof Tower && o.data.id === 'unsc_tank');
     const sn = Math.floor(this.bob / Math.PI);
-    if (sn !== this.stepN) { this.stepN = sn; if (moving && !inVeh && !g.paused) { this.steps++; g.fpAudio?.shot('step', this.isBug ? 0.7 : 1); } }
+    if (sn !== this.stepN) { this.stepN = sn; if (moving && !inVeh && !this.isFly && !g.paused) { this.steps++; g.fpAudio?.shot('step', this.isBug ? 0.7 : 1); } }
     if (inVeh) { this.engOn = true; g.fpAudio?.engine(!g.paused, moving ? 1 : 0, (o instanceof Unit && o.data.id === 'scorpion') || o instanceof Tower); }
     else if (this.engOn) { this.engOn = false; g.fpAudio?.engine(false, 0, false); }
     // ambience (2026-11-18): sea / wind / gull ambience bed for the coastal maps (stronger wind up on the walls)
@@ -2439,6 +2500,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.arrivalVisual?.sync(g.overrun.rounds.arrival, g.effects, S, (x, y) => standH(g.map, x, y));
     }
     this.syncDeaths();
+    if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.ov2.powers.lobs, S, g.time);
     this.syncFpMarks(dt);
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
@@ -2446,7 +2508,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e);
       if (e === me) continue; // t78: a turned monster doesn't render its own body (the viewmodel shows its head)
-      const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = enemyY(e) + gh, id = e.data.id;
+      const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id;
       if (e.ov.reinforcement) {
         let model = this.bossModels.get(e);
         if (!model) {
@@ -2473,7 +2535,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
         const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh;
         if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, gh, z, k, null, dt); // walkers: smooth turn + flinch (no step bob on giants)
-        else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, 0); m.scale.setScalar(k); }
+        else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); }
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (glb) eg[id] = glb; if (glb && !CENTRED_GLB.has(glb)) { m.updateMatrix(); this.markLimb(e, this.bossLimbs.get(id), m.matrix, 0); }
         if (e.legsBroken) { // t177
@@ -2840,14 +2902,14 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.el['pause-ov'].hidden = !g.paused;
     if (g.paused && document.pointerLockElement) void document.exitPointerLock();
     if (o instanceof Enemy) this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
-      const left = Math.max(0, o.ov.abilCd), tot = ovMonster(o.data.id).abilCd;
+      const mon = ovMonster(o.data.id), two = b.dataset.bug === '2', left = Math.max(0, two ? o.ov.abil2Cd ?? 0 : o.ov.abilCd), tot = two ? mon.abil2Cd ?? 1 : mon.abilCd;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
     if (o instanceof Unit) this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
       const id = b.dataset.ab as AbilityId, left = o.squad.abilityCd[id] ?? 0, tot = ABILITIES[id].cooldown ?? 1;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
-    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? 'Click to look & bite · E/Tab: tactical map' : this.ovr ? 'Click to aim & fire · B: build · E/Tab: tactical map' : 'Click to aim & fire · Esc/E to exit';
+    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? 'drop bombs' : 'bite'} · E/Tab: tactical map` : this.ovr ? 'Click to aim & fire · B: build · E/Tab: tactical map' : 'Click to aim & fire · Esc/E to exit';
     if (this.el.veh) {
       let t = '';
       if (o instanceof Unit && !o.isWorker) {
@@ -2871,7 +2933,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const sp = q('tsprint'), ad = q('tads'), use = q('tuse'), bd = q('tbuild'), building = !!this.build?.active;
     // armed by the button, it runs once you move; letting go of the stick after that ends it
     const m = Math.hypot(this.joy.x, this.joy.y); if (!this.sprint) this.sprintMoved = false; else if (m > 0.3) this.sprintMoved = true; else if (this.sprintMoved) this.sprint = this.sprintMoved = false;
-    show(sp, this.canIron && !building); sp?.classList.toggle('on', this.sprint);
+    show(sp, this.canRun && !building); sp?.classList.toggle('on', this.sprint);
     show(ad, (this.canIron || this.canScope) && !building); ad?.classList.toggle('on', this.ads);
     bd?.classList.toggle('on', building);
     const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null; myDowned?: () => { reviver: number } | null } | null, st = ov?.myStation?.(), dn = ov?.myDowned?.();
@@ -2937,7 +2999,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (!e) return false; this.aimAt(e.x, e.y, this.ey(e)); return true;
   }
   /** Enemy centre height including the ground under it. */
-  private ey(e: Enemy) { return enemyY(e) + standH(this.g.map, e.x, e.y); }
+  private ey(e: Enemy) { return e.ov.alt ?? enemyY(e) + standH(this.g.map, e.x, e.y); }
   /** t177: vertical body column of a ground mob (metres): ground, feet, top of the drawn model, drawn height. Null for bloons / flyers. */
   weakColumn(e: Enemy): { gy: number; y0: number; y1: number; h: number } | null {
     if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.ov.reinforcement) return null;
@@ -3019,12 +3081,12 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
 
   /** Leave first person: release the entity back to its AI and restore the 2D view. */
   exit(msg?: string) {
-    if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null); this.g.footRule = null;
+    if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null); setRoof(null); this.g.footRule = null;
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
     this.g.fpAudio?.ambient?.(null, 0); this.g.fpAudio?.listener?.(null);
     cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null; this.towerMenu?.dispose(); this.towerMenu = null;
     removeEventListener('resize', this.resize); removeEventListener('keydown', this.onKey, true); removeEventListener('keyup', this.onKeyUp, true);
-    removeEventListener('mousemove', this.onMouse); removeEventListener('mouseup', this.onUp); document.removeEventListener('pointerlockchange', this.onLock);
+    removeEventListener('mousemove', this.onMouse); removeEventListener('mouseup', this.onUp); removeEventListener('blur', this.letGo); document.removeEventListener('visibilitychange', this.letGo); document.removeEventListener('pointerlockchange', this.onLock);
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive && !this.spec) this.g.possessCtl(this.obj, null);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });

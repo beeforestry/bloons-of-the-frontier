@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), argv = process.argv.slice(2), SHOTS = !argv.includes('--no-shots');
 const OUT = path.join(ROOT, 'screenshots', 'revive'); mkdirSync(OUT, { recursive: true });
-const port = 5300 + Math.floor(Math.random() * 600), srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+const port = 5300 + Math.floor(Math.random() * 600), srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST ?? path.join(ROOT, 'dist')], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
 const base = `http://127.0.0.1:${port}/`;
 let fails = 0, passes = 0;
@@ -85,7 +85,7 @@ const parts = {
   turn: () => session('the second fall: a mob or a boss (Isla de Cabras)', {}, async ({ frames, sim, pg, E, until, shot, P, check, start }) => {
     await start(); await E(() => { const o = window.__overrun; o.setDowns(1); o.killUnit(0); }); check(await until(() => window.__overrun.screen().includes('turn')), 'the second fall opens the picker');
     const cards = await E(() => [...document.querySelectorAll('.ov-pick[data-mon]')].map((b) => [b.dataset.mon, b.classList.contains('boss')]));
-    check(cards.length === 7 && cards.filter((c) => c[1]).length === 3, `four mobs and three bosses to choose from (${cards.map((c) => c[0]).join(', ')})`);
+    check(cards.length === 9 && cards.filter((c) => c[1]).length === 4, `five mobs and four bosses to choose from (${cards.map((c) => c[0]).join(', ')})`);
     await pg.waitForFunction(() => [...document.querySelectorAll('.ov-pick img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 }); await shot('picker');
     for (const [id, dmg] of [['bile_titan', 'acid'], ['boss_scarab', 'laser'], ['boss_dreadnought', 'smash']]) {
       if (id !== 'bile_titan') { await E(() => { window.__overrun.ov.me.enemy.hp = 0.5; window.__overrun.ov.me.enemy.takeDamage(window.__game.g, 50, 'bullet'); }); await until(() => window.__overrun.screen().includes('turn')); }
@@ -96,7 +96,7 @@ const parts = {
       const q = await E(async () => { const o = window.__overrun, g = window.__game.g, e = o.ov.me.enemy, c = window.__possess.cur, u = o.ov.player(11).unit, raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), go = (n) => { for (let i = 0; i < n; i++) g.update(1 / 60); };
         c.aimAt(u.x, u.y, 1); await raf(); const h0 = u.health.hp, d = Math.hypot(u.x - e.x, u.y - e.y) * o.ov.S; e.ov.abilCd = 0; c.bugAbility(); await raf(); go(6); const hit = h0 - u.health.hp;
         c.setMove(-1, 0); await raf(); const x0 = e.x, y0 = e.y; go(60); c.setMove(0, 0); return { hp: e.maxHp, hit, d, eye: c.camera.position.y, ms: Math.hypot(e.x - x0, e.y - y0) * o.ov.S }; });
-      check(q.hp >= 1500 && q.hit > 5, `…its ${dmg} hurts a survivor ${q.d.toFixed(1)} m away (−${q.hit.toFixed(0)})`); check(q.ms > 1.8 && q.ms < 5.5, `…and it walks at ${q.ms.toFixed(1)} m/s`); await shot('as_' + id);
+      check(q.hp >= 1500 && q.hit > 5, `…its ${dmg} hurts a survivor ${q.d.toFixed(1)} m away (−${q.hit.toFixed(0)})`); check(q.ms > 3.5 && q.ms < 5.5, `…and it walks at ${q.ms.toFixed(1)} m/s`); await shot('as_' + id);
     }
     const left = await E(() => { const ov = window.__overrun.ov, p = ov.player(11), held = !!ov.bossOf(p); ov.playerLeft(0); const r = [held, !ov.bossOf(p), !ov.me.enemy.manual]; ov.playerBack(0); return r; });
     check(left.every(Boolean), 'a boss who disconnects goes to the AI and frees the boss slot');

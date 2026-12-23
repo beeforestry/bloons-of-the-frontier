@@ -193,8 +193,21 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean }, S: number): { 
 export const PASSAGES = {
   gate: { a: [2312, 1610] as P2, b: [2530, 1606] as P2, half: 1.6, floorA: 35.5, floorB: 35.6, arch: 4.2 },
   // stone stair-ramp along the west wall of the plaza's south recess, up onto the upper deck (lighthouse bastion side)
+  // t209: the tunnel's vault: a stretch of the deck carries on over the cut (level with both sides, 42.1 m), so the north and south
+  // decks are one again. It stops short of the Hive Rounds barricade at x 2420.
+  roof: { x0: 2434, y0: 1591, x1: 2488, y1: 1629, h: 42.12 },
   ramp: { pts: [[2501, 1962], [2501, 1874]] as P2[], half: 1.4, from: 35.4, to: 42.1, flat: 0.6, mask: 41.6 },
 };
+/** t209: slits one cell (0.5 m) wide and deeper than a step: nobody fits in, but on foot they stopped you dead in the middle of a
+ *  deck. Close them level with the lower side. (Runs before the passages are cut; closing twice changes nothing.) */
+export function fillSlits(f: FortGrid): number {
+  const C = FORT.cols, R = FORT.rows, h = f.h; let n = 0;
+  for (let r = 1; r < R - 1; r++) for (let c = 1; c < C - 1; c++) {
+    const k = r * C + c, x = Math.min(h[k - 1], h[k + 1]), y = Math.min(h[k - C], h[k + C]), t = Math.max(x, y);
+    if (t - h[k] > 0.6 && Math.abs(x > y ? h[k - 1] - h[k + 1] : h[k - C] - h[k + C]) < 1.2) { h[k] = t; n++; }
+  }
+  return n;
+}
 export function morroPassages(f: FortGrid & { passages?: boolean }, S: number): THREE.Group {
   const C = FORT.cols, R = FORT.rows, h = f.h, grp = new THREE.Group(); grp.name = 'morro_passages';
   const toG = ([x, y]: P2): P2 => [(x - FORT.x0) / FORT.step, (y - FORT.y0) / FORT.step], m = 1 / (FORT.step * S); // grid cells per metre
@@ -226,6 +239,14 @@ export function morroPassages(f: FortGrid & { passages?: boolean }, S: number): 
     portal.position.set(p[0] * S, fl, p[1] * S); portal.rotation.y = -ang + Math.PI / 2; grp.add(portal);
     // voussoir ring (lighter dressed stone) around the arch
     const ring = new THREE.Mesh(new THREE.TorusGeometry(R0 + 0.12, 0.16, 6, 18, Math.PI), weathered(0xf3efe6, tex('mr_coral'), 0.2, 0.1)); ring.position.set(0, H - R0, 0); portal.add(ring);
+  }
+  { // t209: the vault over the inner end of the tunnel: a round-arched stone body with the deck's paving on top
+    const q = PASSAGES.roof, w = (q.y1 - q.y0) * S + 0.7, len = (q.x1 - q.x0) * S, r = G.half + 0.45, spring = 39.35, top = q.h - 0.03;
+    const sh = new THREE.Shape(); sh.moveTo(-w / 2, spring); sh.lineTo(-w / 2, top); sh.lineTo(w / 2, top); sh.lineTo(w / 2, spring); sh.lineTo(r, spring); sh.absarc(0, spring, r, 0, Math.PI, false); sh.closePath();
+    const vault = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, curveSegments: 16 }), stone);
+    const cx = (q.x0 + q.x1) / 2 * S, cz = (q.y0 + q.y1) / 2 * S; vault.rotation.y = Math.PI / 2; vault.position.set(q.x0 * S, 0, cz); vault.castShadow = vault.receiveShadow = true; vault.name = 'sally_vault'; grp.add(vault);
+    const paving = tex('mr_deck'); paving.repeat.set(len / 2.4, w / 2.4);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, w), new THREE.MeshLambertMaterial({ map: paving })); deck.position.set(cx, q.h - 0.03, cz); deck.receiveShadow = true; deck.name = 'sally_deck'; grp.add(deck);
   }
   return grp;
 }

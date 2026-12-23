@@ -11,7 +11,7 @@ import type { Enemy } from '../entities/Enemy';
 import type { Tower } from '../entities/Tower';
 import type { ManualCtl, Vec } from '../core/types';
 import { FlowField } from './flow';
-import { standH, hasFine, CLIMB } from '../data/terrain';
+import { standH, floorH, hasFine, CLIMB, roofOf, inRoof, type Roof } from '../data/terrain';
 import { FP_PERKS, Mag, perkCost, perkWhy } from '../fps/perks';
 import { DOWN, OV_GATES, OV_MAX_TOWERS, OV_SHOP, ovStation, gateMid } from './data';
 
@@ -62,23 +62,44 @@ class Ground {
   ver = 0; private open = -1;
   /** station / gate id -> the spot to stand on, for those the team can walk to from its start */
   spots = new Map<string, Vec>(); ready = false; private scan: Field | null = null; private home: Field | null = null; private best = new Map<string, number>();
+  /** t209: the roof over the sally port: its cells come after the grid's own (`base` on), because the tunnel has the same x / y */
+  base = 0; private roof: (Roof & { i: number; j: number; w: number; n: number }) | null = null; private up = new Map<Unit, boolean>();
   constructor(readonly ov: Overrun) {
     const m = ov.g.map; this.cell = ov.px(0.5); this.cols = Math.ceil(m.width / this.cell); this.rows = Math.ceil(m.height / this.cell);
-    this.h = new Float32Array(this.cols * this.rows).fill(NaN); this.ok = new Uint8Array(this.cols * this.rows);
+    this.base = this.cols * this.rows; const r = roofOf(m), c = this.cell;
+    if (r) { const i = Math.ceil(r.x0 / c - 0.5), j = Math.ceil(r.y0 / c - 0.5), w = Math.floor(r.x1 / c - 0.5) - i + 1; this.roof = { ...r, i, j, w, n: w * (Math.floor(r.y1 / c - 0.5) - j + 1) }; }
+    this.h = new Float32Array(this.size).fill(NaN); this.ok = new Uint8Array(this.size);
   }
-  at(p: Vec) { const i = Math.floor(p.x / this.cell), j = Math.floor(p.y / this.cell); return i < 0 || j < 0 || i >= this.cols || j >= this.rows ? -1 : j * this.cols + i; }
+  get size() { return this.base + (this.roof?.n ?? 0); }
+  /** The roof's cell above grid cell k (-1 = no roof there). */
+  private above(k: number) { const R = this.roof; if (!R || k < 0) return -1; const i = k % this.cols - R.i, j = ((k / this.cols) | 0) - R.j; return i >= 0 && i < R.w && j >= 0 && j * R.w + i < R.n ? this.base + j * R.w + i : -1; }
+  /** The grid cell a (roof) cell lies over. */
+  private under(k: number) { const R = this.roof!, q = k - this.base; return q < 0 ? k : (R.j + ((q / R.w) | 0)) * this.cols + R.i + q % R.w; }
+  /** Who is over and who is under the roof: whoever walks up to it from the deck is on top. */
+  private levels() { const R = this.roof, m = this.ov.g.map; if (!R) return; for (const p of this.ov.players) { const u = p.unit; if (u?.alive && !inRoof(R, u.x, u.y)) this.up.set(u, floorH(m, u.x, u.y) > R.h - 2); } }
+  /** At a spot on / under the roof: the level of the survivor nearest to it. */
+  private over(p: Vec) { let up = false, bd = Infinity; for (const q of this.ov.players) { const u = q.unit; if (!u?.alive) continue; const d = D(u, p); if (d < bd) { bd = d; up = this.up.get(u) ?? false; } } return up; }
+  /** Standing height at a point, on that level. */
+  heightAt(x: number, y: number) { const R = this.roof; return R && inRoof(R, x, y) && this.over({ x, y }) ? R.h : floorH(this.ov.g.map, x, y); }
+  at(p: Vec) { const i = Math.floor(p.x / this.cell), j = Math.floor(p.y / this.cell), k = i < 0 || j < 0 || i >= this.cols || j >= this.rows ? -1 : j * this.cols + i, a = this.above(k); return a >= 0 && this.over(p) ? a : k; }
+  /** The cells next to k: on the roof they are roof cells; next to it, both levels (`step` knows which one you get to). */
+  near(k: number): number[] {
+    const top = k >= this.base, g = this.under(k), C = this.cols, i = g % C, out: number[] = [];
+    for (const q of [i > 0 ? g - 1 : -1, i < C - 1 ? g + 1 : -1, g - C, g + C < this.base ? g + C : -1]) { if (q < 0) continue; const a = this.above(q); if (top) out.push(a >= 0 ? a : q); else { out.push(q); if (a >= 0 && this.above(k) < 0) out.push(a); } }
+    return out;
+  }
   /** The solid cell under someone (they may be leaning on a wall). */
-  stood(p: Vec) { const k = this.at(p); if (k < 0 || this.stand(k)) return k; for (let r = 1; r <= 2; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const q = k + j * this.cols + i; if (q >= 0 && q < this.ok.length && this.stand(q)) return q; } return k; }
-  x(k: number) { return (k % this.cols + 0.5) * this.cell; }
-  y(k: number) { return (((k / this.cols) | 0) + 0.5) * this.cell; }
-  height(k: number) { const h = this.h[k]; return h === h ? h : (this.h[k] = standH(this.ov.g.map, this.x(k), this.y(k))); }
+  stood(p: Vec) { const k = this.at(p); if (k < 0 || k >= this.base || this.stand(k)) return k; for (let r = 1; r <= 2; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const q = k + j * this.cols + i; if (q >= 0 && q < this.base && this.stand(q)) return q; } return k; }
+  x(k: number) { return (this.under(k) % this.cols + 0.5) * this.cell; }
+  y(k: number) { return (((this.under(k) / this.cols) | 0) + 0.5) * this.cell; }
+  height(k: number) { const h = this.h[k]; return h === h ? h : (this.h[k] = k >= this.base ? this.roof!.h : floorH(this.ov.g.map, this.x(k), this.y(k))); }
   /** Solid ground? Towers and parked cars come and go: it walks round those on the spot. */
   stand(k: number): boolean {
-    if (this.ok[k]) return this.ok[k] !== 2;
+    if (k >= this.base) return true; if (this.ok[k]) return this.ok[k] !== 2;
     const g = this.ov.g, x = this.x(k), y = this.y(k), r = this.ov.px(3.5);
     if (g.walkable(x, y)) {
       const h = this.height(k), C = this.cols, m = CLIMB.maxSlope * CLIMB.ahead; let lip = false;
-      for (const q of [k - 1, k + 1, k - C, k + C, k - C - 1, k - C + 1, k + C - 1, k + C + 1]) if (q >= 0 && q < this.h.length && Math.abs(this.height(q) - h) > m) { lip = true; break; }
+      for (const q of [k - 1, k + 1, k - C, k + C, k - C - 1, k - C + 1, k + C - 1, k + C + 1]) if (q >= 0 && q < this.base && Math.abs(this.height(q) - h) > m) { lip = true; break; }
       this.ok[k] = lip ? 3 : 1; return true;
     }
     if (g.towers.some((t) => t.alive && Math.abs(t.x - x) < r && Math.abs(t.y - y) < r) || g.parked.some((t) => Math.abs(t.x - x) < r && Math.abs(t.y - y) < r)) return true;
@@ -89,7 +110,8 @@ class Ground {
   /** Can a person step from cell a to the cell b next to it? */
   step(a: number, b: number): boolean {
     if (!this.stand(b)) return false;
-    const d = this.height(b) - this.height(a); if (d > CLIMB.maxSlope * CLIMB.ahead || -d > CLIMB.maxDrop * CLIMB.ahead) return false;
+    const d = this.height(b) - this.height(a); if (d > CLIMB.maxSlope * CLIMB.ahead) return false; // t209: down is always open: it jumps
+    if (d < -2 && a < this.base && b < this.base && this.above(b) >= 0) return false; // from the deck you step onto the roof, not under it
     if (!this.gates.length) return true;
     const x = this.x(b), y = this.y(b); for (const q of this.gates) if (x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1) return !this.ov.gateBlocks(this.x(a), this.y(a), x, y);
     return true;
@@ -104,6 +126,7 @@ class Ground {
   safe(k: number) { return !this.home || !!this.home.d[k] || !!this.scan?.d[k]; }
   /** Keep that ground and the list of shops within reach up to date (a slice per step, again after each gate). */
   update() {
+    this.levels();
     const ov = this.ov, L = ov.layout, m = ov.g.map;
     if (this.open !== ov.gatesOpen.length) {
       this.open = ov.gatesOpen.length; this.ver++; this.ready = false; const r = this.ov.px(2);
@@ -126,38 +149,38 @@ class Field {
   readonly d: Uint16Array; to: Vec = { x: 0, y: 0 }; ver = -1; done = false; /** went everywhere it could */ all = false;
   /** open ground and lips: two queues, each in order of distance */
   private q: number[] = []; private lips: number[] = []; private i = 0; private j = 0;
-  constructor(private G: Ground) { this.d = new Uint16Array(G.cols * G.rows); }
+  constructor(private G: Ground) { this.d = new Uint16Array(G.size); }
   /** `m`: anywhere within this many metres will do; else the ground nearest to it */
   start(to: Vec, m = 0) {
     const G = this.G; for (const k of this.q) this.d[k] = 0; for (const k of this.lips) this.d[k] = 0;
     this.shut(); this.to = { x: to.x, y: to.y }; this.ver = G.ver; this.done = this.all = false;
     const c = G.at(to); if (c < 0) { this.done = this.all = true; return; }
+    if (c >= G.base) { this.d[c] = 1; this.q.push(c); return; } // someone on the roof
     const n = Math.round(m * 2);
-    for (let r = 0; r <= Math.max(6, n) && (r <= n || !this.q.length); r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const k = c + j * G.cols + i; if (r <= n && Math.hypot(i, j) > n) continue; if (k > 0 && k < this.d.length && G.stand(k) && !G.lip(k)) { this.d[k] = 1; this.q.push(k); } }
+    for (let r = 0; r <= Math.max(6, n) && (r <= n || !this.q.length); r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const k = c + j * G.cols + i; if (r <= n && Math.hypot(i, j) > n) continue; if (k > 0 && k < G.base && G.stand(k) && !G.lip(k)) { this.d[k] = 1; this.q.push(k); } }
   }
   /** Drop the queues (the distances stay). */
   shut() { this.q = []; this.lips = []; this.i = this.j = 0; }
   /** Up to n more cells, or until `from` is well inside. false = finished. */
   grow(n: number, from: number | null, visit?: (k: number) => void): boolean {
-    const { G, d, q, lips } = this, C = G.cols;
+    const { G, d, q, lips } = this;
     while (n-- > 0) {
       const a = q[this.i], b = lips[this.j], k = b === undefined || (a !== undefined && d[a] <= d[b]) ? a : b;
       if (k === undefined || this.i > 400000 || d[k] > 60000) { this.done = this.all = true; return false; }
       if (from != null && d[from] && d[k] > d[from] + 12) { this.done = true; return false; }
       if (k === a) this.i++; else this.j++;
-      visit?.(k); const i = k % C;
-      if (i > 0) this.add(k, k - 1); if (i < C - 1) this.add(k, k + 1); if (k >= C) this.add(k, k - C); if (k + C < d.length) this.add(k, k + C);
+      visit?.(k); for (const b of G.near(k)) this.add(k, b);
     }
     return true;
   }
   private add(k: number, b: number) { if (this.d[b] || !this.G.stand(b) || !this.G.step(b, k)) return; const lip = this.G.lip(b); this.d[b] = this.d[k] + (lip ? 8 : 1); (lip ? this.lips : this.q).push(b); }
   /** The way from u: a point a few steps down the field it can walk straight to. */
   next(u: Vec): Vec | null { // cells start at 1
-    const { G, d } = this, C = G.cols; let k = G.at(u); if (k < 0) return null;
+    const { G, d } = this; let k = G.at(u); if (k < 0) return null;
     if (!d[k]) return null;
     let to: Vec | null = null;
     for (let n = 1; n <= 16; n++) {
-      let b = k; for (const q of [k - 1, k + 1, k - C, k + C]) if (d[q] && d[q] < d[b] && G.step(k, q)) b = q;
+      let b = k; for (const q of G.near(k)) if (d[q] && d[q] < d[b] && G.step(k, q)) b = q;
       if (b === k) break; k = b;
       if (n < 3 || n % 3 === 1) { const p = { x: G.x(k), y: G.y(k) }; if (n > 2 && !G.line(u, p)) break; to = p; }
     }
@@ -170,7 +193,7 @@ class Brain {
   mag = new Mag(); lead: Vec | null = null;
   private thinkT = 0; private lookT = 0; private reactT = 0; private aim = 0; private lastCd = 0; private hit = true; private head = false;
   private flow: FlowField | null = null; private flowAt: Vec | null = null; private flowT = 0;
-  private field: Field | null = null; private draft: Field | null = null; private wayT = 0; private way: number | null = null; private lost = 0;
+  private field: Field | null = null; private draft: Field | null = null; private wayT = 0; private way: number | null = null; private lost = 0; private adrift = 0;
   private built = 0; private cramped = 0; private saving = 0;
   private early = 20; private stuckT = 0; private was: Vec = { x: 0, y: 0 }; private jink = 0; private jinkT = 0; private buildT = 0;
   /** places it couldn't get to: skipped for a while */
@@ -345,14 +368,15 @@ class Brain {
   }
 
   // ------------------------------------------------------------------ getting around
-  /** Can it step that way (walls, gates, El Morro's slope rule: the same checks as a first-person player)? */
-  private free(u: Unit, a: number, m = CLIMB.ahead) {
+  /** Can it step that way (walls, gates, El Morro's slope rule: the same checks as a first-person player)? It only jumps down when
+   *  its route says so (`leap`), never while dodging. */
+  private free(u: Unit, a: number, m: number = CLIMB.ahead, leap = false) {
     const g = this.g, L = this.px(m), x = u.x + Math.cos(a) * L, y = u.y + Math.sin(a) * L;
     if (!g.walkable(x, y, u.x, u.y) || this.ov.gateBlocks(u.x, u.y, x, y)) return false;
-    const G = this.ground(); if (G && (!G.safe(G.at({ x, y })) || !G.safe(G.at({ x: (x + u.x) / 2, y: (y + u.y) / 2 }))) && G.safe(G.at(u))) return false;
+    const G = this.ground(); if (G && !leap && (!G.safe(G.at({ x, y })) || !G.safe(G.at({ x: (x + u.x) / 2, y: (y + u.y) / 2 }))) && G.safe(G.at(u))) return false;
     if (g.map.id !== 'morro' || !hasFine(g.map)) return true;
-    const n = Math.max(1, Math.round(m / CLIMB.ahead)); let h = standH(g.map, u.x, u.y);
-    for (let i = 1; i <= n; i++) { const q = standH(g.map, u.x + (x - u.x) * i / n, u.y + (y - u.y) * i / n), d = q - h; if (d > CLIMB.maxSlope * CLIMB.ahead || -d > CLIMB.maxDrop * CLIMB.ahead) return false; h = q; }
+    const n = Math.max(1, Math.round(m / CLIMB.ahead)), H = (px: number, py: number) => G ? G.heightAt(px, py) : standH(g.map, px, py); let h = H(u.x, u.y);
+    for (let i = 1; i <= n; i++) { const q = H(u.x + (x - u.x) * i / n, u.y + (y - u.y) * i / n), d = q - h; if (d > CLIMB.maxSlope * CLIMB.ahead || (!leap && -d > CLIMB.maxDrop * CLIMB.ahead)) return false; h = q; }
     return true;
   }
   /** Off the edge of the known way (squeezed against a wall, in a gutter): the free heading that gets back on it soonest. */
@@ -402,7 +426,7 @@ class Brain {
   /** on a long walk to a shop */
   get trip() { const g = this.ground(), f = this.field, u = this.unit; return !!g && !!f && !!u && this.goal?.kind === 'station' && f.d[g.stood(u)] / 2 > BOT.walkM; }
   private walk(u: Unit, m: ManualCtl, dt: number, thr: { e: Enemy; d: number }[]) {
-    const G = this.goal, hurt = u.health.frac < BOT.hurt, stop = () => { m.mx = m.my = 0; m.sprint = false; this.stuckT = 0; this.was = { x: u.x, y: u.y }; };
+    const g0 = this.g, G = this.goal, hurt = u.health.frac < BOT.hurt, stop = () => { m.mx = m.my = 0; m.sprint = false; this.stuckT = 0; this.was = { x: u.x, y: u.y }; };
     const near = thr.length ? thr[0].d : Infinity, gd = G ? D(u, G.at) : 0;
     const reach = this.px(!G ? 1 : G.kind === 'revive' ? 1.2 : G.kind === 'drop' ? 2 : G.kind === 'station' ? 1.6 : G.kind === 'upgrade' ? 7 : 3);
     const reviving = G?.kind === 'revive' && this.ov.player(G.pid!)?.reviver === this.p.pid;
@@ -410,11 +434,14 @@ class Brain {
     if (this.early > 0 && this.g.map.id === 'morro' && !this.ground()) { this.early -= dt; stop(); return; }
     if (reviving) { stop(); return; } // stays by the body and keeps shooting
     const errand = !!G && G.kind !== 'follow' && G.kind !== 'back';
-    let head: number | null = null;
+    let head: number | null = null, route: number | null = null; const G0 = this.ground(), out = !!G0 && !!G && !G0.safe(G0.at(G.at)); // t209: `out`: whoever it follows jumped down somewhere with no way back yet
     if (G && gd > reach && (errand || gd > this.px(BOT.leash) || near > this.px(BOT.keep))) {
       head = this.heading(u, G.at, dt);
       if (head != null && isNaN(head)) head = null; // hasn't found the way yet
       else if (head == null || this.tooFar(u, G)) { head = null; if ((this.lost += dt) > 1.5) { this.lost = 0; const k = G.kind === 'revive' ? 'r' + G.pid : G.tower ? 't' + G.tower.uid : G.id; if (k) this.avoid.set(k, 20); this.thinkT = 0; } } else this.lost = 0;
+      route = head;
+      this.adrift = head == null && G0 && !G0.safe(G0.at(u)) && !errand ? this.adrift + dt : 0;
+      if (this.adrift > 4 && this.lead) { this.adrift = 0; const L = this.lead, r = this.px(1.5); for (let k = 0; k < 8; k++) { const q = { x: L.x + Math.cos(k * 0.785) * r, y: L.y + Math.sin(k * 0.785) * r }; if (g0.walkable(q.x, q.y) && !g0.isWaterAt(q.x, q.y) && Math.abs(G0!.heightAt(q.x, q.y) - G0!.heightAt(L.x, L.y)) < 1) { u.x = q.x; u.y = q.y; break; } } } // in a pit with no way out: climbs up to its leader
     }
     // bugs near: score a ring of directions by the room they leave, and by the way it wants to go
     const keep = this.px(hurt ? BOT.keepHurt : G?.kind === 'revive' ? 2.5 : errand ? 4 : BOT.keep);
@@ -433,7 +460,7 @@ class Brain {
       if (ba != null) head = ba;
     }
     // slipped off the edge: straight back up while it still can
-    const G0 = this.ground(); if (G0 && !G0.safe(G0.at(u))) {
+    if (G0 && !out && !G0.safe(G0.at(u))) {
       let bm = 9; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; if (!this.free(u, a)) continue; if (bm === 9) { bm = 8; head = a; }
         for (let r = 0.3; r < 2; r += 0.3) if (r < bm && G0.safe(G0.at({ x: u.x + Math.cos(a) * this.px(r), y: u.y + Math.sin(a) * this.px(r) }))) { bm = r; head = a; } }
     }
@@ -441,7 +468,7 @@ class Brain {
     // slide round whatever is right in front; a stuck bot tries another way for a moment
     this.jinkT = Math.max(0, this.jinkT - dt); if (this.jinkT > 0) head += this.jink;
     let a: number | null = null, lip: number | null = null;
-    for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const b = head + off; if (!this.free(u, b)) continue; if (off && G0?.lip(G0.at({ x: u.x + Math.cos(b) * this.px(0.45), y: u.y + Math.sin(b) * this.px(0.45) }))) { lip ??= b; continue; } a = b; break; }
+    for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const b = head + off; if (!this.free(u, b, CLIMB.ahead, !off && head === route)) continue; if (off && G0?.lip(G0.at({ x: u.x + Math.cos(b) * this.px(0.45), y: u.y + Math.sin(b) * this.px(0.45) }))) { lip ??= b; continue; } a = b; break; }
     a ??= lip;
     if (a == null) { m.mx = m.my = 0; } else { m.mx = Math.cos(a); m.my = Math.sin(a); }
     m.sprint = !u.data.vehicle && ((near > this.px(10) && gd > this.px(8)) || (hurt && near < this.px(5)) || (G?.kind === 'revive' && near > this.px(4)));

@@ -23,15 +23,30 @@ export function groundH(map: MapDef, x: number, y: number): number {
 let fine: { id: string; at: (x: number, y: number) => number | null } | null = null;
 export function setFineHeights(id: string | null, at?: (x: number, y: number) => number | null) { fine = id && at ? { id, at } : null; }
 /** El Morro's slope rule for survivors in first person (and their AI squadmates): look this far ahead (m), steepest climb / drop (m per m). */
-export const CLIMB = { ahead: 0.45, maxSlope: 1.3, maxDrop: 1.3 };
+export const CLIMB = { ahead: 0.45, maxSlope: 1.3, maxDrop: 1.3, /** t209: a trooper on foot hops up onto anything this low (m), if it is level on top */ vault: 1.15 };
+/** t209: a roof you can walk on over a passage you can walk through (El Morro's sally port). The heights hold one level per spot, so
+ *  `on` says which one the person at this screen is on: the roof while they came from the deck, else the floor of the tunnel. */
+export interface Roof { x0: number; y0: number; x1: number; y1: number; h: number }
+let roof: (Roof & { id: string; on: boolean }) | null = null;
+export function setRoof(id: string | null, r?: Roof) { roof = id && r ? { ...r, id, on: false } : null; }
+/** Which level is the player at (x, y) on? Decided by the ground they walk up from, kept while on / under the roof. */
+export function roofLevel(map: MapDef, x: number, y: number) {
+  const r = roof; if (!r || r.id !== map.id || inRoof(r, x, y)) return;
+  r.on = floorH(map, x, y) > r.h - 2;
+}
+export const inRoof = (r: Roof, x: number, y: number) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
+/** This map's roof, if it is loaded (AI squadmates plan over and under it). */
+export const roofOf = (map: MapDef): Roof | null => (roof && roof.id === map.id ? roof : null);
+const onRoof = (map: MapDef, x: number, y: number) => !!roof && roof.on && roof.id === map.id && inRoof(roof, x, y);
 /** Is the fine first-person surface loaded for this map? */
 export const hasFine = (map: MapDef) => !!fine && fine.id === map.id;
 /** Bare ground height (fine first-person surface if present, else the shared heightfield) — no water clamp. */
-export function rawH(map: MapDef, x: number, y: number): number {
+export function rawH(map: MapDef, x: number, y: number): number { return onRoof(map, x, y) ? roof!.h : floorH(map, x, y); }
+/** The same without the roof: the lowest level you can stand on. */
+export function floorH(map: MapDef, x: number, y: number): number {
   const f = fine && fine.id === map.id ? fine.at(x, y) : null; return f ?? groundH(map, x, y);
 }
 /** Standing height: never below the water surface (docks / shallows). */
 export function standH(map: MapDef, x: number, y: number): number {
-  const f = fine && fine.id === map.id ? fine.at(x, y) : null;
-  const g = f ?? groundH(map, x, y); return map.terrain ? Math.max(map.terrain.water + 0.05, g) : g;
+  const g = rawH(map, x, y); return map.terrain ? Math.max(map.terrain.water + 0.05, g) : g;
 }
