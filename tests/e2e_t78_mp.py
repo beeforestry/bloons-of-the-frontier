@@ -104,7 +104,7 @@ with sync_playwright() as p:
     check(bool(until(cl, "window.__overrun.inFP() && window.__possess.cur.state().kind === 'bug'", 30000)), 'client in first person as its turned monster')
     e0 = host.evaluate("window.__overrun.state().players.find((p) => p.pid === 1).enemy")
     cl.evaluate("() => window.__possess.cur.setMove(1, 0)"); time.sleep(1.5)
-    time.sleep(1.5); cl.evaluate("() => window.__possess.cur.setMove(0, 0)")
+    until(host, f"(() => {{ const e = window.__overrun.ov.player(1).enemy; return e && Math.abs(e.x - {e0['x']}) + Math.abs(e.y - {e0['y']}) > 10; }})()", 30000); cl.evaluate("() => window.__possess.cur.setMove(0, 0)")
     e1 = host.evaluate("window.__overrun.state().players.find((p) => p.pid === 1).enemy")
     check(e1 and abs(e1['x'] - e0['x']) + abs(e1['y'] - e0['y']) > 8, f"turned monster moves on the host ({e0['x']},{e0['y']} -> {e1['x']},{e1['y']})")
     check(bool(until(host, "(() => { const e = window.__overrun.ov.player(1).enemy; return e && e.manual && e.possessedBy === 1; })()", 30000)), 'host sees the client driving its monster')

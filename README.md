@@ -533,6 +533,7 @@ Applies to timed Overrun and Hive Rounds, alone with AI squadmates or online. Br
   Walker, Zombie Dreadnought). Bosses take 12 s to rise (30 s after being killed) and only one player can be a boss at a time.
 - **AI squadmates** (`src/overrun/bots.ts`) play by the player's rules: they aim with a reaction time and can miss, reload,
   walk the ramps, revive, open supply drops, and spend their own ★ on perks, stations, gates, towers and tower tiers.
+- Online, a player whose device freezes while its 3D view loads is no longer dropped from the match (`Net.busy`).
 - Numbers: `DOWN`, `BOSS_ABIL`, `OV_MONSTERS` in `src/overrun/data.ts`, `BOT` in `bots.ts`. Test: `npm run test:revive`.
 
 ## Survival perks, weapon mods and combat feedback

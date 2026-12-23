@@ -448,6 +448,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   let possessing = false;
   const enterFP = (o: Parameters<NonNullable<typeof hud.onPossess>>[0] | Unit | Enemy) => {
     if (possessing) return; possessing = true;
+    sync?.net.busy(); // building the 3D world can freeze a slow phone for many seconds
     g.toast(ov ? '🎯 Deploying…' : `👁 ${g.briefStatus()}`, '#7fe8ff');
     import('./fps/Possess').then((m) => { const p = m.possess({ g, onExit: () => { possessing = false; keys.clear(); hud.refresh(true); ovUI?.onExitFP(); } }, o, { overrun: !!ov }); if (!p) possessing = false; })
       .catch((e) => { possessing = false; console.error('possess load failed', e); g.toast('Could not load the 3D view', '#ff8a6a'); });
