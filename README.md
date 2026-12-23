@@ -653,3 +653,9 @@ On El Morro you could step through walls, drop off them, walk out to sea and rea
 
 ## Bug reports without an account (t199)
 **Send** in the 🐞 form (F8) used to open a GitHub page, so testers without a GitHub account could not report. It now delivers the report itself, with the picture, and says so. If there is no connection the report is kept and sent the next time the game opens. GitHub is still there as its own button. The turn-your-phone card in first person has its own report button.
+
+### First-person graphics pass (t200)
+- `src/fps/fpGuns.ts`: carbine, marksman rifle and heavy rifle with gloved hands, modelled in code (about 25k triangles, 9 draws). Aiming puts the red dot on the crosshair. `?vm=tripo` shows the old models.
+- `src/fps/farShadow.ts`: a second, wide sun shadow map for the fort, houses and palms on desktop (`?farsh=0` turns it off).
+- High quality: thick grass lit and shadowed like the lawn. El Morro: the glacis is lawn instead of stair-stepped brick.
+- Test: `node tests/e2e_graphics.mjs --map morro|tropical --q high|medium|low [--phone]`.

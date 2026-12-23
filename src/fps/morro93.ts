@@ -153,8 +153,24 @@ export function carveMorro(f: FortGrid & { t93?: T93 }, spots: GaritaSpot[]): T9
     });
   }
   let red = 0, deck = 0; for (let k = 0; k < fl.length; k++) { if (fl[k] === 1) red++; else if (fl[k] === 2) deck++; }
+  lawnCleanup(h, cls, fl);
   const t: T93 = { spots, hP, facades, knots, hCourt, hDeck, fl, rings: placeRings(f, fl, occ), red, deck };
   f.t93 = t; return t;
+}
+
+/** t200: the lidar tags the glacis (the raised lawn between the field and the moat) as masonry, which paved it in stair-stepped
+ *  brick. Walk outwards-in from the field over level ground: whatever deck you reach before a wall or the moat is really grass. */
+function lawnCleanup(h: Float32Array, cls: ArrayLike<number>, fl: Uint8Array) {
+  const seen = new Uint8Array(C * R), st: number[] = [], east = 175, gateX = 60, gate0 = 222, gate1 = 250; // stop at the moat bridge
+  for (let j = 0; j < R; j++) { const k = j * C + 2; if (cls[k] === 0 && h[k] > 8) { seen[k] = 1; st.push(k); } }
+  while (st.length) {
+    const k = st.pop()!, i = k % C, j = (k / C) | 0; if (fl[k] === 2) fl[k] = 0;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj, q = b * C + a;
+      if (a < 0 || b < 0 || a >= east || b >= R || seen[q] || h[q] <= 8 || Math.abs(h[q] - h[k]) >= 0.3 || (b > gate0 && b < gate1 && a > gateX)) continue;
+      seen[q] = 1; st.push(q);
+    }
+  }
 }
 
 /** Gun positions: flat deck cells right at the foot of a parapet (0.6-2.8 m higher), open deck behind; >= 6.5 m apart. */
