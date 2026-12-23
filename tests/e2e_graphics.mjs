@@ -30,7 +30,7 @@ if (q === 'high') { // stand on the lawn and let it grow
 if (map === 'morro') { ok(r.lawn.every((v) => v !== 2), 'glacis is lawn, not brick'); ok(r.deck.every((v) => v === 2), 'gun decks keep their brick'); }
 ok(r.sam.max <= 16 && r.sam.errors === 0, `texture units ${r.sam.max} of 16`);
 if (shot) await pg.screenshot({ path: `${shot}/v_${map}_${q}${phone ? '_phone' : ''}.png` });
-await pg.evaluate(() => window.__possess.cur.setAds(true)); await pg.waitForFunction(() => window.__possess.cur.adsK === 1); await pg.waitForTimeout(1500);
+await pg.evaluate(() => window.__possess.cur.setAds(true)); await pg.waitForFunction(() => window.__possess.cur.adsK === 1 && !(window.__possess.cur.raiseK > 0)); await pg.waitForTimeout(1500);
 const dot = await pg.evaluate(() => { const P = window.__possess.cur; let o = null; P.sightGrp.traverse((x) => { if (x.name === 'fpgun_glow') o = x; }); o.geometry.computeBoundingBox(); const c = o.position.clone(); o.geometry.boundingBox.getCenter(c); o.updateWorldMatrix(true, false); c.applyMatrix4(o.matrixWorld).project(P.camera); return [c.x * innerWidth / 2, c.y * innerHeight / 2]; });
 ok(Math.hypot(...dot) < 14, `red dot on the crosshair (${dot.map((v) => v.toFixed(1))} px off)`);
 if (shot) await pg.screenshot({ path: `${shot}/v_${map}_${q}${phone ? '_phone' : ''}_ads.png` });
