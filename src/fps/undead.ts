@@ -7,6 +7,7 @@
 // =============================================================================
 import * as THREE from 'three';
 import type { GlbPart } from './glbModels';
+import { creatureMaterial, type CreatureOpts } from './creature';
 
 export interface UndeadSkin { glb: string; /** standing height (m) */ h: number; /** forward hunch (rad) */ lean: number; /** girth (x/z scale on top of h) */ wide?: number; name: string }
 export const UNDEAD: Record<string, UndeadSkin> = {
@@ -46,6 +47,7 @@ function corpseImage(img: CanvasImageSource & { width: number; height: number },
 /** Corpse versions of a soldier GLB's parts (own geometry + material copies; the troop GLB stays untouched). */
 export function undeadParts(parts: GlbPart[], skin: UndeadSkin): { parts: GlbPart[]; scale: number; eyes: THREE.BufferGeometry } {
   const out = parts.map((p, i) => {
+    if (p.material.userData.creature) return { geometry: p.geometry.clone(), material: creatureMaterial({ ...(p.material.userData.creature as CreatureOpts), corpse: true }) as THREE.Material }; // t201
     const m = (p.material as THREE.MeshStandardMaterial).clone();
     if (m.map?.image) { const t = new THREE.CanvasTexture(corpseImage(m.map.image as HTMLImageElement, 7 + i * 13)); t.colorSpace = THREE.SRGBColorSpace; t.flipY = m.map.flipY; t.wrapS = m.map.wrapS; t.wrapT = m.map.wrapT; m.map = t; }
     else if (m.color) { const L = m.color.r * 0.3 + m.color.g * 0.59 + m.color.b * 0.11; m.color.setRGB(L * 0.8, L * 0.86, L * 0.7); }
@@ -58,7 +60,7 @@ export function undeadParts(parts: GlbPart[], skin: UndeadSkin): { parts: GlbPar
   // native height + the head: the most forward point among the top 12 % of vertices = the face
   let top = 0; for (const p of out) { p.geometry.computeBoundingBox(); top = Math.max(top, p.geometry.boundingBox!.max.y); }
   let fx = -1e9, fy = top * 0.9, n = 0, zs = 0;
-  for (const p of out) { const a = p.geometry.getAttribute('position'); for (let i = 0; i < a.count; i++) { const y = a.getY(i); if (y > top * 0.86) { const x = a.getX(i); if (x > fx) { fx = x; fy = y; } zs += a.getZ(i); n++; } } }
+  for (const p of out) { const a = p.geometry.getAttribute('position'); for (let i = 0; i < a.count; i++) { const y = a.getY(i); if (y > top * 0.86 && y < top * 0.96) { const x = a.getX(i); if (x > fx) { fx = x; fy = y; } zs += a.getZ(i); n++; } } }
   const zc = n ? zs / n : 0, scale = skin.h / Math.max(0.1, top), er = 0.013 / scale, sep = 0.03 / scale;
   const eyes = new THREE.BufferGeometry();
   { const a = new THREE.SphereGeometry(er, 8, 6).translate(fx - er * 0.4, fy - top * 0.015, zc - sep), b = new THREE.SphereGeometry(er, 8, 6).translate(fx - er * 0.4, fy - top * 0.015, zc + sep);

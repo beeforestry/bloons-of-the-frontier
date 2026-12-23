@@ -9,13 +9,24 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { assetUrl } from '../assetUrl';
 
 import { detailSurface } from './surfaceDetail';
+import { BUG_BUILD } from './bugs3d';
+import { TROOP_BUILD } from './troops3d';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // t150: Tripo Marksman is meshopt + WebP
 const sceneCache = new Map<string, Promise<THREE.Group>>();
 const geoCache = new Map<string, Promise<THREE.BufferGeometry>>();
 
+/** t201: bugs and Vanguard infantry are sculpted in code (bugs3d.ts / troops3d.ts); `<name>@lo` is the light version for far
+ *  away and weak devices. `?creatures=old` brings the Blender GLBs back. */
+const OLD_CREATURES = typeof location !== 'undefined' && new URLSearchParams(location.search).get('creatures') === 'old';
+export const isCreature = (name: string) => !OLD_CREATURES && (name.replace('@lo', '') in BUG_BUILD || name.replace('@lo', '') in TROOP_BUILD);
 function loadScene(name: string): Promise<THREE.Group> {
   let p = sceneCache.get(name);
+  if (!p && isCreature(name)) {
+    const id = name.replace('@lo', ''), g = (BUG_BUILD[id] ?? TROOP_BUILD[id])(name === id ? 0.86 : 0.5);
+    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = (m.material as THREE.Material).name === 'creature'; m.receiveShadow = m.castShadow; } });
+    p = Promise.resolve(g); sceneCache.set(name, p);
+  }
   if (!p) {
     p = loader.loadAsync(assetUrl(`assets/glb/${name}.glb`)).then((g) => {
       const root = g.scene;

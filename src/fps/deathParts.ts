@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { DeathCause } from '../systems/Deaths';
 
 import type { Body, FpPhysics } from './physics';
+import { creatureMaterial, type CreatureOpts } from './creature';
 
 export interface PartSrc { geometry: THREE.BufferGeometry; material: THREE.Material; local?: THREE.Matrix4 }
 interface Live { body?: Body; m: THREE.Mesh; vx: number; vy: number; vz: number; wx: number; wy: number; wz: number; t: number; life: number; floor: number; s: THREE.Vector3; rest: boolean }
@@ -17,7 +18,8 @@ const R = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Split a geometry into k pieces along its longest axes (by triangle centroid); each re-centred. */
 function split(src: THREE.BufferGeometry, k: number): Chunk[] {
-  const g = src.index ? src.toNonIndexed() : src;
+  let s0 = src; if (src.hasAttribute('aWalk') || src.hasAttribute('aGait')) { s0 = src.clone(); for (const n of ['aWalk', 'aGait', 'aCripple']) s0.deleteAttribute(n); } // per-enemy attributes, not per-vertex
+  const g = s0.index ? s0.toNonIndexed() : s0; const rig = g.getAttribute('aRig'); if (rig) for (let i = 0; i < rig.count; i++) rig.setW(i, 0); // t201: no walking for loose pieces
   const pos = g.getAttribute('position') as THREE.BufferAttribute; const nTri = Math.floor(pos.count / 3);
   g.computeBoundingBox(); const bb = g.boundingBox!, size = bb.getSize(new THREE.Vector3());
   const axes = (['x', 'y', 'z'] as const).slice().sort((a, b) => size[b] - size[a]);
@@ -70,7 +72,7 @@ export class FpDeaths {
     if (cause !== 'burn' && cause !== 'ice') return m;
     const key = m.uuid + cause; let v = this.mats.get(key);
     if (!v) {
-      v = m.clone(); const mm = v as THREE.MeshStandardMaterial;
+      v = m.userData.creature ? creatureMaterial(m.userData.creature as CreatureOpts) : m.clone(); const mm = v as THREE.MeshStandardMaterial;
       if (mm.color) mm.color.setHex(cause === 'burn' ? 0x2e231b : 0xcdeeff);
       if (mm.emissive) mm.emissive.setHex(cause === 'burn' ? 0x2a0c00 : 0x123848);
       this.mats.set(key, v);
