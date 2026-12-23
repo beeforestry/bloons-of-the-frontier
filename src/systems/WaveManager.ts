@@ -47,6 +47,8 @@ export class WaveManager {
     });
   }
 
+  /** Seconds since the current wave started. */
+  get elapsed() { return this.t; }
   /** Share of the current wave's clear bonus paid for calling the next wave early. */
   static readonly EARLY_CALL = 0.25;
   /** True while the current wave has finished spawning but stragglers are still alive,

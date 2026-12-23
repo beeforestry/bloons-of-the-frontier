@@ -626,3 +626,21 @@ The Beebox (PR 32) joins the survival shop as the 22nd tower for 520 ★. Measur
 
 ## Swiping through towers in portrait (t196)
 On a phone held upright, a sideways swipe now scrolls the tower strip in tower defense (it used to be blocked, or picked a tower); drag a card up to place it. In survival the strip no longer jumps back to the start whenever you earn points. The Langstrom Beebox moved to the Frontier category. Test: `npm run test:portrait`.
+
+## Tower-defense economy (t198)
+The first waves were tight, and later the money piled up: with eight farms a Medium match on Isla de Cabras earned 457,000 credits and ended with 93,000 unspent. The rules now live in `src/data/economy.ts`:
+- **More money early:** the wave-clear bonus is x1.75 through wave 10, then eases back to normal by wave 16.
+- **Each extra farm pays less:** your best farm pays 100%, the next ones 75%, 50%, 35%, 25% and then 15%. A fused farm takes two places. In co-op only your own farms count. Base farm pay is also about 20-25% lower. The farm's panel shows its share and about how much it pays a wave.
+- **Farms and Supply Pads pay for the first 120 seconds of a wave**, so stalling a wave earns nothing more.
+- **Kill rewards** stay full until wave 25, then fall evenly to 50% at wave 50.
+- Starting cash, prices, scrap and survival ★ are unchanged.
+
+| Isla de Cabras, Medium | wave 5 | wave 10 | wave 60 | unspent at the end |
+|---|---|---|---|---|
+| no farms, before → now | 1,546 → 2,167 | 6,330 → 7,492 | 216,128 → 175,304 | 41,758 → 16,869 |
+| 8 farms, before → now | 1,585 → 2,175 | 6,427 → 8,259 | 457,123 → 266,811 | 93,063 → 50,756 |
+
+Measured with `node scripts/econ_sim.mjs <map> <difficulty> <farms>`, which plays a whole match and prints where the credits came from. Test: `npm run build && npm run test:economy`.
+
+## Closing the selection panel (t198)
+Every tower, troop and base panel has a ✕ that stays in view while the panel scrolls. On an upright phone the panel covers the tower list, and there was no button to get back to it.

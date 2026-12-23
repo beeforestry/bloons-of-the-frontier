@@ -13,6 +13,7 @@ import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
 import { PROX, updateProximity } from '../systems/Proximity';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
+import { PAY_SECONDS, earlyWaveMul, farmShareAt, killTaper } from '../data/economy';
 import { BOOST_HP, CRIT, OVERLOAD, RAGE, critChance, overloadCost, overloadMul, overloadRouteMul, routingUnlocked, type OverloadRoute } from '../systems/Boosts';
 import { CONTRACT_BY_ID, SUPPLY_FARM, SUPPLY_WAVE_BONUS, briefUnlocked, contractTowerMul, contractsUnlocked, threatClass, type ContractId } from '../systems/Contracts';
 import { recipeFor, recipeFee, discover, type Recipe } from '../data/recipes';
@@ -517,7 +518,7 @@ export class Game {
   private hqMelee = 0; private hqMeleeT = 0;
   /** Hard/Impoppable early-game catch-up: +25% pop bounty through wave 20 (sim: bots that
    *  spent every credit still went broke by wave 10-11 vs the first Bile Titan). */
-  get bountyMul() { return this.diff.hp > 1 && this.waves.index <= 20 ? 1.25 : 1; }
+  get bountyMul() { return (this.diff.hp > 1 && this.waves.index <= 20 ? 1.25 : 1) * killTaper(this.waves.index); }
   damageHQ(n: number, _src?: Enemy) {
     if (this.state !== 'playing' || this.isClient || this.overrun) return;
     if (_src?.atBase) {
@@ -1251,8 +1252,16 @@ export class Game {
 
   /** Next wave number (1-based), even mid-wave (the one after the wave in progress). */
   get nextWaveNum() { return this.waves.index + 1; }
+  /** t198: farms and Supply Pads pay during a wave, for its first PAY_SECONDS. */
+  payTime() { return this.waves.active && this.waves.elapsed < PAY_SECONDS; }
+  /** t198: the share a farm pays: its owner's best farm in full, each further one less. */
+  farmShare(t: Tower): number {
+    const val = (f: Tower) => f.t.farm!.income * f.t.farm!.payoutsPerMin, me = val(t); let place = 0;
+    for (const f of this.towers) if (f !== t && f.alive && !f.disabled && f.t.farm && f.owner === t.owner) { const v = val(f); if (v > me || (v === me && f.uid < t.uid)) place += f.fused ? 2 : 1; }
+    return farmShareAt(place, t.fused);
+  }
   incomeMul() { return this.contract === 'supply' ? SUPPLY_FARM : 1; }
-  waveBonusMul() { return this.contract === 'supply' ? SUPPLY_WAVE_BONUS : 1; }
+  waveBonusMul() { return (this.contract === 'supply' ? SUPPLY_WAVE_BONUS : 1) * earlyWaveMul(this.waves.index + 1); }
   /** Combined tower damage multiplier (Overload Routing × one-wave contract) vs this enemy. */
   towerDmgMul(e: { data: import('../core/types').EnemyData }): number {
     return contractTowerMul(this.contract, e.data) * overloadRouteMul(this.overload, this.overloadRoute, threatClass(e.data));
