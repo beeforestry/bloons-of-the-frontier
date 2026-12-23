@@ -26,6 +26,7 @@ export const sstep = (a: number, b: number, x: number) => { const t = clamp01((x
 
 /** One grid vertex: position, plus a shade multiplier and how far to blend to the second colour. */
 export interface GV { p: V3; shade?: number; mix?: number; knee?: number }
+export type Row = [y: number, x: number, hx: number, hz: number, pow?: number, shade?: number];
 export class Sculpt {
   private pos: number[] = []; private col: number[] = []; private mat: number[] = []; private r1: number[] = []; private r2: number[] = []; private idx: number[] = [];
   rig: LegRig = NO_RIG; private flat = new Set<number>();
@@ -80,9 +81,15 @@ export class Sculpt {
       let p: V3 = [q[0] * h[0], q[1] * h[1], q[2] * h[2]]; if (o.bend) p = o.bend(p); V.set(...p).applyEuler(E);
       const edge = q.filter((x) => Math.abs(x) > 0.8).length > 1 ? 1.22 : 1; return { p: [c[0] + V.x, c[1] + V.y, c[2] + V.z], shade: (o.shade ?? 1) * edge * (0.85 + 0.15 * q[1]), knee: o.knee }; }, s, true, true);
   }
+  /** stacked cross-sections (x half-depth, z half-width, super-ellipse) */
+  loft(rows: Row[], s: Surf, o: { z?: number; seg?: number; knee?: (y: number) => number; fold?: number; rows?: number; edge?: boolean } = {}) {
+    const seg = this.n(o.seg ?? 14, 8), N = this.n(o.rows ?? rows.length * 2, rows.length), at = (t: number) => { const u = t * (rows.length - 1), i = Math.min(rows.length - 2, Math.floor(u)), f = u - i, a = rows[i], b = rows[i + 1]; return [0, 1, 2, 3, 4, 5].map((q) => mixN(a[q] ?? (q === 4 ? 2.4 : 1), b[q] ?? (q === 4 ? 2.4 : 1), f)); };
+    return this.grid(N + 2, seg, (r, c) => { const cap = r === 0 || r === N + 1, t = clamp01((r - 1) / (N - 1)), [y, x, hx, hz, pw, sh] = at(t), a = (c / seg) * Math.PI * 2, e = 2 / pw, ca = Math.cos(a), sa = Math.sin(a), f = o.fold ? (noise3(y * 26 + Math.sin(a) * 2, Math.cos(a) * 2, x * 9) - 0.5) * o.fold : 0, g = cap ? 0.001 : 1 + f;
+      return { p: [x + Math.sign(ca) * Math.abs(ca) ** e * hx * g, y, (o.z ?? 0) + Math.sign(sa) * Math.abs(sa) ** e * hz * g], shade: sh * (1 + f * 2.2), knee: o.knee?.(y), mix: o.edge && (r <= 1 || r >= N) ? 0.8 : 0.08 }; }, s, true, rows[0][0] > rows[rows.length - 1][0]);
+  }
   /** Flat-shaded chamfered box (guns, pouches, armour blocks). h = half sizes, b = chamfer; `taper` narrows the +X end. */
   brick(c: V3, h: V3, s: Surf, o: { b?: number; rot?: V3; shade?: number; knee?: number; taper?: number } = {}) {
-    const b = Math.min(o.b ?? 0.008, h[0] * 0.6, h[1] * 0.6, h[2] * 0.6), E = new THREE.Euler(...(o.rot ?? [0, 0, 0])), V = new THREE.Vector3(), sg = [-1, 1], q: V3[][] = [];
+    const b = this.d <= 0.8 ? 0 : Math.min(o.b ?? 0.008, h[0] * 0.6, h[1] * 0.6, h[2] * 0.6), E = new THREE.Euler(...(o.rot ?? [0, 0, 0])), V = new THREE.Vector3(), sg = [-1, 1], q: V3[][] = [];
     const P = (a: number, i: number, j: number, k: number): V3 => { const v: V3 = [i * (h[0] - (a === 0 ? 0 : b)), j * (h[1] - (a === 1 ? 0 : b)), k * (h[2] - (a === 2 ? 0 : b))]; if (o.taper && i > 0) { v[1] *= o.taper; v[2] *= o.taper; } return v; };
     for (const i of sg) { q.push([P(0, i, -1, -1), P(0, i, 1, -1), P(0, i, 1, 1), P(0, i, -1, 1)], [P(1, -1, i, -1), P(1, 1, i, -1), P(1, 1, i, 1), P(1, -1, i, 1)], [P(2, -1, -1, i), P(2, 1, -1, i), P(2, 1, 1, i), P(2, -1, 1, i)]); }
     if (this.d > 0.8) for (const i of sg) for (const j of sg) { q.push([P(0, i, j, -1), P(0, i, j, 1), P(1, i, j, 1), P(1, i, j, -1)], [P(0, i, -1, j), P(0, i, 1, j), P(2, i, 1, j), P(2, i, -1, j)], [P(1, -1, i, j), P(1, 1, i, j), P(2, 1, i, j), P(2, -1, i, j)]); }
@@ -112,7 +119,9 @@ varying float vCripple;
 vec3 bofTurn(vec3 p, vec3 c, vec3 ax, float a, float isP) { vec3 q = p - c * isP; float s = sin(a), k = cos(a); return q * k + cross(ax, q) * s + ax * dot(ax, q) * (1.0 - k) + c * isP; }
 vec3 bofRig(vec3 p, float isP) {
   float code = aRig.w, w = uWalkU + aWalk;
-  if (code > 2.5) { // soldier leg: thigh swings about the hip, the shin folds while it comes forward
+  if (code > 4.5) { // free arm: swings against the leg on its side
+    p = bofTurn(p, aRig.xyz, vec3(0.0, 0.0, 1.0), 0.06 - sin(w + (code - 5.0) * 6.283185) * 0.42 * aGait, isP);
+  } else if (code > 2.5) { // soldier leg: thigh swings about the hip, the shin folds while it comes forward
     float side = code > 3.25 ? 1.0 : -1.0, ph = w + (code - 3.0) * 6.283185, g = aGait;
     float th = mix(side > 0.0 ? 0.34 : -0.3, sin(ph) * 0.52 + 0.1, g), kn = mix(side > 0.0 ? 0.36 : 0.26, 0.14 + 0.95 * max(0.0, cos(ph)), g);
     p = bofTurn(p, aRig2.xyz, vec3(0.0, 0.0, 1.0), -kn * aRig2.w, isP);

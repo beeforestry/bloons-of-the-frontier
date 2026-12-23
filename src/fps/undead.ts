@@ -16,6 +16,7 @@ export const UNDEAD: Record<string, UndeadSkin> = {
   charger: { glb: 'unit_marine_2', h: 2.2, lean: 0.14, wide: 1.25, name: 'Brute' },
   brood: { glb: 'unit_farmhand_1', h: 1.72, lean: 0.18, wide: 1.45, name: 'Bloater' },
   ironback: { glb: 'unit_marine_2', h: 1.95, lean: 0.1, wide: 1.1, name: 'Armoured Dead' },
+  apiarist: { glb: 'bug_apiarist', h: 1.95, lean: 0.12, name: 'Dead Beekeeper' },
   warden: { glb: 'unit_marine_1', h: 1.85, lean: 0.16, name: 'Dead Sergeant' },
 };
 export const EYE_COLOR = new THREE.Color(3.2, 2.5, 0.45); // > 1: blooms

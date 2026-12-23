@@ -1,5 +1,6 @@
 // t201: the hive's walking bugs, sculpted in code after their 2D art: overlapping shell plates, jointed spiny legs, jaws and eyes.
 import * as THREE from 'three';
+import { apiarist } from './apiarist3d';
 import { Sculpt, noise3, clamp01, sstep, mixN, creatureMaterial, filmMaterial, type V3, type Surf } from './creature';
 
 /** Body profile along the bug: t = 0 tail, 1 = head end. */
@@ -149,4 +150,4 @@ function gargoyle(d: number) { // giant hornet, centred on the origin
   }
   g.add(new THREE.Mesh(w.geometry(), filmMaterial(0xffffff, 0.5))); g.children[1].renderOrder = 3; return g;
 }
-export const BUG_BUILD: Record<string, (d: number) => THREE.Group> = { bug_scavenger: scavenger, bug_hunter: hunter, bug_charger: charger, bug_brood: brood, bug_ironback: ironback, bug_warden: warden, bug_gargoyle: gargoyle };
+export const BUG_BUILD: Record<string, (d: number) => THREE.Group> = { bug_scavenger: scavenger, bug_hunter: hunter, bug_charger: charger, bug_brood: brood, bug_ironback: ironback, bug_warden: warden, bug_gargoyle: gargoyle, bug_apiarist: apiarist };

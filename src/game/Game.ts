@@ -1112,7 +1112,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
@@ -1133,6 +1133,27 @@ export class Game {
   acidPool(x: number, y: number, p: { r: number; dur: number; dps: number }, slow: number | undefined, type: DamageType, hit?: HitOpts) {
     if (this.acidPools.length > 40) this.acidPools.shift();
     this.acidPools.push({ x, y, r: p.r, t: 0, dur: p.dur, dps: p.dps, slow, type, hit: hit ? { ...hit, crit: false } : undefined, acc: 0 });
+  }
+  /** t202 Futuristic Beekeeper: drifting amber smoke. Towers and troops it touches attack slower for `last` s, refreshed while they stay in it. */
+  smokeClouds: { x: number; y: number; r: number; t: number; dur: number; last: number; slow: number; acc: number }[] = [];
+  smokeCloud(x: number, y: number, r: number, dur: number, last: number, slow: number) {
+    if (this.smokeClouds.length > 24) this.smokeClouds.shift();
+    this.smokeClouds.push({ x, y, r, t: 0, dur, last, slow, acc: 1 });
+  }
+  private tickSmoke(dt: number) {
+    for (const o of this.towers) if (o.smokedT > 0) o.smokedT -= dt;
+    for (const o of this.units) if (o.smokedT > 0) o.smokedT -= dt;
+    if (!this.smokeClouds.length) return;
+    for (const c of this.smokeClouds) {
+      c.t += dt; c.acc += dt; if (c.acc < 0.25) continue; c.acc = 0;
+      const r = c.r * Math.min(1, 0.4 + c.t * 1.2), hit = (o: Tower | Unit) => {
+        if (!o.alive || dist2(o, c) > r * r) return;
+        if (o.smokedT <= 0) this.fx({ kind: 'text', x: o.x, y: o.y - 34, text: `💨 -${Math.round(c.slow * 100)}%`, color: '#e9c98a', dur: 0.9 });
+        o.smokedT = c.last; o.smokeSlow = c.slow;
+      };
+      for (const t of this.towers) hit(t); for (const u of this.units) hit(u);
+    }
+    this.smokeClouds = this.smokeClouds.filter((c) => c.t < c.dur);
   }
   private tickPools(dt: number) {
     for (const p of this.acidPools) {
@@ -1884,7 +1905,7 @@ export class Game {
     for (const e of this.enemies) if (e.alive) e.update(this, dt);
     for (const a of this.allies) if (a.alive) a.updateAlly(this, dt);
     for (const p of this.projectiles) { this.curOwner = p.owner; p.update(this, dt); }
-    this.tickPools(dt);
+    this.tickPools(dt); this.tickSmoke(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

@@ -50,7 +50,7 @@ export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): 
 }
 /** GLBs that walk on legs (balloons, blimps and the flying Gargoyle don't). */
 export const WALK_GLB: Record<string, 'many' | 'biped'> = {
-  bug_scavenger: 'many', bug_hunter: 'many', bug_charger: 'many', bug_brood: 'many', bug_ironback: 'many', bug_warden: 'many',
+  bug_scavenger: 'many', bug_hunter: 'many', bug_charger: 'many', bug_brood: 'many', bug_ironback: 'many', bug_warden: 'many', bug_apiarist: 'biped',
   bug_titan: 'many', boss_scarab: 'many', boss_leviathan: 'many', boss_dreadnought: 'biped',
   bile_titan_trellis: 'many', boss_scarab_trellis: 'many', boss_leviathan_trellis: 'many', boss_dreadnought_trellis: 'biped',
 };

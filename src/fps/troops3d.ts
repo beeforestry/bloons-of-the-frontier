@@ -15,17 +15,11 @@ const LOOK: Record<string, Look> = {
   unit_spartan_1: { armor: 0x5d6a59, edge: 0xb0bca8, cloth: 0x1c1f20, visor: 0xffa81e, metal: 0.4, bulk: 1.15, h: 1.94, gun: 'scope', patch: 0x3fa0ff, mark: 0x3f7fd0, shield: true },
   unit_spartan_2: { armor: 0x474a2f, edge: 0x92935f, cloth: 0x1c1d19, visor: 0x35e8ff, glow: 0.6, metal: 0.35, bulk: 1.18, h: 1.94, gun: 'launcher', trim: 0xa8712c },
 };
-type Row = [y: number, x: number, hx: number, hz: number, pow?: number, shade?: number];
 
 function soldier(L: Look, d: number): THREE.Group {
   const k = new Sculpt(d), B = L.bulk, m = L.metal ?? 0.12, A: Surf = { c: L.armor, c2: L.edge, rough: 0.5, metal: m, camo: L.camo }, C: Surf = { c: L.cloth, c2: L.edge, rough: 0.92, camo: (L.camo ?? 0) * 0.8 }, T: Surf = L.trim ? { c: L.trim, rough: 0.35, metal: 0.6 } : { ...A, c: L.edge, camo: 0 };
   const DK: Surf = { c: 0x141516, c2: 0x3c3e40, rough: 0.6, metal: 0.1 }, GUN: Surf = { c: 0x1d1f21, c2: 0x54585c, rough: 0.42, metal: 0.5 }, near = d > 0.8;
-  /** stacked cross-sections (x half-depth, z half-width, super-ellipse) */
-  const loft = (rows: Row[], s: Surf, o: { z?: number; seg?: number; knee?: (y: number) => number; fold?: number; rows?: number; edge?: boolean } = {}) => {
-    const seg = k.n(o.seg ?? 14, 8), N = k.n(o.rows ?? rows.length * 2, rows.length), at = (t: number) => { const u = t * (rows.length - 1), i = Math.min(rows.length - 2, Math.floor(u)), f = u - i, a = rows[i], b = rows[i + 1]; return [0, 1, 2, 3, 4, 5].map((q) => mixN(a[q] ?? (q === 4 ? 2.4 : 1), b[q] ?? (q === 4 ? 2.4 : 1), f)); };
-    return k.grid(N + 2, seg, (r, c) => { const cap = r === 0 || r === N + 1, t = clamp01((r - 1) / (N - 1)), [y, x, hx, hz, pw, sh] = at(t), a = (c / seg) * Math.PI * 2, e = 2 / pw, ca = Math.cos(a), sa = Math.sin(a), f = o.fold ? (noise3(y * 26 + Math.sin(a) * 2, Math.cos(a) * 2, x * 9) - 0.5) * o.fold : 0, g = cap ? 0.001 : 1 + f;
-      return { p: [x + Math.sign(ca) * Math.abs(ca) ** e * hx * g, y, (o.z ?? 0) + Math.sign(sa) * Math.abs(sa) ** e * hz * g], shade: sh * (1 + f * 2.2), knee: o.knee?.(y), mix: o.edge && (r <= 1 || r >= N) ? 0.8 : 0.08 }; }, s, true, rows[0][0] > rows[rows.length - 1][0]);
-  };
+  const loft = k.loft.bind(k);
   const hipY = 0.93, knY = 0.49;
   for (const sd of [-1, 1]) { // ---- legs
     const z = 0.1 * B * sd; k.rig = { hip: [0, hipY, z], knee: [0.01, knY, z], code: sd < 0 ? 3 : 3.5 };
