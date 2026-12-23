@@ -17,10 +17,15 @@ export function upgrade(proxy: T.Group, name: string, alive: () => boolean) {
 // Grass blades share one draw. Only sample the photo when crossing a tile boundary.
 // A fixed spatial hash keeps patches in the same place when revisiting a tile.
 /** `skip(px, py)` (game px): true where no blades may grow (t172: paved / sand / deck floor classes of the fine grid). */
-export function meadow(map: MapDef, photo: T.Texture, low: boolean, skip?: (px: number, py: number) => boolean) {
-  const scale = map.mpp!, step = low ? .49 : .37, radius = low ? 15 : 19;
+export function meadow(map: MapDef, photo: T.Texture, low: boolean, skip?: (px: number, py: number) => boolean, rich = false) {
+  const scale = map.mpp!, step = low ? .49 : rich ? .235 : .37, radius = low ? 15 : rich ? 26 : 19;
   const pos: number[] = [], rgb: number[] = [];
-  for (let i=0; i<9; i++) {
+  if (rich) for (let i=0; i<11; i++) { // t200: curved two-segment blades, dark at the root and sunlit at the tip
+    const a=i*2.4, x=Math.sin(a), z=Math.cos(a), k=.02+.0125*i, h=.075+.022*(i%4), w=.0075+.0015*(i%3), b=.018+.012*(i%3);
+    const L:[number,number,number][]=[[x*k-z*w,-.03,z*k+x*w],[x*k+z*w,-.03,z*k-x*w]], M:[number,number,number][]=[[x*(k+b*.35)-z*w*.72,h*.55,z*(k+b*.35)+x*w*.72],[x*(k+b*.35)+z*w*.72,h*.55,z*(k+b*.35)-x*w*.72]], P:[number,number,number]=[x*(k+b*1.5),h,z*(k+b*1.5)];
+    pos.push(...L[0],...L[1],...M[0], ...L[1],...M[1],...M[0], ...M[0],...M[1],...P);
+    const lo=.5, mi=.95, hi=1.5+.12*(i%3); for (const v of [lo,lo,mi,lo,mi,mi,mi,mi,hi]) rgb.push(v*(1+.1*(v-.5)),v,v*(1-.12*(v-.5)));
+  } else for (let i=0; i<9; i++) {
     const a=i*2.4, x=Math.sin(a), z=Math.cos(a), k=.035+.013*i;
     const h=.11+.025*(i%4), w=.015;
     pos.push(x*k-z*w,-.035,z*k+x*w, x*k+z*w,-.035,z*k-x*w, x*(k+.056),h,z*(k+.056));
@@ -29,10 +34,14 @@ export function meadow(map: MapDef, photo: T.Texture, low: boolean, skip?: (px: 
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-  const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  // rich: lit like the lawn it stands on (normals straight up), so it takes the sun and falls into shadow with it
+  if (rich) { const n=new Float32Array(pos.length); for (let i=1;i<n.length;i+=3) n[i]=1; geo.setAttribute('normal',new T.BufferAttribute(n,3)); }
+  const mat=rich ? new T.MeshLambertMaterial({vertexColors:true}) : new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  if (rich) mat.side=T.DoubleSide;
   const clock={value:0};
   mat.onBeforeCompile=sh=>{
     sh.uniforms.gustTime=clock;
+    if (rich) sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(vNormal); // a blade seen from behind is still lit from above');
     sh.vertexShader='uniform float gustTime;\n'+gustGLSL+'\n'+sh.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 offsetG = instanceMatrix[3].xyz;
@@ -42,12 +51,16 @@ export function meadow(map: MapDef, photo: T.Texture, low: boolean, skip?: (px: 
       transformed.y -= max(0.,position.y+.035)*(1.-proximity);
     `);
   };
-  mat.customProgramCacheKey=()=> 'meadow-'+radius;
+  mat.customProgramCacheKey=()=> 'meadow-'+radius+(rich?'r':'');
   const span=Math.ceil(radius/step), mesh=new T.InstancedMesh(geo,mat,(2*span+1)**2);
-  mesh.name='coastal-grass'; mesh.frustumCulled=false; mesh.count=0;
+  mesh.receiveShadow=rich; mesh.name='coastal-grass'; mesh.frustumCulled=false; mesh.count=0;
   const dummy=new T.Object3D(), tint=new T.Color();
   const w=Math.ceil(map.width*scale), h=Math.ceil(map.height*scale);
   let pixels: Uint8ClampedArray | undefined, tx=Infinity,tz=Infinity;
+  // rich: the next patch is written into spare arrays over a dozen frames, then swapped in at once (no hitch while you run)
+  const cap=(2*span+1)**2, mats=rich ? new Float32Array(cap*16) : null, cols=rich ? new Float32Array(cap*3) : null, ROWS=Math.ceil((2*span+1)/12);
+  if (rich) mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(cap*3),3);
+  let row=Infinity, made=0, prev=0;
   function tick(eye: T.Vector3, time: number) {
     clock.value=time;
     if (!pixels) {
@@ -58,27 +71,42 @@ export function meadow(map: MapDef, photo: T.Texture, low: boolean, skip?: (px: 
       pixels=ctx.getImageData(0,0,w,h).data;
     }
     const cx=Math.round(eye.x/2)*2, cz=Math.round(eye.z/2)*2;
-    if(cx===tx && cz===tz) return;
-    tx=cx; tz=cz; mesh.count=0;
-    for(let j=-span; j<=span; j++) for(let i=-span; i<=span; i++) {
+    if (rich) { if (row>span) { if (cx===tx && cz===tz) return; tx=cx; tz=cz; row=-span; made=0; } }
+    else { if(cx===tx && cz===tz) return; tx=cx; tz=cz; mesh.count=0; }
+    const now=performance.now(), whole=!rich || mesh.count===0 || now-prev>90; prev=now; // first patch and slow frames: all of it now
+    fill(tx,tz,rich ? row : -span,whole ? span : Math.min(span,row+ROWS-1));
+    if (rich) {
+      row=whole ? Infinity : row+ROWS; if (row<=span) return;
+      const im=mesh.instanceMatrix, ic=mesh.instanceColor!; (im.array as Float32Array).set(mats!.subarray(0,made*16)); (ic.array as Float32Array).set(cols!.subarray(0,made*3));
+      im.clearUpdateRanges(); im.addUpdateRange(0,made*16); ic.clearUpdateRanges(); ic.addUpdateRange(0,made*3); mesh.count=made;
+    }
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
+  }
+  function fill(cx: number, cz: number, j0: number, j1: number) {
+    const px8=pixels!;
+    for(let j=j0; j<=j1; j++) for(let i=-span; i<=span; i++) {
       const u=Math.round(cx/step)+i, v=Math.round(cz/step)+j;
       let seed=Math.imul(u,73856093)^Math.imul(v,19349663);
       const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
       const x=(u+random())*step,z=(v+random())*step;
       if (x<1 || x>=w-1 || z<1 || z>=h-1 || (x-cx)**2+(z-cz)**2>radius**2) continue;
-      const p=4*(Math.floor(x)+w*Math.floor(z)), r=pixels[p], g=pixels[p+1], b=pixels[p+2];
+      if (rich && (x-cx)**2+(z-cz)**2>121 && random()>((x-cx)**2+(z-cz)**2>324 ? .3 : .5)) continue; // thinner beyond 11 m, and again beyond 18 m
+      const p=4*(Math.floor(x)+w*Math.floor(z)), r=px8[p], g=px8[p+1], b=px8[p+2];
       if(g<45 || g+4<r || g-b<21 || r-b<10 || g>159) continue;
       const px=x/scale, py=z/scale;
       if (skip?.(px,py)) continue;
       const y=standH(map,px,py);
       if(y<map.terrain!.water+.4 || Math.abs(standH(map,px+2,py)-y)>.18 || Math.abs(standH(map,px,py+2)-y)>.18) continue;
       dummy.position.set(x,y,z); dummy.scale.set(1.34,.37+random()*.82,1.34);
+      if (rich) { dummy.rotation.y=random()*6.283; dummy.scale.set(1.25,.6+random()*.75,1.25); }
       dummy.updateMatrix();
-      mesh.setMatrixAt(mesh.count,dummy.matrix);
-      mesh.setColorAt(mesh.count++,tint.setScalar(.29+random()*.59));
+      if (!rich) mesh.setMatrixAt(mesh.count,dummy.matrix);
+      if (rich) { // the photo's own ground colour, greened like the terrain shader does, so the blades melt into the lawn
+        tint.setRGB(r/255,g/255,b/255,T.SRGBColorSpace); const l=.2126*tint.r+.7152*tint.g+.0722*tint.b, v=.82+random()*.5, dry=random()<.09 ? .45 : 0;
+        tint.setRGB(l*(.9+.7*dry)*v*1.25,l*1.24*v*1.25,l*.42*v*1.25); dummy.matrix.toArray(mats!,made*16); tint.toArray(cols!,made*3); made++;
+      } else mesh.setColorAt(mesh.count++,tint.setScalar(.29+random()*.59));
     }
-    mesh.instanceMatrix.needsUpdate=true;
-    if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
   }
   return {mesh,tick};
 }

@@ -54,6 +54,8 @@ import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
+import { FP_GUN, fpGun } from './fpGuns';
+import { FarShadow } from './farShadow';
 import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM } from './glbModels';
 import { setMatQuality, matOf } from './mats';
 import { towerMesh, buildingMesh3d, BUILDING_3D_IDS } from './towers3d';
@@ -225,7 +227,8 @@ export class Possess {
   /** t139: debris physics (Jolt since t146) (medium/high quality; loads lazily) */
   phys: FpPhysics | null = null;
   /** a static world object: indexed for line of sight and (when physics is on) built as colliders */
-  private solid(o: THREE.Object3D | null | undefined) { this.occl.add(o); this.phys?.add(o); }
+  private farSh: FarShadow | null = null;
+  private solid(o: THREE.Object3D | null | undefined) { this.occl.add(o); this.phys?.add(o); this.farSh?.add(o); }
   worldReady = false; private curtainT0 = performance.now(); private curtainDone = false; // t171 deploy curtain
   joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }; lookId = -1; lookX = 0; lookY = 0; fireId = -1; fireX = 0; fireY = 0;
   ctl: ManualCtl = { aim: 0, fire: false, target: null, mx: 0, my: 0 };
@@ -433,8 +436,8 @@ export class Possess {
     const { scene, g } = this, W = g.map.width * S, D = g.map.height * S;
     // warm late-afternoon light (t42, after the user's FPS reference): soft sky fill + low golden sun, shadows on desktop
     const war = this.isWar; // t50: Tropical = warzone (smoky, dimmer, orange sun through haze)
-    const hemi = war ? new THREE.HemisphereLight(0xd8cfc0, 0x3a342c, 1.05) : new THREE.HemisphereLight(0xfff0d8, 0x56603a, 1.25); hemi.layers.enableAll(); scene.add(hemi);
-    const sun = new THREE.DirectionalLight(war ? 0xffb878 : 0xfff0dc, war ? 2.0 : 2.4);
+    const hemi = war ? new THREE.HemisphereLight(0xd8cfc0, 0x3a342c, 1.05) : new THREE.HemisphereLight(0xe9eef4, 0x5d6440, 1.0); hemi.layers.enableAll(); scene.add(hemi);
+    const sun = new THREE.DirectionalLight(war ? 0xffb878 : 0xfff0dc, war ? 2.2 : 3.0);
     if (g.overrun?.rounds) {
       this.sunDir.set(-.72, .25, -.55).normalize();
       sun.color.setHex(0xffbb7b);
@@ -447,6 +450,7 @@ export class Possess {
       this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2;
       Object.assign(sun.shadow.camera, { left: -SH_R, right: SH_R, top: SH_R, bottom: -SH_R, near: 1, far: 200 });
+      this.farSh = new FarShadow(scene, sun); // t200: long shadows of the fort, houses and palms
     }
     if (this.vm.quality !== 'low') {
       new RGBELoader().load(assetUrl('assets/tex/sky_env.hdr'), (hdr) => {
@@ -503,7 +507,7 @@ export class Possess {
       const fw = cabras ? CABRAS : FORT, ffl = cabras ? (this.fort as CabrasGrid | null)?.fl : (this.fort as (FortGrid & { t93?: { fl: Uint8Array } }) | null)?.t93?.fl;
       const paved = ffl ? (px: number, py: number) => { const i = Math.round((px - fw.x0) / fw.step), j = Math.round((py - fw.y0) / fw.step);
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
-      this.grass = meadow(g.map,this.groundPhoto,this.touch || this.vm.quality === 'low', paved);
+      this.grass = meadow(g.map,this.groundPhoto,this.touch || this.vm.quality === 'low', paved, this.vm.quality === 'high' && !this.touch);
       scene.add(this.grass.mesh);
       if (morro) this.kites = chiringas(scene,g.map);
     });
@@ -512,7 +516,7 @@ export class Possess {
     for (const pr of g.props) void fortP.then(() => prop(pr.kind)).then((o) => {
       if (!this.alive) return;
       o.position.set(pr.x * S, gy(pr.x, pr.y), pr.y * S); o.rotation.y = (pr.kind === 'tent' ? 0.5 : 0.25) + (pr.flip ? Math.PI : 0);
-      o.userData.mil = pr.kind; o.traverse((m) => { m.castShadow = true; m.receiveShadow = true; }); scene.add(o); this.vm.props++;
+      o.userData.mil = pr.kind; o.traverse((m) => { m.castShadow = true; m.receiveShadow = true; }); scene.add(o); this.farSh?.add(o); this.vm.props++;
     }).catch((e) => console.warn('prop load', e));
     // t50: the painted 2D plants/rocks become real 3D models on the same spots (+ obstacle rocks/logs)
     let fs = 11; const fr = () => ((fs = (fs * 16807) % 2147483647) / 2147483647);
@@ -524,7 +528,7 @@ export class Possess {
     }
     for (const o of g.obstacles) if (o.alive) flora.push(o.kind === 'rock' ? { k: 'rock_big', h: 1.5, x: o.x * S, y: gy(o.x, o.y) - 0.1, z: o.y * S, rot: -o.ang } : { k: 'log', h: 0.55, x: o.x * S, y: gy(o.x, o.y), z: o.y * S, rot: -o.ang + Math.PI / 2 });
     void fortP.then(() => { if (morro || cabras) for (const it of flora) it.y = standH(g.map, it.x / S, it.z / S) - 0.05; return floraField(flora, !this.touch && this.vm.quality !== 'low', { high: 2, medium: 1, low: 0 }[this.vm.quality], { proc: morro || cabras, prCoast: morro || cabras }); }).then((f) => {
-      if (!this.alive) return; scene.add(f); this.vm.flora = flora.length; this.floraGrp = f;
+      if (!this.alive) return; scene.add(f); this.farSh?.add(f); this.vm.flora = flora.length; this.floraGrp = f;
       (f.userData.updateLod as (c: THREE.Camera, force?: boolean) => void)(this.camera, true);
       this.vm.tex.flora = f.userData.texKinds as number; this.vm.tex.lod = f.children.filter((m) => m.userData.lod === 1).length; this.vm.tex.proc = (f.userData.procTrees as number) ?? 0;
     }).catch((e) => console.warn('flora', e));
@@ -751,8 +755,8 @@ export class Possess {
     }
     const wl = g.map.terrain!.water; // t134: the breakwater's crest counts as shore, so the surf breaks along it
     this.ocean?.setShore((xm, zm) => Math.max(rawH(g.map, xm / S, zm / S), breakwaterH(xm / S, zm / S, wl)), true); // surf follows the 0.5 m cliffs / sea walls
-    { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.vm.breakwater = b.userData.rocks as number; }
-    { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night, false); this.scene.add(e.group); this.esplanade = e; } // t134
+    { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.farSh?.add(b); this.vm.breakwater = b.userData.rocks as number; }
+    { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night, false); this.scene.add(e.group); this.farSh?.add(e.group); this.esplanade = e; } // t134
     { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.vm.cemetery = c.userData.tombs as number; } // t134
     { const gh = (x: number, y: number) => groundH(g.map, x, y), cw = cityWall(gh, S, this.floorGeo); this.scene.add(cw); this.solid(cw); // t134
       const cell = W / (g.map.terrain!.cols - 1); setFineHeights(g.map.id, (x, y) => fortH(f, x, y) ?? cityWallH(gh, cell, x, y)); } // t137: walk on the lane, not through the wall
@@ -776,7 +780,7 @@ export class Possess {
     logEvent(`possess: El Morro fort ${this.vm.fort.tris} tris, ${set.garitas} garitas`);
     // t101b: Old San Juan beyond the esplanade (real lidar terrain + NOAA aerial + extruded roofs), hazy in the distance
     if (this.vm.quality !== 'low') void oldSanJuan(S, W, H).then((m) => {
-      if (!this.alive) return; this.scene.add(m); this.vm.oldsj = { tris: m.userData.tris as number, built: m.userData.built as number, walls: m.userData.walls as number };
+      if (!this.alive) return; this.scene.add(m); this.farSh?.add(m); this.vm.oldsj = { tris: m.userData.tris as number, built: m.userData.built as number, walls: m.userData.walls as number };
       this.camera.far = 1700; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog | null; if (fog && !this.night) fog.far = Math.max(fog.far, 1450);
     }).catch((e) => console.warn('old san juan', e));
   }
@@ -836,7 +840,7 @@ export class Possess {
       for (const ch of [...this.gun.children]) this.gun.remove(ch);
       this.gun.add(grp); grp.add(this.flash); this.flash.position.copy(muzzle); this.flash.scale.setScalar(flashK);
       this.gun.position.copy(base); this.gunBase.copy(base); this.vm.kind = kind; this.gun.traverse((x) => x.layers.set(1));
-      this.liftViewmodel(grp);
+      this.liftViewmodel(grp); this.sightLine = 0; this.sightGrp = null;
       if (!kind.startsWith('bug_') && this.vmSwaps++ > 0) this.raiseK = 1; // weapon comes up into view (the first model just continues the spawn raise)
     };
     const dark = lam(0x23271f);
@@ -883,6 +887,14 @@ export class Possess {
       if (o.data.id === 'unsc_flak') { const m2 = await gun('rifle'); m2.scale.setScalar(1.25); m2.position.x = -0.32; g.add(m2); }
       const mz = (mg.userData.muzzle as THREE.Vector3).clone().multiplyScalar(1.25);
       return swap(g, mz, new THREE.Vector3(0.12, -0.3, -0.42), 'mounted_mg');
+    }
+    // t200: crisp weapons modelled in code (fpGuns.ts); the melted-looking Tripo models stay as a fallback (?vm=tripo)
+    const wid = this.kit?.weapon ?? o.data.id, own = !(o instanceof Enemy) && !(o instanceof Unit && o.data.vehicle) && new URLSearchParams(location.search).get('vm') !== 'tripo' ? FP_GUN[wid] : undefined;
+    if (own) {
+      const fg = fpGun(own), g = new THREE.Group(); g.add(fg.group); this.gun.scale.setScalar(1); this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
+      const b = innerWidth < innerHeight ? fg.phoneBase : fg.base;
+      swap(g, fg.muzzle.clone(), new THREE.Vector3(b[0], b[1], b[2]), 'own_' + (own === 'marksman' ? 'marksman' : own), own === 'heavy' ? 1.25 : own === 'marksman' ? 1.1 : 0.75);
+      this.sightLine = fg.sight; this.sightGrp = fg.group; return;
     }
     // t158: Tripo3D H2.5 hands+weapon FPS viewmodels (marine/odst, sniper_monkey, spartan/super_monkey) — no procedural blocky hands
     const tripoSpec = !(o instanceof Enemy) && !(o instanceof Unit && o.data.vehicle) ? TRIPO_VM[this.kit?.weapon ?? o.data.id] : undefined;
@@ -1380,6 +1392,8 @@ export class Possess {
   // t74: Marksman Scout aim-down-scope (hold RMB or Shift): FOV zoom, slower look, scope sight picture
   get canScope(): boolean { return this.kit?.weapon === "sniper_monkey" || this.obj instanceof Tower && this.obj.data.id === 'sniper_monkey'; }
   ads = false; adsK = 0;
+  /** t200: height of the held weapon's sight line (0 = no real sight) and its model. */
+  private sightLine = 0; private sightGrp: THREE.Object3D | null = null;
   private get inVehicle() { const o = this.obj; return (o instanceof Unit && !!o.data.vehicle) || (o instanceof Tower && o.data.id === 'unsc_tank'); }
   /** Per-frame viewmodel + camera motion: look sway (the gun lags your aim), figure-8 walk bob, spring recoil
    *  with camera punch, sprint pose, iron-sight ADS pose, weapon raise, perk drink, flinch when hurt. */
@@ -1406,7 +1420,8 @@ export class Possess {
     // poses
     const a = ease(this.adsK), sp = this.sprintK * (1 - a), b = this.gunBase;
     const mg = this.perkKit?.mag, rl = this.cfeel.reload(mg?.reloadT ?? 0, mg?.dur ?? 0), dip = this.cfeel.dip.x * 0.6;
-    const ax = b.x * (1 - a) + 0 * a, ay = b.y * (1 - a) + b.y * F.adsY * a, az = b.z * (1 - a) + b.z * F.adsZ * a;
+    const ax = b.x * (1 - a) + 0 * a, ay = b.y * (1 - a) + (this.sightLine ? -this.sightLine : b.y * F.adsY) * a, // t200: own weapons bring the red dot exactly to the crosshair
+      az = b.z * (1 - a) + (this.sightLine ? -0.195 : b.z * F.adsZ) * a;
     const fig = this.bob, bx = Math.cos(fig) * bobA * (1 - 0.75 * a), by = Math.abs(Math.sin(fig)) * bobA * 1.3 * (1 - 0.75 * a);
     this.gun.position.set(
       ax + bx + this.swayX.x + sp * 0.06 + this.rcY.x * 0.2 + rl.x,
@@ -1416,6 +1431,7 @@ export class Possess {
       this.rcP.x + this.swayY.x * 2 - sp * 0.32 - down * 0.9 + rl.rx + dip * 1.5,
       this.rcY.x - this.swayX.x * 2.5 + sp * 0.55 + rl.ry,
       this.gunRoll * this.kick + this.swayX.x * 3 - sp * 0.25 + rl.rz);
+    if (this.sightGrp) { const lean = 1 - a; this.sightGrp.rotation.set(0.015 * lean, 0.055 * lean, 0.02 * lean); }
     if (this.bottle) {
       const t = F.drinkDur - this.drinkT, show = this.drinkT > 0;
       this.bottle.visible = show;
@@ -1798,7 +1814,7 @@ export class Possess {
   private pinQ = false; fpLook: Look | null = null;
   /** Slow frames even without bloom: no HDRI env, no sun shadows, Lambert plants. */
   private dropToLow() {
-    this.fpLook?.dropToLow(); this.vm.quality = 'low'; setMatQuality(0); setAntiTileQuality(0); this.scene.environment = null; this.sun.castShadow = false; this.renderer.shadowMap.enabled = false; this.ocean?.setMode('low'); (this.clouds?.userData.setLow as (() => void) | undefined)?.();
+    this.fpLook?.dropToLow(); this.vm.quality = 'low'; setMatQuality(0); setAntiTileQuality(0); this.scene.environment = null; this.sun.castShadow = false; this.farSh?.off(); this.renderer.shadowMap.enabled = false; this.ocean?.setMode('low'); (this.clouds?.userData.setLow as (() => void) | undefined)?.();
     (this.floraGrp?.userData.setDetail as ((d: number) => void) | undefined)?.(0);
     this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
     console.info('[possess] slow frames: low quality');
@@ -1819,6 +1835,7 @@ export class Possess {
   private placeSun(eye: THREE.Vector3) {
     const f = this.v2.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).multiplyScalar(SH_R * 0.4).add(eye);
     const tx = (SH_R * 2) / 2048; f.x = Math.round(f.x / tx) * tx; f.z = Math.round(f.z / tx) * tx;
+    this.farSh?.place(eye, this.sunDir);
     this.sun.position.copy(f).addScaledVector(this.sunDir, 80); this.sun.target.position.copy(f); this.sun.target.updateMatrixWorld();
   }
   private loop = (now: number) => {
@@ -1832,6 +1849,7 @@ export class Possess {
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
     this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); }
     const r = this.renderer, c = this.camera;
+    this.farSh?.draw(r);
     if (this.composer && this.bloom) {
       // high quality: world + viewmodel render passes -> light bloom (off with '⚡ Reduce flashing') -> ACES/sRGB output
       this.bloom.enabled = !this.g.reduceFlash; this.composer.render(dt);
@@ -2913,7 +2931,7 @@ export class Possess {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose();
     this.perkKit?.dispose(); this.perkKit = null;
-    this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();

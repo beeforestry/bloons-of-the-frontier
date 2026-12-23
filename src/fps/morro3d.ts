@@ -138,6 +138,7 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     }
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out[r * cols + c] = m[Math.min(R - 1, r * step) * C + Math.min(C - 1, c * step)];
     return out; };
+  if (!o.ext && fl) { const dm = mask(2); for (let k = 0; k < flo.length; k++) flo[k] = dm[k]; } // t200: aFl = soft gun-deck mask (was the raw class: brick with 1 m stair-steps)
   const ea = mask(1); // packed earth (El Morro plaza / court / garita walks)
   // Isla de Cabras: 2 deck, 3 sand, 4 riprap, 5 asphalt -> aM1; 6 worn stone, 7 brick -> aM2.xy
   const xm = o.ext ? [2, 3, 4, 5, 6, 7].map(mask) : null;
@@ -270,7 +271,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   float flt93 = smoothstep(0.72, 0.9, nY);
   float bg93 = texture2D(t_gr, vGW.xz / 23.0 + 0.11).b;
   float ew93 = smoothstep(0.4, 0.6, vEa + (texture2D(t_gr, vGW.xz / 1.7 + 0.2).g - 0.3) * 0.14); // t134: smooth, slightly frayed edge
-  float dk93 = ${ext ? 'smoothstep(0.46, 0.54, vM1.x + (texture2D(t_gr, vGW.xz / 1.7 + 0.2).g - 0.3) * 0.06)' : 'step(1.5, vFl)'};   // t172: deck weight
+  float dk93 = ${ext ? 'smoothstep(0.46, 0.54, vM1.x + (texture2D(t_gr, vGW.xz / 1.7 + 0.2).g - 0.3) * 0.06)' : 'smoothstep(0.44, 0.56, vFl + (texture2D(t_gr, vGW.xz / 1.7 + 0.2).g - 0.3) * 0.1)'};   // t172: deck weight
   if (dk93 < 0.5 && flt93 > 0.0) {
     if (wall < 0.5) {
       // t130: the 2017 aerial was flown right after Hurricane Maria (dead, brown grass): green the lawns back up.
@@ -298,7 +299,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
 }`);
     if (!sh.fragmentShader.includes('t80: wall faces')) console.warn('fort shader: //#gdet_end anchor missing, fort floors / walls fall back to plain ground'); // t172
   };
-  mat.customProgramCacheKey = () => prevKey() + '|fort93ntb' + (ext ? 'x172' : '');
+  mat.customProgramCacheKey = () => prevKey() + '|fort93ntc' + (ext ? 'x172' : '');
   mat.needsUpdate = true;
   return mat;
 }
