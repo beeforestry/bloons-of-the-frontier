@@ -660,6 +660,12 @@ On El Morro you could step through walls, drop off them, walk out to sea and rea
 - High quality: thick grass lit and shadowed like the lawn. El Morro: the glacis is lawn instead of stair-stepped brick.
 - Test: `node tests/e2e_graphics.mjs --map morro|tropical --q high|medium|low [--phone]`.
 
+### Sculpted towers (t204)
+
+- `src/fps/towerSculpt.ts` models eleven towers in code after their 2D art, three tiers each: Shadow / Arcane / Apex / Glaive Scout, Seedstream Gatling, Gatling Berry Bomber, Solar Pea Fusion, Star Emperor, Frost Oakshield Bastion, Charmcap and Snapjaw. They replace the block monkeys (`tower_ninja|wizard|apex.glb`, no longer loaded) and the cone-and-ball plants.
+- One mesh for the base and one for the part that aims, one shared material, cached geometry; 1 / 0.85 / 0.6 detail on high / medium / low.
+- Test: `node tests/e2e_towers.mjs morro|tropical high|medium|low [outDir|-] [tiers]`.
+
 ### Weak spots on a limb (t203)
 
 - In first person the glowing red weak spot sits on a leg joint (which leg varies per enemy) and moves with it: `src/fps/weakLimb.ts`. Hitting it scores the critical; the head and centre are normal hits. Shooting legs elsewhere still breaks them.
