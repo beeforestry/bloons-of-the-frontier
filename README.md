@@ -659,3 +659,17 @@ On El Morro you could step through walls, drop off them, walk out to sea and rea
 - `src/fps/farShadow.ts`: a second, wide sun shadow map for the fort, houses and palms on desktop (`?farsh=0` turns it off).
 - High quality: thick grass lit and shadowed like the lawn. El Morro: the glacis is lawn instead of stair-stepped brick.
 - Test: `node tests/e2e_graphics.mjs --map morro|tropical --q high|medium|low [--phone]`.
+
+### Futuristic Beekeeper (t202)
+
+- Ground enemy `apiarist`: every 5.5 s he drops a smoke cloud (radius 130 px, lasts 4.5 s). Towers and troops it touches fire 30 % slower; the effect lasts 4.5 s and refreshes while they stay in it. Clouds do not stack.
+- Appears from wave 7, in procedural waves (every fourth), and in survival (6 m clouds). Numbers: `smoker` in `src/data/enemies.ts`; rules: `Game.tickSmoke`.
+- Model `src/fps/apiarist3d.ts`, first-person smoke `src/fps/smokeFx.ts`, sprite `bug_apiarist.webp` cut from the owner's concept art.
+- Test: `node tests/e2e_apiarist.mjs morro|tropical high|medium|low [outDir|-] [rules|fp]`.
+
+### Bugs and infantry sculpted in code (t201)
+
+- `src/fps/bugs3d.ts` (seven bugs) and `src/fps/troops3d.ts` (marine, ODST and Aegis, three tiers each) follow the 2D sprites. Each one is a single mesh and draw; colour, gloss, glow, camouflage and the leg rig live in vertex attributes (`src/fps/creature.ts`).
+- Legs swing from the hip and fold at the knee by the metres really walked; soldiers brace when they stop. Shadows use the same motion. The undead of the El Morro night reuse the soldiers.
+- `<name>@lo` is the light mesh, used beyond 16 m on high quality and everywhere on medium, low and phones. `?creatures=old` brings the earlier models back.
+- Test: `node tests/e2e_creatures.mjs [morro|tropical] [high|medium|low] [outDir|-] [bugs|troops|far]`.

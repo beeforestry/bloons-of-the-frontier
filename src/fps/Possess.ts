@@ -56,7 +56,9 @@ import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
 import { FP_GUN, fpGun } from './fpGuns';
 import { FarShadow } from './farShadow';
-import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM } from './glbModels';
+import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, type GlbPart } from './glbModels';
+import { creatureDepth, creatureTime } from './creature';
+import { SmokeFx } from './smokeFx';
 import { setMatQuality, matOf } from './mats';
 import { towerMesh, buildingMesh3d, BUILDING_3D_IDS } from './towers3d';
 import { tierFx, localBox, type TierFx } from './tierFx';
@@ -97,7 +99,7 @@ const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
@@ -132,14 +134,14 @@ const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t177 weakspots: body fractions (of the drawn height) — at/above WEAK_HEAD = head / core crit, at/below WEAK_LEGS = legs. */
 export const WEAK_HEAD = 0.68, WEAK_LEGS = 0.36;
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
-const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, bile_titan: 2.65 };
+const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, apiarist: 2.03, bile_titan: 2.65 };
 export { CLIMB };
 /** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
 const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35] } as const;
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
-const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a };
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a };
 function elemTint(e: Enemy): number | null {
   if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
@@ -202,6 +204,10 @@ function badgeTex(k: Badge): THREE.CanvasTexture {
   t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; BADGES.set(k, t); return t;
 }
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** t201: metres from the camera beyond which bugs and soldiers use their light meshes. */
+const CREATURE_FAR = 16;
+interface TroopLod { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; gait: THREE.InstancedBufferAttribute }
+interface TroopSet extends TroopLod { cap: number; far: TroopLod | null }
 export class Possess {
   readonly g: Game; obj: Target; readonly isTower: boolean;
   /** t78: possessing a turned Overrun monster (bite + ability instead of a gun). */
@@ -296,7 +302,9 @@ export class Possess {
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
   perkKit: FpPerkKit | null = null;
-  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh }>();
+  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh; /** t201: light meshes for enemies far from the camera */ far?: { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } }>();
+  private depthMat: THREE.Material | null = null;
+  /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null;
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number }>();
   private walkPhase(e: Enemy, k: number, biped: boolean) {
@@ -317,7 +325,7 @@ export class Possess {
     return y != null && Math.abs(y - t) < 1.2 ? y : t;
   };
   /** t77: Vanguard troop GLBs — per (unit, tier) instanced sets for infantry, clone templates for Raider / Scorpion (lazy, on first sight). */
-  private troopSets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number }>(); private vehTpl = new Map<string, THREE.Group>(); private unitGlbReq = new Set<string>();
+  private troopSets = new Map<string, TroopSet>(); /** t201: walk phase of each soldier from the metres it covered */ private unitPh = new Map<Unit, { x: number; y: number; ph: number; g: number }>(); private vehTpl = new Map<string, THREE.Group>(); private unitGlbReq = new Set<string>();
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private clouds: THREE.Mesh | null = null; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
@@ -1063,27 +1071,39 @@ export class Possess {
           this.bossTpl.set(id, tpl);
         } else {
           const sk = this.night ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
-          const raw = await loadGlbParts(sk ? sk.glb : glb); if (!this.alive || !raw.length) return;
+          const src = sk ? sk.glb : glb, made = isCreature(src), weak = made && this.vm.quality !== 'high'; // weak devices: the light meshes everywhere
+          const raw = await loadGlbParts(weak ? src + '@lo' : src); if (!this.alive || !raw.length) return;
           const ud = sk ? undeadParts(raw, sk) : null, parts = ud ? ud.parts : raw;
           const cap = glb.startsWith('bloon_') ? 200 : 300;
-          const gait = sk ? 'biped' : WALK_GLB[glb], box = gait ? walkBox(parts.map((p) => p.geometry)) : null; // t108: legged bugs walk
-          const walk = gait ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1) : undefined;
-          const meshes = parts.map((p) => {
-            if (walk) p.geometry.setAttribute('aWalk', walk);
-            const im = new THREE.InstancedMesh(p.geometry, gait ? walkMaterial(p.material as THREE.Material, box!, gait === 'biped') : p.material, cap); im.count = 0; im.frustumCulled = false; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); this.scene.add(im); return im;
-          });
+          const gait = sk ? 'biped' : WALK_GLB[glb];
+          const near = this.enemyParts(parts, cap, gait, made && gait === 'biped');
           let eyes: THREE.InstancedMesh | undefined;
           if (ud) { eyes = new THREE.InstancedMesh(ud.eyes, eyeMaterial(), cap); eyes.count = 0; eyes.frustumCulled = false; this.scene.add(eyes); }
           let top = 0.1; for (const p of parts) { p.geometry.computeBoundingBox(); top = Math.max(top, p.geometry.boundingBox!.max.y); }
-          const cripple = gait ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1) : undefined;
-          if (cripple) for (const p of parts) p.geometry.setAttribute('aCripple', cripple);
-          this.enemySets.set(id, { parts: meshes, n: 0, cap, glb: sk ? sk.glb : glb, walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes, top, cripple });
+          let far: { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } | undefined;
+          if (made && !weak && gait) {
+            const lo = await loadGlbParts(src + '@lo'); if (!this.alive) return;
+            const f = this.enemyParts(sk ? undeadParts(lo, sk).parts : lo, cap, gait, gait === 'biped'); far = { parts: f.meshes, n: 0, walk: f.walk!, cripple: f.cripple! };
+          }
+          this.enemySets.set(id, { parts: near.meshes, n: 0, cap, glb: src, walk: near.walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes, top, cripple: near.cripple, far });
           if (sk) this.vm.undead = (this.vm.undead ?? 0) + 1;
           if (gait) this.vm.walk.sets++;
         }
         this.vm.towers3d['glb_' + glb] = 1;
       } catch (err) { console.warn('glb enemy', glb, err); }
     }));
+  }
+  /** One InstancedMesh per part, with the per-enemy walk phase / broken-legs attributes. */
+  private enemyParts(parts: GlbPart[], cap: number, gait: 'many' | 'biped' | undefined, soldier: boolean) {
+    const box = gait ? walkBox(parts.map((p) => p.geometry)) : null; // t108: legged bugs walk
+    const at1 = (v: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(v), 1), walk = gait ? at1(0) : undefined, cripple = gait ? at1(0) : undefined, on = soldier ? at1(1) : undefined;
+    const meshes = parts.map((p) => {
+      if (walk) p.geometry.setAttribute('aWalk', walk); if (cripple) p.geometry.setAttribute('aCripple', cripple); if (on) p.geometry.setAttribute('aGait', on);
+      const im = new THREE.InstancedMesh(p.geometry, gait ? walkMaterial(p.material, box!, gait === 'biped') : p.material, cap); im.count = 0; im.frustumCulled = false; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+      if (p.material.userData.creature) { im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = this.depthMat ??= creatureDepth(); }
+      this.scene.add(im); return im;
+    });
+    return { meshes, walk, cripple };
   }
   /** t77: lazily load one Vanguard troop GLB (infantry -> instanced parts, vehicles -> clone template). */
   private requestUnitGlb(glb: string, vehicle: boolean) {
@@ -1094,10 +1114,17 @@ export class Possess {
           const tpl = await loadGlbClone(glb); if (!this.alive) return;
           tpl.traverse((x) => { x.castShadow = true; }); this.vehTpl.set(glb, tpl);
         } else {
-          const parts = await loadGlbParts(glb); if (!this.alive || !parts.length) return;
-          const cap = 300;
-          const meshes = parts.map((p) => { const im = new THREE.InstancedMesh(p.geometry, p.material, cap); im.count = 0; im.frustumCulled = false; im.castShadow = true; this.scene.add(im); return im; });
-          this.troopSets.set(glb, { parts: meshes, n: 0, cap });
+          const made = isCreature(glb), cap = 300, mk = async (name: string): Promise<TroopLod | null> => {
+            const parts = await loadGlbParts(name); if (!this.alive || !parts.length) return null;
+            const walk = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), gait = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+            return { n: 0, walk, gait, parts: parts.map((p) => {
+              const geo = made ? p.geometry.clone() : p.geometry; if (made) { geo.setAttribute('aWalk', walk); geo.setAttribute('aGait', gait); }
+              const im = new THREE.InstancedMesh(geo, p.material, cap); im.count = 0; im.frustumCulled = false; im.castShadow = !p.material.transparent; if (made && im.castShadow) { im.receiveShadow = true; im.customDepthMaterial = this.depthMat ??= creatureDepth(); } this.scene.add(im); return im;
+            }) };
+          };
+          const near = await mk(made && this.vm.quality !== 'high' ? glb + '@lo' : glb); if (!near) return;
+          const far = made && this.vm.quality === 'high' ? await mk(glb + '@lo') : null; if (!this.alive) return;
+          this.troopSets.set(glb, { ...near, far, cap });
         }
         this.vm.unitGlbLoaded.push(glb); this.vm.towers3d['glb_' + glb] = 1;
       } catch (err) { console.warn('glb unit', glb, err); }
@@ -2394,9 +2421,9 @@ export class Possess {
         } else m.traverse((q) => { const c2 = ((q as THREE.Mesh).material as THREE.Material | undefined)?.userData.crippleU as { value: number } | undefined; if (c2 && c2.value) c2.value = 0; });
         this.seen.set(e, { x, y, z, c: BOSS_COL[id] ?? 0x8a3fd8 }); continue;
       }
-      const set = this.enemySets.get(id); let hf = 0;
+      const set = this.enemySets.get(id); let hf = 0, far: { parts: THREE.InstancedMesh[]; n: number } | null = null;
       if (set) { // t76: per-type GLB instancing
-        if (set.n >= set.cap) continue;
+        if (set.n + (set.far?.n ?? 0) >= set.cap) continue;
         if (e.data.family === 'bloon') {
           const k = (enemyR(e) / 0.62) * 0.95, t = performance.now() / 300 + e.uid, bob = Math.sin(t) * 0.12;
           hf = this.bloonHit(e, dt);
@@ -2406,14 +2433,16 @@ export class Possess {
           const k = (set.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1), ph = this.walkPhase(e, k, !!set.biped);
           hf = this.enemyPose(D, e, x, gh, z, k, set.walk ? ph : null, dt);
           if (set.skin) { D.rotation.z -= set.skin.lean + Math.sin(ph * 0.5 + e.uid) * 0.05; D.scale.x *= set.skin.wide; D.scale.z *= set.skin.wide; } // hunched, swaying stagger
-          if (set.walk) set.walk.setX(set.n, ph);
-        if (set.cripple) set.cripple.setX(set.n, e.legsBroken ? 1 : 0);
+          const lod = set.far && (x - this.camera.position.x) ** 2 + (z - this.camera.position.z) ** 2 > CREATURE_FAR ** 2 ? set.far : set;
+          if (lod.walk) lod.walk.setX(lod.n, ph);
+          if (lod.cripple) lod.cripple.setX(lod.n, e.legsBroken ? 1 : 0);
+          far = lod === set ? null : set.far!;
         if (e.legsBroken) { D.position.y -= 0.08 * k; D.rotation.x += 0.1; D.rotation.z += Math.sin(ph * 0.5 + e.uid) * 0.09; D.updateMatrix(); } // t177: sag + hobble
           this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
         }
-        D.updateMatrix(); const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); for (const im of set.parts) { im.setMatrixAt(set.n, D.matrix); im.setColorAt(set.n, this.tmpC); }
-        set.eyes?.setMatrixAt(set.n, D.matrix);
-        set.n++; eg[id] = set.glb; continue;
+        D.updateMatrix(); const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
+        set.eyes?.setMatrixAt(set.n + (set.far?.n ?? 0), D.matrix);
+        dst.n++; eg[id] = set.glb; continue;
       }
       if (e.data.family === 'bloon') {
         const mesh = this.bloonMeshes.get(id) ?? this.bloonMesh;
@@ -2452,7 +2481,8 @@ export class Possess {
     this.bloonMesh.count = (this.bloonMesh.userData._n as number) || 0; this.bloonMesh.userData._n = 0;
     this.bloonMesh.instanceMatrix.needsUpdate = true; if (this.bloonMesh.instanceColor) this.bloonMesh.instanceColor.needsUpdate = true;
     this.bugMesh.count = ng;
-    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } if (set.eyes) { set.eyes.count = set.n; set.eyes.visible = set.n > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; if (set.cripple) set.cripple.needsUpdate = true; set.n = 0; }
+    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } const all = set.n + (set.far?.n ?? 0); if (set.eyes) { set.eyes.count = all; set.eyes.visible = all > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; if (set.cripple) set.cripple.needsUpdate = true; set.n = 0; const f = set.far; if (f) { for (const im of f.parts) { im.count = f.n; im.visible = f.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } f.walk.needsUpdate = true; f.cripple.needsUpdate = true; f.n = 0; } }
+    if (!g.paused) creatureTime.value = (creatureTime.value + dt) % 600; // hornet wings
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
     if (this.bugMesh.instanceColor) this.bugMesh.instanceColor.needsUpdate = true;
@@ -2479,7 +2509,7 @@ export class Possess {
       if (glb) {
         const set = this.troopSets.get(glb);
         if (!set) this.requestUnitGlb(glb, false);
-        else if (set.n < set.cap) { for (const im of set.parts) im.setMatrixAt(set.n, D.matrix); set.n++; (ug[uid] ??= []).includes(glb) || ug[uid].push(glb); continue; }
+        else if (this.putTroop(set, D.matrix, u.x, u.y, u, dt)) { (ug[uid] ??= []).includes(glb) || ug[uid].push(glb); continue; }
       }
       this.unitMesh.setMatrixAt(nu, D.matrix);
       const col = g.net !== 'solo' && g.mode === 'coop' ? PCOLORS[u.squad.owner] ?? '#fff' : factionInfo(u.squad.data.faction).color;
@@ -2488,13 +2518,13 @@ export class Possess {
     if (this.ov2?.downed) for (const p of this.ov2.downed()) { // t197: fallen squadmates lie where they fell
       const cls = ovUnit(p.cls).vehicle ? 'marine' : p.cls, glb = unitGlb(cls, g.unitTier(cls)), set = glb ? this.troopSets.get(glb) : null; if (!glb) continue;
       if (!set) { this.requestUnitGlb(glb, false); continue; }
-      if (set.n >= set.cap) continue;
       D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
-      for (const im of set.parts) im.setMatrixAt(set.n, D.matrix); set.n++;
+      this.putTroop(set, D.matrix, p.bodyX, p.bodyY, null, dt);
     }
     for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || (u === me && !this.spec)) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
     this.unitMesh.count = nu; this.unitMesh.instanceMatrix.needsUpdate = true; if (this.unitMesh.instanceColor) this.unitMesh.instanceColor.needsUpdate = true;
-    for (const set of this.troopSets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.n = 0; }
+    for (const s0 of this.troopSets.values()) for (const set of [s0, s0.far]) if (set) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.walk.needsUpdate = true; set.gait.needsUpdate = true; set.n = 0; }
+    if (this.unitPh.size > 400) for (const u of this.unitPh.keys()) if (!u.alive) this.unitPh.delete(u);
     this.vm.unitGlb = ug;
     // projectiles (t67: visible in FP, colored/scaled to match shooter kind)
     let np = 0;
@@ -2505,6 +2535,7 @@ export class Possess {
       else { D.rotation.set(p.spin * 0.8, 0, p.spin * 0.5); if (k === 'acid_vial') D.scale.set(0.2, 0.42, 0.2); else D.scale.set(0.38, 0.75, 0.38); }
       D.updateMatrix(); this.acidMesh.setMatrixAt(na++, D.matrix); }
     this.acidMesh.count = na; this.acidMesh.instanceMatrix.needsUpdate = true;
+    (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y));
     let nq = 0;
     for (const pl of g.acidPools) { if (nq >= 48) break; const k = Math.min(1, (pl.dur - pl.t) / 0.6); D.position.set(pl.x * S, standH(g.map, pl.x, pl.y) + 0.06, pl.y * S); D.rotation.set(0, 0, 0); D.scale.set(pl.r * S * k, 1, pl.r * S * k); D.updateMatrix(); this.poolMesh.setMatrixAt(nq++, D.matrix); }
     this.poolMesh.count = nq; this.poolMesh.instanceMatrix.needsUpdate = true;
@@ -2576,6 +2607,17 @@ export class Possess {
   }
   /** t197: which way a soldier faces: their aim when somebody (or an AI squadmate) steers them, else the way they walk, smoothed. */
   private yaws = new WeakMap<Unit, { a: number; x: number; y: number }>();
+  /** t201: one soldier into its instanced set (near or far mesh), legs stepping by the distance it covered. u = null: lying still. */
+  private putTroop(set: TroopSet, M: THREE.Matrix4, x: number, y: number, u: Unit | null, dt: number): boolean {
+    const t = set.far && (x * S - this.camera.position.x) ** 2 + (y * S - this.camera.position.z) ** 2 > CREATURE_FAR ** 2 ? set.far : set; if (t.n >= set.cap) return false;
+    let ph = 0, g = 0;
+    if (u) {
+      let w = this.unitPh.get(u); if (!w) { w = { x, y, ph: (u.uid * 1.7) % 6.283, g: 0 }; this.unitPh.set(u, w); }
+      const d = Math.min(1, Math.hypot(x - w.x, y - w.y) * S), v = d / Math.max(1e-3, dt); w.x = x; w.y = y;
+      if (!this.g.paused) { w.ph += (d / strideM(1, true)) * Math.PI * 2; w.g += ((v > 0.25 ? 1 : 0) - w.g) * Math.min(1, dt * 7); } ph = w.ph; g = w.g;
+    }
+    for (const im of t.parts) im.setMatrixAt(t.n, M); t.walk.setX(t.n, ph); t.gait.setX(t.n, g); t.n++; return true;
+  }
   private unitYaw(u: Unit, dt: number) {
     let r = this.yaws.get(u); if (!r) { r = { a: u.manual?.aim ?? (u.facing > 0 ? 0 : Math.PI), x: u.x, y: u.y }; this.yaws.set(u, r); }
     let want = u.manual ? u.manual.aim : this.g.net === 'client' || this.ovr || u.moving ? r.a : u.facing > 0 ? 0 : Math.PI;

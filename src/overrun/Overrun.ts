@@ -53,6 +53,7 @@ const AI_MIX: [string, (p: number) => number, number][] = [
   // id, weight by match progress (0..1), pack size
   ['scavenger', () => 1, 4], ['hunter', (p) => 0.25 + 0.55 * p, 1], ['charger', (p) => (p > 0.18 ? 0.12 + 0.25 * p : 0), 1],
   ['brood', (p) => (p > 0.3 ? 0.12 : 0), 1], ['warden', (p) => (p > 0.42 ? 0.1 : 0), 1], ['ironback', (p) => (p > 0.55 ? 0.12 : 0), 1],
+  ['apiarist', (p) => (p > 0.25 ? 0.12 : 0), 1],
   ['worm_swarm', (p) => (p > 0.12 ? 0.16 + 0.24 * p : 0), 1],
 ];
 const BODY_M: Record<string, number> = {}; // monster body radius in metres (visual size)
@@ -452,7 +453,7 @@ export class Overrun {
     // tower-defense stats. Without this, a squadmate's SMG erased packs before
     // they could bite, and the player got no kills or points.
     const ov = OV_MONSTERS.find((m) => m.id === id);
-    const baseHp = id === 'worm_swarm' ? 240 : ov ? ov.hp : Math.max(e.maxHp, 80);
+    const baseHp = id === 'worm_swarm' ? 240 : id === 'apiarist' ? 170 : ov ? ov.hp : Math.max(e.maxHp, 80);
     const hp = Math.round(baseHp * hpMul);
     e.maxHp = e.hp = hp; e.ov.hpK = hpMul;
     this.mobs.add(e);

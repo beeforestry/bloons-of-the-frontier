@@ -3,6 +3,7 @@
 // many-legged bugs — out to the sides swing forward/back along the body and lift, in diagonal pairs (trot), more at the feet.
 // Phase comes from the distance each enemy actually walked (per-instance aWalk for the instanced bugs, a uniform for bosses).
 import * as THREE from 'three';
+import { creatureMaterial, type CreatureOpts } from './creature';
 
 export interface WalkBox { h: number; x: number; z: number }
 export const walkInfo = { materials: 0 };
@@ -15,6 +16,7 @@ export function walkBox(geos: THREE.BufferGeometry[]): WalkBox {
 const f = (n: number) => n.toFixed(4);
 /** Clone `mat` with the leg warp. biped = two legs under the body (no side mask). */
 export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): THREE.Material {
+  if (mat.userData.creature) { walkInfo.materials++; return creatureMaterial(mat.userData.creature as CreatureOpts); } // t201: rigged in the mesh
   const m = mat.clone(), u = { value: 0 }; m.userData.walkU = u; walkInfo.materials++;
   const top = box.h * (biped ? 0.4 : 0.48);
   const amp = (biped ? 0.16 : 0.13) * box.z, lift = box.h * (biped ? 0.06 : 0.1);
@@ -48,7 +50,7 @@ export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): 
 }
 /** GLBs that walk on legs (balloons, blimps and the flying Gargoyle don't). */
 export const WALK_GLB: Record<string, 'many' | 'biped'> = {
-  bug_scavenger: 'many', bug_hunter: 'many', bug_charger: 'many', bug_brood: 'many', bug_ironback: 'many', bug_warden: 'many',
+  bug_scavenger: 'many', bug_hunter: 'many', bug_charger: 'many', bug_brood: 'many', bug_ironback: 'many', bug_warden: 'many', bug_apiarist: 'biped',
   bug_titan: 'many', boss_scarab: 'many', boss_leviathan: 'many', boss_dreadnought: 'biped',
   bile_titan_trellis: 'many', boss_scarab_trellis: 'many', boss_leviathan_trellis: 'many', boss_dreadnought_trellis: 'biped',
 };

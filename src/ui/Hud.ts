@@ -775,7 +775,7 @@ export class Hud {
 }
 
 
-const TAG_NAMES: Record<string, string> = { '⚡': 'fast', '⛨': 'armored', '🪽': 'flying', '🛡': 'shielded', '💀': 'boss', '🐘': 'heavy' };
+const TAG_NAMES: Record<string, string> = { '⚡': 'fast', '⛨': 'armored', '🪽': 'flying', '🛡': 'shielded', '💀': 'boss', '🐘': 'heavy', '💨': 'smoke: slows your fire rate' };
 function enemyTags(id: string): string[] {
   const d = ENEMIES[id], t: string[] = [];
   if (d.boss) t.push('💀');
@@ -783,6 +783,7 @@ function enemyTags(id: string): string[] {
   if ((d.armored ?? 0) > 0 || d.bossKit) t.push('⛨');
   if (d.flying || d.air) t.push('🪽');
   if (d.shield) t.push('🛡');
+  if (d.smoker) t.push('💨');
   return t;
 }
 function describeWave(w: { groups: { enemy: string; count: number }[] }) {

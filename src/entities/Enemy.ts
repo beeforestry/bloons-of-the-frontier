@@ -82,6 +82,8 @@ export class Enemy {
   slowBy = -1; slowAt = -99;
   /** Versus: Speed Surge (+30% speed) / Smoke Screen (untargetable) timers. */
   surgeT = 0; smokeT = 0;
+  /** t202 Beekeeper: seconds to the next smoke cloud. */
+  fumeT = 2.5;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
   /** t78 Overrun: free-roaming monster that hunts survivors off-road (no lanes, no HQ). */
   hunt = false;
@@ -200,6 +202,9 @@ export class Enemy {
     if (this.kbRes > 0) this.kbRes = Math.max(0, this.kbRes - KNOCK.resDecay * dt);
     if (this.smokeT > 0) { this.smokeT -= dt; this.targetable = this.smokeT <= 0; }
     if (this.stunT > 0) { this.stunT -= dt; return; }
+    if (d.smoker && !this.ally && (this.fumeT -= dt) <= 0) { // t202: also runs on co-op clients, so everyone sees the cloud
+      const s = d.smoker; this.fumeT = s.every; g.smokeCloud(this.x, this.y, this.hunt ? g.overrun?.px?.(6) ?? s.radius : s.radius, s.cloud, s.last, s.slow);
+    }
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);
     const speedMul = (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK;

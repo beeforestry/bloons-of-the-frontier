@@ -84,6 +84,8 @@ export class Unit implements Buffable {
   /** Seconds left in the drop-pod landing animation. */
   dropT = 0.7;
   cooldown = rand(0, 0.4);
+  /** t202: in a Beekeeper's smoke: attacks slower. */
+  smokedT = 0; smokeSlow = 0;
   specialT: number;
   attackAnim = 0;
   facing = 1;
@@ -131,7 +133,7 @@ export class Unit implements Buffable {
   get isWorker() { return this.data.role === 'worker'; }
   get blockCap() { return this.data.blockCap ?? 2; }
   get dmgMul() { return this.ovDmg * this.pkDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1); }
-  get rateMul() { return this.pkRate * (1 + VET.rate * this.stars) * (1 + this.buffs.totals.ratePct) * (this.stimT > 0 ? STIM.rate : 1) * (this.vetAuraT > 0 ? 1 + VET_AURA.rate : 1); }
+  get rateMul() { return this.pkRate * (1 + VET.rate * this.stars) * (1 + this.buffs.totals.ratePct) * (this.stimT > 0 ? STIM.rate : 1) * (this.vetAuraT > 0 ? 1 + VET_AURA.rate : 1) * (this.smokedT > 0 ? 1 - this.smokeSlow : 1); }
   addXp = (n: number) => {
     if (!this.alive) return;
     this.xp += n;

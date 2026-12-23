@@ -337,6 +337,8 @@ export interface EnemyData {
   spawns?: { id: string; every: number; count: number };
   /** Bile Titan: lobs acid at towers/troops. */
   acid?: { every: number; damage: number; range: number };
+  /** Futuristic Beekeeper: drops a smoke cloud every N s; towers and troops it touches attack `slow` slower for `last` s (refreshed inside). */
+  smoker?: { every: number; radius: number; cloud: number; last: number; slow: number };
   /** Swarm wander amplitude (px) off the path centerline. */
   swarm?: number;
   /** Chance (0..1) to drop a credit shard pickup on death. */

@@ -12,19 +12,19 @@ export const WAVES: WaveData[] = [
   W(130, ['green', 14, 0.6, 0], ['hunter', 6, 1.2, 4], ['scavenger', 14, 0.3, 8], ['ironback', 2, 3, 10]),
   W(140, ['blue', 22, 0.4, 0], ['green', 10, 0.6, 6], ['brood', 1, 1, 8], ['warden', 2, 3, 10]),
   W(150, ['yellow', 12, 0.7, 0], ['charger', 1, 1, 5], ['scavenger', 16, 0.3, 6], ['gargoyle', 4, 1.4, 9]),
-  W(160, ['green', 22, 0.4, 0], ['lead', 2, 3, 6], ['hunter', 8, 0.8, 8], ['ironback', 3, 2.5, 4]),
+  W(160, ['green', 22, 0.4, 0], ['lead', 2, 3, 6], ['hunter', 8, 0.8, 8], ['ironback', 3, 2.5, 4], ['apiarist', 1, 1, 7]),
   W(170, ['pink', 10, 0.6, 0], ['lead', 4, 2.2, 3], ['brood', 2, 4, 6], ['warden', 4, 2, 8], ['gargoyle', 4, 1.2, 12]),
-  W(180, ['yellow', 24, 0.35, 0], ['ceramic', 3, 2, 8], ['hunter', 10, 0.6, 5], ['ironback', 4, 2, 10], ['gargoyle', 6, 0.9, 6]),
+  W(180, ['yellow', 24, 0.35, 0], ['ceramic', 3, 2, 8], ['hunter', 10, 0.6, 5], ['ironback', 4, 2, 10], ['gargoyle', 6, 0.9, 6], ['apiarist', 2, 5, 4]),
   W(200, ['bile_titan', 1, 1, 6], ['pink', 16, 0.45, 0], ['scavenger', 22, 0.25, 3], ['warden', 6, 1.5, 9], ['worm_swarm', 1, 1, 8]),
-  W(210, ['ceramic', 6, 1.4, 0], ['charger', 3, 3, 3], ['pink', 22, 0.3, 6], ['gargoyle', 8, 0.8, 4], ['ironback', 5, 1.6, 10]),
+  W(210, ['ceramic', 6, 1.4, 0], ['charger', 3, 3, 3], ['pink', 22, 0.3, 6], ['gargoyle', 8, 0.8, 4], ['ironback', 5, 1.6, 10], ['apiarist', 2, 5, 2]),
   W(220, ['boss_scarab', 1, 1, 12], ['lead', 8, 1.0, 0], ['brood', 3, 3, 3], ['hunter', 14, 0.5, 6], ['warden', 6, 1.4, 5], ['gargoyle', 6, 0.8, 9]),
-  W(230, ['pink', 32, 0.22, 0], ['charger', 4, 2, 4], ['ceramic', 8, 1.1, 8], ['ironback', 8, 1.2, 6], ['worm_swarm', 2, 4, 5]),
+  W(230, ['pink', 32, 0.22, 0], ['charger', 4, 2, 4], ['ceramic', 8, 1.1, 8], ['ironback', 8, 1.2, 6], ['worm_swarm', 2, 4, 5], ['apiarist', 3, 4, 3]),
   W(240, ['lead', 12, 0.8, 0], ['bile_titan', 1, 1, 6], ['scavenger', 26, 0.2, 4], ['warden', 8, 1.2, 8], ['gargoyle', 10, 0.6, 3]),
-  W(260, ['moab', 1, 1, 4], ['yellow', 24, 0.3, 0], ['hunter', 16, 0.5, 6], ['ironback', 8, 1, 8], ['gargoyle', 10, 0.6, 10]),
+  W(260, ['moab', 1, 1, 4], ['yellow', 24, 0.3, 0], ['hunter', 16, 0.5, 6], ['ironback', 8, 1, 8], ['gargoyle', 10, 0.6, 10], ['apiarist', 3, 4, 5]),
   W(270, ['boss_zeppelin', 1, 1, 10], ['ceramic', 14, 0.7, 0], ['charger', 6, 1.6, 4], ['brood', 3, 3, 8], ['warden', 10, 1, 3], ['worm_swarm', 2, 3.5, 6]),
-  W(280, ['bile_titan', 2, 8, 0], ['pink', 36, 0.2, 2], ['hunter', 18, 0.35, 6], ['gargoyle', 14, 0.5, 5], ['ironback', 10, 0.9, 10]),
+  W(280, ['bile_titan', 2, 8, 0], ['pink', 36, 0.2, 2], ['hunter', 18, 0.35, 6], ['gargoyle', 14, 0.5, 5], ['ironback', 10, 0.9, 10], ['apiarist', 4, 4, 3]),
   W(300, ['moab', 2, 6, 10], ['charger', 8, 1.2, 0], ['ceramic', 12, 0.7, 4], ['scavenger', 36, 0.15, 6], ['warden', 12, 0.9, 8]),
-  W(320, ['moab', 3, 7, 0], ['bile_titan', 2, 8, 4], ['lead', 14, 0.6, 6], ['brood', 4, 2.5, 8], ['gargoyle', 18, 0.4, 3], ['ironback', 12, 0.8, 9], ['worm_swarm', 3, 3, 5]),
+  W(320, ['moab', 3, 7, 0], ['bile_titan', 2, 8, 4], ['lead', 14, 0.6, 6], ['brood', 4, 2.5, 8], ['gargoyle', 18, 0.4, 3], ['ironback', 12, 0.8, 9], ['worm_swarm', 3, 3, 5], ['apiarist', 4, 4, 2]),
   W(400, ['boss_dreadnought', 1, 1, 14], ['moab', 4, 6, 0], ['bile_titan', 2, 7, 3], ['charger', 10, 1, 2], ['ceramic', 16, 0.5, 6], ['hunter', 22, 0.3, 9], ['warden', 14, 0.8, 4], ['gargoyle', 22, 0.35, 7], ['ironback', 14, 0.7, 11], ['worm_swarm', 3, 2.5, 8]),
 ];
 
@@ -52,6 +52,7 @@ export function procWave(n: number): WaveData {
     groups.push({ enemy, count: Math.round(base * (0.7 + r() * 0.6)), spacing: HEAVY.has(enemy) ? 2.2 : 0.35 + r() * 0.4, delay: i * 2.5 + r() * 3 });
   }
   if (n % 3 === 0) groups.push({ enemy: 'worm_swarm', count: 1 + Math.floor(n / 18), spacing: 3, delay: 7 });
+  if (n % 4 === 1) groups.push({ enemy: 'apiarist', count: 2 + Math.floor(n / 20), spacing: 4, delay: 3 });
   if (n % 5 === 0) groups.push({ enemy: 'moab', count: 1 + Math.floor(n / 30), spacing: 5, delay: 6 });
   if (n % 10 === 0) {
     groups.push({ enemy: BOSSES[(n / 10) % 3], count: 1, spacing: 1, delay: 12 });
