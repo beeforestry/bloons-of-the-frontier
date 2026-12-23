@@ -660,6 +660,15 @@ On El Morro you could step through walls, drop off them, walk out to sea and rea
 - High quality: thick grass lit and shadowed like the lawn. El Morro: the glacis is lawn instead of stair-stepped brick.
 - Test: `node tests/e2e_graphics.mjs --map morro|tropical --q high|medium|low [--phone]`.
 
+### Real lawns on every quality setting (t208)
+- The dull brown grass of the 2017 aerial is now classed as lawn before the detail textures are picked, so it gets grass grain instead of pebbly dirt (`dryLawn` / `lawnK` in `groundTex.ts`). The coarse terrain around El Morro is greened like the fort's own mesh (`detailGround(.., { lawn: true })`).
+- `meadow()` in `Coastal.ts` draws the same lit, lawn-coloured blades on every tier: 0 phones and low, 1 medium, 2 high. No blades on El Morro's paved promenade (`onPromenade`).
+- Isla de Cabras: sun-bleached asphalt instead of black, and the stray asphalt blots on the lawns are gone (`dropSpecks` in `cabras3d.ts`).
+
+### Soldiers and the Beekeeper wear their 2D art and really walk (t207)
+- **Models.** `glb/<unit>_skin.glb`: a TRELLIS body painted with the unit's own sprite, two detail levels and a leg skeleton in one file (`art_src/glb_t207/bake.sh` rebuilds them, sources in `CREDITS_military.md`). The code-sculpted versions (`troops3d.ts`, `apiarist3d.ts`) stand in if a file fails to load, or with `?creatures=sculpt`. While a new tier downloads, soldiers keep the previous one.
+- **Walk** (`src/fps/trooper3d.ts`). Each leg is solved in the vertex shader from a foot path: heel strike, planted sole, heel lift, swing. The planted boot stays where it is on the ground. Steps lengthen with speed (`stepLen`), from a walk to a run with both feet off the ground. `aStep.x` turns the hips towards the direction of travel while the rifle keeps its aim, and walking backwards plays the steps in reverse. `legPose` is the same maths in TypeScript for weak points and `npx tsx tests/walk_gait.ts`.
+
 ### Projectiles and beams in first person (t206)
 - `src/fps/shots.ts`: every projectile kind has its own small model: a striped, burning watermelon for the Melon Mortar, darts, shurikens, peas, cherry pairs, stars, ice shards, boomerangs, brass-banded shells, arcane orbs, acid vials and canisters. Before, they were all the same coloured capsule.
 - Shots leave the muzzle of the tower's 3D model (its height is measured) and fly straight at the body they were aimed at, also up to a balloon or down from a wall. The player's own shots leave the gun.

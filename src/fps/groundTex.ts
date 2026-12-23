@@ -39,7 +39,7 @@ function load(war = false): Record<string, THREE.Texture> {
 export function waterNormal(): THREE.Texture { return load().water_n; }
 
 /** Patch a Lambert ground material with splat-classified detail. opts.stone boosts grey→cobble (El Morro); opts.slope adds rock on steep terrain. */
-export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: number; slope?: boolean; war?: boolean; wet?: boolean } = {}) {
+export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: number; slope?: boolean; war?: boolean; wet?: boolean; lawn?: boolean } = {}) {
   const tx = load(!!opts.war);
   mat.userData.detail = true; if (opts.wet) mat.userData.wet = true;
   mat.onBeforeCompile = (sh) => {
@@ -58,6 +58,9 @@ export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: num
 #ifdef GWET
 varying vec2 vWet; uniform float uWetOn, uSea, uWetT, uWetReach, uWetBand, uWetSpray, uWetAlgae, uWetGloss; uniform vec3 uWetSun, uWetSunCol, uWetSky;
 #endif
+// t130: dull yellow-brown pixels of the aerial = dry grass (0..1)
+float dryLawn(vec3 a) { float l = dot(a, vec3(0.2126, 0.7152, 0.0722)); return smoothstep(0.015, 0.07, a.r - a.b) * smoothstep(0.5, 0.25, l) * smoothstep(0.02, 0.05, l) * smoothstep(0.08, 0.02, a.r - a.g * 1.15); }
+vec3 lawnGreen(float l) { return vec3(l * 0.72, l * 1.2, l * 0.5); }
 // anti-tiling (antiTile.ts): cell-varied lookup with explicit gradients (gx, gy = world xz derivatives / metres per tile)
 vec3 gnorm(vec3 c, vec3 m) { vec3 r = c / m; float l = dot(c, vec3(.2126,.7152,.0722)) / dot(m, vec3(.2126,.7152,.0722)); return clamp(mix(vec3(l), r, 0.35), 0.25, 2.2); }
 vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { vec3 c = ntTexG(t, uv, gx, gy, rc).rgb; ntDH += ntSlope(t) * w; return gnorm(c, m); }`)
@@ -68,6 +71,9 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { ve
   float wG = smoothstep(0.0, 0.05, s.g - s.r) * smoothstep(-0.02, 0.05, s.g - s.b);
   float wW = smoothstep(0.02, 0.10, s.b - max(s.r, s.g) + 0.04) * (1.0 - wG);
   float wS = (1.0 - smoothstep(0.10, 0.24, sat)) * uStone * (1.0 - wW);
+  float lawnK = 0.0;
+//#gdet_lawn
+  wG = max(wG, lawnK * (1.0 - wW)); wS *= 1.0 - lawnK;   // t208: lawns the fort shader greens later get grass grain, not dirt
   float warm = (1.0 - wG) * (1.0 - wW) * (1.0 - wS);
   float bright = smoothstep(0.55, 0.72, mx);
   float wSa = warm * bright, wD = warm * (1.0 - bright);
@@ -117,9 +123,11 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { ve
   }
 }
 #endif`);
+    if (opts.lawn) sh.fragmentShader = sh.fragmentShader.replace('//#gdet_lawn', '  lawnK = dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy);')   // t208: the coarse terrain around the fort: same green lawn as the fort's own mesh
+      .replace('//#gdet_end', '{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, lawnGreen(l) * (0.9 + 0.25 * ntN(vGW.xz / 5.0)), dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy) * 0.75); }');
     sh.fragmentShader = ntBumpChunk(sh.fragmentShader);
   };
-  mat.customProgramCacheKey = () => 'gdetntb' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.stone ?? 0.6);
+  mat.customProgramCacheKey = () => 'gdetntb' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.lawn ? 'L' : '') + (opts.stone ?? 0.6);
   mat.needsUpdate = true;
   return mat;
 }

@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import type { DeathCause } from '../systems/Deaths';
 
 import type { Body, FpPhysics } from './physics';
-import { creatureMaterial, type CreatureOpts } from './creature';
+import type { CreatureOpts } from './creature';
+import { remakeCreature } from './trooper3d';
 
 export interface PartSrc { geometry: THREE.BufferGeometry; material: THREE.Material; local?: THREE.Matrix4 }
 interface Live { body?: Body; m: THREE.Mesh; vx: number; vy: number; vz: number; wx: number; wy: number; wz: number; t: number; life: number; floor: number; s: THREE.Vector3; rest: boolean }
@@ -18,8 +19,9 @@ const R = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Split a geometry into k pieces along its longest axes (by triangle centroid); each re-centred. */
 function split(src: THREE.BufferGeometry, k: number): Chunk[] {
-  let s0 = src; if (src.hasAttribute('aWalk') || src.hasAttribute('aGait')) { s0 = src.clone(); for (const n of ['aWalk', 'aGait', 'aCripple']) s0.deleteAttribute(n); } // per-enemy attributes, not per-vertex
+  let s0 = src; if (src.hasAttribute('aWalk') || src.hasAttribute('aGait')) { s0 = src.clone(); for (const n of ['aWalk', 'aGait', 'aCripple', 'aStep']) s0.deleteAttribute(n); } // per-enemy attributes, not per-vertex
   const g = s0.index ? s0.toNonIndexed() : s0; const rig = g.getAttribute('aRig'); if (rig) for (let i = 0; i < rig.count; i++) rig.setW(i, 0); // t201: no walking for loose pieces
+  const sk = g.getAttribute('aSk'); if (sk) for (let i = 0; i < sk.count; i++) sk.setW(i, 0);
   const pos = g.getAttribute('position') as THREE.BufferAttribute; const nTri = Math.floor(pos.count / 3);
   g.computeBoundingBox(); const bb = g.boundingBox!, size = bb.getSize(new THREE.Vector3());
   const axes = (['x', 'y', 'z'] as const).slice().sort((a, b) => size[b] - size[a]);
@@ -69,10 +71,11 @@ export class FpDeaths {
     return c;
   }
   private mat(m: THREE.Material, cause: DeathCause): THREE.Material {
-    if (cause !== 'burn' && cause !== 'ice') return m;
+    const skin = !!(m.userData.creature as { skin?: unknown } | undefined)?.skin; // t207: a textured soldier is one closed skin, so its pieces need an inside
+    if (cause !== 'burn' && cause !== 'ice') { if (!skin) return m; let q = this.mats.get(m.uuid); if (!q) this.mats.set(m.uuid, q = remakeCreature(m.userData.creature as CreatureOpts, undefined, true)); return q; }
     const key = m.uuid + cause; let v = this.mats.get(key);
     if (!v) {
-      v = m.userData.creature ? creatureMaterial(m.userData.creature as CreatureOpts) : m.clone(); const mm = v as THREE.MeshStandardMaterial;
+      v = m.userData.creature ? remakeCreature(m.userData.creature as CreatureOpts, undefined, true) : m.clone(); const mm = v as THREE.MeshStandardMaterial;
       if (mm.color) mm.color.setHex(cause === 'burn' ? 0x2e231b : 0xcdeeff);
       if (mm.emissive) mm.emissive.setHex(cause === 'burn' ? 0x2a0c00 : 0x123848);
       this.mats.set(key, v);

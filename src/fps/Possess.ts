@@ -38,7 +38,7 @@ import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
 import { Night } from './night';
-import { Esplanade } from './esplanade';
+import { Esplanade, onPromenade } from './esplanade';
 import { cemetery, cityWall, cityWallH } from './cemetery';
 import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
@@ -56,8 +56,9 @@ import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
 import { FP_GUN, fpGun } from './fpGuns';
 import { FarShadow } from './farShadow';
-import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, type GlbPart } from './glbModels';
-import { creatureDepth, creatureTime } from './creature';
+import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, skinPending, type GlbPart } from './glbModels';
+import { creatureTime } from './creature';
+import { depthFor, stepLen } from './trooper3d';
 import { SmokeFx } from './smokeFx';
 import { findLimbs, limbPoint, type Limb } from './weakLimb';
 import { setMatQuality, matOf } from './mats';
@@ -208,7 +209,7 @@ function badgeTex(k: Badge): THREE.CanvasTexture {
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** t201: metres from the camera beyond which bugs and soldiers use their light meshes. */
 const CREATURE_FAR = 16;
-interface TroopLod { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; gait: THREE.InstancedBufferAttribute }
+interface TroopLod { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; gait: THREE.InstancedBufferAttribute; /** t207: hip turn, metres per cycle */ step: THREE.InstancedBufferAttribute; skel: boolean }
 interface TroopSet extends TroopLod { cap: number; far: TroopLod | null }
 export class Possess {
   readonly g: Game; obj: Target; readonly isTower: boolean;
@@ -304,15 +305,17 @@ export class Possess {
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
   perkKit: FpPerkKit | null = null;
-  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; limbs?: Limb[]; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh; /** t201: light meshes for enemies far from the camera */ far?: { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } }>();
-  private depthMat: THREE.Material | null = null;
+  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; limbs?: Limb[]; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh; /** t201: light meshes for enemies far from the camera */ skel?: boolean; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; far?: { parts: THREE.InstancedMesh[]; n: number; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } }>();
   /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null;
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
-  private walkPh = new Map<Enemy, { x: number; y: number; ph: number }>();
-  private walkPhase(e: Enemy, k: number, biped: boolean) {
+  private walkPh = new Map<Enemy, { x: number; y: number; ph: number; /** t207: smoothed speed (m/s), 0..1 walking, metres per cycle */ v?: number; g?: number; D?: number }>();
+  private frameDt = 1 / 60;
+  private walkPhase(e: Enemy, k: number, biped: boolean, skel = false) {
     let w = this.walkPh.get(e); if (!w) { w = { x: e.x, y: e.y, ph: (e.uid * 1.37) % 6.283 }; this.walkPh.set(e, w); }
     if (this.g.paused) { w.x = e.x; w.y = e.y; return w.ph; }
-    const d = Math.min(2, Math.hypot(e.x - w.x, e.y - w.y) * S); w.x = e.x; w.y = e.y; w.ph += (d / strideM(k, biped)) * Math.PI * 2;
+    const d = Math.min(2, Math.hypot(e.x - w.x, e.y - w.y) * S), v = d / Math.max(1e-3, this.frameDt); w.x = e.x; w.y = e.y; let len = strideM(k, biped);
+    if (skel) { w.v = (w.v ?? v) + (v - (w.v ?? v)) * Math.min(1, this.frameDt * 5); w.g = (w.g ?? 1) + ((w.v > 0.2 ? 1 : 0) - (w.g ?? 1)) * Math.min(1, this.frameDt * 6); w.D = stepLen(w.v / k); len = w.D * k; }
+    w.ph += (d / len) * Math.PI * 2;
     if (this.walkPh.size > 1500) for (const q of this.walkPh.keys()) if (!q.alive) this.walkPh.delete(q);
     return w.ph;
   } private bossTpl = new Map<string, THREE.Group>();
@@ -327,7 +330,7 @@ export class Possess {
     return y != null && Math.abs(y - t) < 1.2 ? y : t;
   };
   /** t77: Vanguard troop GLBs — per (unit, tier) instanced sets for infantry, clone templates for Raider / Scorpion (lazy, on first sight). */
-  private troopSets = new Map<string, TroopSet>(); /** t201: walk phase of each soldier from the metres it covered */ private unitPh = new Map<Unit, { x: number; y: number; ph: number; g: number }>(); private vehTpl = new Map<string, THREE.Group>(); private unitGlbReq = new Set<string>();
+  private troopSets = new Map<string, TroopSet>(); /** t201: walk phase of each soldier from the metres it covered */ private unitPh = new Map<Unit, { x: number; y: number; ph: number; g: number; v: number; T: number; back: boolean; len?: number }>(); private vehTpl = new Map<string, THREE.Group>(); private unitGlbReq = new Set<string>();
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private clouds: THREE.Mesh | null = null; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
@@ -371,9 +374,9 @@ export class Possess {
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
   /** t203: this frame's weak spot (world) of every ground mob, on one of its limbs */
   private weakAt = new Map<Enemy, THREE.Vector3>(); private bossLimbs = new Map<string, Limb[]>();
-  private markLimb(e: Enemy, limbs: Limb[] | undefined, m: THREE.Matrix4, ph: number) {
+  private markLimb(e: Enemy, limbs: Limb[] | undefined, m: THREE.Matrix4, ph: number, step = 0, gait = 1) {
     if (!limbs?.length) return; let v = this.weakAt.get(e); if (!v) this.weakAt.set(e, v = new THREE.Vector3());
-    limbPoint(limbs[e.uid % limbs.length], ph, e.legsBroken, v).applyMatrix4(m);
+    limbPoint(limbs[e.uid % limbs.length], ph, e.legsBroken, v, step, gait).applyMatrix4(m);
   }
   /** aim tolerance around the weak spot (m): grows with the mob and a little with distance; wider on touch */
   private weakR(e: Enemy, dist: number) { return (Math.max(0.15, e.data.radius * SZ * (e.data.boss ? 0.24 : 0.2)) * (e.ov.brute ? SURV.bruteScale : 1) + dist * 0.006) * (this.touch ? 1.45 : 1); }
@@ -526,7 +529,7 @@ export class Possess {
       const fw = cabras ? CABRAS : FORT, ffl = cabras ? (this.fort as CabrasGrid | null)?.fl : (this.fort as (FortGrid & { t93?: { fl: Uint8Array } }) | null)?.t93?.fl;
       const paved = ffl ? (px: number, py: number) => { const i = Math.round((px - fw.x0) / fw.step), j = Math.round((py - fw.y0) / fw.step);
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
-      this.grass = meadow(g.map,this.groundPhoto,this.touch || this.vm.quality === 'low', paved, this.vm.quality === 'high' && !this.touch);
+      this.grass = meadow(g.map, this.groundPhoto, this.touch || this.vm.quality === 'low' ? 0 : this.vm.quality === 'medium' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved);
       scene.add(this.grass.mesh);
       if (morro) this.kites = chiringas(scene,g.map);
     });
@@ -667,7 +670,7 @@ export class Possess {
     geo.computeVertexNormals();
     const tex = new THREE.TextureLoader().load(assetUrl(T.ground)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     // t53 El Morro: the real NOAA aerial photo drapes the real USGS lidar mesh; CC0 detail textures blend in up close
-    const floor = new THREE.Mesh(geo, detailGround(new THREE.MeshLambertMaterial({ map: tex }), { slope: true, stone: this.real ? 0.25 : 0.4, war: this.isWar, wet: true })); floor.name = 'floor'; floor.userData.detail = true; scene.add(floor); this.solid(floor);
+    const floor = new THREE.Mesh(geo, detailGround(new THREE.MeshLambertMaterial({ map: tex }), { slope: true, stone: this.real ? 0.25 : 0.4, war: this.isWar, wet: true, lawn: this.real })); floor.name = 'floor'; floor.userData.detail = true; scene.add(floor); this.solid(floor);
     this.floorGeo = geo; this.groundPhoto = tex;
     const SEA = this.real ? 3200 : 900; // sea plane at sea level (El Morro: out to the horizon)
     // 2026-11-19 living ocean: animated Gerstner swell, fresnel sky reflection + sun glint, shore foam / surf from the terrain heights
@@ -1073,7 +1076,8 @@ export class Possess {
         } else {
           const sk = this.night ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
           const src = sk ? sk.glb : glb, made = isCreature(src), weak = made && this.vm.quality !== 'high'; // weak devices: the light meshes everywhere
-          const raw = await loadGlbParts(weak ? src + '@lo' : src); if (!this.alive || !raw.length) return;
+          for (const early of skinPending(src) ? [true, false] : [false]) { // t207: the sculpted stand-in first, then the skin
+          const raw = await loadGlbParts(early ? src + '@sc' : weak ? src + '@lo' : src); if (!this.alive || !raw.length) return;
           const ud = sk ? undeadParts(raw, sk) : null, parts = ud ? ud.parts : raw;
           const cap = glb.startsWith('bloon_') ? 200 : 300;
           const gait = sk ? 'biped' : WALK_GLB[glb];
@@ -1081,31 +1085,43 @@ export class Possess {
           let eyes: THREE.InstancedMesh | undefined;
           if (ud) { eyes = new THREE.InstancedMesh(ud.eyes, eyeMaterial(), cap); eyes.count = 0; eyes.frustumCulled = false; this.scene.add(eyes); }
           let top = 0.1; for (const p of parts) { p.geometry.computeBoundingBox(); top = Math.max(top, p.geometry.boundingBox!.max.y); }
-          let far: { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } | undefined;
-          if (made && !weak && gait) {
+          let far: { parts: THREE.InstancedMesh[]; n: number; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } | undefined;
+          if (made && !weak && gait && !early) {
             const lo = await loadGlbParts(src + '@lo'); if (!this.alive) return;
-            const f = this.enemyParts(sk ? undeadParts(lo, sk).parts : lo, cap, gait, gait === 'biped'); far = { parts: f.meshes, n: 0, walk: f.walk!, cripple: f.cripple! };
+            const f = this.enemyParts(sk ? undeadParts(lo, sk).parts : lo, cap, gait, gait === 'biped'); far = { parts: f.meshes, n: 0, walk: f.walk!, cripple: f.cripple!, gait: f.on, step: f.step };
           }
-          this.enemySets.set(id, { parts: near.meshes, n: 0, cap, glb: src, walk: near.walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes, top, limbs: findLimbs(parts), cripple: near.cripple, far });
+          { const old = this.enemySets.get(id); if (old) { this.dropMeshes(old.parts); if (old.eyes) this.dropMeshes([old.eyes]); if (old.far) this.dropMeshes(old.far.parts); } }
+          this.enemySets.set(id, { parts: near.meshes, n: 0, cap, glb: src, walk: near.walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes, top, limbs: findLimbs(parts), cripple: near.cripple, far, skel: parts.some((q) => !!q.geometry.userData.rig), gait: near.on, step: near.step });
+          if (early) continue;
           if (sk) this.vm.undead = (this.vm.undead ?? 0) + 1;
           if (gait) this.vm.walk.sets++;
+          }
         }
         this.vm.towers3d['glb_' + glb] = 1;
       } catch (err) { console.warn('glb enemy', glb, err); }
     }));
   }
+  private dropMeshes(ms: THREE.InstancedMesh[]) { for (const m of ms) { this.scene.remove(m); m.geometry.dispose(); m.dispose(); } }
   /** One InstancedMesh per part, with the per-enemy walk phase / broken-legs attributes. */
   private enemyParts(parts: GlbPart[], cap: number, gait: 'many' | 'biped' | undefined, soldier: boolean) {
     const box = gait ? walkBox(parts.map((p) => p.geometry)) : null; // t108: legged bugs walk
-    const at1 = (v: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(v), 1), walk = gait ? at1(0) : undefined, cripple = gait ? at1(0) : undefined, on = soldier ? at1(1) : undefined;
+    const at1 = (v: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(v), 1), walk = gait ? at1(0) : undefined, cripple = gait ? at1(0) : undefined, on = soldier ? at1(1) : undefined, step = soldier ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2) : undefined;
     const meshes = parts.map((p) => {
-      if (walk) p.geometry.setAttribute('aWalk', walk); if (cripple) p.geometry.setAttribute('aCripple', cripple); if (on) p.geometry.setAttribute('aGait', on);
+      if (walk) p.geometry.setAttribute('aWalk', walk); if (cripple) p.geometry.setAttribute('aCripple', cripple); if (on) p.geometry.setAttribute('aGait', on); if (step) p.geometry.setAttribute('aStep', step);
       const im = new THREE.InstancedMesh(p.geometry, gait ? walkMaterial(p.material, box!, gait === 'biped') : p.material, cap); im.count = 0; im.frustumCulled = false; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
-      if (p.material.userData.creature) { im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = this.depthMat ??= creatureDepth(); }
+      if (p.material.userData.creature) { im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = depthFor(p.geometry); }
       this.scene.add(im); return im;
     });
-    return { meshes, walk, cripple };
+    return { meshes, walk, cripple, on, step };
   }
+  /** t207: the model for a soldier of this type and tier. While a new tier downloads they keep wearing the one they had; the next tier is fetched ahead. */
+  private troopSet(id: string, glb: string): TroopSet | null {
+    const set = this.troopSets.get(glb), t0 = this.troopAsk.get(glb); if (t0 == null) { this.troopAsk.set(glb, performance.now()); this.requestUnitGlb(glb, false); }
+    if (set) { const next = unitGlb(id, +glb.slice(-1) + 1); if (next && next !== glb && performance.now() - (t0 ?? 0) > 6000) this.requestUnitGlb(next, false); return set; }
+    for (const [k, v] of this.troopSets) if (k.startsWith(`unit_${id}_`)) return v;
+    return null;
+  }
+  private troopAsk = new Map<string, number>();
   /** t77: lazily load one Vanguard troop GLB (infantry -> instanced parts, vehicles -> clone template). */
   private requestUnitGlb(glb: string, vehicle: boolean) {
     if (this.unitGlbReq.has(glb)) return; this.unitGlbReq.add(glb);
@@ -1117,15 +1133,16 @@ export class Possess {
         } else {
           const made = isCreature(glb), cap = 300, mk = async (name: string): Promise<TroopLod | null> => {
             const parts = await loadGlbParts(name); if (!this.alive || !parts.length) return null;
-            const walk = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), gait = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
-            return { n: 0, walk, gait, parts: parts.map((p) => {
-              const geo = made ? p.geometry.clone() : p.geometry; if (made) { geo.setAttribute('aWalk', walk); geo.setAttribute('aGait', gait); }
-              const im = new THREE.InstancedMesh(geo, p.material, cap); im.count = 0; im.frustumCulled = false; im.castShadow = !p.material.transparent; if (made && im.castShadow) { im.receiveShadow = true; im.customDepthMaterial = this.depthMat ??= creatureDepth(); } this.scene.add(im); return im;
+            const walk = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), gait = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), step = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
+            return { n: 0, walk, gait, step, skel: parts.some((q) => !!q.geometry.userData.rig), parts: parts.map((p) => {
+              const geo = made ? p.geometry.clone() : p.geometry; if (made) { geo.setAttribute('aWalk', walk); geo.setAttribute('aGait', gait); geo.setAttribute('aStep', step); }
+              const im = new THREE.InstancedMesh(geo, p.material, cap); im.count = 0; im.frustumCulled = false; im.castShadow = !p.material.transparent; if (made && im.castShadow) { im.receiveShadow = true; im.customDepthMaterial = depthFor(geo); } this.scene.add(im); return im;
             }) };
           };
+          if (skinPending(glb) && ![...this.troopSets.keys()].some((k) => k.startsWith(glb.slice(0, -1)))) { const s = await mk(glb + '@sc'); if (s && !this.troopSets.has(glb)) this.troopSets.set(glb, { ...s, far: null, cap }); } // t207: something to look at until the skin is here
           const near = await mk(made && this.vm.quality !== 'high' ? glb + '@lo' : glb); if (!near) return;
           const far = made && this.vm.quality === 'high' ? await mk(glb + '@lo') : null; if (!this.alive) return;
-          this.troopSets.set(glb, { ...near, far, cap });
+          { const old = this.troopSets.get(glb); if (old) this.dropMeshes(old.parts); } this.troopSets.set(glb, { ...near, far, cap });
         }
         this.vm.unitGlbLoaded.push(glb); this.vm.towers3d['glb_' + glb] = 1;
       } catch (err) { console.warn('glb unit', glb, err); }
@@ -2411,6 +2428,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   /** Mirror the live sim into the instanced meshes. */
   private arrivalVisual: ArrivalVisual | null = null;
   private syncEntities(dt: number) {
+    this.frameDt = Math.max(1e-3, dt);
     const g = this.g, D = this.dummy, me = this.obj;
     if (g.overrun?.rounds) {
       this.rescue?.sync(g.overrun.rounds, me, S, (x, y) => standH(g.map, x, y), g.time);
@@ -2473,18 +2491,19 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           D.position.set(x, y + bob, z); D.rotation.order = 'XYZ'; D.rotation.set(Math.sin(t * 0.7) * 0.06, e.uid * 1.7, Math.cos(t * 0.6) * 0.06); D.scale.set(k * (1 + 0.1 * hf), k * (1 - 0.14 * hf), k * (1 + 0.1 * hf));
           this.seen.set(e, { x, y, z, c: enemyCol(e) }); nb++;
         } else {
-          const k = (set.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1), ph = this.limbPh = this.walkPhase(e, k, !!set.biped);
-          hf = this.enemyPose(D, e, x, gh, z, k, set.walk ? ph : null, dt);
-          if (set.skin) { D.rotation.z -= set.skin.lean + Math.sin(ph * 0.5 + e.uid) * 0.05; D.scale.x *= set.skin.wide; D.scale.z *= set.skin.wide; } // hunched, swaying stagger
+          const k = (set.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1), ph = this.limbPh = this.walkPhase(e, k, !!set.biped, !!set.skel), wk = set.skel ? this.walkPh.get(e) : undefined;
+          hf = this.enemyPose(D, e, x, gh, z, k, set.walk && !set.skel ? ph : null, dt); // a skeleton does its own bobbing
+          if (set.skin) { D.rotation.z -= (set.skel ? 0 : set.skin.lean) + Math.sin(ph * 0.5 + e.uid) * (set.skel ? 0.02 : 0.05); D.scale.x *= set.skin.wide; D.scale.z *= set.skin.wide; } // hunched, swaying stagger
           const lod = set.far && (x - this.camera.position.x) ** 2 + (z - this.camera.position.z) ** 2 > CREATURE_FAR ** 2 ? set.far : set;
           if (lod.walk) lod.walk.setX(lod.n, ph);
+          if (wk) { lod.gait?.setX(lod.n, wk.g ?? 1); lod.step?.setXY(lod.n, 0, wk.D ?? 0); }
           if (lod.cripple) lod.cripple.setX(lod.n, e.legsBroken ? 1 : 0);
           far = lod === set ? null : set.far!;
         if (e.legsBroken) { D.position.y -= 0.08 * k; D.rotation.x += 0.1; D.rotation.z += Math.sin(ph * 0.5 + e.uid) * 0.09; D.updateMatrix(); } // t177: sag + hobble
           this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
         }
         D.updateMatrix(); const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
-        if (e.data.family === 'bug') this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0);
+        if (e.data.family === 'bug') { const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g); }
         set.eyes?.setMatrixAt(set.n + (set.far?.n ?? 0), D.matrix);
         dst.n++; eg[id] = set.glb; continue;
       }
@@ -2525,7 +2544,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.bloonMesh.count = (this.bloonMesh.userData._n as number) || 0; this.bloonMesh.userData._n = 0;
     this.bloonMesh.instanceMatrix.needsUpdate = true; if (this.bloonMesh.instanceColor) this.bloonMesh.instanceColor.needsUpdate = true;
     this.bugMesh.count = ng;
-    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } const all = set.n + (set.far?.n ?? 0); if (set.eyes) { set.eyes.count = all; set.eyes.visible = all > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; if (set.cripple) set.cripple.needsUpdate = true; set.n = 0; const f = set.far; if (f) { for (const im of f.parts) { im.count = f.n; im.visible = f.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } f.walk.needsUpdate = true; f.cripple.needsUpdate = true; f.n = 0; } }
+    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } const all = set.n + (set.far?.n ?? 0); if (set.eyes) { set.eyes.count = all; set.eyes.visible = all > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; for (const q of [set, set.far]) if (q?.step) { q.step.needsUpdate = true; if (q.gait) q.gait.needsUpdate = true; } if (set.cripple) set.cripple.needsUpdate = true; set.n = 0; const f = set.far; if (f) { for (const im of f.parts) { im.count = f.n; im.visible = f.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } f.walk.needsUpdate = true; f.cripple.needsUpdate = true; f.n = 0; } }
     if (!g.paused) creatureTime.value = (creatureTime.value + dt) % 600; // hornet wings
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
@@ -2551,23 +2570,21 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (u.squad.data.vehicle) { this.vehicleUnit(u, dt); const vg = this.unitVeh.get(u)?.glb; if (vg) (ug[uid] ??= []).includes(vg) || ug[uid].push(vg); continue; }
       D.position.set(u.x * S, standH(g.map, u.x, u.y), u.y * S); D.rotation.set(0, -this.unitYaw(u, dt), 0); D.scale.setScalar(1); D.updateMatrix();
       if (glb) {
-        const set = this.troopSets.get(glb);
-        if (!set) this.requestUnitGlb(glb, false);
-        else if (this.putTroop(set, D.matrix, u.x, u.y, u, dt)) { (ug[uid] ??= []).includes(glb) || ug[uid].push(glb); continue; }
+        const set = this.troopSet(uid, glb);
+        if (set && this.putTroop(set, D.matrix, u.x, u.y, u, dt)) { (ug[uid] ??= []).includes(glb) || ug[uid].push(glb); continue; }
       }
       this.unitMesh.setMatrixAt(nu, D.matrix);
       const col = g.net !== 'solo' && g.mode === 'coop' ? PCOLORS[u.squad.owner] ?? '#fff' : factionInfo(u.squad.data.faction).color;
       this.unitMesh.setColorAt(nu++, this.tmpC.set(col));
     }
     if (this.ov2?.downed) for (const p of this.ov2.downed()) { // t197: fallen squadmates lie where they fell
-      const cls = ovUnit(p.cls).vehicle ? 'marine' : p.cls, glb = unitGlb(cls, g.unitTier(cls)), set = glb ? this.troopSets.get(glb) : null; if (!glb) continue;
-      if (!set) { this.requestUnitGlb(glb, false); continue; }
+      const cls = ovUnit(p.cls).vehicle ? 'marine' : p.cls, glb = unitGlb(cls, g.unitTier(cls)), set = glb ? this.troopSet(cls, glb) : null; if (!set) continue;
       D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
       this.putTroop(set, D.matrix, p.bodyX, p.bodyY, null, dt);
     }
     for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || (u === me && !this.spec)) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
     this.unitMesh.count = nu; this.unitMesh.instanceMatrix.needsUpdate = true; if (this.unitMesh.instanceColor) this.unitMesh.instanceColor.needsUpdate = true;
-    for (const s0 of this.troopSets.values()) for (const set of [s0, s0.far]) if (set) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.walk.needsUpdate = true; set.gait.needsUpdate = true; set.n = 0; }
+    for (const s0 of this.troopSets.values()) for (const set of [s0, s0.far]) if (set) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.walk.needsUpdate = true; set.gait.needsUpdate = true; set.step.needsUpdate = true; set.n = 0; }
     if (this.unitPh.size > 400) for (const u of this.unitPh.keys()) if (!u.alive) this.unitPh.delete(u);
     this.vm.unitGlb = ug;
     // projectiles (t67: visible in FP, colored/scaled to match shooter kind)
@@ -2635,13 +2652,22 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   /** t201: one soldier into its instanced set (near or far mesh), legs stepping by the distance it covered. u = null: lying still. */
   private putTroop(set: TroopSet, M: THREE.Matrix4, x: number, y: number, u: Unit | null, dt: number): boolean {
     const t = set.far && (x * S - this.camera.position.x) ** 2 + (y * S - this.camera.position.z) ** 2 > CREATURE_FAR ** 2 ? set.far : set; if (t.n >= set.cap) return false;
-    let ph = 0, g = 0;
+    let ph = 0, g = 0, turn = 0, len = 0;
     if (u) {
-      let w = this.unitPh.get(u); if (!w) { w = { x, y, ph: (u.uid * 1.7) % 6.283, g: 0 }; this.unitPh.set(u, w); }
-      const d = Math.min(1, Math.hypot(x - w.x, y - w.y) * S), v = d / Math.max(1e-3, dt); w.x = x; w.y = y;
-      if (!this.g.paused) { w.ph += (d / strideM(1, true)) * Math.PI * 2; w.g += ((v > 0.25 ? 1 : 0) - w.g) * Math.min(1, dt * 7); } ph = w.ph; g = w.g;
+      let w = this.unitPh.get(u); if (!w) { w = { x, y, ph: (u.uid * 1.7) % 6.283, g: 0, v: 0, T: 0, back: false }; this.unitPh.set(u, w); }
+      const dx = x - w.x, dy = y - w.y, d = Math.min(1, Math.hypot(dx, dy) * S), v = d / Math.max(1e-3, dt); w.x = x; w.y = y;
+      if (!this.g.paused) {
+        w.v += (v - w.v) * Math.min(1, dt * 6); w.g += ((w.v > 0.25 ? 1 : 0) - w.g) * Math.min(1, dt * 7); let dir = 1;
+        if (t.skel) { // t207: the hips face where the soldier goes, the rifle where it aims; walking backwards runs the steps in reverse
+          len = stepLen(w.v);
+          if (v > 0.25) { let a = Math.atan2(dy, dx) - Math.atan2(M.elements[2], M.elements[0]); a = Math.atan2(Math.sin(a), Math.cos(a)); w.back = Math.abs(a) > (w.back ? 1.4 : 1.8); if (w.back) a -= Math.sign(a) * Math.PI; w.T += (a - w.T) * Math.min(1, dt * 9); }
+          turn = w.T; if (w.back) dir = -1;
+        }
+        w.ph += dir * (d / (len || strideM(1, true))) * Math.PI * 2; w.len = len;
+      } else { turn = w.T; len = w.len ?? 0; }
+      ph = w.ph; g = w.g;
     }
-    for (const im of t.parts) im.setMatrixAt(t.n, M); t.walk.setX(t.n, ph); t.gait.setX(t.n, g); t.n++; return true;
+    for (const im of t.parts) im.setMatrixAt(t.n, M); t.walk.setX(t.n, ph); t.gait.setX(t.n, g); t.step.setXY(t.n, turn, len); t.n++; return true;
   }
   private unitYaw(u: Unit, dt: number) {
     let r = this.yaws.get(u); if (!r) { r = { a: u.manual?.aim ?? (u.facing > 0 ? 0 : Math.PI), x: u.x, y: u.y }; this.yaws.set(u, r); }

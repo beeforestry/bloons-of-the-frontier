@@ -2,14 +2,16 @@
 // moves with that leg. Sculpted models carry their joints in the vertex data, so the spot follows the same motion as the shader in creature.ts;
 // models without joints (bosses, old GLBs) get the outermost point of a leg.
 import * as THREE from 'three';
+import { legPose, type TrooperRig } from './trooper3d';
 
-export interface Limb { p: THREE.Vector3; hip?: THREE.Vector3; code: number }
+export interface Limb { p: THREE.Vector3; hip?: THREE.Vector3; code: number; /** t207: a leg on a real skeleton */ rig?: TrooperRig; leg?: 0 | 1 }
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
 /** Limb points of a model. `parts`: geometry + its transform inside the model. */
 export function findLimbs(parts: { geometry: THREE.BufferGeometry; matrix?: THREE.Matrix4 }[]): Limb[] {
   const out = new Map<string, Limb>();
   for (const { geometry: g } of parts) {
+    const rg = g.userData.rig as TrooperRig | undefined; if (rg) return ([0, 1] as const).map((leg) => ({ p: new THREE.Vector3(...rg.K[leg]), code: 0, rig: rg, leg }));
     const a = g.getAttribute('aRig'), b = g.getAttribute('aRig2'); if (!a || !b) continue;
     for (let i = 0; i < a.count; i++) {
       const code = a.getW(i); if (code < 0.5 || code > 4.5) continue;
@@ -28,7 +30,8 @@ export function findLimbs(parts: { geometry: THREE.BufferGeometry; matrix?: THRE
 }
 
 /** Where the limb point is right now in model space (same turns as bofRig). ph = walk phase. */
-export function limbPoint(l: Limb, ph: number, broken: boolean, out: THREE.Vector3): THREE.Vector3 {
+export function limbPoint(l: Limb, ph: number, broken: boolean, out: THREE.Vector3, step = 0, gait = 1): THREE.Vector3 {
+  if (l.rig) { out.copy(legPose(l.rig, l.leg ?? 0, ph, gait, broken ? 1 : 0, step || undefined).K); out.x += 0.09; return out; } // on the kneecap
   out.copy(l.p); if (!l.hip) return out;
   const sd = Math.sign(l.hip.z) || 1; out.sub(l.hip);
   if (l.code > 2.5) { const s = l.code > 3.25 ? 1 : -1; out.applyAxisAngle(Z, Math.sin(ph + (l.code - 3) * Math.PI * 2) * 0.52 + 0.1).applyAxisAngle(X, -s * 0.03); }

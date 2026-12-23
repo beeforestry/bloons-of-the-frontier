@@ -20,6 +20,16 @@ export const ESPLANADE = {
   benches: [[1110, 1492], [1172, 1494], [1228, 1498]] as P2[],
 };
 
+/** t208: is this map point on El Morro's paved promenade, forecourt or moat walk (kerbs included)? No grass blades there. */
+export function onPromenade(x: number, y: number, S: number): boolean {
+  const E = ESPLANADE; if (Math.hypot(x - E.forecourt.c[0], y - E.forecourt.c[1]) * S < E.forecourt.r + 0.5) return true;
+  for (const { pts, w } of [E.promenade, E.bridge]) for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], dx = pts[i][0] - ax, dy = pts[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    if (Math.hypot(x - ax - dx * t, y - ay - dy * t) * S < w / 2 + 0.45) return true;
+  }
+  return false;
+}
+
 const TL = new THREE.TextureLoader();
 function tex(n: string, rep = true) { const t = TL.load(assetUrl(`assets/tex/${n}.webp`)); if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 

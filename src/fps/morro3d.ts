@@ -232,6 +232,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;' + (ext ? '\nattribute vec4 aM1; attribute vec2 aM2; varying vec4 vM1; varying vec2 vM2;' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa; vFN = normalize(mat3(modelMatrix) * objectNormal);' + (ext ? ' vM1 = aM1; vM2 = aM2;' : ''));
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;' + (ext ? ' varying vec4 vM1; varying vec2 vM2;' : '') + ' uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + WALL_GLSL)
+      .replace('//#gdet_lawn', `  lawnK = dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy) * (1.0 - smoothstep(0.4, 0.6, vEa))${ext ? ' * (1.0 - smoothstep(0.3, 0.6, vM1.y + vM1.z + vM1.w + vM2.x + vM2.y))' : ''} * (1.0 - smoothstep(0.44, 0.56, ${ext ? 'vM1.x' : 'vFl'}));`)
       .replace('//#gdet_end', `{
   // t80: wall faces of the fort -> weathered ochre plaster / rubble stone with black mould streaks (El Morro ground photos)
   vec3 nW = normalize(vFN); float nY = vFN.y;${ext ? `
@@ -277,8 +278,8 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
       // t130: the 2017 aerial was flown right after Hurricane Maria (dead, brown grass): green the lawns back up.
       // Only dull yellow-brown pixels change (dry grass); bright sand / pale stone / dark rock keep their colour.
       vec3 a = diffuseColor.rgb; float l = dot(a, vec3(0.2126, 0.7152, 0.0722));
-      float dry = smoothstep(0.015, 0.07, a.r - a.b) * smoothstep(0.5, 0.25, l) * smoothstep(0.02, 0.05, l) * smoothstep(0.08, 0.02, a.r - a.g * 1.15);
-      vec3 green = vec3(l * 0.72, l * 1.2, l * 0.5) * (0.9 + 0.25 * bg93);
+      float dry = dryLawn(a);
+      vec3 green = lawnGreen(l) * (0.9 + 0.25 * bg93);
       diffuseColor.rgb = mix(a, green, dry * flt93 * 0.75 * (1.0 - ew93)${ext ? ' * (1.0 - smoothstep(0.3, 0.6, vM1.y + vM1.z + vM1.w + vM2.x + vM2.y))' : ''});   // t172: Cabras floors keep their own colour
     }
     if (ew93 > 0.0) {
@@ -299,7 +300,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
 }`);
     if (!sh.fragmentShader.includes('t80: wall faces')) console.warn('fort shader: //#gdet_end anchor missing, fort floors / walls fall back to plain ground'); // t172
   };
-  mat.customProgramCacheKey = () => prevKey() + '|fort93ntc' + (ext ? 'x172' : '');
+  mat.customProgramCacheKey = () => prevKey() + '|fort93ntd' + (ext ? 'x172' : '');
   mat.needsUpdate = true;
   return mat;
 }
@@ -319,7 +320,9 @@ const EXT_GLSL = `
     if (w4 > 0.002) { vec3 t = ntTex(t_rock, q / 1.9, NT_STONES).rgb / vec3(0.1719, 0.1232, 0.0515); float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
       vec3 c = vec3(0.30, 0.29, 0.27) * clamp(tl, 0.35, 1.9) * (0.75 + al * 1.1); diffuseColor.rgb = mix(diffuseColor.rgb, c, 0.8 * smoothstep(0.15, 0.5, nY) * (1.0 - wall) * w4); }
     if (w5 > 0.002) { vec3 t = ntTex(t_as, q / 3.0, NT_ORGANIC).rgb; float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.085, 0.09) * (0.6 + tl * 1.6) * (0.8 + al * 1.4), fx * 0.85 * w5); }
+      float wn = texture2D(t_gr, q / 14.0 + 0.4).b, ag = ntH(floor(q * 90.0));   // t208: sun-bleached park asphalt: grey, trodden paler patches, light stone chips up close
+      vec3 c = vec3(0.168, 0.164, 0.156) * (0.55 + tl * 1.7) * (0.8 + 0.45 * wn) * (0.85 + al * 0.8) * (1.0 + (ag - 0.45) * 0.55 * smoothstep(16.0, 5.0, ntDist));
+      diffuseColor.rgb = mix(diffuseColor.rgb, c, fx * 0.92 * w5); }
     if (w6 > 0.002) { vec3 t = ntTex(t_cobble, q / 1.8, NT_STONES).rgb / vec3(0.3016, 0.276, 0.2305); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.28) * clamp(t, 0.4, 1.7), (1.0 - wall) * w6); }
     if (w7 > 0.002) { vec3 t = texture2D(t_br, q / 1.6).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, t * vec3(1.05, 0.95, 0.9) * (0.75 + al * 1.2), fx * 0.85 * w7); }
   }`;
