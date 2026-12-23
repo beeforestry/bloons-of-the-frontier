@@ -332,3 +332,11 @@ Generated via Hugging Face TRELLIS (`trellis-community/TRELLIS`) from the projec
 |---|---|---|
 | `public/assets/glb/tower_langstrom_beebox_{0,1,2}.glb` | Original 3D Langstroth apiary models generated locally in Blender (`art_src/glb_t193/build_langstrom_beebox.py`) for Balloons of the Frontier | Original / generated for the project |
 | `public/assets/v3/langstrom_beebox_{0,1,2}.webp`, `public/assets/v3/bee_drone.webp` | Original painterly 2D sprites rendered & stylized from our Blender models for Balloons of the Frontier | Original / generated for the project |
+
+## Soldiers and the Futuristic Beekeeper in 3D (t207)
+Two bodies generated with Microsoft TRELLIS (https://github.com/microsoft/TRELLIS, MIT) through the public Hugging Face Space `trellis-community/TRELLIS`, from our own 2D game sprites. Cut, re-posed, decimated, unwrapped and painted with each unit's own sprite by `art_src/glb_t207/bake.sh`. No third-party models or textures.
+
+| File | Source | License | Use |
+|---|---|---|---|
+| glb/unit_marine_{0,1,2}_skin.glb, glb/unit_odst_{0,1,2}_skin.glb, glb/unit_spartan_{0,1,2}_skin.glb | TRELLIS body from our own `v3/spartan_0.webp`; painted with our own `v3/{marine,odst,spartan}_{0,1,2}.webp` (9,000 tris + 2,970 far away, 1024 WebP, about 200 KB each) | Generated from our own art; TRELLIS code MIT | Soldiers in first person, El Morro's undead garrison |
+| glb/bug_apiarist_skin.glb | TRELLIS body and paint from our own `v3/bug_apiarist.webp`; boots from the soldier body (9,500 tris + 3,134, 265 KB) | Generated from our own art; TRELLIS code MIT | Futuristic Beekeeper in first person |

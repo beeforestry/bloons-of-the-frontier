@@ -81,8 +81,11 @@ function soldier(L: Look, d: number): THREE.Group {
     if (L.gun === 'scope') { pipe(0.22, 0.4, 0.02, 0.083); pipe(0.385, 0.43, 0.028, 0.083, GUN, 10); pipe(0.2, 0.235, 0.025, 0.083, GUN, 10); b(0.3, 0.06, 0.03, 0.012, 0.01); k.ball([0.431, gy + 0.083, gz], [0.004, 0.023, 0.023], { c: L.mark ?? 0x3a6ea8, rough: 0.05, glow: 0.3 }, 10, 5); } else b(0.22, 0.06, 0.012, 0.014, 0.012);
   }
   const g = new THREE.Group(), geo = k.geometry(); g.add(new THREE.Mesh(geo, creatureMaterial({ grain: 34 }))); g.children[0].name = 'creature';
-  if (L.shield) { const w = new Sculpt(d); w.grid(10, 9, (r, c) => { const t = r / 9, u = c / 8 * 2 - 1, wd = 0.27 * (1 - 0.55 * Math.abs(t - 0.45) ** 1.6 * 2.2), a = u * 0.75; return { p: [0.62 + Math.cos(a) * 0.12, 0.95 + t * 0.78, -0.3 + Math.sin(a) * wd * 1.4], shade: r === 0 || r === 9 || c === 0 || c === 8 ? 2.2 : 0.7 + 0.5 * ((r + c) % 2) }; }, { c: 0x9ed4ff, rough: 0.2 }); const f = new THREE.Mesh(w.geometry(), filmMaterial(0x5aa8ff, 0.4, 0.55)); f.renderOrder = 3; g.add(f); }
+  if (L.shield) g.add(shieldFilm(d));
  g.userData.tris = k.tris; return g;
 }
+/** The Spartan's hard-light shield, held in front of the left shoulder. */
+function shieldFilm(d: number): THREE.Mesh { const w = new Sculpt(d); w.grid(10, 9, (r, c) => { const t = r / 9, u = c / 8 * 2 - 1, wd = 0.27 * (1 - 0.55 * Math.abs(t - 0.45) ** 1.6 * 2.2), a = u * 0.75; return { p: [0.62 + Math.cos(a) * 0.12, 0.95 + t * 0.78, -0.3 + Math.sin(a) * wd * 1.4], shade: r === 0 || r === 9 || c === 0 || c === 8 ? 2.2 : 0.7 + 0.5 * ((r + c) % 2) }; }, { c: 0x9ed4ff, rough: 0.2 }); const f = new THREE.Mesh(w.geometry(), filmMaterial(0x5aa8ff, 0.4, 0.55)); f.renderOrder = 3; return f; }
+export function spartanShield(d: number): THREE.Mesh { const f = shieldFilm(d); scaleRig(f.geometry, 1.94 / 1.8); return f; }
 function scaleRig(g: THREE.BufferGeometry, f: number) { g.scale(f, f, f); for (const n of ['aRig', 'aRig2']) { const a = g.getAttribute(n); for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i) * f, a.getY(i) * f, a.getZ(i) * f); } g.computeBoundingBox(); g.computeBoundingSphere(); }
 export const TROOP_BUILD: Record<string, (d: number) => THREE.Group> = Object.fromEntries(Object.entries(LOOK).map(([id, L]) => [id, (d: number) => { const g = soldier(L, d); if (L.h !== 1.8) for (const c of g.children) scaleRig((c as THREE.Mesh).geometry, L.h / 1.8); return g; }]));

@@ -10,7 +10,8 @@ import { assetUrl } from '../assetUrl';
 
 import { detailSurface } from './surfaceDetail';
 import { BUG_BUILD } from './bugs3d';
-import { TROOP_BUILD } from './troops3d';
+import { TROOP_BUILD, spartanShield } from './troops3d';
+import { buildTrooper } from './trooper3d';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // t150: Tripo Marksman is meshopt + WebP
 const sceneCache = new Map<string, Promise<THREE.Group>>();
@@ -18,14 +19,26 @@ const geoCache = new Map<string, Promise<THREE.BufferGeometry>>();
 
 /** t201: bugs and Vanguard infantry are sculpted in code (bugs3d.ts / troops3d.ts); `<name>@lo` is the light version for far
  *  away and weak devices. `?creatures=old` brings the Blender GLBs back. */
-const OLD_CREATURES = typeof location !== 'undefined' && new URLSearchParams(location.search).get('creatures') === 'old';
-export const isCreature = (name: string) => !OLD_CREATURES && (name.replace('@lo', '') in BUG_BUILD || name.replace('@lo', '') in TROOP_BUILD);
+const LOOKS = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('creatures') : null, OLD_CREATURES = LOOKS === 'old', SCULPTED = LOOKS === 'sculpt';
+const base = (name: string) => name.replace(/@.*/, '');
+export const isCreature = (name: string) => !OLD_CREATURES && (base(name) in BUG_BUILD || base(name) in TROOP_BUILD);
+/** t207: this creature's look is a file still on its way: draw `<name>@sc` (the sculpted model, there at once) until it arrives. */
+export const skinPending = (name: string) => isCreature(name) && hasSkin(base(name)) && !skinReady.has(base(name));
+const hasSkin = (id: string) => glbShipped(id + '_skin') && !SCULPTED, skinReady = new Set<string>();
+/** t207: soldiers and the Beekeeper wear their own 2D art on a TRELLIS body (`<id>_skin.glb`, both detail levels in one file).
+ *  If the file is missing or fails to load, the sculpted model stands in. */
+const skins = new Map<string, Promise<THREE.Object3D>>();
+function loadSkin(id: string, lo: boolean): Promise<THREE.Group> {
+  let p = skins.get(id); if (!p) skins.set(id, p = loader.loadAsync(assetUrl(`assets/glb/${id}_skin.glb`)).then((g) => g.scene));
+  return p.then((sc) => { const g = buildTrooper(sc, lo); if (id === 'unit_spartan_1') g.add(spartanShield(lo ? 0.5 : 0.86)); return g; });
+}
 function loadScene(name: string): Promise<THREE.Group> {
   let p = sceneCache.get(name);
   if (!p && isCreature(name)) {
-    const id = name.replace('@lo', ''), g = (BUG_BUILD[id] ?? TROOP_BUILD[id])(name === id ? 0.86 : 0.5);
-    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = (m.material as THREE.Material).name === 'creature'; m.receiveShadow = m.castShadow; } });
-    p = Promise.resolve(g); sceneCache.set(name, p);
+    const id = base(name), sculpt = () => (BUG_BUILD[id] ?? TROOP_BUILD[id])(name === id ? 0.86 : 0.5);
+    const shade = (g: THREE.Group) => { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = (m.material as THREE.Material).name === 'creature'; m.receiveShadow = m.castShadow; } }); return g; };
+    p = hasSkin(id) && !name.endsWith('@sc') ? loadSkin(id, name !== id).catch((err) => { console.warn('skin', id, err); return sculpt(); }).then((g) => { skinReady.add(id); return shade(g); }) : Promise.resolve(shade(sculpt()));
+    sceneCache.set(name, p);
   }
   if (!p) {
     p = loader.loadAsync(assetUrl(`assets/glb/${name}.glb`)).then((g) => {

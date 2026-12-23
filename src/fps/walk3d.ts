@@ -3,7 +3,8 @@
 // many-legged bugs — out to the sides swing forward/back along the body and lift, in diagonal pairs (trot), more at the feet.
 // Phase comes from the distance each enemy actually walked (per-instance aWalk for the instanced bugs, a uniform for bosses).
 import * as THREE from 'three';
-import { creatureMaterial, type CreatureOpts } from './creature';
+import type { CreatureOpts } from './creature';
+import { remakeCreature } from './trooper3d';
 
 export interface WalkBox { h: number; x: number; z: number }
 export const walkInfo = { materials: 0 };
@@ -16,7 +17,7 @@ export function walkBox(geos: THREE.BufferGeometry[]): WalkBox {
 const f = (n: number) => n.toFixed(4);
 /** Clone `mat` with the leg warp. biped = two legs under the body (no side mask). */
 export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): THREE.Material {
-  if (mat.userData.creature) { walkInfo.materials++; return creatureMaterial(mat.userData.creature as CreatureOpts); } // t201: rigged in the mesh
+  if (mat.userData.creature) { walkInfo.materials++; return remakeCreature(mat.userData.creature as CreatureOpts); } // t201: rigged in the mesh
   const m = mat.clone(), u = { value: 0 }; m.userData.walkU = u; walkInfo.materials++;
   const top = box.h * (biped ? 0.4 : 0.48);
   const amp = (biped ? 0.16 : 0.13) * box.z, lift = box.h * (biped ? 0.06 : 0.1);
