@@ -5,7 +5,7 @@ import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), port = 5700 + Math.floor(Math.random() * 280);
 const si = process.argv.indexOf('--shots'), shots = si > 0 ? process.argv[si + 1] : '';
-const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST ?? path.join(ROOT, 'dist')], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
 let pass = 0, fail = 0;
 const br = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

@@ -1610,7 +1610,7 @@ export class Possess {
     const far = L * mpp + (this.inVehicle ? FOOT.car : FOOT.body), rise = h1 < h0 - CLIMB.maxDrop * CLIMB.ahead ? 0 : (h1 - h0) * (far / (a * mpp)); // level when jumping off: a parapet still holds you
     for (const up of FOOT.rays) {
       const h = this.occl.hit(this.footO.set(x0 * S, h0 + up, y0 * S), this.footD.set(ux * far, rise, uy * far).normalize(), Math.hypot(far, rise));
-      if (!h || h.back || Math.abs(h.normal.y) > 0.5 || (h.normal.y < -0.08 && h1 < h0 - 0.5)) return false; // t209: hanging on a battered face with the wall leaning over you: you may always drop off it
+      if (!h || h.back || Math.abs(h.normal.y) > 0.5 || (h.normal.y < -0.08 && h1 < h0 - 0.5 && standH(m, x0 - ux * 0.35 / mpp, y0 - uy * 0.35 / mpp) > h0 + 0.25)) return false; // t209: hanging on a battered face with the wall leaning over you: you may always drop off it (t211: but from level ground a leaning parapet holds)
     }
     return true;
   }
