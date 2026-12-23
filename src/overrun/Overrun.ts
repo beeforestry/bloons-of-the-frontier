@@ -377,10 +377,13 @@ export class Overrun {
   // ------------------------------------------------------------------ match flow
   private beginLive() {
     const g = this.g, L = this.layout, base = this.rounds && g.map.id === 'morro' ? [1380, 1560] : L ? L.start : g.map.rally ?? [g.map.hq[0] - 300, g.map.hq[1]];
+    // El Morro's rally point is at the foot of a 4 m wall: a team spawned around it came out on both levels, a walk round the
+    // fort apart, and the AI squadmates never got to you. Timed matches start on the open terrace just above it.
+    const from = !L && !this.rounds && g.map.id === 'morro' ? [2280, 1662] : base;
     const team = this.players.filter((p) => p.cls);
     team.forEach((p, i) => {
-      const a = (i / Math.max(1, team.length)) * Math.PI * 2, r = team.length > 1 ? (L ? this.px(2.5) : 70) : 0;
-      const at = this.landNear({ x: base[0] + Math.cos(a) * r, y: base[1] + Math.sin(a) * r });
+      const a = (i / Math.max(1, team.length)) * Math.PI * 2, r = team.length > 1 ? this.px(L ? 2.5 : 3.5) : 0;
+      const at = this.landNear({ x: from[0] + Math.cos(a) * r, y: from[1] + Math.sin(a) * r });
       this.spawnSurvivor(p, at);
     });
     // t80: everyone deploys on foot (or in their picked class); parked Raider Buggies + a Bulwark Scorpion wait by the spawn (F to enter)
