@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inferMat, matOf, type MatKind } from './mats';
+import { sculptedTower } from './towerSculpt';
 
 type V3 = [number, number, number];
 interface PO { r?: V3; glow?: boolean; head?: boolean; seg?: number; mat?: MatKind }
@@ -627,7 +628,9 @@ function build(id: string, tier: number, set: Record<string, (b: B, t: number) =
 }
 /** New scene objects for a tower tier: `root` (static) holding `head` (rotate head.rotation.y = -aim). */
 const SCALE: Record<string, number> = { dart_monkey: 1.2, ninja_monkey: 1.2, wizard_monkey: 1.2, super_monkey: 1.2, boomerang_monkey: 1.2, glue_slinger: 1.2, sniper_monkey: 1.2, cherry_pod: 1.3 };
-export function towerMesh(id: string, tier: number): { root: THREE.Group; head: THREE.Group; height: number } | null {
+/** t204: the monkeys and plants of towerSculpt.ts come first; `d` is their level of detail. */
+export function towerMesh(id: string, tier: number, d = 1): { root: THREE.Group; head: THREE.Group; height: number } | null {
+  const sc = sculptedTower(id, tier, d); if (sc) { sc.root.userData.tower3d = id + ':' + tier; sc.root.userData.textured = true; return sc; }
   const bt = build(id, tier); if (!bt) return null;
   const root = new THREE.Group(), head = new THREE.Group(); head.position.set(...bt.pivot); root.add(head); root.scale.setScalar(SCALE[id] ?? 1);
   for (const b of bt.base) { const m = new THREE.Mesh(b.g, matOf(b.mat)); m.castShadow = b.mat !== 'glow'; root.add(m); }

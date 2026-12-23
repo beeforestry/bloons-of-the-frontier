@@ -1172,9 +1172,10 @@ export class Possess {
     const root = new THREE.Group(), glb = towerGlb(id, 0);
     root.scale.setScalar(towerById(id).tiers[0].visual?.scale ?? 1);
     if (glb) void loadGlbClone(glb).then((m) => { if (!this.alive) return; m.scale.setScalar(1.15); root.add(m); });
-    else { const tm = towerMesh(id, 0); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
+    else { const tm = towerMesh(id, 0, this.towerDetail()); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
     return root;
   }
+  private towerDetail() { return this.vm.quality === 'high' ? 1 : this.vm.quality === 'medium' ? 0.85 : 0.6; }
   private towerModel(t: Tower) {
     let m = this.towerModels.get(t);
     if (m && m.tier !== t.tier) { this.scene.remove(m.root); this.towerModels.delete(t); m = undefined; }
@@ -1205,7 +1206,7 @@ export class Possess {
       });
       this.scene.add(root); this.towerModels.set(t, mm); return mm;
     }
-    const tm = towerMesh(mid, mt); // t44: per-tower, per-tier procedural model (merged + cached geometry)
+    const tm = towerMesh(mid, mt, this.towerDetail()); // t44: per-tower, per-tier procedural model (merged + cached geometry)
     if (tm) { this.vm.towers3d[tm.root.userData.tower3d] = (this.vm.towers3d[tm.root.userData.tower3d] ?? 0) + 1; this.scene.add(tm.root);
       const fx = tierFx(mid, mt, localBox(tm.root)); if (fx) tm.root.add(fx.group); // t169: the same animated tier accents as on the GLB
       m = { root: tm.root, head: tm.head, tier: t.tier, base: tm.root.scale.x, ...(fx ? { fx } : {}) }; this.towerModels.set(t, m); return m; }
