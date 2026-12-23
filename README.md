@@ -660,6 +660,11 @@ On El Morro you could step through walls, drop off them, walk out to sea and rea
 - High quality: thick grass lit and shadowed like the lawn. El Morro: the glacis is lawn instead of stair-stepped brick.
 - Test: `node tests/e2e_graphics.mjs --map morro|tropical --q high|medium|low [--phone]`.
 
+### Weak spots on a limb (t203)
+
+- In first person the glowing red weak spot sits on a leg joint (which leg varies per enemy) and moves with it: `src/fps/weakLimb.ts`. Hitting it scores the critical; the head and centre are normal hits. Shooting legs elsewhere still breaks them.
+- Test: `node tests/e2e_weaklimb.mjs morro|tropical high|medium|low [outDir|-] [ids]`.
+
 ### Futuristic Beekeeper (t202)
 
 - Ground enemy `apiarist`: every 5.5 s he drops a smoke cloud (radius 130 px, lasts 4.5 s). Towers and troops it touches fire 30 % slower; the effect lasts 4.5 s and refreshes while they stay in it. Clouds do not stack.

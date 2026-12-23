@@ -58,7 +58,7 @@ export interface HitOpts {
   acidDot?: { dps: number; dur: number; grow?: number; aoe?: number };
   /** t176: a player-aimed (first-person) shot from a survivor: hunting monsters get pushed back. */
   fp?: boolean;
-  /** t177 weakspots: where the crosshair hit the aimed mob ('head' = crit, 'legs' = leg damage). */
+  /** t177 weakspots: where the crosshair hit the aimed mob ('head' = the glowing weak spot on a limb = crit, 'legs' = leg damage). */
   zone?: 'head' | 'body' | 'legs';
   /** t177: uid of the mob the crosshair was on: only that mob gets the weakspot effect (not pierce / splash victims). */
   zoneUid?: number;
