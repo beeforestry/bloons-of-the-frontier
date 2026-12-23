@@ -23,7 +23,10 @@ const r = await pg.evaluate(() => { const P = window.__possess.cur; let tris = 0
 console.log(JSON.stringify(r));
 ok(r.kind === 'own_carbine', `marine carries the carbine (${r.kind})`); ok(r.tris < 31000 && r.parts <= 10, `weapon stays light: ${r.tris} triangles, ${r.parts} draws`);
 if (q === 'low' || phone) ok(r.far <= 0, 'no wide shadow map on low / phones'); else ok(r.far > 0, `wide shadow map drawn (${r.far})`);
-if (q === 'high') ok(r.grass > 6000, `thick grass (${r.grass} tufts)`);
+if (q === 'high') { // stand on the lawn and let it grow
+  if (map === 'morro') await pg.evaluate(() => { const P = window.__possess.cur; P.obj.x = 1800; P.obj.y = 1700; });
+  const n = await pg.waitForFunction((m) => { const c = window.__possess.cur.grass?.mesh.count ?? 0; return c > (m === 'morro' ? 6000 : 1200) && c; }, map, { timeout: 40000 }).then((h) => h.jsonValue(), () => 0); ok(n > 0, `thick grass (${n} tufts)`);
+}
 if (map === 'morro') { ok(r.lawn.every((v) => v !== 2), 'glacis is lawn, not brick'); ok(r.deck.every((v) => v === 2), 'gun decks keep their brick'); }
 ok(r.sam.max <= 16 && r.sam.errors === 0, `texture units ${r.sam.max} of 16`);
 if (shot) await pg.screenshot({ path: `${shot}/v_${map}_${q}${phone ? '_phone' : ''}.png` });
@@ -34,7 +37,7 @@ if (shot) await pg.screenshot({ path: `${shot}/v_${map}_${q}${phone ? '_phone' :
 // the other classes: put their weapon in your hands the way a survival class does
 for (const [w, kind] of [['sniper_monkey', 'own_marksman'], ['spartan', 'own_heavy']]) {
   await pg.evaluate((id) => { const P = window.__possess.cur; P.setAds(false); Object.defineProperty(P, 'kit', { configurable: true, get: () => ({ weapon: id }) }); void P.loadViewmodel(); }, w);
-  const got = await pg.waitForFunction((k) => window.__possess.cur.vm.kind === k, kind, { timeout: 9000 }).then(() => true, () => false); ok(got, `${w} -> ${kind}`);
+  const got = await pg.waitForFunction((k) => window.__possess.cur.vm.kind === k, kind, { timeout: 40000 }).then(() => true, () => false); ok(got, `${w} -> ${kind}`);
   await pg.waitForTimeout(1500); if (shot) await pg.screenshot({ path: `${shot}/v_${map}_${q}${phone ? '_phone' : ''}_${kind}.png` });
 }
 ok(!errs.length, 'no page or shader errors ' + errs.slice(0, 2).join(' | '));

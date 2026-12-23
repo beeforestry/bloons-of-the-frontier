@@ -57,6 +57,10 @@ export function meadow(map: MapDef, photo: T.Texture, low: boolean, skip?: (px: 
   const dummy=new T.Object3D(), tint=new T.Color();
   const w=Math.ceil(map.width*scale), h=Math.ceil(map.height*scale);
   let pixels: Uint8ClampedArray | undefined, tx=Infinity,tz=Infinity;
+  // rich: the next patch is written into spare arrays over a dozen frames, then swapped in at once (no hitch while you run)
+  const cap=(2*span+1)**2, mats=rich ? new Float32Array(cap*16) : null, cols=rich ? new Float32Array(cap*3) : null, ROWS=Math.ceil((2*span+1)/12);
+  if (rich) mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(cap*3),3);
+  let row=Infinity, made=0, prev=0;
   function tick(eye: T.Vector3, time: number) {
     clock.value=time;
     if (!pixels) {
@@ -67,16 +71,28 @@ export function meadow(map: MapDef, photo: T.Texture, low: boolean, skip?: (px: 
       pixels=ctx.getImageData(0,0,w,h).data;
     }
     const cx=Math.round(eye.x/2)*2, cz=Math.round(eye.z/2)*2;
-    if(cx===tx && cz===tz) return;
-    tx=cx; tz=cz; mesh.count=0;
-    for(let j=-span; j<=span; j++) for(let i=-span; i<=span; i++) {
+    if (rich) { if (row>span) { if (cx===tx && cz===tz) return; tx=cx; tz=cz; row=-span; made=0; } }
+    else { if(cx===tx && cz===tz) return; tx=cx; tz=cz; mesh.count=0; }
+    const now=performance.now(), whole=!rich || mesh.count===0 || now-prev>90; prev=now; // first patch and slow frames: all of it now
+    fill(tx,tz,rich ? row : -span,whole ? span : Math.min(span,row+ROWS-1));
+    if (rich) {
+      row=whole ? Infinity : row+ROWS; if (row<=span) return;
+      const im=mesh.instanceMatrix, ic=mesh.instanceColor!; (im.array as Float32Array).set(mats!.subarray(0,made*16)); (ic.array as Float32Array).set(cols!.subarray(0,made*3));
+      im.clearUpdateRanges(); im.addUpdateRange(0,made*16); ic.clearUpdateRanges(); ic.addUpdateRange(0,made*3); mesh.count=made;
+    }
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
+  }
+  function fill(cx: number, cz: number, j0: number, j1: number) {
+    const px8=pixels!;
+    for(let j=j0; j<=j1; j++) for(let i=-span; i<=span; i++) {
       const u=Math.round(cx/step)+i, v=Math.round(cz/step)+j;
       let seed=Math.imul(u,73856093)^Math.imul(v,19349663);
       const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
       const x=(u+random())*step,z=(v+random())*step;
       if (x<1 || x>=w-1 || z<1 || z>=h-1 || (x-cx)**2+(z-cz)**2>radius**2) continue;
-      if (rich && (x-cx)**2+(z-cz)**2>121 && random()>.5) continue; // thinner beyond 11 m
-      const p=4*(Math.floor(x)+w*Math.floor(z)), r=pixels[p], g=pixels[p+1], b=pixels[p+2];
+      if (rich && (x-cx)**2+(z-cz)**2>121 && random()>((x-cx)**2+(z-cz)**2>324 ? .3 : .5)) continue; // thinner beyond 11 m, and again beyond 18 m
+      const p=4*(Math.floor(x)+w*Math.floor(z)), r=px8[p], g=px8[p+1], b=px8[p+2];
       if(g<45 || g+4<r || g-b<21 || r-b<10 || g>159) continue;
       const px=x/scale, py=z/scale;
       if (skip?.(px,py)) continue;
@@ -85,14 +101,12 @@ export function meadow(map: MapDef, photo: T.Texture, low: boolean, skip?: (px: 
       dummy.position.set(x,y,z); dummy.scale.set(1.34,.37+random()*.82,1.34);
       if (rich) { dummy.rotation.y=random()*6.283; dummy.scale.set(1.25,.6+random()*.75,1.25); }
       dummy.updateMatrix();
-      mesh.setMatrixAt(mesh.count,dummy.matrix);
+      if (!rich) mesh.setMatrixAt(mesh.count,dummy.matrix);
       if (rich) { // the photo's own ground colour, greened like the terrain shader does, so the blades melt into the lawn
         tint.setRGB(r/255,g/255,b/255,T.SRGBColorSpace); const l=.2126*tint.r+.7152*tint.g+.0722*tint.b, v=.82+random()*.5, dry=random()<.09 ? .45 : 0;
-        tint.setRGB(l*(.9+.7*dry)*v*1.25,l*1.24*v*1.25,l*.42*v*1.25); mesh.setColorAt(mesh.count++,tint);
+        tint.setRGB(l*(.9+.7*dry)*v*1.25,l*1.24*v*1.25,l*.42*v*1.25); dummy.matrix.toArray(mats!,made*16); tint.toArray(cols!,made*3); made++;
       } else mesh.setColorAt(mesh.count++,tint.setScalar(.29+random()*.59));
     }
-    mesh.instanceMatrix.needsUpdate=true;
-    if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
   }
   return {mesh,tick};
 }
