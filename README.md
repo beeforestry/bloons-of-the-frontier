@@ -644,3 +644,6 @@ Measured with `node scripts/econ_sim.mjs <map> <difficulty> <farms>`, which play
 
 ## Closing the selection panel (t198)
 Every tower, troop and base panel has a ✕ that stays in view while the panel scrolls. On an upright phone the panel covers the tower list, and there was no button to get back to it.
+
+## Hiding the Threat Brief (t199)
+On a computer the Threat Brief used to sit over the map all match. Its ✕ now folds it to a small tab at the top of the map, and the game remembers that. If you leave it on, it still folds itself while a wave runs. Click the tab to open it. Test: `npm run build && node tests/e2e_brief_hide.mjs`.

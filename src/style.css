@@ -454,6 +454,12 @@ body.hud-compact.tb-on #tb-chip { display: inline-flex; }
 #threat-brief { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); z-index: 8; width: min(520px, calc(100% - 16px)); background: #0c141ccc; border: 1px solid #7fe8ff55; border-radius: 12px; padding: 8px 10px; color: #e8f4ff; font-size: 12px; pointer-events: auto; box-shadow: 0 8px 24px #0008; backdrop-filter: blur(6px); }
 #threat-brief[hidden] { display: none !important; }
 #threat-brief .tb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13px; margin-bottom: 4px; color: #9be7ff; }
+#threat-brief .tb-x { position: sticky; top: 0; float: right; z-index: 2; width: 44px; height: 44px; margin: -2px -4px 4px 10px; padding: 0; border-radius: 10px; border: 1px solid #55606c; background: #2a323c; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+#threat-brief .tb-x:hover { background: #a8433a; }
+#threat-brief .tb-tab { display: none; }
+body:not(.hud-compact) #threat-brief.min { width: auto; padding: 0; border-radius: 16px; background: none; border: 0; box-shadow: none; backdrop-filter: none; }
+body:not(.hud-compact) #threat-brief.min > * { display: none; }
+body:not(.hud-compact) #threat-brief.min > .tb-tab { display: block; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid #7fe8ff55; background: #0c141ccc; color: #cfefff; font: inherit; white-space: nowrap; cursor: pointer; }
 #threat-brief .tb-sub { font-weight: 400; opacity: .8; font-size: 11px; }
 #threat-brief .tb-wave { margin: 6px 0; padding: 6px 7px; background: #0006; border-radius: 8px; }
 #threat-brief .tb-wtitle { font-weight: 700; margin-bottom: 3px; }
