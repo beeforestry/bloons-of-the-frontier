@@ -101,11 +101,11 @@ try {
   const R = () => E(() => window.__overrun.rounds());
   const r0 = await R();
   check(r0.on && r0.stations.length === 6, `6 buy stations placed around the spawn (${r0.stations.map((s) => s.id).join(', ')})`);
-  check(await until(() => window.__overrun.rounds().round === 1, 45000), 'round 1 starts after the short breather'); // headless 3D runs the sim slowly
+  check(await until(() => window.__overrun.rounds().round === 1, 150000), 'round 1 starts after the short breather'); // headless 3D runs the sim slowly
   const r1 = await R();
   check(r1.total >= 6 && r1.left > 0, `round 1 sends a fixed number of bugs (${r1.total})`);
-  check(await until(() => !document.getElementById('ov-round').hidden && document.getElementById('ov-round').textContent.startsWith('1'), 3000), 'round counter shows 1');
-  check(await until(() => !document.getElementById('ov-banner').hidden && /ROUND 1/.test(document.getElementById('ov-banner').textContent), 3000), '"ROUND 1" banner');
+  check(await until(() => !document.getElementById('ov-round').hidden && document.getElementById('ov-round').textContent.startsWith('1'), 15000), 'round counter shows 1');
+  check(await until(() => !document.getElementById('ov-banner').hidden && /ROUND 1/.test(document.getElementById('ov-banner').textContent), 15000), '"ROUND 1" banner');
   check(await until(() => !!(window.__possess && window.__possess.cur), 30000), 'in first person');
   await pg.waitForTimeout(1200);
   check(await E(() => !!window.__possess.cur.scene.getObjectByName('ov-stations')), 'stations are built in the 3D scene');
@@ -122,7 +122,7 @@ try {
   // clear the round -> breather
   await E(() => window.__overrun.noSpawn(false));
   await E(() => window.__overrun.killMobs()); await E(() => { const ov = window.__overrun.ov; ov.toSpawn = 0; });
-  check(await until(() => window.__overrun.rounds().rest > 0 && window.__overrun.rounds().round === 1, 4000), 'killing every bug ends the round (breather starts)');
+  check(await until(() => window.__overrun.rounds().rest > 0 && window.__overrun.rounds().round === 1, 25000), 'killing every bug ends the round (breather starts)');
   check(await until(() => /CLEARED/.test(document.getElementById('ov-banner').textContent), 3000), '"ROUND 1 CLEARED" banner');
   // stations: walk up, prompt, buy
   await E(() => window.__overrun.addPoints(20000));

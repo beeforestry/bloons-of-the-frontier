@@ -31,6 +31,8 @@
     "test:mix": "node tests/e2e_mix.mjs",
     "test:survival": "node tests/e2e_survival.mjs",
     "test:revive": "node tests/e2e_revive.mjs",
+    "test:walls": "node tests/e2e_walls.mjs morro && node tests/e2e_walls.mjs tropical",
+    "test:brief": "node tests/e2e_brief_hide.mjs",
     "test:economy": "node tests/e2e_economy.mjs",
     "test:lanes": "node tests/e2e_lane_place.mjs",
     "test:susp": "npx tsx tests/susp_unit.ts && node tests/e2e_susp.mjs"

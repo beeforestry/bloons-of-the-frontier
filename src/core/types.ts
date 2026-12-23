@@ -427,6 +427,8 @@ export interface ManualCtl {/** Aim yaw (top-down) and whether the trigger is he
   target: import('../entities/Enemy').Enemy | null;
   /** t137: distance (map px, top-down) to the first wall along the crosshair: shots stop there. Absent = clear. */
   reach?: number;
+  /** t199: where a co-op guest's own trooper really stands (the guest checks the walls; the host may not have them loaded). */
+  at?: [number, number];
   /** t137: how far the 2D hitscan fallback may look for a bug (the crosshair is still near the ground there). */
   assist?: number;
   /** t177 weakspots: body zone under the crosshair on `target` (head / core = crit, legs = leg damage). */

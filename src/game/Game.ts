@@ -932,13 +932,20 @@ export class Game {
       if (o.possessedBy >= 0 && o.possessedBy !== pid) return false;
       if (!o.manual) { this.stats.possessions++; this.bus.emit('possess', { on: true, pid }); }
       o.manual = { ...ctl, pid }; o.possessedBy = pid;
-      if (o instanceof Unit) { o.squad.manual = true; }
+      if (o instanceof Unit) {
+        o.squad.manual = true;
+        // t199: a co-op guest walks on the guest's own machine, where the walls are; walking a second copy here let it drift through them and then snap the guest there
+        const at = ctl.at;
+        if (at && !this.isClient && pid !== 0 && Number.isFinite(at[0]) && Number.isFinite(at[1]) && Math.hypot(at[0] - o.x, at[1] - o.y) < 60 && this.walkable(at[0], at[1], o.x, o.y)) { o.x = at[0]; o.y = at[1]; }
+      }
     } else {
       o.manual = null; o.possessedBy = -1;
       if (o instanceof Unit) { o.squad.manual = false; o.squad.rally = { x: o.x, y: o.y }; }
     }
     return true;
   }
+  /** t199: extra rule for the trooper you play in first person (walls as drawn, drops, deep water), checked on every small step. */
+  footRule: ((u: Unit, x0: number, y0: number, x1: number, y1: number) => boolean) | null = null;
   /** Can a possessed troop stand here? Inside the map, off rocks/logs, towers and buildings. */
   walkable(x: number, y: number, fx?: number, fy?: number, climb = false): boolean {
     if (x < 12 || y < 12 || x > this.map.width - 12 || y > this.map.height - 12) return false;

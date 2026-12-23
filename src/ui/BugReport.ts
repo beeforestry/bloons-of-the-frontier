@@ -1,7 +1,7 @@
 // 🐞 Bug report: form + auto context (build, map, wave, mode, FPS, UA, screen, recent console
 // errors/warnings, game event log, optional canvas screenshot). Delivered by JSON POST to
 // REPORT_ENDPOINT (FormSubmit). If unset or the POST fails, the report is queued in localStorage
-// (retried on next load) and a Copy-report button + prefilled GitHub issue link are offered.
+// (retried on next load). t199: Send needs no account; a prefilled GitHub issue is a separate button.
 import { REPORT_COOLDOWN_S, REPORT_ENDPOINT, REPORT_REPO_ISSUES, REPORT_SHOT_MAX } from '../config/report';
 
 declare const __BUILD__: string;
@@ -91,12 +91,13 @@ export const transport = {
       console: r.console.join('\n') || '(none)', events: r.events.join('\n') || '(none)',
     };
     if (r.screenshot) body.screenshot = r.screenshot;
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000); // t199: never leave the player waiting on a dead connection
     try {
-      const res = await fetch(this.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetch(this.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), signal: stop.signal });
       if (!res.ok) return false;
       const j = await res.json().catch(() => ({})) as { success?: string | boolean };
       return j.success !== false && j.success !== 'false';
-    } catch { return false; }
+    } catch { return false; } finally { clearTimeout(t); }
   },
 };
 
@@ -105,7 +106,7 @@ export function cooldownLeft() { return Math.max(0, REPORT_COOLDOWN_S - (Date.no
 export async function submit(r: Report): Promise<'sent' | 'queued' | 'limited'> {
   if (cooldownLeft() > 0) return 'limited';
   lsSet(LASTKEY, Date.now());
-  if (await transport.send(r)) return 'sent';
+  if (await transport.send(r) || (r.screenshot && await transport.send({ ...r, screenshot: undefined }))) return 'sent'; // too big with the picture? the words matter most
   setQueue([...queued(), r]);
   return 'queued';
 }
@@ -179,7 +180,7 @@ function toast(text: string) {
 }
 let el: HTMLElement | null = null, resume: (() => void) | void = undefined;
 /** Last opened report state (test seam). */
-export const last: { png: string; issue: string; downloads: string[]; report?: Report } = { png: '', issue: '', downloads: [] };
+export const last: { png: string; issue: string; downloads: string[]; report?: Report; result?: 'sent' | 'queued' | 'limited' } = { png: '', issue: '', downloads: [] };
 export function openBugReport() {
   if (el) return;
   const png = capturePng(); // before the modal covers anything
@@ -194,7 +195,7 @@ export function openBugReport() {
     <textarea id="br-desc" rows="3" maxlength="4000" placeholder="${T('What happened?', '¿Qué pasó?')}"></textarea>
     <input id="br-name" maxlength="60" placeholder="${T('Your name (optional)', 'Tu nombre (opcional)')}">
     <p class="hint br-auto">${T('Auto-attached: version, map, difficulty, wave, mode, browser, screen, FPS, recent errors, save snapshot.', 'Se adjunta solo: versión, mapa, dificultad, ola, modo, navegador, pantalla, FPS, errores recientes y partida.')} · ${BUILD}</p>
-    <div class="row br-btns"><button class="btn" id="br-cancel">✕ ${ES ? 'Cerrar' : 'Close'}</button><button class="btn" id="br-copy">📋 ${ES ? 'Copiar' : 'Copy report'}</button><button class="btn" id="br-dl">⬇ ${ES ? 'Descargar' : 'Download'}</button><button class="btn go" id="br-send">🚀 ${ES ? 'Enviar' : 'Send'} (GitHub)</button></div>
+    <div class="row br-btns"><button class="btn" id="br-cancel">✕ ${ES ? 'Cerrar' : 'Close'}</button><button class="btn" id="br-copy">📋 ${ES ? 'Copiar' : 'Copy report'}</button><button class="btn" id="br-dl">⬇ ${ES ? 'Descargar' : 'Download'}</button><button class="btn" id="br-gh" title="${ES ? 'Necesita una cuenta de GitHub' : 'Needs a GitHub account'}">GitHub</button><button class="btn go" id="br-send">🚀 ${ES ? 'Enviar' : 'Send'}</button></div>
     <div id="br-steps" hidden></div>
   </div>`;
   document.body.appendChild(el);
@@ -212,12 +213,25 @@ export function openBugReport() {
   $('#br-cancel').onclick = closeBugReport;
   $('#br-copy').onclick = async () => { const r = make(); const ok = await copyText(reportText(r)); toast(ok ? T('Report copied', 'Reporte copiado') : T('Copy failed', 'No se pudo copiar')); };
   $('#br-dl').onclick = () => { const r = make(); const b = downloadAll(r, png, compactSave()); last.downloads = [b + '.png', b + '.json']; toast(T('Saved to Downloads', 'Guardado en Descargas')); };
+  // t199: Send delivers the report itself (no account, no other page). It used to open a GitHub form, which stops anyone without an account.
   $('#br-send').onclick = async () => {
+    const box = el!, btn = $<HTMLButtonElement>('#br-send'), st = $('#br-steps'), label = btn.textContent, r = make();
+    const img = box.querySelector<HTMLImageElement>('#br-preview'); // the picture taken when the form opened, made small enough to send
+    if (img?.naturalWidth) { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d')!.drawImage(img, 0, 0); r.screenshot = snapshot(c); }
+    const say = (html: string) => { st.hidden = false; st.innerHTML = html; st.scrollIntoView({ block: 'nearest' }); };
+    btn.disabled = true; btn.textContent = ES ? 'Enviando…' : 'Sending…';
+    const res = await submit(r); last.result = res;
+    if (el !== box) { toast(res === 'sent' ? T('Report sent, thank you!', 'Reporte enviado, ¡gracias!') : T('Report saved, it will be sent later', 'Reporte guardado, se enviará luego')); return; }
+    btn.disabled = false; btn.textContent = label;
+    if (res === 'sent') { say(`<p id="br-ok"><b>✅ ${T('Sent. Thank you!', 'Enviado. ¡Gracias!')}</b></p>`); $<HTMLTextAreaElement>('#br-desc').value = ''; }
+    else if (res === 'limited') say(`<p>${T(`One moment: you can send another report in ${Math.ceil(cooldownLeft())} s.`, `Un momento: puedes enviar otro en ${Math.ceil(cooldownLeft())} s.`)}</p>`);
+    else say(`<p id="br-later"><b>${T('Could not send it right now. It is saved and will be sent the next time you open the game.', 'No se pudo enviar ahora. Quedó guardado y se enviará la próxima vez que abras el juego.')}</b><br>${T('In a hurry? Copy the report and send it to the developers.', '¿Prisa? Copia el reporte y mándalo a los desarrolladores.')}</p>`);
+  };
+  $('#br-gh').onclick = async () => {
     const r = make(); const url = issueUrl(r); last.issue = url;
+    window.open(url, '_blank', 'noopener'); // before anything slow, or the browser blocks it as a pop-up
     const b = downloadAll(r, png, compactSave()); last.downloads = [b + '.png', b + '.json'];
     const imgCopied = await copyPng(png);
-    void transport.send({ ...r, screenshot: snapshot(viewCanvas(null)) }).catch(() => false); // best-effort e-mail copy
-    window.open(url, '_blank', 'noopener');
     const st = $('#br-steps'); st.hidden = false;
     st.innerHTML = `<p><b>1.</b> ${ES ? 'Se abrió GitHub con el reporte. Arrastra' : 'GitHub opened with the report. Drag'} <code>${b}.png</code> ${ES ? '(de Descargas) al cuadro del issue' : '(from Downloads) into the issue box'}${imgCopied ? (ES ? ' o pégala con Ctrl+V' : ' or paste it with Ctrl+V') : ''}.<br>
       <b>2.</b> ${ES ? 'Pulsa «Submit new issue». ¡Gracias!' : 'Press “Submit new issue”. Thanks!'}<br>
