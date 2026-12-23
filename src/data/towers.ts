@@ -60,14 +60,14 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'money_monkey', name: 'Money Monkey', faction: Faction.Primates, kind: 'farm', sprite: 'money_monkey',
-    desc: 'FARM. No attack. Drops credit crates; Farmhands collect them for full value.',
+    desc: 'FARM. No attack. Drops credit crates; Farmhands collect them for full value. Each extra farm pays less.',
     tiers: [
       { name: 'Money Monkey', cost: 450, blurb: 'Laptop trading.', visual: { level: 0, scale: 1 }, maxHp: 100,
-        farm: { income: 20, payoutsPerMin: 6, waveBonus: 40 } },
+        farm: { income: 17, payoutsPerMin: 6, waveBonus: 40 } },
       { name: 'Dual Monitors', cost: 500, blurb: 'Bigger, faster trades.', visual: { level: 1, scale: 1.05, glow: G1 }, maxHp: 130,
-        farm: { income: 32, payoutsPerMin: 7.5, waveBonus: 90 } },
+        farm: { income: 26, payoutsPerMin: 7.5, waveBonus: 80 } },
       { name: 'Server Farm', cost: 1000, blurb: 'Credits on autopilot.', visual: { level: 2, scale: 1.1, glow: G2 }, maxHp: 160,
-        farm: { income: 50, payoutsPerMin: 10, waveBonus: 170 } },
+        farm: { income: 38, payoutsPerMin: 10, waveBonus: 140 } },
     ],
   },
   // -------------------------------------------------------------------- FLORA
@@ -175,14 +175,14 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'unsc_depot', name: 'Supply Depot', faction: Faction.UNSC, kind: 'farm', sprite: 'proc:unsc_depot',
-    desc: 'FARM. Requisitions credit crates. Farmhands collect them.',
+    desc: 'FARM. Requisitions credit crates. Farmhands collect them. Each extra farm pays less.',
     tiers: [
       { name: 'Supply Depot', cost: 500, blurb: 'Supply drops.', visual: { level: 0, scale: 1 }, maxHp: 140,
-        farm: { income: 25, payoutsPerMin: 6, waveBonus: 50 } },
+        farm: { income: 21, payoutsPerMin: 6, waveBonus: 50 } },
       { name: 'Logistics Hub', cost: 520, blurb: 'More, faster drops.', visual: { level: 1, scale: 1.05, glow: G1 }, maxHp: 180,
-        farm: { income: 40, payoutsPerMin: 7.5, waveBonus: 100 } },
+        farm: { income: 32, payoutsPerMin: 7.5, waveBonus: 90 } },
       { name: 'Orbital Requisition', cost: 1100, blurb: 'Orbital supply line.', visual: { level: 2, scale: 1.1, glow: G2 }, maxHp: 220,
-        farm: { income: 60, payoutsPerMin: 9, waveBonus: 200 } },
+        farm: { income: 46, payoutsPerMin: 9, waveBonus: 160 } },
     ],
   },
   // ------------------------------------------------------------ PRIMATES (t25)
@@ -213,14 +213,14 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'banana_drop', name: 'Banana Supply Drop', faction: Faction.Primates, kind: 'farm', sprite: 'banana_drop', bankCrates: true,
-    desc: 'FARM. Stacks banana crates on its pad during the wave; every crate converts to credits when the wave ends (no collection needed).',
+    desc: 'FARM. Stacks banana crates on its pad during the wave; every crate converts to credits when the wave ends (no collection needed). Each extra farm pays less.',
     tiers: [
       { name: 'Banana Drop', cost: 420, blurb: 'Crates bank at wave end.', visual: { level: 0, scale: 1 }, maxHp: 110,
-        farm: { income: 18, payoutsPerMin: 6, waveBonus: 45 } },
+        farm: { income: 15, payoutsPerMin: 6, waveBonus: 45 } },
       { name: 'Orchard Republic', cost: 480, blurb: 'Bigger crates.', visual: { level: 1, scale: 1.05, glow: G1 }, maxHp: 140,
-        farm: { income: 30, payoutsPerMin: 7.5, waveBonus: 95 } },
+        farm: { income: 24, payoutsPerMin: 7.5, waveBonus: 85 } },
       { name: 'Orchard Central', cost: 980, blurb: 'Crate airlift.', visual: { level: 2, scale: 1.1, glow: G2 }, maxHp: 170,
-        farm: { income: 48, payoutsPerMin: 9.5, waveBonus: 180 } },
+        farm: { income: 36, payoutsPerMin: 9.5, waveBonus: 150 } },
     ],
   },
   // --------------------------------------------------------------- FLORA (t25)

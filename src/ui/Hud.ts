@@ -3,6 +3,7 @@
 // selection panel with upgrade/sell/targeting/garrison, Organize Farms button).
 // Reads Game state; issues commands through Game methods only.
 // =============================================================================
+import { PAY_SECONDS } from '../data/economy';
 import type { Game } from '../game/Game';
 import type { Tower } from '../entities/Tower';
 import type { Squad, Unit } from '../entities/Unit';
@@ -297,7 +298,15 @@ export class Hud {
       for (const el of Array.from(q.querySelectorAll<HTMLElement>('[data-q]'))) el.onclick = () => { b.cancel(this.g, +el.dataset.q!); this.lastSel = ''; };
     }
   }
+  /** t198: every selection panel gets a ✕ that stays in view while it scrolls (on phones the panel covers the tower list). */
   private selPanel() {
+    this.drawSelPanel();
+    const p = $('#sel-panel'); if (!p.classList.contains('show') || p.querySelector('.sp-x')) return;
+    const x = document.createElement('button'); x.className = 'sp-x'; x.textContent = '✕'; x.title = 'Close and go back to the towers'; x.setAttribute('aria-label', x.title);
+    x.onclick = () => { this.selShortcut = null; this.view.queueMode = this.view.patrolMode = false; this.select(null, null); };
+    p.prepend(x);
+  }
+  private drawSelPanel() {
     const p = $('#sel-panel'), g = this.g, t = this.view.selTower, s = this.view.selSquad, grp = this.view.selSquads.filter((q) => q.alive);
     if (!t && !s && this.shortcutPanel(p)) return;
     if (!t && !s && this.basePanel(p)) return;
@@ -324,6 +333,7 @@ export class Hud {
         ${t.data.movable && this.mine(t) ? `<div class="sp-sub">Click the map to relocate${t.data.airborne ? ' (flies over water)' : ''}${t.data.autoChase && t.tier >= 2 ? ' · Hunter Patrol auto-chases' : ''}${t.t.combat?.secondary ? ' · Roof gunner active' : ''}</div>` : ''}
         <div class="row">${t.combat && this.mine(t) ? `<button class="btn possess" id="sp-possess" title="See and fight through this tower in first person (E)">👁 Possess <small>(E)</small></button>` : ''}<button class="btn sell" id="sp-sell" title="Refund ¢${t.sellValue} = 70% of the ¢${t.invested} invested in this tower${t.fused ? " (both towers + fusion fee)" : t.data.hidden ? " (both parent towers + recipe fee)" : t.branch != null ? " (all tiers incl. the branch)" : ""}">Sell ¢${t.sellValue} <small>(70% of ¢${t.invested})</small></button></div>
         ${slots ? `<div class="sp-sub">Garrison: ${t.garrisoned.length}/${slots} · −${Math.round(t.gProtect() * 100)}% dmg taken · +${Math.round(t.gRange() * 100)}% range · select a squad and press Garrison</div>${t.garrisoned.length ? '<button class="btn" id="sp-eject">Eject troops</button>' : ''}` : ''}
+        ${t.isFarm ? '<div class="sp-sub sp-share"></div>' : ''}
         ${t.isFarm ? '<div class="sp-sub">Tip: your free Sprout Farmhand can pack farms — press 🧹 Organize Farms to pack farms into a tight block.</div>' : ''}`;
       const cg = $('#sp-combos', p); if (cg) cg.onclick = () => openComboGuide();
       const up = $('#sp-up', p); if (up) up.onclick = () => { t.upgrade(g); this.lastSel = ''; this.refresh(true); };
@@ -454,6 +464,8 @@ export class Hud {
     const el = $('#sel-panel .sp-live'); if (!el) return;
     const b = t.buffs.totals;
     const pl = proxLines(t);
+    const sh = $('#sel-panel .sp-share'); // t198: what this farm really pays, next to your other farms
+    if (sh && t.farm) { const k = this.g.farmShare(t), f = t.t.farm!, m = k * (1 + b.incomePct), txt = `Pays <b>${Math.round(k * 100)}%</b> · about ¢${Math.round((f.income * f.payoutsPerMin * PAY_SECONDS / 60 + f.waveBonus) * m)} a wave. Each extra farm pays less.`; if (sh.innerHTML !== txt) sh.innerHTML = txt; }
     el.innerHTML = `${t.combat ? `<b class="pops" title="Layers popped and bugs killed by this tower">💥 ${t.pops.toLocaleString()} pops</b> · ` : ''}HP ${Math.ceil(t.health.hp)}/${Math.ceil(t.health.max)}${b.bonusMaxHp || b.bonusRangePct ? ` · <span class="buff">Cover buff +${b.bonusMaxHp}HP +${Math.round(b.bonusRangePct * 100)}% range</span>` : ''}${t.disabled ? ' · <span class="bad">OFFLINE</span>' : ''}${pl.length ? `<div class="prox" id="sp-prox"><b>Neighbour effects:</b> ${pl.join(' · ')}</div>` : ''}`;
   }
 

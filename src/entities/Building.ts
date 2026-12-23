@@ -108,7 +108,7 @@ export class Building {
     }
     if (!this.built) return;
     const s = this.t.stats;
-    if (s.income && g.waves.active) {
+    if (s.income && g.payTime()) {
       this.incomeT -= dt;
       if (this.incomeT <= 0) {
         this.incomeT = 60 / (s.payoutsPerMin ?? 10);
