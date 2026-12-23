@@ -32,14 +32,20 @@ with sync_playwright() as p:
     for vw, vh, mob in ((1920, 1080, False), (390, 844, True)):
         ctx = b.new_context(viewport={'width': vw, 'height': vh}, accept_downloads=True, has_touch=mob)
         ctx.add_init_script("localStorage.setItem('bof.tutorialDone','1'); window.open = (u) => { window.__opened = u; return null; };")
+        mail = {'ok': True, 'got': []}
+        def post(route):
+            if route.request.method == 'POST': mail['got'].append(route.request.post_data)
+            route.fulfill(status=200 if mail['ok'] else 500, content_type='application/json', headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*'}, body='{"success":"true"}' if mail['ok'] else '{}')
+        ctx.route('**/formsubmit.co/**', post)
         pg = ctx.new_page(); tag = f'{vw}x{vh}'
-        pg.goto(URL + '?map=morro&diff=medium', timeout=90000)
+        pg.goto(URL + '?map=morro&diff=medium&fpq=low', timeout=90000)
         try: pg.wait_for_function('window.__game', timeout=20000)
         except Exception:
             pg.evaluate("document.getElementById('menu-defense')?.click(); document.querySelector('#maps button')?.click()")
             pg.wait_for_function('window.__game', timeout=30000)
         pg.wait_for_timeout(2500)
 
+        if mob: pg.click('#btn-more'); pg.wait_for_timeout(300) # phones keep 🐞 in the ☰ menu
         bb = pg.locator('#btn-bug').bounding_box()
         check(bb and bb['width'] >= 44 and bb['height'] >= 44, f'{tag}: 🐞 button visible and ≥44px ({bb})')
         pg.screenshot(path=f'{args.shots}/button_2d_{tag}.png')
@@ -50,10 +56,20 @@ with sync_playwright() as p:
         check(pg.locator('#br-preview').is_visible(), f'{tag}: preview shown')
         pg.fill('#br-desc', 'Test: tower vanished at wave 3 ñ'); pg.fill('#br-name', 'Beta Tester')
         pg.screenshot(path=f'{args.shots}/modal_2d_{tag}.png')
+        # t199: Send delivers the report without leaving the game or needing an account
+        for ok in (True, False):
+            pg.evaluate("localStorage.removeItem('bof.reportLast'); window.__opened = ''"); mail['ok'] = ok; n0 = len(mail['got'])
+            pg.fill('#br-desc', 'Test: tower vanished at wave 3 ñ'); pg.click('#br-send')
+            pg.wait_for_selector('#br-ok' if ok else '#br-later', timeout=15000)
+            d = json.loads(mail['got'][n0])
+            if ok: check('tower vanished' in d['description'] and 'Beta Tester' in d['context'] and d.get('screenshot', '').startswith('data:image/jpeg') and len(d['screenshot']) > 4000, f'{tag}: Send posts the text, name and picture')
+            check(pg.evaluate('window.__opened') == '' and pg.evaluate('window.__game.report.queued().length') == (0 if ok else 1), f'{tag}: ' + ('says it was sent, opens nothing' if ok else 'offline: says so and keeps it for later'))
+        pg.screenshot(path=f'{args.shots}/modal_later_{tag}.png'); pg.evaluate("localStorage.removeItem('bof.reportQueue')")
+        pg.fill('#br-desc', 'Test: tower vanished at wave 3 ñ')
         downs=[]
         def on_d(d): downs.append(d.suggested_filename)
         pg.on('download', on_d)
-        pg.click('#br-send')
+        pg.click('#br-gh')
         pg.wait_for_selector('#br-steps:not([hidden])', timeout=5000); pg.wait_for_timeout(800)
         u = pg.evaluate('window.__opened || ""')
         q = urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
@@ -78,14 +94,14 @@ with sync_playwright() as p:
         pg.wait_for_function('window.__possess && window.__possess.cur', timeout=90000); pg.wait_for_timeout(6000)
         pg.screenshot(path=f'{args.shots}/button_fp_{tag}.png')
         fb = pg.locator('#ps-bug').bounding_box(); check(fb and fb['width'] >= 44, f'{tag}: FP 🐞 button ≥44px')
-        if mob: pg.click('#ps-bug')
+        if mob: pg.click('.ps-rotate button', timeout=60000)
         else: pg.keyboard.press('F8')
-        pg.wait_for_selector('#bug-report', timeout=5000)
+        pg.wait_for_selector('#bug-report', timeout=40000)
         n = png_ok(pg.evaluate('window.__game.report.last.png')); check(n > 5000, f'{tag}: FP screenshot PNG ({n} bytes)')
         pg.screenshot(path=f'{args.shots}/modal_fp_{tag}.png')
         try:
-            with pg.expect_download(timeout=4000): pg.click('#br-send')
-        except Exception: pg.evaluate('document.getElementById("br-send").click()')
+            with pg.expect_download(timeout=4000): pg.click('#br-gh')
+        except Exception: pg.evaluate('document.getElementById("br-gh").click()')
         pg.wait_for_timeout(800)
         body = urllib.parse.parse_qs(urllib.parse.urlparse(pg.evaluate('window.__opened')).query).get('body', [''])[0]
         check('view: FP' in body, f'{tag}: FP report marks view FP')

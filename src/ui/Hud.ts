@@ -627,14 +627,7 @@ export class Hud {
       panel.classList.remove('open'); chip.classList.remove('on'); chip.setAttribute('aria-expanded', 'false');
     });
     panel.addEventListener('click', (ev) => {
-      // t199: ✕ folds the brief to a small tab for good (remembered); the tab opens it again
-      const fold = (ev.target as HTMLElement).closest<HTMLElement>('[data-brief]');
-      if (fold) {
-        const open = fold.dataset.brief === 'open';
-        if (document.body.classList.contains('hud-compact')) { panel.classList.remove('open'); chip.classList.remove('on'); chip.setAttribute('aria-expanded', 'false'); }
-        else { this.briefOff = !open; this.briefPeek = open ? this.g.waves.index : -1; try { localStorage.setItem('bof.briefOff', open ? '0' : '1'); } catch { /* private window */ } }
-        this.refresh(true); return;
-      }
+      if ((ev.target as HTMLElement).closest('.tb-x')) { this.closeBrief(); return; }
       const t = (ev.target as HTMLElement).closest<HTMLElement>('[data-ct], [data-or]');
       if (!t) return;
       if (t.dataset.ct) this.g.setContract(t.dataset.ct as ContractId);
@@ -642,10 +635,12 @@ export class Hud {
       panel.dataset.sig = ''; this.refresh(true);
     });
   }
-  /** t199: the player folded the brief away (kept between matches). */
-  private briefOff = (() => { try { return localStorage.getItem('bof.briefOff') === '1'; } catch { return false; } })();
-  /** t199: wave index the player opened the brief in; otherwise it folds itself while a wave runs. */
-  private briefPeek = -1;
+  /** t199: the brief never opens by itself: 📋 in the top bar opens it, ✕, a click outside or the next wave closes it. */
+  private closeBrief() {
+    document.getElementById('threat-brief')?.classList.remove('open');
+    const c = document.getElementById('tb-chip'); c?.classList.remove('on'); c?.setAttribute('aria-expanded', 'false');
+  }
+  private briefWave = false;
   /** t109 Threat Brief: post-scaling counts, threat class, lane split; contracts + routing. */
   private threatBrief() {
     const el = document.getElementById('threat-brief'), chip = document.getElementById('tb-chip');
@@ -654,7 +649,8 @@ export class Hud {
     document.body.classList.toggle('tb-on', show);
     if (chip) chip.hidden = !show;
     if (!show) { el.hidden = true; return; }
-    el.classList.toggle('min', this.briefOff || (g.waves.active && this.briefPeek !== g.waves.index));
+    if (g.waves.active && !this.briefWave) this.closeBrief();
+    this.briefWave = g.waves.active;
     const lanes = Math.max(1, g.paths.length);
     const plans: WavePlan[] = [];
     if (g.waves.active) {
@@ -694,7 +690,7 @@ export class Hud {
       return `<button type="button" data-or="${r.id}" class="${g.overloadRoute === r.id ? 'on' : ''}" ${g.waves.active ? 'disabled' : ''} title="${r.tip}"><b>${r.name}</b><small>Sky +${sky}% · Plate +${pl}% · Rush +${ru}%</small></button>`;
     }).join('')}</div><div class="tb-hint">${g.waves.active ? 'Locked during the wave.' : 'Optional. Change only between waves.'}</div>` : g.overload > 0 && g.nextWaveNum < 31 ? `<div class="tb-hint">Overload Routing unlocks at wave 31 with Core Lv 4+.</div>` : '');
     const range = plans.length ? `Waves ${plans[0].wave}${plans[1] ? '–' + plans[1].wave : ''}` : '';
-    el.innerHTML = `<button type="button" class="tb-tab" data-brief="open" title="Show the Threat Brief: what the next waves bring, and contracts">📋 ${range || 'Threat Brief'} ▾</button><button type="button" class="tb-x" data-brief="close" title="Hide the Threat Brief" aria-label="Hide the Threat Brief">✕</button><div class="tb-head">Threat Brief <span class="tb-sub">${range} · post-scale counts</span></div>${wavesHtml}${ctHtml}${orHtml}`;
+    el.innerHTML = `<button type="button" class="tb-x" title="Hide the Threat Brief" aria-label="Hide the Threat Brief">✕</button><div class="tb-head">Threat Brief <span class="tb-sub">${range} · post-scale counts</span></div>${wavesHtml}${ctHtml}${orHtml}`;
     el.hidden = false;
     void ctOn; void orOn;
   }

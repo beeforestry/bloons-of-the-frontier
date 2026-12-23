@@ -33,7 +33,7 @@ import { ABILITIES } from '../data/abilities';
 import { PCOLORS } from '../core/players';
 import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
-import { groundH, heights, standH, setFineHeights, rawH, CLIMB } from '../data/terrain';
+import { groundH, heights, standH, setFineHeights, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
@@ -45,7 +45,7 @@ import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93';
 import { oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
-import { loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
+import { CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
 import { BOARD_M, SOLID_M } from '../game/Game';
 import { tank, heli, destroyer, beacon, prop, gun, hand, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
@@ -132,6 +132,8 @@ export const WEAK_HEAD = 0.68, WEAK_LEGS = 0.36;
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
 const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, bile_titan: 2.65 };
 export { CLIMB };
+/** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
+const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35] } as const;
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
@@ -363,13 +365,15 @@ export class Possess {
 
   constructor(readonly host: PossessHost, obj: Target, opts: PossessOpts = {}) {
     this.g = host.g; this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
+    this.g.footRule = (u, x0, y0, x1, y1) => u === this.obj && !this.spec && this.footBlocked(x0, y0, x1, y1);
     this.root = document.createElement('div'); this.root.id = 'possess-root'; document.body.appendChild(this.root);
     document.body.classList.add('possess-on'); document.body.classList.toggle('ps-touch-on', this.touch);
     if (this.touch) { // t132: first person plays in landscape — go fullscreen and lock it there where the browser allows (Android); else a turn-your-phone card
       const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
       const lock = () => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => {});
       try { if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => {}); else lock(); } catch { /* not in a gesture / unsupported */ }
-      const rot = document.createElement('div'); rot.className = 'ps-rotate'; rot.innerHTML = '<div><span>📱</span><b>Turn your phone sideways</b><small>First person plays in landscape · Gira tu teléfono</small></div>';
+      const rot = document.createElement('div'); rot.className = 'ps-rotate'; rot.innerHTML = '<div><span>📱</span><b>Turn your phone sideways</b><small>First person plays in landscape · Gira tu teléfono</small><button class="btn" type="button">🐞 Report a problem · Reportar</button></div>';
+      rot.querySelector('button')!.onclick = (e) => { e.stopPropagation(); void import('../ui/BugReport').then((m) => m.openBugReport()); }; // t199: the card covers the 🐞 button
       this.root.appendChild(rot);
     }
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: true });
@@ -1507,21 +1511,71 @@ export class Possess {
   };
   private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') { if (this.canScope) this.setAds(false); this.sprint = false; } this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
   /** Hive Rounds: F / gamepad Y at a buy station buys there (true = handled, else the key toggles vehicles). */
+  /** t199: may the trooper you play not walk from (x0, y0) to (x1, y1)? The sim asks for every small step it takes (Game.footRule),
+   *  so a slow frame, a sprint or a vehicle can't jump past a wall. Only ever stops you going in or further out, never coming back. */
+  footBlocked(x0: number, y0: number, x1: number, y1: number): boolean {
+    const g = this.g, m = g.map, mpp = m.mpp ?? 0.05, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1e-6) return false;
+    const morro = m.id === 'morro'; if (morro && !this.fort && !this.fortFailed) return true; // the walls are still loading
+    const ux = dx / L, uy = dy / L, a = Math.max(L, CLIMB.ahead / mpp), qx = x0 + ux * a, qy = y0 + uy * a;
+    const ov = g.overrun as unknown as { gateBlocks?: (px: number, py: number, qx: number, qy: number) => boolean } | null;
+    if (ov?.gateBlocks?.(x0, y0, qx, qy)) return true;
+    const e = FOOT.edge / mpp, out = (x: number, y: number) => Math.max(e - x, e - y, x - (m.width - e), y - (m.height - e)); // the world ends a few metres past this
+    if (out(x1, y1) > 0 && out(x1, y1) > out(x0, y0)) return true;
+    const w = m.terrain?.water; // wade in the shallows, but not out to sea
+    if (w != null && g.isWaterAt(x1, y1)) { const h = Math.min(rawH(m, qx, qy), rawH(m, x1, y1)), was = rawH(m, x0, y0); if (h < w - FOOT.wade && (was >= w - FOOT.wade || h <= was || !g.isWaterAt(x0, y0))) return true; }
+    const h0 = standH(m, x0, y0), h1 = standH(m, qx, qy);
+    if ((morro && this.fort) || (hasFine(m) && this.fortWindow(x0, y0) && this.fortWindow(qx, qy))) {
+      const up = CLIMB.maxSlope * CLIMB.ahead, down = CLIMB.maxDrop * CLIMB.ahead; // the step itself, half way and the look-ahead: thin wall tops too
+      for (const d of [h1 - h0, standH(m, x1, y1) - h0, standH(m, (x0 + qx) / 2, (y0 + qy) / 2) - h0]) if (d > up || -d > down) return true;
+    }
+    // the walls as drawn: two level rays (hip and chest) with a body's room in front
+    const far = L * mpp + (this.inVehicle ? FOOT.car : FOOT.body), rise = (h1 - h0) * (far / (a * mpp));
+    for (const up of FOOT.rays) {
+      const h = this.occl.hit(this.footO.set(x0 * S, h0 + up, y0 * S), this.footD.set(ux * far, rise, uy * far).normalize(), Math.hypot(far, rise));
+      if (!h || h.back || Math.abs(h.normal.y) > 0.5) return false;
+    }
+    return true;
+  }
+  /** t199: is there room to walk from here (about 25 m² of ground you can reach on foot)? */
+  private roomy(x0: number, y0: number): boolean {
+    const g = this.g, st = 0.3 / (g.map.mpp ?? 0.05), seen = new Set<number>([0]), q: [number, number][] = [[0, 0]];
+    for (let n = 0; n < q.length; n++) {
+      const [i, j] = q[n], x = x0 + i * st, y = y0 + j * st;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = (i + a) * 4096 + j + b; if (seen.has(k)) continue;
+        if (!g.walkable(x + a * st, y + b * st, x, y) || this.footBlocked(x, y, x + a * st, y + b * st)) continue;
+        seen.add(k); if (seen.size >= 280) return true; q.push([i + a, j + b]);
+      }
+    }
+    return false;
+  }
+  /** t199: orders from the map can leave a trooper on top of a wall, with no way off on foot. Step down to the nearest open ground. */
+  private unstick() {
+    const o = this.obj, g = this.g; if (!(o instanceof Unit) || o.garrison || this.roomy(o.x, o.y)) return;
+    const mpp = g.map.mpp ?? 0.05;
+    for (let r = 0.75; r <= 7; r += 0.75) for (let k = 0, n = Math.ceil(r * 6); k < n; k++) { // 7 m: as far as the host lets a co-op guest move at once
+      const a = (k / n) * Math.PI * 2, x = o.x + Math.cos(a) * r / mpp, y = o.y + Math.sin(a) * r / mpp;
+      if (g.walkable(x, y) && !g.isWaterAt(x, y) && this.roomy(x, y)) { o.x = x; o.y = y; this.rescues++; return; }
+    }
+  }
+  rescues = 0; private pushT = 0; private pushX = 0; private pushY = 0; private landed = false;
+  /** Once when the walls have loaded, then whenever you push for a second and get nowhere. */
+  private watchStuck(dt: number, push: boolean) {
+    const o = this.obj; if (this.g.paused || !this.fort || !(o instanceof Unit) || o.dropT > 0) return;
+    if (!this.landed) { this.landed = true; this.unstick(); }
+    if (!push || Math.hypot(o.x - this.pushX, o.y - this.pushY) * S > 0.6) { this.pushT = 0; this.pushX = o.x; this.pushY = o.y; return; }
+    if ((this.pushT += dt) > 1) { this.pushT = -2; this.unstick(); }
+  }
+  private footO = new THREE.Vector3(); private footD = new THREE.Vector3();
+  /** Isla de Cabras: on or around the little fort (its walls are 4-7 m high). */
+  private fortWindow(x: number, y: number) { return Math.hypot(x - CANUELO.x, y - CANUELO.y) < 480; }
   /** Climb rule for possessed troops (fine first-person heights): block any move that rises faster than CLIMB.maxSlope
    *  over a short look-ahead; try sliding along each axis before stopping. */
   climbBlocks = 0;
   private climbFilter(mx: number, my: number): [number, number] {
     const o = this.obj; if (!(o instanceof Unit) || (Math.abs(mx) + Math.abs(my) < 1e-3)) return [mx, my];
-    const g = this.g, ov = g.overrun as unknown as { gateBlocks?: (px: number, py: number, qx: number, qy: number) => boolean } | null;
-    const slope = g.map.id === 'morro' && !!this.fort; // El Morro only: its routes are verified (scratch reach check + tests/e2e_rounds)
-    const mpp = g.map.mpp ?? 0.05, ahead = CLIMB.ahead / mpp, here = slope ? standH(g.map, o.x, o.y) : 0;
-    const steep = (dx: number, dy: number) => {
-      const L = Math.hypot(dx, dy); if (L < 1e-4) return false;
-      const qx = o.x + (dx / L) * ahead, qy = o.y + (dy / L) * ahead;
-      if (ov?.gateBlocks?.(o.x, o.y, qx, qy)) return true;
-      if (!slope) return false;
-      const d = standH(g.map, qx, qy) - here; return d > CLIMB.maxSlope * CLIMB.ahead || -d > CLIMB.maxDrop * CLIMB.ahead;
-    };
+    const ahead = CLIMB.ahead / (this.g.map.mpp ?? 0.05);
+    const steep = (dx: number, dy: number) => { const L = Math.hypot(dx, dy); return L >= 1e-4 && this.footBlocked(o.x, o.y, o.x + (dx / L) * ahead, o.y + (dy / L) * ahead); };
     if (!steep(mx, my)) return [mx, my];
     this.climbBlocks++;
     if (Math.abs(mx) > 0.05 && !steep(mx, 0)) return [mx, 0];
@@ -1963,10 +2017,11 @@ export class Possess {
     // t130b: walls are solid where they are drawn: troops can't walk up anything steeper than a stair (the drawn fine heights),
     // they slide along the wall instead; ramps / stairs / gate passages stay open, dropping down is allowed. Bugs still climb.
     const wish = this.climbFilter(fwx * fx + rx * sx, fwz * fx + rz * sx);
+    this.watchStuck(dt, Math.abs(fx) + Math.abs(sx) > 0.3);
     const sprinting = this.sprint && this.canIron && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     if (sprinting && (this.firing || this.padFire)) this.sprint = false;
-    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && this.sprintK < 0.35 && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(g.net === 'client' && o instanceof Unit ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && this.sprintK < 0.35 && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
@@ -2750,6 +2805,8 @@ export class Possess {
   }
 
   // ------------------------------------------------------------------ test hooks (window.__possess.cur)
+  /** Standing height (m) the player gets at a map point. */
+  standAt(x: number, y: number, raw = false) { return (raw ? rawH : standH)(this.g.map, x, y); }
   /** Turn the camera onto an enemy (or map point) — same as the player dragging the mouse there. */
   aimAt(x: number, y: number, h = 1.3) {
     const eye = this.eye().clone(), dx = x * S - eye.x, dz = y * S - eye.z;
@@ -2842,7 +2899,7 @@ export class Possess {
 
   /** Leave first person: release the entity back to its AI and restore the 2D view. */
   exit(msg?: string) {
-    if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null);
+    if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null); this.g.footRule = null;
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
     this.g.fpAudio?.ambient?.(null, 0); this.g.fpAudio?.listener?.(null);
     cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null; this.towerMenu?.dispose(); this.towerMenu = null;

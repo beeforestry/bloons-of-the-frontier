@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 
-export interface WallHit { dist: number; point: THREE.Vector3; normal: THREE.Vector3 }
+export interface WallHit { dist: number; point: THREE.Vector3; normal: THREE.Vector3; /** hit from behind (you are inside it) */ back?: boolean }
 
 export class Occluders {
   /** meshes with a BVH, ready to ray */
@@ -53,7 +53,7 @@ export class Occluders {
     for (const h of this.hits) if (!best || h.distance < best.distance) best = h;
     if (!best) return null;
     const n = best.face ? best.face.normal.clone().transformDirection(best.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
-    if (n.dot(dir) > 0) n.negate(); // double-sided walls: face the shooter
-    return { dist: best.distance, point: best.point.clone(), normal: n };
+    const back = n.dot(dir) > 0; if (back) n.negate(); // double-sided walls: face the shooter
+    return { dist: best.distance, point: best.point.clone(), normal: n, back };
   }
 }

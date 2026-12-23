@@ -645,5 +645,11 @@ Measured with `node scripts/econ_sim.mjs <map> <difficulty> <farms>`, which play
 ## Closing the selection panel (t198)
 Every tower, troop and base panel has a ✕ that stays in view while the panel scrolls. On an upright phone the panel covers the tower list, and there was no button to get back to it.
 
-## Hiding the Threat Brief (t199)
-On a computer the Threat Brief used to sit over the map all match. Its ✕ now folds it to a small tab at the top of the map, and the game remembers that. If you leave it on, it still folds itself while a wave runs. Click the tab to open it. Test: `npm run build && node tests/e2e_brief_hide.mjs`.
+## The Threat Brief stays out of the way (t199)
+From wave 19 the Threat Brief used to sit over the map all match on a computer. It no longer opens by itself. The 📋 button in the top bar opens it (wave details and contracts), like on phones; ✕, a click on the map or the next wave closes it. Test: `npm run build && npm run test:brief`.
+
+## Solid walls in first person (t199)
+On El Morro you could step through walls, drop off them, walk out to sea and reach the edge of the world: the wall check looked at one point, once per frame, and only at the ground's height. Now the sim asks `Possess.footBlocked` about every small step: the ground at three points, two rays against the walls as drawn, deep water and the map's edge. On Isla de Cabras the little fort's walls count too. In co-op the host follows where the guest really walked instead of walking a second copy. A trooper sent on top of a wall from the map steps down to the nearest open ground instead of being boxed in. Test: `npm run build && npm run test:walls`, two players: `python tests/e2e_walls_mp.py`.
+
+## Bug reports without an account (t199)
+**Send** in the 🐞 form (F8) used to open a GitHub page, so testers without a GitHub account could not report. It now delivers the report itself, with the picture, and says so. If there is no connection the report is kept and sent the next time the game opens. GitHub is still there as its own button. The turn-your-phone card in first person has its own report button.
