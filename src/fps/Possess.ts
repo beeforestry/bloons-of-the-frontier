@@ -79,6 +79,7 @@ import { buildWarzone, envStructure, type WarFx } from './warzone';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShotFx, type ShotWorld } from './shots';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Look } from './grade';
@@ -112,12 +113,6 @@ function enemyCol(e: { data: { id: string; color?: string; family?: string } }):
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
   return (e.data.family === 'bloon' ? BLOON_COL : BUG_COL)[e.data.id] ?? 0xe8352f;
 }
-const SHOT_COL: Record<string, number> = {
-  dart: 0xd9c48a, pea: 0x5adf4a, gpea: 0xff5a5a, shuriken: 0xc0c6d0, magic: 0xc77dff, melon: 0xff8a3a,
-  star: 0xffe066, bullet: 0xffe08a, laser: 0xff5050, rail: 0x8fd0ff, ice: 0xa8e8ff, glue: 0xa6ff4d,
-  acid_vial: 0xa6ff4d, acid_spray: 0xa6ff4d, acid_can: 0x9cff3a, flak: 0xffa040, seed: 0xb6f78f,
-  boomerang: 0xd7a35a, tesla: 0x9fe7ff, arrow: 0xd9dde2, shell: 0x6a7078, bee: 0xffd22a,
-};
 const BOSS_COL: Record<string, number> = { moab: 0x2f6fd8, boss_zeppelin: 0x8a3fd8, boss_leviathan: 0x1f9a8a, boss_scarab: 0xb8862b, boss_dreadnought: 0x3a3f48, gargoyle: 0x707070 };
 const coarse = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const at = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T => { o.position.set(x, y, z); return o; };
@@ -305,7 +300,7 @@ export class Possess {
     return 'rifle';
   }
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
-  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private unitMesh!: THREE.InstancedMesh; private shotMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
+  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private unitMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
   perkKit: FpPerkKit | null = null;
@@ -370,7 +365,8 @@ export class Possess {
   fpMarkCount() { return this.fpMarks.length; }
   /** Jolt physics summary (death chunks are rigid bodies when it is up). */
   physInfo() { return this.phys ? { ready: this.phys.ready, engine: 'jolt', statics: this.phys.statics, bodies: this.phys.count, ragdolls: this.deathParts?.stats.physical ?? 0, debris: this.deathParts?.stats.physical ?? 0 } : null; }
-  private tracers: { line: THREE.Line; life: number }[] = []; private ring!: THREE.Mesh;
+  /** t206: projectiles, beams, tracers and blasts (src/fps/shots.ts) */
+  shotFx!: ShotFx; private ring!: THREE.Mesh;
   private dummy = new THREE.Object3D(); private tmpC = new THREE.Color(); private raf = 0; private last = 0; private alive = true;
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
   /** t203: this frame's weak spot (world) of every ground mob, on one of its limbs */
@@ -1044,10 +1040,7 @@ export class Possess {
     const shoulder = new THREE.BoxGeometry(0.7, 0.18, 0.35).translate(0, 1.25, 0);
     const um = (matOf('cloth') as THREE.MeshStandardMaterial).clone(); um.vertexColors = true;
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
-    // t67: elongated shot body (oriented along velocity) + per-instance color for kind matching
-    const shotGeo = new THREE.CapsuleGeometry(0.08, 0.55, 3, 6); shotGeo.rotateZ(Math.PI / 2);
-    this.shotMesh = new THREE.InstancedMesh(shotGeo, new THREE.MeshBasicMaterial({ vertexColors: true }), 500);
-    this.shotMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(500 * 3), 3);
+    this.shotFx = new ShotFx(this.scene, this.touch || this.vm.quality === 'low');
     this.bitMesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.16), new THREE.MeshBasicMaterial(), 500);
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
@@ -1063,18 +1056,11 @@ export class Possess {
     const wGeo = new THREE.PlaneGeometry(0.20, 0.28); wGeo.rotateX(-Math.PI / 2);
     this.beeWingMesh = new THREE.InstancedMesh(wGeo, new THREE.MeshBasicMaterial({ color: 0xf0f8ff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 400);
     for (const m of [this.acidMesh, this.poolMesh, this.beeBodyMesh, this.beeStripeMesh, this.beeWingMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
-    for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.shotMesh, this.bitMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
+    for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
     // t71: swap procedural bloon/bug geos for Blender GLBs when ready (keep pools usable immediately)
     void this.upgradeEnemyGlbs();
     this.deathParts = new FpDeaths(this.scene, this.touch || this.vm.quality === 'low' ? DEATH_TUNE.caps3d[1] : DEATH_TUNE.caps3d[0]);
     this.deathParts.phys = this.phys;
-    // t67: more tracers for rail/laser/beacon + other towers firing nearby
-    const tm = new THREE.LineBasicMaterial({ color: 0xfff0a0, transparent: true, depthWrite: false });
-    for (let i = 0; i < 48; i++) {
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), tm.clone());
-      line.visible = false; line.frustumCulled = false; this.scene.add(line);
-      this.tracers.push({ line, life: 0 });
-    }
   }
   /** t76: load each enemy's own Blender GLB. Common bloons/bugs -> instanced multi-material sets; bosses/blimps/flyer -> clone templates. */
   private async upgradeEnemyGlbs() {
@@ -2112,7 +2098,7 @@ export class Possess {
       const end = best ? new THREE.Vector3(best.x * S, this.ey(best), best.y * S) : eye.clone().addScaledVector(d, Math.min(range, 40, this.wall ? this.wall.dist : Infinity));
       const pk = this.obj instanceof Tower ? (this.obj.data.projectile ?? 'bullet') : 'bullet';
       const railish = pk === 'rail' || pk === 'laser';
-      this.tracer(this.flash.getWorldPosition(new THREE.Vector3()), end, SHOT_COL[pk] ?? 0xfff0a0, railish ? 0.22 : 0.1);
+this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projectile, beam or tracer) is drawn by shotFx from the muzzle to here
       this.gunRoll = (Math.random() - 0.5) * 0.05;
       // t101: hit tick from the enemy the sim actually resolved this shot against (crosshair target or hitscan ray)
       const hitE = best ?? g.manualTgt; g.manualTgt = null;
@@ -2162,43 +2148,79 @@ export class Possess {
     if (o instanceof Enemy) return 4 / S; // bite reach ~4 m
     return o.range(this.g);
   }
-  private tracer(a: THREE.Vector3, b: THREE.Vector3, col = 0xfff0a0, life = 0.12) {
-    const tr = this.tracers.find((t) => t.life <= 0) ?? this.tracers[0];
-    (tr.line.geometry as THREE.BufferGeometry).setFromPoints([a, b]);
-    (tr.line.material as THREE.LineBasicMaterial).color.setHex(col);
-    (tr.line.material as THREE.LineBasicMaterial).opacity = 1;
-    tr.life = life; tr.line.visible = true;
+  /** t206: where the player's last shot went, so its beam ends exactly under the crosshair. */
+  private ownEnd: { p: THREE.Vector3; t: number } | null = null;
+  private muzzles = new Map<Tower, { key: unknown; up: number; out: number }>(); private shotEnds: THREE.Vector3[] = [];
+  /** How high on its model each tower fires from (fraction of its height), and how far out from its axis (of its half width). */
+  private static MUZZLE: Record<string, [number, number]> = { flame_melon_mortar: [0.92, 0.1], tesla_coil: [0.94, 0], arcane_obelisk: [0.86, 0], star_emperor: [0.72, 0.4], langstrom_beebox: [0.6, 0.6], unsc_beacon: [0.88, 0.1], unsc_heli: [0.2, 0.3], sniper_monkey: [0.62, 0.8], super_monkey: [0.86, 0.3] };
+  private towerMuzzle(t: Tower): THREE.Vector3 {
+    const m = this.towerModels.get(t), gh = standH(this.g.map, t.x, t.y), out = new THREE.Vector3(t.x * S, gh + 1.8, t.y * S);
+    if (!m) return out;
+    const key = m.model ?? (m.head.children.length ? m.root : null);
+    let z = this.muzzles.get(t);
+    if (key && z?.key !== key) {
+      m.root.updateWorldMatrix(true, true); const b = new THREE.Box3().setFromObject(m.head.children.length ? m.head : m.root), h = b.max.y - b.min.y, [u, o] = Possess.MUZZLE[t.data.lookId ?? t.data.id] ?? [0.64, 0.6];
+      if (Number.isFinite(h) && h > 0) { z = { key, up: b.min.y + h * u - m.root.position.y, out: Math.min(b.max.x - b.min.x, b.max.z - b.min.z) / 2 * o }; this.muzzles.set(t, z); }
+    }
+    if (z) { out.y = m.root.position.y + z.up; out.x += Math.cos(t.aim) * z.out; out.z += Math.sin(t.aim) * z.out; }
+    return out;
   }
-  /** Mirror hitscan beams + Harbor Beacon lock shaft into the Possess scene. */
-  private syncBeams(_dt: number) {
-    const g = this.g, gh = (x: number, y: number) => standH(g.map, x, y);
-    // Continuous lighthouse laser
+  /** Who fired from this sim position: the player's own gun, a soldier's rifle, or a tower's muzzle. */
+  private shotFrom(x: number, y: number): { p: THREE.Vector3; own: boolean } | null {
+    const o = this.obj; let u: Unit | null = null, bu = 11, t: Tower | null = null, bt = 74;
+    for (const q of this.g.units) { if (!q.alive) continue; const d = Math.hypot(q.x - x, q.y - 11 - y); if (d < bu) { bu = d; u = q; } }
+    if (!u) for (const q of this.g.towers) { if (!q.alive) continue; const d = Math.hypot(q.x - x, q.y - 14 - y); if (d < bt) { bt = d; t = q; } }
+    if ((u && u === o) || (t && t === o)) return { p: this.flash.getWorldPosition(new THREE.Vector3()), own: true };
+    if (u) return { p: new THREE.Vector3(u.x * S, standH(this.g.map, u.x, u.y) + 1.3, u.y * S), own: false };
+    return t ? { p: this.towerMuzzle(t), own: false } : null;
+  }
+  private shotTarget(p: { x: number; y: number }, ang: number, own = false): { dist: number; y: number } | null {
+    const c = Math.cos(ang), s = Math.sin(ang); let best: Enemy | null = null, bd = Infinity;
+    for (const e of this.g.enemies) { if (!e.alive) continue; const dx = e.x - p.x, dy = e.y - p.y, a = dx * c + dy * s; if (a > 0 && a < bd && Math.abs(dy * c - dx * s) < e.data.radius + 14) { bd = a; best = e; } }
+    if (best) return { dist: bd * S, y: this.ey(best) };
+    if (!own) return null;
+    const d = this.camera.getWorldDirection(new THREE.Vector3()), e = this.camera.position, flat = Math.hypot(d.x, d.z) || 1; return { dist: 20, y: Math.max(e.y + d.y / flat * 20, standH(this.g.map, p.x + c * 20 / S, p.y + s * 20 / S) + 0.2) };
+  }
+  private shotWorld: ShotWorld | null = null;
+  /** t206: projectiles, hitscan beams, the Harbor Beacon's shaft and explosions. */
+  private syncShots(dt: number) {
+    const g = this.g, F = this.shotFx, gh = (x: number, y: number) => standH(g.map, x, y);
+    this.shotWorld ??= { S, h: gh, muzzle: (x, y) => this.shotFrom(x, y)?.p ?? null, target: (p, a) => this.shotTarget(p, a, !!this.shotFrom(p.x, p.y)?.own), bodyY: (e) => this.ey(e) };
+    for (const t of this.muzzles.keys()) if (!t.alive) this.muzzles.delete(t);
+    // the lighthouse keeps its light on the target, whiter to amber as it heats up
     for (const tw of g.towers) {
-      const bt = tw.combat?.beamTo;
-      if (!bt || !bt.alive || tw.data.id !== 'unsc_beacon') continue;
-      const lock = tw.combat!.lockT, cap = tw.t.combat?.lockRampMax ?? 2;
-      const heat = Math.min(1, lock * (tw.t.combat?.lockRamp ?? 0.25) / Math.max(0.01, cap));
-      const a = new THREE.Vector3(tw.x * S, gh(tw.x, tw.y) + 9.2 + tw.tier * 0.35, tw.y * S);
-      const b = new THREE.Vector3(bt.x * S, this.ey(bt), bt.y * S);
-      // warm white → hotter as burn ramps (reuse tracer slots each frame via short life refresh)
-      const col = heat > 0.6 ? 0xffc878 : heat > 0.25 ? 0xffe8b0 : 0xfff6e0;
-      this.tracer(a, b, col, 0.08);
+      const bt = tw.combat?.beamTo; if (!bt || !bt.alive || tw.data.id !== 'unsc_beacon' || tw === this.obj) continue;
+      const heat = Math.min(1, tw.combat!.lockT * (tw.t.combat?.lockRamp ?? 0.25) / Math.max(0.01, tw.t.combat?.lockRampMax ?? 2));
+      F.beam(this.towerMuzzle(tw), new THREE.Vector3(bt.x * S, this.ey(bt), bt.y * S), heat > 0.6 ? 0xffa040 : heat > 0.25 ? 0xffc860 : 0xffe6a0, 0.12 + heat * 0.12, 1e-4);
     }
-    // Brief FX beams (rail slug streaks, laser eyes, tesla, etc.)
-    for (const e of g.effects) {
-      if (e.kind !== 'beam' || (e.t ?? 0) > 0.05) continue;
-      const a = new THREE.Vector3(e.x * S, gh(e.x, e.y) + 2.2, e.y * S);
-      const b = new THREE.Vector3((e.x2 ?? e.x) * S, gh(e.x2 ?? e.x, e.y2 ?? e.y) + 1.8, (e.y2 ?? e.y) * S);
-      let col = 0xfff0a0;
-      const c = e.color ?? '';
-      if (c.includes('8fd0') || c.includes('c8f0') || c.includes('7ec8') || c.includes('9adf')) col = 0x9adfff; // rail
-      else if (c.includes('ffd2') || c.includes('ffe9') || c.includes('fff6')) col = 0xffe9a0; // beacon / sniper
-      else if (c.includes('ff4') || c.includes('ff60') || c.includes('ff50')) col = 0xff6060; // apex laser
-      else if (c.includes('9fe7')) col = 0x9fe7ff; // tesla
-      else if (c.includes('d6f6')) col = 0xd6f6ff; // t103 Conduct chain lightning
-      this.tracer(a, b, col, Math.max(0.12, e.dur ?? 0.1));
+    const born = g.fxTap ?? []; g.fxTap = []; // everything fired since the last frame
+    for (const e of born) if (e.kind === 'beam' && e.x2 != null && e.y2 != null) {
+      const from = this.shotFrom(e.x, e.y), jag = !!(e as { jag?: number }).jag;
+      const mine = from?.own && this.obj instanceof Tower ? { laser: '#ff4040', rail: '#7ec8ff', tesla: '#9fe7ff' }[this.obj.data.projectile as string] : undefined, c = mine ?? (e.color ?? '').toLowerCase(); // a miss down the crosshair keeps the weapon's own light
+      const L = Math.hypot(e.x2 - e.x, e.y2 - e.y), a = from?.p ?? new THREE.Vector3(e.x * S, this.shotEndY(e.x, e.y), e.y * S); let b: THREE.Vector3;
+      if (from?.own && !jag && this.ownEnd && performance.now() - this.ownEnd.t < 250) b = this.ownEnd.p.clone();
+      else if (jag || L < 1) b = new THREE.Vector3(e.x2 * S, this.shotEndY(e.x2, e.y2), e.y2 * S);
+      else { // through the body it hit, then on to the end of its reach
+        const tg = this.shotTarget(e, Math.atan2(e.y2 - e.y, e.x2 - e.x)), k = tg && tg.dist > 0.5 ? L * S / tg.dist : 0;
+        b = new THREE.Vector3(e.x2 * S, k ? a.y + (tg!.y - a.y) * Math.min(k, 3) : gh(e.x2, e.y2) + 1.2, e.y2 * S); 
+      }
+      const round = /^#(ffe08a|fff6d0|ffb35a)$/.test(c), col = /^#(c8f0ff|9adfff|7ec8ff)$/.test(c) ? 0x4ab0ff : /^#(ff4040|ff3355|ff5040)$/.test(c) ? 0xff1c24 : jag ? 0x5cc4ff : /^#[0-9a-f]{6}$/.test(c) ? parseInt(c.slice(1), 16) : 0xffe08a;
+      if (round) F.beam(a, b, 0xffb84a, c === '#fff6d0' ? 0.11 : 0.06, c === '#fff6d0' ? 0.16 : 0.11, 'streak');
+      else F.beam(a, b, col, Math.min(0.3, Math.max(0.13, (e.width ?? 3) * 0.028)), Math.max(0.14, e.dur ?? 0.1), jag ? 'bolt' : 'beam', !!from?.own);
+    }
+    this.shotEnds.length = 0;
+    F.update(g.paused ? 0 : dt, g.projectiles, this.shotWorld, (k, x, y, z) => {
+      this.shotEnds.push(new THREE.Vector3(x, y, z));
+      if (k === 'melon') { this.burst(x, y + 0.2, z, 0xff3348, 9, 0.8); this.burst(x, y + 0.2, z, 0x2f7a2f, 7, 0.9); this.burst(x, y + 0.2, z, 0x1a1410, 4, 0.4); }
+      else if (k === 'gpea') this.burst(x, y, z, 0xd01830, 6, 0.6); else if (k === 'pea' || k === 'seed') this.burst(x, y, z, 0x6fd04a, 3, 0.4); else if (k === 'ice') this.burst(x, y, z, 0xdff8ff, 5, 0.6);
+    });
+    for (const e of born) if (e.kind !== 'beam') {
+      const x = e.x * S, z = e.y * S, c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 > 140 * 140) continue;
+      F.blast(x, this.shotEnds.find((q) => Math.hypot(q.x - x, q.z - z) < 1.6)?.y ?? gh(e.x, e.y) + 0.2, z, (e.r ?? 30) * S, e.kind === 'boom_fire', g.reduceFlash ? 0.35 : 1);
     }
   }
+  /** Height of a chain-lightning joint: the body standing there, else chest height. */
+  private shotEndY(x: number, y: number) { let b: Enemy | null = null, bd = 26; for (const e of this.g.enemies) { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; b = e; } } return b ? this.ey(b) : standH(this.g.map, x, y) + 1.4; }
   /** t103: floating status badges (drop / flame / snowflake / bolt / ice / steam) over the nearest enemies that carry one. */
   private elemIcons: THREE.Sprite[] = [];
   /** t104: fused towers get a gold double halo ring, a soft light column and a ★ medallion over the model. */
@@ -2549,12 +2571,11 @@ export class Possess {
     if (this.unitPh.size > 400) for (const u of this.unitPh.keys()) if (!u.alive) this.unitPh.delete(u);
     this.vm.unitGlb = ug;
     // projectiles (t67: visible in FP, colored/scaled to match shooter kind)
-    let np = 0;
+    this.syncShots(dt);
     let na = 0;
-    for (const p of g.projectiles) { const k = p.o.kind; if (!p.alive || !k.startsWith('acid') || na >= 200) continue;
-      D.position.set(p.x * S, standH(g.map, p.x, p.y) + 1.6 + p.height * SZ, p.y * S);
-      if (k === 'acid_spray') { D.rotation.set(0, -Math.atan2(p.vy, p.vx), Math.PI / 2); D.scale.set(0.16, 0.9, 0.16); }
-      else { D.rotation.set(p.spin * 0.8, 0, p.spin * 0.5); if (k === 'acid_vial') D.scale.set(0.2, 0.42, 0.2); else D.scale.set(0.38, 0.75, 0.38); }
+    for (const p of g.projectiles) { const k = p.o.kind; if (!p.alive || k !== 'acid_spray' || na >= 200) continue;
+      const at = this.shotFx.at(p); if (!at) continue; D.position.set(at.x, at.y, at.z);
+      D.rotation.set(0, -Math.atan2(p.vy, p.vx), Math.PI / 2); D.scale.set(0.16, 0.9, 0.16);
       D.updateMatrix(); this.acidMesh.setMatrixAt(na++, D.matrix); }
     this.acidMesh.count = na; this.acidMesh.instanceMatrix.needsUpdate = true;
     (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y));
@@ -2565,8 +2586,8 @@ export class Possess {
     for (const p of g.projectiles) {
       if (!p.alive || p.o.kind !== 'bee' || nbBee >= 200) continue;
       const ang = Math.atan2(p.vy, p.vx), sc = (p.o.scale ?? 1) * 1.15;
-      const y = standH(g.map, p.x, p.y) + 1.35 + p.height * SZ * 1.25;
-      D.position.set(p.x * S, y, p.y * S);
+      const at = this.shotFx.at(p); if (!at) continue; const y = at.y;
+      D.position.set(at.x, y, at.z);
       D.rotation.set(0, -ang, Math.sin(p.spin * 1.2) * 0.14);
       D.scale.setScalar(sc); D.updateMatrix();
       this.beeBodyMesh.setMatrixAt(nbBee, D.matrix);
@@ -2575,8 +2596,8 @@ export class Possess {
       const flap = Math.sin(p.spin * 5.2) * 0.65;
       for (const side of [-1, 1]) {
         if (nwBee >= 400) break;
-        const wx = p.x * S - Math.sin(ang) * side * 0.16 * sc;
-        const wz = p.y * S + Math.cos(ang) * side * 0.16 * sc;
+        const wx = at.x - Math.sin(ang) * side * 0.16 * sc;
+        const wz = at.z + Math.cos(ang) * side * 0.16 * sc;
         D.position.set(wx, y + 0.18 * sc, wz);
         D.rotation.set(side * (0.45 + flap), -ang, 0);
         D.scale.setScalar(sc); D.updateMatrix();
@@ -2586,23 +2607,6 @@ export class Possess {
     this.beeBodyMesh.count = nbBee; this.beeBodyMesh.instanceMatrix.needsUpdate = true;
     this.beeStripeMesh.count = nbBee; this.beeStripeMesh.instanceMatrix.needsUpdate = true;
     this.beeWingMesh.count = nwBee; this.beeWingMesh.instanceMatrix.needsUpdate = true;
-    for (const p of g.projectiles) {
-      if (!p.alive || np >= 500 || p.o.kind.startsWith('acid') || p.o.kind === 'bee') continue;
-      const k = p.o.kind, ang = Math.atan2(p.vy, p.vx), sc = p.o.scale ?? 1;
-      const y = standH(g.map, p.x, p.y) + 1.5 + p.height * SZ;
-      D.position.set(p.x * S, y, p.y * S);
-      D.rotation.set(0, -ang, 0);
-      // size by kind so darts/shells/peas read differently
-      const sx = k === 'shell' || k === 'melon' ? 2.4 * sc : k === 'boomerang' || k === 'star' ? 1.8 * sc : k === 'dart' || k === 'arrow' ? 1.6 * sc : k === 'bullet' ? 1.1 * sc : 1.35 * sc;
-      const sy = k === 'shell' ? 1.6 : k === 'pea' || k === 'gpea' || k === 'seed' ? 1.5 : 1.0;
-      D.scale.set(sx, sy, sy); D.updateMatrix();
-      this.shotMesh.setMatrixAt(np, D.matrix);
-      this.shotMesh.setColorAt(np++, this.tmpC.setHex(SHOT_COL[k] ?? 0xffe08a));
-    }
-    this.shotMesh.count = np; this.shotMesh.instanceMatrix.needsUpdate = true;
-    if (this.shotMesh.instanceColor) this.shotMesh.instanceColor.needsUpdate = true;
-    // Sync 2D beam FX + continuous Harbor Beacon shaft into FP tracers
-    this.syncBeams(dt);
     this.syncStations(dt); this.syncGates(dt); this.esplanade?.update(dt);
     if (this.night) {
       this.night.update(dt);
@@ -2622,7 +2626,6 @@ export class Possess {
     if (this.bits.length > 400) this.bits = this.bits.filter((b) => b.life > 0);
     this.phys?.step(dt); this.deathParts.update(dt);
     this.bitMesh.count = nbits; this.bitMesh.instanceMatrix.needsUpdate = true; if (this.bitMesh.instanceColor) this.bitMesh.instanceColor.needsUpdate = true;
-    for (const tr of this.tracers) if (tr.life > 0) { tr.life -= dt; if (tr.life <= 0) tr.line.visible = false; }
     // range ring
     const r = this.rangePx() * S; this.ring.visible = r < 15 && !this.spec; // t55/t171: a wide ring floats over lower ground and reads as a cyan line across the horizon -> only short ranges
     this.ring.position.set(me.x * S, standH(g.map, me.x, me.y) + 0.06, me.y * S); this.ring.scale.set(r, 1, r);
