@@ -1945,6 +1945,9 @@ export class Possess {
     const g = this.g; breezeTime.value = g.time;
     this.grass?.tick(eye, g.time); this.kites?.(g.time);
     this.morro?.update(dt); this.cabras?.update(dt); this.openProps?.update(dt, g.paused, g.reduceFlash, this.ocean);
+    // 2026-12-22: moored vessels creak and lap positionally (nothing requested while paused: the rig holds still)
+    if (this.openProps && g.fpAudio?.at3d) for (const hs of this.openProps.drainSounds()) g.fpAudio.at3d(hs.kind, hs.px, hs.py, 0.6);
+    else this.openProps?.drainSounds();
     this.syncParked(); this.syncEntities(dt); this.syncElemIcons(); this.syncFused();
     if (this.ov2?.downed) (this.downed ??= new DownedMarks(this.scene, S, (x, y) => standH(g.map, x, y))).sync(this.ov2, this.camera.position);
   }

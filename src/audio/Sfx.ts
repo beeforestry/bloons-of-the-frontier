@@ -10,7 +10,7 @@ import { Mix } from './mix';
 const SP_2D = new Set<string>(['pop', 'splat', 'explosion', 'smash', 'zap', 'boss', 'mac', 'laser', 'hypno', 'emp', 'fuse']);
 /** Base loudness per positional voice (before distance): heavy guns carry, darts and pops don't. */
 const SP_LOUD: Record<string, number> = { cannon: 1, explosion: 1, mac: 1, smash: 0.9, boss: 0.9, marksman: 0.85, rail: 0.8, chaingun: 0.7, rifle: 0.65, smg: 0.55, beam: 0.5, laser: 0.5,
-  zap: 0.5, emp: 0.6, dart: 0.4, arrow: 0.4, melee: 0.45, bite: 0.45, pop: 0.42, splat: 0.42, hypno: 0.4, fuse: 0.35, hit: 0.3 };
+  zap: 0.5, emp: 0.6, creak: 0.5, lap: 0.32, dart: 0.4, arrow: 0.4, melee: 0.45, bite: 0.45, pop: 0.42, splat: 0.42, hypno: 0.4, fuse: 0.35, hit: 0.3 };
 /** Inverse-distance model reference (m): full level within REF, then REF / d. */
 const SP_REF = 5;
 /** aaa audio: own shots that briefly duck the ambience (depth, release s, optional dip of the world bus) so the report punches through. */
@@ -130,6 +130,30 @@ export class Sfx {
     try { this.fpRecipe(n, k); } finally { this.dst = null; this.vs = 1; }
     const dk = OWN_DUCK[n]; if (dk && m && this.sp) { m.duck(dk[0], dk[1], dk[2] ?? 0); this.mixStats.ownDucks++; }
   }
+  /** 2026-12-22: moored wooden hulls. creak = strained timber groan (slow stick-slip pitch wobble, a couple of ticks);
+   *  lap = soft water slap against the planks (low noise swell + a brighter splash). */
+  private hullRecipe(n: 'creak' | 'lap') {
+    const c = this.ctx!, t = c.currentTime + this.dOff;
+    if (n === 'creak') {
+      const f0 = 95 + Math.random() * 70, dur = 0.55 + Math.random() * 0.5;
+      for (const [mul, vol, type] of [[1, 0.16, 'sawtooth'], [2.01, 0.06, 'triangle']] as const) {
+        const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain();
+        o.type = type; o.frequency.setValueAtTime(f0 * mul, t); o.frequency.exponentialRampToValueAtTime(f0 * mul * (0.72 + Math.random() * 0.2), t + dur);
+        lfo.frequency.value = 9 + Math.random() * 9; lg.gain.value = f0 * mul * 0.035; lfo.connect(lg); lg.connect(o.frequency);
+        f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 1.2;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * this.vs, t + dur * 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(f); f.connect(g); g.connect(this.dst ?? this.master!);
+        o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+      }
+      const ticks = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < ticks; i++) this.burst(0.025, 0.05, 1100 + Math.random() * 900, 4, dur * (0.15 + 0.7 * Math.random()));
+      this.spEnd = Math.max(this.spEnd, t + dur + 0.1);
+    } else {
+      this.burst(0.32, 0.22, 420 + Math.random() * 200, 0.7);
+      this.burst(0.16, 0.08, 1900 + Math.random() * 700, 0.9, 0.03);
+      this.tone('sine', 260 + Math.random() * 80, 120, 0.12, 0.04, 0.01);
+    }
+  }
   private fpRecipe(n: FpSfxName, k = 1) {
     const j = 0.94 + Math.random() * 0.12; // small per-shot pitch jitter so auto fire doesn't sound like a loop
     switch (n) {
@@ -239,7 +263,7 @@ export class Sfx {
     this.dst = out; this.vs = (SP_2D.has(n) ? Math.min(1.4, loud * 1.6) : loud * 0.85) * (occ ? 0.55 : 1) * jit; this.spEnd = t;
     // far shots arrive late (speed of sound), capped so a 300 m volley doesn't feel laggy
     this.dOff = MIX_ON && d > 20 ? Math.min(0.25, d / 343) : 0; if (this.dOff) this.mixStats.delayed++;
-    try { if (SP_2D.has(n)) this.recipe2d(n as SfxName); else this.fpRecipe(n as FpSfxName); }
+    try { if (n === 'creak' || n === 'lap') this.hullRecipe(n); else if (SP_2D.has(n)) this.recipe2d(n as SfxName); else this.fpRecipe(n as FpSfxName); }
     finally { this.dst = null; this.vs = 1; this.dOff = 0; }
     if (WORLD_DUCK.has(n) && this.mix && gain > 0.2) { this.mix.duck(Math.min(0.6, gain * 0.7), 0.8); this.mixStats.worldDucks++; }
     this.spVoices.push({ n, out, pan, lp, end: this.spEnd + 0.05, pri: gain, d, az });

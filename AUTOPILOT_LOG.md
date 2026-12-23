@@ -391,3 +391,32 @@ No commits, branches, stashes or local changes from those days. The box was repl
 - Subtle spatialized creaking timber / lapping hull water audio near the moored rowboat and anchored Dutch ship (reusing `sfx3d`).
 - Night-mode lantern glow boost + faint ground warm decal on El Morro Overrun night rounds.
 - Fix the 3 pre-existing `e2e_t80.py` baseline checks (async parked GLB wait + plaza height delta).
+
+## 2026-12-23 — Moored hull sounds in first person: timber creaks and water laps (shipped)
+
+**TRELLIS.2 (priority 1).** Attempted the reactor (next in the queue; `bldg_reactor_trellis` is not shipped yet, and pad buildings already render in first person through `buildingGlb()` / `buildingMesh3d()`). Anonymous only, run with `env -u HF_TOKEN`, so Sebastián's HF_TOKEN was **not used**, per his 2026-12-22 instruction:
+- `cpuai/TRELLIS-2`: anonymous ZeroGPU quota exhausted ("180s requested vs. 95s left", retry in ~24 h).
+- `prithivMLmods/TRELLIS.2-Text-to-3D`: anonymous request refused ("requested GPU duration (240s) is larger than the maximum allowed").
+- `microsoft/TRELLIS.2`: same refusal (360s).
+No GLB was generated, so this run went to the fallback.
+
+**What shipped.** The uncommitted hull-sound work found in `/workspace/bof_base` (dated 2026-12-22, the "spatialized creaking timber / lapping hull water" idea from the 12-21 log). It was copied into this worktree on top of origin/main a2b613c and checked there. `/workspace/bof_base` was left untouched.
+- The moored vessels in first person now make sound: the Dutch merchant ship in the bay north of El Morro and the rowboat off the south shore of Isla de Cabras.
+- **Creak:** a strained timber groan with a slow stick-slip pitch wobble and 1–3 small ticks. It comes every ~5.5–10 s on the heavy ship and ~3.8–7 s on the rowboat, sooner when the hull is working (tilt changing).
+- **Lap:** a soft water slap (low noise swell, a brighter splash and a short low tone) each time the ripple at the hull rises through a crest.
+- Both play positionally through the existing 3D audio (`sfx.at3d`, HRTF/pan, distance falloff, occlusion). They are requested by `OpenPropsRig` and drained by `Possess.ambient()` (the survival spectate path hears them too). Nothing is requested while paused.
+- Porting note: origin/main had moved the open-props update into `Possess.ambient()`, so the drain hook went there instead of the old tick location. One conflict, resolved by hand.
+- Procedural audio only: no assets, no sim, balance, UI or map changes.
+- Test: `tests/e2e_hullsound.py` (from the same uncommitted work, screenshot names dated 12-23).
+
+**Tests.**
+- `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS.
+- `tests/e2e_hullsound.py` (served under `/bloons-of-the-frontier/`): PASS on El Morro and Isla de Cabras. The rig requested creaks and laps, they played positionally near each vessel, pause held them, and there were 0 console errors.
+- Core `e2e_t53` and `e2e_t97` (prefix URL): PASS.
+- Core `e2e_t80`: the same 3 known baseline failures (parked GLB count 0/5, plaza/deck height delta, "F exit Raider Buggy" walk-up prompt), and no others. 0 console errors.
+
+**Ideas for next time.**
+- Reactor TRELLIS.2 once anonymous quota resets (~24 h), or once Sebastián approves using his HF_TOKEN.
+- Next in the TRELLIS queue: unsc_depot, frost_wallnut_bastion, solar_pea_fusion, gatling_cherry_bomber, repeater_gatling, chomper, hypno_shroom, banana_drop.
+- The Dutch ship in the El Morro bay renders almost black in daylight. Check its GLB materials / lighting.
+- Night-mode lantern glow boost; fix the 3 pre-existing e2e_t80 baseline checks.

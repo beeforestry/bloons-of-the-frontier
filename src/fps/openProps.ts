@@ -316,6 +316,11 @@ type VesselState = {
   roll: number;
   yaw: number;
   foamScale: number;
+  /** 2026-12-22: map px of the mooring (positional hull audio) */
+  px: number; py: number;
+  prevTilt: number;
+  creakIn: number;
+  lapPhase: number;
 };
 
 type LanternState = {
@@ -365,11 +370,18 @@ export type OpenPropsInfo = {
     maxTilt: number;
     tilts: number[];
   };
+  hullSounds: { creaks: number; laps: number };
 };
+
+/** 2026-12-22: a positional hull sound asked for by a moored vessel (played by Possess through FpAudio.at3d). */
+export type HullSound = { kind: 'creak' | 'lap'; px: number; py: number; name: string };
 
 export class OpenPropsRig {
   private t = 0;
   private ticks = 0;
+  private sounds: HullSound[] = [];
+  /** cumulative counters for tests */
+  hullSounds = { creaks: 0, laps: 0 };
   constructor(
     readonly mapId: string,
     readonly group: THREE.Group,
@@ -379,6 +391,9 @@ export class OpenPropsRig {
     private readonly plants: PlantState[],
     private readonly textures: THREE.Texture[],
   ) {}
+
+  /** Sounds requested since the last call (cleared). */
+  drainSounds(): HullSound[] { const s = this.sounds; this.sounds = []; return s; }
 
   update(dt: number, paused: boolean, reduceFlash: boolean, ocean: Ocean | null) {
     if (paused) return;
@@ -416,6 +431,19 @@ export class OpenPropsRig {
       v.foam.rotation.set(-Math.PI / 2, 0, yaw);
       v.foam.scale.set(v.foamScale, v.foamScale, 1);
       v.foamMat.opacity = (v.heavy ? 0.42 : 0.36) + 0.09 * ripple;
+
+      // 1b. Hull audio: timber creaks when the hull works (tilt changing), lapping water on each ripple crest at the hull
+      const tilt = v.pitch + v.roll, work = Math.abs(tilt - v.prevTilt) / Math.max(step, 1e-3); v.prevTilt = tilt;
+      v.creakIn -= step * (1 + Math.min(2.5, work * 12));
+      if (v.creakIn <= 0) {
+        v.creakIn = (v.heavy ? 5.5 : 3.8) + Math.random() * (v.heavy ? 4.5 : 3.2);
+        this.sounds.push({ kind: 'creak', px: v.px, py: v.py, name: v.name }); this.hullSounds.creaks++;
+      }
+      const lp = Math.sin(this.t * (v.heavy ? 1.15 : 2.1) + v.phase);
+      if (v.lapPhase <= 0 && lp > 0) { // rising through the crest: water slaps the hull
+        this.sounds.push({ kind: 'lap', px: v.px, py: v.py, name: v.name }); this.hullSounds.laps++;
+      }
+      v.lapPhase = lp;
     }
 
     // 2. Warm flickering colonial lantern glow (steady/subtle if reduceFlash is enabled)
@@ -480,6 +508,7 @@ export class OpenPropsRig {
         avgIntensity: avgInt,
         intensities: lInts,
       },
+      hullSounds: { ...this.hullSounds },
       plants: {
         count: this.plants.length,
         maxTilt,
@@ -583,6 +612,10 @@ export async function placeOpenProps(mapId: string, scene: THREE.Scene, g: Groun
         roll: 0,
         yaw: p.ry ?? 0,
         foamScale: 1,
+        px: p.x, py: p.y,
+        prevTilt: 0,
+        creakIn: heavy ? 3.5 : 2.2,
+        lapPhase: 0,
       });
     } else {
       const fp = footprint(o, RECENTER.has(p.name), wx, wz);

@@ -60,14 +60,16 @@ export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: bool
   /** survival perks: the game's audio bus (master gain), so extra cues follow volume / mute */
   bus?(): { ctx: AudioContext; out: AudioNode } | null;
   /** 2026-11-24: first-person ear (camera) for positional sound, mutated in place each frame; null = left first person. */
-  listener?(l: Listener3d | null): void }
+  listener?(l: Listener3d | null): void;
+  /** 2026-12-22: positional hull sound (timber creak / water lap) of a moored vessel at map px (x, y). */
+  at3d?(n: 'creak' | 'lap', x: number, y: number, lift?: number): void }
 /** 2026-11-24: the first-person listener. x/y/z = camera in metres (three.js axes: x = px*S, z = py*S, y up), yaw as Possess,
  *  S = metres per map px, ground(px, py) = ground height in metres, hrtf = HRTF panning (else equal-power), cap = max voices. */
 export interface Listener3d { x: number; y: number; z: number; yaw: number; S: number; ground(px: number, py: number): number; hrtf: boolean; cap: number
   /** aaa audio: 0..1 hp of the possessed body (low = muffled world), walls / roof = 0..1 enclosure (reverb), los = true when a wall blocks (x, y, z) m. */
   hp?: number; walls?: number; roof?: number; touch?: boolean; los?(x: number, y: number, z: number): boolean }
 /** Sounds that can play positionally in first person: weapon reports + world pops / blasts. */
-export type Sfx3dName = FpSfxName | 'pop' | 'splat' | 'explosion' | 'smash' | 'zap' | 'boss' | 'mac' | 'laser' | 'hypno' | 'emp' | 'fuse';
+export type Sfx3dName = FpSfxName | 'creak' | 'lap' | 'pop' | 'splat' | 'explosion' | 'smash' | 'zap' | 'boss' | 'mac' | 'laser' | 'hypno' | 'emp' | 'fuse';
 export type AmbientKind = 'morro' | 'cabras';
 export type SfxName = 'select' | 'command' | 'fire' | 'laser' | 'rail' | 'pop' | 'splat' | 'explosion' | 'ability' | 'mac' | 'coin' | 'orb' | 'upgrade' | 'error' | 'fuse' | 'emp' | 'hypno' | 'boss' | 'smash' | 'zap' | 'wave' | 'victory' | 'defeat' | 'radioCall' | 'radioPulse' | 'radioLock';
 export interface Strike { kind: 'mac' | 'heal'; x: number; y: number; ang: number; t: number; hit: Set<number>; segs: number; owner?: number; /** MAC: the exact aimed point (clears terrain there even when the sweep snaps to a lane). */ aim?: Vec }
