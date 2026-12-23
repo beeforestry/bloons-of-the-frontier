@@ -529,8 +529,8 @@ Applies to timed Overrun and Hive Rounds, alone with AI squadmates or online. Br
   to switch) until one of them revives you or they all fall. There is no bleed-out timer.
 - **Reviving:** stand within 2.8 m and press F (Ⓨ, or the Revive button on touch), then stay close for 3.5 s. The fallen
   player gets up with half health and the reviver earns 100 ★. Walking away cancels it.
-- **Second fall:** you pick what to rise as: Scavenger, Hunter, Charger, Brood Sac, or a boss (Bile Titan, Heavy Scarab
-  Walker, Zombie Dreadnought). Bosses take 12 s to rise (30 s after being killed) and only one player can be a boss at a time.
+- **Second fall:** you pick what to rise as: Scavenger, Hunter, Charger, Brood Sac, Beekeeper, or a boss (Bile Titan, Heavy
+  Scarab Walker, Zombie Dreadnought, Zeppelin), see *Playable monsters* below. Bosses take 12 s to rise (30 s after being killed) and only one player can be a boss at a time.
 - **AI squadmates** (`src/overrun/bots.ts`) play by the player's rules: they aim with a reaction time and can miss, reload,
   walk the ramps, revive, open supply drops, and spend their own ★ on perks, stations, gates, towers and tower tiers.
 - Online, a player whose device freezes while its 3D view loads is no longer dropped from the match (`Net.busy`).
@@ -650,6 +650,29 @@ From wave 19 the Threat Brief used to sit over the map all match on a computer. 
 
 ## Solid walls in first person (t199)
 On El Morro you could step through walls, drop off them, walk out to sea and reach the edge of the world: the wall check looked at one point, once per frame, and only at the ground's height. Now the sim asks `Possess.footBlocked` about every small step: the ground at three points, two rays against the walls as drawn, deep water and the map's edge. On Isla de Cabras the little fort's walls count too. In co-op the host follows where the guest really walked instead of walking a second copy. A trooper sent on top of a wall from the map steps down to the nearest open ground instead of being boxed in. Test: `npm run build && npm run test:walls`, two players: `python tests/e2e_walls_mp.py`.
+
+## El Morro without invisible walls (t209)
+You can jump down from anything and hop onto low steps; only what is drawn as a wall stops you. The vault over the sally port is back, so the north and south decks connect. In Hive Rounds, jumping the bastion wall opens that zone. AI squadmates jump down after you. Tests: `npm run test:reach` floods the fort with the walking rules and checks that every deck, yard and lawn can be reached; `node tests/e2e_walls.mjs` checks that nobody walks through or up a wall, out to sea or off the map.
+
+## You have to aim (t209)
+In first person a shot only hits what the crosshair is on. Aim assist (`AIM_ASSIST` in `Possess.ts`) widens the bodies by a hair with a mouse and a little more with a thumb or a pad, and slows the look while on target. Before, a shot that missed could still hit whoever stood along the way you faced. A tower's homing bees still pick their own target. Losing the window lets go of the trigger. Test: `npm run test:aim`.
+
+## Playable monsters (t209)
+Survivors run at about 5 m/s, so every monster now keeps up when it runs (Shift, L3 or RUN on touch).
+
+| Monster | Walk / run (m/s) | Q | R |
+| --- | --- | --- | --- |
+| Scavenger | 7.4 / 9.8 | Skitter | – |
+| Hunter | 6.2 / 8.6 | Pounce | – |
+| Charger | 5.2 / 7.2 | Charge | – |
+| Brood Sac | 4.8 / 6.6 | Spawn brood | – |
+| Beekeeper | 5 / 7 | Hive smoke | Bee swarm |
+| Bile Titan (boss) | 4.8 / 7.4 | Acid burst | Hatch swarm |
+| Heavy Scarab Walker (boss) | 5 / 7.2 | Hive laser | Release hunters |
+| Zombie Dreadnought (boss) | 4.6 / 7.8 | Ground smash | Hurl boulder |
+| Balloon Zeppelin (boss) | 8 / 12.5 | Carpet bombs | Drop the swarm |
+
+The giants' steps hurt whoever is near, more when they run. The Zeppelin flies where you look (Space up, C down), over walls and water, and rams: the faster, the harder. Numbers: `OV_MONSTERS`, `STOMP`, `FLY`, `LOB` in `src/overrun/data.ts`; rules in `powers.ts`. Test: `npm run test:monster`.
 
 ## Bug reports without an account (t199)
 **Send** in the 🐞 form (F8) used to open a GitHub page, so testers without a GitHub account could not report. It now delivers the report itself, with the picture, and says so. If there is no connection the report is kept and sent the next time the game opens. GitHub is still there as its own button. The turn-your-phone card in first person has its own report button.
