@@ -33,7 +33,7 @@ import { ABILITIES } from '../data/abilities';
 import { PCOLORS } from '../core/players';
 import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
-import { groundH, heights, standH, setFineHeights, rawH } from '../data/terrain';
+import { groundH, heights, standH, setFineHeights, rawH, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
@@ -53,6 +53,7 @@ import { WormSwarm3D } from './wormSwarm';
 import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
+import { DownedMarks, SpecBar } from './downed';
 import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM } from './glbModels';
 import { setMatQuality, matOf } from './mats';
 import { towerMesh, buildingMesh3d, BUILDING_3D_IDS } from './towers3d';
@@ -130,7 +131,7 @@ const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 export const WEAK_HEAD = 0.68, WEAK_LEGS = 0.36;
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
 const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, bile_titan: 2.65 };
-export const CLIMB = { ahead: 0.45, maxSlope: 1.3, maxDrop: 1.3 };
+export { CLIMB };
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
@@ -198,7 +199,7 @@ function badgeTex(k: Badge): THREE.CanvasTexture {
 }
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export class Possess {
-  readonly g: Game; readonly obj: Target; readonly isTower: boolean;
+  readonly g: Game; obj: Target; readonly isTower: boolean;
   /** t78: possessing a turned Overrun monster (bite + ability instead of a gun). */
   readonly isBug: boolean; readonly ovr: boolean;
   /** t78: monster ability presses (sent with the control state). */
@@ -397,7 +398,7 @@ export class Possess {
     this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.overrun?.rounds ? 'dusk' : 'day', this.vm.quality, this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root });
     this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.perkKit = new FpPerkKit({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, touch: this.touch, ov: this.g.overrun as unknown as Overrun, g: this.g,
-      weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
+      weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle || this.spec) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
       project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.build = new FpBuild({ scene: this.scene, g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y), model: (id) => this.protoModel(id), touch: this.touch }, this.g.overrun as unknown as BuildOv);
     if (this.build) this.towerMenu = new TowerMenu({ g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y) }, this.g.overrun as unknown as TowerMenuOv);
@@ -415,7 +416,9 @@ export class Possess {
     const look = near ?? this.stations[0]?.rack ?? { x: this.g.map.width / 2, y: this.g.map.height / 2 };
     this.yaw = Math.atan2(-(look.x - obj.x), -(look.y - obj.y));
     this.ctl.aim = Math.atan2(look.y - obj.y, look.x - obj.x);
-    this.g.possessCtl(obj, this.ctl); this.g.speed = 1;
+    if (this.ovr && obj instanceof Unit && this.ov2?.me?.role === 'down') { this.vehId = obj.data.id; this.startSpec(obj); } // t197: opened while you're on the ground
+    else this.g.possessCtl(obj, this.ctl);
+    this.g.speed = 1;
     this.resize(); addEventListener('resize', this.resize);
     logEvent(`possess: ${this.isTower ? 'tower ' : this.isBug ? 'monster ' : 'unit '}${obj.data.id}`);
     this.last = performance.now(); this.raf = requestAnimationFrame(this.loop);
@@ -837,12 +840,15 @@ export class Possess {
       // t78: a turned monster sees its own head, mandibles and front legs (its t76 GLB) at the bottom of the view
       const glb = ENEMY_GLB[o.data.id]; if (!glb) return;
       const model = await loadGlbClone(glb); if (!this.alive) return;
-      const k = Math.max(0.6, o.data.radius * SZ * 1.6);
+      const k = o.data.boss ? Math.max(1, o.data.radius * SZ * 0.9) : Math.max(0.6, o.data.radius * SZ * 1.6); // t197: bosses at the size others see them
       model.scale.setScalar(k); model.rotation.y = Math.PI / 2; model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model), h = box.max.y - box.min.y, len = box.max.z - box.min.z;
       this.bugEye = Math.max(0.55, h * 0.95);
       // eye just behind the head: the front ~third of the body shows under the crosshair
       model.position.set(-(box.min.x + box.max.x) / 2, -box.min.y - this.bugEye - h * 0.14, -box.min.z - len * 0.4);
+      if (o.data.boss) { // t197: a boss is seen from just behind and above its head, so its shoulders and arms fill the bottom of the view
+        this.bugEye = h * 0.98; model.position.y = -box.min.y - this.bugEye - h * 0.1; model.position.z = -(box.min.z + box.max.z) / 2 - len * 0.5 - h * 0.32;
+      }
       model.traverse((x) => { x.castShadow = false; });
       const g = new THREE.Group(); g.add(model);
       return swap(g, new THREE.Vector3(0, -this.bugEye * 0.6, -len * 0.4), new THREE.Vector3(0, 0, 0), 'bug_' + glb, 0.01);
@@ -1271,8 +1277,9 @@ export class Possess {
         else if (e.button === 0) { if (!this.locked) void cv.requestPointerLock?.(); else this.build.confirm(e.shiftKey); }
         return;
       }
-      if (!this.touch && e.button === 2) { this.setAds(true); return; }
+      if (!this.touch && e.button === 2) { if (this.spec) this.specStep(-1); else this.setAds(true); return; }
       if (this.touch || e.button !== 0) return;
+      if (this.spec) { if (this.locked) this.specStep(1); else void cv.requestPointerLock?.(); return; }
       if (!this.locked) { void cv.requestPointerLock?.(); }
       this.firing = true;
     });
@@ -1284,7 +1291,7 @@ export class Possess {
     // touch: left 40% = move stick (troops), elsewhere = look drag; FIRE button
     const tl = $('touch');
     tl.addEventListener('pointerdown', (e) => {
-      if (!this.isTower && e.clientX < innerWidth * 0.4 && this.joy.id < 0 && this.el.joy) { this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; this.el.joy.classList.remove('home'); Object.assign(this.el.joy.style, { display: 'block', left: e.clientX - 60 + 'px', top: e.clientY - 60 + 'px' }); }
+      if (!this.isTower && !this.spec && e.clientX < innerWidth * 0.4 && this.joy.id < 0 && this.el.joy) { this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; this.el.joy.classList.remove('home'); Object.assign(this.el.joy.style, { display: 'block', left: e.clientX - 60 + 'px', top: e.clientY - 60 + 'px' }); }
       else if (this.lookId < 0) { this.lookId = e.pointerId; this.lookX = e.clientX; this.lookY = e.clientY; }
     });
     tl.addEventListener('pointermove', (e) => {
@@ -1327,6 +1334,11 @@ export class Possess {
     const assist = this.ctl.target ? 0.55 : 1; // light aim assist: look slows while the crosshair is on an enemy
     const px = (2.9 / 0.0022) * dt * assist; // ~2.9 rad/s at full tilt
     if (s.rx || s.ry) this.look(curve(s.rx) * px, curve(s.ry) * px * 0.75);
+    if (this.spec) {
+      if (s.pressed(BTN.B)) { this.exit(); return ''; } if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
+      if (s.pressed(BTN.RB) || s.pressed(BTN.A)) this.specStep(1); if (s.pressed(BTN.LB)) this.specStep(-1);
+      return 'LB/RB Switch ally · Ⓡ Look · Ⓑ Tactical map · ☰ Pause';
+    }
     this.padMove.x = this.isTower ? 0 : s.lx; this.padMove.y = this.isTower ? 0 : s.ly;
     this.padFire = s.rt > 0.35;
     const ads = s.lt > 0.35; if (ads !== this.padAds) { this.padAds = ads; this.setAds(ads); }
@@ -1469,8 +1481,14 @@ export class Possess {
   private onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.closest?.('input,textarea,#bug-report,.br-overlay')) return;
     const k = e.key.toLowerCase();
-    if (k === 'shift' && this.canScope) this.setAds(true);
+    if (this.spec) { /* handled below */ } else if (k === 'shift' && this.canScope) this.setAds(true);
     else if (k === 'shift' && this.canIron) { this.sprint = true; this.setAds(false); }
+    if (this.spec) { // t197: watching: switch ally, tactical map, pause
+      e.stopImmediatePropagation(); if (k === 'tab' || k === ' ') e.preventDefault(); if (e.repeat) return;
+      if (k === 'escape' || k === 'e' || k === 'tab') this.exit(); else if (k === 'p') this.setPause(!this.g.paused);
+      else if (k === 'd' || k === 'arrowright' || k === ' ') this.specStep(1); else if (k === 'a' || k === 'arrowleft') this.specStep(-1);
+      return;
+    }
     e.stopImmediatePropagation(); // the 2D game's hotkeys (WASD pan, Space, Q...) don't apply while possessed
     if (!this.build?.active && this.perkKit?.key(k, e.repeat)) return; // V perks (and the shop's own keys while it is open)
     if (k === 'escape' && this.build?.active) { this.build.toggle(false); return; } // Esc first closes the build bar
@@ -1809,8 +1827,76 @@ export class Possess {
     if (o instanceof Tower) return this.v.set(o.x * S, gh + (o.data.id === 'unsc_tank' ? 3.4 : o.data.id === 'unsc_heli' ? 7.6 + Math.sin(performance.now() / 640) * 0.15 : o.data.id === 'unsc_destroyer' ? 4.2 : o.data.id === 'unsc_beacon' ? 9.5 + o.tier * 0.4 : 2.7 + o.tier * 0.15), o.y * S);
     return this.v.set(o.x * S, gh + (o.data.id === 'scorpion' ? 3.3 : o.data.vehicle ? 2.4 : 1.65), o.y * S);
   }
+  // ------------------------------------------------------------------ t197: watching the team while you're down
+  /** Watching an ally from outside (you're on the ground); `obj` is then that ally. */
+  spec = false; private specBar: SpecBar | null = null; private downed: DownedMarks | null = null; private lostT = 0; private specD = 4.2;
+  private get ov2() { return this.g.overrun as unknown as Overrun | null; }
+  private allies() { return this.ov2?.survivors().filter((p) => p.unit?.alive) ?? []; }
+  private startSpec(u: Unit) {
+    this.spec = true; this.obj = u; this.setAds(false); this.firing = this.padFire = false; this.sprint = false; this.keys.clear();
+    this.build?.toggle(false); if (this.perkKit?.open) this.perkKit.shop.toggle(false);
+    this.flashT = 0; this.flash.visible = false; this.flashLight.intensity = 0; // the last shot's light must not hang over the ally you watch
+    this.root.classList.add('spec'); this.gun.visible = false; this.specName(); this.behind(u);
+    if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
+  }
+  private endSpec(u: Unit) {
+    this.spec = false; this.obj = u; this.lostT = 0; this.lastHp = -1; this.lastShot = -1; this.gun.visible = true; this.raiseK = 1; this.root.classList.remove('spec'); if (this.specBar) this.specBar.el.hidden = true;
+    this.pitch = 0; this.specName(); this.g.possessCtl(u, this.ctl);
+  }
+  /** Turn the view to look the way `u` is looking. */
+  private behind(u: Unit) { const a = u.manual?.aim ?? (u.facing > 0 ? 0 : Math.PI); this.yaw = Math.atan2(-Math.cos(a), -Math.sin(a)); this.pitch = -0.12; }
+  private specName() { const nm = this.root.querySelector('.ps-me .nm'), o = this.obj; if (nm && o instanceof Unit && !this.kit) nm.textContent = ovUnit(o.data.id).name; }
+  /** Watch the next (1) / previous (-1) ally still standing. */
+  specStep(d: number) {
+    const L = this.allies(); if (!this.spec || !L.length) return;
+    const i = L.findIndex((p) => p.unit === this.obj), u = L[(i + d + L.length * 2) % L.length].unit!; if (u === this.obj) return;
+    this.obj = u; this.specName(); this.behind(u);
+  }
+  /** Follow the local player's fate: down -> watch, revived (or Second Wind) -> back in your own shoes, turned -> leave. False = left. */
+  private specSync(dt: number): boolean {
+    const p = this.ov2?.me, o = this.obj; if (!p || !(o instanceof Unit)) return true;
+    if (p.role === 'survivor' && p.unit?.alive) { if (p.unit !== o) this.endSpec(p.unit); return true; }
+    if (p.role === 'down') {
+      const L = this.allies(); this.lostT = 0;
+      if (!this.spec) this.startSpec(L[0]?.unit ?? o); else if (!o.alive && L.length) { this.obj = L[0].unit!; this.specName(); this.behind(L[0].unit!); }
+      return true;
+    }
+    if (p.role === 'survivor' && (this.lostT += dt) < 1.5) { if (!this.spec && !o.alive) this.startSpec(o); return true; } // just fell: the host's verdict is a moment away
+    if (this.spec || !o.alive) { this.exit(); return false; }
+    return true;
+  }
+  /** One frame of watching: a camera over the ally's shoulder that you can turn freely. */
+  private specTick(dt: number): boolean {
+    const g = this.g, o = this.obj as Unit, S0 = S, h = standH(g.map, o.x, o.y), pivot = new THREE.Vector3(o.x * S0, h + (o.data.vehicle ? 2.8 : 1.9), o.y * S0);
+    this.camera.rotation.set(this.pitch, this.yaw, 0); const back = new THREE.Vector3(0, 0, 1).applyEuler(this.camera.rotation);
+    const far = o.data.vehicle ? 7.5 : 4.2, w = this.occl.hit(pivot, back, far + 0.3), want = Math.max(0.6, w ? w.dist - 0.3 : far);
+    this.specD = want < this.specD ? want : this.specD + (want - this.specD) * Math.min(1, dt * 4);
+    const eye = pivot.clone().addScaledVector(back, this.specD); eye.y = Math.max(eye.y, standH(g.map, eye.x / S0, eye.z / S0) + 0.35);
+    this.camera.position.copy(eye); this.gun.visible = false; this.wall = null;
+    if (this.fovNow !== 70) { this.fovNow = 70; this.camera.fov = 70; this.camera.updateProjectionMatrix(); }
+    this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
+    this.occl.pump(this.locked || pad.active ? 4 : 8); this.ctl.aim = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); this.ctl.fire = false; this.ctl.target = null;
+    g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, eye.y, this.seaNear());
+    const ear = this.earOf(); ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.hp = 1; g.fpAudio?.listener?.(ear);
+    this.ambient(dt, eye); const ov = this.ov2, me = ov?.me;
+    if (ov && me?.role === 'down') {
+      const bar = (this.specBar ??= new SpecBar(this.root, (d) => this.specStep(d))), L = this.allies(); bar.el.hidden = false;
+      bar.update(ov, me, L.find((p) => p.unit === o) ?? null, L.length > 1, this.touch, pad.active);
+    }
+    this.hud(dt); return true;
+  }
+  private earOf() { const g = this.g; return this.ear ??= { x: 0, y: 0, z: 0, yaw: 0, S, ground: (px: number, py: number) => standH(g.map, px, py), hrtf: true, cap: 14 }; }
+  /** The living world around the view, whoever is looking. */
+  private ambient(dt: number, eye: THREE.Vector3) {
+    const g = this.g; breezeTime.value = g.time;
+    this.grass?.tick(eye, g.time); this.kites?.(g.time);
+    this.morro?.update(dt); this.cabras?.update(dt); this.openProps?.update(dt, g.paused, g.reduceFlash, this.ocean);
+    this.syncParked(); this.syncEntities(dt); this.syncElemIcons(); this.syncFused();
+    if (this.ov2?.downed) (this.downed ??= new DownedMarks(this.scene, S, (x, y) => standH(g.map, x, y))).sync(this.ov2, this.camera.position);
+  }
   /** Returns false once possession ended. */
   tick(dt: number): boolean {
+    if (this.ovr && !this.isBug && !this.isTower && this.g.state === 'playing') { if (!this.specSync(dt)) return false; if (this.spec) { if (this.g.speed !== 1) this.g.speed = 1; return this.specTick(dt); } }
     const g = this.g, o = this.obj;
     if (!o.alive || g.state !== 'playing' || (o.possessedBy >= 0 && o.possessedBy !== g.localPid && g.net !== 'solo')) { this.exit(o.alive ? undefined : this.ovr ? undefined : `${this.isTower ? 'Tower' : 'Troop'} lost — back to the map`); return false; }
     if (g.speed !== 1) g.speed = 1;
@@ -1932,7 +2018,7 @@ export class Possess {
     // ambience (2026-11-18): sea / wind / gull ambience bed for the coastal maps (stronger wind up on the walls)
     g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, this.camera.position.y, this.seaNear());
     // 2026-11-24: positional sound: the camera is the ear (HRTF unless on the low tier; fewer voices on touch / low)
-    const ear = this.ear ??= { x: 0, y: 0, z: 0, yaw: 0, S, ground: (px: number, py: number) => standH(g.map, px, py), hrtf: true, cap: 14 };
+    const ear = this.earOf();
     ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.S = S; ear.hrtf = this.vm.quality !== 'low'; ear.cap = this.vm.quality === 'low' ? 6 : this.touch ? 8 : 14;
     // aaa audio: surroundings (reverb / ambience dulling), health (low-hp muffle) and wall occlusion for the mix
     this.space.losBudget = this.touch ? 3 : 4; this.space.update(this.occl, eye, this.vm.quality === 'low' ? 0 : this.touch ? 11 : 22); ear.walls = this.space.walls; ear.roof = this.space.roof; ear.touch = this.touch;
@@ -1942,15 +2028,7 @@ export class Possess {
     this.weaponFeel(dt, bobA);
     this.updateAds(dt);
     if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.setAds(false); this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
-    breezeTime.value = g.time;
-    this.grass?.tick(eye,g.time);
-    this.kites?.(g.time);
-    this.morro?.update(dt); this.cabras?.update(dt);
-    this.openProps?.update(dt, g.paused, g.reduceFlash, this.ocean);
-    this.syncParked();
-    this.syncEntities(dt);
-    this.syncElemIcons();
-    this.syncFused();
+    this.ambient(dt, eye);
     this.hud(dt);
     return true;
   }
@@ -2317,11 +2395,11 @@ export class Possess {
     // troops (instanced), coloured by faction / co-op owner. t77: Vanguard troops use their own per-tier Blender GLB set.
     let nu = 0; const ug: Record<string, string[]> = {};
     for (const u of g.units) {
-      if (!u.alive || u.garrison || u === me || nu >= 300) continue;
-      if (!this.isBug && (u.x - me.x) ** 2 + (u.y - me.y) ** 2 < (1.3 / S) ** 2) continue; // don't block the camera (t108: metres, was 26 px = 3.25 m on the 0.125 m/px maps)
+      if (!u.alive || u.garrison || (u === me && !this.spec) || nu >= 300) continue;
+      if (!this.isBug && !this.spec && (u.x - me.x) ** 2 + (u.y - me.y) ** 2 < (1.3 / S) ** 2) continue; // don't block the camera (t108: metres, was 26 px = 3.25 m on the 0.125 m/px maps)
       const uid = u.squad.data.id, glb = unitGlb(uid, g.unitTier(uid));
       if (u.squad.data.vehicle) { this.vehicleUnit(u, dt); const vg = this.unitVeh.get(u)?.glb; if (vg) (ug[uid] ??= []).includes(vg) || ug[uid].push(vg); continue; }
-      D.position.set(u.x * S, standH(g.map, u.x, u.y), u.y * S); D.rotation.set(0, u.facing > 0 ? 0 : Math.PI, 0); D.scale.setScalar(1); D.updateMatrix();
+      D.position.set(u.x * S, standH(g.map, u.x, u.y), u.y * S); D.rotation.set(0, -this.unitYaw(u, dt), 0); D.scale.setScalar(1); D.updateMatrix();
       if (glb) {
         const set = this.troopSets.get(glb);
         if (!set) this.requestUnitGlb(glb, false);
@@ -2331,7 +2409,14 @@ export class Possess {
       const col = g.net !== 'solo' && g.mode === 'coop' ? PCOLORS[u.squad.owner] ?? '#fff' : factionInfo(u.squad.data.faction).color;
       this.unitMesh.setColorAt(nu++, this.tmpC.set(col));
     }
-    for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || u === me) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
+    if (this.ov2?.downed) for (const p of this.ov2.downed()) { // t197: fallen squadmates lie where they fell
+      const cls = ovUnit(p.cls).vehicle ? 'marine' : p.cls, glb = unitGlb(cls, g.unitTier(cls)), set = glb ? this.troopSets.get(glb) : null; if (!glb) continue;
+      if (!set) { this.requestUnitGlb(glb, false); continue; }
+      if (set.n >= set.cap) continue;
+      D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
+      for (const im of set.parts) im.setMatrixAt(set.n, D.matrix); set.n++;
+    }
+    for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || (u === me && !this.spec)) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
     this.unitMesh.count = nu; this.unitMesh.instanceMatrix.needsUpdate = true; if (this.unitMesh.instanceColor) this.unitMesh.instanceColor.needsUpdate = true;
     for (const set of this.troopSets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.n = 0; }
     this.vm.unitGlb = ug;
@@ -2410,8 +2495,17 @@ export class Possess {
     this.bitMesh.count = nbits; this.bitMesh.instanceMatrix.needsUpdate = true; if (this.bitMesh.instanceColor) this.bitMesh.instanceColor.needsUpdate = true;
     for (const tr of this.tracers) if (tr.life > 0) { tr.life -= dt; if (tr.life <= 0) tr.line.visible = false; }
     // range ring
-    const r = this.rangePx() * S; this.ring.visible = r < 15; // t55/t171: a wide ring floats over lower ground and reads as a cyan line across the horizon -> only short ranges
+    const r = this.rangePx() * S; this.ring.visible = r < 15 && !this.spec; // t55/t171: a wide ring floats over lower ground and reads as a cyan line across the horizon -> only short ranges
     this.ring.position.set(me.x * S, standH(g.map, me.x, me.y) + 0.06, me.y * S); this.ring.scale.set(r, 1, r);
+  }
+  /** t197: which way a soldier faces: their aim when somebody (or an AI squadmate) steers them, else the way they walk, smoothed. */
+  private yaws = new WeakMap<Unit, { a: number; x: number; y: number }>();
+  private unitYaw(u: Unit, dt: number) {
+    let r = this.yaws.get(u); if (!r) { r = { a: u.manual?.aim ?? (u.facing > 0 ? 0 : Math.PI), x: u.x, y: u.y }; this.yaws.set(u, r); }
+    let want = u.manual ? u.manual.aim : this.g.net === 'client' || this.ovr || u.moving ? r.a : u.facing > 0 ? 0 : Math.PI;
+    if (!u.manual && Math.hypot(u.x - r.x, u.y - r.y) > 2) { want = Math.atan2(u.y - r.y, u.x - r.x); r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * 0.35; r.x = u.x; r.y = u.y; return r.a; }
+    if (u.manual) { r.x = u.x; r.y = u.y; }
+    r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * Math.min(1, dt * 12); return r.a;
   }
   /** Vehicle troops at real size. t77: Raider Buggy / Bulwark Scorpion = own per-tier Blender GLB (warthog_*, scorpion_* sprites);
    *  the old Bulwark tank / box jeep only stand in until the GLB has loaded. */
@@ -2610,8 +2704,8 @@ export class Possess {
     show(sp, this.canIron && !building); sp?.classList.toggle('on', this.sprint);
     show(ad, (this.canIron || this.canScope) && !building); ad?.classList.toggle('on', this.ads);
     bd?.classList.toggle('on', building);
-    const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null } | null, st = ov?.myStation?.();
-    const label = st ? (st.id === 'drop' ? '📦 Open drop' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
+    const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null; myDowned?: () => { reviver: number } | null } | null, st = ov?.myStation?.(), dn = ov?.myDowned?.();
+    const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
     const f = this.el.fire, fl = building ? 'BUILD' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
@@ -2647,6 +2741,8 @@ export class Possess {
     const ovx = g.overrun as unknown as { drop?: { x: number; y: number } | null; brute?: Enemy | null } | null;
     if (ovx?.drop) { const r = 4 + 2 * Math.sin(performance.now() / 150); c.fillStyle = '#46e0c4'; c.strokeStyle = '#000'; c.beginPath(); c.rect(ovx.drop.x * k - r, ovx.drop.y * k - r, r * 2, r * 2); c.fill(); c.stroke(); }
     if (ovx?.brute?.alive) { c.fillStyle = '#ff6a4a'; c.beginPath(); c.arc(ovx.brute.x * k, ovx.brute.y * k, 5, 0, 6.283); c.fill(); c.stroke(); }
+    // t197: fallen squadmates: a blinking rose cross
+    for (const p of this.ov2?.downed?.() ?? []) { const x = p.bodyX * k, y = p.bodyY * k, r = 4 + Math.sin(performance.now() / 200); c.fillStyle = '#ff5a78'; c.strokeStyle = '#000'; c.lineWidth = 1; for (const [a, b] of [[r, 1.6], [1.6, r]]) { c.beginPath(); c.rect(x - a, y - b, a * 2, b * 2); c.stroke(); c.fill(); } }
     // me + view cone
     const o = this.obj, x = o.x * k, y = o.y * k, a = this.ctl.aim;
     c.fillStyle = '#ffe14a33'; c.beginPath(); c.moveTo(x, y); c.arc(x, y, 26, a - 0.6, a + 0.6); c.closePath(); c.fill();
@@ -2753,7 +2849,7 @@ export class Possess {
     removeEventListener('resize', this.resize); removeEventListener('keydown', this.onKey, true); removeEventListener('keyup', this.onKeyUp, true);
     removeEventListener('mousemove', this.onMouse); removeEventListener('mouseup', this.onUp); document.removeEventListener('pointerlockchange', this.onLock);
     if (document.pointerLockElement) void document.exitPointerLock();
-    if (this.obj.alive) this.g.possessCtl(this.obj, null);
+    if (this.obj.alive && !this.spec) this.g.possessCtl(this.obj, null);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose();
     this.perkKit?.dispose(); this.perkKit = null;

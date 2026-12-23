@@ -121,12 +121,13 @@ export class Sync {
       g.netHook.onCombo = (x, y) => this.event({ k: 'combo', x: Math.round(x), y: Math.round(y) });
       net.onMsg = (pid, m) => this.hostMsg(pid, m);
       const roster = players.map((p) => ({ ...p }));
-      net.onLeave = (pid) => { this.players = this.players.filter((p) => p.pid !== pid); g.toast(`P${pid + 1} disconnected — their towers keep fighting (rejoin with code ${net.code})`, '#ff8a7a'); this.onPlayers(); };
+      net.onLeave = (pid) => { this.players = this.players.filter((p) => p.pid !== pid); (g.overrun as unknown as { playerLeft(p: number): void } | null)?.playerLeft(pid); g.toast(`P${pid + 1} disconnected — their towers keep fighting (rejoin with code ${net.code})`, '#ff8a7a'); this.onPlayers(); };
       // rejoin by code: the seat (pid) comes back with its wallet, towers and squads; the next snapshot restores everything
       net.onJoin = (pid) => {
         const info = roster.find((p) => p.pid === pid); if (!info) return;
         if (!this.players.some((p) => p.pid === pid)) { this.players.push({ ...info }); this.players.sort((x, y) => x.pid - y.pid); }
         net.send(pid, { t: 'start', settings, players: roster, rejoin: true });
+        (g.overrun as unknown as { playerBack(p: number): void } | null)?.playerBack(pid);
         g.toast(`P${pid + 1} rejoined`, '#8affb0'); this.onPlayers(); this.snapT = 0;
       };
     } else {
@@ -519,7 +520,7 @@ export class Sync {
         this.map(uid, e);
       }
       if (hunt) { // t78 Overrun monster: free-roaming, glide to the host position (your own turned monster is predicted)
-        e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.stunT = stun; e.slowT = slow;
+        e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow;
         const mine = e.turnedBy === this.localPid && !!e.manual, off = Math.hypot(hx - e.x, hy - e.y), t = e.ov as unknown as { tx?: number; ty?: number };
         if (mine) { delete t.tx; if (off > 60) { e.x = hx; e.y = hy; } }
         else { t.tx = hx; t.ty = hy; if (off > 200) { e.x = hx; e.y = hy; } e.ang = ang ?? e.ang; e.possessedBy = pby ?? -1; }

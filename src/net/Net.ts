@@ -92,7 +92,7 @@ export function seatToken(): string {
   try { let t = localStorage.getItem('bof.mpTok'); if (!t) { t = Math.random().toString(36).slice(2, 12); localStorage.setItem('bof.mpTok', t); } return t; }
   catch { return Math.random().toString(36).slice(2, 12); }
 }
-const HB_MS = 2000, DEAD_MS = 9000;
+const HB_MS = 2000, DEAD_MS = 15000; // a slow phone can freeze for seconds while the 3D view loads
 
 const randCode = () => String(1000 + Math.floor(Math.random() * 9000));
 
@@ -132,10 +132,13 @@ class RelayEndpoint {
     };
   }
   private q: Promise<unknown> = Promise.resolve();
-  /** Posts are chained so the relay preserves order like a reliable DataChannel. */
+  private batch = (() => { try { return !!localStorage.getItem('bof.relayBatch'); } catch { return false; } })();
+  private wait: string[] = [];
+  /** Posts are chained so the relay preserves order like a reliable DataChannel. With `bof.relayBatch` (a relay that reads
+   *  one message per line) everything that queued up behind a slow post goes out together, so a slow machine can't fall behind. */
   post(to: string, kind: string, m?: unknown) {
-    const body = JSON.stringify({ from: this.id, to, kind, m });
-    this.q = this.q.then(() => fetch(`${this.base}/send`, { method: 'POST', body }).catch(() => {}));
+    this.wait.push(JSON.stringify({ from: this.id, to, kind, m }));
+    this.q = this.q.then(() => { const body = this.wait.splice(0, this.batch ? this.wait.length : 1).join('\n'); return body ? fetch(`${this.base}/send`, { method: 'POST', body }).catch(() => {}) : undefined; });
   }
   connect(to: string): RelayConn { const c = new RelayConn(this, to); this.conns.set(to, c); this.post(to, 'hello'); return c; }
   destroy() { for (const c of [...this.conns.values()]) c.close(); this.es.close(); }
@@ -173,15 +176,23 @@ export class NetSession {
   endReason = '';
   private startHb() {
     if (this.hb) return;
+    let last = performance.now();
     this.hb = window.setInterval(() => {
-      const now = performance.now();
+      const now = performance.now(), froze = now - last - HB_MS; last = now;
+      // this side stood still: what the others sent meanwhile is still queued, so that time isn't silence on their part
+      if (froze > 500) for (const [c, t] of this.lastRx) this.lastRx.set(c, Math.min(now, t + froze));
       for (const [pid, c] of [...this.conns]) {
         this.send(pid, { t: 'hb' });
         const rx = this.lastRx.get(c) ?? now;
-        if (now - rx > DEAD_MS) { this.lastRx.delete(c); try { c.close(); } catch { /* */ } if (this.conns.get(pid) === c) { this.conns.delete(pid); this.onLeave(pid); } }
+        if (now - rx > DEAD_MS && now > (this.excused.get(c) ?? 0)) { this.excused.delete(c); this.lastRx.delete(c); try { c.close(); } catch { /* */ } if (this.conns.get(pid) === c) { this.conns.delete(pid); this.onLeave(pid); } }
       }
     }, HB_MS);
   }
+  /** The other side said it may freeze for a while (building its 3D view): until then its silence is no lost link. */
+  private excused = new Map<Conn, number>();
+  private excuse(c: Conn, ms: unknown) { if (typeof ms === 'number' && ms > 0) this.excused.set(c, performance.now() + Math.min(ms, 40000)); }
+  /** Tell everyone this side is about to do something slow. */
+  busy(ms = 40000) { for (const pid of this.conns.keys()) this.send(pid, { t: 'hb', busy: ms }); }
   private rx(c: Conn) { this.lastRx.set(c, performance.now()); }
 
   /** Host: claim a free 4-digit room code (retries on collision). */
@@ -215,7 +226,7 @@ export class NetSession {
     let pid = -1;
     conn.on('data', (d) => {
       const m = d as Msg; this.rx(conn);
-      if (m.t === 'hb') return;
+      if (m.t === 'hb') { this.excuse(conn, m.busy); return; }
       if (pid < 0) { if (m.t === 'hello') this.seat(conn, String(m.tok ?? '')).then((p) => { pid = p; }); return; }
       if (this.conns.get(pid) === conn) this.onMsg(pid, m);
     });
@@ -265,7 +276,7 @@ export class NetSession {
         conn.on('open', () => { if (this.stage !== 'link') this.setStage('link'); this.rx(conn); conn.send({ t: 'hello', tok: seatToken() }); });
         conn.on('data', (d) => {
           const m = d as Msg; this.rx(conn);
-          if (m.t === 'hb') return;
+          if (m.t === 'hb') { this.excuse(conn, m.busy); return; }
           if (!done) {
             if (m.t === 'full') return fail('full', `Room ${code} is full.`);
             if (m.t === 'started') return fail('started', `Room ${code} is already in a match (no free seat).`);

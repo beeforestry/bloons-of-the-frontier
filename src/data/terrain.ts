@@ -22,6 +22,10 @@ export function groundH(map: MapDef, x: number, y: number): number {
  *  the 2D sim / LOS keep using groundH so co-op peers stay deterministic. */
 let fine: { id: string; at: (x: number, y: number) => number | null } | null = null;
 export function setFineHeights(id: string | null, at?: (x: number, y: number) => number | null) { fine = id && at ? { id, at } : null; }
+/** El Morro's slope rule for survivors in first person (and their AI squadmates): look this far ahead (m), steepest climb / drop (m per m). */
+export const CLIMB = { ahead: 0.45, maxSlope: 1.3, maxDrop: 1.3 };
+/** Is the fine first-person surface loaded for this map? */
+export const hasFine = (map: MapDef) => !!fine && fine.id === map.id;
 /** Bare ground height (fine first-person surface if present, else the shared heightfield) — no water clamp. */
 export function rawH(map: MapDef, x: number, y: number): number {
   const f = fine && fine.id === map.id ? fine.at(x, y) : null; return f ?? groundH(map, x, y);

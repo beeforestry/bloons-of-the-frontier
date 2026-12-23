@@ -522,6 +522,20 @@ When you fire a weapon yourself (first person or possession), heavy calibres hit
   which threw them sideways at bugs that roam off the lanes in Survival.
 - Test: `node --import tsx tests/manual_weapons.ts`.
 
+## Going down, reviving and turning (survival)
+Applies to timed Overrun and Hive Rounds, alone with AI squadmates or online. Breakwater is a solo mission and is unchanged.
+
+- **First fall:** you stay on the ground and watch your allies over their shoulder (A / D or click, LB / RB, or ‹ › on touch
+  to switch) until one of them revives you or they all fall. There is no bleed-out timer.
+- **Reviving:** stand within 2.8 m and press F (Ⓨ, or the Revive button on touch), then stay close for 3.5 s. The fallen
+  player gets up with half health and the reviver earns 100 ★. Walking away cancels it.
+- **Second fall:** you pick what to rise as: Scavenger, Hunter, Charger, Brood Sac, or a boss (Bile Titan, Heavy Scarab
+  Walker, Zombie Dreadnought). Bosses take 12 s to rise (30 s after being killed) and only one player can be a boss at a time.
+- **AI squadmates** (`src/overrun/bots.ts`) play by the player's rules: they aim with a reaction time and can miss, reload,
+  walk the ramps, revive, open supply drops, and spend their own ★ on perks, stations, gates, towers and tower tiers.
+- Online, a player whose device freezes while its 3D view loads is no longer dropped from the match (`Net.busy`).
+- Numbers: `DOWN`, `BOSS_ABIL`, `OV_MONSTERS` in `src/overrun/data.ts`, `BOT` in `bots.ts`. Test: `npm run test:revive`.
+
 ## Survival perks, weapon mods and combat feedback
 The first-person survival modes (timed Overrun, Breakwater rounds and night Hive Rounds) have a perk shop
 (`src/fps/perks.ts`). Perks are paid for in match points:

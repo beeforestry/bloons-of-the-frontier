@@ -7,8 +7,10 @@ export const FP_MOB_SPEED = 0.7;
 //  * pick: every human chooses a survivor unit -> the team spawns together.
 //  * live: a spawn director sends free-roaming hive bugs at the survivors; bugs
 //    bite survivors and chew towers in their way, never each other / turned players.
-//  * a fallen survivor (while others still stand) picks a monster class and
-//    respawns as it; the lone/last survivor falling ends the match (turned win).
+//  * t197: a survivor's first fall leaves them down (they spectate) until an ally revives
+//    them; the second makes them pick a mob or boss and hunt the rest. The last
+//    survivor falling ends the match (turned win). AI squadmates follow the same rules
+//    and play through the same controls and shop as a person (bots.ts).
 //  * kills pay points to the survivor who tagged the bug (or 50% to the tower's
 //    owner); points buy base-tier towers placed near your survivor.
 // =============================================================================
@@ -26,11 +28,13 @@ import { dist } from '../core/math';
 import type { Vec } from '../core/types';
 import { FlowField } from './flow';
 import { PackSteer } from './pack';
+import { BotBrains } from './bots';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import { rawH } from '../data/terrain';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { blockDepth } from '../data/osmBlocks';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, RND, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, BOSS_ABIL, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
-export type OvRole = 'pick' | 'survivor' | 'turning' | 'turned' | 'out';
+export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
   pid: number; bot: boolean; role: OvRole; cls: string; mon: string;
   points: number; earned: number; kills: number; deaths: number; respawnT: number; towers: number;
@@ -39,6 +43,8 @@ export interface OvPlayer {
   perks: string[]; forge: number; furyT: number;
   /** survival perks + weapon mods bought in first person (src/fps/perks.ts) */
   fp: string[];
+  /** t197: falls so far, where the body lies while down, revive progress (0..1), who is reviving them (pid, -1 = nobody) */
+  revives?: number; downs: number; bodyX: number; bodyY: number; reviveK: number; reviver: number;
 }
 export interface OvOpts { rounds?: boolean; hiveRounds?: boolean; minutes: number; bots: number; humans: number[]; localPid: number }
 type Snap = { ph: string; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][]; rd?: number[]; st?: [string, number, number][]; og?: string; ev?: number[] };
@@ -59,7 +65,9 @@ export class Overrun {
   feed: [number, string][] = []; private feedN = 0;
   /** AI monsters (host). */
   mobs = new Set<Enemy>();
-  private spawnT = 4; private pickT = 45; private regenAcc = 0;
+  private spawnT = 4; private pickT = 45;
+  /** t197: the AI squadmates' heads (bots.ts) */
+  brains: BotBrains | null = null;
   /** metres per map px (positions) and the walk-speed scale (same rule as possessed troops). */
   readonly S: number; readonly K: number;
   readonly localPid: number;
@@ -102,18 +110,20 @@ export class Overrun {
     this.total = this.timeLeft = Math.round(Math.max(0, opts.minutes) * 60);
     this.localPid = opts.localPid;
     for (const pid of opts.humans) this.players.push(this.newPlayer(pid, false));
-    const botCls = ['odst', 'warthog', 'marine'];
+    const botCls = ['odst', 'spartan', 'marine']; // t197: on foot, so they can buy perks and take the fort's stairs
     for (let i = 0; i < opts.bots; i++) { const p = this.newPlayer(10 + i, true); p.cls = botCls[i % botCls.length]; this.players.push(p); }
     g.overrun = this;
   }
   private newPlayer(pid: number, bot: boolean): OvPlayer {
-    return { pid, bot, role: 'pick', cls: '', mon: '', points: 0, earned: 0, kills: 0, deaths: 0, respawnT: 0, towers: 0, unit: null, enemy: null, unitUid: -1, enemyUid: -1, hurtT: 99, perks: [], forge: 0, furyT: 0, fp: [] };
+    return { pid, bot, role: 'pick', cls: '', mon: '', points: 0, earned: 0, kills: 0, deaths: 0, respawnT: 0, towers: 0, unit: null, enemy: null, unitUid: -1, enemyUid: -1, hurtT: 99, perks: [], forge: 0, furyT: 0, fp: [], downs: 0, bodyX: 0, bodyY: 0, reviveK: 0, reviver: -1 };
   }
   get host() { return !this.g.isClient; }
   player(pid: number) { return this.players.find((p) => p.pid === pid) ?? null; }
   get me() { return this.player(this.localPid); }
   humans() { return this.players.filter((p) => !p.bot); }
   survivors() { return this.players.filter((p) => p.role === 'survivor'); }
+  downed() { return this.players.filter((p) => p.role === 'down'); }
+  nameOf(p: OvPlayer) { return p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`; }
   /** px from metres on this map. */
   px(m: number) { return m / this.S; }
   private say(text: string) { this.feed.push([++this.feedN, text]); if (this.feed.length > 6) this.feed.shift(); this.onFeed(text); }
@@ -136,13 +146,19 @@ export class Overrun {
       const id = String(d.id ?? '');
       if (!OV_MONSTERS.some((m) => m.id === id)) return 'unknown monster';
       if (p.role !== 'turning') return 'not respawning';
+      const boss = !!ovMonster(id).boss;
+      if (boss && this.bossOf(p)) return `The hive already has a boss (${this.nameOf(this.bossOf(p)!)})`;
+      // a boss takes longer to rise; switching back to a mob gives the difference back
+      const extra = p.deaths > DOWN.falls ? DOWN.againBoss - DOWN.againMob : DOWN.turnBoss - DOWN.turnMob, was = !!p.mon && !!ovMonster(p.mon).boss;
+      if (boss !== was) p.respawnT = Math.max(0, p.respawnT + (boss ? extra : -extra));
       p.mon = id; if (p.respawnT <= 0) this.spawnTurned(p);
       return '';
     }
+    if (a === 'revive') return this.startRevive(p, Number(d.pid));
     if (a === 'place') return this.place(p, String(d.id ?? ''), { x: +(d.x as number), y: +(d.y as number) });
     if (a === 'upgrade' || a === 'sell') return this.manageTower(p, a, Number(d.uid), d.b === 1 ? 1 : 0);
     if (a === 'buy') return this.buy(p, String(d.id ?? ''));
-    if (a === 'perk') { const why = perkBuy(this, p, String(d.id ?? '')); if (!why) { this.applyPerks(p); this.say(`${p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`} picked up a perk`); } return why; }
+    if (a === 'perk') { const why = perkBuy(this, p, String(d.id ?? '')); if (!why) { this.applyPerks(p); this.say(`${this.nameOf(p)} picked up a perk`); } return why; }
     return 'unknown action';
   }
   /** Tower price in points (×RND.shopMul in Hive Rounds, where every hit pays). */
@@ -175,8 +191,66 @@ export class Overrun {
   }
   /** The station the local survivor stands at (for the prompt), if any. */
   myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; return (this.hiveRounds || this.drop) && u?.alive ? this.stationNear(u) : null; }
-  /** Local F / gamepad Y: buy at the station you stand at. true = there was one (the key is used). */
+  /** Players who lost their connection (host): what they steered goes back to the AI, and they don't hold the boss slot. */
+  private gone = new Set<number>();
+  playerLeft(pid: number) {
+    const p = this.player(pid); if (!p) return; this.gone.add(pid);
+    for (const o of [p.unit, p.enemy]) if (o) { o.manual = null; o.possessedBy = -1; }
+    if (p.unit) p.unit.squad.manual = false;
+    if (p.role === 'turning') p.mon = '';
+  }
+  playerBack(pid: number) { this.gone.delete(pid); }
+  /** t197: another player who is (or is about to rise as) a boss. */
+  bossOf(p: OvPlayer) { return this.players.find((q) => q !== p && !this.gone.has(q.pid) && (q.role === 'turned' || q.role === 'turning') && !!q.mon && !!ovMonster(q.mon).boss) ?? null; }
+  /** How far (px) a unit can stand from a body and still revive. */
+  private reviveReach(u: Unit) { return this.px(DOWN.reviveM + (u.data.vehicle ? this.unitBody(u) : 0)); }
+  /** The downed ally a unit stands at, if any (nearest first). */
+  downedNear(u: Unit | null | undefined): OvPlayer | null {
+    if (!u?.alive) return null;
+    let best: OvPlayer | null = null, bd = this.reviveReach(u);
+    for (const q of this.players) if (q.role === 'down') { const dd = Math.hypot(q.bodyX - u.x, q.bodyY - u.y); if (dd <= bd) { bd = dd; best = q; } }
+    return best;
+  }
+  /** The downed ally the local survivor stands at (prompt / USE button). */
+  myDowned() { return this.phase === 'live' && this.me?.role === 'survivor' ? this.downedNear(this.me.unit) : null; }
+  startRevive(p: OvPlayer, pid: number): string {
+    const q = this.player(pid), u = p.unit;
+    if (this.phase !== 'live' || p.role !== 'survivor' || !u?.alive) return 'Only survivors can revive';
+    if (!q || q.role !== 'down') return 'Nobody to revive here';
+    if (Math.hypot(q.bodyX - u.x, q.bodyY - u.y) > this.reviveReach(u) * 1.2) return `Get closer to ${this.nameOf(q)}`;
+    if (q.reviver >= 0 && q.reviver !== p.pid) return `${this.nameOf(this.player(q.reviver)!)} is already on it`;
+    if (this.players.some((o) => o !== q && o.reviver === p.pid)) return 'You are already reviving someone';
+    q.reviver = p.pid; return '';
+  }
+  /** Revives run on their own while the reviver stays by the body; walking off (or falling) drops the progress. */
+  private stepRevives(dt: number) {
+    for (const q of this.downed()) {
+      if (q.reviver < 0) continue;
+      const p = this.player(q.reviver), u = p?.unit;
+      if (!p || p.role !== 'survivor' || !u?.alive || Math.hypot(q.bodyX - u.x, q.bodyY - u.y) > this.reviveReach(u) * 1.2) { q.reviver = -1; q.reviveK = 0; continue; }
+      q.reviveK += dt / DOWN.reviveT;
+      if (q.reviveK >= 1) this.revive(q, p);
+    }
+  }
+  private revive(q: OvPlayer, by: OvPlayer) {
+    const g = this.g, at = { x: q.bodyX, y: q.bodyY };
+    q.reviveK = 0; q.reviver = -1; q.hurtT = 0;
+    this.spawnSurvivor(q, this.landNear(at)); this.applyPerks(q);
+    const u = q.unit!; u.dropT = 0; u.resyncTier(g); u.health.hp = Math.max(1, u.health.max * DOWN.hp);
+    for (const e of this.mobs) if (e.alive && dist(e, at) < this.px(6)) { e.ov.biteCd = Math.max(e.ov.biteCd, 1.5); e.ov.dashT = 0; } // a breath before the next bite
+    by.points += DOWN.pts; by.earned += DOWN.pts; by.revives = (by.revives ?? 0) + 1;
+    g.fx({ kind: 'ring', x: at.x, y: at.y, r: 70, color: '#9ff7b0', dur: 0.7 }); g.sfx('ability', at.x, at.y);
+    this.say(`🩹 ${this.nameOf(by)} revived ${this.nameOf(q)}`);
+  }
+  /** Local F / gamepad Y: revive the ally or buy at the station you stand at. true = there was one (the key is used). */
   interact(): boolean {
+    const q = this.myDowned();
+    if (q) {
+      if (q.reviver === this.localPid) return true;
+      const why = this.actLocal('revive', { pid: q.pid });
+      if (why) { this.g.toast(why, '#ff8a7a'); this.g.sfx('error'); }
+      return true;
+    }
     const st = this.myStation(); if (!st) return false;
     const why = this.actLocal('buy', { id: st.id });
     if (why) { this.g.toast(why, '#ff8a7a'); this.g.sfx('error'); }
@@ -193,7 +267,7 @@ export class Overrun {
     if (!isFinite(cost)) return st.kind === 'gate' ? `The ${st.name} is already open` : st.kind === 'forge' ? 'Your weapon is fully forged' : `You already have ${st.name}`;
     if (p.points < cost) return `${st.name} costs ${cost} ★ (you have ${p.points})`;
     p.points -= cost;
-    const who = p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`;
+    const who = this.nameOf(p);
     if (st.kind === 'drop') { this.openDrop(p, at); return ''; }
     if (st.kind === 'gate') { this.openGate(st.id); this.say(`${who} opened the ${st.name}`); this.g.fx({ kind: 'dust', x: at.x, y: at.y, r: 40, color: '#e8d8b0', dur: 0.6 }); return ''; }
     if (st.kind === 'perk') { p.perks.push(st.id); this.say(`${who} drank ${st.icon} ${st.name}`); }
@@ -239,7 +313,7 @@ export class Overrun {
   onHit(e: Enemy, src: unknown, hit?: HitOpts) {
     if (this.host && this.phase === 'live' && src instanceof Unit) perkOnHit(this, e, src, hit); // incendiary / cryo ammo
     if (!this.hiveRounds || !this.host || this.phase !== 'live' || !(src instanceof Unit)) return;
-    const p = this.player(src.squad.owner); if (!p || p.bot || p.role !== 'survivor') return;
+    const p = this.player(src.squad.owner); if (!p || p.role !== 'survivor') return;
     const o = e.ov as Enemy['ov'] & { ptT?: number };
     if (o.ptT != null && this.g.time - o.ptT < RND.hitEvery) return;
     o.ptT = this.g.time; p.points += RND.hitPts; p.earned += RND.hitPts;
@@ -303,10 +377,13 @@ export class Overrun {
   // ------------------------------------------------------------------ match flow
   private beginLive() {
     const g = this.g, L = this.layout, base = this.rounds && g.map.id === 'morro' ? [1380, 1560] : L ? L.start : g.map.rally ?? [g.map.hq[0] - 300, g.map.hq[1]];
+    // El Morro's rally point is at the foot of a 4 m wall: a team spawned around it came out on both levels, a walk round the
+    // fort apart, and the AI squadmates never got to you. Timed matches start on the open terrace just above it.
+    const from = !L && !this.rounds && g.map.id === 'morro' ? [2280, 1662] : base;
     const team = this.players.filter((p) => p.cls);
     team.forEach((p, i) => {
-      const a = (i / Math.max(1, team.length)) * Math.PI * 2, r = team.length > 1 ? (L ? this.px(2.5) : 70) : 0;
-      const at = this.landNear({ x: base[0] + Math.cos(a) * r, y: base[1] + Math.sin(a) * r });
+      const a = (i / Math.max(1, team.length)) * Math.PI * 2, r = team.length > 1 ? this.px(L ? 2.5 : 3.5) : 0;
+      const at = this.landNear({ x: from[0] + Math.cos(a) * r, y: from[1] + Math.sin(a) * r });
       this.spawnSurvivor(p, at);
     });
     // t80: everyone deploys on foot (or in their picked class); parked Raider Buggies + a Bulwark Scorpion wait by the spawn (F to enter)
@@ -415,9 +492,10 @@ export class Overrun {
     const e = g.spawnEnemy(m.id, 0, 0, 0, 1);
     e.hunt = true; e.turnedBy = p.pid; e.x = at.x; e.y = at.y;
     e.maxHp = e.hp = m.hp; e.ov.hpK = 1;
+    if (m.boss) { e.shield = 0; e.shieldDown = true; e.armor = 0.15; } // a player's boss: a big health pool instead of the wave boss's plating
     p.enemy = e; p.enemyUid = e.uid; p.role = 'turned'; p.mon = m.id;
     g.fx({ kind: 'splat', x: at.x, y: at.y, r: 40, color: '#8fdc5a', dur: 0.6 });
-    this.say(`P${p.pid + 1} rises as a ${m.name}!`);
+    this.say(`${this.nameOf(p)} rises as a ${m.name}!`); if (m.boss) g.sfx('boss');
   }
   private end(res: 'survivors' | 'turned') {
     const g = this.g; if (this.phase === 'done') return;
@@ -453,23 +531,23 @@ export class Overrun {
     for (const p of this.players) {
       if (p.role === 'survivor' && p.unit && !p.unit.alive) this.survivorDown(p);
       else if (p.role === 'turned' && p.enemy && !p.enemy.alive) {
-        this.credit(p.enemy, OV_TURNED_POINTS);
-        p.enemy = null; p.enemyUid = -1; p.role = 'turning'; p.respawnT = 5; p.deaths++;
-        this.say(`P${p.pid + 1}'s ${ovMonster(p.mon).name} was killed`);
+        const boss = !!ovMonster(p.mon).boss;
+        this.credit(p.enemy, boss ? OV_TURNED_BOSS_POINTS : OV_TURNED_POINTS);
+        p.enemy = null; p.enemyUid = -1; p.role = 'turning'; p.respawnT = boss ? DOWN.againBoss : DOWN.againMob; p.deaths++;
+        this.say(`${this.nameOf(p)}'s ${ovMonster(p.mon).name} was killed`);
+        if (this.gone.has(p.pid)) p.mon = ''; else if (p.bot) this.botTurn(p);
       } else if (p.role === 'turning') { p.respawnT = Math.max(0, p.respawnT - dt); if (p.respawnT <= 0 && p.mon) this.spawnTurned(p); }
     }
     if (this.phase !== 'live') return;
-    // ---- survivor regen out of combat, bots follow the humans
-    this.regenAcc += dt;
-    const lead = this.survivors().find((p) => !p.bot)?.unit;
+    this.stepRevives(dt);
+    // ---- survivor regen out of combat; the AI squadmates play their turn
     for (const p of this.survivors()) {
       const u = p.unit; if (!u?.alive) continue;
       p.hurtT += dt;
       if (p.hurtT > 4) u.health.heal(u.health.max * 0.04 * dt);
-      if (u.manual && !p.bot) u.squad.rally = { x: u.x, y: u.y }; // released later -> hold where the player left it
-      if (p.bot && this.regenAcc > 0.5) { const sq = u.squad, i = this.players.indexOf(p); const tgt = lead?.alive ? { x: lead.x + Math.cos(i * 2.1) * 90, y: lead.y + Math.sin(i * 2.1) * 90 } : sq.rally; if (dist(sq.rally, tgt) > 60) sq.rally = this.landNear(tgt); }
+      if (u.manual) u.squad.rally = { x: u.x, y: u.y }; // released later -> hold where the player left it
     }
-    if (this.regenAcc > 0.5) this.regenAcc = 0;
+    (this.brains ??= new BotBrains(this)).step(dt);
     // ---- broken towers are gone for good in Overrun (no Farmhand to revive them)
     for (const t of [...g.towers]) if (t.alive && t.disabled) { g.grid.releaseOwner(t); t.remove(); g.towers = g.towers.filter((x) => x !== t); g.losVer++; const o = this.player(t.owner); if (o) o.towers = Math.max(0, o.towers - 1); g.fx({ kind: 'boom', x: t.x, y: t.y, r: 30, dur: 0.5 }); }
     // ---- win / lose
@@ -511,7 +589,7 @@ export class Overrun {
       this.surgeLeft -= dt;
       if (this.surgeLeft <= 0) {
         this.surgeLeft = 0; this.surgesHeld++;
-        for (const p of this.survivors()) if (!p.bot) { p.points += SURV.surgePts; p.earned += SURV.surgePts; }
+        for (const p of this.survivors()) { p.points += SURV.surgePts; p.earned += SURV.surgePts; }
         this.say(`Surge ${this.surgeN} held — +${SURV.surgePts} ★`);
       }
     } else if (this.timeLeft - SURV.surgeLen > SURV.finalLen + 15) {
@@ -556,7 +634,7 @@ export class Overrun {
   private clearDrop() { this.drop = null; this.stations = this.stations.filter((s) => s.id !== OV_DROP.id); }
   /** Open the crate: full heal, ★ and one boon (Fury / airstrike / team heal / a free auto-MG). */
   private openDrop(p: OvPlayer, at: Vec) {
-    const g = this.g, u = p.unit!, who = p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`;
+    const g = this.g, u = p.unit!, who = this.nameOf(p);
     this.clearDrop(); this.dropsOpened++;
     u.health.heal(u.health.max); p.points += SURV.dropPts; p.earned += SURV.dropPts; p.hurtT = 99;
     const boons = ['fury', 'strike', 'medic', 'turret'].filter((b) => b !== 'turret' || p.towers < OV_MAX_TOWERS);
@@ -619,7 +697,7 @@ export class Overrun {
   }
   private endRound() {
     this.restT = RND.rest;
-    if (this.swarm) for (const p of this.survivors()) { const u = p.unit; if (u?.alive) u.health.heal(u.health.max); if (!p.bot) { p.points += RND.swarmBonus; p.earned += RND.swarmBonus; } }
+    if (this.swarm) for (const p of this.survivors()) { const u = p.unit; if (u?.alive) u.health.heal(u.health.max); p.points += RND.swarmBonus; p.earned += RND.swarmBonus; }
     this.say(`Round ${this.round} cleared${this.swarm ? ` — health refilled, +${RND.swarmBonus} ★` : ''}`);
     this.swarm = false;
   }
@@ -634,8 +712,9 @@ export class Overrun {
       if (t && dist(t, e) < 520) { pid = t.owner; val = Math.round(pts * OV_TOWER_SHARE); }
     }
     const p = pid >= 0 ? this.player(pid) : null;
-    if (!p || p.bot) return;
+    if (!p) return;
     p.points += val; p.earned += val; p.kills++;
+    if (p.bot) return;
     this.g.fx({ kind: 'text', x: e.x, y: e.y - 30, text: `+${val}`, color: '#ffd84a', dur: 1 });
   }
   private survivorDown(p: OvPlayer) {
@@ -645,17 +724,24 @@ export class Overrun {
       this.spawnSurvivor(p, this.landNear(at)); this.applyPerks(p); p.hurtT = 0;
       for (const e of this.mobs) if (e.alive && dist(e, at) < this.px(9)) { e.ov.biteCd = 2.5; e.ov.dashT = 0; }
       g.fx({ kind: 'ring', x: at.x, y: at.y, r: 90, color: '#ff9ad5', dur: 0.7 }); g.sfx('ability', at.x, at.y);
-      this.say(`${p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`} catches a Second Wind!`);
+      this.say(`${this.nameOf(p)} catches a Second Wind!`);
       return;
     }
-    p.unit = null; p.unitUid = -1; p.deaths++;
-    const left = this.survivors().filter((q) => q !== p).length;
-    if (p.bot) { p.role = 'out'; this.say(`${ovUnit(p.cls).name} (AI) was overrun`); if (at && left) this.spawnMob('hunter', at, 1); }
-    else if (left > 0) { p.role = 'turning'; p.respawnT = 3; this.say(`P${p.pid + 1} was overrun — turning…`); }
-    else p.role = 'out';
+    p.unit = null; p.unitUid = -1; p.deaths++; p.downs++; p.furyT = 0; p.reviveK = 0; p.reviver = -1;
+    const left = this.survivors().filter((q) => q !== p).length, who = this.nameOf(p);
+    if (!left) p.role = 'out';
+    else if (p.downs < DOWN.falls && at) { // t197: the first fall: down until an ally gets there
+      const b = this.landNear(at); p.role = 'down'; p.bodyX = b.x; p.bodyY = b.y;
+      this.say(`🩸 ${who} is down — revive them!`);
+    } else { p.role = 'turning'; p.respawnT = DOWN.turnMob; p.mon = ''; this.say(`${who} was overrun — turning…`); if (p.bot) this.botTurn(p); }
     g.sfx('splat', at?.x, at?.y);
   }
 
+  /** An AI squadmate picks what it rises as: mostly mobs, a boss when the hive has none. */
+  private botTurn(p: OvPlayer) {
+    const boss = Math.random() < 0.3 && !this.bossOf(p), pool = OV_MONSTERS.filter((m) => !!m.boss === boss);
+    this.action(p.pid, 'turn', { id: pool[Math.floor(Math.random() * pool.length)].id });
+  }
   // ------------------------------------------------------------------ monster behaviour (Enemy.update -> here)
   stepMonster(g: Game, e: Enemy, dt: number) {
     this.stepHunt(g, e, dt);
@@ -728,14 +814,15 @@ export class Overrun {
       }
       if (!nav && g.fpHooks && !towerFirst && prey && ov.dashT <= 0) { const h = g.fpHooks.monsterHeading(e, prey.x, prey.y, dt); if (h != null) ang = h; }
       if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
-      let sp = d.speed * e.speedK * this.K * FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * (ov.dashT > 0 ? 3.6 : 1);
+      let sp = d.speed * e.speedK * this.K * FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * (e.turnedBy >= 0 ? ovMonster(d.id).speed * this.dashMul(e) : ov.dashT > 0 ? 3.6 : 1);
       if ((d.id === 'charger' || ov.reinforcement === 'lancer') && pd < this.px(22)) sp *= 1.7;
       this.moveMonster(g, e, ang, sp * dt, false, isWorm);
     } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
-      const b = OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };
+      const cls = e.turnedBy >= 0 ? ovMonster(d.id) : null, b = cls ? { dmg: cls.bite, every: cls.every } : OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };
       ov.biteCd = b.every; this.bite(g, e, tgt, b.dmg * (e.ov.brute ? SURV.bruteBite : e.ov.hpK ?? 1));
     }
     e.ang = ang;
+    if (e.turnedBy >= 0 && ov.abilCd <= 0 && prey && pd < this.px(d.id === 'brood' || d.id === 'boss_scarab' ? 22 : d.id === 'boss_dreadnought' ? 6 : 13)) this.monsterAbility(g, e); // an AI squadmate's monster uses its ability too
     if (d.spawns) { ov.spawnT -= dt; if (ov.spawnT <= 0) { ov.spawnT = d.spawns.every * 1.6; if (this.mobs.size < 40) for (let i = 0; i < 2; i++) this.spawnMob(d.spawns.id, { x: e.x + (i ? 14 : -14), y: e.y + 10 }, 1); } }
     this.separate(g, e, me);
   }
@@ -771,7 +858,7 @@ export class Overrun {
     const L = Math.hypot(m.mx, m.my);
     if (m.ab != null && m.ab !== ov.ab) { const first = ov.ab == null; ov.ab = m.ab; if (!first) this.monsterAbility(g, e); }
     if (L > 0.05) {
-      const sp = e.data.speed * cls.speed * this.K * (1 - e.slowAmt) * e.crippleK * (ov.dashT > 0 ? (e.data.id === 'hunter' ? 4 : e.data.id === 'charger' ? 2.3 : 1.8) : 1);
+      const sp = e.data.speed * cls.speed * this.K * (1 - e.slowAmt) * e.crippleK * this.dashMul(e);
       this.moveMonster(g, e, Math.atan2(m.my, m.mx), sp * Math.min(1, L) * dt, true);
     }
     e.ang = m.aim;
@@ -785,6 +872,7 @@ export class Overrun {
     }
     if (this.host) this.separate(g, e, this.bodyM(e));
   }
+  private dashMul(e: Enemy) { return e.ov.dashT > 0 ? (e.data.id === 'hunter' ? 4 : e.data.id === 'charger' ? 2.3 : 1.8) : 1; }
   /** Survivor / tower in front of a turned monster within bite reach. */
   /** First-person crosshair feedback: would a bite now land? */
   prey(e: Enemy, aim: number) { return this.biteTarget(this.g, e, aim); }
@@ -806,9 +894,40 @@ export class Overrun {
     const ov = e.ov, cls = ovMonster(e.data.id);
     if (ov.abilCd > 0) return false;
     ov.abilCd = cls.abilCd;
+    if (cls.boss) { if (this.host) this.bossAbility(g, e); g.sfx('ability', e.x, e.y); return true; }
     if (e.data.id === 'brood') { if (this.host) for (let i = 0; i < 3; i++) this.spawnMob('scavenger', { x: e.x + Math.cos(i * 2.1) * 16, y: e.y + Math.sin(i * 2.1) * 16 }, 1); g.fx({ kind: 'ring', x: e.x, y: e.y, r: 30, color: '#e8c35a', dur: 0.4 }); }
     else ov.dashT = e.data.id === 'hunter' ? 0.4 : e.data.id === 'charger' ? 1.6 : 1.2;
     g.sfx('ability', e.x, e.y);
+    return true;
+  }
+  /** t197: a player's (or AI squadmate's) boss: acid patch ahead, laser line, or a smash all round. Troops and towers. */
+  private bossAbility(g: Game, e: Enemy) {
+    const A = BOSS_ABIL, ca = Math.cos(e.ang), sa = Math.sin(e.ang), id = e.data.id, px = (m: number) => this.px(m);
+    const hit = (dmg: number, inside: (o: Unit | Tower, body: number) => boolean) => {
+      for (const u of [...g.units]) if (u.alive && u.dropT <= 0 && inside(u, px(this.unitBody(u)))) { u.takeDamage(g, dmg); const p = this.player(u.squad.owner); if (p) p.hurtT = 0; }
+      for (const t of [...g.towers]) if (t.alive && !t.disabled && inside(t, g.towerRadius(t.data.id))) t.takeDamage(g, dmg);
+    };
+    if (id === 'bile_titan') {
+      const x = e.x + ca * px(A.acidAheadM), y = e.y + sa * px(A.acidAheadM), r = px(A.acidM);
+      hit(A.acidDmg, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b);
+      g.fx({ kind: 'ring', x, y, r, color: '#b6ff4a', dur: 0.6 }); g.fx({ kind: 'dust', x, y, r, color: '#8fe03a', dur: 0.8 });
+    } else if (id === 'boss_scarab') {
+      const w = px(A.laserWideM); let L = px(A.laserM);
+      for (let d = px(2); d < L; d += px(1)) if (!this.canSee(e, { x: e.x + ca * d, y: e.y + sa * d }, 2.2, 1)) { L = d; break; } // a wall stops it
+      hit(A.laserDmg, (o, b) => { const dx = o.x - e.x, dy = o.y - e.y, along = dx * ca + dy * sa; return along > 0 && along < L + b && Math.abs(dy * ca - dx * sa) < w + b; });
+      g.fx({ kind: 'beam', x: e.x, y: e.y - 14, x2: e.x + ca * L, y2: e.y + sa * L, color: '#ff5a3a', width: 6, dur: 0.35 });
+    } else {
+      const r = px(A.smashM); hit(A.smashDmg, (o, b) => dist(o, e) < r + b);
+      g.fx({ kind: 'boom', x: e.x, y: e.y, r, dur: 0.5 }); g.shock?.(e.x, e.y, r * 1.2, 0.4); g.shake(8);
+    }
+  }
+  /** Is there a clear line between two points (eye `ha` m up at a, `hb` m at b)? Ground, fort walls and buildings block it. */
+  canSee(a: Vec, b: Vec, ha = 1.6, hb = 1): boolean {
+    const m = this.g.map, L = dist(a, b), n = Math.max(1, Math.ceil(L / this.px(1))), za = standH(m, a.x, a.y) + ha, zb = standH(m, b.x, b.y) + hb;
+    for (let i = 1; i < n; i++) {
+      const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+      if (standH(m, x, y) > za + (zb - za) * t || blockDepth(m, x, y) > 0.35) return false;
+    }
     return true;
   }
   private bite(g: Game, e: Enemy, tgt: Unit | Tower, dmg: number) {
@@ -878,7 +997,7 @@ export class Overrun {
   snapshot(uidOf: (o: object) => number = (o) => (o as { uid: number }).uid): Snap {
     return {
       ph: this.phase, tl: Math.round(this.timeLeft * 10) / 10, tt: this.total, res: this.result, fd: this.feed,
-      pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT), p.fp.join(',')]),
+      pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT), p.fp.join(','), p.downs, Math.round(p.bodyX), Math.round(p.bodyY), Math.round(p.reviveK * 100) / 100, p.reviver]),
       ...(this.hiveRounds ? {} : { st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), ev: [this.drop ? Math.round(this.drop.x) : -1, this.drop ? Math.round(this.drop.y) : -1, Math.round((this.drop?.t ?? 0) * 10) / 10, Math.round(this.surgeLeft * 10) / 10, Math.round(this.surgeT * 10) / 10, this.final ? 1 : 0, this.brute?.alive ? uidOf(this.brute) : -1, this.surgeN, this.dropsOpened, this.surgesHeld] }),
       ...(this.hiveRounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed)], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), og: this.gatesOpen.join(',') } : {}),
     };
@@ -896,9 +1015,9 @@ export class Overrun {
       const b = bu >= 0 ? (local(bu) as Enemy | undefined) ?? null : null; if (b) b.ov.brute = true; this.brute = b;
     }
     for (const row of s.pl) {
-      const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy, fp] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?, string?];
+      const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy, fp, dn, bx, by, rk, rv] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?, string?, number?, number?, number?, number?, number?];
       let p = this.player(pid); if (!p) { p = this.newPlayer(pid, !!bot); this.players.push(p); }
-      Object.assign(p, { role, cls, mon, points: pts, earned, kills, deaths, respawnT: rt, towers, unitUid: uu, enemyUid: eu, perks: pk ? pk.split(',') : [], forge: fg ?? 0, furyT: fy ?? 0, fp: fp ? fp.split(',') : [] });
+      Object.assign(p, { role, cls, mon, points: pts, earned, kills, deaths, respawnT: rt, towers, unitUid: uu, enemyUid: eu, perks: pk ? pk.split(',') : [], forge: fg ?? 0, furyT: fy ?? 0, fp: fp ? fp.split(',') : [], downs: dn ?? 0, bodyX: bx ?? 0, bodyY: by ?? 0, reviveK: rk ?? 0, reviver: rv ?? -1 });
       p.unit = uu >= 0 ? (local(uu) as Unit | undefined) ?? null : null;
       p.enemy = eu >= 0 ? (local(eu) as Enemy | undefined) ?? null : null;
     }
@@ -911,7 +1030,7 @@ export class Overrun {
       ov: this,
       state: () => ({ phase: this.phase, timeLeft: this.timeLeft, total: this.total, result: this.result, gstate: g.state, mobs: this.mobs.size,
         monsters: g.enemies.filter((e) => e.alive && e.hunt).length, towers: g.towers.filter((t) => t.alive).map((t) => ({ id: t.data.id, owner: t.owner, x: Math.round(t.x), y: Math.round(t.y) })),
-        players: this.players.map((p) => ({ pid: p.pid, bot: p.bot, role: p.role, cls: p.cls, mon: p.mon, points: p.points, earned: p.earned, kills: p.kills, deaths: p.deaths, respawnT: p.respawnT, towers: p.towers,
+        players: this.players.map((p) => ({ pid: p.pid, bot: p.bot, role: p.role, cls: p.cls, mon: p.mon, points: p.points, earned: p.earned, kills: p.kills, deaths: p.deaths, respawnT: p.respawnT, towers: p.towers, downs: p.downs, body: p.role === 'down' ? { x: Math.round(p.bodyX), y: Math.round(p.bodyY) } : null, reviveK: p.reviveK, reviver: p.reviver, revives: p.revives ?? 0, fp: [...p.fp], perks: [...p.perks], forge: p.forge,
           unit: p.unit ? { id: p.unit.data.id, x: Math.round(p.unit.x), y: Math.round(p.unit.y), hp: Math.round(p.unit.health.hp), max: Math.round(p.unit.health.max), manual: !!p.unit.manual } : null,
           enemy: p.enemy ? { id: p.enemy.data.id, x: Math.round(p.enemy.x), y: Math.round(p.enemy.y), hp: Math.round(p.enemy.hp), max: p.enemy.maxHp, manual: !!p.enemy.manual } : null })) }),
       setTime: (s: number) => { this.timeLeft = Math.max(0, s); if (this.timeLeft <= 0 && this.phase === "live") this.end("survivors"); },
@@ -926,6 +1045,12 @@ export class Overrun {
         return n;
       },
       killUnit: (pid = this.localPid) => { const u = this.player(pid)?.unit; if (!u?.alive) return false; u.takeDamage(g, 1e6); return !u.alive; },
+      /** t197: how many times a player has already fallen (1 = the next fall turns them) */
+      setDowns: (n: number, pid = this.localPid) => { const p = this.player(pid); if (p) p.downs = n; },
+      revive: (pid: number, by = this.localPid) => { const p = this.player(by); return p ? this.startRevive(p, pid) : 'no player'; },
+      /** t197: what the AI squadmates are doing; and a switch that leaves them standing still */
+      brains: () => this.brains?.info() ?? [],
+      noBrains: (on: boolean) => { (this.brains ??= new BotBrains(this)).off = on; },
       killMobs: () => { let n = 0; for (const e of this.mobs) if (e.alive) { e.alive = false; n++; } return n; },
       skipRespawn: () => { for (const p of this.players) if (p.role === 'turning') p.respawnT = 0; },
       rounds: () => ({ on: this.hiveRounds, round: this.round, left: this.roundLeft, toSpawn: this.toSpawn, rest: this.restT, swarm: this.swarm, total: this.roundTotal, stations: this.stations.map((s) => ({ ...s })) }),

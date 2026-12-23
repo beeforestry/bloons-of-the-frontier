@@ -480,7 +480,7 @@ export class Enemy {
     this.alive = false;
     this.reward(g, d);
     this.emitDeath(g, false);
-    if (d.children) { // bugs (Bile Titan) burst into separate children
+    if (d.children && !this.hunt) { // (a survival monster has no lane for them) bugs (Bile Titan) burst into separate children
       const child = ENEMIES[d.children.id];
       for (let i = 0; i < d.children.count; i++) {
         const e = g.spawnEnemy(child.id, Math.max(0, this.progress - i * 10), d.family === 'bloon' ? (i - (d.children.count - 1) / 2) * 10 : 0, this.lane, this.maxHp / Math.max(1, d.hp));

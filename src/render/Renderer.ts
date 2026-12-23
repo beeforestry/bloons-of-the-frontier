@@ -274,6 +274,11 @@ export class Renderer {
       for (const st of ov?.stations ?? []) { const lb = ov?.stationLabel?.(st.id); if (!lb) continue;
         c.globalAlpha = 0.35; c.fillStyle = lb.color; c.beginPath(); c.arc(st.x, st.y, 22, 0, 7); c.fill(); c.globalAlpha = 1;
         this.ringAt(st.x, st.y, 22, lb.color, 3); this.label(st.x, st.y - 30, `${lb.name} · ${lb.price}`, '#fff', 12); } }
+    // t197: fallen squadmates waiting for a revive
+    for (const p of (g.overrun as unknown as { downed?: () => { bodyX: number; bodyY: number; reviveK: number; reviver: number }[]; nameOf(p: unknown): string } | null)?.downed?.() ?? []) {
+      const nm = (g.overrun as unknown as { nameOf(p: unknown): string }).nameOf(p); this.ringAt(p.bodyX, p.bodyY, 16, '#ff5a78', 4);
+      this.label(p.bodyX, p.bodyY - 26, p.reviver >= 0 ? `${nm} · reviving ${Math.round(p.reviveK * 100)}%` : `${nm} is down`, '#ffb3c1', 13);
+    }
     const mission = g.overrun?.rounds, post = mission?.signal;
     if (mission && post) {
       const rescue = post.kind === 'rescue', color = rescue ? '#81ffe1' : '#ffd085';
