@@ -25,6 +25,7 @@ import { unitById } from '../data/units';
 import { towerById } from '../data/towers';
 import { ENEMIES } from '../data/enemies';
 import { dist } from '../core/math';
+import { MAX_TEAM } from '../core/players';
 import type { Vec } from '../core/types';
 import { FlowField } from './flow';
 import { PackSteer } from './pack';
@@ -56,6 +57,8 @@ const AI_MIX: [string, (p: number) => number, number][] = [
   ['apiarist', (p) => (p > 0.25 ? 0.12 : 0), 1],
   ['worm_swarm', (p) => (p > 0.12 ? 0.16 + 0.24 * p : 0), 1],
 ];
+/** Team size for the number of bugs alive at once: past four it grows slower (their health still follows the whole team), so phones keep up. */
+const crowd = (n: number) => (n <= 4 ? n : 4 + (n - 4) * 0.35);
 const BODY_M: Record<string, number> = {}; // monster body radius in metres (visual size)
 
 export class Overrun {
@@ -138,8 +141,9 @@ export class Overrun {
       const id = String(d.id ?? '');
       if (this.rounds && id !== 'marine') return 'Deploy as a rifleman';
       if (!OV_UNITS.some((u) => u.id === id)) return 'unknown unit';
-      if (this.phase !== 'pick' || p.role !== 'pick') return 'already deployed';
+      if (this.phase === 'done' || p.role !== 'pick') return 'already deployed';
       p.cls = id;
+      if (this.phase === 'live') { this.spawnSurvivor(p, this.joinSpot()); this.applyPerks(p); p.hurtT = 0; this.say(`${this.nameOf(p)} joined the fight`); return ''; }
       if (this.humans().every((h) => h.cls)) this.beginLive();
       return '';
     }
@@ -200,7 +204,27 @@ export class Overrun {
     if (p.unit) p.unit.squad.manual = false;
     if (p.role === 'turning') p.mon = '';
   }
-  playerBack(pid: number) { this.gone.delete(pid); }
+  /** A player is back, or a friend came in while the match runs: they pick a unit and land beside the team. */
+  playerBack(pid: number) {
+    this.gone.delete(pid); if (this.player(pid) || !this.host) return;
+    if (this.players.length >= MAX_TEAM) this.dropBot();
+    const p = this.newPlayer(pid, false), on = this.humans().filter((h) => h.role !== 'pick');
+    // half of what the others have earned on average, so they can buy something too
+    if (this.phase === 'live' && on.length) p.points = Math.round(on.reduce((s, h) => s + h.earned, 0) / on.length / 2);
+    this.players.push(p); if (this.phase === 'live') this.say(`${this.nameOf(p)} is joining the team`);
+  }
+  /** A full team makes room for a person: the AI squadmate worst off leaves. */
+  private dropBot() {
+    const worth = (p: OvPlayer) => (p.role === 'survivor' ? 2 : p.role === 'down' ? 1 : 0), b = this.players.filter((p) => p.bot).sort((x, y) => worth(x) - worth(y) || y.pid - x.pid)[0]; if (!b) return;
+    if (b.unit) for (const u of b.unit.squad.units) u.alive = false;
+    if (b.enemy) b.enemy.alive = false;
+    this.players = this.players.filter((p) => p !== b); this.say(`${this.nameOf(b)} makes room`);
+  }
+  /** Where someone joining a running match lands: beside a survivor on foot, a person first. */
+  private joinSpot(): Vec {
+    const sv = this.survivors().filter((p) => p.unit?.alive), u = (sv.find((p) => !p.bot) ?? sv[0])?.unit, r = this.px(2.5);
+    return this.landNear(u ? { x: u.x + r, y: u.y } : { x: this.g.map.rally?.[0] ?? this.g.hq.x, y: this.g.map.rally?.[1] ?? this.g.hq.y });
+  }
   /** t197: another player who is (or is about to rise as) a boss. */
   bossOf(p: OvPlayer) { return this.players.find((q) => q !== p && !this.gone.has(q.pid) && (q.role === 'turned' || q.role === 'turning') && !!q.mon && !!ovMonster(q.mon).boss) ?? null; }
   /** How far (px) a unit can stand from a body and still revive. */
@@ -563,7 +587,7 @@ export class Overrun {
     this.events(dt, prog);
     if (this.noSpawn) return;
     this.spawnT -= dt;
-    const n = this.survivors().length, cap = Math.round((6 + 13 * prog) * (1 + 0.35 * (n - 1)) * (this.surging ? SURV.surgeCap : 1));
+    const n = this.survivors().length, cap = Math.round((6 + 13 * prog) * (1 + 0.35 * (crowd(n) - 1)) * (this.surging ? SURV.surgeCap : 1));
     if (this.spawnT <= 0) {
       this.spawnT = (3.0 - 1.8 * prog) / Math.sqrt(n) * (this.surging ? SURV.surgeGap : 1);
       if (this.mobs.size < cap) {
@@ -668,7 +692,7 @@ export class Overrun {
     if (!this.toSpawn && !this.mobs.size) { this.endRound(); return; }
     if (this.noSpawn || !this.toSpawn) return;
     const n = this.survivors().length, r = this.round;
-    const cap = Math.round(Math.min(RND.capMax, RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (n - 1)));
+    const cap = Math.round(Math.min(RND.capMax, RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (crowd(n) - 1)));
     this.spawnT -= dt;
     if (this.spawnT > 0 || this.mobs.size >= cap) return;
     this.spawnT = Math.max(RND.gapMin, RND.gap0 * Math.pow(0.9, r - 1)) / Math.sqrt(n) * (this.swarm ? 0.5 : 1);
@@ -1015,6 +1039,7 @@ export class Overrun {
       this.drop = dx >= 0 ? { x: dx, y: dy, t: dt } : null; this.surgeLeft = sl; this.surgeT = st; this.final = !!fi; this.surgeN = sn; this.dropsOpened = dop; this.surgesHeld = sh;
       const b = bu >= 0 ? (local(bu) as Enemy | undefined) ?? null : null; if (b) b.ov.brute = true; this.brute = b;
     }
+    if (this.players.length > s.pl.length) { const on = new Set(s.pl.map((r) => r[0])); this.players = this.players.filter((p) => on.has(p.pid)); }
     for (const row of s.pl) {
       const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy, fp, dn, bx, by, rk, rv] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?, string?, number?, number?, number?, number?, number?];
       let p = this.player(pid); if (!p) { p = this.newPlayer(pid, !!bot); this.players.push(p); }

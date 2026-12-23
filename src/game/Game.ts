@@ -739,7 +739,9 @@ export class Game {
     if (d.boss) { this.shake(16); if (this.net === 'solo') this.slowT = DEATH_TUNE.bossSlow.dur; }
     else if (d.cause === 'boom') this.shake(2.5, true);
   }
-  fx(e: Effect) { e.t = 0; this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
+  /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
+  fxTap: Effect[] | null = null;
+  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire')) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
   sfx(n: SfxName, x?: number, y?: number) { this.sfxHook(n, x, y); }
   /** Camera shake (screen px). Max-combined (never additive), hard-capped, and rate-limited for
    *  routine splash shakes; a run longer than SHAKE_MAX_RUN forces a quiet cooldown. */

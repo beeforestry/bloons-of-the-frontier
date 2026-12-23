@@ -660,6 +660,21 @@ On El Morro you could step through walls, drop off them, walk out to sea and rea
 - High quality: thick grass lit and shadowed like the lawn. El Morro: the glacis is lawn instead of stair-stepped brick.
 - Test: `node tests/e2e_graphics.mjs --map morro|tropical --q high|medium|low [--phone]`.
 
+### Projectiles and beams in first person (t206)
+- `src/fps/shots.ts`: every projectile kind has its own small model: a striped, burning watermelon for the Melon Mortar, darts, shurikens, peas, cherry pairs, stars, ice shards, boomerangs, brass-banded shells, arcane orbs, acid vials and canisters. Before, they were all the same coloured capsule.
+- Shots leave the muzzle of the tower's 3D model (its height is measured) and fly straight at the body they were aimed at, also up to a balloon or down from a wall. The player's own shots leave the gun.
+- Lasers, rail slugs, tesla bolts, tracers and trails are camera-facing capsules with a hot core and a coloured glow, never thinner than a pixel and a half; they used to be 1 px lines. All of them are one draw call.
+- Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
+- Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
+
+### Joining a running match, teams of eight, the scope (t205)
+- **Coming back**: a player who drops keeps the seat, wallet, towers and survivor. The page reconnects by itself for four minutes; after a reload or a closed tab, the main menu shows "Rejoin your match". A returning browser is recognised by its seat token and replaces its own old link, so nobody has to wait for the 15 s timeout.
+- **Joining late**: in Co-Op Defense (4 seats) and Survival (8), friends can enter with the code while the match runs, and the host may start alone. They get half of what the others have earned on average. Versus only takes back the two who started.
+- **Survival teams**: 1-8 between players and AI squadmates. When the team is full, someone who joins replaces an AI squadmate. Past four the number of bugs alive at once grows slower and the host sends 10 updates a second instead of 15.
+- **Room code**: a host that loses the matchmaking server for a moment keeps the room; it used to close it when the server still held the old code.
+- **Marksman scope**: a real reticle, drawn under the HUD and the touch buttons (the black surround used to hide FIRE and AIM on phones).
+- Tests: `tests/e2e_join.py [coop|survival]`, `tests/e2e_scope.mjs [tower|breakwater] [phone|desktop]`.
+
 ### Sculpted towers (t204)
 
 - `src/fps/towerSculpt.ts` models eleven towers in code after their 2D art, three tiers each: Shadow / Arcane / Apex / Glaive Scout, Seedstream Gatling, Gatling Berry Bomber, Solar Pea Fusion, Star Emperor, Frost Oakshield Bastion, Charmcap and Snapjaw. They replace the block monkeys (`tower_ninja|wizard|apex.glb`, no longer loaded) and the cone-and-ball plants.

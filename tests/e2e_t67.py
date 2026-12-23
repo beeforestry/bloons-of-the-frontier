@@ -172,8 +172,8 @@ with sync_playwright() as p:
           return {
             ok: true,
             shotsAccum: st.shots,
-            shotMesh: cur.shotMesh ? cur.shotMesh.count : -1,
-            tracers: cur.tracers ? cur.tracers.filter(t => t.life > 0).length : -1,
+            shotMesh: cur.shotFx ? cur.shotFx.count : -1,
+            tracers: cur.shotFx ? cur.shotFx.liveBeams : -1,
             enemies: [...cur.bloonMeshes.values()].reduce((n,m)=>n+m.count,0) + (cur.bloonMesh?cur.bloonMesh.count:0),
             bugs: cur.bugMesh ? cur.bugMesh.count : 0,
             liveProj: g.projectiles.filter(p => p.alive).length,
