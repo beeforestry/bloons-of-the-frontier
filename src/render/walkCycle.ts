@@ -19,6 +19,7 @@ const GAIT: Record<string, Gait> = {
   bug_apiarist: { band: 0.52, groups: 2, amp: 0.075, lift: 0.03 },
   boss_scarab: { band: 0.62, groups: 6, amp: 0.035, lift: 0.035 },
   boss_dreadnought: { band: 0.7, groups: 2, amp: 0.06, lift: 0.035, xs: [0.18, 0.72] }, // legs only (the mace hangs at the right)
+  boss_weaver: { band: 0.68, groups: 2, amp: 0.06, lift: 0.03, xs: [0.3, 0.72] }, // its two legs only, not the limbs on its back
   boss_leviathan: { band: 0.55, groups: 6, amp: 0.035, lift: 0.04 },
 };
 const DEF: Gait = { band: 0.55, groups: 6, amp: 0.04, lift: 0.04 };

@@ -70,6 +70,8 @@ export class Powers {
         g.fx({ kind: 'boom', x: e.x, y: e.y, r, dur: 0.5 }); g.shock(e.x, e.y, r * 1.2, 0.4); this.quake(e.x, e.y, 9, 40); break;
       }
       case 'boss_dreadnought2': if (host) { const v = this.throwV(e); this.lobs.push({ id: this.nextId++, k: 'rock', ...at(1.5), z: standH(g.map, e.x, e.y) + 4.2, vx: ca * px(v), vy: sa * px(v), vz: LOB.rock.up, t: 6 }); } break;
+      case 'boss_weaver1': if (host) { let a = e.ang; if (!e.manual) { const o = this.ov.nearest(e); if (o) a = Math.atan2(o.y - e.y, o.x - e.x) + (Math.random() - 0.5) * 0.05; } g.webs.cast(e, a); } break; // t217
+      case 'boss_weaver2': g.fx({ kind: 'dust', x: e.x, y: e.y, r: px(1.6), color: '#8d8a94', dur: 0.4 }); break; // the dash itself is in Overrun.monsterAbility
       case 'boss_zeppelin1': if (host) this.drops.push({ e, n: FLY.carpet, t: 0 }); break;
       case 'boss_zeppelin2': this.hatch(e, 'scavenger', 4, 1.6); break;
       default: return false;

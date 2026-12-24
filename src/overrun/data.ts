@@ -38,6 +38,7 @@ export const OV_MONSTERS: OvMonster[] = [
   { id: 'bile_titan', name: 'Bile Titan', hp: 2600, mps: 4.8, run: 7.4, bite: 42, every: 1.2, icons: ['🧪', '🥚'], ability: 'Acid burst', abilCd: 8, ability2: 'Hatch swarm', abil2Cd: 18, blurb: 'Its steps crush whoever is underfoot. Spits acid over a wide patch in front of it.', portrait: 'assets/v3/bug_titan.webp', boss: true },
   { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 3000, mps: 5.0, run: 7.2, bite: 46, every: 1.3, icons: ['🔴', '🐛'], ability: 'Hive laser', abilCd: 9, ability2: 'Release hunters', abil2Cd: 18, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
   { id: 'boss_dreadnought', name: 'Zombie Dreadnought', hp: 4000, mps: 4.6, run: 7.8, bite: 55, every: 1.5, icons: ['💥', '🪨'], ability: 'Ground smash', abilCd: 10, ability2: 'Hurl boulder', abil2Cd: 8, blurb: 'The giant. Run (Shift): every step shakes the ground and hurts everyone around its feet.', portrait: 'assets/v3/boss_dreadnought.webp', boss: true },
+  { id: 'boss_weaver', name: 'The Weaver', hp: 2700, mps: 5.0, run: 7.2, bite: 38, every: 0.95, icons: ['🕸️', '🕷️'], ability: 'Web shot', abilCd: 3, ability2: 'Skitter', abil2Cd: 7, blurb: 'Hook a survivor from 48 m: the web slows them and draws them in. Skitter over and eat: a webbed bite hits harder and heals you.', portrait: 'assets/v3/boss_weaver.webp', boss: true },
   { id: 'boss_zeppelin', name: 'Balloon Zeppelin', hp: 2800, mps: 8.0, run: 12.5, bite: 34, every: 1.1, icons: ['💣', '🪂'], ability: 'Carpet bombs', abilCd: 9, ability2: 'Drop the swarm', abil2Cd: 18, blurb: 'Flies anywhere: look where you want to go. Ram survivors and towers, the faster the harder. Click drops a bomb.', portrait: 'assets/v3/boss_zeppelin.webp', boss: true, fly: true },
 ];
 /** t211: bosses (yours, the AI's and the Hive Brute) heal by themselves once nobody has hurt them for `wait` s: `rate` of their health a second. */
@@ -64,7 +65,7 @@ export const DOWN = {
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 50, worm_swarm: 50 };
+export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 50, worm_swarm: 50, boss_weaver: 400 };
 export const OV_TURNED_POINTS = 120;
 /** t197: a player's boss pays like a Hive Brute */
 export const OV_TURNED_BOSS_POINTS = 400;
@@ -229,6 +230,8 @@ export const SURV = {
   finalLen: 60,
   /** Hive Brute: HP ×, size ×, bite ×, bounty, from which surge on (the Final Surge always has one) */
   bruteHp: 9, bruteScale: 1.7, bruteBite: 1.8, brutePts: 400, bruteFrom: 2,
+  /** t217: the Weaver hunts on its own: how far into the match it comes, Hive Rounds: every so many rounds, its health × */
+  weaverAt: 0.45, weaverRound: 5, weaverHp: 0.7,
   /** boons: Fury length (s), airstrike radius (m) and damage */
   furyDur: 30, strikeM: 22, strikeDmg: 900,
 } as const;

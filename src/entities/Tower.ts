@@ -6,6 +6,7 @@
 //   FarmTower    - periodic credit crates + wave bonus        (tier.farm)
 // e.g. the Frost Wall-Nut Bastion is Cover + (weak) Combat.
 // =============================================================================
+import { WEB } from '../game/webs';
 import type { ProxState } from '../systems/Proximity';
 import { scaledRange } from '../core/scale';
 import { TargetingMode, type CombatStats, type ManualCtl, type TowerData, type TowerTier } from '../core/types';
@@ -39,7 +40,9 @@ export class Tower implements Buffable, Garrisonable {
   disabledT = 0;
   /** t202: inside (or just out of) a Beekeeper's smoke: attacks slower. */
   smokedT = 0; smokeSlow = 0;
-  get smokeK() { return this.smokedT > 0 ? 1 - this.smokeSlow : 1; }
+  /** t217: held by the Weaver's web (kept fresh while it is), and how long it can't be hooked again. */
+  webbedT = 0; webFreeT = 0;
+  get smokeK() { return (this.smokedT > 0 ? 1 - this.smokeSlow : 1) * (this.webbedT > 0 ? 1 - WEB.rate : 1); }
   slide: { fx: number; fy: number; tx: number; ty: number; t: number; dur: number } | null = null;
   aim = -Math.PI / 2;
   /** Cached sniper line-of-sight table (t44). */

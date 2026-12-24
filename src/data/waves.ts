@@ -23,7 +23,7 @@ export const WAVES: WaveData[] = [
   W(260, ['moab', 1, 1, 4], ['yellow', 24, 0.3, 0], ['hunter', 16, 0.5, 6], ['ironback', 8, 1, 8], ['gargoyle', 10, 0.6, 10], ['apiarist', 3, 4, 5]),
   W(270, ['boss_zeppelin', 1, 1, 10], ['ceramic', 14, 0.7, 0], ['charger', 6, 1.6, 4], ['brood', 3, 3, 8], ['warden', 10, 1, 3], ['worm_swarm', 2, 3.5, 6]),
   W(280, ['bile_titan', 2, 8, 0], ['pink', 36, 0.2, 2], ['hunter', 18, 0.35, 6], ['gargoyle', 14, 0.5, 5], ['ironback', 10, 0.9, 10], ['apiarist', 4, 4, 3]),
-  W(300, ['moab', 2, 6, 10], ['charger', 8, 1.2, 0], ['ceramic', 12, 0.7, 4], ['scavenger', 36, 0.15, 6], ['warden', 12, 0.9, 8]),
+  W(300, ['boss_weaver', 1, 1, 12], ['moab', 1, 6, 10], ['charger', 8, 1.2, 0], ['ceramic', 12, 0.7, 4], ['scavenger', 36, 0.15, 6], ['warden', 12, 0.9, 8]),
   W(320, ['moab', 3, 7, 0], ['bile_titan', 2, 8, 4], ['lead', 14, 0.6, 6], ['brood', 4, 2.5, 8], ['gargoyle', 18, 0.4, 3], ['ironback', 12, 0.8, 9], ['worm_swarm', 3, 3, 5], ['apiarist', 4, 4, 2]),
   W(400, ['boss_dreadnought', 1, 1, 14], ['moab', 4, 6, 0], ['bile_titan', 2, 7, 3], ['charger', 10, 1, 2], ['ceramic', 16, 0.5, 6], ['hunter', 22, 0.3, 9], ['warden', 14, 0.8, 4], ['gargoyle', 22, 0.35, 7], ['ironback', 14, 0.7, 11], ['worm_swarm', 3, 2.5, 8]),
 ];
@@ -31,7 +31,7 @@ export const WAVES: WaveData[] = [
 // ---------------------------------------------------------------------------
 // Procedural waves past the hand-authored 20 (and endless Freeplay). Deterministic
 // per wave number. Every 10th wave brings a phase boss (rotating Scarab / Zeppelin /
-// Dreadnought, two at once from wave 50), every 5th a MOAB pack. The finale of a
+// Dreadnought / Weaver, two at once from wave 50), every 5th a MOAB pack. The finale of a
 // difficulty is built by finaleWave().
 // ---------------------------------------------------------------------------
 function rng(seed: number) { let s = (seed * 2654435761) >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -40,7 +40,7 @@ const POOLS: [number, string[]][] = [
   [35, ['ceramic', 'lead', 'charger', 'ironback', 'warden', 'gargoyle', 'hunter', 'brood', 'pink', 'worm_swarm']],
   [60, ['ceramic', 'charger', 'ironback', 'warden', 'gargoyle', 'moab', 'bile_titan', 'lead', 'worm_swarm']],
 ];
-const BOSSES = ['boss_scarab', 'boss_zeppelin', 'boss_dreadnought'];
+const TRIO = ['boss_scarab', 'boss_zeppelin', 'boss_dreadnought'], BOSSES = [...TRIO, 'boss_weaver'];
 const HEAVY = new Set(['moab', 'bile_titan', 'charger', 'brood', 'worm_swarm']);
 export function procWave(n: number): WaveData {
   const r = rng(n * 97 + 13), pool = [...POOLS].reverse().find(([from]) => n >= from)![1];
@@ -55,8 +55,8 @@ export function procWave(n: number): WaveData {
   if (n % 4 === 1) groups.push({ enemy: 'apiarist', count: 2 + Math.floor(n / 20), spacing: 4, delay: 3 });
   if (n % 5 === 0) groups.push({ enemy: 'moab', count: 1 + Math.floor(n / 30), spacing: 5, delay: 6 });
   if (n % 10 === 0) {
-    groups.push({ enemy: BOSSES[(n / 10) % 3], count: 1, spacing: 1, delay: 12 });
-    if (n >= 50) groups.push({ enemy: BOSSES[(n / 10 + 1) % 3], count: 1, spacing: 1, delay: 30 });
+    groups.push({ enemy: BOSSES[(n / 10) % 4], count: 1, spacing: 1, delay: 12 });
+    if (n >= 50) groups.push({ enemy: BOSSES[(n / 10 + 1) % 4], count: 1, spacing: 1, delay: 30 });
   }
   return { groups, bonus: Math.min(900, 300 + n * 6), boss: n % 10 === 0 };
 }
@@ -64,7 +64,7 @@ export function procWave(n: number): WaveData {
 export function finaleWave(n: number): WaveData {
   const w = procWave(n);
   if (n >= 100) w.groups = [{ enemy: 'boss_leviathan', count: 1, spacing: 1, delay: 8 }, { enemy: 'ceramic', count: 30, spacing: 0.4, delay: 0 }, { enemy: 'charger', count: 8, spacing: 2, delay: 20 }, { enemy: 'gargoyle', count: 14, spacing: 0.8, delay: 26 }];
-  else w.groups = [...w.groups.filter((g) => !g.enemy.startsWith('boss_')), ...BOSSES.map((enemy, i) => ({ enemy, count: 1, spacing: 1, delay: 10 + i * 22 }))];
+  else w.groups = [...w.groups.filter((g) => !g.enemy.startsWith('boss_')), ...TRIO.map((enemy, i) => ({ enemy, count: 1, spacing: 1, delay: 10 + i * 22 }))];
   w.boss = true; w.bonus = 0;
   return w;
 }

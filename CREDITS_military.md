@@ -340,3 +340,10 @@ Two bodies generated with Microsoft TRELLIS (https://github.com/microsoft/TRELLI
 |---|---|---|---|
 | glb/unit_marine_{0,1,2}_skin.glb, glb/unit_odst_{0,1,2}_skin.glb, glb/unit_spartan_{0,1,2}_skin.glb | TRELLIS body from our own `v3/spartan_0.webp`; painted with our own `v3/{marine,odst,spartan}_{0,1,2}.webp` (9,000 tris + 2,970 far away, 1024 WebP, about 200 KB each) | Generated from our own art; TRELLIS code MIT | Soldiers in first person, El Morro's undead garrison |
 | glb/bug_apiarist_skin.glb | TRELLIS body and paint from our own `v3/bug_apiarist.webp`; boots from the soldier body (9,500 tris + 3,134, 265 KB) | Generated from our own art; TRELLIS code MIT | Futuristic Beekeeper in first person |
+
+## The Weaver (t217)
+The painting was supplied by the project owner (their own upload). Everything else is ours: `art_src/weaver_skin.py` cuts the 2D sprite and the three-panel skin from it, and `src/fps/weaver3d.ts` builds and animates the 3D body in code. No third-party model.
+
+| File | Source | License | Use |
+|---|---|---|---|
+| v3/boss_weaver.webp, v3/boss_weaver_skin.webp | Painting supplied by the project owner, cut by `art_src/weaver_skin.py` | Project art | The Weaver on the map and in first person |

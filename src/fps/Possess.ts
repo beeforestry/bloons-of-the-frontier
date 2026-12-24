@@ -3,6 +3,8 @@ import { towerById } from '../data/towers';
 // see the LIVE match through its eyes. The 2D sim keeps running underneath (host authoritative,
 // co-op safe): this module only renders a lazy three.js view of the current entities and feeds
 // aim / fire / move input into the possessed entity's ManualCtl (Game.possessCtl).
+import { poseWeaver } from './weaver3d';
+import { Webs3d } from './webs3d';
 import * as THREE from 'three';
 import { compressedFortTextures, createFortTextureLoader } from './fortTextures';
 import { ArrivalVisual, circuitUnit } from './arrival';
@@ -122,7 +124,7 @@ function enemyCol(e: { data: { id: string; color?: string; family?: string } }):
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
   return (e.data.family === 'bloon' ? BLOON_COL : BUG_COL)[e.data.id] ?? 0xe8352f;
 }
-const BOSS_COL: Record<string, number> = { moab: 0x2f6fd8, boss_zeppelin: 0x8a3fd8, boss_leviathan: 0x1f9a8a, boss_scarab: 0xb8862b, boss_dreadnought: 0x3a3f48, gargoyle: 0x707070 };
+const BOSS_COL: Record<string, number> = { moab: 0x2f6fd8, boss_zeppelin: 0x8a3fd8, boss_leviathan: 0x1f9a8a, boss_scarab: 0xb8862b, boss_dreadnought: 0x3a3f48, boss_weaver: 0x3a3440, gargoyle: 0x707070 };
 const coarse = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const at = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T => { o.position.set(x, y, z); return o; };
 const pistol = (k: string) => k === 'pistol';
@@ -147,7 +149,7 @@ const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t177 weakspots: at/below this fraction of the drawn height = legs. The critical spot is the glowing mark on a limb (weakLimb.ts). */
 export const WEAK_LEGS = 0.36;
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
-const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, apiarist: 2.03, bile_titan: 2.65 };
+const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85 };
 export { CLIMB };
 /** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
 const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35] } as const;
@@ -1145,6 +1147,31 @@ export class Possess {
         this.vm.unitGlbLoaded.push(glb); this.vm.towers3d['glb_' + glb] = 1;
       } catch (err) { console.warn('glb unit', glb, err); }
     })();
+  }
+  // ------------------------------------------------------------------ t217 The Weaver
+  private webs3d: Webs3d | null = null; private webEl: HTMLElement | null = null; private weaverV = new WeakMap<Enemy, { x: number; y: number; ph: number; v: number }>();
+  /** Walk from the ground really covered, arm out while a web leaves it, and the weak spot kept on a moving knee. */
+  private weaver(e: Enemy, m: THREE.Group, k: number, dt: number) {
+    let w = this.weaverV.get(e); if (!w) this.weaverV.set(e, w = { x: e.x, y: e.y, ph: 0, v: 0 });
+    const d = Math.min(2, Math.hypot(e.x - w.x, e.y - w.y) * S), v = d / Math.max(1e-3, dt); w.x = e.x; w.y = e.y; if (!this.g.paused && dt > 0) { w.v += (v - w.v) * Math.min(1, dt * 6); w.ph += (d / (k * (1.5 + Math.min(1, w.v / 7) * 0.9))) * Math.PI * 2; }
+    const lg = this.eAnim.get(e)?.lunge ?? 0, c = Math.max(0, e.castT) / 0.55;
+    poseWeaver(m, { ph: w.ph, g: Math.min(1, w.v / 0.8), run: Math.min(1, Math.max(0, w.v - 4.5) / 3), t: this.g.time + e.uid, cast: Math.sin(Math.min(1, c * 1.6) * Math.PI * 0.5), bite: Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI) });
+    m.updateMatrixWorld(true); const n = m.userData.nodes as Record<string, THREE.Object3D> | undefined; if (!n) return;
+    let at = this.weakAt.get(e); if (!at) this.weakAt.set(e, at = new THREE.Vector3()); const knee = n[`shin${e.uid % 2}`]; if (knee) knee.getWorldPosition(at);
+  }
+  /** Where the silk leaves it: the left hand of its model, or chest height when that isn't drawn. */
+  private webHand(e: Enemy, out: THREE.Vector3) {
+    const n = this.bossModels.get(e)?.userData.nodes as Record<string, THREE.Object3D> | undefined; if (n?.hand1) n.hand1.getWorldPosition(out); else out.set(e.x * S, standH(this.g.map, e.x, e.y) + 2.4, e.y * S);
+  }
+  /** Caught yourself: silk over the edges of the view and how to get free. */
+  private webNote() {
+    const o = this.obj, on = !(o instanceof Enemy) && !this.spec && !!this.g.webs.hold(o); if (!on && !this.webEl) return;
+    if (!this.webEl) {
+      const el = this.webEl = document.createElement('div'); el.id = 'ps-web'; let s = '';
+      for (const [x, y, sx, sy] of [[0, 0, 1, 1], [100, 0, -1, 1], [0, 100, 1, -1], [100, 100, -1, -1]]) { const p = (a: number, r: number) => `${(x + sx * Math.cos(a) * r).toFixed(1)} ${(y + sy * Math.sin(a) * r).toFixed(1)}`, A = [0, 0.39, 0.78, 1.18, 1.57]; for (const a of A) s += `M${x} ${y}L${p(a, 34)}`; for (const r of [9, 17, 25, 32]) for (let i = 0; i < 4; i++) s += `M${p(A[i], r)}Q${p((A[i] + A[i + 1]) / 2, r * 0.86)} ${p(A[i + 1], r)}`; }
+      el.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${s}"/></svg><b></b>`; this.root.appendChild(el);
+    }
+    this.webEl.classList.toggle('on', on); if (on) this.webEl.querySelector('b')!.textContent = `🕸 WEBBED · ${o instanceof Unit && o.mel ? 'swing your sword to cut free' : 'hurt the Weaver to snap it'}`;
   }
   private bossModel(e: Enemy): THREE.Group {
     let m = this.bossModels.get(e);
@@ -2505,6 +2532,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.arrivalVisual?.sync(g.overrun.rounds.arrival, g.effects, S, (x, y) => standH(g.map, x, y));
     }
     this.syncDeaths();
+    if (this.webs3d || g.webs.shots.length || g.webs.ties.length) (this.webs3d ??= new Webs3d(this.scene)).sync(g.webs, S, g.time, (x, y) => standH(g.map, x, y), (e, out) => this.webHand(e, out), this.obj);
+    this.webNote();
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.ov2.powers.lobs, S, g.time);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), ey: (e) => this.ey(e), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, g.enemies, this.camera, g.paused);
     this.syncFpMarks(dt);
@@ -2543,7 +2572,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, gh, z, k, null, dt); // walkers: smooth turn + flinch (no step bob on giants)
         else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); }
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
-        if (glb) eg[id] = glb; if (glb && !CENTRED_GLB.has(glb)) { m.updateMatrix(); this.markLimb(e, this.bossLimbs.get(id), m.matrix, 0); }
+        if (glb === 'weaver') this.weaver(e, m, k, dt);
+        if (glb) eg[id] = glb; if (glb && glb !== 'weaver' && !CENTRED_GLB.has(glb)) { m.updateMatrix(); this.markLimb(e, this.bossLimbs.get(id), m.matrix, 0); }
         if (e.legsBroken) { // t177
           const cu = m.userData.crippleU as { value: number } | undefined; m.traverse((q) => { const mm = (q as THREE.Mesh).material as THREE.Material | undefined; const c2 = mm?.userData.crippleU as { value: number } | undefined; if (c2) c2.value = 1; }); void cu;
           m.position.y -= 0.12 * k; m.rotation.z += 0.08;
