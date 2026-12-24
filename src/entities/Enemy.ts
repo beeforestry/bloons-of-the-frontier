@@ -62,7 +62,7 @@ export class Enemy {
   hitFlash = 0;
   private leapT: number; leapAnim: { from: number; to: number; t: number } | null = null;
   private spawnT: number; private acidT: number;
-  private divert = 0;
+  divert = 0;
   strengthOfChildren: number;
   maxHp: number;
   /** Wave HP scaling, kept across layer downgrades. */
@@ -84,6 +84,8 @@ export class Enemy {
   surgeT = 0; smokeT = 0;
   /** t202 Beekeeper: seconds to the next smoke cloud. */
   fumeT = 2.5;
+  /** t217 The Weaver: seconds to the next web and the next mouthful, how far it leans out of its lane (px), arm still out from a throw (s, for the models). */
+  webT = 2; webChew = 0; castT = 0;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
   /** t78 Overrun: free-roaming monster that hunts survivors off-road (no lanes, no HQ). */
   hunt = false;
@@ -174,7 +176,7 @@ export class Enemy {
   update(g: Game, dt: number) {
     const d = this.data;
     this.hitFlash = Math.max(0, this.hitFlash - dt);
-    if (this.shatterT > 0) this.shatterT -= dt;
+    if (this.shatterT > 0) this.shatterT -= dt; if (this.castT > 0) this.castT -= dt;
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slowAmt = 0; }
     if (!g.isClient) { elemTick(g, this, dt); if (!this.alive) return; }
     if (this.acidDotT > 0 && !g.isClient) {
@@ -210,6 +212,7 @@ export class Enemy {
     }
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);
+    const eating = !!d.webber && g.webs.think(this, dt); if (d.webber && !eating) this.webChew = Math.max(0, this.webChew - dt);
     const speedMul = (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK;
 
     // --- blocking by troops (ground only; Bile Titans stomp through)
@@ -256,7 +259,7 @@ export class Enemy {
       // bugs that reach the gate maul the HQ until killed
       g.damageHQ((d.meleeDps ?? 0) * 0.25 * dt, this);
       if (Math.random() < dt * 1.5) g.fx({ kind: 'text', x: this.x, y: this.y - 20, text: '⚔', color: '#ff8a7a', dur: 0.3 });
-    } else {
+    } else if (!eating) {
       this.progress += d.speed * this.speedK * speedMul * dt;
       if (d.boss && d.family === 'bug' && d.meleeDps) g.stompUnits(this, d.meleeDps * dt);
     }

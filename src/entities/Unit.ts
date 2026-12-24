@@ -1,4 +1,5 @@
 import { COVER } from '../data/props';
+import { WEB } from '../game/webs';
 import { scaledRange } from '../core/scale';
 // =============================================================================
 // UNITS (Halo-Wars-style troops) + WORKER UNIT (Farmhand)
@@ -87,6 +88,8 @@ export class Unit implements Buffable {
   cooldown = rand(0, 0.4);
   /** t202: in a Beekeeper's smoke: attacks slower. */
   smokedT = 0; smokeSlow = 0;
+  /** t217: held by the Weaver's web (kept fresh while it is), and how long it can't be hooked again. */
+  webbedT = 0; webFreeT = 0;
   specialT: number;
   attackAnim = 0;
   facing = 1;
@@ -142,7 +145,7 @@ export class Unit implements Buffable {
   get isWorker() { return this.data.role === 'worker'; }
   get blockCap() { return this.data.blockCap ?? 2; }
   get dmgMul() { return this.ovDmg * this.pkDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1); }
-  get rateMul() { return this.pkRate * (1 + VET.rate * this.stars) * (1 + this.buffs.totals.ratePct) * (this.stimT > 0 ? STIM.rate : 1) * (this.vetAuraT > 0 ? 1 + VET_AURA.rate : 1) * (this.smokedT > 0 ? 1 - this.smokeSlow : 1); }
+  get rateMul() { return this.pkRate * (1 + VET.rate * this.stars) * (1 + this.buffs.totals.ratePct) * (this.stimT > 0 ? STIM.rate : 1) * (this.vetAuraT > 0 ? 1 + VET_AURA.rate : 1) * (this.smokedT > 0 ? 1 - this.smokeSlow : 1) * (this.webbedT > 0 ? 1 - WEB.rate : 1); }
   addXp = (n: number) => {
     if (!this.alive) return;
     this.xp += n;
@@ -216,7 +219,7 @@ export class Unit implements Buffable {
     if (this.specialT > 0) this.specialT -= dt;
     this.beamTo = null;
 
-    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this);
+    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
     if (this.mel) { if (g.isClient) g.melee.glide(this, dt); else g.melee.rest(this); }
     if (this.holdFire) { if (!this.garrison) this.moveTo(sq.slot(this.index), speed, dt); return; }

@@ -3,6 +3,7 @@
 // (firing, splash, deploying squads, garrisoning, organizing farms, leaks).
 // Rendering and DOM UI only READ from this object.
 // =============================================================================
+import { Webs } from './webs';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
 import { setMapScale } from '../core/scale';
@@ -695,6 +696,7 @@ export class Game {
     if (!tgt) return false;
     this.stats.bossAttacks++;
     const style = e.bossPhase === 3 ? (['laser', 'bombs', 'smash'] as const)[this.stats.bossAttacks % 3] : k.attack;
+    if (style === 'web') return this.webs.volley(e, 3) > 0;
     if (style === 'laser') {
       // sweeping laser: a beam from the boss through the target and beyond
       const a = Math.atan2(tgt.y - e.y, tgt.x - e.x), L = Math.hypot(tgt.x - e.x, tgt.y - e.y) + 120;
@@ -1168,7 +1170,7 @@ export class Game {
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
   overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
-    pushStep?(g: Game, e: Enemy, dt: number): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
+    pushStep?(g: Game, e: Enemy, dt: number): void; player?(pid: number): { hurtT: number } | null; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;
@@ -1194,6 +1196,8 @@ export class Game {
     if (this.smokeClouds.length > 24) this.smokeClouds.shift();
     this.smokeClouds.push({ x, y, r, t: 0, dur, last, slow, acc: 1 });
   }
+  /** t217: the Weaver's webs in the air and the prey they hold. */
+  webs = new Webs(this);
   private tickSmoke(dt: number) {
     for (const o of this.towers) if (o.smokedT > 0) o.smokedT -= dt;
     for (const o of this.units) if (o.smokedT > 0) o.smokedT -= dt;
@@ -1960,7 +1964,7 @@ export class Game {
     for (const e of this.enemies) if (e.alive) e.update(this, dt);
     for (const a of this.allies) if (a.alive) a.updateAlly(this, dt);
     for (const p of this.projectiles) { this.curOwner = p.owner; p.update(this, dt); }
-    this.tickPools(dt); this.tickSmoke(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

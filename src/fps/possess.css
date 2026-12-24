@@ -249,3 +249,9 @@ body.ps-touch-on .ps-tower button { padding: 4px 6px; min-height: 34px; } body.p
 .ps-shield i b { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #4f9be8, #bfe4ff); transition: width .16s ease-out; } .ps-shield em { font-style: normal; font-variant-numeric: tabular-nums; }
 .ps-shield.broken { color: #ffb08a; } .ps-shield.broken i b { background: #c4633c; } .ps-shield.broken i { width: 60px; }
 body.ps-touch-on .ps-shield i { width: 104px; height: 5px; } body.ps-touch-on .ps-shield.broken i { width: 40px; }
+/* t217: caught in the Weaver's web */
+#ps-web { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 3; }
+#ps-web.on { opacity: 1; }
+#ps-web svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ps-web path { fill: none; stroke: rgba(240, 244, 255, .55); stroke-width: 1.6px; vector-effect: non-scaling-stroke; }
+#ps-web b { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); padding: 5px 12px; border-radius: 9px; background: rgba(12, 16, 26, .72); color: #f2f5ff; font-size: 13px; white-space: nowrap; }

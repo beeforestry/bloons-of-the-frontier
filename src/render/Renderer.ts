@@ -242,6 +242,7 @@ export class Renderer {
     for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
+    this.webs(g);
     for (const s of g.smokeClouds) if (this.inView(s.x, s.y, s.r)) this.smokeCloud(s);
     night?.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 0.3);
     this.drawn.objs = objs.length;
@@ -1362,6 +1363,21 @@ export class Renderer {
   }
 
   // ---------------------------------------------------------------- projectiles & fx
+  /** t217: the Weaver's silk: webs in flight, the strands to its catch and the net over them. */
+  private webs(g: Game) {
+    if (!g.webs.shots.length && !g.webs.ties.length) return;
+    const c = this.ctx, tm = g.time, hand = (e: Enemy): [number, number] => [e.x + Math.cos(e.ang) * e.data.size * 0.18, e.y - e.data.size * 0.12], line = (x0: number, y0: number, x1: number, y1: number, k: number, w: number) => {
+      const L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L, ny = (x1 - x0) / L, b = Math.sin(tm * 5 + k * 2) * Math.min(9, L * 0.05) + (k - 1) * 3; c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2 + nx * b, (y0 + y1) / 2 + ny * b + L * 0.05, x1, y1); c.stroke();
+    };
+    c.save(); c.lineCap = 'round'; c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = this.quality >= 2 ? 0 : 3; c.strokeStyle = 'rgba(244,247,255,0.92)';
+    for (const t of g.webs.ties) {
+      const [x, y] = hand(t.src), u = t.tgt, tower = 'cell' in u, r = tower ? 34 : 17, cy = u.y - (tower ? 14 : 6); for (let k = 0; k < 3; k++) line(x, y, u.x, cy, k, k === 1 ? 2.2 : 1.1);
+      c.lineWidth = 1.1; c.beginPath(); for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.2; c.moveTo(u.x, cy); c.lineTo(u.x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.85); }
+      for (const q of [0.4, 0.7, 1]) for (let i = 0; i <= 8; i++) { const a = i * 0.785 + 0.2, X = u.x + Math.cos(a) * r * q, Y = cy + Math.sin(a) * r * q * 0.85; if (!i) c.moveTo(X, Y); else c.quadraticCurveTo(u.x + Math.cos(a - 0.39) * r * q * 0.82, cy + Math.sin(a - 0.39) * r * q * 0.7, X, Y); } c.stroke();
+    }
+    for (const s of g.webs.shots) { const [x, y] = hand(s.src); line(x, y, s.x, s.y - 8, 1, 1.8); c.lineWidth = 1.6; c.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.047 + tm * 9; c.moveTo(s.x, s.y - 8); c.lineTo(s.x + Math.cos(a) * 11, s.y - 8 + Math.sin(a) * 11); } c.stroke(); }
+    c.restore();
+  }
   /** t202: the Beekeeper's cloud: a dozen soft amber-grey puffs rolling outward, thinning as it ages. */
   private smokeCloud(s: { x: number; y: number; r: number; t: number; dur: number }) {
     const c = this.ctx, grow = Math.min(1, 0.35 + s.t * 1.1), k = Math.min(1, s.t / 0.4) * Math.min(1, (s.dur - s.t) / 1.2), n = this.quality >= 2 ? 7 : 13;

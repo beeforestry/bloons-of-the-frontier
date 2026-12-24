@@ -51,6 +51,10 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
     BUG({ id: 'boss_dreadnought', name: 'Zombie Dreadnought', sprite: 'boss_dreadnought', hp: 2400, shield: 300, speed: 11, color: '#5d7a3a', boss: true, heavy: true, scrap: 90,
       meleeDps: 40, bounty: 260, leak: 80, size: 250, radius: 58, swarm: 0, dropChance: 1, children: { id: 'charger', count: 3 },
       bossKit: { armor1: 0.65, armor2: 0.25, spawn: 'scavenger', spawnCount: 8, spawnEvery: 5, attack: 'smash', attackEvery: 4.5, attackDamage: 90, attackRadius: 210 } }),
+    // t217: The Weaver. Its webs hook troops and towers from far away: they shoot (and walk) slower and are drawn in, and it eats what it reaches.
+    BUG({ id: 'boss_weaver', name: 'The Weaver', sprite: 'boss_weaver', hp: 1150, shield: 200, speed: 19, color: '#2c2a30', boss: true, heavy: true, scrap: 70,
+      webber: { every: 4.2, range: 330, pull: 20, stray: 110 }, meleeDps: 32, bounty: 190, leak: 60, size: 190, radius: 34, swarm: 0, dropChance: 1,
+      bossKit: { armor1: 0.4, armor2: 0.15, spawn: 'scavenger', spawnCount: 6, spawnEvery: 8, attack: 'web', attackEvery: 6, attackDamage: 0, attackRadius: 380 } }),
     // FINAL BOSS (wave 100 on Hard / Impoppable; freeplay milestones): three phases via
     // bossKit (phase 2 at 50%) + a phase-3 frenzy below 20% (see Enemy.updateBoss).
     BUG({ id: 'boss_leviathan', name: 'Hive Leviathan — Final Boss', sprite: 'boss_leviathan', hp: 9000, shield: 1500, speed: 8, color: '#b03a5a', boss: true, heavy: true, scrap: 250,

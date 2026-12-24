@@ -479,6 +479,7 @@ export class Sync {
       CT: g.contract, OR: g.overloadRoute,
       V: this.versus ? this.versus.s : null,
       OV: g.overrun ? (g.overrun as unknown as { snapshot(): unknown }).snapshot() : null,
+      ...(g.webs.shots.length || g.webs.ties.length ? { WB: g.webs.snap() } : {}),
       AL: [...this.allowAlly].filter(([, v]) => v).map(([k]) => k),
       PV: g.parked.map((p) => [p.id, p.kind, Math.round(p.x), Math.round(p.y), r1(p.ang), r1(p.hp)]),
     };
@@ -526,6 +527,7 @@ export class Sync {
       this.syncBarriers(s.X as unknown[][]);
       this.syncPickups(s.P as unknown[][]);
       this.syncObstacles(s.O as number[]);
+      if (s.WB || g.webs.ties.length || g.webs.shots.length) g.webs.load(s.WB as never, (u) => this.h2l.get(u));
       if (s.OV && g.overrun) (g.overrun as unknown as { applySnap(s: unknown, l: (u: number) => object | undefined): void }).applySnap(s.OV, (u) => this.h2l.get(u));
       const st = s.st as Game['state'];
       if (st !== g.state) { const was = g.state; g.state = st; if (st !== 'playing') g.bus.emit('gameover', { won: st === 'won' }); else if (was === 'won') g.waves.freeplay = true; }

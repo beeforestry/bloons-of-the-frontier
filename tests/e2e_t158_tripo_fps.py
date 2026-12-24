@@ -1,5 +1,5 @@
-"""t158 e2e: Tripo3D H2.5 FPS viewmodels (Marine/ODST rifle, Marksman sniper, Spartan/Apex heavy)
-+ Frontier Dart Scout tower (tower_dart_tripo.glb).
+"""t158 e2e: Tripo3D H2.5 FPS viewmodels (Marine/ODST rifle, Spartan/Apex heavy) + Frontier Dart Scout tower
+(tower_dart_tripo.glb) + the Marksman tower, played from behind with its own model in view (t216: towers hold no gun of their own).
 Captures desktop (1280x720) + phone (390x844) screenshots in screenshots/t158/.
 Usage: /workspace/.venv-pw/bin/python tests/e2e_t158_tripo_fps.py [--dist DIR | --url URL] [--prefix ""]"""
 import argparse, functools, http.server, json, os, socketserver, threading
@@ -66,6 +66,14 @@ TOWER_TRIS = """((idx) => {
   m.model.traverse(o => { if (o.isMesh) { const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
   return { tris, keys: Object.keys(P.vm.towers3d) };
 })"""
+
+# t216: a possessed tower is seen from behind: where the camera stands, what is drawn of the tower and that nothing is in your hands
+SEAT = """((() => {
+  const o = P.obj, S = H.g.map.mpp ?? 0.05, m = P.towerModels.get(o), cam = P.camera, v = m.root.position.clone(); v.y += P.body.h / 2;
+  const back = (cam.position.x - o.x * S) * Math.sin(P.yaw) + (cam.position.z - o.y * S) * Math.cos(P.yaw); v.project(cam);
+  let gun = 0; P.gun.traverse(x => { if (x.isMesh) gun++; });
+  return { third: P.third, shown: !!m.model && m.root.visible, glb: Object.keys(P.vm.towers3d).filter(k => k.startsWith('glb_tower_sniper')), back: +back.toFixed(1), h: +P.body.h.toFixed(2), x: +v.x.toFixed(2), y: +v.y.toFixed(2), gun, hands: P.vm.hands, canScope: P.canScope };
+})())"""
 
 pfx = args.prefix
 
@@ -136,18 +144,22 @@ with sync_playwright() as p:
         pg.wait_for_timeout(800)
         pg.screenshot(path=os.path.join(OUT, f'{pfx}tower_dart_close.png' if not pfx else f'{pfx}tower_dart.png'))
 
-        # 3. Possess Marksman Scout (Bolt-Action Sniper Rifle + Olive Gloved Hands)
+        # 3. Possess the Marksman Scout tower (t216: third person, its own model in view, scope kept)
         P('P.exit()'); pg.wait_for_timeout(800)
         G(f'H.selectTower({si})'); pg.wait_for_timeout(400)
         pg.click('#sp-possess')
-        check(until('window.__possess && window.__possess.cur && window.__possess.cur.vm.kind.startsWith("own_")', 90000), 'desktop: Sniper viewmodel loaded')
+        check(until('window.__possess && window.__possess.cur && window.__possess.cur.isTower && !!window.__possess.cur.bodyOf', 90000), 'desktop: Marksman tower possessed, its own model loaded')
         pg.wait_for_timeout(1200)
-        vm_s = P('({ kind: P.vm.kind, hands: P.vm.hands, canScope: P.canScope })')
-        print('  sniper vm:', vm_s, flush=True)
-        check(vm_s['kind'] == 'own_marksman', f"desktop: Sniper vm.kind == own_marksman ({vm_s})")
         P('P.el.msg && (P.el.msg.style.visibility = "hidden")')
+        until('window.__possess.cur.specD > 3', 20000)  # the camera eases back from it
+        vm_s = P(SEAT)
+        print('  sniper seat:', vm_s, flush=True)
+        check(vm_s['third'] and vm_s['shown'] and vm_s['glb'], f"desktop: the Marksman's own model is in view ({vm_s})")
+        check(vm_s['back'] > 2 and abs(vm_s['x']) < 0.1 and -1 < vm_s['y'] < 0, f"desktop: seen from {vm_s['back']} m behind, under the crosshair")
+        check(vm_s['gun'] == 0 and vm_s['hands'] == 0, 'desktop: no gun or hands float in the view')
+        check(vm_s['canScope'], 'desktop: the Marksman can still aim down the scope')
         pg.wait_for_timeout(600)
-        pg.screenshot(path=os.path.join(OUT, f'{pfx}fps_sniper_rifle.png' if not pfx else f'{pfx}fps_sniper.png'))
+        pg.screenshot(path=os.path.join(OUT, f'{pfx}tower_sniper_third.png' if not pfx else f'{pfx}tower_sniper.png'))
 
         # 4. Deploy & possess Spartan / Aegis Operative (Heavy Tactical Bullpup DMR + Armored Gauntlets)
         P('P.exit()'); pg.wait_for_timeout(800)

@@ -66,6 +66,17 @@ with sync_playwright() as p:
     host.evaluate(turn, 'apiarist'); until(host, "window.__overrun.ov.player(10).enemy?.data.id === 'apiarist'")
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = 99; e.ov.abil2Cd = 99; e.x = u.x - 9 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy; e.ang = 0; e.ov.abilCd = 0; o.ov.monsterAbility(window.__game.g, e, 1); }"); check(bool(until(cl, "window.__c.smoke > 0", 8000)), 'the guest sees the Beekeeper\'s smoke')
+    # t217: the Weaver hooks the guest: the web, the strand and the pull show on the guest's own screen, where its survivor is moved
+    host.evaluate("() => { const e = window.__overrun.ov.player(10).enemy; e.hp = 0.5; e.takeDamage(window.__game.g, 1e5, 'bullet'); }"); until(host, "window.__overrun.ov.player(10).role === 'turning'")
+    host.evaluate(turn, 'boss_weaver'); until(host, "window.__overrun.ov.player(10).enemy?.data.id === 'boss_weaver'")
+    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = 99; e.ov.abil2Cd = 99; e.ov.abilCd = 99; e.x = u.x - 14 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
+    cl.evaluate("() => { const w = window.__game.g.webs; window.__c.webs = 0; window.__c.ties = 0; const u = window.__overrun.ov.me.unit; window.__x0 = u.x; setInterval(() => { window.__c.webs = Math.max(window.__c.webs, w.shots.length); if (w.hold(window.__overrun.ov.me.unit ?? {})) window.__c.ties++; }, 10); }")
+    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; window.__game.g.webs.cast(e, Math.atan2(u.y - e.y, u.x - e.x)); }")
+    check(bool(until(cl, "window.__c.ties > 3", 10000)), "the guest's screen shows the web that holds them"); check(bool(until(cl, "document.querySelector('#ps-web.on') && window.__possess.cur.webs3d.stats.strands > 0", 5000)), '…the strand, and how to get free')
+    until(host, "window.__game.g.webs.ties.length === 0", 20000); time.sleep(1); d = cl.evaluate("(window.__x0 - window.__overrun.ov.me.unit.x) * window.__overrun.ov.S"); dh = host.evaluate("() => { const o = window.__overrun, u = o.ov.player(1).unit; return u.x; }") - cl.evaluate("window.__overrun.ov.me.unit.x")
+    check(d > 1 and abs(dh) < 12, f'it was drawn {d:.1f} m closer, in the same place on both screens (off by {dh:.1f} px)'); check(bool(until(cl, "!window.__game.g.webs.ties.length && !document.querySelector('#ps-web.on')", 5000)), 'and it is gone from the guest too')
+    # one player's boss at a time: the AI goes back to being the Beekeeper
+    host.evaluate("() => { const e = window.__overrun.ov.player(10).enemy; e.hp = 0.5; e.takeDamage(window.__game.g, 1e5, 'bullet'); }"); until(host, "window.__overrun.ov.player(10).role === 'turning'"); host.evaluate(turn, 'apiarist'); until(host, "window.__overrun.ov.player(10).enemy?.data.id === 'apiarist'")
     # the guest is the Zeppelin
     host.evaluate("() => { const o = window.__overrun; o.setDowns(1, 1); o.killUnit(1); }"); until(cl, "window.__overrun.screen().includes('turn')", 20000); cl.click('.ov-pick[data-mon="boss_zeppelin"]'); time.sleep(0.5); host.evaluate("() => window.__overrun.skipRespawn()")
     check(bool(until(cl, "window.__possess.cur?.obj?.data?.id === 'boss_zeppelin' && window.__possess.cur.third", 40000)), 'the guest flies the Zeppelin, in third person')

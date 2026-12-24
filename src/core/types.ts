@@ -340,6 +340,8 @@ export interface EnemyData {
   acid?: { every: number; damage: number; range: number };
   /** Futuristic Beekeeper: drops a smoke cloud every N s; towers and troops it touches attack `slow` slower for `last` s (refreshed inside). */
   smoker?: { every: number; radius: number; cloud: number; last: number; slow: number };
+  /** The Weaver: throws a web every N s at whatever is within `range` px, draws troops in at `pull` px/s and leaves its lane by up to `stray` px to eat what it caught (game/webs.ts). */
+  webber?: { every: number; range: number; pull: number; stray: number };
   /** Swarm wander amplitude (px) off the path centerline. */
   swarm?: number;
   /** Chance (0..1) to drop a credit shard pickup on death. */
@@ -367,7 +369,7 @@ export interface BossKit {
   /** Phase-2 sub-wave. */
   spawn: string; spawnCount: number; spawnEvery: number;
   /** Phase-2 attack vs player turrets/troops. */
-  attack: 'laser' | 'bombs' | 'smash'; attackEvery: number; attackDamage: number; attackRadius: number;
+  attack: 'laser' | 'bombs' | 'smash' | 'web'; attackEvery: number; attackDamage: number; attackRadius: number;
   /** Phase 3 below 20% HP: attacks twice as often, double sub-waves, every attack style. */
   frenzy?: boolean;
 }

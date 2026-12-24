@@ -14,6 +14,7 @@ export const FP_MOB_SPEED = 0.7;
 //  * kills pay points to the survivor who tagged the bug (or 50% to the tower's
 //    owner); points buy base-tier towers placed near your survivor.
 // =============================================================================
+import { WEB } from '../game/webs';
 import { Rounds } from './Rounds';
 import { perkFx, perkBuy, perkOnHit, perkStep } from '../fps/perks';
 import type { HitOpts } from '../core/types';
@@ -505,7 +506,7 @@ export class Overrun {
     return e;
   }
   /** t190: bugs a Charmcap may turn (not a turned player, a Brute, a reinforcement or a worm swarm, which splits). */
-  charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0 && !e.ov.brute && !e.ov.reinforcement && e.data.id !== 'worm_swarm'; }
+  charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0 && !e.ov.brute && !e.ov.reinforcement && e.data.id !== 'worm_swarm' && !e.data.boss; }
   /** t190: a charmed bug leaves the hive: it stops counting towards the round and pays like a kill. */
   onCharmed(e: Enemy) { if (this.mobs.delete(e)) this.credit(e, (OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0)); }
   /** t190: a charmed bug runs at the nearest hive bug within 30 m, else it follows the nearest survivor. */
@@ -625,6 +626,7 @@ export class Overrun {
   /** t143: the timed match's events: supply drops and hive surges (each surge from the 2nd, and the Final one, led by a Brute). */
   private events(dt: number, prog: number) {
     if (this.noEvents) return;
+    if (!this.weaverCame && !this.noSpawn && prog >= SURV.weaverAt) { this.weaverCame = true; this.spawnWeaver(prog); }
     // supply drops
     if (this.drop) { this.drop.t -= dt; if (this.drop.t <= 0) { this.clearDrop(); this.say('📦 The hive took the supply drop'); } }
     else if ((this.dropT -= dt) <= 0) { this.dropT = SURV.dropEvery; if (this.timeLeft > 25) this.landDrop(prog); }
@@ -649,6 +651,12 @@ export class Overrun {
         if (this.surgeN >= SURV.bruteFrom) this.spawnBrute(prog);
       }
     }
+  }
+  /** t217: the Weaver comes hunting by itself, once a match (Hive Rounds: every few rounds). */
+  private weaverCame = false;
+  spawnWeaver(prog: number): Enemy {
+    const n = this.survivors().length, e = this.spawnMob('boss_weaver', this.spawnPoint(), (1 + 0.4 * prog + 0.25 * (n - 1)) * SURV.weaverHp);
+    e.ov.hpK = 1 + 0.25 * prog; e.shield = 0; e.shieldDown = true; e.armor = 0.15; this.say('🕸 THE WEAVER is hunting you. Hurt it to snap its webs!'); this.g.sfx('boss'); return e;
   }
   /** A Hive Brute: a charger (an ironback late on) with ×7 HP, ×1.7 size and a harder bite. */
   private spawnBrute(prog: number) {
@@ -735,6 +743,7 @@ export class Overrun {
   private startRound() {
     const n = Math.max(1, this.survivors().length);
     this.round++; this.swarm = this.round % RND.swarmEvery === 0;
+    if (this.round % SURV.weaverRound === SURV.weaverRound - 1) this.spawnWeaver(Math.min(1, this.round / 15));
     let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)));
     if (this.swarm) count = Math.round(count * 1.3);
     this.toSpawn = this.roundTotal = Math.min(RND.maxCount, count); this.roundLeft = this.toSpawn;
@@ -819,14 +828,14 @@ export class Overrun {
   private stepHunt(g: Game, e: Enemy, dt: number) {
     const ov = e.ov, d = e.data;
     ov.biteCd -= dt; ov.abilCd -= dt; ov.dashT -= dt; if (ov.abil2Cd != null) ov.abil2Cd -= dt;
-    if (ov.brute || (e.turnedBy >= 0 && d.boss)) this.mend(g, e, dt);
+    if (ov.brute || d.webber || (e.turnedBy >= 0 && d.boss)) this.mend(g, e, dt);
     if (e.turnedBy >= 0 && e.manual) { this.stepTurned(g, e, dt); return; }
     if (!this.host) { // mirror: glide to the host position between snapshots
       const t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
       if (t.tx != null) { const k = 1 - Math.exp(-12 * dt), x0 = e.x, y0 = e.y; e.x += (t.tx - e.x) * k; e.y += (t.ty! - e.y) * k; if (e.turnedBy >= 0 && dt > 0) { const m = Math.hypot(e.x - x0, e.y - y0) * this.S; if (m < 3) this.powers.stomp(e, m, m / dt > 6.2); } if (ov.alt != null && t.ta != null) ov.alt += (t.ta - ov.alt) * k; }
       return;
     }
-    const me = this.bodyM(e), turned = e.turnedBy >= 0 ? ovMonster(d.id) : null;
+    const me = this.bodyM(e), turned = e.turnedBy >= 0 || d.webber ? ovMonster(d.id) : null; // t217: the hive's own Weaver plays by the same rules as a player's
     if (turned?.fly) { this.powers.drive(e, dt, FP_MOB_SPEED); if (e.pathLen < this.px(9)) this.monsterAbility(g, e); if (e.pathLen < this.px(20)) this.monsterAbility(g, e, 2); return; }
     // prey: nearest survivor (a split flanker targets a second survivor when present); a tower in the way gets chewed first
     let prey: Unit | null = null, pd = Infinity, prey2: Unit | null = null, pd2 = Infinity;
@@ -877,10 +886,14 @@ export class Overrun {
       if ((d.id === 'charger' && !turned || ov.reinforcement === 'lancer') && pd < this.px(22)) sp *= 1.7;
       const x0 = e.x, y0 = e.y; this.moveMonster(g, e, ang, sp * dt, false, isWorm); if (turned) this.powers.stomp(e, Math.hypot(e.x - x0, e.y - y0) * this.S, run);
     } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
-      const cls = e.turnedBy >= 0 ? ovMonster(d.id) : null, b = cls ? { dmg: cls.bite, every: cls.every } : OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };
+      const cls = turned, b = cls ? { dmg: cls.bite, every: cls.every } : OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };
       ov.biteCd = b.every; this.bite(g, e, tgt, b.dmg * (e.ov.brute ? SURV.bruteBite : e.ov.hpK ?? 1));
     }
     e.ang = ang;
+    if (d.webber) { // t217: hook them from afar when nothing stands between, then skitter in for the meal
+      if (prey) { const held = g.webs.tied(e, prey); if (!held && ov.abilCd <= 0 && prey.webFreeT <= 0 && pd < this.px(WEB.aiM) && pd > this.px(3) && this.canSee(e, prey, 2.6, 1.2)) { this.monsterAbility(g, e); ov.abilCd = 4.5; } if (held && pd > this.px(4) && pd < this.px(18)) this.monsterAbility(g, e, 2); }
+      this.separate(g, e, me); return;
+    }
     if (e.turnedBy >= 0 && ov.abilCd <= 0 && prey && pd < this.px(d.id === 'brood' || d.id === 'boss_scarab' ? 22 : d.id === 'boss_dreadnought' ? 6 : 13)) this.monsterAbility(g, e); // an AI squadmate's monster uses its ability too
     if (turned?.ability2 && prey && pd < this.px(20)) this.monsterAbility(g, e, 2);
     if (d.spawns) { ov.spawnT -= dt; if (ov.spawnT <= 0) { ov.spawnT = d.spawns.every * 1.6; if (this.mobs.size < 40) for (let i = 0; i < 2; i++) this.spawnMob(d.spawns.id, { x: e.x + (i ? 14 : -14), y: e.y + 10 }, 1); } }
@@ -936,7 +949,9 @@ export class Overrun {
     }
     if (this.host && !cls.fly) this.separate(g, e, this.bodyM(e));
   }
-  private dashMul(e: Enemy) { return e.ov.dashT > 0 ? (e.data.id === 'hunter' ? 2.9 : e.data.id === 'charger' ? 2.2 : 1.7) : 1; }
+  /** t217: the survivor nearest to a monster. */
+  nearest(e: Enemy): Unit | null { let b: Unit | null = null, bd = Infinity; for (const u of this.g.units) if (u.alive && u.dropT <= 0) { const d = dist(u, e); if (d < bd) { bd = d; b = u; } } return b; }
+  private dashMul(e: Enemy) { return e.ov.dashT > 0 ? (e.data.webber ? 2.3 : e.data.id === 'hunter' ? 2.9 : e.data.id === 'charger' ? 2.2 : 1.7) : 1; }
   /** Survivor / tower in front of a turned monster within bite reach. */
   /** First-person crosshair feedback: would a bite now land? */
   prey(e: Enemy, aim: number) { return ovMonster(e.data.id).fly ? null : this.biteTarget(this.g, e, aim); }
@@ -957,7 +972,7 @@ export class Overrun {
   /** Use a turned monster's ability 1 or 2 (false = still recharging, or it has none). */
   monsterAbility(g: Game, e: Enemy, n: 1 | 2 = 1) {
     const ov = e.ov, cls = ovMonster(e.data.id);
-    if (n === 2) { if (!cls.ability2 || (ov.abil2Cd ?? 0) > 0) return false; ov.abil2Cd = cls.abil2Cd ?? 12; }
+    if (n === 2) { if (!cls.ability2 || (ov.abil2Cd ?? 0) > 0) return false; ov.abil2Cd = cls.abil2Cd ?? 12; if (e.data.webber) ov.dashT = 0.9; }
     else { if (ov.abilCd > 0) return false; ov.abilCd = cls.abilCd; if (e.data.id === 'hunter' || e.data.id === 'charger' || e.data.id === 'scavenger') ov.dashT = e.data.id === 'hunter' ? 0.4 : e.data.id === 'charger' ? 1.6 : 1.2; }
     if (this.host) { this.powers.use(e, n); g.netHook.onPower?.(e, n); }
     g.sfx('ability', e.x, e.y);
@@ -973,6 +988,7 @@ export class Overrun {
     return true;
   }
   private bite(g: Game, e: Enemy, tgt: Unit | Tower, dmg: number) {
+    dmg *= g.webs.meal(e, tgt);
     const took = tgt instanceof Unit ? tgt.takeDamage(g, dmg, { x: e.x, y: e.y, k: 'bite', e }) : (tgt.takeDamage(g, dmg), dmg); if (took <= 0) return; // t214: caught on the shield
     if (tgt instanceof Unit) { const p = this.player(tgt.squad.owner); if (p) { p.hurtT = 0; this.medals.hurt(p); } }
     if (Math.random() < 0.35) g.fx({ kind: 'text', x: tgt.x, y: tgt.y - 24, text: 'CHOMP', color: '#ff8a5a', dur: 0.45 });
