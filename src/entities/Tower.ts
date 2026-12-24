@@ -309,6 +309,8 @@ export class CombatTower {
   // ---- t216 Beebox: bees keep coming out with nobody around, wait inside its reach and go for the first ones who come
   /** Bees waiting now; `room` = the cloud can take one more. */
   guard = 0; get room() { return this.guard < this.cap; } private cap = 0; private nestT = 0; private sniffT = 0;
+  /** bees let out (every 4th is a blast bee); not `shotCount`: those are the shots of whoever plays it. */
+  private hatched = 0;
   private nest(tw: Tower, g: Game, c: CombatStats, dt: number) {
     this.nestT -= dt; this.sniffT -= dt; if (this.nestT > 0 && this.sniffT > 0) return;
     this.cap = HIVE.cap[Math.min(tw.tier, HIVE.cap.length - 1)]; const wait = g.projectiles.filter((p) => p.alive && p.waiting && p.o.hive === tw); this.guard = wait.length;
@@ -324,7 +326,7 @@ export class CombatTower {
     }
     if (this.nestT <= 0) {
       const busy = tw.manual ? tw.manual.fire : tw.engaged; if (busy || !this.room) { this.nestT = 0.15; return; }
-      this.nestT = 1 / (c.fireRate * (1 + tw.buffs.totals.ratePct) * g.rateMul() * tw.smokeK); this.guard++; g.beeOut(tw, c, ++this.shotCount);
+      this.nestT = 1 / (c.fireRate * (1 + tw.buffs.totals.ratePct) * g.rateMul() * tw.smokeK); this.guard++; g.beeOut(tw, c, ++this.hatched);
     }
   }
   update(tw: Tower, g: Game, dt: number) {
