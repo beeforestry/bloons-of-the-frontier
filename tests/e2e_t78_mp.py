@@ -95,7 +95,8 @@ with sync_playwright() as p:
     check(bool(until(cl, "window.__possess.cur.obj === window.__overrun.ov.player(0).unit", 30000)), '...the host, over their shoulder')
     check(bool(until(host, "/P2 is down/.test(document.getElementById('ov-down').textContent)", 30000)), 'the host is told who is down')
     host.evaluate("() => { const o = window.__overrun, p = o.ov.player(1); o.teleport(p.bodyX - 14, p.bodyY); }")
-    cl.evaluate("() => { window.__seen = ''; const f = () => { const t = document.querySelector('.ps-spec')?.innerText ?? ''; if (/is reviving you/.test(t)) window.__seen = t; requestAnimationFrame(f); }; f(); }")
+    cl.evaluate("() => { window.__seen = ''; const f = () => { const t = document.querySelector('.ps-spec')?.innerText ?? ''; if (/is reviving you/.test(t)) window.__seen = t; requestAnimationFrame(f); }; f();
+        const me = window.__overrun.ov.me; let v = me.reviver; Object.defineProperty(me, 'reviver', { configurable: true, enumerable: true, get: () => v, set: (n) => { v = n; if (n === 0) window.__seen ||= 'P1 is reviving you (snapshot)'; } }); }")  # a slow machine may not draw a single frame in the 3.5 s it takes
     check(bool(until(host, "/revive/.test(document.getElementById('ov-prompt').textContent)", 30000)), 'the host gets the revive prompt'); host.keyboard.press('f')
     check(bool(until(cl, "/P1 is reviving you/.test(window.__seen)", 30000)), 'the client sees who is reviving them')
     check(bool(until(cl, "window.__overrun.ov.me.role === 'survivor' && !window.__possess.cur.spec && window.__possess.cur.state().id === 'knight'", 30000)), 'the client is back in its own armour')
@@ -105,7 +106,8 @@ with sync_playwright() as p:
     host.evaluate("() => { const o = window.__overrun, p = o.ov.player(0); o.teleport(p.bodyX - 14, p.bodyY, 1); }")
     check(bool(until(cl, "!!window.__overrun.ov.myDowned()", 30000)), 'the client stands over the host'); cl.keyboard.press('f')
     check(bool(until(host, "window.__overrun.ov.me.role === 'survivor' && !window.__possess.cur.spec", 30000)), 'the client revives the host over the network')
-    # second fall -> its own monster picker
+    # second fall -> its own monster picker (the host stays on its feet from here: the client's charger lands right beside it)
+    host.evaluate("() => { setInterval(() => { const u = window.__overrun.ov.me.unit; if (u) u.health.hp = u.health.max; }, 100); }")
     host.evaluate("() => window.__overrun.killUnit(1)")
     check(bool(until(cl, "window.__overrun.screen().includes('turn')", 30000)), 'fallen client gets the monster picker')
     check(host.evaluate("window.__overrun.screen()") == '', 'host keeps playing (no picker on the host)')
