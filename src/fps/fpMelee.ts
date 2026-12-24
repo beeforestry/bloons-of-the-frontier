@@ -8,7 +8,8 @@ import { matQuality } from './mats';
 import { ARM, BONE, Forge, LONGSWORD, N_BONES, SHIELD, SHORTSWORD, cuff, gauntlet, glove, gloveCuff, heater, longsword, newLook, offHand, rerebrace, shortsword, sleeve, vambrace, type V3 } from './blades';
 
 export type BladeOwner = 'knight' | 'soldier';
-interface Env { portrait: boolean; v: number; sprint: boolean; bob: number }
+/** `sprint`: yes or no, or how much of it (0..1) */
+interface Env { portrait: boolean; v: number; sprint: boolean | number; bob: number }
 type Q = THREE.Quaternion; type V = THREE.Vector3;
 const vec = (p: V3) => new THREE.Vector3(...p), clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const sm = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -28,17 +29,20 @@ const blend = (a: Pose, b: Pose, t: number, out: Pose) => { out.p.lerpVectors(a.
 
 /** The pose we're leaving, fading into the one we're in: an offset with its own momentum that dies out along a minimum-jerk curve. */
 class Carry {
-  private x = new THREE.Vector3(); private v = new THREE.Vector3(); private r = new THREE.Vector3(); private w = new THREE.Vector3(); private s = 1; private T = 1;
+  private x = new THREE.Vector3(); private v = new THREE.Vector3(); private r = new THREE.Vector3(); private w = new THREE.Vector3(); private s = 1; private T = 1; private even = 0;
   private lp = new THREE.Vector3(); private lq = new THREE.Quaternion(); private vel = new THREE.Vector3(); private spin = new THREE.Vector3(); private live = false;
   /** we were showing `last` (with its momentum) and now head for `to`, there in T seconds */
-  start(to: Pose, T: number, push: number) {
-    if (!this.live) return; this.x.subVectors(this.lp, to.p); QA.copy(to.q).invert().premultiply(this.lq); this.log(QA, this.r); this.T = T; this.s = 0;
+  start(to: Pose, T: number, push: number, len = 0) {
+    if (!this.live) return; this.even = len ? clamp((this.way(to, len) / T / 32 - 0.20) / 0.10) : 0; push *= 1 - 0.75 * this.even; /* a long way in little time: an even pull instead of a whip */
+    this.x.subVectors(this.lp, to.p); QA.copy(to.q).invert().premultiply(this.lq); this.log(QA, this.r); this.T = T; this.s = 0;
     this.v.copy(this.vel).clampLength(0, 2.6).multiplyScalar(push * T); this.w.copy(this.spin).clampLength(0, 11).multiplyScalar(push * T);
   }
+  /** how far the point of a blade `len` long travels from what we were showing to `to` */
+  way(to: Pose, len: number) { return this.live ? len * this.lq.angleTo(to.q) + this.lp.distanceTo(to.p) : 0; }
   /** `at`: progress 0..1 when the fight's own clock drives it, otherwise real time does */
   apply(o: Pose, dt: number, at = -1) {
     const s = this.s = at >= 0 ? Math.max(this.s, Math.min(1, at)) : Math.min(1, this.s + dt / this.T);
-    if (s < 1) { const s3 = s * s * s, h0 = 1 - s3 * (10 - 15 * s + 6 * s * s), h1 = s - s3 * (6 - 8 * s + 3 * s * s); o.p.addScaledVector(this.x, h0).addScaledVector(this.v, h1); A.copy(this.r).multiplyScalar(h0).addScaledVector(this.w, h1); const a = A.length(); if (a > 1e-6) o.q.premultiply(QA.setFromAxisAngle(A.multiplyScalar(1 / a), a)); }
+    if (s < 1) { const s3 = s * s * s, a0 = 0.15, u = Math.min(s, 1 - s), ev = u < a0 ? u * u / (2 * a0 * (1 - a0)) : (u - a0 / 2) / (1 - a0), h0 = 1 - mix(s3 * (10 - 15 * s + 6 * s * s), s < 0.5 ? ev : 1 - ev, this.even), h1 = s - s3 * (6 - 8 * s + 3 * s * s); o.p.addScaledVector(this.x, h0).addScaledVector(this.v, h1); A.copy(this.r).multiplyScalar(h0).addScaledVector(this.w, h1); const a = A.length(); if (a > 1e-6) o.q.premultiply(QA.setFromAxisAngle(A.multiplyScalar(1 / a), a)); }
     if (dt > 1e-5) { if (this.live) { this.vel.subVectors(o.p, this.lp).multiplyScalar(1 / dt); QA.copy(this.lq).invert().premultiply(o.q); this.log(QA, this.spin).multiplyScalar(1 / dt); } this.lp.copy(o.p); this.lq.copy(o.q); this.live = true; }
   }
   private log(q: Q, out: V) { const f = q.w < 0 ? -1 : 1, s = Math.hypot(q.x, q.y, q.z); return out.set(q.x, q.y, q.z).multiplyScalar(s < 1e-7 ? 2 * f : f * 2 * Math.atan2(s, Math.abs(q.w)) / s); }
@@ -78,11 +82,11 @@ export class FpMelee {
   /** triangles drawn (tests, tuning) */ readonly tris: number;
   private bones = Array.from({ length: N_BONES }, () => new THREE.Bone()); private skeleton: THREE.Skeleton; private look = newLook();
   private knight: boolean; private len: { base: number; tip: number };
-  private t = 0; private key = ''; private lastK = 0; private k0 = 0; private run = 0; private walk = 0; private jolt = 0; private parry = 0; private guard = 0; private brk = 0; private hold = 0; private brace = 0;
+  private t = 0; private key = ''; private lastK = 0; private k0 = 0; private run = 0; private walk = 0; private jolt = 0; private parry = 0; private guard = 0; /** the guard as the arms manage it: never faster than an arm */ private lift = 0; private brk = 0; private hold = 0; private brace = 0;
   private sword = pose(); private board = pose(); private hand2 = pose(); private cs = new Carry(); private cb = new Carry();
   private wrist = new THREE.Vector3(); private elbow = new THREE.Vector3(); private qF = new THREE.Quaternion();
 
-  constructor(owner: BladeOwner, o: { sleeve?: number } = {}) {
+  constructor(readonly owner: BladeOwner, o: { sleeve?: number } = {}) {
     const f = new Forge(); this.knight = owner === 'knight'; this.group.name = 'fpmelee_' + owner;
     if (this.knight) { longsword(f); gauntlet(f, BONE.hand, false); cuff(f, BONE.cuff); vambrace(f, BONE.fore); rerebrace(f, BONE.upper); heater(f); rerebrace(f, BONE.upperL); this.len = LONGSWORD; }
     else { shortsword(f); glove(f, BONE.hand, false); gloveCuff(f, BONE.cuff); sleeve(f, BONE.fore, BONE.upper, o.sleeve ?? 0x474b34); offHand(f, BONE.left); gloveCuff(f, BONE.cuffL); sleeve(f, BONE.foreL, BONE.upperL, o.sleeve ?? 0x474b34, 20); this.len = SHORTSWORD; }
@@ -98,7 +102,7 @@ export class FpMelee {
     if (kind === 'slashR' || kind === 'slashL') {
       const R = kind === 'slashR', D = [new THREE.Vector3(), new THREE.Vector3()];
       for (let i = 0; i < 2; i++) { // twice, a hair apart: the edge leads along the path
-        const x = k + (i ? 0.012 : 0), th = aim(x), s = th / 1.45, w = clamp((aim(x + 0.13) / 1.45), -1.25, 1.25), reach = 0.40 + 0.17 * Math.cos(clamp(w, -1, 1) * 1.3) + (P ? 0.09 : 0); // the hand leads, the blade trails it
+        const x = k + (i ? 0.012 : 0), th = aim(x), s = th / 1.45, w0 = clamp(aim(x + 0.18) / 1.45, -1, 1), w = w0 * (1.45 - 0.45 * w0 * w0), reach = 0.40 + 0.17 * Math.cos(clamp(w, -1, 1) * 1.3) + (P ? 0.09 : 0); // the hand leads, the blade trails it
         const ph = (R ? w * (w > 0 ? 0.86 : 0.70) : w * (w < 0 ? 0.62 : 0.84)) * (P ? 0.40 : 1), y = mix(-0.225, -0.045, R ? (s + 1) / 2 : (1 - s) / 2) - 0.05 * (1 - s * s) - (P ? 0.03 : 0), el = mix(-0.16, 0.44, R ? (s + 1) / 2 : (1 - s) / 2);
         const gx = Math.sin(ph) * reach, gz = -Math.cos(ph) * reach, gr = Math.hypot(gx, gz), gp = Math.atan2(gx, -gz), h = L * Math.cos(el), yaw = th + Math.asin(clamp(gr * Math.sin(th - gp) / h, -0.95, 0.95));
         D[i].set(Math.sin(yaw) * h, y * 0 + Math.sin(el) * L, -Math.cos(yaw) * h); if (!i) out.p.set(gx, y, gz); else D[1].add(A.set(gx, y, gz)).sub(out.p);
@@ -120,7 +124,7 @@ export class FpMelee {
   /** Where the blade belongs right now, before the pose we're leaving is added. */
   private want(m: MeleeState, P: number, out: Pose): Pose {
     const own = this.knight ? 'knight' : 'soldier', idle = pose(); blend(REST[own][P], RUN[P], this.run, idle); if (!this.knight && this.guard > 0) blend(idle, WARD[P], this.guard, idle);
-    const k = m.swing; if (!k || (this.knight && k === 'bash')) { if (this.knight) { const e = k === 'bash' ? (m.phase === 0 ? sm(0, 0.9, m.k) : m.phase === 1 ? 1 : 1 - sm(0.2, 1, m.k)) : 0; blend(idle, TUCK[P], Math.max(this.guard, e), idle); idle.p.z += 0.045 * e; idle.p.y -= 0.02 * e; } out.p.copy(idle.p); out.q.copy(idle.q); return out; }
+    const k = m.swing; if (!k || (this.knight && k === 'bash')) { if (this.knight) { const e = k === 'bash' ? (m.phase < 2 ? 1 : 1 - sm(0.2, 1, m.k)) : 0; blend(idle, TUCK[P], Math.max(this.guard, e), idle); idle.p.z += 0.045 * e; idle.p.y -= 0.02 * e; } out.p.copy(idle.p); out.q.copy(idle.q); return out; }
     if (m.phase === 0) { // held back a touch further just before it goes
       this.blow(k, 0, P, out); const e = Math.sin(clamp((m.k - 0.5) * 2) * Math.PI) * 0.05; out.p.z += e * 0.35; out.p.y += e * 0.25; return out;
     }
@@ -145,18 +149,18 @@ export class FpMelee {
   }
 
   update(dt: number, m: MeleeState, e: Env): void {
-    dt = clamp(dt, 0, 0.1); this.t += dt; const P = e.portrait ? 1 : 0, ap = (r: number) => 1 - Math.exp(-r * dt), k = m.swing, blowing = !!k && !(this.knight && k === 'bash');
+    dt = clamp(dt, 0, 0.1); this.t += dt; const P = e.portrait ? 1 : 0, ap = (r: number) => 1 - Math.exp(-r * dt), k = m.swing;
     // slow states: sprint and walk weigh in and out, the guard comes up fast and heavy
-    this.run += ((e.sprint && !k && m.block < 0.05 ? 1 : 0) - this.run) * ap(9); this.walk += (clamp(e.v / 4.5) - this.walk) * ap(8); this.guard = sm(0, 1, m.block); const broken = this.knight && m.shield >= 0 && m.shield < 0.06 ? 1 : 0; this.brk += (broken - this.brk) * ap(broken ? 9 : 5); this.guard *= 1 - this.brk * 0.75;
+    this.run += ((!k && m.block < 0.05 ? clamp(+e.sprint) : 0) - this.run) * ap(9); this.walk += (clamp(e.v / 4.5) - this.walk) * ap(8); this.lift += clamp(m.block - this.lift, -dt / 0.24, dt / 0.17); this.guard = sm(0, 1, this.lift); const broken = this.knight && m.shield >= 0 && m.shield < 0.06 ? 1 : 0; this.brk += (broken - this.brk) * ap(broken ? 9 : 5); this.guard *= 1 - this.brk * 0.75;
     this.jolt += (knock(m.jolt) - this.jolt) * ap(70); this.parry += (knock(m.parry, 0.16) - this.parry) * ap(70);
     // the poses, and the offset from whatever we were doing before
     const key = k ? k + m.phase : '', turn = key !== this.key || (!!k && m.k < this.lastK - 0.02), S = k ? SWINGS[k] : null, was = this.key; this.want(m, P, this.sword); if (this.knight) this.wantShield(m, P, this.board);
     if (turn) {
       const smooth = !!k && was === k + (m.phase - 1); // the next phase of the same blow simply runs on
-      const T = !k ? 0.30 : m.phase === 0 ? S!.windup * 0.94 : m.phase === 1 ? 0.07 : 0.14, push = !k || m.phase === 0 ? 0.8 : 0; if (!smooth || m.phase !== 1) { this.cs.start(this.sword, T, smooth ? 0 : push); if (this.knight) this.cb.start(this.board, k ? Math.min(T, 0.2) : 0.26, smooth ? 0 : push * 0.6); } this.k0 = k ? m.k : 0;
+      const T = !k ? 0.30 : m.phase === 0 ? S!.windup * 0.99 : m.phase === 1 ? 0.07 : 0.14, push = !k || m.phase === 0 ? 0.8 : 0; if (!smooth || m.phase !== 1) { const far = this.cs.way(this.sword, this.len.tip) / 9.5; /* a punch is quicker than the way back from a cut: the arm takes the time it needs */ if (k !== 'bash') this.cs.start(this.sword, T, smooth ? 0 : push, this.len.tip); else if (!smooth) this.cs.start(this.sword, Math.max(T, far), push, this.len.tip); if (this.knight) this.cb.start(this.board, k ? Math.min(T, 0.2) : 0.26, smooth ? 0 : push * 0.6); } this.k0 = k ? m.k : 0;
     }
     this.key = key; this.lastK = k ? m.k : 0;
-    const sw = this.sword, bd = this.board; this.cs.apply(sw, dt, k && m.phase === 0 && blowing ? (m.k - this.k0) / Math.max(0.05, 0.94 - this.k0) : -1); if (this.knight) this.cb.apply(bd, dt);
+    const sw = this.sword, bd = this.board; this.cs.apply(sw, dt, k && m.phase === 0 && k !== 'bash' ? (m.k - this.k0) / Math.max(0.05, 0.99 - this.k0) : -1); if (this.knight) this.cb.apply(bd, dt);
     // life on top: breathing, steps, running arms, blows caught on the guard
     const t = this.t, still = 1 - (k && m.phase === 1 ? 1 : k ? 0.6 : 0), br = Math.sin(t * 1.7), b2 = Math.sin(t * 1.13 + 1), wk = this.walk * still * (1 - 0.5 * this.guard), s = Math.sin(e.bob), c = Math.cos(e.bob), up = Math.abs(s), rn = this.run, jl = this.jolt, pr = this.parry, nar = P ? 0.55 : 1;
     const vp = pose(), wob = (o: Pose, x: number, y: number, z: number, rx: number, ry: number, rz: number) => { o.p.x += x; o.p.y += y; o.p.z += z; o.q.premultiply(QA.setFromEuler(EU.set(rx, ry, rz))); };
@@ -176,7 +180,7 @@ export class FpMelee {
   }
   /** The soldier's left hand: braced flat behind the blade in a guard, on the pommel of an overhead blow, otherwise out of sight. */
   private second(m: MeleeState, P: number, hand: THREE.Matrix4, dt: number) {
-    const k = m.swing, ov = k === 'over' ? (m.phase === 0 ? sm(0.15, 0.75, m.k) : m.phase === 1 ? 1 : 1 - sm(0.15, 0.7, m.k)) : 0; this.hold += (ov - this.hold) * (1 - Math.exp(-30 * dt)); this.brace += (sm(0.15, 0.9, this.guard) * (k ? 0 : 1) - this.brace) * (1 - Math.exp(-26 * dt));
+    const k = m.swing, ov = k === 'over' ? (m.phase === 0 ? 0.35 * sm(0.3, 1, m.k) : m.phase === 1 ? mix(0.35, 1, sm(0, 0.4, m.k)) /* the second hand joins on the way down: any earlier and its sleeve hides the target */ : 1 - sm(0.15, 0.7, m.k)) : 0; this.hold += (ov - this.hold) * (1 - Math.exp(-30 * dt)); this.brace += (sm(0.15, 0.9, this.guard) * (k ? 0 : 1) - this.brace) * (1 - Math.exp(-26 * dt));
     const o = this.hand2, a = AWAY[P]; o.p.copy(a.p); o.q.copy(a.q);
     if (this.brace > 0.001) { const w = pose(); w.p.set(-0.004, P ? 0.30 : 0.47, -0.004).applyMatrix4(hand); w.q.setFromRotationMatrix(hand).multiply(QB.setFromEuler(EU.set(Math.PI, 0, 0.22))); blend(o, w, this.brace, o); }
     if (this.hold > 0.001) { const w = pose(); QA.setFromRotationMatrix(hand); this.look.uCurl.value = sm(0.2, 0.95, this.hold); w.p.set(-0.002, -0.088, 0).applyMatrix4(hand); w.q.copy(QA).multiply(QB.setFromEuler(EU.set(0.06, 0.35, 0.05))); blend(o, w, this.hold, o); }
