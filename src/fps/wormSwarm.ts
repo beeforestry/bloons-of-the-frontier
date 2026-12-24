@@ -7,7 +7,7 @@
 //  Points rest on the terrain and on real boxes (barricades, crates, buildings, rocks, vehicles). Pushing into a steep face
 //  turns into climbing along it, so the heap goes up one side and spills down the other.
 //  Fixed 1/60 s steps with interpolated drawing: 30, 60 and 120 fps move the same. All state lives in typed arrays that are
-//  allocated once; the loop makes no garbage. One InstancedMesh: each instance is one body segment, bent in the vertex
+//  allocated once; the loop creates no arrays or objects. One InstancedMesh: each instance is one body segment, bent in the vertex
 //  shader between the tangents of its two points, so neighbours share their rim and the body is one smooth tube.
 // =============================================================================
 import * as THREE from 'three';
@@ -21,7 +21,7 @@ const MAX_SWARMS = 20, SLOTS = MAX_SWARMS + 4; // spare slots: a split parent's 
 const R_MAX = 0.25; // int8 range of the per-end radius attribute (m)
 
 interface Detail { nodes: number; parent: number; child: number; iters: number; seg: number; rad: number; sides: number; rows: number[]; lum: number }
-const HIGH: Detail = { nodes: 8, parent: 36, child: 21, iters: 3, seg: 0.176, rad: 0.071, sides: 8, rows: [0, 0.1, 0.32, 0.66, 1], lum: 0.84 };
+const HIGH: Detail = { nodes: 8, parent: 36, child: 21, iters: 3, seg: 0.176, rad: 0.071, sides: 8, rows: [0, 0.1, 0.32, 0.66, 1], lum: 0.74 };
 const LOW: Detail = { nodes: 6, parent: 20, child: 12, iters: 2, seg: 0.23, rad: 0.09, sides: 6, rows: [0, 0.14, 0.5, 1], lum: 1.3 }; // lum: no sky light on low quality, so the same hide needs more colour
 
 /** Heap and crawl tuning (metres, seconds; a full-size swarm). */
@@ -543,10 +543,12 @@ function wormMaterial(low: boolean): THREE.MeshStandardMaterial {
           #ifdef USE_CLEARCOAT
             clearcoatSpecularIndirect *= wAo * wAo; clearcoatSpecularDirect *= mix(0.35, 1.0, wAo);
           #endif
-          #if !defined( USE_ENVMAP ) && NUM_HEMI_LIGHTS > 0
-            // no sky to mirror on low quality: the film reflects the hemisphere light instead, so it is as bright as the scene is
+          #if NUM_HEMI_LIGHTS > 0
+            // no sky to mirror on low quality, a nearly black one in Hive Rounds: the film reflects the hemisphere light too, so it stays wet and never outshines the scene
+            // and blue night light would turn red hide black: a share that counts brightness alone and levels off, so it shows at night and hardly by day
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - exp(-8.0 * dot(getHemisphereLightIrradiance(hemisphereLights[0], normal), vec3(0.3333)))) * wAo * ${low ? '0.24' : '0.22'};
             vec3 wV = normalize(vViewPosition), wRf = reflect(-wV, normal); float wF = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(normal, wV)), 5.0);
-            reflectedLight.indirectSpecular += getHemisphereLightIrradiance(hemisphereLights[0], wRf) * RECIPROCAL_PI * wF * smoothstep(-0.1, 0.7, dot(wRf, hemisphereLights[0].direction)) * wAo * 1.6;
+            reflectedLight.indirectSpecular += getHemisphereLightIrradiance(hemisphereLights[0], wRf) * RECIPROCAL_PI * wF * smoothstep(-0.1, 0.7, dot(wRf, hemisphereLights[0].direction)) * wAo * ${low ? '1.6' : '0.7'};
           #endif
         }`);
   };
