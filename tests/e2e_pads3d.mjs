@@ -43,7 +43,7 @@ const padInfo = () => E(() => {
   for (const [b, m] of P.padModels) {
     m.root.updateMatrixWorld(true);
     const S = m.root.position.x / b.x, box = new m.root.position.constructor(); void box;
-    let minY = Infinity, fb = null; m.root.traverse((o) => { if (o.name === 'pad_foundation') { o.geometry.computeBoundingBox(); fb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).min.y; return; } if (!o.isMesh || !o.geometry || o.name.startsWith('fx_') || o.parent?.name?.startsWith('tierfx')) return; o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); minY = Math.min(minY, bb.min.y); });
+    let minY = Infinity, fb = null; m.root.traverse((o) => { if (o.name === 'pad_foundation') { o.traverse((f) => { if (!f.geometry) return; f.geometry.computeBoundingBox(); fb = Math.min(fb ?? Infinity, f.geometry.boundingBox.clone().applyMatrix4(f.matrixWorld).min.y); }); return; } if (o.parent?.name === 'pad_foundation' || !o.isMesh || !o.geometry || o.name.startsWith('fx_') || o.parent?.name?.startsWith('tierfx')) return; o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); minY = Math.min(minY, bb.min.y); });
     const hs = [[0, 0], [1.5, 1.5], [-1.5, 1.5], [1.5, -1.5], [-1.5, -1.5]].map(([dx, dz]) => P.groundAt(b.x + dx / S, b.y + dz / S));
     out.push({ id: b.data.id, tier: b.tier, key: m.key, has: !!m.model, fx: !!m.fx, sy: +m.body.scale.y.toFixed(2), bottom: +(minY - hs[0]).toFixed(2), lo: +(minY - Math.max(...hs)).toFixed(2), hi: +(minY - Math.min(...hs)).toFixed(2), foot: +((fb ?? minY) - Math.min(...hs)).toFixed(2), x: b.x, y: b.y });
   }
