@@ -163,3 +163,5 @@ body.ps-touch-on .ov-prompt kbd { display: none; }
 
 /* t212: the event feed goes under the minimap instead of over it */
 body.possess-on:not(.ps-touch-on) #ov-ui:not(.breakwater) .ov-feed { top: 206px; }
+/* t212: in a small desktop window the pills go to the left corner in first person, clear of the pause / map buttons */
+@media (max-width: 1000px) { body.possess-on:not(.ps-touch-on) #ov-ui:not(.breakwater) .ov-hud { left: 10px; right: 310px; transform: none; justify-content: flex-start; } }
