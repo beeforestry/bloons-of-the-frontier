@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { legPose, footPath, stepLen, type TrooperRig } from '../src/fps/trooper3d';
 let bad = 0; const check = (ok: boolean, n: string, d = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', n, d); };
 const dir = new URL('../public/assets/glb/', import.meta.url).pathname, files = fs.readdirSync(dir).filter((f) => f.endsWith('_skin.glb'));
-check(files.length === 10, 'nine soldiers and the Beekeeper have a skin', String(files.length));
+check(files.length === 14, 'nine soldiers, two Paladins, the Ranger, the Militia and the Beekeeper have a skin', String(files.length));
 for (const f of files) {
   const b = fs.readFileSync(dir + f), js = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { nodes: { name: string; extras?: { rig?: TrooperRig } }[] }, r = js.nodes.find((n) => n.extras?.rig)!.extras!.rig!;
   let slide = 0, sink = 0, back = 0, stretch = 0, air = 0;

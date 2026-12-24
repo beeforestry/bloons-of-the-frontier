@@ -1,0 +1,6 @@
+# check.py WORK unit [name] : contact sheet, sprite | body from the art's camera | front | right | left | back -> WORK/rig/c_<name>.png
+import sys; S=sys.argv[1]; sys.path.insert(0,S+'/rig'); from lib import *; from view import *
+n=sys.argv[2]; nm=sys.argv[3] if len(sys.argv)>3 else n; g=np.load(f'{S}/rig/{n}3.npz'); T=np.array(Image.open(f'{S}/rig/o_{nm}.png').convert('RGB')).astype(float); J=json.load(open(f'{S}/rig/{n}_fit.json')); H=560; o=Image.new('RGB',(6*420,H),(110,110,110)); sp=Image.open(f'{S}/v3/{nm}.webp').convert('RGBA'); sp=sp.resize((int(sp.width*(H-20)/sp.height),H-20),3); o.paste(sp,(10,10),sp); P,F,U=g['P'],g['F'],g['UV']; k=(H-40)/np.ptp(P[:,1])*.95; h=len(T)
+for i,(y,p) in enumerate(((J['yaw'],J['pit']),(90,5),(0,5),(180,5),(270,5))):
+    q,z=proj(P,y,p); W=420; ti,ba,_=raster(np.stack([W/2+q[:,0]*k,H-25-(q[:,1]-q[:,1].min())*k],1),z,F,W,H); m=ti>=0; uv=(U[F[ti[m]]]*ba[m][:,:,None]).sum(1); im=np.full((H,W,3),110.); N=(g['N'][F[ti[m]]]*ba[m][:,:,None]).sum(1); a=np.radians(y); L=np.array([np.sin(a)*.6-np.cos(a)*.4,.6,np.cos(a)*.6+np.sin(a)*.4]); im[m]=np.clip(T[np.clip((uv[:,1]*h).astype(int),0,h-1),np.clip((uv[:,0]*h).astype(int),0,h-1)]*(.72+.42*np.maximum(0,N@L))[:,None],0,255); o.paste(Image.fromarray(im.astype('uint8')),(420*(i+1),0))
+o.save(f'{S}/rig/c_{nm}.png')

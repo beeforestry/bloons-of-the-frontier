@@ -43,7 +43,7 @@ export function legPose(r: TrooperRig, i: 0 | 1, ph: number, g: number, cripple 
 }
 
 const v3 = (a: V3) => `vec3(${a.map((n) => n.toFixed(4)).join(',')})`, fl = (n: number) => n.toFixed(4);
-/** aStep = (hips turned towards the direction of travel, metres per cycle; 0 = STRIDE). aSk = (thigh, shin, foot weight, side ±1) for legs, (arm, forearm weight, 0, side ±2) for arms; whatever is left rides on the body. */
+/** aStep = (hips turned towards the direction of travel, metres per cycle; 0 = STRIDE). aSk = (thigh, shin, foot weight, side ±1) for legs, (arm, forearm weight, 0, side ±2) for arms, (cape, 0, 0, 0) for loose cloth; whatever is left rides on the body. */
 function rigGLSL(r: TrooperRig): string {
   return `
 attribute vec4 aSk; attribute float aWalk; attribute float aGait; attribute float aCripple; attribute vec2 aStep; uniform float uWalkU; uniform float uCripple; uniform float uCreT;
@@ -59,7 +59,7 @@ vec3 bofRig(vec3 p, float isP) {
   float yb = position.y, up = smoothstep(hipY, hipY + 0.42, yb);
   if (abs(side) < 0.5) up = max(up, smoothstep(0.24, 0.34, length(position.xz - vec2(${fl(r.H[0][0])}, 0.0))) * smoothstep(hipY - 0.02, hipY + 0.06, yb)); // rifle and elbows hang from the shoulders, not the waist
   vec3 b = p - isP * vec3(0.0, hipY, 0.0); b = tRotY(b, mix(0.07, ${fl(-r.twist)}, up) * swing); b = tRotZ(b, -(${fl(r.lean)} + 0.1 * run) * g * up); b += isP * (vec3(0.0, hipY, 0.0) + sway); vec3 legB = b; b = tRotY(b, -T * (1.0 - up));
-  if (abs(side) < 0.5) return b;
+  if (abs(side) < 0.5) { b.xy += isP * aSk.x * g * vec2(-0.1 - 0.4 * run, 0.05 + 0.2 * run) * (1.0 + 0.12 * sin(cyc * 12.5663706 + position.z * 5.0)); return b; } // capes stream back, clear of the heels
 ${r.arm ? `  if (abs(side) > 1.5) {
     bool R = side > 0.0; vec3 S = R ? ${v3(r.arm.S[0])} : ${v3(r.arm.S[1])}, E = R ? ${v3(r.arm.E[0])} : ${v3(r.arm.E[1])}; float bind = R ? ${fl(r.arm.a[0])} : ${fl(r.arm.a[1])}, a = (R ? -0.5 : 0.5) * (1.0 + 0.5 * run) * swing;
     vec3 f = tRotZ(p - E * isP, (0.18 + 0.7 * run + 0.4 * max(0.0, a)) * g) + E * isP; vec3 q = mix(p, f, aSk.y); q = tRotZ(q - S * isP, (a - bind * g) * aSk.x) + S * isP; return q + b - p; }
