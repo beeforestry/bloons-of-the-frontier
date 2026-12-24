@@ -48,7 +48,7 @@ export const STOMP: { strideM: number; reachM: number } & Record<string, { walk:
 /** t210: the blimp: hull clearance, ceiling over the highest ground, ram damage (base + per m/s), carpet of bombs. */
 export const FLY = { clearM: 2.3, riseM: 9, roofM: 6, ceilM: 24, drag: 1.7, ramMin: 3, ramDmg: 18, ramPerMps: 5, ramEvery: 1.1, carpet: 6, carpetGap: 0.24 } as const;
 /** t210: things monsters drop, throw and send. */
-export const LOB = { bomb: { r: 3.6, dmg: 28, g: 14 }, rock: { r: 4.2, dmg: 55, g: 12, v: 16, up: 5 }, bee: { n: 6, dmg: 7, v: 10.5, seek: 28, life: 7 } } as const;
+export const LOB = { bomb: { r: 3.6, dmg: 28, g: 14 }, rock: { r: 4.2, dmg: 55, g: 12, v: 16, up: 5 }, bee: { n: 6, dmg: 7, v: 10.5, seek: 28, life: 7 }, shell: { r: 4.6, dmg: 0, g: 10 } } as const;
 /** t210: the playable Beekeeper's smoke. */
 export const SMOKE = { aheadM: 7, r: 7, dur: 6, last: 4.5, slow: 0.5 } as const;
 /** t197 going down: the first fall leaves you on the ground until an ally revives you; the second makes you a monster. */

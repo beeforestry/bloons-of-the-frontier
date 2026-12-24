@@ -13,13 +13,18 @@ const BUILD: Record<LobKind, () => THREE.BufferGeometry> = {
     tint(new THREE.SphereGeometry(0.3, 14, 10).scale(1.7, 1, 1), 0x2c3138), tint(new THREE.CylinderGeometry(0.305, 0.305, 0.09, 14).rotateZ(Math.PI / 2), 0xd8a02c),
     ...[0, 1, 2, 3].map((i) => tint(new THREE.BoxGeometry(0.34, 0.3, 0.03).translate(-0.55, 0.2, 0).rotateX(i * Math.PI / 2), 0x8a2f2a)),
   ]),
+  /** t212: a survivor's mortar shell, with a streak of light behind it so it can be seen coming down */
+  shell: () => mergeGeometries([
+    tint(new THREE.SphereGeometry(0.16, 12, 8).scale(2.1, 1, 1), 0x4c5236), tint(new THREE.CylinderGeometry(0.165, 0.165, 0.05, 12).rotateZ(Math.PI / 2).translate(0.1, 0, 0), 0xe8b13a),
+    ...[0, 1, 2, 3].map((i) => tint(new THREE.BoxGeometry(0.2, 0.17, 0.02).translate(-0.34, 0.11, 0).rotateX(i * Math.PI / 2), 0x3a3f2c)), tint(new THREE.ConeGeometry(0.1, 5, 6).rotateZ(Math.PI / 2).translate(-2.9, 0, 0), 0xffc878),
+  ]),
   rock: () => { const g = new THREE.IcosahedronGeometry(0.85, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.16 * Math.sin(x * 5.1 + y * 3.7) + 0.1 * Math.cos(z * 6.3 - x * 2); p.setXYZ(i, x * k, y * k * 0.86, z * k); } g.computeVertexNormals(); return tint(g, 0x8d8474); },
   bee: () => mergeGeometries([
     tint(new THREE.SphereGeometry(0.075, 8, 6).scale(1.5, 1, 1), 0xf2b21c), tint(new THREE.CylinderGeometry(0.078, 0.078, 0.03, 8).rotateZ(Math.PI / 2), 0x241a10), tint(new THREE.SphereGeometry(0.05, 7, 5).translate(0.13, 0, 0), 0x241a10),
     tint(new THREE.BoxGeometry(0.07, 0.006, 0.2).rotateX(0.5).translate(0, 0.09, 0.1), 0xf4f8ff), tint(new THREE.BoxGeometry(0.07, 0.006, 0.2).rotateX(-0.5).translate(0, 0.09, -0.1), 0xf4f8ff),
   ]),
 };
-const CAP: Record<LobKind, number> = { bomb: 24, rock: 6, bee: 40 };
+const CAP: Record<LobKind, number> = { bomb: 24, rock: 6, bee: 40, shell: 24 };
 
 export class Lobs3d {
   private sets = new Map<LobKind, THREE.InstancedMesh>(); private d = new THREE.Object3D(); private dir = new THREE.Vector3();

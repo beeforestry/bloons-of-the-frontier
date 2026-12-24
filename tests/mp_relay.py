@@ -42,5 +42,5 @@ class Q(http.server.SimpleHTTPRequestHandler):
 class TS(socketserver.ThreadingTCPServer): daemon_threads = True; allow_reuse_address = True
 def serve():
     """Start the server; returns (relay_url, base_url)."""
-    h = TS(('127.0.0.1', 0), functools.partial(Q, directory=os.path.join(ROOT, 'dist'))); threading.Thread(target=h.serve_forever, daemon=True).start()
+    h = TS(('127.0.0.1', 0), functools.partial(Q, directory=os.environ.get('DIST') or os.path.join(ROOT, 'dist'))); threading.Thread(target=h.serve_forever, daemon=True).start()
     return f'http://127.0.0.1:{h.server_address[1]}/__relay', f'http://127.0.0.1:{h.server_address[1]}/'

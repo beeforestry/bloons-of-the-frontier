@@ -128,7 +128,7 @@ export class Mag {
 
 // ------------------------------------------------------------------ audio (procedural, through the game's master bus)
 export type AudioBus = () => { ctx: AudioContext; out: AudioNode } | null;
-export type PerkCue = 'crit' | 'buy' | 'deny' | 'reload' | 'reloaded' | 'dry';
+export type PerkCue = 'crit' | 'buy' | 'deny' | 'reload' | 'reloaded' | 'dry' | 'medal' | 'gold' | 'ready' | 'callin' | 'rankup';
 export class PerkAudio {
   count: Record<string, number> = {};
   constructor(private bus: AudioBus) {}
@@ -154,6 +154,11 @@ export class PerkAudio {
       else if (k === 'reload') { this.click(c, out, 1800, 0.5); this.click(c, out, 900, 0.4, 0.14); }
       else if (k === 'reloaded') { this.click(c, out, 2400, 0.5); this.tone(c, out, 'square', 700, 520, 0.05, 0.05, 0.02); }
       else if (k === 'dry') this.click(c, out, 3200, 0.35);
+      else if (k === 'medal') { this.click(c, out, 5200, 0.3); this.tone(c, out, 'sine', 988, 988, 0.22, 0.12); this.tone(c, out, 'sine', 1480, 1480, 0.34, 0.09, 0.06); }
+      else if (k === 'gold') { this.click(c, out, 5200, 0.35); [784, 988, 1175, 1568].forEach((f, i) => this.tone(c, out, 'triangle', f, f, 0.42, 0.1, i * 0.055)); }
+      else if (k === 'ready') { [392, 523, 784].forEach((f, i) => { this.tone(c, out, 'sawtooth', f, f, 0.16, 0.045, i * 0.1); this.tone(c, out, 'sine', f * 2, f * 2, 0.24, 0.07, i * 0.1); }); }
+      else if (k === 'callin') { for (const at of [0, 0.3]) this.click(c, out, 1500, 0.5, at); this.tone(c, out, 'square', 1250, 1250, 0.07, 0.05, 0.06); this.tone(c, out, 'square', 1650, 1650, 0.11, 0.05, 0.15); }
+      else if (k === 'rankup') { [523, 659, 784, 1047, 1319].forEach((f, i) => { this.tone(c, out, 'sawtooth', f, f, i === 4 ? 0.7 : 0.2, 0.05, i * 0.11); this.tone(c, out, 'triangle', f / 2, f / 2, i === 4 ? 0.8 : 0.22, 0.1, i * 0.11); }); }
     } catch { /* audio is best-effort */ }
   }
 }

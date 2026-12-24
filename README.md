@@ -654,6 +654,24 @@ On El Morro you could step through walls, drop off them, walk out to sea and rea
 ## El Morro without invisible walls (t209)
 You can jump down from anything and hop onto low steps; only what is drawn as a wall stops you. The vault over the sally port is back, so the north and south decks connect. In Hive Rounds, jumping the bastion wall opens that zone. AI squadmates jump down after you. Tests: `npm run test:reach` floods the fort with the walking rules and checks that every deck, yard and lawn can be reached; `node tests/e2e_walls.mjs` checks that nobody walks through or up a wall, out to sea or off the map.
 
+## Medals, kill streaks and ranks (t212)
+Every survival mode scores medals and a kill streak for each player, AI squadmates included (`src/overrun/medals.ts`; the host keeps the score and sends it with the snapshot as `md`). Kills made with your own weapon build the streak; towers and rewards count as kills but not towards it. Falling ends it, but the rewards you already hold stay.
+
+| Kills without falling | Reward | What it does |
+| --- | --- | --- |
+| 7 | Recon Sweep | every monster is marked through walls for 18 s and the team hits 20% harder |
+| 14 | Mortar Barrage | ten shells where you look, a ring shows where |
+| 24 | Gunship | circles over you for 15 s and shoots what comes near |
+
+**T**, a tap on the button or the right stick button calls the best one in. After 24 the count starts over. Numbers: `STREAK`, `REWARDS`, `MEDALS`.
+
+- **Ranks** (`src/ui/profile.ts`, 50 of them): survival pays XP for kills, medals, surges or rounds held and time; Tower Defense pays 25 + 2 × wave for each wave held and 500 for winning, times 0.8 / 1 / 1.4 / 1.8 by difficulty. It is kept in this browser (`localStorage` `bof.profile`), banked while you play (`src/ui/service.ts`), so leaving early loses nothing.
+- **Service record** (`src/ui/record.ts`): the rank plate on the main menu and the class screen opens it: totals, medals, and the paints, reticles and sight colours your rank has opened (`src/data/looks.ts`). They only change looks.
+- The end screens show the XP, promotion and medals of the match; "Play again" restarts the same solo match.
+- **H** shows or hides the controls list, which now goes away by itself; the pause menu has it too.
+- El Morro's walls are drawn in courses of sandstone blocks (`ASHLAR_GLSL`), and the drawn ground no longer pokes through them as white shards.
+- Tests: `npm run test:streaks`, `npm run test:ranks`, and `python tests/e2e_streaks_mp.py` for two players.
+
 ## You have to aim (t209, t211)
 In first person a shot only hits what the crosshair is on. Aim assist (`AIM_ASSIST` in `Possess.ts`) widens the bodies by a hair with a mouse and a little more with a thumb or a pad, and slows the look while on target. Before, a shot that missed could still hit whoever stood along the way you faced, and on the big maps (0.125 m per map px) the 2D hit circles reached bugs up to 3 m beside the line.
 

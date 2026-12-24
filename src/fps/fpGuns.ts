@@ -4,12 +4,42 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assetUrl } from '../assetUrl';
+import { CAMOS, RETICLES, type CamoId, type ReticleId } from '../data/looks';
 
 export type FpGunKind = 'carbine' | 'marksman' | 'heavy';
 /** Weapon held on foot -> model (guns of the 2D troop / survival class). */
 export const FP_GUN: Record<string, FpGunKind> = { marine: 'carbine', odst: 'carbine', sniper_monkey: 'marksman', spartan: 'heavy', super_monkey: 'heavy' };
 type V2 = [number, number]; type V3 = [number, number, number];
-type Mat = 'steel' | 'poly' | 'tan' | 'dark' | 'bright' | 'glove' | 'pad' | 'cloth' | 'glass' | 'glow';
+type Mat = 'steel' | 'poly' | 'tan' | 'dark' | 'bright' | 'glove' | 'pad' | 'cloth' | 'glass' | 'glow' | 'holo';
+
+/** What a gun looks like beyond its model: colour of the lit parts and reticle, shape on the glass, paint. */
+export interface GunLook { sleeve?: number; glow?: number; reticle?: ReticleId; camo?: CamoId }
+
+/** The sight's window: coated glass (a faint tint, a slanting sheen, a darker rim) with the reticle glowing on it. Its uv is metres from the aiming point. */
+function holo(glow: number, kind: number): THREE.Material {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { uCol: { value: new THREE.Color(glow) }, uKind: { value: kind } },
+    vertexShader: 'attribute vec3 color; varying vec2 vP; varying vec2 vS; void main(){ vP = uv; vS = color.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 uCol; uniform float uKind; varying vec2 vP; varying vec2 vS;
+      float seg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
+      void main(){
+        vec2 p = vP * 1000.0; float px = max(fwidth(p.x), fwidth(p.y)), r = length(p), d = 1e3; // millimetres on the glass
+        float dotD = r - 0.62;
+        if (uKind < 0.5) { d = min(dotD, abs(r - 5.2) - 0.24); vec2 q = abs(p); d = min(d, min(max(q.x - 0.24, abs(q.y - 6.2) - 0.95), max(q.y - 0.24, abs(q.x - 6.2) - 0.95))); }
+        else if (uKind < 1.5) d = r - 0.85;
+        else if (uKind < 2.5) { vec2 q = abs(p); d = min(r - 0.4, min(max(q.x - 0.22, abs(q.y - 3.6) - 1.9), max(q.y - 0.22, abs(q.x - 3.6) - 1.9))); }
+        else if (uKind < 3.5) { vec2 q = vec2(abs(p.x), p.y); d = min(seg(q, vec2(0.0), vec2(2.7, -3.1)) - 0.36, max(q.x - 0.2, abs(q.y + 6.0) - 1.1)); }
+        else { d = min(dotD, max(abs(r - 4.7) - 0.34, 1.6 - abs(p.x) + min(p.y, 0.0) * 8.0)); d = min(d, max(abs(r - 4.7) - 0.34, -p.y)); }
+        float on = 1.0 - smoothstep(-px * 0.5, px * 0.8, d), halo = exp(-max(d, 0.0) * 1.5) * 0.3;
+        vec2 e = min(vS, 1.0 - vS); float rim = 1.0 - smoothstep(0.0, 0.16, min(e.x, e.y));
+        float sheen = smoothstep(0.10, 0.0, abs(vS.x * 0.55 + vS.y - 1.12)) * 0.11 + smoothstep(0.035, 0.0, abs(vS.x * 0.55 + vS.y - 0.93)) * 0.07;
+        vec3 glass = mix(vec3(0.16, 0.42, 0.46), vec3(0.36, 0.20, 0.42), vS.y); float a = 0.075 + rim * 0.16 + sheen, k = clamp(on + halo, 0.0, 1.0);
+        vec3 c = mix(mix(glass, vec3(0.85, 0.95, 1.0), clamp(sheen * 5.0, 0.0, 1.0)), mix(uCol, vec3(1.0), on * 0.35), k);
+        gl_FragColor = vec4(c, clamp(a + k, 0.0, 1.0));
+        #include <colorspace_fragment>
+      }`,
+  });
+}
 
 const TL = new THREE.TextureLoader(), texs = new Map<string, THREE.Texture>();
 function tex(n: string, rep: number, srgb = false) {
@@ -17,7 +47,7 @@ function tex(n: string, rep: number, srgb = false) {
   t = TL.load(assetUrl(`assets/tex/${n}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   texs.set(k, t); return t;
 }
-function material(m: Mat, sleeve: number, glow: number): THREE.Material {
+function material(m: Mat, sleeve: number, glow: number, reticle = 0): THREE.Material {
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   const n = (v: number) => new THREE.Vector2(v, v);
   switch (m) {
@@ -30,7 +60,32 @@ function material(m: Mat, sleeve: number, glow: number): THREE.Material {
     case 'pad': return std({ color: 0x17181a, metalness: 0, roughness: 0.6 });
     case 'cloth': return std({ color: sleeve, metalness: 0, roughness: 1, normalMap: tex('fabric_n', 5), normalScale: n(0.6) });
     case 'glass': return new THREE.MeshStandardMaterial({ color: 0x27404a, metalness: 0.9, roughness: 0.06, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+    case 'holo': return holo(glow, reticle);
     case 'glow': return new THREE.MeshBasicMaterial({ color: glow, toneMapped: false, vertexColors: true });
+  }
+}
+
+/** t212: a paint (data/looks.ts) over the gun's body and furniture, drawn in code in the gun's own space. */
+function paint(g: THREE.Group, id?: CamoId) {
+  const C = id && id !== 'none' ? CAMOS[id] : null; if (!C) return;
+  for (const n of ['steel', 'poly', 'tan']) {
+    const mesh = g.getObjectByName('fpgun_' + n) as THREE.Mesh | undefined; if (!mesh) continue; const m = mesh.material as THREE.MeshStandardMaterial;
+    m.color.set(0xffffff); if (C.metal != null) m.metalness = C.metal; else if (n === 'steel') m.metalness = 0.25; if (C.rough != null) m.roughness = C.rough;
+    const u = { cA: { value: new THREE.Color(C.c[0]) }, cB: { value: new THREE.Color(C.c[1]) }, cC: { value: new THREE.Color(C.c[2]) } };
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, u);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGun;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGun = position;');
+      const S = C.scale.toFixed(1), pat = C.kind === 'hex' ? `vec2 h = q.zy * vec2(1.0, 1.1547); float row = floor(h.y); vec2 f = vec2(fract(h.x + 0.5 * mod(row, 2.0)) - 0.5, fract(h.y) - 0.5); f = abs(f); float e = max(f.x, f.x * 0.5 + f.y * 0.866); vec3 cc = mix(mix(cC, cA, smoothstep(0.0, 0.38, e)), cB, smoothstep(0.40, 0.45, e));`
+        : C.kind === 'stripe' ? `vec2 w = floor(vec2(q.z + q.y, q.z - q.y)); float t = mod(w.x + w.y, 2.0); vec3 cc = mix(cA, mix(cB, cC, 0.5 + 0.5 * sin((q.z + q.y) * 3.14)), t);`
+        : C.kind === 'solid' ? `float t = 0.5 + 0.5 * sin(q.z * 1.7 + sin(q.y * 2.3) * 1.4); float en = smoothstep(0.93, 0.99, sin(q.z * 0.9 + 1.8 * sin(q.y * 1.1))); vec3 cc = mix(mix(cA, cC, t * 0.35), cB, en);`
+        : `float v = gn(q) + 0.5 * gn(q * 2.1 + 7.0), v2 = gn(q * 1.25 + 31.0) + 0.5 * gn(q * 2.6 + 3.0); vec3 cc = cA; cc = mix(cc, cB, smoothstep(0.80, 0.83, v)); cc = mix(cc, cC, smoothstep(0.92, 0.95, v2));`;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vGun; uniform vec3 cA, cB, cC;
+float gh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float gn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(gh(i), gh(i + vec3(1,0,0)), f.x), mix(gh(i + vec3(0,1,0)), gh(i + vec3(1,1,0)), f.x), f.y), mix(mix(gh(i + vec3(0,0,1)), gh(i + vec3(1,0,1)), f.x), mix(gh(i + vec3(0,1,1)), gh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 q = vGun * ${S}; ${pat} diffuseColor.rgb = cc * clamp(vColor * 0.95, 0.35, 1.5); }`);
+    };
+    m.customProgramCacheKey = () => 'gun_' + id;
   }
 }
 
@@ -78,11 +133,11 @@ class Kit {
     const d = b.clone().sub(a), g = new THREE.CapsuleGeometry(r, Math.max(1e-4, d.length()), 3, 10); g.scale(sx, 1, 1);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); const c = a.clone().add(b).multiplyScalar(0.5); return this.add(m, g.translate(c.x, c.y, c.z), 1, shade);
   }
-  build(sleeve: number, glow: number) {
+  build(sleeve: number, glow: number, reticle = 0) {
     const out = new THREE.Group();
     for (const [m, gs] of this.parts) {
-      const mesh = new THREE.Mesh(mergeGeometries(gs)!, material(m, sleeve, glow)); mesh.name = 'fpgun_' + m; mesh.castShadow = mesh.receiveShadow = false; mesh.userData.lifted = true; // own finish: no self-glow
-      if (m === 'glass') mesh.renderOrder = 4; out.add(mesh); for (const g of gs) g.dispose();
+      const mesh = new THREE.Mesh(mergeGeometries(gs)!, material(m, sleeve, glow, reticle)); mesh.name = 'fpgun_' + m; mesh.castShadow = mesh.receiveShadow = false; mesh.userData.lifted = true; // own finish: no self-glow
+      if (m === 'glass' || m === 'holo') mesh.renderOrder = 4; out.add(mesh); for (const g of gs) g.dispose();
     }
     return out;
   }
@@ -136,7 +191,7 @@ function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; sweep: num
 
 export interface FpGun { group: THREE.Group; muzzle: THREE.Vector3; /** height of the sight line above the origin */ sight: number; base: V3; phoneBase: V3 }
 
-export function fpGun(kind: FpGunKind, o: { sleeve?: number; glow?: number } = {}): FpGun {
+export function fpGun(kind: FpGunKind, o: GunLook = {}): FpGun {
   const k = new Kit(), hv = kind === 'heavy', mk = kind === 'marksman', body: Mat = mk ? 'tan' : 'poly', W = hv ? 0.046 : 0.036, B = 0.03; // B = bore height
   const front = hv ? -0.33 : mk ? -0.42 : -0.34, muzzle = hv ? -0.47 : mk ? -0.66 : -0.475;
   // receivers
@@ -190,13 +245,14 @@ export function fpGun(kind: FpGunKind, o: { sleeve?: number; glow?: number } = {
     const round = (hw: number, a: number, b: number, r: number) => { const s: THREE.Vector2[] = []; for (const [cx, cy, q] of [[hw - r, b - r, 0], [-hw + r, b - r, 1], [-hw + r, a + r, 2], [hw - r, a + r, 3]]) for (let i = 0; i <= 4; i++) { const n = (q + i / 4) * Math.PI / 2; s.push(new THREE.Vector2(cx + Math.cos(n) * r, cy + Math.sin(n) * r)); } return s; };
     const sh = new THREE.Shape(round(w + t, h0 - t * 0.6, h1 + t, rr + t)); sh.holes.push(new THREE.Path(round(w, h0 + 0.002, h1, rr)));
     k.add('poly', new THREE.ExtrudeGeometry(sh, { depth: z0 - z1 - 0.003, bevelEnabled: true, bevelSize: 0.0012, bevelThickness: 0.0015, bevelSegments: 1, bevelOffset: -0.0012 }).translate(0, 0, z1 + 0.0015), 1.6);
-    k.add('glass', new THREE.PlaneGeometry(w * 2, h1 - h0 - 0.002).translate(0, (h0 + h1) / 2, z1 + 0.012));
-    k.add('glow', new THREE.CircleGeometry(0.00095, 14).translate(0, sight, z1 + 0.0125));
+    { const hg = new THREE.PlaneGeometry(w * 2, h1 - h0 - 0.002).translate(0, (h0 + h1) / 2, z1 + 0.012), q = hg.toNonIndexed(), P = q.attributes.position, uv = q.attributes.uv, frac: number[] = []; // uv: metres from the aiming point; colour: where on the pane
+      for (let i = 0; i < P.count; i++) { frac.push(uv.getX(i), uv.getY(i), 0); uv.setXY(i, P.getX(i), P.getY(i) - sight); }
+      k.add('holo', q); k.parts.get('holo')![0].setAttribute('color', new THREE.BufferAttribute(new Float32Array(frac), 3)); }
   }
   // hands: right on the grip, left under / around the handguard
   wrapHand(k, { at: [0, -0.056, 0.055], axis: [0, 1, -0.34], from: [1, 0, 0.1], r: 0.0175, sweep: 2.75, flip: 1, wrist: [0.022, -0.075, 0.125], elbow: [0.13, -0.27, 0.36], trigger: [0.012, -0.018, 0.0], thumb: [-2.3, -3.2] });
   const lz = front + (hv ? 0.085 : mk ? 0.12 : 0.085), lr = hv ? 0.032 : 0.0265;
   wrapHand(k, { at: [0, B, lz], axis: [0, 0, -1], from: [-0.35, -1, 0], r: lr, sweep: 2.0, gap: 0.021, flip: 1, wrist: [-0.05, -0.045, lz + 0.075], elbow: [-0.2, -0.27, lz + 0.31], thumb: [-1.5, -2.25] });
-  const group = k.build(o.sleeve ?? 0x474b34, o.glow ?? (hv ? 0x55e0ff : 0xff3b28)); group.name = 'fpgun_' + kind;
+  const group = k.build(o.sleeve ?? 0x474b34, o.glow ?? (hv ? 0x55e0ff : 0xff3b28), Math.max(0, RETICLES.indexOf(o.reticle ?? 'ring'))); paint(group, o.camo); group.name = 'fpgun_' + kind;
   return { group, muzzle: new THREE.Vector3(0, B, muzzle - 0.01), sight, base: hv ? [0.15, -0.15, -0.27] : [0.135, -0.137, -0.255], phoneBase: hv ? [0.1, -0.18, -0.4] : [0.09, -0.165, -0.39] };
 }

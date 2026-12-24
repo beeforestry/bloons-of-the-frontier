@@ -34,6 +34,8 @@
     "test:monster": "node tests/e2e_monster.mjs",
     "test:aim": "node tests/e2e_aim.mjs",
     "test:reach": "node tests/e2e_reach.mjs",
+    "test:streaks": "node tests/e2e_streaks.mjs",
+    "test:ranks": "node tests/e2e_ranks.mjs",
     "test:walls": "node tests/e2e_walls.mjs morro && node tests/e2e_walls.mjs tropical",
     "test:brief": "node tests/e2e_brief_hide.mjs",
     "test:economy": "node tests/e2e_economy.mjs",
