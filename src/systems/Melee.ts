@@ -8,6 +8,7 @@ import type { Enemy } from '../entities/Enemy';
 import type { Unit } from '../entities/Unit';
 import type { Vec } from '../core/types';
 import { SWINGS, SWING_IDS, bladeAt, idleMelee, type MeleeState, type SwingKind } from '../data/melee';
+import { STAB } from '../data/arms';
 import { standH } from '../data/terrain';
 
 /** What a player asks for: 0 slash (the side alternates), 1 overhead, 2 stab, 3 bash. */
@@ -39,6 +40,8 @@ export interface Fighter extends MeleeState {
   /** last order seen, the blow waiting its turn and for how long */ n: number; next: number; nextT: number;
   side: 1 | -1; hit: Set<Enemy>; aim: number; guardT: number; downT: number; riposteT: number; cuts: number;
 }
+/** A bayonet thrust: last order seen, seconds into it (-1 = none). */
+export interface Thrust { n: number; t: number; f: Fighter | null }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Troops that fight with sword and shield by nature. */
 export const isKnight = (u: Unit) => u.data.id === 'knight' || u.data.id === 'line_watch';
@@ -96,6 +99,16 @@ export class Melee {
   }
   /** Nobody is steering (tactical map, sword put away): the arms come down, the shield keeps its wear. */
   rest(u: Unit) { const f = u.mel; if (!f) return; if (!f.knight) { u.mel = null; return; } f.swing = null; f.k = 0; f.next = -1; f.block = f.jolt = f.parry = 0; f.guardT = 1e4; f.n = -1; }
+  /** t221: a musketeer's bayonet: every press is one thrust that runs through whatever stands in line. True while it's under way. */
+  thrust(u: Unit, dt: number): boolean {
+    const m = u.manual!, n = m.atk ?? -1, s = (u.stab ??= { n, t: -1, f: null }); if (n !== s.n) { if (s.n >= 0 && s.t < 0) s.t = 0; s.n = n; }
+    if (s.t < 0) return false;
+    const was = s.t; s.t += dt * u.rateMul; const a = STAB.windup, b = a + STAB.release;
+    if (was < a && s.t >= a) { s.f = { ...idleMelee(), knight: false, hp: 0, max: 0, broken: false, t: 0, dur: 1, n: 0, next: -1, nextT: 0, side: 1, hit: new Set(), aim: m.aim, guardT: 9, downT: 9, riposteT: 0, cuts: 0, swing: 'stab', phase: 1 }; u.attackAnim = 0.18; this.stats.swings++; this.say({ t: 'swing', u, x: u.x, y: u.y, kind: 'stab' }); }
+    if (s.f && was < b) { this.cut(u, s.f, Math.max(0, (was - a) / STAB.release), Math.min(1, (s.t - a) / STAB.release)); this.lean(u, m.aim, MELEE.step.stab * dt); }
+    if (s.t >= b + STAB.recover) { s.t = -1; s.f = null; }
+    return s.t >= 0;
+  }
   private begin(u: Unit, f: Fighter, order: number, combo: boolean) {
     const s: SwingKind = order === 1 ? 'over' : order === 2 ? 'stab' : order === 3 ? 'bash' : f.side > 0 ? 'slashR' : 'slashL';
     // the next slash comes back from where this blow ends

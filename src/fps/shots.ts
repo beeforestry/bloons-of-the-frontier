@@ -122,6 +122,13 @@ export class ShotFx {
   get count() { return Object.values(this.shown).reduce((a, b) => a + b, 0); }
   get liveBeams() { return this.beams.length; }
   get glowPeak() { return this.glow.peak; }
+  /** t221: arrows that missed stay where they struck; the oldest goes first. `p` = the point, `d` = the way it flew. */
+  stuck: THREE.InstancedMesh | null = null; private stuckN = 0;
+  stick(p: THREE.Vector3, d: THREE.Vector3) {
+    const N = this.low ? 12 : 32, a = this.mesh('arrow')!; if (!this.stuck) { this.stuck = new THREE.InstancedMesh(a.geometry, a.material, N); this.stuck.count = 0; this.stuck.frustumCulled = false; this.scene.add(this.stuck); }
+    D.position.copy(p).addScaledVector(d, -0.42); D.rotation.set(0, -Math.atan2(d.z, d.x), Math.asin(Math.max(-1, Math.min(1, d.y))), 'YZX'); D.scale.setScalar(0.72); D.updateMatrix();
+    this.stuck.setMatrixAt(this.stuckN++ % N, D.matrix); this.stuck.count = Math.min(N, this.stuckN); this.stuck.instanceMatrix.needsUpdate = true;
+  }
   private mesh(k: ProjectileKind) {
     let m = this.meshes.get(k); const make = MODEL[k]; if (m || !make) return m;
     m = new THREE.InstancedMesh(make(), k === 'magic' || k === 'star' ? new THREE.MeshBasicMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0.06 }), 90);

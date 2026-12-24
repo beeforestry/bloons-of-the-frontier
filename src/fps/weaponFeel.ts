@@ -34,6 +34,8 @@ export const WEAPON_FEEL = {
 export interface RecoilProfile { back: number; climb: number; side: number; cam: number }
 export function recoilProfile(kind: string, bug = false): RecoilProfile {
   if (bug) return { back: -0.05, climb: -0.1, side: 0.04, cam: -0.006 }; // jaws snap forward
+  if (kind === 'own_bow') return { back: -0.03, climb: 0.02, side: 0.02, cam: 0.004 }; // t221: the bow springs forward
+  if (kind === 'own_musket') return { back: 0.13, climb: 0.2, side: 0.05, cam: 0.034 };
   if (/cannon|scorpion|rocket|sniper|marksman/.test(kind)) return { back: 0.11, climb: 0.16, side: 0.05, cam: 0.03 };
   if (/chingun|rotary|mounted_mg|raider_mg|beam/.test(kind)) return { back: 0.025, climb: 0.025, side: 0.03, cam: 0.004 };
   return { back: 0.05, climb: 0.06, side: 0.035, cam: 0.009 };

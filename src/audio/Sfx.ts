@@ -9,12 +9,12 @@ import { Mix } from './mix';
 /** 2026-11-24: 2D recipe names that can also play positionally in first person (pops, hits, blasts). */
 const SP_2D = new Set<string>(['pop', 'splat', 'explosion', 'smash', 'zap', 'boss', 'mac', 'laser', 'hypno', 'emp', 'fuse']);
 /** Base loudness per positional voice (before distance): heavy guns carry, darts and pops don't. */
-const SP_LOUD: Record<string, number> = { cannon: 1, explosion: 1, mac: 1, smash: 0.9, boss: 0.9, marksman: 0.85, rail: 0.8, chaingun: 0.7, rifle: 0.65, smg: 0.55, beam: 0.5, laser: 0.5,
+const SP_LOUD: Record<string, number> = { cannon: 1, explosion: 1, mac: 1, smash: 0.9, boss: 0.9, musket: 0.9, marksman: 0.85, rail: 0.8, chaingun: 0.7, rifle: 0.65, smg: 0.55, beam: 0.5, laser: 0.5,
   zap: 0.5, emp: 0.6, creak: 0.5, lap: 0.32, dart: 0.4, arrow: 0.4, melee: 0.45, bite: 0.45, pop: 0.42, splat: 0.42, hypno: 0.4, fuse: 0.35, hit: 0.3 };
 /** Inverse-distance model reference (m): full level within REF, then REF / d. */
 const SP_REF = 5;
 /** aaa audio: own shots that briefly duck the ambience (depth, release s, optional dip of the world bus) so the report punches through. */
-const OWN_DUCK: Partial<Record<FpSfxName, [number, number, number?]>> = { cannon: [0.55, 0.9, 0.25], marksman: [0.4, 0.7, 0.15], rail: [0.35, 0.6], rifle: [0.12, 0.3], chaingun: [0.1, 0.25], kill: [0.18, 0.4] };
+const OWN_DUCK: Partial<Record<FpSfxName, [number, number, number?]>> = { cannon: [0.55, 0.9, 0.25], musket: [0.4, 0.7, 0.15], marksman: [0.4, 0.7, 0.15], rail: [0.35, 0.6], rifle: [0.12, 0.3], chaingun: [0.1, 0.25], kill: [0.18, 0.4] };
 /** world sounds that duck the ambience by their (distance-scaled) loudness */
 const WORLD_DUCK = new Set<string>(['explosion', 'mac', 'smash', 'boss', 'cannon', 'emp']);
 /** close-up foley / feedback that bypasses the world (no muffle, no reverb) */
@@ -169,6 +169,10 @@ export class Sfx {
       case 'rail': this.tone('sine', 300, 2400, 0.12, 0.07); this.tone('square', 2600, 150, 0.24, 0.13, 0.11); this.burst(0.16, 0.28, 8500, 2, 0.11); this.tone('sine', 90, 30, 0.4, 0.3, 0.11); break;
       case 'dart': this.burst(0.11, 0.22, 3200 * j, 4); this.tone('sine', 720 * j, 280, 0.09, 0.07); break;
       case 'arrow': this.tone('triangle', 180 * j, 95, 0.12, 0.2); this.burst(0.16, 0.14, 2600, 5, 0.02); break; // string thrum + flight hiss
+      // t221: flint, a flash in the pan, then a deep black-powder boom that rolls away; the bow's wood creaking as it bends; the ramrod
+      case 'musket': this.burst(0.015, 0.16, 6500, 3); this.burst(0.05, 0.2, 4200, 1.2, 0.022); this.burst(0.09, 0.66, 3600 * j, 0.9, 0.05); this.tone('sine', 104 * j, 27, 0.42, 0.6, 0.05); this.burst(0.55, 0.3, 850, 0.6, 0.07); this.burst(0.8, 0.08, 420, 0.5, 0.35); break;
+      case 'bowdraw': for (let i = 0; i < 5; i++) this.burst(0.03, 0.05 + i * 0.008, (620 + i * 90) * j, 7, i * 0.085 + Math.random() * 0.03); this.tone('triangle', 92 * j, 148 * j, 0.42, 0.035); break;
+      case 'ramrod': this.burst(0.16, 0.09, 3800 * j, 5); this.tone('sine', 1350 * j, 980, 0.07, 0.04, 0.13); this.burst(0.04, 0.16, 1500 * j, 2.5, 0.15); break;
       case 'melee': this.burst(0.18, 0.3, 2600 * j, 3); this.tone('triangle', 230 * j, 85, 0.13, 0.22, 0.05); break;
       // t214 steel: the blade through the air, into a bug, on a shield, a clean parry, a broken shield, drawn from the scabbard
       case 'swing': this.burst(0.2 * k, 0.26, 1500 * j, 1.6); this.burst(0.12, 0.16, 3800 * j, 2.4, 0.05); this.tone('sine', 420 * j, 170, 0.16, 0.05, 0.02); break;

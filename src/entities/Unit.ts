@@ -22,7 +22,8 @@ import type { Tower } from './Tower';
 import type { Pickup } from './Pickup';
 import type { Enemy } from './Enemy';
 import { gLeave, type Garrisonable } from './Garrison';
-import type { Fighter, HurtBy } from '../systems/Melee';
+import type { Fighter, HurtBy, Thrust } from '../systems/Melee';
+import { BOW, MUSKET, armPace, bowDamage, fpArm, type FpArm } from '../data/arms';
 /** First-person sprint speed multiplier (Shift / gamepad L3). */
 export const SPRINT_MUL = 1.45;
 
@@ -124,6 +125,7 @@ export class Unit implements Buffable {
   onFoot: { data: UnitData; frac: number; hpMul: number; armorMax: number; ovDmg: number } | null = null;
   /** t214: sword drawn instead of the gun (survivors), what the sword arm and shield are doing, swing-speed multiplier */
   sword = false; mel: Fighter | null = null; pkSwing = 1;
+  /** t221: seconds the bow has been pulled; the bayonet thrust under way */ bowT = 0; stab: Thrust | null = null;
   private appliedTier = -1;
   private appliedStars = 0;
   private appliedPlating = false;
@@ -221,6 +223,7 @@ export class Unit implements Buffable {
 
     const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
+    this.bowT = 0; this.stab = null;
     if (this.mel) { if (g.isClient) g.melee.glide(this, dt); else g.melee.rest(this); }
     if (this.holdFire) { if (!this.garrison) this.moveTo(sq.slot(this.index), speed, dt); return; }
     const melee = t.stats.range < 60;
@@ -300,7 +303,20 @@ export class Unit implements Buffable {
     this.squad.rally = { x: this.x, y: this.y }; this.squad.waypoints = []; this.squad.patrol = null;
     for (const p of g.pickups) if (p.alive && p.kind === 'scrap' && (p.x - this.x) ** 2 + (p.y - this.y) ** 2 < 22 * 22) p.collect(g, 1, 'troops');
     if (armed) return; // the blade has done its own cutting
+    const arm = this.data.vehicle ? null : fpArm(t); if (arm) { this.oldArm(g, dt, t, arm); return; } // t221
     if (m.fire && this.cooldown <= 0) { this.cooldown = 1 / (t.stats.attackRate * this.rateMul); this.attackAnim = 0.18; g.manualUnitAttack(this, t); }
+  }
+  /** t221: a bow is drawn and let go, a musket is one heavy shot and a ramrod, with a bayonet for what's close (data/arms.ts). */
+  private oldArm(g: Game, dt: number, t: UnitTier, arm: FpArm) {
+    const m = this.manual!, pace = armPace(arm, t, this.rateMul), loose = (k: number, cd: number) => { this.cooldown = cd / pace; this.attackAnim = 0.18; g.manualUnitAttack(this, { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }); };
+    if (arm === 'bow') {
+      if (this.cooldown > 0) this.bowT = 0;
+      else if (m.fire || (this.bowT > 0 && this.bowT < BOW.min)) this.bowT += dt * pace;
+      else if (this.bowT > 0) { const k = bowDamage(this.bowT); this.bowT = 0; loose(k, BOW.nock); }
+      return;
+    }
+    if (g.melee.thrust(this, dt)) return;
+    if (m.fire && this.cooldown <= 0) loose(MUSKET.dmg, MUSKET.period);
   }
 }
 
