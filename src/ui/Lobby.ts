@@ -10,10 +10,13 @@ import { DIFFICULTIES } from '../data/difficulty';
 import { PCOLORS, PNAMES, MAX_TEAM, maxSeats } from '../core/players';
 import { assetUrl } from '../assetUrl';
 import { OV_MAPS, OV_DEFAULT_MIN } from '../overrun/data';
+import { DAY_NIGHT, asTime, keepTime, lastTime, type DayTime } from '../data/daytime';
 
 export interface MpStart { net: NetSession; settings: MpSettings; players: PlayerInfo[]; localPid: number }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
+/** t215: survival can also leave the light to the mode (Hive Rounds on El Morro at night, Breakwater at sunset) */
+const OV_TIMES: [DayTime, string][] = [['', 'Mode default'], ...DAY_NIGHT];
 const botOpts = (max: number): [number, string][] => Array.from({ length: Math.max(0, max) + 1 }, (_, i) => [i, i ? String(i) : 'None']);
 
 export class Lobby {
@@ -24,7 +27,7 @@ export class Lobby {
   code = '';
   status = '';
   private el: HTMLElement;
-  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number }) => void) {
+  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number; time?: DayTime }) => void) {
     const modes = document.createElement('div');
     modes.id = 'modes';
     modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'Tower defense mode');
@@ -93,7 +96,7 @@ export class Lobby {
     title.textContent = m === 'overrun' ? 'Survival' : 'Tower Defense';
     document.getElementById('setup-description')!.textContent = m === 'overrun' ? 'Choose a survival game and battlefield.' : 'Plan your defense alone, together or against a rival.';
     this.showScreen('setup', silent ? undefined : title);
-    if (m !== 'solo') { this.settings.mode = m; this.renderEntry(); }
+    if (m !== 'solo') { if (!silent) this.settings.time = lastTime(m === 'overrun' ? 'survival' : 'defense'); this.settings.mode = m; this.renderEntry(); } // t215
     this.syncNavigation();
   }
   /** t78 Overrun: single-player / offline setup (map, length, AI squadmates). */
@@ -106,6 +109,7 @@ export class Lobby {
         <label>Map ${sel('ov-map', OV_MAPS.map((m) => [m, mapName(m)]), s.map)}</label>
         <label>Timed match ${sel('ov-min', [[3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin || OV_DEFAULT_MIN)}</label>
         <label>AI squadmates ${sel('ov-bots', botOpts(MAX_TEAM - 1), s.ovBots ?? 1)}</label>
+        <label>Time of day ${sel('ov-time', OV_TIMES, s.time ?? '')}</label>
       </div>
       <div class="launcher-step">2 · Choose a solo survival game</div>
       <div class="survival-games">
@@ -113,7 +117,7 @@ export class Lobby {
         <button class="survival-game" id="ov-hive"><img src="${assetUrl('assets/v3/bug_titan.webp')}" alt=""><span><b>Hive Rounds</b><small>Endless waves · survival with AI squadmates</small></span><span aria-hidden="true">→</span></button>
         <button class="survival-game" id="ov-solo"><img src="${assetUrl('assets/v3/marine_1.webp')}" alt=""><span><b>Timed Overrun</b><small>Survive the timer · solo with AI squadmates</small></span><span aria-hidden="true">→</span></button>
       </div>
-      <p class="hint">Breakwater uses your selected map. The time limit applies to Timed Overrun; AI squadmates are available in Hive Rounds and Timed Overrun.</p>
+      <p class="hint">Breakwater uses your selected map. The time limit applies to Timed Overrun; AI squadmates are available in Hive Rounds and Timed Overrun. By default Hive Rounds on El Morro is played at night and Breakwater at sunset.</p>
     </div>`;
   }
   private renderEntry() {
@@ -128,11 +132,11 @@ export class Lobby {
     (this.el.querySelector('#mp-host') as HTMLElement).onclick = () => void this.host();
     if (ovr) {
       const v = (id: string) => (this.el.querySelector('#' + id) as HTMLSelectElement).value;
-      const keep = () => { this.settings.map = resolveMapId(v('ov-map')); this.settings.matchMin = +v('ov-min'); this.settings.ovBots = +v('ov-bots'); };
-      for (const id of ['ov-map', 'ov-min', 'ov-bots']) (this.el.querySelector('#' + id) as HTMLSelectElement).onchange = keep;
-      (this.el.querySelector('#ov-rounds') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: 0, rounds: true }); };
-      (this.el.querySelector('#ov-hive') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: this.settings.ovBots ?? 0, hiveRounds: true }); };
-      (this.el.querySelector('#ov-solo') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: this.settings.matchMin, bots: this.settings.ovBots ?? 0 }); };
+      const keep = () => { this.settings.map = resolveMapId(v('ov-map')); this.settings.matchMin = +v('ov-min'); this.settings.ovBots = +v('ov-bots'); this.settings.time = asTime(v('ov-time')); keepTime('survival', this.settings.time); };
+      for (const id of ['ov-map', 'ov-min', 'ov-bots', 'ov-time']) (this.el.querySelector('#' + id) as HTMLSelectElement).onchange = keep;
+      (this.el.querySelector('#ov-rounds') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: 0, rounds: true, time: this.settings.time }); };
+      (this.el.querySelector('#ov-hive') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: this.settings.ovBots ?? 0, hiveRounds: true, time: this.settings.time }); };
+      (this.el.querySelector('#ov-solo') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: this.settings.matchMin, bots: this.settings.ovBots ?? 0, time: this.settings.time }); };
     }
     const inp = this.el.querySelector('#mp-code') as HTMLInputElement;
     (this.el.querySelector('#mp-joinb') as HTMLElement).onclick = () => { if (this.joining) return; if (/^\d{4}$/.test(inp.value.trim())) void this.join(inp.value.trim()); else this.setStatus('⚠ Enter the 4-digit room code'); };
@@ -258,13 +262,15 @@ export class Lobby {
       <div class="lobby-settings">${s.mode === 'overrun' ? `
         <label>Map ${sel('set-map', MAPS.filter((m) => OV_MAPS.includes(m.id)).map((m) => [m.id, m.name]), s.map)}</label>
         <label>Match ${sel('set-match', [[0, '♾ Hive Rounds'], [3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
-        <label>AI squadmates ${sel('set-bots', botOpts(MAX_TEAM - this.players.length), Math.min(s.ovBots ?? 0, MAX_TEAM - this.players.length))}</label>` : `
+        <label>AI squadmates ${sel('set-bots', botOpts(MAX_TEAM - this.players.length), Math.min(s.ovBots ?? 0, MAX_TEAM - this.players.length))}</label>
+        <label>Time of day ${sel('set-time', OV_TIMES, s.time ?? '')}</label>` : `
         <label>Map ${sel('set-map', MAPS.map((m) => [m.id, m.name]), s.map)}</label>
         <label>Difficulty ${sel('set-diff', DIFFICULTIES.map((d) => [d.id, `${d.icon} ${d.name}`]), s.diff)}</label>
         <label>Starting ¢ ${sel('set-credits', [[400, '400'], [650, '650'], [900, '900'], [1500, '1500'], [3000, '3000']], s.credits)}</label>
         ${s.mode === 'coop' ? `<label>Wave timer ${sel('set-timer', [[0, 'Manual'], [15, '15 s'], [25, '25 s'], [40, '40 s']], s.waveTimer)}</label>`
           : `<label>Match ${sel('set-match', [[4, '4 min'], [6, '6 min'], [8, '8 min'], [12, '12 min']], s.matchMin)}</label><label>Host plays ${sel('set-role', [['defender', '🛡 Defender'], ['invader', '🦠 Invader']], s.hostRole)}</label>`}
-        <label>Speed ${sel('set-speed', [[1, '1×'], [2, '2×']], s.speed)}</label>`}
+        <label>Speed ${sel('set-speed', [[1, '1×'], [2, '2×']], s.speed)}</label>
+        <label>Time of day ${sel('set-time', DAY_NIGHT, s.time || 'day')}</label>`}
       </div>
       <div class="row lobby-btns">
         ${host ? '' : `<button class="btn big ${me?.ready ? '' : 'go'}" id="btn-ready">${me?.ready ? '✖ Not ready' : '✔ Ready'}</button>`}
@@ -285,7 +291,7 @@ export class Lobby {
     const st = $('btn-mpstart'); if (st) st.onclick = () => { if (!this.canStart) return; for (const p of this.players) this.net!.send(p.pid, { t: 'start', settings: this.settings, players: this.players }); this.launch(); };
     if (host) {
       const bind = (id: string, k: keyof MpSettings, num = false) => { const e = $(id) as HTMLSelectElement | null; if (e) e.onchange = () => { (this.settings as unknown as Record<string, unknown>)[k] = num ? +e.value : e.value; if (k === 'map') this.settings.map = resolveMapId(this.settings.map); this.pushLobby(); }; };
-      bind('set-map', 'map'); bind('set-diff', 'diff'); bind('set-credits', 'credits', true); bind('set-timer', 'waveTimer', true); bind('set-match', 'matchMin', true); bind('set-role', 'hostRole'); bind('set-speed', 'speed', true); bind('set-bots', 'ovBots', true);
+      bind('set-map', 'map'); bind('set-diff', 'diff'); bind('set-credits', 'credits', true); bind('set-timer', 'waveTimer', true); bind('set-match', 'matchMin', true); bind('set-role', 'hostRole'); bind('set-speed', 'speed', true); bind('set-bots', 'ovBots', true); bind('set-time', 'time');
     }
   }
   private launch() {

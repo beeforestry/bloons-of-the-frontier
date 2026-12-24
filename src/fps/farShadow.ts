@@ -47,6 +47,7 @@ export class FarShadow {
   }
   /** Register a static part of the world. */
   add(o: THREE.Object3D | null | undefined) { if (o) { this.roots.add(o); this.last = -1e9; } }
+  drop(o: THREE.Object3D) { if (this.roots.delete(o)) this.last = -1e9; }
   /** Follow the eye in big steps; redraw every few seconds at first (models are still arriving), rarely later. */
   place(eye: THREE.Vector3, dir: THREE.Vector3) {
     const l = this.light; if (!l.castShadow) return;

@@ -58,9 +58,15 @@ export interface TerrainDef {
 /** Player-facing labels (internal ids stay as authored in maps.generated.json). */
 const LABELS: Record<string, string> = { tropical: 'Isla de Cabras' };
 const OSM = (osmRaw as unknown as { maps: Record<string, { buildings: OsmBlock[] }> }).maps;
+/** t213: build pads moved off the bugs' road, out of real buildings and away from drops, now that a base building is 7.6 m wide
+ *  (it was a 3.4 m toy). Index = pad index of the generated map, so saves keep their buildings. */
+const PADS: Record<string, Record<number, [number, number]>> = {
+  morro: { 1: [2170, 1950], 2: [2390, 1230], 3: [2570, 2080], 4: [3000, 1770], 5: [3260, 1750] },
+  tropical: { 1: [1530, 1320], 2: [2590, 1250], 3: [2570, 1440], 5: [2980, 1240] },
+};
 export const MAPS: MapDef[] = (raw as unknown as MapDef[]).map((m) => {
-  const blocks = OSM[m.id]?.buildings;
-  return { ...m, ...(LABELS[m.id] ? { name: LABELS[m.id] } : {}), ...(blocks?.length ? { blocks } : {}) };
+  const blocks = OSM[m.id]?.buildings, moved = PADS[m.id];
+  return { ...m, ...(moved ? { pads: m.pads.map((p, i) => moved[i] ?? p) } : {}), ...(LABELS[m.id] ? { name: LABELS[m.id] } : {}), ...(blocks?.length ? { blocks } : {}) };
 });
 /** t123: OpenStreetMap attribution for maps built with OSM layout data (shown in credits). */
 export const OSM_ATTRIBUTION = (osmRaw as unknown as { attribution: string }).attribution;

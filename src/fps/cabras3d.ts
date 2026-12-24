@@ -8,17 +8,22 @@
 // The 2D sim / LOS are untouched: these heights only feed first-person standing height (standH).
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
-import { fortMesh, loadFort, FORT, type FineWin, type FortGrid } from './morro3d';
-import { Merge, garita93, slab, tex, weathered } from './morro93';
+import { fortMesh, loadFort, FORT, LIGHTHOUSE, type FineWin, type FortGrid } from './morro3d';
+import { Merge } from './morro93';
 import { detailGround } from './groundTex';
 import { oldSanJuan } from './oldsj';
+import { MAPS } from '../data/maps';
+import { inside } from '../data/osmBlocks';
+import { antiTileQuality } from './antiTile';
+import { canueloKit } from './canuelo3d';
 
 /** Fine window on the 4416 x 2976 tropical map (game px of sample (0,0), px per sample). Mirrors cabras_fort3d.py. */
 export const CABRAS: FineWin = { x0: 2, y0: 34, step: 4, cols: 1104, rows: 644, off: -5 };
 /** El Canuelo: centre (map px), fort axes (unit, map px space) and the HABS dimensions (m above mean low water). */
 export const CANUELO = { x: 356, y: 1386, ua: [Math.SQRT1_2, Math.SQRT1_2] as const, ub: [-Math.SQRT1_2, Math.SQRT1_2] as const, hs: 12.2, cordon: 5.3, parapet: 6.7, deck: 5.6, doorA: -4, doorW: 1.5 };
 const MPP = 0.125;
-export interface CabrasGrid extends FortGrid { fl: Uint8Array }
+/** `h` = the heights that are drawn; `walk` = the ones that are walked on (the fort's own carving, now drawn by canuelo3d.ts). */
+export interface CabrasGrid extends FortGrid { fl: Uint8Array; walk?: Float32Array }
 
 let gridP: Promise<CabrasGrid> | null = null;
 export function loadCabras(): Promise<CabrasGrid> {
@@ -28,8 +33,22 @@ export function loadCabras(): Promise<CabrasGrid> {
     const n = CABRAS.cols * CABRAS.rows, q = new Uint16Array(buf, 0, n), h = new Float32Array(n);
     for (let i = 0; i < n; i++) h[i] = q[i] / 100 + CABRAS.off;
     const fl = new Uint8Array(buf, n * 3, n); dropSpecks(fl, 5, 260);
-    return { h, cls: new Uint8Array(buf, n * 2, n), fl };
+    const cls = new Uint8Array(buf, n * 2, n), walk = h.slice(); sinkFort(h, cls, fl); paveSlabs(fl);
+    return { h, cls, fl, walk };
   }));
+}
+/** t213: under the park pavilions the floor counts as paved, so no lawn blades grow up through their slabs. */
+function paveSlabs(fl: Uint8Array) {
+  const W = CABRAS; for (const b of MAPS.find((m) => m.id === 'tropical')?.blocks ?? []) { if (b.kind !== 'pavilion') continue;
+    const r = b.rect as [number, number][], cx = (r[0][0] + r[2][0]) / 2, cy = (r[0][1] + r[2][1]) / 2, sm = r.map(([x, y]): [number, number] => { const k = 1 - 5.5 / Math.hypot(x - cx, y - cy); return [cx + (x - cx) * k, cy + (y - cy) * k]; }), xs = sm.map((p) => p[0]), ys = sm.map((p) => p[1]); // 0.5 m in from the slab's edge
+    for (let j = Math.ceil((Math.min(...ys) - W.y0) / W.step); j <= (Math.max(...ys) - W.y0) / W.step; j++) for (let i = Math.ceil((Math.min(...xs) - W.x0) / W.step); i <= (Math.max(...xs) - W.x0) / W.step; i++) if (i >= 0 && j >= 0 && i < W.cols && j < W.rows && inside(W.x0 + i * W.step, W.y0 + j * W.step, sm)) fl[j * W.cols + i] = 6; }
+}
+/** t213: the ground under El Canuelo is drawn flat at the apron's level: its walls, deck and stair are real geometry now (canuelo3d.ts). */
+function sinkFort(h: Float32Array, cls: Uint8Array, fl: Uint8Array) {
+  const W = CABRAS, C = CANUELO, n = Math.ceil((C.hs * 1.5 + 2) / (W.step * MPP)), ci = Math.round((C.x - W.x0) / W.step), cj = Math.round((C.y - W.y0) / W.step);
+  for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) { if (i < 0 || j < 0 || i >= W.cols || j >= W.rows) continue;
+    const dx = (W.x0 + i * W.step - C.x) * MPP, dy = (W.y0 + j * W.step - C.y) * MPP, a = dx * C.ua[0] + dy * C.ua[1], b = dx * C.ub[0] + dy * C.ub[1], k = j * W.cols + i, r = Math.max(Math.abs(a), Math.abs(b));
+    if (r <= C.hs + 0.6 || (r < C.hs + 2.6 && b > 0 && Math.abs(a - C.doorA) < 1.3)) { h[k] = 1.0; cls[k] = 0; } if (r <= C.hs + 2.4) fl[k] = 6; }
 }
 /** t208: the classification left puddle-sized blots of asphalt on the lawns: patches of `id` smaller than `min` cells (0.25 m² each) go back to grass. */
 function dropSpecks(fl: Uint8Array, id: number, min: number) {
@@ -42,11 +61,11 @@ function dropSpecks(fl: Uint8Array, id: number, min: number) {
     if (got.length < min) for (const k of got) fl[k] = 0;
   }
 }
-/** Fine (0.5 m) height at map px, or null outside the window. */
-export function cabrasH(f: FortGrid, x: number, y: number): number | null {
+/** Fine (0.5 m) height at map px, or null outside the window. `drawn` = the ground as drawn (without the fort) instead of the one to walk on. */
+export function cabrasH(f: CabrasGrid, x: number, y: number, drawn = false): number | null {
   const W = CABRAS, fx = (x - W.x0) / W.step, fy = (y - W.y0) / W.step;
   if (fx < 0 || fy < 0 || fx > W.cols - 1.001 || fy > W.rows - 1.001) return null;
-  const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, c = W.cols, h = f.h;
+  const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, c = W.cols, h = drawn ? f.h : f.walk ?? f.h;
   return (h[j * c + i] * (1 - u) + h[j * c + i + 1] * u) * (1 - v) + (h[(j + 1) * c + i] * (1 - u) + h[(j + 1) * c + i + 1] * u) * v;
 }
 /** Fort-local (a, b) metres -> map px. */
@@ -56,36 +75,16 @@ export function canueloPx(a: number, b: number): [number, number] {
 
 export interface CabrasSet { group: THREE.Group; update(dt: number): void; stats: { garitas: number; cordon: number; embrasures: number; cannons: number; lintel: number; morro: number; tris: number } }
 
-/** El Canuelo's set pieces (garita, cordon, entrance lintel, cistern, iron guns) — merged per material. */
+/** El Canuelo itself (t213: canuelo3d.ts) and the two iron guns on its deck. */
 export function cabrasSet(f: CabrasGrid, S: number): CabrasSet {
   const group = new THREE.Group(); group.name = 'cabras_set';
-  const C = CANUELO, mg = new Merge(), tPl = tex('mr_plaster'), tDk = tex('mr_deck');
-  const M = {
-    weath: weathered(0xd9c7a2, tPl, 0.8, 0.6), weathDim: weathered(0x7a6c58, tPl, 0.5, 0.2), interior: weathered(0x4a433b, tPl, 0.4, 0.1),
-    cordon: weathered(0xa2593d, tPl, 0.5, 0.15), earth: new THREE.MeshStandardMaterial({ map: tDk, color: 0x8f8574, roughness: 1 }),
-    slit: new THREE.MeshBasicMaterial({ color: 0xe6edf2 }), dark: new THREE.MeshBasicMaterial({ color: 0x15120e }),
-    iron: new THREE.MeshStandardMaterial({ color: 0x26282b, roughness: 0.55, metalness: 0.55 }), wood: new THREE.MeshStandardMaterial({ color: 0x5b3f26, roughness: 0.9 }),
-  } as Record<string, THREE.Material>;
-  const st = { garitas: 0, cordon: 0, embrasures: 0, cannons: 0, lintel: 0, morro: 0, tris: 0 };
+  const C = CANUELO, q = antiTileQuality(), M = { iron: new THREE.MeshStandardMaterial({ color: 0x26282b, roughness: 0.55, metalness: 0.55 }), wood: new THREE.MeshStandardMaterial({ color: 0x5b3f26, roughness: 0.9 }) } as Record<string, THREE.Material>;
+  const st = { garitas: 1, cordon: 4, embrasures: 12, cannons: 0, lintel: 1, morro: 0, tris: 0 };
   const P = (a: number, b: number): [number, number] => { const [x, y] = canueloPx(a, b); return [x * S, y * S]; };
-  // garita on the NE (a+, b+) corner: floor at the parapet walk, door facing the gun deck, corbel hanging to the cordon
-  { const [x, z] = P(C.hs - 1.0, C.hs - 1.0), out = [C.ua[0] + C.ub[0], C.ua[1] + C.ub[1]], L = Math.hypot(out[0], out[1]);
-    const mt = new THREE.Matrix4().makeTranslation(x, C.parapet - 0.1, z).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(out[0] / L, out[1] / L)));
-    garita93(mg, M, mt); st.garitas++; }
-  // terracotta cordon (rounded torus moulding) round all four faces + corner knuckles
-  const corners: [number, number][] = [[C.hs, C.hs], [C.hs, -C.hs], [-C.hs, -C.hs], [-C.hs, C.hs]];
-  for (let i = 0; i < 4; i++) {
-    const [a0, b0] = corners[i], [a1, b1] = corners[(i + 1) % 4], p = P(a0 * 1.006, b0 * 1.006), q = P(a1 * 1.006, b1 * 1.006);
-    const len = Math.hypot(q[0] - p[0], q[1] - p[1]), rod = new THREE.CylinderGeometry(0.17, 0.17, len, 10, 1).rotateZ(Math.PI / 2);
-    const m = new THREE.Matrix4().makeTranslation((p[0] + q[0]) / 2, C.cordon, (p[1] + q[1]) / 2).multiply(new THREE.Matrix4().makeRotationY(-Math.atan2(q[1] - p[1], q[0] - p[0])));
-    mg.add(rod, M.cordon, [len / 1.2, 0.4], m); mg.add(new THREE.SphereGeometry(0.19, 10, 6).translate(p[0], C.cordon, p[1]), M.cordon, 0.6); st.cordon++;
-  }
-  // entrance: lintel block over the passage through the east wall (stair carved in the heights behind it), dark reveal + old door frame
-  { const w = C.doorW / 2 + 0.06, p0 = P(C.doorA, C.hs + 0.6), p1 = P(C.doorA, C.hs + 0.02), p2 = P(C.doorA, C.hs - 2.0), p3 = P(C.doorA, C.hs - 2.45);
-    mg.add(slab(p1, p2, -w, w, 3.55, C.parapet, 3.55, C.parapet), M.weath, 2.4); mg.add(slab(p0, p1, -w, w, 3.55, C.cordon - 0.5, 3.55, C.cordon - 0.5), M.weath, 1.0); mg.add(slab(p2, p3, -w, w, 3.55, C.deck, 3.55, C.deck), M.weath, 2.4);
-    mg.add(slab(p0, P(C.doorA, C.hs + 0.75), -w - 0.25, w + 0.25, 1.4, 3.75, 1.4, 3.75), M.weathDim, 1.0); st.lintel++; }
-  // cistern curb + mouth in the middle of the gun deck (HABS sheet 1)
-  { const [x, z] = P(0.5, 1.5); mg.add(new THREE.CylinderGeometry(0.75, 0.8, 0.5, 18).translate(x, C.deck + 0.25, z), M.weath, 1.2); mg.add(new THREE.CircleGeometry(0.55, 16).rotateX(-Math.PI / 2).translate(x, C.deck + 0.51, z), M.dark, null); }
+  // t213: walls, parapet, deck, stair, garita and cistern in one mesh (one draw call), with a plain version for far off and for low quality
+  { const drawn = (a: number, b: number) => cabrasH(f, ...canueloPx(a, b), true) ?? 1, floor = cabrasH(f, ...canueloPx(C.doorA, C.hs + 0.5)) ?? 1.6, put = (o: THREE.Object3D) => { o.position.set(C.x * S, 0, C.y * S); o.rotation.y = -Math.PI / 4; group.add(o); };
+    const far = canueloKit(floor, drawn, 1), fm = far.mesh(q, 'canuelo'); st.tris += far.tris;
+    if (q <= 0) put(fm); else { const near = canueloKit(floor, drawn, 0), lod = new THREE.LOD(); st.tris += near.tris; lod.addLevel(near.mesh(q, 'canuelo'), 0); lod.addLevel(fm, C.hs * 1.4 + (q > 1 ? 44 : 30), 0.06); put(lod); } }
   const proxy = new Merge(), exhibits: THREE.Matrix4[] = [];
   group.userData.exhibits = exhibits;
   // two iron guns on garrison carriages behind north-face embrasures (muzzle out through the notch)
@@ -95,21 +94,23 @@ export function cabrasSet(f: CabrasGrid, S: number): CabrasSet {
     for (const sx of [-1, 1]) for (const zz of [-0.5, -1.7]) proxy.add(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10).rotateZ(Math.PI / 2).translate(sx * 0.52, 0.22, zz), M.wood, null, mt);
     proxy.add(new THREE.CylinderGeometry(0.15, 0.24, 2.7, 12).rotateX(Math.PI / 2).translate(0, 0.78, -0.6), M.iron, null, mt); exhibits.push(mt); st.cannons++;
   }
-  st.embrasures = 12;
-  st.tris = proxy.build(group, 'exhibit_proxy') + mg.build(group, 'cabras_canuelo');
+  st.tris += proxy.build(group, 'exhibit_proxy');
   group.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return { group, update: () => {}, stats: st };
 }
 
 /** El Morro across the bay mouth: its t80 lidar fort grid (2 m mesh) + aerial, moved from the El Morro map frame into this one.
  *  Frames (UTM 19N, tropical_real.py / morro_real.py): morro centre 803757 E 2044655 N, +x at 142.8 deg; tropical 802455 E 2044410 N, +x north. */
+const BAY = (() => { const a = (142.8 * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a), hw = 2208 * MPP, hh = 1488 * MPP;
+  return { dx, dy, tx: -hw * dy + hh * dx + (2044655 - 2044410) + hw, tz: -hw * dx - hh * dy + (803757 - 802455) + hh }; })();
+/** t215: El Morro's lighthouse seen from here (lantern, metres in this map's frame): its beam sweeps the bay at night. */
+export const BAY_LIGHT: [number, number, number] = [BAY.dy * LIGHTHOUSE[0] * MPP - BAY.dx * LIGHTHOUSE[1] * MPP + BAY.tx, 53, BAY.dx * LIGHTHOUSE[0] * MPP + BAY.dy * LIGHTHOUSE[1] * MPP + BAY.tz];
 export async function distantMorro(S: number): Promise<THREE.Group> {
   const f = await loadFort();
   const photo = await new THREE.TextureLoader().loadAsync(assetUrl('assets/maps/morro/ground.jpg')); photo.colorSpace = THREE.SRGBColorSpace;
   const mat = detailGround(new THREE.MeshLambertMaterial({ map: photo }), { slope: true, stone: 0.25 });
   const g = fortMesh(f, photo, S, 4416, 2976, 4, mat); g.name = 'distant_morro';
-  const a = (142.8 * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a), hw = 2208 * MPP, hh = 1488 * MPP;
-  const tx = -hw * dy + hh * dx + (2044655 - 2044410) + hw, tz = -hw * dx - hh * dy + (803757 - 802455) + hh;
+  const { dx, dy, tx, tz } = BAY;
   g.matrixAutoUpdate = false; g.matrix.set(dy, 0, -dx, tx, 0, 1, 0, 0, dx, 0, dy, tz, 0, 0, 0, 1); g.updateMatrixWorld(true);
   // t101b: Old San Juan behind it (same El Morro map frame)
   try { const osj = await oldSanJuan(S, 4416, 2976); g.add(osj); g.userData.oldsj = osj.userData.tris; } catch (e) { console.warn('old san juan', e); }

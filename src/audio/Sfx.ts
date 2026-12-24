@@ -170,6 +170,13 @@ export class Sfx {
       case 'dart': this.burst(0.11, 0.22, 3200 * j, 4); this.tone('sine', 720 * j, 280, 0.09, 0.07); break;
       case 'arrow': this.tone('triangle', 180 * j, 95, 0.12, 0.2); this.burst(0.16, 0.14, 2600, 5, 0.02); break; // string thrum + flight hiss
       case 'melee': this.burst(0.18, 0.3, 2600 * j, 3); this.tone('triangle', 230 * j, 85, 0.13, 0.22, 0.05); break;
+      // t214 steel: the blade through the air, into a bug, on a shield, a clean parry, a broken shield, drawn from the scabbard
+      case 'swing': this.burst(0.2 * k, 0.26, 1500 * j, 1.6); this.burst(0.12, 0.16, 3800 * j, 2.4, 0.05); this.tone('sine', 420 * j, 170, 0.16, 0.05, 0.02); break;
+      case 'slice': this.burst(0.05, 0.4, 5200 * j, 2.2); this.burst(0.14, 0.42, 900 * j, 1, 0.02); this.tone('sine', 150 * j, 46, 0.13, 0.4, 0.01); this.burst(0.1, 0.14, 2200, 2, 0.06); break;
+      case 'clang': this.burst(0.03, 0.4, 6000 * j, 1.5); this.tone('triangle', 640 * j, 610, 0.22, 0.16); this.tone('sine', 1490 * j, 1470, 0.3, 0.09); this.tone('sine', 190 * j, 80, 0.12, 0.34); break;
+      case 'parry': this.burst(0.02, 0.4, 8500, 2); this.tone('sine', 2350 * j, 2330, 0.55, 0.13); this.tone('sine', 3720 * j, 3700, 0.42, 0.08, 0.004); this.tone('triangle', 1180 * j, 1165, 0.3, 0.1); break;
+      case 'shatter': this.burst(0.16, 0.5, 2600, 0.9); this.burst(0.3, 0.3, 700, 0.8, 0.04); this.tone('sawtooth', 260, 60, 0.3, 0.2); this.tone('sine', 1100, 500, 0.24, 0.1, 0.03); break;
+      case 'draw': this.burst(0.26, 0.12, 5200 * j, 5); this.tone('sine', 1500 * j, 2650 * j, 0.24, 0.05, 0.02); this.tone('sine', 2700 * j, 2690 * j, 0.4, 0.05, 0.2); break;
       case 'bite': this.burst(0.08, 0.42, 1600 * j, 2); this.tone('sawtooth', 150 * j, 55, 0.11, 0.2); this.burst(0.05, 0.2, 3000, 3, 0.07); break;
       case 'hit': this.tone('square', 2500, 2400, 0.03, 0.06); this.burst(0.025, 0.08, 7000, 3); break;
       case 'kill': this.tone('triangle', 1320, 1320, 0.05, 0.13); this.tone('triangle', 1980, 1980, 0.1, 0.13, 0.06); break;
@@ -375,7 +382,7 @@ export class Sfx {
   }
   /** Ambience bed for first person. height = eye height above sea level in metres (more wind up high);
    *  near = 0..1 closeness to / facing open water (2026-11-19: surf louder at the shore, softer inland). */
-  ambient(kind: AmbientKind | null, height = 0, near = 0.5) {
+  ambient(kind: AmbientKind | null, height = 0, near = 0.5, night = false) {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     if (!kind || this.muted) { this.ambStop(); return; }
@@ -429,11 +436,14 @@ export class Sfx {
     a.surfF.frequency.setTargetAtTime((morro ? 420 : 760) * (1 - 0.25 * h) * (0.85 + 0.3 * near), t, 0.8);
     this.ambNear = +near.toFixed(2); this.ambSurf = +((morro ? 0.5 : 0.42) * (0.55 + 0.75 * near)).toFixed(3);
     a.surfG.gain.setTargetAtTime(this.ambSurf, t, 0.9);
-    if (now >= this.ambGullAt) { this.gullCall(Math.random() * 1.6 - 0.8, (morro ? 0.05 : 0.08) * (0.6 + Math.random() * 0.4)); this.ambGullAt = now + (morro ? 9000 : 4500) + Math.random() * (morro ? 12000 : 7000); }
+    if (now >= this.ambGullAt && !night) { this.gullCall(Math.random() * 1.6 - 0.8, (morro ? 0.05 : 0.08) * (0.6 + Math.random() * 0.4)); this.ambGullAt = now + (morro ? 9000 : 4500) + Math.random() * (morro ? 12000 : 7000); }
+    if (night && now >= this.ambFrogAt) { // t215: a Puerto Rican night belongs to the coquís (on the fort's lawns they are farther off)
+      this.coqui(Math.random() * 1.6 - 0.8, (morro ? 0.022 : 0.045) * (1.1 - 0.6 * near) * (0.6 + Math.random() * 0.4)); this.ambFrogAt = now + 500 + Math.random() * (morro ? 2600 : 1300);
+    }
     if (!morro) {
       // coquís + birds inland, fewer right at the shoreline (the surf covers them)
       if (now >= this.ambFrogAt) { this.coqui(Math.random() * 1.4 - 0.7, 0.035 * (1.1 - 0.6 * near)); this.ambFrogAt = now + 2500 + Math.random() * 5000; }
-      if (now >= this.ambBirdAt) { this.bird(Math.random() * 1.6 - 0.8, 0.03 * (1.1 - 0.5 * near) * (0.6 + Math.random() * 0.4)); this.ambBirdAt = now + 7000 + Math.random() * 9000; }
+      if (now >= this.ambBirdAt && !night) { this.bird(Math.random() * 1.6 - 0.8, 0.03 * (1.1 - 0.5 * near) * (0.6 + Math.random() * 0.4)); this.ambBirdAt = now + 7000 + Math.random() * 9000; }
       if (a.bugG) a.bugG.gain.setTargetAtTime(0.3 * (1.15 - 0.7 * near), t, 1.2);
     }
     if (now >= this.ambCrashAt) { this.waveCrash((morro ? 0.4 : 0.2) * (1 - 0.4 * h) * (0.6 + 0.6 * near)); this.ambCrashAt = now + (morro ? 6000 : 4500) + Math.random() * 5000; }

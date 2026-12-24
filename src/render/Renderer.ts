@@ -2,6 +2,7 @@
 // RENDERER: draws the world onto a 2D canvas. Read-only view of Game.
 // Tier visuals: a distinct painted sprite per tier + scale + glow ring + tier pips.
 // =============================================================================
+import { NightLight } from './nightLight';
 import { scaledRange, SCALE } from '../core/scale';
 import { SIGNAL } from '../overrun/Rounds';
 import { walkFrame, clearWalkCache } from './walkCycle';
@@ -192,6 +193,7 @@ export class Renderer {
   }
   pan(dxScreen: number, dyScreen: number) { this.cam.x += dxScreen / this.cam.zoom; this.cam.y += dyScreen / this.cam.zoom; this.clamp(); }
 
+  private nightL: NightLight | null = null;
   draw(v: ViewState) {
     const { ctx: c, g } = this;
     const now = performance.now(), rdt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0.016; this.lastT = now;
@@ -205,6 +207,8 @@ export class Renderer {
     this.vx0 = this.cam.x; this.vy0 = this.cam.y; this.vx1 = this.cam.x + this.vw / this.cam.zoom; this.vy1 = this.cam.y + this.vh / this.cam.zoom;
     const bg = IMG['map:' + g.map.image];
     if (bg) { this.edgeFill(c, bg as never); c.drawImage(bg, 0, 0, g.map.width, g.map.height); } else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
+    const night = g.light === 'night' ? (this.nightL ??= new NightLight()) : null, nx = 40; // t215 (nx: the screen shake must not uncover an edge)
+    if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 1); }
     for (const sc of g.shortcuts) this.shortcutTrail(sc);
     for (const d of g.decals) if (this.inView(d.x, d.y)) this.decal(d.x, d.y, d.r, d.ang, d.t);
     if ((v.placing && towerById(v.placing).kind === 'farm') || v.selTower?.isFarm) this.gridOverlay(v);
@@ -239,6 +243,7 @@ export class Renderer {
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
     for (const s of g.smokeClouds) if (this.inView(s.x, s.y, s.r)) this.smokeCloud(s);
+    night?.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 0.3);
     this.drawn.objs = objs.length;
     // Auto Army badge: green ⟳ when the squad runs its role AI, amber ⏸ while a manual order overrides it
     for (const q of g.squads) if (q.auto && q.alive) {
@@ -1113,7 +1118,7 @@ export class Renderer {
     c.save(); c.globalAlpha = 0.85; this.label(p.x, p.y + 30, 'F', '#ffd84a', 10); c.restore();
   }
   private unit(u: Unit, sel: boolean) {
-    const c = this.ctx, g = this.g, tier = g.unitTier(u.data.id), t = u.data.tiers[tier];
+    const c = this.ctx, g = this.g, tt = g.unitTier(u.data.id), t = u.data.tiers[tt], tier = u.data.lookTier ?? tt;
     if (u.dropT > 0) { // orbital drop pod falling
       const k = u.dropT / 0.7, pod = IMG.drop_pod, py = u.y - k * 240;
       this.shadowAt(u.x, u.y + 12, 18 * (1 - k * 0.5), 6, 0.45 * (1 - k));

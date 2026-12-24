@@ -7,12 +7,14 @@ import { fusionFee } from '../data/fusion';
 import type { Game } from './Game';
 import type { TargetingMode } from '../core/types';
 import type { DifficultyId } from '../data/difficulty';
+import type { DayTime } from '../data/daytime';
 import { unitById } from '../data/units';
 import { buildingById } from '../data/buildings';
 import { MAPS, isAvailableMap } from '../data/maps';
 
 export const SAVE_KEY = 'bof.save', SAVE_V = 2; // v2 (t56): towers carry exact x, y (v1 cell saves migrate to cell centres)
 export interface SaveData {
+  /** t215 day / night */ time?: DayTime;
   v: number; at: number; map: string; mapW: number; mapH: number; diff: DifficultyId;
   wave: number; freeplay: boolean; credits: number; scrap: number; energy: number; hq: number;
   unitTiers: Record<string, number>; armory: string[];
@@ -30,7 +32,7 @@ const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch
 export function snapshot(g: Game, diff: DifficultyId): SaveData {
   const w = g.res.dump();
   return {
-    v: SAVE_V, at: Date.now(), map: g.map.id, mapW: g.map.width, mapH: g.map.height, diff,
+    ...(g.dayTime ? { time: g.dayTime } : {}), v: SAVE_V, at: Date.now(), map: g.map.id, mapW: g.map.width, mapH: g.map.height, diff,
     wave: g.waves.index, freeplay: g.waves.freeplay, credits: Math.floor(w.credits), scrap: Math.floor(w.scrap), energy: g.energy, hq: Math.ceil(g.hq.health.hp),
     unitTiers: { ...g.unitTiers }, armory: [...g.armory], ov: g.overload, ct: g.contract, or: g.overloadRoute,
     towers: g.towers.filter((t) => t.alive).map((t) => ({ id: t.data.id, c: t.cell.c, r: t.cell.r, x: Math.round(t.x), y: Math.round(t.y), tier: t.tier, tg: t.targeting, ...(t.fused ? { fu: 1 } : {}), ...(t.branch != null ? { br: t.branch } : {}) })),

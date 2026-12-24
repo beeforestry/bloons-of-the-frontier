@@ -19,6 +19,8 @@ export class FpPhysics {
   private J: J | null = null; private jolt: JoltNS.JoltInterface | null = null; private bi: JoltNS.BodyInterface | null = null;
   private queue: THREE.Mesh[] = []; private seen = new WeakSet<THREE.Object3D>(); private dead = false;
   private live = new Map<number, JoltNS.Body>(); private next = 1;
+  /** t213: which static body stands for which mesh (so a replaced building can take its collider along) */
+  private fixed = new Map<THREE.Mesh, JoltNS.Body>();
   private tv: JoltNS.Vec3 | null = null; private trv: JoltNS.RVec3 | null = null; private tq: JoltNS.Quat | null = null;
   constructor() {
     void Promise.all([import('jolt-physics/wasm'), import('jolt-physics/jolt-physics.wasm.wasm?url')]).then(async ([m, u]) => {
@@ -50,6 +52,11 @@ export class FpPhysics {
       this.seen.add(m); this.queue.push(m);
     });
   }
+  /** t213: take a static away again (a base building replaced by its next level, or lost). */
+  drop(root: THREE.Object3D) {
+    root.traverse((o) => { const m = o as THREE.Mesh, b = this.fixed.get(m), i = this.queue.indexOf(m); this.seen.delete(m); if (i >= 0) this.queue.splice(i, 1);
+      if (b && this.bi) { this.bi.RemoveBody(b.GetID()); this.bi.DestroyBody(b.GetID()); this.fixed.delete(m); this.statics--; } });
+  }
   get pending() { return this.queue.length; }
   /** Build mesh colliders for up to `budgetMs` this frame (world-space vertices, so later moves of a static are ignored). */
   pump(budgetMs = 3) {
@@ -74,7 +81,7 @@ export class FpPhysics {
         this.trv!.Set(0, 0, 0); this.tq!.Set(0, 0, 0, 1);
         const cs = new Jt.BodyCreationSettings(res.Get(), this.trv!, this.tq!, Jt.EMotionType_Static, L_STATIC);
         cs.mFriction = 0.8; cs.mRestitution = 0.25;
-        bi.CreateAndAddBody(cs, Jt.EActivation_DontActivate); Jt.destroy(cs);
+        const b = bi.CreateBody(cs); Jt.destroy(cs); bi.AddBody(b.GetID(), Jt.EActivation_DontActivate); this.fixed.set(m, b);
         this.statics++; this.tris += nt;
       }
       Jt.destroy(ss);

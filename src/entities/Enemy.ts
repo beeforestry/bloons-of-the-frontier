@@ -21,7 +21,7 @@ import { KNOCK } from '../systems/Boosts';
 export const WEAK = { crit: 1.9, legDmg: 1.15, leg: 0.3, legHeavy: 0.36, legBoss: 0.42, slow: 0.45, bossSlow: 0.6 };
 import { newElemState, onHit as elemOnHit, preHit as elemPreHit, tick as elemTick, type ElemState } from '../systems/Elements';
 /** Anything that can physically hold a ground enemy (troops, Wall-Nut barriers). */
-export interface Blocker { x: number; y: number; alive: boolean; garrison: unknown; takeDamage(g: Game, n: number): void }
+export interface Blocker { x: number; y: number; alive: boolean; garrison: unknown; takeDamage(g: Game, n: number): unknown; /** t214: a troop can catch the jaws on its shield */ bitten?(g: Game, n: number, e: Enemy): void }
 
 
 export class Enemy {
@@ -251,7 +251,7 @@ export class Enemy {
       if (L.t >= 1) this.leapAnim = null;
     } else if (this.blockedBy) {
       // melee the blocker
-      this.blockedBy.takeDamage(g, (d.meleeDps ?? 0) * dt);
+      const b = this.blockedBy, n = (d.meleeDps ?? 0) * dt; if (b.bitten) b.bitten(g, n, this); else b.takeDamage(g, n);
     } else if (this.atBase) {
       // bugs that reach the gate maul the HQ until killed
       g.damageHQ((d.meleeDps ?? 0) * 0.25 * dt, this);

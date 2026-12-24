@@ -231,7 +231,7 @@ body.panel-hidden #side { transform: translateX(100%); opacity: 0; pointer-event
 .mode-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 170px; background: #26303c; border: 3px solid #0b0e12; border-radius: 12px; color: #fff; padding: 8px 12px; cursor: pointer; font-size: 18px; }
 .mode-pick small { color: #9fb0c2; font-size: 12px; }
 .mode-pick.on { border-color: #ffd24a; background: #303c4a; }
-body.menu-mp #diffs, body.menu-mp .diff-title, body.menu-mp #maps, body.menu-mp .menu-row { display: none; }
+body.menu-mp #diffs, body.menu-mp .diff-title, body.menu-mp #times, body.menu-mp #maps, body.menu-mp .menu-row { display: none; }
 #mp-panel { margin: 6px 0 12px; }
 .mp-entry { display: flex; gap: 14px; justify-content: center; align-items: center; flex-wrap: wrap; }
 .mp-join { display: flex; gap: 6px; }
@@ -900,6 +900,11 @@ body.dragging-tower #tower-cards .card.on { opacity: .55; }
 #menu .diff-pick { min-width: 0; min-height: 58px; border-radius: 9px; background: #14242f; border: 1px solid #547380; font-family: system-ui,sans-serif; }
 #menu .diff-pick.on { border: 2px solid #ffd24a; background: #333020; }
 #menu .diff-pick small { max-width: none; margin-top: 3px; }
+#menu #times { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+#menu .time-pick { min-height: 48px; border-radius: 9px; cursor: pointer; background: #14242f; color: #fff; border: 1px solid #547380; font: 650 16px system-ui,sans-serif; }
+#menu .time-pick:hover { border-color: #9ad0dd; }
+#menu .time-pick.on { border: 2px solid #ffd24a; background: #333020; } #menu .time-pick[data-time=night].on { border-color: #9db8ff; background: #1d2744; }
+#menu .map-pick img { transition: filter .35s; } #menu .at-night .map-pick img { filter: brightness(.6) sepia(.5) hue-rotate(178deg) saturate(1.25); }
 #menu #maps { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 0 0 12px; }
 #menu .map-pick { min-width: 0; padding: 6px; background: #14232e; border: 1px solid #5c7a87; font-family: system-ui,sans-serif; font-weight: 650; }
 #menu .map-pick img { width: 100%; aspect-ratio: 2.2; object-fit: cover; }

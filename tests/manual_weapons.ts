@@ -11,7 +11,8 @@ let pass = 0; const ok = (c: boolean, m: string) => { assert.ok(c, m); pass++; c
 function match(cls: string, rounds = false) {
   const g = new Game(resolveMap('morro')); g.mode = 'overrun';
   const ov = new Overrun(g, { humans: [0], localPid: 0, minutes: rounds ? 0 : 3, bots: 0, rounds });
-  assert.equal(ov.action(0, 'pick', { id: cls }), '');
+  if (cls === 'scorpion' || cls === 'warthog') { ov.me!.cls = cls; (ov as unknown as { beginLive(): void }).beginLive(); } // t214: not a starting choice any more; you climb into one on the map
+  else assert.equal(ov.action(0, 'pick', { id: cls }), '');
   return ov;
 }
 function pack(g: Game, x: number, y: number, n: number, dx = 0, dy = 14): Enemy[] {

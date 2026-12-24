@@ -3,6 +3,7 @@
 // (firing, splash, deploying squads, garrisoning, organizing farms, leaks).
 // Rendering and DOM UI only READ from this object.
 // =============================================================================
+import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
 import { setMapScale } from '../core/scale';
 import { EventBus } from '../core/events';
@@ -18,6 +19,7 @@ import { BOOST_HP, CRIT, OVERLOAD, RAGE, critChance, overloadCost, overloadMul, 
 import { CONTRACT_BY_ID, SUPPLY_FARM, SUPPLY_WAVE_BONUS, briefUnlocked, contractTowerMul, contractsUnlocked, threatClass, type ContractId } from '../systems/Contracts';
 import { recipeFor, recipeFee, discover, type Recipe } from '../data/recipes';
 import { UNITS, unitById } from '../data/units';
+import { Melee } from '../systems/Melee';
 import { ENEMIES } from '../data/enemies';
 import { buildWaves } from '../data/waves';
 import { DIFFICULTIES, applyCostMul, type Difficulty } from '../data/difficulty';
@@ -49,12 +51,12 @@ import { ABILITIES, EMP, HIJACK, RALLY, STIM, VET_AURA } from '../data/abilities
 /** Anything bugs / acid can hurt. */
 export type Damageable = (Tower | Unit | Building | Barrier) & { takeDamage(g: Game, n: number): void };
 /** t101: first-person (Possess) weapon + foley cues, played only for the local player's possessed tower/troop/monster. */
-export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope';
+export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw';
 export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: boolean, speed: number, heavy: boolean): void;
   volume?(): number;
   cycleVolume?(): number;
   /** ambience (2026-11-18): first-person ambience bed (sea, wind, gulls) for the current map; kind null = off. */
-  ambient?(kind: AmbientKind | null, height: number, near?: number): void;
+  ambient?(kind: AmbientKind | null, height: number, near?: number, night?: boolean): void;
   /** 2026-11-23: breaker crashes synthesized so far (cliff spray throws a big burst on each new one). */
   crashes?(): number;
   /** survival perks: the game's audio bus (master gain), so extra cues follow volume / mute */
@@ -91,7 +93,16 @@ export const BODY_M = 0.35;
 /** t108: first-person solid footprints in METRES (measured from the 3D models: median radius of the model at knee..chest height).
  *  Before t108 these were fixed map-pixel radii (rock/log 26 px, tower 20 px, HQ 70 px, pad 40 px) — 2.5x too big on the
  *  0.125 m/px El Morro / Isla de Cabras maps, so every tower, log and the HQ had a wide invisible wall around it. */
-export const SOLID_M = { rock: 2.0, log: 0.2, hqHalf: 3, padHalf: 1.7, tower: 0.9 } as const;
+export const SOLID_M = { rock: 2.0, log: 0.2, /** the watch house that stands for the HQ in survival */ hqHalf: 3, /** t213: the base's HQ, and its pad buildings (they were 3.4 m toys) */ baseHalf: 4.4, padHalf: 3.8, tower: 0.9 } as const;
+/** t213: half width of the way through the sandbags to a base building's door (south side), and how deep it goes. */
+export const DOOR_M = 1.0, DOOR_DEEP_M = 1.15;
+/** Half size (m) of a base building's solid. */
+export const buildingHalf = (b: { isHQ: boolean }, overrun: boolean) => (b.isHQ ? (overrun ? SOLID_M.hqHalf : SOLID_M.baseHalf) : SOLID_M.padHalf);
+/** How deep (m) a body at dx, dy metres from its centre sits in a base building (<= 0 = outside); the way to the door is open. */
+export function buildingDepthM(b: { isHQ: boolean }, overrun: boolean, dx: number, dy: number): number {
+  const h = buildingHalf(b, overrun) + BODY_M, d = Math.min(h - Math.abs(dx), h - Math.abs(dy)); if (d <= 0) return d;
+  if (!overrun && dy > h - DOOR_DEEP_M && Math.abs(dx) < DOOR_M - BODY_M) return 0; return d;
+}
 export const TOWER_SOLID_M: Record<string, number> = {
   dart_monkey: 0.35, ninja_monkey: 0.35, wizard_monkey: 0.35, super_monkey: 0.35, sniper_monkey: 0.35, boomerang_monkey: 0.35, glue_slinger: 0.4,
   money_monkey: 0.85, banana_drop: 0.95, unsc_autoturret: 1.2, unsc_rail: 1.2, unsc_flak: 1.2, unsc_firebase: 1.55, unsc_depot: 0.9,
@@ -267,6 +278,9 @@ export class Game {
   /** 'solo' = single player (untouched), 'host' = authoritative sim, 'client' = mirror that only renders/interpolates. */
   net: 'solo' | 'host' | 'client' = 'solo';
   mode: 'solo' | 'coop' | 'versus' | 'overrun' = 'solo';
+  /** t215: the time of day the player picked, and the light the match is played in. */
+  dayTime: DayTime = '';
+  get light(): Light { return lightOf(this.dayTime, this.map.id, this.overrun); }
   /** Player whose wallet / ownership applies to the action being executed (host swaps wallets per command). */
   actingPid = 0;
   /** Auto Army toggle per player (new squads inherit it). */
@@ -293,6 +307,8 @@ export class Game {
   /** Network hooks: client actions become commands, the host reports events (pings, combos, telegraphs). */
   netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
   get isClient() { return this.net === 'client'; }
+  /** t214: swords, shields and what they stop */
+  readonly melee = new Melee(this);
   /** Map pings (Defend Here / Attack Here / Enemy Spawning) and versus spawn telegraphs; rendered for everyone. */
   pings: Ping[] = [];
   telegraphs: Telegraph[] = [];
@@ -669,7 +685,7 @@ export class Game {
   hurtFriendlies(x: number, y: number, r: number, dmg: number) {
     const p = { x, y }, r2 = r * r;
     for (const t of this.towers) if (t.alive && !t.disabled && dist2(t, p) <= r2) t.takeDamage(this, dmg);
-    for (const u of this.units) if (u.alive && u.dropT <= 0 && !u.isWorker && dist2(u, p) <= r2) u.takeDamage(this, dmg);
+    for (const u of this.units) if (u.alive && u.dropT <= 0 && !u.isWorker && dist2(u, p) <= r2) u.takeDamage(this, dmg, { x: p.x, y: p.y, k: 'blast' });
     for (const b of this.barriers) if (b.alive && dist2(b, p) <= r2) b.takeDamage(this, dmg);
     for (const b of this.buildings) if (b.alive && dist2(b, p) <= (r + 40) ** 2) b.takeDamage(this, dmg * 0.5);
   }
@@ -962,7 +978,8 @@ export class Game {
     const k = 1 / (this.map.mpp ?? 0.05);
     for (const o of this.obstacles) if (o.alive) { const r = ((o.kind === 'rock' ? SOLID_M.rock : SOLID_M.log) + BODY_M) * k; if ((o.x - x) ** 2 + (o.y - y) ** 2 < r * r) return false; }
     for (const t of this.towers) if (t.alive) { const r = ((TOWER_SOLID_M[t.data.id] ?? SOLID_M.tower) + BODY_M) * k; if ((t.x - x) ** 2 + (t.y - y) ** 2 < r * r) return false; }
-    for (const b of this.buildings) if (b.alive) { const h = ((b.isHQ ? SOLID_M.hqHalf : SOLID_M.padHalf) + BODY_M) * k; if (Math.abs(b.x - x) < h && Math.abs(b.y - y) < h) return false; }
+    for (const b of this.buildings) if (b.alive) { // t213: someone standing where a building goes up may walk out of it
+      const ov = !!this.overrun, d = buildingDepthM(b, ov, (x - b.x) / k, (y - b.y) / k); if (d > 0 && (fx == null || fy == null || d >= buildingDepthM(b, ov, (fx - b.x) / k, (fy - b.y) / k) - 1e-6)) return false; }
     // t101b: parked Raider Buggies / Bulwark Scorpions are solid. A body already overlapping one (spawned / just stepped out) may only move outward.
     if (this.parked.length) { const d = this.parkedDepth(x, y); if (d > 0 && (fx == null || fy == null || d >= this.parkedDepth(fx, fy) - 1e-6)) return false; }
     // t123: OSM buildings first person draws (ruin walls, magazine, battery, park hall, pavilion posts) — same "only outward" rule
@@ -1141,7 +1158,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
@@ -1251,7 +1268,7 @@ export class Game {
     this.acids.push({ x: from.x, y: from.y - 30, tx: target.x, ty: target.y, t: 0, target, dmg });
   }
   stompUnits(e: Enemy, dmg: number) {
-    for (const u of this.units) if (u.alive && !u.garrison && !u.isWorker && dist2(u, e) < (e.data.radius + 18) ** 2) u.takeDamage(this, dmg);
+    for (const u of this.units) if (u.alive && !u.garrison && !u.isWorker && dist2(u, e) < (e.data.radius + 18) ** 2) u.takeDamage(this, dmg, { x: e.x, y: e.y, k: 'blast', e });
     for (const b of this.barriers) if (b.alive && dist2(b, e) < (e.data.radius + 24) ** 2) b.takeDamage(this, dmg * 3);
   }
 

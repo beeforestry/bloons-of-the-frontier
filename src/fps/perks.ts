@@ -17,17 +17,19 @@ import type { Unit } from '../entities/Unit';
 import type { HitOpts } from '../core/types';
 
 export type PerkId = 'fasthands' | 'hollowpoint' | 'extmag' | 'juggernaut' | 'sprintboost' | 'incendiary' | 'cryo';
-export interface FpPerk { id: PerkId; name: string; icon: string; color: string; cost: number; blurb: string; ammo?: true }
+export interface FpPerk { id: PerkId; name: string; icon: string; color: string; cost: number; blurb: string; ammo?: true; /** t214: what it does for a swordsman */ knight?: [string, string] }
 export const FP_PERKS: FpPerk[] = [
-  { id: 'fasthands', name: 'Fast Hands', icon: '✋', color: '#5ad1ff', cost: 450, blurb: 'Reload 45% faster' },
-  { id: 'hollowpoint', name: 'Hollow Point', icon: '🎯', color: '#ff6a4a', cost: 800, blurb: '+25% damage · armour-piercing · +10% crit' },
-  { id: 'extmag', name: 'Extended Mag', icon: '🧰', color: '#ffd84a', cost: 400, blurb: '+60% magazine size' },
+  { id: 'fasthands', name: 'Fast Hands', icon: '✋', color: '#5ad1ff', cost: 450, blurb: 'Reload 45% faster · swing 20% faster', knight: ['Fast Hands', 'Swing 20% faster'] },
+  { id: 'hollowpoint', name: 'Hollow Point', icon: '🎯', color: '#ff6a4a', cost: 800, blurb: '+25% damage · armour-piercing · +10% crit', knight: ['Heavy Blade', '+25% damage to bosses'] },
+  { id: 'extmag', name: 'Extended Mag', icon: '🧰', color: '#ffd84a', cost: 400, blurb: '+60% magazine size', knight: ['Reinforced Shield', '+60% shield'] },
   { id: 'juggernaut', name: 'Juggernaut Plate', icon: '🛡', color: '#c9d1dc', cost: 900, blurb: '+50% max health' },
   { id: 'sprintboost', name: 'Sprint Boost', icon: '👟', color: '#6fe05a', cost: 500, blurb: '+20% move speed' },
-  { id: 'incendiary', name: 'Incendiary Rounds', icon: '🔥', color: '#ff8a2e', cost: 650, blurb: 'Hits set bugs alight (burn 3 s) · replaces Cryo', ammo: true },
-  { id: 'cryo', name: 'Cryo Rounds', icon: '❄', color: '#8fe8ff', cost: 650, blurb: 'Hits chill bugs (−35% speed 2 s) · replaces Incendiary', ammo: true },
+  { id: 'incendiary', name: 'Incendiary Rounds', icon: '🔥', color: '#ff8a2e', cost: 650, blurb: 'Hits set bugs alight (burn 3 s) · replaces Cryo', ammo: true, knight: ['Burning Blade', 'Cuts set bugs alight (burn 3 s) · replaces Frost'] },
+  { id: 'cryo', name: 'Cryo Rounds', icon: '❄', color: '#8fe8ff', cost: 650, blurb: 'Hits chill bugs (−35% speed 2 s) · replaces Incendiary', ammo: true, knight: ['Frost Blade', 'Cuts chill bugs (−35% speed 2 s) · replaces Burning'] },
 ];
 export const fpPerk = (id: string) => FP_PERKS.find((p) => p.id === id);
+/** A perk's name and effect for whoever holds it. */
+export const perkText = (p: FpPerk, knight: boolean): [string, string] => (knight && p.knight) || [p.name, p.blurb];
 export const PERK = {
   reloadK: 0.55, dmg: 1.25, crit: 0.1, mag: 1.6, hp: 1.5, speed: 1.2,
   /** burn: share of max HP per second (min 4), seconds; cryo: slow and seconds */
@@ -45,6 +47,7 @@ export function perkFx(owned: readonly string[]) {
     reload: has('fasthands') ? PERK.reloadK : 1, mag: has('extmag') ? PERK.mag : 1,
     dmg: has('hollowpoint') ? PERK.dmg : 1, ap: has('hollowpoint'), crit: has('hollowpoint') ? PERK.crit : 0,
     hp: has('juggernaut') ? PERK.hp : 1, speed: has('sprintboost') ? PERK.speed : 1,
+    swing: has('fasthands') ? 1.2 : 1, shield: has('extmag') ? PERK.mag : 1,
     elem: has('incendiary') ? 'burn' as const : has('cryo') ? 'chill' as const : null,
   };
 }
@@ -108,16 +111,16 @@ export const burning = (e: Enemy) => burns.has(e);
 /** Base magazine / reload (s) by survivor class or Breakwater rifle. */
 const MAGS: Record<string, [number, number]> = { marine: [30, 1.7], odst: [40, 1.5], spartan: [60, 2.2], 'bw:marine': [30, 1.7], 'bw:spartan': [12, 2.0], 'bw:sniper_monkey': [5, 2.4] };
 export class Mag {
-  key = ''; size = 0; left = 0; reloadT = 0; dur = 1.7; reloads = 0; dry = 0;
+  private away = false; key = ''; size = 0; left = 0; reloadT = 0; dur = 1.7; reloads = 0; dry = 0;
   get on() { return this.size > 0; }
   /** Point the mag at a weapon ('' = none: vehicles, towers, bugs). Keeps the count while the weapon is the same. */
   set(key: string, owned: readonly string[]) {
     const base = MAGS[key], fx = perkFx(owned);
-    if (!base) { this.key = key; this.size = 0; this.reloadT = 0; return; }
+    if (!base) { if (key || !this.size && !this.away) this.key = key; else this.away = true; this.size = 0; this.reloadT = 0; return; } // t214: sword out, the gun keeps its rounds
     const size = Math.round(base[0] * fx.mag), dur = base[1] * fx.reload;
     if (key !== this.key) { this.key = key; this.left = size; this.reloadT = 0; }
-    else if (size > this.size) this.left += size - this.size; // Extended Mag tops the current mag up
-    this.size = size; this.dur = dur; this.left = Math.min(this.left, size);
+    else if (size > this.size && !this.away) this.left += size - this.size; // Extended Mag tops the current mag up
+    this.away = false; this.size = size; this.dur = dur; this.left = Math.min(this.left, size);
   }
   canFire() { return !this.on || (this.left > 0 && this.reloadT <= 0); }
   shot() { if (!this.on) return; this.left = Math.max(0, this.left - 1); if (!this.left) this.reload(); }
@@ -204,6 +207,7 @@ export interface ShopHost {
   /** buy; '' = ok, else the refusal */
   buy(id: string): string;
   touch: boolean;
+  /** t214: a swordsman reads what the perks do for his blade and shield */ knight?(): boolean;
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export class PerkShop {
@@ -225,7 +229,7 @@ export class PerkShop {
   confirm() {
     const pk = FP_PERKS[this.sel], why = this.host.buy(pk.id);
     if (why) { this.fb.toast(esc(why), false); this.audio.play('deny'); }
-    else { this.fb.toast(`${pk.icon} <b>${esc(pk.name)}</b> — ${esc(pk.blurb)}`, true); this.audio.play('buy'); }
+    else { this.fb.toast(`${pk.icon} <b>${esc(perkText(pk, !!this.host.knight?.())[0])}</b> — ${esc(perkText(pk, !!this.host.knight?.())[1])}`, true); this.audio.play('buy'); }
     this.sig = ''; this.render();
   }
   /** per frame while open: close when the window shuts (a round starts, a bug comes close) */
@@ -236,8 +240,8 @@ export class PerkShop {
     const t = this.host.touch;
     this.el.innerHTML = `<div class="pk-hd"><b>🧪 Perks &amp; weapon mods</b><small>★ ${pts.toLocaleString()} · ${t ? 'tap to buy' : '<span class="kb"><kbd>1</kbd>-<kbd>7</kbd> / click: buy · <kbd>V</kbd> close</span><span class="pd"><kbd>◀ ▶</kbd> pick · <kbd>Ⓐ</kbd> buy · <kbd>LB</kbd> close</span>'}</small><button class="pk-close">✕</button></div>
       <div class="pk-row">${FP_PERKS.map((pk, i) => {
-        const has = own.includes(pk.id), c = this.host.cost(pk.id), can = !has && pts >= c;
-        return `<button data-perk="${pk.id}" data-i="${i}" class="${i === this.sel ? 'sel ' : ''}${has ? 'own' : can ? '' : 'poor'}" style="--c:${pk.color}"><i>${i + 1}</i><span>${pk.icon}</span><b>${esc(pk.name)}</b><small>${esc(pk.blurb)}</small><em>${has ? 'OWNED' : `${c.toLocaleString()} ★`}</em></button>`;
+        const [name, blurb] = perkText(pk, !!this.host.knight?.()), has = own.includes(pk.id), c = this.host.cost(pk.id), can = !has && pts >= c;
+        return `<button data-perk="${pk.id}" data-i="${i}" class="${i === this.sel ? 'sel ' : ''}${has ? 'own' : can ? '' : 'poor'}" style="--c:${pk.color}"><i>${i + 1}</i><span>${pk.icon}</span><b>${esc(name)}</b><small>${esc(blurb)}</small><em>${has ? 'OWNED' : `${c.toLocaleString()} ★`}</em></button>`;
       }).join('')}</div>`;
   }
 }
@@ -271,7 +275,7 @@ export class FpPerkKit {
     this.shop = new PerkShop(h.root, {
       owned: () => me()?.fp ?? [], points: () => me()?.points ?? 0, cost: (id) => perkCost(h.ov, id),
       why: () => { const p = me(); return p ? perkWhy(h.ov, p) : 'Not in this match'; },
-      buy: (id) => h.ov.actLocal('perk', { id }), touch: h.touch,
+      buy: (id) => h.ov.actLocal('perk', { id }), touch: h.touch, knight: () => me()?.cls === 'knight',
     }, this.fb, this.audio);
     this.hud = document.createElement('div'); this.hud.innerHTML = '<div class="pk-ammo" id="pk-ammo" hidden></div><div class="pk-owned" id="pk-owned"></div>'; h.root.appendChild(this.hud);
     this.ammo = this.hud.querySelector('.pk-ammo')!; this.owned = this.hud.querySelector('.pk-owned')!;

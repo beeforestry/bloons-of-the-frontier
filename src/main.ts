@@ -46,7 +46,8 @@ import { OV_DEFAULT_MIN } from './overrun/data';
 import type { Unit } from './entities/Unit';
 import type { Enemy } from './entities/Enemy';
 /** t78 Overrun (single player / offline): map, match length, AI squadmates. */
-export interface OvStart { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number }
+export interface OvStart { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number; time?: DayTime }
+import { DAY_NIGHT, asTime, keepTime, lastTime, type DayTime } from './data/daytime';
 import { readSave, writeSave, clearSave, applySave, snapshot, type SaveData } from './game/Save';
 installConsoleCapture();
 
@@ -84,6 +85,16 @@ async function boot() {
     dEl.appendChild(b);
   }
   paint();
+  // t215: day or night (remembered; ?time=night on a link wins)
+  soloTime = asTime(qs.get('time')) || lastTime('defense') || 'day';
+  const tEl = document.getElementById('times')!;
+  const paintT = () => { for (const b of Array.from(tEl.children) as HTMLElement[]) { const on = b.dataset.time === soloTime; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } menu.classList.toggle('at-night', soloTime === 'night'); };
+  for (const [id, label] of DAY_NIGHT) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'time-pick'; b.dataset.time = id; b.textContent = label;
+    b.onclick = () => { soloTime = id; keepTime('defense', id); paintT(); };
+    tEl.appendChild(b);
+  }
+  paintT();
   document.getElementById('btn-menu-bug')!.onclick = () => openBugReport();
   document.getElementById('btn-combos')!.onclick = () => openComboGuide();
   // t55: Continue the autosaved single-player match (co-op / versus are not saved)
@@ -107,10 +118,12 @@ async function boot() {
   if (again) { const map = resolveMapId(again.map); start(map, 'medium', false, undefined, undefined, { ...again, map }); return; }
   if (qs.get('mission') === 'last-signal' && !qs.has('room')) {
     const map = resolveMapId(q ?? 'morro');
-    start(map, 'medium', false, undefined, undefined, { map, rounds: true, minutes: 0, bots: 0 });
+    start(map, 'medium', false, undefined, undefined, { map, rounds: true, minutes: 0, bots: 0, time: asTime(qs.get('time')) });
   } else if (q && !qs.has('room')) start(resolveMapId(q), diff);
 }
 
+/** tower defense alone: the picked time of day */
+let soloTime: DayTime = 'day';
 let spritesReady: Promise<void> = Promise.resolve();
 let spritesDone = false;
 let startQueued = false;
@@ -131,6 +144,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   if (mp && mp.settings.map !== map.id) mp.settings.map = map.id;
   if (ovs && ovs.map !== map.id) ovs.map = map.id;
   const g = new Game(map, difficultyById(diffId));
+  g.dayTime = asTime(mp ? mp.settings.time : ovs ? ovs.time : resume ? resume.time : forceTutorial ? 'day' : soloTime); // t215
   // t135: co-op host loads the first-person AI when a remote player possesses something (the local view loads it via Possess)
   let fpLoading = false;
   g.fpWanted = () => { if (fpLoading) return; fpLoading = true; void import('./fps/fpai').then((m) => m.startFpAi(g)).catch(() => {}).finally(() => { fpLoading = false; }); };
@@ -164,7 +178,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   // t101: first-person weapon/foley audio (counted like sfxCount so the e2e can verify it headless)
   const fpCount: Record<string, number> = {}; let engineOn = 0, ambCalls = 0, ambH = 0;
   g.fpAudio = { shot: (n, k) => { fpCount[n] = (fpCount[n] ?? 0) + 1; sfx.fp(n, k); }, engine: (on, speed, heavy) => { engineOn = on ? (heavy ? 2 : 1) : 0; sfx.engine(on, speed, heavy); },
-    ambient: (kind, h, near) => { ambCalls++; ambH = h; sfx.ambient(kind, h, near); }, crashes: () => sfx.crashes, listener: (l) => sfx.listen(l), bus: () => sfx.bus(), at3d: (n, x, y, lift) => { sfx.at3d(n, x, y, lift ?? 0.6); } };
+    ambient: (kind, h, near, night) => { ambCalls++; ambH = h; sfx.ambient(kind, h, near, night); }, crashes: () => sfx.crashes, listener: (l) => sfx.listen(l), bus: () => sfx.bus(), at3d: (n, x, y, lift) => { sfx.at3d(n, x, y, lift ?? 0.6); } };
   // Voice lines ("Orders received!", "Moving out!", "Under attack!") via speechSynthesis; toggle 🗣.
   let voiceOn = LS.get('bof.voice') !== '0', lastVoice = 0, lastLine = '';
   const voiceLog: string[] = [];

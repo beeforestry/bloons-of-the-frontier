@@ -238,3 +238,13 @@ body.ps-touch-on .ps-tower button { padding: 4px 6px; min-height: 34px; } body.p
 .ps-spec i { display: block; width: 100%; height: 7px; margin: 4px 0; border-radius: 4px; background: rgba(255, 255, 255, .18); overflow: hidden; } .ps-spec s { display: block; height: 100%; background: #9ff7b0; }
 .ps-spec button { min-width: 48px; min-height: 48px; border: 0; border-radius: 12px; background: #ff5a7833; color: #fff; font-size: 28px; line-height: 1; cursor: pointer; }
 .ps-spec button:hover { background: #ff5a7866; }
+
+/* t214 sword and shield: overhead above SLASH, stab where RELOAD was, bash / gun-sword switch under SLASH; the shield's bar under the health */
+.ps-tover { right: 37px; bottom: 252px; } .ps-tstab { right: 132px; bottom: 26px; } .ps-tsword { right: 37px; bottom: 78px; }
+@media (max-width: 700px), (max-height: 480px) { .ps-tover { right: 23px; bottom: 190px; } .ps-tsword { right: 23px; bottom: 42px; } }
+.ps-touch .ps-tover small { font-size: 8px; letter-spacing: 0; }
+.ps-shield { display: flex; align-items: center; gap: 6px; margin: 0 0 5px; font: 800 11px/1 var(--font-ui, system-ui); color: #bfe4ff; }
+.ps-shield span { font-size: 12px; } .ps-shield i { position: relative; flex: none; width: 150px; height: 6px; border-radius: 3px; background: rgba(40, 70, 110, .6); overflow: hidden; }
+.ps-shield i b { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #4f9be8, #bfe4ff); transition: width .16s ease-out; } .ps-shield em { font-style: normal; font-variant-numeric: tabular-nums; }
+.ps-shield.broken { color: #ffb08a; } .ps-shield.broken i b { background: #c4633c; } .ps-shield.broken i { width: 60px; }
+body.ps-touch-on .ps-shield i { width: 104px; height: 5px; } body.ps-touch-on .ps-shield.broken i { width: 40px; }

@@ -48,13 +48,14 @@ import { cemetery, cityWall, cityWallH } from './cemetery';
 import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93';
-import { oldSanJuan } from './oldsj';
+import { CITY_LIGHTS, oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
-import { CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
-import { BOARD_M, SOLID_M } from '../game/Game';
+import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
+import { BOARD_M, buildingHalf } from '../game/Game';
 import { tank, heli, destroyer, beacon, prop, gun, hand, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
+import { MeleeKit } from './meleeKit';
 import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
@@ -67,7 +68,8 @@ import { depthFor, stepLen } from './trooper3d';
 import { SmokeFx } from './smokeFx';
 import { findLimbs, limbPoint, weakSac, weakSacMaterial, type Limb } from './weakLimb';
 import { setMatQuality, matOf } from './mats';
-import { towerMesh, buildingMesh3d, BUILDING_3D_IDS } from './towers3d';
+import { towerMesh } from './towers3d';
+import { BASE_FX, BUILDING_3D_IDS, buildingMesh3d, foundation, scaffold, type BaseFx } from './buildings3d';
 import { tierFx, localBox, type TierFx } from './tierFx';
 import type { Building } from '../entities/Building';
 import { FpBuild, type BuildOv } from './build';
@@ -232,6 +234,8 @@ export class Possess {
   /** t78: monster ability presses (sent with the control state). */
   abN = 0; ab2N = 0; private sentAb = 0; private bugEye = 0.9;
   /** t50 warzone styling is Tropical only (terrain alone no longer implies it: El Morro has real terrain too). */
+  /** t133: the hive comes as the Hollow Garrison in Hive Rounds at night on El Morro (not in a night the player picked for another game) */
+  private get undead() { return !!this.night && this.g.map.id === 'morro' && !!this.g.overrun?.hiveRounds; }
   get isWar() { return this.g.map.id === 'tropical' && this.g.map.flavor !== 'cabras'; }
   /** t99: Isla de Cabras realism pass (fine lidar heights, El Canuelo, aerial-placed flora) instead of the t50 warzone. */
   get isCabras() { return this.g.map.id === 'tropical' && this.g.map.flavor === 'cabras' && !!this.g.map.terrain; }
@@ -252,6 +256,7 @@ export class Possess {
   /** a static world object: indexed for line of sight and (when physics is on) built as colliders */
   private farSh: FarShadow | null = null;
   private solid(o: THREE.Object3D | null | undefined) { this.occl.add(o); this.phys?.add(o); this.farSh?.add(o); }
+  private unsolid(o: THREE.Object3D) { this.occl.drop(o); this.phys?.drop(o); this.farSh?.drop(o); }
   worldReady = false; private curtainT0 = performance.now(); private curtainDone = false; // t171 deploy curtain
   joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }; lookId = -1; lookX = 0; lookY = 0; fireId = -1; fireX = 0; fireY = 0;
   ctl: ManualCtl = { aim: 0, fire: false, target: null, mx: 0, my: 0 };
@@ -337,7 +342,7 @@ export class Possess {
   } private bossTpl = new Map<string, THREE.Group>();
   private bossModels = new Map<Enemy, THREE.Group>(); private towerModels = new Map<Tower, { root: THREE.Group; head: THREE.Group; veh?: 'tank' | 'heli' | 'destroyer' | 'beacon'; tier?: number; model?: THREE.Group; base?: number; fx?: TierFx }>();
   /** t169: pad buildings (Supply / Reactor / Barracks) drawn per building and tier, rebuilt when one is built or upgraded. */
-  private padModels = new Map<Building, { root: THREE.Group; body: THREE.Group; key: string; gy: number; model?: THREE.Object3D; fx?: TierFx }>();
+  private padModels = new Map<Building, { root: THREE.Group; body: THREE.Group; key: string; gy: number; h: number; model?: THREE.Object3D; fx?: BaseFx; scaffold?: THREE.Object3D; solid?: boolean }>();
   private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string; rig?: Rig }>();
   /** t147: suspension rigs for parked vehicles and the one you drive (wheel rays on the Jolt world, else the terrain). */
   private parkedRig = new Map<number, Rig>(); private myRig: (Rig & { hd: number; ux: number; uy: number }) | null = null;
@@ -369,6 +374,7 @@ export class Possess {
   // ---- combat fx (src/fps/fx.ts): layered muzzle flash + light pop, brass casings, bullet holes / dust, ichor
   private mflash = new MuzzleFlash(); private flashLight = new THREE.PointLight(0xffb060, 0, 10, 2); private casings = new Casings(); impacts = new Impacts();
   // AAA feel pass (viewmodelAnim.ts / impactFx.ts): reload motion, kill hitstop + FOV punch, drop / landing, wall sparks, barrel smoke
+  /** t214: sword, shield and the knights of the others */ melee!: MeleeKit; private meleeWas = -1;
   cfeel = new CombatFeel(); sparks = new Sparks(); smoke = new MuzzleSmoke();
   private hurtV = 0; private ddirs: { el: HTMLElement; ang: number; t: number }[] = [];
   // ---- weapon feel (src/fps/weaponFeel.ts): sway lag, spring recoil, camera punch, sprint / ADS / raise / drink poses
@@ -440,10 +446,14 @@ export class Possess {
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld();
     // AAA look (src/fps/grade.ts): film grade + aerial perspective (high/medium), lens pass (high). ?grade=0 off
-    this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.overrun?.rounds ? 'dusk' : 'day', this.vm.quality, this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root });
+    this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.light === 'dusk' ? 'dusk' : 'day', this.vm.quality, this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root });
+    this.melee = new MeleeKit({ g: this.g, scene: this.scene, camera: this.camera, root: this.root, touch: this.touch, S, low: this.touch || this.vm.quality === 'low', obj: () => (this.spec ? null : this.obj),
+      punch: (p, y) => { const k = 0.4 + 0.6 * this.g.shakeScale; this.punchP.v += p * k; this.punchY.v += y * k; }, stop: (big) => { this.punchP.v += this.cfeel.onKill(big, this.g.shakeScale) * 0.5; },
+      hit: (e, kill) => { this.hits++; this.hitT = 0.15; this.perkKit?.onHit(e); if (kill) { this.kills++; this.g.fpAudio?.shot('kill'); this.perkKit?.onKill(); } else { this.killE = e; this.killT = 0.9; } },
+      splat: (e) => this.hitSplat(e), sparks: () => this.sparks, reload: () => { this.raiseK = 1; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); } }); // t214
     this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.perkKit = new FpPerkKit({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, touch: this.touch, ov: this.g.overrun as unknown as Overrun, g: this.g,
-      weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle || this.spec) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
+      weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle || this.spec || this.melee.on) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
       project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
     if (this.perkKit) { const a = this.perkKit.audio; fanfare.play = () => a.play('rankup'); }
     if (this.perkKit && !this.spec) this.streak = new StreakHud({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, ov: this.g.overrun as unknown as Overrun, g: this.g, audio: this.perkKit.audio, aim: () => this.aimGround() });
@@ -478,7 +488,7 @@ export class Possess {
     const war = this.isWar; // t50: Tropical = warzone (smoky, dimmer, orange sun through haze)
     const hemi = war ? new THREE.HemisphereLight(0xd8cfc0, 0x3a342c, 1.05) : new THREE.HemisphereLight(0xe9eef4, 0x5d6440, 1.0); hemi.layers.enableAll(); scene.add(hemi);
     const sun = new THREE.DirectionalLight(war ? 0xffb878 : 0xfff0dc, war ? 2.2 : 3.0);
-    if (g.overrun?.rounds) {
+    if (g.light === 'dusk') {
       this.sunDir.set(-.72, .25, -.55).normalize();
       sun.color.setHex(0xffbb7b);
       hemi.color.setHex(0xc0d8e7);
@@ -521,8 +531,11 @@ export class Possess {
     }
     }
     this.buildSky(W, D);
-    if (this.ovr && g.map.id === 'morro' && (g.overrun as unknown as { hiveRounds?: boolean } | null)?.hiveRounds) {
-      this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', lighthouse: LIGHTHOUSE });
+    CITY_LIGHTS.value = g.light === 'night' ? 1 : 0;
+    if (g.light === 'night') { // t215: the player's choice (Hive Rounds on El Morro by default); only those keep the thick fog
+      const morroN = g.map.id === 'morro', B = this.isCabras ? BAY_LIGHT : null;
+      this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', clear: !(morroN && g.overrun?.hiveRounds),
+        lighthouse: morroN ? [LIGHTHOUSE[0] * S, null, LIGHTHOUSE[1] * S] : B, far: !!B, clouds: this.clouds, ocean: this.ocean, spray: this.spray });
     }
     const fl = scene.getObjectByName('floor'); if (fl) fl.receiveShadow = true;
     // t80: El Morro's real walls (fine lidar fort mesh, garitas, lighthouse, plaza) — everything seated on it waits for it
@@ -530,6 +543,10 @@ export class Possess {
     const cabras = this.isCabras;
     const fortP: Promise<unknown> = morro ? loadFort().then((f) => this.addFort(f)).catch((e) => { console.warn('fort3d', e); this.fortFailed = true; })
       : cabras ? loadCabras().then((f) => this.addCabras(f)).catch((e) => { console.warn('cabras3d', e); this.fortFailed = true; }) : Promise.resolve();
+    if (g.light === 'night' && !this.undead) void fortP.finally(() => { // t215: lamps round the base
+      if (!this.alive) return; const o = (buildingHalf({ isHQ: true }, !!g.overrun) + 0.9) / S, p = (buildingHalf({ isHQ: false }, !!g.overrun) + 0.7) / S;
+      this.night?.addLamps([[g.hq.x + o, g.hq.y + o], [g.hq.x - o, g.hq.y - o], [g.hq.x - o, g.hq.y + o], [g.hq.x + o, g.hq.y - o], ...g.pads.map((q): [number, number] => [q.x - p, q.y - p])]);
+    });
     void fortP.finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
     void fortP.then(() => import('./fpai')).then((m) => {
       if (this.alive) m.startFpAi(this.g);
@@ -549,7 +566,7 @@ export class Possess {
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
       this.grass = meadow(g.map, this.groundPhoto, this.touch || this.vm.quality === 'low' ? 0 : this.vm.quality === 'medium' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved);
       scene.add(this.grass.mesh);
-      if (morro) this.kites = chiringas(scene,g.map);
+      if (morro && !this.night) this.kites = chiringas(scene,g.map); // nobody flies one after dark
     });
     const gy = (x: number, y: number) => standH(g.map, x, y);
     // t42 military prop clusters: the real CC0 3D models (sandbag nests, crates, barrels, tents, barricades)
@@ -584,10 +601,10 @@ export class Possess {
       if (morro && e.kind === 'garita') { void fortP.then(() => { if (!this.fortFailed || !this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); scene.add(b); }); continue; }
       void fortP.then(() => { if (!this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); b.rotation.y = ((e.x * 13 + e.y * 7) % 628) / 100; scene.add(b); });
     }
-    // buildings: the HQ keep is static here; pad buildings are drawn per tier by syncPads() (t169)
+    // buildings: in survival the watch house stands for the HQ; the base (HQ + pads) is drawn per tier by syncPads() (t169, t213)
     const stone = lam(g.map.id === 'morro' ? 0xc9a462 : 0x8b8f99), roof = lam(g.map.id === 'morro' ? 0x8a4a2e : 0x3a6fd0); // t80: El Morro HQ in ochre plaster + terracotta
     const colonial = g.map.id === 'morro' ? colonialMats() : null;
-    for (const b of g.buildings) if (b.alive && (b.isHQ || !BUILDING_3D_IDS.includes(b.data.id))) {
+    for (const b of g.buildings) if (b.alive && !this.baseModel(b)) {
       const grp = new THREE.Group();
       if (colonial) { grp.add(b.isHQ ? guardhouse(colonial) : hut(colonial)); grp.rotation.y = 0.35; }
       else if (b.isHQ) {
@@ -610,7 +627,7 @@ export class Possess {
   /** Gradient sky dome + sun glow + horizon fog + a ring of distant hazy hills (cheap: ~3 draw calls). */
   private buildSky(W: number, D: number) {
     const war = this.isWar, photo = !war;
-    const dusk = !!this.g.overrun?.rounds;
+    const dusk = this.g.light === 'dusk';
     if (photo && !dusk) { // t130: the photo sky's sun is 48° up: keep the old compass direction, raise the light to match (shadows agree with the sky)
       const az = Math.atan2(this.sunDir.z, this.sunDir.x), e = SKY_PHOTO.elev;
       this.sunDir.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)).normalize();
@@ -930,6 +947,9 @@ export class Possess {
       const mz = (mg.userData.muzzle as THREE.Vector3).clone().multiplyScalar(1.25);
       return swap(g, mz, new THREE.Vector3(0.12, -0.3, -0.42), 'mounted_mg');
     }
+    if (o instanceof Unit && this.melee.on) { // t214: sword (and shield) in hand
+      const arms = this.melee.arms(); if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
+    }
     // t200: crisp weapons modelled in code (fpGuns.ts); the melted-looking Tripo models stay as a fallback (?vm=tripo)
     const wid = this.kit?.weapon ?? o.data.id, own = !(o instanceof Enemy) && !(o instanceof Unit && o.data.vehicle) && new URLSearchParams(location.search).get('vm') !== 'tripo' ? FP_GUN[wid] : undefined;
     if (own) {
@@ -1094,7 +1114,7 @@ export class Possess {
           const tpl = await loadGlbClone(glb); if (!this.alive) return;
           this.bossTpl.set(id, tpl); tpl.updateMatrixWorld(true); { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
         } else {
-          const sk = this.night ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
+          const sk = this.undead ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
           const src = sk ? sk.glb : glb, made = isCreature(src), weak = made && this.vm.quality !== 'high'; // weak devices: the light meshes everywhere
           for (const early of skinPending(src) ? [true, false] : [false]) { // t207: the sculpted stand-in first, then the skin
           const raw = await loadGlbParts(early ? src + '@sc' : weak ? src + '@lo' : src); if (!this.alive || !raw.length) return;
@@ -1244,38 +1264,42 @@ export class Possess {
     this.scene.add(root); m = { root, head, tier: t.tier }; this.towerModels.set(t, m); return m;
   }
 
-  /** t169: draw every built / constructing pad building at its tier, seated on the first-person ground (standH).
+  /** t213: drawn by syncPads(); the HQ too, except in survival, where the island's watch house stands in its place. */
+  private baseModel(b: Building) { return BUILDING_3D_IDS.includes(b.data.id) && !(b.isHQ && this.g.overrun); }
+  /** t169: draw every built / constructing base building at its tier, seated on the first-person ground (standH).
    *  A new tier (build finished, upgrade finished) swaps the model; a construction grows up out of the pad with its progress. */
   private syncPads(dt: number) {
     const g = this.g, seen = new Set<Building>();
     for (const b of g.buildings) {
-      if (!b.alive || b.isHQ || !BUILDING_3D_IDS.includes(b.data.id)) continue;
+      if (!b.alive || !this.baseModel(b)) continue;
       seen.add(b);
       const tier = Math.max(0, b.tier), key = b.data.id + ':' + tier;
       let m = this.padModels.get(b);
       // rebuild on a new tier, or when the ground under the pad changed (El Morro's fine heights arrive after the scene)
-      if (m && (m.key !== key || Math.abs(standH(g.map, b.x, b.y) - m.gy) > 0.05)) { this.scene.remove(m.root); this.padModels.delete(b); m = undefined; }
+      if (m && (m.key !== key || Math.abs(standH(g.map, b.x, b.y) - m.gy) > 0.05)) { this.scene.remove(m.root); if (m.solid) this.unsolid(m.body); this.padModels.delete(b); m = undefined; }
       if (!m) m = this.padModel(b, tier, key);
       const vs = b.t.visual?.scale ?? 1, grow = b.tier < 0 ? 0.12 + 0.88 * b.progress : 1;
       m.root.position.set(b.x * S, m.gy, b.y * S);
-      m.body.scale.set(1, vs * grow, 1); // footprint stays on the 3.4 m pad collider; taller with the tier
-      if (m.fx) { m.fx.group.visible = b.tier >= 0; m.fx.update(g.paused || b.tier < 0 ? 0 : dt); }
+      m.body.scale.set(1, vs * grow, 1); // rises out of the pad inside its scaffold
+      if (b.tier >= 0 && m.model && !m.solid) { m.solid = true; m.root.updateMatrixWorld(true); this.solid(m.body); } // shots, line of sight and debris meet the walls once it stands
+      if (b.build && !m.scaffold) { m.scaffold = scaffold(buildingHalf(b, false), Math.min(5.7, m.h)); m.root.add(m.scaffold); } else if (!b.build && m.scaffold) { m.root.remove(m.scaffold); m.scaffold = undefined; }
+      if (m.fx) { m.fx.group.visible = b.tier >= 0; m.fx.gun?.(b.aim, b.recoil); m.fx.update(g.paused || b.tier < 0 ? 0 : dt); }
     }
-    for (const [b, m] of this.padModels) if (!seen.has(b)) { this.scene.remove(m.root); this.padModels.delete(b); }
+    for (const [b, m] of this.padModels) if (!seen.has(b)) { this.scene.remove(m.root); if (m.solid) this.unsolid(m.body); this.padModels.delete(b); }
   }
   private padModel(b: Building, tier: number, key: string) {
     const root = new THREE.Group(); root.name = 'pad_' + key; root.userData.building3d = key;
     // seat on the ground under the pad's centre; where the ground falls away under a corner (pads on El Morro's slopes),
     // a concrete foundation runs down to the lowest corner so the building never overhangs a drop
-    const H = SOLID_M.padHalf, gy = standH(this.g.map, b.x, b.y), low = Math.min(...[[H, H], [-H, H], [H, -H], [-H, -H]].map(([dx, dz]) => standH(this.g.map, b.x + dx / S, b.y + dz / S)));
+    const H = buildingHalf(b, false), C = H - 1.1, gy = standH(this.g.map, b.x, b.y), low = Math.min(...[[H, C], [H, -C], [C, -H], [-C, -H], [-H, -C], [-H, C], [-C, H], [C, H]].map(([dx, dz]) => standH(this.g.map, b.x + dx / S, b.y + dz / S)));
     const body = new THREE.Group(); root.add(body);
-    const m: { root: THREE.Group; body: THREE.Group; key: string; gy: number; model?: THREE.Object3D; fx?: TierFx } = { root, body, key, gy };
-    if (gy - low > 0.08) { const d = Math.min(12, gy - low) + 0.1, fg = new THREE.BoxGeometry(H * 2, d, H * 2); fg.setAttribute('color', new THREE.Float32BufferAttribute(new Array(fg.attributes.position.count * 3).fill(0.82), 3)); const f = new THREE.Mesh(fg, matOf('concrete')); f.name = 'pad_foundation'; f.position.y = -d / 2 + 0.02; f.castShadow = true; f.receiveShadow = true; root.add(f); root.userData.foundation = +d.toFixed(2); }
+    const m: { root: THREE.Group; body: THREE.Group; key: string; gy: number; h: number; model?: THREE.Object3D; fx?: BaseFx; scaffold?: THREE.Object3D; solid?: boolean } = { root, body, key, gy, h: 3 };
+    if (gy - low > 0.08) root.add(foundation(H, Math.min(12, gy - low) + 0.1));
     const use = (model: THREE.Object3D, src: string) => {
-      const fx = tierFx(b.data.id, tier, localBox(model)); if (fx) { model.add(fx.group); m.fx = fx; }
+      const fx = BASE_FX[b.data.id]?.(tier); if (fx) { model.add(fx.group); m.fx = fx; }
       m.body.add(model); m.model = model; const k = src + ':' + key; this.vm.pads3d[k] = (this.vm.pads3d[k] ?? 0) + 1;
     };
-    const proc = () => { const bm = buildingMesh3d(b.data.id, tier); if (bm) use(bm.root, 'proc'); };
+    const proc = () => { const bm = buildingMesh3d(b.data.id, tier); if (bm) { m.h = bm.height; use(bm.root, 'proc'); } };
     const glb = buildingGlb(b.data.id);
     if (glb) void loadGlbClone(glb).then((model) => { if (this.alive && this.padModels.get(b) === m) use(model, 'glb'); }).catch(() => { if (this.alive && this.padModels.get(b) === m && !m.model) proc(); });
     else proc();
@@ -1298,12 +1322,12 @@ export class Possess {
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} · bite ${mon.bite}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : this.ovr && !this.isTower ? 'H controls · P pause' : `${this.isTower ? 'Stationary turret' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞ · H controls`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">${mon.icons[0]} ${mon.ability}<br><small>Q${mon.fly ? '' : ' / Space'}</small><i></i></button>${mon.ability2 ? `<button data-bug="2">${mon.icons[1]} ${mon.ability2}<br><small>R / 2</small><i></i></button>` : ''}` : ''}</div>
-        <div class="ps-help${mon ? ' mon' : ''}">${mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : ' · R reload · V perks · <b>T: call in your streak reward</b>'}` : 'Esc or E: back to the 2D map'} · P pause · H hides this</div>
+        <div class="ps-help${mon ? ' mon' : ''}">${this.melee.on ? this.melee.help() + ' · WASD move · <b>Shift sprint</b> · F: vehicle / buy' : mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : `${this.melee.knight ? '' : ' · R reload'} · V perks · <b>T: call in your streak reward</b>`}` : 'Esc or E: back to the 2D map'} · P pause · H hides this</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
-      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button>${this.ovr && !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
+      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${this.ovr && !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2><div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div>${this.touch ? '' : '<p class="ps-keys"></p>'}</div></div>`);
     { const k = this.root.querySelector('.ps-keys'), h = this.root.querySelector('.ps-help'); if (k && h) k.innerHTML = h.innerHTML.replace(/ · H hides this/, ''); setTimeout(() => h?.classList.add('gone'), 12000); } // the full list stays one key away
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
@@ -1314,7 +1338,7 @@ export class Possess {
       const hud = this.root.querySelector('.ps-hud')!;
       this.root.classList.add('last-signal');
       this.root.querySelector<HTMLElement>('#ps-exit')!.textContent = this.touch ? 'Map' : 'Tactical map · E';
-      this.root.querySelector<HTMLElement>('.ps-help')!.textContent = 'WASD move · R reload or swap at rack · V perks · T streak reward · B build · P pause · H hides this';
+      this.root.querySelector<HTMLElement>('.ps-help')!.textContent = (this.melee.on ? this.melee.help().replace(/<[^>]+>/g, '') + ' · ' : '') + 'WASD move · R reload or swap at rack · V perks · T streak reward · B build · P pause · H hides this';
       this.el.healthText = this.root.querySelector<HTMLElement>('.ps-me small')!;
       hud.insertAdjacentHTML('beforeend','<button hidden class="ps-trade" id="ps-trade"></button><button class="ps-begin" id="ps-begin">Start R1 · G</button><button hidden class="ps-zoom" id="ps-zoom">Scope</button>');
       const begin = this.el.begin = this.root.querySelector<HTMLButtonElement>('#ps-begin')!;
@@ -1354,7 +1378,7 @@ export class Possess {
     $('resume').onclick = () => { this.setPause(false); if (!this.touch) void cv.requestPointerLock?.(); };
     for (const id of ['exit', 'pause']) $(id).onpointerdown = (e) => e.stopPropagation();
     this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerdown = (e) => e.stopPropagation(); b.onclick = () => b.dataset.bug ? this.bugAbility(+b.dataset.bug) : this.ability(b.dataset.ab as AbilityId); });
-    cv.addEventListener('wheel', (e) => { if (this.build?.active) { e.preventDefault(); this.build.cycle(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
+    cv.addEventListener('wheel', (e) => { if (this.build?.active) { e.preventDefault(); this.build.cycle(e.deltaY > 0 ? 1 : -1); } else if (this.melee.on && !this.spec && !this.g.paused) { e.preventDefault(); this.melee.wheel(e.deltaY); } }, { passive: false });
     cv.addEventListener('mousedown', (e) => {
       if (this.build?.active && !this.touch) { // building: left builds, right cancels (no shots, no aim)
         if (e.button === 2) this.build.toggle(false);
@@ -1362,10 +1386,11 @@ export class Possess {
         return;
       }
       if (!this.touch && e.button === 2) { if (this.spec) this.specStep(-1); else this.setAds(true); return; }
+      if (!this.touch && e.button === 1 && this.melee.on) { e.preventDefault(); this.melee.blow(3); return; }
       if (this.touch || e.button !== 0) return;
       if (this.spec) { if (this.locked) this.specStep(1); else void cv.requestPointerLock?.(); return; }
       if (!this.locked) { void cv.requestPointerLock?.(); }
-      this.firing = true;
+      this.firing = true; this.melee.blow(0);
     });
     addEventListener('mouseup', this.onUp); addEventListener('blur', this.letGo); document.addEventListener('visibilitychange', this.letGo);
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1392,7 +1417,7 @@ export class Possess {
     fire.addEventListener('pointerdown', (e) => {
       e.stopPropagation(); e.preventDefault();
       if (this.fireId < 0) { this.fireId = e.pointerId; this.fireX = e.clientX; this.fireY = e.clientY; try { fire.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } }
-      if (this.build?.active) { this.build.confirm(); return; } this.firing = true;
+      if (this.build?.active) { this.build.confirm(); return; } this.firing = true; this.melee.blow(0);
     });
     fire.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.fireId) return; e.stopPropagation();
@@ -1401,7 +1426,9 @@ export class Possess {
     // t142 touch action buttons: sprint (toggle; also full forward on the stick), aim (toggle), use (vehicle / buy), build
     const tb = (id: string, fn: () => void) => { const b = this.root.querySelector<HTMLElement>('#ps-' + id); if (!b) return; b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); fn(); }); };
     tb('tsprint', () => { if (!this.canRun) return; this.sprint = !this.sprint; if (this.sprint) this.setAds(false); });
-    tb('tads', () => { this.setAds(!this.ads); if (this.ads) this.sprint = false; });
+    tb('tads', () => { if (this.melee.on) { this.sprint = false; this.melee.guard('touch', true); return; } this.setAds(!this.ads); if (this.ads) this.sprint = false; });
+    { const g = $('tads'); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) g?.addEventListener(ev, () => this.melee.guard('touch', false)); } // t214: the guard is up while your thumb is
+    tb('tover', () => this.melee.blow(1)); tb('tstab', () => this.melee.blow(2)); tb('tsword', () => { if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); });
     tb('tuse', () => { if (!this.interact()) this.toggleVehicle(); });
     tb('tbuild', () => { if (!this.build) return; if (!this.build.toggle()) { this.g.toast(this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } });
     const fireUp = (e: PointerEvent) => { e.stopPropagation(); if (e.pointerId === this.fireId) this.fireId = -1; this.firing = false; };
@@ -1425,6 +1452,7 @@ export class Possess {
       return 'LB/RB Switch ally · Ⓡ Look · Ⓑ Tactical map · ☰ Pause';
     }
     this.padMove.x = this.isTower ? 0 : s.lx; this.padMove.y = this.isTower ? 0 : s.ly;
+    if (this.melee.on && s.rt > 0.35 && !this.padFire && !this.build?.active && !this.perkKit?.open) this.melee.blow(0);
     this.padFire = s.rt > 0.35;
     const ads = s.lt > 0.35; if (ads !== this.padAds) { this.padAds = ads; this.setAds(ads); }
     if (s.pressed(BTN.L3) && this.canRun) { this.sprint = !this.sprint; if (this.sprint) this.setAds(false); }
@@ -1439,6 +1467,10 @@ export class Possess {
       return 'LB/RB Pick tower · RT/Ⓐ Build · Ⓑ Cancel · ☰ Pause';
     }
     const ph = this.perkKit?.pad(s); if (ph != null) { this.padFire = false; return ph; } // LB perks · RB reload (the shop owns the pad while open)
+    if (this.melee.on && !this.spec) { // t214: RB overhead, X stab, A bash
+      if (s.pressed(BTN.RB)) this.melee.blow(1); if (s.pressed(BTN.X)) this.melee.blow(2); if (s.pressed(BTN.A)) this.melee.blow(3);
+    }
+    if (this.melee.canDraw && s.pressed(BTN.LEFT) && !this.g.overrun?.rounds?.exploring) this.swordToggle();
     if (s.pressed(BTN.B)) { this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
     if (this.g.overrun?.rounds?.exploring && s.pressed(BTN.LEFT)) { this.g.overrun.rounds.begin(); return 'Round starting'; }
@@ -1450,10 +1482,11 @@ export class Possess {
     if (this.isBug) { if (s.pressed(BTN.A)) this.bugAbility(); if (s.pressed(BTN.X)) this.bugAbility(2); return `RT ${this.isFly ? 'Bomb' : 'Bite'} · L3 Run · Ⓐ/Ⓧ Abilities${this.isFly ? ' · Look up / down to climb / dive' : ''} · Ⓑ Tactical map · ☰ Pause`; }
     if (!this.isTower) {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
-      const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
+      const order = this.melee.on ? [BTN.UP, BTN.RIGHT] : [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, ...(this.melee.canDraw ? [] : [BTN.LEFT])];
       order.forEach((b, i) => { if (s.pressed(b) && ab[i] && !(tm && (b === BTN.UP || b === BTN.DOWN))) this.ability(ab[i]); });
       const missionKeys = this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '';
-      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${missionKeys} · Ⓑ Exit`;
+      if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''} · Ⓑ Exit`;
+      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Exit`;
     }
     return `RT Fire${this.canScope ? ' · LT Scope' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
@@ -1486,6 +1519,10 @@ export class Possess {
     this.raiseK = Math.max(0, this.raiseK - dt * F.raiseSpeed);
     this.drinkT = Math.max(0, this.drinkT - dt);
     const down = Math.max(ease(this.raiseK), this.drinkT > 0 ? Math.sin(Math.min(1, (F.drinkDur - this.drinkT) / 0.2) * Math.PI / 2) * Math.min(1, this.drinkT / 0.25) : 0);
+    if (this.vm.kind.startsWith('melee')) { // t214: the arms pose themselves; only sway, landing and raising come on top
+      const dp = this.cfeel.dip.x * 0.6; this.gun.position.set(this.swayX.x * 1.4, this.swayY.x * 1.2 - down * 0.5 + dp, 0); this.gun.rotation.set(this.swayY.x * 1.4 - down * 0.5, -this.swayX.x * 1.8, this.swayX.x * 2);
+      if (this.bottle) this.bottle.visible = false; return;
+    }
     // poses
     const a = ease(this.adsK), sp = this.sprintK * (1 - a), b = this.gunBase;
     const mg = this.perkKit?.mag, rl = this.cfeel.reload(mg?.reloadT ?? 0, mg?.dur ?? 0), dip = this.cfeel.dip.x * 0.6;
@@ -1544,6 +1581,8 @@ export class Possess {
   get canRun(): boolean { return this.canIron || this.isBug; }
   get canIron(): boolean { return this.obj instanceof Unit && !this.obj.data.vehicle; }
   setAds(on: boolean) {
+    if (this.melee.on) { this.melee.guard('aim', on && this.alive); if (on) this.sprint = false; this.ads = false; return; } // t214: aim = guard
+    this.melee.guard('aim', false);
     const was = this.ads; this.ads = on && this.alive && (this.canScope || this.canIron);
     if (this.ads) this.sprint = false;
     if (this.ads && !was) this.g.fpAudio?.shot('scope');
@@ -1560,7 +1599,10 @@ export class Possess {
     this.el.cross.style.display = k >= 0.55 ? 'none' : '';
   }
   /** t209: the window lost focus (a call, another app, alt-tab): nothing stays pressed, so the gun never fires by itself. */
-  private letGo = () => { this.firing = this.padFire = false; this.fireId = -1; this.keys.clear(); this.sprint = false; this.padMove.x = this.padMove.y = 0; if (!this.spec && this.alive && this.obj.manual) this.g.possessCtl(this.obj, { ...this.ctl, fire: false, mx: 0, my: 0, mz: 0 }); }; // the sim goes on without frames
+  /** t214: survivors on foot carry a sword besides the gun. */
+  private swordToggle() { if (this.melee.toggle()) { this.firing = false; this.setAds(false); this.sayHelp(); } }
+  private sayHelp() { const h = this.root.querySelector('.ps-help'); if (h && !this.touch && this.melee.on) { h.innerHTML = this.melee.help() + ' · WASD move · Shift sprint · H hides this'; h.classList.remove('gone'); setTimeout(() => h.classList.add('gone'), 9000); } }
+  private letGo = () => { this.melee.letGo(); this.firing = this.padFire = false; this.fireId = -1; this.keys.clear(); this.sprint = false; this.padMove.x = this.padMove.y = 0; if (!this.spec && this.alive && this.obj.manual) this.g.possessCtl(this.obj, { ...this.ctl, fire: false, mx: 0, my: 0, mz: 0 }); }; // the sim goes on without frames
   private onLock = () => { this.locked = document.pointerLockElement === this.renderer.domElement; if (!this.locked) { this.firing = false; this.setAds(false); } };
   private onMouse = (e: MouseEvent) => { if (this.locked && !this.g.paused) this.look(e.movementX, e.movementY); };
   private look(dx: number, dy: number) {
@@ -1595,6 +1637,7 @@ export class Possess {
     if (k === 'g' && !e.repeat) this.g.overrun?.rounds?.begin();
     if (k === 'r' && !e.repeat) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.perkKit?.reload(); }
     if (k === 'f' && !e.repeat) { if (!this.interact()) this.toggleVehicle(); return; }
+    if (k === 'c' && !e.repeat && !this.isBug && (this.melee.on || this.melee.canDraw)) { if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); return; } // t214
     this.keys.add(k);
     if (k === ' ') e.preventDefault();
     if (this.isBug) { if (!e.repeat) { if (k === 'q' || k === '1' || (k === ' ' && !this.isFly)) this.bugAbility(); else if (k === 'r' || k === '2') this.bugAbility(2); } }
@@ -2066,7 +2109,7 @@ export class Possess {
     if (this.fovNow !== 70) { this.fovNow = 70; this.camera.fov = 70; this.camera.updateProjectionMatrix(); }
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     this.occl.pump(this.locked || pad.active ? 4 : 8); this.ctl.aim = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); this.ctl.fire = false; this.ctl.target = null;
-    g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, eye.y, this.seaNear());
+    g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, eye.y, this.seaNear(), !!this.night);
     const ear = this.earOf(); ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.hp = 1; g.fpAudio?.listener?.(ear);
     this.ambient(dt, eye); const ov = this.ov2, me = ov?.me;
     if (ov && me?.role === 'down') {
@@ -2146,13 +2189,13 @@ export class Possess {
     if (this.third) { if (this.firing || this.padFire || this.abN + this.ab2N !== this.faceN) { this.faceN = this.abN + this.ab2N; this.faceT = 0.9; } this.faceT -= dt; this.bodyAng = this.faceT <= 0 && Math.abs(wish[0]) + Math.abs(wish[1]) > 0.1 ? Math.atan2(wish[1], wish[0]) : aim; } // it turns the way it walks, and to where you aim when it strikes
     const sprinting = this.sprint && this.canRun && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
-    if (sprinting && !this.isBug && (this.firing || this.padFire)) this.sprint = false;
-    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(g.net === 'client' && o instanceof Unit ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    const blade = this.melee.on; if (sprinting && !this.isBug && (blade ? this.melee.guarding : this.firing || this.padFire)) this.sprint = false; // a blade swings at full run
+    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(this.isBug || this.isTower ? {} : this.melee.ctl()), ...(g.net === 'client' && o instanceof Unit ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || blade || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
     this.sendT -= dt;
-    if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN + this.ab2N !== this.sentAb) { this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN + this.ab2N; this.ctl = ctl; g.possessCtl(o, ctl); }
+    if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN + this.ab2N !== this.sentAb || this.melee.sig !== this.meleeWas) { this.meleeWas = this.melee.sig; this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN + this.ab2N; this.ctl = ctl; g.possessCtl(o, ctl); }
     else if (o.manual) { o.manual.aim = aim; o.manual.sprint = ctl.sprint; o.manual.mz = ctl.mz; o.manual.mx = ctl.mx; o.manual.my = ctl.my; o.manual.target = best; } // local prediction
     // shot feedback (muzzle flash, tracer, hit marker)
     const shotNo = o instanceof Tower ? o.combat?.shotCount ?? 0 : o instanceof Enemy ? o.ov.bites : g.stats.manualShots;
@@ -2177,6 +2220,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       else if (!railish) { const w = this.wall; if (w && w.dist < Math.min(range, 60) && w.normal.y < 0.7) { this.impacts.ground(w.point, 0xc9bca2, 0.14, w.normal); this.sparks.burst(w.point, w.normal, d, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality, g.reduceFlash); } else this.missImpact(eye, d, Math.min(range, 60, w ? w.dist + 0.3 : Infinity)); }
       }
     }
+    this.melee.events();
     this.hitT -= dt; this.el.cross.classList.toggle('hit', this.hitT > 0);
     // dynamic crosshair: spreads while moving / sprinting / firing; red X hitmarker on a kill
     { const sp = Math.round(6 + this.moveK * 7 + this.sprintK * 14 + this.kick * 9); if (sp !== this.crossSp) { this.crossSp = sp; this.el.cross.style.setProperty('--sp', sp + 'px'); } }
@@ -2197,7 +2241,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (inVeh) { this.engOn = true; g.fpAudio?.engine(!g.paused, moving ? 1 : 0, (o instanceof Unit && o.data.id === 'scorpion') || o instanceof Tower); }
     else if (this.engOn) { this.engOn = false; g.fpAudio?.engine(false, 0, false); }
     // ambience (2026-11-18): sea / wind / gull ambience bed for the coastal maps (stronger wind up on the walls)
-    g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, this.camera.position.y, this.seaNear());
+    g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, this.camera.position.y, this.seaNear(), !!this.night);
     // 2026-11-24: positional sound: the camera is the ear (HRTF unless on the low tier; fewer voices on touch / low)
     const ear = this.earOf();
     ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.S = S; ear.hrtf = this.vm.quality !== 'low'; ear.cap = this.vm.quality === 'low' ? 6 : this.touch ? 8 : 14;
@@ -2206,7 +2250,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     ear.hp = o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac; ear.los ??= (x, y, z) => this.space.blocked(this.occl, this.camera.position, x, y, z);
     g.fpAudio?.listener?.(ear);
     this.kick = Math.max(0, this.kick - dt * 9);
-    this.weaponFeel(dt, bobA);
+    this.weaponFeel(dt, bobA); this.melee.view(g.paused ? 0 : dt, moving ? this.moveK * (1 + this.sprintK * 0.8) : 0, this.sprintK, this.bob, this.cfeel.timeScale); this.melee.hud(this.root.querySelector('.ps-me'));
     this.updateAds(dt);
     if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.setAds(false); this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
     this.ambient(dt, eye);
@@ -2334,7 +2378,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private nearStructure(x: number, y: number, pad: number) {
     const g = this.g;
     for (const o of g.obstacles) if (o.alive && Math.hypot(o.x - x, o.y - y) < (o.kind === 'rock' ? 2.2 : 0.6) / S + pad) return true;
-    for (const b of g.buildings) if (b.alive) { const h = (b.isHQ ? 3.2 : 1.9) / S; if (Math.abs(b.x - x) < h + pad && Math.abs(b.y - y) < h + pad) return true; }
+    for (const b of g.buildings) if (b.alive) { const h = (buildingHalf(b, !!g.overrun) + 0.2) / S; if (Math.abs(b.x - x) < h + pad && Math.abs(b.y - y) < h + pad) return true; }
     return false;
   }
   private addFpMark(x: number, y: number, scorch: boolean, z?: number) {
@@ -2365,7 +2409,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       best = { t: th, x: hx + nx / nl * 1.2 / S, y: hy + ny / nl * 1.2 / S, z: standH(g.map, cx, cy) + tall };
     };
     for (const o of g.obstacles) if (o.alive) consider(o.x, o.y, (o.kind === 'rock' ? 2.2 : 0.6) / S, o.kind === 'rock' ? 1.0 : 0.4);
-    for (const b of g.buildings) if (b.alive) consider(b.x, b.y, (b.isHQ ? 3.2 : 1.9) / S, 1.2);
+    for (const b of g.buildings) if (b.alive) consider(b.x, b.y, (buildingHalf(b, !!g.overrun) + 0.1) / S, 1.2);
     return best as { t: number; x: number; y: number; z: number } | null;
   }
   private syncFpMarks(dt: number) {
@@ -2618,11 +2662,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const [t, m] of this.towerModels) if (!tl.has(t)) { this.scene.remove(m.root); this.towerModels.delete(t); }
     this.syncPads(dt);
     // troops (instanced), coloured by faction / co-op owner. t77: Vanguard troops use their own per-tier Blender GLB set.
-    let nu = 0; const ug: Record<string, string[]> = {};
+    let nu = 0; const ug: Record<string, string[]> = {}; this.melee.begin();
     for (const u of g.units) {
       if (!u.alive || u.garrison || (u === me && !this.spec) || nu >= 300) continue;
       if (!this.isBug && !this.spec && (u.x - me.x) ** 2 + (u.y - me.y) ** 2 < (1.3 / S) ** 2) continue; // don't block the camera (t108: metres, was 26 px = 3.25 m on the 0.125 m/px maps)
       const uid = u.squad.data.id, glb = unitGlb(uid, g.unitTier(uid));
+      if (uid === 'knight' || (uid === 'line_watch' && g.unitTier(uid) > 0)) { if (this.melee.body(u, dt, this.unitYaw(u, dt), me.x, me.y)) continue; } // t214
+      else if (u.sword) this.melee.sword(u, dt, this.unitYaw(u, dt));
       if (u.squad.data.vehicle) { this.vehicleUnit(u, dt); const vg = this.unitVeh.get(u)?.glb; if (vg) (ug[uid] ??= []).includes(vg) || ug[uid].push(vg); continue; }
       D.position.set(u.x * S, standH(g.map, u.x, u.y), u.y * S); D.rotation.set(0, -this.unitYaw(u, dt), 0); D.scale.setScalar(1); D.updateMatrix();
       if (glb) {
@@ -2634,10 +2680,12 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.unitMesh.setColorAt(nu++, this.tmpC.set(col));
     }
     if (this.ov2?.downed) for (const p of this.ov2.downed()) { // t197: fallen squadmates lie where they fell
+      if (p.cls === 'knight') { this.melee.down(p.pid, p.bodyX, p.bodyY, dt); continue; }
       const cls = ovUnit(p.cls).vehicle ? 'marine' : p.cls, glb = unitGlb(cls, g.unitTier(cls)), set = glb ? this.troopSet(cls, glb) : null; if (!set) continue;
       D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
       this.putTroop(set, D.matrix, p.bodyX, p.bodyY, null, dt);
     }
+    this.melee.end();
     for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || (u === me && !this.spec)) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
     this.unitMesh.count = nu; this.unitMesh.instanceMatrix.needsUpdate = true; if (this.unitMesh.instanceColor) this.unitMesh.instanceColor.needsUpdate = true;
     for (const s0 of this.troopSets.values()) for (const set of [s0, s0.far]) if (set) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.walk.needsUpdate = true; set.gait.needsUpdate = true; set.step.needsUpdate = true; set.n = 0; }
@@ -2684,7 +2732,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.night) {
       this.night.update(dt);
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
-      if (this.fort && this.vm.walls) this.night.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
+      if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
     }
     { const fdt = dt * this.cfeel.timeScale; this.casings.update(fdt); this.impacts.update(fdt, this.camera); this.sparks.update(fdt);
       this.smoke.update(fdt, this.camera, this.isBug ? null : this.flash.getWorldPosition(this.v3s), (this.firing || this.padFire) && !this.g.paused, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality); }
@@ -2903,7 +2951,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const id = b.dataset.ab as AbilityId, left = o.squad.abilityCd[id] ?? 0, tot = ABILITIES[id].cooldown ?? 1;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
-    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? 'drop bombs' : 'bite'} · E/Tab: tactical map` : this.ovr ? 'Click to aim & fire' : 'Click to aim & fire · Esc/E to exit';
+    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? 'drop bombs' : 'bite'} · E/Tab: tactical map` : `Click to aim & ${this.melee.on ? 'swing' : 'fire'}${this.ovr ? '' : ' · Esc/E to exit'}`;
     if (this.el.veh) {
       let t = '';
       if (o instanceof Unit && !o.isWorker) {
@@ -2928,13 +2976,16 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // armed by the button, it runs once you move; letting go of the stick after that ends it
     const m = Math.hypot(this.joy.x, this.joy.y); if (!this.sprint) this.sprintMoved = false; else if (m > 0.3) this.sprintMoved = true; else if (this.sprintMoved) this.sprint = this.sprintMoved = false;
     show(sp, this.canRun && !building); sp?.classList.toggle('on', this.sprint);
-    show(ad, (this.canIron || this.canScope) && !building); ad?.classList.toggle('on', this.ads);
+    show(ad, (this.canIron || this.canScope) && !building); ad?.classList.toggle('on', this.ads || this.melee.guarding);
+    const bl = this.melee.on, kn = this.melee.knight, put = (el: HTMLElement | null, html: string) => { if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } }; // t214
+    put(ad, bl ? `🛡<small>${kn ? 'SHIELD' : 'PARRY'}</small>` : '🎯<small>AIM</small>'); show(q('tover'), bl && !building); show(q('tstab'), bl && !building);
+    const sw = q('tsword'); show(sw, (bl || this.melee.canDraw) && !building); put(sw, kn ? '💥<small>BASH</small>' : bl ? '🔫<small>GUN</small>' : '🗡<small>SWORD</small>');
     bd?.classList.toggle('on', building);
     const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null; myDowned?: () => { reviver: number } | null } | null, st = ov?.myStation?.(), dn = ov?.myDowned?.();
     const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
-    const f = this.el.fire, fl = building ? 'BUILD' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
+    const f = this.el.fire, fl = building ? 'BUILD' : this.melee.on ? 'SLASH' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
   }
   private drawMini() {
     const c = this.mini.getContext('2d'); if (!c) return;
@@ -3125,7 +3176,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive && !this.spec) this.g.possessCtl(this.obj, null);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
-    this.wormSwarm?.dispose();
+    this.wormSwarm?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
     this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;

@@ -527,63 +527,6 @@ const T: Record<string, Fn> = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------- pad buildings (t169)
-// Halo-Wars pad buildings in first person: footprint inside the 3.4 m pad collider (SOLID_M.padHalf = 1.7 m), y up.
-// Each tier adds visible hardware; tier 1 trims in G1 cyan, tier 2 in G2 gold (matches BUILDINGS[].tiers[].visual.glow).
-// Moving parts (reactor rings, beacons) live in tierFx.ts so they can animate and pause.
-const G1 = 0x7fd3ff, G2 = 0xffd84a;
-const BLD: Record<string, (b: B, t: number) => void> = {
-  reactor(b, t) {
-    const trim = t === 2 ? G2 : G1, conc = 0x8a8c86;
-    b.cyl(1.55, 1.65, 0.3, [0, 0.15, 0], conc, { seg: 8 }); b.cyl(1.35, 1.45, 0.12, [0, 0.36, 0], 0x5d6268, { seg: 8 });
-    const H = 1.5 + t * 0.45; // the vessel grows with the tier
-    b.cyl(0.85, 0.95, H, [0, 0.42 + H / 2, 0], 0x6c7076, { seg: 12 });
-    for (let i = 0; i < 2 + t; i++) b.tor(0.9, 0.05, [0, 0.6 + (i + 0.5) * (H / (2 + t)), 0], 0x3a3d42, { r: [Math.PI / 2, 0, 0] });
-    b.cyl(0.88, 0.88, 0.16, [0, 0.42 + H * 0.55, 0], t ? trim : 0x58c8ff, { seg: 12, glow: true }); // core window band
-    b.hemi(0.85, 0.35 + t * 0.12, 0.85, [0, 0.42 + H, 0], t === 2 ? 0xb08a3a : 0x5d6268);
-    b.ring(4, 1.25, 0, (x, z, a) => { b.box(0.35, 0.5, 0.35, [x, 0.67, z], 0x4a4e54, { r: [0, -a, 0] }); b.box(0.3, 0.06, 0.3, [x, 0.95, z], 0x58c8ff, { glow: true, r: [0, -a, 0] }); }, Math.PI / 4);
-    b.limb([1.25, 0.9, 0], [0.9, 0.42 + H * 0.3, 0], 0.07, 0x5d6268); b.limb([-1.25, 0.9, 0], [-0.9, 0.42 + H * 0.3, 0], 0.07, 0x5d6268);
-    if (t >= 1) { for (const s of [1, -1]) { b.cyl(0.28, 0.28, 1.1, [1.3 * s, 0.95, 1.05 * s], 0xd0d2d0, { seg: 10 }); b.hemi(0.28, 0.14, 0.28, [1.3 * s, 1.5, 1.05 * s], 0xd0d2d0); b.tor(0.29, 0.03, [1.3 * s, 1.2, 1.05 * s], trim, { r: [Math.PI / 2, 0, 0], glow: true }); } }
-    if (t === 2) { b.ring(3, 1.05, 0, (x, z) => b.limb([x, 0.42, z], [x * 0.55, 0.42 + H + 0.25, z * 0.55], 0.05, 0xb08a3a)); b.sph(0.18, 0.18, 0.18, [0, 0.42 + H + 0.55, 0], G2, { glow: true }); }
-  },
-  supply(b, t) {
-    const trim = t === 2 ? G2 : G1, cr = 0x5a6040;
-    b.box(3.3, 0.2, 3.3, [0, 0.1, 0], 0x55574e); b.ring(4, 1.6, 0, (x, z, a) => b.box(0.1, 0.03, 2.4, [x, 0.215, z], 0xd8a020, { r: [0, -a, 0] }));
-    b.box(0.9, 0.7, 0.9, [-0.9, 0.55, -0.9], cr); b.box(0.9, 0.7, 0.9, [-0.9, 0.55, 0.05], cr); b.box(0.8, 0.6, 0.8, [-0.9, 1.2, -0.45], 0x4e5438);
-    b.cyl(0.26, 0.26, 0.75, [1.0, 0.58, -1.05], 0x3a4a2a); b.cyl(0.26, 0.26, 0.75, [1.0, 0.58, -0.45], 0x3a4a2a);
-    b.limb([1.35, 0.2, 1.35], [1.35, 2.4, 1.35], 0.03, 0x999999); b.box(0.03, 0.45, 0.7, [1.35, 2.15, 1.0], 0x2a5ab0);
-    if (t >= 1) { // a shipping container and a jib crane
-      b.box(1.1, 1.05, 2.0, [0.55, 0.72, 0.55], 0x4a6a8a); for (let i = 0; i < 8; i++) b.box(1.12, 1.0, 0.03, [0.55, 0.72, -0.4 + i * 0.27], 0x3a5a7a);
-      b.box(1.12, 0.06, 0.06, [0.55, 1.26, 1.56], trim, { glow: true });
-      b.limb([-1.4, 0.2, 1.3], [-1.4, 3.0, 1.3], 0.09, 0xd8a020); b.limb([-1.4, 2.95, 1.3], [0.3, 2.7, 0.5], 0.07, 0xd8a020); b.limb([0.3, 2.7, 0.5], [0.3, 1.6, 0.5], 0.012, 0x222222); b.box(0.3, 0.08, 0.3, [0.3, 1.58, 0.5], 0x333333);
-    }
-    if (t === 2) { // automated freight lift: framed platform with glowing rails
-      for (const [x, z] of [[-0.3, -1.45], [1.45, -1.45]] as [number, number][]) b.limb([x, 0.2, z], [x, 3.2, z], 0.06, 0x6c7076);
-      b.box(1.9, 0.08, 0.08, [0.58, 3.2, -1.45], 0x6c7076); b.box(1.7, 0.1, 0.9, [0.58, 1.9, -1.1], 0x55574e); b.box(0.7, 0.6, 0.7, [0.58, 2.25, -1.1], 0xd8a020);
-      for (const x of [-0.24, 1.4]) b.box(0.04, 2.9, 0.04, [x, 1.7, -1.38], G2, { glow: true });
-      b.ring(4, 1.55, 0, (x, z) => b.sph(0.06, 0.06, 0.06, [x, 0.24, z], 0xffa030, { glow: true }), Math.PI / 4);
-    }
-  },
-  barracks(b, t) {
-    const trim = t === 2 ? G2 : G1, hull = [0x5b5f55, 0x535a50, 0x4a5048][t];
-    b.box(3.3, 0.18, 3.0, [0, 0.09, 0], 0x55574e);
-    const L = 2.4 + t * 0.3; // quonset hut along X, door facing +Z
-    b.add(U('qh', () => new THREE.CylinderGeometry(1, 1, 1, 14, 1, false, 0, Math.PI)), [0, 0.18, 0], [1.15, L, 1.15], hull, {}, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2))); // half-shell over y >= 0.18
-    for (let i = 0; i <= 4; i++) b.add(U('qrib', () => new THREE.TorusGeometry(1, 0.022, 5, 14, Math.PI)), [-L / 2 + (i * L) / 4, 0.18, 0], [1.16, 1.16, 1.16], 0x3a3d38, { r: [0, Math.PI / 2, 0] }); // half ribs over the shell
-    for (const s of [1, -1]) b.hemi(1.12, 1.12, 0.05, [s * L / 2, 0.18, 0], 0x4a4e48, { r: [0, Math.PI / 2, 0] });
-    b.box(0.9, 1.05, 0.1, [0, 0.7, 1.13], 0x2a2d28); b.box(1.0, 0.08, 0.3, [0, 1.3, 1.2], 0x3a3d38);
-    b.ring(9, 1.45, 0, (x, z) => { if (z > 0.6 && Math.abs(x) < 0.7) return; b.sph(0.28, 0.15, 0.18, [x, 0.27, z * 1.0], 0xa89a70); });
-    b.limb([-1.4, 0.2, 1.3], [-1.4, 3.1 + t * 0.4, 1.3], 0.03, 0x999999); b.box(0.03, 0.5, 0.8, [-1.4, 2.85 + t * 0.4, 0.88], t === 2 ? 0x8a2a2a : 0x2a5ab0);
-    if (t >= 1) { b.box(0.92, 0.05, 0.05, [0, 1.25, 1.2], trim, { glow: true }); b.limb([0.9, 1.3, 0], [0.9, 2.5, 0], 0.025, 0x888888); b.sph(0.05, 0.05, 0.05, [0.9, 2.53, 0], 0xff3030, { glow: true });
-      for (const s of [1, -1]) { b.box(0.5, 0.7, 0.5, [s * 1.35, 0.55, -1.0], 0x4e5438); } }
-    if (t === 2) { // academy: a raised command deck with gold trim over the hut
-      b.box(1.3, 0.9, 1.2, [-0.4, 1.55, -0.2], 0x464a44); b.box(1.4, 0.08, 1.3, [-0.4, 2.04, -0.2], G2, { glow: true });
-      b.box(1.0, 0.25, 0.04, [-0.4, 1.65, 0.41], 0x9ad0ff, { glow: true });
-      b.ring(4, 0.85, 0, (x, z) => b.limb([x - 0.4, 2.05, z - 0.2], [x - 0.4, 2.45, z - 0.2], 0.02, 0x999999), Math.PI / 4); b.box(1.25, 0.04, 1.15, [-0.4, 2.45, -0.2], 0x6c7076);
-    }
-  },
-};
-
 // ---------------------------------------------------------------------------------------------- merge + cache (t64: textured by MatKind)
 interface Bucket { g: THREE.BufferGeometry; mat: MatKind }
 interface Built { base: Bucket[]; head: Bucket[]; pivot: V3; height: number }
@@ -609,12 +552,12 @@ function buckets(parts: Part[], pivot?: V3): Bucket[] {
 }
 const MATTE = new Set(['unsc_firebase', 'unsc_depot']);
 export const HAS_3D = (id: string) => id in T;
-function build(id: string, tier: number, set: Record<string, (b: B, t: number) => void> = T): Built | null {
-  const k = (set === T ? '' : 'bld:') + id + ':' + tier; let r = CACHE.get(k); if (r) return r;
-  const fn = set[id]; if (!fn) return null;
+function build(id: string, tier: number): Built | null {
+  const k = id + ':' + tier; let r = CACHE.get(k); if (r) return r;
+  const fn = T[id]; if (!fn) return null;
   const b = new B(); fn(b, tier);
-  // t169: big grey hulls read as polished metal (near black without a reflection); pads and UNSC bunkers are concrete/paint
-  if (set === BLD || MATTE.has(id)) for (const p of b.parts) {
+  // t169: big grey hulls read as polished metal (near black without a reflection); UNSC bunkers are concrete/paint
+  if (MATTE.has(id)) for (const p of b.parts) {
     if (p.mat === 'metal' || p.mat === 'iron') p.mat = p.mat === 'iron' ? 'paint' : 'concrete';
     // dark olive/grey paint x the concrete albedo lands near black in daylight: lift hull colours so they read on both maps
     if (p.mat === 'concrete' || p.mat === 'paint' || p.mat === 'cloth') { const c = new THREE.Color(p.c), hsl = { h: 0, s: 0, l: 0 }; c.getHSL(hsl); if (hsl.l < 0.55) { c.setHSL(hsl.h, hsl.s, Math.min(0.62, hsl.l * 1.55 + 0.06)); p.c = c.getHex(); } }
@@ -638,11 +581,3 @@ export function towerMesh(id: string, tier: number, d = 1): { root: THREE.Group;
   root.userData.tower3d = id + ':' + tier; root.userData.textured = true; return { root, head, height: bt.height * (SCALE[id] ?? 1) };
 }
 export const TOWER_3D_IDS = Object.keys(T);
-/** t169: procedural first-person model of pad building `id` at `tier` (0..2). Stands on y=0, footprint within ±1.7 m. */
-export function buildingMesh3d(id: string, tier: number): { root: THREE.Group; height: number } | null {
-  const bt = build(id, Math.max(0, Math.min(2, tier)), BLD); if (!bt) return null;
-  const root = new THREE.Group();
-  for (const b of bt.base) { const m = new THREE.Mesh(b.g, matOf(b.mat)); m.castShadow = b.mat !== 'glow'; m.receiveShadow = true; root.add(m); }
-  root.userData.building3d = id + ':' + tier; root.userData.textured = true; return { root, height: bt.height };
-}
-export const BUILDING_3D_IDS = Object.keys(BLD);

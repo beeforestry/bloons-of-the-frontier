@@ -1,4 +1,4 @@
-// t169: per-tier procedural accents for first-person models (towers and pad buildings).
+// t169: per-tier procedural accents for first-person models (towers; the base buildings' moving parts are in buildings3d.ts).
 // One base model per id (a TRELLIS.2 / Tripo GLB, or the procedural fallback), plus accents that grow with the tier so
 // every upgrade reads in 3D: the same idea t168 used for the Arcane Obelisk's floating crystals, made reusable.
 //
@@ -132,45 +132,6 @@ const FX: Record<string, Maker> = {
       dish.add(mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.4, 6), steel(), 'depot_post')).position.y = -0.2; group.add(dish);
     }
     return { group, update(dt) { beacon.rotation.y += dt * 4; if (dish) dish.rotation.y += dt * 0.8; } };
-  },
-
-  // ---------------------------------------------------------------- pad buildings (ids from src/data/buildings.ts)
-  /** Reactor. Tier 0: a slowly breathing core light. Tier 1: + a containment ring floating round the vessel. Tier 2: + two more rings and a gold ion halo. */
-  reactor(tier, box) {
-    const group = new THREE.Group(), x = cx(box), z = cz(box), y = top(box), col = tier === 2 ? G2 : G1;
-    const core = mesh(new THREE.SphereGeometry(0.22 + tier * 0.05, 14, 10), basicGlow(col, 0.9), 'reactor_core'); core.position.set(x, y + 0.2 + tier * 0.15, z); group.add(core);
-    const rings: THREE.Mesh[] = [];
-    for (let i = 0; i < (tier === 0 ? 0 : tier === 1 ? 1 : 3); i++) { const r = ring(Math.max(1.05, halfW(box) * 1.04) + i * 0.12, 0.035, glowMat(i ? G2 : G1, 1.5), 'reactor_ring'); r.position.set(x, y * (0.45 + i * 0.18), z); r.rotation.y = i * 1.1; group.add(r); rings.push(r); }
-    let t = 0;
-    return { group, update(dt) {
-      if (!dt) return; t += dt; core.scale.setScalar(1 + Math.sin(t * (2 + tier)) * 0.12);
-      rings.forEach((r, i) => { r.rotation.z += dt * (0.8 + i * 0.5) * (i % 2 ? -1 : 1); r.rotation.x = Math.PI / 2 + Math.sin(t * 0.7 + i) * 0.18; });
-    } };
-  },
-  /** Supply Pad. Tier 1: a rotating amber beacon on the crane. Tier 2: + the freight lift platform rides up and down. */
-  supply(tier, box) {
-    if (tier < 1) return null;
-    const group = new THREE.Group();
-    const beacon = new THREE.Group(); beacon.name = 'supply_beacon'; beacon.position.set(-1.4, 3.1, 1.3);
-    beacon.add(mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.14, 10), basicGlow(0xffa030, 0.95), 'supply_lamp'));
-    const beam = mesh(new THREE.ConeGeometry(0.2, 1.1, 10, 1, true), basicGlow(0xffb050, 0.16), 'supply_beam'); beam.rotation.z = -Math.PI / 2; beam.position.x = 0.55; beacon.add(beam); group.add(beacon);
-    let crate: THREE.Mesh | null = null;
-    if (tier >= 2) { crate = mesh(new THREE.BoxGeometry(0.6, 0.5, 0.6), new THREE.MeshStandardMaterial({ color: 0x5a6040, roughness: 0.8 }), 'supply_freight'); crate.castShadow = true; crate.position.set(0.58, 0.5, -1.1); group.add(crate); }
-    void box; let t = 0;
-    return { group, update(dt) { if (!dt) return; t += dt; beacon.rotation.y += dt * 4; if (crate) crate.position.y = 0.5 + (0.5 - 0.5 * Math.cos(t * 0.9)) * 2.4; } };
-  },
-  /** Barracks. Tier 1: a blinking mast light. Tier 2: + a floodlight sweeping the drill yard. */
-  barracks(tier, box) {
-    if (tier < 1) return null;
-    const group = new THREE.Group();
-    const lamp = mesh(new THREE.SphereGeometry(0.07, 8, 6), basicGlow(0xff3030, 1), 'barracks_lamp'); lamp.position.set(0.9, 2.55, 0); group.add(lamp);
-    let flood: THREE.Object3D | null = null;
-    if (tier >= 2) {
-      flood = new THREE.Group(); flood.name = 'barracks_flood'; flood.position.set(-0.4, 2.55, -0.2);
-      const beam = mesh(new THREE.ConeGeometry(0.5, 2.4, 12, 1, true), basicGlow(0xfff1c0, 0.1), 'barracks_beam'); beam.rotation.z = Math.PI / 2 + 0.5; beam.position.set(1.05, -0.55, 0); flood.add(beam); group.add(flood);
-    }
-    void box; let t = 0;
-    return { group, update(dt) { if (!dt) return; t += dt; lamp.visible = (t % 1.4) < 0.3; if (flood) flood.rotation.y = Math.sin(t * 0.4) * 1.2; } };
   },
 };
 
