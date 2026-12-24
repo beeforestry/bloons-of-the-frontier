@@ -4,7 +4,9 @@
 // and a raised half-round cordon ~2 m below the top — the scarp / cordon / parapet profile of the HABS PR-48 elevations
 // (sheets 22-36). The Plaza de Armas and the lower court keep their own facades (morro93), so they are left out.
 import * as THREE from 'three';
-import { ASHLAR_GLSL, FORT, PLAZA, type FortGrid } from './morro3d';
+import { FORT, PLAZA, type FortGrid } from './morro3d';
+import { ASHLAR_GLSL, masonrySkin } from './masonry';
+import { groundTier } from './groundDetail';
 import { COURT, RAMP, WIDE, CASEMATE, weathered, tex } from './morro93';
 
 export const WALL_TUNE = {
@@ -110,9 +112,35 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
   const h0 = new Float32Array(n);
   for (let r = 1; r < R - 1; r++) for (let c = 1; c < C - 1; c++) { const k = r * C + c; h0[k] = Math.max(Math.abs(h[k + 1] - h[k - 1]), Math.abs(h[k + C] - h[k - C])) / (2 * cell); }
   // geometry
-  const fpos: number[] = [], fuv: number[] = [], fidx: number[] = [], cpos: number[] = [], cuv: number[] = [], cidx: number[] = [];
+  const fpos: number[] = [], fuv: number[] = [], fidx: number[] = [], fud: number[] = [], cpos: number[] = [], cuv: number[] = [], cidx: number[] = [];
   let walls = 0, metres = 0; const dbg: number[][][] = [];
   const spans: { x: number; y: number; nx: number; ny: number; top: number; foot: number; reach: number }[][] = [];
+  // t213: a flat stone coping along every rebuilt wall head. The straightened face stands up to a metre in front of the scan's half-metre steps:
+  // from the deck you looked down a black slot between the two, behind a saw-toothed pale edge. The coping bridges it, level with the deck
+  // (drawn only: walking still reads f.h).
+  const run = groundTier() ? 0.8 : 2.4, rnd = (a: number, b: number) => { const q = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return q - Math.floor(q); };
+  type Head = { x: number; y: number; nx: number; ny: number; top: number; foot: number };
+  function coping(V: Head[]) {
+    let u = 0;
+    for (let i = 0; i < V.length - 1; i++) {
+      const A = V[i], B = V[i + 1], len = Math.hypot(B.x - A.x, B.y - A.y) * cell, m = Math.max(1, Math.round(len / run)), u0 = u; u += len;
+      if (A.top - A.foot < 3 || B.top - B.foot < 3) continue;
+      const st = Array.from({ length: m + 1 }, (_, k) => {
+        const t = k / m, x = A.x + (B.x - A.x) * t, y = A.y + (B.y - A.y) * t, nx = A.nx + (B.nx - A.nx) * t, ny = A.ny + (B.ny - A.ny) * t, top = A.top + (B.top - A.top) * t + 0.03;
+        const hi: number[] = []; for (let d = 1; d <= 8; d++) hi.push(bil(h, x - (nx * d * 0.25) / cell, y - (ny * d * 0.25) / cell)); // every 25 cm inwards
+        const lvl = Math.max(top, Math.min(top + 1.3, Math.max(hi[1], hi[2], hi[3]))); let w = hi.findIndex((v) => v > lvl - 0.14); w = w < 0 ? 0.5 : 0.25 * (w + 1);
+        return { t, x, y, nx, ny, top, hi, lvl, w };
+      });
+      const w = Math.min(1.5, Math.max(...st.map((q) => q.w)) + 0.3), lv = st.map((q, k) => (st[Math.max(0, k - 1)].lvl + q.lvl * 2 + st[Math.min(m, k + 1)].lvl) / 4);
+      const o = T.skin + 0.07;
+      st.forEach((q, k) => {
+        const at = (off: number, yy: number) => fpos.push(px(q.x) * S + q.nx * off, yy, py(q.y) * S + q.ny * off), along = (u0 + len * q.t) / 3.4, y1 = lv[k] + 0.05 + 0.02 * rnd(q.x, q.y), inn = q.hi[Math.min(7, Math.round(w / 0.25) - 1)], b0 = fpos.length / 3;
+        at(o, Math.min(q.top, y1) - 0.2); at(o, y1); at(o, y1); at(-w, y1 - 0.02); at(-w, y1 - 0.02); at(-w, Math.min(inn, y1) - 0.15);
+        fuv.push(along, (y1 - 0.25) / 3.4, along, y1 / 3.4, along, 0.02, along, 0.02 + (w + o) / 3.4, along, y1 / 3.4, along, (y1 - 0.3) / 3.4); fud.push(40, 0.4, 40, 0.1, 40, 2.2, 40, 2.2, 40, 0.3, 1, 0.6);
+        if (k) for (const e of [0, 2, 4]) { const a = b0 - 6 + e, b = b0 + e; fidx.push(a, a + 1, b, a + 1, b + 1, b); }
+      });
+    }
+  }
   const tol = T.simplify / cell, minL = T.minLen / cell;
   for (const raw of lines) {
     const pts = simplify(raw, tol); if (pts.length < 2) continue;
@@ -158,7 +186,7 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
       const wx = px(v.x) * S, wz = py(v.y) * S, sk = T.skin, bo = sk + v.reach;
       // face: top edge (just over the lidar top) and foot (sunk 1 m into the ground, battered outward)
       fpos.push(wx + v.nx * sk, v.top + 0.03, wz + v.ny * sk, wx + v.nx * bo, v.foot - 1.0, wz + v.ny * bo);
-      fuv.push(u / 3.4, (v.top + 0.03) / 3.4, u / 3.4, (v.foot - 1.0) / 3.4);
+      fuv.push(u / 3.4, (v.top + 0.03) / 3.4, u / 3.4, (v.foot - 1.0) / 3.4); fud.push(v.top - v.foot, 0.2, -1, v.top - v.foot + 1.2); // t213: metres above the ground / below the wall head
       // cordon: half-round profile on the face, cordonDepth below the top (only if the wall is tall enough)
       const cy = v.top - T.cordonDepth, f = (v.top - cy) / Math.max(0.5, v.top - (v.foot - 1.0)), ox = sk + (bo - sk) * f;
       for (let k = 0; k <= 6; k++) { const t = (k / 6) * Math.PI - Math.PI / 2, rr = T.cordonR; cpos.push(wx + v.nx * (ox + Math.cos(t) * rr), cy + Math.sin(t) * rr, wz + v.ny * (ox + Math.cos(t) * rr)); cuv.push(u / 1.5, k / 6); }
@@ -169,6 +197,7 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
       if (V[i].top - V[i].foot > T.cordonDepth + 2.5 && V[i + 1].top - V[i + 1].foot > T.cordonDepth + 2.5)
         for (let k = 0; k < 6; k++) { const c0 = cbase + i * 7 + k, c1 = c0 + 7; cidx.push(c0, c1, c0 + 1, c0 + 1, c1, c1 + 1); }
     }
+    coping(V);
     walls++; metres += len * cell; dbg.push(V.map((v) => [+v.x.toFixed(1), +v.y.toFixed(1), +v.nx.toFixed(2), +v.ny.toFixed(2), +v.top.toFixed(1), +v.foot.toFixed(1), +v.reach.toFixed(1)]));
   }
   // t212: what is DRAWN of the lidar behind a rebuilt face. The 0.5 m grid can't follow the face's slope, so its wall poked out through
@@ -194,9 +223,10 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
   }
   f.sharpened = true;
   const group = new THREE.Group(); group.name = 'morro_walls'; group.userData.debug = dbg; group.userData.raw = lines.length;
-  const mk = (pos: number[], uv: number[], idx: number[], mat: THREE.Material, name: string) => {
+  const mk = (pos: number[], uv: number[], idx: number[], mat: THREE.Material, name: string, ud?: number[]) => {
     if (!idx.length) return 0;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    if (ud) g.setAttribute('aUD', new THREE.Float32BufferAttribute(ud, 2));
     g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat); m.name = name; m.castShadow = m.receiveShadow = true; group.add(m); return idx.length / 3;
   };
@@ -206,7 +236,7 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 0.52;') // t212: the shaded sides were almost white under the photo sky, next to the lidar walls (morro3d fortWall). Not envMapIntensity: three ignores it when the light comes from scene.environment
     .replace('#include <map_fragment>', `#include <map_fragment>
  { vec3 q = mix(diffuseColor.rgb, vec3(0.33, 0.30, 0.235) * diffuse, 0.42); q = mix(vec3(dot(q, vec3(0.2126, 0.7152, 0.0722))), q, 0.6); ${blocks ? 'vec2 bl = ashlar(vMapUv * 3.4, texture2D(map, vMapUv * 0.31).g * 1.6); q *= bl.x * (1.0 - 0.5 * bl.y) * vec3(1.03, 0.985, 0.92);' : ''} diffuseColor.rgb = q; }`); }; const k = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (k ? k() : '') + 'greyb' + blocks; return m; }; // t212: coursed blocks, softer blotches
-  const tris = mk(fpos, fuv, fidx, grey(face, true), 'morro_wall_faces') + mk(cpos, cuv, cidx, grey(cord, false), 'morro_cordon');
+  const tris = mk(fpos, fuv, fidx, masonrySkin(grey(face, true)), 'morro_wall_faces', fud) + mk(cpos, cuv, cidx, masonrySkin(grey(cord, false), { world: true }), 'morro_cordon');
   return { group, stats: { walls, metres: Math.round(metres), tris } };
 }
 

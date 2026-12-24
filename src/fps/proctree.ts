@@ -1,16 +1,16 @@
 // t141: seeded procedural trees for first person (El Morro + Isla de Cabras).
-// Every tree is grown by code from a seed: trunk -> branches -> twigs -> leaf cards (palms: a curved ringed trunk and
-// arching V-folded fronds). The branching scheme (sections with gnarl / twist / growth force, child branches spread
+// Every tree is grown by code from a seed: trunk -> branches -> twigs -> leaf cards (palms have their own file, palms.ts,
+// since t213). The branching scheme (sections with gnarl / twist / growth force, child branches spread
 // radially at a set angle, crossed leaf cards on the last level) follows ez-tree by Daniel Greenheck (MIT,
 // https://github.com/dgreenheck/ez-tree), re-written here in a compact form; ez-tree's own textures are NOT used.
-// Leaf, frond, needle and palm-bark textures are drawn at runtime on a canvas (original, CC0); the broadleaf bark is
+// Leaf and needle textures are drawn at runtime on a canvas (original, CC0); the broadleaf bark is
 // the existing Poly Haven "Bark Brown 01" (CC0) in public/assets/tex. Each kind has a handful of seeds (shape variants);
 // every instance also gets its own yaw, width and tint, so neighbours never look alike. The far LOD is the SAME seed
 // grown with fewer segments and without the finest twig level (bigger leaf cards), so the silhouette doesn't pop.
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
 
-export type ProcKind = 'palm' | 'palmb' | 'oak' | 'jungle' | 'pine' | 'dead';
+export type ProcKind = 'oak' | 'jungle' | 'pine' | 'dead';
 export type ProcPart = 'bark' | 'leaf';
 export interface ProcTree { bark: THREE.BufferGeometry; leaf: THREE.BufferGeometry | null }
 
@@ -117,53 +117,14 @@ function grow(kind: keyof typeof P, seed: number, lod: number): { bark: Geo; lea
   return { bark, leaf };
 }
 
-// ------------------------------------------------------------------ coconut palm
-function palm(seed: number, lod: number, burnt: boolean, bend: boolean): { bark: Geo; leaf: Geo } {
-  const R = rng(seed), bark = new Geo(), leaf = new Geo();
-  const Ht = 0.86, lean = bend ? R(0.34, 0.2) : R(0.12, 0.03), dir = R(Math.PI * 2), wig = R(6.28), r0 = 0.026;
-  const nSec = lod ? 6 : 16, nSeg = lod ? 5 : 9;
-  const cl = (t: number, out: THREE.Vector3) => out.set(Math.cos(dir) * lean * Math.pow(t, 1.7) * Ht + Math.sin(t * 5 + wig) * 0.008, t * Ht, Math.sin(dir) * lean * Math.pow(t, 1.7) * Ht + Math.cos(t * 4 + wig) * 0.008);
-  const p = new THREE.Vector3(), p2 = new THREE.Vector3(), T = new THREE.Vector3(), q = new THREE.Quaternion(), nn = new THREE.Vector3(), v = new THREE.Vector3();
-  for (let i = 0; i <= nSec; i++) {
-    const t = i / nSec; cl(t, p); cl(Math.min(1, t + 0.01), p2); if (t >= 1) { cl(t - 0.01, T); T.subVectors(p, T); } else T.subVectors(p2, p); T.normalize(); q.setFromUnitVectors(UP, T);
-    const r = r0 * (1 - 0.32 * t) * (1 + 0.7 * Math.max(0, 0.1 - t) / 0.1);
-    for (let j = 0; j <= nSeg; j++) { const a = (j / nSeg) * Math.PI * 2; nn.set(Math.cos(a), 0, Math.sin(a)).applyQuaternion(q); bark.v(v.copy(nn).multiplyScalar(r).add(p), nn, j / nSeg, t * Ht / (Math.PI * 2 * r0) * 0.55); }
-  }
-  for (let i = 0; i < nSec; i++) for (let j = 0; j < nSeg; j++) { const a = i * (nSeg + 1) + j, c = a + nSeg + 1; bark.ix.push(a, c, a + 1, a + 1, c, c + 1); }
-  const C = cl(1, new THREE.Vector3()).add(new THREE.Vector3(0, 0.005, 0));
-  const nF = burnt ? (lod ? 5 : 8) : (lod ? 10 : 17), segs = lod ? 3 : 7;
-  const d = new THREE.Vector3(), Tn = new THREE.Vector3(), S = new THREE.Vector3(), Nu = new THREE.Vector3(), pos = new THREE.Vector3(), pn = new THREE.Vector3(), off = R(6.28);
-  for (let f = 0; f < nF; f++) {
-    const tier = f % 3, az = off + (f / nF) * Math.PI * 2 + R(0.25, -0.25);
-    const el = burnt ? R(-0.7, -1.2) : tier === 0 ? R(1.0, 0.65) : tier === 1 ? R(0.45, 0.1) : R(-0.05, -0.4);
-    const L = (burnt ? 0.32 : 0.5) * (tier === 0 ? 0.8 : tier === 1 ? 1 : 1.05) * R(1.12, 0.9), W = L * (burnt ? 0.14 : 0.24), droop = burnt ? 0.15 : R(0.75, 0.45) * (tier === 0 ? 0.6 : 1);
-    d.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
-    const base = leaf.count;
-    for (let k = 0; k <= segs; k++) {
-      const s = k / segs, ds = Math.min(1, s + 0.02);
-      pos.copy(C).addScaledVector(d, s * L).add(v.set(0, -droop * s * s * L, 0));
-      pn.copy(C).addScaledVector(d, ds * L).add(v.set(0, -droop * ds * ds * L, 0));
-      Tn.subVectors(pn, pos); if (Tn.lengthSq() < 1e-10) Tn.copy(d); Tn.normalize();
-      S.crossVectors(Tn, UP); if (S.lengthSq() < 1e-6) S.set(1, 0, 0); S.normalize(); Nu.crossVectors(S, Tn).normalize();
-      const w = W * Math.pow(Math.sin(Math.PI * (0.1 + 0.85 * s)), 0.7) * (1 - 0.3 * s) * (burnt ? 0.8 : 1), fold = w * 0.28;
-      const out = v.subVectors(pos, C).normalize().multiplyScalar(0.6).add(Nu).add(new THREE.Vector3(0, 0.35, 0)).normalize();
-      leaf.v(new THREE.Vector3().copy(pos).addScaledVector(S, -w).addScaledVector(Nu, -fold * 0.3), out, 0, s);
-      leaf.v(new THREE.Vector3().copy(pos).addScaledVector(Nu, fold), out, 0.5, s);
-      leaf.v(new THREE.Vector3().copy(pos).addScaledVector(S, w).addScaledVector(Nu, -fold * 0.3), out, 1, s);
-    }
-    for (let k = 0; k < segs; k++) { const a = base + k * 3, b = a + 3; leaf.ix.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2); }
-  }
-  return { bark, leaf };
-}
-
 /** Unit-height geometry (trunk base at the origin), widths pulled toward the kind's usual crown ratio. */
-function finish(g: { bark: Geo; leaf: Geo | null }, ratio: number, crownNormals: boolean): ProcTree {
+function finish(g: { bark: Geo; leaf: Geo | null }, ratio: number): ProcTree {
   const bark = g.bark.build(), leaf = g.leaf && g.leaf.count ? g.leaf.build() : null;
   const box = new THREE.Box3(); for (const x of [bark, leaf]) if (x) { x.computeBoundingBox(); box.union(x.boundingBox!); }
   const h = Math.max(1e-3, box.max.y), wid = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / h;
   const k = Math.min(1.3, Math.max(0.75, ratio / Math.max(0.05, wid)));
   for (const x of [bark, leaf]) if (x) { x.scale(k / h, 1 / h, k / h); x.computeBoundingSphere(); }
-  if (leaf && crownNormals) { // round crown lighting: leaf normals point out of the crown centre (cards read as a volume)
+  if (leaf) { // round crown lighting: leaf normals point out of the crown centre (cards read as a volume)
     leaf.computeBoundingBox(); const c = leaf.boundingBox!.getCenter(new THREE.Vector3()), p = leaf.attributes.position as THREE.BufferAttribute, n = leaf.attributes.normal as THREE.BufferAttribute, v = new THREE.Vector3(), m = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).sub(c).normalize(); m.fromBufferAttribute(n, i).multiplyScalar(0.3).add(v).add(new THREE.Vector3(0, 0.25, 0)).normalize(); n.setXYZ(i, m.x, m.y, m.z); }
   }
@@ -176,8 +137,7 @@ export function procTree(kind: ProcKind, seed: number, lod: number, burnt: boole
   const key = kind + ':' + seed + ':' + lod + (burnt ? 'b' : '');
   let t = cache.get(key);
   if (!t) {
-    t = kind === 'palm' || kind === 'palmb' ? finish(palm(seed, lod, burnt, kind === 'palmb'), kind === 'palmb' ? 1.05 : 0.95, false)
-      : finish(grow(kind, seed, lod), P[kind].ratio, true);
+    t = finish(grow(kind, seed, lod), P[kind].ratio);
     cache.set(key, t);
   }
   return t;
@@ -185,7 +145,7 @@ export function procTree(kind: ProcKind, seed: number, lod: number, burnt: boole
 
 // ------------------------------------------------------------------ textures (original, drawn on a canvas)
 function canvas(w: number, h: number) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')!] as const; }
-type LeafTex = 'broad' | 'jungle' | 'pine' | 'frond' | 'palmbark';
+type LeafTex = 'broad' | 'jungle' | 'pine';
 function drawLeaf(ctx: CanvasRenderingContext2D, x: number, y: number, a: number, len: number, wid: number, col: string, rib: string) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, 0);
   ctx.quadraticCurveTo(wid, -len * 0.45, 0, -len); ctx.quadraticCurveTo(-wid, -len * 0.45, 0, 0); ctx.fill();
@@ -194,22 +154,7 @@ function drawLeaf(ctx: CanvasRenderingContext2D, x: number, y: number, a: number
 function makeTex(name: LeafTex): THREE.Texture {
   const R = rng(name.length * 7919 + 3);
   let cv: HTMLCanvasElement;
-  if (name === 'frond') { // pinnate coconut frond: rachis up the middle, leaflets sweeping toward the tip (v=0 base, v=1 tip)
-    const [c, x] = canvas(128, 512); cv = c;
-    x.lineCap = 'round';
-    for (let t = 0.03; t < 0.985; t += 0.012) for (const side of [-1, 1]) {
-      const y = 512 * (1 - t), l = 62 * Math.pow(Math.sin(Math.PI * (0.06 + 0.94 * t)), 0.5) * (1 - 0.25 * t) * R(1.05, 0.88), a = R(0.75, 0.55);
-      const hue = R(98, 78), li = R(38, 24);
-      x.strokeStyle = 'hsl(' + hue + ',' + R(55, 38) + '%,' + li + '%)'; x.lineWidth = R(4.2, 2.8);
-      x.beginPath(); x.moveTo(64, y); x.quadraticCurveTo(64 + side * l * 0.6, y - l * a * 0.35, 64 + side * l * Math.cos(a * 0.6), y - l * a * 0.75); x.stroke();
-    }
-    x.strokeStyle = '#9a9a52'; x.lineWidth = 5; x.beginPath(); x.moveTo(64, 512); x.lineTo(64, 4); x.stroke();
-  } else if (name === 'palmbark') { // grey-brown ringed coconut trunk
-    const [c, x] = canvas(128, 256); cv = c;
-    x.fillStyle = '#857a69'; x.fillRect(0, 0, 128, 256);
-    for (let i = 0; i < 260; i++) { x.fillStyle = 'rgba(' + (R(1) < 0.5 ? '60,52,44' : '170,160,140') + ',' + R(0.25, 0.08) + ')'; x.fillRect(R(128), R(256), R(3, 1), R(40, 8)); }
-    for (let y = 0; y < 256; y += 32) { const o = R(6, -6); x.fillStyle = 'rgba(52,44,36,0.75)'; x.fillRect(0, y + o + 10, 128, 4); x.fillStyle = 'rgba(190,178,156,0.35)'; x.fillRect(0, y + o + 14, 128, 3); }
-  } else if (name === 'pine') { // needle spray
+  if (name === 'pine') { // needle spray
     const [c, x] = canvas(256, 256); cv = c;
     x.strokeStyle = '#4a3a28'; x.lineWidth = 4; x.beginPath(); x.moveTo(128, 256); x.lineTo(128, 20); x.stroke();
     for (let i = 0; i < 260; i++) { const t = R(0.95, 0.05), y = 256 - t * 236, side = R(1) < 0.5 ? -1 : 1, l = R(70, 35) * (1 - t * 0.5), a = R(1.1, 0.5);
@@ -226,7 +171,6 @@ function makeTex(name: LeafTex): THREE.Texture {
     }
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  if (name === 'palmbark') t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
 const texs = new Map<string, THREE.Texture>();
@@ -243,15 +187,15 @@ function bark(): [THREE.Texture, THREE.Texture] {
 const mats = new Map<string, THREE.Material>();
 /** detail: 2 = PBR + bark normal map, 1 = PBR, 0 = Lambert (low / slow phones). Burnt = charred tint (same as the GLB flora). */
 export function procMaterial(part: ProcPart, kind: ProcKind, detail: number, burnt: boolean): THREE.Material {
-  const palmy = kind === 'palm' || kind === 'palmb', key = part + ':' + (part === 'leaf' ? kind : palmy ? 'palm' : 'tree') + ':' + detail + (burnt ? 'b' : '');
+  const key = part + ':' + (part === 'leaf' ? kind : 'tree') + ':' + detail + (burnt ? 'b' : '');
   let m = mats.get(key);
   if (m) return m;
   if (part === 'bark') {
-    const [bm, bn] = bark(), map = palmy ? tex('palmbark') : bm;
+    const [map, bn] = bark();
     m = detail === 0 ? new THREE.MeshLambertMaterial({ map })
-      : new THREE.MeshStandardMaterial({ map, normalMap: detail >= 2 && !palmy ? bn : null, roughness: 0.95, metalness: 0, envMapIntensity: 0.5 });
+      : new THREE.MeshStandardMaterial({ map, normalMap: detail >= 2 ? bn : null, roughness: 0.95, metalness: 0, envMapIntensity: 0.5 });
   } else {
-    const map = tex(palmy ? 'frond' : kind === 'pine' ? 'pine' : kind === 'jungle' ? 'jungle' : 'broad');
+    const map = tex(kind === 'pine' ? 'pine' : kind === 'jungle' ? 'jungle' : 'broad');
     m = detail === 0 ? new THREE.MeshLambertMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide })
       : new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.72, metalness: 0, envMapIntensity: 0.55 });
   }

@@ -28,6 +28,8 @@ export class Occluders {
       this.seen.add(m); this.queue.push(m); this.queued++;
     });
   }
+  /** t213: a static that goes away again (a base building replaced by its next level, or lost). */
+  drop(root: THREE.Object3D) { const s = new Set<THREE.Object3D>(); root.traverse((o) => { s.add(o); this.seen.delete(o); }); this.ready = this.ready.filter((m) => !s.has(m)); this.queue = this.queue.filter((m) => !s.has(m)); }
   /** Build BVHs for up to `budgetMs` this frame. */
   pump(budgetMs = 6) {
     const t0 = performance.now();

@@ -19,7 +19,7 @@ const OUT = path.join(ROOT, 'screenshots', 'pads3d'); mkdirSync(OUT, { recursive
 let srv = null, base = urlArg;
 if (!base) {
   const port = 4800 + Math.floor(Math.random() * 500);
-  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST ?? path.join(ROOT, 'dist')], { stdio: 'ignore' });
   base = `http://127.0.0.1:${port}/`;
   await new Promise((r) => setTimeout(r, 800));
 }
@@ -41,15 +41,16 @@ const frames = (n = 3) => E((n) => new Promise((r) => { const f = () => (n-- <= 
 const padInfo = () => E(() => {
   const P = window.__possess.cur, out = [];
   for (const [b, m] of P.padModels) {
+    if (b.isHQ) continue; // the HQ has a model of its own now, and keeps its tier here
     m.root.updateMatrixWorld(true);
     const S = m.root.position.x / b.x, box = new m.root.position.constructor(); void box;
-    let minY = Infinity, fb = null; m.root.traverse((o) => { if (o.name === 'pad_foundation') { o.geometry.computeBoundingBox(); fb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).min.y; return; } if (!o.isMesh || !o.geometry || o.name.startsWith('fx_') || o.parent?.name?.startsWith('tierfx')) return; o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); minY = Math.min(minY, bb.min.y); });
+    let minY = Infinity, fb = null; m.root.traverse((o) => { if (o.name === 'pad_foundation') { o.traverse((f) => { if (!f.geometry) return; f.geometry.computeBoundingBox(); fb = Math.min(fb ?? Infinity, f.geometry.boundingBox.clone().applyMatrix4(f.matrixWorld).min.y); }); return; } if (o.parent?.name === 'pad_foundation' || !o.isMesh || !o.geometry || o.name.startsWith('fx_') || o.parent?.name?.startsWith('tierfx')) return; o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); minY = Math.min(minY, bb.min.y); });
     const hs = [[0, 0], [1.5, 1.5], [-1.5, 1.5], [1.5, -1.5], [-1.5, -1.5]].map(([dx, dz]) => P.groundAt(b.x + dx / S, b.y + dz / S));
     out.push({ id: b.data.id, tier: b.tier, key: m.key, has: !!m.model, fx: !!m.fx, sy: +m.body.scale.y.toFixed(2), bottom: +(minY - hs[0]).toFixed(2), lo: +(minY - Math.max(...hs)).toFixed(2), hi: +(minY - Math.min(...hs)).toFixed(2), foot: +((fb ?? minY) - Math.min(...hs)).toFixed(2), x: b.x, y: b.y });
   }
   return out;
 });
-const fxSig = () => E(() => { const P = window.__possess.cur, a = []; const take = (r) => r.traverse((o) => { if (o.name === 'reactor_ring' || o.name === 'tesla_ring' || o.name === 'depot_beacon' || o.name === 'obelisk_shard') a.push(+(o.rotation.z + o.rotation.y).toFixed(4)); });
+const fxSig = () => E(() => { const P = window.__possess.cur, a = []; const take = (r) => r.traverse((o) => { if (o.name === 'reactor_ring' || o.name === 'tesla_ring' || o.name === 'depot_beacon' || o.name === 'obelisk_shard' || o.name === 'hq_dish' || o.name === 'hq_gun') a.push(+(o.rotation.z + o.rotation.y).toFixed(4)); });
   for (const m of P.padModels.values()) take(m.root); for (const m of P.towerModels.values()) take(m.root); return a.join(','); });
 const look = (x, y, d = 9, side = 1) => E(([x, y, d, side]) => { const P = window.__possess.cur, o = P.obj, S = P.padModels.size ? [...P.padModels].map(([b, m]) => m.root.position.x / b.x)[0] : 0.125;
   o.x = x + (d / S) * 0.75 * side; o.y = y + (d / S) * 0.65; P.aimAt(x, y, P.groundAt(x, y) + 1.4); }, [x, y, d, side]);
@@ -88,13 +89,13 @@ try {
     for (const tier of [0, 1, 2]) {
       if (tier === 0) await E(() => window.__game.finishBuilds());
       else { await E(() => { const H = window.__game; H.g.buildings.forEach((b, i) => { if (!b.isHQ) H.upgradeBuilding(i); }); H.finishBuilds(); H.g.towers.forEach((t) => t.upgrade(H.g)); }); }
-      await until((tier) => [...window.__possess.cur.padModels.keys()].every((b) => b.tier === tier), 15000, tier);
+      await until((tier) => [...window.__possess.cur.padModels.keys()].every((b) => b.isHQ || b.tier === tier), 15000, tier);
       await until(() => [...window.__possess.cur.padModels.values()].every((m) => !!m.model), 15000); await frames(4);
       info = await padInfo();
       check(info.length === 3 && info.every((p) => p.key === p.id + ':' + tier && p.has), `${map}: tier ${tier} models for ${info.map((p) => p.key).join(', ')}`);
-      // seated: bottom at the ground under the centre (±0.25 m), not above the highest corner, and (with its foundation on a
+      // seated: bottom at the ground under the centre (at most 0.25 m over it; posts and slabs go up to 0.35 m into it), not above the highest corner, and (with its foundation on a
       // slope) reaching down to the lowest corner, so nothing floats or overhangs a drop
-      check(info.every((p) => Math.abs(p.bottom) < 0.25 && p.lo < 0.12 && p.foot < 0.12), `${map}: tier ${tier} seated on the ground ${JSON.stringify(info.map((p) => [p.id, p.bottom, p.lo, p.foot]))}`);
+      check(info.every((p) => p.bottom < 0.25 && p.bottom > -0.35 && p.lo < 0.12 && p.foot < 0.12), `${map}: tier ${tier} seated on the ground ${JSON.stringify(info.map((p) => [p.id, p.bottom, p.lo, p.foot]))}`);
       check(info.find((p) => p.id === 'reactor').fx && (tier === 0 || info.every((p) => p.fx)), `${map}: tier ${tier} accents present`);
       const tfx = await E(() => [...window.__possess.cur.towerModels].filter(([t]) => ['tesla_coil', 'flame_melon_mortar', 'unsc_firebase', 'unsc_depot', 'arcane_obelisk'].includes(t.data.id)).map(([t, m]) => t.data.id + ':' + t.tier + (m.fx ? '+fx' : '')));
       if (tier) check(tfx.length >= 4 && tfx.every((s) => s.endsWith('+fx')), `${map}: tower accents at tier ${tier}: ${tfx.join(' ')}`);

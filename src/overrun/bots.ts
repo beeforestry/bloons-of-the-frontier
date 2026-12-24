@@ -13,7 +13,8 @@ import type { ManualCtl, Vec } from '../core/types';
 import { FlowField } from './flow';
 import { standH, floorH, hasFine, CLIMB, roofOf, inRoof, type Roof } from '../data/terrain';
 import { FP_PERKS, Mag, perkCost, perkWhy } from '../fps/perks';
-import { DOWN, OV_GATES, OV_MAX_TOWERS, OV_SHOP, ovStation, gateMid } from './data';
+import { SWINGS } from '../data/melee';
+import { DOWN, OV_GATES, OV_MAX_TOWERS, OV_SHOP, ovStation, gateMid, ovUnit } from './data';
 
 export const BOT = {
   /** seconds between decisions; seconds to notice a new target (min, extra); aim swing (rad/s) */
@@ -38,6 +39,8 @@ export const BOT = {
   spendT: 80,
   /** timed match: towers standing before it saves up for a perk */
   line: 5,
+  /** t214 knights: how far they go for a bug, how far from the team, and when they fall back (share of health) */
+  charge: 13, stray: 9, spent: 0.25,
 } as const;
 /** Perk order: stay alive, then hit harder. */
 const PERK_ORDER = ['juggernaut', 'hollowpoint', 'fasthands', 'extmag', 'incendiary', 'sprintboost'];
@@ -198,7 +201,7 @@ class Brain {
   private early = 20; private stuckT = 0; private was: Vec = { x: 0, y: 0 }; private jink = 0; private jinkT = 0; private buildT = 0;
   /** places it couldn't get to: skipped for a while */
   private avoid = new Map<string, number>();
-  bought: string[] = []; shots = 0;
+  bought: string[] = []; shots = 0; private guardT = 0; private foe: Enemy | null = null;
   constructor(private ov: Overrun, readonly p: OvPlayer, private ground: () => Ground | null) {}
   private get g() { return this.ov.g; }
   private px(m: number) { return this.ov.px(m); }
@@ -219,7 +222,7 @@ class Brain {
     for (const [k, t] of this.avoid) if (t <= dt) this.avoid.delete(k); else this.avoid.set(k, t - dt);
     const threats = this.threats(u, this.px(18));
     if ((this.thinkT -= dt) <= 0) { this.thinkT = BOT.think * (0.8 + Math.random() * 0.4); this.goal = this.think(u, threats); this.act(u, threats); }
-    this.fight(u, m, dt);
+    if (this.g.melee.armed(u)) this.duel(u, m, dt, threats); else { this.foe = null; this.fight(u, m, dt); }
     this.walk(u, m, dt, threats);
   }
 
@@ -259,6 +262,35 @@ class Brain {
     m.fire = on; m.aim = this.aim + (on && !this.hit ? (this.head ? 0.09 : -0.09) : 0);
     m.target = on && this.hit ? t : null; m.zone = this.head ? 'head' : 'body';
     m.reach = t ? D(t, u) + this.px(3) : undefined; m.assist = 0; // no free auto-aim on a miss
+  }
+
+  /** t214: a knight has no gun. He goes for the closest bug, picks the blow that fits (wide into a crowd, overhead on something big, a
+   *  lunge at arm's length) and lifts the shield at whatever is thrown or fired, or when he's caught between blows. */
+  private duel(u: Unit, m: ManualCtl, dt: number, thr: { e: Enemy; d: number }[]) {
+    const g = this.g, ov = this.ov, f = g.melee.fighter(u), px = (n: number) => this.px(n); m.atk ??= 0; m.fire = false; m.target = null; m.zone = undefined;
+    if ((this.lookT -= dt) <= 0 || !this.foe?.alive) {
+      this.lookT = 0.2; const was = this.foe; this.foe = null; let bs = Infinity;
+      for (const { e, d } of thr.slice(0, 10)) {
+        const s = d - (e === was ? px(1.5) : 0) + (e.data.flying || e.ov.alt != null ? px(6) : 0); if (s >= bs || d > px(BOT.charge) || !ov.canSee(u, e, 1.6, 0.9)) continue;
+        if (this.lead && D(e, this.lead) > px(BOT.leash + BOT.stray) && d > px(4)) continue; bs = s; this.foe = e;
+      }
+      if (this.foe !== was) this.reactT = BOT.react * 0.5 + Math.random() * BOT.reactVar;
+    }
+    this.reactT = Math.max(0, this.reactT - dt); this.guardT = Math.max(0, this.guardT - dt);
+    const t = this.foe, d = t ? D(t, u) - px(ov.bodyM(t)) : Infinity, near = thr.length ? thr[0].d : Infinity;
+    // something in the air towards him, or a gunner taking aim
+    const lob = ov.powers.lobs.find((l) => !l.back && l.k !== 'shell' && D(l, u) < px(10) && l.vx * (u.x - l.x) + l.vy * (u.y - l.y) > 0);
+    const gun = lob ? null : thr.find((q) => q.e.ov.windup != null && q.d < px(20))?.e ?? null, by = lob ?? gun;
+    if (by && near > px(1.4)) this.guardT = 0.35;
+    const at = by && this.guardT > 0 ? by : t, want = at ? Math.atan2(at.y - u.y, at.x - u.x) : Math.hypot(m.mx, m.my) > 0.1 ? Math.atan2(m.my, m.mx) : this.aim, off = wrap(want - this.aim);
+    this.aim = wrap(this.aim + Math.sign(off) * Math.min(Math.abs(off), BOT.swing * dt)); m.aim = this.aim;
+    m.guard = this.guardT > 0 && !f.broken;
+    if (m.guard || !t || this.reactT > 0 || Math.abs(off) > 0.7 || f.next >= 0 || (f.swing && f.phase < 1)) return;
+    const big = !!t.data.boss || !!t.ov.brute || t.turnedBy >= 0; let blow = -1;
+    if (d < px(SWINGS.slashR.reach - 0.3)) blow = big ? 1 : 0; else if (d < px(SWINGS.stab.reach)) blow = 2;
+    if (blow < 0) return;
+    if (f.phase === 2 && f.swing && !f.broken && d < px(1.2) && Math.random() < 0.02) { this.guardT = 0.5; return; }
+    m.atkK = blow; m.atk++; this.shots++;
   }
 
   // ------------------------------------------------------------------ what to do
@@ -343,7 +375,7 @@ class Brain {
       if (!perkWhy(ov, p) && !ov.action(p.pid, 'perk', { id: next })) { this.note(next); this.saving = 0; return; }
       this.saving += BOT.think;
     }
-    const own = p.fp.length + p.perks.length + p.forge, rich = ov.hiveRounds ? this.built >= own : p.towers >= BOT.line && ov.timeLeft > BOT.spendT;
+    const own = Math.max(0, p.fp.length - (ovUnit(p.cls).perks?.length ?? 0)) + p.perks.length + p.forge, rich = ov.hiveRounds ? this.built >= own : p.towers >= BOT.line && ov.timeLeft > BOT.spendT;
     const keep = rich && this.saving < BOT.saveT ? cost : 0;
     if ((this.buildT -= BOT.think) <= 0 && p.towers < OV_MAX_TOWERS && (!thr.length || thr[0].d > this.px(7))) this.build(u, keep);
   }
@@ -435,7 +467,9 @@ class Brain {
     if (reviving) { stop(); return; } // stays by the body and keeps shooting
     const errand = !!G && G.kind !== 'follow' && G.kind !== 'back';
     let head: number | null = null, route: number | null = null; const G0 = this.ground(), out = !!G0 && !!G && !G0.safe(G0.at(G.at)); // t209: `out`: whoever it follows jumped down somewhere with no way back yet
-    if (G && gd > reach && (errand || gd > this.px(BOT.leash) || near > this.px(BOT.keep))) {
+    const foe = this.foe, gap = foe ? D(foe, u) - this.px(this.ov.bodyM(foe)) : Infinity, knight = this.g.melee.armed(u), charge = knight && !!foe?.alive && !errand && u.health.frac > BOT.spent; // t214
+    if (charge) { route = null; if (gap > this.px(1.1)) head = Math.atan2(foe!.y - u.y, foe!.x - u.x); }
+    else if (G && gd > reach && (errand || gd > this.px(BOT.leash) || near > this.px(BOT.keep))) {
       head = this.heading(u, G.at, dt);
       if (head != null && isNaN(head)) head = null; // hasn't found the way yet
       else if (head == null || this.tooFar(u, G)) { head = null; if ((this.lost += dt) > 1.5) { this.lost = 0; const k = G.kind === 'revive' ? 'r' + G.pid : G.tower ? 't' + G.tower.uid : G.id; if (k) this.avoid.set(k, 20); this.thinkT = 0; } } else this.lost = 0;
@@ -445,7 +479,7 @@ class Brain {
     }
     // bugs near: score a ring of directions by the room they leave, and by the way it wants to go
     const keep = this.px(hurt ? BOT.keepHurt : G?.kind === 'revive' ? 2.5 : errand ? 4 : BOT.keep);
-    if (near < keep) {
+    if (near < keep && !charge && !(knight && errand && u.health.frac > BOT.spent)) {
       const step = this.px(3), G1 = this.ground(); let bs = -Infinity, ba: number | null = null;
       for (let k = 0; k < 12; k++) {
         const a = k * Math.PI / 6 + 0.13; if (!this.free(u, a, 1.35)) continue;
@@ -471,6 +505,7 @@ class Brain {
     for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const b = head + off; if (!this.free(u, b, CLIMB.ahead, !off && head === route)) continue; if (off && G0?.lip(G0.at({ x: u.x + Math.cos(b) * this.px(0.45), y: u.y + Math.sin(b) * this.px(0.45) }))) { lip ??= b; continue; } a = b; break; }
     a ??= lip;
     if (a == null) { m.mx = m.my = 0; } else { m.mx = Math.cos(a); m.my = Math.sin(a); }
+    if (knight) { m.sprint = charge ? gap > this.px(4.5) : near > this.px(8) && gd > this.px(6) || u.health.frac < BOT.spent; return; }
     m.sprint = !u.data.vehicle && ((near > this.px(10) && gd > this.px(8)) || (hurt && near < this.px(5)) || (G?.kind === 'revive' && near > this.px(4)));
     if (m.sprint && !(near > this.px(10))) m.fire = false; // running for it
     if ((this.stuckT += dt) > 1) {

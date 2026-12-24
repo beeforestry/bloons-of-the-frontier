@@ -7,11 +7,12 @@
 // =============================================================================
 
 /** Playable survivor units (internal unit ids; display names are the in-game ones). */
-export interface OvUnit { id: string; name: string; role: string; hp: number; /** armour cap + damage multiplier in Overrun */ armor: number; dmg: number; vehicle?: boolean; blurb: string; portrait: string; body: number }
+export interface OvUnit { id: string; name: string; role: string; hp: number; /** armour cap + damage multiplier in Overrun */ armor: number; dmg: number; vehicle?: boolean; blurb: string; portrait: string; body: number; /** t214: perks this class starts with (ids of fps/perks.ts): the less health, the more */ perks?: string[]; /** share of the shield bar on its card */ shield?: number }
 export const OV_UNITS: OvUnit[] = [
-  { id: 'marine', name: 'Frontier Marines', role: 'Rifleman', hp: 170, armor: 1, dmg: 1.3, blurb: 'Assault rifle, hits air + ground. Balanced all-rounder.', portrait: 'assets/v3/marine_0.webp', body: 0.45 },
-  { id: 'odst', name: 'Orbital Drop Troopers', role: 'Shock trooper', hp: 200, armor: 1, dmg: 1.2, blurb: 'Fast SMG trooper. Q: Stim (+fire rate, +speed) · 2: EMP.', portrait: 'assets/v3/odst_0.webp', body: 0.45 },
-  { id: 'spartan', name: 'Aegis Operative', role: 'Heavy hero', hp: 380, armor: 3, dmg: 1, blurb: 'Piercing Aegis Beam melts lines of bugs. Slow to turn a crowd.', portrait: 'assets/v3/spartan_0.webp', body: 0.5 },
+  { id: 'marine', name: 'Frontier Marines', role: 'Rifleman', hp: 170, armor: 1, dmg: 1.3, blurb: 'Assault rifle, hits air + ground. The least armour and the most training: three perks from the start.', portrait: 'assets/v3/marine_0.webp', body: 0.45, perks: ['fasthands', 'extmag', 'hollowpoint'] },
+  { id: 'odst', name: 'Orbital Drop Troopers', role: 'Shock trooper', hp: 200, armor: 1, dmg: 1.2, blurb: 'Fast SMG trooper. Q: Stim (+fire rate, +speed) · 2: EMP.', portrait: 'assets/v3/odst_0.webp', body: 0.45, perks: ['fasthands', 'sprintboost'] },
+  { id: 'spartan', name: 'Aegis Operative', role: 'Heavy hero', hp: 380, armor: 3, dmg: 1, blurb: 'Piercing Aegis Beam melts lines of bugs. Slow to turn a crowd.', portrait: 'assets/v3/spartan_0.webp', body: 0.5, perks: ['extmag'] },
+  { id: 'knight', name: 'Knight', role: 'Swordsman', hp: 780, armor: 3, dmg: 1, blurb: 'His longsword fells every normal bug it touches, whole packs at a time. The shield throws projectiles back and mends with every kill. No gun.', portrait: 'assets/v3/line_watch_1.webp', body: 0.5, shield: 320 },
   { id: 'warthog', name: 'Raider Buggy', role: 'Fast vehicle', hp: 320, armor: 2, dmg: 1.1, vehicle: true, blurb: 'Fastest unit. Chaingun fires on the move — kite the swarm.', portrait: 'assets/v3/warthog_0.webp', body: 1.9 },
   { id: 'scorpion', name: 'Bulwark Scorpion', role: 'Heavy vehicle', hp: 440, armor: 3, dmg: 0.7, vehicle: true, blurb: 'Slow tank. 90mm HE hits hardest of all and blasts whole packs; reloads slowly.', portrait: 'assets/v3/scorpion_0.webp', body: 2.5 },
 ];

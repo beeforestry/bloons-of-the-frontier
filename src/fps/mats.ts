@@ -43,6 +43,7 @@ const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false
 /** Quality: 0 = flat Lambert (low), 1 = textured no normal (med), 2 = full PBR (high). */
 let quality = 2;
 export function setMatQuality(q: number) { quality = q; matCache.clear(); }
+export const matQuality = () => quality;
 
 export function matOf(kind: MatKind): THREE.Material {
   if (kind === 'glow') return GLOW;
