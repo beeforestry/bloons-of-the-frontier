@@ -52,7 +52,7 @@ import { ABILITIES, EMP, HIJACK, RALLY, STIM, VET_AURA } from '../data/abilities
 /** Anything bugs / acid can hurt. */
 export type Damageable = (Tower | Unit | Building | Barrier) & { takeDamage(g: Game, n: number): void };
 /** t101: first-person (Possess) weapon + foley cues, played only for the local player's possessed tower/troop/monster. */
-export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw';
+export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw' | 'musket' | 'bowdraw' | 'ramrod';
 export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: boolean, speed: number, heavy: boolean): void;
   volume?(): number;
   cycleVolume?(): number;
@@ -260,7 +260,7 @@ export class Game {
   private unitShotSfx(u: Unit, w: UnitTier['weapon'], ranged: boolean) {
     const own = !!u.manual && u.manual.pid === this.localPid;
     const n: FpSfxName = !ranged || w.type === 'melee' ? 'melee' : u.data.vehicle ? (w.projectile === 'shell' ? 'cannon' : 'chaingun') : w.beam || w.type === 'energy' ? 'beam'
-      : w.projectile === 'arrow' ? 'arrow' : w.projectile === 'shell' ? 'cannon' : w.projectile === 'dart' ? 'dart' : /smg/i.test(w.name) ? 'smg' : 'rifle';
+      : w.projectile === 'arrow' ? 'arrow' : w.projectile === 'shell' ? 'cannon' : w.projectile === 'dart' ? 'dart' : /smg/i.test(w.name) ? 'smg' : /musket/i.test(w.name) ? 'musket' : 'rifle';
     this.sfx3d(n, u.x, u.y, u.data.vehicle ? 2.2 : 1.4, own);
   }
   /** t101: first-person audio (set by main.ts; null in headless tools). */

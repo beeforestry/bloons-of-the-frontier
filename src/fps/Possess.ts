@@ -63,6 +63,8 @@ import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
 import { FP_GUN, fpGun } from './fpGuns';
+import { oldArm, type OldArm } from './fpOld';
+import { BOW, MUSKET, armPace, fpArm } from '../data/arms';
 import { FarShadow } from './farShadow';
 import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, skinPending, type GlbPart } from './glbModels';
 import { creatureTime } from './creature';
@@ -319,6 +321,7 @@ export class Possess {
     if (w.type === 'melee') return 'melee';
     if (w.beam || w.type === 'energy') return 'beam';
     if (w.projectile === 'arrow') return 'arrow';
+    if (/musket/i.test(w.name)) return 'musket';
     if (w.projectile === 'shell') return 'cannon';
     if (w.projectile === 'dart') return 'dart';
     if (/smg/i.test(w.name)) return 'smg';
@@ -909,7 +912,7 @@ export class Possess {
       if (this.lamps && o instanceof Unit && !o.data.vehicle && !this.melee.on) this.lamps.mount(grp, muzzle); // t216
       this.gun.add(grp); grp.add(this.flash); this.flash.position.copy(muzzle); this.flash.scale.setScalar(flashK);
       this.gun.position.copy(base); this.gunBase.copy(base); this.vm.kind = kind; this.gun.traverse((x) => x.layers.set(1));
-      this.liftViewmodel(grp); this.sightLine = 0; this.sightGrp = null;
+      this.liftViewmodel(grp); this.sightLine = 0; this.sightGrp = null; this.sightAim = null;
       if (!kind.startsWith('bug_') && this.vmSwaps++ > 0) this.raiseK = 1; // weapon comes up into view (the first model just continues the spawn raise)
     };
     if (o instanceof Enemy) {
@@ -936,7 +939,12 @@ export class Possess {
       this.flash.traverse((x) => x.layers.set(0)); this.flash.scale.setScalar(id === 'unsc_tank' ? 6 : 2.4); this.scene.add(this.flash, this.flashLight); return;
     }
     if (o instanceof Unit && this.melee.on) { // t214: sword (and shield) in hand
-      const arms = this.melee.arms(); if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
+      const arms = this.melee.arms(); this.old = null; if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
+    }
+    this.old = null; const arm = o instanceof Unit && !o.data.vehicle && !this.kit ? fpArm(o.t(this.g)) : null;
+    if (arm) { // t221: bow or bayonet musket, after this tier's own art
+      const a = (this.old = oldArm(arm, this.g.unitTier(o.data.id))), g = new THREE.Group(), b = innerWidth < innerHeight ? a.fg.phoneBase : a.fg.base; g.add(a.fg.group); this.gun.scale.setScalar(1); this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
+      swap(g, a.fg.muzzle.clone(), new THREE.Vector3(...b), 'own_' + arm, 1.5); this.sightLine = a.fg.sight; this.sightAim = a.fg.aim ?? null; return;
     }
     // t200: crisp weapons modelled in code (fpGuns.ts); the melted-looking Tripo models stay as a fallback (?vm=tripo)
     const wid = this.kit?.weapon ?? o.data.id, own = !(o instanceof Enemy) && !(o instanceof Unit && o.data.vehicle) && new URLSearchParams(location.search).get('vm') !== 'tripo' ? FP_GUN[wid] : undefined;
@@ -1316,7 +1324,7 @@ export class Possess {
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} · bite ${mon.bite}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : this.ovr && !this.isTower ? 'H controls · P pause' : `${this.isTower ? 'Stationary turret' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞ · H controls`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">${mon.icons[0]} ${mon.ability}<br><small>Q${mon.fly ? '' : ' / Space'}</small><i></i></button>${mon.ability2 ? `<button data-bug="2">${mon.icons[1]} ${mon.ability2}<br><small>R / 2</small><i></i></button>` : ''}` : ''}</div>
-        <div class="ps-help${mon ? ' mon' : ''}">${this.melee.on ? this.melee.help() + ' · WASD move · <b>Shift sprint</b> · F: vehicle / buy' + (this.ovr ? '' : ' · <b>B: build · N: troops · M: barrage · J: heal drop · G: start the wave</b>') : mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : !this.ovr ? ` · <b>B: build · N: troops · M: barrage · J: heal drop · G: start the wave</b> · ${this.isTower ? 'U upgrades this tower · ' : ''}look at a tower: U upgrade, X sell` : ''}`}${this.g.light === 'night' && !mon ? ` · <b>L ${this.isTower ? 'searchlight' : 'flashlight'}</b>` : ''}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : `${this.melee.knight ? '' : ' · R reload'} · V perks · <b>T: call in your streak reward</b>`}` : 'Esc or E: back to the 2D map'} · P pause · H hides this</div>
+        <div class="ps-help${mon ? ' mon' : ''}">${this.melee.on ? this.melee.help() + ' · WASD move · <b>Shift sprint</b> · F: vehicle / buy' + (this.ovr ? '' : ' · <b>B: build · N: troops · M: barrage · J: heal drop · G: start the wave</b>') : mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · ${this.armHelp()}${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : !this.ovr ? ` · <b>B: build · N: troops · M: barrage · J: heal drop · G: start the wave</b> · ${this.isTower ? 'U upgrades this tower · ' : ''}look at a tower: U upgrade, X sell` : ''}`}${this.g.light === 'night' && !mon ? ` · <b>L ${this.isTower ? 'searchlight' : 'flashlight'}</b>` : ''}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : `${this.melee.knight ? '' : ' · R reload'} · V perks · <b>T: call in your streak reward</b>`}` : 'Esc or E: back to the 2D map'} · P pause · H hides this</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
@@ -1380,6 +1388,7 @@ export class Possess {
         return;
       }
       if (!this.touch && e.button === 2) { if (this.spec) this.specStep(-1); else this.setAds(true); return; }
+      if (!this.touch && e.button === 1 && this.bayonet()) { e.preventDefault(); return; }
       if (!this.touch && e.button === 1 && this.melee.on) { e.preventDefault(); this.melee.blow(3); return; }
       if (this.touch || e.button !== 0) return;
       if (this.spec) { if (this.locked) this.specStep(1); else void cv.requestPointerLock?.(); return; }
@@ -1422,7 +1431,7 @@ export class Possess {
     tb('tsprint', () => { if (!this.canRun) return; this.sprint = !this.sprint; if (this.sprint) this.setAds(false); });
     tb('tads', () => { if (this.melee.on) { this.sprint = false; this.melee.guard('touch', true); return; } this.setAds(!this.ads); if (this.ads) this.sprint = false; });
     { const g = $('tads'); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) g?.addEventListener(ev, () => this.melee.guard('touch', false)); } // t214: the guard is up while your thumb is
-    tb('tover', () => this.melee.blow(1)); tb('tstab', () => this.melee.blow(2)); tb('tsword', () => { if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); });
+    tb('tover', () => this.melee.blow(1)); tb('tstab', () => this.melee.blow(2)); tb('tsword', () => { if (this.bayonet()) return; if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); });
     tb('go', () => this.startWave());
     tb('tlamp', () => this.lampToggle());
     tb('tuse', () => { if (!this.interact()) this.toggleVehicle(); });
@@ -1464,6 +1473,7 @@ export class Possess {
       return `LB/RB Pick tower · ${this.ovr ? '' : '◀ ▶ Tab · '}RT/Ⓐ Build · Ⓑ Cancel · ☰ Pause`;
     }
     const ph = this.perkKit?.pad(s); if (ph != null) { this.padFire = false; return ph; } // LB perks · RB reload (the shop owns the pad while open)
+    if (s.pressed(BTN.RB)) this.bayonet(); // t221
     if (this.melee.on && !this.spec) { // t214: RB overhead, X stab, A bash
       if (s.pressed(BTN.RB)) this.melee.blow(1); if (s.pressed(BTN.X)) this.melee.blow(2); if (s.pressed(BTN.A)) this.melee.blow(3);
     }
@@ -1485,7 +1495,7 @@ export class Possess {
       const dn = order.indexOf(BTN.DOWN), light = this.lamps && !(dn >= 0 && ab[dn]) ? ' · ▼ Light' : ''; if (light && !tm && s.pressed(BTN.DOWN)) this.lampToggle(); // t216
       const missionKeys = light + (wv ? ' · ◀ Start wave' : '') + (this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '');
       if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''}${light} · Ⓑ Exit`;
-      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Exit`;
+      return `${this.old?.arm === 'bow' ? 'RT Hold: draw, let go: shoot' : 'RT Fire'}${this.melee.bayonet ? ' · RB Bayonet' : ''} · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Exit`;
     }
     if (this.lamps && s.pressed(BTN.DOWN) && (!tm || tm.focus === tm.self)) this.lampToggle();
     return `RT Fire${wv ? ' · ◀ Start wave' : ''}${this.build ? ' · ⧉ Build' : ''}${tm ? ' · Ⓨ Upgrade' : ''}${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
@@ -1495,6 +1505,7 @@ export class Possess {
   get canScope(): boolean { return this.kit?.weapon === "sniper_monkey" || this.obj instanceof Tower && this.obj.data.id === 'sniper_monkey'; }
   ads = false; adsK = 0;
   /** t200: height of the held weapon's sight line (0 = no real sight) and its model. */
+  /** t221: the bow or musket in your hands, and where it sits while aiming */ private old: OldArm | null = null; private sightAim: [number, number, number] | null = null; private oldWas = { pull: false, busy: 0 }; private tierWas = -1;
   private sightLine = 0; private sightGrp: THREE.Object3D | null = null;
   /** t218 tower defense: send the next wave (or call it early) without going back to the map. */
   private startWave() {
@@ -1551,8 +1562,8 @@ export class Possess {
     // poses
     const a = ease(this.adsK), sp = this.sprintK * (1 - a), b = this.gunBase;
     const mg = this.perkKit?.mag, rl = this.cfeel.reload(mg?.reloadT ?? 0, mg?.dur ?? 0), dip = this.cfeel.dip.x * 0.6;
-    const ax = b.x * (1 - a) + 0 * a, ay = b.y * (1 - a) + (this.sightLine ? -this.sightLine : b.y * F.adsY) * a, // t200: own weapons bring the red dot exactly to the crosshair
-      az = b.z * (1 - a) + (this.sightLine ? -0.195 : b.z * F.adsZ) * a;
+    const sa = this.sightAim, ax = b.x * (1 - a) + (sa ? sa[0] : 0) * a, ay = b.y * (1 - a) + (sa ? sa[1] : this.sightLine ? -this.sightLine : b.y * F.adsY) * a, // t200: own weapons bring the red dot exactly to the crosshair
+      az = b.z * (1 - a) + (sa ? sa[2] : this.sightLine ? -0.195 : b.z * F.adsZ) * a;
     const fig = this.bob, bx = Math.cos(fig) * bobA * (1 - 0.75 * a), by = Math.abs(Math.sin(fig)) * bobA * 1.3 * (1 - 0.75 * a);
     this.gun.position.set(
       ax + bx + this.swayX.x + sp * 0.06 + this.rcY.x * 0.2 + rl.x,
@@ -1562,6 +1573,7 @@ export class Possess {
       this.rcP.x + this.swayY.x * 2 - sp * 0.32 - down * 0.9 + rl.rx + dip * 1.5,
       this.rcY.x - this.swayX.x * 2.5 + sp * 0.55 + rl.ry,
       this.gunRoll * this.kick + this.swayX.x * 3 - sp * 0.25 + rl.rz);
+    if (this.old) this.oldArms(st, a);
     if (this.sightGrp) { const lean = 1 - a; this.sightGrp.rotation.set(0.015 * lean, 0.055 * lean, 0.02 * lean); }
     if (this.bottle) {
       const t = F.drinkDur - this.drinkT, show = this.drinkT > 0;
@@ -1586,6 +1598,14 @@ export class Possess {
       };
       m.material = Array.isArray(m.material) ? m.material.map(lift) : lift(m.material); m.userData.lifted = true;
     });
+  }
+  /** t221: the hands on the bow or musket follow what the sim is doing with it. */
+  private oldArms(dt: number, aim: number) {
+    const a = this.old!, u = this.obj; if (!(u instanceof Unit)) return; const t = u.t(this.g), w = this.oldWas, pull = a.arm === 'bow' && (this.firing || this.padFire || u.bowT > 0) && u.cooldown <= 0 && !this.build?.active && !this.g.paused;
+    if (pull && !w.pull) this.g.fpAudio?.shot('bowdraw'); w.pull = pull;
+    const pace = armPace(a.arm, t, u.rateMul), load = Math.min(1, Math.max(0, 1 - (u.cooldown * pace) / (a.arm === 'bow' ? BOW.nock : MUSKET.period)));
+    a.update(this.g.paused ? 0 : dt, { pull, pace, sprint: this.sprintK, aim, sim: { load, back: u.bowT } });
+    if (a.arm === 'musket') { const r = load < 1 ? load : 0; for (const at of [0.42, 0.56]) if (w.busy < at && r >= at) this.g.fpAudio?.shot('ramrod'); w.busy = r; }
   }
   private startDrink(color: string) {
     if (!this.bottle) {
@@ -1625,8 +1645,12 @@ export class Possess {
   }
   /** t209: the window lost focus (a call, another app, alt-tab): nothing stays pressed, so the gun never fires by itself. */
   /** t214: survivors on foot carry a sword besides the gun. */
+  /** t221: thrust with the bayonet, if there is one. */
+  private bayonet() { if (this.spec || this.g.paused || this.build?.active || !this.melee.stab()) return false; this.sprint = false; this.old?.thrust(); return true; }
   private swordToggle() { if (this.melee.toggle()) { this.firing = false; this.setAds(false); this.sayHelp(); } }
-  private sayHelp() { const h = this.root.querySelector('.ps-help'); if (h && !this.touch && this.melee.on) { h.innerHTML = this.melee.help() + ' · WASD move · Shift sprint · H hides this'; h.classList.remove('gone'); setTimeout(() => h.classList.add('gone'), 9000); } }
+  /** t221: how this weapon is fired */
+  private armHelp() { const o = this.obj, a = o instanceof Unit && !o.data.vehicle ? fpArm(o.t(this.g)) : null; return a === 'bow' ? '<b>hold click: draw the bow · let go: shoot</b> (a full draw hits twice as hard)' : a === 'musket' ? 'click: fire · <b>C or middle click: bayonet</b>' : 'click/hold fire'; }
+  private sayHelp(old = false) { const h = this.root.querySelector('.ps-help'); if (h && !this.touch && (this.melee.on || old)) { h.innerHTML = (this.melee.on ? this.melee.help() : 'Mouse aim · ' + this.armHelp() + ' · Right-click aim') + ' · WASD move · Shift sprint · H hides this'; h.classList.remove('gone'); setTimeout(() => h.classList.add('gone'), 9000); } }
   private letGo = () => { this.melee.letGo(); this.firing = this.padFire = false; this.fireId = -1; this.keys.clear(); this.sprint = false; this.padMove.x = this.padMove.y = 0; if (!this.spec && this.alive && this.obj.manual) this.g.possessCtl(this.obj, { ...this.ctl, fire: false, mx: 0, my: 0, mz: 0 }); }; // the sim goes on without frames
   private onLock = () => { this.locked = document.pointerLockElement === this.renderer.domElement; if (!this.locked) { this.firing = false; this.setAds(false); } };
   private onMouse = (e: MouseEvent) => { if (this.locked && !this.g.paused) this.look(e.movementX, e.movementY); };
@@ -1666,6 +1690,7 @@ export class Possess {
     if (k === 'g' && !e.repeat) { if (this.ovr) this.g.overrun?.rounds?.begin(); else this.startWave(); return; }
     if (k === 'r' && !e.repeat) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.perkKit?.reload(); }
     if (k === 'f' && !e.repeat) { if (!this.interact()) this.toggleVehicle(); return; }
+    if (k === 'c' && !e.repeat && this.bayonet()) return; // t221
     if (k === 'c' && !e.repeat && !this.isBug && (this.melee.on || this.melee.canDraw)) { if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); return; } // t214
     if (k === 'l') { if (!e.repeat) this.lampToggle(); return; } // t216
     this.keys.add(k);
@@ -1822,6 +1847,12 @@ export class Possess {
       if (above < -0.2 || above > 3.2) return (t * hz) / S;
     }
     return (lim * hz) / S;
+  }
+  /** t221: where a player's arrow that hit nobody ends up: in the wall, or in the ground. */
+  private stickArrow(eye: THREE.Vector3, d: THREE.Vector3, maxM: number) {
+    const w = this.wall, end = w ? Math.min(maxM, w.dist) : maxM, p = new THREE.Vector3(), h = () => standH(this.g.map, p.x / S, p.z / S);
+    for (let t = 0.5; t <= end; t += 0.25) { p.copy(eye).addScaledVector(d, t); if (p.y <= h()) { if (!this.g.isWaterAt(p.x / S, p.z / S)) this.shotFx.stick(p, d); return; } }
+    if (w && w.dist <= maxM) this.shotFx.stick(w.point, d);
   }
   /** A miss: march the ray to where it meets the ground -> bullet hole + dust. */
   private missImpact(eye: THREE.Vector3, d: THREE.Vector3, maxM: number) {
@@ -2238,7 +2269,8 @@ export class Possess {
       this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1; this.perkKit?.onShot();
       if (o instanceof Tower) { // t216: powder smoke and a flash only from what fires powder; a dart, a melon or a spell has none
         const pw = /^(bullet|shell|flak|rail)$/.test(o.data.projectile ?? 'bullet') && !o.t.combat?.chain && o.t.combat?.devour == null, at = this.towerMuzzle(o); if (pw) { this.mflash.pop(1); this.smoke.shot(at, o.data.id === 'unsc_tank' ? 3 : 1); } else this.flashT = 0; this.flash.position.copy(at); this.flashLight.position.copy(at); }
-      else if (!this.isBug) { this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank/.test(this.vm.kind) ? 3 : 1); if (!/rocket|beam|cannon|scorpion|tank|heli/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
+      else if (this.old?.arm === 'bow') { this.old.shot(); this.flashT = 0; } // t221: no powder in a bow
+      else if (!this.isBug) { this.old?.shot(); this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank|musket/.test(this.vm.kind) ? 3 : 1); if (!/rocket|beam|cannon|scorpion|tank|heli|musket/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
       { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
         this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
         this.punchP.v += rp.cam * a * 30; this.punchY.v += r() * rp.cam * a * 18; }
@@ -2253,13 +2285,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       // t101: hit tick from the enemy the sim actually resolved this shot against (crosshair target or hitscan ray)
       const hitE = best ?? g.manualTgt; g.manualTgt = null;
       if (hitE) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); this.killE = hitE; this.killT = 0.9; this.hitSplat(hitE); this.perkKit?.onHit(hitE); }
-      else if (!railish) { const w = this.wall; if (w && w.dist < Math.min(range, 60) && w.normal.y < 0.7) { this.impacts.ground(w.point, 0xc9bca2, 0.14, w.normal); this.sparks.burst(w.point, w.normal, d, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality, g.reduceFlash); } else this.missImpact(from, d, Math.min(range, 60, w ? w.dist + 0.3 : Infinity)); }
+      else if (!railish) { const w = this.wall; if (this.old?.arm === 'bow') this.stickArrow(from, d, Math.min(range, 60)); if (w && w.dist < Math.min(range, 60) && w.normal.y < 0.7) { this.impacts.ground(w.point, 0xc9bca2, 0.14, w.normal); this.sparks.burst(w.point, w.normal, d, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality, g.reduceFlash); } else this.missImpact(from, d, Math.min(range, 60, w ? w.dist + 0.3 : Infinity)); }
       }
     }
     this.melee.events();
     this.hitT -= dt; this.el.cross.classList.toggle('hit', this.hitT > 0);
     // dynamic crosshair: spreads while moving / sprinting / firing; red X hitmarker on a kill
-    { const sp = Math.round(6 + this.moveK * 7 + this.sprintK * 14 + this.kick * 9); if (sp !== this.crossSp) { this.crossSp = sp; this.el.cross.style.setProperty('--sp', sp + 'px'); } }
+    { const sp = Math.round((this.old?.arm === 'bow' ? 20 - 15 * this.old.draw : 6) + this.moveK * 7 + this.sprintK * 14 + this.kick * 9); if (sp !== this.crossSp) { this.crossSp = sp; this.el.cross.style.setProperty('--sp', sp + 'px'); } }
     if (this.kills !== this.killsSeen) { this.killsSeen = this.kills; this.killMarkT = 0.32; }
     this.killMarkT -= dt; this.el.cross.classList.toggle('kill', this.killMarkT > 0);
     // t101: kill confirm when the enemy you just hit goes down (within ~0.9 s of your hit)
@@ -2288,6 +2320,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.kick = Math.max(0, this.kick - dt * 9);
     this.weaponFeel(dt, bobA); this.melee.view(g.paused ? 0 : dt, moving ? this.moveK * (1 + this.sprintK * 0.8) : 0, this.sprintK, this.bob, this.cfeel.timeScale); this.melee.hud(this.root.querySelector('.ps-me'));
     this.updateAds(dt);
+    if (o instanceof Unit && !o.data.vehicle) { const tr = g.unitTier(o.data.id); if (this.tierWas >= 0 && tr !== this.tierWas && (this.old || fpArm(o.t(g)))) { this.setAds(false); void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); this.sayHelp(true); } this.tierWas = tr; } // t221: upgraded while you hold it
     if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.setAds(false); this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
     this.ambient(dt, eye);
     this.hud(dt);
@@ -3041,13 +3074,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     show(ad, (this.canIron || this.canScope) && !building); ad?.classList.toggle('on', this.ads || this.melee.guarding);
     const bl = this.melee.on, kn = this.melee.knight, put = (el: HTMLElement | null, html: string) => { if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } }; // t214
     put(ad, bl ? `🛡<small>${kn ? 'SHIELD' : 'PARRY'}</small>` : '🎯<small>AIM</small>'); show(q('tover'), bl && !building); show(q('tstab'), bl && !building);
-    const sw = q('tsword'); show(sw, (bl || this.melee.canDraw) && !building); put(sw, kn ? '💥<small>BASH</small>' : bl ? '🔫<small>GUN</small>' : '🗡<small>SWORD</small>');
+    const sw = q('tsword'); show(sw, (bl || this.melee.canDraw || this.melee.bayonet) && !building); put(sw, this.melee.bayonet ? '🗡<small>STAB</small>' : kn ? '💥<small>BASH</small>' : bl ? '🔫<small>GUN</small>' : '🗡<small>SWORD</small>');
     bd?.classList.toggle('on', building);
     const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null; myDowned?: () => { reviver: number } | null } | null, st = ov?.myStation?.(), dn = ov?.myDowned?.();
     const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
-    const f = this.el.fire, fl = building ? this.build!.verb : this.melee.on ? 'SLASH' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
+    const f = this.el.fire, fl = building ? this.build!.verb : this.melee.on ? 'SLASH' : this.old?.arm === 'bow' ? 'DRAW' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
   }
   private drawMini() {
     const c = this.mini.getContext('2d'); if (!c) return;

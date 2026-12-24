@@ -6,6 +6,7 @@ import type { Enemy } from '../entities/Enemy';
 import { Unit } from '../entities/Unit';
 import { SWINGS, bladeAt, idleMelee, type SwingKind } from '../data/melee';
 import { isKnight, MELEE, type MeleeEv } from '../systems/Melee';
+import { fpArm } from '../data/arms';
 import { standH } from '../data/terrain';
 import { FpMelee } from './fpMelee';
 import { Knight3D, longswordMesh } from './knight3d';
@@ -61,6 +62,9 @@ export class MeleeKit {
   get on(): boolean { const u = this.u; return !!u && !u.data.vehicle && !u.garrison && (isKnight(u) ? this.h.g.melee.armed(u) : this.drawn); }
   /** Can this one draw a sword? (every survivor on foot who isn't a knight already) */
   get canDraw(): boolean { const u = this.u; return !!u && !!this.h.g.overrun && !u.data.vehicle && !u.garrison && !isKnight(u); }
+  /** t221: a musket with a bayonet in your hands? */
+  get bayonet(): boolean { const u = this.u; return !!u && !u.garrison && !u.data.vehicle && fpArm(u.t(this.h.g)) === 'musket'; }
+  stab() { if (!this.bayonet) return false; this.n++; this.k = 2; return true; }
   get guarding() { return this.on && this.holds.size > 0; }
 
   blow(k: 0 | 1 | 2 | 3) { if (!this.on) return; this.n++; this.k = k; }
@@ -69,8 +73,8 @@ export class MeleeKit {
   wheel(dy: number) { const t = performance.now(); if (t - this.wheelT < 160) return; this.wheelT = t; this.blow(dy < 0 ? 1 : 2); } // like Chivalry: up overhead, down stab
   toggle(on = !this.drawn) { if (!this.canDraw || on === this.drawn) return false; this.drawn = on; this.letGo(); this.h.g.fpAudio?.shot(on ? 'draw' : 'scope'); this.h.reload(); return true; }
   /** what goes to the sim with every order */
-  ctl() { const on = this.on; return on ? { atk: this.n, atkK: this.k, guard: this.guarding, ...(this.canDraw ? { sword: true } : {}) } : this.canDraw ? { sword: false } : {}; }
-  get sig() { return this.on ? this.n * 2 + (this.guarding ? 1 : 0) : -1; }
+  ctl() { const on = this.on; if (!on && this.bayonet) return { atk: this.n, atkK: 2 }; return on ? { atk: this.n, atkK: this.k, guard: this.guarding, ...(this.canDraw ? { sword: true } : {}) } : this.canDraw ? { sword: false } : {}; }
+  get sig() { return this.on ? this.n * 2 + (this.guarding ? 1 : 0) : this.bayonet ? this.n * 2 : -1; }
 
   /** The arms for the camera (null = no blade in hand). */
   arms(): FpMelee | null {

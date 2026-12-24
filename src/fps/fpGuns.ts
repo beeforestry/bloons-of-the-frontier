@@ -9,8 +9,8 @@ import { CAMOS, RETICLES, type CamoId, type ReticleId } from '../data/looks';
 export type FpGunKind = 'carbine' | 'marksman' | 'heavy';
 /** Weapon held on foot -> model (guns of the 2D troop / survival class). */
 export const FP_GUN: Record<string, FpGunKind> = { marine: 'carbine', odst: 'carbine', sniper_monkey: 'marksman', spartan: 'heavy', super_monkey: 'heavy' };
-type V2 = [number, number]; type V3 = [number, number, number];
-type Mat = 'steel' | 'poly' | 'tan' | 'dark' | 'bright' | 'glove' | 'pad' | 'cloth' | 'glass' | 'glow' | 'holo';
+export type V2 = [number, number]; export type V3 = [number, number, number];
+export type Mat = 'steel' | 'poly' | 'tan' | 'dark' | 'bright' | 'glove' | 'pad' | 'cloth' | 'glass' | 'glow' | 'holo' | 'wood' | 'brass';
 
 /** What a gun looks like beyond its model: colour of the lit parts and reticle, shape on the glass, paint. */
 export interface GunLook { sleeve?: number; glow?: number; reticle?: ReticleId; camo?: CamoId }
@@ -60,6 +60,8 @@ function material(m: Mat, sleeve: number, glow: number, reticle = 0): THREE.Mate
     case 'pad': return std({ color: 0x17181a, metalness: 0, roughness: 0.6 });
     case 'cloth': return std({ color: sleeve, metalness: 0, roughness: 1, normalMap: tex('fabric_n', 5), normalScale: n(0.6) });
     case 'glass': return new THREE.MeshStandardMaterial({ color: 0x27404a, metalness: 0.9, roughness: 0.06, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+    case 'wood': return std({ color: 0x6b4426, metalness: 0, roughness: 0.55, map: tex('wood', 5, true), normalMap: tex('wood_n', 5), normalScale: n(0.25) }); // t221: stocks and bows
+    case 'brass': return std({ color: 0xb98a3c, metalness: 0.9, roughness: 0.32 });
     case 'holo': return holo(glow, reticle);
     case 'glow': return new THREE.MeshBasicMaterial({ color: glow, toneMapped: false, vertexColors: true });
   }
@@ -90,7 +92,7 @@ float gn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
 }
 
 /** Collects parts per material, with baked shading in the vertex colours. */
-class Kit {
+export class Kit {
   parts = new Map<Mat, THREE.BufferGeometry[]>();
   add(m: Mat, g: THREE.BufferGeometry, wear = 1, shade = 1) {
     const q = g.index ? g.toNonIndexed() : g, n = q.attributes.normal, c = new Float32Array(n.count * 3);
@@ -133,10 +135,11 @@ class Kit {
     const d = b.clone().sub(a), g = new THREE.CapsuleGeometry(r, Math.max(1e-4, d.length()), 3, 10); g.scale(sx, 1, 1);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); const c = a.clone().add(b).multiplyScalar(0.5); return this.add(m, g.translate(c.x, c.y, c.z), 1, shade);
   }
-  build(sleeve: number, glow: number, reticle = 0) {
+  /** `over`: this weapon's own finish for a material. */
+  build(sleeve: number, glow: number, reticle = 0, over: Partial<Record<Mat, THREE.MeshStandardMaterialParameters>> = {}) {
     const out = new THREE.Group();
     for (const [m, gs] of this.parts) {
-      const mesh = new THREE.Mesh(mergeGeometries(gs)!, material(m, sleeve, glow, reticle)); mesh.name = 'fpgun_' + m; mesh.castShadow = mesh.receiveShadow = false; mesh.userData.lifted = true; // own finish: no self-glow
+      const mesh = new THREE.Mesh(mergeGeometries(gs)!, material(m, sleeve, glow, reticle)); if (over[m]) (mesh.material as THREE.Material).setValues(over[m]!); mesh.name = 'fpgun_' + m; mesh.castShadow = mesh.receiveShadow = false; mesh.userData.lifted = true; // own finish: no self-glow
       if (m === 'glass' || m === 'holo') mesh.renderOrder = 4; out.add(mesh); for (const g of gs) g.dispose();
     }
     return out;
@@ -158,7 +161,7 @@ function handguard(k: Kit, m: Mat, z0: number, z1: number, y: number, h: number,
 }
 
 /** A gloved hand whose fingers wrap an axis (a grip, a handguard). Local frame: axis = Y, fingers sweep from angle a0 to a1 around it. */
-function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; sweep: number; gap?: number; wrist: V3; elbow: V3; trigger?: V3; thumb: [number, number]; flip?: number }) {
+export function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; sweep: number; gap?: number; wrist: V3; elbow: V3; trigger?: V3; thumb: [number, number]; flip?: number; /** one-colour sleeve instead of the soldiers' camouflage */ plain?: boolean }) {
   const V = (p: V3) => new THREE.Vector3(...p), ax = V(o.axis).normalize(), at = V(o.at), u = V(o.from).addScaledVector(ax, -V(o.from).dot(ax)).normalize(), v = new THREE.Vector3().crossVectors(ax, u).multiplyScalar(o.flip ?? 1);
   const P = (t: number, h: number, r: number) => at.clone().addScaledVector(ax, h).addScaledVector(u, Math.cos(t) * r).addScaledVector(v, Math.sin(t) * r);
   const gap = o.gap ?? 0.0195, wrist = V(o.wrist);
@@ -180,7 +183,7 @@ function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; sweep: num
     for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), t = Math.atan2(z, x), f = 1 + folds * (Math.sin(y * 95 + Math.sin(t * 2 + y * 20) * 1.7) * 0.6 + Math.sin(t * 3 + y * 46) * 0.4); a.setXYZ(i, x * f * 1.07, y, z * f * 0.95); }
     const dye = folds ? Array.from({ length: a.count }, (_, i) => { // soft camouflage blotches, darker in the folds
       const x = a.getX(i) * 40, y = a.getY(i) * 26, z = a.getZ(i) * 40, v = Math.sin(x + Math.sin(y * 1.3 + z)) + Math.sin(y * 1.7 + z * 0.8 + 2) + 0.6 * Math.sin(z * 1.9 - y * 0.6);
-      return (v > 0.75 ? 0.42 : v < -0.7 ? 1.25 : 0.8) * (0.86 + 0.14 * Math.sin(a.getY(i) * 95)); }) : null, ix = g.index;
+      return (o.plain ? 0.95 : v > 0.75 ? 0.42 : v < -0.7 ? 1.25 : 0.8) * (0.86 + 0.14 * Math.sin(a.getY(i) * 95)); }) : null, ix = g.index;
     g.computeVertexNormals(); k.add(m, g.applyQuaternion(q).translate(wrist.x, wrist.y, wrist.z), 1);
     if (dye && ix) { const c = k.parts.get(m)!.slice(-1)[0].attributes.color as THREE.BufferAttribute; for (let i = 0; i < c.count; i++) { const v = c.getX(i) * dye[ix.getX(i)]; c.setXYZ(i, v, v, v); } } };
   lathe('glove', [[0.001, -0.012], [0.024, -0.01], [0.0275, 0.004], [0.0285, 0.03], [0.031, 0.05], [0.029, 0.054]]);
@@ -189,7 +192,7 @@ function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; sweep: num
   lathe('cloth', sl, 0.06);
 }
 
-export interface FpGun { group: THREE.Group; muzzle: THREE.Vector3; /** height of the sight line above the origin */ sight: number; base: V3; phoneBase: V3 }
+export interface FpGun { group: THREE.Group; muzzle: THREE.Vector3; /** height of the sight line above the origin */ sight: number; base: V3; phoneBase: V3; /** where it sits while aiming, if not with a sight at the eye */ aim?: V3 }
 
 export function fpGun(kind: FpGunKind, o: GunLook = {}): FpGun {
   const k = new Kit(), hv = kind === 'heavy', mk = kind === 'marksman', body: Mat = mk ? 'tan' : 'poly', W = hv ? 0.046 : 0.036, B = 0.03; // B = bore height
