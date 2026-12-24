@@ -105,7 +105,7 @@ const parts = {
   }),
   bots: () => session('AI squadmates on their own (Isla de Cabras)', { bots: '3' }, async ({ frames, sim, pg, E, until, shot, P, check, start }) => {
     await start();
-    await E(() => { const o = window.__overrun; o.noBrains(false); for (const p of [10, 11, 12]) o.addPoints(1500, p); });
+    await E(() => { const o = window.__overrun; o.bare(); o.noBrains(false); for (const p of [10, 11, 12]) o.addPoints(1500, p); });
     check(await sim(() => [10, 11, 12].every((id) => window.__overrun.state().players.find((p) => p.pid === id).fp.length > 0), 20), 'each buys a perk with its own ★');
     check(await sim(() => window.__game.g.towers.filter((t) => t.owner >= 10).length >= 3, 25), 'they build towers');
     await E(() => { for (const p of [10, 11, 12]) window.__overrun.addPoints(6000, p); });

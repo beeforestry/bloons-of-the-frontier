@@ -65,6 +65,16 @@ with sync_playwright() as p:
     # monsters show up on the client too
     host.evaluate("() => { window.__overrun.noSpawn(true); window.__overrun.spawnNear('hunter', 2, 200, 1); }")
     check(bool(until(cl, "window.__overrun.state().monsters >= 2", 30000)), 'client mirrors the hive monsters')
+    # t214: the client's sword — one slash of its own clears what stands in front of it, on the host; its raised shield is seen there too
+    host.evaluate('''() => { const o = window.__overrun, g = window.__game.g, u = o.ov.player(1).unit; o.killMobs(); o.spawnNear('hunter', 3, 60, 1);
+      [...o.ov.mobs].filter((e) => e.alive).forEach((e, i) => { e.x = u.x + 20; e.y = u.y + (i - 1) * 9; e.speedK = 0; e.stunT = 60; }); }''')
+    until(cl, "window.__game.g.enemies.filter((e) => e.alive).length >= 3", 20000)
+    k0 = host.evaluate("window.__overrun.ov.player(1).kills")
+    cl.evaluate("() => { const P = window.__possess.cur, u = P.obj; P.aimAt(u.x + 20, u.y, P.groundAt(u.x + 20, u.y) + 1); P.melee.blow(0); }")
+    check(bool(until(host, f"window.__overrun.ov.player(1).kills >= {k0} + 3", 30000)), "one slash of the client's knight fells the three bugs in front of it (host)")
+    check(bool(until(cl, "window.__possess.cur.melee.state().kills >= 3", 20000)), '...and the client is told what it cut')
+    cl.evaluate("() => window.__possess.cur.melee.guard('t', true)")
+    check(bool(until(host, "(window.__overrun.ov.player(1).unit.mel?.block ?? 0) > 0.9", 20000)), 'the raised shield reaches the host'); cl.evaluate("() => window.__possess.cur.melee.guard('t', false)")
     # client points + tower placement through the host
     host.evaluate("() => window.__overrun.addPoints(300, 1)")
     check(bool(until(cl, "window.__overrun.ov.me.points >= 300", 30000)), 'client sees its points')
@@ -87,7 +97,7 @@ with sync_playwright() as p:
     cl.evaluate("() => { window.__seen = ''; const f = () => { const t = document.querySelector('.ps-spec')?.innerText ?? ''; if (/is reviving you/.test(t)) window.__seen = t; requestAnimationFrame(f); }; f(); }")
     check(bool(until(host, "/revive/.test(document.getElementById('ov-prompt').textContent)", 30000)), 'the host gets the revive prompt'); host.keyboard.press('f')
     check(bool(until(cl, "/P1 is reviving you/.test(window.__seen)", 30000)), 'the client sees who is reviving them')
-    check(bool(until(cl, "window.__overrun.ov.me.role === 'survivor' && !window.__possess.cur.spec && window.__possess.cur.state().id === 'knight'", 30000)), 'the client is back in its own buggy')
+    check(bool(until(cl, "window.__overrun.ov.me.role === 'survivor' && !window.__possess.cur.spec && window.__possess.cur.state().id === 'knight'", 30000)), 'the client is back in its own armour')
     # the other way round: the client revives the host
     host.evaluate("() => window.__overrun.killUnit(0)")
     check(bool(until(host, "window.__overrun.ov.me.role === 'down' && window.__possess.cur && window.__possess.cur.spec", 30000)), 'the host can go down too and watch the client')

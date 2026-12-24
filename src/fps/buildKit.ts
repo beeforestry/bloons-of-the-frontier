@@ -12,6 +12,8 @@ export type Surf = 'hull' | 'conc' | 'pale' | 'dark' | 'rust' | 'cor' | 'bag' | 
 const TILE: Record<Surf, number> = { hull: 3.2, conc: 2.2, pale: 3, dark: 1, rust: 1.6, cor: 1.5, bag: 0.55, glow: 1, sign: 1, link: 0.15 };
 /** Lift for source photos that are darker than the thing they stand for. */
 const GAIN: Partial<Record<Surf, number>> = { cor: 1.9, conc: 1.2 };
+/** Low quality has no environment light: lift the paint by as much as the sky gives it on medium. */
+const LOW = 2.2;
 
 // ---------------------------------------------------------------------------------------------- textures
 const rng = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -117,7 +119,7 @@ export function surf(k: Surf): THREE.Material {
     const mp: Maps = k === 'hull' ? hullMaps(q) : k === 'bag' ? burlapMaps(q) : k === 'sign' ? { map: signTex() } : k === 'pale' ? { map: file('plaster', true), ...(q >= 2 ? { normal: file('plaster_n', false) } : {}) } : k === 'conc' ? { map: file('concrete', true), ...(q >= 2 ? { normal: file('concrete_n', false) } : {}) }
       : k === 'rust' ? { map: file('rust', true), ...(q >= 2 ? { normal: file('rust_n', false) } : {}) } : k === 'cor' ? { map: file('tank_iron', true), ...(q >= 1 ? { normal: file('tank_iron_n', false) } : {}) } : ({} as Maps);
     const extra = k === 'sign' ? { alphaTest: 0.35, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : {};
-    m = q <= 0 ? new THREE.MeshLambertMaterial({ map: mp.map ?? null, vertexColors: true, ...extra })
+    m = q <= 0 ? new THREE.MeshLambertMaterial({ map: mp.map ?? null, vertexColors: true, color: new THREE.Color().setScalar(LOW), ...extra }) // no sky light on this material
       : new THREE.MeshStandardMaterial({ map: mp.map ?? null, normalMap: mp.normal ?? null, roughnessMap: mp.rough ?? null, vertexColors: true, metalness: { hull: 0.32, dark: 0.55, rust: 0.25, cor: 0.35 }[k as string] ?? 0, roughness: mp.rough ? 1 : ({ dark: 0.5, rust: 0.85, cor: 0.6, sign: 0.75 } as Record<string, number>)[k] ?? 0.95, ...extra });
   }
   m.name = 'bld_' + k; MATS.set(key, m); return m;

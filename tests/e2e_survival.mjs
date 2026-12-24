@@ -57,11 +57,9 @@ try {
   check(!e0.drop && !e0.surging && e0.dropT > 30 && e0.surgeT > 60, `a calm start: first drop in ${Math.round(e0.dropT)}s, first surge in ${Math.round(e0.surgeT)}s`);
 
   // ---- supply drop
-  const m0 = (await E(() => window.__overrun.state().mobs));
-  const d = await E(() => window.__overrun.landDrop());
+  const [m0, d, m1] = await E(() => { const o = window.__overrun, a = o.state().mobs, d = o.landDrop(); return [a, d, o.state().mobs]; }); // in one go: the hive keeps coming meanwhile
   const u0 = await me(), dm = Math.hypot(d.x - u0.unit.x, d.y - u0.unit.y) * (await E(() => window.__overrun.ov.S));
   check(!!d && dm >= 17 && dm <= 41, `a supply drop lands ${dm.toFixed(0)} m away`);
-  const m1 = await E(() => window.__overrun.state().mobs);
   check(m1 - m0 === 4, `…with bugs on it (${m1 - m0})`);
   await E(() => { window.__overrun.noSpawn(true); window.__overrun.killMobs(); });
   check(await feedHas(/Supply drop — \d+ m/), '…the feed says how far and which way');
@@ -84,6 +82,7 @@ try {
 
   // ---- each boon
   await E(() => window.__overrun.landDrop()); await toDrop();
+  await E(() => window.__overrun.bare()); // (without the rifleman's own Hollow Point)
   check(await openWith('fury') === '', 'boon: Fury');
   const pk = await E(() => window.__overrun.perks());
   check(pk.furyT > 25 && pk.dmg === 2, `…double damage for ${Math.round(pk.furyT)}s (×${pk.dmg})`);

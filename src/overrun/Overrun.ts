@@ -1080,6 +1080,8 @@ export class Overrun {
           enemy: p.enemy ? { id: p.enemy.data.id, x: Math.round(p.enemy.x), y: Math.round(p.enemy.y), hp: Math.round(p.enemy.hp), max: p.enemy.maxHp, manual: !!p.enemy.manual } : null })) }),
       setTime: (s: number) => { this.timeLeft = Math.max(0, s); if (this.timeLeft <= 0 && this.phase === "live") this.end("survivors"); },
       noSpawn: (on: boolean) => { this.noSpawn = on; },
+      /** t214: take away the perks everybody started with */
+      bare: () => { for (const p of this.players) { p.fp = []; if (p.unit?.alive) this.applyPerks(p); } },
       /** t141: the navmesh route between two map points (null = none reaches) */
       navPath: (ax: number, ay: number, bx: number, by: number) => morroNav()?.path(ax, ay, rawH(g.map, ax, ay), bx, by, rawH(g.map, bx, by)) ?? null,
       addPoints: (n: number, pid = this.localPid) => { const p = this.player(pid); if (p) { p.points += n; p.earned += n; } return p?.points ?? 0; },
