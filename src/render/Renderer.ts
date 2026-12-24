@@ -1281,7 +1281,7 @@ export class Renderer {
     const cols = ['#5c080e', '#7a0c13', '#94131b', '#690a13', '#ab1c24', '#820f17'];
     for (let i = 0; i < count; i++) { // outer worms first, the ones on top of the heap last
       const u = 1 - (i + 0.5) / count, seed = (e.uid * 1.73 + i * 2.39996) % 6.28318, k = (i * 37 % 100) / 100, turn = i % 2 ? 1 : -1;
-      const orbit = seed + time * (0.7 + k * 0.8) * turn + Math.sin(time * 1.7 + seed * 3) * 0.35, ring = R * (0.12 + 0.82 * Math.sqrt(u)) * (1 + 0.08 * Math.sin(time * 3 + seed));
+      const orbit = seed + time * (0.7 + k * 0.8) * turn + Math.sin(time * 1.7 + seed * 3) * 0.35, ring = R * (0.05 + 0.78 * Math.sqrt(u)) * (1 + 0.08 * Math.sin(time * 3 + seed));
       // the heap strings out: this worm sits a little way back on the path just crawled
       let lag = Math.max(0, k * 1.25 - 0.2) * R * 1.1, px = e.x, py = e.y;
       for (let j = 0; j < m.x.length && lag > 0; j++) { const sx = m.x[j] - px, sy = m.y[j] - py, l = Math.hypot(sx, sy); if (l > lag) { px += sx / l * lag; py += sy / l * lag; lag = 0; } else { px = m.x[j]; py = m.y[j]; lag -= l; } }
@@ -1292,15 +1292,17 @@ export class Renderer {
         const far = R * (m.big ? 0.9 + k * 1.5 : 0.75 + k * 0.5) * fly, a = orbit + (k - 0.5) * 0.8, pu = m.big ? 0.35 : 0.75;
         ox += (Math.cos(a) + m.dx * pu) * far; oy += (Math.sin(a) + m.dy * pu) * far * 0.8; if (s < 0.4) up += Math.sin(s / 0.4 * Math.PI) * R * (m.big ? 1.5 : 0.5) * near;
       }
-      const wx = px + ox, wy = py + oy - up, len = (17 + k * 9) * sc, wave = time * (7 + k * 3) + seed;
+      const wx = px + ox, wy = py + oy - up, len = (23 + k * 9) * sc, wave = time * (7 + k * 3) + seed;
       // heads point round the heap while it churns, along the lane at its rim, and home again after a hit
-      const home = Math.atan2(-oy, -ox), rim = orbit + turn * 1.45, dir = fly > 0.15 && since > back * 0.35 ? home : rim + Math.sin(time * 1.3 + seed) * 0.6, cs = Math.cos(dir), sn = Math.sin(dir) * 0.72, bend = (2.6 + 1.6 * (fly > 0.1 ? 1 : 0)) * sc;
-      // five points head to tail with a wave running back along them
-      const p = this.wormP; for (let j = 0; j < 5; j++) { const t = j / 4 - 0.5, q = Math.sin(wave - j * 1.5) * bend * (0.7 + j * 0.12) + (0.25 - t * t) * 9 * sc * turn; p[j * 2] = wx - cs * len * t - sn * q; p[j * 2 + 1] = wy - sn * len * t + cs * q * 0.8; }
-      const lw = (3.7 + k * 1.3) * sc, base = e.ally ? '#c934c4' : e.hitFlash > 0 && (m.big || fly > 0.3) ? '#e23b44' : cols[(i * 5 + e.uid) % cols.length];
-      this.wormStroke(0, 4, '#22030a', lw * 0.72 + 2 * sc); this.wormStroke(0.6, 3, '#22030a', lw + 2 * sc); // thin head and tail, thick middle
-      this.wormStroke(0, 4, base, lw * 0.72); this.wormStroke(0.6, 3, base, lw);
-      c.translate(-0.2 * lw, -0.24 * lw); this.wormStroke(0.8, 2.6, 'rgba(255,190,190,0.55)', Math.max(0.9, lw * 0.2)); c.translate(0.2 * lw, 0.24 * lw); // wet shine
+      const home = Math.atan2(-oy, -ox), rim = orbit + turn * 1.45, dir = fly > 0.15 && since > back * 0.35 ? home : rim + Math.sin(time * 1.3 + seed) * 0.6;
+      // six points head to tail: most lie curled round the heap, with a wave running back along it
+      const p = this.wormP, curl = (i % 5 === 4 ? turn : -turn) * (1.7 + (i * 53 % 100) / 100 * 1.6), wag = fly > 0.1 ? 0.75 : 0.45; let x = 0, y = 0, mx = 0, my = 0;
+      for (let j = 0; j < 6; j++) { p[j * 2] = x; p[j * 2 + 1] = y; mx += x / 6; my += y / 6; const q = dir + Math.PI + curl * (j / 5 - 0.5) + wag * Math.sin(wave - j * 1.3); x += Math.cos(q) * len / 5; y += Math.sin(q) * len / 5 * 0.8; }
+      for (let j = 0; j < 6; j++) { p[j * 2] += wx - mx; p[j * 2 + 1] += wy - my; }
+      const lw = (3.3 + k * 1.1) * sc, base = e.ally ? '#c934c4' : e.hitFlash > 0 && (m.big || fly > 0.3) ? '#e23b44' : cols[(i * 5 + e.uid) % cols.length];
+      this.wormStroke(0, 5, '#22030a', lw * 0.72 + 2 * sc); this.wormStroke(0.7, 3.7, '#22030a', lw + 2 * sc); // thin head and tail, thick middle
+      this.wormStroke(0, 5, base, lw * 0.72); this.wormStroke(0.7, 3.7, base, lw);
+      c.translate(-0.2 * lw, -0.24 * lw); this.wormStroke(0.9, 3, 'rgba(255,190,190,0.55)', Math.max(0.9, lw * 0.2)); c.translate(0.2 * lw, 0.24 * lw); // wet shine
     }
     c.restore();
     if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.28)'; c.beginPath(); c.ellipse(e.x, e.y, w * 0.48, h * 0.42, 0, 0, 7); c.fill(); }
@@ -1310,10 +1312,10 @@ export class Renderer {
     if (e.maxHp > 1 && e.hp < e.maxHp) this.bar(e.x, e.y - h * 0.6 - 4, e.isSplitChild ? 22 : 30, e.hp / e.maxHp, '#ff5a5a', e.uid);
   }
 
-  private wormP = new Float32Array(10);
+  private wormP = new Float32Array(12);
   /** Stroke the current worm (wormP) from point a to point b (fractions allowed) as one smooth curve. */
   private wormStroke(a: number, b: number, col: string, lw: number) {
-    const c = this.ctx, p = this.wormP, X = (t: number, o: number) => { const i = Math.min(3, Math.floor(t)), f = t - i; return p[i * 2 + o] * (1 - f) + p[i * 2 + 2 + o] * f; };
+    const c = this.ctx, p = this.wormP, X = (t: number, o: number) => { const i = Math.min(4, Math.floor(t)), f = t - i; return p[i * 2 + o] * (1 - f) + p[i * 2 + 2 + o] * f; };
     c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(X(a, 0), X(a, 1)); let q = Math.floor(a) + 1;
     for (; q < b; q++) { const e = Math.min(b, q + 1), l = e >= b; c.quadraticCurveTo(p[q * 2], p[q * 2 + 1], l ? X(e, 0) : (p[q * 2] + p[q * 2 + 2]) / 2, l ? X(e, 1) : (p[q * 2 + 1] + p[q * 2 + 3]) / 2); }
     c.stroke();
