@@ -24,7 +24,7 @@ with sync_playwright() as p:
     pages = []
     for b in procs:
         ctx = b.new_context(viewport={'width': 900, 'height': 560})
-        ctx.add_init_script(f"localStorage.setItem('bof.tutorialDone','1');localStorage.setItem('bof.relay','{RELAY}')")
+        ctx.add_init_script(f"localStorage.setItem('bof.tutorialDone','1');localStorage.setItem('bof.relay','{RELAY}');localStorage.setItem('bof.relayBatch','1')")
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pages.append(pg)
     host, cl = pages
     host.goto(BASE + '?fpq=low'); host.wait_for_selector('#menu-defense:not([disabled])'); host.click('#menu-defense'); host.wait_for_selector('.mode-pick')
