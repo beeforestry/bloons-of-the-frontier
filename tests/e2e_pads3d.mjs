@@ -19,7 +19,7 @@ const OUT = path.join(ROOT, 'screenshots', 'pads3d'); mkdirSync(OUT, { recursive
 let srv = null, base = urlArg;
 if (!base) {
   const port = 4800 + Math.floor(Math.random() * 500);
-  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST ?? path.join(ROOT, 'dist')], { stdio: 'ignore' });
   base = `http://127.0.0.1:${port}/`;
   await new Promise((r) => setTimeout(r, 800));
 }
@@ -49,7 +49,7 @@ const padInfo = () => E(() => {
   }
   return out;
 });
-const fxSig = () => E(() => { const P = window.__possess.cur, a = []; const take = (r) => r.traverse((o) => { if (o.name === 'reactor_ring' || o.name === 'tesla_ring' || o.name === 'depot_beacon' || o.name === 'obelisk_shard') a.push(+(o.rotation.z + o.rotation.y).toFixed(4)); });
+const fxSig = () => E(() => { const P = window.__possess.cur, a = []; const take = (r) => r.traverse((o) => { if (o.name === 'reactor_ring' || o.name === 'tesla_ring' || o.name === 'depot_beacon' || o.name === 'obelisk_shard' || o.name === 'hq_dish' || o.name === 'hq_gun') a.push(+(o.rotation.z + o.rotation.y).toFixed(4)); });
   for (const m of P.padModels.values()) take(m.root); for (const m of P.towerModels.values()) take(m.root); return a.join(','); });
 const look = (x, y, d = 9, side = 1) => E(([x, y, d, side]) => { const P = window.__possess.cur, o = P.obj, S = P.padModels.size ? [...P.padModels].map(([b, m]) => m.root.position.x / b.x)[0] : 0.125;
   o.x = x + (d / S) * 0.75 * side; o.y = y + (d / S) * 0.65; P.aimAt(x, y, P.groundAt(x, y) + 1.4); }, [x, y, d, side]);
