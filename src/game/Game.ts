@@ -91,7 +91,16 @@ export const BODY_M = 0.35;
 /** t108: first-person solid footprints in METRES (measured from the 3D models: median radius of the model at knee..chest height).
  *  Before t108 these were fixed map-pixel radii (rock/log 26 px, tower 20 px, HQ 70 px, pad 40 px) — 2.5x too big on the
  *  0.125 m/px El Morro / Isla de Cabras maps, so every tower, log and the HQ had a wide invisible wall around it. */
-export const SOLID_M = { rock: 2.0, log: 0.2, hqHalf: 3, padHalf: 1.7, tower: 0.9 } as const;
+export const SOLID_M = { rock: 2.0, log: 0.2, /** the watch house that stands for the HQ in survival */ hqHalf: 3, /** t213: the base's HQ, and its pad buildings (they were 3.4 m toys) */ baseHalf: 4.4, padHalf: 3.8, tower: 0.9 } as const;
+/** t213: half width of the way through the sandbags to a base building's door (south side), and how deep it goes. */
+export const DOOR_M = 1.0, DOOR_DEEP_M = 1.15;
+/** Half size (m) of a base building's solid. */
+export const buildingHalf = (b: { isHQ: boolean }, overrun: boolean) => (b.isHQ ? (overrun ? SOLID_M.hqHalf : SOLID_M.baseHalf) : SOLID_M.padHalf);
+/** How deep (m) a body at dx, dy metres from its centre sits in a base building (<= 0 = outside); the way to the door is open. */
+export function buildingDepthM(b: { isHQ: boolean }, overrun: boolean, dx: number, dy: number): number {
+  const h = buildingHalf(b, overrun) + BODY_M, d = Math.min(h - Math.abs(dx), h - Math.abs(dy)); if (d <= 0) return d;
+  if (!overrun && dy > h - DOOR_DEEP_M && Math.abs(dx) < DOOR_M - BODY_M) return 0; return d;
+}
 export const TOWER_SOLID_M: Record<string, number> = {
   dart_monkey: 0.35, ninja_monkey: 0.35, wizard_monkey: 0.35, super_monkey: 0.35, sniper_monkey: 0.35, boomerang_monkey: 0.35, glue_slinger: 0.4,
   money_monkey: 0.85, banana_drop: 0.95, unsc_autoturret: 1.2, unsc_rail: 1.2, unsc_flak: 1.2, unsc_firebase: 1.55, unsc_depot: 0.9,
@@ -962,7 +971,8 @@ export class Game {
     const k = 1 / (this.map.mpp ?? 0.05);
     for (const o of this.obstacles) if (o.alive) { const r = ((o.kind === 'rock' ? SOLID_M.rock : SOLID_M.log) + BODY_M) * k; if ((o.x - x) ** 2 + (o.y - y) ** 2 < r * r) return false; }
     for (const t of this.towers) if (t.alive) { const r = ((TOWER_SOLID_M[t.data.id] ?? SOLID_M.tower) + BODY_M) * k; if ((t.x - x) ** 2 + (t.y - y) ** 2 < r * r) return false; }
-    for (const b of this.buildings) if (b.alive) { const h = ((b.isHQ ? SOLID_M.hqHalf : SOLID_M.padHalf) + BODY_M) * k; if (Math.abs(b.x - x) < h && Math.abs(b.y - y) < h) return false; }
+    for (const b of this.buildings) if (b.alive) { // t213: someone standing where a building goes up may walk out of it
+      const ov = !!this.overrun, d = buildingDepthM(b, ov, (x - b.x) / k, (y - b.y) / k); if (d > 0 && (fx == null || fy == null || d >= buildingDepthM(b, ov, (fx - b.x) / k, (fy - b.y) / k) - 1e-6)) return false; }
     // t101b: parked Raider Buggies / Bulwark Scorpions are solid. A body already overlapping one (spawned / just stepped out) may only move outward.
     if (this.parked.length) { const d = this.parkedDepth(x, y); if (d > 0 && (fx == null || fy == null || d >= this.parkedDepth(fx, fy) - 1e-6)) return false; }
     // t123: OSM buildings first person draws (ruin walls, magazine, battery, park hall, pavilion posts) — same "only outward" rule

@@ -10,7 +10,7 @@ import { generateSoloNavMesh } from 'recast-navigation/generators';
 import type { Game } from '../game/Game';
 import { groundH, rawH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
-import { SOLID_M, BODY_M } from '../game/Game';
+import { SOLID_M, BODY_M, buildingDepthM } from '../game/Game';
 
 export interface Nav {
   mesh: NavMesh; q: NavMeshQuery; mpp: number; cell: number;
@@ -31,12 +31,12 @@ export function staticFree(g: Game) {
   const m = g.map, mpp = m.mpp ?? 0.05, k = 1 / mpp, ter = m.terrain;
   const height = g.overrun?.rounds ? rawH : groundH;
   const obs = g.obstacles.filter((o) => o.alive).map((o) => ({ x: o.x, y: o.y, r: ((o.kind === 'rock' ? SOLID_M.rock : SOLID_M.log) + BODY_M) * k }));
-  const bld = g.buildings.filter((b) => b.alive).map((b) => ({ x: b.x, y: b.y, h: ((b.isHQ ? SOLID_M.hqHalf : SOLID_M.padHalf) + BODY_M) * k }));
+  const bld = g.buildings.filter((b) => b.alive), ov = !!g.overrun;
   return (x: number, y: number) => {
     if (x < 12 || y < 12 || x > m.width - 12 || y > m.height - 12) return false;
     if (ter && height(m, x, y) < ter.water + 0.55 && !g.onShoal(x, y)) return false;
     for (const o of obs) if ((o.x - x) ** 2 + (o.y - y) ** 2 < o.r * o.r) return false;
-    for (const b of bld) if (Math.abs(b.x - x) < b.h && Math.abs(b.y - y) < b.h) return false;
+    for (const b of bld) if (buildingDepthM(b, ov, (x - b.x) * mpp, (y - b.y) * mpp) > 0) return false;
     if (g.parked.length && g.parkedDepth(x, y) > 0) return false;
     if (m.blocks?.length && blockDepth(m, x, y) > 0) return false;
     return true;

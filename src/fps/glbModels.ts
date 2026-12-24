@@ -260,7 +260,7 @@ export function towerGlb(id: string, tier = 0): string | undefined {
 
 /** t169: pad building id (src/data/buildings.ts) → GLB, same pattern as TOWER_GLB (GLTFLoader + MeshoptDecoder, base on y=0,
  *  centred, fits the 3.4 m pad). Loaded automatically once public/assets/glb/<name>.glb exists; until then Possess draws
- *  buildingMesh3d() from towers3d.ts. The tier accents in tierFx.ts go on top of either. */
+ *  buildingMesh3d() in buildings3d.ts. The tier accents in tierFx.ts go on top of either. */
 export const BUILDING_GLB: Record<string, string> = {
   reactor: 'bldg_reactor_trellis',
   supply: 'bldg_supply_trellis',

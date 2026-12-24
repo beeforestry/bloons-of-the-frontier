@@ -51,7 +51,7 @@ import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93
 import { oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
 import { CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
-import { BOARD_M, SOLID_M } from '../game/Game';
+import { BOARD_M, buildingHalf } from '../game/Game';
 import { tank, heli, destroyer, beacon, prop, gun, hand, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
@@ -67,7 +67,8 @@ import { depthFor, stepLen } from './trooper3d';
 import { SmokeFx } from './smokeFx';
 import { findLimbs, limbPoint, weakSac, weakSacMaterial, type Limb } from './weakLimb';
 import { setMatQuality, matOf } from './mats';
-import { towerMesh, buildingMesh3d, BUILDING_3D_IDS } from './towers3d';
+import { towerMesh } from './towers3d';
+import { BASE_FX, BUILDING_3D_IDS, buildingMesh3d, foundation, scaffold, type BaseFx } from './buildings3d';
 import { tierFx, localBox, type TierFx } from './tierFx';
 import type { Building } from '../entities/Building';
 import { FpBuild, type BuildOv } from './build';
@@ -252,6 +253,7 @@ export class Possess {
   /** a static world object: indexed for line of sight and (when physics is on) built as colliders */
   private farSh: FarShadow | null = null;
   private solid(o: THREE.Object3D | null | undefined) { this.occl.add(o); this.phys?.add(o); this.farSh?.add(o); }
+  private unsolid(o: THREE.Object3D) { this.occl.drop(o); this.phys?.drop(o); this.farSh?.drop(o); }
   worldReady = false; private curtainT0 = performance.now(); private curtainDone = false; // t171 deploy curtain
   joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }; lookId = -1; lookX = 0; lookY = 0; fireId = -1; fireX = 0; fireY = 0;
   ctl: ManualCtl = { aim: 0, fire: false, target: null, mx: 0, my: 0 };
@@ -337,7 +339,7 @@ export class Possess {
   } private bossTpl = new Map<string, THREE.Group>();
   private bossModels = new Map<Enemy, THREE.Group>(); private towerModels = new Map<Tower, { root: THREE.Group; head: THREE.Group; veh?: 'tank' | 'heli' | 'destroyer' | 'beacon'; tier?: number; model?: THREE.Group; base?: number; fx?: TierFx }>();
   /** t169: pad buildings (Supply / Reactor / Barracks) drawn per building and tier, rebuilt when one is built or upgraded. */
-  private padModels = new Map<Building, { root: THREE.Group; body: THREE.Group; key: string; gy: number; model?: THREE.Object3D; fx?: TierFx }>();
+  private padModels = new Map<Building, { root: THREE.Group; body: THREE.Group; key: string; gy: number; h: number; model?: THREE.Object3D; fx?: BaseFx; scaffold?: THREE.Object3D; solid?: boolean }>();
   private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string; rig?: Rig }>();
   /** t147: suspension rigs for parked vehicles and the one you drive (wheel rays on the Jolt world, else the terrain). */
   private parkedRig = new Map<number, Rig>(); private myRig: (Rig & { hd: number; ux: number; uy: number }) | null = null;
@@ -584,10 +586,10 @@ export class Possess {
       if (morro && e.kind === 'garita') { void fortP.then(() => { if (!this.fortFailed || !this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); scene.add(b); }); continue; }
       void fortP.then(() => { if (!this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); b.rotation.y = ((e.x * 13 + e.y * 7) % 628) / 100; scene.add(b); });
     }
-    // buildings: the HQ keep is static here; pad buildings are drawn per tier by syncPads() (t169)
+    // buildings: in survival the watch house stands for the HQ; the base (HQ + pads) is drawn per tier by syncPads() (t169, t213)
     const stone = lam(g.map.id === 'morro' ? 0xc9a462 : 0x8b8f99), roof = lam(g.map.id === 'morro' ? 0x8a4a2e : 0x3a6fd0); // t80: El Morro HQ in ochre plaster + terracotta
     const colonial = g.map.id === 'morro' ? colonialMats() : null;
-    for (const b of g.buildings) if (b.alive && (b.isHQ || !BUILDING_3D_IDS.includes(b.data.id))) {
+    for (const b of g.buildings) if (b.alive && !this.baseModel(b)) {
       const grp = new THREE.Group();
       if (colonial) { grp.add(b.isHQ ? guardhouse(colonial) : hut(colonial)); grp.rotation.y = 0.35; }
       else if (b.isHQ) {
@@ -1244,38 +1246,42 @@ export class Possess {
     this.scene.add(root); m = { root, head, tier: t.tier }; this.towerModels.set(t, m); return m;
   }
 
-  /** t169: draw every built / constructing pad building at its tier, seated on the first-person ground (standH).
+  /** t213: drawn by syncPads(); the HQ too, except in survival, where the island's watch house stands in its place. */
+  private baseModel(b: Building) { return BUILDING_3D_IDS.includes(b.data.id) && !(b.isHQ && this.g.overrun); }
+  /** t169: draw every built / constructing base building at its tier, seated on the first-person ground (standH).
    *  A new tier (build finished, upgrade finished) swaps the model; a construction grows up out of the pad with its progress. */
   private syncPads(dt: number) {
     const g = this.g, seen = new Set<Building>();
     for (const b of g.buildings) {
-      if (!b.alive || b.isHQ || !BUILDING_3D_IDS.includes(b.data.id)) continue;
+      if (!b.alive || !this.baseModel(b)) continue;
       seen.add(b);
       const tier = Math.max(0, b.tier), key = b.data.id + ':' + tier;
       let m = this.padModels.get(b);
       // rebuild on a new tier, or when the ground under the pad changed (El Morro's fine heights arrive after the scene)
-      if (m && (m.key !== key || Math.abs(standH(g.map, b.x, b.y) - m.gy) > 0.05)) { this.scene.remove(m.root); this.padModels.delete(b); m = undefined; }
+      if (m && (m.key !== key || Math.abs(standH(g.map, b.x, b.y) - m.gy) > 0.05)) { this.scene.remove(m.root); if (m.solid) this.unsolid(m.body); this.padModels.delete(b); m = undefined; }
       if (!m) m = this.padModel(b, tier, key);
       const vs = b.t.visual?.scale ?? 1, grow = b.tier < 0 ? 0.12 + 0.88 * b.progress : 1;
       m.root.position.set(b.x * S, m.gy, b.y * S);
-      m.body.scale.set(1, vs * grow, 1); // footprint stays on the 3.4 m pad collider; taller with the tier
-      if (m.fx) { m.fx.group.visible = b.tier >= 0; m.fx.update(g.paused || b.tier < 0 ? 0 : dt); }
+      m.body.scale.set(1, vs * grow, 1); // rises out of the pad inside its scaffold
+      if (b.tier >= 0 && m.model && !m.solid) { m.solid = true; m.root.updateMatrixWorld(true); this.solid(m.body); } // shots, line of sight and debris meet the walls once it stands
+      if (b.build && !m.scaffold) { m.scaffold = scaffold(buildingHalf(b, false), Math.min(5.7, m.h)); m.root.add(m.scaffold); } else if (!b.build && m.scaffold) { m.root.remove(m.scaffold); m.scaffold = undefined; }
+      if (m.fx) { m.fx.group.visible = b.tier >= 0; m.fx.gun?.(b.aim, b.recoil); m.fx.update(g.paused || b.tier < 0 ? 0 : dt); }
     }
-    for (const [b, m] of this.padModels) if (!seen.has(b)) { this.scene.remove(m.root); this.padModels.delete(b); }
+    for (const [b, m] of this.padModels) if (!seen.has(b)) { this.scene.remove(m.root); if (m.solid) this.unsolid(m.body); this.padModels.delete(b); }
   }
   private padModel(b: Building, tier: number, key: string) {
     const root = new THREE.Group(); root.name = 'pad_' + key; root.userData.building3d = key;
     // seat on the ground under the pad's centre; where the ground falls away under a corner (pads on El Morro's slopes),
     // a concrete foundation runs down to the lowest corner so the building never overhangs a drop
-    const H = SOLID_M.padHalf, gy = standH(this.g.map, b.x, b.y), low = Math.min(...[[H, H], [-H, H], [H, -H], [-H, -H]].map(([dx, dz]) => standH(this.g.map, b.x + dx / S, b.y + dz / S)));
+    const H = buildingHalf(b, false), C = H - 1.1, gy = standH(this.g.map, b.x, b.y), low = Math.min(...[[H, C], [H, -C], [C, -H], [-C, -H], [-H, -C], [-H, C], [-C, H], [C, H]].map(([dx, dz]) => standH(this.g.map, b.x + dx / S, b.y + dz / S)));
     const body = new THREE.Group(); root.add(body);
-    const m: { root: THREE.Group; body: THREE.Group; key: string; gy: number; model?: THREE.Object3D; fx?: TierFx } = { root, body, key, gy };
-    if (gy - low > 0.08) { const d = Math.min(12, gy - low) + 0.1, fg = new THREE.BoxGeometry(H * 2, d, H * 2); fg.setAttribute('color', new THREE.Float32BufferAttribute(new Array(fg.attributes.position.count * 3).fill(0.82), 3)); const f = new THREE.Mesh(fg, matOf('concrete')); f.name = 'pad_foundation'; f.position.y = -d / 2 + 0.02; f.castShadow = true; f.receiveShadow = true; root.add(f); root.userData.foundation = +d.toFixed(2); }
+    const m: { root: THREE.Group; body: THREE.Group; key: string; gy: number; h: number; model?: THREE.Object3D; fx?: BaseFx; scaffold?: THREE.Object3D; solid?: boolean } = { root, body, key, gy, h: 3 };
+    if (gy - low > 0.08) root.add(foundation(H, Math.min(12, gy - low) + 0.1));
     const use = (model: THREE.Object3D, src: string) => {
-      const fx = tierFx(b.data.id, tier, localBox(model)); if (fx) { model.add(fx.group); m.fx = fx; }
+      const fx = BASE_FX[b.data.id]?.(tier); if (fx) { model.add(fx.group); m.fx = fx; }
       m.body.add(model); m.model = model; const k = src + ':' + key; this.vm.pads3d[k] = (this.vm.pads3d[k] ?? 0) + 1;
     };
-    const proc = () => { const bm = buildingMesh3d(b.data.id, tier); if (bm) use(bm.root, 'proc'); };
+    const proc = () => { const bm = buildingMesh3d(b.data.id, tier); if (bm) { m.h = bm.height; use(bm.root, 'proc'); } };
     const glb = buildingGlb(b.data.id);
     if (glb) void loadGlbClone(glb).then((model) => { if (this.alive && this.padModels.get(b) === m) use(model, 'glb'); }).catch(() => { if (this.alive && this.padModels.get(b) === m && !m.model) proc(); });
     else proc();
@@ -2334,7 +2340,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private nearStructure(x: number, y: number, pad: number) {
     const g = this.g;
     for (const o of g.obstacles) if (o.alive && Math.hypot(o.x - x, o.y - y) < (o.kind === 'rock' ? 2.2 : 0.6) / S + pad) return true;
-    for (const b of g.buildings) if (b.alive) { const h = (b.isHQ ? 3.2 : 1.9) / S; if (Math.abs(b.x - x) < h + pad && Math.abs(b.y - y) < h + pad) return true; }
+    for (const b of g.buildings) if (b.alive) { const h = (buildingHalf(b, !!g.overrun) + 0.2) / S; if (Math.abs(b.x - x) < h + pad && Math.abs(b.y - y) < h + pad) return true; }
     return false;
   }
   private addFpMark(x: number, y: number, scorch: boolean, z?: number) {
@@ -2365,7 +2371,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       best = { t: th, x: hx + nx / nl * 1.2 / S, y: hy + ny / nl * 1.2 / S, z: standH(g.map, cx, cy) + tall };
     };
     for (const o of g.obstacles) if (o.alive) consider(o.x, o.y, (o.kind === 'rock' ? 2.2 : 0.6) / S, o.kind === 'rock' ? 1.0 : 0.4);
-    for (const b of g.buildings) if (b.alive) consider(b.x, b.y, (b.isHQ ? 3.2 : 1.9) / S, 1.2);
+    for (const b of g.buildings) if (b.alive) consider(b.x, b.y, (buildingHalf(b, !!g.overrun) + 0.1) / S, 1.2);
     return best as { t: number; x: number; y: number; z: number } | null;
   }
   private syncFpMarks(dt: number) {
