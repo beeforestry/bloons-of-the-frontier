@@ -290,7 +290,7 @@ export class Enemy {
     if (!this.alive || amount <= 0) return 0;
     const d = this.data;
     if (g.isClient) { // mirror: visuals only, the host's snapshot owns HP / pops
-      this.hitFlash = 0.08;
+      this.hitFlash = 0.08; this.wormHit(type, from); // t215: a guest sees the worms fly too
       if (!this.ally && !(d.air && !hit?.antiAir)) g.dmgNumber(this.x, this.y - d.size * 0.4, amount, hit?.crit ? '#ffe14d' : '#ffffff', hit?.crit, this.uid);
       return 0;
     }
@@ -350,12 +350,7 @@ export class Enemy {
       if (dot > 0.35) { amount *= 0.25; if (Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); }
     }
     this.hitFlash = 0.08;
-    if (d.id === 'worm_swarm') {
-      this.scatterSeq++;
-      this.scatterPower = type === 'explosive' ? 1.85 : 0.72;
-      this.scatterFx = from ? from.x : NaN;
-      this.scatterFy = from ? from.y : NaN;
-    }
+    this.wormHit(type, from);
     const dealt = Math.min(this.hp, amount);
     g.dmgNumber(this.x, this.y - d.size * 0.4, amount, hit?.crit ? '#ffe14d' : '#ffffff', hit?.crit, this.uid);
     const nextHp = this.hp - amount;
@@ -372,6 +367,12 @@ export class Enemy {
     return dealt;
   }
 
+  /** Tell the Worm Swarm drawings (3D and 2D) where and how hard it was just hit. */
+  private wormHit(type: DamageType, from?: Vec) {
+    if (this.data.id !== 'worm_swarm') return;
+    this.scatterSeq++; this.scatterPower = type === 'explosive' ? 1.85 : 0.72;
+    this.scatterFx = from ? from.x : NaN; this.scatterFy = from ? from.y : NaN;
+  }
   /** The bloon this layer downgrades into (null for red bloons and bugs). */
   private get childLayer(): EnemyData | null {
     const c = this.data.family === 'bloon' ? this.data.children : undefined;
