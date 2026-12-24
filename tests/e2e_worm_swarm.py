@@ -111,6 +111,7 @@ with sync_playwright() as p:
     ctx2 = browser.new_context(viewport={'width': 1280, 'height': 800})
     ctx2.add_init_script("localStorage.setItem('bof.tutorialDone','1')")
     pg2 = ctx2.new_page()
+    pg2.set_default_timeout(240000)  # a software GPU on a busy machine can need over 30 s for one 1280x800 screenshot
     attach_err_hooks(pg2, 'desktop-fps')
 
     pg2.goto(URL, timeout=90000)
@@ -154,6 +155,44 @@ with sync_playwright() as p:
     pg2.wait_for_timeout(200)
     pg2.screenshot(path=os.path.join(OUT, 'worm_fps_swarm.png'))
     check(spawn_fps['mobs'] == 1, f'FPS Overrun spawned 1 Worm Swarm ({spawn_fps})')
+
+    # t215: the heap itself, read from WormSwarm3D.stats(). A software GPU draws about one frame a second, so the physics is stepped by hand
+    # at 60 Hz in the page (the real module, map and solids), and the enemy stays where the game put it.
+    WORMS = """() => {
+      const P = window.__possess.cur, g = window.__game.g, S = g.map.mpp, w = P.wormSwarm;
+      const live = () => g.enemies.filter(e => e.alive && e.data.id === 'worm_swarm');
+      window.__worms = { w, S, live, run: (sec, vx = 0, vz = 0, each) => { const L = live(), at = L.map(e => [e.x, e.y]), n = Math.round(sec * 60);
+        for (let i = 0; i < n; i++) { L.forEach((e, k) => { at[k][0] += vx / 60 / S; at[k][1] += vz / 60 / S; e.x = at[k][0]; e.y = at[k][1]; }); w.update(1 / 60, g, S, L, () => null); each?.(); } } };
+      return true;
+    }"""
+    pg2.evaluate(WORMS)
+    heap = pg2.evaluate("""() => {
+      const W = window.__worms, g = window.__game.g; W.run(3); const s = W.w.stats(), rest = s.swarms[0], e = W.live()[0];
+      const from = { x: e.x - 60, y: e.y }; e.hitFlash = 0; e.takeDamage(g, 1, 'sharp', from); let loose = 0; W.run(0.25, 0, 0, () => { loose = Math.max(loose, W.w.stats().swarms[0].loose); }); W.run(2);
+      e.takeDamage(g, 1, 'explosive', from); let peak = 0; W.run(0.8, 0, 0, () => { peak = Math.max(peak, W.w.stats().swarms[0].radius); }); W.run(3); const back = W.w.stats().swarms[0];
+      return { nodes: s.nodes, meshes: s.meshes, inst: s.instances, cap: s.cap, worms: rest.worms, height: rest.height, radius: rest.radius, overlap: rest.overlap, deep: rest.deep, below: rest.below, bad: back.bad + rest.bad, loose, peak, back: back.radius };
+    }""")
+    print('  heap', {k: round(v, 3) for k, v in heap.items()}, flush=True)
+    check(heap['nodes'] in (6, 7, 8) and heap['worms'] >= 20, f"worms are {heap['nodes']}-node chains, {heap['worms']} in a swarm")
+    check(heap['meshes'] == 1 and heap['inst'] <= heap['cap'], f"one InstancedMesh for every worm on the map ({heap['inst']} of {heap['cap']} instances)")
+    check(heap['height'] > 0.4, f"worms pile up ({heap['height']:.2f} m high at rest, mean radius {heap['radius']:.2f} m)")
+    check(heap['overlap'] < 0.12 and heap['deep'] < 0.03, f"worms lie on each other, not inside each other ({heap['overlap'] * 100:.1f}% of touching pairs overlap)")
+    check(heap['below'] < 0.05 and heap['bad'] == 0, f"no worm under the ground, no NaN ({heap['below']:.3f} m)")
+    check(0 < heap['loose'] < 0.6, f"a bullet throws only the worms near it ({heap['loose'] * 100:.0f}% loosened)")
+    check(heap['peak'] > heap['radius'] * 1.8, f"an explosion throws them all out (mean radius {heap['radius']:.2f} -> {heap['peak']:.2f} m)")
+    check(heap['back'] < heap['radius'] * 1.35, f"...and they crawl back into one heap ({heap['back']:.2f} m)")
+
+    # over a real solid of the map: a crate stack, sandbags or a road barrier
+    over = pg2.evaluate("""() => {
+      const W = window.__worms, g = window.__game.g, S = W.S, H = (x, z) => window.__possess.cur.groundAt(x / S, z / S), e = W.live()[0], x0 = e.x, y0 = e.y; let best = null;
+      for (const p of g.props) { if (!['barrier', 'sandbags', 'supply', 'fuel'].includes(p.kind)) continue; const X = p.x * S, Z = p.y * S;
+        for (let a = 0; a < 8; a++) { const c = Math.cos(a * 0.785), n = Math.sin(a * 0.785); let rough = 0; for (let d = -4; d <= 4; d += 0.5) rough = Math.max(rough, Math.abs(H(X + c * d, Z + n * d) - H(X, Z))); if (!best || rough < best.rough) best = { rough, X, Z, c, n, kind: p.kind }; } }
+      if (!best) return null;
+      e.x = (best.X - best.c * 4) / S; e.y = (best.Z - best.n * 4) / S; W.run(1.5); let top = 0; W.run(8 / 2.4, best.c * 2.4, best.n * 2.4, () => { top = Math.max(top, W.w.stats().swarms[0].onTop); }); W.run(2); const s = W.w.stats().swarms[0]; e.x = x0; e.y = y0; W.run(0.05);
+      return { kind: best.kind, top, left: s.onTop, radius: s.radius, below: s.below };
+    }""")
+    check(over and over['top'] > 0.08, f'the heap climbs over a real solid ({over})')
+    check(over and over['left'] < 0.05 and over['radius'] < 1.7, '...and spills down on the far side in one heap')
 
     # Now deal heavy damage below 28% HP -> trigger SAS 4 split into 2 sub-swarms!
     split_fps = pg2.evaluate("""() => {
