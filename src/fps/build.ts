@@ -9,10 +9,15 @@ import type { Game } from '../game/Game';
 import type { Vec } from '../core/types';
 
 /** What the build mode needs from the overrun match (kept structural so this file doesn't pull the whole mode in). */
+export interface BuildItem { id: string; cost: number; label: string; icon: string }
 export interface BuildOv {
+  /** t218 tower defense: its own list (the current faction's), limits and currency; survival leaves these out. */
+  shop?: BuildItem[]; maxTowers?: number; range?: number; cur?: string;
+  tabs?: { label: string; icon: string; color: string }[]; tab?: number;
+  spotOk?(id: string, x: number, y: number): boolean;
   me: { points: number; towers: number; unit: { x: number; y: number; alive: boolean } | null } | null;
   placeCheck(p: NonNullable<BuildOv['me']>, id: string, at: Vec): { why: string; spot: { x?: number; y?: number; c: number; r: number } | null; cost: number };
-  shopCost(it: (typeof OV_SHOP)[number]): number;
+  shopCost(it: BuildItem): number;
   actLocal?: (a: string, d: Record<string, unknown>) => string;
 }
 export interface BuildHost {
@@ -65,12 +70,23 @@ export class FpBuild {
     // pick on pointerdown: the bar re-renders when your points change, and a re-render between press and release would eat a click
     // t190: a finger picks on release instead, so you can swipe the row to the later towers (a swipe ends in pointercancel)
     let tapI = -1, tapX = 0;
-    this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); tapI = -1; if (!b) return; if (e.pointerType === 'touch') { tapI = +b.dataset.i!; tapX = e.clientX; } else this.select(+b.dataset.i!); });
+    this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); const tb = (e.target as HTMLElement).closest<HTMLElement>('[data-t]'); if (tb) { this.setTab(+tb.dataset.t!); return; } const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); tapI = -1; if (!b) return; if (e.pointerType === 'touch') { tapI = +b.dataset.i!; tapX = e.clientX; } else this.select(+b.dataset.i!); });
     this.bar.addEventListener('pointerup', (e) => { if (tapI >= 0 && Math.abs(e.clientX - tapX) < 12) this.select(tapI); tapI = -1; });
     this.bar.addEventListener('pointercancel', () => { tapI = -1; });
   }
   private shown = -1;
-  get id() { return OV_SHOP[this.sel].id; }
+  private get list(): BuildItem[] { return this.ov.shop ?? OV_SHOP; }
+  private get range() { return this.ov.range ?? OV_PLACE_RANGE; }
+  /** A price in this mode's currency: "120 ★" in survival, "¢120" in tower defense. */
+  private money(n: number) { return this.ov.cur ? this.ov.cur + n.toLocaleString() : `${n} ★`; }
+  /** t218: show another faction's towers (tower defense only). True when there are tabs to turn. */
+  setTab(i: number): boolean {
+    const n = this.ov.tabs?.length ?? 0; if (!n || !this.active) return false;
+    this.ov.tab = ((i % n) + n) % n; this.bar.innerHTML = ''; this.sig = ''; this.spotKey = ''; this.shown = -1;
+    this.sel = Math.max(0, this.firstAffordable()); return true;
+  }
+  turnTab(d: number) { return this.setTab((this.ov.tab ?? 0) + d); }
+  get id() { return this.list[this.sel].id; }
   /** Survivor on foot in a live match: the only time the build bar opens. */
   can() { const p = this.ov.me; return !!p?.unit?.alive; }
   toggle(on = !this.active) {
@@ -81,10 +97,10 @@ export class FpBuild {
     this.bar.hidden = !on; this.host.root.classList.toggle('building', on);
     return true;
   }
-  select(i: number) { if (i < 0 || i >= OV_SHOP.length) return; this.sel = i; this.sig = ''; this.spotKey = ''; if (!this.active) this.toggle(true); }
-  cycle(d: number) { this.select((this.sel + d + OV_SHOP.length) % OV_SHOP.length); }
-  private affordable(i: number) { const p = this.ov.me; return !!p && p.points >= this.ov.shopCost(OV_SHOP[i]); }
-  private firstAffordable() { for (let i = 0; i < OV_SHOP.length; i++) if (this.affordable(i)) return i; return -1; }
+  select(i: number) { if (i < 0 || i >= this.list.length) return; this.sel = i; this.sig = ''; this.spotKey = ''; if (!this.active) this.toggle(true); }
+  cycle(d: number) { this.select((this.sel + d + this.list.length) % this.list.length); }
+  private affordable(i: number) { const p = this.ov.me; return !!p && p.points >= this.ov.shopCost(this.list[i]); }
+  private firstAffordable() { for (let i = 0; i < this.list.length; i++) if (this.affordable(i)) return i; return -1; }
 
   /** Per frame: crosshair ray -> ground point, snapped spot, ghost + rings + HUD. */
   update(ray: THREE.Ray, dt: number, wallDist?: number) {
@@ -105,7 +121,7 @@ export class FpBuild {
     // looking at a wall before any ground: the ghost goes to the wall's foot on your side
     if (!hit && wallDist != null && wallDist <= REACH_M) { const b = Math.max(0.6, wallDist - 0.6); hit = this.v.set(o.x + d.x * b, 0, o.z + d.z * b); }
     // looking at the sky / too far: hold the ghost at the reach limit along your view so it stays in sight
-    if (!hit) { const L = Math.hypot(d.x, d.z) || 1, r = Math.min(REACH_M, OV_PLACE_RANGE * S) * 0.6; hit = this.v.set(o.x + (d.x / L) * r, 0, o.z + (d.z / L) * r); }
+    if (!hit) { const L = Math.hypot(d.x, d.z) || 1, r = Math.min(REACH_M, this.range * S) * 0.6; hit = this.v.set(o.x + (d.x / L) * r, 0, o.z + (d.z / L) * r); }
     { const ex = hit.x - o.x, ez = hit.z - o.z, L = Math.hypot(ex, ez), hx = Math.hypot(d.x, d.z) || 1;
       if (L < MIN_M) { const ux = L > 0.3 ? ex / L : d.x / hx, uz = L > 0.3 ? ez / L : d.z / hx; hit.set(o.x + ux * MIN_M, 0, o.z + uz * MIN_M); } }
     this.refreshSpots(p, dt);
@@ -129,17 +145,17 @@ export class FpBuild {
     this.ring.visible = rng > 0.5; if (this.ring.visible) { this.drape(this.ringPos, RING_N, at, rng / S, 0.12); this.ringMat.color.set(this.ok ? 0x9dffb2 : 0xffa090); this.ring.geometry.attributes.position.needsUpdate = true; }
     // HUD
     this.tip.hidden = false; this.tip.className = 'ps-build-tip ' + (this.ok ? 'ok' : 'no');
-    const it = OV_SHOP[this.sel], tip = this.ok ? `<b>${esc(towerById(it.id).name)}</b> · ${chk.cost} ★ — ${this.host.touch ? 'tap <b>BUILD</b> · 🛠 to close' : '<kbd>Click</kbd><kbd class="pad">RT</kbd> build · <kbd>Right-click</kbd><kbd class="pad">Ⓑ</kbd> cancel'}` : `⛔ ${esc(chk.why)}${this.spots.length && /ground|water|path|wall|structure|building|HQ/.test(chk.why) ? ' — build on the <b>green markers</b>' : !this.spots.length && /ground|water|path/.test(chk.why) ? ' — no buildable ground near you, move on' : ''}`;
+    const it = this.list[this.sel], tip = this.ok ? `<b>${esc(towerById(it.id).name)}</b> · ${this.money(chk.cost)} — ${this.host.touch ? 'tap <b>BUILD</b> · 🛠 to close' : '<kbd>Click</kbd><kbd class="pad">RT</kbd> build · <kbd>Right-click</kbd><kbd class="pad">Ⓑ</kbd> cancel'}` : `⛔ ${esc(chk.why)}${this.spots.length && /ground|water|path|wall|structure|building|HQ/.test(chk.why) ? ' — build on the <b>green markers</b>' : !this.spots.length && /ground|water|path/.test(chk.why) ? ' — no buildable ground near you, move on' : ''}`;
     if (this.tip.innerHTML !== tip) this.tip.innerHTML = tip;
     const sig = `${this.sel}|${p.points}|${p.towers}`;
     if (sig !== this.sig) {
       this.sig = sig;
       // t196: the cards are built once and updated in place, so earning points mid-swipe does not cut the swipe off
-      if (!this.bar.querySelector('.row')) this.bar.innerHTML = `<div class="hd"></div><div class="row">${OV_SHOP.map((s, i) =>
+      if (!this.bar.querySelector('.row')) this.bar.innerHTML = `<div class="hd"></div><div class="row">${this.list.map((s, i) =>
         `<button data-i="${i}"><i>${keyLabel(i)}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em></em></button>`).join('')}</div>`;
-      this.bar.querySelector('.hd')!.innerHTML = `🛠 Build <small>${p.towers}/${OV_MAX_TOWERS} towers · ${p.points.toLocaleString()} ★ · ${this.host.touch ? 'swipe for more, tap to pick' : `<kbd>1-9 0</kbd>${OV_SHOP.length > 10 ? `<kbd>⇧${OV_SHOP.length >= 20 ? '1-9 0' : `1-${OV_SHOP.length - 10}`}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> ${OV_SHOP.length > 20 ? 'all' : 'pick'}`}</small>`;
+      this.bar.querySelector('.hd')!.innerHTML = `🛠 Build <small>${(this.ov.maxTowers ?? OV_MAX_TOWERS) < Infinity ? `${p.towers}/${this.ov.maxTowers ?? OV_MAX_TOWERS} towers · ` : ''}${this.ov.cur ? this.money(p.points) : `${p.points.toLocaleString()} ★`} · ${this.host.touch ? 'swipe for more, tap to pick' : `<kbd>1-9 0</kbd>${this.list.length > 10 ? `<kbd>⇧${this.list.length >= 20 ? '1-9 0' : `1-${this.list.length - 10}`}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> ${this.list.length > 20 ? 'all' : 'pick'}${this.ov.tabs ? ' · <kbd>Tab</kbd><kbd class="pad">◀ ▶</kbd> faction' : ''}`}</small>${(this.ov.tabs ?? []).map((t, i) => `<span class="ps-ft${i === this.ov.tab ? ' on' : ''}" data-t="${i}" style="--fc:${t.color}">${t.icon}<s> ${esc(t.label)}</s></span>`).join('')}`;
       this.bar.querySelectorAll<HTMLElement>('.row button').forEach((b, i) => {
-        const c = this.ov.shopCost(OV_SHOP[i]); b.classList.toggle('on', i === this.sel); b.classList.toggle('poor', p.points < c); b.querySelector('em')!.textContent = `${c} ★`;
+        const c = this.ov.shopCost(this.list[i]); b.classList.toggle('on', i === this.sel); b.classList.toggle('poor', p.points < c); b.querySelector('em')!.textContent = this.money(c);
       });
       // bring a newly picked tower into view
       const row = this.bar.querySelector<HTMLElement>('.row')!, on = row.querySelector<HTMLElement>('button.on');
@@ -150,14 +166,14 @@ export class FpBuild {
   /** Re-sample the buildable spots around you when you move, pick another tower or a tower goes up (and every 2 s). */
   private refreshSpots(p: NonNullable<BuildOv['me']>, dt: number) {
     const { S, h, g } = this.host, u = p.unit!, step = SPOT_M / S, id = this.id;
-    const key = `${id}|${Math.round(u.x / (3 / S))}|${Math.round(u.y / (3 / S))}|${g.towers.length}|${p.points >= this.ov.shopCost(OV_SHOP[this.sel]) ? 1 : 0}`;
+    const key = `${id}|${Math.round(u.x / (3 / S))}|${Math.round(u.y / (3 / S))}|${g.towers.length}|${p.points >= this.ov.shopCost(this.list[this.sel]) ? 1 : 0}`;
     this.spotT -= dt; if (key === this.spotKey && this.spotT > 0) return;
     this.spotKey = key; this.spotT = 2; const t0 = performance.now();
-    const R = Math.min(SPOT_R / S, OV_PLACE_RANGE), grid = g.gridKind(id), out: Vec[] = [];
+    const R = Math.min(SPOT_R / S, this.range), grid = g.gridKind(id), out: Vec[] = [];
     const ox = Math.round(u.x / step) * step, oy = Math.round(u.y / step) * step; // world-anchored lattice: markers don't swim as you walk
     for (let y = oy - R; y <= oy + R && out.length < SPOT_MAX; y += step) for (let x = ox - R; x <= ox + R && out.length < SPOT_MAX; x += step) {
       const dx = x - u.x, dy = y - u.y; if (dx * dx + dy * dy > R * R || dx * dx + dy * dy < (MIN_M / S) ** 2) continue;
-      if (grid ? g.placementSpot(id, { x, y }) : !g.spotWhy(id, Math.round(x), Math.round(y))) out.push({ x, y });
+      if (this.ov.spotOk ? this.ov.spotOk(id, x, y) : grid ? g.placementSpot(id, { x, y }) : !g.spotWhy(id, Math.round(x), Math.round(y))) out.push({ x, y });
     }
     this.spots = out; this.spotMesh.count = out.length;
     out.forEach((q, i) => { this.m4.makeTranslation(q.x * S, h(q.x, q.y) + 0.05, q.y * S); this.spotMesh.setMatrixAt(i, this.m4); });
