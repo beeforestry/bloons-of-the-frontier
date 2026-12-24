@@ -265,3 +265,6 @@ body.ps-touch-on .ps-top:has(.ps-go) { z-index: 3; pointer-events: none; }
 body.ps-touch-on .ps-go { min-height: 34px; } body.ps-touch-on .ps-next { display: none; }
 body.ps-touch-on .ps-build .ps-ft { padding: 5px 12px; } body.ps-touch-on .ps-build .ps-ft s { display: none; }
 body.ps-touch-on .ps-tower.self { left: 10px; top: auto; bottom: 64px; }
+/* t219: troops and leader powers in the build bar */
+.ps-build button .gl { display: block; height: 46px; margin: 0 auto 2px; font: 30px/46px sans-serif; } body.ps-touch-on .ps-build button .gl { height: 32px; font: 22px/32px sans-serif; }
+.ps-build .ps-ft.up { opacity: 1; border-bottom-color: #ffd84a; } .ps-build .ps-ft.up.poor { opacity: .5; }

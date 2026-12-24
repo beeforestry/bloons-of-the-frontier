@@ -9,8 +9,12 @@ import type { TowerMenuOv } from './towerMenu';
 import { TOWERS, towerById } from '../data/towers';
 import { FACTIONS } from '../data/factions';
 import { ENEMIES } from '../data/enemies';
+import { UNITS, unitById } from '../data/units';
+import { HEAL, MAC, POWERS } from '../data/buildings';
+import { OVERLOAD, RAGE, overloadCost } from '../systems/Boosts';
 import { sprite } from '../render/sprites';
 
+const CALL_M = 75;    // drop pods, barrages and heal drops land where you can still see them
 const REACH_M = 30;   // you build what you can walk up to, not the far side of the map
 const CUR = '¢';
 type Body = { x: number; y: number; alive: boolean };
@@ -27,11 +31,68 @@ const isPath = (id: string) => towerById(id).kind === 'path';
 
 export class TdBuild implements BuildOv, TowerMenuOv {
   phase = 'live'; cur = CUR; maxTowers = Infinity; range: number; tab = 0; tabs: NonNullable<BuildOv['tabs']>;
-  private lists: BuildItem[][];
+  private lists: BuildItem[][]; private callR: number;
   constructor(private g: Game, private body: () => Body, S: number) {
-    this.range = REACH_M / S;
+    this.range = REACH_M / S; this.callR = CALL_M / S;
     this.tabs = FACTIONS.map((f) => ({ label: f.name, icon: f.icon, color: f.color }));
     this.lists = FACTIONS.map((f) => TOWERS.filter((t) => t.faction === f.id).map((t) => ({ id: t.id, cost: t.tiers[0].cost, label: t.kind === 'path' ? 'goes on the road' : t.kind, get icon() { return icon(t.sprite); } })));
+    this.tabs.push({ label: 'Troops', icon: '👥', color: '#e0c050' }, { label: 'Powers', icon: '⚡', color: '#7fd3ff' });
+    this.lists.push(UNITS.filter((u) => !u.free).map((u) => this.troop(u.id)), [...POWERS.map((p) => this.power(p.id as 'mac' | 'heal')), this.rage(), this.overload()]);
+  }
+  static TROOPS = FACTIONS.length; static POWERS = FACTIONS.length + 1;
+  // ---- t219: troops and leader powers. The cards read the match live, so cooldowns and prices are always current.
+  private troop(id: string): BuildItem {
+    const g = this.g, d = unitById(id);
+    return {
+      id, get cost() { return g.deployCost(id).credits; },
+      get label() { const cd = g.deployCd[id] ?? 0; return cd > 0 ? `ready in ${Math.ceil(cd)} s` : g.tech < d.tech ? `needs Tech ${d.tech}` : `${d.squadSize}× · ${g.squadCount(id)}/${d.maxSquads} squads`; },
+      get icon() { const t = d.tiers[g.unitTier(id)]; return icon(t.visual.sprite ?? d.sprite); },
+      get call() {
+        const n = d.tiers[g.unitTier(id) + 1], need = g.researchTech(id);
+        return { name: d.tiers[g.unitTier(id)].name, verb: 'DROP', price: g.costLabel(g.deployCost(id)), poor: !g.canDeploy(id), r: 45, up: n ? { text: `${n.name} ${CUR}${n.cost}${g.tech < need ? ` · Tech ${need}` : ''}`, poor: g.res.credits < n.cost || g.tech < need } : null };
+      },
+    };
+  }
+  private power(id: 'mac' | 'heal'): BuildItem {
+    const g = this.g, p = POWERS.find((x) => x.id === id)!;
+    /** the strip the barrage will really hit: Game.castPower snaps it to the nearest lane */
+    const strip = (at: Vec): Vec[] => {
+      const nl = g.nearestLane(at), q = g.paths[nl.lane].at(nl.d), o = nl.dist < 160 ? q : at, c = Math.cos(q.ang), s = Math.sin(q.ang), L = MAC.length / 2, W = MAC.width / 2;
+      return [[-L, -W], [L, -W], [L, W], [-L, W]].map(([a, b]) => ({ x: o.x + a * c - b * s, y: o.y + a * s + b * c }));
+    };
+    return {
+      id, cost: 0, icon: '', get label() { const cd = g.powerCd[id] ?? 0; return cd > 0 ? `ready in ${Math.ceil(cd)} s` : id === 'mac' ? 'strike along a lane' : 'heals troops + towers'; },
+      get call() { return { name: p.name, verb: 'CALL', price: `⚡${p.energy}`, poor: !g.canCast(id), glyph: p.icon, ...(id === 'mac' ? { shape: strip } : { r: HEAL.radius }) }; },
+    };
+  }
+  private rage(): BuildItem {
+    const g = this.g;
+    return { id: 'rage', cost: 0, icon: '', get label() { return g.rageT > 0 ? `active ${Math.ceil(g.rageT)} s` : g.rageCd > 0 ? `ready in ${Math.ceil(g.rageCd)} s` : `towers fire +${Math.round((RAGE.mul - 1) * 100)}%`; },
+      get call() { return { name: 'Rage', verb: 'USE', price: 'free', poor: g.rageT > 0 || g.rageCd > 0, self: true, glyph: '🔥' }; } };
+  }
+  private overload(): BuildItem {
+    const g = this.g;
+    return { id: 'overload', cost: 0, icon: '', get label() { return `Lv ${g.overload}/${OVERLOAD.max} · damage`; },
+      get call() { const c = overloadCost(g.overload), max = g.overload >= OVERLOAD.max; return { name: 'Overload Core', verb: 'BUY', price: max ? 'max' : `${CUR}${c}`, poor: max || g.res.credits < c, self: true, glyph: '⚙' }; } };
+  }
+  state() {
+    if (this.tab < FACTIONS.length) return '';
+    const g = this.g; return this.shop.map((s) => s.label + s.call!.price + +s.call!.poor + (s.call!.up?.text ?? '') + +!!s.call!.up?.poor).join() + Math.floor(g.energy);
+  }
+  /** Why a troop or power can't be used at `at` right now ('' = it can). */
+  private callWhy(id: string, at: Vec, u: Body): string {
+    const g = this.g, wait = (s: number) => `Ready in ${Math.ceil(s)} s`;
+    if (id === 'rage') return g.rageT > 0 ? 'Rage is already on' : g.rageCd > 0 ? wait(g.rageCd) : '';
+    if (id === 'overload') { const c = overloadCost(g.overload); return g.overload >= OVERLOAD.max ? 'Overload Core is maxed' : g.res.credits < c ? `Need ${CUR}${c} (have ${CUR}${Math.floor(g.res.credits)})` : ''; }
+    const p = POWERS.find((x) => x.id === id);
+    if (p) { if ((g.powerCd[id] ?? 0) > 0) return wait(g.powerCd[id]); if (g.energy < p.energy) return `Need ⚡${p.energy} energy (have ${Math.floor(g.energy)})`; }
+    else {
+      const cd = g.deployCd[id] ?? 0, c = g.deployCost(id); if (cd > 0) return wait(cd);
+      const b = g.fieldBlock(id); if (b) return b; if (!g.res.canAfford(c)) return `Need ${CUR}${c.credits} (have ${CUR}${Math.floor(g.res.credits)})`;
+      if (g.isWaterAt(at.x, at.y)) return 'Troops need dry land to drop on';
+    }
+    if (at.x < 10 || at.y < 10 || at.x > g.map.width - 10 || at.y > g.map.height - 10) return 'Outside the map';
+    return Math.hypot(u.x - at.x, u.y - at.y) > this.callR ? 'Too far away' : '';
   }
   get shop() { return this.lists[this.tab]; }
   get me(): Me {
@@ -40,6 +101,9 @@ export class TdBuild implements BuildOv, TowerMenuOv {
   }
   shopCost(it: { cost: number }) { return it.cost; }
   placeCheck(p: { points: number; unit: Body | null }, id: string, at: Vec) {
+    if (this.tab >= FACTIONS.length) {
+      const why = this.g.state !== 'playing' || !p.unit?.alive ? 'The match is over' : this.callWhy(id, at, p.unit); return { why, spot: why ? null : { x: at.x, y: at.y, c: 0, r: 0 }, cost: 0 };
+    }
     const g = this.g, cost = towerById(id).tiers[0].cost, no = (why: string) => ({ why, spot: null, cost });
     if (g.state !== 'playing' || !p.unit?.alive) return no('The match is over');
     if (p.points < cost) return no(`Need ${CUR}${cost} (have ${CUR}${p.points})`);
@@ -58,8 +122,17 @@ export class TdBuild implements BuildOv, TowerMenuOv {
     if (g.paused) return 'Paused';
     if (a === 'place') {
       const id = d.id as string, at = { x: d.x as number, y: d.y as number };
+      if (id === 'mac' || id === 'heal') return g.castPower(id, at) ? '' : "Can't call that now";
+      if (id === 'rage') return g.activateRage() ? '' : 'Rage is not ready';
+      if (id === 'overload') return g.buyOverload() ? '' : "Can't buy that now";
+      if (this.tab === TdBuild.TROOPS) { const sq = g.deploySquad(id, at); if (!sq && g.net !== 'client') return "Can't drop them now"; g.toast(`${unitById(id).name} dropping in`, '#9ff7b0'); return ''; }
       if (isPath(id)) return g.placeBarrier(id, at) ? '' : "Can't build there";
       const s = g.placementSpot(id, at); return s && g.placeTower(id, s) ? '' : "Can't build there";
+    }
+    if (a === 'research') {
+      const id = d.id as string, n = unitById(id).tiers[g.unitTier(id) + 1], need = g.researchTech(id); if (!n) return 'Fully upgraded';
+      if (g.tech < need) return `${n.name} needs Tech ${need} — build a Reactor on the map`; if (g.res.credits < n.cost) return `Need ${CUR}${n.cost} (have ${CUR}${Math.floor(g.res.credits)})`;
+      return g.researchUnit(id) ? '' : "Can't upgrade right now";
     }
     const t = g.towers.find((x) => x.uid === d.uid && x.alive); if (!t) return 'That tower is gone';
     if (a === 'sell') { g.sellTower(t); return ''; }

@@ -9,12 +9,19 @@ import type { Game } from '../game/Game';
 import type { Vec } from '../core/types';
 
 /** What the build mode needs from the overrun match (kept structural so this file doesn't pull the whole mode in). */
-export interface BuildItem { id: string; cost: number; label: string; icon: string }
+export interface BuildItem {
+  id: string; cost: number; label: string; icon: string;
+  /** t219: things you call in rather than build (troops, leader powers). `verb` = the button, `price` = text instead of credits,
+   *  `poor` = can't be used now, `r` = marked radius (map px), `shape` = marked outline, `self` = no aiming, it just happens. */
+  call?: { name: string; verb: string; price: string; poor: boolean; r?: number; shape?: (at: Vec) => Vec[]; self?: boolean; glyph?: string; up?: { text: string; poor: boolean } | null };
+}
 export interface BuildOv {
   /** t218 tower defense: its own list (the current faction's), limits and currency; survival leaves these out. */
   shop?: BuildItem[]; maxTowers?: number; range?: number; cur?: string;
   tabs?: { label: string; icon: string; color: string }[]; tab?: number;
   spotOk?(id: string, x: number, y: number): boolean;
+  /** changes whenever a card would read differently for a reason other than your points (cooldowns, energy…) */
+  state?(): string;
   me: { points: number; towers: number; unit: { x: number; y: number; alive: boolean } | null } | null;
   placeCheck(p: NonNullable<BuildOv['me']>, id: string, at: Vec): { why: string; spot: { x?: number; y?: number; c: number; r: number } | null; cost: number };
   shopCost(it: BuildItem): number;
@@ -30,6 +37,7 @@ export interface BuildHost {
   touch?: boolean;
 }
 
+const CALL_M = 70;         // you can call things down farther than you can build
 const REACH_M = 28;        // the crosshair ray looks this far for ground (m); placement range still applies on top
 const MIN_M = 4.5;         // never closer than this (horizontal m): a tower dropped at your feet would wall you in and fill the view
 const RING_N = 72;
@@ -70,12 +78,27 @@ export class FpBuild {
     // pick on pointerdown: the bar re-renders when your points change, and a re-render between press and release would eat a click
     // t190: a finger picks on release instead, so you can swipe the row to the later towers (a swipe ends in pointercancel)
     let tapI = -1, tapX = 0;
-    this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); const tb = (e.target as HTMLElement).closest<HTMLElement>('[data-t]'); if (tb) { this.setTab(+tb.dataset.t!); return; } const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); tapI = -1; if (!b) return; if (e.pointerType === 'touch') { tapI = +b.dataset.i!; tapX = e.clientX; } else this.select(+b.dataset.i!); });
+    this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); const tb = (e.target as HTMLElement).closest<HTMLElement>('[data-t]'); if (tb) { this.setTab(+tb.dataset.t!); return; } if ((e.target as HTMLElement).closest('[data-up]')) { this.research(); return; } const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); tapI = -1; if (!b) return; if (e.pointerType === 'touch') { tapI = +b.dataset.i!; tapX = e.clientX; } else this.select(+b.dataset.i!); });
     this.bar.addEventListener('pointerup', (e) => { if (tapI >= 0 && Math.abs(e.clientX - tapX) < 12) this.select(tapI); tapI = -1; });
     this.bar.addEventListener('pointercancel', () => { tapI = -1; });
   }
   private shown = -1;
   private get list(): BuildItem[] { return this.ov.shop ?? OV_SHOP; }
+  private name(it: BuildItem) { return it.call?.name ?? towerById(it.id).name; }
+  private priceOf(it: BuildItem, c = this.ov.shopCost(it)) { return it.call?.price ?? this.money(c); }
+  /** What the fire button does right now (t219). */
+  get verb() { return this.list[this.sel]?.call?.verb ?? 'BUILD'; }
+  /** Open the bar right on an entry, whatever tab it is in (M / J / N keys). `find` returns its [tab, index]. */
+  open(tab: number, i: number): boolean {
+    if (!this.toggle(true) || !this.setTab(tab)) return false;
+    this.select(i); return true;
+  }
+  /** Research the picked troop's next tier. True when the pick can be upgraded at all. */
+  research(): boolean {
+    const it = this.active ? this.list[this.sel] : null; if (!it?.call?.up) return false;
+    const why = this.ov.actLocal?.('research', { id: it.id }) ?? 'no match'; this.sig = '';
+    if (why) { this.host.g.toast(why, '#ff8a7a'); this.host.g.sfx('error'); } return true;
+  }
   private get range() { return this.ov.range ?? OV_PLACE_RANGE; }
   /** A price in this mode's currency: "120 ★" in survival, "¢120" in tower defense. */
   private money(n: number) { return this.ov.cur ? this.ov.cur + n.toLocaleString() : `${n} ★`; }
@@ -99,7 +122,7 @@ export class FpBuild {
   }
   select(i: number) { if (i < 0 || i >= this.list.length) return; this.sel = i; this.sig = ''; this.spotKey = ''; if (!this.active) this.toggle(true); }
   cycle(d: number) { this.select((this.sel + d + this.list.length) % this.list.length); }
-  private affordable(i: number) { const p = this.ov.me; return !!p && p.points >= this.ov.shopCost(this.list[i]); }
+  private affordable(i: number) { const p = this.ov.me; const it = this.list[i]; return !!p && (it.call ? !it.call.poor : p.points >= this.ov.shopCost(it)); }
   private firstAffordable() { for (let i = 0; i < this.list.length; i++) if (this.affordable(i)) return i; return -1; }
 
   /** Per frame: crosshair ray -> ground point, snapped spot, ghost + rings + HUD. */
@@ -110,7 +133,7 @@ export class FpBuild {
     this.ensureModel();
     // march the crosshair ray against the walkable ground (heightfield: the same surface towers stand on)
     let hit: THREE.Vector3 | null = null; const o = ray.origin, d = ray.direction;
-    const lim = Math.min(REACH_M, wallDist ?? Infinity);
+    const far = this.list[this.sel].call ? CALL_M : REACH_M, lim = Math.min(far, wallDist ?? Infinity);
     for (let t = 0.6, prev = 0.6; t <= lim; prev = t, t += t < 8 ? 0.25 : 0.5) {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
       if (y <= h(x / S, z / S)) { // bisect the crossing for a steady point on slopes
@@ -119,7 +142,7 @@ export class FpBuild {
       }
     }
     // looking at a wall before any ground: the ghost goes to the wall's foot on your side
-    if (!hit && wallDist != null && wallDist <= REACH_M) { const b = Math.max(0.6, wallDist - 0.6); hit = this.v.set(o.x + d.x * b, 0, o.z + d.z * b); }
+    if (!hit && wallDist != null && wallDist <= far) { const b = Math.max(0.6, wallDist - 0.6); hit = this.v.set(o.x + d.x * b, 0, o.z + d.z * b); }
     // looking at the sky / too far: hold the ghost at the reach limit along your view so it stays in sight
     if (!hit) { const L = Math.hypot(d.x, d.z) || 1, r = Math.min(REACH_M, this.range * S) * 0.6; hit = this.v.set(o.x + (d.x / L) * r, 0, o.z + (d.z / L) * r); }
     { const ex = hit.x - o.x, ez = hit.z - o.z, L = Math.hypot(ex, ez), hx = Math.hypot(d.x, d.z) || 1;
@@ -135,27 +158,29 @@ export class FpBuild {
     this.at = at; this.ok = !chk.why; this.why = chk.why;
     // ghost: model + footprint, tinted; a slow bob so it reads as a preview, not a built tower
     const gy = h(at.x, at.y);
-    this.ghost.visible = true; this.ghost.position.set(at.x * S, gy + 0.03 + (this.ok ? Math.sin(performance.now() / 260) * 0.04 : 0), at.y * S);
+    const call = this.list[this.sel].call;
+    this.ghost.visible = !call?.self; this.ghost.position.set(at.x * S, gy + 0.03 + (this.ok ? Math.sin(performance.now() / 260) * 0.04 : 0), at.y * S);
     this.ghost.rotation.y += dt * 0.35;
     const mat = this.ok ? this.okMat : this.badMat;
     this.model?.traverse((m) => { if ((m as THREE.Mesh).isMesh && (m as THREE.Mesh).material !== mat) (m as THREE.Mesh).material = mat; });
-    const fr = this.host.g.towerRadius(this.id) * S; this.foot.scale.setScalar(Math.max(0.6, fr)); (this.foot.material as THREE.MeshBasicMaterial).color.set(this.ok ? 0x7dff9a : 0xff6a5a);
+    this.foot.visible = !call?.shape; const fr = (call ? call.r ?? 0 : this.host.g.towerRadius(this.id)) * S; this.foot.scale.setScalar(Math.max(0.6, fr)); (this.foot.material as THREE.MeshBasicMaterial).color.set(this.ok ? 0x7dff9a : 0xff6a5a);
     // range ring, draped over the ground
-    const rng = (towerById(this.id).tiers[0].combat?.range ?? 0) * S;
-    this.ring.visible = rng > 0.5; if (this.ring.visible) { this.drape(this.ringPos, RING_N, at, rng / S, 0.12); this.ringMat.color.set(this.ok ? 0x9dffb2 : 0xffa090); this.ring.geometry.attributes.position.needsUpdate = true; }
+    const rng = call ? (call.r ?? (call.shape ? 99 : 0)) * S : (towerById(this.id).tiers[0].combat?.range ?? 0) * S;
+    this.ring.visible = rng > 0.5; if (this.ring.visible) { if (call?.shape) this.outline(call.shape(at)); else this.drape(this.ringPos, RING_N, at, rng / S, 0.12); this.ringMat.color.set(this.ok ? 0x9dffb2 : 0xffa090); this.ring.geometry.attributes.position.needsUpdate = true; }
     // HUD
     this.tip.hidden = false; this.tip.className = 'ps-build-tip ' + (this.ok ? 'ok' : 'no');
-    const it = this.list[this.sel], tip = this.ok ? `<b>${esc(towerById(it.id).name)}</b> · ${this.money(chk.cost)} — ${this.host.touch ? 'tap <b>BUILD</b> · 🛠 to close' : '<kbd>Click</kbd><kbd class="pad">RT</kbd> build · <kbd>Right-click</kbd><kbd class="pad">Ⓑ</kbd> cancel'}` : `⛔ ${esc(chk.why)}${this.spots.length && /ground|water|path|wall|structure|building|HQ/.test(chk.why) ? ' — build on the <b>green markers</b>' : !this.spots.length && /ground|water|path/.test(chk.why) ? ' — no buildable ground near you, move on' : ''}`;
+    const it = this.list[this.sel], tip = this.ok ? `<b>${esc(this.name(it))}</b> · ${this.priceOf(it, chk.cost)} — ${this.host.touch ? `tap <b>${this.verb}</b> · 🛠 to close` : '<kbd>Click</kbd><kbd class="pad">RT</kbd> ' + this.verb.toLowerCase() + ' · <kbd>Right-click</kbd><kbd class="pad">Ⓑ</kbd> cancel'}` : `⛔ ${esc(chk.why)}${it.call ? '' : this.spots.length && /ground|water|path|wall|structure|building|HQ/.test(chk.why) ? ' — build on the <b>green markers</b>' : !this.spots.length && /ground|water|path/.test(chk.why) ? ' — no buildable ground near you, move on' : ''}`;
     if (this.tip.innerHTML !== tip) this.tip.innerHTML = tip;
-    const sig = `${this.sel}|${p.points}|${p.towers}`;
+    const sig = `${this.sel}|${p.points}|${p.towers}|${this.ov.state?.() ?? ''}`;
     if (sig !== this.sig) {
       this.sig = sig;
       // t196: the cards are built once and updated in place, so earning points mid-swipe does not cut the swipe off
       if (!this.bar.querySelector('.row')) this.bar.innerHTML = `<div class="hd"></div><div class="row">${this.list.map((s, i) =>
-        `<button data-i="${i}"><i>${keyLabel(i)}</i><img src="${assetUrl(s.icon)}" alt=""><b>${esc(towerById(s.id).name)}</b><small>${esc(s.label)}</small><em></em></button>`).join('')}</div>`;
-      this.bar.querySelector('.hd')!.innerHTML = `🛠 Build <small>${(this.ov.maxTowers ?? OV_MAX_TOWERS) < Infinity ? `${p.towers}/${this.ov.maxTowers ?? OV_MAX_TOWERS} towers · ` : ''}${this.ov.cur ? this.money(p.points) : `${p.points.toLocaleString()} ★`} · ${this.host.touch ? 'swipe for more, tap to pick' : `<kbd>1-9 0</kbd>${this.list.length > 10 ? `<kbd>⇧${this.list.length >= 20 ? '1-9 0' : `1-${this.list.length - 10}`}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> ${this.list.length > 20 ? 'all' : 'pick'}${this.ov.tabs ? ' · <kbd>Tab</kbd><kbd class="pad">◀ ▶</kbd> faction' : ''}`}</small>${(this.ov.tabs ?? []).map((t, i) => `<span class="ps-ft${i === this.ov.tab ? ' on' : ''}" data-t="${i}" style="--fc:${t.color}">${t.icon}<s> ${esc(t.label)}</s></span>`).join('')}`;
+        `<button data-i="${i}"><i>${keyLabel(i)}</i>${s.call?.glyph ? `<span class="gl">${s.call.glyph}</span>` : `<img src="${assetUrl(s.icon)}" alt="">`}<b>${esc(this.name(s))}</b><small>${esc(s.label)}</small><em></em></button>`).join('')}</div>`;
+      const hd = this.bar.querySelector<HTMLElement>('.hd')!, money = `${(this.ov.maxTowers ?? OV_MAX_TOWERS) < Infinity ? `${p.towers}/${this.ov.maxTowers ?? OV_MAX_TOWERS} towers · ` : ''}${this.ov.cur ? this.money(p.points) : `${p.points.toLocaleString()} ★`}`, head = `🛠 Build <small><span class="mo"></span> · ${this.host.touch ? (this.ov.tabs ? '' : 'swipe for more, tap to pick') : `<kbd>1-9 0</kbd>${this.list.length > 10 ? `<kbd>⇧${this.list.length >= 20 ? '1-9 0' : `1-${this.list.length - 10}`}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> ${this.list.length > 20 ? 'all' : 'pick'}${this.ov.tabs ? ' · <kbd>Tab</kbd><kbd class="pad">◀ ▶</kbd> tab' : ''}`}</small>${(this.ov.tabs ?? []).map((t, i) => `<span class="ps-ft${i === this.ov.tab ? ' on' : ''}" data-t="${i}" style="--fc:${t.color}">${t.icon}<s> ${esc(t.label)}</s></span>`).join('')}${it.call?.up ? `<span class="ps-ft up${it.call.up.poor ? ' poor' : ''}" data-up="1">${this.host.touch ? '' : '<kbd>U</kbd><kbd class="pad">Ⓨ</kbd> '}⬆ ${esc(it.call.up.text)}</span>` : ''}`;
+      if (hd.dataset.h !== head) { hd.innerHTML = head; hd.dataset.h = head; } hd.querySelector('.mo')!.textContent = money; // the tabs stay put while credits and cooldowns tick
       this.bar.querySelectorAll<HTMLElement>('.row button').forEach((b, i) => {
-        const c = this.ov.shopCost(this.list[i]); b.classList.toggle('on', i === this.sel); b.classList.toggle('poor', p.points < c); b.querySelector('em')!.textContent = this.money(c);
+        const c = this.ov.shopCost(this.list[i]); b.classList.toggle('on', i === this.sel); b.classList.toggle('poor', !this.affordable(i)); b.querySelector('em')!.textContent = this.priceOf(this.list[i], c); if (this.list[i].call) b.querySelector('small')!.textContent = this.list[i].label;
       });
       // bring a newly picked tower into view
       const row = this.bar.querySelector<HTMLElement>('.row')!, on = row.querySelector<HTMLElement>('button.on');
@@ -166,6 +191,7 @@ export class FpBuild {
   /** Re-sample the buildable spots around you when you move, pick another tower or a tower goes up (and every 2 s). */
   private refreshSpots(p: NonNullable<BuildOv['me']>, dt: number) {
     const { S, h, g } = this.host, u = p.unit!, step = SPOT_M / S, id = this.id;
+    if (this.list[this.sel].call) { this.spots = []; this.spotMesh.visible = false; this.spotKey = ''; return; }
     const key = `${id}|${Math.round(u.x / (3 / S))}|${Math.round(u.y / (3 / S))}|${g.towers.length}|${p.points >= this.ov.shopCost(this.list[this.sel]) ? 1 : 0}`;
     this.spotT -= dt; if (key === this.spotKey && this.spotT > 0) return;
     this.spotKey = key; this.spotT = 2; const t0 = performance.now();
@@ -188,7 +214,7 @@ export class FpBuild {
     const why = chk.why || (this.ov.actLocal?.('place', { id: this.id, x: Math.round(this.at.x), y: Math.round(this.at.y) }) ?? 'no match');
     const g = this.host.g;
     if (why) { this.refused++; g.toast(why, '#ff8a7a'); g.sfx('error'); this.flash('no'); return why; }
-    this.placed++; g.toast(`${towerById(this.id).name} built`, '#9ff7b0'); this.flash('ok'); this.sig = '';
+    this.placed++; if (!this.list[this.sel].call) g.toast(`${towerById(this.id).name} built`, '#9ff7b0'); this.flash('ok'); this.sig = '';
     if (!keep) this.toggle(false);
     return '';
   }
@@ -196,9 +222,14 @@ export class FpBuild {
   private ensureModel() {
     if (this.modelId === this.id) return;
     if (this.model) this.ghost.remove(this.model);
-    this.modelId = this.id; this.model = this.host.model(this.id);
+    this.modelId = this.id; this.model = this.list[this.sel].call ? arrow() : this.host.model(this.id);
     this.model.traverse((m) => { m.castShadow = false; m.receiveShadow = false; m.renderOrder = 3; });
     this.ghost.add(this.model); this.ghost.rotation.y = 0;
+  }
+  /** a closed polygon (map px) spread over the ring's vertices, laid on the ground */
+  private outline(P: Vec[]) {
+    const { S, h } = this.host, per = RING_N / P.length;
+    for (let i = 0; i < RING_N; i++) { const k = Math.floor(i / per), t = (i - k * per) / per, a = P[k], b = P[(k + 1) % P.length], x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; this.ringPos[i * 3] = x * S; this.ringPos[i * 3 + 1] = h(x, y) + 0.14; this.ringPos[i * 3 + 2] = y * S; }
   }
   /** ring of radius r map px around c, lifted `lift` m over the ground at each vertex */
   private drape(buf: Float32Array, n: number, c: Vec, r: number, lift: number) {
@@ -212,6 +243,11 @@ export class FpBuild {
     for (const m of [this.okMat, this.badMat, this.ringMat, this.foot.material as THREE.Material]) m.dispose();
     this.bar.remove(); this.tip.remove();
   }
+}
+/** The marker over a spot you call something down on: a big arrow pointing at the ground. */
+function arrow() {
+  const g = new THREE.Group(), m = new THREE.MeshBasicMaterial();
+  g.add(new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 4).rotateX(Math.PI).translate(0, 1.5, 0), m), new THREE.Mesh(new THREE.BoxGeometry(0.28, 1, 0.28).translate(0, 2.4, 0), m)); return g;
 }
 /** Number key of the i-th card: 1-9, 0, ⇧1-⇧9, ⇧0; later cards have none (wheel / LB RB / a tap reach them). */
 const keyLabel = (i: number) => i >= 20 ? '' : `${i >= 10 ? '⇧' : ''}${(i + 1) % 10}`;
