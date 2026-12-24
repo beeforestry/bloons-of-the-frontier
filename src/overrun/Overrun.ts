@@ -1038,7 +1038,7 @@ export class Overrun {
   // ------------------------------------------------------------------ network (host -> clients)
   snapshot(uidOf: (o: object) => number = (o) => (o as { uid: number }).uid): Snap {
     return {
-      ph: this.phase, tl: Math.round(this.timeLeft * 10) / 10, tt: this.total, res: this.result, fd: this.feed, ...(this.powers.lobs.length ? { lb: this.powers.snap() } : {}), ml: this.players.flatMap((p) => { const u = p.unit; return u?.alive && (u.mel || u.sword) ? [[uidOf(u), u.sword ? 1 : 0, ...(this.g.melee.snap(u) ?? [])]] : []; }), md: this.medals.snap(),
+      ph: this.phase, tl: Math.round(this.timeLeft * 10) / 10, tt: this.total, res: this.result, fd: this.feed, ...(this.powers.lobs.length ? { lb: this.powers.snap() } : {}), ml: this.players.flatMap((p) => { const u = p.unit; const dark = u?.manual?.lamp === false; return u?.alive && (u.mel || u.sword || dark) ? [[uidOf(u), (u.sword ? 1 : 0) | (dark ? 2 : 0), ...(this.g.melee.snap(u) ?? [])]] : []; }), md: this.medals.snap(),
       pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT), p.fp.join(','), p.downs, Math.round(p.bodyX), Math.round(p.bodyY), Math.round(p.reviveK * 100) / 100, p.reviver]),
       ...(this.hiveRounds ? {} : { st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), ev: [this.drop ? Math.round(this.drop.x) : -1, this.drop ? Math.round(this.drop.y) : -1, Math.round((this.drop?.t ?? 0) * 10) / 10, Math.round(this.surgeLeft * 10) / 10, Math.round(this.surgeT * 10) / 10, this.final ? 1 : 0, this.brute?.alive ? uidOf(this.brute) : -1, this.surgeN, this.dropsOpened, this.surgesHeld] }),
       ...(this.hiveRounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed)], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), og: this.gatesOpen.join(',') } : {}),
@@ -1049,7 +1049,8 @@ export class Overrun {
     this.phase = s.ph as Overrun['phase']; this.timeLeft = s.tl; this.total = s.tt; this.result = s.res as Overrun['result'];
     for (const [n, t] of s.fd) if (n > this.feedN) { this.feedN = n; this.feed.push([n, t]); if (this.feed.length > 6) this.feed.shift(); this.onFeed(t); }
     if (s.rd) { [this.round, this.roundLeft, this.restT] = s.rd; this.swarm = !!s.rd[3]; this.roundTotal = s.rd[4]; this.elapsed = s.rd[5] ?? 0; }
-    if (s.ml) for (const [uid, sw, ...m] of s.ml) { const u = local(uid) as Unit | undefined; if (!u) continue; const own = u === this.me?.unit && !!u.manual; if (!own) u.sword = !!sw; this.g.melee.load(u, m.length ? m : null, own); }
+    for (const p of this.players) if (p.unit) p.unit.lampOff = false;
+    if (s.ml) for (const [uid, sw, ...m] of s.ml) { const u = local(uid) as Unit | undefined; if (!u) continue; const own = u === this.me?.unit && !!u.manual; if (!own) { u.sword = !!(sw & 1); u.lampOff = !!(sw & 2); } this.g.melee.load(u, m.length ? m : null, own); }
     this.powers.load(s.lb ?? []); this.medals.load(s.md);
     if (s.st) this.stations = s.st.map(([id, x, y]) => ({ id, x, y }));
     if (s.og != null) for (const id of s.og ? s.og.split(',') : []) this.openGate(id);

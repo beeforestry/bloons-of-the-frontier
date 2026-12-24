@@ -149,6 +149,7 @@ body.pad-on .ps-build kbd.pad, body.pad-on .ps-build-tip kbd.pad { display: inli
 .ps-touch .ps-tb.on { background: #ffd84acc !important; color: #111 !important; border-color: #fff !important; }
 .ps-tsprint { left: 46px; bottom: 168px; }
 .ps-tads { right: 128px; bottom: 104px; }
+.ps-touch .ps-tlamp { left: 118px; bottom: 178px; width: 48px; height: 48px; font-size: 20px !important; } .ps-touch .ps-tlamp:not(.on) { opacity: .55; } .ps-chip.off { opacity: .45; } /* t216 flashlight */
 .ps-tbuild { right: 128px; bottom: 182px; }
 .ps-touch .ps-tuse { position: absolute; left: 50%; transform: translateX(-50%); bottom: 64px; min-width: 96px; max-width: min(40vw, 300px); padding: 10px 14px !important; border-radius: 22px !important; font-size: 15px !important; font-weight: 800; background: #1f6fb8dd !important; border-color: #9fe7ff !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; touch-action: none; }
 .ps-fire.build { background: #2e9b4fdd !important; font-size: 14px !important; }
