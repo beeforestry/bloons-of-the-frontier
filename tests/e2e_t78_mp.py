@@ -88,7 +88,7 @@ with sync_playwright() as p:
     check(bool(until(cl, "window.__overrun.ov.me.points === 180", 30000)), 'client points spent (300 -> 180)')
     cl.click('#ov-fp'); until(cl, "window.__overrun.inFP()", 30000)
     # t197: first fall -> the client watches the host until the host revives them
-    host.evaluate("() => { window.__overrun.killMobs(); window.__overrun.setTime(170); }")  # a slow machine can use up the match before this point
+    host.evaluate("() => { window.__overrun.noSpawn(true); window.__overrun.killMobs(); window.__overrun.setTime(170); }")  # a slow machine can use up the match before this point
     host.evaluate("() => window.__overrun.killUnit(1)")
     print('  state', host.evaluate("JSON.stringify({ ph: window.__overrun.state().phase, left: window.__overrun.ov.timeLeft, pl: window.__overrun.state().players.map((p) => [p.pid, p.role, !!p.unit]), net: window.__game.mp().players })"), flush=True)
     check(bool(until(cl, "window.__overrun.ov.me.role === 'down' && window.__possess.cur && window.__possess.cur.spec", 30000)), 'first fall: the client is down and watching')
