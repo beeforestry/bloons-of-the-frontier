@@ -23,20 +23,34 @@ export const OV_BITE: Record<string, { dmg: number; every: number }> = {
   ironback: { dmg: 14, every: 1.0 }, warden: { dmg: 9, every: 0.9 }, apiarist: { dmg: 7, every: 1.0 }, worm_swarm: { dmg: 11, every: 0.7 },
 };
 
-/** Monster classes a turned player can pick (own enemy GLB + bite + one ability). */
-export interface OvMonster { id: string; name: string; hp: number; speed: number; bite: number; every: number; ability: string; abilCd: number; blurb: string; portrait: string; /** t197: a boss: a longer wait, and only one player at a time */ boss?: true }
+/** Monster classes a turned player can pick (own enemy GLB + bite + one or two abilities). */
+export interface OvMonster { id: string; name: string; hp: number;
+  /** t210: metres per second walking and running (Shift). A survivor walks 3.5-4.5 and sprints 5-6.5. */ mps: number; run: number;
+  bite: number; every: number; ability: string; abilCd: number; /** second ability (R / 2) */ ability2?: string; abil2Cd?: number; icons: [string, string?];
+  blurb: string; portrait: string; /** t197: a boss: a longer wait, and only one player at a time */ boss?: true; /** t210: flies over everything and rams */ fly?: true }
 export const OV_MONSTERS: OvMonster[] = [
-  { id: 'scavenger', name: 'Scavenger', hp: 80, speed: 1.15, bite: 10, every: 0.55, ability: 'Skitter', abilCd: 5, blurb: 'Fastest. Weak bite — swarm with the hive.', portrait: 'assets/v3/bug_scavenger.webp' },
-  { id: 'hunter', name: 'Hunter', hp: 140, speed: 1.0, bite: 18, every: 0.7, ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
-  { id: 'charger', name: 'Charger', hp: 340, speed: 1.0, bite: 32, every: 0.95, ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
-  { id: 'brood', name: 'Brood Sac', hp: 260, speed: 1.15, bite: 10, every: 0.7, ability: 'Spawn brood', abilCd: 14, blurb: 'Slow tank that births three Scavengers on command.', portrait: 'assets/v3/bug_brood.webp' },
-  // t197: bosses. Their own data speeds are lane speeds (11-18 px/s), so `speed` brings them to about a survivor's walk.
-  { id: 'bile_titan', name: 'Bile Titan', hp: 1500, speed: 3.0, bite: 42, every: 1.2, ability: 'Acid burst', abilCd: 8, blurb: 'Spits acid over a wide patch in front of it. Hits troops and towers.', portrait: 'assets/v3/bug_titan.webp', boss: true },
-  { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 1800, speed: 3.3, bite: 46, every: 1.3, ability: 'Hive laser', abilCd: 9, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
-  { id: 'boss_dreadnought', name: 'Zombie Dreadnought', hp: 2300, speed: 3.9, bite: 55, every: 1.5, ability: 'Ground smash', abilCd: 10, blurb: 'The toughest. Its smash hits everything within 8 m.', portrait: 'assets/v3/boss_dreadnought.webp', boss: true },
+  { id: 'scavenger', name: 'Scavenger', hp: 80, mps: 7.4, run: 9.8, bite: 10, every: 0.5, icons: ['💨'], ability: 'Skitter', abilCd: 5, blurb: 'Fastest. Weak bite: swarm with the hive.', portrait: 'assets/v3/bug_scavenger.webp' },
+  { id: 'hunter', name: 'Hunter', hp: 140, mps: 6.2, run: 8.6, bite: 18, every: 0.7, icons: ['🐾'], ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
+  { id: 'charger', name: 'Charger', hp: 340, mps: 5.2, run: 7.2, bite: 32, every: 0.95, icons: ['🐂'], ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
+  { id: 'brood', name: 'Brood Sac', hp: 260, mps: 4.8, run: 6.6, bite: 10, every: 0.7, icons: ['🥚'], ability: 'Spawn brood', abilCd: 14, blurb: 'Tough, and births three Scavengers on command.', portrait: 'assets/v3/bug_brood.webp' },
+  { id: 'apiarist', name: 'Beekeeper', hp: 320, mps: 5.0, run: 7.0, bite: 16, every: 0.7, icons: ['💨', '🐝'], ability: 'Hive smoke', abilCd: 7, ability2: 'Bee swarm', abil2Cd: 9, blurb: 'Smoke makes troops and towers shoot at half speed; its bees chase survivors over walls.', portrait: 'assets/v3/bug_apiarist.webp' },
+  { id: 'bile_titan', name: 'Bile Titan', hp: 2600, mps: 4.8, run: 7.4, bite: 42, every: 1.2, icons: ['🧪', '🥚'], ability: 'Acid burst', abilCd: 8, ability2: 'Hatch swarm', abil2Cd: 18, blurb: 'Its steps crush whoever is underfoot. Spits acid over a wide patch in front of it.', portrait: 'assets/v3/bug_titan.webp', boss: true },
+  { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 3000, mps: 5.0, run: 7.2, bite: 46, every: 1.3, icons: ['🔴', '🐛'], ability: 'Hive laser', abilCd: 9, ability2: 'Release hunters', abil2Cd: 18, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
+  { id: 'boss_dreadnought', name: 'Zombie Dreadnought', hp: 4000, mps: 4.6, run: 7.8, bite: 55, every: 1.5, icons: ['💥', '🪨'], ability: 'Ground smash', abilCd: 10, ability2: 'Hurl boulder', abil2Cd: 8, blurb: 'The giant. Run (Shift): every step shakes the ground and hurts everyone around its feet.', portrait: 'assets/v3/boss_dreadnought.webp', boss: true },
+  { id: 'boss_zeppelin', name: 'Balloon Zeppelin', hp: 2800, mps: 8.0, run: 12.5, bite: 34, every: 1.1, icons: ['💣', '🪂'], ability: 'Carpet bombs', abilCd: 9, ability2: 'Drop the swarm', abil2Cd: 18, blurb: 'Flies anywhere: look where you want to go. Ram survivors and towers, the faster the harder. Click drops a bomb.', portrait: 'assets/v3/boss_zeppelin.webp', boss: true, fly: true },
 ];
+/** t211: bosses (yours, the AI's and the Hive Brute) heal by themselves once nobody has hurt them for `wait` s: `rate` of their health a second. */
+export const BOSS_REGEN = { wait: 5, rate: 0.02 };
 /** t197: boss abilities (metres / damage): acid patch ahead, laser line, smash around. */
 export const BOSS_ABIL = { acidAheadM: 9, acidM: 6, acidDmg: 38, laserM: 30, laserWideM: 1.6, laserDmg: 50, smashM: 8, smashDmg: 48 } as const;
+/** t210: the giants' steps: damage per footfall walking / running, a foot every `strideM`, reaching `reachM` past the body. */
+export const STOMP: { strideM: number; reachM: number } & Record<string, { walk: number; run: number } | undefined> = { strideM: 3.1, reachM: 1.5, bile_titan: { walk: 5, run: 9 }, boss_dreadnought: { walk: 7, run: 11 } } as never;
+/** t210: the blimp: hull clearance, ceiling over the highest ground, ram damage (base + per m/s), carpet of bombs. */
+export const FLY = { clearM: 2.3, riseM: 9, roofM: 6, ceilM: 24, drag: 1.7, ramMin: 3, ramDmg: 18, ramPerMps: 5, ramEvery: 1.1, carpet: 6, carpetGap: 0.24 } as const;
+/** t210: things monsters drop, throw and send. */
+export const LOB = { bomb: { r: 3.6, dmg: 28, g: 14 }, rock: { r: 4.2, dmg: 55, g: 12, v: 16, up: 5 }, bee: { n: 6, dmg: 7, v: 10.5, seek: 28, life: 7 } } as const;
+/** t210: the playable Beekeeper's smoke. */
+export const SMOKE = { aheadM: 7, r: 7, dur: 6, last: 4.5, slow: 0.5 } as const;
 /** t197 going down: the first fall leaves you on the ground until an ally revives you; the second makes you a monster. */
 export const DOWN = {
   /** falls before you turn */
@@ -164,13 +178,20 @@ export interface OvLayout {
   gates: string[];
   /** zone -> bug spawn points (map px), used once the zone is open */
   spawns: Record<string, [number, number][]>;
+  /** t209: the zone a spot belongs to (height above the sea in metres) */
+  zoneOf?(x: number, y: number, h: number): string;
 }
+/** t209: the bastion's lower yard (map px), where the team starts */
+const BASTION_YARD: [number, number][] = [[2360, 1955], [2480, 1955], [2560, 2015], [2705, 2035], [2695, 2085], [2600, 2165], [2505, 2250], [2440, 2305], [2335, 2305], [2255, 2205], [2224, 2150], [2232, 2085], [2295, 2035]];
+const inside = (x: number, y: number, P: [number, number][]) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) k = !k; return k; };
 /** Picked from the first-person height field (zone flood fill with the climb rule, gates closed): art_src/tools/morro_zones_t131.py + morro_zones_pick_t131.py */
 export const OV_LAYOUTS: Record<string, OvLayout> = {
   morro: {
     start: [2330, 1960], zone0: 'bastion',
     stations: { quickhand: [2298, 2010], cache: [2278, 1866], ironhide: [2558, 1758], fleetfoot: [2574, 1558], forge: [2922, 1830], secondwind: [2698, 1178] },
     gates: ['g_stair', 'g_sally', 'g_ramp'],
+    zoneOf: (x, y, h) => h > 39 || (h > 27 && inside(x, y, BASTION_YARD)) ? 'bastion' // the yard falls to 28 m at its low end
+      : (h > 34 && x >= 2420 && x < 2700 && y > 1340 && y < 1970) || (h > 28 && x >= 2700 && x < 2860 && Math.abs(y - 1590) < 30) ? 'plaza' : 'outer', // with the foot of the Bastion Stair and the Main Ramp down to its gate
     spawns: {
       bastion: [[2434, 1634], [1994, 2134], [2534, 2166], [2182, 1858], [2262, 2114], [2346, 2278]],
       plaza: [[2526, 1358], [2606, 1790], [2666, 1578], [2510, 1654]],
@@ -206,7 +227,7 @@ export const SURV = {
   /** the Final Surge: the last this-many seconds */
   finalLen: 60,
   /** Hive Brute: HP ×, size ×, bite ×, bounty, from which surge on (the Final Surge always has one) */
-  bruteHp: 7, bruteScale: 1.7, bruteBite: 1.8, brutePts: 400, bruteFrom: 2,
+  bruteHp: 9, bruteScale: 1.7, bruteBite: 1.8, brutePts: 400, bruteFrom: 2,
   /** boons: Fury length (s), airstrike radius (m) and damage */
   furyDur: 30, strikeM: 22, strikeDmg: 900,
 } as const;

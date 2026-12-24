@@ -18,6 +18,8 @@ export const COMBAT_FEEL = {
   fovK: 260, fovC: 20,
   /** drops: smallest drop that becomes a fall (m), gravity (m/s²), landing dip per (m/s) of fall speed, its cap (m) */
   dropMin: 0.28, gravity: 18, landDip: 0.012, landMax: 0.1, dipK: 170, dipC: 15,
+  /** steps up: more than this in a 60th of a second (m) is smoothed, lagging at most liftMax (m) and catching up at liftV (m/s) or faster */
+  liftMin: 0.11, liftMax: 1.2, liftV: 1.2,
   /** reload pose: tilt (rad), drop (m), mag-out jerk, mag-in jolt, rack pull (m) */
   reloadRoll: 0.42, reloadPitch: 0.22, reloadDrop: 0.075, magOut: 0.035, magIn: 0.03, rack: 0.03,
 };
@@ -47,7 +49,7 @@ export function reloadPose(p: number, out: VmPose): VmPose {
 export class CombatFeel {
   /** FOV punch (deg, negative = zoom in), landing dip (m), eye drop offset (m above the ground eye) */
   readonly fov: Spring = { x: 0, v: 0 }; readonly dip: Spring = { x: 0, v: 0 };
-  drop = 0; dropV = 0;
+  drop = 0; dropV = 0; lift = 0;
   /** hitstop time left (s) */
   stopT = 0;
   /** counters for tests */
@@ -65,17 +67,19 @@ export class CombatFeel {
     return C.killThump * 30 * shake;
   }
   /** Ground eye height in, smoothed eye height out (troops on foot only; others pass `onFoot` false). */
-  eye(y: number, dt: number, onFoot: boolean, shake: number, x = 0, z = 0): number {
+  eye(y: number, dt: number, onFoot: boolean, shake: number, x = 0, z = 0, hop = true): number {
     const C = COMBAT_FEEL, jumped = Math.hypot(x - this.lastX, z - this.lastZ) > 2.5; this.lastX = x; this.lastZ = z; // teleports / respawns don't fall
-    if (!onFoot || jumped || !Number.isFinite(this.lastEye) || dt <= 0) { this.lastEye = y; this.drop = 0; this.dropV = 0; return y; }
+    if (!onFoot || jumped || !Number.isFinite(this.lastEye) || dt <= 0) { this.lastEye = y; this.drop = 0; this.dropV = 0; this.lift = 0; return y; }
     const fell = this.lastEye - y; this.lastEye = y;
-    if (fell > C.dropMin && fell < 12) { if (this.drop <= 0) this.stats.falls++; this.drop += fell; this.stats.maxDrop = Math.max(this.stats.maxDrop, this.drop); }
+    if (fell > C.dropMin && fell < 45) { if (this.drop <= 0) this.stats.falls++; this.drop += fell; this.stats.maxDrop = Math.max(this.stats.maxDrop, this.drop); }
     else if (fell < -0.02 && this.drop > 0) this.drop = Math.max(0, this.drop + fell); // stepping back up eats the fall
+    else if (hop && fell < -C.liftMin * Math.max(dt, 1 / 60) * 60) this.lift = Math.min(C.liftMax, this.lift - fell); // t209: hopping up onto a ledge: rise over a moment instead of in one frame
+    this.lift = Math.max(0, this.lift - (C.liftV + this.lift * 6) * dt);
     if (this.drop > 0) {
       this.dropV += C.gravity * dt; this.drop -= this.dropV * dt;
       if (this.drop <= 0) { this.drop = 0; const k = Math.min(C.landMax, this.dropV * C.landDip); this.dip.v -= k * 30 * Math.max(0.3, shake); this.dropV = 0; this.stats.lands++; }
     }
-    return y + this.drop;
+    return y + this.drop - this.lift;
   }
   /** Advance springs / timers. `dt` is the real frame time. */
   update(dt: number) {

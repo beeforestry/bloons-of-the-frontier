@@ -17,7 +17,7 @@ const OUT = path.join(ROOT, 'screenshots', 'survival'); mkdirSync(OUT, { recursi
 let srv = null, base = urlArg;
 if (!base) {
   const port = 4800 + Math.floor(Math.random() * 500);
-  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST ?? path.join(ROOT, 'dist')], { stdio: 'ignore' });
   base = `http://127.0.0.1:${port}/`;
   await new Promise((r) => setTimeout(r, 800));
 }
@@ -37,7 +37,7 @@ const frames = (n = 3) => E((n) => new Promise((r) => { const f = () => (n-- <= 
 const st = () => E(() => window.__possess.cur.state());
 const ev = () => E(() => window.__overrun.events());
 const me = () => E(() => window.__overrun.state().players.find((p) => !p.bot));
-const feedHas = (re) => E((src) => [...document.querySelectorAll('#ov-feed > *')].some((d) => new RegExp(src).test(d.textContent)), re.source);
+const feedHas = (re) => E((src) => window.__overrun.ov.feed.some(([, t]) => new RegExp(src).test(t)), re.source); // the last six lines said (on screen they fade after a few seconds, sooner than a slow machine looks)
 const bannerHas = (re) => until((src) => { const b = document.getElementById('ov-banner'); return !b.hidden && new RegExp(src).test(b.textContent); }, 4000, re.source);
 /** open the drop with Math.random pinned so the boon is `b` (fury / strike / medic / turret) */
 const openWith = (b) => E((b) => { const k = ['fury', 'strike', 'medic', 'turret'].indexOf(b), r0 = Math.random; Math.random = () => (k + 0.5) / 4; try { return window.__overrun.buy('drop'); } finally { Math.random = r0; } }, b);
@@ -106,7 +106,7 @@ try {
   check((await me()).towers === t0 + 1 && tw.some((t) => t.id === 'unsc_autoturret'), '…a free Auto MG on the spot');
   // left alone, the hive takes it
   await E(() => { window.__overrun.landDrop(); window.__overrun.noEvents(false); window.__overrun.ov.drop.t = 0.2; });
-  await pg.waitForTimeout(800); await E(() => window.__overrun.noEvents(true));
+  await pg.waitForFunction(() => !window.__overrun.ov.drop, null, { timeout: 15000 }).catch(() => {}); await E(() => window.__overrun.noEvents(true));
   check(!(await ev()).drop && await feedHas(/hive took the supply drop/), 'an unopened drop is lost after a while');
 
   // ---- surge with a Brute

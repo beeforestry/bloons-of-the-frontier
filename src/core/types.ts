@@ -431,14 +431,19 @@ export interface ManualCtl {/** Aim yaw (top-down) and whether the trigger is he
   reach?: number;
   /** t199: where a co-op guest's own trooper really stands (the guest checks the walls; the host may not have them loaded). */
   at?: [number, number];
-  /** t137: how far the 2D hitscan fallback may look for a bug (the crosshair is still near the ground there). */
+  /** t137: how far a 2D swing may look for a bug (the crosshair is still near the ground there). 0 = never: guns hit only `target` (t209). */
   assist?: number;
+  /** t209: where a shot down the crosshair is at body height over the ground (map px from the muzzle: from, to) and where it ends: a dart that
+   *  flies on after a miss can only hit in between, never someone the crosshair passes over. */
+  skim?: [number, number, number];
   /** t177 weakspots: body zone under the crosshair on `target` (head / core = crit, legs = leg damage). */
   zone?: 'head' | 'body' | 'legs';
   /** Move input in world axes (-1..1), units only. */
   mx: number; my: number;
-  /** t78: Overrun monster ability press counter. */
-  ab?: number;
+  /** t210: up / down input of a flying monster (-1..1). */
+  mz?: number;
+  /** t78: Overrun monster ability press counters (first, second ability). */
+  ab?: number; ab2?: number;
   /** First person: sprinting (troops on foot; can't fire while sprinting). */
   sprint?: boolean;
   /** Player id controlling it. */

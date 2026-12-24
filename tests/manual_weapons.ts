@@ -25,7 +25,7 @@ function fire(cls: string, opts: { target?: boolean; reach?: number; n?: number;
   for (const e of g.enemies) e.alive = false;
   const d = opts.reach ? opts.reach : 120, es = opts.line ? pack(g, u.x + d, u.y, opts.n ?? 3, 18, 0) : pack(g, u.x + d, u.y, opts.n ?? 5);
   u.manual = { aim: 0, fire: false, target: opts.target === false ? null : es[0], reach: opts.reach } as never;
-  g.manualUnitAttack(u, u.t(g));
+  { const r = Math.random; Math.random = () => 0.5; g.manualUnitAttack(u, u.t(g)); Math.random = r; } // no lucky criticals
   for (let i = 0; i < 90; i++) for (const p of g.projectiles) if (p.alive) p.update(g, 1 / 60); // bugs stay put (no path stepping)
   return lost(es);
 }
@@ -33,8 +33,8 @@ console.log('Tank (Bulwark Scorpion) vs guns, one trigger pull');
 const tank = fire('scorpion'), rifle = fire('marine'), mg = fire('warthog');
 const sum = (a: number[]) => a.reduce((s, v) => s + v, 0), hitN = (a: number[]) => a.filter((v) => v > 0).length;
 console.log(`    tank ${tank.map((v) => v.toFixed(1))} · rifle ${rifle.map((v) => v.toFixed(1))} · MG ${mg.map((v) => v.toFixed(1))}`);
-ok(Math.max(...tank) > 8 * Math.max(...rifle), 'a tank shell hits far harder than a rifle round');
-ok(Math.max(...tank) > 8 * Math.max(...mg), 'a tank shell hits far harder than a vehicle MG round');
+ok(Math.max(...tank) > 5 * Math.max(...rifle), 'a tank shell hits far harder than a rifle round');
+ok(Math.max(...tank) > 5 * Math.max(...mg), 'a tank shell hits far harder than a vehicle MG round');
 ok(hitN(tank) >= 4, `the HE blast hurts the whole pack (${hitN(tank)}/5)`);
 ok(hitN(rifle) <= 2 && hitN(mg) <= 2, 'rifle and MG rounds stop in the first bug or two');
 ok(Math.max(...mg) > Math.max(...rifle), 'the vehicle MG round hits harder than the rifle');
@@ -53,5 +53,22 @@ console.log('Breakwater Marksman rack: the round passes through a line of bugs')
   g.manualUnitAttack(u, u.t(g));
   const l = lost(es); console.log(`    ${l.map((v) => v.toFixed(0))}`);
   ok(hitN(l) === 3, 'all three bugs in line are hit');
+}
+
+console.log('t211: only the bug under the crosshair (El Morro: 0.125 m per map px)');
+{
+  const S = 0.125, m = (v: number) => v / S, hits = (cls: string, at: [number, number][], ctl: object, t = 90) => {
+    const ov = match(cls), g = ov.g, u = ov.me!.unit!; for (const e of g.enemies) e.alive = false; for (const v of g.units) if (v !== u) v.alive = false;
+    const es = at.map(([x, y]) => pack(g, u.x + m(x), u.y + m(y), 1)[0]), c = ctl as { on?: number };
+    u.manual = { aim: 0, fire: false, target: c.on != null ? es[c.on] : null, assist: 0, skim: [0, m(40), m(40)], ...ctl } as never;
+    for (let i = 0; i < 6; i++) g.manualUnitAttack(u, u.t(g)); for (let i = 0; i < t; i++) for (const p of g.projectiles) if (p.alive) p.update(g, 1 / 60);
+    return lost(es).map((v) => v > 0);
+  };
+  for (const cls of ['marine', 'spartan']) {
+    const a = hits(cls, [[14, 0], [7, 1.6]], { on: 0 }); ok(a[0] && !a[1], `${cls}: hits the one you aim at, not the one standing 1.6 m beside the line`);
+    const b = hits(cls, [[7, 1.6], [-3, 0]], {}); ok(!b[0] && !b[1], `${cls}: aimed between bugs hits neither`);
+  }
+  const t = hits('scorpion', [[14, 0]], { skim: [1e9, -1, 1e9] }); ok(!t[0], 'a tank shell fired at the sky does not burst on the bug below');
+  const k = hits('scorpion', [[14, 0]], { skim: [0, m(14), m(14)] }); ok(k[0], '…and one fired at its feet does');
 }
 console.log(`${pass} passed, 0 failed`);

@@ -1,7 +1,7 @@
 // Survival perks + weapon mods + combat feedback (src/fps/perks.ts) in the first-person survival modes.
 //   Timed Overrun: magazine / reload, the perk shop (keyboard, gamepad), each perk's effect, hitmarker / numbers /
 //   crit, incendiary + cryo ammo. Then Breakwater and Hive Rounds shop windows, and the phone buttons.
-// Usage: npm run build && node tests/e2e_perks.mjs [--url http://localhost:4173/] [--no-shots]
+// Usage: npm run build && node tests/e2e_perks.mjs [--url http://localhost:4173/] [--no-shots] [--part timed|breakwater|hive|phone]   (all four by default)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -13,18 +13,19 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const argv = process.argv.slice(2);
 const urlArg = argv.includes('--url') ? argv[argv.indexOf('--url') + 1] : null;
 const SHOTS = !argv.includes('--no-shots');
+const PART = argv.includes('--part') ? argv[argv.indexOf('--part') + 1] : '', want = (p) => !PART || PART === p;
 const OUT = path.join(ROOT, 'screenshots', 'perks'); mkdirSync(OUT, { recursive: true });
 let srv = null, base = urlArg;
 if (!base) {
   const port = 4800 + Math.floor(Math.random() * 500);
-  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST ?? path.join(ROOT, 'dist')], { stdio: 'ignore' });
   base = `http://127.0.0.1:${port}/`;
   await new Promise((r) => setTimeout(r, 800));
 }
 let fails = 0, passes = 0;
 const check = (ok, msg) => { if (ok) { passes++; console.log('  ✓', msg); } else { fails++; console.log('  ✗', msg); } };
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
+const ctx = await browser.newContext({ viewport: SHOTS ? { width: 1280, height: 760 } : { width: 560, height: 340 }, deviceScaleFactor: 1 });
 await ctx.addInitScript(() => { try { localStorage.setItem('bof.tutorialDone', '1'); } catch { /* */ } });
 const pg = await ctx.newPage();
 const errs = [];
@@ -50,10 +51,10 @@ const start = async (page, btn, map = 'tropical') => {
   const t0 = Date.now(); while (Date.now() - t0 < 40000) { if (await page.evaluate(() => !!window.__possess?.cur)) return true; await page.waitForTimeout(200); } return false;
 };
 /** a bug ~d px straight ahead, the crosshair on it */
-const target = (id, d = 160) => E(([id, d]) => { const o = window.__overrun; o.killMobs(); o.spawnNear(id, 1, d); const e = [...o.ov.mobs][0]; e.ov.biteCd = 99; const c = window.__possess.cur; c.aimAt(e.x, e.y, 0.9); return e.uid; }, [id, d]);
-const fireFor = async (ms) => { await E(() => { const e = [...window.__overrun.ov.mobs].find((x) => x.alive); if (e) window.__possess.cur.aimAt(e.x, e.y, 0.9); window.__possess.cur.setFire(true); }); await pg.waitForTimeout(ms); await E(() => window.__possess.cur.setFire(false)); await frames(2); };
+const target = (id, d = 160) => E(([id, d]) => { const o = window.__overrun; o.killMobs(); o.spawnNear(id, 1, d); const e = [...o.ov.mobs][0]; e.ov.biteCd = 99; const c = window.__possess.cur; c.aimAt(e.x, e.y, c.standAt(e.x, e.y) + 0.6); return e.uid; }, [id, d]);
+const fireFor = async (ms) => { await E(() => { const e = [...window.__overrun.ov.mobs].find((x) => x.alive); if (e) window.__possess.cur.aimAt(e.x, e.y, window.__possess.cur.standAt(e.x, e.y) + 0.6); window.__possess.cur.setFire(true); }); await pg.waitForTimeout(ms); await frames(3); await E(() => window.__possess.cur.setFire(false)); await frames(2); }; // at least three frames with the trigger held: a slow machine may not draw one in `ms`
 
-try {
+if (want('timed')) try {
   console.log('Survival perks — timed Overrun');
   check(await start(pg, '#ov-solo'), 'in first person (timed Overrun, Isla de Cabras)');
   await E(() => { window.__overrun.noSpawn(true); window.__overrun.killMobs(); });
@@ -150,9 +151,10 @@ try {
   check(!!(await E(() => !!window.__possess?.cur)), '…without leaving first person');
   await E(() => { window.__pad.pad.fake = null; });
 } catch (e) { fails++; console.error('ERROR', e); }
+await pg.close(); // or it keeps drawing behind the next ones
 
 // ---- Breakwater + Hive Rounds windows, and the phone layout
-for (const [btn, name] of [['#ov-rounds', 'Breakwater'], ['#ov-hive', 'Hive Rounds']]) {
+for (const [btn, name] of [['#ov-rounds', 'Breakwater'], ['#ov-hive', 'Hive Rounds']].filter(([, n]) => want(n === 'Breakwater' ? 'breakwater' : 'hive'))) {
   try {
     console.log(name);
     const p2 = await ctx.newPage(); p2.on('pageerror', (e) => errs.push(String(e)));
@@ -172,7 +174,7 @@ for (const [btn, name] of [['#ov-rounds', 'Breakwater'], ['#ov-hive', 'Hive Roun
     await p2.close();
   } catch (e) { fails++; console.error('ERROR', name, e); }
 }
-try {
+if (want('phone')) try {
   console.log('Phone');
   const { devices } = createRequire(import.meta.url)('playwright');
   const tctx = await browser.newContext({ ...devices['Pixel 7 landscape'], deviceScaleFactor: 1 });

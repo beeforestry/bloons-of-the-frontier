@@ -101,6 +101,8 @@ export class Unit implements Buffable {
   beamTo: Enemy | null = null;
   /** First-person possession (t37): WASD move + manual fire; the rest of the squad follows. */
   manual: ManualCtl | null = null;
+  /** t211: a player's own survivor while they are on the tactical map: it stands its ground but only the player pulls the trigger. */
+  holdFire = false;
   possessedBy = -1;
   /** t78 Overrun: survivor max-HP multiplier (1 everywhere else). */
   hpMul = 1;
@@ -206,6 +208,7 @@ export class Unit implements Buffable {
 
     const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
+    if (this.holdFire) { if (!this.garrison) this.moveTo(sq.slot(this.index), speed, dt); return; }
     const melee = t.stats.range < 60;
     const home = sq.slot(this.index);
     const stance = sq.stance;
