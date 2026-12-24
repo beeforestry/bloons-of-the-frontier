@@ -77,6 +77,7 @@ import type { Building } from '../entities/Building';
 import { FpBuild, type BuildOv } from './build';
 import { TowerMenu, type TowerMenuOv } from './towerMenu';
 import { TdBuild, waveCall } from './tdBuild';
+import { Calls3d } from './calls3d';
 import { FpPhysics } from './physics';
 import { newRig, poseRig, stepRig, suspSpec, type GroundFn, type Rig } from './suspension';
 import { buildMorroNav, morroNav } from '../overrun/nav';
@@ -1049,7 +1050,7 @@ export class Possess {
     // troops: capsule body + helmet visor (t64: cloth-tint material so distant troops still read textured)
     const ub = new THREE.CapsuleGeometry(0.32, 0.9, 4, 10).translate(0, 0.78, 0), uh = new THREE.BoxGeometry(0.34, 0.14, 0.22).translate(0.2, 1.4, 0);
     const shoulder = new THREE.BoxGeometry(0.7, 0.18, 0.35).translate(0, 1.25, 0);
-    const um = (matOf('cloth') as THREE.MeshStandardMaterial).clone(); um.vertexColors = true;
+    const um = (matOf('cloth') as THREE.MeshStandardMaterial).clone(); // t219: no vertexColors: this body has none, so it came out black (instance colours need no flag)
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
     this.shotFx = new ShotFx(this.scene, this.touch || this.vm.quality === 'low');
     this.bitMesh = new THREE.InstancedMesh(chipGeo(), new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, flatShading: true }), 500);
@@ -1315,7 +1316,7 @@ export class Possess {
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} · bite ${mon.bite}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : this.ovr && !this.isTower ? 'H controls · P pause' : `${this.isTower ? 'Stationary turret' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞ · H controls`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">${mon.icons[0]} ${mon.ability}<br><small>Q${mon.fly ? '' : ' / Space'}</small><i></i></button>${mon.ability2 ? `<button data-bug="2">${mon.icons[1]} ${mon.ability2}<br><small>R / 2</small><i></i></button>` : ''}` : ''}</div>
-        <div class="ps-help${mon ? ' mon' : ''}">${this.melee.on ? this.melee.help() + ' · WASD move · <b>Shift sprint</b> · F: vehicle / buy' + (this.ovr ? '' : ' · <b>B: build towers · G: start the wave</b>') : mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : !this.ovr ? ` · <b>B: build towers · G: start the wave</b> · ${this.isTower ? 'U upgrades this tower · ' : ''}look at a tower: U upgrade, X sell` : ''}`}${this.g.light === 'night' && !mon ? ` · <b>L ${this.isTower ? 'searchlight' : 'flashlight'}</b>` : ''}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : `${this.melee.knight ? '' : ' · R reload'} · V perks · <b>T: call in your streak reward</b>`}` : 'Esc or E: back to the 2D map'} · P pause · H hides this</div>
+        <div class="ps-help${mon ? ' mon' : ''}">${this.melee.on ? this.melee.help() + ' · WASD move · <b>Shift sprint</b> · F: vehicle / buy' + (this.ovr ? '' : ' · <b>B: build · N: troops · M: barrage · J: heal drop · G: start the wave</b>') : mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : !this.ovr ? ` · <b>B: build · N: troops · M: barrage · J: heal drop · G: start the wave</b> · ${this.isTower ? 'U upgrades this tower · ' : ''}look at a tower: U upgrade, X sell` : ''}`}${this.g.light === 'night' && !mon ? ` · <b>L ${this.isTower ? 'searchlight' : 'flashlight'}</b>` : ''}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : `${this.melee.knight ? '' : ' · R reload'} · V perks · <b>T: call in your streak reward</b>`}` : 'Esc or E: back to the 2D map'} · P pause · H hides this</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
@@ -1458,9 +1459,9 @@ export class Possess {
       if (s.pressed(BTN.LB)) this.build.cycle(-1); if (s.pressed(BTN.RB)) this.build.cycle(1);
       if (s.pressed(BTN.RT) || s.pressed(BTN.A)) this.build.confirm();
       if (s.pressed(BTN.B)) this.build.toggle(false);
-      if (s.pressed(BTN.LEFT)) this.build.turnTab(-1); if (s.pressed(BTN.RIGHT)) this.build.turnTab(1);
+      if (s.pressed(BTN.LEFT)) this.build.turnTab(-1); if (s.pressed(BTN.Y)) this.build.research(); if (s.pressed(BTN.RIGHT)) this.build.turnTab(1);
       if (s.pressed(BTN.START)) this.setPause(true);
-      return `LB/RB Pick tower · ${this.ovr ? '' : '◀ ▶ Faction · '}RT/Ⓐ Build · Ⓑ Cancel · ☰ Pause`;
+      return `LB/RB Pick tower · ${this.ovr ? '' : '◀ ▶ Tab · '}RT/Ⓐ Build · Ⓑ Cancel · ☰ Pause`;
     }
     const ph = this.perkKit?.pad(s); if (ph != null) { this.padFire = false; return ph; } // LB perks · RB reload (the shop owns the pad while open)
     if (this.melee.on && !this.spec) { // t214: RB overhead, X stab, A bash
@@ -1500,7 +1501,7 @@ export class Possess {
     if (this.ovr || this.g.paused || !waveCall(this.g).go) return;
     if (this.g.waves.start(this.g)) this.goT = 0;
   }
-  private goT = 0;
+  private goT = 0; private calls3d: Calls3d | null = null;
   /** The start-wave button and what is coming, a few times a second. */
   private waveButton(dt: number) {
     const b = this.el.go as HTMLButtonElement | undefined; if (!b || (this.goT -= dt) > 0) return; this.goT = 0.25;
@@ -1654,7 +1655,10 @@ export class Possess {
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
     if (k === 'b' && this.build && !e.repeat) { if (!this.build.toggle()) { this.g.toast(!this.ovr ? "You can't build right now" : this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } return; }
     if (this.build?.active && /^Digit[0-9]$/.test(e.code)) { const d = +e.code.slice(5); this.build.select((d || 10) - 1 + (e.shiftKey ? 10 : 0)); return; } // 1-9, 0 = 10th, Shift+1.. = 11th.. tower while building
-    if (!e.repeat && !this.g.paused && (k === 'u' ? this.towerMenu?.upgrade(0) : k === 'i' ? this.towerMenu?.upgrade(1) : k === 'x' ? this.towerMenu?.sell() : false)) return; // t193
+    if (!e.repeat && !this.g.paused && (k === 'u' ? this.build?.research() || this.towerMenu?.upgrade(0) : k === 'i' ? this.towerMenu?.upgrade(1) : k === 'x' ? this.towerMenu?.sell() : false)) return; // t193
+    if (!this.ovr && this.build && !e.repeat && (k === 'n' || k === 'm' || k === 'j')) { // t219: straight to the troops / barrage / heal drop (M and J as on the map)
+      if (!this.g.paused) { if (k === 'n') this.build.open(TdBuild.TROOPS, 0); else this.build.open(TdBuild.POWERS, k === 'm' ? 0 : 1); } return;
+    }
     if (k === 'p') { this.setPause(!this.g.paused); return; }
     if (k === 'h') { if (!e.repeat) this.root.querySelector('.ps-help')?.classList.toggle('gone'); return; } // t212: controls again, or away
     if (k === 't' && this.streak) { if (!e.repeat) this.streak.call(); return; }
@@ -2572,6 +2576,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.syncDeaths();
     if (this.webs3d || g.webs.shots.length || g.webs.ties.length) (this.webs3d ??= new Webs3d(this.scene)).sync(g.webs, S, g.time, (x, y) => standH(g.map, x, y), (e, out) => this.webHand(e, out), this.obj);
     this.webNote();
+    if (!this.ovr && (this.calls3d || g.strikes.length || g.units.some((u) => u.dropT > 0))) (this.calls3d ??= new Calls3d(this.scene)).sync(g, S, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y)); // t219
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.ov2.powers.lobs, S, g.time);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), ey: (e) => this.ey(e), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, g.enemies, this.camera, g.paused);
     this.syncFpMarks(dt);
@@ -2704,10 +2709,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // troops (instanced), coloured by faction / co-op owner. t77: Vanguard troops use their own per-tier Blender GLB set.
     let nu = 0; const ug: Record<string, string[]> = {}; this.melee.begin();
     for (const u of g.units) {
-      if (!u.alive || u.garrison || (u === me && !this.spec) || nu >= 300) continue;
+      if (!u.alive || u.garrison || (u === me && !this.spec) || nu >= 300 || (!this.ovr && u.dropT > 0)) continue; // t219: still inside its drop pod
       if (!this.isBug && !this.isTower && !this.spec && (u.x - me.x) ** 2 + (u.y - me.y) ** 2 < (1.3 / S) ** 2) continue; // don't block the camera (t108: metres, was 26 px = 3.25 m on the 0.125 m/px maps)
       const uid = u.squad.data.id, glb = unitGlb(uid, g.unitTier(uid));
-      if (uid === 'knight' || (uid === 'line_watch' && g.unitTier(uid) > 0)) { if (this.melee.body(u, dt, this.unitYaw(u, dt), me.x, me.y)) continue; } // t214
+      if (uid === 'knight' || (uid === 'line_watch' && g.unitTier(uid) === 1)) { if (this.melee.body(u, dt, this.unitYaw(u, dt), me.x, me.y)) continue; } // t214
       else if (u.sword) this.melee.sword(u, dt, this.unitYaw(u, dt));
       if (u.squad.data.vehicle) { this.vehicleUnit(u, dt); const vg = this.unitVeh.get(u)?.glb; if (vg) (ug[uid] ??= []).includes(vg) || ug[uid].push(vg); continue; }
       D.position.set(u.x * S, standH(g.map, u.x, u.y), u.y * S); D.rotation.set(0, -this.unitYaw(u, dt), 0); D.scale.setScalar(1); D.updateMatrix();
@@ -3042,7 +3047,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
-    const f = this.el.fire, fl = building ? 'BUILD' : this.melee.on ? 'SLASH' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
+    const f = this.el.fire, fl = building ? this.build!.verb : this.melee.on ? 'SLASH' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
   }
   private drawMini() {
     const c = this.mini.getContext('2d'); if (!c) return;
@@ -3251,7 +3256,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null); setRoof(null); this.g.footRule = null;
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
     this.g.fpAudio?.ambient?.(null, 0); this.g.fpAudio?.listener?.(null);
-    cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null; this.towerMenu?.dispose(); this.towerMenu = null;
+    cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null; this.calls3d?.dispose(); this.calls3d = null; this.towerMenu?.dispose(); this.towerMenu = null;
     removeEventListener('resize', this.resize); removeEventListener('keydown', this.onKey, true); removeEventListener('keyup', this.onKeyUp, true);
     removeEventListener('mousemove', this.onMouse); removeEventListener('mouseup', this.onUp); removeEventListener('blur', this.letGo); document.removeEventListener('visibilitychange', this.letGo); document.removeEventListener('pointerlockchange', this.onLock);
     if (document.pointerLockElement) void document.exitPointerLock();

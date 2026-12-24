@@ -1,6 +1,7 @@
 // t201: Vanguard infantry sculpted in code after their 2D art (marine / odst / spartan x 3 tiers): armoured soldiers with a real walk.
 // The legs are modelled straight; the stance and the stride come from the rig in creature.ts (aGait 0 = braced stance, 1 = walking).
 import * as THREE from 'three';
+import { FOLK_LOOKS } from './folk3d';
 import { Sculpt, creatureMaterial, filmMaterial, clamp01, mixN, noise3, type V3, type Surf } from './creature';
 
 interface Look { armor: number; edge: number; cloth: number; visor: number; glow?: number; camo?: number; trim?: number; bulk: number; h: number; metal?: number; helmet?: number; pack?: boolean; patch?: number; nades?: boolean; gun: 'rifle' | 'scope' | 'launcher'; shield?: boolean; mark?: number }
@@ -89,3 +90,4 @@ function shieldFilm(d: number): THREE.Mesh { const w = new Sculpt(d); w.grid(10,
 export function spartanShield(d: number): THREE.Mesh { const f = shieldFilm(d); scaleRig(f.geometry, 1.94 / 1.8); return f; }
 function scaleRig(g: THREE.BufferGeometry, f: number) { g.scale(f, f, f); for (const n of ['aRig', 'aRig2']) { const a = g.getAttribute(n); for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i) * f, a.getY(i) * f, a.getZ(i) * f); } g.computeBoundingBox(); g.computeBoundingSphere(); }
 export const TROOP_BUILD: Record<string, (d: number) => THREE.Group> = Object.fromEntries(Object.entries(LOOK).map(([id, L]) => [id, (d: number) => { const g = soldier(L, d); if (L.h !== 1.8) for (const c of g.children) scaleRig((c as THREE.Mesh).geometry, L.h / 1.8); return g; }]));
+for (const [id, L] of Object.entries(FOLK_LOOKS)) TROOP_BUILD[id] = (d) => { const g = L.build(d); for (const c of g.children) scaleRig((c as THREE.Mesh).geometry, L.h / 1.8); return g; }; // t219
