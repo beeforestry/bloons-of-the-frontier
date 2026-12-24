@@ -1402,7 +1402,7 @@ export class Renderer {
     const c = this.ctx, k = p.o.kind, s = p.o.scale ?? 1, y = p.y - p.height;
     const ang = Math.atan2(p.vy, p.vx);
     // glowing trails on high-tier / magical shots
-    if (dt && this.quality < 2) {
+    if (dt && this.quality < 2 && !p.waiting) {
       const trail: Record<string, number> = { magic: 0xc77dff, star: 0xffe066, flak: 0xffa040, glue: 0xa6ff4d, acid_vial: 0xa6ff4d, acid_spray: 0xa6ff4d, acid_can: 0x9cff3a, seed: 0xb6f78f, gpea: 0xff5a5a, melon: 0xff8a3a, bee: 0xffe066 };
       const col = trail[k] ?? (s > 1.3 ? 0xfff0b0 : 0);
       if (col && Math.random() < (this.quality ? 0.5 : 1)) this.parts.spawn(k === 'melon' ? PK.Ember : PK.Glow, p.x + (Math.random() - 0.5) * 4, y + (Math.random() - 0.5) * 4, -p.vx * 0.05 + (Math.random() - 0.5) * 20, -p.vy * 0.05 + (Math.random() - 0.5) * 20, 0.35, (k === 'magic' ? 9 : 6) * s, col);

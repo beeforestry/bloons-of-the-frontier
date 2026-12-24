@@ -2678,8 +2678,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     let nbBee = 0, nwBee = 0;
     for (const p of g.projectiles) {
       if (!p.alive || p.o.kind !== 'bee' || nbBee >= 200) continue;
-      const ang = Math.atan2(p.vy, p.vx), sc = (p.o.scale ?? 1) * 1.15;
       const at = this.shotFx.at(p); if (!at) continue; const y = at.y;
+      const ang = Math.atan2(p.vy, p.vx), sc = (p.o.scale ?? 1) * 1.15 * Math.min(1, Math.max(0.02, (this.camera.position.distanceTo(D.position.set(at.x, y, at.z)) - 0.6) / 1.6)); // one that passes right by the camera doesn't fill the screen
       D.position.set(at.x, y, at.z);
       D.rotation.set(0, -ang, Math.sin(p.spin * 1.2) * 0.14);
       D.scale.setScalar(sc); D.updateMatrix();

@@ -27,7 +27,7 @@ export class NightLight {
       const a = u.manual.aim, gr = c.createRadialGradient(u.x, u.y, 0, u.x, u.y, R); gr.addColorStop(0, 'rgba(225,235,255,0.75)'); gr.addColorStop(0.45, 'rgba(225,235,255,0.3)'); gr.addColorStop(1, 'rgba(225,235,255,0)');
       c.globalAlpha = 1; c.fillStyle = gr; for (const w of [0.36, 0.2]) { c.beginPath(); c.moveTo(u.x, u.y); c.arc(u.x, u.y, R, a - w, a + w); c.fill(); }
     }
-    for (const p of g.projectiles) { if (++n > 140) break; lamp(this.warm, p.x, p.y, 34, 0.35); }
+    for (const p of g.projectiles) { if (p.o.kind === 'bee') continue; if (++n > 140) break; lamp(this.warm, p.x, p.y, 34, 0.35); }
     if (g.map.id === 'morro') this.beam(g.reduceFlash ? 0 : this.t * 0.55);
     c.globalAlpha = 1;
   }
