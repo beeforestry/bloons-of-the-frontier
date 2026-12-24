@@ -6,13 +6,14 @@ import { Unit } from '../entities/Unit';
 import type { Tower } from '../entities/Tower';
 import type { Overrun } from './Overrun';
 import { dist } from '../core/math';
+import { MELEE, type HurtBy } from '../systems/Melee';
 import { standH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
 import { BOSS_ABIL, FLY, LOB, SMOKE, STOMP, ovMonster } from './data';
 
 export type LobKind = 'bomb' | 'rock' | 'bee' | 'shell';
 /** Something thrown or dropped by a monster: map px across, metres up. */
-export interface Lob { id: number; k: LobKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; tgt?: Unit | Tower | null; /** t212: who called the shell in */ pid?: number }
+export interface Lob { id: number; k: LobKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; tgt?: Unit | Tower | null; /** t212: who called the shell in; t214: whose shield threw it back */ pid?: number; back?: boolean }
 type Flyer = Enemy['ov'];
 
 export class Powers {
@@ -24,13 +25,13 @@ export class Powers {
   private get g(): Game { return this.ov.g; }
   private px(m: number) { return this.ov.px(m); }
   /** Hurt every survivor and tower that `inside` says yes to (b = its body radius, px). Returns how many. */
-  strike(dmg: number, inside: (o: Unit | Tower, b: number) => boolean): number {
+  strike(dmg: number, inside: (o: Unit | Tower, b: number) => boolean, by?: HurtBy): number {
     const g = this.g; let n = 0; if (!this.ov.host) return 0;
-    for (const u of [...g.units]) if (u.alive && u.dropT <= 0 && inside(u, this.px(this.ov.unitBody(u)))) { this.hurt(u, dmg); n++; }
+    for (const u of [...g.units]) if (u.alive && u.dropT <= 0 && inside(u, this.px(this.ov.unitBody(u)))) { this.hurt(u, dmg, by); n++; }
     for (const t of [...g.towers]) if (t.alive && !t.disabled && inside(t, g.towerRadius(t.data.id))) { t.takeDamage(g, dmg); n++; }
     return n;
   }
-  private hurt(o: Unit | Tower, dmg: number) { if (!this.ov.host) return; o.takeDamage(this.g, dmg); if (o instanceof Unit) { const p = this.ov.player(o.squad.owner); if (p) { p.hurtT = 0; this.ov.medals.hurt(p); } } }
+  private hurt(o: Unit | Tower, dmg: number, by?: HurtBy) { if (!this.ov.host) return; if (!(o instanceof Unit)) { o.takeDamage(this.g, dmg); return; } if (o.takeDamage(this.g, dmg, by) > 0) { const p = this.ov.player(o.squad.owner); if (p) { p.hurtT = 0; this.ov.medals.hurt(p); } } }
 
   /** Shake the view of whoever is near (x, y): full strength up close, nothing from `far` metres. */
   private quake(x: number, y: number, k: number, far = 24) { const u = this.ov.me?.unit?.alive ? this.ov.me.unit : this.ov.me?.enemy, d = u ? Math.hypot(u.x - x, u.y - y) * this.ov.S : far; if (d < far) this.g.shake(k * (1 - d / far)); }
@@ -49,19 +50,23 @@ export class Powers {
         if (host) for (let i = 0; i < LOB.bee.n; i++) { const a = e.ang + (i - (LOB.bee.n - 1) / 2) * 0.28; this.lobs.push({ id: this.nextId++, k: 'bee', x: e.x, y: e.y, z: standH(g.map, e.x, e.y) + 1.7, vx: Math.cos(a) * px(5), vy: Math.sin(a) * px(5), vz: 1.2, t: LOB.bee.life, tgt: null }); }
         break;
       case 'bile_titan1': {
-        const c = at(A.acidAheadM), r = px(A.acidM); this.strike(A.acidDmg, (o, b) => Math.hypot(o.x - c.x, o.y - c.y) < r + b);
+        const c = at(A.acidAheadM), r = px(A.acidM); this.strike(A.acidDmg, (o, b) => Math.hypot(o.x - c.x, o.y - c.y) < r + b, { x: e.x, y: e.y, k: 'blast', e });
         g.fx({ kind: 'ring', x: c.x, y: c.y, r, color: '#b6ff4a', dur: 0.6 }); g.fx({ kind: 'dust', x: c.x, y: c.y, r, color: '#8fe03a', dur: 0.8 }); break;
       }
       case 'bile_titan2': this.hatch(e, 'scavenger', 4, 2.6); break;
       case 'boss_scarab1': {
         const w = px(A.laserWideM); let L = px(A.laserM);
         for (let d = px(2); d < L; d += px(1)) if (!this.ov.canSee(e, { x: e.x + ca * d, y: e.y + sa * d }, 2.2, 1)) { L = d; break; } // a wall stops it
+        for (const u of g.units) { // t214: a raised shield in the beam sends it back into the walker
+          const dx = u.x - e.x, dy = u.y - e.y, along = dx * ca + dy * sa; if (!host || !u.alive || along <= 0 || along > L || Math.abs(dy * ca - dx * sa) > w + px(0.5) || !g.melee.deflect(u, e.x, e.y, A.laserDmg)) continue;
+          L = along - px(0.6); e.takeDamage(g, MELEE.back, 'energy', { x: u.x, y: u.y }, { src: u, ap: true }); g.fx({ kind: 'beam', x: u.x, y: u.y - 14, x2: e.x, y2: e.y - 18, color: '#9fd8ff', width: 5, dur: 0.35 }); break;
+        }
         this.strike(A.laserDmg, (o, b) => { const dx = o.x - e.x, dy = o.y - e.y, along = dx * ca + dy * sa; return along > 0 && along < L + b && Math.abs(dy * ca - dx * sa) < w + b; });
         g.fx({ kind: 'beam', x: e.x, y: e.y - 14, x2: e.x + ca * L, y2: e.y + sa * L, color: '#ff5a3a', width: 6, dur: 0.35 }); break;
       }
       case 'boss_scarab2': this.hatch(e, 'hunter', 2, 3); break;
       case 'boss_dreadnought1': {
-        const r = px(A.smashM); this.strike(A.smashDmg, (o, b) => dist(o, e) < r + b && this.step1(o, e.x, e.y) < 4);
+        const r = px(A.smashM); this.strike(A.smashDmg, (o, b) => dist(o, e) < r + b && this.step1(o, e.x, e.y) < 4, { x: e.x, y: e.y, k: 'blast', e });
         g.fx({ kind: 'boom', x: e.x, y: e.y, r, dur: 0.5 }); g.shock(e.x, e.y, r * 1.2, 0.4); this.quake(e.x, e.y, 9, 40); break;
       }
       case 'boss_dreadnought2': if (host) { const v = this.throwV(e); this.lobs.push({ id: this.nextId++, k: 'rock', ...at(1.5), z: standH(g.map, e.x, e.y) + 4.2, vx: ca * px(v), vy: sa * px(v), vz: LOB.rock.up, t: 6 }); } break;
@@ -103,7 +108,7 @@ export class Powers {
     g.fx({ kind: 'dust', x, y, r: r * (run ? 0.8 : 0.55), color: '#b59c7a', dur: 0.5 }); if (run) g.shock(x, y, r * 1.1, 0.3);
     const me = this.ov.me, mine = me?.enemy === e, near = mine ? 0 : me?.unit ? dist(me.unit, e) * this.ov.S : 99;
     if (near < 22) { g.shake((run ? 5 : 2.5) * (1 - near / 24)); g.fpAudio?.shot('step', (run ? 5 : 3) * (1 - near / 26)); }
-    if (this.ov.host) this.stats.stompHits += this.strike(run ? st.run : st.walk, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b && this.step1(o, x, y) < 2.5); // not through the wall they stand on
+    if (this.ov.host) this.stats.stompHits += this.strike(run ? st.run : st.walk, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b && this.step1(o, x, y) < 2.5, { x: e.x, y: e.y, k: 'blast', e }); // not through the wall they stand on
   }
 
   // ------------------------------------------------------------------ the blimp
@@ -137,7 +142,7 @@ export class Powers {
       const d = Math.min(Math.hypot(o.x - e.x, o.y - e.y), Math.hypot(o.x - nx, o.y - ny)) * this.ov.S, top = standH(g.map, o.x, o.y) + h;
       if (d > R * 0.8 + body || z - R * 0.75 > top || z + R < top - h) return;
       if (g.time - (this.rams.get(o) ?? -9) < FLY.ramEvery) return;
-      this.rams.set(o, g.time); this.hurt(o, FLY.ramDmg + FLY.ramPerMps * sp); hit++;
+      this.rams.set(o, g.time); this.hurt(o, FLY.ramDmg + FLY.ramPerMps * sp, { x: e.x, y: e.y, k: 'blast', e }); hit++;
       g.fx({ kind: 'splat', x: o.x, y: o.y, r: 14, color: '#c0392b', dur: 0.3 });
       if (this.ov.host && o instanceof Unit && o.alive) for (let i = 0; i < 5; i++) { const x = o.x + this.px(v[0] / sp * 0.4), y = o.y + this.px(v[1] / sp * 0.4); if (!g.walkable(x, y, o.x, o.y) || (g.footRule && o.manual && g.footRule(o, o.x, o.y, x, y))) break; o.x = x; o.y = y; } // shoved along
     };
@@ -166,7 +171,7 @@ export class Powers {
     for (const d of this.drops) if ((d.t -= dt) <= 0) { d.t = FLY.carpetGap; d.n--; if (d.e.alive && host) this.bomb(d.e, 5); }
     this.drops = this.drops.filter((d) => d.n > 0 && d.e.alive);
     for (const l of this.lobs) {
-      l.t -= dt;
+      l.t -= dt; if (host && !l.back && l.k !== 'shell') this.parry(l);
       if (l.k === 'bee') { this.bee(l, dt, host); continue; }
       const P = LOB[l.k as 'bomb' | 'rock' | 'shell']; l.vz -= P.g * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt;
       if (l.z > standH(g.map, l.x, l.y) + 0.25 && l.t > 0) continue;
@@ -178,14 +183,35 @@ export class Powers {
   private land(l: Lob) {
     const g = this.g, P = LOB[l.k as 'bomb' | 'rock' | 'shell'], r = this.px(P.r); if (!this.ov.host) { if (this.landed.has(l.id)) return; this.landed.add(l.id); }
     if (l.k === 'shell') { this.ov.medals.land(l.x, l.y, l.pid ?? -1); g.fx({ kind: 'boom', x: l.x, y: l.y, r, dur: 0.6 }); g.shock(l.x, l.y, r * 1.4, 0.4); g.sfx('explosion', l.x, l.y); this.quake(l.x, l.y, 7, 34); return; }
-    this.stats.booms++; this.strike(P.dmg, (o, b) => Math.hypot(o.x - l.x, o.y - l.y) < r + b && this.step1(o, l.x, l.y) < 5);
+    this.stats.booms++; if (l.back) this.pay(l.x, l.y, this.px(MELEE.backR), MELEE.back, l.pid!); else this.strike(P.dmg, (o, b) => Math.hypot(o.x - l.x, o.y - l.y) < r + b && this.step1(o, l.x, l.y) < 5, { x: l.x - l.vx * 0.3, y: l.y - l.vy * 0.3, k: 'blast' });
       g.fx({ kind: l.k === 'rock' ? 'dust' : 'boom', x: l.x, y: l.y, r, dur: 0.5, ...(l.k === 'rock' ? { color: '#a89478' } : {}) }); if (l.k === 'rock') g.shock(l.x, l.y, r * 1.2, 0.35);
       g.sfx(l.k === 'rock' ? 'smash' : 'explosion', l.x, l.y); this.quake(l.x, l.y, l.k === 'rock' ? 5 : 3, 18);
+  }
+  // ------------------------------------------------------------------ t214: thrown back
+  /** A raised shield in the way of something thrown: off it flies, where its bearer looks. */
+  private parry(l: Lob) {
+    const g = this.g; for (const u of g.units) {
+      if (!u.mel || !u.alive || (u.x - l.x) ** 2 + (u.y - l.y) ** 2 > this.px(l.k === 'bee' ? 1.4 : 2) ** 2) continue;
+      const h = l.z - standH(g.map, u.x, u.y); if (h > 3.4 || h < -0.5) continue;
+      const v = Math.hypot(l.vx, l.vy) || 1, from = l.k === 'bomb' ? { x: u.x + Math.cos(u.manual?.aim ?? 0) * 9, y: u.y + Math.sin(u.manual?.aim ?? 0) * 9 } : { x: u.x - (l.vx / v) * 20, y: u.y - (l.vy / v) * 20 };
+      if (!g.melee.deflect(u, from.x, from.y, l.k === 'bee' ? LOB.bee.dmg : LOB[l.k as 'bomb' | 'rock'].dmg)) continue;
+      const a = u.manual?.aim ?? 0, s = this.px(l.k === 'bee' ? 13 : 20); l.back = true; l.pid = u.squad.owner; l.tgt = null; l.t = l.k === 'bee' ? 4 : 6;
+      l.x = u.x + Math.cos(a) * this.px(0.9); l.y = u.y + Math.sin(a) * this.px(0.9); l.z = Math.max(l.z, standH(g.map, u.x, u.y) + 1.3); l.vx = Math.cos(a) * s; l.vy = Math.sin(a) * s; l.vz = l.k === 'bee' ? 0.5 : 4; return;
+    }
+  }
+  /** What a thrown-back shot does to the hive around (x, y): the bearer's kills, and they mend the shield. */
+  private pay(x: number, y: number, r: number, dmg: number, pid: number) {
+    const g = this.g, u = this.ov.player(pid)?.unit; let n = 0;
+    for (const e of [...g.enemies]) if (e.alive && !e.ally && Math.hypot(e.x - x, e.y - y) < r + this.px(this.ov.bodyM(e))) { e.takeDamage(g, dmg, 'explosive', { x, y }, { src: u ?? null, ap: true, antiAir: true, shieldBreak: 4 }); n++; if (!e.alive && u) g.melee.reward(u, e); }
+    return n;
   }
   /** A bee homes in on the nearest survivor (or tower) in sight, stings once and is spent. */
   private bee(l: Lob, dt: number, host: boolean) {
     const g = this.g, B = LOB.bee;
-    if (host) {
+    if (host && l.back) { // sent back: it goes for the hive now
+      let o: Enemy | null = null, bd = this.px(B.seek); for (const e of g.enemies) if (e.alive && !e.ally) { const d = dist(e, l); if (d < bd) { bd = d; o = e; } }
+      if (o) { const a = Math.atan2(o.y - l.y, o.x - l.x), k = 1 - Math.exp(-dt * 6); l.vx += (Math.cos(a) * this.px(B.v) - l.vx) * k; l.vy += (Math.sin(a) * this.px(B.v) - l.vy) * k; if (bd < this.px(this.ov.bodyM(o) + 0.6)) { l.t = 0; this.pay(l.x, l.y, 2, 120, l.pid!); return; } }
+    } else if (host) {
       if (!l.tgt?.alive) {
         l.tgt = null; let bd = this.px(B.seek);
         for (const u of g.units) if (u.alive && u.dropT <= 0) { const d = dist(u, l); if (d < bd) { bd = d; l.tgt = u; } }
@@ -195,7 +221,7 @@ export class Powers {
       if (o) {
         const dx = (o.x - l.x) * this.ov.S, dy = (o.y - l.y) * this.ov.S, dz = standH(g.map, o.x, o.y) + 1.3 - l.z, d = Math.hypot(dx, dy, dz) || 1, k = 1 - Math.exp(-dt * 5);
         l.vx += (this.px(dx / d * B.v) - l.vx) * k; l.vy += (this.px(dy / d * B.v) - l.vy) * k; l.vz += (dz / d * B.v - l.vz) * k;
-        if (d < 0.9) { l.t = 0; this.stats.stings++; this.hurt(o, B.dmg); g.fx({ kind: 'splat', x: o.x, y: o.y, r: 5, color: '#ffd84a', dur: 0.2 }); return; }
+        if (d < 0.9) { l.t = 0; this.stats.stings++; this.hurt(o, B.dmg, { x: l.x - l.vx * 0.2, y: l.y - l.vy * 0.2, k: 'shot' }); g.fx({ kind: 'splat', x: o.x, y: o.y, r: 5, color: '#ffd84a', dur: 0.2 }); return; }
       }
     }
     l.x += l.vx * dt; l.y += l.vy * dt; l.z = Math.max(standH(g.map, l.x, l.y) + 0.6, l.z + l.vz * dt); // over the walls, never through the ground

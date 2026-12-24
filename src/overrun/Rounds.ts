@@ -122,7 +122,7 @@ export class Rounds {
     this.ov.onFeed('Supplies received · health restored · +' + SIGNAL.supplyPoints + ' points');
     this.ov.g.sfx('upgrade', post.x, post.y);
   }
-  active(u: Unit) { return this.ov.me?.unit === u && !u.data.vehicle && u.alive; }
+  active(u: Unit) { return this.ov.me?.unit === u && !u.data.vehicle && u.alive && u.data.id !== 'knight'; } // t214: a knight keeps his sword
   near(u: Unit) {
     const map = this.ov.g.map;
     return this.active(u) && this.racks.find(b => dist(b,u) <= this.ov.px(2.5) &&

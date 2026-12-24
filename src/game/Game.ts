@@ -18,6 +18,7 @@ import { BOOST_HP, CRIT, OVERLOAD, RAGE, critChance, overloadCost, overloadMul, 
 import { CONTRACT_BY_ID, SUPPLY_FARM, SUPPLY_WAVE_BONUS, briefUnlocked, contractTowerMul, contractsUnlocked, threatClass, type ContractId } from '../systems/Contracts';
 import { recipeFor, recipeFee, discover, type Recipe } from '../data/recipes';
 import { UNITS, unitById } from '../data/units';
+import { Melee } from '../systems/Melee';
 import { ENEMIES } from '../data/enemies';
 import { buildWaves } from '../data/waves';
 import { DIFFICULTIES, applyCostMul, type Difficulty } from '../data/difficulty';
@@ -302,6 +303,8 @@ export class Game {
   /** Network hooks: client actions become commands, the host reports events (pings, combos, telegraphs). */
   netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
   get isClient() { return this.net === 'client'; }
+  /** t214: swords, shields and what they stop */
+  readonly melee = new Melee(this);
   /** Map pings (Defend Here / Attack Here / Enemy Spawning) and versus spawn telegraphs; rendered for everyone. */
   pings: Ping[] = [];
   telegraphs: Telegraph[] = [];
@@ -678,7 +681,7 @@ export class Game {
   hurtFriendlies(x: number, y: number, r: number, dmg: number) {
     const p = { x, y }, r2 = r * r;
     for (const t of this.towers) if (t.alive && !t.disabled && dist2(t, p) <= r2) t.takeDamage(this, dmg);
-    for (const u of this.units) if (u.alive && u.dropT <= 0 && !u.isWorker && dist2(u, p) <= r2) u.takeDamage(this, dmg);
+    for (const u of this.units) if (u.alive && u.dropT <= 0 && !u.isWorker && dist2(u, p) <= r2) u.takeDamage(this, dmg, { x: p.x, y: p.y, k: 'blast' });
     for (const b of this.barriers) if (b.alive && dist2(b, p) <= r2) b.takeDamage(this, dmg);
     for (const b of this.buildings) if (b.alive && dist2(b, p) <= (r + 40) ** 2) b.takeDamage(this, dmg * 0.5);
   }
@@ -1151,7 +1154,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
@@ -1261,7 +1264,7 @@ export class Game {
     this.acids.push({ x: from.x, y: from.y - 30, tx: target.x, ty: target.y, t: 0, target, dmg });
   }
   stompUnits(e: Enemy, dmg: number) {
-    for (const u of this.units) if (u.alive && !u.garrison && !u.isWorker && dist2(u, e) < (e.data.radius + 18) ** 2) u.takeDamage(this, dmg);
+    for (const u of this.units) if (u.alive && !u.garrison && !u.isWorker && dist2(u, e) < (e.data.radius + 18) ** 2) u.takeDamage(this, dmg, { x: e.x, y: e.y, k: 'blast', e });
     for (const b of this.barriers) if (b.alive && dist2(b, e) < (e.data.radius + 24) ** 2) b.takeDamage(this, dmg * 3);
   }
 

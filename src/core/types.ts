@@ -446,5 +446,7 @@ export interface ManualCtl {/** Aim yaw (top-down) and whether the trigger is he
   ab?: number; ab2?: number;
   /** First person: sprinting (troops on foot; can't fire while sprinting). */
   sprint?: boolean;
+  /** t214 sword fighting: blows asked for so far and what the last one was (index into BLOWS), guard held up, sword in hand (soldiers) */
+  atk?: number; atkK?: number; guard?: boolean; sword?: boolean;
   /** Player id controlling it. */
   pid?: number; }

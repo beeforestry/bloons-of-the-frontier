@@ -180,8 +180,15 @@ export const UNITS: UnitData[] = [
   },
 ];
 
+/** t214: troops that exist only in survival (never in the deploy bar). The Knight is the Line Watch's second tier on his own. */
+export const SURVIVAL_UNITS: UnitData[] = [{
+  id: 'knight', name: 'Knight', faction: Faction.Frontier, blockCap: 2, role: 'troop', sprite: 'line_watch',
+  desc: 'A lone knight of the Line Watch: longsword, plate and a shield.', squadSize: 1, maxSquads: 8, cooldown: 7, population: 1, tech: 0, trainTime: 9,
+  tiers: [{ name: 'Knight', cost: 260, blurb: 'Plate armor.', visual: { level: 1, scale: 1.05, glow: G1 },
+    stats: { maxHp: 60, damage: 5, attackRate: 1.25, range: 32, speed: 84, armor: 3 }, weapon: { name: 'Longsword', type: 'melee', hitsAir: false } }],
+}];
 export const unitById = (id: string) => {
-  const u = UNITS.find((x) => x.id === id);
+  const u = UNITS.find((x) => x.id === id) ?? SURVIVAL_UNITS.find((x) => x.id === id);
   if (!u) throw new Error('Unknown unit ' + id);
   return u;
 };

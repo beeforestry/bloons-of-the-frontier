@@ -12,6 +12,7 @@ import { assetUrl } from '../assetUrl';
 import { SurvivalRecord, endCard, playAgain } from '../ui/service';
 import { rankPlate } from '../ui/record';
 import { SIGNAL } from './Rounds';
+import { fpPerk } from '../fps/perks';
 import { PCOLORS } from '../core/players';
 import type { Unit } from '../entities/Unit';
 import type { Enemy } from '../entities/Enemy';
@@ -283,9 +284,10 @@ export class OverrunUI {
       <h2 id="mission-title">${title}</h2><p class="mission-intro">${description}</p>${metrics}
       ${brief ? `<p class="mission-radio">Field relay <span>After wave two, link for ${SIGNAL.supplyPoints} points and a full heal.</span></p>` : ''}
       <div class="mission-actions"><button type="button" class="mission-primary${brief ? ' ov-pick' : ''}" ${brief ? 'data-cls="marine"' : 'id="ov-retry"'}>${brief ? 'Deploy as rifleman' : 'Replay mission'} <span aria-hidden="true">→</span></button>
-      <button type="button" id="ov-again">Main menu</button></div></div></section>`;
+      ${brief ? '<button type="button" class="ov-pick" data-cls="knight" id="ov-knight">Deploy as knight</button>' : ''}<button type="button" id="ov-again">Main menu</button></div></div></section>`;
     if (!brief) sc.querySelector('.mission-actions')!.before(endCard(this.record.tour));
     const primary = sc.querySelector<HTMLButtonElement>('.mission-primary')!;
+    sc.querySelector<HTMLButtonElement>('#ov-knight')?.addEventListener('click', () => { const why = this.h.act('pick', { id: 'knight' }); if (why) g.toast(why, '#ff8a7a'); else this.tick(); });
     primary.onclick = () => {
       if (brief) {
         const why = this.h.act('pick', { id: 'marine' });
@@ -312,8 +314,8 @@ export class OverrunUI {
       if (sc.dataset.sig === sig) return; sc.dataset.sig = sig;
       sc.innerHTML = `<div class="ov-card"><h2>🪲 Overrun</h2>
         <p class="ov-sub">The hive is loose on ${esc(this.h.g.map.name)}. ${ov.phase === 'live' ? '<b>The match is under way</b>: pick your unit and you land beside your team.' : 'Pick your unit — the team spawns together in first person.'} ${ov.hiveRounds ? `<b>Hive Rounds</b>: endless rounds that get tougher every time. Every hit and kill pays ★ — spend it at the glowing stations around the spawn (perks, a Weapon Forge, the Hive Cache). Best so far: <b>round ${this.best()}</b>.` : `Survive <b>${Math.round(ov.total / 60)} min</b>.`}${ov.players.length > 1 ? ' If you fall, a teammate can revive you. Fall twice and you rise as a monster or a boss.' : ''}</p>
-        <div class="ov-grid">${OV_UNITS.filter((u) => !ov.rounds || u.id === 'marine').map((u) => `<button class="ov-pick${u.vehicle ? ' veh' : ''}${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
-          <img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${u.vehicle ? '🚙 VEHICLE · ' : ''}${esc(u.role)} · ❤ ${u.hp}</small><p>${esc(u.blurb)}</p></button>`).join('')}</div>
+        <div class="ov-grid">${OV_UNITS.filter((u) => !u.vehicle).map((u) => `<button class="ov-pick${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
+          <img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${esc(u.role)} · ❤ ${u.hp}${u.shield ? ` · 🛡 ${u.shield}` : ''}</small><p>${esc(u.blurb)}</p>${u.perks?.length ? `<span class="ov-kit" aria-label="Starts with">${u.perks.map((id) => { const k = fpPerk(id)!; return `<i style="--c:${k.color}" title="${esc(k.blurb)}">${k.icon} ${esc(k.name)}</i>`; }).join('')}</span>` : ''}</button>`).join('')}</div>
         ${roster}${kind === 'wait' ? '<p class="ov-wait">Waiting for the squad to pick…</p>' : ''}
         <p class="ov-help">${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS}). Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b> — the last minute is the Final Surge.`}</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => {

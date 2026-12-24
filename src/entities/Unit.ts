@@ -21,6 +21,7 @@ import type { Tower } from './Tower';
 import type { Pickup } from './Pickup';
 import type { Enemy } from './Enemy';
 import { gLeave, type Garrisonable } from './Garrison';
+import type { Fighter, HurtBy } from '../systems/Melee';
 /** First-person sprint speed multiplier (Shift / gamepad L3). */
 export const SPRINT_MUL = 1.45;
 
@@ -114,6 +115,8 @@ export class Unit implements Buffable {
   pkAp = false; pkCrit = 0;
   /** t80: driving a parked world vehicle — what to restore on stepping out (infantry data, hp fraction, Overrun stats). */
   onFoot: { data: UnitData; frac: number; hpMul: number; armorMax: number; ovDmg: number } | null = null;
+  /** t214: sword drawn instead of the gun (survivors), what the sword arm and shield are doing, swing-speed multiplier */
+  sword = false; mel: Fighter | null = null; pkSwing = 1;
   private appliedTier = -1;
   private appliedStars = 0;
   private appliedPlating = false;
@@ -143,13 +146,16 @@ export class Unit implements Buffable {
   };
 
   /** Projectile / acid / stomp damage. Garrisoned troops take reduced damage. */
-  takeDamage(g: Game, n: number) {
-    if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient) return; // collectors are immune + untargetable
+  bitten(g: Game, n: number, e: import('./Enemy').Enemy) { this.takeDamage(g, n, { x: e.x, y: e.y, k: 'bite', e }); }
+  takeDamage(g: Game, n: number, by?: HurtBy): number {
+    if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient) return 0; // collectors are immune + untargetable
+    if (by && this.mel && (n = g.melee.guard(this, n, by)) <= 0) return 0; // t214: the shield (or a parry) took it
     if (this.garrison) n *= 1 - this.garrison.gProtect();
     else if (g.inCover(this)) n *= 1 - COVER.reduce; // sandbags / barricade cover (t42)
-    this.health.damage(n);
+    const took = this.health.damage(n);
     this.hitPulse = 1;
     if (!this.health.alive) this.kill(g);
+    return took;
   }
   kill(g: Game) {
     this.alive = false;
@@ -208,6 +214,7 @@ export class Unit implements Buffable {
 
     const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
+    if (this.mel) { if (g.isClient) g.melee.glide(this, dt); else g.melee.rest(this); }
     if (this.holdFire) { if (!this.garrison) this.moveTo(sq.slot(this.index), speed, dt); return; }
     const melee = t.stats.range < 60;
     const home = sq.slot(this.index);
@@ -272,7 +279,8 @@ export class Unit implements Buffable {
   }
   /** Possessed (first-person): move by input at this unit's speed, fire on the trigger. */
   updateManual(g: Game, dt: number, t: UnitTier, speed: number) {
-    const m = this.manual!, L = Math.hypot(m.mx, m.my);
+    const m = this.manual!, L = Math.hypot(m.mx, m.my); if (m.sword != null) this.sword = m.sword;
+    const armed = g.melee.armed(this); speed *= g.melee.step(this, dt);
     if (L > 0.05) {
       // t55: walk at the same metres/second on every map (El Morro is 0.125 m/px vs 0.05 elsewhere)
       const k = (Math.min(1, L) / L) * speed * this.pkSpeed * (m.sprint && !m.fire && !this.data.vehicle ? SPRINT_MUL : 1) * dt * Math.min(1, 0.05 / (g.map.mpp ?? 0.05)), nx = this.x + m.mx * k, ny = this.y + m.my * k;
@@ -284,6 +292,7 @@ export class Unit implements Buffable {
     // the rest of the squad follows the possessed unit
     this.squad.rally = { x: this.x, y: this.y }; this.squad.waypoints = []; this.squad.patrol = null;
     for (const p of g.pickups) if (p.alive && p.kind === 'scrap' && (p.x - this.x) ** 2 + (p.y - this.y) ** 2 < 22 * 22) p.collect(g, 1, 'troops');
+    if (armed) return; // the blade has done its own cutting
     if (m.fire && this.cooldown <= 0) { this.cooldown = 1 / (t.stats.attackRate * this.rateMul); this.attackAnim = 0.18; g.manualUnitAttack(this, t); }
   }
 }
