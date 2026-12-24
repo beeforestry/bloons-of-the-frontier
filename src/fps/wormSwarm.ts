@@ -83,7 +83,7 @@ export class WormSwarm3D {
   private readonly aM: Float32Array; private readonly aC: Float32Array; private readonly aB: Int8Array; private readonly bend: THREE.InstancedInterleavedBuffer;
   private readonly rM: Range = { start: 0, count: 0 }; private readonly rC: Range = { start: 0, count: 0 }; private readonly rB: Range = { start: 0, count: 0 };
   private readonly tint = new THREE.Color(); private readonly pal: Float32Array;
-  private acc = 0; private frame = 0; private steps = 0; private inst = 0; private rs = 1;
+  private acc = 0; private lost = 0; private frame = 0; private steps = 0; private inst = 0; private rs = 1;
 
   constructor(private readonly scene: THREE.Scene, lowDetail: boolean) {
     const D = this.D = lowDetail ? LOW : HIGH, per = D.parent * D.nodes, n = SLOTS * per, f = () => new Float32Array(n);
@@ -119,7 +119,7 @@ export class WormSwarm3D {
     }
     for (let i = 0; i < n; i++) if (enemies[i].alive && !this.of.has(enemies[i])) this.spawn(enemies[i], g, S);
     // fixed steps
-    this.acc = Math.min(this.acc + Math.max(0, dt), MAX_SUB * STEP + 1e-6);
+    const t = this.acc + Math.max(0, dt); this.acc = Math.min(t, MAX_SUB * STEP + 1e-6); this.lost = t - this.acc > 1e-4 ? (t - this.acc) / dt : 0;
     const sub = Math.floor(this.acc / STEP + 1e-6); this.acc = Math.max(0, this.acc - sub * STEP);
     for (let i = 0; i < SLOTS; i++) if (slots[i].e) this.follow(slots[i], g, S, dt);
     for (let k = 1; k <= sub; k++) this.step(k / sub);
@@ -173,8 +173,14 @@ export class WormSwarm3D {
     if (dx * dx + dz * dz > 16) { // teleported (unstuck, co-op correction): the whole heap comes along
       this.window(s, g, S); const y0 = s.cy, y1 = this.floorAt(s, x, z), i0 = s.base * this.D.parent * this.N, i1 = i0 + s.worms * this.N; s.lx = x; s.lz = z; s.cy = y1;
       for (let i = i0; i < i1; i++) { this.px[i] += dx; this.ox[i] += dx; this.rx[i] += dx; this.pz[i] += dz; this.oz[i] += dz; this.rz[i] += dz; this.py[i] += y1 - y0; this.oy[i] += y1 - y0; this.ry[i] += y1 - y0; }
-    } else if (dt > 0) { const k = 1 - Math.exp(-9 * dt), m = Math.min(1, 12 * dt / (Math.hypot(dx, dz) + 1e-6)); s.vx += (dx / dt * m - s.vx) * k; s.vz += (dz / dt * m - s.vz) * k; }
-    const v = Math.hypot(s.vx, s.vz); if (v > 0.4) { s.fx = s.vx / v; s.fz = s.vz / v; } else { s.fx = Math.cos(e.ang); s.fz = Math.sin(e.ang); }
+    } else {
+      if (this.lost && dt > 0) { // under 20 fps the steps don't cover the whole frame: the heap is carried along for the rest, thrown worms are not
+        const N = this.N, b = s.base * this.D.parent; for (let w = b; w < b + s.worms; w++) { const k = this.lost * (1 - this.loose[w]), mx = dx * k, mz = dz * k; for (let i = w * N, i1 = i + N; i < i1; i++) { this.px[i] += mx; this.ox[i] += mx; this.rx[i] += mx; this.pz[i] += mz; this.oz[i] += mz; this.rz[i] += mz; } }
+        s.lx += dx * this.lost; s.lz += dz * this.lost;
+      }
+      if (dt > 0) { const k = 1 - Math.exp(-9 * dt), m = Math.min(1, 12 * dt / (Math.sqrt(dx * dx + dz * dz) + 1e-6)); s.vx += (dx / dt * m - s.vx) * k; s.vz += (dz / dt * m - s.vz) * k; }
+    }
+    const v = Math.sqrt(s.vx * s.vx + s.vz * s.vz); if (v > 0.4) { s.fx = s.vx / v; s.fz = s.vz / v; } else { s.fx = Math.cos(e.ang); s.fz = Math.sin(e.ang); }
     this.window(s, g, S); s.obT -= dt; if (s.obT <= 0) { s.obT = 0.22 + s.base * 0.004; this.gather(s, g, S); }
     s.cy = this.floorAt(s, x, z);
     s.act = e.el?.frozenT > 0 ? 0 : e.stunT > 0 ? 0.25 : 1 - 0.5 * Math.min(1, e.slowAmt || 0);
@@ -214,7 +220,7 @@ export class WormSwarm3D {
   }
   /** An explosion or the split: every worm flies out in an arc, tumbling. */
   private burst(s: Slot, power: number, fx: number, fz: number) {
-    const N = this.N, b0 = s.base * this.D.parent, has = fx === fx && fz === fz, k = Math.min(1.25, power / 1.85); let dx = s.cx - fx, dz = s.cz - fz; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    const N = this.N, b0 = s.base * this.D.parent, has = fx === fx && fz === fz, k = Math.min(1.25, power / 1.85); let dx = has ? s.cx - fx : 0, dz = has ? s.cz - fz : 0; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
     const near = has && L < 1.6, x0 = near ? fx : s.cx - (has ? dx * 0.35 : 0), z0 = near ? fz : s.cz - (has ? dz * 0.35 : 0), push = has ? (near ? 0.6 : 1.3) : 0;
     s.blast++;
     for (let w = 0; w < s.worms; w++) {
@@ -229,7 +235,7 @@ export class WormSwarm3D {
   }
 
   // ------------------------------------------------------------------ surroundings
-  /** Keep the height window around the swarm: new edge cells when it moves, one old row per frame for things that change. */
+  /** Keep the height window around the swarm: new edge cells when it moves, one old row every fourth frame for things that change. */
   private window(s: Slot, g: Game, S: number) {
     const wx = Math.floor(s.cx * HI) - (HN >> 1), wz = Math.floor(s.cz * HI) - (HN >> 1), o = s.base * HN * HN, H = this.hgt, k = HC / S, M = HN - 1;
     if (!s.filled || Math.abs(wx - s.wx) >= HN || Math.abs(wz - s.wz) >= HN) { s.filled = true; for (let z = wz; z < wz + HN; z++) for (let x = wx; x < wx + HN; x++) H[o + (z & M) * HN + (x & M)] = standH(g.map, x * k, z * k); }
@@ -237,7 +243,7 @@ export class WormSwarm3D {
       const x0 = s.wx, z0 = s.wz;
       for (let x = wx; x < wx + HN; x++) if (x < x0 || x >= x0 + HN) for (let z = wz; z < wz + HN; z++) H[o + (z & M) * HN + (x & M)] = standH(g.map, x * k, z * k);
       for (let z = wz; z < wz + HN; z++) if (z < z0 || z >= z0 + HN) for (let x = wx; x < wx + HN; x++) H[o + (z & M) * HN + (x & M)] = standH(g.map, x * k, z * k);
-      const z = wz + (s.row = (s.row + 1) & M); for (let x = wx; x < wx + HN; x++) H[o + (z & M) * HN + (x & M)] = standH(g.map, x * k, z * k);
+      if ((this.frame + s.base & 3) === 0) { const z = wz + (s.row = (s.row + 1) & M); for (let x = wx; x < wx + HN; x++) H[o + (z & M) * HN + (x & M)] = standH(g.map, x * k, z * k); }
     }
     s.wx = wx; s.wz = wz;
   }
@@ -288,7 +294,7 @@ export class WormSwarm3D {
 
   private integrate(s: Slot, f: number) {
     const { px, py, pz, ox, oy, oz, rx, ry, rz, rest, fl, nx, ny, nz, lip, on, nb, cover, ao, seed, loose, hot, N, D } = this, h = STEP, h2 = h * h, inv = 60, sc = s.sc;
-    const cx = s.lx + (s.cx - s.lx) * f, cz = s.lz + (s.cz - s.lz) * f, act = s.act, vX = s.vx, vZ = s.vz, sp = Math.min(1, Math.hypot(vX, vZ) / 2.5), RS = W.pullR * sc, K = W.pull / sc, H0 = 0.6 * sc;
+    const cx = s.lx + (s.cx - s.lx) * f, cz = s.lz + (s.cz - s.lz) * f, act = s.act, vX = s.vx, vZ = s.vz, sp = Math.min(1, Math.sqrt(vX * vX + vZ * vZ) / 2.5), RS = W.pullR * sc, K = W.pull / sc, H0 = 0.6 * sc;
     const t = s.t += h * act, wt = t * W.waveHz * 6.2832, wk = W.waveLen * 6.2832 / (N - 1);
     for (let w = 0, m = s.base * D.parent; w < s.worms; w++, m++) {
       const q8 = m * 8, i0 = m * N, ph = seed[q8], orb = seed[q8 + 2], bias = seed[q8 + 3], L = D.seg * sc * seed[q8 + 4], iL = 1 / L, lo = loose[m], hold = (1 - lo) * (1 - lo);
@@ -468,8 +474,8 @@ export class WormSwarm3D {
       const i0 = s.base * D.parent * N, n = s.worms * N; let top = -1e9, sum = 0, far = 0, onTop = 0, pairs = 0, deep = 0, minGap = 9, below = 0, sp = 0, bad = 0, lo = 0, ov = 0;
       for (let a = i0; a < i0 + n; a++) {
         if (!(px[a] + py[a] + pz[a] < 1e9 && px[a] + py[a] + pz[a] > -1e9)) bad++;
-        const d = Math.hypot(px[a] - s.cx, pz[a] - s.cz), H = this.hAt(s, px[a], pz[a]); sum += d; far = Math.max(far, d); if (d < 1.4) top = Math.max(top, py[a] - fl[a]); if (fl[a] > H + 0.25 && py[a] >= fl[a]) onTop++; below = Math.max(below, H - py[a]); sp += Math.hypot(px[a] - ox[a], py[a] - oy[a], pz[a] - oz[a]) * 60;
-        for (let b = i0; b < a; b++) { if (Math.floor(a / N) === Math.floor(b / N)) continue; const g = Math.hypot(px[a] - px[b], py[a] - py[b], pz[a] - pz[b]) / (rad[a] + rad[b]); if (g < minGap) minGap = g; if (g < 1) { pairs++; if (g < 0.7) ov++; if (g < 0.45) deep++; } }
+        const d = Math.hypot(px[a] - s.cx, pz[a] - s.cz), H = this.hAt(s, px[a], pz[a]); sum += d; far = Math.max(far, d); if (d < 1.4) top = Math.max(top, py[a] + rad[a] - fl[a]); if (fl[a] > H + 0.25 && py[a] >= fl[a]) onTop++; below = Math.max(below, H - py[a]); sp += Math.hypot(px[a] - ox[a], py[a] - oy[a], pz[a] - oz[a]) * 60;
+        for (let b = i0; b < a; b++) { if (Math.floor(a / N) === Math.floor(b / N)) continue; const R = rad[a] + rad[b], g2 = ((px[a] - px[b]) ** 2 + (py[a] - py[b]) ** 2 + (pz[a] - pz[b]) ** 2) / (R * R); if (g2 > 1 && g2 >= minGap * minGap) continue; const g = Math.sqrt(g2); if (g < minGap) minGap = g; if (g < 1) { pairs++; if (g < 0.7) ov++; if (g < 0.45) deep++; } }
       }
       for (let w = 0; w < s.worms; w++) lo += loose[s.base * D.parent + w];
       out.push({ uid: s.e.uid, worms: s.worms, scale: s.sc, height: top, radius: sum / n, spread: far, onTop: onTop / n, pairs, overlap: ov / Math.max(1, pairs), deep: deep / Math.max(1, pairs), minGap, below, loose: lo / s.worms, speed: sp / n, bad });
