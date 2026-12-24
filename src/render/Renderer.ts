@@ -1260,35 +1260,47 @@ export class Renderer {
     void footY;
   }
 
-  /** Bespoke 2D animated writhing crimson worm cluster (scatters outward on hit & shrinks when split). */
+  /** t215: where each 2D worm swarm has been (map px, newest first) and its last hit: when, how hard, which way. */
+  private wormMem = new WeakMap<Enemy, { x: number[]; y: number[]; seq: number; t: number; big: boolean; dx: number; dy: number }>();
+  /** Bespoke 2D worm heap: slimy crimson worms piled up around the middle that string out along the lane (each follows the path the swarm
+   *  really took), burst apart when hit (a bullet throws the near side, a blast or the split throws all of them in a hop) and crawl back in. */
   private drawWormSwarm(e: Enemy, time: number) {
-    const c = this.ctx, d = e.data, sc = e.scaleMul || 1;
+    const c = this.ctx, d = e.data, sc = e.scaleMul || 1, now = this.g.time;
     const R = d.radius * sc, w = d.size * sc, h = d.size * sc * 0.8;
-    const count = e.isSplitChild ? 8 : 13;
-    const scatter = e.hitFlash > 0 ? Math.min(1, e.hitFlash * 12) * 0.65 : 0;
-    this.shadowAt(e.x, e.y + R * 0.55, R * 1.25, R * 0.55, 0.42);
-    c.save();
-    c.lineCap = 'round';
-    const cols = ['#660910', '#841018', '#9e1721', '#750c14', '#b6202b', '#8d131c'];
-    for (let i = 0; i < count; i++) {
-      const seed = (e.uid * 1.73 + i * 2.39996) % 6.28318;
-      const orbit = seed + time * (2.6 + (i % 3) * 0.85) * (i % 2 ? 1 : -1);
-      const rad = R * (0.22 + ((i * 37) % 100) / 145) * (1 + scatter * 1.15);
-      const wx = e.x + Math.cos(orbit) * rad;
-      const wy = e.y + Math.sin(orbit) * rad * 0.68 - Math.abs(Math.sin(time * 5 + seed)) * 3.5 * sc;
-      const len = (10 + (i % 4) * 3.2) * sc;
-      const dir = e.ang + Math.sin(time * 6.5 + seed) * 1.25 + (i % 2 ? 0.5 : -0.5);
-      const x0 = wx - Math.cos(dir) * len * 0.5, y0 = wy - Math.sin(dir) * len * 0.42;
-      const x1 = wx + Math.cos(dir) * len * 0.5, y1 = wy + Math.sin(dir) * len * 0.42;
-      const bend = Math.sin(time * 9.5 + i * 1.9) * 5.2 * sc;
-      const cx = wx - Math.sin(dir) * bend, cy = wy + Math.cos(dir) * bend - 2 * sc;
-      const lw = (3.4 + (i % 3) * 0.55) * sc;
-      c.strokeStyle = '#2d0407'; c.lineWidth = lw + 2 * sc;
-      c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(cx, cy, x1, y1); c.stroke();
-      c.strokeStyle = e.ally ? '#c934c4' : (e.hitFlash > 0 ? '#e8454f' : cols[i % cols.length]); c.lineWidth = lw;
-      c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(cx, cy, x1, y1); c.stroke();
-      c.strokeStyle = 'rgba(255,165,170,0.36)'; c.lineWidth = Math.max(1, lw * 0.28);
-      c.beginPath(); c.moveTo(x0, y0 - 0.8); c.quadraticCurveTo(cx, cy - 0.8, x1, y1 - 0.8); c.stroke();
+    const count = e.isSplitChild ? 9 : this.quality >= 2 ? 12 : 16;
+    let m = this.wormMem.get(e); if (!m) this.wormMem.set(e, (m = { x: [e.x], y: [e.y], seq: 0, t: -9, big: false, dx: 0, dy: 0 }));
+    if (Math.hypot(e.x - m.x[0], e.y - m.y[0]) > 90) { m.x.length = m.y.length = 1; m.x[0] = e.x; m.y[0] = e.y; } // moved in one jump: no trail
+    if (Math.hypot(e.x - m.x[0], e.y - m.y[0]) > 3) { m.x.unshift(e.x); m.y.unshift(e.y); if (m.x.length > 9) { m.x.pop(); m.y.pop(); } }
+    if (e.scatterSeq !== m.seq) {
+      const dx = e.x - e.scatterFx, dy = e.y - e.scatterFy, L = Math.hypot(dx, dy), big = e.scatterPower >= 1.5; m.seq = e.scatterSeq;
+      if (big || now - m.t > (m.big ? 1.2 : 0.12)) { m.t = now; m.big = big; m.dx = L > 1 ? dx / L : 0; m.dy = L > 1 ? dy / L : 0; } // rapid fire keeps them stirred instead of freezing them at the first frame of every burst
+    }
+    const since = now - m.t, back = m.big ? 1.5 : 0.75;
+    this.shadowAt(e.x, e.y + R * 0.5, R * 1.3, R * 0.6, 0.42);
+    c.save(); c.lineCap = c.lineJoin = 'round';
+    const cols = ['#5c080e', '#7a0c13', '#94131b', '#690a13', '#ab1c24', '#820f17'];
+    for (let i = 0; i < count; i++) { // outer worms first, the ones on top of the heap last
+      const u = 1 - (i + 0.5) / count, seed = (e.uid * 1.73 + i * 2.39996) % 6.28318, k = (i * 37 % 100) / 100, turn = i % 2 ? 1 : -1;
+      const orbit = seed + time * (0.7 + k * 0.8) * turn + Math.sin(time * 1.7 + seed * 3) * 0.35, ring = R * (0.12 + 0.82 * Math.sqrt(u)) * (1 + 0.08 * Math.sin(time * 3 + seed));
+      // the heap strings out: this worm sits a little way back on the path just crawled
+      let lag = Math.max(0, k * 1.25 - 0.2) * R * 1.1, px = e.x, py = e.y;
+      for (let j = 0; j < m.x.length && lag > 0; j++) { const sx = m.x[j] - px, sy = m.y[j] - py, l = Math.hypot(sx, sy); if (l > lag) { px += sx / l * lag; py += sy / l * lag; lag = 0; } else { px = m.x[j]; py = m.y[j]; lag -= l; } }
+      let ox = Math.cos(orbit) * ring, oy = Math.sin(orbit) * ring * 0.66, up = (1 - u) * R * 0.55, fly = 0;
+      const span = back * (0.75 + k * 0.5);
+      if (since < span) { // out fast, then a slow crawl home; a blast also lifts them
+        const s = since / span, near = m.big ? 1 : Math.max(0, -(Math.cos(orbit) * m.dx + Math.sin(orbit) * m.dy) + 0.25) / 1.25, out = s < 0.22 ? Math.sin(s / 0.22 * Math.PI / 2) : (1 + Math.cos((s - 0.22) / 0.78 * Math.PI)) / 2; fly = out * near;
+        const far = R * (m.big ? 0.9 + k * 1.5 : 0.75 + k * 0.5) * fly, a = orbit + (k - 0.5) * 0.8, pu = m.big ? 0.35 : 0.75;
+        ox += (Math.cos(a) + m.dx * pu) * far; oy += (Math.sin(a) + m.dy * pu) * far * 0.8; if (s < 0.4) up += Math.sin(s / 0.4 * Math.PI) * R * (m.big ? 1.5 : 0.5) * near;
+      }
+      const wx = px + ox, wy = py + oy - up, len = (17 + k * 9) * sc, wave = time * (7 + k * 3) + seed;
+      // heads point round the heap while it churns, along the lane at its rim, and home again after a hit
+      const home = Math.atan2(-oy, -ox), rim = orbit + turn * 1.45, dir = fly > 0.15 && since > back * 0.35 ? home : rim + Math.sin(time * 1.3 + seed) * 0.6, cs = Math.cos(dir), sn = Math.sin(dir) * 0.72, bend = (2.6 + 1.6 * (fly > 0.1 ? 1 : 0)) * sc;
+      // five points head to tail with a wave running back along them
+      const p = this.wormP; for (let j = 0; j < 5; j++) { const t = j / 4 - 0.5, q = Math.sin(wave - j * 1.5) * bend * (0.7 + j * 0.12) + (0.25 - t * t) * 9 * sc * turn; p[j * 2] = wx - cs * len * t - sn * q; p[j * 2 + 1] = wy - sn * len * t + cs * q * 0.8; }
+      const lw = (3.7 + k * 1.3) * sc, base = e.ally ? '#c934c4' : e.hitFlash > 0 && (m.big || fly > 0.3) ? '#e23b44' : cols[(i * 5 + e.uid) % cols.length];
+      this.wormStroke(0, 4, '#22030a', lw * 0.72 + 2 * sc); this.wormStroke(0.6, 3, '#22030a', lw + 2 * sc); // thin head and tail, thick middle
+      this.wormStroke(0, 4, base, lw * 0.72); this.wormStroke(0.6, 3, base, lw);
+      c.translate(-0.2 * lw, -0.24 * lw); this.wormStroke(0.8, 2.6, 'rgba(255,190,190,0.55)', Math.max(0.9, lw * 0.2)); c.translate(0.2 * lw, 0.24 * lw); // wet shine
     }
     c.restore();
     if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.28)'; c.beginPath(); c.ellipse(e.x, e.y, w * 0.48, h * 0.42, 0, 0, 7); c.fill(); }
@@ -1296,6 +1308,15 @@ export class Renderer {
     if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 14, e.y - h * 0.6 + Math.sin(a) * 4, '✦', '#fff27a', 10); }
     if (e.ally) { c.globalAlpha = 0.8; this.ringAt(e.x, e.y + h * 0.25, R + 6, '#ff4dd8', 2); c.globalAlpha = 1; this.bar(e.x, e.y - h * 0.6 - 4, 28, e.hp / e.maxHp, '#ff7ae6', e.uid); return; }
     if (e.maxHp > 1 && e.hp < e.maxHp) this.bar(e.x, e.y - h * 0.6 - 4, e.isSplitChild ? 22 : 30, e.hp / e.maxHp, '#ff5a5a', e.uid);
+  }
+
+  private wormP = new Float32Array(10);
+  /** Stroke the current worm (wormP) from point a to point b (fractions allowed) as one smooth curve. */
+  private wormStroke(a: number, b: number, col: string, lw: number) {
+    const c = this.ctx, p = this.wormP, X = (t: number, o: number) => { const i = Math.min(3, Math.floor(t)), f = t - i; return p[i * 2 + o] * (1 - f) + p[i * 2 + 2 + o] * f; };
+    c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(X(a, 0), X(a, 1)); let q = Math.floor(a) + 1;
+    for (; q < b; q++) { const e = Math.min(b, q + 1), l = e >= b; c.quadraticCurveTo(p[q * 2], p[q * 2 + 1], l ? X(e, 0) : (p[q * 2] + p[q * 2 + 2]) / 2, l ? X(e, 1) : (p[q * 2 + 1] + p[q * 2 + 3]) / 2); }
+    c.stroke();
   }
 
   /** t103 element statuses: tint/overlay per status + a small icon row above the HP bar. */
