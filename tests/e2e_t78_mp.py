@@ -81,6 +81,7 @@ with sync_playwright() as p:
     cl.keyboard.press('e'); check(bool(until(cl, "!window.__overrun.inFP()", 30000)), 'client opens the tactical map')
     u = cl.evaluate("window.__overrun.ov.me.unit && { x: window.__overrun.ov.me.unit.x, y: window.__overrun.ov.me.unit.y }")
     spot = cl.evaluate("""([ux, uy]) => { const g = window.__game.g; for (let r = 90; r < 400; r += 20) for (let a = 0; a < 6.28; a += 0.4) { const x = ux + Math.cos(a) * r, y = uy + Math.sin(a) * r; const s = g.placementSpot('dart_monkey', { x, y }); if (s && g.canPlace('dart_monkey', s)) return { x, y }; } return null; }""", [u['x'], u['y']])
+    host.evaluate("() => { const p = window.__overrun.ov.player(1); p.points = 300; }"); until(cl, "window.__overrun.ov.me.points === 300", 20000)  # (without what the sword earned)
     cl.evaluate("([x, y]) => window.__overrun.place('dart_monkey', x, y)", [spot['x'], spot['y']])
     check(bool(until(host, "window.__overrun.state().towers.some((t) => t.owner === 1 && t.id === 'dart_monkey')", 30000)), "client's tower placed on the host (owner P2)")
     check(bool(until(cl, "window.__game.g.towers.some((t) => t.owner === 1)", 30000)), 'tower mirrored on the client')
