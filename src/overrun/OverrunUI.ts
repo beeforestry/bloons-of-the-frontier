@@ -9,6 +9,8 @@ import type { Overrun, OvPlayer } from './Overrun';
 import { OV_UNITS, OV_MONSTERS, OV_SHOP, OV_MAX_TOWERS, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, RND, ovStation, FORGE, SURV, OV_DROP, DOWN } from './data';
 import { towerById } from '../data/towers';
 import { assetUrl } from '../assetUrl';
+import { SurvivalRecord, endCard, playAgain } from '../ui/service';
+import { rankPlate } from '../ui/record';
 import { SIGNAL } from './Rounds';
 import { PCOLORS } from '../core/players';
 import type { Unit } from '../entities/Unit';
@@ -50,8 +52,11 @@ export class OverrunUI {
   private lastHp = -1; private hurt = 0;
   private screen = '';
   private picked = '';
-  private timer = 0;
+  private timer = 0; private last = performance.now();
+  /** t212: XP, medals and rank for the player at this screen */
+  readonly record: SurvivalRecord;
   constructor(readonly h: OvUIHost) {
+    this.record = new SurvivalRecord(h.g, h.ov);
     document.body.classList.add('ov-mode');
     this.root = document.createElement('div'); this.root.id = 'ov-ui';
     this.root.classList.toggle('breakwater', !!h.ov.rounds);
@@ -111,7 +116,9 @@ export class OverrunUI {
 
   tick() {
     const { g, ov } = this.h, p = this.me;
+    const now = performance.now(), dt = Math.min(1, (now - this.last) / 1000); this.last = now;
     if (!p) return;
+    this.record.tick(p, dt);
     // HUD chips
     if (ov.rounds) { this.el['ov-time'].textContent = ov.rounds.status; } else this.el['ov-time'].textContent = ov.phase === 'pick' ? mmss(ov.total) : mmss(ov.timeLeft);
     this.el['ov-surv'].textContent = String(ov.survivors().length);
@@ -119,6 +126,7 @@ export class OverrunUI {
     bump(this.el['ov-pts'], String(p.points));
     bump(this.el['ov-kills'], String(p.kills));
     this.el['ov-role'].textContent = p.role === 'survivor' ? `🧍 ${ovUnit(p.cls).name}` : p.role === 'turned' ? `🪲 ${ovMonster(p.mon).name}` : p.role === 'turning' ? '🪲 Turning…' : p.role === 'down' ? '🩸 Down' : p.role === 'out' ? '💀 Overrun' : '…';
+    this.el['ov-role'].hidden = p.role === 'survivor'; // your name and class are on the health card already
     this.el['ov-role'].className = 'ov-chip ov-role ' + (p.role === 'turned' || p.role === 'turning' ? 'bug' : '');
     this.el['ov-hud'].hidden = ov.phase === 'pick';
     if (ov.hiveRounds) this.roundsHud(p); else if (!ov.rounds) this.timedHud(p);
@@ -261,7 +269,7 @@ export class OverrunUI {
 
   private missionScreen(kind: 'pick' | 'end', sc: HTMLElement, p: OvPlayer) {
     if (sc.dataset.sig === kind) return;
-    sc.dataset.sig = kind;
+    sc.dataset.sig = kind; if (kind === 'end') this.record.close(p);
     const { ov, g } = this.h, run = ov.rounds!;
     const brief = kind === 'pick', won = ov.result === 'survivors';
     const cleared = run.signal?.kind === 'rescue' || won ? 5 : Math.max(0, run.wait > 0 ? run.round : run.round - 1);
@@ -276,6 +284,7 @@ export class OverrunUI {
       ${brief ? `<p class="mission-radio">Field relay <span>After wave two, link for ${SIGNAL.supplyPoints} points and a full heal.</span></p>` : ''}
       <div class="mission-actions"><button type="button" class="mission-primary${brief ? ' ov-pick' : ''}" ${brief ? 'data-cls="marine"' : 'id="ov-retry"'}>${brief ? 'Deploy as rifleman' : 'Replay mission'} <span aria-hidden="true">→</span></button>
       <button type="button" id="ov-again">Main menu</button></div></div></section>`;
+    if (!brief) sc.querySelector('.mission-actions')!.before(endCard(this.record.tour));
     const primary = sc.querySelector<HTMLButtonElement>('.mission-primary')!;
     primary.onclick = () => {
       if (brief) {
@@ -311,6 +320,7 @@ export class OverrunUI {
         const why = this.h.act('pick', { id: b.dataset.cls }); if (why) { this.h.g.toast(why, '#ff8a7a'); return; }
         this.picked = b.dataset.cls!; this.tick();
       });
+      const head = document.createElement('div'), h2 = sc.querySelector('.ov-card h2')!; head.className = 'ov-top'; h2.before(head); head.append(h2, rankPlate('ov-rank'));
       return;
     }
     if (kind === 'turn') {
@@ -330,16 +340,18 @@ export class OverrunUI {
       return;
     }
     if (kind === 'end') {
-      if (sc.dataset.sig === 'end') return; sc.dataset.sig = 'end';
+      if (sc.dataset.sig === 'end') return; sc.dataset.sig = 'end'; this.record.close(p);
       const surv = ov.result === 'survivors', mine = p.role === 'survivor' || (p.role !== 'turned' && p.role !== 'turning' && surv);
       const won = surv ? mine : p.role === 'turned' || p.role === 'turning';
       const title = ov.hiveRounds ? (won ? `🪲 The hive wins — round ${ov.round}` : `💀 Overrun at round ${ov.round}`) : surv ? (won ? '🏆 You survived the Overrun!' : '🪲 The survivors held out') : won ? '🪲 The hive wins — they were all overrun' : '💀 Overrun — the last survivor fell';
       const best = ov.hiveRounds ? this.best() : 0; if (ov.hiveRounds) this.best(ov.round);
-      const rows = ov.players.map((q) => `<tr style="--pc:${PCOLORS[q.pid % PCOLORS.length]}"><td><i></i>${esc(pname(q))}</td><td>${q.role === 'survivor' ? '🧍 ' + esc(ovUnit(q.cls).name) : q.role === 'down' ? '🩸 Down' : q.mon ? '🪲 ' + esc(ovMonster(q.mon).name) : '💀'}</td><td>${q.kills}</td><td>${q.earned}</td><td>${q.deaths}</td></tr>`).join('');
+      const rows = ov.players.map((q) => `<tr style="--pc:${PCOLORS[q.pid % PCOLORS.length]}"><td><i></i>${esc(pname(q))}</td><td>${q.role === 'survivor' ? '🧍 ' + esc(ovUnit(q.cls).name) : q.role === 'down' ? '🩸 Down' : q.mon ? '🪲 ' + esc(ovMonster(q.mon).name) : '💀'}</td><td>${q.kills}</td><td>${ov.medals.row(q).best}</td><td>${q.earned}</td><td>${q.deaths}</td></tr>`).join('');
       sc.innerHTML = `<div class="ov-card end ${won ? 'won' : 'lost'}"><h2>${title}</h2>
         <p class="ov-sub">${ov.hiveRounds ? `Reached <b>round ${ov.round}</b> in ${mmss(ov.elapsed)}${ov.round > best ? ' · 🏅 new best!' : ` · best: round ${best}`}` : `${surv ? `Time survived ${mmss(ov.total)}` : `Fell with ${mmss(ov.timeLeft)} left`}${ov.rounds ? '' : ` · ⚠ ${ov.surgesHeld} surge${ov.surgesHeld === 1 ? '' : 's'} held · 📦 ${ov.dropsOpened} supply drop${ov.dropsOpened === 1 ? '' : 's'} opened`}`} · ${this.h.g.stats.kills} monsters killed</p>
-        <table class="ov-table"><tr><th>Player</th><th>Ended as</th><th>Kills</th><th>★ earned</th><th>Deaths</th></tr>${rows}</table>
-        <div class="row"><button class="btn big go" id="ov-again">↻ Main menu</button></div></div>`;
+        <table class="ov-table"><tr><th>Player</th><th>Ended as</th><th>Kills</th><th>Best streak</th><th>★ earned</th><th>Deaths</th></tr>${rows}</table>
+        <div class="row">${this.h.mp ? '' : '<button class="btn big go" id="ov-replay">Play again</button>'}<button class="btn big${this.h.mp ? ' go' : ''}" id="ov-again">Main menu</button></div></div>`;
+      sc.querySelector('.ov-table')!.before(endCard(this.record.tour));
+      const replay = sc.querySelector<HTMLButtonElement>('#ov-replay'); if (replay) { replay.onclick = () => playAgain({ map: this.h.g.map.id, minutes: Math.round(ov.total / 60), bots: ov.players.filter((q) => q.bot).length, ...(ov.hiveRounds ? { hiveRounds: true } : {}) }); replay.focus({ preventScroll: true }); }
       (sc.querySelector('#ov-again') as HTMLElement).onclick = () => this.h.menu();
     }
   }
@@ -348,5 +360,5 @@ export class OverrunUI {
     let b = 0; try { b = +(localStorage.getItem('bof.hiveBest') ?? 0) || 0; if (reached > b) { localStorage.setItem('bof.hiveBest', String(reached)); } } catch { /* */ }
     return Math.max(b, reached);
   }
-  dispose() { clearInterval(this.timer); this.root.remove(); document.body.classList.remove('ov-mode', 'ov-tactical'); }
+  dispose() { clearInterval(this.timer); this.record.dispose(); this.root.remove(); document.body.classList.remove('ov-mode', 'ov-tactical'); }
 }

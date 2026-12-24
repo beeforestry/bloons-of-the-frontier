@@ -98,9 +98,9 @@ try {
   check((await B()).id === 'glue_slinger', 'mouse wheel cycles to the next tower');
   await pg.keyboard.press('2'); await frames();
   // a refusal on unbuildable ground says so and points at the markers
-  const bad = await E((u) => { const g = window.__game.g; for (let a = 0; a < 24; a++) for (const r of [60, 80, 100]) { const x = u.x + Math.cos(a * 0.26) * r, y = u.y + Math.sin(a * 0.26) * r; if (/buildable/.test(g.spotWhy('dart_monkey', Math.round(x), Math.round(y))) && !window.__possess.cur.build.spots.some((q) => Math.hypot(q.x - x, q.y - y) < 24)) return { x, y }; } return null; }, p0.unit);
+  const bad = await E((u) => { const g = window.__game.g; const no = (x, y) => /buildable/.test(g.spotWhy('dart_monkey', Math.round(x), Math.round(y))); for (const r of [60, 80, 100, 130, 160, 200]) for (let a = 0; a < 24; a++) { const x = u.x + Math.cos(a * 0.26) * r, y = u.y + Math.sin(a * 0.26) * r; if (no(x, y) && [[14, 0], [-14, 0], [0, 14], [0, -14]].every(([i, j]) => no(x + i, y + j)) /* not on the edge of a wall, where a hair decides the reason */ && !window.__possess.cur.build.spots.some((q) => Math.hypot(q.x - x, q.y - y) < 24)) return { x, y }; } return null; }, p0.unit);
   if (bad) { await E((t) => window.aimG(t.x, t.y), bad); await frames(); const bb = await B();
-    check(!bb.ok && /isn't buildable|path/.test(bb.why) && /green markers/.test(await E(() => document.querySelector('.ps-build-tip').textContent)), `off the build patches: "${bb.why}" + a pointer to the markers`);
+    check(!bb.ok && /isn't buildable|path|fort wall/.test(bb.why) && /green markers/.test(await E(() => document.querySelector('.ps-build-tip').textContent)), `off the build patches: "${bb.why}" + a pointer to the markers`);
     await pg.waitForTimeout(600); await shot('ghost_bad'); }
   await E((t) => window.aimG(t.x, t.y), target); await frames();
 

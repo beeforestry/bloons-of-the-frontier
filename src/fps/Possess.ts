@@ -27,6 +27,10 @@ import { Unit } from '../entities/Unit';
 import { Enemy } from '../entities/Enemy';
 import { ovMonster, ovUnit, ovStation, SURV, BOSS_REGEN } from '../overrun/data';
 import { Lobs3d } from './lobs3d';
+import { fanfare } from '../ui/service';
+import { StreakHud } from './streakHud';
+import { AirSupport } from './airSupport';
+import { gunLook } from '../ui/profile';
 import type { AbilityId, ManualCtl } from '../core/types';
 import { factionInfo } from '../data/factions';
 import { branchMark } from '../data/specs';
@@ -61,7 +65,7 @@ import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, GUN_GLB, TRIPO_VM, u
 import { creatureTime } from './creature';
 import { depthFor, stepLen } from './trooper3d';
 import { SmokeFx } from './smokeFx';
-import { findLimbs, limbPoint, type Limb } from './weakLimb';
+import { findLimbs, limbPoint, weakSac, weakSacMaterial, type Limb } from './weakLimb';
 import { setMatQuality, matOf } from './mats';
 import { towerMesh, buildingMesh3d, BUILDING_3D_IDS } from './towers3d';
 import { tierFx, localBox, type TierFx } from './tierFx';
@@ -214,6 +218,9 @@ const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const CREATURE_FAR = 16;
 interface TroopLod { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; gait: THREE.InstancedBufferAttribute; /** t207: hip turn, metres per cycle */ step: THREE.InstancedBufferAttribute; skel: boolean }
 interface TroopSet extends TroopLod { cap: number; far: TroopLod | null }
+const WEAK_UP = new THREE.Vector3(0, 1, 0);
+/** t212: a lumpy wet chip for hits and deaths (was a flat bright triangle). */
+function chipGeo() { const g = new THREE.IcosahedronGeometry(0.1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.35 * Math.sin(x * 61 + y * 43) * Math.cos(z * 57); p.setXYZ(i, x * k * 1.35, y * k * 0.8, z * k); } g.computeVertexNormals(); return g; }
 export class Possess {
   readonly g: Game; obj: Target; readonly isTower: boolean;
   /** t78: possessing a turned Overrun monster (bite + ability instead of a gun). */
@@ -312,6 +319,8 @@ export class Possess {
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
   perkKit: FpPerkKit | null = null;
+  /** t212: medals, kill streak and its rewards on screen / in the world */
+  streak: StreakHud | null = null; air: AirSupport | null = null;
   private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; limbs?: Limb[]; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh; /** t201: light meshes for enemies far from the camera */ skel?: boolean; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; far?: { parts: THREE.InstancedMesh[]; n: number; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } }>();
   /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null;
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
@@ -387,7 +396,7 @@ export class Possess {
   }
   /** aim tolerance around the weak spot (m): grows with the mob and a little with distance; wider on touch */
   private weakR(e: Enemy, dist: number) { return (Math.max(0.15, e.data.radius * SZ * (e.data.boss ? 0.24 : 0.2)) * (e.ov.brute ? SURV.bruteScale : 1) + dist * 0.006) * (this.touch ? 1.45 : 1); }
-  /** t177 weakspots: glowing limb markers (one instanced octahedron per ground mob) + feedback state. */
+  /** t177 weakspots: glowing limb markers (one instanced sac per ground mob) + feedback state. */
   private weakCore!: THREE.InstancedMesh; private weakLegs!: THREE.InstancedMesh; private weakSeen = new WeakMap<Enemy, { seq: number; broken: boolean }>();
   private wsCall: HTMLElement | null = null; private wsCallT = 0;
   readonly weakStats = { crits: 0, legHits: 0, breaks: 0, zone: '' as string };
@@ -436,6 +445,8 @@ export class Possess {
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.perkKit = new FpPerkKit({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, touch: this.touch, ov: this.g.overrun as unknown as Overrun, g: this.g,
       weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle || this.spec) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
       project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
+    if (this.perkKit) { const a = this.perkKit.audio; fanfare.play = () => a.play('rankup'); }
+    if (this.perkKit && !this.spec) this.streak = new StreakHud({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, ov: this.g.overrun as unknown as Overrun, g: this.g, audio: this.perkKit.audio, aim: () => this.aimGround() });
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.build = new FpBuild({ scene: this.scene, g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y), model: (id) => this.protoModel(id), touch: this.touch }, this.g.overrun as unknown as BuildOv);
     if (this.build) this.towerMenu = new TowerMenu({ g: this.g, S, root: this.root, h: (x, y) => standH(this.g.map, x, y) }, this.g.overrun as unknown as TowerMenuOv);
     if (this.g.overrun?.rounds) {
@@ -769,7 +780,7 @@ export class Possess {
     { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
-    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
+    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
     // sink the coarse lidar floor under the fort window (keep its border ring so the seam stays closed)
     const geo = this.floorGeo, T = g.map.terrain!;
     if (geo) {
@@ -922,7 +933,7 @@ export class Possess {
     // t200: crisp weapons modelled in code (fpGuns.ts); the melted-looking Tripo models stay as a fallback (?vm=tripo)
     const wid = this.kit?.weapon ?? o.data.id, own = !(o instanceof Enemy) && !(o instanceof Unit && o.data.vehicle) && new URLSearchParams(location.search).get('vm') !== 'tripo' ? FP_GUN[wid] : undefined;
     if (own) {
-      const fg = fpGun(own), g = new THREE.Group(); g.add(fg.group); this.gun.scale.setScalar(1); this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
+      const fg = fpGun(own, gunLook()), g = new THREE.Group(); g.add(fg.group); this.gun.scale.setScalar(1); this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
       const b = innerWidth < innerHeight ? fg.phoneBase : fg.base;
       swap(g, fg.muzzle.clone(), new THREE.Vector3(b[0], b[1], b[2]), 'own_' + (own === 'marksman' ? 'marksman' : own), own === 'heavy' ? 1.25 : own === 'marksman' ? 1.1 : 0.75);
       this.sightLine = fg.sight; this.sightGrp = fg.group; return;
@@ -1041,7 +1052,7 @@ export class Possess {
     // t68: bug body lit with own painted v3 scavenger sprite; instanceColor tints to each bug's 2D hex
     const bugMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: enemySpriteTex('scavenger') });
     this.bugMesh = new THREE.InstancedMesh(mergeGeometries([body, headG, ...legs].map((x) => x.index ? x.toNonIndexed() : x))!, bugMat, 300);
-    { const cg = new THREE.OctahedronGeometry(0.075, 0); this.weakCore = new THREE.InstancedMesh(cg, new THREE.MeshBasicMaterial({ color: 0xffb23a, toneMapped: false, fog: false, transparent: true, opacity: 0.9 }), 300); this.weakCore.count = 0; this.weakCore.frustumCulled = false; this.weakCore.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(900).fill(1), 3); this.scene.add(this.weakCore); }
+    { this.weakCore = new THREE.InstancedMesh(weakSac(0.085), weakSacMaterial(), 300); this.weakCore.count = 0; this.weakCore.frustumCulled = false; this.weakCore.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(900).fill(1), 3); this.scene.add(this.weakCore); }
     { // t177: broken-off leg chunks lying by a crippled mob's feet (dark, charred)
       const parts = [0, 1, 2].map((i) => new THREE.BoxGeometry(0.34, 0.05, 0.06).rotateY(i * 1.1).translate(Math.cos(i * 2.1) * 0.42, 0.03, Math.sin(i * 2.1) * 0.42));
       this.weakLegs = new THREE.InstancedMesh(mergeGeometries(parts.map((x) => x.toNonIndexed()))!, new THREE.MeshLambertMaterial({ color: 0x2a160e }), 300); this.weakLegs.count = 0; this.weakLegs.frustumCulled = false; this.scene.add(this.weakLegs);
@@ -1053,7 +1064,7 @@ export class Possess {
     const um = (matOf('cloth') as THREE.MeshStandardMaterial).clone(); um.vertexColors = true;
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
     this.shotFx = new ShotFx(this.scene, this.touch || this.vm.quality === 'low');
-    this.bitMesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.16), new THREE.MeshBasicMaterial(), 500);
+    this.bitMesh = new THREE.InstancedMesh(chipGeo(), new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, flatShading: true }), 500);
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
     this.acidMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 8), new THREE.MeshBasicMaterial({ color: 0x8cff3a }), 200);
@@ -1285,24 +1296,25 @@ export class Possess {
           <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span></div>
         <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? '🗺 Tactical map (E/Tab)' : '⏏ Exit (Esc/E)'}</button></div>
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
-          <small>${mon ? `${mon.blurb} · bite ${mon.bite}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : `${this.isTower ? 'Stationary turret' : this.ovr ? 'WASD move' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ${this.ovr && !this.isTower ? 'R reload · V perks' : 'ammo ∞'}`}</small></div>
+          <small>${mon ? `${mon.blurb} · bite ${mon.bite}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : this.ovr && !this.isTower ? 'H controls · P pause' : `${this.isTower ? 'Stationary turret' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞ · H controls`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">${mon.icons[0]} ${mon.ability}<br><small>Q${mon.fly ? '' : ' / Space'}</small><i></i></button>${mon.ability2 ? `<button data-bug="2">${mon.icons[1]} ${mon.ability2}<br><small>R / 2</small><i></i></button>` : ''}` : ''}</div>
-        <div class="ps-help${mon ? ' mon' : ''}">${mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : ' · R reload · V perks'}` : 'Esc or E: back to the 2D map'} · P pause</div>
+        <div class="ps-help${mon ? ' mon' : ''}">${mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : ' · R reload · V perks · <b>T: call in your streak reward</b>'}` : 'Esc or E: back to the 2D map'} · P pause · H hides this</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
       <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button>${this.ovr && !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
-      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2><div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div></div></div>`);
+      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2><div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div>${this.touch ? '' : '<p class="ps-keys"></p>'}</div></div>`);
+    { const k = this.root.querySelector('.ps-keys'), h = this.root.querySelector('.ps-help'); if (k && h) k.innerHTML = h.innerHTML.replace(/ · H hides this/, ''); setTimeout(() => h?.classList.add('gone'), 12000); } // the full list stays one key away
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
-    this.root.insertAdjacentHTML('beforeend', `<div class="ps-curtain" id="ps-curtain" aria-hidden="true"><div><small>${this.ovr ? 'Hive Rounds' : 'Deploying'} · ${esc(this.g.map.name)}</small><b>${esc(name)}</b><i><em></em></i></div></div>`);
+    this.root.insertAdjacentHTML('beforeend', `<div class="ps-curtain" id="ps-curtain" aria-hidden="true"><div><small>${this.g.overrun?.rounds ? 'Breakwater' : (this.g.overrun as unknown as { hiveRounds?: boolean } | null)?.hiveRounds ? 'Hive Rounds' : this.ovr ? 'Timed Overrun' : 'Deploying'} · ${esc(this.g.map.name)}</small><b>${esc(name)}</b><i><em></em></i></div></div>`);
     this.root.querySelector<HTMLElement>('#ps-bug')!.onclick = (e) => { e.stopPropagation(); void import('../ui/BugReport').then((m) => m.openBugReport()); };
     for (const id of ['blood', 'ddir', 'cross', 'wave', 'hq', 'hqb', 'cash', 'hits', 'hp', 'cd', 'abil', 'msg', 'pause-ov', 'joy', 'fire', 'veh', 'curtain']) this.el[id] = this.root.querySelector('#ps-' + id) as HTMLElement;
     if (this.g.overrun?.rounds) {
       const hud = this.root.querySelector('.ps-hud')!;
       this.root.classList.add('last-signal');
       this.root.querySelector<HTMLElement>('#ps-exit')!.textContent = this.touch ? 'Map' : 'Tactical map · E';
-      this.root.querySelector<HTMLElement>('.ps-help')!.textContent = 'WASD move · R reload or swap at rack · V perks · B build · P pause';
+      this.root.querySelector<HTMLElement>('.ps-help')!.textContent = 'WASD move · R reload or swap at rack · V perks · T streak reward · B build · P pause · H hides this';
       this.el.healthText = this.root.querySelector<HTMLElement>('.ps-me small')!;
       hud.insertAdjacentHTML('beforeend','<button hidden class="ps-trade" id="ps-trade"></button><button class="ps-begin" id="ps-begin">Start R1 · G</button><button hidden class="ps-zoom" id="ps-zoom">Scope</button>');
       const begin = this.el.begin = this.root.querySelector<HTMLButtonElement>('#ps-begin')!;
@@ -1430,7 +1442,7 @@ export class Possess {
     if (s.pressed(BTN.B)) { this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
     if (this.g.overrun?.rounds?.exploring && s.pressed(BTN.LEFT)) { this.g.overrun.rounds.begin(); return 'Round starting'; }
-    if (this.kit && s.pressed(BTN.R3)) this.trade();
+    if (s.pressed(BTN.R3)) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.streak?.call(); }
     const tm = this.towerMenu?.focus ? this.towerMenu : null; // t193: looking at your own tower, Y and D-pad up / down work on it
     if (s.pressed(BTN.Y) && !this.interact() && !tm?.upgrade(0)) this.toggleVehicle();
     if (tm && s.pressed(BTN.UP)) tm.upgrade(1);
@@ -1440,8 +1452,8 @@ export class Possess {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
       order.forEach((b, i) => { if (s.pressed(b) && ab[i] && !(tm && (b === BTN.UP || b === BTN.DOWN))) this.ability(ab[i]); });
-      const missionKeys = this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap' : ' · R3 Swap') : '';
-      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks' : ''}${missionKeys} · Ⓑ Exit`;
+      const missionKeys = this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '';
+      return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${missionKeys} · Ⓑ Exit`;
     }
     return `RT Fire${this.canScope ? ' · LT Scope' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
@@ -1578,6 +1590,8 @@ export class Possess {
     if (this.build?.active && /^Digit[0-9]$/.test(e.code)) { const d = +e.code.slice(5); this.build.select((d || 10) - 1 + (e.shiftKey ? 10 : 0)); return; } // 1-9, 0 = 10th, Shift+1.. = 11th.. tower while building
     if (!e.repeat && !this.g.paused && (k === 'u' ? this.towerMenu?.upgrade(0) : k === 'i' ? this.towerMenu?.upgrade(1) : k === 'x' ? this.towerMenu?.sell() : false)) return; // t193
     if (k === 'p') { this.setPause(!this.g.paused); return; }
+    if (k === 'h') { if (!e.repeat) this.root.querySelector('.ps-help')?.classList.toggle('gone'); return; } // t212: controls again, or away
+    if (k === 't' && this.streak) { if (!e.repeat) this.streak.call(); return; }
     if (k === 'g' && !e.repeat) this.g.overrun?.rounds?.begin();
     if (k === 'r' && !e.repeat) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.perkKit?.reload(); }
     if (k === 'f' && !e.repeat) { if (!this.interact()) this.toggleVehicle(); return; }
@@ -1685,6 +1699,12 @@ export class Possess {
       if (!steep(rx, ry)) return [rx, ry];
     }
     return this.slide() ?? [0, 0];
+  }
+  /** t212: where the crosshair meets a wall or the ground (map px), at most 90 m away: the spot a mortar barrage is called on. */
+  private aimGround(): { x: number; y: number } {
+    this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera); const o = this.ray.ray.origin, d = this.ray.ray.direction, w = this.occl.hit(o, d, 90), far = w ? w.dist : 90; let t = 1.5;
+    for (; t < far; t += 0.75) if (o.y + d.y * t < standH(this.g.map, (o.x + d.x * t) / S, (o.z + d.z * t) / S)) break;
+    t = Math.min(t, far) - 0.3; return { x: (o.x + d.x * t) / S, y: (o.z + d.z * t) / S };
   }
   private interact(): boolean {
     const ov = this.g.overrun as unknown as { interact?: () => boolean } | null;
@@ -2166,7 +2186,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.perkKit?.onKill(); this.punchP.v += this.cfeel.onKill(!!(this.killE.data.boss || this.killE.ov?.brute), g.shakeScale); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
     this.flashT -= dt; this.flash.visible = this.flashT > 0; if (this.flash.visible) this.flash.rotation.z = Math.random() * 3;
     this.flashLight.intensity = this.flash.visible && this.vm.quality !== 'low' ? 14 * Math.min(2, this.flash.scale.x) : 0;
-    this.perkKit?.update(dt, (this.firing || this.padFire) && !g.paused && !this.build?.active);
+    this.perkKit?.update(dt, (this.firing || this.padFire) && !g.paused && !this.build?.active); this.streak?.update(g.paused ? 0 : dt);
     // recoil: kick back + muzzle climb + a little random roll; walking bob for troops
     const moving = !this.isTower && (Math.abs(ctl.mx) + Math.abs(ctl.my) > 0.1); this.bob += dt * (moving ? (this.sprintK > 0.5 ? 12.5 : 9) : 1.5);
     const bobA = moving ? WEAPON_FEEL.bobWalk + (WEAPON_FEEL.bobSprint - WEAPON_FEEL.bobWalk) * this.sprintK : WEAPON_FEEL.bobIdle;
@@ -2474,6 +2494,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     this.syncDeaths();
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.ov2.powers.lobs, S, g.time);
+    const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), ey: (e) => this.ey(e), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, g.enemies, this.camera, g.paused);
     this.syncFpMarks(dt);
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
@@ -2672,7 +2693,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     let nbits = 0;
     for (const b of this.bits) {
       if (b.life <= 0) continue; b.life -= dt; b.vy -= 14 * dt; b.x += b.vx * dt; b.y = Math.max(b.floor, b.y + b.vy * dt); b.z += b.vz * dt;
-      D.position.set(b.x, b.y, b.z); D.rotation.set(b.life * 9, b.life * 7, 0); D.scale.setScalar(Math.max(0.1, b.life * 2) * (b.sz ?? 1)); D.updateMatrix();
+      D.position.set(b.x, b.y, b.z); D.rotation.set(b.life * 9, b.life * 7, 0); D.scale.setScalar(Math.max(0.1, b.life * 2) * (b.sz ?? 1) * Math.min(1, Math.max(0.12, (this.camera.position.distanceTo(D.position) - 0.5) / 2.2))); D.updateMatrix(); // t212: a chip flying past your eyes no longer fills the screen
       this.bitMesh.setMatrixAt(nbits, D.matrix); this.bitMesh.setColorAt(nbits++, b.c);
     }
     if (this.bits.length > 400) this.bits = this.bits.filter((b) => b.life > 0);
@@ -2780,9 +2801,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const at = this.weakAt.get(e);
         if (at) pos.copy(at); else pos.set(e.x * S - Math.sin(e.ang) * 0.35 * k, col.gy + col.h * 0.3, e.y * S + Math.cos(e.ang) * 0.35 * k); // model still loading
         const sz = Math.max(1.5, k * (e.scaleMul || 1)) * pulse * (e.data.boss ? 1.8 : 1);
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.weakT * 2);
-        m.compose(pos, q, sc.set(sz, sz * 1.25, sz)); this.weakCore.setMatrixAt(n, m);
-        this.weakCore.setColorAt(n, this.tmpC.setHex(0xff2a18).lerp(TINT_C.setHex(0xffe08a), 0.5 + 0.5 * Math.sin(this.weakT * 5))); n++;
+        q.setFromAxisAngle(WEAK_UP, e.uid * 2.4 - e.ang); // t212: grown onto the limb: it turns with the body instead of spinning
+        const beat = Math.sin(this.weakT * 5 + e.uid); m.compose(pos, q, sc.set(sz * (1 + beat * 0.05), sz * (1 - beat * 0.05), sz * (1 + beat * 0.05))); this.weakCore.setMatrixAt(n, m);
+        this.weakCore.setColorAt(n, this.tmpC.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.35 * Math.pow(0.5 + 0.5 * beat, 2))); n++;
         if (e.legsBroken && nl < 300) { const kk = Math.max(0.6, k * (e.scaleMul || 1)); ml.compose(new THREE.Vector3(e.x * S, col.gy, e.y * S), q, sc.set(kk, 1, kk)); this.weakLegs.setMatrixAt(nl++, ml); }
       }
       const seen = this.weakSeen.get(e);
@@ -2882,7 +2903,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const id = b.dataset.ab as AbilityId, left = o.squad.abilityCd[id] ?? 0, tot = ABILITIES[id].cooldown ?? 1;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
-    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? 'drop bombs' : 'bite'} · E/Tab: tactical map` : this.ovr ? 'Click to aim & fire · B: build · E/Tab: tactical map' : 'Click to aim & fire · Esc/E to exit';
+    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? 'drop bombs' : 'bite'} · E/Tab: tactical map` : this.ovr ? 'Click to aim & fire' : 'Click to aim & fire · Esc/E to exit';
     if (this.el.veh) {
       let t = '';
       if (o instanceof Unit && !o.isWorker) {
@@ -3105,7 +3126,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.obj.alive && !this.spec) this.g.possessCtl(this.obj, null);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose();
-    this.perkKit?.dispose(); this.perkKit = null;
+    fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
     this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();

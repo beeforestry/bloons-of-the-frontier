@@ -10,9 +10,9 @@ import { standH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
 import { BOSS_ABIL, FLY, LOB, SMOKE, STOMP, ovMonster } from './data';
 
-export type LobKind = 'bomb' | 'rock' | 'bee';
+export type LobKind = 'bomb' | 'rock' | 'bee' | 'shell';
 /** Something thrown or dropped by a monster: map px across, metres up. */
-export interface Lob { id: number; k: LobKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; tgt?: Unit | Tower | null }
+export interface Lob { id: number; k: LobKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; tgt?: Unit | Tower | null; /** t212: who called the shell in */ pid?: number }
 type Flyer = Enemy['ov'];
 
 export class Powers {
@@ -30,7 +30,7 @@ export class Powers {
     for (const t of [...g.towers]) if (t.alive && !t.disabled && inside(t, g.towerRadius(t.data.id))) { t.takeDamage(g, dmg); n++; }
     return n;
   }
-  private hurt(o: Unit | Tower, dmg: number) { if (!this.ov.host) return; o.takeDamage(this.g, dmg); if (o instanceof Unit) { const p = this.ov.player(o.squad.owner); if (p) p.hurtT = 0; } }
+  private hurt(o: Unit | Tower, dmg: number) { if (!this.ov.host) return; o.takeDamage(this.g, dmg); if (o instanceof Unit) { const p = this.ov.player(o.squad.owner); if (p) { p.hurtT = 0; this.ov.medals.hurt(p); } } }
 
   /** Shake the view of whoever is near (x, y): full strength up close, nothing from `far` metres. */
   private quake(x: number, y: number, k: number, far = 24) { const u = this.ov.me?.unit?.alive ? this.ov.me.unit : this.ov.me?.enemy, d = u ? Math.hypot(u.x - x, u.y - y) * this.ov.S : far; if (d < far) this.g.shake(k * (1 - d / far)); }
@@ -89,6 +89,9 @@ export class Powers {
     const v = e.ov.vel ?? [0, 0, 0], s = () => this.px((Math.random() * 2 - 1) * spread);
     this.lobs.push({ id: this.nextId++, k: 'bomb', x: e.x, y: e.y, z: (e.ov.alt ?? standH(this.g.map, e.x, e.y) + 6) - 1.6, vx: this.px(v[0]) * 0.8 + s(), vy: this.px(v[1]) * 0.8 + s(), vz: Math.min(0, v[2]), t: 9 });
   }
+
+  /** t212: a mortar shell of a survivor's barrage, falling from `z` (it hurts monsters, not people). */
+  shell(x: number, y: number, z: number, pid: number) { this.lobs.push({ id: this.nextId++, k: 'shell', x, y, z, vx: 0, vy: 0, vz: -34, t: 9, pid }); }
 
   // ------------------------------------------------------------------ the giants' steps
   /** `m` metres walked: every stride puts a foot down, and whoever is under it gets hurt. */
@@ -165,7 +168,7 @@ export class Powers {
     for (const l of this.lobs) {
       l.t -= dt;
       if (l.k === 'bee') { this.bee(l, dt, host); continue; }
-      const P = LOB[l.k]; l.vz -= P.g * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt;
+      const P = LOB[l.k as 'bomb' | 'rock' | 'shell']; l.vz -= P.g * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt;
       if (l.z > standH(g.map, l.x, l.y) + 0.25 && l.t > 0) continue;
       l.t = 0; this.land(l);
     }
@@ -173,7 +176,8 @@ export class Powers {
   }
   /** A bomb or boulder comes down. */
   private land(l: Lob) {
-    const g = this.g, P = LOB[l.k as 'bomb' | 'rock'], r = this.px(P.r); if (!this.ov.host) { if (this.landed.has(l.id)) return; this.landed.add(l.id); }
+    const g = this.g, P = LOB[l.k as 'bomb' | 'rock' | 'shell'], r = this.px(P.r); if (!this.ov.host) { if (this.landed.has(l.id)) return; this.landed.add(l.id); }
+    if (l.k === 'shell') { this.ov.medals.land(l.x, l.y, l.pid ?? -1); g.fx({ kind: 'boom', x: l.x, y: l.y, r, dur: 0.6 }); g.shock(l.x, l.y, r * 1.4, 0.4); g.sfx('explosion', l.x, l.y); this.quake(l.x, l.y, 7, 34); return; }
     this.stats.booms++; this.strike(P.dmg, (o, b) => Math.hypot(o.x - l.x, o.y - l.y) < r + b && this.step1(o, l.x, l.y) < 5);
       g.fx({ kind: l.k === 'rock' ? 'dust' : 'boom', x: l.x, y: l.y, r, dur: 0.5, ...(l.k === 'rock' ? { color: '#a89478' } : {}) }); if (l.k === 'rock') g.shock(l.x, l.y, r * 1.2, 0.35);
       g.sfx(l.k === 'rock' ? 'smash' : 'explosion', l.x, l.y); this.quake(l.x, l.y, l.k === 'rock' ? 5 : 3, 18);

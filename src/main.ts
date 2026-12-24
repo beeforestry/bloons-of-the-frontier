@@ -1,6 +1,8 @@
 // Entry point: boot assets, map select, input handling, main loop, test hooks.
 import { fusedTier } from './data/fusion';
 import { openComboGuide } from './ui/ComboGuide';
+import { rankPlate } from './ui/record';
+import { defenseRecord, takeAgain } from './ui/service';
 import { ELEM_TUNE } from './systems/Elements';
 import { canSee, blockers as losBlockers } from './systems/LineOfSight';
 import './style.css';
@@ -100,7 +102,9 @@ async function boot() {
   document.getElementById('btn-tutorial')!.onclick = () => { LS.set(TUTORIAL_KEY, '0'); start(DEFAULT_MAP, diff, true); };
   // Single Player / Co-Op Defense / 1v1 Versus on the main menu; ?room=1234 invite links auto-join.
   window.__lobby = new Lobby((mp) => start(mp.settings.map, mp.settings.diff, false, mp), (o) => start(o.map, 'medium', false, undefined, undefined, o));
-  const q = qs.get('map');
+  document.getElementById('menu-title')!.closest('.launcher-brand')!.append(rankPlate('menu-rank'));
+  const q = qs.get('map'), again = qs.has('room') ? null : takeAgain(); // t212: "Play again" on a survival end screen
+  if (again) { const map = resolveMapId(again.map); start(map, 'medium', false, undefined, undefined, { ...again, map }); return; }
   if (qs.get('mission') === 'last-signal' && !qs.has('room')) {
     const map = resolveMapId(q ?? 'morro');
     start(map, 'medium', false, undefined, undefined, { map, rounds: true, minutes: 0, bots: 0 });
@@ -243,6 +247,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   g.bus.on('gameover', (e) => logEvent(`gameover won=${e.won} wave=${g.waves.index}`));
   g.bus.on('toast', (e) => logEvent(`toast ${e.text}`));
   if (sync && !sync.isHost) { const box = new NetBox(); sync.onEvent = (ev) => { box.on(ev); }; g.bus.on('gameover', () => setLastRoom(null)); }
+  if (!ov) { const role = () => (mp?.settings.mode === 'versus' ? sync!.localRole as 'defender' | 'invader' : null); (window as unknown as { __record?: unknown }).__record = defenseRecord(g, { easy: 0.8, medium: 1, hard: 1.4, impoppable: 1.8 }[diffId], role); }
   const netHud = sync && !ov ? new NetHud(g, sync) : null;
   window.addEventListener('resize', () => r.resize());
   new ResizeObserver(() => r.resize()).observe(canvas);

@@ -137,6 +137,8 @@ export class Enemy {
   legsBroken = false;
   /** t177: last weakspot event for the first-person feedback (seq bumps on every weakspot hit). */
   wsSeq = 0; wsKind: '' | 'crit' | 'legs' | 'break' = ''; wsDmg = 0;
+  /** t212: where the last hit landed ('' = the body): a finish on the weak spot is worth a medal */
+  wsLast: '' | 'crit' | 'legs' | 'break' = '';
   /** t177: crippled mobs move at this fraction of their speed (bosses shrug off more). */
   get crippleK() { return this.legsBroken ? (this.data.boss ? WEAK.bossSlow : WEAK.slow) : 1; }
   get legMax() { return this.maxHp * (this.data.boss ? WEAK.legBoss : this.data.heavy ? WEAK.legHeavy : WEAK.leg); }
@@ -321,7 +323,7 @@ export class Enemy {
         } else ws = 'legs';
       }
     }
-    if (ws) { this.wsSeq++; this.wsKind = ws; this.wsDmg = amount; }
+    this.wsLast = ws; if (ws) { this.wsSeq++; this.wsKind = ws; this.wsDmg = amount; }
     if (this.hunt && hit?.fp && !g.isClient) this.bulletPush(g, from, hit); // Hive Rounds: points per hit
     this.lastType = type; this.lastElem = hit?.elem; if (from) { this.lastFx = from.x; this.lastFy = from.y; } else { this.lastFx = NaN; }
     amount *= elemPreHit(g, this, type, hit);
