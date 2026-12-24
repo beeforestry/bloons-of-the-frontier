@@ -175,7 +175,7 @@ with sync_playwright() as p:
     pg.evaluate("() => { window.__overrun.noBrains(true); window.__overrun.setDowns(1); window.__overrun.killUnit(0); }")  # t197: the first fall is a revive; see e2e_revive
     check(until(pg, "() => window.__overrun.screen().includes('turn')", 6000), 'dying (team still alive) opens the monster class picker')
     mons = pg.evaluate("() => [...document.querySelectorAll('.ov-pick[data-mon]')].map((b) => b.dataset.mon)")
-    check(mons == ['scavenger', 'hunter', 'charger', 'brood', 'bile_titan', 'boss_scarab', 'boss_dreadnought'], f'monster classes offered: {mons}')
+    check(mons == ['scavenger', 'hunter', 'charger', 'brood', 'apiarist', 'bile_titan', 'boss_scarab', 'boss_dreadnought', 'boss_zeppelin'], f'monster classes offered: {mons}')
     pg.wait_for_function("() => [...document.querySelectorAll('.ov-pick img')].every((i) => i.complete && i.naturalWidth > 0)", timeout=15000)
     shot(pg, 'enemy_class_picker')
     pg.click('.ov-pick[data-mon="hunter"]')

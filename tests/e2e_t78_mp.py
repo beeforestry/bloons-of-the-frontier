@@ -66,12 +66,16 @@ with sync_playwright() as p:
     host.evaluate("() => { window.__overrun.noSpawn(true); window.__overrun.spawnNear('hunter', 2, 200, 1); }")
     check(bool(until(cl, "window.__overrun.state().monsters >= 2", 30000)), 'client mirrors the hive monsters')
     # t214: the client's sword — one slash of its own clears what stands in front of it, on the host; its raised shield is seen there too
+    here = "(() => { const u = window.__overrun.ov.player(1).unit; return [u.x, u.y]; })()"  # on a slow machine the host can still be catching up with where the client stands
+    t_same = time.time()
+    while time.time() - t_same < 30 and max(abs(p - q) for p, q in zip(host.evaluate(here), cl.evaluate(here))) > 3: time.sleep(0.3)
     host.evaluate('''() => { const o = window.__overrun, g = window.__game.g, u = o.ov.player(1).unit; o.killMobs(); o.spawnNear('hunter', 3, 60, 1);
       [...o.ov.mobs].filter((e) => e.alive).forEach((e, i) => { e.x = u.x + 20; e.y = u.y + (i - 1) * 9; e.speedK = 0; e.stunT = 60; }); }''')
     until(cl, "window.__game.g.enemies.filter((e) => e.alive).length >= 3", 20000)
     k0 = host.evaluate("window.__overrun.ov.player(1).kills")
     cl.evaluate("() => { const P = window.__possess.cur, u = P.obj; P.aimAt(u.x + 20, u.y, P.groundAt(u.x + 20, u.y) + 1); P.melee.blow(0); }")
     check(bool(until(host, f"window.__overrun.ov.player(1).kills >= {k0} + 3", 30000)), "one slash of the client's knight fells the three bugs in front of it (host)")
+    print('  slash', host.evaluate("JSON.stringify({ u: (({ x, y }) => [x, y])(window.__overrun.ov.player(1).unit), bugs: [...window.__overrun.ov.mobs].filter((e) => e.alive).map((e) => [e.x, e.y]), swings: window.__game.g.melee.stats })"), cl.evaluate(here), flush=True)
     check(bool(until(cl, "window.__possess.cur.melee.state().kills >= 3", 20000)), '...and the client is told what it cut')
     cl.evaluate("() => window.__possess.cur.melee.guard('t', true)")
     check(bool(until(host, "(window.__overrun.ov.player(1).unit.mel?.block ?? 0) > 0.9", 20000)), 'the raised shield reaches the host'); cl.evaluate("() => window.__possess.cur.melee.guard('t', false)")
@@ -86,7 +90,7 @@ with sync_playwright() as p:
     check(bool(until(host, "window.__overrun.state().towers.some((t) => t.owner === 1 && t.id === 'dart_monkey')", 30000)), "client's tower placed on the host (owner P2)")
     check(bool(until(cl, "window.__game.g.towers.some((t) => t.owner === 1)", 30000)), 'tower mirrored on the client')
     check(bool(until(cl, "window.__overrun.ov.me.points === 180", 30000)), 'client points spent (300 -> 180)')
-    cl.click('#ov-fp'); until(cl, "window.__overrun.inFP()", 30000)
+    cl.click('#ov-fp', no_wait_after=True, timeout=90000); until(cl, "window.__overrun.inFP()", 30000)
     # t197: first fall -> the client watches the host until the host revives them
     host.evaluate("() => { window.__overrun.noSpawn(true); window.__overrun.killMobs(); window.__overrun.setTime(170); }")  # a slow machine can use up the match before this point
     host.evaluate("() => window.__overrun.killUnit(1)")
@@ -95,10 +99,9 @@ with sync_playwright() as p:
     check(bool(until(cl, "window.__possess.cur.obj === window.__overrun.ov.player(0).unit", 30000)), '...the host, over their shoulder')
     check(bool(until(host, "/P2 is down/.test(document.getElementById('ov-down').textContent)", 30000)), 'the host is told who is down')
     host.evaluate("() => { const o = window.__overrun, p = o.ov.player(1); o.teleport(p.bodyX - 14, p.bodyY); }")
-    cl.evaluate("""() => { window.__seen = ''; const f = () => { const t = document.querySelector('.ps-spec')?.innerText ?? ''; if (/is reviving you/.test(t)) window.__seen = t; requestAnimationFrame(f); }; f();
-        const me = window.__overrun.ov.me; let v = me.reviver; Object.defineProperty(me, 'reviver', { configurable: true, enumerable: true, get: () => v, set: (n) => { v = n; if (n === 0) window.__seen ||= 'P1 is reviving you (snapshot)'; } }); }""")  # a slow machine may not draw a single frame in the 3.5 s it takes
+    host.evaluate("() => { window.__hold = setInterval(() => { const p = window.__overrun.ov.player(1); if (p.reviver >= 0) p.reviveK = Math.min(p.reviveK, 0.5); }, 20); }")  # half-way until the guest has drawn it: a slow machine may not draw one frame in the 3.5 s a revive takes
     check(bool(until(host, "/revive/.test(document.getElementById('ov-prompt').textContent)", 30000)), 'the host gets the revive prompt'); host.keyboard.press('f')
-    check(bool(until(cl, "/P1 is reviving you/.test(window.__seen)", 30000)), 'the client sees who is reviving them')
+    check(bool(until(cl, "/P1 is reviving you/.test(document.querySelector('.ps-spec')?.innerText ?? '')", 40000)), 'the client sees who is reviving them'); host.evaluate("() => clearInterval(window.__hold)")
     check(bool(until(cl, "window.__overrun.ov.me.role === 'survivor' && !window.__possess.cur.spec && window.__possess.cur.state().id === 'knight'", 30000)), 'the client is back in its own armour')
     # the other way round: the client revives the host
     host.evaluate("() => window.__overrun.killUnit(0)")
