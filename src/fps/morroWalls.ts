@@ -202,10 +202,10 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
   };
   // stone: the scanned coral wall, greyed (reference photos) + weathered()'s world-space rain streaks and wash
   const stoneTex = tex('mr_coral'), face = weathered(0xd6cfbf, stoneTex, 0.5, 0.4, THREE.DoubleSide), cord = weathered(0xe4ddcf, stoneTex, 0.3, 0.2, THREE.DoubleSide);
-  face.envMapIntensity = cord.envMapIntensity = 0.7; // t212: the shaded sides were almost white under the sky light
   const grey = (m: THREE.MeshStandardMaterial, blocks: boolean) => { const prev = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + ASHLAR_GLSL)
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= 0.52;') // t212: the shaded sides were almost white under the photo sky, next to the lidar walls (morro3d fortWall). Not envMapIntensity: three ignores it when the light comes from scene.environment
     .replace('#include <map_fragment>', `#include <map_fragment>
- { vec3 q = mix(diffuseColor.rgb, vec3(0.33, 0.30, 0.235) * diffuse, 0.42); q = mix(vec3(dot(q, vec3(0.2126, 0.7152, 0.0722))), q, 0.6); ${blocks ? 'vec2 bl = ashlar(vMapUv * 3.4, texture2D(map, vMapUv * 0.31).g * 1.6); q *= bl.x * (1.0 - 0.5 * bl.y) * vec3(1.03, 0.985, 0.92);' : ''} diffuseColor.rgb = q; }`); }; const k = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (k ? k() : '') + 'grey' + blocks; return m; }; // t212: coursed blocks, softer blotches
+ { vec3 q = mix(diffuseColor.rgb, vec3(0.33, 0.30, 0.235) * diffuse, 0.42); q = mix(vec3(dot(q, vec3(0.2126, 0.7152, 0.0722))), q, 0.6); ${blocks ? 'vec2 bl = ashlar(vMapUv * 3.4, texture2D(map, vMapUv * 0.31).g * 1.6); q *= bl.x * (1.0 - 0.5 * bl.y) * vec3(1.03, 0.985, 0.92);' : ''} diffuseColor.rgb = q; }`); }; const k = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (k ? k() : '') + 'greyb' + blocks; return m; }; // t212: coursed blocks, softer blotches
   const tris = mk(fpos, fuv, fidx, grey(face, true), 'morro_wall_faces') + mk(cpos, cuv, cidx, grey(cord, false), 'morro_cordon');
   return { group, stats: { walls, metres: Math.round(metres), tris } };
 }

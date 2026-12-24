@@ -300,11 +300,11 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     diffuseColor.rgb = mix(a, d * ntMacro(vGW.xz), flt93 * 0.82 * dk93); ntDH = mix(ntDH, dsl, flt93 * dk93);
   }${ext ? EXT_GLSL : ''}
 }`);
-    // t212: masonry in the shade gets the sky light its rebuilt neighbours (morroWalls) get from the environment map: it was almost black next to them
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.72, 1.66, 1.56), fortWall);');
+    // t212: walls in the shade get about as much sky as everything lit by the photo sky does (this material only knows the hemisphere light: they were almost black)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(3.4, 3.25, 3.05), fortWall); reflectedLight.directDiffuse *= 1.0 - 0.13 * fortWall;');
     if (!sh.fragmentShader.includes('t80: wall faces')) console.warn('fort shader: //#gdet_end anchor missing, fort floors / walls fall back to plain ground'); // t172
   };
-  mat.customProgramCacheKey = () => prevKey() + '|fort93ntf' + (ext ? 'x172' : '');
+  mat.customProgramCacheKey = () => prevKey() + '|fort93nth' + (ext ? 'x172' : '');
   mat.needsUpdate = true;
   return mat;
 }
