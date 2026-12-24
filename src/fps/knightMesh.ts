@@ -73,7 +73,7 @@ function paintMaps(q: number): Maps {
   for (let k = 0; k < 34; k++) { const a = (r() < 0.5 ? 0.9 : -0.8) + (r() - 0.5) * 0.9, L = (0.03 + r() * r() * 0.32) * W, w = r() < 0.18 ? 2 : 1, x0 = r() * W, y0 = r() * HH; for (let s = 0; s < L; s++) for (let e = 0; e < w; e++) { const x = x0 + Math.cos(a) * s + e | 0, y = y0 + Math.sin(a) * s | 0; if (x >= 0 && y >= 0 && x < W && y < HH) S[y * W + x] = Math.max(S[y * W + x], 0.45 + 0.55 * Math.sin(Math.PI * s / L)); } }
   for (let j = 0; j < HH; j++) for (let i = 0; i < W; i++) {
     const u = i / W, v = j / HH, k = j * W + i, a = n1(u, v), b = n2(u, v), c = n3(u, v), f = n4(u, v), s = Math.abs(u - 0.5) + (b - 0.5) * 0.004, stripe = 1 - sst(0.094, 0.104, s), edge = 1 - 4 * (0.5 - Math.abs(u - 0.5)) , wear = clamp((b * 0.55 + c * 0.45 + 0.17 * sst(0.55, 1, edge) + 0.1 * sst(0.85, 1, 1 - v) - 0.8) * 8), chip = Math.max(wear * (0.4 + 0.6 * c), S[k] * 0.55);
-    const g = 0.78 + 0.34 * a + 0.16 * (c - 0.5) + 0.1 * (f - 0.5), col: V3 = [mix(50, 192, stripe) * g, mix(66, 180, stripe) * g, mix(90, 157, stripe) * g], raw: V3 = f > 0.42 ? [156, 146, 124] : [98, 74, 48], line = 0.35 * (sst(0.09, 0.098, s) - sst(0.1, 0.108, s));
+    const g = 0.78 + 0.34 * a + 0.16 * (c - 0.5) + 0.1 * (f - 0.5), col: V3 = [mix(54, 192, stripe) * g, mix(67, 180, stripe) * g, mix(85, 157, stripe) * g], raw: V3 = f > 0.42 ? [156, 146, 124] : [98, 74, 48], line = 0.35 * (sst(0.09, 0.098, s) - sst(0.1, 0.108, s));
     for (let e = 0; e < 3; e++) px[k * 4 + e] = clamp(mix(col[e] * (1 - line), raw[e] * (0.75 + 0.4 * c), chip) * (1 - 0.3 * clamp((0.45 - a) * 2)), 0, 255); px[k * 4 + 3] = 255; H[k] = b * 1.2 + c * 0.6 - chip * 0.9 + stripe * 0.4;
   }
   const o: Maps = { map: tex(px, W, HH, true), ...(q >= 2 ? { normalMap: normalTex(H, W, HH, 0.5) } : {}) }; for (const t of [o.map, o.normalMap]) if (t) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return o;
@@ -94,7 +94,7 @@ export function knightMats(): THREE.Material[] {
     #if NUM_DIR_LIGHTS > 0
     float kG = max(0.0, dot(kR, directionalLights[0].direction)); kS = pow(kG, 5.0) * 0.4 + pow(kG, 40.0) * 2.2;
     #endif
-    diffuseColor.rgb *= vec3(0.92, 0.98, 1.09) * (${i === STEEL ? '0.25 + 0.22 * smoothstep(-0.95, -0.2, kY) - 0.2 * smoothstep(0.3, 0.0, abs(kY - 0.03)) + 0.42 * smoothstep(0.12, 0.6, kY) + 0.3 * smoothstep(0.8, 0.97, kY) + 0.35 * kF + kS' : '0.55 + 0.5 * smoothstep(0.0, 0.8, kY) + 0.3 * kS'}); }`);
+    diffuseColor.rgb *= vec3(0.92, 0.98, 1.09) * (${i === STEEL ? '0.36 + 0.2 * smoothstep(-0.95, -0.2, kY) - 0.14 * smoothstep(0.3, 0.0, abs(kY - 0.03)) + 0.42 * smoothstep(0.12, 0.6, kY) + 0.3 * smoothstep(0.8, 0.97, kY) + 0.35 * kF + kS' : '0.55 + 0.5 * smoothstep(0.0, 0.8, kY) + 0.3 * kS'}); }`);
       sh.fragmentShader = f;
     };
     m.customProgramCacheKey = () => `knight${q <= 0 ? (metal ? 'L' + i : 'l') : 's'}`; m.name = 'knight_' + names[i]; return m as THREE.Material;
@@ -103,7 +103,7 @@ export function knightMats(): THREE.Material[] {
 }
 const lin = (h: number) => { const c = new THREE.Color(h); return [c.r, c.g, c.b] as V3; };
 /** Steel as reflectance (linear), slightly warm like the painting; the rest as colours. */
-const C = { steel: [0.5, 0.45, 0.385] as V3, blade: [0.62, 0.61, 0.59] as V3, rim: [0.54, 0.485, 0.4] as V3, dark: [0.1, 0.09, 0.08] as V3, mail: [0.13, 0.115, 0.098] as V3, leather: lin(0x4a2f1e), belt: lin(0x4d3222), blue: lin(0x3a465a), hose: lin(0x3a2f26), wood: lin(0x94734c), skin: lin(0x9c6a48), sole: lin(0x33261c), white: [1, 1, 1] as V3, iron: [0.3, 0.28, 0.25] as V3 };
+const C = { steel: [0.52, 0.462, 0.385] as V3, blade: [0.62, 0.61, 0.59] as V3, rim: [0.54, 0.485, 0.4] as V3, dark: [0.1, 0.09, 0.08] as V3, mail: [0.13, 0.115, 0.098] as V3, leather: lin(0x4a2f1e), belt: lin(0x4d3222), blue: lin(0x3b4555), hose: lin(0x3a2f26), wood: lin(0x94734c), skin: lin(0x9c6a48), sole: lin(0x33261c), white: [1, 1, 1] as V3, iron: [0.3, 0.28, 0.25] as V3 };
 
 // ---------------------------------------------------------------------------------------------- the forge
 type S2 = (u: number, v: number) => V3;

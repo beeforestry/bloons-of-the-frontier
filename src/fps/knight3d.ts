@@ -215,7 +215,7 @@ export class Knight3D {
     const ax = ed.copy(dF).addScaledVector(n, -dF.dot(n)).normalize(), bk = this.bones[B.shield], ny = dU.crossVectors(ax, n); { const a = Math.atan2(t0.crossVectors(ny, t1.set(0, 1, 0).addScaledVector(n, -n.y)).dot(n), t1.dot(ny)) * 0.75 * (1 - this.low) * up; ny.applyAxisAngle(n, a); ax.applyAxisAngle(n, a); } // point down, whatever the forearm does // forearm across the back, tilted by the straps' angle
     pl.set(0, 0, 0).addScaledVector(ny, SHIELD_ARM[2]).addScaledVector(ax, SHIELD_ARM[1]).normalize(); frame(bk.quaternion, pl, n); bk.position.set(...SHIELD_GRIP).applyQuaternion(bk.quaternion).multiplyScalar(-1).add(L); bd.copy(ny);
     this.limb2(1, S, E, W, qc); frame(q1, t3.copy(dF).negate(), bd); const hb = this.bones[B.hand + 1]; hb.position.copy(L); hb.quaternion.copy(q1);
-    if (dn > 0) { const o = sst(0.4, 1, dn); bk.position.lerp(t2.set(0.2, 0.07, -0.74), o); frame(q1, t3.set(0.86, 0.05, -0.5).normalize(), t2.set(0.03, 1, 0.12)); bk.quaternion.slerp(q1, o); }
+    if (dn > 0) { const o = sst(0.4, 1, dn); bk.position.lerp(t2.set(0.12, 0.07, -0.86), o); frame(q1, t3.set(0.86, 0.05, -0.5).normalize(), t2.set(0.03, 1, 0.12)); bk.quaternion.slerp(q1, o); }
     // ---- legs
     const thp = [0, 0]; for (const i of [0, 1] as const) {
       const k = F[i], sd = i ? -1 : 1, hip = S.set(0, J.hipY - 0.98, sd * J.hipZ).applyQuaternion(qp).add(P), hl = this.heel[i], A = W.set(k.x + Math.cos(k.a) * hl[1], k.y + hl[2], k.z + Math.sin(k.a) * hl[1]), a = k.a; let pi = k.p - hl[0], yw = a; if (dn > 0) { A.lerp(t2.set(FALLEN[i ? I.Lx : I.Rx], 0.075, FALLEN[i ? I.Lz : I.Rz]), lie); A.y += 0.22 * Math.sin(Math.PI * lie) * (i ? 1 : 0.4); pi = mix(pi, 1.25, lie); yw = mix(a, sd * 0.5, lie); }
