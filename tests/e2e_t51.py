@@ -1,5 +1,5 @@
 """t51 e2e: textured first person — textured CC0 plants (LOD), textured guns + leather gloves, ACES/HDRI/bloom
-with a quality fallback, tank cockpit without the rifle. Screenshots -> screenshots/t51/<tag>_*.png.
+with a quality fallback, tank played from behind with nothing in your hands (t216). Screenshots -> screenshots/t51/<tag>_*.png.
 Usage: /workspace/.venv-pw/bin/python tests/e2e_t51.py [--url URL] [--no-shots] [--tag after] [--before]"""
 import argparse, functools, http.server, json, os, socketserver, threading
 from playwright.sync_api import sync_playwright
@@ -78,16 +78,21 @@ with sync_playwright() as p:
         check(possess_unit(bu[0][1] + 45, bu[0][2] + 30), 'garden: possessed next to a bush')
         P(f'P.aimAt({bu[0][1]}, {bu[0][2]}, 0); P.pitch = -0.35'); pg.wait_for_timeout(1500); shot(pg, 'garden_bush_closeup')
         pg.keyboard.press('e'); pg.wait_for_timeout(400)
-    # ---- Tank cockpit: no rifle viewmodel; low quality fallback
+    # ---- Tank (t216): third person, its own model in view, no rifle and no cockpit; low quality fallback
     spot = G("""(() => { const g = H.g, p = H.lanePoint(0, 0.5); let best = null, bd = 1e18;
         for (let r = 1; r < g.grid.rows - 3; r++) for (let c = 1; c < g.grid.cols - 3; c++) { if (!g.grid.fits(c, r, 3)) continue; const q = g.grid.cellCenter(c + 1, r + 1), d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2; if (d < bd && d > 90 * 90) { bd = d; best = [c, r]; } } return best; })()""")
     if spot and G(f'H.placeTower("unsc_tank", {spot[0]}, {spot[1]})'):
         ti = G('H.g.towers.findIndex(t => t.data.id === "unsc_tank")'); G(f'H.g.towers[{ti}].upgrade(H.g)'); G(f'H.selectTower({ti})')
         pg.wait_for_selector('#sp-possess', timeout=4000); pg.click('#sp-possess')
-        check(until('window.__possess && window.__possess.cur && window.__possess.cur.vm.kind === "tank_cannon"', 30000), 'tank: cockpit viewmodel')
-        pg.wait_for_timeout(2500); P('P.el.msg.style.visibility = "hidden"')
-        check(P('(() => { let n = 0; P.gun.traverse(o => { if (o.userData.gunKind) n++; }); return n; })()') == 0, 'tank: no rifle in the cockpit view')
-        shot(pg, 'tank_cockpit'); pg.keyboard.press('e'); pg.wait_for_timeout(400)
+        check(until('window.__possess && window.__possess.cur && window.__possess.cur.third && !!window.__possess.cur.bodyOf', 90000), 'tank: opens in third person, its own model loaded')
+        pg.wait_for_timeout(2500); P('P.el.msg.style.visibility = "hidden"'); until('window.__possess.cur.specD > 5', 20000)  # the camera eases back from it
+        tk = P("""(() => { const o = P.obj, S = H.g.map.mpp ?? 0.05, m = P.towerModels.get(o), cam = P.camera, v = m.root.position.clone(); v.y += P.body.h / 2;
+            const back = (cam.position.x - o.x * S) * Math.sin(P.yaw) + (cam.position.z - o.y * S) * Math.cos(P.yaw); v.project(cam); let gun = 0; P.gun.traverse(x => { if (x.isMesh) gun++; });
+            return { veh: m.veh, shown: !!m.model && m.root.visible, back: +back.toFixed(1), len: +P.body.len.toFixed(1), x: +v.x.toFixed(2), y: +v.y.toFixed(2), gun }; })()""")
+        check(tk['veh'] == 'tank' and tk['shown'] and abs(tk['x']) < 0.1 and -1 < tk['y'] < 0, f'tank: the tank itself stands in the view, under the crosshair {tk}')
+        check(tk['back'] > tk['len'] / 2, f"tank: the camera stands behind it ({tk['back']} m from the middle of a {tk['len']} m tank)")
+        check(tk['gun'] == 0, 'tank: no rifle and no cockpit in the view')
+        shot(pg, 'tank_third'); pg.keyboard.press('e'); pg.wait_for_timeout(400)
     else: check(False, 'tank placed')
     # low-quality fallback (forced): no bloom composer, still renders
     if not args.before:

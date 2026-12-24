@@ -1,4 +1,4 @@
-"""t72: Dart Scout refined GLBs (tower_dart hero + gun_dart viewmodel) load in Possess."""
+"""t72: the Dart Scout's refined hero GLB loads in Possess: in your own view from behind (t216: no gun_dart viewmodel any more) and in a neighbour's."""
 import argparse, functools, http.server, os, socketserver, threading
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -77,19 +77,22 @@ with sync_playwright() as p:
         pg.wait_for_timeout(400)
 
     possess(placed['dart'])
-    for _ in range(10):
-        k = pg.evaluate("() => { const c=window.__possess.cur; return c ? [c.vm.kind, !!(c.obj&&c.obj.t&&c.obj.t.combat), c.obj&&c.obj.data&&c.obj.data.projectile, c.alive] : null }")
-        if k and k[0] == 'glb_gun_dart': break
+    for _ in range(40):  # t216: third person: wait for its own model, and for the camera to ease back from it
+        k = pg.evaluate("() => { const c=window.__possess.cur; return c ? [!!c.bodyOf, c.specD, !!(c.obj&&c.obj.t&&c.obj.t.combat), c.alive] : null }")
+        if k and k[0] and k[1] > 3: break
         pg.wait_for_timeout(500)
-    print('vm poll', k, flush=True)
-    info = pg.evaluate("""() => { const cur = window.__possess.cur; if (!cur) return {ok:false}; cur.aimNearest();
-      return {ok:true, vmKind: cur.vm.kind, towers3d: cur.vm.towers3d, size: cur.vm.size}; }""")
+    print('seat poll', k, flush=True)
+    pg.evaluate("() => window.__possess.cur && window.__possess.cur.aimNearest()"); pg.wait_for_timeout(900)  # the camera swings round behind it
+    info = pg.evaluate("""() => { const cur = window.__possess.cur; if (!cur) return {ok:false};
+      const o = cur.obj, S = cur.g.map.mpp ?? 0.05, m = cur.towerModels.get(o), cam = cur.camera; let gun = 0; cur.gun.traverse((x) => { if (x.isMesh) gun++; });
+      return {ok:true, third: cur.third, shown: !!m && !!m.model && m.root.visible, gun, back: +((cam.position.x - o.x*S) * Math.sin(cur.yaw) + (cam.position.z - o.y*S) * Math.cos(cur.yaw)).toFixed(1), towers3d: cur.vm.towers3d, size: cur.vm.size}; }""")
     print('dart fp', info, flush=True)
     check(info.get('ok'), 'possess dart')
-    check(info.get('vmKind') == 'glb_gun_dart', f"dart viewmodel is refined gun_dart ({info.get('vmKind')})")
+    check(info.get('third') and info.get('shown') and any(n.startswith('glb_tower_dart') for n in info['towers3d']), f"your own Dart Scout's hero GLB is in view ({[n for n in info.get('towers3d', {}) if 'dart' in n]})")
+    check(info.get('back', 0) > 2 and info.get('gun') == 0, f"the camera stands {info.get('back')} m behind it, no dart gun in the view ({info.get('gun')} meshes)")
     pg.evaluate("""() => { const cur=window.__possess.cur; const g=window.__game.g; const e=g.enemies.find(x=>x.alive&&x.data.family==='bloon'); if(e&&cur) cur.aimAt(e.x,e.y,1.5); }""")
     pg.wait_for_timeout(600)
-    shot(pg, '02_fp_dart_viewmodel')
+    shot(pg, '02_dart_third')
     exit_fp()
     # view the world-space Dart Scout hero from a neighbouring tower
     for key in ('ninja','sniper','wizard','glue','apex'):

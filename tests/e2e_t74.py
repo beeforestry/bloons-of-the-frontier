@@ -78,10 +78,10 @@ with sync_playwright() as p:
 
     possess(placed['sniper'])
     for _ in range(10):
-        k = pg.evaluate("() => { const c=window.__possess.cur; return c ? [c.vm.kind, !!(c.obj&&c.obj.t&&c.obj.t.combat), c.obj&&c.obj.data&&c.obj.data.projectile, c.alive] : null }")
-        if k and k[0] == 'glb_gun_sniper': break
+        k = pg.evaluate("() => { const c=window.__possess.cur; return c ? [c.vm.kind, !!c.bodyOf, !!(c.obj&&c.obj.t&&c.obj.t.combat), c.alive] : null }")
+        if k and k[1]: break  # t216: no sniper viewmodel any more: the tower's own model, seen from behind
         pg.wait_for_timeout(500)
-    print('vm poll', k, flush=True)
+    print('seat poll', k, flush=True)
     info = pg.evaluate("""() => { const cur = window.__possess.cur; if (!cur) return {ok:false}; cur.aimNearest();
       return {ok:true, vmKind: cur.vm.kind, towers3d: cur.vm.towers3d, size: cur.vm.size}; }""")
     st = lambda: pg.evaluate("() => window.__possess.cur.state()")
