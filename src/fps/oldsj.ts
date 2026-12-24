@@ -12,6 +12,8 @@ import { tex as repoTex, weathered } from './morro93';
 // t124: low city-wall volumes (Muralla de San Juan, © OpenStreetMap contributors, ODbL 1.0; tools/osm/build_layers.py) —
 // only the parts outside the playable map, standing on the backdrop's lidar ground. Walls: the repo's CC0 Poly Haven plaster.
 const OSMW = osmRaw as unknown as { wall?: { h: number; thick: number }; maps: Record<string, { walls?: { id: number; pts: [number, number][] }[] }> };
+/** t215: 1 at night: windows lit */
+export const CITY_LIGHTS = { value: 0 };
 export const OLDSJ_WALLS = OSMW.maps.morro?.walls ?? [];
 
 /** Grid window in El Morro map px: origin, px per sample, size. Mirrors oldsj_backdrop.py. */
@@ -73,10 +75,13 @@ export async function oldSanJuan(S: number, mapW: number, mapH: number, opts: { 
   bg.setAttribute('bld', new THREE.Float32BufferAttribute(new Float32Array(bp.length / 3).fill(1), 1)); bg.computeBoundingSphere();
   const mat = new THREE.MeshLambertMaterial({ map: tex });
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uCity = CITY_LIGHTS;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float bld; varying float vB; varying vec3 vWP; varying vec3 vWN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vB = bld; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vB; varying vec3 vWP; varying vec3 vWN;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uCity; varying float vB; varying vec3 vWP; varying vec3 vWN;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += litWin;')
       .replace('#include <map_fragment>', `#include <map_fragment>
+  vec3 litWin = vec3(0.0);
   {
     vec3 N = normalize(vWN); float wall = (1.0 - smoothstep(0.3, 0.62, abs(N.y))) * step(0.02, vB);
     if (wall > 0.0) {
@@ -91,6 +96,10 @@ export async function oldSanJuan(S: number, mapW: number, mapH: number, opts: { 
       float cornice = smoothstep(0.9, 0.97, fy);
       vec3 c = mix(pc, vec3(0.16, 0.13, 0.12), win * 0.8); c = mix(c, vec3(0.93, 0.91, 0.86), cornice * 0.6);
       diffuseColor.rgb = mix(diffuseColor.rgb, c, wall);
+      if (uCity > 0.5) { // t215: after dark about a third of the windows are lit
+        float on = fract(sin(dot(vec3(floor(along / 3.0), floor(vWP.y / 3.7), cell.x + cell.y * 7.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        litWin = mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.8, 0.52), fract(on * 17.0)) * win * wall * step(0.64, on) * (0.55 + 0.6 * fract(on * 53.0));
+      }
     }
   }`);
   };

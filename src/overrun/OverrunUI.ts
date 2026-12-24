@@ -353,7 +353,7 @@ export class OverrunUI {
         <table class="ov-table"><tr><th>Player</th><th>Ended as</th><th>Kills</th><th>Best streak</th><th>★ earned</th><th>Deaths</th></tr>${rows}</table>
         <div class="row">${this.h.mp ? '' : '<button class="btn big go" id="ov-replay">Play again</button>'}<button class="btn big${this.h.mp ? ' go' : ''}" id="ov-again">Main menu</button></div></div>`;
       sc.querySelector('.ov-table')!.before(endCard(this.record.tour));
-      const replay = sc.querySelector<HTMLButtonElement>('#ov-replay'); if (replay) { replay.onclick = () => playAgain({ map: this.h.g.map.id, minutes: Math.round(ov.total / 60), bots: ov.players.filter((q) => q.bot).length, ...(ov.hiveRounds ? { hiveRounds: true } : {}) }); replay.focus({ preventScroll: true }); }
+      const replay = sc.querySelector<HTMLButtonElement>('#ov-replay'); if (replay) { replay.onclick = () => playAgain({ map: this.h.g.map.id, minutes: Math.round(ov.total / 60), bots: ov.players.filter((q) => q.bot).length, ...(ov.hiveRounds ? { hiveRounds: true } : {}), ...(this.h.g.dayTime ? { time: this.h.g.dayTime } : {}) }); replay.focus({ preventScroll: true }); }
       (sc.querySelector('#ov-again') as HTMLElement).onclick = () => this.h.menu();
     }
   }

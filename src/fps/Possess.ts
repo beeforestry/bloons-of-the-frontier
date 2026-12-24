@@ -48,9 +48,9 @@ import { cemetery, cityWall, cityWallH } from './cemetery';
 import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93';
-import { oldSanJuan } from './oldsj';
+import { CITY_LIGHTS, oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
-import { CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
+import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
 import { BOARD_M, buildingHalf } from '../game/Game';
 import { tank, heli, destroyer, beacon, prop, gun, hand, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
@@ -234,6 +234,8 @@ export class Possess {
   /** t78: monster ability presses (sent with the control state). */
   abN = 0; ab2N = 0; private sentAb = 0; private bugEye = 0.9;
   /** t50 warzone styling is Tropical only (terrain alone no longer implies it: El Morro has real terrain too). */
+  /** t133: the hive comes as the Hollow Garrison in Hive Rounds at night on El Morro (not in a night the player picked for another game) */
+  private get undead() { return !!this.night && this.g.map.id === 'morro' && !!this.g.overrun?.hiveRounds; }
   get isWar() { return this.g.map.id === 'tropical' && this.g.map.flavor !== 'cabras'; }
   /** t99: Isla de Cabras realism pass (fine lidar heights, El Canuelo, aerial-placed flora) instead of the t50 warzone. */
   get isCabras() { return this.g.map.id === 'tropical' && this.g.map.flavor === 'cabras' && !!this.g.map.terrain; }
@@ -444,7 +446,7 @@ export class Possess {
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld();
     // AAA look (src/fps/grade.ts): film grade + aerial perspective (high/medium), lens pass (high). ?grade=0 off
-    this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.overrun?.rounds ? 'dusk' : 'day', this.vm.quality, this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root });
+    this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.light === 'dusk' ? 'dusk' : 'day', this.vm.quality, this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root });
     this.melee = new MeleeKit({ g: this.g, scene: this.scene, camera: this.camera, root: this.root, touch: this.touch, S, low: this.touch || this.vm.quality === 'low', obj: () => (this.spec ? null : this.obj),
       punch: (p, y) => { const k = 0.4 + 0.6 * this.g.shakeScale; this.punchP.v += p * k; this.punchY.v += y * k; }, stop: (big) => { this.punchP.v += this.cfeel.onKill(big, this.g.shakeScale) * 0.5; },
       hit: (e, kill) => { this.hits++; this.hitT = 0.15; this.perkKit?.onHit(e); if (kill) { this.kills++; this.g.fpAudio?.shot('kill'); this.perkKit?.onKill(); } else { this.killE = e; this.killT = 0.9; } },
@@ -486,7 +488,7 @@ export class Possess {
     const war = this.isWar; // t50: Tropical = warzone (smoky, dimmer, orange sun through haze)
     const hemi = war ? new THREE.HemisphereLight(0xd8cfc0, 0x3a342c, 1.05) : new THREE.HemisphereLight(0xe9eef4, 0x5d6440, 1.0); hemi.layers.enableAll(); scene.add(hemi);
     const sun = new THREE.DirectionalLight(war ? 0xffb878 : 0xfff0dc, war ? 2.2 : 3.0);
-    if (g.overrun?.rounds) {
+    if (g.light === 'dusk') {
       this.sunDir.set(-.72, .25, -.55).normalize();
       sun.color.setHex(0xffbb7b);
       hemi.color.setHex(0xc0d8e7);
@@ -529,8 +531,11 @@ export class Possess {
     }
     }
     this.buildSky(W, D);
-    if (this.ovr && g.map.id === 'morro' && (g.overrun as unknown as { hiveRounds?: boolean } | null)?.hiveRounds) {
-      this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', lighthouse: LIGHTHOUSE });
+    CITY_LIGHTS.value = g.light === 'night' ? 1 : 0;
+    if (g.light === 'night') { // t215: the player's choice (Hive Rounds on El Morro by default); only those keep the thick fog
+      const morroN = g.map.id === 'morro', B = this.isCabras ? BAY_LIGHT : null;
+      this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', clear: !(morroN && g.overrun?.hiveRounds),
+        lighthouse: morroN ? [LIGHTHOUSE[0] * S, null, LIGHTHOUSE[1] * S] : B, far: !!B, clouds: this.clouds, ocean: this.ocean, spray: this.spray });
     }
     const fl = scene.getObjectByName('floor'); if (fl) fl.receiveShadow = true;
     // t80: El Morro's real walls (fine lidar fort mesh, garitas, lighthouse, plaza) — everything seated on it waits for it
@@ -538,6 +543,10 @@ export class Possess {
     const cabras = this.isCabras;
     const fortP: Promise<unknown> = morro ? loadFort().then((f) => this.addFort(f)).catch((e) => { console.warn('fort3d', e); this.fortFailed = true; })
       : cabras ? loadCabras().then((f) => this.addCabras(f)).catch((e) => { console.warn('cabras3d', e); this.fortFailed = true; }) : Promise.resolve();
+    if (g.light === 'night' && !this.undead) void fortP.finally(() => { // t215: lamps round the base
+      if (!this.alive) return; const o = (buildingHalf({ isHQ: true }, !!g.overrun) + 0.9) / S, p = (buildingHalf({ isHQ: false }, !!g.overrun) + 0.7) / S;
+      this.night?.addLamps([[g.hq.x + o, g.hq.y + o], [g.hq.x - o, g.hq.y - o], [g.hq.x - o, g.hq.y + o], [g.hq.x + o, g.hq.y - o], ...g.pads.map((q): [number, number] => [q.x - p, q.y - p])]);
+    });
     void fortP.finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
     void fortP.then(() => import('./fpai')).then((m) => {
       if (this.alive) m.startFpAi(this.g);
@@ -557,7 +566,7 @@ export class Possess {
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
       this.grass = meadow(g.map, this.groundPhoto, this.touch || this.vm.quality === 'low' ? 0 : this.vm.quality === 'medium' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved);
       scene.add(this.grass.mesh);
-      if (morro) this.kites = chiringas(scene,g.map);
+      if (morro && !this.night) this.kites = chiringas(scene,g.map); // nobody flies one after dark
     });
     const gy = (x: number, y: number) => standH(g.map, x, y);
     // t42 military prop clusters: the real CC0 3D models (sandbag nests, crates, barrels, tents, barricades)
@@ -618,7 +627,7 @@ export class Possess {
   /** Gradient sky dome + sun glow + horizon fog + a ring of distant hazy hills (cheap: ~3 draw calls). */
   private buildSky(W: number, D: number) {
     const war = this.isWar, photo = !war;
-    const dusk = !!this.g.overrun?.rounds;
+    const dusk = this.g.light === 'dusk';
     if (photo && !dusk) { // t130: the photo sky's sun is 48° up: keep the old compass direction, raise the light to match (shadows agree with the sky)
       const az = Math.atan2(this.sunDir.z, this.sunDir.x), e = SKY_PHOTO.elev;
       this.sunDir.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)).normalize();
@@ -1105,7 +1114,7 @@ export class Possess {
           const tpl = await loadGlbClone(glb); if (!this.alive) return;
           this.bossTpl.set(id, tpl); tpl.updateMatrixWorld(true); { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
         } else {
-          const sk = this.night ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
+          const sk = this.undead ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
           const src = sk ? sk.glb : glb, made = isCreature(src), weak = made && this.vm.quality !== 'high'; // weak devices: the light meshes everywhere
           for (const early of skinPending(src) ? [true, false] : [false]) { // t207: the sculpted stand-in first, then the skin
           const raw = await loadGlbParts(early ? src + '@sc' : weak ? src + '@lo' : src); if (!this.alive || !raw.length) return;
@@ -2100,7 +2109,7 @@ export class Possess {
     if (this.fovNow !== 70) { this.fovNow = 70; this.camera.fov = 70; this.camera.updateProjectionMatrix(); }
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     this.occl.pump(this.locked || pad.active ? 4 : 8); this.ctl.aim = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); this.ctl.fire = false; this.ctl.target = null;
-    g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, eye.y, this.seaNear());
+    g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, eye.y, this.seaNear(), !!this.night);
     const ear = this.earOf(); ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.hp = 1; g.fpAudio?.listener?.(ear);
     this.ambient(dt, eye); const ov = this.ov2, me = ov?.me;
     if (ov && me?.role === 'down') {
@@ -2232,7 +2241,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (inVeh) { this.engOn = true; g.fpAudio?.engine(!g.paused, moving ? 1 : 0, (o instanceof Unit && o.data.id === 'scorpion') || o instanceof Tower); }
     else if (this.engOn) { this.engOn = false; g.fpAudio?.engine(false, 0, false); }
     // ambience (2026-11-18): sea / wind / gull ambience bed for the coastal maps (stronger wind up on the walls)
-    g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, this.camera.position.y, this.seaNear());
+    g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, this.camera.position.y, this.seaNear(), !!this.night);
     // 2026-11-24: positional sound: the camera is the ear (HRTF unless on the low tier; fewer voices on touch / low)
     const ear = this.earOf();
     ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.S = S; ear.hrtf = this.vm.quality !== 'low'; ear.cap = this.vm.quality === 'low' ? 6 : this.touch ? 8 : 14;
@@ -2723,7 +2732,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.night) {
       this.night.update(dt);
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
-      if (this.fort && this.vm.walls) this.night.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
+      if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
     }
     { const fdt = dt * this.cfeel.timeScale; this.casings.update(fdt); this.impacts.update(fdt, this.camera); this.sparks.update(fdt);
       this.smoke.update(fdt, this.camera, this.isBug ? null : this.flash.getWorldPosition(this.v3s), (this.firing || this.padFire) && !this.g.paused, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality); }

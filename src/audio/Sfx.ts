@@ -382,7 +382,7 @@ export class Sfx {
   }
   /** Ambience bed for first person. height = eye height above sea level in metres (more wind up high);
    *  near = 0..1 closeness to / facing open water (2026-11-19: surf louder at the shore, softer inland). */
-  ambient(kind: AmbientKind | null, height = 0, near = 0.5) {
+  ambient(kind: AmbientKind | null, height = 0, near = 0.5, night = false) {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
     if (!kind || this.muted) { this.ambStop(); return; }
@@ -436,11 +436,14 @@ export class Sfx {
     a.surfF.frequency.setTargetAtTime((morro ? 420 : 760) * (1 - 0.25 * h) * (0.85 + 0.3 * near), t, 0.8);
     this.ambNear = +near.toFixed(2); this.ambSurf = +((morro ? 0.5 : 0.42) * (0.55 + 0.75 * near)).toFixed(3);
     a.surfG.gain.setTargetAtTime(this.ambSurf, t, 0.9);
-    if (now >= this.ambGullAt) { this.gullCall(Math.random() * 1.6 - 0.8, (morro ? 0.05 : 0.08) * (0.6 + Math.random() * 0.4)); this.ambGullAt = now + (morro ? 9000 : 4500) + Math.random() * (morro ? 12000 : 7000); }
+    if (now >= this.ambGullAt && !night) { this.gullCall(Math.random() * 1.6 - 0.8, (morro ? 0.05 : 0.08) * (0.6 + Math.random() * 0.4)); this.ambGullAt = now + (morro ? 9000 : 4500) + Math.random() * (morro ? 12000 : 7000); }
+    if (night && now >= this.ambFrogAt) { // t215: a Puerto Rican night belongs to the coquís (on the fort's lawns they are farther off)
+      this.coqui(Math.random() * 1.6 - 0.8, (morro ? 0.022 : 0.045) * (1.1 - 0.6 * near) * (0.6 + Math.random() * 0.4)); this.ambFrogAt = now + 500 + Math.random() * (morro ? 2600 : 1300);
+    }
     if (!morro) {
       // coquís + birds inland, fewer right at the shoreline (the surf covers them)
       if (now >= this.ambFrogAt) { this.coqui(Math.random() * 1.4 - 0.7, 0.035 * (1.1 - 0.6 * near)); this.ambFrogAt = now + 2500 + Math.random() * 5000; }
-      if (now >= this.ambBirdAt) { this.bird(Math.random() * 1.6 - 0.8, 0.03 * (1.1 - 0.5 * near) * (0.6 + Math.random() * 0.4)); this.ambBirdAt = now + 7000 + Math.random() * 9000; }
+      if (now >= this.ambBirdAt && !night) { this.bird(Math.random() * 1.6 - 0.8, 0.03 * (1.1 - 0.5 * near) * (0.6 + Math.random() * 0.4)); this.ambBirdAt = now + 7000 + Math.random() * 9000; }
       if (a.bugG) a.bugG.gain.setTargetAtTime(0.3 * (1.15 - 0.7 * near), t, 1.2);
     }
     if (now >= this.ambCrashAt) { this.waveCrash((morro ? 0.4 : 0.2) * (1 - 0.4 * h) * (0.6 + 0.6 * near)); this.ambCrashAt = now + (morro ? 6000 : 4500) + Math.random() * 5000; }

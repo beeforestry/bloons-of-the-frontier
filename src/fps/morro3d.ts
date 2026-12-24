@@ -23,7 +23,8 @@ export interface FortGrid { h: Float32Array; cls: Uint8Array }
 export const PLAZA: [number, number][] = [[2477, 1305], [2520, 1300], [2560, 1420], [2655, 1560], [2560, 1915], [2477, 1905]];
 /** Garitas: the 4 garrisonable ones (map envs) + three more at real bastion salients seen on the aerial / HABS site plan. */
 export const EXTRA_GARITAS: [number, number][] = [[2292, 2428], [3655, 1700], [2700, 1150]];
-export const LIGHTHOUSE: [number, number] = [2300, 1980];
+export { LIGHTHOUSE } from '../data/daytime';
+import { LIGHTHOUSE } from '../data/daytime';
 export const FLAGS: [number, number, string][] = [[2425, 1360, 'us'], [2425, 1420, 'pr'], [2425, 1480, 'burgundy']];
 
 const FORT_WIN: FineWin = FORT;

@@ -3,6 +3,7 @@
 // (firing, splash, deploying squads, garrisoning, organizing farms, leaks).
 // Rendering and DOM UI only READ from this object.
 // =============================================================================
+import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
 import { setMapScale } from '../core/scale';
 import { EventBus } from '../core/events';
@@ -55,7 +56,7 @@ export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: bool
   volume?(): number;
   cycleVolume?(): number;
   /** ambience (2026-11-18): first-person ambience bed (sea, wind, gulls) for the current map; kind null = off. */
-  ambient?(kind: AmbientKind | null, height: number, near?: number): void;
+  ambient?(kind: AmbientKind | null, height: number, near?: number, night?: boolean): void;
   /** 2026-11-23: breaker crashes synthesized so far (cliff spray throws a big burst on each new one). */
   crashes?(): number;
   /** survival perks: the game's audio bus (master gain), so extra cues follow volume / mute */
@@ -277,6 +278,9 @@ export class Game {
   /** 'solo' = single player (untouched), 'host' = authoritative sim, 'client' = mirror that only renders/interpolates. */
   net: 'solo' | 'host' | 'client' = 'solo';
   mode: 'solo' | 'coop' | 'versus' | 'overrun' = 'solo';
+  /** t215: the time of day the player picked, and the light the match is played in. */
+  dayTime: DayTime = '';
+  get light(): Light { return lightOf(this.dayTime, this.map.id, this.overrun); }
   /** Player whose wallet / ownership applies to the action being executed (host swaps wallets per command). */
   actingPid = 0;
   /** Auto Army toggle per player (new squads inherit it). */
@@ -1154,7 +1158,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
