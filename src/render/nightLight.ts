@@ -22,7 +22,12 @@ export class NightLight {
     for (const b of g.buildings) lamp(this.warm, b.x, b.y + 16, b.isHQ ? 290 : 160, (b.isHQ ? 1 : 0.85) * (0.97 + 0.03 * Math.sin(this.t * 3 + b.x)));
     for (const t of g.towers) lamp(this.warm, t.x, t.y + 6, 84, 0.55);
     let n = 0; for (const u of g.units) { if (!u.alive || u.garrison) continue; if (++n > 60) break; lamp(this.cool, u.x, u.y, 60, 0.28); }
-    for (const p of g.projectiles) { if (++n > 140) break; lamp(this.warm, p.x, p.y, 34, 0.35); }
+    for (const u of g.units) { // t216: the players' flashlights
+      const a = u.manual?.aim ?? (u.possessedBy >= 0 ? u.netAim : null); if (!u.alive || u.garrison || a == null || (u.manual ? u.manual.lamp === false : u.lampOff)) continue; const R = 24 / (g.map.mpp ?? 0.05) * 1.1; if (u.x + R < x0 || u.x - R > x1 || u.y + R < y0 || u.y - R > y1) continue;
+      const gr = c.createRadialGradient(u.x, u.y, 0, u.x, u.y, R); gr.addColorStop(0, 'rgba(225,235,255,0.75)'); gr.addColorStop(0.45, 'rgba(225,235,255,0.3)'); gr.addColorStop(1, 'rgba(225,235,255,0)');
+      c.globalAlpha = 1; c.fillStyle = gr; for (const w of [0.36, 0.2]) { c.beginPath(); c.moveTo(u.x, u.y); c.arc(u.x, u.y, R, a - w, a + w); c.fill(); }
+    }
+    for (const p of g.projectiles) { if (p.o.kind === 'bee') continue; if (++n > 140) break; lamp(this.warm, p.x, p.y, 34, 0.35); }
     if (g.map.id === 'morro') this.beam(g.reduceFlash ? 0 : this.t * 0.55);
     c.globalAlpha = 1;
   }

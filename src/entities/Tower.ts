@@ -293,6 +293,8 @@ export class Tower implements Buffable, Garrisonable {
   }
 }
 
+/** t216 Beebox: how many bees may wait around it, by tier. They come out at its normal rate while there is nothing to sting. */
+export const HIVE = { cap: [10, 16, 24] };
 /** Combat module: BTD-style targeting + projectile or hitscan attacks. */
 export class CombatTower {
   cooldown = 0.2;
@@ -304,8 +306,30 @@ export class CombatTower {
   /** Harbor Beacon: continuous laser lock target (drawn every frame). */
   beamTo: Enemy | null = null;
   secCd = 0;
+  // ---- t216 Beebox: bees keep coming out with nobody around, wait inside its reach and go for the first ones who come
+  /** Bees waiting now; `room` = the cloud can take one more. */
+  guard = 0; get room() { return this.guard < this.cap; } private cap = 0; private nestT = 0; private sniffT = 0;
+  private nest(tw: Tower, g: Game, c: CombatStats, dt: number) {
+    this.nestT -= dt; this.sniffT -= dt; if (this.nestT > 0 && this.sniffT > 0) return;
+    this.cap = HIVE.cap[Math.min(tw.tier, HIVE.cap.length - 1)]; const wait = g.projectiles.filter((p) => p.alive && p.waiting && p.o.hive === tw); this.guard = wait.length;
+    if (this.sniffT <= 0) {
+      this.sniffT = 0.1;
+      if (wait.length && !tw.manual) { // (played by someone: they wait for the shot, see manualTowerFire) each goes for the first in line that the bees already on their way won't finish twice over
+        const prey = pickTargets(g.enemies, tw, tw.range(c.range), tw.targeting, { hitsAir: tw.data.hitsAir ?? true, hitsGround: tw.data.hitsGround ?? true, antiAir: !!tw.data.antiAir, see: losFilter(g, tw) }, 24);
+        if (prey.length) {
+          const on = new Map<Enemy, number>(); for (const p of g.projectiles) { const e = p.o.kind === 'bee' && p.alive ? p.o.homing : null; if (e?.alive) on.set(e, (on.get(e) ?? 0) + p.o.damage); }
+          for (const p of wait) { const e = prey.find((q) => (on.get(q) ?? 0) < q.hp * 2); if (!e) break; p.o.homing = e; p.waiting = false; this.guard--; on.set(e, (on.get(e) ?? 0) + p.o.damage); }
+        }
+      }
+    }
+    if (this.nestT <= 0) {
+      const busy = tw.manual ? tw.manual.fire : tw.engaged; if (busy || !this.room) { this.nestT = 0.15; return; }
+      this.nestT = 1 / (c.fireRate * (1 + tw.buffs.totals.ratePct) * g.rateMul() * tw.smokeK); this.guard++; g.beeOut(tw, c, ++this.shotCount);
+    }
+  }
   update(tw: Tower, g: Game, dt: number) {
     const c = tw.t.combat!;
+    if (tw.data.projectile === 'bee') this.nest(tw, g, c, dt);
     this.cooldown -= dt;
     this.secCd -= dt;
     // roof MG (independent of main gun)

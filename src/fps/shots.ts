@@ -158,6 +158,7 @@ export class ShotFx {
       if (p.o.homing?.alive && k !== 'boomerang') s.y1 = w.bodyY(p.o.homing);
       let y = k === 'boomerang' ? s.y0 + (w.h(p.x, p.y) + 1.1 - s.y0) * q : s.y0 + (s.y1 - s.y0) * q + p.height * 0.05; // straight from muzzle to body; lobs add their arc
       if (run > s.dist) y = Math.max(y, w.h(p.x, p.y) + 0.25);
+      if (p.o.hive && run > 1) { const to = p.waiting || !p.o.homing?.alive ? w.h(p.x, p.y) + (p.hover || 1.6) + Math.sin(p.spin * 0.3) * 0.25 : s.y1; y = s.y + (to - s.y) * Math.min(1, dt * (p.waiting ? 2.5 : 6)); } // t216: bees fly level with what they are after, or hover around the hive
       const x = px + s.ox * off, z = pz + s.oz * off, mx = x - s.x, my = y - s.y, mz = z - s.z, ml = Math.hypot(mx, my, mz);
       if (ml > 0.02) { s.dx = mx / ml; s.dy = my / ml; s.dz = mz / ml; }
       s.x = x; s.y = y; s.z = z; s.seen = f; this.shown[k] = (this.shown[k] ?? 0) + 1;

@@ -821,8 +821,14 @@ export class Game {
   toast(text: string, color?: string) { this.bus.emit('toast', { text, color }); }
 
   // ------------------------------------------------------------------ combat
+  /** t216: a Beebox lets a bee out with nobody to sting yet: it waits around the hive. */
+  beeOut(tw: Tower, c: CombatStats, shotNo: number) {
+    const a = Math.random() * Math.PI * 2; this.quietBee = true;
+    this.towerFire(tw, [{ x: tw.x + Math.cos(a) * 80, y: tw.y + Math.sin(a) * 80, ang: a, alive: false, data: { speed: 0, boss: false, radius: 0 }, maxHp: Infinity } as unknown as Enemy], c, shotNo); this.quietBee = false;
+  }
+  private quietBee = false;
   towerFire(tw: Tower, targets: Enemy[], c: CombatStats, shotNo: number, weak?: { zone: HitOpts['zone']; zoneUid: number }) {
-    this.towerShotSfx(tw);
+    if (!this.quietBee) this.towerShotSfx(tw);
     const type = tw.data.damageType ?? 'sharp';
     const kind = tw.data.projectile ?? 'dart';
     const muzzle = { x: tw.x + Math.cos(tw.aim) * 18, y: tw.y - 14 + Math.sin(tw.aim) * 12 };
@@ -888,11 +894,12 @@ export class Game {
       const boxOff = boxSpan ? ((shotNo % (tw.tier + 1)) - tw.tier * 0.5) * (boxSpan * 2 / tw.tier) : 0;
       const sx = muzzle.x + boxOff, sy = muzzle.y - 6 - tw.tier * 3;
       const launchAng = Math.atan2(tgt.y - sy, tgt.x - sx) + (Math.random() - 0.5) * 0.7;
-      this.shoot({
+      const bee: ProjectileOpts = {
         kind: 'bee', x: sx, y: sy, angle: launchAng, speed: pSpeed,
         damage: dmg0, type, pierce: 1, splash: c.splash, homing: tgt,
-        scale: 1 + tw.tier * 0.08, hit, hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround,
-      }, true);
+        scale: 1 + tw.tier * 0.08, hit, hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround, ...(tw.manual && !this.quietBee ? {} : { hive: tw }),
+      };
+      if (this.quietBee) { const p = new Projectile(bee); p.waiting = true; this.projectiles.push(p); } else this.shoot(bee, true);
       return;
     }
     if (kind === 'melon') {
@@ -1096,6 +1103,7 @@ export class Game {
     if (direct) this.stats.manualHits++;
     const n0 = this.projectiles.length;
     this.towerFire(tw, [tgt], c2, shotNo, direct && m.zone && tgt ? { zone: m.zone, zoneUid: tgt.uid } : undefined);
+    if (direct && tw.data.projectile === 'bee') for (const p of this.projectiles) if (p.waiting && p.o.hive === tw) { p.o.homing = p.o.mark = tgt; p.o.seek = 3 / (this.map.mpp ?? 0.05); p.waiting = false; } // t216: the whole cloud goes where you point
     if (m.skim) for (const p of this.projectiles.slice(n0)) if (!p.o.lob) { if (direct) this.aimedShot(p, tgt); else this.freeShot(p, m, Math.min(range, reach), tw); }
   }
   /** A possessed troop fires its own weapon down the crosshair. */

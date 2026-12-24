@@ -4,6 +4,7 @@ import { canHit } from '../systems/TargetingSystem';
 import { dist2 } from '../core/math';
 import type { Game } from '../game/Game';
 import type { Enemy } from './Enemy';
+import type { Tower } from './Tower';
 
 export interface ProjectileOpts {
   kind: ProjectileKind; x: number; y: number; angle: number; speed: number; damage: number; type: DamageType;
@@ -12,6 +13,8 @@ export interface ProjectileOpts {
   /** t45 acid: lingering corrosive puddle left where it bursts. */
   pool?: { r: number; dur: number; dps: number };
   hitsAir?: boolean; hitsGround?: boolean; scale?: number; hit?: HitOpts;
+  /** t216: the Beebox this bee belongs to: with nobody to sting it waits around it (see HIVE in Tower.ts). */
+  hive?: Tower;
   /** t104: counted in g.stats.projShots / projHits (predictive-aim hit-rate metric). */
   track?: boolean;
   /** t104: the centre (aimed) shot of a volley — counted separately in projAimShots / projAimHits. */
@@ -36,6 +39,8 @@ export class Projectile {
     this.origin = { x: o.x, y: o.y };
     if (o.kind === 'bee') { this.life = 3.2; this.height = 14; }
   }
+  /** t216: a bee with nobody to sting, circling its hive until something comes into reach. `hover` = metres over the ground in first person. */
+  waiting = false; hover = 0; private orb: { r: number; a: number; w: number } | null = null;
   /** t211: start on the line the player looks down (map px), not at the 2D sprite's muzzle. */
   startAt(x: number, y: number) { this.x = this.sx = this.origin.x = x; this.y = this.sy = this.origin.y = y; }
   /** Height above ground for lobbed shots (render offset). */
@@ -68,17 +73,24 @@ export class Projectile {
     }
     if (o.kind === 'bee') {
       // Hovering bee drone: re-acquire nearby enemy if original target died, weave gently, then dive to sting and die
-      if (!o.homing || !o.homing.alive) {
+      const hive = o.hive; if (this.waiting && (!hive?.alive || o.homing?.alive)) { this.waiting = false; this.orb = null; } // off it goes; with the hive sold or destroyed it looks around for itself and tires out
+      if (!this.waiting && !o.homing?.alive) {
         let best: Enemy | null = null, bestD2 = (o.seek ?? 220) ** 2;
         for (const e of g.enemies) {
           if (!e.alive || !canHit(e, { hitsAir: o.hitsAir, hitsGround: o.hitsGround, antiAir: o.hit?.antiAir })) continue;
           const d2 = dist2(e, this);
           if (d2 < bestD2) { bestD2 = d2; best = e; }
         }
-        o.homing = best;
+        o.homing = best; if (!best && hive?.alive && hive.combat!.room) { this.waiting = true; hive.combat!.guard++; o.seek = undefined; o.mark = null; } // t216: back home, to wait with the others
       }
       this.height = 14 + Math.sin(this.spin * 0.72) * 5;
-      if (o.homing && o.homing.alive) {
+      if (this.waiting) { // t216: its own lap around the hive, some close by, a few far out
+        const R = hive!.range(hive!.t.combat!.range), b = (this.orb ??= { r: 22 + Math.random() ** 1.8 * R * 0.42, a: Math.atan2(this.y - hive!.y, this.x - hive!.x) + (Math.random() - 0.5) * 2, w: (Math.random() < 0.7 ? 1 : -1) * (60 + Math.random() * 50) });
+        if (!this.hover) this.hover = 1.2 + Math.random() * 2.4;
+        b.a += (b.w / b.r) * dt; const r = b.r * (1 + Math.sin(this.spin * 0.13 + b.w) * 0.16), tx = Math.max(0, Math.min(g.map.width, hive!.x + Math.cos(b.a) * r)), ty = Math.max(0, Math.min(g.map.height, hive!.y + Math.sin(b.a) * r * 0.85));
+        const dx = tx - this.x, dy = ty - this.y, d = Math.hypot(dx, dy), v = Math.min(o.speed, d * 3.5); if (d > 0.5) { this.angle = Math.atan2(dy, dx); this.vx = (dx / d) * v; this.vy = (dy / d) * v; } else this.vx = this.vy = 0;
+        this.life = 3.2; this.height = 12 + this.hover * 7 + Math.sin(this.spin * 0.72) * 5;
+      } else if (o.homing && o.homing.alive) {
         const d2 = dist2(o.homing, this);
         const weave = d2 > 45 * 45 ? Math.sin(this.spin * 0.55) * 0.35 : 0;
         const want = Math.atan2(o.homing.y - this.y, o.homing.x - this.x) + weave;
@@ -98,6 +110,7 @@ export class Projectile {
     }
     this.x += this.vx * dt; this.y += this.vy * dt;
     if (this.x < -50 || this.y < -50 || this.x > g.map.width + 50 || this.y > g.map.height + 50) { this.alive = false; return; }
+    if (this.waiting) return;
     if (o.live) { const f = Math.hypot(this.x - this.sx, this.y - this.sy); if (f < o.live[0] || f > o.live[1]) return; }
     const only = o.mark?.alive && !this.hit.has(o.mark) ? o.mark : null;
     for (const e of g.enemies) {

@@ -250,14 +250,14 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'langstrom_beebox', name: 'Langstrom Beebox', faction: Faction.Frontier, kind: 'combat', sprite: 'langstrom_beebox',
-    desc: 'Wooden Langstroth apiary table that spawns hovering bee drones. Bees fly out to seek enemies, sting for sharp damage, and die on contact. Higher tiers add more beeboxes and honey supers for faster swarms.',
+    desc: 'Wooden Langstroth apiary table that spawns hovering bee drones. Bees keep coming out even with no enemy near: up to 10 / 16 / 24 wait inside its radius and swarm the first ones to come (when you possess it, they wait for your shot). They sting for sharp damage and die on contact. Higher tiers add more beeboxes and honey supers for faster swarms.',
     damageType: 'sharp', projectile: 'bee', hitsAir: true, hitsGround: true,
     tiers: [
-      { name: 'Langstrom Beebox', cost: 340, blurb: 'Single hive on table. Spawns seeking bee drones.', visual: { level: 0, scale: 1 }, maxHp: 130,
+      { name: 'Langstrom Beebox', cost: 340, blurb: 'Single hive on table. Up to 10 bees gather and wait.', visual: { level: 0, scale: 1 }, maxHp: 130,
         combat: { damage: 14, fireRate: 0.8, range: 230, pierce: 1, projectileSpeed: 210 } },
-      { name: 'Twin Hive Bench', cost: 420, blurb: 'Two beeboxes: faster swarm, harder sting.', visual: { level: 1, scale: 1.06, glow: G1 }, maxHp: 165,
+      { name: 'Twin Hive Bench', cost: 420, blurb: 'Two beeboxes: faster, harder sting, up to 16 bees waiting.', visual: { level: 1, scale: 1.06, glow: G1 }, maxHp: 165,
         combat: { damage: 22, fireRate: 1.4, range: 265, pierce: 1, projectileSpeed: 235 } },
-      { name: 'Triple Super Apiary', cost: 920, blurb: 'Three hives with honey supers: rapid swarm + sting splash.', visual: { level: 2, scale: 1.12, glow: G2 }, maxHp: 210,
+      { name: 'Triple Super Apiary', cost: 920, blurb: 'Three hives: rapid swarm, sting splash, up to 24 bees waiting.', visual: { level: 2, scale: 1.12, glow: G2 }, maxHp: 210,
         combat: { damage: 32, fireRate: 2.2, range: 305, pierce: 1, splash: 38, projectileSpeed: 260 } },
     ],
   },

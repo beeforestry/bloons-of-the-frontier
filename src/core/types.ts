@@ -445,6 +445,8 @@ export interface ManualCtl {/** Aim yaw (top-down) and whether the trigger is he
   mz?: number;
   /** t78: Overrun monster ability press counters (first, second ability). */
   ab?: number; ab2?: number;
+  /** t216: the flashlight at night (absent = on). */
+  lamp?: boolean;
   /** First person: sprinting (troops on foot; can't fire while sprinting). */
   sprint?: boolean;
   /** t214 sword fighting: blows asked for so far and what the last one was (index into BLOWS), guard held up, sword in hand (soldiers) */

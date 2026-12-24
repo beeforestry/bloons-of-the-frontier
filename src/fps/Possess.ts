@@ -51,7 +51,7 @@ import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93
 import { CITY_LIGHTS, oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
 import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
-import { BOARD_M, buildingHalf } from '../game/Game';
+import { BOARD_M, TOWER_SOLID_M, buildingHalf } from '../game/Game';
 import { tank, heli, destroyer, beacon, prop, gun, hand, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
@@ -62,7 +62,7 @@ import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
 import { FP_GUN, fpGun } from './fpGuns';
 import { FarShadow } from './farShadow';
-import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, GUN_GLB, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, skinPending, type GlbPart } from './glbModels';
+import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, skinPending, type GlbPart } from './glbModels';
 import { creatureTime } from './creature';
 import { depthFor, stepLen } from './trooper3d';
 import { SmokeFx } from './smokeFx';
@@ -80,7 +80,8 @@ import { buildMorroNav, morroNav } from '../overrun/nav';
 import { Occluders, type WallHit } from './occlusion';
 import { detailGround, groundTime, waterNormal, groundTex, WET } from './groundTex';
 import { antiTile, setAntiTileQuality } from './antiTile';
-import { breezeTime } from './breeze';
+import { breezeTime, leafClear } from './breeze';
+import { LAMP, Lamps, type MateLamp } from './lamps';
 import type { OpenPropsRig } from './openProps';
 import { floraField, decoTo3D, type FloraItem, type FloraKind } from './flora';
 import { buildWarzone, envStructure, type WarFx } from './warzone';
@@ -229,8 +230,8 @@ export class Possess {
   readonly isBug: boolean; readonly ovr: boolean;
   /** t210: the playable blimp: flies where you look. */
   readonly isFly: boolean;
-  /** t210: bosses and the Beekeeper are played from behind, so you see them walk, turn and fight; insects stay in first person. */
-  readonly third: boolean; private body = { h: 2.5, len: 3 }; private hideMe = false; private bodyAng = 0; private faceT = 0; private faceN = 0;
+  /** t210: bosses and the Beekeeper are played from behind, so you see them walk, turn and fight; insects stay in first person. t216: towers too. */
+  readonly third: boolean; private body = { h: 2.5, len: 3 }; private bodyOf: unknown = null; private hideMe = false; private bodyAng = 0; private faceT = 0; private faceN = 0;
   /** t78: monster ability presses (sent with the control state). */
   abN = 0; ab2N = 0; private sentAb = 0; private bugEye = 0.9;
   /** t50 warzone styling is Tropical only (terrain alone no longer implies it: El Morro has real terrain too). */
@@ -411,7 +412,7 @@ export class Possess {
   private ray = new THREE.Raycaster(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3s = new THREE.Vector3();
 
   constructor(readonly host: PossessHost, obj: Target, opts: PossessOpts = {}) {
-    this.g = host.g; this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.isFly = obj instanceof Enemy && !!ovMonster(obj.data.id).fly; this.third = obj instanceof Enemy && (!!obj.data.boss || obj.data.id === 'apiarist'); this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
+    leafClear.value = 0; this.g = host.g; this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.isFly = obj instanceof Enemy && !!ovMonster(obj.data.id).fly; this.third = obj instanceof Tower || (obj instanceof Enemy && (!!obj.data.boss || obj.data.id === 'apiarist')); this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
     this.g.footRule = (u, x0, y0, x1, y1) => u === this.obj && !this.spec && this.footBlocked(x0, y0, x1, y1);
     this.root = document.createElement('div'); this.root.id = 'possess-root'; document.body.appendChild(this.root);
     document.body.classList.add('possess-on'); document.body.classList.toggle('ps-touch-on', this.touch);
@@ -472,7 +473,7 @@ export class Possess {
     const near = (this.isBug ? this.g.units : this.g.enemies).filter((e) => e.alive).sort((a, b) => (a.x - obj.x) ** 2 + (a.y - obj.y) ** 2 - ((b.x - obj.x) ** 2 + (b.y - obj.y) ** 2))[0];
     const look = near ?? this.stations[0]?.rack ?? { x: this.g.map.width / 2, y: this.g.map.height / 2 };
     this.yaw = Math.atan2(-(look.x - obj.x), -(look.y - obj.y));
-    this.ctl.aim = Math.atan2(look.y - obj.y, look.x - obj.x);
+    this.ctl.aim = Math.atan2(look.y - obj.y, look.x - obj.x); if (this.isTower) { this.pitch = -0.2; this.specD = 1.6; } // t216: the camera pulls back from it
     if (this.ovr && obj instanceof Unit && this.ov2?.me?.role === 'down') { this.vehId = obj.data.id; this.startSpec(obj); } // t197: opened while you're on the ground
     else this.g.possessCtl(obj, this.ctl);
     this.g.speed = 1;
@@ -537,6 +538,7 @@ export class Possess {
       this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', clear: !(morroN && g.overrun?.hiveRounds),
         lighthouse: morroN ? [LIGHTHOUSE[0] * S, null, LIGHTHOUSE[1] * S] : B, far: !!B, clouds: this.clouds, ocean: this.ocean, spray: this.spray });
     }
+    if (this.night) { const q = this.vm.quality; this.lamps = new Lamps(scene, this.camera, q === 'low' ? 0 : q === 'high' && !this.touch ? 2 : 1, this.undead); } // t216
     const fl = scene.getObjectByName('floor'); if (fl) fl.receiveShadow = true;
     // t80: El Morro's real walls (fine lidar fort mesh, garitas, lighthouse, plaza) — everything seated on it waits for it
     const morro = g.map.id === 'morro' && !!T;
@@ -866,10 +868,7 @@ export class Possess {
   private buildGun() {
     const dark = lam(0x2c3328), olive = lam(0x55663f), visor = new THREE.MeshBasicMaterial({ color: 0xffb53a });
     const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); this.gun.add(b); return b; };
-    if (this.isTower) {
-      const fc = new THREE.Color(factionInfo((this.obj as Tower).data.faction).color).getHex(), body = lam(fc);
-      box(0.5, 0.2, 0.55, body, 0, -0.08, 0.05); for (const s of [-0.1, 0.1]) box(0.06, 0.06, 0.7, dark, s, 0, -0.45);
-      box(0.2, 0.03, 0.04, visor, 0, 0.04, -0.2); this.gun.position.set(0, -0.32, -0.5);
+    if (this.isTower) { /* t216: nothing in your hands: the tower itself stands in the view */
     } else if (this.isBug) {
       this.gun.position.set(0, -0.5, -0.4); // t78: the monster's own head / jaws load in loadViewmodel
     } else {
@@ -880,7 +879,7 @@ export class Possess {
     }
     this.flash = this.mflash.group;
     this.flashLight.position.set(0.15, -0.05, -0.9); this.camera.add(this.flashLight); this.camera.add(this.casings.mesh); this.scene.add(this.impacts.group, this.sparks.lines, this.smoke.group);
-    this.flash.position.set(0, 0.02, this.isTower ? -0.85 : -0.78); this.flash.visible = false; this.gun.add(this.flash);
+    this.flash.position.set(0, 0.02, -0.78); this.flash.visible = false; this.gun.add(this.flash);
     this.gunBase.copy(this.gun.position); this.gun.traverse((x) => x.layers.set(1));
     // muzzle flash / light, brass and impacts come from fx.ts (MuzzleFlash, Casings, Impacts)
     // t158: dedicated layer-1 viewmodel fill & rim lights so gunmetal, optics & gloves read crisply at any sun angle
@@ -896,12 +895,12 @@ export class Possess {
     const o = this.obj, swap = (grp: THREE.Group, muzzle: THREE.Vector3, base: THREE.Vector3, kind: string, flashK = 1) => {
       if (!this.alive || request !== this.modelRequest) return;
       for (const ch of [...this.gun.children]) this.gun.remove(ch);
+      if (this.lamps && o instanceof Unit && !o.data.vehicle && !this.melee.on) this.lamps.mount(grp, muzzle); // t216
       this.gun.add(grp); grp.add(this.flash); this.flash.position.copy(muzzle); this.flash.scale.setScalar(flashK);
       this.gun.position.copy(base); this.gunBase.copy(base); this.vm.kind = kind; this.gun.traverse((x) => x.layers.set(1));
       this.liftViewmodel(grp); this.sightLine = 0; this.sightGrp = null;
       if (!kind.startsWith('bug_') && this.vmSwaps++ > 0) this.raiseK = 1; // weapon comes up into view (the first model just continues the spawn raise)
     };
-    const dark = lam(0x23271f);
     if (o instanceof Enemy) {
       // t78: a turned monster sees its own head, mandibles and front legs (its t76 GLB) at the bottom of the view
       const glb = ENEMY_GLB[o.data.id]; if (!glb) return;
@@ -920,32 +919,10 @@ export class Possess {
       const g = new THREE.Group(); g.add(model);
       return swap(g, new THREE.Vector3(0, -this.bugEye * 0.6, -len * 0.4), new THREE.Vector3(0, 0, 0), 'bug_' + glb, 0.01);
     }
-    if (o instanceof Tower && o.data.id === 'unsc_tank') {
-      const g = new THREE.Group(), hull = lam([0xb59c6c, 0x5d6b45, 0x56653f][Math.min(2, o.tier)]);
-      g.add(at(new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.6), hull), 0, -0.98, -0.45)); // turret roof
-      g.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.55, 0.7), hull), 0, -0.88, -1.15)); // mantlet
-      g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 12).rotateX(Math.PI / 2), dark), 0, -0.78, -2.9)); // main gun
-      g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.5, 12).rotateX(Math.PI / 2), dark), 0, -0.78, -3.3)); // fume extractor
-      g.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 6, 16).rotateX(Math.PI / 2), dark), 0, -0.9, 0.05)); // hatch ring
-      // t51: no rifle viewmodel in the tank cockpit (the T1 roof MG is on the 3D tank model itself)
-      this.vm.vehicles++; return swap(g, new THREE.Vector3(0, -0.78, -4.8), new THREE.Vector3(0, 0, 0), 'tank_cannon', 4);
-    }
-    if (o instanceof Tower && o.data.id === 'unsc_heli') {
-      const g = new THREE.Group(), frame = lam(0x2b3126), glow = new THREE.MeshBasicMaterial({ color: 0x8cff9a });
-      g.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.3, 0.55), frame), 0, -0.62, -0.75)); // dashboard
-      for (let i = 0; i < 3; i++) g.add(at(new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.16), glow), -0.45 + i * 0.45, -0.46, -0.47));
-      for (const sx of [-1, 1]) { const p = at(new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.8, 0.07), frame), sx * 0.95, 0.05, -0.75); p.rotation.z = sx * 0.28; p.rotation.x = -0.35; g.add(p); }
-      g.add(at(new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.07, 0.07), frame), 0, 0.82, -0.55));
-      const chin = new THREE.Group(); chin.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), dark));
-      for (const sx of [-0.06, 0.06]) chin.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 6).rotateX(Math.PI / 2), dark), sx, 0, -0.65));
-      at(chin, 0, -1.25, -1.5); g.add(chin);
-      this.vm.vehicles++; return swap(g, new THREE.Vector3(0, -1.25, -2.25), new THREE.Vector3(0, 0, 0), 'heli_chingun', 1.6);
-    }
-    if (o instanceof Tower && (o.data.id === 'unsc_autoturret' || o.data.id === 'unsc_flak')) {
-      const mg = await gun('rifle'), g = new THREE.Group(); mg.scale.setScalar(1.25); g.add(mg); if (mg.userData.textured) this.vm.tex.gun++;
-      if (o.data.id === 'unsc_flak') { const m2 = await gun('rifle'); m2.scale.setScalar(1.25); m2.position.x = -0.32; g.add(m2); }
-      const mz = (mg.userData.muzzle as THREE.Vector3).clone().multiplyScalar(1.25);
-      return swap(g, mz, new THREE.Vector3(0.12, -0.3, -0.42), 'mounted_mg');
+    if (o instanceof Tower) { // t216: seen from behind; its shots, flash and smoke leave its own model (towerMuzzle)
+      const id = o.data.id, pk = o.data.projectile ?? 'bullet';
+      swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), id === 'unsc_tank' || pk === 'shell' ? 'tank_cannon' : id === 'unsc_heli' ? 'heli_chingun' : id === 'unsc_autoturret' || id === 'unsc_flak' ? 'mounted_mg' : id === 'sniper_monkey' ? 'tower_marksman' : 'tower_' + id);
+      this.flash.traverse((x) => x.layers.set(0)); this.flash.scale.setScalar(id === 'unsc_tank' ? 6 : 2.4); this.scene.add(this.flash, this.flashLight); return;
     }
     if (o instanceof Unit && this.melee.on) { // t214: sword (and shield) in hand
       const arms = this.melee.arms(); if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
@@ -981,25 +958,6 @@ export class Possess {
         const mz = new THREE.Vector3(tripoSpec.muzzle[0], tripoSpec.muzzle[1], tripoSpec.muzzle[2]).multiplyScalar(tripoSpec.scale);
         return swap(g, mz, new THREE.Vector3(b[0], b[1], b[2]), 'tripo_' + tripoSpec.glb, tripoSpec.flashK);
       } catch (e) { console.warn('tripo vm', tripoSpec.glb, e); }
-    }
-    if (o instanceof Tower && o.t.combat) {
-      const proj = o.data.projectile ?? 'dart';
-      const gunName = GUN_GLB[proj] ?? GUN_GLB[o.data.id === 'unsc_rail' ? 'rail' : ''] ?? null;
-      if (gunName) {
-        try {
-          const model = await loadGlbClone(gunName);
-          // Our Blender guns face +X; Possess camera looks down -Z — rotate so muzzle is -Z
-          model.rotation.y = -Math.PI / 2;
-          model.updateMatrixWorld(true);
-          const box = new THREE.Box3().setFromObject(model);
-          const size = box.getSize(new THREE.Vector3());
-          const L = Math.max(size.x, size.z, 0.4);
-          const g = new THREE.Group(); g.add(model);
-          const mz = new THREE.Vector3(0, 0.02, -L * 0.55);
-          this.vm.tex.gun++;
-          return swap(g, mz, new THREE.Vector3(0.15, -0.22, -0.35), 'glb_' + gunName, proj === 'laser' || proj === 'rail' ? 1.4 : 0.9);
-        } catch (e) { console.warn('glb gun', gunName, e); }
-      }
     }
     if (o instanceof Unit) {
       const veh = !!o.data.vehicle, kind = gunFor(o.data.id, veh); this.vm.hands = 0;
@@ -1317,17 +1275,17 @@ export class Possess {
       <div class="ps-hud">
         <div class="ps-blood" id="ps-blood"></div><div class="ps-ddir" id="ps-ddir"></div><div class="ps-cross" id="ps-cross"><s class="t"></s><s class="b"></s><s class="l"></s><s class="r"></s><em class="hm"><u></u><u></u><u></u><u></u></em></div>
         <div class="ps-top"><span class="ps-tag">${this.ovr ? '🪲 OVERRUN' : '👁 POSSESSED'}</span><span class="ps-chip">🌊 Wave <b id="ps-wave"></b></span>
-          <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span></div>
+          <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span>${this.g.light === 'night' && !mon && !this.touch ? `<span class="ps-chip${Lamps.on ? '' : ' off'}" id="ps-lamp">🔦 <b>L</b></span>` : ''}</div>
         <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? '🗺 Tactical map (E/Tab)' : '⏏ Exit (Esc/E)'}</button></div>
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} · bite ${mon.bite}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : this.ovr && !this.isTower ? 'H controls · P pause' : `${this.isTower ? 'Stationary turret' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞ · H controls`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">${mon.icons[0]} ${mon.ability}<br><small>Q${mon.fly ? '' : ' / Space'}</small><i></i></button>${mon.ability2 ? `<button data-bug="2">${mon.icons[1]} ${mon.ability2}<br><small>R / 2</small><i></i></button>` : ''}` : ''}</div>
-        <div class="ps-help${mon ? ' mon' : ''}">${this.melee.on ? this.melee.help() + ' · WASD move · <b>Shift sprint</b> · F: vehicle / buy' : mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : `${this.melee.knight ? '' : ' · R reload'} · V perks · <b>T: call in your streak reward</b>`}` : 'Esc or E: back to the 2D map'} · P pause · H hides this</div>
+        <div class="ps-help${mon ? ' mon' : ''}">${this.melee.on ? this.melee.help() + ' · WASD move · <b>Shift sprint</b> · F: vehicle / buy' : mon ? `Mouse look · click/hold: ${mon.fly ? 'drop a bomb' : 'bite'} · ${mon.fly ? '<b>WASD fly where you look</b> · Space up · C down · fly into survivors to ram them' : 'WASD prowl'} · <b>Shift: ${mon.fly ? 'full speed' : 'run'}</b>` : `Mouse aim · click/hold fire${this.canScope ? ' · <b>hold Right-click / Shift: aim down scope</b>' : ''}${this.isTower ? '' : ' · WASD move · <b>Shift sprint · Right-click aim</b> · Q/1-2 abilities · F: vehicle / buy'}${this.ovr && !this.isTower ? ' · <b>B: build towers</b> · look at your tower: U upgrade, X sell' : ''}`}${this.g.light === 'night' && !mon ? ` · <b>L ${this.isTower ? 'searchlight' : 'flashlight'}</b>` : ''}<br>${this.ovr ? `E / Tab: tactical map (place towers)${this.isTower || mon ? '' : `${this.melee.knight ? '' : ' · R reload'} · V perks · <b>T: call in your streak reward</b>`}` : 'Esc or E: back to the 2D map'} · P pause · H hides this</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
-      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${this.ovr && !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
+      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${this.ovr && !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}${this.g.light === 'night' ? `<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp">🔦</button>` : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2><div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div>${this.touch ? '' : '<p class="ps-keys"></p>'}</div></div>`);
     { const k = this.root.querySelector('.ps-keys'), h = this.root.querySelector('.ps-help'); if (k && h) k.innerHTML = h.innerHTML.replace(/ · H hides this/, ''); setTimeout(() => h?.classList.add('gone'), 12000); } // the full list stays one key away
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
@@ -1429,6 +1387,7 @@ export class Possess {
     tb('tads', () => { if (this.melee.on) { this.sprint = false; this.melee.guard('touch', true); return; } this.setAds(!this.ads); if (this.ads) this.sprint = false; });
     { const g = $('tads'); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) g?.addEventListener(ev, () => this.melee.guard('touch', false)); } // t214: the guard is up while your thumb is
     tb('tover', () => this.melee.blow(1)); tb('tstab', () => this.melee.blow(2)); tb('tsword', () => { if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); });
+    tb('tlamp', () => this.lampToggle());
     tb('tuse', () => { if (!this.interact()) this.toggleVehicle(); });
     tb('tbuild', () => { if (!this.build) return; if (!this.build.toggle()) { this.g.toast(this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } });
     const fireUp = (e: PointerEvent) => { e.stopPropagation(); if (e.pointerId === this.fireId) this.fireId = -1; this.firing = false; };
@@ -1484,11 +1443,13 @@ export class Possess {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = this.melee.on ? [BTN.UP, BTN.RIGHT] : [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, ...(this.melee.canDraw ? [] : [BTN.LEFT])];
       order.forEach((b, i) => { if (s.pressed(b) && ab[i] && !(tm && (b === BTN.UP || b === BTN.DOWN))) this.ability(ab[i]); });
-      const missionKeys = this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '';
-      if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''} · Ⓑ Exit`;
+      const dn = order.indexOf(BTN.DOWN), light = this.lamps && !(dn >= 0 && ab[dn]) ? ' · ▼ Light' : ''; if (light && !tm && s.pressed(BTN.DOWN)) this.lampToggle(); // t216
+      const missionKeys = light + (this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '');
+      if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''}${light} · Ⓑ Exit`;
       return `RT Fire · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Exit`;
     }
-    return `RT Fire${this.canScope ? ' · LT Scope' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
+    if (this.lamps && s.pressed(BTN.DOWN)) this.lampToggle();
+    return `RT Fire${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
   private onUp = (e?: MouseEvent) => { if (e && e.button === 2) { this.setAds(false); return; } this.firing = false; };
   // t74: Marksman Scout aim-down-scope (hold RMB or Shift): FOV zoom, slower look, scope sight picture
@@ -1638,6 +1599,7 @@ export class Possess {
     if (k === 'r' && !e.repeat) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.perkKit?.reload(); }
     if (k === 'f' && !e.repeat) { if (!this.interact()) this.toggleVehicle(); return; }
     if (k === 'c' && !e.repeat && !this.isBug && (this.melee.on || this.melee.canDraw)) { if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); return; } // t214
+    if (k === 'l') { if (!e.repeat) this.lampToggle(); return; } // t216
     this.keys.add(k);
     if (k === ' ') e.preventDefault();
     if (this.isBug) { if (!e.repeat) { if (k === 'q' || k === '1' || (k === ' ' && !this.isFly)) this.bugAbility(); else if (k === 'r' || k === '2') this.bugAbility(2); } }
@@ -2055,7 +2017,7 @@ export class Possess {
     const o = this.obj;
     const gh = standH(this.g.map, o.x, o.y);
     if (o instanceof Enemy) return this.v.set(o.x * S, (o.ov.alt ?? gh) + this.bugEye, o.y * S);
-    if (o instanceof Tower) return this.v.set(o.x * S, gh + (o.data.id === 'unsc_tank' ? 3.4 : o.data.id === 'unsc_heli' ? 7.6 + Math.sin(performance.now() / 640) * 0.15 : o.data.id === 'unsc_destroyer' ? 4.2 : o.data.id === 'unsc_beacon' ? 9.5 + o.tier * 0.4 : 2.7 + o.tier * 0.15), o.y * S);
+    if (o instanceof Tower) return this.v.set(o.x * S, gh + this.body.h + 0.3 + this.body.h * 0.1, o.y * S);
     return this.v.set(o.x * S, gh + (o.data.id === 'scorpion' ? 3.3 : o.data.vehicle ? 2.4 : 1.65), o.y * S);
   }
   // ------------------------------------------------------------------ t197: watching the team while you're down
@@ -2072,7 +2034,7 @@ export class Possess {
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
   }
   private endSpec(u: Unit) {
-    this.spec = false; this.obj = u; this.lostT = 0; this.lastHp = -1; this.lastShot = -1; this.gun.visible = true; this.raiseK = 1; this.root.classList.remove('spec'); if (this.specBar) this.specBar.el.hidden = true;
+    this.spec = false; leafClear.value = 0; this.obj = u; this.lostT = 0; this.lastHp = -1; this.lastShot = -1; this.gun.visible = true; this.raiseK = 1; this.root.classList.remove('spec'); if (this.specBar) this.specBar.el.hidden = true;
     this.pitch = 0; this.specName(); this.g.possessCtl(u, this.ctl);
   }
   /** Turn the view to look the way `u` is looking. */
@@ -2105,7 +2067,7 @@ export class Possess {
     const far = o.data.vehicle ? 7.5 : 4.2, w = this.occl.hit(pivot, back, far + 0.3), want = Math.max(0.6, w ? w.dist - 0.3 : far);
     this.specD = want < this.specD ? want : this.specD + (want - this.specD) * Math.min(1, dt * 4);
     const eye = pivot.clone().addScaledVector(back, this.specD); eye.y = Math.max(eye.y, standH(g.map, eye.x / S0, eye.z / S0) + 0.35);
-    this.camera.position.copy(eye); this.gun.visible = false; this.wall = null;
+    this.camera.position.copy(eye); this.gun.visible = false; this.wall = null; leafClear.value = this.specD > 2 ? this.specD : 0;
     if (this.fovNow !== 70) { this.fovNow = 70; this.camera.fov = 70; this.camera.updateProjectionMatrix(); }
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     this.occl.pump(this.locked || pad.active ? 4 : 8); this.ctl.aim = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); this.ctl.fire = false; this.ctl.target = null;
@@ -2137,12 +2099,15 @@ export class Possess {
     if (!o.alive || g.state !== 'playing' || (o.possessedBy >= 0 && o.possessedBy !== g.localPid && g.net !== 'solo')) { this.exit(o.alive ? undefined : this.ovr ? undefined : `${this.isTower ? 'Tower' : 'Troop'} lost — back to the map`); return false; }
     if (g.speed !== 1) g.speed = 1;
     // camera
+    if (o instanceof Tower) this.sizeUp(o);
     const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.isFly, g.shakeScale, eye.x, eye.z, !this.inVehicle); if (this.isBug && !this.isFly) eye.y = Math.max(eye.y, standH(g.map, o.x, o.y) + 0.35); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
     if (!this.isTower && !this.inVehicle && !this.third) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
     this.rideCamera(dt); if (this.third) this.follow(dt, eye);
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     // crosshair ray -> enemy under the crosshair (manual direct hit) / aim point on the ground
     this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    if (this.isTower) this.ray.ray.origin.addScaledVector(this.ray.ray.direction, this.specD); // t216: the crosshair line passes just over its head: everything behind that point is not in front of it
+    const from = this.isTower ? this.ray.ray.origin.clone() : eye;
     const range = this.rangePx() * S * 1.3, hit = this.pick(range), { core, bt, bestHy } = hit; let best = hit.best;
     const zone: 'head' | 'body' | 'legs' | undefined = best && this.weakColumn(best) ? (core === best ? 'head' : bestHy <= WEAK_LEGS ? 'legs' : 'body') : undefined;
     this.aimZone = zone;
@@ -2162,8 +2127,8 @@ export class Possess {
       }
     }
     let aim = Math.atan2(d.z, d.x);
-    if (this.third) { /* the camera looks past its head: straight ahead of both */ } else if (best) aim = Math.atan2(best.y - o.y, best.x - o.x);
-    else if (d.y < -0.02) { const t = -(eye.y - standH(g.map, o.x, o.y)) / d.y; aim = Math.atan2(eye.z + d.z * t - o.y * S, eye.x + d.x * t - o.x * S); }
+    if (this.third && !this.isTower) { /* the camera looks past its head: straight ahead of both */ } else if (best) aim = Math.atan2(best.y - o.y, best.x - o.x);
+    else if (d.y < -0.02) { const t = -(from.y - standH(g.map, o.x, o.y)) / d.y; aim = Math.atan2(from.z + d.z * t - o.y * S, from.x + d.x * t - o.x * S); }
     this.el.cross.classList.toggle('on', !!best || (o instanceof Enemy && !!this.g.overrun?.prey?.(o, aim)));
     if (this.build?.active && !g.paused) this.build.update(this.ray.ray, dt, this.wall?.dist);
     this.towerMenu?.update(this.ray.ray, dt, !this.build?.active && !g.paused && !this.inVehicle && !this.perkKit?.open, this.wall?.dist);
@@ -2190,26 +2155,28 @@ export class Possess {
     const sprinting = this.sprint && this.canRun && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     const blade = this.melee.on; if (sprinting && !this.isBug && (blade ? this.melee.guarding : this.firing || this.padFire)) this.sprint = false; // a blade swings at full run
-    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(this.isBug || this.isTower ? {} : this.melee.ctl()), ...(g.net === 'client' && o instanceof Unit ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || blade || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(this.isBug || this.isTower ? {} : this.melee.ctl()), ...(g.net === 'client' && o instanceof Unit ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), lamp: Lamps.on ? undefined : false, aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || blade || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
     this.sendT -= dt;
     if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN + this.ab2N !== this.sentAb || this.melee.sig !== this.meleeWas) { this.meleeWas = this.melee.sig; this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN + this.ab2N; this.ctl = ctl; g.possessCtl(o, ctl); }
-    else if (o.manual) { o.manual.aim = aim; o.manual.sprint = ctl.sprint; o.manual.mz = ctl.mz; o.manual.mx = ctl.mx; o.manual.my = ctl.my; o.manual.target = best; } // local prediction
+    else if (o.manual) { o.manual.lamp = ctl.lamp; o.manual.aim = aim; o.manual.sprint = ctl.sprint; o.manual.mz = ctl.mz; o.manual.mx = ctl.mx; o.manual.my = ctl.my; o.manual.target = best; } // local prediction
     // shot feedback (muzzle flash, tracer, hit marker)
     const shotNo = o instanceof Tower ? o.combat?.shotCount ?? 0 : o instanceof Enemy ? o.ov.bites : g.stats.manualShots;
     if (this.lastShot < 0) this.lastShot = shotNo;
     if (shotNo !== this.lastShot) {
       this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1; this.perkKit?.onShot();
-      if (!this.isBug) { this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank/.test(this.vm.kind) ? 3 : 1); if (!/rocket|beam|cannon|scorpion|tank|heli/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
+      if (o instanceof Tower) { // t216: powder smoke and a flash only from what fires powder; a dart, a melon or a spell has none
+        const pw = /^(bullet|shell|flak|rail)$/.test(o.data.projectile ?? 'bullet') && !o.t.combat?.chain && o.t.combat?.devour == null, at = this.towerMuzzle(o); if (pw) { this.mflash.pop(1); this.smoke.shot(at, o.data.id === 'unsc_tank' ? 3 : 1); } else this.flashT = 0; this.flash.position.copy(at); this.flashLight.position.copy(at); }
+      else if (!this.isBug) { this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank/.test(this.vm.kind) ? 3 : 1); if (!/rocket|beam|cannon|scorpion|tank|heli/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
       { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
         this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
         this.punchP.v += rp.cam * a * 30; this.punchY.v += r() * rp.cam * a * 18; }
       const ws = this.weaponSfx(); this.lastSfx = ws; g.fpAudio?.shot(ws);
       if (o instanceof Enemy) { if (this.g.overrun?.prey?.(o, aim)) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); } }
       else {
-      const end = best ? new THREE.Vector3(best.x * S, this.ey(best), best.y * S) : eye.clone().addScaledVector(d, Math.min(range, 40, this.wall ? this.wall.dist : Infinity));
+      const end = best ? new THREE.Vector3(best.x * S, this.ey(best), best.y * S) : from.clone().addScaledVector(d, Math.min(range, 40, this.wall ? this.wall.dist : Infinity));
       const pk = this.obj instanceof Tower ? (this.obj.data.projectile ?? 'bullet') : 'bullet';
       const railish = pk === 'rail' || pk === 'laser';
 this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projectile, beam or tracer) is drawn by shotFx from the muzzle to here
@@ -2217,7 +2184,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       // t101: hit tick from the enemy the sim actually resolved this shot against (crosshair target or hitscan ray)
       const hitE = best ?? g.manualTgt; g.manualTgt = null;
       if (hitE) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); this.killE = hitE; this.killT = 0.9; this.hitSplat(hitE); this.perkKit?.onHit(hitE); }
-      else if (!railish) { const w = this.wall; if (w && w.dist < Math.min(range, 60) && w.normal.y < 0.7) { this.impacts.ground(w.point, 0xc9bca2, 0.14, w.normal); this.sparks.burst(w.point, w.normal, d, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality, g.reduceFlash); } else this.missImpact(eye, d, Math.min(range, 60, w ? w.dist + 0.3 : Infinity)); }
+      else if (!railish) { const w = this.wall; if (w && w.dist < Math.min(range, 60) && w.normal.y < 0.7) { this.impacts.ground(w.point, 0xc9bca2, 0.14, w.normal); this.sparks.burst(w.point, w.normal, d, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality, g.reduceFlash); } else this.missImpact(from, d, Math.min(range, 60, w ? w.dist + 0.3 : Infinity)); }
       }
     }
     this.melee.events();
@@ -2228,7 +2195,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.killMarkT -= dt; this.el.cross.classList.toggle('kill', this.killMarkT > 0);
     // t101: kill confirm when the enemy you just hit goes down (within ~0.9 s of your hit)
     if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.perkKit?.onKill(); this.punchP.v += this.cfeel.onKill(!!(this.killE.data.boss || this.killE.ov?.brute), g.shakeScale); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
-    this.flashT -= dt; this.flash.visible = this.flashT > 0; if (this.flash.visible) this.flash.rotation.z = Math.random() * 3;
+    this.flashT -= dt; this.flash.visible = this.flashT > 0; if (this.flash.visible) { if (this.isTower) { this.flash.quaternion.copy(this.camera.quaternion); this.flash.rotateZ(Math.random() * 3); } else this.flash.rotation.z = Math.random() * 3; }
     this.flashLight.intensity = this.flash.visible && this.vm.quality !== 'low' ? 14 * Math.min(2, this.flash.scale.x) : 0;
     this.perkKit?.update(dt, (this.firing || this.padFire) && !g.paused && !this.build?.active); this.streak?.update(g.paused ? 0 : dt);
     // recoil: kick back + muzzle climb + a little random roll; walking bob for troops
@@ -2285,7 +2252,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const o = this.obj; let u: Unit | null = null, bu = 11, t: Tower | null = null, bt = 74;
     for (const q of this.g.units) { if (!q.alive) continue; const d = Math.hypot(q.x - x, q.y - 11 - y); if (d < bu) { bu = d; u = q; } }
     if (!u) for (const q of this.g.towers) { if (!q.alive) continue; const d = Math.hypot(q.x - x, q.y - 14 - y); if (d < bt) { bt = d; t = q; } }
-    if ((u && u === o) || (t && t === o)) return { p: this.flash.getWorldPosition(new THREE.Vector3()), own: true };
+    if (t && t === o) return { p: this.towerMuzzle(t), own: true };
+    if (u && u === o) return { p: this.flash.getWorldPosition(new THREE.Vector3()), own: true };
     if (u) return { p: new THREE.Vector3(u.x * S, standH(this.g.map, u.x, u.y) + 1.3, u.y * S), own: false };
     return t ? { p: this.towerMuzzle(t), own: false } : null;
   }
@@ -2294,7 +2262,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const e of this.g.enemies) { if (!e.alive) continue; const dx = e.x - p.x, dy = e.y - p.y, a = dx * c + dy * s; if (a > 0 && a < bd && Math.abs(dy * c - dx * s) < e.data.radius + 14) { bd = a; best = e; } }
     if (best) return { dist: bd * S, y: this.ey(best) };
     if (!own) return null;
-    const d = this.camera.getWorldDirection(new THREE.Vector3()), e = this.camera.position, flat = Math.hypot(d.x, d.z) || 1; return { dist: 20, y: Math.max(e.y + d.y / flat * 20, standH(this.g.map, p.x + c * 20 / S, p.y + s * 20 / S) + 0.2) };
+    const d = this.camera.getWorldDirection(new THREE.Vector3()), e = this.isTower ? this.ray.ray.origin : this.camera.position, flat = Math.hypot(d.x, d.z) || 1; return { dist: 20, y: Math.max(e.y + d.y / flat * 20, standH(this.g.map, p.x + c * 20 / S, p.y + s * 20 / S) + 0.2) };
   }
   private shotWorld: ShotWorld | null = null;
   /** t206: projectiles, hitscan beams, the Harbor Beacon's shaft and explosions. */
@@ -2321,7 +2289,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
       const round = /^#(ffe08a|fff6d0|ffb35a)$/.test(c), col = /^#(c8f0ff|9adfff|7ec8ff)$/.test(c) ? 0x4ab0ff : /^#(ff4040|ff3355|ff5040)$/.test(c) ? 0xff1c24 : jag ? 0x5cc4ff : /^#[0-9a-f]{6}$/.test(c) ? parseInt(c.slice(1), 16) : 0xffe08a;
       if (round) F.beam(a, b, 0xffb84a, c === '#fff6d0' ? 0.11 : 0.06, c === '#fff6d0' ? 0.16 : 0.11, 'streak');
-      else F.beam(a, b, col, Math.min(0.3, Math.max(0.13, (e.width ?? 3) * 0.028)), Math.max(0.14, e.dur ?? 0.1), jag ? 'bolt' : 'beam', !!from?.own);
+      else F.beam(a, b, col, Math.min(0.3, Math.max(0.13, (e.width ?? 3) * 0.028)), Math.max(0.14, e.dur ?? 0.1), jag ? 'bolt' : 'beam', !!from?.own && !this.isTower);
     }
     this.shotEnds.length = 0;
     F.update(g.paused ? 0 : dt, g.projectiles, this.shotWorld, (k, x, y, z) => {
@@ -2654,7 +2622,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const tl = new Set<Tower>();
     for (const t of g.towers) {
       if (!t.alive) continue; tl.add(t); const m = this.towerModel(t);
-      m.root.visible = t !== me; m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S); m.head.rotation.y = t.data.id === 'langstrom_beebox' ? 0 : -t.aim;
+      m.root.visible = t === me ? !this.hideMe : !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
+      if (t.data.id !== 'langstrom_beebox') { // t216: a shot rocks it back a little
+        const a = t === me ? this.ctl.aim : t.aim, k = Math.min(1, Math.max(0, t.recoil)) ** 2, hp = (m.head.userData.at ??= m.head.position.clone()) as THREE.Vector3, d = k * (m.veh === 'tank' ? 0.16 : m.veh ? 0 : 0.07);
+        m.head.rotation.set(0, -a, m.veh === 'heli' ? 0 : k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
+      } else m.head.rotation.y = 0;
       if (m.veh === 'heli') { m.root.position.y += 6 + Math.sin(performance.now() / 640 + t.uid) * 0.3; const md = m.model?.userData; if (md) { (md.rotor as THREE.Object3D).rotation.y += dt * 24; (md.tail as THREE.Object3D).rotation.z += dt * 40; } }
       else if (!m.veh) m.root.scale.setScalar((m.base ?? 1) * (t.t.visual.scale ?? 1));
       m.fx?.update(g.paused ? 0 : dt); // t169: tier accents freeze while paused
@@ -2665,7 +2637,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     let nu = 0; const ug: Record<string, string[]> = {}; this.melee.begin();
     for (const u of g.units) {
       if (!u.alive || u.garrison || (u === me && !this.spec) || nu >= 300) continue;
-      if (!this.isBug && !this.spec && (u.x - me.x) ** 2 + (u.y - me.y) ** 2 < (1.3 / S) ** 2) continue; // don't block the camera (t108: metres, was 26 px = 3.25 m on the 0.125 m/px maps)
+      if (!this.isBug && !this.isTower && !this.spec && (u.x - me.x) ** 2 + (u.y - me.y) ** 2 < (1.3 / S) ** 2) continue; // don't block the camera (t108: metres, was 26 px = 3.25 m on the 0.125 m/px maps)
       const uid = u.squad.data.id, glb = unitGlb(uid, g.unitTier(uid));
       if (uid === 'knight' || (uid === 'line_watch' && g.unitTier(uid) > 0)) { if (this.melee.body(u, dt, this.unitYaw(u, dt), me.x, me.y)) continue; } // t214
       else if (u.sword) this.melee.sword(u, dt, this.unitYaw(u, dt));
@@ -2706,8 +2678,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     let nbBee = 0, nwBee = 0;
     for (const p of g.projectiles) {
       if (!p.alive || p.o.kind !== 'bee' || nbBee >= 200) continue;
-      const ang = Math.atan2(p.vy, p.vx), sc = (p.o.scale ?? 1) * 1.15;
       const at = this.shotFx.at(p); if (!at) continue; const y = at.y;
+      const ang = Math.atan2(p.vy, p.vx), sc = (p.o.scale ?? 1) * 1.15 * Math.min(1, Math.max(0.02, (this.camera.position.distanceTo(D.position.set(at.x, y, at.z)) - 0.6) / 1.6)); // one that passes right by the camera doesn't fill the screen
       D.position.set(at.x, y, at.z);
       D.rotation.set(0, -ang, Math.sin(p.spin * 1.2) * 0.14);
       D.scale.setScalar(sc); D.updateMatrix();
@@ -2730,7 +2702,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.beeWingMesh.count = nwBee; this.beeWingMesh.instanceMatrix.needsUpdate = true;
     this.syncStations(dt); this.syncGates(dt); this.esplanade?.update(dt);
     if (this.night) {
-      this.night.update(dt);
+      this.night.update(dt); this.syncLamps(dt);
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
       if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
     }
@@ -2750,6 +2722,22 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // range ring
     const r = this.rangePx() * S; this.ring.visible = r < 15 && !this.spec; // t55/t171: a wide ring floats over lower ground and reads as a cyan line across the horizon -> only short ranges
     this.ring.position.set(me.x * S, standH(g.map, me.x, me.y) + 0.06, me.y * S); this.ring.scale.set(r, 1, r);
+  }
+  /** t216: flashlights at night: yours on your gun, and the ones of the other players and AI squadmates. */
+  private lamps: Lamps | null = null; private static readonly noLamps: MateLamp[] = [];
+  private syncLamps(dt: number) {
+    if (!this.lamps) return; const me = this.obj, L: MateLamp[] = [];
+    for (const u of this.g.units) {
+      if (!u.alive || u.garrison || u.possessedBy < 0 || (u === me && !this.spec) || (u.manual ? u.manual.lamp === false : u.lampOff)) continue;
+      const veh = !!u.data.vehicle, a = veh ? this.unitVeh.get(u)?.ang ?? 0 : this.yaws.get(u)?.a ?? u.manual?.aim ?? 0, f = veh ? 2 : 0.72, x = u.x * S, z = u.y * S;
+      L.push({ x: x + Math.cos(a) * f, y: standH(this.g.map, u.x, u.y) + (veh ? 1 : 1.36), z: z + Math.sin(a) * f, yaw: a, big: veh });
+    }
+    const d = this.ray.ray.direction, ground = d.y < -0.03 ? 1.7 / -d.y : 99;
+    this.lamps.update(this.g.paused ? 0 : dt, this.spec || !me.alive || this.isBug ? 0 : this.isTower ? LAMP.tower : 1, Math.min(this.wall?.dist ?? 99, ground), L.length ? L : Possess.noLamps);
+  }
+  private lampToggle() {
+    if (!this.lamps || this.isBug || this.spec) return; const on = this.lamps.toggle(); this.g.sfx('select');
+    this.root.querySelector('#ps-lamp')?.classList.toggle('off', !on); this.root.querySelector('#ps-tlamp')?.classList.toggle('on', on);
   }
   /** t197: which way a soldier faces: their aim when somebody (or an AI squadmate) steers them, else the way they walk, smoothed. */
   private yaws = new WeakMap<Unit, { a: number; x: number; y: number }>();
@@ -2775,9 +2763,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   private unitYaw(u: Unit, dt: number) {
     let r = this.yaws.get(u); if (!r) { r = { a: u.manual?.aim ?? (u.facing > 0 ? 0 : Math.PI), x: u.x, y: u.y }; this.yaws.set(u, r); }
-    let want = u.manual ? u.manual.aim : this.g.net === 'client' || this.ovr || u.moving ? r.a : u.facing > 0 ? 0 : Math.PI;
-    if (!u.manual && Math.hypot(u.x - r.x, u.y - r.y) > 2) { want = Math.atan2(u.y - r.y, u.x - r.x); r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * 0.35; r.x = u.x; r.y = u.y; return r.a; }
-    if (u.manual) { r.x = u.x; r.y = u.y; }
+    const aim = u.manual?.aim ?? (u.possessedBy >= 0 ? u.netAim : null); let want = aim ?? (this.g.net === 'client' || this.ovr || u.moving ? r.a : u.facing > 0 ? 0 : Math.PI);
+    if (aim == null && Math.hypot(u.x - r.x, u.y - r.y) > 2) { want = Math.atan2(u.y - r.y, u.x - r.x); r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * 0.35; r.x = u.x; r.y = u.y; return r.a; }
+    if (aim != null) { r.x = u.x; r.y = u.y; }
     r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * Math.min(1, dt * 12); return r.a;
   }
   /** Vehicle troops at real size. t77: Raider Buggy / Bulwark Scorpion = own per-tier Blender GLB (warthog_*, scorpion_* sprites);
@@ -3097,7 +3085,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   state() {
     const o = this.obj;
     const pk = this.perkKit;
-    return { perk: pk ? { mag: pk.mag.left, size: pk.mag.size, reloadT: +pk.mag.reloadT.toFixed(2), reloads: pk.mag.reloads, key: pk.mag.key, shop: pk.open, toast: pk.fb.lastToast, fb: { ...pk.fb.stats }, audio: { ...pk.audio.count } } : null, kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, nav: (() => { const n = morroNav(); return n ? { ms: Math.round(n.buildMs), tris: n.tris, queries: n.queries, found: n.found } : null; })(), phys: this.phys ? { ready: this.phys.ready, statics: this.phys.statics, pending: this.phys.pending, tris: Math.round(this.phys.tris), buildMs: Math.round(this.phys.buildMs), bodies: this.phys.count, made: this.phys.bodies, deaths: this.deathParts?.stats } : null, occl: { meshes: this.occl.ready.length, pending: this.occl.pending, tris: Math.round(this.occl.tris), buildMs: Math.round(this.occl.buildMs), blocks: this.wallBlocks, wall: this.wall ? +this.wall.dist.toFixed(2) : null }, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, why: this.build.why, at: this.build.at, placed: this.build.placed, refused: this.build.refused, spots: this.build.spots.length, spotMs: +this.build.spotMs.toFixed(1), firstSpot: this.build.spots[0] ?? null } : null, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), ao: !!this.ao, night: !!this.night, post: !!this.composer, quality: this.vm.quality, canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3),
+    return { perk: pk ? { mag: pk.mag.left, size: pk.mag.size, reloadT: +pk.mag.reloadT.toFixed(2), reloads: pk.mag.reloads, key: pk.mag.key, shop: pk.open, toast: pk.fb.lastToast, fb: { ...pk.fb.stats }, audio: { ...pk.audio.count } } : null, kind: this.isTower ? 'tower' : this.isBug ? 'bug' : 'unit', ovr: this.ovr, nav: (() => { const n = morroNav(); return n ? { ms: Math.round(n.buildMs), tris: n.tris, queries: n.queries, found: n.found } : null; })(), phys: this.phys ? { ready: this.phys.ready, statics: this.phys.statics, pending: this.phys.pending, tris: Math.round(this.phys.tris), buildMs: Math.round(this.phys.buildMs), bodies: this.phys.count, made: this.phys.bodies, deaths: this.deathParts?.stats } : null, occl: { meshes: this.occl.ready.length, pending: this.occl.pending, tris: Math.round(this.occl.tris), buildMs: Math.round(this.occl.buildMs), blocks: this.wallBlocks, wall: this.wall ? +this.wall.dist.toFixed(2) : null }, build: this.build ? { active: this.build.active, id: this.build.active ? this.build.id : '', ok: this.build.ok, why: this.build.why, at: this.build.at, placed: this.build.placed, refused: this.build.refused, spots: this.build.spots.length, spotMs: +this.build.spotMs.toFixed(1), firstSpot: this.build.spots[0] ?? null } : null, abN: this.abN, hp: o instanceof Enemy ? o.hp : o.health.hp, id: o instanceof Tower ? o.data.id : o.data.id, x: o.x, y: o.y, hits: this.hits, shots: this.shots, fps: Math.round(this.fps), locked: this.locked, target: !!this.ctl.target, manual: !!o.manual, possessedBy: o.possessedBy, touch: this.touch, adsActive: this.ads, adsK: +this.adsK.toFixed(2), fov: +this.camera.fov.toFixed(1), ao: !!this.ao, night: !!this.night, lamps: this.lamps?.stats ?? null, post: !!this.composer, quality: this.vm.quality, canScope: this.canScope, veh: o instanceof Unit ? !!o.data.vehicle : false, unitId: o instanceof Unit ? o.data.id : '', nearParked: o instanceof Unit ? this.g.nearParked(o)?.kind ?? '' : '', boardM: BOARD_M, fort: !!this.fort, kills: this.kills, steps: this.steps, sfx: this.lastSfx, weaponSfx: this.weaponSfx(), engine: this.engOn, roll: this.horizonRoll(), pitch: +this.pitch.toFixed(3),
       feel: { ads: +this.adsK.toFixed(2), sprint: +this.sprintK.toFixed(2), sprintOn: this.sprint, raise: +this.raiseK.toFixed(2), drink: +this.drinkT.toFixed(2), bottle: !!this.bottle?.visible, punch: +this.punchP.x.toFixed(4), recoil: +this.rcZ.x.toFixed(4), sway: +this.swayX.x.toFixed(4), gun: this.gun.position.toArray().map((v) => +v.toFixed(3)), gunRz: +this.gun.rotation.z.toFixed(3), fov: +this.camera.fov.toFixed(1), spread: this.crossSp, cross: this.el.cross.className, cf: this.cfeel.state(), sparks: this.sparks.spawned, sparksLive: this.sparks.liveCount, smoke: this.smoke.emitted, smokeLive: this.smoke.live, heat: +this.smoke.heat.toFixed(2) } };
   }
   /** t177 test hook: weakspot zones / state of the live mobs, and where the crosshair ray passes each one's body. */
@@ -3130,11 +3118,35 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
    *  takes its pitch / roll, seen from wherever you are looking (look out the side on a camber and the view tips that way). */
   /** t210: third person: behind and above the boss you play, closer when a wall is in the way. Moves `eye` to where the camera is. */
   private follow(dt: number, eye: THREE.Vector3) {
-    const B = this.body, back = new THREE.Vector3(0, 0, 1).applyEuler(this.camera.rotation), far = Math.max(3.6, this.isFly ? B.len * 0.95 + B.h * 0.5 : B.h * 1.6 + B.len * 0.5);
-    const w = this.occl.hit(this.camera.position, back, far + 0.4), want = Math.max(0.5, w ? w.dist - 0.35 : far);
+    const B = this.body, back = new THREE.Vector3(0, 0, 1).applyEuler(this.camera.rotation), far = this.isTower ? Math.min(24, Math.max(4.2, B.h * 1.3 + B.len * 0.75)) * (this.canScope ? 1 - ease(this.adsK) : 1) : Math.max(3.6, this.isFly ? B.len * 0.95 + B.h * 0.5 : B.h * 1.6 + B.len * 0.5);
+    const w = this.occl.hit(this.camera.position, back, far + 0.4), b = this.isTower ? this.baseBehind(this.camera.position, back, far + 0.4) : Infinity, want = Math.max(this.isTower ? 0.05 : 0.5, Math.min(w ? w.dist - 0.35 : far, b - 0.35, far));
     this.specD = want < this.specD ? want : this.specD + (want - this.specD) * Math.min(1, dt * 4);
     const c = this.camera.position.addScaledVector(back, this.specD); c.y = Math.max(c.y, standH(this.g.map, c.x / S, c.z / S) + 0.6, 0.6);
-    this.hideMe = this.specD < Math.max(1.4, far * 0.3); eye.copy(c);
+    leafClear.value = this.specD > 2 ? this.specD : 0;
+    this.hideMe = this.specD < Math.max(1.4, this.isTower ? B.len * 0.55 : far * 0.3); eye.copy(c);
+  }
+  /** t216: how tall and how long the tower you play is, once its model is there (and again after an upgrade). The camera eases to the new size. */
+  private sizeUp(t: Tower) {
+    const m = this.towerModels.get(t), key = m && (m.model ?? (m.head.children.length ? m.root : null)); if (!m || !key || key === this.bodyOf) return;
+    m.root.updateWorldMatrix(true, true); const b = new THREE.Box3().setFromObject(m.head.children.length ? m.head : m.root), z = b.getSize(new THREE.Vector3()), gh = standH(this.g.map, t.x, t.y);
+    if (!(z.y > 0.2) || !Number.isFinite(z.y)) return; this.bodyOf = key; this.body = { h: Math.max(1.2, b.max.y - gh), len: Math.max(z.x, z.z) };
+  }
+  /** t216: metres to the first base building along a ray (they are solid blocks: the camera stays outside). */
+  private baseBehind(o: THREE.Vector3, d: THREE.Vector3, far: number) {
+    let best = Infinity;
+    for (const b of this.g.buildings) {
+      if (!b.alive) continue; const h = buildingHalf(b, !!this.g.overrun) + 0.2, y0 = standH(this.g.map, b.x, b.y), lo = [b.x * S - h, y0 - 1, b.y * S - h], hi = [b.x * S + h, y0 + 3.8, b.y * S + h], p = [o.x, o.y, o.z], v = [d.x, d.y, d.z];
+      let t0 = 0, t1 = far; for (let i = 0; i < 3 && t0 <= t1; i++) { if (Math.abs(v[i]) < 1e-6) { if (p[i] < lo[i] || p[i] > hi[i]) t1 = -1; continue; } const a = (lo[i] - p[i]) / v[i], c = (hi[i] - p[i]) / v[i]; t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c)); }
+      if (t0 <= t1 && t0 > 0) best = Math.min(best, t0);
+    }
+    return best;
+  }
+  /** t216: another tower standing between the camera and the one you play would fill the screen: it steps out of the picture. */
+  private inWay(t: Tower) {
+    if (!this.isTower || t === this.obj) return false;
+    const c = this.camera.position, ox = this.obj.x * S, oz = this.obj.y * S, dx = ox - c.x, dz = oz - c.z, L2 = dx * dx + dz * dz; if (L2 < 0.01) return false;
+    const x = t.x * S, z = t.y * S, r = (TOWER_SOLID_M[t.data.id] ?? 1) + 0.5, u = Math.max(0, Math.min(1, ((x - c.x) * dx + (z - c.z) * dz) / L2));
+    return u < 0.8 && Math.hypot(c.x + dx * u - x, c.z + dz * u - z) < r;
   }
   private rideCamera(dt: number) {
     const o = this.obj;

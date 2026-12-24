@@ -105,6 +105,10 @@ export class Unit implements Buffable {
   /** t211: a player's own survivor while they are on the tactical map: it stands its ground but only the player pulls the trigger. */
   holdFire = false;
   possessedBy = -1;
+  /** t216: a co-op guest's copy of somebody else's flashlight switch (`manual.lamp` on the host). */
+  lampOff = false;
+  /** t216 (online guest): where the teammate playing this one looks. */
+  netAim: number | null = null;
   /** t78 Overrun: survivor max-HP multiplier (1 everywhere else). */
   hpMul = 1;
   /** t78 Overrun: armour cap + damage multiplier for the survivor classes (1 / Infinity elsewhere). */

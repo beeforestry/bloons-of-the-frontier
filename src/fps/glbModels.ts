@@ -126,17 +126,6 @@ export const TOWER_GLB: Record<string, string> = {
   unsc_autoturret: 'tower_unsc_autoturret', // t189: Blender hard-surface Frontier Autoturret (art_src/glb_t189/build_autoturret.py) after our own sprites turret_base_* / unsc_autoturret_head_*; 9.6k tris, meshopt, base on y=0, barrels +X // t168: TRELLIS.2 image-to-3D from our own 2D sprite arcane_obelisk_0.webp, 12k tris, 512 WebP, meshopt, 328 KB
 };
 
-/** Projectile / tower role → Blender viewmodel gun GLB. */
-export const GUN_GLB: Record<string, string> = {
-  dart: 'gun_dart',
-  shuriken: 'gun_shuriken',
-  magic: 'gun_staff',
-  laser: 'gun_laser',
-  rail: 'gun_sniper',
-  glue: 'gun_glue',
-  bullet: 'gun_sniper',
-};
-
 export const BLOON_GLB_IDS = ['red', 'blue', 'green', 'yellow', 'pink', 'lead', 'ceramic'] as const;
 
 /** t77: Vanguard deployable troops -> one Blender GLB per (unit, tier), modelled on public/assets/v3/<id>_<tier>.webp.

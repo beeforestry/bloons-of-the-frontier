@@ -738,12 +738,12 @@ export class Renderer {
     const td = TOWER_BY_SPRITE(key);
     const hover = td?.id === 'super_monkey' ? Math.sin(time * 2.4) * 3 - 6 : 0;
     const breathe = 1 + Math.sin(time * 2.1) * 0.012;
-    const [w, h] = this.fitWH(im, hd ? sz * 0.92 : sz);
+    const [w, h] = this.fitWH(im, hd ? sz * 0.92 : sz); this.topY = footY - h;
     const img = flash ? this.fl(im) : im;
     if (hd) { // static base + rotating head with barrel recoil
       this.feet(img, x, footY, w, h);
       const [hw, hh] = this.fitWH(hd, sz * (key.includes('rail') ? 1.05 : 0.9));
-      const py = footY - h * 0.62, kick = recoil * 6;
+      const py = footY - h * 0.62, kick = recoil * 6; this.topY = Math.min(this.topY, py - hh * 0.4);
       c.save(); c.translate(x, py); c.rotate(aim); c.translate(-kick, 0);
       c.drawImage(hd, -hw * HEAD_PIVOT, -hh / 2, hw, hh); c.restore();
       if (recoil > 0.55 && td?.projectile === 'bullet') this.additive(IMG.fx_muzzle, x + Math.cos(aim) * hw * (1 - HEAD_PIVOT), py + Math.sin(aim) * hw * (1 - HEAD_PIVOT), 30 + tier * 6, aim, (recoil - 0.55) / 0.45);
@@ -795,7 +795,7 @@ export class Renderer {
     if (painted) {
       const sz = (kind === 'beacon' ? 88 : 110) * sc * (vis.scale ?? 1);
       const [w, h] = this.fitWH(painted, sz);
-      this.shadowAt(x, y + 6, w * 0.42, h * 0.18, 0.38);
+      this.shadowAt(x, y + 6, w * 0.42, h * 0.18, 0.38); this.topY = y + 18 - h;
       if (kind === 'beacon') {
         const breathe = 1 + Math.sin(time * 2.1) * 0.01;
         this.feet(painted, x, y + 18, w, h, false, breathe, breathe);
@@ -906,7 +906,7 @@ export class Renderer {
       const [w, h] = this.fitWH(painted, sz);
       const flip = Math.cos(aim) < -0.15, dir = flip ? -1 : 1;
       const kick = heli ? 0 : recoil * 6;
-      if (!heli) this.shadowAt(x, y + 6, w * 0.42, h * 0.16, 0.4);
+      if (!heli) this.shadowAt(x, y + 6, w * 0.42, h * 0.16, 0.4); this.topY = y + 8 - hover - h * (heli ? 1 : 0.84);
       this.feet(painted, x - dir * kick, y + 8 - hover, w, h, flip, 1 + (heli ? Math.sin(time * 2.2) * 0.015 : 0), 1);
       if (heli) {
         // soft rotor disc over the mast
@@ -957,10 +957,11 @@ export class Renderer {
     const c = this.ctx, [w, h] = this.fitWH(im, sz);
     c.save(); c.translate(x, y); if (rot) c.rotate(rot); if (flip) c.scale(-1, 1); c.drawImage(im, -w / 2, -h / 2, w, h); c.restore();
   }
+  private sk = 1; /** t216: where the tower sprite drawn last ends at the top (its health bar sits just above). */ private topY = 0;
   /** t108: draw f() scaled by SCALE.sprite about (x, y) (the feet), so towers / troops / mobs read bigger on the big maps. */
   private scaled(x: number, y: number, f: () => void) {
     const k = SCALE.sprite; if (k === 1) { f(); return; }
-    const c = this.ctx; c.save(); c.translate(x, y); c.scale(k, k); c.translate(-x, -y); try { f(); } finally { c.restore(); }
+    const c = this.ctx, was = this.sk; c.save(); this.sk = k; c.translate(x, y); c.scale(k, k); c.translate(-x, -y); try { f(); } finally { this.sk = was; c.restore(); }
   }
   private tower(t: Tower, sel: boolean, selT: Tower | null = null) {
     if (sel) { // range ring + LOS stay in world units (not sprite-scaled)
@@ -989,14 +990,14 @@ export class Renderer {
     if (t.fused) this.fusedAura(t, pw, big ? 6 : 18); else if (bm) this.specAura(t, pw, big ? 6 : 18, bm.color, !!t.data.hidden);
     if (sel && !t.fused && !t.nextTier) { const fp = this.g.fusionPartner(t); if (fp) this.fusionLink(t, fp); const rp = this.g.recipePartner(t); if (rp) this.fusionLink(t, rp.o, isDiscovered(rp.r.id) ? towerById(rp.r.id).mark?.color ?? '#c9a6ff' : '#c9a6ff'); }
     if (t.disabled) c.globalAlpha = 0.55;
-    this.towerImg(t.data.sprite, t.data.lookTier ?? t.tier, t.x, t.y, t.t.visual, t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged });
+    this.topY = t.y - top; this.towerImg(t.data.sprite, t.data.lookTier ?? t.tier, t.x, t.y, t.t.visual, t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged });
     if (t.hypno) { const n = t.hypno.mine.filter((e) => e.alive).length; if (n) this.label(t.x, t.y - 44, '🌀'.repeat(n), '#ff7ae6', 11); }
     c.globalAlpha = 1;
     this.pips(t.x, t.y + (big ? 74 : 26), t.data.lookTier ?? t.tier, t.t.visual.glow);
     if (t.fused) this.fusedBadge(t.x + 22 * pw, t.y - top + 6);
     if (bm) this.specBadge(t.x - (t.fused ? 22 : -22) * pw, t.y - top + 6, bm.color, bm.glyph);
     if (t.possessedBy >= 0) this.possessBadge(t.x, t.y - top - 16, t.possessedBy);
-    if (t.health.frac < 0.999 || (this.g.net !== 'solo' && this.g.mode === 'coop')) this.bar(t.x, t.y - top, big ? 84 : 40, t.health.frac, t.disabled ? '#888' : this.g.net !== 'solo' && this.g.mode === 'coop' ? PCOLORS[t.owner] ?? '#5fe06a' : '#5fe06a', t.uid);
+    if (t.health.frac < 0.999) this.bar(t.x, this.topY - 6, big ? 84 : 40, t.health.frac, t.disabled ? '#888' : this.g.net !== 'solo' && this.g.mode === 'coop' ? PCOLORS[t.owner] ?? '#5fe06a' : '#5fe06a', t.uid); // t216: over its head, only once hurt (the ring at its feet says whose it is)
     if (t.disabled) this.label(t.x, t.y - 46, 'OFFLINE', '#ff8a7a');
     if (t.garrisoned.length) this.label(t.x, t.y + 40, '●'.repeat(t.garrisoned.length) + '○'.repeat(Math.max(0, t.gSlots() - t.garrisoned.length)), '#7fd3ff', 11);
     if (t.farm && t.farm.crates > 0) { const n = Math.min(6, Math.ceil(t.farm.crates / 15)); for (let i = 0; i < n; i++) if (IMG.fx_crate) this.img(IMG.fx_crate, t.x + 26 + (i % 2) * 12, t.y + 14 - Math.floor(i / 2) * 11, 18); this.label(t.x + 32, t.y - 24, `¢${t.farm.crates}`, '#ffe14d', 11); }
@@ -1081,19 +1082,21 @@ export class Renderer {
       c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 2 : 4.6; c.lineTo(px + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke();
     }
   }
-  /** Crisp health bar: pixel-snapped (in screen space), dark frame, damage ghost that drains behind. */
+  /** Crisp health bar, pixel-snapped, with a damage ghost that drains behind. t216: a hairline (3 px on screen, 4 for bosses and the base) and
+   *  about half as wide as what it belongs to, at every zoom, so it never hides a tower or a trooper. `y` = its lower edge; shown sizes in `barSeen`. */
   private bar(x: number, y: number, w: number, f: number, col: string, id?: number) {
-    const c = this.ctx, z = this.cam.zoom, px = 1 / z;
+    const c = this.ctx, z = this.cam.zoom * this.sk, px = 1 / z, big = w >= 70;
     f = Math.max(0, Math.min(1, f));
     let gf = f;
     if (id !== undefined) { const prev = this.ghosts.get(id) ?? f; gf = prev > f ? prev - Math.max(0.004, (prev - f) * 0.06) : f; this.ghosts.set(id, gf); if (this.ghosts.size > 3000) this.ghosts.clear(); }
-    const sn = (v: number) => Math.round(v * z) / z;
-    const h = Math.max(4, 5 * px), X = sn(x - w / 2), Y = sn(y);
-    c.fillStyle = 'rgba(8,10,14,0.85)'; c.fillRect(X - px, Y - px, sn(w) + 2 * px, h + 2 * px);
-    if (gf > f) { c.fillStyle = 'rgba(255,255,255,0.75)'; c.fillRect(X, Y, sn(w * gf), h); }
-    c.fillStyle = col; c.fillRect(X, Y, sn(w * f), h);
-    c.fillStyle = 'rgba(255,255,255,0.28)'; c.fillRect(X, Y, sn(w * f), h * 0.4);
+    const W = Math.round(Math.max(big ? 26 : 12, Math.min(big ? 84 : 40, w * z * (big ? 0.7 : 0.55)))) * px, h = (big ? 4 : 3) * px, X = Math.round((x - W * 0.5) * z) * px, Y = Math.round(y * z) * px - h;
+    c.fillStyle = 'rgba(8,10,14,0.7)'; c.fillRect(X - px, Y - px, W + 2 * px, h + 2 * px);
+    if (gf > f) { c.fillStyle = 'rgba(255,255,255,0.75)'; c.fillRect(X, Y, W * gf, h); }
+    c.fillStyle = col; c.fillRect(X, Y, W * f, h);
+    this.barSeen.w = Math.max(this.barSeen.w, W * z); this.barSeen.h = Math.max(this.barSeen.h, h * z); this.barSeen.n++;
   }
+  /** t216: the widest / thickest health bar drawn since the last reset, in screen px (test hook). */
+  barSeen = { w: 0, h: 0, n: 0 };
   /** Damage-number screen sizes drawn since the last reset (test hook). */
   dmgPxSeen = { min: Infinity, max: 0, n: 0 };
   private label(x: number, y: number, s: string, col: string, size = 12, stroke = 3) {
@@ -1260,7 +1263,7 @@ export class Renderer {
       return;
     }
     if (e.empT > 0) { c.globalAlpha = 0.6; this.ringAt(e.x, e.y, d.radius + 8, '#7fe8ff', 2); c.globalAlpha = 1; }
-    if (e.maxShield > 0 && e.shield > 0) this.bar(e.x, e.y - h * 0.6 - 10, d.boss ? 70 : 28, e.shield / e.maxShield, '#7fe8ff');
+    if (e.maxShield > 0 && e.shield > 0) this.bar(e.x, e.y - h * 0.6 - 4 - Math.max(6, 6 / (this.cam.zoom * this.sk)), d.boss ? 70 : 28, e.shield / e.maxShield, '#7fe8ff');
     if (d.boss || (e.maxHp > 1 && e.hp < e.maxHp)) this.bar(e.x, e.y - h * 0.6 - 4, d.boss ? 70 : 28, e.hp / e.maxHp, d.boss ? '#ff5a5a' : '#ffb347', e.uid);
     void footY;
   }
@@ -1399,8 +1402,8 @@ export class Renderer {
     const c = this.ctx, k = p.o.kind, s = p.o.scale ?? 1, y = p.y - p.height;
     const ang = Math.atan2(p.vy, p.vx);
     // glowing trails on high-tier / magical shots
-    if (dt && this.quality < 2) {
-      const trail: Record<string, number> = { magic: 0xc77dff, star: 0xffe066, flak: 0xffa040, glue: 0xa6ff4d, acid_vial: 0xa6ff4d, acid_spray: 0xa6ff4d, acid_can: 0x9cff3a, seed: 0xb6f78f, gpea: 0xff5a5a, melon: 0xff8a3a, bee: 0xffe066 };
+    if (dt && this.quality < 2 && k !== 'bee') { // t216: bees leave none
+      const trail: Record<string, number> = { magic: 0xc77dff, star: 0xffe066, flak: 0xffa040, glue: 0xa6ff4d, acid_vial: 0xa6ff4d, acid_spray: 0xa6ff4d, acid_can: 0x9cff3a, seed: 0xb6f78f, gpea: 0xff5a5a, melon: 0xff8a3a };
       const col = trail[k] ?? (s > 1.3 ? 0xfff0b0 : 0);
       if (col && Math.random() < (this.quality ? 0.5 : 1)) this.parts.spawn(k === 'melon' ? PK.Ember : PK.Glow, p.x + (Math.random() - 0.5) * 4, y + (Math.random() - 0.5) * 4, -p.vx * 0.05 + (Math.random() - 0.5) * 20, -p.vy * 0.05 + (Math.random() - 0.5) * 20, 0.35, (k === 'magic' ? 9 : 6) * s, col);
     }

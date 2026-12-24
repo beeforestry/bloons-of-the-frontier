@@ -49,6 +49,20 @@ function photoTex(name: string, srgb: boolean, rep = 2) {
   photoCache.set(key, t);
   return t;
 }
+/** Texture coordinates in metres, projected from the side each triangle faces (for models that came without any). Shared geometry is done once. */
+function boxUV(root: THREE.Object3D) {
+  root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), v = [0, 1, 2].map(() => new THREE.Vector3()), n = new THREE.Vector3(), e = new THREE.Vector3();
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh; if (!mesh.isMesh) return; const src = mesh.geometry; if (src.userData.box) { mesh.geometry = src.userData.box as THREE.BufferGeometry; return; } if (src.userData.boxed) return;
+    const geo = src.index ? src.toNonIndexed() : src.clone(), pos = geo.attributes.position, uv = new Float32Array(pos.count * 2), m = inv.clone().multiply(mesh.matrixWorld);
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, i + k).applyMatrix4(m);
+      n.subVectors(v[1], v[0]).cross(e.subVectors(v[2], v[0])); const x = Math.abs(n.x), y = Math.abs(n.y), z = Math.abs(n.z);
+      for (let k = 0; k < 3; k++) { const p = v[k], j = (i + k) * 2; if (y >= x && y >= z) { uv[j] = p.x; uv[j + 1] = p.z; } else if (x >= z) { uv[j] = p.z; uv[j + 1] = p.y; } else { uv[j] = p.x; uv[j + 1] = p.y; } }
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.userData = { boxed: true }; src.userData.box = geo; mesh.geometry = geo;
+  });
+}
 /** Build a MeshStandardMaterial from a vendored photo albedo (+ optional normal/rough). No vertexColors. */
 function photoMat(opts: {
   map: string; nor?: string; roughMap?: string; rep?: number;
@@ -117,12 +131,14 @@ function recolor(o: THREE.Object3D, f: (name: string, c: THREE.Color) => number 
 export async function tank(t: number): Promise<THREE.Group> {
   const name = `tank_${Math.min(2, t) + 1}`, src = await raw(name);
   const g = normalise(src, SIZE.tank[Math.min(2, t)], FRONT[name]);
-  // t65: photoreal painted-steel MBT — Poly Haven metal_plate + ambientCG Metal035, olive/tan bake.
-  const hullMap = t >= 2 ? 'tank_olive' : 'tank_tan';
-  const hull = photoMat({ map: hullMap, nor: 'tank_n', roughMap: 'tank_rough', rep: 2.4, color: 0xffffff, metal: 0.08, rough: 0.72 });
-  const hullDark = photoMat({ map: hullMap, nor: 'tank_n', roughMap: 'tank_rough', rep: 2.8, color: 0xd8dcc8, metal: 0.1, rough: 0.75 });
-  const track = photoMat({ map: 'tank_track', nor: 'tank_track_n', rep: 3.2, color: 0x6a6860, metal: 0.05, rough: 0.92 });
-  const iron = photoMat({ map: 'tank_iron', nor: 'tank_iron_n', rep: 1.8, color: 0xc8c8c0, metal: 0.22, rough: 0.55 });
+  // t216: the models carry no texture coordinates (the whole hull took the colour of one rust-orange texel): project them in metres from the six
+  // sides, and paint the steel like the 2D sprite: olive drab, worn, a shade per tier. Tracks and gun keep their own photo steel.
+  boxUV(g);
+  const paint = [0xd2c39a, 0xc6b78c, 0xc9bf96][Math.min(2, t)], shade = [0x9c9072, 0x938769, 0x958c6c][Math.min(2, t)];
+  const hull = photoMat({ map: 'tank_rough', nor: 'tank_n', roughMap: 'tank_rough', rep: 0.45, color: paint, metal: 0.12, rough: 0.8 });
+  const hullDark = photoMat({ map: 'tank_rough', nor: 'tank_n', roughMap: 'tank_rough', rep: 0.6, color: shade, metal: 0.12, rough: 0.85 });
+  const track = photoMat({ map: 'tank_track', nor: 'tank_track_n', rep: 1.1, color: 0x8a867a, metal: 0.05, rough: 0.92 });
+  const iron = photoMat({ map: 'tank_iron', nor: 'tank_iron_n', rep: 0.8, color: 0xb9b4a4, metal: 0.22, rough: 0.55 });
   g.traverse((o) => {
     const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
     const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.MeshStandardMaterial[];
@@ -131,7 +147,7 @@ export async function tank(t: number): Promise<THREE.Group> {
     if (/Wheel/i.test(n) || /Wheel/i.test(mesh.name)) mat = track;
     else if (/Gun/i.test(n) || /Gun/i.test(mesh.name)) mat = iron;
     else if (/Dark|Detail/i.test(n)) mat = hullDark;
-    else if (t === 2 && /Main_Light/i.test(n)) mat = photoMat({ map: hullMap, nor: 'tank_n', roughMap: 'tank_rough', rep: 2.0, color: 0xd0d8c0, metal: 0.18, rough: 0.55 });
+    else if (t === 2 && /Main_Light/i.test(n)) mat = photoMat({ map: 'tank_rough', nor: 'tank_n', roughMap: 'tank_rough', rep: 0.45, color: 0xd8cfa6, metal: 0.18, rough: 0.6 });
     mesh.material = mat; mesh.castShadow = true;
   });
   // re-parent turret + gun under a pivot at the turret centre so it can traverse

@@ -11,7 +11,7 @@
 // Levels cross-fade through a screen-door band instead of popping. Colour and crown shade live in vertex colours: spear leaves
 // are yellow-green, mature ones deep green, old ones yellow with burnt tips, dead ones brown. All textures are drawn here (CC0).
 import * as THREE from 'three';
-import { inBreeze } from './breeze';
+import { inBreeze, leafClear } from './breeze';
 
 export type PalmKind = 'palm' | 'palmb' | 'royal';
 export const PALM_LODS = ['leaflet', 'card', 'far', 'low', 'lowfar'] as const;
@@ -370,14 +370,15 @@ export function palmMaterial(part: 'bark' | 'crown', kind: PalmKind, lod: PalmLo
   }
   const uFade = { value: new THREE.Vector4(fade.in[0], fade.in[1], fade.out[0], fade.out[1]) }, leafy = part === 'crown';
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uFade = uFade; sh.uniforms.uZoom = palmZoom;
+    sh.uniforms.uFade = uFade; sh.uniforms.uZoom = palmZoom; sh.uniforms.uClear = leafClear;
     sh.vertexShader = `uniform vec4 uFade; uniform float uZoom; attribute vec4 aTint;${leafy ? ' attribute vec4 aWind;' : ''} varying vec2 vLod; varying vec4 vTint;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vTint = vec4( aTint.rgb * aTint.rgb, ${leafy ? 'aWind.w' : '0.'} ); vLod = vec2( 1., 0. );
       #ifdef USE_INSTANCING
         { float dc = distance( cameraPosition.xz, instanceMatrix[3].xz ) / uZoom; vLod = vec2( uFade.y > 0. ? smoothstep( uFade.x, uFade.y, dc ) : 1., smoothstep( uFade.z, uFade.w, dc ) ); }
       #endif`);
-    sh.fragmentShader = 'varying vec2 vLod; varying vec4 vTint;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
-      if ( vLod.x < .999 || vLod.y > .001 ) { float ign = fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( .06711056, .00583715 ) ) ) ); if ( ign >= vLod.x || ign < vLod.y ) discard; }
+    sh.fragmentShader = 'uniform float uClear; varying vec2 vLod; varying vec4 vTint;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      float gone = max( vLod.y, uClear > 0. ? 1. - smoothstep( uClear * .6, uClear, length( vViewPosition ) ) : 0. );
+      if ( vLod.x < .999 || gone > .001 ) { float ign = fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( .06711056, .00583715 ) ) ) ); if ( ign >= vLod.x || ign < gone ) discard; }
       #include <map_fragment>
       diffuseColor.rgb *= vTint.rgb;${burnt ? '\n      diffuseColor.rgb = vec3( dot( diffuseColor.rgb, vec3( .3, .59, .11 ) ) ) * vec3( .7, .53, .41 );' : ''}`);
     if (cut && msaa && detail > 0) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `
@@ -405,7 +406,7 @@ export function palmMaterial(part: 'bark' | 'crown', kind: PalmKind, lod: PalmLo
       if (phys) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor *= .45; material.specularF90 = .3;');
     }
   };
-  m.customProgramCacheKey = () => 'palm213' + part + (burnt ? 'b' : '') + detail + (cut && msaa ? 'a' : ''); m.name = 'palm_' + key; mats.set(key, m); return m;
+  m.customProgramCacheKey = () => 'palm216' + part + (burnt ? 'b' : '') + detail + (cut && msaa ? 'a' : ''); m.name = 'palm_' + key; mats.set(key, m); return m;
 }
 
 // ------------------------------------------------------------------ field
