@@ -1,0 +1,4 @@
+import * as THREE from 'three'; import type { MeleeState } from '../data/melee';
+export interface KnightPose { v: number; dir: number; dt: number; m: MeleeState; pitch?: number; down?: number }
+export const longswordMesh = () => new THREE.Mesh(new THREE.BoxGeometry(0.05, 1, 0.02).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0xccd4dd }));
+export class Knight3D { root = new THREE.Group(); sword = longswordMesh(); constructor(_lod: 0 | 1 = 0) { this.root.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 1.1).translate(0, 0.93, 0), new THREE.MeshStandardMaterial({ color: 0x8899aa })), this.sword); this.sword.position.set(0.4, 1.1, 0.3); for (const [n, y] of [['blade_tip', 1], ['blade_base', 0.1]] as const) { const o = new THREE.Object3D(); o.name = n; o.position.y = y; this.sword.add(o); } } update(_p: KnightPose) {} dispose() {} }

@@ -350,7 +350,7 @@ export class Hud {
       const tier = g.unitTier(s.data.id), td = s.data.tiers[tier], f = factionInfo(s.data.faction);
       p.style.setProperty('--fc', f.color);
       const worker = s.data.role === 'worker', stars = Math.max(...s.units.map((u) => u.stars));
-      p.innerHTML = `<div class="sp-head">${th(td.visual.sprite ?? s.data.sprite, tier, 56)}<div><div class="sp-name">${td.name} <span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span></div>
+      p.innerHTML = `<div class="sp-head">${th(td.visual.sprite ?? s.data.sprite, s.data.lookTier ?? tier, 56)}<div><div class="sp-name">${td.name} <span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span></div>
         <div class="sp-sub">${s.data.name} · ${s.units.length} unit(s) · XP ${s.units.reduce((n, u) => n + u.xp, 0)}${s.data.hero ? ' · HERO' : ''}${s.data.vehicle ? ' · fires on the move' : ''}</div></div></div>
         <div class="sp-stats">${unitLine(td)}</div>
         <div class="row auto-row"><button class="btn${s.auto ? ' on' : ''}" id="sp-auto" title="Auto (G): this squad runs its role AI; manual orders pause it until done">🤖 Auto ${s.auto ? 'ON' : 'OFF'}</button><span class="sp-sub" id="sp-autotask">${s.auto ? (s.manual ? '⏸ manual order — resumes after' : '▶ ' + (s.autoTask || 'thinking')) : 'waiting for orders'}</span></div>

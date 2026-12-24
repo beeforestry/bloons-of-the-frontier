@@ -170,6 +170,13 @@ export class Sfx {
       case 'dart': this.burst(0.11, 0.22, 3200 * j, 4); this.tone('sine', 720 * j, 280, 0.09, 0.07); break;
       case 'arrow': this.tone('triangle', 180 * j, 95, 0.12, 0.2); this.burst(0.16, 0.14, 2600, 5, 0.02); break; // string thrum + flight hiss
       case 'melee': this.burst(0.18, 0.3, 2600 * j, 3); this.tone('triangle', 230 * j, 85, 0.13, 0.22, 0.05); break;
+      // t214 steel: the blade through the air, into a bug, on a shield, a clean parry, a broken shield, drawn from the scabbard
+      case 'swing': this.burst(0.2 * k, 0.26, 1500 * j, 1.6); this.burst(0.12, 0.16, 3800 * j, 2.4, 0.05); this.tone('sine', 420 * j, 170, 0.16, 0.05, 0.02); break;
+      case 'slice': this.burst(0.05, 0.4, 5200 * j, 2.2); this.burst(0.14, 0.42, 900 * j, 1, 0.02); this.tone('sine', 150 * j, 46, 0.13, 0.4, 0.01); this.burst(0.1, 0.14, 2200, 2, 0.06); break;
+      case 'clang': this.burst(0.03, 0.4, 6000 * j, 1.5); this.tone('triangle', 640 * j, 610, 0.22, 0.16); this.tone('sine', 1490 * j, 1470, 0.3, 0.09); this.tone('sine', 190 * j, 80, 0.12, 0.34); break;
+      case 'parry': this.burst(0.02, 0.4, 8500, 2); this.tone('sine', 2350 * j, 2330, 0.55, 0.13); this.tone('sine', 3720 * j, 3700, 0.42, 0.08, 0.004); this.tone('triangle', 1180 * j, 1165, 0.3, 0.1); break;
+      case 'shatter': this.burst(0.16, 0.5, 2600, 0.9); this.burst(0.3, 0.3, 700, 0.8, 0.04); this.tone('sawtooth', 260, 60, 0.3, 0.2); this.tone('sine', 1100, 500, 0.24, 0.1, 0.03); break;
+      case 'draw': this.burst(0.26, 0.12, 5200 * j, 5); this.tone('sine', 1500 * j, 2650 * j, 0.24, 0.05, 0.02); this.tone('sine', 2700 * j, 2690 * j, 0.4, 0.05, 0.2); break;
       case 'bite': this.burst(0.08, 0.42, 1600 * j, 2); this.tone('sawtooth', 150 * j, 55, 0.11, 0.2); this.burst(0.05, 0.2, 3000, 3, 0.07); break;
       case 'hit': this.tone('square', 2500, 2400, 0.03, 0.06); this.burst(0.025, 0.08, 7000, 3); break;
       case 'kill': this.tone('triangle', 1320, 1320, 0.05, 0.13); this.tone('triangle', 1980, 1980, 0.1, 0.13, 0.06); break;

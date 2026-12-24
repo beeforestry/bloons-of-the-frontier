@@ -111,16 +111,16 @@ export const burning = (e: Enemy) => burns.has(e);
 /** Base magazine / reload (s) by survivor class or Breakwater rifle. */
 const MAGS: Record<string, [number, number]> = { marine: [30, 1.7], odst: [40, 1.5], spartan: [60, 2.2], 'bw:marine': [30, 1.7], 'bw:spartan': [12, 2.0], 'bw:sniper_monkey': [5, 2.4] };
 export class Mag {
-  key = ''; size = 0; left = 0; reloadT = 0; dur = 1.7; reloads = 0; dry = 0;
+  private away = false; key = ''; size = 0; left = 0; reloadT = 0; dur = 1.7; reloads = 0; dry = 0;
   get on() { return this.size > 0; }
   /** Point the mag at a weapon ('' = none: vehicles, towers, bugs). Keeps the count while the weapon is the same. */
   set(key: string, owned: readonly string[]) {
     const base = MAGS[key], fx = perkFx(owned);
-    if (!base) { this.key = key; this.size = 0; this.reloadT = 0; return; }
+    if (!base) { if (key || !this.size && !this.away) this.key = key; else this.away = true; this.size = 0; this.reloadT = 0; return; } // t214: sword out, the gun keeps its rounds
     const size = Math.round(base[0] * fx.mag), dur = base[1] * fx.reload;
     if (key !== this.key) { this.key = key; this.left = size; this.reloadT = 0; }
-    else if (size > this.size) this.left += size - this.size; // Extended Mag tops the current mag up
-    this.size = size; this.dur = dur; this.left = Math.min(this.left, size);
+    else if (size > this.size && !this.away) this.left += size - this.size; // Extended Mag tops the current mag up
+    this.away = false; this.size = size; this.dur = dur; this.left = Math.min(this.left, size);
   }
   canFire() { return !this.on || (this.left > 0 && this.reloadT <= 0); }
   shot() { if (!this.on) return; this.left = Math.max(0, this.left - 1); if (!this.left) this.reload(); }

@@ -1113,7 +1113,7 @@ export class Renderer {
     c.save(); c.globalAlpha = 0.85; this.label(p.x, p.y + 30, 'F', '#ffd84a', 10); c.restore();
   }
   private unit(u: Unit, sel: boolean) {
-    const c = this.ctx, g = this.g, tier = g.unitTier(u.data.id), t = u.data.tiers[tier];
+    const c = this.ctx, g = this.g, tt = g.unitTier(u.data.id), t = u.data.tiers[tt], tier = u.data.lookTier ?? tt;
     if (u.dropT > 0) { // orbital drop pod falling
       const k = u.dropT / 0.7, pod = IMG.drop_pod, py = u.y - k * 240;
       this.shadowAt(u.x, u.y + 12, 18 * (1 - k * 0.5), 6, 0.45 * (1 - k));

@@ -277,6 +277,7 @@ export interface UnitTier {
 }
 
 export interface UnitData {
+  /** t214: draw this tier of `sprite` whatever the tier is */ lookTier?: number;
   id: string;
   name: string;
   faction: Faction;
