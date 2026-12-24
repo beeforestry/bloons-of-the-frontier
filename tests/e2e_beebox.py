@@ -45,6 +45,15 @@ with sync_playwright() as p:
         r = J("""async () => { """ + FR + """ const c = __possess.cur, g = c.g, S = g.map.mpp, t = c.obj; await fr(12); const ps = g.projectiles.filter((q) => q.waiting), up = ps.map((q) => { const a = c.shotFx.at(q); return a ? +(a.y - c.shotWorld.h(q.x, q.y)).toFixed(2) : null; });
             return { drawn: c.beeBodyMesh.count, wait: ps.length, low: Math.min(...up), high: Math.max(...up) }; }""")
         check(r['wait'] >= 10 and r['drawn'] >= 10, f'in first person you see them all hovering: {r}'); check(r['low'] > 0.3 and r['high'] < 6, f'at {r["low"]}–{r["high"]} m over the ground')
+        # yours to aim: the cloud holds with a bug in reach until you hit it, then all of it goes for that one
+        r = J("""async () => { """ + FR + """ const c = __possess.cur, g = c.g, S = g.map.mpp, t = c.obj, id = __game.enemyIds().find((e) => !e.flying && !e.boss && e.hp >= 3).id; g.speed = 1; const was = new Set(g.enemies); __game.spawn(id, 0, .5, 40); const e = g.enemies.find((x) => !was.has(x)); e.stunT = 60;
+            const wait = () => g.projectiles.filter((q) => q.waiting).length, until = async (s, f) => { const t0 = g.time; while (g.time < t0 + s && !f()) { e.stunT = 60; await fr(1); } };
+            const put = () => { e.x = t.x - Math.sin(c.yaw) * 10 / S; e.y = t.y - Math.cos(c.yaw) * 10 / S; e.stunT = 60; }; put();
+            const aim = async () => { for (let i = 0; i < 3; i++) { await fr(3); const v = c.camera.position.clone().set(e.x * S, c.ey(e), e.y * S).project(c.camera), k = Math.tan(c.camera.fov * Math.PI / 360); c.yaw -= Math.atan(v.x * k * c.camera.aspect); c.pitch += Math.atan(v.y * k); } await fr(3); };
+            await aim(); await until(2.5, () => 0); const held = wait(), hp0 = e.hp, d = Math.hypot(e.x - t.x, e.y - t.y) * S; let go = 0; c.firing = true;
+            await until(4, () => { go = Math.max(go, g.projectiles.filter((q) => !q.waiting && q.o.kind === 'bee' && q.o.homing === e).length); return go >= 8; }); c.firing = false; await until(4, () => !e.alive || e.hp < hp0 - 40);
+            return { d: +d.toFixed(1), held, untouched: hp0 === e.maxHp, go, hp: [+e.hp.toFixed(0), e.maxHp] }; }""")
+        check(r['held'] >= 10 and r['untouched'], f'possessed: the cloud waits for your shot, even with a bug {r["d"]} m away: {r}'); check(r['go'] >= 8 and r['hp'][0] < r['hp'][1], f'your shot sends all of it: {r["go"]} bees, {r["hp"]} left')
         if PIC: J("() => { __possess.cur.pitch = -0.05; }"); time.sleep(1); pg.screenshot(path=PIC + '_wait3d.png')
         b.close()
     if 'coop' in PARTS:

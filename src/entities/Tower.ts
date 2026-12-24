@@ -314,7 +314,7 @@ export class CombatTower {
     this.cap = HIVE.cap[Math.min(tw.tier, HIVE.cap.length - 1)]; const wait = g.projectiles.filter((p) => p.alive && p.waiting && p.o.hive === tw); this.guard = wait.length;
     if (this.sniffT <= 0) {
       this.sniffT = 0.1;
-      if (wait.length) { // each goes for the first in line that the bees already on their way won't finish twice over
+      if (wait.length && !tw.manual) { // (played by someone: they wait for the shot, see manualTowerFire) each goes for the first in line that the bees already on their way won't finish twice over
         const prey = pickTargets(g.enemies, tw, tw.range(c.range), tw.targeting, { hitsAir: tw.data.hitsAir ?? true, hitsGround: tw.data.hitsGround ?? true, antiAir: !!tw.data.antiAir, see: losFilter(g, tw) }, 24);
         if (prey.length) {
           const on = new Map<Enemy, number>(); for (const p of g.projectiles) { const e = p.o.kind === 'bee' && p.alive ? p.o.homing : null; if (e?.alive) on.set(e, (on.get(e) ?? 0) + p.o.damage); }

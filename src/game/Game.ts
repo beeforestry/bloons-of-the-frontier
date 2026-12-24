@@ -1103,7 +1103,7 @@ export class Game {
     if (direct) this.stats.manualHits++;
     const n0 = this.projectiles.length;
     this.towerFire(tw, [tgt], c2, shotNo, direct && m.zone && tgt ? { zone: m.zone, zoneUid: tgt.uid } : undefined);
-    if (direct && tw.data.projectile === 'bee') for (const p of this.projectiles) if (p.waiting && p.o.hive === tw) { p.o.homing = tgt; p.waiting = false; } // t216: the whole cloud goes where you point
+    if (direct && tw.data.projectile === 'bee') for (const p of this.projectiles) if (p.waiting && p.o.hive === tw) { p.o.homing = p.o.mark = tgt; p.o.seek = 3 / (this.map.mpp ?? 0.05); p.waiting = false; } // t216: the whole cloud goes where you point
     if (m.skim) for (const p of this.projectiles.slice(n0)) if (!p.o.lob) { if (direct) this.aimedShot(p, tgt); else this.freeShot(p, m, Math.min(range, reach), tw); }
   }
   /** A possessed troop fires its own weapon down the crosshair. */

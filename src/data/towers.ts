@@ -250,7 +250,7 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'langstrom_beebox', name: 'Langstrom Beebox', faction: Faction.Frontier, kind: 'combat', sprite: 'langstrom_beebox',
-    desc: 'Wooden Langstroth apiary table that spawns hovering bee drones. Bees keep coming out even with no enemy near: up to 10 / 16 / 24 wait inside its radius and swarm the first ones to come. They sting for sharp damage and die on contact. Higher tiers add more beeboxes and honey supers for faster swarms.',
+    desc: 'Wooden Langstroth apiary table that spawns hovering bee drones. Bees keep coming out even with no enemy near: up to 10 / 16 / 24 wait inside its radius and swarm the first ones to come (when you possess it, they wait for your shot). They sting for sharp damage and die on contact. Higher tiers add more beeboxes and honey supers for faster swarms.',
     damageType: 'sharp', projectile: 'bee', hitsAir: true, hitsGround: true,
     tiers: [
       { name: 'Langstrom Beebox', cost: 340, blurb: 'Single hive on table. Up to 10 bees gather and wait.', visual: { level: 0, scale: 1 }, maxHp: 130,

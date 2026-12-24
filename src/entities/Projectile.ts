@@ -81,7 +81,7 @@ export class Projectile {
           const d2 = dist2(e, this);
           if (d2 < bestD2) { bestD2 = d2; best = e; }
         }
-        o.homing = best; if (!best && hive?.alive && hive.combat!.room) { this.waiting = true; hive.combat!.guard++; } // t216: back home, to wait with the others
+        o.homing = best; if (!best && hive?.alive && hive.combat!.room) { this.waiting = true; hive.combat!.guard++; o.seek = undefined; o.mark = null; } // t216: back home, to wait with the others
       }
       this.height = 14 + Math.sin(this.spin * 0.72) * 5;
       if (this.waiting) { // t216: its own lap around the hive, some close by, a few far out
@@ -110,6 +110,7 @@ export class Projectile {
     }
     this.x += this.vx * dt; this.y += this.vy * dt;
     if (this.x < -50 || this.y < -50 || this.x > g.map.width + 50 || this.y > g.map.height + 50) { this.alive = false; return; }
+    if (this.waiting) return;
     if (o.live) { const f = Math.hypot(this.x - this.sx, this.y - this.sy); if (f < o.live[0] || f > o.live[1]) return; }
     const only = o.mark?.alive && !this.hit.has(o.mark) ? o.mark : null;
     for (const e of g.enemies) {
