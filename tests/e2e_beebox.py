@@ -22,16 +22,18 @@ with sync_playwright() as p:
         b = p.chromium.launch(executable_path=CHROME, headless=True, args=GL); pg = page(b); J = lambda js, *a: pg.evaluate(js, *a)
         pg.goto(BASE + '?fpq=low'); pg.wait_for_selector('#menu-defense:not([disabled])'); pg.click('#menu-defense'); pg.click('#times [data-time=day]'); pg.click('#maps [data-map=tropical]'); until(pg, '!!window.__game?.g')
         check(J(PLACE, 'langstrom_beebox') >= 0, 'beebox placed next to the lane'); J('() => { __game.g.speed = 4; }')
+        base = J('async () => { ' + FR + ' let m = 0; for (let i = 0; i < 12; i++) { await fr(1); m = Math.max(m, __game.glows()); } return m; }') # the map's own sparks
         until(pg, f"({HIVE})().wait >= 5", 20000); a = J(HIVE); check(a['wait'] >= 5 and a['enemies'] == 0, f'with nobody around the bees keep coming: {a}')
         until(pg, f"({HIVE})().wait >= 10", 30000); t0 = J(HIVE)['time']; until(pg, f"({HIVE})().time > {t0} + 6", 20000); a = J(HIVE)
         check(a['wait'] == 10 and a['all'] == 10, f'the cloud stops at 10 for a single hive and nobody tires out: {a}'); check(a['far'] < a['R'] and a['near'] > 5, f'they all wait inside its radius ({a["near"]}–{a["far"]} of {a["R"]} px)')
         if PIC: pg.screenshot(path=PIC + '_wait2d.png')
+        n = J('__game.glows()'); check(n <= base + 1, f'waiting bees leave no trail on the map ({n} glowing particles, {base} without bees)')
         r = J("""async () => { """ + FR + """ const g = __game.g, t = g.towers[0], R = t.range(t.t.combat.range), id = __game.enemyIds().find((e) => !e.flying && !e.boss && e.hp >= 3).id; g.speed = 1;
             const es = []; for (let i = 0; i < 5; i++) { const u = __game.spawn(id, 0, .5 - i * .01, 12); es.push(g.enemies.find((e) => (e.uid ?? 0) === (u?.uid ?? u) ) ?? g.enemies[g.enemies.length - 1]); }
-            const hp = es.map((e) => e.hp), n = g.stats.projHits; let most = 0, on = new Set(), t0 = g.time; for (let i = 0; i < 400 && g.time < t0 + 1.2; i++) { await fr(1); const go = g.projectiles.filter((q) => q.alive && q.o.kind === 'bee' && !q.waiting && q.o.homing?.alive); most = Math.max(most, go.length); go.forEach((q) => on.add(q.o.homing)); }
-            window.__es = es; return { hp, most, on: on.size, dt: +(g.time - t0).toFixed(2) }; }""")
+            const hp = es.map((e) => e.hp), n = g.stats.projHits; let most = 0, trail = 0, on = new Set(), t0 = g.time; for (let i = 0; i < 400 && g.time < t0 + 1.2; i++) { await fr(1); const go = g.projectiles.filter((q) => q.alive && q.o.kind === 'bee' && !q.waiting && q.o.homing?.alive); most = Math.max(most, go.length); if (g.stats.projHits === n) trail = Math.max(trail, __game.glows()); go.forEach((q) => on.add(q.o.homing)); }
+            window.__es = es; return { hp, most, trail, on: on.size, dt: +(g.time - t0).toFixed(2) }; }""")
         if PIC: pg.screenshot(path=PIC + '_swarm2d.png')
-        check(r['most'] >= 8, f'the first ones to come get the whole cloud at once: {r}'); check(r['on'] >= 2, f'spread over {r["on"]} of them')
+        check(r['most'] >= 8, f'the first ones to come get the whole cloud at once: {r}'); check(r['trail'] <= base + 1, f"nor do the ones that attack ({r['trail']})"); check(r['on'] >= 2, f'spread over {r["on"]} of them')
         J('() => { __game.g.speed = 3; }'); until(pg, 'window.__es.every((e) => !e.alive || e.hp < e.maxHp)', 15000); h = J('() => window.__es.map((e) => [e.alive, +e.hp.toFixed(1), e.maxHp])'); check(sum(1 for e in h if not e[0] or e[1] < e[2]) >= 3, f'and they get stung: {h}')
         J('() => { for (const e of __game.g.enemies) e.alive = false; }'); until(pg, f"({HIVE})().wait >= 10", 30000); a = J(HIVE); check(a['wait'] == 10, f'with them gone the cloud fills up again: {a}')
         J('() => { const g = __game.g; g.upgradeTower ? g.upgradeTower(g.towers[0]) : g.towers[0].upgrade(g); }'); until(pg, f"({HIVE})().wait >= 16", 30000); a = J(HIVE); check(a['tier'] == 1 and a['wait'] == 16, f'two hives hold 16: {a}')

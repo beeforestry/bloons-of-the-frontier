@@ -31,8 +31,12 @@ if (map === 'morro') { ok(r.lawn.every((v) => v !== 2), 'glacis is lawn, not bri
 ok(r.sam.max <= 16 && r.sam.errors === 0, `texture units ${r.sam.max} of 16`);
 if (shot) await pg.screenshot({ path: `${shot}/v_${map}_${q}${phone ? '_phone' : ''}.png` });
 await pg.evaluate(() => window.__possess.cur.setAds(true)); await pg.waitForFunction(() => window.__possess.cur.adsK === 1 && !(window.__possess.cur.raiseK > 0)); await pg.waitForTimeout(1500);
-const dot = await pg.evaluate(() => { const P = window.__possess.cur; let o = null; P.sightGrp.traverse((x) => { if (x.name === 'fpgun_glow') o = x; }); o.geometry.computeBoundingBox(); const c = o.position.clone(); o.geometry.boundingBox.getCenter(c); o.updateWorldMatrix(true, false); c.applyMatrix4(o.matrixWorld).project(P.camera); return [c.x * innerWidth / 2, c.y * innerHeight / 2]; });
-ok(Math.hypot(...dot) < 14, `red dot on the crosshair (${dot.map((v) => v.toFixed(1))} px off)`);
+// the glass sight's reticle: its uv is metres from the aiming point, so the point with uv 0 has to sit on the crosshair
+const dot = await pg.evaluate(() => { const P = window.__possess.cur; let o = null; P.sightGrp.traverse((x) => { if (x.name === 'fpgun_holo') o = x; }); if (!o) return [999, 999]; const p = o.geometry.attributes.position, uv = o.geometry.attributes.uv, V = P.camera.position.constructor; 
+  const s = [0, 0, 0, 0, 0], n = p.count; for (let i = 0; i < n; i++) { const u = uv.getX(i), v = uv.getY(i); s[0] += p.getX(i); s[1] += p.getY(i); s[2] += p.getZ(i); s[3] += u; s[4] += v; } const m = s.map((x) => x / n); let su = 0, sv = 0; const ax = [0, 0, 0], ay = [0, 0, 0];
+  for (let i = 0; i < n; i++) { const u = uv.getX(i) - m[3], v = uv.getY(i) - m[4], d = [p.getX(i) - m[0], p.getY(i) - m[1], p.getZ(i) - m[2]]; su += u * u; sv += v * v; for (let k = 0; k < 3; k++) { ax[k] += u * d[k]; ay[k] += v * d[k]; } }
+  const c = new V(...[0, 1, 2].map((k) => m[k] - m[3] * ax[k] / su - m[4] * ay[k] / sv)); o.updateWorldMatrix(true, false); c.applyMatrix4(o.matrixWorld).project(P.camera); return [c.x * innerWidth / 2, c.y * innerHeight / 2]; });
+ok(Math.hypot(...dot) < 14, `reticle on the crosshair (${dot.map((v) => v.toFixed(1))} px off)`);
 if (shot) await pg.screenshot({ path: `${shot}/v_${map}_${q}${phone ? '_phone' : ''}_ads.png` });
 // the other classes: put their weapon in your hands the way a survival class does
 for (const [w, kind] of [['sniper_monkey', 'own_marksman'], ['spartan', 'own_heavy']]) {
