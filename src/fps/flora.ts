@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { inBreeze } from './breeze';
 import { assetUrl } from '../assetUrl';
 import { procTree, procMaterial, hash2, type ProcKind, type ProcPart } from './proctree';
+import { palmField, type PalmItem } from './palms';
 
 // t51: fully textured CC0 plants (Grab3D, grab3d.com — see CREDITS_military.md) replace the flat-colour Kenney
 // trees/palms/bushes: public/assets/flora_tex/<file>.glb, 512 px WebP base+normal, meshopt, each with a
@@ -30,7 +31,7 @@ const PR_SCALE: Record<string, number> = { ph_calathea_orbifolia_01: 0.8, ph_shr
 export const LOD_FAR: Record<string, number> = { ph_fern_02: 10, ph_shrub_02: 14, ph_shrub_04: 12, ph_calathea_orbifolia_01: 10, palm: 22, oak: 20, jungle: 20, pine: 20, dead: 20, bush: 10, fern: 9, grass: 7, boulder: 16, boulder2: 14, boulder3: 11 };
 const GRASS_MAX = 34;
 /** t141: textured-model files that become procedural trees when floraField(..., { proc: true }). */
-const PROCF: Record<string, ProcKind | undefined> = { palm: 'palm', oak: 'oak', jungle: 'jungle', pine: 'pine', dead: 'dead' };
+const PROCF: Record<string, ProcKind | undefined> = { oak: 'oak', jungle: 'jungle', pine: 'pine', dead: 'dead' };
 const tloader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export type TexModel = { lod: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial };
 const texModels = new Map<string, Promise<TexModel>>();
@@ -208,11 +209,16 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
   const grp = new THREE.Group(); grp.name = 'flora';
   const groups = new Map<string, FloraItem[]>(), tex = new Map<string, FloraItem[]>(), proc = new Map<string, FloraItem[]>();
   const NV = [3, 4, 5][detail] ?? 5; // shape variants (seeds) per kind
+  const palms: PalmItem[] = [];
   for (const [idx, it] of items.entries()) {
     if (it.burnt && (it.k === 'tree' || it.k === 'oak' || it.k === 'tree_detailed')) it.k = 'dead';
     let f = TEXF[it.k];
-    if (opts.proc && f && PROCF[f]) {
-      const pk: ProcKind = it.k === 'palm_bend' ? 'palmb' : PROCF[f]!, vr = hash2(Math.round(it.x * 10), Math.round(it.z * 10)) % NV;
+    if (opts.proc && f && (f === 'palm' || PROCF[f])) {
+      if (f === 'palm') { // t213: coconut palms, straight or leaning; the tall ones are royal palms where a stand of those grows (40 m cells)
+        const royal = it.k === 'palm_tall' && hash2(Math.floor(it.x / 40), Math.floor(it.z / 40)) % 100 < 55;
+        palms.push({ x: it.x, y: it.y, z: it.z, h: it.h * (royal ? 1.1 : 1), rot: it.rot, tilt: it.tilt, burnt: it.burnt, kind: royal ? 'royal' : it.k === 'palm_bend' ? 'palmb' : 'palm', pick: hash2(Math.round(it.x * 10), Math.round(it.z * 10)) }); continue;
+      }
+      const pk: ProcKind = PROCF[f]!, vr = hash2(Math.round(it.x * 10), Math.round(it.z * 10)) % NV;
       const key = pk + '#' + vr + (it.burnt ? '#b' : ''); (proc.get(key) ?? proc.set(key, []).get(key)!).push(it); continue;
     }
     if (prCoast && !it.burnt && PR_TEXF[it.k]) { f = (idx % 2 && PR_ALT[it.k]) || PR_TEXF[it.k]; if (PR_SCALE[f!]) it.h *= PR_SCALE[f!]; }
@@ -246,7 +252,7 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
   let procN = 0;
   for (const [key, list] of proc) {
     const [pk, vs, b] = key.split('#') as [ProcKind, string, string | undefined], burnt = !!b, seed = 1000 + hash2(pk.length * 31 + pk.charCodeAt(0), +vs) % 100000;
-    const near = procTree(pk, seed, 0, burnt), far = procTree(pk, seed, 1, burnt), file = pk === 'palmb' ? 'palm' : pk;
+    const near = procTree(pk, seed, 0, burnt), far = procTree(pk, seed, 1, burnt), file: string = pk;
     const ms: THREE.Matrix4[] = [], ps: THREE.Vector3[] = [], cb: THREE.Color[] = [], cl: THREE.Color[] = [];
     list.forEach((it) => {
       const h = hash2(Math.round(it.x * 7), Math.round(it.z * 7)), r1 = (h % 1000) / 1000, r2 = ((h >>> 10) % 1000) / 1000, r3 = ((h >>> 20) % 1000) / 1000, w = 0.86 + r1 * 0.28;
@@ -268,14 +274,16 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
       lodSets.push({ file, near: mn, far: mf, mats: ms, cols: part === 'leaf' ? cl : cb, pos: ps });
     }
   }
-  grp.userData.procTrees = procN; grp.userData.procKinds = proc.size;
-  const last = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3(), cp = new THREE.Vector3(), fw = new THREE.Vector3(), dv = new THREE.Vector3();
+  let palmSet = palmField(palms, shadows, detail); if (palmSet.meshes.length) grp.add(...palmSet.meshes);
+  grp.userData.procTrees = procN + palms.length; grp.userData.procKinds = proc.size;
+  let lastZoom = 0; const last = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3(), cp = new THREE.Vector3(), fw = new THREE.Vector3(), dv = new THREE.Vector3();
   /** Put each textured plant in its near (full) or far (simplified) mesh and skip the ones well behind the
    *  camera (instanced meshes can't frustum-cull per instance). Cheap; call a few times a second. */
   grp.userData.updateLod = (cam: THREE.Camera, force = false) => {
     cam.getWorldPosition(cp); cam.getWorldDirection(fw); fw.y = 0; fw.normalize();
-    if (!force && last.distanceToSquared(cp) < 2.25 && lastDir.dot(fw) > 0.97) return; last.copy(cp); lastDir.copy(fw);
-    let nFar = 0;
+    const zoom = Math.min(4, Math.max(1, Math.tan(0.611) / Math.tan(((cam as THREE.PerspectiveCamera).fov ?? 70) * Math.PI / 360))); // t213: looking through a scope keeps the palms' near levels
+    if (!force && last.distanceToSquared(cp) < 2.25 && lastDir.dot(fw) > 0.97 && Math.abs(zoom - lastZoom) < 0.05 * lastZoom) return; last.copy(cp); lastDir.copy(fw); lastZoom = zoom;
+    let nFar = palmSet.update(cp, fw, zoom);
     for (const s of lodSets) {
       let a = 0, b = 0; const R = LOD_FAR[s.file] ?? 26;
       for (let i = 0; i < s.mats.length; i++) {
@@ -292,10 +300,13 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
   };
   grp.userData.texKinds = lodSets.length;
   /** Runtime quality drop (slow frames): cheaper plant materials, no shadows. */
-  grp.userData.setDetail = (dl: number) => grp.traverse((o) => { const m = o as THREE.InstancedMesh;
+  grp.userData.setDetail = (dl: number) => {
+    if (palms.length) { palmSet.dispose(); palmSet = palmField(palms, shadows && dl > 0, dl); grp.add(...palmSet.meshes); last.setX(1e9); } // t213: the palms' own cheaper levels
+    grp.traverse((o) => { const m = o as THREE.InstancedMesh;
     const pr = m.userData.proc as { part: ProcPart; kind: ProcKind; burnt: boolean } | undefined;
     if (pr) { m.material = inBreeze(procMaterial(pr.part, pr.kind, dl, pr.burnt), !pr.burnt && pr.kind !== 'dead'); if (dl === 0) m.castShadow = m.receiveShadow = false; return; }
     if (!m.userData.texModel) return; m.material = inBreeze(matFor(m.userData.texModel as TexModel, dl, !!m.userData.burnt), !m.userData.burnt && !String(m.userData.flora).startsWith('boulder') && m.userData.flora !== 'dead'); if (dl === 0) m.castShadow = m.receiveShadow = false; });
+  };
   await Promise.all([...groups].map(async ([key, list]) => {
     const kind = key.split('#')[0] as FloraKind, burnt = key.endsWith('#b');
     for (const part of await load(kind, burnt)) {
