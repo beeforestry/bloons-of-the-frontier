@@ -48,7 +48,7 @@ const start = async (page, btn, map = 'tropical') => {
   await page.click('#menu-survival'); await page.waitForSelector('#ov-solo');
   await page.selectOption('#ov-map', map); await page.selectOption('#ov-min', '5'); await page.selectOption('#ov-bots', '0');
   await page.click(btn); await page.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await page.click('.ov-pick[data-cls="marine"]');
-  const t0 = Date.now(); while (Date.now() - t0 < 40000) { if (await page.evaluate(() => { if (!window.__possess?.cur) return false; window.__fp0 = window.__overrun.ov.me.fp.join(); window.__overrun.bare(); return true; })) return true; // t214: perks he starts with noted, then off await page.waitForTimeout(200); } return false;
+  const t0 = Date.now(); while (Date.now() - t0 < 40000) { if (await page.evaluate(() => { if (!window.__possess?.cur) return false; window.__fp0 = window.__overrun.ov.me.fp.join(); window.__overrun.bare(); return true; })) return true; /* t214: perks he starts with noted, then off */ await page.waitForTimeout(200); } return false;
 };
 /** a bug ~d px straight ahead, the crosshair on it */
 const target = (id, d = 160) => E(([id, d]) => { const o = window.__overrun; o.killMobs(); o.spawnNear(id, 1, d); const e = [...o.ov.mobs][0]; e.ov.biteCd = 99; const c = window.__possess.cur; c.aimAt(e.x, e.y, c.standAt(e.x, e.y) + 0.6); return e.uid; }, [id, d]);
