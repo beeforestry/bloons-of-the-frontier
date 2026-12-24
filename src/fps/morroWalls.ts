@@ -4,7 +4,7 @@
 // and a raised half-round cordon ~2 m below the top — the scarp / cordon / parapet profile of the HABS PR-48 elevations
 // (sheets 22-36). The Plaza de Armas and the lower court keep their own facades (morro93), so they are left out.
 import * as THREE from 'three';
-import { FORT, PLAZA, type FortGrid } from './morro3d';
+import { ASHLAR_GLSL, FORT, PLAZA, type FortGrid } from './morro3d';
 import { COURT, RAMP, WIDE, CASEMATE, weathered, tex } from './morro93';
 
 export const WALL_TUNE = {
@@ -47,7 +47,7 @@ function simplify(pts: P2[], tol: number): P2[] {
 
 export interface WallStats { walls: number; metres: number; tris: number }
 
-export function morroWalls(f: FortGrid & { sharpened?: boolean }, S: number): { group: THREE.Group; stats: WallStats } {
+export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Array }, S: number): { group: THREE.Group; stats: WallStats } {
   const C = FORT.cols, R = FORT.rows, n = C * R, cell = FORT.step * S, T = WALL_TUNE;
   const h = f.h, rad = Math.max(1, Math.round(T.radius / cell));
   if (!f.sharpened) (f as { hBefore?: Float32Array }).hBefore = h.slice(); // for the reachability check (routes must survive the reshaping)
@@ -112,6 +112,7 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean }, S: number): { 
   // geometry
   const fpos: number[] = [], fuv: number[] = [], fidx: number[] = [], cpos: number[] = [], cuv: number[] = [], cidx: number[] = [];
   let walls = 0, metres = 0; const dbg: number[][][] = [];
+  const spans: { x: number; y: number; nx: number; ny: number; top: number; foot: number; reach: number }[][] = [];
   const tol = T.simplify / cell, minL = T.minLen / cell;
   for (const raw of lines) {
     const pts = simplify(raw, tol); if (pts.length < 2) continue;
@@ -149,6 +150,7 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean }, S: number): { 
         if (nh < h[k] && h0[k] > 0.7) h[k] = nh;
       }
     }
+    if (!f.sharpened) spans.push(V.map((v) => ({ ...v }))); // t212
     for (const v of V) v.reach = Math.max(cell, T.faceW * (v.top - v.foot)); // the face now ends where the steep face does
     const base = fpos.length / 3, cbase = cpos.length / 3; let u = 0;
     V.forEach((v, i) => {
@@ -169,6 +171,27 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean }, S: number): { 
     }
     walls++; metres += len * cell; dbg.push(V.map((v) => [+v.x.toFixed(1), +v.y.toFixed(1), +v.nx.toFixed(2), +v.ny.toFixed(2), +v.top.toFixed(1), +v.foot.toFixed(1), +v.reach.toFixed(1)]));
   }
+  // t212: what is DRAWN of the lidar behind a rebuilt face. The 0.5 m grid can't follow the face's slope, so its wall poked out through
+  // the masonry in pale / dark shards. The drawn grid drops to the foot right behind the wall's top line, hidden by the face; walking,
+  // shooting and the navmesh keep reading f.h (the sloped face).
+  if (!f.sharpened) {
+    const vis = (f.vis = h.slice()), sk = T.skin / cell;
+    for (const V of spans) for (let i = 0; i < V.length - 1; i++) {
+      const A = V[i], B = V[i + 1]; if (A.top - A.foot < 3 || B.top - B.foot < 3) continue;
+      const ex = B.x - A.x, ey = B.y - A.y, L2 = ex * ex + ey * ey || 1, el = Math.sqrt(L2); let nx = -ey / el, ny = ex / el; if (nx * (A.nx + B.nx) + ny * (A.ny + B.ny) < 0) { nx = -nx; ny = -ny; }
+      const fw = (v: typeof A) => Math.max(1, (T.faceW * (v.top - v.foot)) / cell), far = Math.max(fw(A), fw(B)) + 2;
+      const xs = [A.x, B.x, A.x + A.nx * far, B.x + B.nx * far], ys = [A.y, B.y, A.y + A.ny * far, B.y + B.ny * far];
+      for (let r = Math.max(0, Math.floor(Math.min(...ys)) - 1); r <= Math.min(R - 1, Math.ceil(Math.max(...ys)) + 1); r++) for (let c = Math.max(0, Math.floor(Math.min(...xs)) - 1); c <= Math.min(C - 1, Math.ceil(Math.max(...xs)) + 1); c++) {
+        // the face between two corners is a skewed quad: at depth d its edge runs from A + nA d to B + nB d
+        const d = (c - A.x) * nx + (r - A.y) * ny; if (d <= 0.3 || d > far) continue;
+        const da = d / Math.max(0.3, A.nx * nx + A.ny * ny), db = d / Math.max(0.3, B.nx * nx + B.ny * ny), ta = ((A.nx * ex + A.ny * ey) * da) / L2, tb = 1 + ((B.nx * ex + B.ny * ey) * db) / L2;
+        const t = (((c - A.x) * ex + (r - A.y) * ey) / L2 - ta) / Math.max(0.05, tb - ta); if (t < 0 || t > 1) continue;
+        const k = r * C + c, foot = A.foot + (B.foot - A.foot) * t, w = fw(A) + (fw(B) - fw(A)) * t;
+        if (Dm[k] <= T.level && h[k] > foot + 1 && mx[k] - h[k] <= T.level) continue; // a deck of its own (the inside of a corner)
+        if (d < w + sk) { if (vis[k] > foot) vis[k] = foot; } else if (h0[k] > 0.7 && vis[k] > foot + 0.15) vis[k] = foot + 0.15;
+      }
+    }
+  }
   f.sharpened = true;
   const group = new THREE.Group(); group.name = 'morro_walls'; group.userData.debug = dbg; group.userData.raw = lines.length;
   const mk = (pos: number[], uv: number[], idx: number[], mat: THREE.Material, name: string) => {
@@ -178,9 +201,12 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean }, S: number): { 
     const m = new THREE.Mesh(g, mat); m.name = name; m.castShadow = m.receiveShadow = true; group.add(m); return idx.length / 3;
   };
   // stone: the scanned coral wall, greyed (reference photos) + weathered()'s world-space rain streaks and wash
-  const stoneTex = tex('mr_coral'), face = weathered(0xe6e2d8, stoneTex, 0.45, 0.3, THREE.DoubleSide), cord = weathered(0xf2eee6, stoneTex, 0.25, 0.15, THREE.DoubleSide);
-  const grey = (m: THREE.MeshStandardMaterial) => { const prev = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 0.35);'); }; const k = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (k ? k() : '') + 'grey'; return m; };
-  const tris = mk(fpos, fuv, fidx, grey(face), 'morro_wall_faces') + mk(cpos, cuv, cidx, grey(cord), 'morro_cordon');
+  const stoneTex = tex('mr_coral'), face = weathered(0xd6cfbf, stoneTex, 0.5, 0.4, THREE.DoubleSide), cord = weathered(0xe4ddcf, stoneTex, 0.3, 0.2, THREE.DoubleSide);
+  face.envMapIntensity = cord.envMapIntensity = 0.7; // t212: the shaded sides were almost white under the sky light
+  const grey = (m: THREE.MeshStandardMaterial, blocks: boolean) => { const prev = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + ASHLAR_GLSL)
+    .replace('#include <map_fragment>', `#include <map_fragment>
+ { vec3 q = mix(diffuseColor.rgb, vec3(0.33, 0.30, 0.235) * diffuse, 0.42); q = mix(vec3(dot(q, vec3(0.2126, 0.7152, 0.0722))), q, 0.6); ${blocks ? 'vec2 bl = ashlar(vMapUv * 3.4, texture2D(map, vMapUv * 0.31).g * 1.6); q *= bl.x * (1.0 - 0.5 * bl.y) * vec3(1.03, 0.985, 0.92);' : ''} diffuseColor.rgb = q; }`); }; const k = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (k ? k() : '') + 'grey' + blocks; return m; }; // t212: coursed blocks, softer blotches
+  const tris = mk(fpos, fuv, fidx, grey(face, true), 'morro_wall_faces') + mk(cpos, cuv, cidx, grey(cord, false), 'morro_cordon');
   return { group, stats: { walls, metres: Math.round(metres), tris } };
 }
 

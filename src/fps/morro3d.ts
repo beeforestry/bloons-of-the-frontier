@@ -14,7 +14,7 @@ export const FORT = { x0: 1682, y0: 642, step: 4, cols: 540, rows: 500, off: -5 
 /** t99: a fine first-person heightfield window (El Morro's FORT, Isla de Cabras' CABRAS). */
 export type FineWin = { x0: number; y0: number; step: number; cols: number; rows: number; off: number };
 /** t99 fortMesh options: `ext` = the extra Isla de Cabras floor classes (3 sand .. 7 brick); `skipBelow` = drop chunks lying wholly under this height (open sea). */
-export interface FortMeshOpts { win?: FineWin; ext?: boolean; skipBelow?: number; quadBelow?: number }
+export interface FortMeshOpts { win?: FineWin; ext?: boolean; skipBelow?: number; quadBelow?: number; /** t212: heights to draw, when they differ from the ones you walk on (behind the rebuilt walls) */ heights?: Float32Array }
 export interface FortGrid { h: Float32Array; cls: Uint8Array }
 /** Plaza de Armas outline (game px) — the long sunken court with the well, traced on the aerial. */
 export const PLAZA: [number, number][] = [[2477, 1305], [2520, 1300], [2560, 1420], [2655, 1560], [2560, 1915], [2477, 1905]];
@@ -111,7 +111,7 @@ function star(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
  * `step` = samples per vertex (1 = 0.5 m, 2 = 1 m). Wall faces get ochre plaster + mould streaks; decks/lawns keep the photo.
  */
 export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: number, mapH: number, step: number, base: THREE.MeshLambertMaterial, fl?: Uint8Array, o: FortMeshOpts = {}): THREE.Group {
-  const FORT = o.win ?? FORT_WIN;
+  const FORT = o.win ?? FORT_WIN, hts = o.heights ?? f.h;
   const cols = Math.floor((FORT.cols - 1) / step) + 1, rows = Math.floor((FORT.rows - 1) / step) + 1;
   const pos = new Float32Array(cols * rows * 3), uv = new Float32Array(cols * rows * 2), cls = new Float32Array(cols * rows), flo = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -119,7 +119,7 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     const px = FORT.x0 + i * FORT.step, py = FORT.y0 + j * FORT.step;
     // window border sinks 1.5 m (a skirt under the lidar terrain that surrounds it -> no cracks at the seam)
     const edge = r === 0 || c === 0 || r === rows - 1 || c === cols - 1;
-    pos[k * 3] = px * S; pos[k * 3 + 1] = f.h[s] - (edge ? 1.5 : 0); pos[k * 3 + 2] = py * S;
+    pos[k * 3] = px * S; pos[k * 3 + 1] = hts[s] - (edge ? 1.5 : 0); pos[k * 3 + 2] = py * S;
     uv[k * 2] = px / mapW; uv[k * 2 + 1] = 1 - py / mapH; cls[k] = f.cls[s]; flo[k] = fl ? fl[s] : 0;
   }
   // t134: packed-earth mask (floor class 1) blurred over ~1 m, thresholded in the shader -> smooth path / plaza outlines
@@ -231,7 +231,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     sh.uniforms.t_pl = { value: pl }; sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;' + (ext ? '\nattribute vec4 aM1; attribute vec2 aM2; varying vec4 vM1; varying vec2 vM2;' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa; vFN = normalize(mat3(modelMatrix) * objectNormal);' + (ext ? ' vM1 = aM1; vM2 = aM2;' : ''));
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;' + (ext ? ' varying vec4 vM1; varying vec2 vM2;' : '') + ' uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + WALL_GLSL)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat fortWall = 0.0; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;' + (ext ? ' varying vec4 vM1; varying vec2 vM2;' : '') + ' uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + WALL_GLSL)
       .replace('//#gdet_lawn', `  lawnK = dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy) * (1.0 - smoothstep(0.4, 0.6, vEa))${ext ? ' * (1.0 - smoothstep(0.3, 0.6, vM1.y + vM1.z + vM1.w + vM2.x + vM2.y))' : ''} * (1.0 - smoothstep(0.44, 0.56, ${ext ? 'vM1.x' : 'vFl'}));`)
       .replace('//#gdet_end', `{
   // t80: wall faces of the fort -> weathered ochre plaster / rubble stone with black mould streaks (El Morro ground photos)
@@ -250,6 +250,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     c *= 1.0 - 0.38 * smoothstep(2.2, 2.28, dTop) * smoothstep(2.75, 2.35, dTop) * tall;   // shadow under the roll
     c *= mix(1.0, 1.08, smoothstep(1.7, 0.4, dTop) * tall);                                 // parapet a little paler (newer render)
     diffuseColor.rgb = mix(diffuseColor.rgb, c, wall); ntDH = mix(ntDH, wsl, wall);   // masonry relief
+    fortWall = wall;
   }
   // t134: steep faces NOT classed as masonry (dry-moat sides, the shore under the sea bastions) were the aerial photo smeared
   // down a cliff (green 'grass walls', vertical wood-grain stripes). El Morro's moat is faced in masonry on both sides and the
@@ -266,6 +267,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     float mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0);
     vec3 c = mix(rock, m * 0.9, mas) * (0.8 + 0.2 * smoothstep(-2.0, 6.0, vGW.y));
     diffuseColor.rgb = mix(diffuseColor.rgb, c, cliff); ntDH = mix(ntDH, mix(ntTS * 1.4, msl, mas), cliff);
+    fortWall = max(fortWall, cliff * mas);
   }
   // t93: floors (flat faces only). 1 = reddish packed earth / aggregate (Plaza de Armas, lower court, garita walks),
   // 2 = pale worn lime-concrete gun deck (terreplein); the aerial keeps the large-scale stains on the decks.
@@ -298,9 +300,11 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     diffuseColor.rgb = mix(a, d * ntMacro(vGW.xz), flt93 * 0.82 * dk93); ntDH = mix(ntDH, dsl, flt93 * dk93);
   }${ext ? EXT_GLSL : ''}
 }`);
+    // t212: masonry in the shade gets the sky light its rebuilt neighbours (morroWalls) get from the environment map: it was almost black next to them
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.72, 1.66, 1.56), fortWall);');
     if (!sh.fragmentShader.includes('t80: wall faces')) console.warn('fort shader: //#gdet_end anchor missing, fort floors / walls fall back to plain ground'); // t172
   };
-  mat.customProgramCacheKey = () => prevKey() + '|fort93ntd' + (ext ? 'x172' : '');
+  mat.customProgramCacheKey = () => prevKey() + '|fort93ntf' + (ext ? 'x172' : '');
   mat.needsUpdate = true;
   return mat;
 }
@@ -326,7 +330,18 @@ const EXT_GLSL = `
     if (w6 > 0.002) { vec3 t = ntTex(t_cobble, q / 1.8, NT_STONES).rgb / vec3(0.3016, 0.276, 0.2305); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.28) * clamp(t, 0.4, 1.7), (1.0 - wall) * w6); }
     if (w7 > 0.002) { vec3 t = texture2D(t_br, q / 1.6).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, t * vec3(1.05, 0.95, 0.9) * (0.75 + al * 1.2), fx * 0.85 * w7); }
   }`;
-const WALL_GLSL = `
+/** t212: the walls are laid in rough courses of sandstone blocks, not poured rubble: x = this block's shade, y = mortar joint (fades out
+ *  with distance). `p` = metres along and up the wall, `w` = 0..1 noise that keeps the lines from being ruler-straight. */
+export const ASHLAR_GLSL = `
+float ashH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+vec2 ashlar(vec2 p, float w) {
+  float aa = max(fwidth(p.x), fwidth(p.y)); p += (w - 0.5) * vec2(0.10, 0.07);
+  float r = floor(p.y / 0.44), fy = fract(p.y / 0.44), bw = 0.78 + 0.5 * ashH(vec2(r, 3.0)), x = p.x / bw + ashH(vec2(r, 7.0)) * 5.0, c = floor(x), fx = fract(x);
+  float d = min(min(fx, 1.0 - fx) * bw, min(fy, 1.0 - fy) * 0.44) - 0.012 * w;
+  return vec2(0.88 + 0.24 * ashH(vec2(c, r)), (1.0 - smoothstep(0.004, 0.026 + aa, d)) / (1.0 + aa * 22.0));
+}
+`;
+const WALL_GLSL = ASHLAR_GLSL + `
 vec2 ntWS = vec2(0.0);   // height slope of the last wallCol() (masonry relief)
 vec3 wallCol(vec2 p) {
   // t130: the scanned textures carry the colour (was flat colours x texture brightness, which smeared into a cliff-like look)
@@ -334,12 +349,13 @@ vec3 wallCol(vec2 p) {
   vec3 st2 = texture2D(t_st, p / 9.5 + 0.31).rgb, pl = ntTex(t_pl, p / 2.6, NT_UPRIGHT).rgb;
   vec4 gm = texture2D(t_gr, p / vec2(11.0, 16.0)); float big = texture2D(t_gr, p / 31.0 + 0.37).b;
   // reference photos: weathered grey-brown stone, darker and greyer than the scan, with buff / ochre patches
-  vec3 sc = mix(st, st2, 0.35); float sl = dot(sc, vec3(0.2126, 0.7152, 0.0722));
+  vec3 sc = mix(mix(st, st2, 0.35), vec3(0.33, 0.30, 0.235), 0.42); float sl = dot(sc, vec3(0.2126, 0.7152, 0.0722));
   float buff = smoothstep(0.5, 0.78, big);                                                // occasional buff / ochre patches
   vec3 stone = mix(vec3(sl) * vec3(0.98, 0.97, 0.94), sc, 0.3 + 0.45 * buff) * (0.8 + 0.34 * big);   // grey weathered stone (reference photos)
   float pll = dot(pl, vec3(0.2126, 0.7152, 0.0722));
   vec3 ochre = mix(vec3(pll), pl, 0.35) * vec3(1.12, 1.07, 0.95) * (0.95 + big * 0.25);      // remains of the pale lime render (cream, reference photos)
   float plaster = smoothstep(0.86, 0.97, big * 0.75 + (1.0 - gm.g) * 0.3);                   // scattered patches only, mostly fallen off
+  vec2 bl = ashlar(p, gm.g); stone *= bl.x * (1.0 - 0.5 * bl.y) * vec3(1.03, 0.985, 0.92);
   vec3 c = mix(stone, ochre, plaster * 0.85);
   return c * (1.0 - gm.r * 0.32) * 1.08 * ntMacro(p * vec2(1.0, 1.6));                    // anti-tiling macro breakup                                                    // soft rain / mould streaks (was 0.7: read as wood grain)
 }`;
