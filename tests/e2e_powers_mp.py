@@ -42,7 +42,7 @@ with sync_playwright() as p:
     until(cl, "window.__game && __game.mp() && __game.mp().snaps > 3", 25000)
     for pg in pages: pg.click('.ov-pick[data-cls="marine"]')
     check(bool(until(host, "window.__overrun.inFP() && window.__overrun.state().phase === 'live'", 40000)) and bool(until(cl, "window.__overrun.inFP()", 40000)), 'both in first person')
-    host.evaluate("() => { const o = window.__overrun; o.noSpawn(true); o.noBrains(true); o.noEvents(true); o.killMobs(); o.setDowns(1, 10); o.killUnit(10); }")
+    host.evaluate("() => { const o = window.__overrun; o.noSpawn(true); o.noBrains(true); o.noEvents(true); o.killMobs(); o.setDowns(1, 10); o.killUnit(10); setInterval(() => { for (const m of o.ov.mobs) if (m.turnedBy < 0) m.ov.biteCd = 9; for (const n of [0, 1]) { const u = o.ov.player(n).unit; if (!u?.alive) continue; if (n === 0 && o.ov.powers.stats.rams) window.__hurt = Math.max(window.__hurt ?? 0, u.health.max - u.health.hp); u.health.hp = u.health.max; } }, 50); }")  # the survivors stand still here: keep them alive, or the match ends
     cl.evaluate("() => { const P = window.__overrun.ov.powers; window.__c = { lobs: 0, smoke: 0 }; setInterval(() => { window.__c.lobs = Math.max(window.__c.lobs, P.lobs.length); window.__c.smoke = Math.max(window.__c.smoke, window.__game.g.smokeClouds.length); }, 20); }")
     turn = "(id) => { const o = window.__overrun; o.ov.action(10, 'turn', { id }); o.skipRespawn(); }"
     until(host, "['turning', 'turned'].includes(window.__overrun.ov.player(10).role)")
@@ -54,8 +54,10 @@ with sync_playwright() as p:
     check(bool(until(cl, "window.__c.lobs > 0", 8000)), 'its boulder flies on the guest\'s screen'); check(bool(until(cl, "window.__overrun.ov.powers.stats.booms > 0", 8000)), '…and lands there')
     n = cl.evaluate("window.__overrun.ov.powers.stats.booms"); hb = host.evaluate("window.__overrun.ov.powers.stats.booms"); time.sleep(1); check(cl.evaluate("window.__overrun.ov.powers.stats.booms") == n == hb == 1, f'once on each screen ({hb} / {n})')
     s0 = cl.evaluate("window.__overrun.ov.powers.stats.stomps")
-    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy; let n = 0; window.__w = setInterval(() => { e.x += 0.18 / o.ov.S; o.ov.powers.stomp(e, 0.18, false); if (++n > 90) clearInterval(window.__w); }, 33); }")
-    check(bool(until(cl, f"window.__overrun.ov.powers.stats.stomps > {s0} + 1", 9000)), 'its steps shake the guest\'s ground too')
+    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy; let n = 0, k = 1, t = performance.now(); window.__w = setInterval(() => { const now = performance.now(), m = Math.min(1, (now - t) * 0.004); t = now; if ((n += m) > 5) { n = 0; k = -k; } e.x += k * m / o.ov.S; o.ov.powers.stomp(e, m, false); }, 33); }") # to and fro at 4 m/s, 5 m each way
+    h0 = host.evaluate("window.__overrun.ov.powers.stats.stomps"); until(host, f"window.__overrun.ov.powers.stats.stomps >= {h0} + 6", 40000)  # as long as six steps take on this machine
+    until(cl, f"window.__overrun.ov.powers.stats.stomps > {s0} + 1", 5000); host.evaluate('clearInterval(window.__w)')
+    nh, nc = host.evaluate("window.__overrun.ov.powers.stats.stomps") - h0, cl.evaluate("window.__overrun.ov.powers.stats.stomps") - s0; check(nh >= 6 and nc >= 3, f"its steps shake the guest's ground too ({nh} on the host, {nc} on the guest)")
     # hurt on the host: the bar on the guest's screen goes down, then it heals
     host.evaluate("() => { const e = window.__overrun.ov.player(10).enemy; e.takeDamage(window.__game.g, 900, 'bullet'); }")
     hp = until(cl, "(() => { const e = window.__game.g.enemies.find((e) => e.alive && e.data.id === 'boss_dreadnought'); return e && e.hp < e.maxHp - 500 && e.hp; })()"); check(bool(hp) and bool(until(cl, f"(() => {{ const e = window.__game.g.enemies.find((e) => e.alive && e.data.id === 'boss_dreadnought'); return e && e.hp > {hp} + 60; }})()", 20000)), 'left alone it heals, on the guest\'s screen too')
@@ -68,11 +70,15 @@ with sync_playwright() as p:
     host.evaluate("() => { const o = window.__overrun; o.setDowns(1, 1); o.killUnit(1); }"); until(cl, "window.__overrun.screen().includes('turn')", 20000); cl.click('.ov-pick[data-mon="boss_zeppelin"]'); time.sleep(0.5); host.evaluate("() => window.__overrun.skipRespawn()")
     check(bool(until(cl, "window.__possess.cur?.obj?.data?.id === 'boss_zeppelin' && window.__possess.cur.third", 40000)), 'the guest flies the Zeppelin, in third person')
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(1).enemy, u = o.ov.player(0).unit; window.__u = { x: u.x, y: u.y }; u.health.hp = u.health.max; e.x = u.x - 20 / o.ov.S; e.y = u.y; e.ov.alt = window.__possess.cur.standAt(e.x, e.y) + 3; e.ov.vel = [0, 0, 0]; }"); time.sleep(1.2)
-    cl.evaluate("() => { const c = window.__possess.cur; c.yaw = -Math.PI / 2; c.pitch = -0.05; c.setMove(0, -1); }")
-    ram = until(host, "(() => { const o = window.__overrun, u = o.ov.player(0).unit; return o.ov.powers.stats.rams > 0 && u && u.health.hp < u.health.max && [o.ov.powers.stats.rams, Math.round(u.health.max - u.health.hp)]; })()", 25000); check(bool(ram), f'flying into the host\'s survivor hurts them {ram}')
-    cl.evaluate("() => window.__possess.cur.setMove(0, 0)"); time.sleep(2.5)
-    pos = "(() => { const o = window.__overrun, e = [...window.__game.g.enemies].find((q) => q.alive && q.data.id === 'boss_zeppelin'); return e && [e.x * o.ov.S, e.y * o.ov.S, e.ov.alt]; })()"; a, b = host.evaluate(pos), cl.evaluate(pos)
-    d = sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 if a and b else 99; check(d < 1.5, f'at rest both screens have it in the same place ({d:.2f} m apart)')
+    cl.evaluate("() => { const c = window.__possess.cur; c.yaw = -Math.PI / 2; c.pitch = -0.05; c.setMove(1, 0); }")
+    ram = until(host, "(() => { return window.__hurt > 20 && [window.__overrun.ov.powers.stats.rams, Math.round(window.__hurt)]; })()", 25000); check(bool(ram), f'flying into the host\'s survivor hurts them {ram}')
+    cl.evaluate("() => window.__possess.cur.setMove(0, 0)"); time.sleep(3)
+    pos = "(() => { const o = window.__overrun, e = [...window.__game.g.enemies].find((q) => q.alive && q.data.id === 'boss_zeppelin'); return e && [e.x * o.ov.S, e.y * o.ov.S, e.ov.alt]; })()"
+    for _ in range(12): # it eases over with every snapshot
+        a, b = host.evaluate(pos), cl.evaluate(pos); d = sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 if a and b else 99
+        if d < 0.5: break
+        time.sleep(1)
+    check(d < 0.5, f'at rest both screens settle on the same place ({d:.2f} m apart)')
     for b in procs: b.close()
 check(not errors, f'no page errors {errors[:3]}')
 print('FAILS:', len(fails))

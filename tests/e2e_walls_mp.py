@@ -42,7 +42,8 @@ with sync_playwright() as p:
     check(bool(until(cl, "window.__possess?.cur?.fort", 60000)), 'guest in first person, walls loaded')
     cl.evaluate("() => { window.__possess.cur.renderer.render = () => {}; }")
     host.evaluate("() => { window.__game.g.hq.health.hp = window.__game.g.hq.health.max = 1e7; }")
-    check(bool(until(cl, 'window.__possess.cur.rescues > 0', 8000)), 'landed boxed in on top of a wall: put on open ground')
+    # t209: a wall top is no trap any more (you jump down), so being put elsewhere is only for real pits
+    check(bool(until(cl, '(() => { const c = window.__possess.cur; return c.landed && !c.pit(c.obj.x, c.obj.y); })()', 15000)), 'wherever it landed, it can walk or jump away')
     P = "[window.__possess.cur.obj.x, window.__possess.cur.obj.y]"; HP = "(() => { const u = window.__game.g.units.find(u => u.alive && u.possessedBy === 1); return u ? [u.x, u.y] : null; })()"
     worst, jump, moved, last = 0, 0, 0, cl.evaluate(P)
     cl.keyboard.down('w')

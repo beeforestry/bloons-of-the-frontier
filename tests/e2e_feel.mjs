@@ -19,7 +19,7 @@ const OUT = path.join(ROOT, 'screenshots', 'feel'); mkdirSync(OUT, { recursive: 
 let srv = null, base = urlArg;
 if (!base) {
   const port = 5300 + Math.floor(Math.random() * 500);
-  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST ?? path.join(ROOT, 'dist')], { stdio: 'ignore' });
   base = `http://127.0.0.1:${port}/`;
   await new Promise((r) => setTimeout(r, 800));
 }
@@ -121,11 +121,13 @@ try {
   console.log('enemies');
   await E(() => window.__overrun.spawnNear('hunter', 1, 90));
   check(await until(() => { for (const [e, a] of window.__possess.cur.eAnim) if (e.alive && e.data.id === 'hunter') return a.born > 0; return false; }, 15000), 'a freshly spawned bug rises out of the ground (with a dust burst)');
-  const aim = () => E(() => { const c = window.__possess.cur, e = [...window.__overrun.ov.mobs].find((m) => m.alive && m.data.id === 'hunter'); if (e) { if (e.maxHp < 5000) e.hp = e.maxHp = 5000; e.x = c.obj.x + 60; e.y = c.obj.y; c.aimAt(e.x, e.y, 0.6); } });
+  const aim = () => E(() => { const c = window.__possess.cur, e = [...window.__overrun.ov.mobs].find((m) => m.alive && m.data.id === 'hunter'); if (e) { if (e.maxHp < 5000) e.hp = e.maxHp = 5000; e.x = c.obj.x + 60; e.y = c.obj.y; c.aimAt(e.x, e.y, c.standAt(e.x, e.y) + 0.6); } });
+  // the strongest flinch of every frame drawn (looked at now and then, a slow machine misses the peak)
+  await E(() => { window.__fl = 0; const f = () => { for (const [e, a] of window.__possess.cur?.eAnim ?? []) if (e.alive && e.data.id === 'hunter') window.__fl = Math.max(window.__fl, a.fl); requestAnimationFrame(f); }; requestAnimationFrame(f); });
   await aim(); await E(() => window.__possess.cur.setFire(true));
   let fl = 0, hit = 0; const t0 = Date.now();
   while (Date.now() - t0 < 15000 && (fl < 0.3 || !hit)) { await aim(); await pg.waitForTimeout(150);
-    fl = Math.max(fl, await E(() => { let m = 0; for (const [e, a] of window.__possess.cur.eAnim) if (e.alive && e.data.id === 'hunter') m = Math.max(m, a.fl); return m; }));
+    fl = await E(() => window.__fl);
     hit = hit || (await E(() => window.__possess.cur.state().feel.cross.includes('hit') ? 1 : 0)); }
   await shot('e_flinch');
   check(fl > 0.3, `a hit bug flinches and flashes red (flinch ${fl.toFixed(2)})`);

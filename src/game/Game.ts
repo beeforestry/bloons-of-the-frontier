@@ -1066,7 +1066,7 @@ export class Game {
     const reach = m.reach ?? Infinity; // t137: the first wall along the crosshair (first person)
     let tgt = m.target && m.target.alive && dist(m.target, tw) <= Math.min(range * 1.25, reach) + m.target.data.radius ? m.target : null;
     if (!tgt && m.assist !== 0 && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, Math.min(range * 1.1, reach, m.assist ?? Infinity), antiAir, 10);
-    this.stats.manualShots++; this.manualTgt = tgt;
+    this.stats.manualShots++; this.manualTgt = tgt ?? this.manualTgt; // t211: the screen clears it once shown; a miss later in the same slow frame doesn't hide a kill
     const direct = !!tgt && tgt === m.target;
     const c2: CombatStats = direct ? { ...c, damage: c.damage * MANUAL_BONUS, specialDamage: c.specialDamage != null ? c.specialDamage * MANUAL_BONUS : undefined } : c;
     if (!tgt) {
@@ -1091,7 +1091,7 @@ export class Game {
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
     if (!tgt && m.assist !== 0 && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
-    if (own) { this.stats.manualShots++; this.manualTgt = tgt; } // t197: an AI squadmate's shots aren't this screen's
+    if (own) { this.stats.manualShots++; this.manualTgt = tgt ?? this.manualTgt; } // t197: an AI squadmate's shots aren't this screen's
     if (tgt) {
       if (direct && own) this.stats.manualHits++;
       this.shotWeak = direct && m.zone && tgt === m.target ? { zone: m.zone, zoneUid: tgt.uid } : null; // t177 weakspots
