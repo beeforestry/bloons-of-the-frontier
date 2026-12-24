@@ -467,7 +467,7 @@ export class Sync {
       // t107: death events since the last snapshot (cosmetic: clients replay the break-apart locally)
       DE: g.deaths.filter((d) => d.seq > this.deSent).slice(-30).map((d) => [d.uid, d.id, DEATH_CAUSES.indexOf(d.cause), r2(d.dx), r2(d.dy), (d.layer ? 1 : 0) | (d.shatter ? 2 : 0) | (d.boss ? 4 : 0), Math.round(d.x), Math.round(d.y), r2(d.ang)]),
       T: g.towers.filter((t) => t.alive).map((t) => [t.uid, t.data.id, t.cell.c, t.cell.r, t.tier, t.owner, t.targeting, r1(t.health.hp), r1(t.disabledT), r1(t.abilityCd), t.sweep ? 1 : 0, t.farm?.crates ?? 0, t.possessedBy, r1(t.aim), Math.round(t.x), Math.round(t.y), t.fused ? 1 : 0, t.branch ?? -1]),
-      S: g.squads.filter((s) => s.alive).map((s) => [s.uid, s.data.id, s.owner, s.stance, s.targeting, Math.round(s.rally.x), Math.round(s.rally.y), s.units.filter((u) => u.alive).map((u) => [u.uid, u.index, Math.round(u.x), Math.round(u.y), r1(u.health.hp), u.stars, garCode(u), u.dropT > 0 ? 1 : 0, u.possessedBy]), (s.auto ? 1 : 0) | (s.manual ? 2 : 0), s.autoTask]),
+      S: g.squads.filter((s) => s.alive).map((s) => [s.uid, s.data.id, s.owner, s.stance, s.targeting, Math.round(s.rally.x), Math.round(s.rally.y), s.units.filter((u) => u.alive).map((u) => [u.uid, u.index, Math.round(u.x), Math.round(u.y), r1(u.health.hp), u.stars, garCode(u), u.dropT > 0 ? 1 : 0, u.possessedBy, ...(u.manual ? [r2(u.manual.aim), u.manual.lamp === false ? 1 : 0] : [])]), (s.auto ? 1 : 0) | (s.manual ? 2 : 0), s.autoTask]),
       B: g.buildings.filter((b) => b.alive).map((b) => [b.isHQ ? -1 : b.pad!.index, b.data.id, b.tier, r1(b.health.hp), b.build ? [r1(b.build.t), b.build.dur, b.build.to] : 0, b.queue.map((q) => [q.unitId, r1(q.t), q.dur, q.held]), Math.round(b.rally.x), Math.round(b.rally.y), b.owner]),
       X: g.barriers.filter((b) => b.alive).map((b) => [b.uid, b.data.id, Math.round(b.x), Math.round(b.y), b.lane, r1(b.hp), b.owner]),
       P: g.pickups.filter((p) => p.alive).map((p) => [p.uid, Math.round(p.x), Math.round(p.y), p.value, p.kind]),
@@ -644,7 +644,7 @@ export class Sync {
       // t80: a trooper climbed into / out of a parked vehicle -> the squad's unit type changed in place (same uids)
       if (sq.data.id !== id) { (sq as unknown as { data: typeof d }).data = d; for (const x of sq.units) (x as unknown as { data: typeof d }).data = d; }
       for (const ur of units) {
-        const [uuid, index, x, y, hp, stars, gar, drop, pby] = ur as [number, number, number, number, number, number, string | 0, number, number];
+        const [uuid, index, x, y, hp, stars, gar, drop, pby, aim, dark] = ur as [number, number, number, number, number, number, string | 0, number, number, number?, number?];
         useen.add(uuid);
         let u = this.h2l.get(uuid) as Unit | undefined;
         if (u && u.squad !== sq) { // t80: split off from its squad to drive alone — move the same Unit object (keeps possession)
@@ -658,7 +658,7 @@ export class Sync {
           sq.units.push(u); g.units.push(u); this.map(uuid, u);
         }
         const far = Math.hypot(u.x - x, u.y - y);
-        const mine = !!u.manual && pby === this.localPid; if (!mine) u.possessedBy = pby ?? -1;
+        const mine = !!u.manual && pby === this.localPid; if (!mine) { u.possessedBy = pby ?? -1; u.netAim = aim ?? null; if (dark != null) u.lampOff = !!dark; } // t216: where a teammate looks, for their body and flashlight
         if (mine && far < 60) { /* client-predicted possessed unit: keep local position */ }
         else if (far > 60 || far < 0.3) { u.x = x; u.y = y; } else { u.x += (x - u.x) * 0.35; u.y += (y - u.y) * 0.35; }
         u.health.hp = hp; u.stars = stars;

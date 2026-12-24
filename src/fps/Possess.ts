@@ -2763,9 +2763,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   private unitYaw(u: Unit, dt: number) {
     let r = this.yaws.get(u); if (!r) { r = { a: u.manual?.aim ?? (u.facing > 0 ? 0 : Math.PI), x: u.x, y: u.y }; this.yaws.set(u, r); }
-    let want = u.manual ? u.manual.aim : this.g.net === 'client' || this.ovr || u.moving ? r.a : u.facing > 0 ? 0 : Math.PI;
-    if (!u.manual && Math.hypot(u.x - r.x, u.y - r.y) > 2) { want = Math.atan2(u.y - r.y, u.x - r.x); r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * 0.35; r.x = u.x; r.y = u.y; return r.a; }
-    if (u.manual) { r.x = u.x; r.y = u.y; }
+    const aim = u.manual?.aim ?? (u.possessedBy >= 0 ? u.netAim : null); let want = aim ?? (this.g.net === 'client' || this.ovr || u.moving ? r.a : u.facing > 0 ? 0 : Math.PI);
+    if (aim == null && Math.hypot(u.x - r.x, u.y - r.y) > 2) { want = Math.atan2(u.y - r.y, u.x - r.x); r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * 0.35; r.x = u.x; r.y = u.y; return r.a; }
+    if (aim != null) { r.x = u.x; r.y = u.y; }
     r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * Math.min(1, dt * 12); return r.a;
   }
   /** Vehicle troops at real size. t77: Raider Buggy / Bulwark Scorpion = own per-tier Blender GLB (warthog_*, scorpion_* sprites);
