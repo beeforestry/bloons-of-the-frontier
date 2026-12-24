@@ -25,7 +25,7 @@ await pg.evaluate(() => { const g = window.__game.g; for (const e of window.__e)
 if (part !== 'fp') { // (after the first-person part this reuses the same game)
 // ---- rules, stepped by hand
 const r = await pg.evaluate(() => {
-  const g = window.__game.g, u = g.units[0]; g.paused = true; const e = g.spawnEnemy('apiarist', 300); e.maxHp = e.hp = 1e6; const base = u.rateMul, step = (o, s) => { let n = 0; for (let t = 0; t < s; t += 0.05) { const a = g.smokeClouds.length; e.update(0.05, g); g.tickSmoke(0.05); if (g.smokeClouds.length > a) n++; if (o) { o.x = e.x; o.y = e.y; } } return n; };
+  const g = window.__game.g, u = g.units[0]; g.paused = true; const e = g.spawnEnemy('apiarist', 300); e.maxHp = e.hp = 1e6; g.smokeClouds.length = 0; u.smokedT = 0; const base = u.rateMul, step = (o, s) => { let n = 0; for (let t = 0; t < s; t += 0.05) { const a = g.smokeClouds.length; e.update(0.05, g); g.tickSmoke(0.05); if (g.smokeClouds.length > a) n++; if (o) { o.x = e.x; o.y = e.y; } } return n; };
   let args = e.update.length; const p0 = e.progress; let made = 0; const orig = g.smokeCloud.bind(g); let info = null; g.smokeCloud = (...a) => { made++; info = a; orig(...a); };
   const run = (s, follow) => { for (let t = 0; t < s; t += 0.05) { e.update.call(e, ...(window.__updArgs ?? [g, 0.05])); g.tickSmoke(0.05); if (follow) { u.x = e.x + 20; u.y = e.y; } } };
   run(12, true); const inSmoke = u.rateMul / base, moved = e.progress - p0, clouds = made; u.x = e.x + 3000; run(0.2); const lingers = u.smokedT > 0; e.fumeT = 99; run(4.6); const after = u.rateMul / base, gone = g.smokeClouds.length;
