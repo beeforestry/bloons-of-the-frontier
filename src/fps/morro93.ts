@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assetUrl } from '../assetUrl';
+import { masonrySkin } from './masonry';
 import { FORT, PLAZA, fortH, grimeTex, type FortGrid, type GaritaSpot } from './morro3d';
 
 const MPP = 0.125; // El Morro metres per map px
@@ -383,7 +384,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   const group = new THREE.Group(); group.name = 'morro_t93';
   const tPl = tex('mr_plaster'), tOc = tex('mr_ochre'), tBr = tex('mr_brick'), tGv = tex('mr_gravel'), tEa = tex('mr_earth'), tDk = tex('mr_deck'), tP2 = tex('plaster');
   const M = {
-    weath: weathered(0xe2dacb, tPl), weathDim: weathered(0x6e665b, tPl, 0.5, 0.2), interior: weathered(0x4a433b, tPl, 0.4, 0.1),
+    weath: masonrySkin(weathered(0xe2dacb, tPl), { world: true }) /* t213: the ramp walls, casemates and garita walks were peeling pink plaster next to stone walls */, weathDim: masonrySkin(weathered(0x6e665b, tPl, 0.5, 0.2), { world: true, gain: 0.8 }), interior: weathered(0x4a433b, tPl, 0.4, 0.1),
     yellow: weathered(0xffd9a0, tOc, 0.3, 0.12) /* t130: Poly Haven yellow_plaster scan (was a streaky generic plaster tinted orange) */, white: weathered(0xf4efe3, tP2, 0.35, 0.05), vault: weathered(0xcfc9bb, tP2, 0.3, 0.05),
     brick: new THREE.MeshStandardMaterial({ map: tBr, color: 0xd8c4b4, roughness: 0.92 }), gravel: new THREE.MeshStandardMaterial({ map: tGv, color: 0xa99d88, roughness: 1 }),
     step: new THREE.MeshStandardMaterial({ map: tDk, color: 0x9a948a, roughness: 0.95 }), earth: new THREE.MeshStandardMaterial({ map: tEa, color: new THREE.Color().setRGB(3.4, 4.2, 4.4), roughness: 1 }),

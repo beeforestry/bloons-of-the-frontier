@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
 import { NT_GLSL, ntBumpChunk, ntUniforms } from './antiTile';
+import { GROUND_GLSL, groundTier } from './groundDetail';
 
 const NAMES = ['grass', 'sand', 'dirt', 'cobble', 'rock'] as const;
 // t50 warzone set (Poly Haven CC0): burned_ground_01, dry_ground_01 (cracked), brown_mud — swapped into the same slots
@@ -38,11 +39,30 @@ function load(war = false): Record<string, THREE.Texture> {
 
 export function waterNormal(): THREE.Texture { return load().water_n; }
 
+/** t213: bare earth and lawn as two surfaces with a ragged edge, instead of the photo's soft smear between them (medium / high).
+ *  gdFoot, gdDamp, gdSkip come from the fort's shader; the plain terrain leaves them at 0. */
+const LAND_GLSL = `
+  {
+    float land = (1.0 - wW) * (1.0 - wS) * (1.0 - smoothstep(0.22, 0.12, sat) * smoothstep(0.24, 0.14, ntLum(gdA))) * smoothstep(0.55, 0.8, max(vGNy, abs(normalize(cross(dFdx(vGW), dFdy(vGW))).y))) * (1.0 - gdSkip);
+    if (land > 0.002) {
+      // how green the photo is here, from its hue: 0 on red earth and sand, about a third on the pale paths, 1 on any lawn (green or parched)
+      float dry = dryLawn(gdA), veg = smoothstep(-0.42, 0.02, (s.g - s.r) / (mx - mn + 0.02)) * smoothstep(0.08, 0.2, sat); vec2 tf = gdTurf(vGW.xz, veg, gdFoot * 0.14 - 0.02); vec2 dh = vec2(0.0); vec3 e = vec3(0.0);
+      vec3 turf = diffuseColor.rgb; float full = smoothstep(0.8, 1.0, veg), gm = 0.9 + 0.25 * ntN(vGW.xz / 5.0);   // towards its edge the turf keeps the lawn's own green: the photo is already bleached by the sand there
+      turf = mix(lawnGreen(mix(0.105, dot(turf, vec3(0.2126, 0.7152, 0.0722)), 0.25) * ntLum(det)) * gm, mix(turf, lawnGreen(dot(turf, vec3(0.2126, 0.7152, 0.0722))) * gm, dry * 0.75), full);
+      if (tf.x < 0.998) { e = gdEarth(vGW.xz, gdA, gdDamp, gdFoot, dh) * (1.0 - 0.38 * tf.y); }   // darker where the turf's edge stands over it
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(e, turf, tf.x), land); ntDH = mix(ntDH, mix(dh, ntDH, tf.x), land); gdAmb = land * (1.0 - tf.x);
+    }
+  }`;
+/** t213: bare ground in the shade of a wall was close to black next to the wall itself (t212 gave the walls their share of the photo sky): give it some too. */
+const GROUND_SKY = 'reflectedLight.indirectDiffuse *= 1.0 + 0.95 * gdAmb;';
+
 /** Patch a Lambert ground material with splat-classified detail. opts.stone boosts grey→cobble (El Morro); opts.slope adds rock on steep terrain. */
 export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: number; slope?: boolean; war?: boolean; wet?: boolean; lawn?: boolean } = {}) {
   const tx = load(!!opts.war);
   mat.userData.detail = true; if (opts.wet) mat.userData.wet = true;
+  if (opts.wet && !opts.war) mat.userData.land = true;   // t213: the real places (El Morro, Isla de Cabras): built-up ground on medium / high (groundDetail.ts)
   mat.onBeforeCompile = (sh) => {
+    const tier = groundTier(mat.userData.land);
     for (const n of NAMES) { const src = opts.war ? WAR[n] : n; sh.uniforms['t_' + n] = { value: tx[src] }; sh.uniforms['m_' + n] = { value: new THREE.Vector3(...MEAN[src]) }; }
     Object.assign(sh.uniforms, ntUniforms()); sh.uniforms.t_wn = { value: tx.water_n }; sh.uniforms.uTime = groundTime; sh.uniforms.uStone = { value: opts.stone ?? 0.6 };
     if (opts.wet) {
@@ -54,7 +74,7 @@ export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: num
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz; vGN = normalize(mat3(modelMatrix) * objectNormal); vGNy = vGN.y;' + (opts.wet ? ' vWet = aWet;' : ''));
     const decl = NAMES.map(n => `uniform sampler2D t_${n}; uniform vec3 m_${n};`).join('\n');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vGW; varying float vGNy; varying vec3 vGN; ${decl}${NT_GLSL}\nuniform sampler2D t_wn; uniform float uTime; uniform float uStone;
+      .replace('#include <common>', `#include <common>\nvarying vec3 vGW; varying float vGNy; varying vec3 vGN; ${decl}${tier ? `\n#define GRICH ${tier}` : ''}${NT_GLSL}${tier ? GROUND_GLSL : ''}\nuniform sampler2D t_wn; uniform float uTime; uniform float uStone;
 #ifdef GWET
 varying vec2 vWet; uniform float uWetOn, uSea, uWetT, uWetReach, uWetBand, uWetSpray, uWetAlgae, uWetGloss; uniform vec3 uWetSun, uWetSunCol, uWetSky;
 #endif
@@ -63,15 +83,17 @@ float dryLawn(vec3 a) { float l = dot(a, vec3(0.2126, 0.7152, 0.0722)); return s
 vec3 lawnGreen(float l) { return vec3(l * 0.72, l * 1.2, l * 0.5); }
 // anti-tiling (antiTile.ts): cell-varied lookup with explicit gradients (gx, gy = world xz derivatives / metres per tile)
 vec3 gnorm(vec3 c, vec3 m) { vec3 r = c / m; float l = dot(c, vec3(.2126,.7152,.0722)) / dot(m, vec3(.2126,.7152,.0722)); return clamp(mix(vec3(l), r, 0.35), 0.25, 2.2); }
-vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { vec3 c = ntTexG(t, uv, gx, gy, rc).rgb; ntDH += ntSlope(t) * w; return gnorm(c, m); }`)
+vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { vec3 c = ntTexG(t, uv, gx, gy, rc).rgb; ntDH += ntSlope(t) * w; return gnorm(c, m); }
+//#gdet_fn
+`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
-  vec3 s = sqrt(max(diffuseColor.rgb, 0.0));
+${tier ? '  gdA = diffuseColor.rgb; gdBegin(vGW.xz);\n' : ''}  vec3 s = sqrt(max(diffuseColor.rgb, 0.0));
   float mx = max(s.r, max(s.g, s.b)), mn = min(s.r, min(s.g, s.b)), sat = (mx - mn) / (mx + 1e-3);
   float wG = smoothstep(0.0, 0.05, s.g - s.r) * smoothstep(-0.02, 0.05, s.g - s.b);
   float wW = smoothstep(0.02, 0.10, s.b - max(s.r, s.g) + 0.04) * (1.0 - wG);
   float wS = (1.0 - smoothstep(0.10, 0.24, sat)) * uStone * (1.0 - wW);
-  float lawnK = 0.0;
+  float lawnK = 0.0;${tier ? ' float wG0 = wG;' : ''}
 //#gdet_lawn
   wG = max(wG, lawnK * (1.0 - wW)); wS *= 1.0 - lawnK;   // t208: lawns the fort shader greens later get grass grain, not dirt
   float warm = (1.0 - wG) * (1.0 - wW) * (1.0 - wS);
@@ -93,7 +115,7 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { ve
   vec2 wn = texture2D(t_wn, uv / 7.0 + vec2(uTime * 0.018, uTime * 0.011)).xy * 2.0 - 1.0;
   det = mix(det, vec3(1.0 + 0.22 * (wn.x + wn.y)), wW);
   diffuseColor.rgb *= mix(vec3(1.0), det, 0.9);
-  ntDH *= (1.0 - wW) / max(wG + wSa + wD + wS, 1e-3);   // relief from the detail only (not the painted map's lane edges), flat on water
+  ntDH *= (1.0 - wW) / max(wG + wSa + wD + wS, 1e-3);   // relief from the detail only (not the painted map's lane edges), flat on water${tier ? LAND_GLSL : ''}
 }
 // fixed anchor (own line, nothing after it): morro3d.ts fortMaterial inserts the fort / Cabras floor + wall shading here
 //#gdet_end
@@ -123,11 +145,12 @@ vec3 gdet(sampler2D t, vec3 m, vec2 uv, vec2 gx, vec2 gy, vec2 rc, float w) { ve
   }
 }
 #endif`);
-    if (opts.lawn) sh.fragmentShader = sh.fragmentShader.replace('//#gdet_lawn', '  lawnK = dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy);')   // t208: the coarse terrain around the fort: same green lawn as the fort's own mesh
+    if (tier) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + GROUND_SKY);
+    if (opts.lawn && !tier) sh.fragmentShader = sh.fragmentShader.replace('//#gdet_lawn', '  lawnK = dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy);')   // t208: the coarse terrain around the fort: same green lawn as the fort's own mesh
       .replace('//#gdet_end', '{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, lawnGreen(l) * (0.9 + 0.25 * ntN(vGW.xz / 5.0)), dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy) * 0.75); }');
     sh.fragmentShader = ntBumpChunk(sh.fragmentShader);
   };
-  mat.customProgramCacheKey = () => 'gdetntb' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.lawn ? 'L' : '') + (opts.stone ?? 0.6);
+  mat.customProgramCacheKey = () => 'gdetntb' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.lawn ? 'L' : '') + (opts.stone ?? 0.6) + 'g' + groundTier(mat.userData.land);
   mat.needsUpdate = true;
   return mat;
 }

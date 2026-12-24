@@ -7,6 +7,9 @@
 // bastion salients), the yellow Plaza de Armas with white arches, the grey/black lighthouse, the three flags over the plaza.
 import * as THREE from 'three';
 import { NT_GLSL, antiTile } from './antiTile';
+import { groundTier, PAVING_GLSL } from './groundDetail';
+import { groundScatter } from './groundScatter';
+import { ASHLAR_GLSL, MASONRY_GLSL, wallLight } from './masonry';
 import { assetUrl } from '../assetUrl';
 
 /** Fort window on the 4416 x 2976 morro map (game px of sample (0,0), px per sample). Mirrors morro_fort3d.py. */
@@ -178,6 +181,7 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     }
     shade[i] = 255 - Math.min(91,Math.round(cover*42));
   }
+  const near = shadeMasks(FORT, f.h, f.cls, fl, S), gn = groundTier() ? groundNormals(pos, cls, nrm, cols, rows, d) : null;   // t213
   const mat = fortMaterial(base, ground, !!o.ext);
   mat.vertexColors = true;
   // 64-vertex chunks: frustum culling (camera AND the tight sun-shadow box) skips most of the fort every frame
@@ -186,10 +190,11 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     const rN = Math.min(CH, rows - r0), cN = Math.min(CH, cols - c0);
     if (o.skipBelow != null) { let hi = -1e9; for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) hi = Math.max(hi, pos[((r0 + r) * cols + c0 + c) * 3 + 1]); if (hi < o.skipBelow) continue; }
     const colors = new Uint8Array(rN*cN*3);
-    const P = new Float32Array(rN * cN * 3), N = new Float32Array(rN * cN * 3), U = new Float32Array(rN * cN * 2), C = new Float32Array(rN * cN), F = new Float32Array(rN * cN), TP = new Float32Array(rN * cN * 2), EA = new Float32Array(rN * cN), M1 = xm ? new Float32Array(rN * cN * 4) : null, M2 = xm ? new Float32Array(rN * cN * 2) : null;
+    const P = new Float32Array(rN * cN * 3), N = new Float32Array(rN * cN * 3), U = new Float32Array(rN * cN * 2), C = new Float32Array(rN * cN), F = new Float32Array(rN * cN), TP = new Float32Array(rN * cN * 2), GN = gn ? new Int8Array(rN * cN * 4) : null, EA = new Float32Array(rN * cN), M1 = xm ? new Float32Array(rN * cN * 4) : null, M2 = xm ? new Float32Array(rN * cN * 2) : null;
     for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) {
       const src = (r0 + r) * cols + (c0 + c), dst = r * cN + c;
-      colors.fill(shade[src],dst*3,dst*3+3);
+      { const q = Math.min(FORT.rows - 1, (r0 + r) * step) * FORT.cols + Math.min(FORT.cols - 1, (c0 + c) * step); colors[dst * 3] = shade[src]; colors[dst * 3 + 1] = near.foot[q]; colors[dst * 3 + 2] = near.rim[q]; }   // t213: r = sky occlusion (what colours the ground), g = close to a wall's foot, b = the rim of a drop
+      if (gn && GN) GN.set(gn.subarray(src * 4, src * 4 + 4), dst * 4);
       P.set(pos.subarray(src * 3, src * 3 + 3), dst * 3); N.set(nrm.subarray(src * 3, src * 3 + 3), dst * 3); U.set(uv.subarray(src * 2, src * 2 + 2), dst * 2); C[dst] = cls[src]; F[dst] = flo[src]; TP[dst * 2] = top[src]; TP[dst * 2 + 1] = low[src]; EA[dst] = ea[src];
       if (xm && M1 && M2) { for (let q = 0; q < 4; q++) M1[dst * 4 + q] = xm[q][src]; M2[dst * 2] = xm[4][src]; M2[dst * 2 + 1] = xm[5][src]; }
     }
@@ -207,12 +212,42 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     geo.setAttribute('color', new THREE.BufferAttribute(colors,3,true));
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('aCls', new THREE.BufferAttribute(C, 1)); geo.setAttribute('aFl', new THREE.BufferAttribute(F, 1)); geo.setAttribute('aTop', new THREE.BufferAttribute(TP, 2)); geo.setAttribute('aEa', new THREE.BufferAttribute(EA, 1));
+    if (GN) geo.setAttribute('aGn', new THREE.BufferAttribute(GN, 4, true));
     if (M1 && M2) { geo.setAttribute('aM1', new THREE.BufferAttribute(M1, 4)); geo.setAttribute('aM2', new THREE.BufferAttribute(M2, 2)); }
     geo.setIndex(new THREE.BufferAttribute(n < idx.length ? idx.slice(0, n) : idx, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = true; m.name = 'fort3d_chunk'; grp.add(m); tris += n / 3;
   }
   grp.userData.verts = cols * rows; grp.userData.tris = tris; grp.userData.chunks = grp.children.length;
+  if (fl) grp.add(groundScatter(f.h, hts, f.cls, fl, FORT, S, 0.35, !!o.ext));   // t213: instanced, so neither the physics nor the line-of-sight list takes it in; 0.35 m = the sea on both maps
   return grp;
+}
+/** t213: per grid cell, 0..255: how close the foot of a wall is (full at the wall, gone 2.5 m out) and whether the cell is the rim of a drop. Read
+ *  from the heights you walk on: the drawn ones are sunk behind the rebuilt faces. */
+function shadeMasks(W: FineWin, h: Float32Array, cls: Uint8Array, fl: Uint8Array | undefined, S: number) {
+  const C = W.cols, R = W.rows, n = C * R, foot = new Uint8Array(n), rim = new Uint8Array(n), cell = W.step * S, t = new Float32Array(n), m = new Float32Array(n);
+  const grow = (rad: number, sign: number) => { // separable local max of sign * h
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { let M = -1e9; for (let d = Math.max(0, c - rad), e = Math.min(C - 1, c + rad); d <= e; d++) { const v = sign * h[r * C + d]; if (v > M) M = v; } t[r * C + c] = M; }
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { let M = -1e9; for (let d = Math.max(0, r - rad), e = Math.min(R - 1, r + rad); d <= e; d++) { const v = t[d * C + c]; if (v > M) M = v; } m[r * C + c] = M; } };
+  for (const [metres, v] of [[2.5, 70], [1.6, 150], [0.8, 255]]) { grow(Math.max(1, Math.round(metres / cell)), 1); for (let k = 0; k < n; k++) if (m[k] - h[k] > 1.1 + metres * 0.5) foot[k] = v; }
+  grow(1, -1); for (let k = 0; k < n; k++) if (h[k] + m[k] > 0.9 && (cls[k] >= 1 || fl?.[k] === 2)) rim[k] = 255;
+  grow(Math.max(1, Math.round(1 / cell)), 1); for (let k = 0; k < n; k++) if (m[k] - h[k] > 0.45) rim[k] = 0;   // the head of the drop, not the slope below it
+  return { foot, rim };
+}
+/** t213: two directions per vertex, packed to bytes (xz of each). First the ground's: level ground stays level right up to a wall or a drop (the
+ *  smooth normals tilt there, which shaded every wall foot and deck edge in saw teeth). Then the wall's: averaged over ~1.5 m, so the grid's
+ *  half-metre steps no longer flute the diagonal walls. */
+function groundNormals(pos: Float32Array, cls: Float32Array, nrm: Float32Array, cols: number, rows: number, d: number) {
+  const out = new Int8Array(cols * rows * 4), Y = (c: number, r: number) => pos[(Math.max(0, Math.min(rows - 1, r)) * cols + Math.max(0, Math.min(cols - 1, c))) * 3 + 1];
+  const least = (a: number, b: number) => (Math.abs(a) < 0.45 && Math.abs(b) < 0.45 ? (a + b) / 2 : Math.abs(a) < Math.abs(b) ? a : b), rad = Math.max(1, Math.round(1.4 / d));
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const k = r * cols + c, y = Y(c, r), gx = least((Y(c - 1, r) - y) / d, (y - Y(c + 1, r)) / d), gz = least((Y(c, r - 1) - y) / d, (y - Y(c, r + 1)) / d), L = Math.hypot(gx, 1, gz);
+    let wx = nrm[k * 3], wz = nrm[k * 3 + 2];
+    if (cls[k] >= 0.3 || nrm[k * 3 + 1] < 0.85) { let sx = 0, sz = 0;
+      for (let q = -rad; q <= rad; q++) for (let p = -rad; p <= rad; p++) { const rr = r + q, cc = c + p; if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue; const j = (rr * cols + cc) * 3; sx += nrm[j]; sz += nrm[j + 2]; }
+      if (Math.hypot(sx, sz) > 0.3) { wx = sx; wz = sz; } }
+    const w = Math.hypot(wx, wz) || 1; out[k * 4] = (gx / L) * 127; out[k * 4 + 1] = (gz / L) * 127; out[k * 4 + 2] = (wx / w) * 127; out[k * 4 + 3] = (wz / w) * 127;
+  }
+  return out;
 }
 /** Lidar-terrain detail material + the t80 wall-face shader (triplanar ochre plaster, exposed rubble stone, mould streaks, courses). */
 function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext = false) {
@@ -224,16 +259,18 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   for (const t of [pl, pr, te, td]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
   const grime = grimeTex(); grime.colorSpace = THREE.NoColorSpace;
   const prev = mat.onBeforeCompile.bind(mat), prevKey = mat.customProgramCacheKey.bind(mat);
+  const tierOf = () => groundTier(mat.userData.land);   // t213: 0 on low: nothing below marked `rich` is compiled in
   mat.onBeforeCompile = (sh, r) => {
-    prev(sh, r);
+    prev(sh, r); const rich = tierOf() > 0;
     if (ext) { sh.uniforms.t_br = { value: extTex('mr_brick') }; sh.uniforms.t_as = { value: extTex('concrete') }; }
     else sh.uniforms.t_bk = { value: extTex('mr_brick') }; // t130: El Morro gun decks are worn red brick (reference photos) // t108: sand / rock / cobble re-use detailGround's t_sand / t_rock / t_cobble (same textures) -> 15 samplers, under the 16 most GPUs allow
     sh.uniforms.t_pl = { value: pl }; sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;' + (ext ? '\nattribute vec4 aM1; attribute vec2 aM2; varying vec4 vM1; varying vec2 vM2;' : ''))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa; vFN = normalize(mat3(modelMatrix) * objectNormal);' + (ext ? ' vM1 = aM1; vM2 = aM2;' : ''));
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nfloat fortWall = 0.0; varying float vCls; varying float vFl; varying vec3 vFN; varying vec2 vTop; varying float vEa;' + (ext ? ' varying vec4 vM1; varying vec2 vM2;' : '') + ' uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + WALL_GLSL)
-      .replace('//#gdet_lawn', `  lawnK = dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy) * (1.0 - smoothstep(0.4, 0.6, vEa))${ext ? ' * (1.0 - smoothstep(0.3, 0.6, vM1.y + vM1.z + vM1.w + vM2.x + vM2.y))' : ''} * (1.0 - smoothstep(0.44, 0.56, ${ext ? 'vM1.x' : 'vFl'}));`)
-      .replace('//#gdet_end', `{
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec2 vTop; varying float vEa;' + (rich ? ' attribute vec4 aGn; varying vec4 vGn;' : '') + (ext ? '\nattribute vec4 aM1; attribute vec2 aM2; varying vec4 vM1; varying vec2 vM2;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa;' + (rich ? ' vGn = aGn;' : '') + (ext ? ' vM1 = aM1; vM2 = aM2;' : ''));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n#define vFN vGN\nfloat fortWall = 0.0; varying float vCls; varying float vFl; varying vec2 vTop; varying float vEa;' + (rich ? `\n#ifndef GRICH\n#define GRICH ${tierOf()}\n#endif\nvarying vec4 vGn; vec3 gdN = vec3(0.0, 1.0, 0.0); float gdDk = 0.0, gdEw = 0.0;` : '') + (ext ? ' varying vec4 vM1; varying vec2 vM2;' : '') + ' uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + (rich ? ASHLAR_GLSL + MASONRY_GLSL : WALL_GLSL))
+      .replace('//#gdet_fn', rich ? PAVING_GLSL : '')
+      .replace('//#gdet_lawn', `  lawnK = dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy) * (1.0 - smoothstep(0.4, 0.6, vEa))${ext ? ' * (1.0 - smoothstep(0.3, 0.6, vM1.y + vM1.z + vM1.w + vM2.x + vM2.y))' : ''} * (1.0 - smoothstep(0.44, 0.56, ${ext ? 'vM1.x' : 'vFl'}));${rich ? richMasks(ext) : ''}`)
+      .replace('//#gdet_end', rich ? richFort(ext) : `{
   // t80: wall faces of the fort -> weathered ochre plaster / rubble stone with black mould streaks (El Morro ground photos)
   vec3 nW = normalize(vFN); float nY = vFN.y;${ext ? `
   nW = normalize(cross(dFdx(vGW), dFdy(vGW))); nW *= sign(nW.y + 1e-4); nY = nW.y;   // t99: faceted normal -> crisp wall/floor split on the 0.5 m steps` : ''}
@@ -301,13 +338,62 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
   }${ext ? EXT_GLSL : ''}
 }`);
     // t212: walls in the shade get about as much sky as everything lit by the photo sky does (this material only knows the hemisphere light: they were almost black)
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(3.4, 3.25, 3.05), fortWall); reflectedLight.directDiffuse *= 1.0 - 0.13 * fortWall;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + wallLight('fortWall'));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '\n#ifdef USE_COLOR\ndiffuseColor.rgb *= vColor.r;\n#endif');   // t213: r only, g and b are masks
+    if (rich) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(gdN, 0.0)).xyz);');
     if (!sh.fragmentShader.includes('t80: wall faces')) console.warn('fort shader: //#gdet_end anchor missing, fort floors / walls fall back to plain ground'); // t172
   };
-  mat.customProgramCacheKey = () => prevKey() + '|fort93nth' + (ext ? 'x172' : '');
+  mat.customProgramCacheKey = () => prevKey() + '|fort93nth' + (ext ? 'x172' : '') + 'g' + tierOf();
   mat.needsUpdate = true;
   return mat;
 }
+/** t213: where the fort's floor classes lie, worked out before the ground is built up (the lawn / earth layer skips what they cover). */
+const richMasks = (ext: boolean) => `
+  { vec2 q = vGW.xz; float fr = ntN(q * 2.7 + 3.3) * 0.6 + ntN(q * 9.0) * 0.4 - 0.5;
+    gdFoot = vColor.g; gdDamp = smoothstep(0.45, 1.05, vColor.g + (ntN(q / 1.3) - 0.5) * 0.8) * 0.75;
+    gdEw = smoothstep(0.46, 0.54, vEa + fr * 0.3); gdDk = smoothstep(0.47, 0.53, ${ext ? 'vM1.x' : 'vFl'} + fr * 0.22) * smoothstep(0.80, 0.90, sqrt(max(1.0 - dot(vGn.xy, vGn.xy), 0.0))) * (1.0 - gdEw);
+    gdSkip = max(gdEw, gdDk); }`;
+/** t213: the fort / Cabras floors and walls for medium and high. Same layers as the plain version below it (t80: wall faces, t134 cliffs, t93 floors),
+ *  but every split between wall and floor follows the real facet, walls are one masonry skin, floors are built-up earth and brick paving. */
+const richFort = (ext: boolean) => `{
+  vec3 wx = dFdx(vGW), wy = dFdy(vGW), nW = normalize(cross(wx, wy)); nW *= sign(nW.y + 1e-4); float nY = nW.y;
+  vec2 wd = vGn.zw / max(length(vGn.zw), 1e-3); gdN = normalize(vec3(vGn.x, sqrt(max(1.0 - dot(vGn.xy, vGn.xy), 0.01)), vGn.y));
+  float up = max(vTop.y - vTop.x, 0.0), wall = max(smoothstep(0.78, 0.62, nY), smoothstep(0.7, 1.2, min(up, vTop.x)) * smoothstep(0.86, 0.72, vFN.y)) * smoothstep(0.2, 0.8, vCls),   // (a stray level facet half-way up a wall is still wall)
+    sy = clamp(nY, 0.06, 0.8); vec3 wN = normalize(vec3(wd.x, sy / sqrt(1.0 - sy * sy), wd.y));
+  if (wall > 0.001) {   // t80: wall faces
+    vec3 c = masonryAt(vGW, wx, wy, wd, up, vTop.x); vec2 wsl = ntWS;
+    float tall = smoothstep(4.5, 7.0, vTop.y), dTop = vTop.x;   // t130: the cordon and the parapet above it
+    float cord = smoothstep(1.72, 1.82, dTop) * smoothstep(2.25, 2.15, dTop), sh = clamp((dTop - 1.8) / 0.42, 0.0, 1.0);
+    c = mix(c, c * mix(1.3, 0.6, sh) * vec3(1.03, 1.0, 0.95), cord * tall); c *= 1.0 - 0.38 * smoothstep(2.2, 2.28, dTop) * smoothstep(2.75, 2.35, dTop) * tall;
+    diffuseColor.rgb = mix(diffuseColor.rgb, c, wall); ntDH = mix(ntDH, wsl, wall); fortWall = wall; gdN = mix(gdN, wN, wall);
+  }
+  float cliff = smoothstep(0.78, 0.5, max(nY, vFN.y)) * (1.0 - smoothstep(0.2, 0.8, vCls)) * (1.0 - wall);
+  if (cliff > 0.001) {   // t134: natural rock by the water, masonry above it
+    float bgc = ntN(vec2(vGW.x + vGW.z, vGW.y) / 2.3), mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0); vec3 rock = vec3(0.0), m = vec3(0.0); vec2 rs = vec2(0.0), ms = vec2(0.0);
+    if (mas < 0.99) { vec3 rk = ntTri(t_rock, vGW, normalize(vFN), 2.4, NT_ORGANIC); rs = ntTS * 1.4;
+      rock = vec3(0.34, 0.32, 0.28) * clamp(ntLum(rk) / 0.13, 0.35, 1.9) * (0.7 + 0.5 * bgc) * ntMacro(vGW.xz + vGW.y) * mix(0.55, 1.0, smoothstep(0.3, 2.2, vGW.y)); }
+    if (mas > 0.01) { m = masonryAt(vGW, wx, wy, wd, up, vTop.x); ms = ntWS; }
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(rock, m, mas), cliff); ntDH = mix(ntDH, mix(rs, ms, mas), cliff); fortWall = max(fortWall, cliff * mas); gdN = mix(gdN, mix(normalize(vFN), wN, mas), cliff);
+  }
+  float flt93 = smoothstep(0.70, 0.84, nY) * (1.0 - fortWall), al0 = ntLum(gdA), rim = vColor.b * step(0.2, vCls); vec2 fs = vec2(0.0);
+  if (gdEw > 0.002 && flt93 > 0.0) {   // t93: packed reddish earth of the plaza, the lower court and the garita walks
+    vec3 e = gdEarth(vGW.xz, vec3(0.30, 0.205, 0.135) * (0.8 + 0.8 * al0), gdDamp, gdFoot, fs) * vec3(1.10, 0.93, 0.80);
+    diffuseColor.rgb = mix(diffuseColor.rgb, e, flt93 * gdEw); ntDH = mix(ntDH, fs, flt93 * gdEw);
+  }
+  if (gdDk > 0.002 && flt93 > 0.0) {   // t130: worn brick with lime concrete patches (Commons: 'Second Level East View', 'Top Level South View')
+    vec3 e = gdPaving(vGW.xz, al0, gdFoot, fs) * ntMacro(vGW.xz);
+    diffuseColor.rgb = mix(diffuseColor.rgb, e, flt93 * gdDk); ntDH = mix(ntDH, fs, flt93 * gdDk);
+  }
+  rim = smoothstep(0.42, 0.42 + 0.03 + gdPx, rim + (ntN(vGW.xz * 2.3) - 0.5) * 0.14) * flt93;
+  if (rim > 0.002) {   // the stone kerb along every drop
+    float u = dot(vGW.xz, vec2(wd.y, -wd.x)) / 0.84, h = ntH(vec2(floor(u), 3.0)), jt = smoothstep(0.02 + gdPx, 0.004, min(fract(u), 1.0 - fract(u)) * 0.84) * smoothstep(0.12, 0.03, gdPx);
+    float g = ntLum(ntTexG(t_st, vGW.xz / 2.2, gdGx / 2.2, gdGy / 2.2, NT_ORGANIC).rgb) / 0.32;
+    vec3 k = vec3(0.315, 0.285, 0.225) * (0.8 + 0.4 * h) * mix(1.0, clamp(g, 0.4, 1.8), 0.7) * (1.0 - 0.6 * jt) * (0.75 + 0.5 * ntN(vGW.xz * 1.3));
+    diffuseColor.rgb = mix(diffuseColor.rgb, k, rim); ntDH = mix(ntDH, ntSlope(t_st), rim);
+  }
+  float dk93 = gdDk;
+  gdAmb = flt93 * max(gdAmb * (1.0 - gdSkip), max(gdSkip, rim));${ext ? EXT_GLSL.replace('vec3 a = diffuseColor.rgb;', 'vec3 a = gdA;') + '\n  gdAmb = max(gdAmb, flt93 * clamp(vM1.y + vM1.z + vM1.w + vM2.x + vM2.y, 0.0, 1.0));' : ''}
+}`;
 const EXT_TEX = new Map<string, THREE.Texture>();
 function extTex(n: string) { let t = EXT_TEX.get(n); if (!t) { t = new THREE.TextureLoader().load(assetUrl(`assets/tex/${n}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; EXT_TEX.set(n, t); } return t; }
 /** t99 Isla de Cabras floors (flat-ish faces; the aerial keeps the large-scale colour): 3 beach sand, 4 riprap / breakwater rock,
@@ -330,17 +416,6 @@ const EXT_GLSL = `
     if (w6 > 0.002) { vec3 t = ntTex(t_cobble, q / 1.8, NT_STONES).rgb / vec3(0.3016, 0.276, 0.2305); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.28) * clamp(t, 0.4, 1.7), (1.0 - wall) * w6); }
     if (w7 > 0.002) { vec3 t = texture2D(t_br, q / 1.6).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, t * vec3(1.05, 0.95, 0.9) * (0.75 + al * 1.2), fx * 0.85 * w7); }
   }`;
-/** t212: the walls are laid in rough courses of sandstone blocks, not poured rubble: x = this block's shade, y = mortar joint (fades out
- *  with distance). `p` = metres along and up the wall, `w` = 0..1 noise that keeps the lines from being ruler-straight. */
-export const ASHLAR_GLSL = `
-float ashH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-vec2 ashlar(vec2 p, float w) {
-  float aa = max(fwidth(p.x), fwidth(p.y)); p += (w - 0.5) * vec2(0.10, 0.07);
-  float r = floor(p.y / 0.44), fy = fract(p.y / 0.44), bw = 0.78 + 0.5 * ashH(vec2(r, 3.0)), x = p.x / bw + ashH(vec2(r, 7.0)) * 5.0, c = floor(x), fx = fract(x);
-  float d = min(min(fx, 1.0 - fx) * bw, min(fy, 1.0 - fy) * 0.44) - 0.012 * w;
-  return vec2(0.88 + 0.24 * ashH(vec2(c, r)), (1.0 - smoothstep(0.004, 0.026 + aa, d)) / (1.0 + aa * 22.0));
-}
-`;
 const WALL_GLSL = ASHLAR_GLSL + `
 vec2 ntWS = vec2(0.0);   // height slope of the last wallCol() (masonry relief)
 vec3 wallCol(vec2 p) {
