@@ -7,6 +7,7 @@
 // the existing Poly Haven "Bark Brown 01" (CC0) in public/assets/tex. Each kind has a handful of seeds (shape variants);
 // every instance also gets its own yaw, width and tint, so neighbours never look alike. The far LOD is the SAME seed
 // grown with fewer segments and without the finest twig level (bigger leaf cards), so the silhouette doesn't pop.
+import { leafClear } from './breeze';
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
 
@@ -201,11 +202,12 @@ export function procMaterial(part: ProcPart, kind: ProcKind, detail: number, bur
   }
   const leafy = part === 'leaf';
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uClear = leafClear; sh.fragmentShader = 'uniform float uClear;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'if ( uClear > 0. && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( .06711056, .00583715 ) ) ) ) < 1. - smoothstep( uClear * .6, uClear, length( vViewPosition ) ) ) discard;\n#include <map_fragment>');
     // leaves: keep the crown-outward normal on both faces (no back-face flip) so cards don't go dark from behind
     if (leafy) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/normal \*= faceDirection;/g, '').replace(/nonPerturbedNormal \*= faceDirection;/g, ''));
     if (burnt) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(0.62, 0.47, 0.36);');
   };
-  m.customProgramCacheKey = () => 'proc' + (leafy ? 'L' : 'B') + (burnt ? 'b' : '');
+  m.customProgramCacheKey = () => 'proc216' + (leafy ? 'L' : 'B') + (burnt ? 'b' : '');
   m.name = 'proc_' + key; mats.set(key, m);
   return m;
 }

@@ -2,6 +2,8 @@
 // Cache the modified material so near/far meshes and quality changes stay in phase.
 import type { Material } from 'three';
 export const breezeTime = { value: 0 };
+/** t216: playing something from behind: leaves and trunks nearer to the camera than this (m) dissolve, so a palm never hides what you play. 0 = off. */
+export const leafClear = { value: 0 };
 const breezy = new WeakSet<Material>();
 export const gustGLSL = `float coastGust(vec2 p, float t) {
   float swell = sin(dot(p, vec2(.11,.055)) - t * 1.15);
