@@ -986,6 +986,7 @@ function testHooks(g: Game, view: ViewState, hud: Hud, click: (p: Vec) => void, 
     dmgNumber: (x: number, y: number, n: number, key?: number) => g.dmgNumber(x, y, n, '#ffffff', false, key),
     dmgEffects: () => g.effects.filter((e) => e.kind === 'dmg').map((e) => ({ text: e.text, val: e.val, hits: e.hits, crit: !!e.crit })),
     dmgPx: (zoom: number, crit = false) => dmgTextPx(zoom, crit),
+    barSeen: (reset = false) => { const v = { ...r.barSeen }; if (reset) r.barSeen = { w: 0, h: 0, n: 0 }; return v; }, // t216
     dmgSeen: (reset = false) => { const v = { ...r.dmgPxSeen }; if (reset) r.dmgPxSeen = { min: Infinity, max: 0, n: 0 }; return v; },
     zoomTo: (z: number) => { r.cam.zoom = z; r.clamp(); return r.cam.zoom; },
     zoomLimits: () => ({ min: r.minZoom, max: r.maxZoom }),
