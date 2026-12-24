@@ -40,7 +40,7 @@ async function open(opts, cls) {
   await E(() => { window.__blows = []; let last = null; const f = () => { const s = window.__possess?.cur?.melee?.state(); if (s && s.swing !== last) { last = s.swing; if (last) window.__blows.push(last); } setTimeout(f, 8); }; f(); });
   const blows = () => E(() => window.__blows.splice(0)); const did = (k) => until((k) => window.__blows.includes(k), 15000, k);
   const calm = () => until(() => !window.__possess.cur.melee.state().swing, 15000);
-  const shot = async (n) => { if (SHOTS) await pg.screenshot({ path: path.join(OUT, n + '.png') }); };
+  const shot = async (n) => { if (SHOTS) await pg.screenshot({ path: path.join(OUT, n + '.png'), timeout: 60000 }).catch(() => console.log('  (no picture: ' + n + ')')); };
   return { ctx, pg, E, until, errs, cards, m, pack, alive, blows, did, calm, shot };
 }
 

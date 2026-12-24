@@ -33,6 +33,7 @@
 .pk-owned { position: absolute; right: 22px; bottom: 150px; display: flex; gap: 5px; pointer-events: none; }
 .pk-owned span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(10,12,16,.8); border: 2px solid var(--c); font-size: 16px; }
 .ps-touch .pk-tb { position: absolute; width: 58px; height: 58px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); background: rgba(10,14,20,.55); color: #fff; font: 700 20px/1 sans-serif; pointer-events: auto; touch-action: none; display: grid; place-items: center; }
+.ps-touch .pk-tb[hidden] { display: none; } /* t214: no RELOAD without a magazine (sword, vehicles) */
 .ps-touch .pk-tb small { display: block; font-size: 9px; letter-spacing: .5px; margin-top: -4px; }
 .ps-touch .pk-treload { right: 132px; bottom: 30px; } .ps-touch .pk-tshop { right: 130px; bottom: 258px; } /* above AIM + BUILD */
 body.ps-touch-on .pk-ammo { right: 200px; bottom: 30px; font-size: 22px; } body.ps-touch-on .pk-owned { right: 200px; bottom: 84px; }

@@ -241,7 +241,7 @@ body.ps-touch-on .ps-tower button { padding: 4px 6px; min-height: 34px; } body.p
 
 /* t214 sword and shield: overhead above SLASH, stab where RELOAD was, bash / gun-sword switch under SLASH; the shield's bar under the health */
 .ps-tover { right: 37px; bottom: 252px; } .ps-tstab { right: 132px; bottom: 26px; } .ps-tsword { right: 37px; bottom: 78px; }
-@media (max-width: 700px), (max-height: 480px) { .ps-tover { right: 23px; bottom: 196px; } .ps-tsword { right: 23px; bottom: 42px; } }
+@media (max-width: 700px), (max-height: 480px) { .ps-tover { right: 23px; bottom: 190px; } .ps-tsword { right: 23px; bottom: 42px; } }
 .ps-touch .ps-tover small { font-size: 8px; letter-spacing: 0; }
 .ps-shield { display: flex; align-items: center; gap: 6px; margin: 0 0 5px; font: 800 11px/1 var(--font-ui, system-ui); color: #bfe4ff; }
 .ps-shield span { font-size: 12px; } .ps-shield i { position: relative; flex: none; width: 150px; height: 6px; border-radius: 3px; background: rgba(40, 70, 110, .6); overflow: hidden; }
