@@ -73,19 +73,19 @@ async function keys() {
 const boxes = (E) => E(() => [...document.querySelectorAll('#ps-touch button, .pk-tb, .sk-r, .ps-me, .ps-btns button')].filter((b) => b.offsetWidth && getComputedStyle(b).visibility !== 'hidden' && getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.className, r.left, r.top, r.right, r.bottom]; }));
 const clash = (L) => { const out = []; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], w = Math.min(a[3], b[3]) - Math.max(a[1], b[1]), h = Math.min(a[4], b[4]) - Math.max(a[2], b[2]); if (w > 6 && h > 6) out.push(`${a[0]} × ${b[0]} (${w | 0}×${h | 0})`); } return out; };
 async function touch() {
-  for (const [name, dev] of [['landscape', 'Pixel 7 landscape'], ['portrait', 'Pixel 7']]) {
-    console.log('Phone, ' + name); const P = await open({ ...devices[dev], deviceScaleFactor: 1 }, name === 'landscape' ? 'knight' : 'marine'), { pg, E, until } = P;
+  for (const name of ['knight', 'marine']) { // (on its side: upright, the game asks you to turn the phone)
+    console.log('Phone, ' + name); const P = await open({ ...devices['Pixel 7 landscape'], deviceScaleFactor: 1 }, name), { pg, E, until } = P;
     const vis = (id) => E((id) => { const b = document.getElementById(id); return !!b && !b.hidden && b.offsetWidth > 0; }, id), text = (id) => E((id) => document.getElementById(id).innerText, id);
     const press = (id, t) => E(([id, t]) => { const b = document.getElementById(id), r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true })); }, [id, t]);
     const tap = async (id) => { const r = await (await pg.$('#' + id)).boundingBox(); await pg.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); };
-    if (name === 'portrait') { check((await vis('ps-tsword')) && /SWORD/.test(await text('ps-tsword')) && !(await vis('ps-tover')), 'a Marine has a SWORD button'); check(!clash(await boxes(E)).length, 'no button covers another with the gun: ' + clash(await boxes(E)).join(', ')); await tap('ps-tsword'); check(await until(() => window.__possess.cur.vm.kind === 'melee_soldier'), 'tapping it draws the sword'); await pg.waitForTimeout(500); check(/GUN/.test(await text('ps-tsword')), 'and the button now reads GUN'); }
+    if (name === 'marine') { check((await vis('ps-tsword')) && /SWORD/.test(await text('ps-tsword')) && !(await vis('ps-tover')), 'a Marine has a SWORD button'); check(!clash(await boxes(E)).length, 'no button covers another with the gun: ' + clash(await boxes(E)).join(', ')); await tap('ps-tsword'); check(await until(() => window.__possess.cur.vm.kind === 'melee_soldier'), 'tapping it draws the sword'); await pg.waitForTimeout(500); check(/GUN/.test(await text('ps-tsword')), 'and the button now reads GUN'); }
     await until(() => document.getElementById('ps-tover')?.offsetWidth > 0); check((await vis('ps-tover')) && (await vis('ps-tstab')) && (await vis('ps-tads')) && (await vis('ps-tsword')), 'overhead, stab, guard and bash / gun buttons are there');
     const c = clash(await boxes(E)); check(!c.length, 'no button covers another ' + c.join(', ')); await P.shot('touch_' + name);
     check(/SLASH/.test(await E(() => document.querySelector('.ps-fire').innerText)), 'the big button reads SLASH');
     await P.pack(3, 2.4); await P.blows(); await E(() => { const b = document.querySelector('.ps-fire'), r = b.getBoundingClientRect(), o = { pointerId: 8, pointerType: 'touch', clientX: r.x + 30, clientY: r.y + 30, bubbles: true }; b.dispatchEvent(new PointerEvent('pointerdown', o)); setTimeout(() => b.dispatchEvent(new PointerEvent('pointerup', o)), 120); });
     check((await P.did('slashR')) && (await until(() => window.__game.g.enemies.every((e) => !e.alive))), 'SLASH fells the pack'); await P.calm();
     await tap('ps-tover'); check(await P.did('over'), 'OVERHEAD'); await P.calm(); await tap('ps-tstab'); check(await P.did('stab'), 'STAB'); await P.calm();
-    if (name === 'landscape') { await tap('ps-tsword'); check(await P.did('bash'), 'BASH'); await P.calm(); }
+    if (name === 'knight') { await tap('ps-tsword'); check(await P.did('bash'), 'BASH'); await P.calm(); }
     await press('ps-tads', 'pointerdown'); check(await until(() => window.__possess.cur.melee.state().block > 0.9), 'holding the guard button raises it'); await press('ps-tads', 'pointerup'); check(await until(() => window.__possess.cur.melee.state().block < 0.1), 'lifting the thumb lowers it');
     check(!P.errs.length, 'no page errors ' + P.errs.slice(0, 2).join(' | ')); await P.ctx.close();
   }
@@ -96,7 +96,7 @@ async function pad() {
   const tap = async (b) => { await set([b]); await frame(); await set(); await frame(); };
   await set(); await frame(); await P.blows(); await tap(7); check(await P.did('slashR'), 'RT slashes'); await P.calm(); await tap(5); check(await P.did('over'), 'RB: overhead'); await P.calm(); await tap(2); check(await P.did('stab'), 'X: stab'); await P.calm(); await tap(0); check(await P.did('bash'), 'A: bash'); await P.calm();
   await set([6]); check(await until(() => window.__possess.cur.melee.state().block > 0.9), 'LT holds the shield up'); await set(); check(await until(() => window.__possess.cur.melee.state().block < 0.1), 'and lets it down');
-  check(/Slash/.test(await E(() => document.querySelector('.ps-help, .ps-pad, .pad-hint')?.textContent ?? document.body.innerText)), 'the hints speak of the sword'); check(!P.errs.length, 'no page errors ' + P.errs.slice(0, 2).join(' | ')); await P.ctx.close();
+  check(await until(() => /Slash/.test(window.__pad.hint())), 'the hints speak of the sword'); check(!P.errs.length, 'no page errors ' + P.errs.slice(0, 2).join(' | ')); await P.ctx.close();
   const Q = await open({ viewport: { width: 1000, height: 620 } }, 'odst'), setQ = (b = []) => Q.E((b) => { const bt = new Array(17).fill(0); for (const i of b) bt[i] = 1; window.__pad.pad.fake = { axes: [0, 0, 0, 0], buttons: bt }; }, b);
   await setQ(); await Q.pg.waitForTimeout(300); await setQ([14]); check(await Q.until(() => window.__possess.cur.vm.kind === 'melee_soldier'), 'D-pad left draws the sword'); await setQ(); await Q.pg.waitForTimeout(500); await setQ([14]); check(await Q.until(() => !window.__possess.cur.melee.state().on), 'and puts it away'); await setQ();
   check(!Q.errs.length, 'no page errors ' + Q.errs.slice(0, 2).join(' | ')); await Q.ctx.close();
