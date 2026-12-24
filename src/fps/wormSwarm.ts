@@ -20,9 +20,9 @@ const STEP = 1 / 60, MAX_SUB = 3;
 const MAX_SWARMS = 20, SLOTS = MAX_SWARMS + 4; // spare slots: a split parent's worms stay readable while its children take them over
 const R_MAX = 0.25; // int8 range of the per-end radius attribute (m)
 
-interface Detail { nodes: number; parent: number; child: number; iters: number; seg: number; rad: number; sides: number; rows: number[] }
-const HIGH: Detail = { nodes: 8, parent: 36, child: 21, iters: 3, seg: 0.176, rad: 0.071, sides: 8, rows: [0, 0.1, 0.32, 0.66, 1] };
-const LOW: Detail = { nodes: 6, parent: 20, child: 12, iters: 2, seg: 0.23, rad: 0.09, sides: 6, rows: [0, 0.14, 0.5, 1] };
+interface Detail { nodes: number; parent: number; child: number; iters: number; seg: number; rad: number; sides: number; rows: number[]; lum: number }
+const HIGH: Detail = { nodes: 8, parent: 36, child: 21, iters: 3, seg: 0.176, rad: 0.071, sides: 8, rows: [0, 0.1, 0.32, 0.66, 1], lum: 0.84 };
+const LOW: Detail = { nodes: 6, parent: 20, child: 12, iters: 2, seg: 0.23, rad: 0.09, sides: 6, rows: [0, 0.14, 0.5, 1], lum: 1.3 }; // lum: no sky light on low quality, so the same hide needs more colour
 
 /** Heap and crawl tuning (metres, seconds; a full-size swarm). */
 const W = {
@@ -151,7 +151,7 @@ export class WormSwarm3D {
         for (let j = 0; j < N; j++) for (const A of [this.px, this.py, this.pz, this.ox, this.oy, this.oz, this.rx, this.ry, this.rz, this.fl, this.ao]) A[i0 + j] = A[j0 + j];
       } else {
         sd[q] = rnd() * 6.2832; sd[q + 1] = rnd(); sd[q + 2] = (0.5 + rnd() * 0.8) * (rnd() < 0.5 ? -1 : 1); sd[q + 3] = rnd() * 2 - 1; sd[q + 4] = len;
-        const c = Math.floor(rnd() * PALETTE.length) * 3, v = 0.6 + rnd() * 0.28; for (let j = 0; j < 3; j++) sd[q + 5 + j] = this.pal[c + j] * v;
+        const c = Math.floor(rnd() * PALETTE.length) * 3, v = D.lum * (0.84 + rnd() * 0.32); for (let j = 0; j < 3; j++) sd[q + 5 + j] = this.pal[c + j] * v;
         const a = rnd() * 6.2832, d = Math.sqrt(rnd()) * 0.75 * sc, a2 = a + 1.2 + rnd() * 2, hx = x + Math.cos(a) * d, hz = z + Math.sin(a) * d, L = D.seg * sc * len, lay = (0.1 + w * 0.02) * sc;
         for (let j = 0; j < N; j++) {
           const i = i0 + j, c2 = a2 + j * 0.35 * Math.sign(sd[q + 2]), nxp = j ? this.px[i - 1] + Math.cos(c2) * L : hx, nzp = j ? this.pz[i - 1] + Math.sin(c2) * L : hz;
@@ -478,7 +478,7 @@ export class WormSwarm3D {
         for (let b = i0; b < a; b++) { if (Math.floor(a / N) === Math.floor(b / N)) continue; const R = rad[a] + rad[b], g2 = ((px[a] - px[b]) ** 2 + (py[a] - py[b]) ** 2 + (pz[a] - pz[b]) ** 2) / (R * R); if (g2 > 1 && g2 >= minGap * minGap) continue; const g = Math.sqrt(g2); if (g < minGap) minGap = g; if (g < 1) { pairs++; if (g < 0.7) ov++; if (g < 0.45) deep++; } }
       }
       for (let w = 0; w < s.worms; w++) lo += loose[s.base * D.parent + w];
-      out.push({ uid: s.e.uid, worms: s.worms, scale: s.sc, height: top, radius: sum / n, spread: far, onTop: onTop / n, pairs, overlap: ov / Math.max(1, pairs), deep: deep / Math.max(1, pairs), minGap, below, loose: lo / s.worms, speed: sp / n, bad });
+      out.push({ uid: s.e.uid, worms: s.worms, scale: s.sc, height: Math.max(0, top), radius: sum / n, spread: far, onTop: onTop / n, pairs, overlap: ov / Math.max(1, pairs), deep: deep / Math.max(1, pairs), minGap, below, loose: lo / s.worms, speed: sp / n, bad });
     }
     let meshes = 0; this.scene.traverse((o) => { if (o.name === 'worm-swarm') meshes++; });
     return { nodes: N, segs: N - 1, meshes, instances: this.inst, cap: this.cap, tris: this.inst * this.geo.index!.count / 3, steps: this.steps, swarms: out };
