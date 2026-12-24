@@ -12,6 +12,8 @@ export interface TowerMenuOv {
   towerUpCost(t: Tower): number;
   towerSell(t: Tower): number;
   actLocal?: (a: string, d: Record<string, unknown>) => string;
+  /** t218 tower defense: prices in credits ("¢120") instead of ★. */
+  cur?: string;
 }
 /** How close you must stand (m, edge of the tower); the host allows a little more. */
 export const TOWER_REACH_M = 8;
@@ -19,6 +21,9 @@ const SURE_S = 2.5; // the second sell press must come within this long
 
 export class TowerMenu {
   focus: Tower | null = null;
+  /** t218: the tower you are playing as: its upgrades stay at hand when you look at no other tower (it can't sell itself). */
+  self: Tower | null = null;
+  private money(n: number) { return this.ov.cur ? this.ov.cur + n.toLocaleString() : `${n.toLocaleString()} ★`; }
   private el: HTMLDivElement; private sig = ''; private sure = 0;
   constructor(private host: { g: Game; S: number; root: HTMLElement; h: (x: number, y: number) => number }, private ov: TowerMenuOv) {
     this.el = document.createElement('div'); this.el.className = 'ps-tower'; this.el.hidden = true; host.root.append(this.el);
@@ -34,7 +39,7 @@ export class TowerMenu {
     const { S, g, h } = this.host, o = ray.origin, d = ray.direction, hz = Math.hypot(d.x, d.z); if (hz < 0.05) return null;
     let best: Tower | null = null, bd = Infinity;
     for (const t of g.towers) {
-      if (!t.alive || t.disabled || t.owner !== me.pid) continue;
+      if (!t.alive || t.disabled || t.owner !== me.pid || t === this.self) continue;
       const r = Math.max(0.7, g.towerRadius(t.data.id) * S), dx = t.x * S - o.x, dz = t.y * S - o.z;
       if (Math.hypot(t.x - u.x, t.y - u.y) * S - r > TOWER_REACH_M) continue;
       const along = (dx * d.x + dz * d.z) / hz; if (along <= 0 || along >= bd) continue;
@@ -46,18 +51,18 @@ export class TowerMenu {
     return best;
   }
   update(ray: THREE.Ray, dt: number, on: boolean, wallDist?: number) {
-    const t = on ? this.pick(ray, wallDist) : null;
+    const t = on ? this.pick(ray, wallDist) ?? (this.self?.alive && !this.self.disabled ? this.self : null) : null;
     if (t !== this.focus) { this.focus = t; this.sure = 0; }
-    this.sure = Math.max(0, this.sure - dt); this.el.hidden = !t; if (!t) return;
+    this.sure = Math.max(0, this.sure - dt); this.el.hidden = !t; if (!t) return; const own = t === this.self; this.el.classList.toggle('self', own);
     const pts = this.ov.me!.points, cost = this.ov.towerUpCost(t), can = pts >= cost, hp = Math.round((t.health.hp / Math.max(1, t.health.max)) * 100);
     const sig = [t.uid, t.tier, t.branch, can, cost, hp, this.sure > 0].join('|'); if (sig === this.sig) return; this.sig = sig;
     const row = (a: string, k: string, pad: string, name: string, sub: string, price: string, cls = '') =>
       `<button data-a="${a}" class="${cls}"><kbd>${k}</kbd><kbd class="pad">${pad}</kbd><span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><em>${price}</em></button>`;
-    const n = t.nextTier, price = `${cost.toLocaleString()} ★`, poor = can ? '' : 'poor';
+    const n = t.nextTier, price = this.money(cost), poor = can ? '' : 'poor';
     const up = !n || !isFinite(cost) ? '<div class="max">Fully upgraded</div>'
       : t.branchPick ? [0, 1].map((b) => { const x = branchTier(t.data, b); return row(String(b), b ? 'I' : 'U', b ? '✚▲' : 'Ⓨ', x.name, x.blurb ?? '', price, poor); }).join('')
         : row('0', 'U', 'Ⓨ', n.name, n.blurb ?? '', price, poor);
-    this.el.innerHTML = `<div class="hd"><b>${esc(t.t.name)}</b><small>Tier ${t.tier + 1}/${t.data.tiers.length} · ${hp}% HP</small></div>${up}${row('sell', 'X', '✚▼', this.sure > 0 ? 'Press again to sell' : 'Sell', '', `+${this.ov.towerSell(t).toLocaleString()} ★`, this.sure > 0 ? 'sell sure' : 'sell')}`;
+    this.el.innerHTML = `<div class="hd"><b>${esc(t.t.name)}</b><small>Tier ${t.tier + 1}/${t.data.tiers.length} · ${hp}% HP</small></div>${up}${own ? '' : row('sell', 'X', '✚▼', this.sure > 0 ? 'Press again to sell' : 'Sell', '', `+${this.money(this.ov.towerSell(t))}`, this.sure > 0 ? 'sell sure' : 'sell')}`;
   }
   /** Each returns true when a tower was in focus (the key / button is used up). */
   upgrade(branch = 0): boolean {
@@ -65,7 +70,7 @@ export class TowerMenu {
     if (t.nextTier) this.send('upgrade', { uid: t.uid, b: branch }); return true;
   }
   sell(): boolean {
-    const t = this.focus; if (!t) return false;
+    const t = this.focus; if (!t || t === this.self) return false;
     if (this.sure <= 0) { this.sure = SURE_S; return true; }
     this.sure = 0; this.send('sell', { uid: t.uid }); return true;
   }
