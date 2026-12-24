@@ -260,7 +260,7 @@ export class WormSwarm3D {
       if (id === 'stone_wall') { const h = WALL_H[t.tier] ?? 0.9; this.put(s, g, S, 0, t.x, t.y, 0, 1.1, 0.16, h, 0, 0.8); this.put(s, g, S, 0, t.x, t.y, 0, 1.1, 0.16, h, 0, -0.8); this.put(s, g, S, 0, t.x, t.y, 0, 0.16, 0.96, h, 0.95, 0); this.put(s, g, S, 0, t.x, t.y, 0, 0.16, 0.96, h, -0.95, 0); this.put(s, g, S, 0, t.x, t.y, 0, 0.8, 0.65, h - 0.3); } // the pit inside is only knee deep to worms: it fills up
       else { const r = TOWER_SOLID_M[id] ?? SOLID_M.tower; this.put(s, g, S, 1, t.x, t.y, 0, r, r, TOWER_TOP[id] ?? (r < 0.5 ? 1.45 : 1.7)); }
     }
-    const bl = g.buildings; if (bl) for (let i = 0; i < bl.length; i++) { const b = bl[i]; if (b.alive && near(b.x, b.y)) { const h = b.isHQ ? SOLID_M.hqHalf : SOLID_M.padHalf; this.put(s, g, S, 0, b.x, b.y, 0, h, h, b.isHQ ? 4 : 2.4); } }
+    const bl = g.buildings; if (bl) for (let i = 0; i < bl.length; i++) { const b = bl[i]; if (b.alive && near(b.x, b.y)) { const post = b.isHQ && !!g.overrun, h = post ? SOLID_M.hqHalf : b.isHQ ? 3.35 : 2.6; this.put(s, g, S, 0, b.x, b.y, 0, h, h, post ? 4 : b.isHQ ? 3.5 : 3.25); } } // the block itself (buildings3d.ts), not the slab it stands on
     const ro = g.obstacles; if (ro) for (let i = 0; i < ro.length; i++) { const o = ro[i]; if (!o.alive || !near(o.x, o.y)) continue; if (o.kind === 'rock') this.put(s, g, S, 2, o.x, o.y, 0, SOLID_M.rock, SOLID_M.rock, 1.4); else this.put(s, g, S, 0, o.x, o.y, o.ang, 0.24, 1.1, 0.5); }
     const pr = g.props; if (pr) for (let i = 0; i < pr.length; i++) {
       const p = pr[i]; if (!near(p.x, p.y)) continue; const a = -(0.25 + (p.flip ? Math.PI : 0));
