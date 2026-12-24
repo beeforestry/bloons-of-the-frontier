@@ -26,7 +26,7 @@ const LOW: Detail = { nodes: 6, parent: 20, child: 12, iters: 2, seg: 0.23, rad:
 
 /** Heap and crawl tuning (metres, seconds; a full-size swarm). */
 const W = {
-  grav: 12, pull: 11, pullR: 1.1,              // inward pull per metre, up to this far out: with gravity it sets the slope of the heap
+  grav: 12, pull: 14, pullR: 1.1,              // inward pull per metre, up to this far out: with gravity it sets the slope of the heap
   drag: 5, roll0: 0.74, roll1: 0.52,            // the heap's speed at the ground / extra at the top, as a share of the swarm's own speed
   churn: 6, swirl: 1.6, head: 11, drive: 3.4, wave: 13, waveHz: 1.75, waveLen: 1.15, squeeze: 0.13,
   gap: 1.2, stiff: 0.8, calm: 0.82, visc: 0.045,         // worm against worm: touching distance over the two radii, share of the overlap solved per step, how much of that is not turned into speed, stickiness
@@ -151,7 +151,7 @@ export class WormSwarm3D {
         for (let j = 0; j < N; j++) for (const A of [this.px, this.py, this.pz, this.ox, this.oy, this.oz, this.rx, this.ry, this.rz, this.fl, this.ao]) A[i0 + j] = A[j0 + j];
       } else {
         sd[q] = rnd() * 6.2832; sd[q + 1] = rnd(); sd[q + 2] = (0.5 + rnd() * 0.8) * (rnd() < 0.5 ? -1 : 1); sd[q + 3] = rnd() * 2 - 1; sd[q + 4] = len;
-        const c = Math.floor(rnd() * PALETTE.length) * 3, v = 0.86 + rnd() * 0.28; for (let j = 0; j < 3; j++) sd[q + 5 + j] = this.pal[c + j] * v;
+        const c = Math.floor(rnd() * PALETTE.length) * 3, v = 0.6 + rnd() * 0.28; for (let j = 0; j < 3; j++) sd[q + 5 + j] = this.pal[c + j] * v;
         const a = rnd() * 6.2832, d = Math.sqrt(rnd()) * 0.75 * sc, a2 = a + 1.2 + rnd() * 2, hx = x + Math.cos(a) * d, hz = z + Math.sin(a) * d, L = D.seg * sc * len, lay = (0.1 + w * 0.02) * sc;
         for (let j = 0; j < N; j++) {
           const i = i0 + j, c2 = a2 + j * 0.35 * Math.sign(sd[q + 2]), nxp = j ? this.px[i - 1] + Math.cos(c2) * L : hx, nzp = j ? this.pz[i - 1] + Math.sin(c2) * L : hz;
@@ -201,7 +201,7 @@ export class WormSwarm3D {
     const N = this.N, b0 = s.base * this.D.parent, sc = s.sc, has = fx === fx && fz === fz; let dx = s.cx - fx, dz = s.cz - fz; const L = Math.hypot(dx, dz);
     if (!has || L < 0.3) { const a = this.rnd() * 6.2832; dx = Math.cos(a); dz = Math.sin(a); } else { dx /= L; dz /= L; }
     // the shot comes in somewhere across the near face of the heap; find the outermost point along that line
-    const side = (this.rnd() + this.rnd() - 1) * 0.6 * sc, up = s.cy + (0.18 + this.rnd() * 0.38) * sc, R = 0.46 * sc; let near = 1e9;
+    const side = (this.rnd() + this.rnd() - 1) * 0.6 * sc, up = s.cy + (0.18 + this.rnd() * 0.38) * sc, R = 0.36 * sc; let near = 1e9;
     for (let i = b0 * N, i1 = i + s.worms * N; i < i1; i++) {
       const x = this.px[i] - s.cx, z = this.pz[i] - s.cz, a = x * dx + z * dz, c = -x * dz + z * dx - side, h = this.py[i] - up;
       if (a < near && c * c + h * h < 0.05 * sc * sc) near = a;
@@ -213,7 +213,7 @@ export class WormSwarm3D {
       for (let j = 0; j < N; j++) {
         const i = i0 + j, x = this.px[i] - ex, y = this.py[i] - up, z = this.pz[i] - ez, q = Math.exp(-(x * x + y * y + z * z) / (R * R)); if (q < 0.03) continue;
         if (q > top) top = q; const l = Math.sqrt(x * x + z * z) + 0.05;
-        this.ox[i] -= (dx * 5.5 + x / l * 6) * q * k0; this.oz[i] -= (dz * 5.5 + z / l * 6) * q * k0; this.oy[i] -= (5.8 + y * 6) * q * k0;
+        this.ox[i] -= (dx * 6.5 + x / l * 7) * q * k0; this.oz[i] -= (dz * 6.5 + z / l * 7) * q * k0; this.oy[i] -= (6.6 + y * 7) * q * k0;
       }
       if (top > 0.12) { const m = b0 + w; this.loose[m] = Math.max(this.loose[m], Math.min(1, top * 1.25)); this.hot[m] = Math.max(this.hot[m], top); }
     }
