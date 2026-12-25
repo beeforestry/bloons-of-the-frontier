@@ -321,6 +321,8 @@ export class Possess {
   private parkedObjs = new Map<number, { g: THREE.Group; glb?: string }>(); private vehId = '';
   private war: WarFx | null = null;
   private ctxLost = false;
+  private steadySamples = 0;
+  private resolutionLimit = 1;
   /** t107: pooled GLB death parts + cursor into g.deaths. */
   deathParts!: FpDeaths; private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color; sz?: number }[] = [];
@@ -367,7 +369,9 @@ export class Possess {
       this.root.appendChild(rot);
     }
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    this.pr = Math.min(devicePixelRatio, this.touch ? 1.25 : 1.75); this.renderer.setPixelRatio(this.pr);
+    const iphone = /iPhone|iPod/.test(navigator.userAgent);
+    this.resolutionLimit = Math.min(devicePixelRatio, this.touch ? 1.25 : 1.75);
+    this.pr = iphone ? Math.min(1, this.resolutionLimit) : this.resolutionLimit; this.renderer.setPixelRatio(this.pr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.domElement.className = 'p3d';
     // t51 lighting: filmic ACES tone mapping everywhere; quality tiers — high (desktop): HDRI env + 2k sun shadows
     // + light bloom; medium (touch): HDRI env, no shadows/bloom; low (?fpq=low or slow frames): no env/bloom/shadows.
@@ -384,7 +388,14 @@ export class Possess {
     this.renderer.debug.onShaderError = (gl, prog) => { this.vm.shaderErrors = (this.vm.shaderErrors ?? 0) + 1; console.warn('[possess] shader link failed:', (gl.getProgramInfoLog(prog) ?? '').slice(0, 240)); };
     // t48: GPU reset under heavy load -> keep the loop alive, skip rendering until three.js restores the context
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ctxLost = true; console.warn('[possess] WebGL context lost'); });
-    this.renderer.domElement.addEventListener('webglcontextrestored', () => { this.ctxLost = false; if (this.composer) this.composer.setSize(innerWidth, innerHeight); });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => { this.ctxLost = false;
+      if (this.touch) {
+        this.resolutionLimit = Math.min(this.pr, 0.85);
+        this.pr = this.resolutionLimit;
+        this.renderer.setPixelRatio(this.pr);
+        this.steadySamples = 0;
+      }
+      this.resize(); });
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, this.isCabras ? 2800 : this.real ? 1100 : 420); // t99: El Morro is ~1.4 km across the bay from Isla de Cabras
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld();
@@ -1771,6 +1782,14 @@ export class Possess {
     return { max, name, limit: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number, fineOk: this.fineOk, errors: this.vm.shaderErrors ?? 0 };
   }
   private governor() {
+    if (this.ctxLost || document.hidden) { this.steadySamples = 0; return; }
+    // Recover detail slowly on touch devices once frame delivery has stabilised.
+    this.steadySamples = this.touch && this.fps >= 55 && this.pr < this.resolutionLimit ? this.steadySamples + 1 : 0;
+    if (this.steadySamples >= 20) {
+      this.pr = Math.min(this.resolutionLimit, this.pr + 0.1);
+      this.renderer.setPixelRatio(this.pr); this.resize();
+      this.steadySamples = 0;
+    }
     if (this.fps < 45) this.slow++; else this.slow = Math.max(0, this.slow - 1);
     if (!this.pinQ && this.slow >= 3 && this.fps < 24 && this.vm.quality !== 'low') { if (this.composer) this.dropPost(); else this.dropToLow(); this.slow = 0; return; }
     if (this.slow >= 3 && this.pr > 0.6) { this.pr = Math.max(0.6, this.pr - 0.25); this.renderer.setPixelRatio(this.pr); this.resize(); this.slow = 0; }
