@@ -86,7 +86,7 @@ export class Building {
   }
   cancel(g: Game, i: number) {
     const o = this.queue[i]; if (!o) return;
-    const c = g.deployCost(o.unitId, true); g.res.add(c.credits); g.res.add(c.scrap ?? 0, 'scrap');
+    const c = g.deployCost(o.unitId, true); g.res.refund(c.credits); g.res.refund(c.scrap ?? 0, 'scrap');
     this.queue.splice(i, 1);
   }
 

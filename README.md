@@ -729,6 +729,12 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Shared income (t222)
+- **Co-Op Defense**: kills, farms, Supply Pads, wave bonuses (also for calling a wave early) and scrap are split equally between the players, whoever earned them. It used to be half for the owner of the tower or troop and the rest split. Everybody still has a wallet of their own; selling or cancelling pays back only the player who does it.
+- **Survival / Hive Rounds**: ★ from kills, hits and supply drops are split equally between everyone still on the survivors' side, AI squadmates and fallen players included. Personal rewards (reviving, the Mystery Cache you paid for) stay personal.
+- The total stays the same, and fractions carry over, so nothing is lost to rounding.
+- Test: `tests/e2e_shared_income_mp.py [coop|survival]`.
+
 ### Joining a running match, teams of eight, the scope (t205)
 - **Coming back**: a player who drops keeps the seat, wallet, towers and survivor. The page reconnects by itself for four minutes; after a reload or a closed tab, the main menu shows "Rejoin your match". A returning browser is recognised by its seat token and replaces its own old link, so nobody has to wait for the 15 s timeout.
 - **Joining late**: in Co-Op Defense (4 seats) and Survival (8), friends can enter with the code while the match runs, and the host may start alone. They get half of what the others have earned on average. Versus only takes back the two who started.

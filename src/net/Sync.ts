@@ -38,7 +38,7 @@ export interface PlayerInfo { pid: number; name: string; ready: boolean }
 export const DEFAULT_SETTINGS: MpSettings = { mode: 'coop', map: 'tropical', diff: 'medium', credits: 650, waveTimer: 25, speed: 1, matchMin: 8, hostRole: 'defender' };
 export const SNAP_HZ = 15, SNAP_HZ_BIG = 10; // a phone hosting five or more players has to upload all of it
 
-type Wallet = { res: ReturnType<Game['res']['dump']>; energy: number; powerCd: Record<string, number>; deployCd: Record<string, number>; acc: number };
+type Wallet = { res: ReturnType<Game['res']['dump']>; energy: number; powerCd: Record<string, number>; deployCd: Record<string, number> };
 type Ref = { $: string; u?: number; i?: number; p?: number; x?: number; y?: number };
 
 /** Game methods that become network commands on a client (and permission-checked on the host). */
@@ -93,7 +93,8 @@ export class Sync {
   /** UI hooks (NetHud). */
   onEvent: (ev: Record<string, unknown>) => void = () => {};
   onPlayers: () => void = () => {};
-  private hostAcc = 0;
+  /** fractions of a coin still owed, per player and currency */
+  private carry = new Map<string, number>();
 
   constructor(readonly g: Game, readonly net: NetSession, readonly settings: MpSettings, players: PlayerInfo[], readonly localPid: number) {
     this.isHost = net.role === 'host';
@@ -107,7 +108,7 @@ export class Sync {
     // starting resources (host setting) for every wallet
     g.res.load({ ...g.res.dump(), credits: settings.credits, scrap: 0 }, true);
     if (this.isHost) {
-      for (const p of players) if (p.pid !== this.resPid) this.wallets.set(p.pid, { res: { ...g.res.dump() }, energy: g.energy, powerCd: {}, deployCd: {}, acc: 0 });
+      for (const p of players) if (p.pid !== this.resPid) this.wallets.set(p.pid, { res: { ...g.res.dump() }, energy: g.energy, powerCd: {}, deployCd: {} });
       if (settings.mode === 'coop') g.res.splitHook = (amt, type) => this.split(amt, type);
       if (settings.mode === 'overrun') g.waves.start = () => false; // t78: the Overrun director replaces waves
       if (settings.mode === 'versus') {
@@ -131,7 +132,7 @@ export class Sync {
           roster.push(info = { pid, name: `P${pid + 1}`, ready: true });
           // co-op: half of what the others have earned on average, or they could not build anything that matters any more
           const all = [g.res.dump(), ...[...this.wallets.values()].map((w) => w.res)], earned = all.reduce((s, r) => s + (r.earned ?? 0), 0) / all.length;
-          this.wallets.set(pid, { res: { ...startRes, credits: settings.credits + (settings.mode === 'coop' ? Math.round(earned / 2) : 0), scrap: 0 }, energy: startEnergy, powerCd: {}, deployCd: {}, acc: 0 });
+          this.wallets.set(pid, { res: { ...startRes, credits: settings.credits + (settings.mode === 'coop' ? Math.round(earned / 2) : 0), scrap: 0 }, energy: startEnergy, powerCd: {}, deployCd: {} });
           if (settings.mode === 'coop') g.spawnFreeCollector(pid);
         }
         if (!this.players.some((p) => p.pid === pid)) { this.players.push({ ...info }); this.players.sort((x, y) => x.pid - y.pid); }
@@ -243,10 +244,11 @@ export class Sync {
     if (why) { this.toastTo(pid, why); return name === 'deploySquad' || name === 'buildOnPad' ? null : false; }
     if (name === 'moveGroup' && Array.isArray(args[0])) args[0] = (args[0] as unknown[]).filter((s) => !(s instanceof Squad) || s.owner === pid || this.allowAlly.get(s.owner));
     const swap = pid !== this.resPid && this.wallets.has(pid);
-    const saved = swap ? this.walletOf(-1) : null;
+    const saved = swap ? this.walletOf() : null;
     const hook = g.res.splitHook, toast = g.toast.bind(g);
     if (swap) this.loadWallet(this.wallets.get(pid)!);
-    g.res.splitHook = null; g.actingPid = pid; this.inExec = true;
+    const income: [number, 'credits' | 'power' | 'scrap'][] = []; // t222: earned by this very action (a wave called early, scrap picked up): shared once the wallets are back in place
+    g.res.splitHook = hook && ((amt, type) => { income.push([amt, type]); return 0; }); g.actingPid = pid; this.inExec = true;
     if (pid !== this.localPid) g.toast = (text: string, color?: string) => this.toastTo(pid, text, color);
     let ret: unknown;
     try {
@@ -258,27 +260,26 @@ export class Sync {
       else ret = this.gOrig[name](...args);
     } finally {
       this.inExec = false; g.actingPid = this.localPid; g.res.splitHook = hook; g.toast = toast;
-      if (swap) { const w = this.wallets.get(pid)!; Object.assign(w, this.walletOf(w.acc)); this.loadWallet(saved!); }
+      if (swap) { const w = this.wallets.get(pid)!; Object.assign(w, this.walletOf()); this.loadWallet(saved!); }
+      for (const [amt, type] of income) g.res.add(amt, type);
     }
     if (typeof ret === 'string' && name.startsWith('vs.')) { this.toastTo(pid, ret); ret = false; }
     if (name === 'castPower' && ret) { const at = args[1] as Vec; this.event({ k: 'power', id: args[0], x: at.x, y: at.y, pid }); }
     return ret;
   }
-  private walletOf(acc: number): Wallet { const g = this.g; return { res: g.res.dump(), energy: g.energy, powerCd: { ...g.powerCd }, deployCd: { ...g.deployCd }, acc }; }
+  private walletOf(): Wallet { const g = this.g; return { res: g.res.dump(), energy: g.energy, powerCd: { ...g.powerCd }, deployCd: { ...g.deployCd } }; }
   private loadWallet(w: Wallet) { const g = this.g; g.res.load(w.res, true); g.energy = w.energy; g.powerCd = { ...w.powerCd }; g.deployCd = { ...w.deployCd }; }
-  /** Co-op income split: the earner (tower/troop owner) keeps 50%, the rest is shared evenly. */
+  /** t222 co-op income: whoever earns it, every player gets the same share. Fractions carry over, so nothing is lost.
+   *  Returns the share of the wallet that is in g.res; the others are paid here. */
   private split(amount: number, type: 'credits' | 'power' | 'scrap') {
-    const g = this.g, pids = this.players.map((p) => p.pid), n = pids.length;
-    const owner = g.actingPid !== this.localPid || this.inExec ? g.actingPid : (g as unknown as { curOwner: number }).curOwner;
-    const shareOf = (pid: number) => (owner >= 0 && pids.includes(owner) ? (pid === owner ? 0.5 : 0) + 0.5 / n : 1 / n) * amount;
-    for (const pid of pids) {
-      if (pid === this.resPid) continue;
+    const each = amount / this.players.length; let mine = 0;
+    for (const { pid } of this.players) {
+      const key = pid + type, sum = (this.carry.get(key) ?? 0) + each, whole = Math.floor(sum + 1e-9); this.carry.set(key, sum - whole);
+      if (pid === this.resPid) { mine = whole; continue; }
       const w = this.wallets.get(pid); if (!w) continue;
-      if (type === 'credits') { w.acc += shareOf(pid); const whole = Math.floor(w.acc); w.acc -= whole; w.res.credits += whole; w.res.earned = (w.res.earned ?? 0) + whole; }
-      else if (type === 'scrap') w.res.scrap += Math.round(shareOf(pid));
+      if (type === 'credits') { w.res.credits += whole; w.res.earned = (w.res.earned ?? 0) + whole; } else if (type === 'scrap') w.res.scrap += whole;
     }
-    if (type !== 'credits') return Math.round(shareOf(this.resPid));
-    this.hostAcc += shareOf(this.resPid); const whole = Math.floor(this.hostAcc); this.hostAcc -= whole; return whole;
+    return mine;
   }
   toastTo(pid: number, text: string, color = '#ff8a7a') {
     if (pid === this.localPid) { this.g.bus.emit('toast', { text, color }); return; }
@@ -485,7 +486,7 @@ export class Sync {
     };
     this.deSent = g.deathSeq;
     for (const pid of this.net.conns.keys()) {
-      const w = pid === this.resPid ? this.walletOf(0) : this.wallets.get(pid);
+      const w = pid === this.resPid ? this.walletOf() : this.wallets.get(pid);
       if (!w) continue;
       this.net.send(pid, { ...base, wl: { res: w.res, en: r1(w.energy), pcd: w.powerCd, dcd: w.deployCd } });
     }
