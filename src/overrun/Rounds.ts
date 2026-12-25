@@ -1,3 +1,4 @@
+import { isBalloon } from './balloons';
 import { RACK_PIERCE } from '../game/Game';
 import type { Overrun } from './Overrun';
 import type { Unit } from '../entities/Unit';
@@ -19,10 +20,10 @@ export type SignalPost = Vec & { kind: 'supply' | 'rescue'; seconds: number; req
 type Reinforcement = { point: Vec; id: string; role?: 'warden' | 'lancer' };
 const waves = [
   ['scavenger','scavenger','hunter','scavenger','hunter'],
-  ['hunter','scavenger','worm_swarm','scavenger','scavenger','charger','hunter'],
-  ['charger','hunter','hunter','scavenger','ironback','hunter','charger','scavenger','hunter'],
-  ['ironback','hunter','worm_swarm','scavenger','hunter','charger','hunter','worm_swarm','scavenger','hunter','charger'],
-  ['charger','hunter','worm_swarm','hunter','scavenger','charger','hunter','ironback','worm_swarm','charger','hunter','scavenger','bile_titan'],
+  ['hunter','scavenger','worm_swarm','red','red','blue','scavenger','scavenger','charger','hunter'],
+  ['charger','hunter','hunter','scavenger','ironback','green','blue','blue','hunter','charger','scavenger','hunter'],
+  ['ironback','hunter','worm_swarm','scavenger','hunter','pink','yellow','green','charger','hunter','worm_swarm','scavenger','hunter','charger'],
+  ['charger','hunter','worm_swarm','hunter','scavenger','charger','hunter','lead','ceramic','ironback','worm_swarm','charger','hunter','scavenger','bile_titan'],
 ];
 
 export class Rounds {
@@ -145,7 +146,7 @@ export class Rounds {
     this.group++;
     this.manifest = points.map((point, i) => {
       const id = this.queue.shift()!;
-      const role = carrier && id !== 'bile_titan' ? (i === 0 ? 'warden' : 'lancer') : undefined;
+      const role = carrier && id !== 'bile_titan' && !isBalloon(id) ? (i === 0 ? 'warden' : 'lancer') : undefined;
       return { point, id, role };
     });
     this.arrival = {

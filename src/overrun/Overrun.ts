@@ -1,3 +1,4 @@
+import { Balloons, flock, isBalloon } from './balloons';
 import { standH, floorH, hasFine, roofOf, inRoof } from '../data/terrain';
 /** t176: hunting monsters in Overrun / Survival / Hive Rounds move 30% slower, so they are easier to track and kite on touch. */
 export const FP_MOB_SPEED = 0.7;
@@ -36,7 +37,7 @@ import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import { rawH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RAID, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -63,6 +64,7 @@ const AI_MIX: [string, (p: number) => number, number][] = [
   ['brood', (p) => (p > 0.3 ? 0.12 : 0), 1], ['warden', (p) => (p > 0.42 ? 0.1 : 0), 1], ['ironback', (p) => (p > 0.55 ? 0.12 : 0), 1],
   ['apiarist', (p) => (p > 0.25 ? 0.12 : 0), 1],
   ['worm_swarm', (p) => (p > 0.12 ? 0.16 + 0.24 * p : 0), 1],
+  ['balloons', () => RAID.weight, 4], // t230: a flock
 ];
 /** Team size for the number of bugs alive at once: past four it grows slower (their health still follows the whole team), so phones keep up. */
 const crowd = (n: number) => (n <= 4 ? n : 4 + (n - 4) * 0.35);
@@ -556,6 +558,19 @@ export class Overrun {
     }
     return this.landNear({ x: c.x + 500, y: c.y });
   }
+  /** t230: balloons (see balloons.ts). */
+  balloons = new Balloons(this); raid = false; private colossusCame = false;
+  private spawnFlock(at: Vec, prog: number, hpMul: number, max: number): number {
+    const ids = flock(prog).slice(0, max); ids.forEach((id, i) => this.balloons.spawn(id, { x: at.x + Math.cos(i * 2.1) * this.px(1.6 * Math.sqrt(i)), y: at.y + Math.sin(i * 2.1) * this.px(1.6 * Math.sqrt(i)) }, hpMul)); return ids.length;
+  }
+  private spawnColossus(hpMul: number) { this.balloons.spawn('moab', this.spawnPoint(), hpMul); this.say('🎈 A SKY COLOSSUS is drifting in. Bring it down before it reaches you!'); this.g.sfx('boss'); }
+  /** A balloon ran into a survivor (host). */
+  struck(e: Enemy, u: Unit, dmg: number) {
+    const took = u.takeDamage(this.g, dmg, { x: e.x, y: e.y, k: 'blast', e }); if (took <= 0) return;
+    const p = this.player(u.squad.owner); if (p) { p.hurtT = 0; this.medals.hurt(p); }
+  }
+  /** A layer came off: half its value, straight away (the last one pays as a kill). */
+  layerPopped(e: Enemy, was: { id: string }) { if (this.mobs.has(e)) this.credit(e, Math.round((OV_POINTS[was.id] ?? 10) / 2), true); }
   spawnMob(id: string, at: Vec, hpMul: number): Enemy {
     const g = this.g, e = g.spawnEnemy(id, 0, 0, 0, hpMul);
     e.hunt = true; e.x = at.x; e.y = at.y; e.ov.side = Math.random() < 0.5 ? 1 : -1;
@@ -566,12 +581,12 @@ export class Overrun {
     const ov = OV_MONSTERS.find((m) => m.id === id);
     const baseHp = id === 'worm_swarm' ? 240 : id === 'apiarist' ? 300 : ov ? ov.hp : Math.max(e.maxHp, 80);
     const hp = Math.round(baseHp * hpMul);
-    e.maxHp = e.hp = hp; e.ov.hpK = hpMul;
+    e.maxHp = e.hp = hp; e.ov.hpK = hpMul; if (isBalloon(id)) { this.balloons.dress(e); e.ov.alt = standH(g.map, at.x, at.y) + 4; }
     this.mobs.add(e);
     return e;
   }
   /** t190: bugs a Charmcap may turn (not a turned player, a Brute, a reinforcement or a worm swarm, which splits). */
-  charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0 && !e.ov.brute && !e.ov.reinforcement && e.data.id !== 'worm_swarm' && !e.data.boss; }
+  charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0 && !e.ov.brute && !e.ov.reinforcement && e.data.id !== 'worm_swarm' && !e.data.boss && !isBalloon(e.data.id); }
   /** t190: a charmed bug leaves the hive: it stops counting towards the round and pays like a kill. */
   onCharmed(e: Enemy) { if (this.mobs.delete(e)) this.credit(e, (OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0)); }
   /** t190: a charmed bug runs at the nearest hive bug within 30 m, else it follows the nearest survivor. */
@@ -637,6 +652,7 @@ export class Overrun {
     // ---- deaths & kills
     for (const e of [...this.mobs]) if (!e.alive) {
       this.mobs.delete(e);
+      if (e.data.id === 'moab') { this.balloons.spill(e); this.say('💥 The Sky Colossus is down!'); this.g.shake(12); }
       if (e === this.brute) { this.brute = null; this.say('💀 The Hive Brute is down!'); this.g.shake(10); }
       if (e.splitDone && !e.isSplitChild) continue; // split parent hands its kill points to its two children
       const rawPts = e.ov.brute ? SURV.brutePts : (OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0);
@@ -684,7 +700,8 @@ export class Overrun {
         const ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
         let r = Math.random() * tot, k = 0; while (k < ws.length - 1 && (r -= ws[k]) > 0) k++;
         const [id, , pack] = AI_MIX[k];
-        for (let i = 0; i < Math.min(pack, cap - this.mobs.size); i++) this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul);
+        if (id === 'balloons') this.spawnFlock(at, prog, hpMul, cap - this.mobs.size);
+        else for (let i = 0; i < Math.min(pack, cap - this.mobs.size); i++) this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul);
       }
     }
   }
@@ -693,6 +710,7 @@ export class Overrun {
     if (this.noEvents) return;
     if (!this.weaverCame && !this.noSpawn && prog >= SURV.weaverAt) { this.weaverCame = true; this.weaverT = ENDLESS.weaverEvery; this.spawnWeaver(prog); }
     else if (this.endless && this.weaverCame && (this.weaverT -= dt) <= 0) this.weaverCame = false; // t223: it comes back
+    if (!this.colossusCame && !this.noSpawn && prog >= RAID.bossAt) { this.colossusCame = true; this.spawnColossus((1 + 0.25 * (this.survivors().length - 1)) * this.late); }
     // supply drops
     if (this.drop) { this.drop.t -= dt; if (this.drop.t <= 0) { this.clearDrop(); this.say('📦 The hive took the supply drop'); } }
     else if ((this.dropT -= dt) <= 0) { this.dropT = SURV.dropEvery; if (this.left > 25) this.landDrop(prog); }
@@ -802,20 +820,22 @@ export class Overrun {
       let x = Math.random() * tot, k = 0; while (k < ws.length - 1 && (x -= ws[k]) > 0) k++;
       id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], 2);
     }
-    const at = this.spawnPoint();
-    for (let i = 0; i < Math.min(pack, this.toSpawn, cap - this.mobs.size); i++) { this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul); this.toSpawn--; }
+    const at = this.spawnPoint(); if (this.raid) id = 'balloons';
+    if (id === 'balloons') this.toSpawn -= this.spawnFlock(at, Math.min(1, (r - 1) / 14), hpMul, Math.min(this.toSpawn, Math.max(1, cap - this.mobs.size)));
+    else for (let i = 0; i < Math.min(pack, this.toSpawn, cap - this.mobs.size); i++) { this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul); this.toSpawn--; }
     this.roundLeft = this.toSpawn + this.mobs.size;
   }
   private startRound() {
     const n = Math.max(1, this.survivors().length);
-    this.round++; this.swarm = this.round % RND.swarmEvery === 0;
+    this.round++; this.swarm = this.round % RND.swarmEvery === 0; this.raid = this.round >= RAID.from && this.round % RAID.every === RAID.from;
+    if (this.raid && this.round >= RAID.boss) this.spawnColossus(Math.min(RND.hpMax, 1 + 0.1 * (this.round - RAID.boss)) * (1 + 0.25 * (n - 1)));
     if (this.round % SURV.weaverRound === SURV.weaverRound - 1) this.spawnWeaver(Math.min(1, this.round / 15));
     let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)));
     if (this.swarm) count = Math.round(count * 1.3);
     this.toSpawn = this.roundTotal = Math.min(RND.maxCount, count); this.roundLeft = this.toSpawn;
-    this.wormQuota = !this.swarm && this.round >= 2 && (this.round % 2 === 0 || this.round >= 6) ? Math.min(3, 1 + Math.floor(this.round / 4)) : 0;
+    this.wormQuota = !this.swarm && !this.raid && this.round >= 2 && (this.round % 2 === 0 || this.round >= 6) ? Math.min(3, 1 + Math.floor(this.round / 4)) : 0;
     this.spawnT = 1.2; this.restT = 0; this.roundAt = this.g.time;
-    this.say(this.swarm ? `⚠ Round ${this.round}: SKITTER SWARM!` : `Round ${this.round}`);
+    this.say(this.swarm ? `⚠ Round ${this.round}: SKITTER SWARM!` : this.raid ? `🎈 Round ${this.round}: BALLOON RAID! Look up` : `Round ${this.round}`);
     this.g.sfx(this.swarm ? 'boss' : 'wave');
   }
   private endRound() {
@@ -833,7 +853,7 @@ export class Overrun {
     return Math.max(1, Math.round(each));
   }
   /** Points for a dead monster: the survivor who last hit it, else half to the nearest tower's owner. */
-  private credit(e: Enemy, pts: number) {
+  private credit(e: Enemy, pts: number, layer = false) {
     const src = e.lastUnitSrc as unknown; // towers carry src for pop counts; kill credit stays with the troop that tagged it
     let pid = -1, val = pts;
     if (src instanceof Unit) pid = src.squad.owner;
@@ -844,7 +864,7 @@ export class Overrun {
     }
     const p = pid >= 0 ? this.player(pid) : null;
     if (!p) return;
-    const each = this.earn(val); p.kills++; this.medals.kill(p, e, src instanceof Unit && src.squad.owner === pid);
+    const each = this.earn(val); if (layer) return; p.kills++; this.medals.kill(p, e, src instanceof Unit && src.squad.owner === pid);
     if (p.bot) return;
     this.g.fx({ kind: 'text', x: e.x, y: e.y - 30, text: `+${each}`, color: '#ffd84a', dur: 1 });
   }
@@ -910,6 +930,7 @@ export class Overrun {
       return;
     }
     const me = this.bodyM(e), turned = e.turnedBy >= 0 || d.webber ? ovMonster(d.id) : null; // t217: the hive's own Weaver plays by the same rules as a player's
+    if (isBalloon(d.id)) { this.balloons.step(e, dt); return; }
     if (turned?.fly) { this.powers.drive(e, dt, FP_MOB_SPEED); if (e.pathLen < this.px(9)) this.monsterAbility(g, e); if (e.pathLen < this.px(20)) this.monsterAbility(g, e, 2); return; }
     // prey: nearest survivor (a split flanker targets a second survivor when present); a tower in the way gets chewed first
     let prey: Unit | null = null, pd = Infinity, prey2: Unit | null = null, pd2 = Infinity;

@@ -32,9 +32,19 @@ let was: { id: string; on: boolean } | null = null; // t211: back from the tacti
 export function setRoof(id: string | null, r?: Roof) { if (roof) was = { id: roof.id, on: roof.on }; roof = id && r ? { ...r, id, on: was?.id === id && was.on } : null; }
 /** Which level is the player at (x, y) on? Decided by the ground they walk up from, kept while on / under the roof. */
 export function roofLevel(map: MapDef, x: number, y: number) {
+  if (lofts && lofts.id === map.id) for (const l of lofts.all) if (!near(l, x, y)) l.on = false; else if (!l.floor(x, y)) l.on = floorH(map, x, y) > l.h - 1.2;
   const r = roof; if (!r || r.id !== map.id || inRoof(r, x, y)) return;
   r.on = floorH(map, x, y) > r.h - 2;
 }
+/** t229: a floor up a flight of stairs with open ground under it (the watch towers). `on`: the person at this screen is up there. */
+export interface Loft { x: number; y: number; r: number; h: number; on: boolean; floor: (x: number, y: number) => boolean; /** the height of the stairs here, or null */ stair: (x: number, y: number) => number | null }
+let lofts: { id: string; all: Loft[] } | null = null;
+export function setLofts(id: string | null, all: Loft[] = []) { lofts = id && all.length ? { id, all } : null; }
+const near = (l: Loft, x: number, y: number) => Math.abs(x - l.x) < l.r && Math.abs(y - l.y) < l.r;
+const loftAt = (map: MapDef, x: number, y: number): number | null => { if (lofts && lofts.id === map.id) for (const l of lofts.all) if (l.on && near(l, x, y) && l.floor(x, y)) return l.h; return null; };
+const stairAt = (map: MapDef, x: number, y: number): number | null => { if (lofts && lofts.id === map.id) for (const l of lofts.all) if (near(l, x, y)) return l.stair(x, y); return null; };
+/** On a flight of stairs? (steeper than the ground you can walk up) */
+export const onStairs = (map: MapDef, x: number, y: number) => stairAt(map, x, y) != null;
 export const inRoof = (r: Roof, x: number, y: number) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
 /** This map's roof, if it is loaded (AI squadmates plan over and under it). */
 export const roofOf = (map: MapDef): Roof | null => (roof && roof.id === map.id ? roof : null);
@@ -42,10 +52,10 @@ const onRoof = (map: MapDef, x: number, y: number) => !!roof && roof.on && roof.
 /** Is the fine first-person surface loaded for this map? */
 export const hasFine = (map: MapDef) => !!fine && fine.id === map.id;
 /** Bare ground height (fine first-person surface if present, else the shared heightfield) — no water clamp. */
-export function rawH(map: MapDef, x: number, y: number): number { return onRoof(map, x, y) ? roof!.h : floorH(map, x, y); }
+export function rawH(map: MapDef, x: number, y: number): number { return loftAt(map, x, y) ?? (onRoof(map, x, y) ? roof!.h : floorH(map, x, y)); }
 /** The same without the roof: the lowest level you can stand on. */
 export function floorH(map: MapDef, x: number, y: number): number {
-  const f = fine && fine.id === map.id ? fine.at(x, y) : null; return f ?? groundH(map, x, y);
+  const f = fine && fine.id === map.id ? fine.at(x, y) : null, g = f ?? groundH(map, x, y), s = lofts ? stairAt(map, x, y) : null; return s != null && s > g ? s : g;
 }
 /** Standing height: never below the water surface (docks / shallows). */
 export function standH(map: MapDef, x: number, y: number): number {

@@ -397,12 +397,16 @@ export class Enemy {
   private popLayers(g: Game, overflow: number) {
     let over = overflow;
     for (let guard = 0; guard < 16; guard++) {
-      const child = this.hunt ? null : this.childLayer; // t211: in survival a blimp (yours too) goes down in one piece
+      const child = this.hunt && (this.data.boss || this.manual) ? null : this.childLayer; // t211: in survival a blimp (yours too) goes down in one piece
       if (!child) { this.die(g, over); return; }
       const d = this.data, count = d.children!.count;
       this.reward(g, d);
       this.emitDeath(g, true);
       this.layersPopped++;
+      if (this.hunt) { // t230: survival keeps its own health and points per layer
+        g.overrun?.layerPopped?.(this, d); this.setType(child); g.overrun?.balloons?.popped(this, count);
+        this.hitFlash = 0.12; this.hp -= over; if (this.hp > 0) return; over = -this.hp; continue;
+      }
       // extra siblings (lead / ceramic / MOAB hold more than one bloon)
       for (let i = 1; i < count; i++) {
         const e = g.spawnEnemy(child.id, Math.max(0, this.progress - i * 10), this.lateral + (i - (count - 1) / 2) * 10, this.lane, this.hpMul);

@@ -5,12 +5,12 @@ import { standH } from '../data/terrain';
 import { loadGlbClone } from './glbModels';
 
 // Keep the procedural model if the GLB can't be fetched (including offline).
-export function upgrade(proxy: T.Group, name: string, alive: () => boolean) {
+export function upgrade(proxy: T.Group, name: string, alive: () => boolean, onReady?: (model: T.Object3D) => void) {
   void loadGlbClone(name).then(model => {
     if (!alive()) return;
     model.name = name;
     for (const part of proxy.children) part.visible = false;
-    proxy.add(model);
+    proxy.add(model); onReady?.(model);
   }).catch(e => console.warn('Using fallback for', name, e));
 }
 
@@ -141,7 +141,7 @@ export function chiringas(scene: T.Scene, map: MapDef) {
 
 // Draw all copies with one instanced batch per material. Preserve the GLB
 // node transforms, including the scale used to decode meshopt positions.
-export function installExhibits(parent: T.Group, alive: () => boolean) {
+export function installExhibits(parent: T.Group, alive: () => boolean, onReady?: (batch: T.Group) => void) {
   const anchors: T.Matrix4[] = parent.userData.exhibits;
   if (!anchors?.length) return;
   void loadGlbClone('coast_exhibit').then(model => {
@@ -160,7 +160,7 @@ export function installExhibits(parent: T.Group, alive: () => boolean) {
     });
     if (!batch.children.length) return;
     for (const mesh of parent.children) if (mesh.name === 'exhibit_proxy') mesh.visible = false;
-    parent.add(batch);
+    parent.add(batch); onReady?.(batch);
   }).catch(e => console.warn('Keeping low-detail exhibits', e));
 }
 

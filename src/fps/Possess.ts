@@ -42,7 +42,7 @@ import { ABILITIES } from '../data/abilities';
 import { PCOLORS } from '../core/players';
 import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
-import { groundH, heights, standH, setFineHeights, setRoof, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
+import { groundH, heights, standH, setFineHeights, setRoof, setLofts, onStairs, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
@@ -91,6 +91,7 @@ import { antiTile, setAntiTileQuality } from './antiTile';
 import { breezeTime, leafClear } from './breeze';
 import { LAMP, Lamps, type MateLamp } from './lamps';
 import type { OpenPropsRig } from './openProps';
+import { watchTowers } from './towers';
 import { floraField, decoTo3D, type FloraItem, type FloraKind } from './flora';
 import { buildWarzone, envStructure, type WarFx } from './warzone';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
@@ -158,7 +159,7 @@ export const WEAK_LEGS = 0.36;
 const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85 };
 export { CLIMB };
 /** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
-const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35] } as const;
+const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35], /** t229: knee height, for props */ low: 0.5, /** and how far past an edge a parapet still holds you */ beyond: 0.6 } as const;
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
@@ -259,7 +260,7 @@ export class Possess {
   build: FpBuild | null = null;
   towerMenu: TowerMenu | null = null;
   /** t137: BVH line of sight against static world meshes (walls stop shots, holes land on walls) */
-  occl = new Occluders(); private wall: WallHit | null = null; wallBlocks = 0;
+  occl = new Occluders(); /** t229: things you bump into but may shoot past: props, tree trunks, benches, huts */ bump = new Occluders(true); private wall: WallHit | null = null; wallBlocks = 0;
   /** t139: debris physics (Jolt since t146) (medium/high quality; loads lazily) */
   phys: FpPhysics | null = null;
   /** a static world object: indexed for line of sight and (when physics is on) built as colliders */
@@ -575,7 +576,7 @@ export class Possess {
       const m = await import('./openProps');
       if (!this.alive) return;
       const rig = await m.placeOpenProps(g.map.id, this.scene, { stand: (x, y) => standH(g.map, x, y), raw: (x, y) => rawH(g.map, x, y), water: g.map.terrain!.water, S }, () => this.alive);
-      if (this.alive) this.openProps = rig; else rig?.dispose();
+      if (this.alive) { this.openProps = rig; if (rig) { setLofts(g.map.id, watchTowers(rig.group, S)); this.bump.add(rig.group); } } else rig?.dispose();
     }).catch((e) => console.warn('open props', e));
     if (morro || cabras) void fortP.then(() => {
       if (!this.alive || !this.groundPhoto) return;
@@ -592,7 +593,7 @@ export class Possess {
     for (const pr of g.props) void fortP.then(() => prop(pr.kind)).then((o) => {
       if (!this.alive) return;
       o.position.set(pr.x * S, gy(pr.x, pr.y), pr.y * S); o.rotation.y = (pr.kind === 'tent' ? 0.5 : 0.25) + (pr.flip ? Math.PI : 0);
-      o.userData.mil = pr.kind; o.traverse((m) => { m.castShadow = true; m.receiveShadow = true; }); scene.add(o); this.farSh?.add(o); this.vm.props++;
+      o.userData.mil = pr.kind; o.traverse((m) => { m.castShadow = true; m.receiveShadow = true; }); scene.add(o); this.farSh?.add(o); this.bump.add(o); this.vm.props++;
     }).catch((e) => console.warn('prop load', e));
     // t50: the painted 2D plants/rocks become real 3D models on the same spots (+ obstacle rocks/logs)
     let fs = 11; const fr = () => ((fs = (fs * 16807) % 2147483647) / 2147483647);
@@ -604,7 +605,7 @@ export class Possess {
     }
     for (const o of g.obstacles) if (o.alive) flora.push(o.kind === 'rock' ? { k: 'rock_big', h: 1.5, x: o.x * S, y: gy(o.x, o.y) - 0.1, z: o.y * S, rot: -o.ang } : { k: 'log', h: 0.55, x: o.x * S, y: gy(o.x, o.y), z: o.y * S, rot: -o.ang + Math.PI / 2 });
     void fortP.then(() => { if (morro || cabras) for (const it of flora) it.y = standH(g.map, it.x / S, it.z / S) - 0.05; return floraField(flora, !this.touch && this.vm.quality !== 'low', { high: 2, medium: 1, low: 0 }[this.vm.quality], { proc: morro || cabras, prCoast: morro || cabras }); }).then((f) => {
-      if (!this.alive) return; scene.add(f); this.farSh?.add(f); this.vm.flora = flora.length; this.floraGrp = f;
+      if (!this.alive) return; scene.add(f); this.farSh?.add(f); this.trunks(flora); this.vm.flora = flora.length; this.floraGrp = f;
       (f.userData.updateLod as (c: THREE.Camera, force?: boolean) => void)(this.camera, true);
       this.vm.tex.flora = f.userData.texKinds as number; this.vm.tex.lod = f.children.filter((m) => m.userData.lod === 1).length; this.vm.tex.proc = (f.userData.procTrees as number) ?? 0;
     }).catch((e) => console.warn('flora', e));
@@ -618,7 +619,7 @@ export class Possess {
     // t80: on El Morro the garitas are real domed sentry boxes on the bastion salients (morro3d), seated once the fort loads
     for (const e of g.envs) {
       if (morro && e.kind === 'garita') { void fortP.then(() => { if (!this.fortFailed || !this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); scene.add(b); }); continue; }
-      void fortP.then(() => { if (!this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); b.rotation.y = ((e.x * 13 + e.y * 7) % 628) / 100; scene.add(b); });
+      void fortP.then(() => { if (!this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); b.rotation.y = ((e.x * 13 + e.y * 7) % 628) / 100; scene.add(b); this.bump.add(b); });
     }
     // buildings: in survival the watch house stands for the HQ; the base (HQ + pads) is drawn per tier by syncPads() (t169, t213)
     const stone = lam(g.map.id === 'morro' ? 0xc9a462 : 0x8b8f99), roof = lam(g.map.id === 'morro' ? 0x8a4a2e : 0x3a6fd0); // t80: El Morro HQ in ochre plaster + terracotta
@@ -833,20 +834,21 @@ export class Possess {
     const wl = g.map.terrain!.water; // t134: the breakwater's crest counts as shore, so the surf breaks along it
     this.ocean?.setShore((xm, zm) => Math.max(rawH(g.map, xm / S, zm / S), breakwaterH(xm / S, zm / S, wl)), true); // surf follows the 0.5 m cliffs / sea walls
     { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.farSh?.add(b); this.vm.breakwater = b.userData.rocks as number; }
-    { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night, false); this.scene.add(e.group); this.farSh?.add(e.group); this.esplanade = e; } // t134
-    { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.vm.cemetery = c.userData.tombs as number; } // t134
+    { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night, false); this.scene.add(e.group); this.farSh?.add(e.group); this.bump.add(e.group); this.esplanade = e; } // t134
+    let tombTop: (x: number, y: number) => number | null = () => null;
+    { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.occl.addInstanced(c); tombTop = c.userData.top; this.vm.cemetery = c.userData.tombs as number; } // t134
     { const gh = (x: number, y: number) => groundH(g.map, x, y), cw = cityWall(gh, S, this.floorGeo); this.scene.add(cw); this.solid(cw); // t134
-      const cell = W / (g.map.terrain!.cols - 1); setFineHeights(g.map.id, (x, y) => fortH(f, x, y) ?? cityWallH(gh, cell, x, y)); } // t137: walk on the lane, not through the wall
+      const cell = W / (g.map.terrain!.cols - 1); setFineHeights(g.map.id, (x, y) => fortH(f, x, y) ?? tombTop(x, y) ?? cityWallH(gh, cell, x, y)); } // t137: walk on the lane, not through the wall
     if (g.overrun) void buildMorroNav(f.h, FORT, S); // t141: the bugs' navmesh, from the carved heights (worker)
     this.occl.add(mesh);
     this.bakeWet(mesh, true);
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
     this.compressFortTextures(t93.group);
-    installExhibits(t93.group, () => this.alive);
+    installExhibits(t93.group, () => this.alive, (b) => this.occl.addInstanced(b));
     set.group.add(t93.group); this.wallObjs.push(t93.group); this.night?.setWalls(this.wallObjs); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
     set.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.arcade) o.castShadow = true; });
     const beacon = set.group.children.find(c => c.userData.lighthouse);
-    if (beacon instanceof THREE.Group) upgrade(beacon,'coast_faro',()=>this.alive);
+    if (beacon instanceof THREE.Group) upgrade(beacon,'coast_faro',()=>this.alive,(m)=>this.occl.add(m));
     this.scene.add(set.group); this.morro = set; this.solid(set.group);
     installGaritas(t93.group, fortPlaster('mr_plaster'), () => this.alive, model => {
       this.compressFortTextures(model);
@@ -1714,6 +1716,15 @@ export class Possess {
   /** Hive Rounds: F / gamepad Y at a buy station buys there (true = handled, else the key toggles vehicles). */
   /** t199: may the trooper you play not walk from (x0, y0) to (x1, y1)? The sim asks for every small step it takes (Game.footRule),
    *  so a slow frame, a sprint or a vehicle can't jump past a wall. Only ever stops you going in or further out, never coming back. */
+  /** t229: tree trunks and boulders as upright cylinders. */
+  private trunks(items: { k: string; h: number; x: number; y: number; z: number }[]) {
+    const parts: THREE.BufferGeometry[] = [];
+    for (const t of items) {
+      const tree = /^(oak|pine|tree|palm)/.test(t.k), r = tree ? THREE.MathUtils.clamp(t.h * 0.022, 0.12, 0.3) : t.k === 'rock_big' && t.h > 1 ? t.h * 0.4 : 0; if (!r) continue;
+      const H = t.k === 'palm_bend' ? 1 : tree ? 2.2 : t.h * 0.8; parts.push(new THREE.CylinderGeometry(r, r, H, 7, 1, true).translate(t.x, t.y + H / 2, t.z));
+    }
+    if (parts.length) this.bump.addHidden(new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshBasicMaterial()));
+  }
   footBlocked(x0: number, y0: number, x1: number, y1: number): boolean {
     const g = this.g, m = g.map, mpp = m.mpp ?? 0.05, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1e-6) return false;
     const morro = m.id === 'morro'; if (morro && !this.fort && !this.fortFailed) return true; // the walls are still loading
@@ -1724,19 +1735,22 @@ export class Possess {
     if (out(x1, y1) > 0 && out(x1, y1) > out(x0, y0)) return true;
     const w = m.terrain?.water; // wade in the shallows, but not out to sea
     if (w != null && g.isWaterAt(x1, y1)) { const h = Math.min(rawH(m, qx, qy), rawH(m, x1, y1)), was = rawH(m, x0, y0); if (h < w - FOOT.wade && (was >= w - FOOT.wade || h <= was || !g.isWaterAt(x0, y0))) return true; }
-    const h0 = standH(m, x0, y0), h1 = standH(m, qx, qy);
+    const h0 = standH(m, x0, y0), h1 = standH(m, qx, qy); let hop = false;
     if ((morro && this.fort) || (hasFine(m) && this.fortWindow(x0, y0) && this.fortWindow(qx, qy))) {
       // t209: a drop never stops you (you jump down); a rise does, unless it's a stair's slope or low enough to hop onto
-      const up = CLIMB.maxSlope * CLIMB.ahead; // the step itself, half way and the look-ahead: thin wall tops too
-      for (const d of [h1 - h0, standH(m, x1, y1) - h0, standH(m, (x0 + qx) / 2, (y0 + qy) / 2) - h0]) if (d > up) { if (this.vaults(x0, y0, ux, uy, h0)) break; return true; }
+      const up = (onStairs(m, qx, qy) || onStairs(m, x0, y0) ? 1.7 : CLIMB.maxSlope) * CLIMB.ahead; // the step itself, half way and the look-ahead: thin wall tops too
+      for (const d of [h1 - h0, standH(m, x1, y1) - h0, standH(m, (x0 + qx) / 2, (y0 + qy) / 2) - h0]) if (d > up) { if (this.vaults(x0, y0, ux, uy, h0)) { hop = true; break; } return true; }
     }
-    // the walls as drawn: two level rays (hip and chest) with a body's room in front
-    const far = L * mpp + (this.inVehicle ? FOOT.car : FOOT.body), rise = h1 < h0 - CLIMB.maxDrop * CLIMB.ahead ? 0 : (h1 - h0) * (far / (a * mpp)); // level when jumping off: a parapet still holds you
-    for (const up of FOOT.rays) {
-      const h = this.occl.hit(this.footO.set(x0 * S, h0 + up, y0 * S), this.footD.set(ux * far, rise, uy * far).normalize(), Math.hypot(far, rise));
-      if (!h || h.back || Math.abs(h.normal.y) > 0.5 || (h.normal.y < -0.08 && h1 < h0 - 0.5 && standH(m, x0 - ux * 0.35 / mpp, y0 - uy * 0.35 / mpp) > h0 + 0.25)) return false; // t209: hanging on a battered face with the wall leaning over you: you may always drop off it (t211: but from level ground a leaning parapet holds)
-    }
-    return true;
+    // the walls as drawn, with a body's room in front. t229: a wall that reaches either your hip or your chest stops you (both, while you
+    // hop onto a ledge), so a parapet no longer lets you through; stepping off an edge looks further out, for the parapet beyond it
+    const room = L * mpp + (this.inVehicle ? FOOT.car : FOOT.body), off = h1 < h0 - CLIMB.maxDrop * CLIMB.ahead, rise = off ? 0 : (h1 - h0) * (room / (a * mpp)); // level when jumping off: a parapet still holds you
+    const wall = (set: Occluders, up: number, far: number) => {
+      const h = set.hit(this.footO.set(x0 * S, h0 + up, y0 * S), this.footD.set(ux * room, rise, uy * room).normalize(), far * Math.hypot(1, rise / room), 0);
+      return !!h && !h.back && Math.abs(h.normal.y) <= 0.5 && !(h.normal.y < -0.08 && h1 < h0 - 0.5 && standH(m, x0 - ux * 0.35 / mpp, y0 - uy * 0.35 / mpp) > h0 + 0.25); // t209: hanging on a battered face with the wall leaning over you: you may always drop off it (t211: but from level ground a leaning parapet holds)
+    };
+    const far = room + (off && !this.inVehicle ? FOOT.beyond : 0), hip = wall(this.occl, FOOT.rays[0], far);
+    if (hop ? hip && wall(this.occl, FOOT.rays[1], far) : hip || wall(this.occl, FOOT.rays[1], far)) return true;
+    return this.bump.count > 0 && (wall(this.bump, FOOT.low, room) || wall(this.bump, FOOT.rays[0], room) || wall(this.bump, FOOT.rays[1], room));
   }
   /** t209: over or under the sally port's roof? */
   level(x: number, y: number) { roofLevel(this.g.map, x, y); }
@@ -2190,7 +2204,7 @@ export class Possess {
     this.camera.position.copy(eye); this.gun.visible = false; this.wall = null; leafClear.value = this.specD > 2 ? this.specD : 0;
     if (this.fovNow !== 70) { this.fovNow = 70; this.camera.fov = 70; this.camera.updateProjectionMatrix(); }
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
-    this.occl.pump(this.locked || pad.active ? 4 : 8); this.ctl.aim = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); this.ctl.fire = false; this.ctl.target = null;
+    this.occl.pump(this.locked || pad.active ? 4 : 8); if (!this.occl.pending) this.bump.pump(3); this.ctl.aim = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); this.ctl.fire = false; this.ctl.target = null;
     g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, eye.y, this.seaNear(), !!this.night);
     const ear = this.earOf(); ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.hp = 1; g.fpAudio?.listener?.(ear);
     this.ambient(dt, eye); const ov = this.ov2, me = ov?.me;
@@ -2234,7 +2248,7 @@ export class Possess {
     this.aimZone = zone;
     const d = this.ray.ray.direction;
     // t137: the first wall along the crosshair: a bug behind it can't be picked, and the sim's hitscan stops there too
-    this.occl.pump(this.locked || pad.active ? 4 : 8);
+    this.occl.pump(this.locked || pad.active ? 4 : 8); if (!this.occl.pending) this.bump.pump(3);
     if (this.phys?.ready) this.phys.pump(this.occl.pending ? 2 : 4);
     const wall = this.isBug ? null : this.occl.hit(this.ray.ray.origin, d, range + 3); this.wall = wall;
     if (best && wall && wall.dist < bt - enemyR(best) * 0.6 - 0.3) { best = null; this.wallBlocks++; }
@@ -3309,7 +3323,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
 
   /** Leave first person: release the entity back to its AI and restore the 2D view. */
   exit(msg?: string) {
-    if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null); setRoof(null); this.g.footRule = null;
+    if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null); setRoof(null); setLofts(null); this.g.footRule = null;
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
     this.g.fpAudio?.ambient?.(null, 0); this.g.fpAudio?.listener?.(null);
     cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null; this.calls3d?.dispose(); this.calls3d = null; this.towerMenu?.dispose(); this.towerMenu = null;

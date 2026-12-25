@@ -11,6 +11,7 @@
 //    meant for one player) are sent immediately as reliable messages.
 // Single player never constructs this class, so it is completely unaffected.
 // =============================================================================
+import { ENEMIES } from '../data/enemies';
 import type { DayTime } from '../data/daytime';
 import type { Game, PingKind } from '../game/Game';
 import { Tower } from '../entities/Tower';
@@ -580,6 +581,7 @@ export class Sync {
         if (hunt) { e.hunt = true; e.x = hx; e.y = hy; }
         this.map(uid, e);
       }
+      if (hunt && e.data.id !== id && ENEMIES[id]) { e.setType(ENEMIES[id]); e.hitFlash = 0.12; } // t230: a balloon lost a layer
       if (hunt) { // t78 Overrun monster: free-roaming, glide to the host position (your own turned monster is predicted)
         e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow;
         const mine = e.turnedBy === this.localPid && !!e.manual, off = Math.hypot(hx - e.x, hy - e.y), t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
