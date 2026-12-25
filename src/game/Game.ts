@@ -511,8 +511,8 @@ export class Game {
   demolish(b: Building) {
     if (b.isHQ || !b.alive) return;
     const refund = Math.round(b.invested * 0.5);
-    this.res.add(refund);
-    for (const o of b.queue) { const c = this.deployCost(o.unitId, true); this.res.add(c.credits); this.res.add(c.scrap ?? 0, 'scrap'); }
+    this.res.refund(refund);
+    for (const o of b.queue) { const c = this.deployCost(o.unitId, true); this.res.refund(c.credits); this.res.refund(c.scrap ?? 0, 'scrap'); }
     this.removeBuilding(b);
     this.fx({ kind: 'text', x: b.x, y: b.y - 30, text: `+${refund}`, color: '#ffe14d', dur: 1 });
   }
@@ -1549,7 +1549,7 @@ export class Game {
   }
   sellTower(t: Tower) {
     if (!t.alive) return;
-    this.res.add(t.sellValue);
+    this.res.refund(t.sellValue);
     this.grid.releaseOwner(t);
     t.remove();
     this.towers = this.towers.filter((x) => x !== t); this.losVer++;

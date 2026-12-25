@@ -113,9 +113,7 @@ export class Rounds {
       this.ov.g.sfx('radioLock', post.x, post.y);
       return;
     }
-    const p = this.ov.me!;
-    p.points += SIGNAL.supplyPoints;
-    p.earned += SIGNAL.supplyPoints;
+    this.ov.earn(SIGNAL.supplyPoints);
     u.health.heal(u.health.max);
     this.supplied = true;
     this.signal = null;

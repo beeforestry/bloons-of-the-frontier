@@ -66,7 +66,7 @@ export class OverrunUI {
         <span class="ov-chip ov-time" id="ov-time-chip" title="Survive until the timer runs out">⏱ <b id="ov-time">0:00</b></span>
         <span class="ov-chip" title="Survivors still standing">🧍 <b id="ov-surv">0</b></span>
         <span class="ov-chip" title="Monsters on the island">🪲 <b id="ov-mon">0</b></span>
-        <span class="ov-chip ov-pts" title="Points: earned by kills, spent on towers">★ <b id="ov-pts">0</b> pts</span>
+        <span class="ov-chip ov-pts" title="Points: the team shares what kills earn, you spend your own">★ <b id="ov-pts">0</b> pts</span>
         <span class="ov-chip" title="Your kills">☠ <b id="ov-kills">0</b></span>
         <span class="ov-chip ov-role" id="ov-role"></span>
       </div>
@@ -317,7 +317,7 @@ export class OverrunUI {
         <div class="ov-grid">${OV_UNITS.filter((u) => !u.vehicle).map((u) => `<button class="ov-pick${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
           <img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${esc(u.role)} · ❤ ${u.hp}${u.shield ? ` · 🛡 ${u.shield}` : ''}</small><p>${esc(u.blurb)}</p>${u.perks?.length ? `<span class="ov-kit" aria-label="Starts with">${u.perks.map((id) => { const k = fpPerk(id)!; return `<i style="--c:${k.color}" title="${esc(k.blurb)}">${k.icon} ${esc(k.name)}</i>`; }).join('')}</span>` : ''}</button>`).join('')}</div>
         ${roster}${kind === 'wait' ? '<p class="ov-wait">Waiting for the squad to pick…</p>' : ''}
-        <p class="ov-help">${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS}). Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b> — the last minute is the Final Surge.`}</p></div>`;
+        <p class="ov-help">${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS})${ov.players.length > 1 ? ', <b>shared equally by the whole team</b>' : ''}. Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b> — the last minute is the Final Surge.`}</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => {
         const why = this.h.act('pick', { id: b.dataset.cls }); if (why) { this.h.g.toast(why, '#ff8a7a'); return; }
         this.picked = b.dataset.cls!; this.tick();

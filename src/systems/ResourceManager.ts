@@ -52,6 +52,8 @@ export class ResourceManager {
     this.bus.emit('credits', { credits: this.amounts.credits, delta: -c.credits });
     return true;
   }
+  /** t222: money back for something you paid (selling, cancelling): yours alone, never shared with the team. */
+  refund(amount: number, type: ResourceType = 'credits') { const h = this.splitHook; this.splitHook = null; try { this.add(amount, type); } finally { this.splitHook = h; } }
   add(amount: number, type: ResourceType = 'credits') {
     if (amount <= 0 || this.frozen) return;
     if (this.splitHook) amount = this.splitHook(amount, type);

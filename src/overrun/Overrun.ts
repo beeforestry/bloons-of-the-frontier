@@ -40,6 +40,7 @@ import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
+  /** t222: fraction of a ★ still owed from shared income */ owed?: number;
   pid: number; bot: boolean; role: OvRole; cls: string; mon: string;
   points: number; earned: number; kills: number; deaths: number; respawnT: number; towers: number;
   unit: Unit | null; enemy: Enemy | null; unitUid: number; enemyUid: number; hurtT: number;
@@ -362,7 +363,7 @@ export class Overrun {
     const p = this.player(src.squad.owner); if (!p || p.role !== 'survivor') return;
     const o = e.ov as Enemy['ov'] & { ptT?: number };
     if (o.ptT != null && this.g.time - o.ptT < RND.hitEvery) return;
-    o.ptT = this.g.time; p.points += RND.hitPts; p.earned += RND.hitPts;
+    o.ptT = this.g.time; this.earn(RND.hitPts);
   }
   /** Can the local survivor afford / reach a tower spot (placement ghost colour). */
   placeOk(id: string, at: Vec): boolean {
@@ -692,7 +693,7 @@ export class Overrun {
   private openDrop(p: OvPlayer, at: Vec) {
     const g = this.g, u = p.unit!, who = this.nameOf(p);
     this.clearDrop(); this.dropsOpened++;
-    u.health.heal(u.health.max); p.points += SURV.dropPts; p.earned += SURV.dropPts; p.hurtT = 99;
+    u.health.heal(u.health.max); this.earn(SURV.dropPts); p.hurtT = 99;
     const boons = ['fury', 'strike', 'medic', 'turret'].filter((b) => b !== 'turret' || p.towers < OV_MAX_TOWERS);
     let b = boons[Math.floor(Math.random() * boons.length)], text = '';
     if (b === 'turret') {
@@ -709,7 +710,7 @@ export class Overrun {
       g.shake(14); g.sfx('mac', at.x, at.y); text = `💥 an airstrike on the crate (${n} bug${n === 1 ? '' : 's'} hit)`;
     }
     if (b === 'medic') { for (const q of this.survivors()) { const v = q.unit; if (v?.alive) v.health.heal(v.health.max); } text = '❤ field medic — the whole team healed'; }
-    this.say(`${who} opened the supply drop: ${text} (+${SURV.dropPts} ★)`);
+    this.say(`${who} opened the supply drop: ${text} (+${SURV.dropPts} ★${this.team().length > 1 ? ' for the team' : ''})`);
     g.fx({ kind: 'ring', x: at.x, y: at.y, r: 60, color: OV_DROP.color, dur: 0.6 }); g.sfx('ability', at.x, at.y);
   }
   /** Hive Rounds: breather -> round r (fixed bug count, spawned under an on-field cap) -> cleared. */
@@ -758,6 +759,14 @@ export class Overrun {
     this.say(`Round ${this.round} cleared${this.swarm ? ` — health refilled, +${RND.swarmBonus} ★` : ''}`);
     this.swarm = false;
   }
+  /** t222: everybody still on the survivors' side, also while down. */
+  private team() { return this.players.filter((p) => p.role === 'survivor' || p.role === 'down'); }
+  /** t222: ★ income belongs to the team: whoever earns it, humans and AI squadmates get the same share (fractions carry over). Returns that share. */
+  earn(amount: number): number {
+    const team = this.team(), each = amount / Math.max(1, team.length);
+    for (const p of team) { const sum = (p.owed ?? 0) + each, whole = Math.floor(sum + 1e-9); p.owed = sum - whole; p.points += whole; p.earned += whole; }
+    return Math.max(1, Math.round(each));
+  }
   /** Points for a dead monster: the survivor who last hit it, else half to the nearest tower's owner. */
   private credit(e: Enemy, pts: number) {
     const src = e.lastUnitSrc as unknown; // towers carry src for pop counts; kill credit stays with the troop that tagged it
@@ -770,9 +779,9 @@ export class Overrun {
     }
     const p = pid >= 0 ? this.player(pid) : null;
     if (!p) return;
-    p.points += val; p.earned += val; p.kills++; this.medals.kill(p, e, src instanceof Unit && src.squad.owner === pid);
+    const each = this.earn(val); p.kills++; this.medals.kill(p, e, src instanceof Unit && src.squad.owner === pid);
     if (p.bot) return;
-    this.g.fx({ kind: 'text', x: e.x, y: e.y - 30, text: `+${val}`, color: '#ffd84a', dur: 1 });
+    this.g.fx({ kind: 'text', x: e.x, y: e.y - 30, text: `+${each}`, color: '#ffd84a', dur: 1 });
   }
   private survivorDown(p: OvPlayer) {
     const g = this.g, at = p.unit ? { x: p.unit.x, y: p.unit.y } : null;
