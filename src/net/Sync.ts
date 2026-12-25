@@ -29,6 +29,9 @@ import { Versus } from './Versus';
 import type { DifficultyId } from '../data/difficulty';
 import { PCOLORS } from '../core/players';
 import { setLastRoom } from './Net';
+import { keepRoom, dropRoom, type RoomSave } from './room';
+import { applySave, snapshot as tdSnapshot } from '../game/Save';
+import type { OvSave } from '../overrun/Overrun';
 import type { Vec } from '../core/types';
 import { DEATH_CAUSES } from '../systems/Deaths';
 
@@ -38,7 +41,7 @@ export interface PlayerInfo { pid: number; name: string; ready: boolean }
 export const DEFAULT_SETTINGS: MpSettings = { mode: 'coop', map: 'tropical', diff: 'medium', credits: 650, waveTimer: 25, speed: 1, matchMin: 8, hostRole: 'defender' };
 export const SNAP_HZ = 15, SNAP_HZ_BIG = 10; // a phone hosting five or more players has to upload all of it
 
-type Wallet = { res: ReturnType<Game['res']['dump']>; energy: number; powerCd: Record<string, number>; deployCd: Record<string, number> };
+export type Wallet = { res: ReturnType<Game['res']['dump']>; energy: number; powerCd: Record<string, number>; deployCd: Record<string, number> };
 type Ref = { $: string; u?: number; i?: number; p?: number; x?: number; y?: number };
 
 /** Game methods that become network commands on a client (and permission-checked on the host). */
@@ -96,7 +99,8 @@ export class Sync {
   /** fractions of a coin still owed, per player and currency */
   private carry = new Map<string, number>();
 
-  constructor(readonly g: Game, readonly net: NetSession, readonly settings: MpSettings, players: PlayerInfo[], readonly localPid: number) {
+  constructor(readonly g: Game, readonly net: NetSession, readonly settings: MpSettings, players: PlayerInfo[], readonly localPid: number, resume?: RoomSave) {
+    this.run = net.run; g.roomCode = net.code;
     this.isHost = net.role === 'host';
     this.players = players;
     ACTIVE = this; patchProtos();
@@ -119,11 +123,15 @@ export class Sync {
       }
       this.waveCountdown = settings.mode === 'coop' ? settings.waveTimer : 0;
       // t36: one free Sprout Farmhand per defending player (co-op: everyone; versus: the defender)
-      if (settings.mode !== 'overrun') for (const pid of settings.mode === 'versus' ? [this.defenderPid] : players.map((p) => p.pid)) g.spawnFreeCollector(pid);
+      if (settings.mode !== 'overrun' && !resume) for (const pid of settings.mode === 'versus' ? [this.defenderPid] : players.map((p) => p.pid)) g.spawnFreeCollector(pid);
+      if (resume) { // t226: the same match again, after the host's page was gone
+        if (resume.td) { this.inExec = true; const h = g.res.splitHook; g.res.splitHook = null; try { applySave(g, resume.td); } finally { this.inExec = false; g.res.splitHook = h; } }
+        for (const [pid, w] of resume.wallets) if (pid === this.resPid) this.loadWallet(w); else this.wallets.set(pid, w);
+      }
       g.netHook.onPower = (e, n) => this.event({ k: 'pow', u: e.uid, n, a: r2(e.ang) });
       g.netHook.onCombo = (x, y) => this.event({ k: 'combo', x: Math.round(x), y: Math.round(y) });
       net.onMsg = (pid, m) => this.hostMsg(pid, m);
-      const roster = players.map((p) => ({ ...p })), startEnergy = g.energy, startRes = g.res.dump();
+      const roster = this.everyone = players.map((p) => ({ ...p })), startEnergy = g.energy, startRes = g.res.dump();
       net.onLeave = (pid) => { this.players = this.players.filter((p) => p.pid !== pid); (g.overrun as unknown as { playerLeft(p: number): void } | null)?.playerLeft(pid); g.toast(`P${pid + 1} disconnected — their towers keep fighting (rejoin with code ${net.code})`, '#ff8a7a'); this.roster(); };
       // rejoin by code: the seat (pid) comes back with its wallet, towers and squads; the next snapshot restores everything
       net.onJoin = (pid) => {
@@ -145,9 +153,9 @@ export class Sync {
     } else {
       g.res.frozen = true;
       net.onMsg = (_pid, m) => this.clientMsg(m);
-      setLastRoom(net.code);
+      setLastRoom(net.code); dropRoom('guest'); // an older match's copy
       net.onLeave = () => {
-        const why = net.endReason; if (why === 'bye') setLastRoom(null);
+        const why = net.endReason; if (why === 'bye') { setLastRoom(null); dropRoom('guest'); }
         g.toast(why === 'bye' ? 'The host left the match' : why === 'replaced' ? 'This match is open in another tab' : 'Lost connection to the host', '#ff6b6b');
         this.onEvent({ k: 'disconnected', why }); if (!why) void this.reconnect();
       };
@@ -169,18 +177,33 @@ export class Sync {
   color(pid: number) { return PCOLORS[pid] ?? '#fff'; }
   dispose() { if (ACTIVE === this) ACTIVE = null; this.gone = true; if (!this.isHost) setLastRoom(null); this.net.close(); }
   private gone = false;
+  private run: string;
+  /** host: everybody who has a seat, connected or not */
+  private everyone: PlayerInfo[] = [];
+  /** guest: there is a copy of the match here to carry on with */
+  haveCopy = false;
+  /** t226 host: keep a checkpoint of the match; `share` also sends it to the guests. */
+  checkpoint(share = false) {
+    const g = this.g; if (!this.isHost || this.settings.mode === 'versus' || this.gone) return;
+    const ov = (g.overrun as unknown as { checkpoint(): OvSave | null } | null)?.checkpoint();
+    if (g.state !== 'playing' || (this.ovr && !ov)) return;
+    const s: RoomSave = { code: this.net.code, at: Date.now(), settings: this.settings, players: this.everyone, me: 0,
+      wallets: [[this.resPid, this.walletOf()], ...[...this.wallets].filter(([p]) => p !== this.resPid)], ...(ov ? { ov } : { td: tdSnapshot(g, this.settings.diff) }) };
+    if (share) this.net.broadcast({ t: 'ck', d: s });
+    keepRoom('host', { ...s, tok: this.net.tok, seats: this.net.seatList });
+  }
   /** Client: the link dropped. Keep trying the same room for a few minutes; the host kept the seat, and its next snapshot restores everything. */
   private async reconnect() {
-    const until = performance.now() + 4 * 60000;
+    const until = performance.now() + 10 * 60000, t0 = performance.now();
     for (let n = 1; !this.gone && performance.now() < until; n++) {
-      this.onEvent({ k: 'reconnecting', n });
+      this.onEvent({ k: 'reconnecting', n, take: this.haveCopy && performance.now() - t0 > 15000 });
       try {
         await this.net.rejoin();
-        if (this.net.pid !== this.localPid) { location.reload(); return; } // someone else took the seat: start over in the new one
+        if (this.net.pid !== this.localPid || this.net.run !== this.run) { location.reload(); return; } // another seat, or the host's page came back and rebuilt the match: load it afresh
         this.g.toast('Back in the match', '#8affb0'); this.onEvent({ k: 'reconnected' }); return;
       } catch { if (this.gone) return; await new Promise((r) => setTimeout(r, Math.min(5000, 800 * n))); }
     }
-    if (!this.gone) this.onEvent({ k: 'disconnected', why: 'gaveup' });
+    if (!this.gone) this.onEvent({ k: 'disconnected', why: 'gaveup', take: this.haveCopy });
   }
   /** Host: who is in the match right now, for everyone's HUD. */
   private roster() { this.onPlayers(); this.net.broadcast({ t: 'roster', players: this.players }); }
@@ -372,6 +395,7 @@ export class Sync {
   }
   private clientMsg(m: Msg) {
     if (m.t === 's') this.apply(m);
+    else if (m.t === 'ck') { this.haveCopy = true; keepRoom('guest', { ...(m.d as RoomSave), at: Date.now(), me: this.localPid }); }
     else if (m.t === 'ev') this.applyEvent(m);
     else if (m.t === 'roster') { this.players = m.players as PlayerInfo[]; this.onPlayers(); }
     else if (m.t === 'digest') this.hostDigest = m.d as ReturnType<Sync['digest']>;

@@ -288,7 +288,9 @@ body.role-invader #tower-cards, body.role-invader #faction-tabs, body.role-invad
 @media (max-width: 700px) { .mode-pick { min-width: 120px; font-size: 15px; } .lobby-code b { font-size: 30px; } #mp-bar { font-size: 11px; } .vs-card small { display: none; } }
 #net-box { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 9500; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; background: #14202bf5; border: 2px solid #ffb84a; border-radius: 12px; color: #fff; font-weight: 700; padding: 8px 14px; }
 #net-box .btn { min-height: 40px; }
-#menu-rejoin { display: block; margin: 0 auto 14px; }
+#menu-rejoin, #menu-reopen { display: block; margin: 0 auto 14px; }
+.room-tag { margin: 4px 0 8px; font-size: 15px; text-align: center; } .room-tag b { font-size: 20px; letter-spacing: .12em; margin-left: 4px; } .mp-chip.room { letter-spacing: .06em; }
+.mp-wait { margin: 8px auto 0; max-width: 460px; border: 1px solid rgba(138, 255, 176, .45); border-radius: 10px; padding: 8px 10px; text-align: left; font-size: 14px; } .mp-wait p { margin: 0 0 6px; }
 #tele-banner button { pointer-events: auto; margin-left: 6px; }
 .mp-status.err { color: #ff8a7a; background: #3a1010aa; border: 1px solid #ff6b6b; border-radius: 8px; padding: 6px 10px; }
 /* ---- Phone top HUD: two rows; less-used items live in the ☰ dropdown */

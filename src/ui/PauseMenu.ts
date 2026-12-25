@@ -10,7 +10,7 @@ export class PauseMenu {
   constructor(readonly g: Game, resume: () => void) {
     this.el = document.createElement('div'); this.el.id = 'pause-menu'; this.el.hidden = true;
     this.el.innerHTML = `<h2>⏸ Paused</h2>
-      <div class="pm-brief" id="pm-brief"></div>
+      <div class="pm-brief" id="pm-brief"></div><div class="room-tag" id="pm-room" hidden></div>
       <button class="btn go" id="pm-resume">▶ Resume</button>
       <div class="pm-set"><span>📳 Screen shake</span><div class="seg" id="pm-shake">${(['full', 'reduced', 'off'] as const).map((v) => `<button class="btn small" data-shake="${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div></div>
       <div class="pm-set"><span>⚡ Reduce flashing</span><div class="seg" id="pm-flash"><button class="btn small" data-flash="0">Off</button><button class="btn small" data-flash="1">On</button></div></div>
@@ -42,6 +42,7 @@ export class PauseMenu {
     if (want) {
       const b = this.el.querySelector('#pm-brief');
       if (b) b.textContent = this.g.briefStatus();
+      const c = this.el.querySelector<HTMLElement>('#pm-room')!; c.hidden = !this.g.roomCode; if (!c.hidden && !c.textContent) c.innerHTML = `Room code <b>${this.g.roomCode}</b>`;
     }
   }
 }

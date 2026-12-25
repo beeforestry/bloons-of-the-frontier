@@ -10,9 +10,10 @@ import { DIFFICULTIES } from '../data/difficulty';
 import { PCOLORS, PNAMES, MAX_TEAM, maxSeats } from '../core/players';
 import { assetUrl } from '../assetUrl';
 import { OV_MAPS, OV_DEFAULT_MIN, OV_LIMITS } from '../overrun/data';
+import { tabRoom, setTabRoom, savedRoom, dropRoom, asHost, takeAsked, howFar, type RoomSave } from '../net/room';
 import { DAY_NIGHT, asTime, keepTime, lastTime, type DayTime } from '../data/daytime';
 
-export interface MpStart { net: NetSession; settings: MpSettings; players: PlayerInfo[]; localPid: number }
+export interface MpStart { net: NetSession; settings: MpSettings; players: PlayerInfo[]; localPid: number; /** t226: bring this match back */ resume?: RoomSave }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 /** t215: survival can also leave the light to the mode (Hive Rounds on El Morro at night, Breakwater at sunset) */
@@ -49,7 +50,17 @@ export class Lobby {
     });
     const room = new URLSearchParams(location.search).get('room');
     (window as unknown as { __lobby?: Lobby }).__lobby = this;
-    const last = room ? null : lastRoom();
+    const mine = tabRoom(), take = takeAsked();
+    if (room && take === room && savedRoom('guest', room)) { this.pickMode('coop', true); void this.takeOver(room); return; }
+    if (room && mine?.code === room) { // t226: the host's own page came back: open the room again instead of looking for a host
+      this.pickMode('coop', true); const s = savedRoom('host', room); void (s ? this.reopen(s) : this.host(mine)); return;
+    }
+    const own = room ? null : savedRoom('host');
+    if (own) {
+      const b = document.createElement('button'); b.id = 'menu-reopen'; b.className = 'btn big go'; b.type = 'button'; b.textContent = `↩ Reopen your match · room ${own.code} · ${howFar(own)}`;
+      b.onclick = () => { this.pickMode('coop', true); void this.reopen(own); }; document.getElementById('continue-slot')!.after(b);
+    }
+    const last = room || own ? null : lastRoom();
     if (last) { // dropped out and came back through the front door: one tap to the same match
       const b = document.createElement('button'); b.id = 'menu-rejoin'; b.className = 'btn big go'; b.type = 'button'; b.textContent = `↩ Rejoin your match · room ${last}`;
       b.onclick = () => { this.pickMode('coop', true); void this.join(last); }; document.getElementById('continue-slot')!.after(b);
@@ -124,7 +135,7 @@ export class Lobby {
     const ovr = this.settings.mode === 'overrun';
     this.el.innerHTML = `${ovr ? this.ovSoloHtml() + '<div class="launcher-step online-step">3 · Or play online with friends (up to 8, AI squadmates included)</div>' : ''}<div class="mp-entry">
       <button class="btn big go" id="mp-host">🏠 Host a ${this.settings.mode === 'coop' ? 'Co-Op' : ovr ? 'Overrun' : 'Versus'} room</button>
-      <div class="mp-join"><input id="mp-code" inputmode="numeric" maxlength="4" placeholder="1234" aria-label="Room code" value="${esc(this.typed)}"><button class="btn big" id="mp-joinb" ${this.joining ? 'disabled' : ''}>${this.joining ? 'Joining…' : 'Join'}</button></div>
+      <div class="mp-join"><input id="mp-code" inputmode="numeric" maxlength="4" placeholder="Code" aria-label="Room code" value="${esc(this.typed)}"><button class="btn big" id="mp-joinb" ${this.joining ? 'disabled' : ''}>${this.joining ? 'Joining…' : 'Join'}</button></div>
       </div><p class="mp-status${this.status.startsWith('⚠') ? ' err' : ''}" id="mp-status" role="status">${esc(this.status)}</p>
       <div id="mp-prog">${this.progHtml()}</div>
       <div class="mp-test"><button class="btn small" id="mp-testb" ${this.testing ? 'disabled' : ''}>🔌 ${this.testing ? 'Testing…' : 'Test connection'}</button><span id="mp-testr">${this.testRes}</span></div>
@@ -162,18 +173,23 @@ export class Lobby {
       return `<li class="${cls}" data-stage="${st}"><span>${ic}</span>${label}${st === 'link' && p.stage === 'done' && p.detail ? ` — ${p.detail}` : ''}</li>`;
     }).join('');
     const TIPS: Record<FailCode, string> = {
-      'not-found': 'Double-check the 4-digit code. A room closes when the host leaves or reloads the page.',
+      'not-found': 'Ask the host for the 4 digits: during a match they are on the host\'s pause screen. The host has to have the game open.',
       signal: 'Check your internet. Some school/work Wi-Fi blocks the matchmaking server — try mobile data.',
       ice: 'Try both players on the same Wi-Fi, or switch one player to mobile data / a phone hotspot. Use “Test connection”: if it finds no relay candidates, TURN is blocked on this network.',
       timeout: 'Ask the host to keep the lobby open, then Retry. If it keeps happening, try the same Wi-Fi or mobile data.',
-      full: 'The room already has the maximum number of players.', started: 'Wait for the match to end, or ask the host for a new room.',
+      taken: 'Somebody else has this room open.', full: 'The room already has the maximum number of players.', started: 'Wait for the match to end, or ask the host for a new room.',
       closed: 'The host closed the connection — ask them to reopen the room.', webrtc: 'Use an up-to-date Chrome, Edge, Firefox or Safari.',
     };
     const f = p.fail ? `<div class="mp-fail" data-fail="${p.fail.code}"><b>⚠ ${esc(p.fail.msg)}</b><p>💡 ${TIPS[p.fail.code]}</p><button class="btn small go" id="mp-retry">↻ Retry</button></div>` : '';
-    return `<ol class="mp-steps">${li}</ol>${f}`;
+    const own = savedRoom('host', p.code), copy = own ? null : savedRoom('guest', p.code), w = this.waiting === p.code;
+    const more = this.opening || !(w || (own && p.fail)) ? '' : `<div class="mp-wait"><p>${own ? `This was your room (${howFar(own)}).` : `The host's phone may be locked or loading the page again. We keep trying${copy ? `; if the host is not coming back, go on from ${howFar(copy)} with your copy, and the others can join you with the same code` : ''}.`}</p>${own ? '<button class="btn small go" id="mp-reopen">↩ Open it again</button>' : copy ? '<button class="btn small go" id="mp-take">▶ Carry on without the host</button>' : ''}</div>`;
+    return `<ol class="mp-steps">${li}</ol>${w && p.fail?.code !== 'full' ? '' : f}${more}`;
   }
   private renderProg() { const e = this.el.querySelector('#mp-prog'); if (e) { e.innerHTML = this.progHtml(); this.bindProg(); } }
-  private bindProg() { const r = this.el.querySelector('#mp-retry') as HTMLElement | null; if (r && this.prog) { const c = this.prog.code; r.onclick = () => void this.join(c); } }
+  private bindProg() {
+    const code = this.prog?.code, tk = this.el.querySelector('#mp-take') as HTMLElement | null, ro = this.el.querySelector('#mp-reopen') as HTMLElement | null;
+    if (tk && code) tk.onclick = () => void this.takeOver(code); if (ro && code) ro.onclick = () => { const s = savedRoom('host', code); if (s) void this.reopen(s); };
+    const r = this.el.querySelector('#mp-retry') as HTMLElement | null; if (r && this.prog) { const c = this.prog.code; r.onclick = () => void this.join(c); } }
   /** test hook / UI: show a failure state without a real network failure. */
   showFail(code: FailCode, msg: string, room = '1234', stage: Stage = 'link') { this.prog = { code: room, stage, fail: { code, msg } }; this.status = ''; this.joining = false; this.renderEntry(); }
   async testConn() {
@@ -195,44 +211,78 @@ export class Lobby {
   private errorCls(on: boolean) { this.el.querySelector('#mp-status')?.classList.toggle('err', on); }
   get link() { return `${location.origin}${location.pathname}?room=${this.code}`; }
 
-  async host() {
+  /** t226: the match we were in: its host may be back any second, so keep knocking. */
+  private waiting = ''; private waitT = 0; private tries = 0; private opening = false;
+  private stopWaiting() { clearTimeout(this.waitT); this.waiting = ''; this.tries++; this.joining = false; this.trying?.close(); this.trying = null; }
+  private trying: NetSession | null = null;
+  /** Host again: the same room, the match as it was at the last checkpoint. If a friend took over meanwhile, join them. */
+  async reopen(s: RoomSave, ms = 9000) {
+    this.stopWaiting(); if (this.navigationLocked) return;
+    this.hosting = this.opening = true; this.prog = null; this.status = `Opening room ${s.code} again…`; this.renderEntry();
+    const done = () => { this.hosting = this.opening = false; this.syncNavigation(); };
+    for (let i = 0; ; i++) {
+      const n = new NetSession('host', maxSeats(s.settings.mode));
+      try { await n.reopen(s.code, s.tok, ms); }
+      catch (e) {
+        n.close();
+        if (!(e instanceof NetError && e.code === 'taken')) { done(); this.setStatus(`⚠ Could not open the room again: ${(e as Error).message}`); this.prog = { code: s.code, stage: 'signal', fail: { code: 'signal', msg: (e as Error).message } }; this.renderEntry(); return; }
+        done(); if (await this.join(s.code, 9000)) { dropRoom('host', s.code); setTabRoom(null); return; }
+        if (i >= 6) return; // the server lets a dead host's code go after a minute or so
+        this.hosting = this.opening = true; this.prog = null; this.status = `Waiting for room ${s.code} to come free…`; this.renderEntry(); continue;
+      }
+      done(); this.net = n; this.code = n.code; this.localPid = 0; this.settings = s.settings; this.players = s.players.map((p) => ({ ...p, ready: true }));
+      if (s.seats) n.seatList = s.seats; n.oldHost = s.oldHost ?? -1;
+      this.hostTab(n); this.resume = s; dropRoom('guest'); setLastRoom(null); this.launch(); return;
+    }
+  }
+  private resume?: RoomSave;
+  /** A guest goes on as the host, from the last checkpoint the host sent. */
+  async takeOver(code: string) { const s = savedRoom('guest', code); if (s) await this.reopen(asHost(s), 2500); }
+  private hostTab(n: NetSession) {
+    setTabRoom({ code: n.code, tok: n.tok, settings: this.settings }); history.replaceState(null, '', `?room=${n.code}`);
+    // a running match can come back (src/net/room.ts), so guests are only sent away when it can't
+    window.addEventListener('beforeunload', () => { if (!this.launched || !savedRoom('host', n.code)) n.bye(); });
+  }
+  async host(again?: { code: string; tok: string; settings: MpSettings }) {
     if (this.navigationLocked) return;
+    if (again) { this.settings = again.settings; this.settings.map = resolveMapId(this.settings.map); this.pickMode(this.settings.mode, true); }
     this.hosting = true; this.syncNavigation();
     const n = new NetSession('host', maxSeats(this.settings.mode));
     this.setStatus('Opening room…');
-    try { this.code = await n.host(); } catch (e) { this.hosting = false; this.syncNavigation(); this.setStatus(`⚠ Could not open a room: ${(e as Error).message}`); return; }
+    try { if (again) await n.reopen(again.code, again.tok).catch(() => n.host()); else await n.host(); this.code = n.code; } catch (e) { this.hosting = false; this.syncNavigation(); this.setStatus(`⚠ Could not open a room: ${(e as Error).message}`); return; }
     this.hosting = false;
     this.net = n; this.localPid = 0;
     this.players = [{ pid: 0, name: 'P1 (host)', ready: true }];
     n.onJoin = (pid) => { if (this.launched) return; this.players = this.players.filter((p) => p.pid !== pid); this.players.push({ pid, name: `P${pid + 1}`, ready: false }); this.players.sort((a, b) => a.pid - b.pid); this.setStatus(`P${pid + 1} joined`); this.pushLobby(); };
     n.onLeave = (pid) => { if (this.launched) return; this.players = this.players.filter((p) => p.pid !== pid); this.setStatus(`P${pid + 1} left the room`); this.pushLobby(); };
-    window.addEventListener('beforeunload', () => n.bye());
     n.onMsg = (pid, m) => this.hostMsg(pid, m);
     n.onStatus = (s) => { if (!this.launched) this.setStatus(s); };
-    history.replaceState(null, '', `?room=${this.code}`);
+    this.hostTab(n);
     this.status = 'Room open — share the code or the invite link';
     this.renderLobby();
   }
-  async join(code: string) {
-    if (this.navigationLocked) return;
-    this.typed = code;
-    const n = new NetSession('client');
+  async join(code: string, ms = 25000): Promise<boolean> {
+    if (this.navigationLocked) return false;
+    this.typed = code; const my = ++this.tries; if (this.waiting !== code) { clearTimeout(this.waitT); this.waiting = ''; }
+    const n = this.trying = new NetSession('client'); n.want = savedRoom('host', code) ? 0 : savedRoom('guest', code)?.me ?? -1;
     this.status = ''; this.prog = { code, stage: 'signal' };
     n.onStage = (st, d) => { if (!this.prog || this.prog.code !== code) return; this.prog.stage = st; this.prog.detail = d; this.renderProg(); };
     n.onMsg = (_p, m) => this.clientMsg(m);
     n.onLeave = () => { this.status = n.endReason === 'bye' ? '⚠ The host left — the room is closed' : '⚠ Lost connection to the host'; this.net = null; this.renderEntry(); this.errorCls(true); };
-    this.joining = true; this.renderEntry();
-    try { await n.join(code); } catch (e) {
-      this.joining = false; const er = e as Error;
+    this.joining = true; this.renderEntry(); if (!this.waiting) this.el.querySelector('#mp-prog')?.scrollIntoView({ block: 'center' });
+    try { await n.join(code, ms); } catch (e) {
+      if (my !== this.tries) return false; this.joining = false; this.trying = null; const er = e as Error;
       this.prog = { code, stage: n.stage, fail: { code: er instanceof NetError ? er.code : 'timeout', msg: er.message } };
-      if (code === lastRoom() && er instanceof NetError && (er.code === 'not-found' || er.code === 'started')) setLastRoom(null);
-      this.renderEntry(); return;
+      if (code === lastRoom() && er instanceof NetError && er.code === 'started') setLastRoom(null);
+      else if ((code === lastRoom() || savedRoom('guest', code)) && er instanceof NetError && er.code !== 'full' && er.code !== 'webrtc') { this.waiting = code; this.waitT = window.setTimeout(() => { if (this.waiting === code && this.prog?.code === code) void this.join(code); }, 4000); }
+      this.renderEntry(); return false;
     }
-    this.prog = null;
+    if (my !== this.tries) { n.close(); return false; }
+    this.prog = null; this.waiting = ''; this.trying = null;
     this.joining = false;
     this.net = n; this.code = code;
     history.replaceState(null, '', `?room=${code}`);
-    this.status = `Connected to room ${code}${n.route ? ` (${n.route})` : ''}`;
+    this.status = `Connected to room ${code}${n.route ? ` (${n.route})` : ''}`; return true;
   }
   private hostMsg(pid: number, m: Msg) {
     const p = this.players.find((x) => x.pid === pid); if (!p) return;
@@ -286,7 +336,7 @@ export class Lobby {
       else { document.execCommand('copy'); ok(); }
     };
     const sh = $('share-link'); if (sh) sh.onclick = () => { navigator.share({ title: 'Balloons of the Frontier', text: `Join my room ${this.code}`, url: this.link }).catch(() => {}); };
-    $('btn-leave')!.onclick = () => { if (this.net?.role === 'host') this.net.bye(); const n = this.net; setTimeout(() => { n?.close(); location.href = location.pathname; }, 150); };
+    $('btn-leave')!.onclick = () => { if (this.net?.role === 'host') { this.net.bye(); setTabRoom(null); } const n = this.net; setTimeout(() => { n?.close(); location.href = location.pathname; }, 150); };
     const rd = $('btn-ready'); if (rd) rd.onclick = () => { const on = !me?.ready; if (me) me.ready = on; this.net?.send(0, { t: 'ready', on }); this.renderLobby(); };
     const st = $('btn-mpstart'); if (st) st.onclick = () => { if (!this.canStart) return; for (const p of this.players) this.net!.send(p.pid, { t: 'start', settings: this.settings, players: this.players }); this.launch(); };
     if (host) {
@@ -300,6 +350,6 @@ export class Lobby {
     this.settings.ovBots = Math.max(0, Math.min(this.settings.ovBots ?? 0, MAX_TEAM - this.players.length));
     // from here Sync takes care of who drops, comes back or joins late (Versus: only the two who started)
     if (this.net.role === 'host') this.net.lockSlots(this.players.map((p) => p.pid), this.settings.mode !== 'versus');
-    this.onStart({ net: this.net, settings: { ...this.settings, map: resolveMapId(this.settings.map) }, players: this.players.map((p) => ({ ...p })), localPid: this.localPid });
+    this.onStart({ net: this.net, settings: { ...this.settings, map: resolveMapId(this.settings.map) }, players: this.players.map((p) => ({ ...p })), localPid: this.localPid, resume: this.resume });
   }
 }
