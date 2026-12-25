@@ -217,18 +217,18 @@ body.ps-touch-on .last-signal .ps-help { display: none; }
 .ps-curtain i em { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, #ffd84a, #ffb347); transition: width .35s ease; }
 .ps-curtain.out { opacity: 0; filter: blur(6px); }
 /* t193: upgrade / sell panel for the tower you look at, right of the crosshair (phones: where the build bar opens) */
-.ps-tower { position: absolute; z-index: 4; left: calc(50% + 70px); top: 50%; transform: translateY(-50%); width: 270px; box-sizing: border-box; padding: 7px; border-radius: 10px; background: rgba(8,10,14,.82); border: 1px solid rgba(255,255,255,.18); color: #eee; font: 13px/1.3 sans-serif; }
+.ps-tower { position: absolute; z-index: 4; left: calc(50% + 70px); top: 50%; transform: translateY(-50%); width: 220px; box-sizing: border-box; padding: 6px; border-radius: 10px; background: rgba(8,10,14,.82); border: 1px solid rgba(255,255,255,.18); color: #eee; font: 13px/1.3 sans-serif; }
 .ps-tower[hidden] { display: none; }
 .ps-tower .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 2px 5px; } .ps-tower .hd small { opacity: .75; white-space: nowrap; }
 .ps-tower button { display: flex; align-items: center; gap: 7px; width: 100%; margin-top: 4px; padding: 6px 7px; border: 1px solid rgba(255,255,255,.14); border-radius: 7px; background: rgba(255,255,255,.07); color: inherit; font: inherit; text-align: left; cursor: pointer; pointer-events: auto; touch-action: none; }
 .ps-tower button span { flex: 1; min-width: 0; } .ps-tower button b { display: block; }
-.ps-tower button small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: .75; font-size: 11px; }
+.ps-tower button small { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; opacity: .75; font-size: 11px; }
 .ps-tower em { font-style: normal; font-weight: 700; color: #ffd84a; white-space: nowrap; } .ps-tower .poor em { color: #ff8a7a; } .ps-tower .poor b { opacity: .6; }
 .ps-tower .sure { border-color: #ff8a7a; background: rgba(255,90,70,.25); } .ps-tower .max { padding: 5px 7px; color: #9dffb2; }
 .ps-tower kbd { padding: 0 6px; border-radius: 4px; background: #f2efe6; color: #111; font: 700 11px/1.6 sans-serif; } .ps-tower kbd.pad { display: none; background: #ffd84a; }
 body.pad-on .ps-tower kbd { display: none; } body.pad-on .ps-tower kbd.pad { display: inline-block; }
 body.ps-touch-on .ps-tower kbd { display: none; }
-body.ps-touch-on .ps-tower { top: 80px; left: 116px; transform: none; width: min(270px, calc(50vw - 142px)); /* between SPRINT and the crosshair */ padding: 5px; font-size: 12px; }
+body.ps-touch-on .ps-tower { top: 80px; left: 116px; transform: none; width: min(220px, calc(50vw - 142px)); /* between SPRINT and the crosshair */ padding: 5px; font-size: 12px; }
 body.ps-touch-on .ps-tower button { padding: 4px 6px; min-height: 34px; } body.ps-touch-on .ps-tower button small { -webkit-line-clamp: 1; font-size: 10px; }
 /* t197: watching the team while you're down */
 #possess-root.spec :is(.ps-tower, .ps-me, .ps-cross, .ps-abil, .ps-help, .ps-veh, .ps-joy, .ps-fire, .ps-tb, .ps-msg, .pk-ammo, .pk-owned, .pk-fx, .pk-tb, .sk, .md-row, .ps-blood) { display: none !important; }
@@ -265,6 +265,13 @@ body.ps-touch-on .ps-top:has(.ps-go) { z-index: 3; pointer-events: none; }
 body.ps-touch-on .ps-go { min-height: 34px; } body.ps-touch-on .ps-next { display: none; }
 body.ps-touch-on .ps-build .ps-ft { padding: 5px 12px; } body.ps-touch-on .ps-build .ps-ft s { display: none; }
 body.ps-touch-on .ps-tower.self { left: 10px; top: auto; bottom: 64px; }
+/* t232: only a small button until you open it; the open panel has its own X */
+.ps-tower .hd { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: center; line-height: 1.25; } .ps-tower .hd small { grid-row: 2; font-size: 11px; } .ps-tower .hd > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-tower .hd button { grid-column: 2; grid-row: 1 / 3; width: auto; margin: 0; padding: 3px 9px; gap: 5px; font-weight: 700; }
+body.ps-touch-on .ps-tower .hd button { min-width: 40px; min-height: 34px; justify-content: center; font-size: 15px; }
+.ps-tower.shut { width: auto; max-width: 220px; padding: 0; border: 0; background: none; } body.ps-touch-on .ps-tower.shut { width: auto; max-width: min(220px, calc(50vw - 142px)); padding: 0; }
+.ps-tower.shut button { margin: 0; padding: 5px 9px; border-radius: 16px; background: rgba(8,10,14,.62); font-size: 12px; } body.ps-touch-on .ps-tower.shut button { min-height: 36px; }
+.ps-tower.shut button > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ps-tower.shut em.no { color: #ff8a7a; }
 /* t219: troops and leader powers in the build bar */
 .ps-build button .gl { display: block; height: 46px; margin: 0 auto 2px; font: 30px/46px sans-serif; } body.ps-touch-on .ps-build button .gl { height: 32px; font: 22px/32px sans-serif; }
 .ps-build .ps-ft.up { opacity: 1; border-bottom-color: #ffd84a; } .ps-build .ps-ft.up.poor { opacity: .5; }

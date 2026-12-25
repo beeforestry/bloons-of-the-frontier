@@ -53,6 +53,7 @@ with sync_playwright() as p:
     cl.evaluate(f"() => {{ const t = {mine}, c = window.__possess.cur; c.aimAt(t.x, t.y, c.eye().y - 0.5); }}")
     check(bool(until(cl, f"window.__possess.cur.towerMenu.focus === {mine}")), 'guest looks at it: the panel opens')
     p0 = host.evaluate("window.__overrun.ov.player(1).points")
+    cl.keyboard.press('u'); check(bool(until(cl, "window.__possess.cur.towerMenu.open")) and cl.evaluate(f"{mine}.tier") == 0, 'the first U only opens it')
     cl.keyboard.press('u'); check(bool(until(host, f"{mine}.tier === 1")) and bool(until(cl, f"{mine}.tier === 1")), 'U upgrades it on both')
     check(host.evaluate("window.__overrun.ov.player(1).points") == p0 - 140, 'the host charges the guest 140')
     cl.keyboard.press('i'); check(bool(until(host, f"{mine}.tier === 2 && {mine}.branch === 1")) and bool(until(cl, f"{mine}.tier === 2 && {mine}.branch === 1")), 'I takes branch 2 on both')

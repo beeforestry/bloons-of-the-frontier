@@ -90,7 +90,7 @@ try {
   const a = await S(); check(a.cash < s.cash && !a.build.on, `paid ¢${s.cash - a.cash}, bar closed`);
   // upgrade it
   await E(() => { const c = window.__possess.cur, t = c.g.towers.at(-1); if (c.obj.data !== t.data || c.obj !== t) { if (!c.isTower) { c.obj.x = t.x + 5 / (c.g.map.mpp ?? 0.05); c.obj.y = t.y; } c.aimAt(t.x, t.y, c.groundAt(t.x, t.y) + 1.2); } });
-  check(await until(() => !!window.__possess.cur.towerMenu.focus), 'tower panel shows'); await shot('panel');
+  check(await until(() => !!window.__possess.cur.towerMenu.focus), 'tower button shows'); await shot('chip'); if (touch) await tap('.ps-tower [data-a="open"]'); else await press('u'); await shot('panel');
   const t0 = await E(() => window.__possess.cur.towerMenu.focus.tier); if (touch) await tap('.ps-tower [data-a="0"]'); else await press('u');
   check(await until((t) => window.__possess.cur.towerMenu.focus?.tier === t + 1, t0), 'upgraded for credits');
   if (!tower) {
@@ -105,7 +105,7 @@ try {
   } else {
     await E(() => { const c = window.__possess.cur; c.aimAt(c.obj.x + 4000, c.obj.y, 900); }); await frames(4);
     check(await E(() => !!document.querySelector('.ps-tower.self:not([hidden])') && !document.querySelector('.ps-tower [data-a="sell"]')), 'looking at no tower: your own tower\'s upgrade, without a sell button'); await shot('self');
-    await press('u'); check(await until(() => window.__possess.cur?.obj.tier === 1), 'you upgrade the tower you are playing');
+    await press('u'); await press('u'); check(await until(() => window.__possess.cur?.obj.tier === 1), 'you upgrade the tower you are playing');
   }
   if (mode === 'pad') { // the controller path, one press at a time (View 8, D-pad left 14 / right 15)
     const pad = (b) => E((b) => window.__possess.cur.padInput({ lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, pressed: (x) => x === b }, 0.016), b);
