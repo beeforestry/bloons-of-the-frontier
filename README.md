@@ -729,6 +729,14 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Gear station, thicker beekeeper smoke, steady phones (t224)
+- **🧰 Gear Station** in every survival mode, a few steps from the start: walk up, press F (Ⓨ / the USE button on a phone) and change character. You keep your ★, towers, bought perks and share of health; only the perks that came with the old character are swapped. Breakwater offers the Marine and the Knight. Online the host decides (`changeClass` in `src/overrun/Overrun.ts`, menu and locker in `src/fps/gear.ts`).
+- **Beekeeper**: smoke radius 7 → 14 m when you play him, 6 → 12 m from an AI one in survival, 130 → 230 on tower-defense lanes; denser in 2D and first person. Health 320 → 520 (yours), 170 → 300 (AI, survival), 55 → 90 (tower defense), so he is worth a little more.
+- **Phones** (`src/ui/phone.ts`): the page no longer zooms on a pinch, a double tap or a text field; swipes in from the edge are held; a back gesture asks before it ends a match; leaving the app pauses a solo match. The game can be put on the Home Screen, where it runs without the browser around it (iPhone: Safari, Share, Add to Home Screen).
+- The Recon Sweep streak no longer draws brackets round every monster; the team still hits 20 % harder.
+- Isla de Cabras: the breakwater test (`Game.onShoal`), asked for every step of every hunting bug, now reads a lookup grid. It was the largest single cost of a busy survival match and made phones stutter.
+- Tests: `tests/e2e_gear.mjs [map] [desk|touch|pad] [overrun|hive|mission]`, `tests/e2e_gear_mp.py`, `tests/e2e_phone.mjs`.
+
 ### Survival without a time limit (t223)
 - Survival (solo and online) now starts with **♾ No time limit**: the match ends only when the whole team has fallen. 3, 5, 8 and 15 minutes are still there; Hive Rounds is unchanged. The clock counts up, and the best time is kept in the browser.
 - The hive reaches full strength after 10 minutes (`ENDLESS.ramp`); from then on bugs, Brutes and the Weaver get 8 % more health per minute, up to ×6. Surges and supply drops keep coming, the Weaver returns every 7 minutes, and there is no Final Surge.

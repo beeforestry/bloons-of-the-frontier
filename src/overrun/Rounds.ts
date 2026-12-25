@@ -57,16 +57,7 @@ export class Rounds {
       : 'R' + this.round + '/5 · ' + this.remaining + ' left';
   }
   // Check the entire approach on the same grid that handles first-person movement.
-  clearRoute(a: Vec, b: Vec) {
-    const n = Math.ceil(dist(a,b) / this.ov.px(0.45)), g = this.ov.g;
-    let x = a.x, y = a.y;
-    for (let i = 1; i <= n; i++) {
-      const nx = a.x + (b.x-a.x)*i/n, ny = a.y + (b.y-a.y)*i/n;
-      if (Math.abs(standH(g.map,nx,ny) - standH(g.map,x,y)) > .95 || !g.walkable(nx,ny,x,y) || !g.grid.isLandAt(nx,ny)) return false;
-      x = nx; y = ny;
-    }
-    return true;
-  }
+  clearRoute(a: Vec, b: Vec) { return this.ov.clearWalk(a, b); }
   private spot(u: Unit, angle: number, metres: number) {
     for (const scale of [1, .72, .48, .3]) for (let i = 0; i < 32; i++) {
       const a = angle + i * 2.4, r = this.ov.px(metres * scale);

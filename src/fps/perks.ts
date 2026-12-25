@@ -15,6 +15,7 @@ import type { Overrun, OvPlayer } from '../overrun/Overrun';
 import type { Enemy } from '../entities/Enemy';
 import type { Unit } from '../entities/Unit';
 import type { HitOpts } from '../core/types';
+import { GearMenu } from './gear';
 
 export type PerkId = 'fasthands' | 'hollowpoint' | 'extmag' | 'juggernaut' | 'sprintboost' | 'incendiary' | 'cryo';
 export interface FpPerk { id: PerkId; name: string; icon: string; color: string; cost: number; blurb: string; ammo?: true; /** t214: what it does for a swordsman */ knight?: [string, string] }
@@ -262,9 +263,9 @@ export interface KitHost {
 }
 /** Gamepad buttons (src/ui/Gamepad.ts BTN), passed in to keep this module free of the pad's import side. */
 export interface KitPad { pressed(b: number): boolean }
-const PAD = { A: 0, B: 1, LB: 4, RB: 5, LEFT: 14, RIGHT: 15 } as const;
+const PAD = { A: 0, B: 1, Y: 3, LB: 4, RB: 5, LEFT: 14, RIGHT: 15 } as const;
 export class FpPerkKit {
-  readonly mag = new Mag(); readonly fb: CombatFeedback; readonly audio: PerkAudio; readonly shop: PerkShop;
+  readonly mag = new Mag(); readonly fb: CombatFeedback; readonly audio: PerkAudio; readonly shop: PerkShop; readonly gear: GearMenu;
   private hud: HTMLElement; private ammo: HTMLElement; private owned: HTMLElement; private btns: HTMLElement[] = [];
   /** enemies this player hit in the last moment (uid -> enemy, time left): their damage numbers are ours */
   private mine = new Map<number, { e: Enemy; t: number }>(); private dryT = 0; private sig = '';
@@ -277,6 +278,11 @@ export class FpPerkKit {
       why: () => { const p = me(); return p ? perkWhy(h.ov, p) : 'Not in this match'; },
       buy: (id) => h.ov.actLocal('perk', { id }), touch: h.touch, knight: () => me()?.cls === 'knight',
     }, this.fb, this.audio);
+    this.gear = new GearMenu(h.root, {
+      choices: () => h.ov.gearChoices(), current: () => me()?.cls ?? '', why: () => { const p = me(); return p ? h.ov.gearWhy(p) : 'Not in this match'; },
+      pick: (id) => h.ov.actLocal('gear', { id }), say: (t, ok) => { this.fb.toast(t, ok); this.audio.play(ok ? 'buy' : 'deny'); }, touch: h.touch,
+    });
+    h.ov.onGear = () => { this.shop.toggle(false); this.gear.toggle(); };
     this.hud = document.createElement('div'); this.hud.innerHTML = '<div class="pk-ammo" id="pk-ammo" hidden></div><div class="pk-owned" id="pk-owned"></div>'; h.root.appendChild(this.hud);
     this.ammo = this.hud.querySelector('.pk-ammo')!; this.owned = this.hud.querySelector('.pk-owned')!;
     if (h.touchLayer) for (const [cls, html, fn] of [['pk-treload', '↻<small>RELOAD</small>', () => this.reload()], ['pk-tshop', '🧪<small>PERKS</small>', () => this.shop.toggle()]] as [string, string, () => void][]) {
@@ -290,8 +296,9 @@ export class FpPerkKit {
       this.showDmg(m.e, n, crit, color);
     };
   }
-  get open() { return this.shop.open; }
-  canFire() { return !this.shop.open && this.mag.canFire(); }
+  get open() { return this.shop.open || this.gear.open; }
+  close() { if (this.shop.open) this.shop.toggle(false); if (this.gear.open) this.gear.toggle(false); }
+  canFire() { return !this.open && this.mag.canFire(); }
   onShot() { this.mag.shot(); if (this.mag.reloadT > 0 && this.mag.left === 0) this.audio.play('reload'); }
   /** the shot connected with `e` (Possess's resolved target) */
   private pend: { key: number; n: number; crit: boolean; color: string; t: number }[] = [];
@@ -308,7 +315,14 @@ export class FpPerkKit {
   reload() { if (this.mag.reload()) this.audio.play('reload'); }
   /** keyboard; true = handled */
   key(k: string, repeat: boolean): boolean {
-    if (k === 'v' && !repeat) { this.shop.toggle(); return true; }
+    const gr = this.gear;
+    if (gr.open) {
+      if (/^[1-9]$/.test(k)) { if (!repeat) gr.select(+k - 1); return true; }
+      if (k === 'escape' || k === 'f') { if (!repeat) gr.toggle(false); return true; }
+      if (k === 'arrowleft' || k === 'arrowright') { gr.move(k === 'arrowleft' ? -1 : 1); return true; }
+      if (k === 'enter') { gr.confirm(); return true; }
+    }
+    if (k === 'v' && !repeat) { gr.toggle(false); this.shop.toggle(); return true; }
     if (!this.shop.open) return false;
     if (/^[1-9]$/.test(k)) { if (!repeat) this.shop.select(+k - 1); return true; }
     if (k === 'escape') { this.shop.toggle(false); return true; }
@@ -318,6 +332,11 @@ export class FpPerkKit {
   }
   /** gamepad: LB perks, RB reload; inside the shop ◀ ▶ pick, Ⓐ buy, Ⓑ / LB close. Returns the hint line when it owns the pad. */
   pad(s: KitPad): string | null {
+    if (this.gear.open) {
+      if (s.pressed(PAD.LEFT)) this.gear.move(-1); if (s.pressed(PAD.RIGHT)) this.gear.move(1);
+      if (s.pressed(PAD.A)) this.gear.confirm(); else if (s.pressed(PAD.B) || s.pressed(PAD.Y)) this.gear.toggle(false);
+      return '◀ ▶ Pick · Ⓐ Change · Ⓑ Close';
+    }
     if (this.shop.open) {
       if (s.pressed(PAD.LEFT)) this.shop.move(-1); if (s.pressed(PAD.RIGHT)) this.shop.move(1);
       if (s.pressed(PAD.A)) this.shop.confirm();
@@ -332,10 +351,10 @@ export class FpPerkKit {
     this.mag.set(this.h.weaponKey(), own);
     if (this.mag.update(dt)) this.audio.play('reloaded');
     this.dryT -= dt;
-    if (wantFire && !this.shop.open && this.mag.on && !this.mag.canFire() && this.dryT <= 0) { this.dryT = 0.35; if (this.mag.reloadT <= 0) { this.audio.play('dry'); this.reload(); } }
+    if (wantFire && !this.open && this.mag.on && !this.mag.canFire() && this.dryT <= 0) { this.dryT = 0.35; if (this.mag.reloadT <= 0) { this.audio.play('dry'); this.reload(); } }
     for (const [k, m] of this.mine) if ((m.t -= dt) <= 0 || !m.e.alive) this.mine.delete(k);
     if (this.pend.length) this.pend = this.pend.filter((d) => (d.t -= dt) > 0);
-    this.shop.update();
+    this.shop.update(); this.gear.update();
     // ammo + owned perks
     const a = this.ammo; a.hidden = !this.mag.on;
     const sig = `${this.mag.left}/${this.mag.size}/${this.mag.reloadT > 0 ? Math.ceil(this.mag.reloadT * 10) : 0}|${own.join(',')}`;
@@ -350,5 +369,5 @@ export class FpPerkKit {
     }
     for (const b of this.btns) if (b.id === 'pk-treload') b.hidden = !this.mag.on;
   }
-  dispose() { if (this.h.g.onDmg) this.h.g.onDmg = null; this.fb.el.remove(); this.shop.el.remove(); this.hud.remove(); for (const b of this.btns) b.remove(); }
+  dispose() { if (this.h.g.onDmg) this.h.g.onDmg = null; this.fb.el.remove(); this.shop.el.remove(); this.gear.dispose(); this.h.ov.onGear = null; this.hud.remove(); for (const b of this.btns) b.remove(); }
 }

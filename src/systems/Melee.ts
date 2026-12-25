@@ -66,6 +66,9 @@ export class Melee {
   /** Shield size with the perks its owner bought (Extended Mag makes no sense on a shield: it is a thicker one). */
   setShield(u: Unit, k: number) { const f = this.fighter(u), max = f.knight ? MELEE.shield * k : 0; if (max === f.max) return; if (max > f.max) f.hp += max - f.max; f.max = max; f.hp = Math.min(f.hp, max); f.shield = max ? f.hp / max : -1; }
 
+  /** t224: a shield taken up again is as worn as it was put down. */
+  setLeft(u: Unit, k: number) { const f = this.fighter(u); f.hp = f.max * k; f.shield = f.max ? k : -1; f.broken = k <= 0; }
+
   /** One step of a possessed fighter. Returns how fast it may walk (1 = as always). */
   step(u: Unit, dt: number): number {
     const m = u.manual; if (!m || !this.armed(u)) { if (u.mel) this.rest(u); return 1; }

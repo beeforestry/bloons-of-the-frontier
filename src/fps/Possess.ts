@@ -27,7 +27,8 @@ import { unitById } from '../data/units';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { Enemy } from '../entities/Enemy';
-import { ovMonster, ovUnit, ovStation, SURV, BOSS_REGEN } from '../overrun/data';
+import { gearLocker } from './gear';
+import { OV_UNITS, OV_GEAR, ovMonster, ovUnit, ovStation, SURV, BOSS_REGEN } from '../overrun/data';
 import { Lobs3d } from './lobs3d';
 import { fanfare } from '../ui/service';
 import { StreakHud } from './streakHud';
@@ -1892,13 +1893,22 @@ export class Possess {
   }
   /** Hive Rounds buy stations in 3D: a dark pedestal, a glowing rim in the station colour, a floating
    *  spinning gem and a name / price label. Rebuilt when the station list arrives or changes. */
-  private stGrp: THREE.Group | null = null; private stSig = '';
+  private stationSign(name: string, line: string, color: string) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d')!;
+    c.fillStyle = 'rgba(10,14,20,0.82)'; c.beginPath(); c.roundRect?.(4, 4, 504, 120, 22); c.fill(); c.strokeStyle = color; c.lineWidth = 5; c.stroke();
+    c.fillStyle = '#fff'; c.font = 'bold 46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, 256, 46);
+    c.fillStyle = color; c.font = 'bold 36px sans-serif'; c.fillText(line, 256, 96);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true })); label.scale.set(3.4, 0.85, 1); return label;
+  }
+  private stGrp: THREE.Group | null = null; private locker: THREE.Group | null = null; private stSig = '';
   private syncStations(dt: number) {
     const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; stationLabel?: (id: string) => { name: string; icon: string; color: string; price: string; kind: string } } | null;
     const list = ov?.stations ?? [];
     const sig = (this.fort ? 'F' : '') + (this.vm.walls ? 'W' : '') + list.map((s) => `${s.id}@${s.x},${s.y}:${s.id === 'drop' ? '' : ov?.stationLabel?.(s.id)?.price ?? ''}`).join('|');
     if (sig !== this.stSig) {
       this.stSig = sig;
+      this.locker?.removeFromParent();
       if (this.stGrp) { this.scene.remove(this.stGrp); this.stGrp.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
       this.stGrp = null;
       if (list.length) {
@@ -1921,16 +1931,16 @@ export class Possess {
             const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true })); label.scale.set(3.0, 0.75, 1); label.position.y = 2.2;
             one.add(box, lamp, beam, label); grp.add(one); continue;
           }
+          if (lb.kind === 'gear') { // t224: the locker, its open side towards where the team starts
+            const o = this.obj, had = this.locker, box = had ?? (this.locker = new THREE.Group()); one.add(box); grp.add(one); if (had) continue; // kept for the whole match: a supply drop rebuilds the other stations
+            const body = gearLocker(OV_UNITS.filter((u) => !u.vehicle && (!this.g.overrun?.rounds || u.id === 'marine' || u.id === 'knight')), col.getHex()); body.rotation.y = Math.atan2(o.x - st.x, o.y - st.y); body.name = 'gear';
+            const label = this.stationSign(lb.name, 'Change character', lb.color); label.position.y = 3.55; box.add(body, label); continue;
+          }
           const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.0, 20), new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.5 })); base.position.y = 0.5;
           const rim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: col })); rim.rotation.x = -Math.PI / 2; rim.position.y = 1.02;
           const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.4, roughness: 0.3 })); gem.position.y = 1.65; gem.name = 'gem';
           const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 7, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: false })); glow.position.y = 3.5;
-          const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d')!;
-          c.fillStyle = 'rgba(10,14,20,0.82)'; c.beginPath(); c.roundRect?.(4, 4, 504, 120, 22); c.fill(); c.strokeStyle = lb.color; c.lineWidth = 5; c.stroke();
-          c.fillStyle = '#fff'; c.font = 'bold 46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lb.name, 256, 46);
-          c.fillStyle = lb.color; c.font = 'bold 36px sans-serif'; c.fillText(lb.price, 256, 96);
-          const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-          const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true })); label.scale.set(3.4, 0.85, 1); label.position.y = 2.9;
+          const label = this.stationSign(lb.name, lb.price, lb.color); label.position.y = 2.9;
           one.add(base, rim, gem, glow, label); grp.add(one);
         }
         this.scene.add(grp); this.stGrp = grp;
@@ -1939,7 +1949,7 @@ export class Possess {
     if (this.stGrp) {
       const t = performance.now() / 1000, cp = this.camera.position;
       for (const one of this.stGrp.children) one.visible = Math.hypot(one.position.x - cp.x, one.position.z - cp.z) > 0.9; // standing inside it: don't draw it around the camera
-      this.stGrp.traverse((o) => { if (o.name === 'beam') ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.12 * Math.sin(t * 4); if (o.name === 'gem') { o.rotation.y += dt * 1.6; o.position.y = 1.65 + Math.sin(t * 2 + o.parent!.position.x) * 0.08; } });
+      this.stGrp.traverse((o) => { if (o.name === 'gear') (o.userData.tick as (t: number) => void)(t); if (o.name === 'beam') ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.12 * Math.sin(t * 4); if (o.name === 'gem') { o.rotation.y += dt * 1.6; o.position.y = 1.65 + Math.sin(t * 2 + o.parent!.position.x) * 0.08; } });
     }
   }
   /** t131: Hive Rounds gates in 3D — a timber barricade (posts, planks, X-brace, iron bands) across the way with a
@@ -2127,7 +2137,7 @@ export class Possess {
   private allies() { return this.ov2?.survivors().filter((p) => p.unit?.alive) ?? []; }
   private startSpec(u: Unit) {
     this.spec = true; this.obj = u; this.setAds(false); this.firing = this.padFire = false; this.sprint = false; this.keys.clear();
-    this.build?.toggle(false); if (this.perkKit?.open) this.perkKit.shop.toggle(false);
+    this.build?.toggle(false); this.perkKit?.close();
     this.flashT = 0; this.flash.visible = false; this.flashLight.intensity = 0; // the last shot's light must not hang over the ally you watch
     this.root.classList.add('spec'); this.gun.visible = false; this.specName(); this.behind(u);
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
@@ -2321,7 +2331,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.weaponFeel(dt, bobA); this.melee.view(g.paused ? 0 : dt, moving ? this.moveK * (1 + this.sprintK * 0.8) : 0, this.sprintK, this.bob, this.cfeel.timeScale); this.melee.hud(this.root.querySelector('.ps-me'));
     this.updateAds(dt);
     if (o instanceof Unit && !o.data.vehicle) { const tr = g.unitTier(o.data.id); if (this.tierWas >= 0 && tr !== this.tierWas && (this.old || fpArm(o.t(g)))) { this.setAds(false); void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); this.sayHelp(true); } this.tierWas = tr; } // t221: upgraded while you hold it
-    if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.setAds(false); this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
+    if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.setAds(false); this.melee.drawn = false; this.melee.letGo(); this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
     this.ambient(dt, eye);
     this.hud(dt);
     return true;
@@ -2611,7 +2621,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.webNote();
     if (!this.ovr && (this.calls3d || g.strikes.length || g.units.some((u) => u.dropT > 0))) (this.calls3d ??= new Calls3d(this.scene)).sync(g, S, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y)); // t219
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.ov2.powers.lobs, S, g.time);
-    const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), ey: (e) => this.ey(e), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, g.enemies, this.camera, g.paused);
+    const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, this.camera, g.paused);
     this.syncFpMarks(dt);
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
@@ -3077,7 +3087,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const sw = q('tsword'); show(sw, (bl || this.melee.canDraw || this.melee.bayonet) && !building); put(sw, this.melee.bayonet ? '🗡<small>STAB</small>' : kn ? '💥<small>BASH</small>' : bl ? '🔫<small>GUN</small>' : '🗡<small>SWORD</small>');
     bd?.classList.toggle('on', building);
     const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null; myDowned?: () => { reviver: number } | null } | null, st = ov?.myStation?.(), dn = ov?.myDowned?.();
-    const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
+    const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : st.id === 'gear' ? '🧰 Change character' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
     const f = this.el.fire, fl = building ? this.build!.verb : this.melee.on ? 'SLASH' : this.old?.arm === 'bow' ? 'DRAW' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
@@ -3109,6 +3119,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
     for (const e of g.enemies) if (e.alive) { c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
     c.fillStyle = '#ff7ae6'; for (const e of g.allies) if (e.alive) c.fillRect(e.x * k - 1.5, e.y * k - 1.5, 3, 3);
+    const gs = (g.overrun as unknown as Overrun | null)?.stations.find((s) => s.id === OV_GEAR.id); if (gs) { c.fillStyle = OV_GEAR.color; c.strokeStyle = '#071626'; c.lineWidth = 1; c.beginPath(); c.rect(gs.x * k - 3.5, gs.y * k - 3.5, 7, 7); c.fill(); c.stroke(); }
     // t143: the supply drop (pulsing) and the Hive Brute
     const ovx = g.overrun as unknown as { drop?: { x: number; y: number } | null; brute?: Enemy | null } | null;
     if (ovx?.drop) { const r = 4 + 2 * Math.sin(performance.now() / 150); c.fillStyle = '#46e0c4'; c.strokeStyle = '#000'; c.beginPath(); c.rect(ovx.drop.x * k - r, ovx.drop.y * k - r, r * 2, r * 2); c.fill(); c.stroke(); }

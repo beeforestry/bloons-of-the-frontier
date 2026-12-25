@@ -131,7 +131,7 @@ export class OverrunUI {
     this.el['ov-role'].className = 'ov-chip ov-role ' + (p.role === 'turned' || p.role === 'turning' ? 'bug' : '');
     this.el['ov-hud'].hidden = ov.phase === 'pick';
     if (ov.hiveRounds) this.roundsHud(p); else if (!ov.rounds) this.timedHud(p);
-    if (!ov.rounds) this.sharedHud(p);
+    if (!ov.rounds) this.sharedHud(p); else this.stationPrompt(p);
     document.body.classList.toggle('ov-tactical', !this.h.inFP() && ov.phase === 'live');
     // hurt vignette (local survivor / monster)
     const body = p.role === 'survivor' ? p.unit : p.role === 'turned' ? p.enemy : null;
@@ -223,12 +223,16 @@ export class OverrunUI {
         : fallen.reviver >= 0 ? `${esc(pname(ov.player(fallen.reviver)!))} is reviving ${esc(pname(fallen))}` : `<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> revive <b class="ok">${esc(pname(fallen))}</b> · +${DOWN.pts} ★`;
       pr.hidden = false; if (pr.innerHTML !== html) pr.innerHTML = html; return;
     }
-    // buy prompt at a station
+    this.stationPrompt(p);
+  }
+  /** what F does at the station you stand at */
+  private stationPrompt(p: OvPlayer) {
+    const { ov } = this.h, live = ov.phase === 'live' && p.role === 'survivor';
     const st = live ? ov.myStation() : null, lb = st ? ov.stationLabel(st.id) : null, pr = this.el['ov-prompt'];
     pr.hidden = !lb;
     if (lb) {
       const can = isFinite(lb.cost) && p.points >= lb.cost;
-      const html = lb.kind === OV_DROP.kind ? `<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> open the <b style="color:${lb.color}">${esc(lb.name)}</b> — ${esc(lb.blurb)}` : `<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> <b style="color:${lb.color}">${esc(lb.name)}</b> — ${esc(lb.blurb)} · <b class="${can ? 'ok' : 'no'}">${esc(lb.price)}</b>`;
+      const html = lb.kind === 'gear' ? `<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> <b style="color:${lb.color}">${esc(lb.name)}</b> — change your character` : lb.kind === OV_DROP.kind ? `<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> open the <b style="color:${lb.color}">${esc(lb.name)}</b> — ${esc(lb.blurb)}` : `<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> <b style="color:${lb.color}">${esc(lb.name)}</b> — ${esc(lb.blurb)} · <b class="${can ? 'ok' : 'no'}">${esc(lb.price)}</b>`;
       if (pr.innerHTML !== html) pr.innerHTML = html;
     }
   }
@@ -317,7 +321,7 @@ export class OverrunUI {
         <div class="ov-grid">${OV_UNITS.filter((u) => !u.vehicle).map((u) => `<button class="ov-pick${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
           <img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${esc(u.role)} · ❤ ${u.hp}${u.shield ? ` · 🛡 ${u.shield}` : ''}</small><p>${esc(u.blurb)}</p>${u.perks?.length ? `<span class="ov-kit" aria-label="Starts with">${u.perks.map((id) => { const k = fpPerk(id)!; return `<i style="--c:${k.color}" title="${esc(k.blurb)}">${k.icon} ${esc(k.name)}</i>`; }).join('')}</span>` : ''}</button>`).join('')}</div>
         ${roster}${kind === 'wait' ? '<p class="ov-wait">Waiting for the squad to pick…</p>' : ''}
-        <p class="ov-help">${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS})${ov.players.length > 1 ? ', <b>shared equally by the whole team</b>' : ''}. Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b> — the last minute is the Final Surge.`}</p></div>`;
+        <p class="ov-help">${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS})${ov.players.length > 1 ? ', <b>shared equally by the whole team</b>' : ''}. Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map. Change character any time at the <b>🧰 Gear Station</b> by the start.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b> — the last minute is the Final Surge.`}</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => {
         const why = this.h.act('pick', { id: b.dataset.cls }); if (why) { this.h.g.toast(why, '#ff8a7a'); return; }
         this.picked = b.dataset.cls!; this.tick();

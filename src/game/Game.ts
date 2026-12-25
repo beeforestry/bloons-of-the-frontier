@@ -1405,13 +1405,24 @@ export class Game {
   /** t100: on a rubble breakwater (map.water.shoals) — the bare-earth lidar reads it as sea. */
   onShoal(x: number, y: number) {
     const w = this.map.water; if (!w?.shoals) return false;
-    const hw = w.shoalW ?? 40;
-    for (const L of w.shoals) for (let k = 0; k < L.length - 1; k++) {
+    // t224: asked for every step of every hunting bug, so 16 px cells remember "none of it" / "all of it"; only cells the edge runs through measure
+    const N = 16, cols = Math.ceil(this.map.width / N) + 1, rows = Math.ceil(this.map.height / N) + 1, i = Math.floor(x / N), j = Math.floor(y / N), hw = w.shoalW ?? 40;
+    if (!(i >= 0 && j >= 0 && i < cols && j < rows)) return this.shoalDist(x, y) < hw;
+    if (this.shoalOf !== w.shoals) { this.shoalOf = w.shoals; this.shoalCells = new Uint8Array(cols * rows); }
+    const c = this.shoalCells, k = j * cols + i;
+    if (!c[k]) { const d = this.shoalDist((i + 0.5) * N, (j + 0.5) * N), r = N * 0.708; c[k] = d > hw + r ? 1 : d < hw - r ? 2 : 3; }
+    return c[k] === 3 ? this.shoalDist(x, y) < hw : c[k] === 2;
+  }
+  private shoalOf: unknown = null; private shoalCells = new Uint8Array(0);
+  /** Distance (px) to the spine of the nearest breakwater. */
+  private shoalDist(x: number, y: number) {
+    let best = Infinity;
+    for (const L of this.map.water?.shoals ?? []) for (let k = 0; k < L.length - 1; k++) {
       const [ax, ay] = L[k], [bx, by] = L[k + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
-      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) < hw) return true;
+      best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
     }
-    return false;
+    return best;
   }
   /** t100: unbuildable shoreline (beach, riprap, breakwater) next to open water — amphibious towers only (map.water.shore). */
   isShoreAt(x: number, y: number) {
