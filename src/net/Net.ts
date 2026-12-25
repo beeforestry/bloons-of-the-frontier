@@ -112,7 +112,7 @@ const randCode = () => String(1000 + Math.floor(Math.random() * 9000));
 // for real players (the key is never written by the game).
 // ---------------------------------------------------------------------------
 type Conn = Pick<DataConnection, 'send' | 'close' | 'open'> & { on(ev: string, f: (d?: unknown) => void): void };
-const relayUrl = (): string | null => { try { return localStorage.getItem('bof.relay'); } catch { return null; } };
+export const relayUrl = (): string | null => { try { return localStorage.getItem('bof.relay'); } catch { return null; } };
 class RelayConn {
   open = false; private h: Record<string, ((d?: unknown) => void)[]> = {};
   constructor(private ep: RelayEndpoint, readonly peer: string) {}
@@ -121,7 +121,7 @@ class RelayConn {
   send(m: unknown) { this.ep.post(this.peer, 'data', m); }
   close() { if (!this.open) return; this.open = false; this.ep.post(this.peer, 'close'); this.ep.conns.delete(this.peer); this.fire('close'); }
 }
-class RelayEndpoint {
+export class RelayEndpoint {
   conns = new Map<string, RelayConn>();
   onConn: (c: RelayConn) => void = () => {};
   es: EventSource;

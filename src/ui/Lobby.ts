@@ -67,6 +67,9 @@ export class Lobby {
     }
     if (room && /^\d{4}$/.test(room)) { this.pickMode('coop', true); void this.join(room); }
   }
+  /** t227: a friend's room, from the friends list. */
+  joinFriend(room: string) { if (this.navigationLocked) return; this.pickMode('coop', true); void this.join(room); }
+  get idle() { return !this.navigationLocked && !this.launched; }
   private hosting = false;
   private launched = false;
   private get navigationLocked() { return !!this.net || this.joining || this.hosting || this.testing; }

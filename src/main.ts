@@ -38,6 +38,9 @@ import { NetHud } from './ui/NetHud';
 import { NetBox } from './ui/NetBox';
 import { setLastRoom } from './net/Net';
 import { dropRoom, setTabRoom } from './net/room';
+import { friends } from './net/friends';
+import { setupFriends } from './ui/Friends';
+import { maxSeats } from './core/players';
 import type { PingKind, Sfx3dName } from './game/Game';
 import { installConsoleCapture, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
 import { PauseMenu } from './ui/PauseMenu';
@@ -115,7 +118,10 @@ async function boot() {
   document.getElementById('btn-tutorial')!.onclick = () => { LS.set(TUTORIAL_KEY, '0'); start(DEFAULT_MAP, diff, true); };
   // Single Player / Co-Op Defense / 1v1 Versus on the main menu; ?room=1234 invite links auto-join.
   window.__lobby = new Lobby((mp) => start(mp.settings.map, mp.settings.diff, false, mp), (o) => start(o.map, 'medium', false, undefined, undefined, o));
-  document.getElementById('menu-title')!.closest('.launcher-brand')!.append(rankPlate('menu-rank'));
+  const side = document.createElement('div'); side.className = 'brand-side'; document.getElementById('menu-title')!.closest('.launcher-brand')!.append(side); side.append(rankPlate('menu-rank'));
+  const lob = window.__lobby as Lobby, mapOf = (id: string) => PLAYABLE_MAPS.find((m) => m.id === id)?.name ?? '';
+  friends.doing = () => lob.net && lob.code ? { at: 'lobby', mode: modeName(lob.settings), map: mapOf(lob.settings.map), far: '', room: lob.code, n: lob.players.length, max: maxSeats(lob.settings.mode) } : { at: 'menu', mode: '', map: '', far: '', room: '', n: 0, max: 0 };
+  setupFriends({ join: (r) => lob.joinFriend(r), canJoin: () => lob.idle, room: () => (lob.net ? lob.code : '') }, side);
   const q = qs.get('map'), again = qs.has('room') ? null : takeAgain(); // t212: "Play again" on a survival end screen
   if (again) { const map = resolveMapId(again.map); start(map, 'medium', false, undefined, undefined, { ...again, map }); return; }
   if (qs.get('mission') === 'last-signal' && !qs.has('room')) {
@@ -124,6 +130,8 @@ async function boot() {
   } else if (q && !qs.has('room')) start(resolveMapId(q), diff);
 }
 
+/** t227: how a mode is called in the friends list */
+const modeName = (s: { mode: string; matchMin: number }, solo = false) => (s.mode === 'versus' ? '1v1 Versus' : s.mode === 'overrun' ? (s.matchMin === 0 ? 'Hive Rounds' : 'Overrun') : solo ? 'Tower Defense' : 'Co-Op Defense');
 /** tower defense alone: the picked time of day */
 let soloTime: DayTime = 'day';
 let spritesReady: Promise<void> = Promise.resolve();
@@ -256,6 +264,13 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hide(); });
     window.addEventListener('pagehide', hide);
   }
+  friends.looking = false; document.getElementById('friends-box')?.remove(); document.getElementById('fr-invite')?.remove(); // t227: from here the game only answers
+  friends.doing = () => {
+    const over = g.state !== 'playing' && !ov, mode = ov?.rounds ? 'Breakwater' : modeName({ mode: ov ? 'overrun' : mp ? mp.settings.mode : 'coop', matchMin: ov?.hiveRounds ? 0 : -1 }, !mp);
+    const far = ov ? (ov.phase === 'done' ? 'just finished' : ov.hiveRounds ? `round ${Math.max(1, ov.round)}` : ov.rounds ? '' : `${Math.max(1, Math.ceil((ov.endless ? ov.elapsed : ov.total - ov.timeLeft) / 60))} min in`) : over ? 'just finished' : `wave ${g.waves.active ? g.waves.current : g.waves.index + 1}`;
+    const open = !!sync && mp!.settings.mode !== 'versus' && !over && ov?.phase !== 'done';
+    return { at: sync ? 'match' : 'solo', mode, map: map.name, far, room: open ? sync!.net.code : '', n: sync ? sync.players.length : 1, max: sync ? maxSeats(mp!.settings.mode) : 1 };
+  };
   guardMatch(() => g.state === 'playing' && ov?.phase !== 'done', mp ? null : () => { g.paused = true; });
   const pauseMenu = new PauseMenu(g, () => { if (g.netPause) g.netPause(false); else g.paused = false; });
   document.getElementById('btn-bug')!.onclick = () => openBugReport();
