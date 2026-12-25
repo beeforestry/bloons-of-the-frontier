@@ -65,6 +65,13 @@ with sync_playwright() as p:
     # monsters show up on the client too
     host.evaluate("() => { window.__overrun.noSpawn(true); window.__overrun.spawnNear('hunter', 2, 200, 1); }")
     check(bool(until(cl, "window.__overrun.state().monsters >= 2", 30000)), 'client mirrors the hive monsters')
+    # t230: a balloon floats at the same height on both screens, and a popped layer changes its colour there too
+    host.evaluate("() => { const ov = window.__overrun.ov, u = ov.player(1).unit; ov.balloons.step = () => {}; window.__b = ov.balloons.spawn('blue', { x: u.x + 120, y: u.y }, 1); }")
+    check(bool(until(cl, "window.__game.g.enemies.some((e) => e.alive && e.data.id === 'blue' && e.ov.alt != null)", 30000)), 'client sees the balloon')
+    d = [pg.evaluate("window.__game.g.enemies.filter((e) => e.alive && (e.data.id === 'blue')).map((e) => e.ov.alt)[0]") for pg in pages]
+    check(abs(d[0] - d[1]) < 0.3, f'...at the same height {d}')
+    host.evaluate("() => { const e = window.__b; e.takeDamage(window.__game.g, e.hp + 1, 'ballistic', undefined, { antiAir: true }); }")
+    check(bool(until(cl, "window.__game.g.enemies.some((e) => e.alive && e.data.id === 'red') && !window.__game.g.enemies.some((e) => e.alive && e.data.id === 'blue')", 20000)), '...and it turns red when it pops')
     # t214: the client's sword — one slash of its own clears what stands in front of it, on the host; its raised shield is seen there too
     here = "(() => { const u = window.__overrun.ov.player(1).unit; return [u.x, u.y]; })()"  # on a slow machine the host can still be catching up with where the client stands
     t_same = time.time()

@@ -29,12 +29,15 @@ export function cemetery(h: (x: number, y: number) => number, S: number): THREE.
   const iRoof = new THREE.InstancedMesh(gableF, roofM, N), iCross = new THREE.InstancedMesh(cross, crossM, N);
   const PAL = [0xf4f1ea, 0xeeeae2, 0xe6e3dc, 0xdedbd4, 0xcfcdc8, 0xf1ece0, 0xe9e4f1, 0xe3eef2, 0xf3e6e3, 0xbab7b0];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  const low = new Map<number, [number, number, number, number, number, number, number][]>(); // t229: low tombs by 32 px cell: x, y, half w, half d, cos, sin, top
   let nb = 0, nr = 0, nc = 0, rnd = 134; const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
   for (const [x, y, w, d, a, k] of rows) {
     const W = w * S, D = d * S, yaw = -THREE.MathUtils.degToRad(a), hy = h(x, y) - 0.15;
     const H = k === 2 ? 2.4 + r() * 0.8 : k === 1 ? 1.5 + r() * 0.9 : 0.55 + r() * 0.5;
     q.setFromAxisAngle(up, yaw); p.set(x * S, hy, y * S);
     m.compose(p, q, sc.set(W, H, D)); iBody.setMatrixAt(nb, m); iBody.setColorAt(nb, col.setHex(PAL[Math.floor(r() * PAL.length)]));
+    if (H < 1.1) { const R = Math.hypot(w, d) / 2, t: [number, number, number, number, number, number, number] = [x, y, w / 2 + 0.4, d / 2 + 0.4, Math.cos(yaw), Math.sin(yaw), hy + H + 0.1];
+      for (let i = Math.floor((x - R) / 32); i <= Math.floor((x + R) / 32); i++) for (let j = Math.floor((y - R) / 32); j <= Math.floor((y + R) / 32); j++) { const c = i * 4096 + j; if (!low.has(c)) low.set(c, []); low.get(c)!.push(t); } }
     if (k === 2) { m.compose(p.set(x * S, hy + H, y * S), q, sc.set(W * 0.6, 0.9, D * 1.04)); iRoof.setMatrixAt(nr++, m); } // gable across the narrow side (front)
     m.compose(p.set(x * S, hy + H, y * S), q, sc.set(W + 0.12, 0.1, D + 0.12)); iSlab.setMatrixAt(nb, m); nb++;
     if (r() < (k === 2 ? 0.8 : 0.4)) { m.compose(p.set(x * S, hy + H + (k === 2 ? 0.9 : 0.1), y * S), q, sc.set(1, k === 2 ? 1.1 : 0.9, 1)); iCross.setMatrixAt(nc++, m); }
@@ -65,6 +68,11 @@ export function cemetery(h: (x: number, y: number) => number, S: number): THREE.
     const dm = new THREE.Mesh(new THREE.ShapeGeometry(sh, 12), dark); dm.position.set(X + Math.cos(t) * 4.92, base + 0.85, Z + Math.sin(t) * 4.92); dm.rotation.y = Math.PI / 2 - t; g.add(dm);
   }
   g.userData.tombs = nb;
+  /** t229: the top of a low tomb at (x, y) in map px: you hop up onto it instead of walking through (null = none) */
+  g.userData.top = (px: number, py: number): number | null => {
+    for (const [x, y, w, d, c, s, top] of low.get(Math.floor(px / 32) * 4096 + Math.floor(py / 32)) ?? []) { const dx = px - x, dy = py - y; if (Math.abs(dx * c - dy * s) < w && Math.abs(dx * s + dy * c) < d) return top; }
+    return null;
+  };
   return g;
 }
 

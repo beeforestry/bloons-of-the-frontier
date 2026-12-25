@@ -729,6 +729,13 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Solid walls everywhere, and towers you can climb (t229)
+A new audit (`npm run test:ghosts`) walks all of El Morro and checks every step against everything that is **drawn**, not just what the wall check knew about: 2,228 steps went through something, now about a hundred do (nearly all of them falling down a sloped wall face, which has to stay open so nobody hangs there). What was wrong: the 1,750 cemetery tombs, the lighthouse, the exhibits and every prop were never solid; a wall between hip and chest height only blocked one of the two rays and let you through; and the parapet just past a ledge was missed. Low tombs are steps you hop onto; props, tree trunks, benches and huts stop you but not your shots (`Occluders` in `src/fps/occlusion.ts`, `Possess.bump`).
+The wooden watch towers (one on each map) have stairs you can walk up, an open door and a cabin with a floor over open ground (`src/fps/towers.ts`, `Loft` in `src/data/terrain.ts`). Test: `npm run test:watchtowers`; `npm run test:reach` still floods the whole fort.
+
+### Balloons in survival (t230)
+Flocks of balloons join the bugs in timed Overrun, timeless matches and Hive Rounds, on both maps and online. They rise over walls, come down on the nearest survivor and burst on contact; popping one reveals the next colour (lead > pink x2 > yellow > green > blue > red), and each layer pays. Hive Rounds has a **balloon raid** on rounds 3, 8, 13..., led by a Sky Colossus from round 8; timed matches get one Colossus late on. Numbers: `OV_BLOONS` and `RAID` in `src/overrun/data.ts`; flight: `src/overrun/balloons.ts`. Test: `npm run test:balloons`.
+
 ### Your own controls (t228)
 **Button layout** (main menu on phones, both pause screens): drag every first-person button and the move stick anywhere, resize them,
 mirror for left-handers, set look speed and visibility. Kept per browser (`localStorage['bof.controls']`), measured from the nearest corner.

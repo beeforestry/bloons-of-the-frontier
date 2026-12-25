@@ -100,7 +100,7 @@ try {
   check(await until(() => window.__overrun.state().phase === 'live', 5000), 'match goes live');
   const R = () => E(() => window.__overrun.rounds());
   const r0 = await R();
-  check(r0.on && r0.stations.length === 6, `6 buy stations placed around the spawn (${r0.stations.map((s) => s.id).join(', ')})`);
+  check(r0.on && r0.stations.length === 7, `7 buy stations placed around the spawn (${r0.stations.map((s) => s.id).join(', ')})`);
   check(await until(() => window.__overrun.rounds().round === 1, 150000), 'round 1 starts after the short breather'); // headless 3D runs the sim slowly
   const r1 = await R();
   check(r1.total >= 6 && r1.left > 0, `round 1 sends a fixed number of bugs (${r1.total})`);

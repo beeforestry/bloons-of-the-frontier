@@ -65,7 +65,14 @@ export const DOWN = {
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, boss_weaver: 400 };
+export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, boss_weaver: 400, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
+/** t230: balloons in survival: health of each layer, metres per second, and what it does to whoever it bursts on (the Sky Colossus rams). */
+export const OV_BLOONS: Record<string, { hp: number; mps: number; burst: number }> = {
+  red: { hp: 40, mps: 3.2, burst: 7 }, blue: { hp: 45, mps: 3.8, burst: 8 }, green: { hp: 50, mps: 4.4, burst: 9 }, yellow: { hp: 55, mps: 5.4, burst: 10 }, pink: { hp: 60, mps: 6, burst: 11 },
+  lead: { hp: 190, mps: 2.7, burst: 18 }, ceramic: { hp: 260, mps: 3.5, burst: 16 }, moab: { hp: 1900, mps: 2.8, burst: 26 },
+};
+/** Every Nth round of Hive Rounds (after `from`) is a balloon raid; a Sky Colossus leads it from `boss` on. Timed: it comes once, at `bossAt` of the match. */
+export const RAID = { every: 5, from: 3, boss: 8, bossAt: 0.62, weight: 0.42 } as const;
 export const OV_TURNED_POINTS = 120;
 /** t197: a player's boss pays like a Hive Brute */
 export const OV_TURNED_BOSS_POINTS = 400;
