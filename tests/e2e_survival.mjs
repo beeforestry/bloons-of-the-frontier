@@ -98,9 +98,9 @@ try {
   check(await openWith('medic') === '', 'boon: field medic');
   const hm = await me();
   check(hm.unit.hp >= hm.unit.max - 1, `…full health (${hm.unit.hp}/${hm.unit.max})`);
-  await E(() => window.__overrun.landDrop()); await toDrop();
-  const t0 = (await me()).towers;
-  check(await openWith('turret') === '', 'boon: auto MG');
+  const t0 = (await me()).towers; let opened = false;
+  for (let i = 0; i < 5 && (await me()).towers === t0; i++) { await E(() => window.__overrun.landDrop()); await toDrop(); opened = await openWith('turret') === ''; } // about 1 crate in 10 lands where no turret fits (it gives Fury instead)
+  check(opened, 'boon: auto MG');
   const tw = await E(() => window.__overrun.state().towers);
   check((await me()).towers === t0 + 1 && tw.some((t) => t.id === 'unsc_autoturret'), '…a free Auto MG on the spot');
   // left alone, the hive takes it
