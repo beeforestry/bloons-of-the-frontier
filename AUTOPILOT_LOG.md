@@ -420,3 +420,25 @@ No GLB was generated, so this run went to the fallback.
 - Next in the TRELLIS queue: unsc_depot, frost_wallnut_bastion, solar_pea_fusion, gatling_cherry_bomber, repeater_gatling, chomper, hypno_shroom, banana_drop.
 - The Dutch ship in the El Morro bay renders almost black in daylight. Check its GLB materials / lighting.
 - Night-mode lantern glow boost; fix the 3 pre-existing e2e_t80 baseline checks.
+
+## 2026-12-25 — TRELLIS.2 Reactor pad building in first person (shipped)
+
+**TRELLIS.2 (priority 1).** The untracked `public/assets/glb/bldg_reactor_trellis.glb` (403,204 bytes, dated 2026-12-24 04:05 AST) left in `/workspace/bof_base` together with one added `CREDITS_military.md` line is a valid TRELLIS.2 reactor: glTF 2.0, meshopt + WebP + quantization, 11,494 tris, 3 × 512 px WebP (base colour, metallic-roughness, blue emissive plasma mask), metalness 0.12 / roughness 0.78, bounds 3.18 × 3.2 × 3.15 m with the base on y=0. It is byte-identical to `/workspace/ap1224/q_55.glb`, optimised there from `/workspace/ap1224/raw_reactor_512.glb`, which `/workspace/ap1224/gen_anon512.log` shows was generated anonymously from our own `reactor_2.webp` (cpuai/TRELLIS-2, seed 42). No new generation was needed this run, and Sebastián's HF_TOKEN was **not used**. `/workspace/bof_base` was left untouched (still dirty with those two files); the work was done in `/workspace/bof_autopilot_1225` on top of origin/main 1841ca6.
+
+**What shipped.**
+- `public/assets/glb/bldg_reactor_trellis.glb` committed. `BUILDING_GLB.reactor` already pointed at it and loads it as soon as the file exists, so the Reactor pad building on El Morro and Isla de Cabras now shows the TRELLIS.2 model (true to the v3 sprite: armoured base, side cooling towers, plasma cage) instead of the procedural bunker, at tiers 0/1/2.
+- Tier upgrades: the model grows with the tier scale already in `buildings.ts` (1 → 1.05 → 1.1; 3.16/3.24 → 3.36 → 3.52 m), and the stats already rise each tier (HP 140/200/260, tech 1/2/3, pop 5/7/10, energy 0.4/0.7/1.1).
+- Fix: the reactor tier accents in `buildings3d.ts` (`BASE_FX.reactor`) were placed for the taller procedural roof, so on the 3.2 m GLB the glowing core, halo and rings floated in the air above it (tier 1 core at ~4.2 m, tier 2 core and rings up to ~6.8 m), and the vapour started above the model. `Possess.padModel` now tells the accents when the body is the GLB; on the GLB the core sits in the plasma cage (~2.3 m), the rings circle it, vapour rises from the side cooling-tower tops (~2.1 m) and the tier-2 arcs jump from the cage to the side towers. The procedural placement is unchanged (only used if the GLB fails to load).
+- Credit for Microsoft TRELLIS.2 added to `CREDITS_military.md`.
+- New test `tests/e2e_reactor1225.py`.
+
+**Tests.**
+- `npm run typecheck`, `npm run validate` (every tier strictly stronger and better-looking), `BASE=/bloons-of-the-frontier/ npm run build`: PASS.
+- `tests/e2e_reactor1225.py` (prefix URL): PASS on El Morro and Isla de Cabras, tiers 0/1/2: GLB used (11,494 tris, emissive), seated on the ground (bottom −0.04…0.04 m), taller each tier, accents on the model (accent top 2.55–3.10 m vs model top 3.16–3.52 m), GLB served 200, 0 console errors. (The tier-0 wait for `m.model` times out harmlessly; the model is present when measured.)
+- Core `e2e_t53`, `e2e_t97`: PASS.
+- Core `e2e_t80`: the same 3 known baseline failures (parked GLB count 0/5, plaza/deck height 35.6 vs 35.5 m, walk-up prompt "F exit Raider Buggy"), no others, 0 console errors. (An earlier parallel run alongside other browser tests added timing failures; alone it matches the baseline.)
+
+**Ideas for next time.**
+- Next TRELLIS queue: unsc_depot, frost_wallnut_bastion, solar_pea_fusion, gatling_cherry_bomber, repeater_gatling, chomper, hypno_shroom, banana_drop; supply and barracks pad buildings (`bldg_supply_trellis`, `bldg_barracks_trellis`) — check their tier accents are placed for the GLB height too.
+- The Dutch ship in the El Morro bay renders almost black in daylight.
+- Night-mode lantern glow boost; fix the 3 pre-existing e2e_t80 baseline checks.

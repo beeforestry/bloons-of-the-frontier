@@ -1303,7 +1303,7 @@ export class Possess {
     const m: { root: THREE.Group; body: THREE.Group; key: string; gy: number; h: number; model?: THREE.Object3D; fx?: BaseFx; scaffold?: THREE.Object3D; solid?: boolean } = { root, body, key, gy, h: 3 };
     if (gy - low > 0.08) root.add(foundation(H, Math.min(12, gy - low) + 0.1));
     const use = (model: THREE.Object3D, src: string) => {
-      const fx = BASE_FX[b.data.id]?.(tier); if (fx) { model.add(fx.group); m.fx = fx; }
+      const fx = BASE_FX[b.data.id]?.(tier, src === 'glb'); if (fx) { model.add(fx.group); m.fx = fx; }
       m.body.add(model); m.model = model; const k = src + ':' + key; this.vm.pads3d[k] = (this.vm.pads3d[k] ?? 0) + 1;
     };
     const proc = () => { const bm = buildingMesh3d(b.data.id, tier); if (bm) { m.h = bm.height; use(bm.root, 'proc'); } };
