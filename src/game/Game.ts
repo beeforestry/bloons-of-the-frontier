@@ -318,6 +318,8 @@ export class Game {
   netCollect: ((p: Pickup, rate: number, by: string) => void) | null = null;
   /** MP: pause/resume for everyone (client -> host request; host broadcasts via snapshots). */
   netPause: ((on: boolean) => void) | null = null;
+  /** t226 online: the room code, so it can be read out during the match. */
+  roomCode = '';
   /** Per-player collector cap etc.: squads owned by the acting player (solo: all). */
   ownedSquads(pid = this.actingPid) { return this.squads.filter((s) => s.alive && (this.net === 'solo' || s.owner === pid)); }
 

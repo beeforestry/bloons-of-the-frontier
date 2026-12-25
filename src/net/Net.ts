@@ -60,11 +60,13 @@ export async function iceServers(): Promise<RTCIceServer[]> {
   } catch { /* no WebCrypto (insecure origin): STUN only */ }
   return out;
 }
+/** Matchmaking server: PeerJS's public one, or your own: localStorage['bof.broker'] = JSON {host, port, path, secure}. */
+export function broker(): { host?: string; port?: number; path?: string; secure?: boolean } { try { return JSON.parse(localStorage.getItem('bof.broker') ?? '{}') as object; } catch { return {}; } }
 export const ICE_LABEL: Record<IceSource, string> = { custom: 'custom ICE (bof.ice)', metered: 'Metered TURN', openrelay: 'Open Relay TURN (free, best-effort)', stun: 'STUN only (no relay)' };
 
 /** Connection stages shown in the lobby, and specific failure reasons. */
 export type Stage = 'signal' | 'room' | 'link' | 'done';
-export type FailCode = 'not-found' | 'signal' | 'ice' | 'timeout' | 'full' | 'started' | 'closed' | 'webrtc';
+export type FailCode = 'not-found' | 'signal' | 'ice' | 'timeout' | 'full' | 'started' | 'closed' | 'webrtc' | 'taken';
 export class NetError extends Error { constructor(readonly code: FailCode, msg: string) { super(msg); } }
 
 /** Lobby "Test connection": gather ICE candidates with the current config and report which kinds appear.
@@ -110,7 +112,7 @@ const randCode = () => String(1000 + Math.floor(Math.random() * 9000));
 // for real players (the key is never written by the game).
 // ---------------------------------------------------------------------------
 type Conn = Pick<DataConnection, 'send' | 'close' | 'open'> & { on(ev: string, f: (d?: unknown) => void): void };
-const relayUrl = (): string | null => { try { return localStorage.getItem('bof.relay'); } catch { return null; } };
+export const relayUrl = (): string | null => { try { return localStorage.getItem('bof.relay'); } catch { return null; } };
 class RelayConn {
   open = false; private h: Record<string, ((d?: unknown) => void)[]> = {};
   constructor(private ep: RelayEndpoint, readonly peer: string) {}
@@ -119,7 +121,7 @@ class RelayConn {
   send(m: unknown) { this.ep.post(this.peer, 'data', m); }
   close() { if (!this.open) return; this.open = false; this.ep.post(this.peer, 'close'); this.ep.conns.delete(this.peer); this.fire('close'); }
 }
-class RelayEndpoint {
+export class RelayEndpoint {
   conns = new Map<string, RelayConn>();
   onConn: (c: RelayConn) => void = () => {};
   es: EventSource;
@@ -171,7 +173,7 @@ export class NetSession {
   sent = 0;
   constructor(readonly role: 'host' | 'client', readonly maxPlayers = 4) {}
 
-  private async opts() { return { debug: 1 as const, config: { iceServers: await iceServers() } }; }
+  private async opts() { return { debug: 1 as const, ...broker(), config: { iceServers: await iceServers() } }; }
   /** host: seat token -> pid (kept after a drop so a rejoin restores the slot). */
   private seats = new Map<string, number>();
   /** host: the match has started; these seats belong to someone, connected or not. */
@@ -181,6 +183,16 @@ export class NetSession {
   lockSlots(pids: number[], lateJoin = false) { this.locked = [...pids]; this.lateJoin = lateJoin; }
   /** client: the seat the host gave us. */
   pid = -1;
+  /** t226: which running match this is. A host whose page came back rebuilt it: same room, new run, and guests load it afresh. */
+  run = Math.random().toString(36).slice(2, 10);
+  /** client: the seat to ask for when this host does not know our token (a friend took the match over). */
+  want = -1;
+  /** host: the key that lets this browser claim its room code again; the seat the previous host gets, if we took over from them. */
+  tok = Math.random().toString(36).slice(2, 12); oldHost = -1;
+  /** host: someone else runs this room now. */
+  onTaken: () => void = () => {};
+  get seatList(): [string, number][] { return [...this.seats]; }
+  set seatList(l: [string, number][]) { this.seats = new Map(l); }
   private lastRx = new Map<Conn, number>();
   private hb = 0;
   /** client: why the link ended ('bye' = host left on purpose). */
@@ -206,6 +218,14 @@ export class NetSession {
   busy(ms = 40000) { for (const pid of this.conns.keys()) this.send(pid, { t: 'hb', busy: ms }); }
   private rx(c: Conn) { this.lastRx.set(c, performance.now()); }
 
+  /** t226 host: open exactly this room again. Rejects with 'taken' when somebody else has it. */
+  async reopen(code: string, tok?: string, ms = 9000): Promise<void> {
+    if (tok) this.tok = tok;
+    for (const until = performance.now() + ms; ;) {
+      try { await this.host(code, 0); return; }
+      catch (e) { if (!(e instanceof NetError && e.code === 'taken') || performance.now() > until) throw e; await new Promise((r) => setTimeout(r, 1200)); }
+    }
+  }
   /** Host: claim a free 4-digit room code (retries on collision). */
   host(code = randCode(), tries = 6): Promise<string> {
     const ru = relayUrl();
@@ -213,19 +233,20 @@ export class NetSession {
       const attempt = (c: string, left: number) => {
         const ep = new RelayEndpoint(ru, PEER_PREFIX + c, (ok) => {
           if (ok) { this.relay = ep; this.code = c; ep.onConn = (conn) => this.accept(conn); this.onStatus(`Room ${c} open`); resolve(c); }
-          else if (left > 0) attempt(randCode(), left - 1); else reject(new Error('No free room code'));
+          else if (left > 0) attempt(randCode(), left - 1); else { ep.destroy(); reject(new NetError('taken', `Room ${c} is in use`)); }
         });
       };
       attempt(code, tries);
     });
     return this.opts().then((opts) => new Promise((resolve, reject) => {
       const attempt = (c: string, left: number) => {
-        const p = new Peer(PEER_PREFIX + c, opts);
-        p.on('open', () => { this.peer = p; this.code = c; this.onStatus(`Room ${c} open`); resolve(c); });
+        const p = new Peer(PEER_PREFIX + c, { ...opts, token: this.tok });
+        p.on('open', () => { if (!this.peer) this.wake(p); this.peer = p; this.code = c; this.onStatus(`Room ${c} open`); resolve(c); });
         p.on('error', (err: { type?: string; message?: string }) => {
           if (err.type === 'unavailable-id' && !this.peer && left > 0) { // only while opening: when a running room gets its own code back, the server may still hold it for a moment, and giving up here would close the room
             p.destroy(); attempt(randCode(), left - 1); return; }
-          if (!this.peer) { reject(new Error(brokerErr(err))); return; }
+          if (!this.peer) { if (err.type === 'unavailable-id') p.destroy(); reject(err.type === 'unavailable-id' ? new NetError('taken', `Room ${c} is in use`) : new Error(brokerErr(err))); return; }
+          if (err.type === 'unavailable-id' && !this.conns.size) this.onTaken(); // our own key would have been let in
           this.onStatus(`Network: ${err.type ?? err.message}`);
         });
         p.on('connection', (conn) => this.accept(conn));
@@ -234,12 +255,21 @@ export class NetSession {
       attempt(code, tries);
     }));
   }
+  /** A phone that slept may come back with a matchmaking link that only looks open, and nobody finds the room: renew it. */
+  private wake(p: Peer) {
+    let hid = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { hid = Date.now(); return; }
+      if (hid && Date.now() - hid > 8000 && !p.destroyed && !p.disconnected) p.disconnect(); // 'disconnected' reconnects; players stay linked
+      hid = 0;
+    });
+  }
   private accept(conn: Conn) {
     let pid = -1;
     conn.on('data', (d) => {
       const m = d as Msg; this.rx(conn);
       if (m.t === 'hb') { this.excuse(conn, m.busy); return; }
-      if (pid < 0) { if (m.t === 'hello') this.seat(conn, String(m.tok ?? '')).then((p) => { pid = p; }); return; }
+      if (pid < 0) { if (m.t === 'hello') this.seat(conn, String(m.tok ?? ''), typeof m.want === 'number' ? m.want : -1).then((p) => { pid = p; }); return; }
       if (this.conns.get(pid) === conn) this.onMsg(pid, m);
     });
     conn.on('close', () => { this.lastRx.delete(conn); if (pid >= 0 && this.conns.get(pid) === conn) { this.conns.delete(pid); this.onLeave(pid); } });
@@ -247,7 +277,7 @@ export class NetSession {
   /** Pick the slot for a new connection. Its old seat comes first, even if the old link still looks alive (a phone that lost its
    *  signal says no goodbye, and the host only notices after DEAD_MS). Then, in a running match: a new seat if the mode
    *  takes late players and there is room, else the seat of someone who dropped. */
-  private async seat(conn: Conn, tok: string): Promise<number> {
+  private async seat(conn: Conn, tok: string, want = -1): Promise<number> {
     const free = (p: number) => !this.conns.has(p);
     const deny = (t: string) => { conn.send({ t }); setTimeout(() => conn.close(), 400); return -1; };
     let pid = tok ? this.seats.get(tok) ?? -1 : -1;
@@ -255,6 +285,7 @@ export class NetSession {
       const old = this.conns.get(pid)!;
       if (this.locked || performance.now() - (this.lastRx.get(old) ?? 0) > STALE_MS) this.replace(pid, old); else pid = -1; // in the lobby, a second tab is a second player
     }
+    if (this.locked && pid < 0) { const w = want === 0 ? this.oldHost : want; if (w > 0 && this.locked.includes(w) && free(w) && ![...this.seats.values()].includes(w)) pid = w; }
     if (this.locked) {
       if (pid < 0 || !this.locked.includes(pid)) {
         pid = -1;
@@ -269,7 +300,7 @@ export class NetSession {
     const rejoin = this.seats.get(tok) === pid || !!this.locked;
     if (tok) { for (const [k, v] of this.seats) if (v === pid) this.seats.delete(k); this.seats.set(tok, pid); }
     this.conns.set(pid, conn); this.rx(conn); this.startHb();
-    conn.send({ t: 'welcome', pid, rejoin });
+    conn.send({ t: 'welcome', pid, rejoin, run: this.run });
     this.onJoin(pid, rejoin);
     return pid;
   }
@@ -301,7 +332,7 @@ export class NetSession {
           if (this.stage === 'room' && p.remoteDescription) this.setStage('link');
           if (p.iceConnectionState === 'failed') fail('ice', `Found room ${code}, but no direct route and the TURN relay failed (${ICE_LABEL[iceSource]}).`);
         }, 250);
-        conn.on('open', () => { if (this.stage !== 'link') this.setStage('link'); this.rx(conn); conn.send({ t: 'hello', tok: seatToken() }); });
+        conn.on('open', () => { if (this.stage !== 'link') this.setStage('link'); this.rx(conn); conn.send({ t: 'hello', tok: seatToken(), want: this.pid >= 0 ? this.pid : this.want }); });
         conn.on('data', (d) => {
           const m = d as Msg; this.rx(conn);
           if (m.t === 'hb') { this.excuse(conn, m.busy); return; }
@@ -309,7 +340,7 @@ export class NetSession {
             if (m.t === 'full') return fail('full', `Room ${code} is full.`);
             if (m.t === 'started') return fail('started', `Room ${code} is already in a match (no free seat).`);
             if (m.t !== 'welcome') return;
-            done = true; this.pid = m.pid as number; clearTimeout(to); clearInterval(poll); this.conns.set(0, conn); this.startHb();
+            done = true; this.pid = m.pid as number; this.run = String(m.run ?? ''); clearTimeout(to); clearInterval(poll); this.conns.set(0, conn); this.startHb();
             void routeKind(pc()).then((k) => { this.route = k; this.setStage('done', k); });
             resolve();
           }

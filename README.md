@@ -729,6 +729,19 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Friends list (t227)
+**👥 Friends** on the main menu: your friend code, an invite link (`?friend=CODE`), requests to accept, and who is online, what they
+play and how far they are. **Join** goes straight into their running match (co-op defense, Hive Rounds, Overrun; not Versus or solo);
+**Invite** asks an online friend into your room. There is no account server: each browser keeps its own code and list
+(`localStorage['bof.friends']`) and answers friends directly over PeerJS while the game is open. Nobody sees your status before you
+both accepted. Clearing the browser's data loses the code, and another browser is another code. `src/net/friends.ts`, `src/ui/Friends.ts`; `tests/e2e_friends.py [relay|rtc]`.
+
+### Online matches survive the host's page (t226)
+The match used to live only in the host's open page: a phone call or an iOS reload ended it for everybody. Now the host saves it every
+8 s and a reload opens the **same room code** again; guests get back in by themselves. Every guest holds a copy, so after 15 s without
+the host they can **carry on without the host**, and the host rejoins as a guest. The wave or round that was running starts over.
+The room code shows during the match (player bar, pause screens). `src/net/room.ts`; `tests/e2e_room.py [coop|hive|menu]`. Own PeerServer: `localStorage['bof.broker']`.
+
 ### Gear station, thicker beekeeper smoke, steady phones (t224)
 - **🧰 Gear Station** in every survival mode, a few steps from the start: walk up, press F (Ⓨ / the USE button on a phone) and change character. You keep your ★, towers, bought perks and share of health; only the perks that came with the old character are swapped. Breakwater offers the Marine and the Knight. Online the host decides (`changeClass` in `src/overrun/Overrun.ts`, menu and locker in `src/fps/gear.ts`).
 - **Beekeeper**: smoke radius 7 → 14 m when you play him, 6 → 12 m from an AI one in survival, 130 → 230 on tower-defense lanes; denser in 2D and first person. Health 320 → 520 (yours), 170 → 300 (AI, survival), 55 → 90 (tower defense), so he is worth a little more.

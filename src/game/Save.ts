@@ -23,9 +23,9 @@ export interface SaveData {
   /** t109 one-wave contract + Overload Routing. */
   ct?: string;
   or?: string;
-  towers: { id: string; c: number; r: number; x?: number; y?: number; tier: number; tg: TargetingMode; fu?: number; br?: number }[];
-  buildings: { pad: number; id: string; tier: number }[];
-  squads: { id: string; x: number; y: number; n: number; auto: boolean; tg: TargetingMode }[];
+  towers: { id: string; c: number; r: number; x?: number; y?: number; tier: number; tg: TargetingMode; fu?: number; br?: number; /** t226 co-op: whose it is */ o?: number }[];
+  buildings: { pad: number; id: string; tier: number; o?: number }[];
+  squads: { id: string; x: number; y: number; n: number; auto: boolean; tg: TargetingMode; o?: number }[];
 }
 const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* quota/private */ } }, del: (k: string) => { try { localStorage.removeItem(k); } catch { /* */ } } };
 
@@ -35,9 +35,9 @@ export function snapshot(g: Game, diff: DifficultyId): SaveData {
     ...(g.dayTime ? { time: g.dayTime } : {}), v: SAVE_V, at: Date.now(), map: g.map.id, mapW: g.map.width, mapH: g.map.height, diff,
     wave: g.waves.index, freeplay: g.waves.freeplay, credits: Math.floor(w.credits), scrap: Math.floor(w.scrap), energy: g.energy, hq: Math.ceil(g.hq.health.hp),
     unitTiers: { ...g.unitTiers }, armory: [...g.armory], ov: g.overload, ct: g.contract, or: g.overloadRoute,
-    towers: g.towers.filter((t) => t.alive).map((t) => ({ id: t.data.id, c: t.cell.c, r: t.cell.r, x: Math.round(t.x), y: Math.round(t.y), tier: t.tier, tg: t.targeting, ...(t.fused ? { fu: 1 } : {}), ...(t.branch != null ? { br: t.branch } : {}) })),
-    buildings: g.buildings.filter((b) => b.alive && b.built && b.pad).map((b) => ({ pad: g.pads.indexOf(b.pad!), id: b.data.id, tier: b.tier })).filter((b) => b.pad >= 0),
-    squads: g.squads.filter((s) => s.alive).map((s) => { const c = s.center; return { id: s.data.id, x: Math.round(c.x), y: Math.round(c.y), n: s.units.filter((u) => u.alive).length, auto: s.auto, tg: s.targeting }; }),
+    towers: g.towers.filter((t) => t.alive).map((t) => ({ id: t.data.id, c: t.cell.c, r: t.cell.r, x: Math.round(t.x), y: Math.round(t.y), tier: t.tier, tg: t.targeting, ...(t.fused ? { fu: 1 } : {}), ...(t.branch != null ? { br: t.branch } : {}), ...(t.owner ? { o: t.owner } : {}) })),
+    buildings: g.buildings.filter((b) => b.alive && b.built && b.pad).map((b) => ({ pad: g.pads.indexOf(b.pad!), id: b.data.id, tier: b.tier, ...(b.owner ? { o: b.owner } : {}) })).filter((b) => b.pad >= 0),
+    squads: g.squads.filter((s) => s.alive).map((s) => { const c = s.center; return { id: s.data.id, x: Math.round(c.x), y: Math.round(c.y), n: s.units.filter((u) => u.alive).length, auto: s.auto, tg: s.targeting, ...(s.owner ? { o: s.owner } : {}) }; }),
   };
 }
 export function writeSave(g: Game, diff: DifficultyId) {
@@ -60,9 +60,11 @@ export function readSave(): SaveData | null {
 }
 /** Rebuild a fresh Game (same map + difficulty) to the saved state. Unknown ids are skipped. */
 export function applySave(g: Game, s: SaveData) {
+  const actor = g.actingPid;
   g.res.load({ credits: 1e9, scrap: 1e9 }, true); // pay for the rebuild, then restore the real wallet
   for (const t of s.towers) {
     try {
+      g.actingPid = t.o ?? actor;
       // exact spot first; fall back to the saved cell (legacy cell-centre placements can fail the stricter free-spot check)
       const tw = (t.x !== undefined && !g.gridKind(t.id) ? g.placeTower(t.id, { c: t.c, r: t.r, x: t.x, y: t.y }) : null) ?? g.placeTower(t.id, { c: t.c, r: t.r }); if (!tw) continue;
       while (tw.tier < t.tier && tw.upgrade(g, t.br)) { /* */ }
@@ -72,18 +74,20 @@ export function applySave(g: Game, s: SaveData) {
   }
   for (const b of s.buildings) {
     try {
-      const pad = g.pads[b.pad]; buildingById(b.id as never); if (!pad) continue;
+      g.actingPid = b.o ?? actor; const pad = g.pads[b.pad]; buildingById(b.id as never); if (!pad) continue;
       const bb = g.buildOnPad(pad, b.id as never); if (!bb) continue;
       bb.tier = Math.min(b.tier, bb.data.tiers.length - 1); bb.build = null; bb.health.setBase(bb.t.stats.maxHp, 0); bb.health.hp = bb.health.max;
     } catch { /* building id gone */ }
   }
   for (const q of s.squads) {
     try {
+      g.actingPid = q.o ?? actor;
       const sq = g.spawnSquad(unitById(q.id), { x: q.x, y: q.y }, false);
       const extra = sq.units.splice(Math.max(1, q.n)); if (extra.length) g.units = g.units.filter((u) => !extra.includes(u));
       sq.auto = q.auto; sq.targeting = q.tg;
     } catch { /* unit id gone */ }
   }
+  g.actingPid = actor;
   for (const [id, t] of Object.entries(s.unitTiers ?? {})) g.unitTiers[id] = t;
   for (const a of s.armory ?? []) g.armory.add(a as never);
   g.waves.freeplay = !!s.freeplay; g.waves.skipTo(s.wave + 1);

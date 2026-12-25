@@ -37,6 +37,10 @@ import { Sync } from './net/Sync';
 import { NetHud } from './ui/NetHud';
 import { NetBox } from './ui/NetBox';
 import { setLastRoom } from './net/Net';
+import { dropRoom, setTabRoom } from './net/room';
+import { friends } from './net/friends';
+import { setupFriends } from './ui/Friends';
+import { maxSeats } from './core/players';
 import type { PingKind, Sfx3dName } from './game/Game';
 import { installConsoleCapture, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
 import { PauseMenu } from './ui/PauseMenu';
@@ -114,7 +118,10 @@ async function boot() {
   document.getElementById('btn-tutorial')!.onclick = () => { LS.set(TUTORIAL_KEY, '0'); start(DEFAULT_MAP, diff, true); };
   // Single Player / Co-Op Defense / 1v1 Versus on the main menu; ?room=1234 invite links auto-join.
   window.__lobby = new Lobby((mp) => start(mp.settings.map, mp.settings.diff, false, mp), (o) => start(o.map, 'medium', false, undefined, undefined, o));
-  document.getElementById('menu-title')!.closest('.launcher-brand')!.append(rankPlate('menu-rank'));
+  const side = document.createElement('div'); side.className = 'brand-side'; document.getElementById('menu-title')!.closest('.launcher-brand')!.append(side); side.append(rankPlate('menu-rank'));
+  const lob = window.__lobby as Lobby, mapOf = (id: string) => PLAYABLE_MAPS.find((m) => m.id === id)?.name ?? '';
+  friends.doing = () => lob.net && lob.code ? { at: 'lobby', mode: modeName(lob.settings), map: mapOf(lob.settings.map), far: '', room: lob.code, n: lob.players.length, max: maxSeats(lob.settings.mode) } : { at: 'menu', mode: '', map: '', far: '', room: '', n: 0, max: 0 };
+  setupFriends({ join: (r) => lob.joinFriend(r), canJoin: () => lob.idle, room: () => (lob.net ? lob.code : '') }, side);
   const q = qs.get('map'), again = qs.has('room') ? null : takeAgain(); // t212: "Play again" on a survival end screen
   if (again) { const map = resolveMapId(again.map); start(map, 'medium', false, undefined, undefined, { ...again, map }); return; }
   if (qs.get('mission') === 'last-signal' && !qs.has('room')) {
@@ -123,6 +130,8 @@ async function boot() {
   } else if (q && !qs.has('room')) start(resolveMapId(q), diff);
 }
 
+/** t227: how a mode is called in the friends list */
+const modeName = (s: { mode: string; matchMin: number }, solo = false) => (s.mode === 'versus' ? '1v1 Versus' : s.mode === 'overrun' ? (s.matchMin === 0 ? 'Hive Rounds' : 'Overrun') : solo ? 'Tower Defense' : 'Co-Op Defense');
 /** tower defense alone: the picked time of day */
 let soloTime: DayTime = 'day';
 let spritesReady: Promise<void> = Promise.resolve();
@@ -153,7 +162,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   const ovMode = !!ovs || mp?.settings.mode === 'overrun';
   if (ovMode) g.mode = 'overrun';
   // Multiplayer: host-authoritative sync (single player never creates it)
-  const sync = mp ? new Sync(g, mp.net, mp.settings, mp.players, mp.localPid) : null;
+  const sync = mp ? new Sync(g, mp.net, mp.settings, mp.players, mp.localPid, mp.resume) : null;
   const ov = ovMode ? new Overrun(g, mp
     ? { minutes: mp.settings.matchMin ?? OV_DEFAULT_MIN, bots: mp.settings.ovBots ?? 0, humans: mp.players.map((p) => p.pid), localPid: mp.localPid }
     : { rounds: ovs!.rounds, hiveRounds: ovs!.hiveRounds, minutes: ovs!.minutes, bots: ovs!.bots, humans: [0], localPid: 0 }) : null;
@@ -255,6 +264,13 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hide(); });
     window.addEventListener('pagehide', hide);
   }
+  friends.looking = false; document.getElementById('friends-box')?.remove(); document.getElementById('fr-invite')?.remove(); // t227: from here the game only answers
+  friends.doing = () => {
+    const over = g.state !== 'playing' && !ov, mode = ov?.rounds ? 'Breakwater' : modeName({ mode: ov ? 'overrun' : mp ? mp.settings.mode : 'coop', matchMin: ov?.hiveRounds ? 0 : -1 }, !mp);
+    const far = ov ? (ov.phase === 'done' ? 'just finished' : ov.hiveRounds ? `round ${Math.max(1, ov.round)}` : ov.rounds ? '' : `${Math.max(1, Math.ceil((ov.endless ? ov.elapsed : ov.total - ov.timeLeft) / 60))} min in`) : over ? 'just finished' : `wave ${g.waves.active ? g.waves.current : g.waves.index + 1}`;
+    const open = !!sync && mp!.settings.mode !== 'versus' && !over && ov?.phase !== 'done';
+    return { at: sync ? 'match' : 'solo', mode, map: map.name, far, room: open ? sync!.net.code : '', n: sync ? sync.players.length : 1, max: sync ? maxSeats(mp!.settings.mode) : 1 };
+  };
   guardMatch(() => g.state === 'playing' && ov?.phase !== 'done', mp ? null : () => { g.paused = true; });
   const pauseMenu = new PauseMenu(g, () => { if (g.netPause) g.netPause(false); else g.paused = false; });
   document.getElementById('btn-bug')!.onclick = () => openBugReport();
@@ -262,7 +278,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   g.bus.on('wave', (e) => logEvent(`wave ${e.wave}/${e.total} ${e.active ? 'started' : 'cleared'} hq=${Math.ceil(g.hq.health.hp)} cash=${Math.floor(g.res.credits)}`));
   g.bus.on('gameover', (e) => logEvent(`gameover won=${e.won} wave=${g.waves.index}`));
   g.bus.on('toast', (e) => logEvent(`toast ${e.text}`));
-  if (sync && !sync.isHost) { const box = new NetBox(); sync.onEvent = (ev) => { box.on(ev); }; g.bus.on('gameover', () => setLastRoom(null)); }
+  if (sync && !sync.isHost) { const box = new NetBox(sync.net.code); sync.onEvent = (ev) => { box.on(ev); }; g.bus.on('gameover', () => { setLastRoom(null); dropRoom('guest'); }); }
   if (!ov) { const role = () => (mp?.settings.mode === 'versus' ? sync!.localRole as 'defender' | 'invader' : null); (window as unknown as { __record?: unknown }).__record = defenseRecord(g, { easy: 0.8, medium: 1, hard: 1.4, impoppable: 1.8 }[diffId], role); }
   const netHud = sync && !ov ? new NetHud(g, sync) : null;
   window.addEventListener('resize', () => r.resize());
@@ -771,6 +787,15 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   let tut: Tutorial | null = null;
   if (!mp && !ov && !resume && (forceTutorial || !Tutorial.done())) { tut = new Tutorial(g, view, () => `${Math.round(r.cam.x)},${Math.round(r.cam.y)},${r.cam.zoom.toFixed(2)}`); tut.start(); }
   setReportContext(() => ({ map: g.map.id, difficulty: g.diff.id, wave: g.waves.freeplay ? `freeplay ${g.waves.index}` : `${g.waves.index}/${g.waves.total}`, mode: g.mode === 'solo' ? 'SP' : g.mode, view: document.getElementById('possess-root') ? 'FP' : '2D', coop: !!mp, fps: Math.round(fps.cur), quality: r.quality, speed: g.speed, paused: g.paused, state: g.state, hq: Math.ceil(g.hq.health.hp), credits: Math.floor(g.res.credits), towers: g.towers.length, squads: g.squads.length, enemies: g.enemies.length, canvas }));
+  if (sync?.isHost && mp!.settings.mode !== 'versus') { // t226: the match outlives this page
+    if (mp!.resume?.ov) ov!.restore(mp!.resume.ov);
+    if (mp!.resume) g.toast('Your match is back. Friends get in again with the same code.', '#9ff7b0');
+    let n = 0; const save = () => { sync.checkpoint(n++ % 3 === 0); };
+    const timer = window.setInterval(save, 8000); g.bus.on('wave', (e) => { if (!e.active) { n = 0; save(); } });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sync.checkpoint(true); }); window.addEventListener('pagehide', () => sync.checkpoint());
+    g.bus.on('gameover', () => dropRoom('host')); // Freeplay after a win saves again
+    const box = new NetBox(sync.net.code); sync.net.onTaken = () => { g.paused = true; clearInterval(timer); dropRoom('host'); setTabRoom(null); box.on({ k: 'taken' }); };
+  }
   setReportHooks({ pause: () => { if (mp || g.paused) return; g.paused = true; return () => { g.paused = false; }; }, save: () => (ov ? undefined : snapshot(g, diffId)) });
   window.__game = Object.assign(testHooks(g, view, hud, click, r), {
     report: { build: (c: ReportCategory, d: string, shot = true) => buildReport(c, d, shot), submit, queued, issueUrl, reportText, transport, cooldownLeft, BUILD, open: openBugReport, flush: flushQueue, last: reportLast, capturePng },

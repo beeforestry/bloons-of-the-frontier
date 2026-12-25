@@ -52,6 +52,9 @@ export interface OvPlayer {
   revives?: number; /** t214: has its class's own perks; t224: which of them, so changing character swaps them and keeps what was bought */ kitted?: boolean; kit?: string[]; /** t224: how much of the knight's shield was left when he changed */ shieldK?: number; downs: number; bodyX: number; bodyY: number; reviveK: number; reviver: number;
 }
 export interface OvOpts { rounds?: boolean; hiveRounds?: boolean; minutes: number; bots: number; humans: number[]; localPid: number }
+/** t226: what brings a survival match back after the host's page was gone. The round (or minute) under way starts over, everyone on their feet. */
+export interface OvSave { round: number; el: number; tl: number; gates: string[]; sn: number; dop: number; sh: number; pl: Partial<OvPlayer>[]; /** id, x, y, tier, branch (-1 = none), owner */ tw: [string, number, number, number, number, number][] }
+const KEEP = ['pid', 'bot', 'cls', 'points', 'earned', 'kills', 'deaths', 'perks', 'forge', 'fp', 'kit', 'kitted', 'downs', 'revives', 'owed', 'shieldK'] as const;
 type Snap = { ph: string; /** t223: seconds played, without a limit */ el?: number; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][]; lb?: (string | number)[][]; ml?: number[][]; md?: ReturnType<Medals['snap']>; rd?: number[]; st?: [string, number, number][]; og?: string; ev?: number[] };
 
 const AI_MIX: [string, (p: number) => number, number][] = [
@@ -1154,6 +1157,30 @@ export class Overrun {
       p.unit = uu >= 0 ? (local(uu) as Unit | undefined) ?? null : null;
       p.enemy = eu >= 0 ? (local(eu) as Enemy | undefined) ?? null : null;
     }
+  }
+
+  checkpoint(): OvSave | null {
+    if (this.phase !== 'live' || this.rounds || !this.host) return null;
+    return { round: this.hiveRounds && this.restT <= 0 ? Math.max(0, this.round - 1) : this.round, el: Math.round(this.elapsed), tl: Math.round(this.timeLeft), gates: [...this.gatesOpen], sn: this.surgeN, dop: this.dropsOpened, sh: this.surgesHeld,
+      pl: this.players.map((p) => Object.fromEntries(KEEP.map((k) => [k, p[k]])) as Partial<OvPlayer>),
+      tw: this.g.towers.filter((t) => t.alive).map((t) => [t.data.id, Math.round(t.x), Math.round(t.y), t.tier, t.branch ?? -1, t.owner]) };
+  }
+  restore(c: OvSave) {
+    const g = this.g;
+    this.players = c.pl.map((k) => ({ ...this.newPlayer(k.pid!, !!k.bot), ...k, downs: Math.min(k.downs ?? 0, DOWN.falls - 1) }));
+    if (this.players.some((p) => p.cls)) this.beginLive();
+    for (const p of this.players) if (p.unit) { this.applyPerks(p); p.unit.resyncTier(g); p.unit.health.hp = p.unit.health.max; }
+    for (const id of c.gates) this.openGate(id);
+    for (const [id, x, y, tier, br, owner] of c.tw) {
+      try {
+        const s = g.placementSpot(id, { x, y }); if (!s) continue;
+        const t = new Tower(towerById(id), { ...g.grid.worldToCell({ x: s.x ?? x, y: s.y ?? y }), x: s.x, y: s.y }, g);
+        t.owner = owner; g.occupyTower(t); g.towers.push(t); g.losVer++; const p = this.player(owner); if (p) p.towers++;
+        while (t.tier < tier && t.nextTier) t.raise(g, br >= 0 ? br : undefined);
+      } catch { /* tower id gone */ }
+    }
+    this.round = c.round; this.elapsed = c.el; this.timeLeft = c.tl; this.surgeN = c.sn; this.dropsOpened = c.dop; this.surgesHeld = c.sh;
+    this.restT = this.spawnT = 12; // time for the others to get back in
   }
 
   // ------------------------------------------------------------------ test hooks
