@@ -1,12 +1,13 @@
 /* t212: medal pop-ups, the kill streak meter and its rewards (streakHud.ts) */
-.md-row { position: absolute; left: 50%; top: 25%; transform: translateX(-50%); display: flex; gap: 6px; justify-content: center; pointer-events: none; z-index: 5; }
-.md { display: flex; flex-direction: column; align-items: center; min-width: 96px; font-family: var(--font-ui); color: #fff; text-align: center; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, .6); animation: md-in .42s cubic-bezier(.2, 1.5, .4, 1) both; }
-.md svg { filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .55)); }
-.md.t3 svg { filter: drop-shadow(0 0 12px rgba(255, 205, 80, .7)) drop-shadow(0 3px 6px rgba(0, 0, 0, .55)); }
-.md b { font: 400 17px/1.15 var(--font-display); letter-spacing: .02em; margin-top: 3px; white-space: nowrap; }
+.md-row { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); display: flex; gap: 12px; justify-content: center; pointer-events: none; z-index: 5; }
+/* t225: one slim line under the match timer, clear of what you are shooting at */
+.md { display: flex; align-items: center; gap: 5px; font-family: var(--font-ui); color: #fff; text-align: center; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, .6); animation: md-in .42s cubic-bezier(.2, 1.5, .4, 1) both; }
+.md svg { flex: none; width: 28px; height: 28px; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .55)); }
+.md.t3 svg { filter: drop-shadow(0 0 7px rgba(255, 205, 80, .7)) drop-shadow(0 3px 6px rgba(0, 0, 0, .55)); }
+.md b { font: 400 13px/1.15 var(--font-display); letter-spacing: .02em; white-space: nowrap; }
 .md small { font: 700 var(--fs-xs)/1.4 var(--font-ui); color: #ffe08a; }
 .md.out { animation: md-out .3s ease-in both; }
-@keyframes md-in { from { opacity: 0; scale: 2.1; } 60% { opacity: 1; } to { opacity: 1; scale: 1; } }
+@keyframes md-in { from { opacity: 0; scale: 1.4; } 60% { opacity: 1; } to { opacity: 1; scale: 1; } }
 @keyframes md-out { to { opacity: 0; translate: 0 -14px; scale: .9; } }
 
 .sk { position: absolute; right: max(22px, env(safe-area-inset-right)); bottom: 96px; display: flex; align-items: center; gap: 6px; pointer-events: none; z-index: 3; animation: hud-in-right var(--t-slow) var(--ease-out) .1s both; }
@@ -27,7 +28,7 @@
 /* phones: along the bottom edge between the stick and the buttons, big enough to tap */
 body.ps-touch-on .sk { right: auto; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-62%); gap: 8px; } body.ps-touch-on .sk-r { width: 46px; height: 46px; }
 .building .sk { display: none; }
-body.ps-touch-on .md-row { top: 18%; } body.ps-touch-on .md { min-width: 78px; } body.ps-touch-on .md svg { width: 44px; height: 44px; } body.ps-touch-on .md b { font-size: 14px; }
+body.ps-touch-on .md-row { top: 66px; gap: 9px; } body.ps-touch-on .md { gap: 4px; } body.ps-touch-on .md svg { width: 22px; height: 22px; } body.ps-touch-on .md b { font-size: 11px; } body.ps-touch-on .md small { display: none; }
 @media (prefers-reduced-motion: reduce) { .md, .md.out, .sk, .sk-r.on { animation: none; } .md.out { opacity: 0; } }
 
 /* the streak meter sits over the ammo; perks you own go above it */
