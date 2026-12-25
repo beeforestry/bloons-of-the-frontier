@@ -43,7 +43,7 @@ import { setupFriends } from './ui/Friends';
 import { maxSeats } from './core/players';
 import type { PingKind, Sfx3dName } from './game/Game';
 import { installConsoleCapture, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
-import { PauseMenu } from './ui/PauseMenu';
+import { PauseMenu, phone } from './ui/PauseMenu';
 import { pad, BTN, startGamepad, activeModal, padFocus } from './ui/Gamepad';
 import { Overrun } from './overrun/Overrun';
 import { OverrunUI } from './overrun/OverrunUI';
@@ -102,6 +102,7 @@ async function boot() {
   paintT();
   document.getElementById('btn-menu-bug')!.onclick = () => openBugReport();
   document.getElementById('btn-combos')!.onclick = () => openComboGuide();
+  { const b = document.getElementById('btn-layout')!; b.hidden = !phone(); b.onclick = () => void import('./ui/touchEditor').then((m) => m.openTouchEditor()); } // t228
   // t55: Continue the autosaved single-player match (co-op / versus are not saved)
   const sv = readSave();
   if (sv) {

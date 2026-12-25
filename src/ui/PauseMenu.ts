@@ -4,6 +4,7 @@ import type { Game } from '../game/Game';
 import { getShake, setShake, SHAKE_SCALE, type ShakeLevel , getReduceFlash, setReduceFlash } from './Settings';
 import { openBugReport } from './BugReport';
 
+export const phone = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 export class PauseMenu {
   readonly el: HTMLElement;
   private shown = false;
@@ -14,11 +15,13 @@ export class PauseMenu {
       <button class="btn go" id="pm-resume">▶ Resume</button>
       <div class="pm-set"><span>📳 Screen shake</span><div class="seg" id="pm-shake">${(['full', 'reduced', 'off'] as const).map((v) => `<button class="btn small" data-shake="${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div></div>
       <div class="pm-set"><span>⚡ Reduce flashing</span><div class="seg" id="pm-flash"><button class="btn small" data-flash="0">Off</button><button class="btn small" data-flash="1">On</button></div></div>
+      ${phone() ? '<button class="btn" id="pm-layout">🎛 First-person buttons</button>' : ''}
       <button class="btn" id="pm-bug">🐞 Report a problem</button>
       <button class="btn" id="pm-menu">⌂ Main menu</button>`;
     (document.getElementById('stage') ?? document.body).appendChild(this.el);
     this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.el.querySelector<HTMLElement>('#pm-resume')!.onclick = resume;
+    this.el.querySelector<HTMLElement>('#pm-layout')?.addEventListener('click', () => void import('./touchEditor').then((m) => m.openTouchEditor()));
     this.el.querySelector<HTMLElement>('#pm-bug')!.onclick = () => openBugReport();
     this.el.querySelector<HTMLElement>('#pm-menu')!.onclick = () => { location.href = location.pathname; };
     for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('[data-shake]'))) b.onclick = () => this.setShake(b.dataset.shake as ShakeLevel);
