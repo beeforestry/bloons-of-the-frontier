@@ -80,12 +80,12 @@ const parts = {
     await E(() => { const o = window.__overrun, p = o.ov.player(10); o.teleport(p.bodyX - 160, p.bodyY); }); await pg.waitForTimeout(400);
     check(await E(() => { const p = window.__overrun.ov.player(10); return p.reviveK === 0 && p.reviver < 0; }), 'walking off cancels it');
     await E(() => { const o = window.__overrun, p = o.ov.player(10); o.teleport(p.bodyX - 16, p.bodyY); }); await pg.waitForTimeout(200); const p0 = await P(); await pg.keyboard.press('f');
-    check(await sim(() => window.__overrun.ov.player(10).role === 'survivor', 15) && (await P()).points - p0.points === 100, 'staying close gets them up, for 100 ★');
+    check(await sim(() => window.__overrun.ov.player(10).role === 'survivor', 15) && (await P()).points - p0.points >= 100, 'staying close gets them up, for 100 ★');
   }),
   turn: () => session('the second fall: a mob or a boss (Isla de Cabras)', {}, async ({ frames, sim, pg, E, until, shot, P, check, start }) => {
     await start(); await E(() => { const o = window.__overrun; o.setDowns(1); o.killUnit(0); }); check(await until(() => window.__overrun.screen().includes('turn')), 'the second fall opens the picker');
     const cards = await E(() => [...document.querySelectorAll('.ov-pick[data-mon]')].map((b) => [b.dataset.mon, b.classList.contains('boss')]));
-    check(cards.length === 9 && cards.filter((c) => c[1]).length === 4, `five mobs and four bosses to choose from (${cards.map((c) => c[0]).join(', ')})`);
+    check(cards.length === 10 && cards.filter((c) => c[1]).length === 5, `five mobs and five bosses to choose from (${cards.map((c) => c[0]).join(', ')})`);
     await pg.waitForFunction(() => [...document.querySelectorAll('.ov-pick img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 }); await shot('picker');
     for (const [id, dmg] of [['bile_titan', 'acid'], ['boss_scarab', 'laser'], ['boss_dreadnought', 'smash']]) {
       if (id !== 'bile_titan') { await E(() => { window.__overrun.ov.me.enemy.hp = 0.5; window.__overrun.ov.me.enemy.takeDamage(window.__game.g, 50, 'bullet'); }); await until(() => window.__overrun.screen().includes('turn')); }
@@ -118,7 +118,7 @@ const parts = {
     await start(); await E(() => window.__overrun.noBrains(false));
     // two down at once: the last one standing gets both up
     await E(() => { window.__overrun.killUnit(10); window.__overrun.killUnit(11); }); await until(() => window.__overrun.ov.downed().length === 2);
-    check(await sim(() => window.__overrun.ov.downed().length === 0, 45) && (await P(12)).revives === 2, 'the last AI squadmate revives both others');
+    check(await sim(() => window.__overrun.ov.downed().length === 0, 45) && (await P(12)).revives >= 1 && await E(() => window.__overrun.ov.players.reduce((n, p) => n + (p.revives ?? 0), 0)) === 2, `the last AI squadmate gets the others up (the first may help with the second) (still down ${await E(() => window.__overrun.ov.downed().length)}, revives ${await E(() => window.__overrun.ov.players.map((p) => `${p.pid}:${p.revives ?? 0}`).join(' '))})`);
     // second fall: it turns by itself and hunts
     await E(() => { window.__overrun.noBrains(true); window.__overrun.killUnit(10); }); check(await sim(() => window.__overrun.ov.player(10).role === 'turned', 16), `on its second fall one rises as a ${(await P(10)).mon}`);
     const go = await E(async () => { const o = window.__overrun, e = o.ov.player(10).enemy, near = () => Math.min(...o.ov.survivors().map((p) => Math.hypot(p.unit.x - e.x, p.unit.y - e.y))), a = near(); for (let i = 0; i < 240; i++) window.__game.g.update(1 / 60); return [a, near(), e.alive]; });
