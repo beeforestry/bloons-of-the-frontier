@@ -96,7 +96,7 @@ export class Enemy {
   manual: import('../core/types').ManualCtl | null = null;
   possessedBy = -1;
   /** t78 Overrun per-monster AI / attack state (owned by the Overrun controller). */
-  ov: { biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; brute?: boolean;
+  ov: { biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; /** t231: bite x (its health stays), and the share of its bounty it pays */ biteK?: number; pay?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; brute?: boolean;
     /** t210: second ability cooldown; height of a flying blimp (m, absolute) and its velocity (m/s); stride of a giant */ abil2Cd?: number; alt?: number; vel?: [number, number, number]; stride?: number; foot?: number; /** t211: health last step, seconds since it was last hurt, time to the next healing glow */ hpWas?: number; calm?: number; glowT?: number } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
   /** SAS 4-style near-death split state (Worm Swarm). */
   isSplitChild = false; splitDone = false; scaleMul = 1; flankSign = 0;
@@ -355,7 +355,7 @@ export class Enemy {
     }
     this.hitFlash = 0.08;
     this.wormHit(type, from);
-    const dealt = Math.min(this.hp, amount);
+    const dealt = Math.min(this.hp, amount); hit?.src?.leech?.(g, dealt, type); // t231 life steal
     g.dmgNumber(this.x, this.y - d.size * 0.4, amount, hit?.crit ? '#ffe14d' : '#ffffff', hit?.crit, this.uid);
     const nextHp = this.hp - amount;
     // SAS 4-style near-death split: triggers at <= hpFrac even on a lethal overkill hit
@@ -445,7 +445,7 @@ export class Enemy {
       child.maxHp = childMaxHp;
       child.hp = childHp;
       child.hunt = this.hunt;
-      child.ov.hpK = this.ov.hpK;
+      child.ov.hpK = this.ov.hpK; child.ov.biteK = this.ov.biteK; child.ov.pay = this.ov.pay;
       child.ov.side = side;
       child.flankSign = i === 0 ? 0 : flankDir;
       child.lastSrc = this.lastSrc;

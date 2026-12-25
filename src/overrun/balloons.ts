@@ -25,17 +25,17 @@ export class Balloons {
   /** Survival's own health for a layer (the lanes' 1-5 would vanish at the first bullet). */
   dress(e: Enemy) { const b = OV_BLOONS[e.data.id]; if (b) e.maxHp = e.hp = Math.round(b.hp * (e.ov.hpK ?? 1)); }
   private floor(x: number, y: number) { const m = this.ov.g.map; return standH(m, x, y) + (blockDepth(m, x, y) > 0.35 ? FLY.roofM : 0); }
-  spawn(id: string, at: Vec, hpMul: number, alt?: number): Enemy {
-    const e = this.ov.spawnMob(id, at, hpMul); this.dress(e); e.ov.alt = alt ?? this.floor(at.x, at.y) + 5 + Math.random() * 3; return e;
+  spawn(id: string, at: Vec, hpMul: number, alt?: number, biteK = hpMul, pay = 1): Enemy {
+    const e = this.ov.spawnMob(id, at, hpMul, biteK, pay); this.dress(e); e.ov.alt = alt ?? this.floor(at.x, at.y) + 5 + Math.random() * 3; return e;
   }
   /** A layer of `e` just popped and it became `e.data`: siblings (lead and ceramic hold two) come out beside it. */
   popped(e: Enemy, count: number) {
     this.stats.layers++; this.dress(e);
-    for (let i = 1; i < count; i++) { const a = Math.random() * 6.283; this.spawn(e.data.id, { x: e.x + Math.cos(a) * this.ov.px(1.2), y: e.y + Math.sin(a) * this.ov.px(1.2) }, e.ov.hpK ?? 1, (e.ov.alt ?? 0) + 0.4); }
+    for (let i = 1; i < count; i++) { const a = Math.random() * 6.283; this.spawn(e.data.id, { x: e.x + Math.cos(a) * this.ov.px(1.2), y: e.y + Math.sin(a) * this.ov.px(1.2) }, e.ov.hpK ?? 1, (e.ov.alt ?? 0) + 0.4, e.ov.biteK, e.ov.pay); }
   }
   /** The Sky Colossus is down: what it carried spills out. */
   spill(e: Enemy) {
-    for (const [i, id] of ['ceramic', 'ceramic', 'pink', 'pink', 'yellow', 'yellow'].entries()) { const a = i * 1.047; this.spawn(id, { x: e.x + Math.cos(a) * this.ov.px(2.4), y: e.y + Math.sin(a) * this.ov.px(2.4) }, e.ov.hpK ?? 1, (e.ov.alt ?? 0) + (i % 2) - 0.5); }
+    for (const [i, id] of ['ceramic', 'ceramic', 'pink', 'pink', 'yellow', 'yellow'].entries()) { const a = i * 1.047; this.spawn(id, { x: e.x + Math.cos(a) * this.ov.px(2.4), y: e.y + Math.sin(a) * this.ov.px(2.4) }, 1, (e.ov.alt ?? 0) + (i % 2) - 0.5, e.ov.biteK); }
   }
   /** One step of flight (host). */
   step(e: Enemy, dt: number) {
@@ -55,7 +55,7 @@ export class Balloons {
     if (sp > 0 && nx > 12 && ny > 12 && nx < m.width - 12 && ny < m.height - 12) { e.x = nx; e.y = ny; }
     for (const o of g.enemies) if (o !== e && o.alive && o.ov.alt != null && isBalloon(o.data.id)) { const dx = e.x - o.x, dy = e.y - o.y, l = Math.hypot(dx, dy), w = ov.px(R + ov.bodyM(o)); if (l > 0.01 && l < w) { e.x += (dx / l) * (w - l) * 0.1; e.y += (dy / l) * (w - l) * 0.1; } }
     if (back || bd * S > R + ov.unitBody(u) + 0.35 || alt - R > uh + 2.1 || alt + R < uh) return;
-    ov.struck(e, u, b.burst * Math.min(2.2, v.hpK ?? 1)); this.stats.bursts++;
+    ov.struck(e, u, b.burst * (e.data.boss ? 1 : 3) * Math.min(2.2, v.biteK ?? 1)); this.stats.bursts++;
     if (e.data.boss) { v.biteCd = 1.6; g.sfx('smash', e.x, e.y); return; }
     g.fx({ kind: 'pop', x: e.x, y: e.y, r: 26, color: e.data.color, dur: 0.3 }); if (!g.sfx3d('pop', e.x, e.y, alt - uh)) g.sfx('pop', e.x, e.y);
     ov.recycleMob(e);

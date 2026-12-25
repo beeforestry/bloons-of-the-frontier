@@ -20,9 +20,12 @@ import type { Unit } from './Unit';
 import type { Enemy } from './Enemy';
 import { gEject, type Garrisonable } from './Garrison';
 import { ABILITIES, SWEEP } from '../data/abilities';
+import { LEECH, TOWER_HP } from '../overrun/data';
 import { fusedTier } from '../data/fusion';
 import { specsFor, branchTier, branchElement } from '../data/specs';
 
+/** t231: towers last longer: x6 health in survival, x2 on the lanes. */
+const hpK = (g: Game) => (g.overrun ? TOWER_HP.ov : TOWER_HP.td);
 export class Tower implements Buffable, Garrisonable {
   readonly uid = nextId();
   tier = 0;
@@ -89,7 +92,7 @@ export class Tower implements Buffable, Garrisonable {
     this.x = cell.x ?? c.x; this.y = cell.y ?? c.y;
     this.cell = { c: cell.c, r: cell.r };
     this.invested = data.tiers[0].cost;
-    this.health = new Health(data.tiers[0].maxHp);
+    this.health = new Health(Math.round(data.tiers[0].maxHp * hpK(g)));
     this.buffs.onChange = (t) => this.health.setBonus(t.bonusMaxHp);
     this.attachModules();
     if (data.defaultTargeting) this.targeting = data.defaultTargeting;
@@ -137,7 +140,7 @@ export class Tower implements Buffable, Garrisonable {
     if (this.branchPick) this.branch = branch === 1 ? 1 : 0; // t105: permanent tier-3 branch (default: first)
     this.tier++;
     this.invested += n.cost;
-    this.health.setBase(n.maxHp, 0);
+    this.health.setBase(Math.round(n.maxHp * hpK(g)), 0);
     this.attachModules();
     this.cover?.aura.refresh();
     this.flora?.aura.refresh();
@@ -150,7 +153,7 @@ export class Tower implements Buffable, Garrisonable {
     if (this.fused) return;
     this.tier = this.data.tiers.length - 1;
     this.fused = true; this.invested += addInvested;
-    const ft = this.t; this.health.setBase(ft.maxHp, 0); this.health.hp = this.health.max;
+    const ft = this.t; this.health.setBase(Math.round(ft.maxHp * hpK(g)), 0); this.health.hp = this.health.max;
     this.attachModules(); this.cover?.aura.refresh(); this.flora?.aura.refresh();
     g.fx({ kind: 'ring', x: this.x, y: this.y, r: 70, color: ft.visual.glow ?? '#ffd84a', dur: 0.9 });
     g.fx({ kind: 'ring', x: this.x, y: this.y, r: 40, color: '#fff3b0', dur: 0.6 });
@@ -164,6 +167,8 @@ export class Tower implements Buffable, Garrisonable {
     }
     this.health.heal(amount);
   }
+  /** t231 life steal: part of the damage it deals mends it. */
+  leech(_g: Game, dealt: number) { if (this.alive && !this.disabled && dealt > 0) this.health.heal(dealt * LEECH.turret); }
   takeDamage(g: Game, n: number) {
     if (!this.alive || this.disabled || g.isClient) return;
     this.health.damage(n);

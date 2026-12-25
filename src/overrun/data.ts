@@ -9,12 +9,12 @@
 /** Playable survivor units (internal unit ids; display names are the in-game ones). */
 export interface OvUnit { id: string; name: string; role: string; hp: number; /** armour cap + damage multiplier in Overrun */ armor: number; dmg: number; vehicle?: boolean; blurb: string; portrait: string; body: number; /** t214: perks this class starts with (ids of fps/perks.ts): the less health, the more */ perks?: string[]; /** share of the shield bar on its card */ shield?: number }
 export const OV_UNITS: OvUnit[] = [
-  { id: 'marine', name: 'Frontier Marines', role: 'Rifleman', hp: 170, armor: 1, dmg: 1.3, blurb: 'Assault rifle, hits air + ground. The least armour and the most training: three perks from the start.', portrait: 'assets/v3/marine_0.webp', body: 0.45, perks: ['fasthands', 'extmag', 'hollowpoint'] },
-  { id: 'odst', name: 'Orbital Drop Troopers', role: 'Shock trooper', hp: 200, armor: 1, dmg: 1.2, blurb: 'Fast SMG trooper. Q: Stim (+fire rate, +speed) · 2: EMP.', portrait: 'assets/v3/odst_0.webp', body: 0.45, perks: ['fasthands', 'sprintboost'] },
-  { id: 'spartan', name: 'Aegis Operative', role: 'Heavy hero', hp: 380, armor: 3, dmg: 1, blurb: 'Piercing Aegis Beam melts lines of bugs. Slow to turn a crowd.', portrait: 'assets/v3/spartan_0.webp', body: 0.5, perks: ['extmag'] },
-  { id: 'knight', name: 'Knight', role: 'Swordsman', hp: 780, armor: 3, dmg: 1, blurb: 'His longsword fells every normal bug it touches, whole packs at a time. The shield throws projectiles back and mends with every kill. No gun.', portrait: 'assets/v3/line_watch_1.webp', body: 0.5, shield: 320 },
-  { id: 'warthog', name: 'Raider Buggy', role: 'Fast vehicle', hp: 320, armor: 2, dmg: 1.1, vehicle: true, blurb: 'Fastest unit. Chaingun fires on the move — kite the swarm.', portrait: 'assets/v3/warthog_0.webp', body: 1.9 },
-  { id: 'scorpion', name: 'Bulwark Scorpion', role: 'Heavy vehicle', hp: 440, armor: 3, dmg: 0.7, vehicle: true, blurb: 'Slow tank. 90mm HE hits hardest of all and blasts whole packs; reloads slowly.', portrait: 'assets/v3/scorpion_0.webp', body: 2.5 },
+  { id: 'marine', name: 'Frontier Marines', role: 'Rifleman', hp: 1500, armor: 1, dmg: 1.3, blurb: 'Assault rifle, hits air + ground. The least armour and the most training: three perks from the start.', portrait: 'assets/v3/marine_0.webp', body: 0.45, perks: ['fasthands', 'extmag', 'hollowpoint'] },
+  { id: 'odst', name: 'Orbital Drop Troopers', role: 'Shock trooper', hp: 1600, armor: 1, dmg: 1.2, blurb: 'Fast SMG trooper. Q: Stim (+fire rate, +speed) · 2: EMP.', portrait: 'assets/v3/odst_0.webp', body: 0.45, perks: ['fasthands', 'sprintboost'] },
+  { id: 'spartan', name: 'Aegis Operative', role: 'Heavy hero', hp: 1800, armor: 3, dmg: 1, blurb: 'Piercing Aegis Beam melts lines of bugs. Slow to turn a crowd.', portrait: 'assets/v3/spartan_0.webp', body: 0.5, perks: ['extmag'] },
+  { id: 'knight', name: 'Knight', role: 'Swordsman', hp: 3600, armor: 3, dmg: 1, blurb: 'His longsword fells every normal bug it touches, whole packs at a time. The shield throws projectiles back and mends with every kill. No gun.', portrait: 'assets/v3/line_watch_1.webp', body: 0.5, shield: 1920 },
+  { id: 'warthog', name: 'Raider Buggy', role: 'Fast vehicle', hp: 2400, armor: 2, dmg: 1.1, vehicle: true, blurb: 'Fastest unit. Chaingun fires on the move — kite the swarm.', portrait: 'assets/v3/warthog_0.webp', body: 1.9 },
+  { id: 'scorpion', name: 'Bulwark Scorpion', role: 'Heavy vehicle', hp: 3200, armor: 3, dmg: 0.7, vehicle: true, blurb: 'Slow tank. 90mm HE hits hardest of all and blasts whole packs; reloads slowly.', portrait: 'assets/v3/scorpion_0.webp', body: 2.5 },
 ];
 export const ovUnit = (id: string) => OV_UNITS.find((u) => u.id === id) ?? OV_UNITS[0];
 
@@ -79,6 +79,16 @@ export const OV_TURNED_BOSS_POINTS = 400;
 /** Share of the value paid to a tower's owner when no survivor tagged the kill. */
 export const OV_TOWER_SHARE = 0.5;
 
+/** t231: survivors have ~9x the health they used to. What a boss, a Hive Brute or a player's monster does to them is multiplied by this, so
+ *  those stay dangerous; an ordinary bug bites as it always did and has to come in numbers. */
+export const OV_FOE = 6;
+/** t231: life steal: the share of the damage dealt that comes back as health. `gun` / `blade` survivors in survival, `troop` tower defense, `turret` every tower. */
+export const LEECH = { gun: 0.1, blade: 0.25, troop: 0.03, turret: 0.15 } as const;
+/** t231: tower health x, in survival and on the lanes. */
+export const TOWER_HP = { ov: 6, td: 2 } as const;
+/** t231: most ordinary bugs alive at once (a phone that hosts keeps up with fewer); `bite`: how much harder they bite survivors, who have so much more health. */
+export const HORDE = { max: 60, phone: 38, bite: 1.6 } as const;
+
 /** Survivor tower shop: existing base-tier towers, priced in points. */
 export interface OvShopItem { id: string; cost: number; label: string; icon: string }
 export const OV_SHOP: OvShopItem[] = [
@@ -118,14 +128,14 @@ export const OV_MAPS = ['tropical', 'morro'];
 export const NO_LIMIT = -1;
 export const OV_DEFAULT_MIN = NO_LIMIT;
 export const OV_LIMITS: [number, string][] = [[NO_LIMIT, '♾ No time limit'], [3, '3 min'], [5, '5 min'], [8, '8 min'], [15, '15 min']];
-/** Without a limit: seconds until the hive is at full strength, then how much more health it gets per minute (and at most), seconds between two Weavers. */
+/** Without a limit: seconds until the hive is at full strength, then how much bigger the horde gets per minute (and at most; bosses get that much more health), seconds between two Weavers. */
 export const ENDLESS = { ramp: 600, hpPerMin: 0.08, hpMax: 6, weaverEvery: 420 };
 export const OV_DISPLAY = 'Overrun';
 
 // =============================================================================
 // HIVE ROUNDS (Overrun, match length "Rounds"): endless round-based survival.
 //  * Each round sends a fixed number of hive bugs; kill them all to end the round,
-//    then a short breather before the next one. Bugs get tougher every round, and
+//    then a short breather before the next one. The bugs keep their health; there are more and more of them (t231), and
 //    every 5th round is a Skitter Swarm (fast scavengers only) that refills health.
 //  * Points for every hit and every kill; spend them at buy stations around the
 //    spawn (walk up, F / gamepad Y) on perks and a weapon forge, or on towers.
@@ -135,11 +145,11 @@ export const RND = {
   /** breather between rounds (s) */
   rest: 12, firstRest: 6,
   /** bugs per round: base + perRound × r, ×(1 + perPlayer × extra survivors) */
-  base: 6, perRound: 3.2, perPlayer: 0.55, maxCount: 140,
+  base: 6, perRound: 3.2, perPlayer: 0.55, maxCount: 420,
   /** bugs alive at once */
-  capBase: 7, capPerRound: 1.6, capMax: 30,
-  /** HP: ×(1 + hpPerRound × (r − 1)), capped */
-  hpPerRound: 0.17, hpMax: 9,
+  capBase: 7, capPerRound: 3.2,
+  /** t231: the horde: ×(1 + growPerRound × (r − 1)) more bugs, capped (this used to be their health); their bite follows it too, bosses' health as well */
+  growPerRound: 0.17, growMax: 9,
   /** spawn gap (s) at round 1 → floor */
   gap0: 1.8, gapMin: 0.35,
   /** every Nth round is a Skitter Swarm */

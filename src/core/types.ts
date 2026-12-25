@@ -48,7 +48,7 @@ export interface HitOpts {
   shieldBreak?: number;
   /** Veterancy receiver (Unit). */
   /** who fired: a troop (XP) or a tower; `pops` counts the layers it popped (BTD6-style). */
-  src?: { addXp?: (n: number) => void; pops?: number } | null;
+  src?: { addXp?: (n: number) => void; pops?: number; /** t231 life steal: told how much a hit of its own really took off */ leech?: (g: import('../game/Game').Game, dealt: number, type: DamageType) => void } | null;
   /** t109: hit fired by a tower (Overload / Routing / contract multipliers apply). */
   tower?: boolean;
   crit?: boolean;

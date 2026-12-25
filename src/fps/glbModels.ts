@@ -253,7 +253,7 @@ export function towerGlb(id: string, tier = 0): string | undefined {
  *  centred, fits the 3.4 m pad). Loaded automatically once public/assets/glb/<name>.glb exists; until then Possess draws
  *  buildingMesh3d() in buildings3d.ts. The tier accents in tierFx.ts go on top of either. */
 export const BUILDING_GLB: Record<string, string> = {
-  reactor: 'bldg_reactor_trellis',
+  // reactor: our own model from buildings3d.ts (the generated bldg_reactor_trellis.glb looked muddy up close and never changed with the tier)
   supply: 'bldg_supply_trellis',
   barracks: 'bldg_barracks_trellis',
 };

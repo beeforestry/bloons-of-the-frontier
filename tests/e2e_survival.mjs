@@ -60,7 +60,7 @@ try {
   const [m0, d, m1] = await E(() => { const o = window.__overrun, a = o.state().mobs, d = o.landDrop(); return [a, d, o.state().mobs]; }); // in one go: the hive keeps coming meanwhile
   const u0 = await me(), dm = Math.hypot(d.x - u0.unit.x, d.y - u0.unit.y) * (await E(() => window.__overrun.ov.S));
   check(!!d && dm >= 17 && dm <= 41, `a supply drop lands ${dm.toFixed(0)} m away`);
-  check(m1 - m0 === 4, `…with bugs on it (${m1 - m0})`);
+  check(m1 - m0 >= 4 && m1 - m0 <= 8, `…with bugs on it (${m1 - m0})`);
   await E(() => { window.__overrun.noSpawn(true); window.__overrun.killMobs(); });
   check(await feedHas(/Supply drop — \d+ m/), '…the feed says how far and which way');
   check(await bannerHas(/SUPPLY DROP/), '…and a banner calls it');

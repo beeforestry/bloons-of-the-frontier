@@ -117,11 +117,11 @@ export class Medals {
     }
     this.ov.tell(`${w.icon} ${this.ov.nameOf(p)} called in a ${w.name}`); this.g.sfx('command', u.x, u.y); return '';
   }
-  /** Keeps up with tougher monsters later in the match. */
-  private power() { return this.ov.hiveRounds ? Math.min(RND.hpMax, 1 + RND.hpPerRound * Math.max(0, this.ov.round - 1)) ** 0.8 : 1 + 0.4 * this.ov.prog; }
+  /** Keeps up with the bosses, which do get tougher (t231: ordinary bugs don't). */
+  private power() { return this.ov.hiveRounds ? Math.min(RND.growMax, 1 + RND.growPerRound * Math.max(0, this.ov.round - 1)) ** 0.8 : 1 + 0.4 * this.ov.prog; }
   private hit(p: OvPlayer | null, e: Enemy, dmg: number, type: 'explosive' | 'sharp', at?: { x: number; y: number }) {
     if (p?.unit) e.lastUnitSrc = p.unit as unknown as Enemy['lastUnitSrc']; this.byReward.set(e, this.g.time);
-    e.takeDamage(this.g, dmg * this.power() * (e.ov.brute || e.data.boss ? 0.6 : 1), type, at, { antiAir: true });
+    e.takeDamage(this.g, dmg * (e.ov.brute || e.data.boss ? 0.6 * this.power() : 1), type, at, { antiAir: true });
   }
   private foes(at: { x: number; y: number }, m: number) { const r = this.ov.px(m); return this.g.enemies.filter((e) => e.alive && e.hunt && !e.ally && Math.hypot(e.x - at.x, e.y - at.y) < r); }
   /** A mortar shell (Powers' lob 'shell') came down. */

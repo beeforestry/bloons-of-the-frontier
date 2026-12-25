@@ -1,5 +1,5 @@
-"""12-25 e2e: the TRELLIS.2 Reactor pad building (bldg_reactor_trellis.glb) in first person on El Morro and Isla de Cabras.
-Checks tiers 0/1/2 use the GLB, sit on the ground, grow with each upgrade, and keep their tier accents on the model.
+"""12-25 e2e: the Reactor pad building in first person on El Morro and Isla de Cabras (t231: our own model from buildings3d.ts again).
+Checks tiers 0/1/2 use that model, sit on the ground, grow with each upgrade, and keep their tier accents on the model.
 Usage: /workspace/.venv-pw/bin/python tests/e2e_reactor1225.py URL [OUT] [morro,tropical]"""
 import os, sys, json
 from playwright.sync_api import sync_playwright
@@ -62,7 +62,7 @@ with sync_playwright() as p:
             r = [q for q in info['pads'] if q['id'] == 'reactor']
             print('   ', json.dumps(r), json.dumps(info['pads3d']))
             check(bool(r) and r[0]['tier'] == tier, f'{mp}: reactor at tier {tier}')
-            check(bool(r) and r[0]['textured'] >= 1 and r[0]['tris'] > 9000, f'{mp}: tier {tier} reactor uses the TRELLIS GLB ({r[0]["tris"] if r else 0} tris)')
+            check(bool(r) and info['pads3d'].get(f'proc:reactor:{tier}'), f'{mp}: tier {tier} reactor uses our own model ({r[0]["tris"] if r else 0} tris)')
             check(bool(r) and abs(r[0]['bottom']) < 0.25, f'{mp}: tier {tier} reactor seated on the ground (bottom {r[0]["bottom"] if r else "?"} m)')
             check(bool(r) and r[0]['fx'], f'{mp}: tier {tier} reactor accents present')
             check(bool(r) and r[0]['fxTop'] < r[0]['top'] + 0.6, f'{mp}: tier {tier} reactor accents seated on the model, not floating above it (accent top {r[0]["fxTop"] if r else "?"} m, model top {r[0]["top"] if r else "?"} m)')
@@ -81,7 +81,7 @@ with sync_playwright() as p:
                 open(os.path.join(OUT, f'{mp}_reactor_t{tier}.png'), 'wb').write(base64.b64decode(d.split(',')[1])); print('   canvas capture used')
         ctx.close()
     b.close()
-check(len(glb_reqs) >= 1, f'reactor GLB requested ({len(glb_reqs)})')
+check(not glb_reqs, f'the generated reactor is not downloaded ({len(glb_reqs)})')
 check(not errors, f'no console errors {errors[:3]}')
 print('FAILS', len(fails))
 sys.exit(1 if fails else 0)
