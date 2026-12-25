@@ -275,3 +275,9 @@ body.ps-touch-on .ps-tower .hd button { min-width: 40px; min-height: 34px; justi
 /* t219: troops and leader powers in the build bar */
 .ps-build button .gl { display: block; height: 46px; margin: 0 auto 2px; font: 30px/46px sans-serif; } body.ps-touch-on .ps-build button .gl { height: 32px; font: 22px/32px sans-serif; }
 .ps-build .ps-ft.up { opacity: 1; border-bottom-color: #ffd84a; } .ps-build .ps-ft.up.poor { opacity: .5; }
+/* t234: the players' names over their heads */
+.ps-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; font-family: Fredoka, system-ui, sans-serif; }
+.ps-tags > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; will-change: transform; text-align: center; }
+.ps-tags b { display: block; font: 600 15px/1.15 Fredoka, system-ui, sans-serif; white-space: nowrap; color: color-mix(in srgb, var(--pc) 45%, #fff); text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 1px #000; }
+.ps-tags .foe b { color: #ff7a6a; }
+.ps-tags i { display: block; width: 46px; height: 3px; margin: 2px auto 0; background: #000a; border-radius: 2px; } .ps-tags s { display: block; height: 100%; background: var(--pc); border-radius: 2px; }

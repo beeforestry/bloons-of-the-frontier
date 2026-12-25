@@ -272,6 +272,10 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     const open = !!sync && mp!.settings.mode !== 'versus' && !over && ov?.phase !== 'done';
     return { at: sync ? 'match' : 'solo', mode, map: map.name, far, room: open ? sync!.net.code : '', n: sync ? sync.players.length : 1, max: sync ? maxSeats(mp!.settings.mode) : 1 };
   };
+  if (sync) { // t234: "Recently played with"
+    const meet = () => friends.met(sync.players.filter((p) => p.pid !== sync.localPid).map((p) => ({ nick: p.nick ?? '', code: p.code ?? '' })), [friends.doing().mode, map.name].filter(Boolean).join(' · '));
+    sync.onPlayers = meet; meet(); setInterval(() => { if (g.state === 'playing' && ov?.phase !== 'done') meet(); }, 60000);
+  }
   guardMatch(() => g.state === 'playing' && ov?.phase !== 'done', mp ? null : () => { g.paused = true; });
   const pauseMenu = new PauseMenu(g, () => { if (g.netPause) g.netPause(false); else g.paused = false; });
   document.getElementById('btn-bug')!.onclick = () => openBugReport();

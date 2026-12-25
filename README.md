@@ -729,6 +729,11 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Names over heads, recently played with (t234)
+Online, every player has a name (friends list or the lobby). It floats over whatever they are playing in first person (soldier, tower, monster) and on the tactical map: team colour for allies, faint behind walls; red for players on the other side, and only while you can see them. AI squadmates have none.
+The Friends list shows who you played with lately (up to 20, kept in this browser), with one button to send a request. Joining a room shares your name and friend code with the people in it.
+Code: `src/net/names.ts`, `src/fps/nameTags.ts`, `src/net/friends.ts`. Test: `python tests/e2e_names_mp.py [survival|coop]`.
+
 ### No more sudden crashes (t233)
 Every visit to first person used to leave its whole 3D world in memory (~40 MB each: opening the tactical map, turning into a monster, changing towers…) until the phone closed the page: three.js links shared textures and materials to the renderer that drew them. `src/fps/gpuTrack.ts` cuts those links on the way out. An error in one first-person frame no longer stops the picture for good, and when the phone takes the graphics away (switching apps) or every frame fails, the view is built again by itself. If a match still dies, the next bug report says what was going on (`lastCrash`, kept in the browser). Test: `npm run test:soak -- cycle|recover|chaos`.
 

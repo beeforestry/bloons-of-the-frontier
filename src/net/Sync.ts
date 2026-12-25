@@ -29,6 +29,7 @@ import type { NetSession, Msg } from './Net';
 import { Versus } from './Versus';
 import type { DifficultyId } from '../data/difficulty';
 import { PCOLORS } from '../core/players';
+import { callOf, setNicks } from './names';
 import { setLastRoom } from './Net';
 import { keepRoom, dropRoom, type RoomSave } from './room';
 import { applySave, snapshot as tdSnapshot } from '../game/Save';
@@ -38,7 +39,7 @@ import { DEATH_CAUSES } from '../systems/Deaths';
 
 export type Mode = 'coop' | 'versus' | 'overrun';
 export interface MpSettings { mode: Mode; map: string; diff: DifficultyId; credits: number; waveTimer: number; speed: 1 | 2; matchMin: number; hostRole: 'defender' | 'invader'; /** t78 Overrun: AI squadmates */ ovBots?: number; /** t215 day / night, for everybody in the room */ time?: DayTime }
-export interface PlayerInfo { pid: number; name: string; ready: boolean }
+export interface PlayerInfo { pid: number; name: string; ready: boolean; /** t234: their name and friend code */ nick?: string; code?: string }
 export const DEFAULT_SETTINGS: MpSettings = { mode: 'coop', map: 'tropical', diff: 'medium', credits: 650, waveTimer: 25, speed: 1, matchMin: 8, hostRole: 'defender' };
 export const SNAP_HZ = 15, SNAP_HZ_BIG = 10; // a phone hosting five or more players has to upload all of it
 
@@ -103,7 +104,7 @@ export class Sync {
   constructor(readonly g: Game, readonly net: NetSession, readonly settings: MpSettings, players: PlayerInfo[], readonly localPid: number, resume?: RoomSave) {
     this.run = net.run; g.roomCode = net.code;
     this.isHost = net.role === 'host';
-    this.players = players;
+    this.players = players; setNicks(players);
     ACTIVE = this; patchProtos();
     g.net = this.isHost ? 'host' : 'client';
     g.mode = settings.mode;
@@ -133,7 +134,7 @@ export class Sync {
       g.netHook.onCombo = (x, y) => this.event({ k: 'combo', x: Math.round(x), y: Math.round(y) });
       net.onMsg = (pid, m) => this.hostMsg(pid, m);
       const roster = this.everyone = players.map((p) => ({ ...p })), startEnergy = g.energy, startRes = g.res.dump();
-      net.onLeave = (pid) => { this.players = this.players.filter((p) => p.pid !== pid); (g.overrun as unknown as { playerLeft(p: number): void } | null)?.playerLeft(pid); g.toast(`P${pid + 1} disconnected — their towers keep fighting (rejoin with code ${net.code})`, '#ff8a7a'); this.roster(); };
+      net.onLeave = (pid) => { this.players = this.players.filter((p) => p.pid !== pid); (g.overrun as unknown as { playerLeft(p: number): void } | null)?.playerLeft(pid); g.toast(`${callOf(pid)} disconnected — their towers keep fighting (rejoin with code ${net.code})`, '#ff8a7a'); this.roster(); };
       // rejoin by code: the seat (pid) comes back with its wallet, towers and squads; the next snapshot restores everything
       net.onJoin = (pid) => {
         let info = roster.find((p) => p.pid === pid); const late = !info;
@@ -144,10 +145,11 @@ export class Sync {
           this.wallets.set(pid, { res: { ...startRes, credits: settings.credits + (settings.mode === 'coop' ? Math.round(earned / 2) : 0), scrap: 0 }, energy: startEnergy, powerCd: {}, deployCd: {} });
           if (settings.mode === 'coop') g.spawnFreeCollector(pid);
         }
+        Object.assign(info, net.cards.get(pid)); setNicks([info]); // whoever sits here now
         if (!this.players.some((p) => p.pid === pid)) { this.players.push({ ...info }); this.players.sort((x, y) => x.pid - y.pid); }
         net.send(pid, { t: 'start', settings, players: this.players, rejoin: true });
         (g.overrun as unknown as { playerBack(p: number): void } | null)?.playerBack(pid);
-        g.toast(`P${pid + 1} ${late ? 'joined the match' : 'rejoined'}`, '#8affb0'); this.roster(); this.snapT = 0;
+        g.toast(`${callOf(pid)} ${late ? 'joined the match' : 'rejoined'}`, '#8affb0'); this.roster(); this.snapT = 0;
       };
       // whoever came or went while this side was still loading the match
       setTimeout(() => { for (const p of [...this.players]) if (p.pid !== localPid && !net.conns.has(p.pid)) net.onLeave(p.pid); for (const pid of net.conns.keys()) if (!this.players.some((p) => p.pid === pid)) net.onJoin(pid, true); }, 0);
@@ -250,11 +252,11 @@ export class Sync {
     if (name === 'startFreeplay' && pid !== 0) return 'Only the host can start Freeplay';
     const a0 = args[0];
     const ownTower = (t: unknown) => !(t instanceof Tower) || t.owner === pid;
-    if (['sellTower', 'moveTower', 'cycleTargeting', 'tw.upgrade', 'tw.useAbility', 'fuseTowers', 'fuseRecipe'].includes(name) && (!ownTower(a0) || ((name === 'fuseTowers' || name === 'fuseRecipe') && !ownTower(args[1])))) return `That's P${(a0 as Tower).owner + 1}'s tower — only its owner can upgrade or sell it`;
-    if (name === 'setTargeting' && a0 instanceof Tower && !ownTower(a0)) return `That's P${a0.owner + 1}'s tower`;
-    if (['demolish', 'setRally', 'bd.upgrade', 'bd.enqueue', 'bd.cancel'].includes(name) && a0 instanceof Building && !a0.isHQ && a0.owner !== pid) return `That's P${a0.owner + 1}'s building`;
+    if (['sellTower', 'moveTower', 'cycleTargeting', 'tw.upgrade', 'tw.useAbility', 'fuseTowers', 'fuseRecipe'].includes(name) && (!ownTower(a0) || ((name === 'fuseTowers' || name === 'fuseRecipe') && !ownTower(args[1])))) return `That's ${callOf((a0 as Tower).owner)}'s tower — only its owner can upgrade or sell it`;
+    if (name === 'setTargeting' && a0 instanceof Tower && !ownTower(a0)) return `That's ${callOf(a0.owner)}'s tower`;
+    if (['demolish', 'setRally', 'bd.upgrade', 'bd.enqueue', 'bd.cancel'].includes(name) && a0 instanceof Building && !a0.isHQ && a0.owner !== pid) return `That's ${callOf(a0.owner)}'s building`;
     const canSq = (s: unknown) => !(s instanceof Squad) || s.owner === pid || !!this.allowAlly.get(s.owner);
-    if (['moveSquad', 'patrolSquad', 'setStance', 'garrisonSquad', 'ungarrisonSquad', 'useAbility', 'setSquadAuto'].includes(name) && !canSq(a0)) return `P${(a0 as Squad).owner + 1} hasn't allowed ally control`;
+    if (['moveSquad', 'patrolSquad', 'setStance', 'garrisonSquad', 'ungarrisonSquad', 'useAbility', 'setSquadAuto'].includes(name) && !canSq(a0)) return `${callOf((a0 as Squad).owner)} hasn't allowed ally control`;
     if (name === 'setTargeting' && !canSq(a0)) return 'Not your squad';
     if (name === 'possessCtl' && ((a0 instanceof Tower && a0.owner !== pid) || (a0 instanceof Unit && a0.squad.owner !== pid))) return 'You can only possess your own towers and troops';
     if (name === 'moveGroup' && Array.isArray(a0) && !a0.some(canSq)) return 'Not your squads';
@@ -361,7 +363,7 @@ export class Sync {
   private applyEvent(ev: Record<string, unknown>) {
     const g = this.g;
     switch (ev.k) {
-      case 'paused': g.paused = !!ev.on; g.toast(`${ev.on ? '⏸ Paused' : '▶ Resumed'} by P${(ev.pid as number) + 1}`, '#ffd24a'); break;
+      case 'paused': g.paused = !!ev.on; g.toast(`${ev.on ? '⏸ Paused' : '▶ Resumed'} by ${callOf(ev.pid as number)}`, '#ffd24a'); break;
       case 'ping': g.addPing({ x: ev.x as number, y: ev.y as number, kind: ev.kind as PingKind, pid: ev.pid as number }); break;
       case 'combo': if (!this.isHost) g.fx({ kind: 'text', x: ev.x as number, y: (ev.y as number) - 30, text: 'COMBO! +20% AoE', color: '#ffd84a', dur: 1.2 }); break;
       case 'pow': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined, pw = (g.overrun as unknown as { powers?: { use(e: Enemy, n: 1 | 2): void } } | null)?.powers; if (e?.alive && pw) { const a = e.ang; e.ang = ev.a as number; pw.use(e, ev.n as 1 | 2); e.ang = a; } } break;
@@ -370,7 +372,7 @@ export class Sync {
       case 'spell': if (!this.isHost) this.spellFx(ev); break;
       case 'power': if (!this.isHost) this.powerFx(ev); break;
       case 'allow': this.allowAlly.set(ev.pid as number, !!ev.on); break;
-      case 'donate': g.toast(`P${(ev.from as number) + 1} donated ¢${ev.amount} to P${(ev.to as number) + 1}`, PCOLORS[ev.from as number]); break;
+      case 'donate': g.toast(`${callOf(ev.from as number)} donated ¢${ev.amount} to ${callOf(ev.to as number)}`, PCOLORS[ev.from as number]); break;
       case 'vsend': break;
     }
     this.onEvent(ev);
@@ -395,10 +397,11 @@ export class Sync {
     else if (m.t === 'digest') this.net.send(pid, { t: 'digest', d: this.digest() });
   }
   private clientMsg(m: Msg) {
+    if (this.net.run !== this.run && (m.t === 's' || m.t === 'ev')) return; // t234: the host's page came back with a new copy of the match, whose ids mean other things here; this page is about to load it
     if (m.t === 's') this.apply(m);
     else if (m.t === 'ck') { this.haveCopy = true; keepRoom('guest', { ...(m.d as RoomSave), at: Date.now(), me: this.localPid }); }
     else if (m.t === 'ev') this.applyEvent(m);
-    else if (m.t === 'roster') { this.players = m.players as PlayerInfo[]; this.onPlayers(); }
+    else if (m.t === 'roster') { this.players = m.players as PlayerInfo[]; setNicks(this.players); this.onPlayers(); }
     else if (m.t === 'digest') this.hostDigest = m.d as ReturnType<Sync['digest']>;
   }
   hostDigest: ReturnType<Sync['digest']> | null = null;

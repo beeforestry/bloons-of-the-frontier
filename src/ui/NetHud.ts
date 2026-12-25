@@ -8,6 +8,9 @@ import type { Game, PingKind } from '../game/Game';
 import type { Sync } from '../net/Sync';
 import { CARDS, SPELLS, TE_MAX, ECO_MAX } from '../net/Versus';
 import { PCOLORS, PNAMES } from '../core/players';
+import { callOf } from '../net/names';
+
+const nick = (pid: number) => callOf(pid).replace(/&/g, '&amp;').replace(/"/g, '&quot;'); // cleanName already took < and >
 import type { Vec } from '../core/types';
 
 const fmtT = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
@@ -52,9 +55,9 @@ export class NetHud {
     if (s.coop) {
       const allow = !!s.allowAlly.get(s.localPid);
       const timer = s.settings.waveTimer > 0 && !g.waves.active && g.state === 'playing' ? `<span class="mp-timer" id="wave-timer">⏱ Next wave ${Math.max(0, Math.ceil(s.waveCountdown))}s</span>` : '';
-      const sig = `${s.players.map((p) => p.pid + ':' + Math.floor(this.credits(p.pid))).join()}|${allow}|${timer}`;
+      const sig = `${s.players.map((p) => callOf(p.pid) + ':' + Math.floor(this.credits(p.pid))).join()}|${allow}|${timer}`;
       if (sig === this.sig) return; this.sig = sig;
-      this.bar.innerHTML = `<span class="mp-chip room" title="Room code: friends can join during the match">🔑 ${s.net.code}</span>` + s.players.map((p) => `<span class="mp-chip${p.pid === s.localPid ? ' me' : ''}" style="--pc:${PCOLORS[p.pid]}" title="${PNAMES[p.pid]} · the team shares all income equally"><i></i>P${p.pid + 1} ¢${Math.floor(this.credits(p.pid))}${p.pid !== s.localPid ? `<button class="btn tiny" data-donate="${p.pid}" title="Give P${p.pid + 1} ¢100">🎁100</button>` : ''}</span>`).join('')
+      this.bar.innerHTML = `<span class="mp-chip room" title="Room code: friends can join during the match">🔑 ${s.net.code}</span>` + s.players.map((p) => `<span class="mp-chip${p.pid === s.localPid ? ' me' : ''}" style="--pc:${PCOLORS[p.pid]}" title="${PNAMES[p.pid]} · the team shares all income equally"><i></i>${nick(p.pid)} ¢${Math.floor(this.credits(p.pid))}${p.pid !== s.localPid ? `<button class="btn tiny" data-donate="${p.pid}" title="Give ${nick(p.pid)} ¢100">🎁100</button>` : ''}</span>`).join('')
         + `<label class="mp-allow" title="Let teammates command your troops"><input type="checkbox" id="allow-ally" ${allow ? 'checked' : ''}> Allow Ally Control</label>${timer}`;
       for (const el of Array.from(this.bar.querySelectorAll<HTMLElement>('[data-donate]'))) el.onclick = () => s.donate(+el.dataset.donate!, 100);
       (this.bar.querySelector('#allow-ally') as HTMLInputElement).onchange = (e) => { const on = (e.target as HTMLInputElement).checked; s.allowAlly.set(s.localPid, on); s.setAllow(on); };
@@ -63,7 +66,7 @@ export class NetHud {
     const v = this.vs; if (!v) return;
     const role = s.localRole;
     const head = v.phase === 'battle' ? `⏳ ${fmtT(v.timer)}` : v.phase === 'push' ? '💀 FINAL BOSS PUSH' : v.winner === 'defender' ? '🛡 Defender wins' : '🦠 Invader wins';
-    this.bar.innerHTML = `<span class="mp-chip" style="--pc:${PCOLORS[v.def]}"><i></i>🛡 P${v.def + 1}${role === 'defender' ? ' (you)' : ''}</span><span class="vs-timer" id="vs-timer">${head}</span><span class="mp-chip" style="--pc:#d86bff"><i></i>🦠 P${v.inv + 1}${role === 'invader' ? ' (you)' : ''} · ${Math.floor(v.te)} TE</span>`;
+    this.bar.innerHTML = `<span class="mp-chip" style="--pc:${PCOLORS[v.def]}"><i></i>🛡 ${nick(v.def)}${role === 'defender' ? ' (you)' : ''}</span><span class="vs-timer" id="vs-timer">${head}</span><span class="mp-chip" style="--pc:#d86bff"><i></i>🦠 ${nick(v.inv)}${role === 'invader' ? ' (you)' : ''} · ${Math.floor(v.te)} TE</span>`;
     if (role === 'invader') this.paintInvader();
   }
   // ------------------------------------------------------------------ invader

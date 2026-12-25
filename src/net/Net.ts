@@ -5,6 +5,7 @@
 // Star topology: the HOST is authoritative; every client has one reliable
 // DataChannel to the host. Room code = 4 digits -> host peer id `bof-frontier-1234`.
 // =============================================================================
+import { self, readCard, type Card } from './names';
 import { Peer, type DataConnection } from 'peerjs';
 import { meteredUrl } from '../config/turn';
 
@@ -193,6 +194,8 @@ export class NetSession {
   onTaken: () => void = () => {};
   get seatList(): [string, number][] { return [...this.seats]; }
   set seatList(l: [string, number][]) { this.seats = new Map(l); }
+  /** t234 host: the name and friend code of whoever sits there */
+  cards = new Map<number, Card>();
   private lastRx = new Map<Conn, number>();
   private hb = 0;
   /** client: why the link ended ('bye' = host left on purpose). */
@@ -269,7 +272,7 @@ export class NetSession {
     conn.on('data', (d) => {
       const m = d as Msg; this.rx(conn);
       if (m.t === 'hb') { this.excuse(conn, m.busy); return; }
-      if (pid < 0) { if (m.t === 'hello') this.seat(conn, String(m.tok ?? ''), typeof m.want === 'number' ? m.want : -1).then((p) => { pid = p; }); return; }
+      if (pid < 0) { if (m.t === 'hello') this.seat(conn, String(m.tok ?? ''), typeof m.want === 'number' ? m.want : -1, readCard(m.who)).then((p) => { pid = p; }); return; }
       if (this.conns.get(pid) === conn) this.onMsg(pid, m);
     });
     conn.on('close', () => { this.lastRx.delete(conn); if (pid >= 0 && this.conns.get(pid) === conn) { this.conns.delete(pid); this.onLeave(pid); } });
@@ -277,7 +280,7 @@ export class NetSession {
   /** Pick the slot for a new connection. Its old seat comes first, even if the old link still looks alive (a phone that lost its
    *  signal says no goodbye, and the host only notices after DEAD_MS). Then, in a running match: a new seat if the mode
    *  takes late players and there is room, else the seat of someone who dropped. */
-  private async seat(conn: Conn, tok: string, want = -1): Promise<number> {
+  private async seat(conn: Conn, tok: string, want = -1, who = readCard(null)): Promise<number> {
     const free = (p: number) => !this.conns.has(p);
     const deny = (t: string) => { conn.send({ t }); setTimeout(() => conn.close(), 400); return -1; };
     let pid = tok ? this.seats.get(tok) ?? -1 : -1;
@@ -299,7 +302,7 @@ export class NetSession {
     }
     const rejoin = this.seats.get(tok) === pid || !!this.locked;
     if (tok) { for (const [k, v] of this.seats) if (v === pid) this.seats.delete(k); this.seats.set(tok, pid); }
-    this.conns.set(pid, conn); this.rx(conn); this.startHb();
+    this.conns.set(pid, conn); this.cards.set(pid, who); this.rx(conn); this.startHb();
     conn.send({ t: 'welcome', pid, rejoin, run: this.run });
     this.onJoin(pid, rejoin);
     return pid;
@@ -332,7 +335,7 @@ export class NetSession {
           if (this.stage === 'room' && p.remoteDescription) this.setStage('link');
           if (p.iceConnectionState === 'failed') fail('ice', `Found room ${code}, but no direct route and the TURN relay failed (${ICE_LABEL[iceSource]}).`);
         }, 250);
-        conn.on('open', () => { if (this.stage !== 'link') this.setStage('link'); this.rx(conn); conn.send({ t: 'hello', tok: seatToken(), want: this.pid >= 0 ? this.pid : this.want }); });
+        conn.on('open', () => { if (this.stage !== 'link') this.setStage('link'); this.rx(conn); conn.send({ t: 'hello', tok: seatToken(), who: self.card(), want: this.pid >= 0 ? this.pid : this.want }); });
         conn.on('data', (d) => {
           const m = d as Msg; this.rx(conn);
           if (m.t === 'hb') { this.excuse(conn, m.busy); return; }

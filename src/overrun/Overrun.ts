@@ -1,3 +1,4 @@
+import { callOf } from '../net/names';
 import { Balloons, flock, isBalloon } from './balloons';
 import { standH, floorH, hasFine, roofOf, inRoof } from '../data/terrain';
 /** t176: hunting monsters in Overrun / Survival / Hive Rounds move 30% slower, so they are easier to track and kite on touch. */
@@ -147,7 +148,7 @@ export class Overrun {
   humans() { return this.players.filter((p) => !p.bot); }
   survivors() { return this.players.filter((p) => p.role === 'survivor'); }
   downed() { return this.players.filter((p) => p.role === 'down'); }
-  nameOf(p: OvPlayer) { return p.bot ? ovUnit(p.cls).name : `P${p.pid + 1}`; }
+  nameOf(p: OvPlayer) { return p.bot ? ovUnit(p.cls).name : callOf(p.pid); }
   /** px from metres on this map. */
   px(m: number) { return m / this.S; }
   /** A line in everyone's event feed. */

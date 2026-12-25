@@ -14,6 +14,7 @@ import { rankPlate } from '../ui/record';
 import { SIGNAL } from './Rounds';
 import { fpPerk } from '../fps/perks';
 import { PCOLORS } from '../core/players';
+import { callOf } from '../net/names';
 import type { Unit } from '../entities/Unit';
 import type { Enemy } from '../entities/Enemy';
 import './overrun.css';
@@ -34,7 +35,7 @@ export interface OvUIHost {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const mmss = (t: number) => { const s = Math.max(0, Math.ceil(t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const pname = (p: OvPlayer) => (p.bot ? `${ovUnit(p.cls).name} (AI)` : `P${p.pid + 1}`);
+const pname = (p: OvPlayer) => (p.bot ? `${ovUnit(p.cls).name} (AI)` : callOf(p.pid));
 
 /** Set a HUD counter and replay its short "tick" animation when the value goes up (overrun-polish.css). */
 function bump(el: HTMLElement, v: string) {

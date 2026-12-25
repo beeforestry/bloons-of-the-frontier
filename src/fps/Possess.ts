@@ -40,6 +40,7 @@ import { factionInfo } from '../data/factions';
 import { branchMark } from '../data/specs';
 import { ABILITIES } from '../data/abilities';
 import { PCOLORS } from '../core/players';
+import { NameTags } from './nameTags';
 import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
 import { groundH, heights, standH, setFineHeights, setRoof, setLofts, onStairs, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
@@ -2117,6 +2118,7 @@ export class Possess {
     if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
     this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); }
+    if (this.g.net !== 'solo') { this.camera.updateMatrixWorld(); (this.tags ??= new NameTags(this.root, S, { top: (o) => this.headTop(o), blocked: (x, y, z) => !!this.space.blocked(this.occl, this.camera.position, x, y, z) })).sync(this.g, this.ov2 ?? null, this.camera, this.obj); }
     const r = this.renderer, c = this.camera;
     this.farSh?.draw(r);
     if (this.composer && this.bloom) {
@@ -2128,6 +2130,16 @@ export class Possess {
       c.layers.set(1); r.autoClear = false; r.clearDepth(); r.render(this.scene, c); c.layers.set(0); this.scene.background = bg;
     }
     if (this.fineMesh && this.fineOk == null) this.checkFine();
+  }
+  private tags: NameTags | null = null; private tops = new WeakMap<object, number>();
+  /** t234: where a name floats over a body, in metres. Models are measured once. */
+  private headTop(o: Unit | Enemy | Tower): number {
+    const gh = standH(this.g.map, o.x, o.y), of = (m: THREE.Object3D | undefined, base: number) => {
+      if (!m) return 0; let h = this.tops.get(m); if (h == null) { m.updateWorldMatrix(true, true); h = new THREE.Box3().setFromObject(m).max.y - base; if (!(h > 0.3 && h < 60)) return 0; this.tops.set(m, h); } return h;
+    };
+    if (o instanceof Tower) { const m = this.towerModels.get(o); return gh + (of(m && (m.model ?? m.head), gh) || 3) + 0.35; }
+    if (o instanceof Enemy) { const y = this.ey(o); return y + (of(this.bossModels.get(o), y) || enemyR(o) * 1.2) + 0.35; }
+    return gh + (o.data.vehicle ? of(this.unitVeh.get(o)?.g, gh) || 2.6 : 1.9) + 0.12;
   }
   /** t108: the fine El Morro / Isla de Cabras ground mesh + whether its custom shader linked (null = not drawn yet). */
   private fineMesh: THREE.Group | null = null; private fineOk: boolean | null = null;
