@@ -9,7 +9,7 @@ import { PLAYABLE_MAPS as MAPS, resolveMapId } from '../data/maps';
 import { DIFFICULTIES } from '../data/difficulty';
 import { PCOLORS, PNAMES, MAX_TEAM, maxSeats } from '../core/players';
 import { assetUrl } from '../assetUrl';
-import { OV_MAPS, OV_DEFAULT_MIN } from '../overrun/data';
+import { OV_MAPS, OV_DEFAULT_MIN, OV_LIMITS } from '../overrun/data';
 import { DAY_NIGHT, asTime, keepTime, lastTime, type DayTime } from '../data/daytime';
 
 export interface MpStart { net: NetSession; settings: MpSettings; players: PlayerInfo[]; localPid: number }
@@ -107,7 +107,7 @@ export class Lobby {
       <div class="launcher-step">1 · Choose a battlefield</div>
       <div class="lobby-settings">
         <label>Map ${sel('ov-map', OV_MAPS.map((m) => [m, mapName(m)]), s.map)}</label>
-        <label>Timed match ${sel('ov-min', [[3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin || OV_DEFAULT_MIN)}</label>
+        <label>Time limit ${sel('ov-min', OV_LIMITS, s.matchMin || OV_DEFAULT_MIN)}</label>
         <label>AI squadmates ${sel('ov-bots', botOpts(MAX_TEAM - 1), s.ovBots ?? 1)}</label>
         <label>Time of day ${sel('ov-time', OV_TIMES, s.time ?? '')}</label>
       </div>
@@ -115,9 +115,9 @@ export class Lobby {
       <div class="survival-games">
         <button class="survival-game" id="ov-rounds"><img src="${assetUrl('assets/campaign/last-signal.webp')}" alt=""><span><b>Breakwater <em>Last Signal</em></b><small>Solo mission · five rounds and a coastal extraction</small></span><span aria-hidden="true">→</span></button>
         <button class="survival-game" id="ov-hive"><img src="${assetUrl('assets/v3/bug_titan.webp')}" alt=""><span><b>Hive Rounds</b><small>Endless waves · survival with AI squadmates</small></span><span aria-hidden="true">→</span></button>
-        <button class="survival-game" id="ov-solo"><img src="${assetUrl('assets/v3/marine_1.webp')}" alt=""><span><b>Timed Overrun</b><small>Survive the timer · solo with AI squadmates</small></span><span aria-hidden="true">→</span></button>
+        <button class="survival-game" id="ov-solo"><img src="${assetUrl('assets/v3/marine_1.webp')}" alt=""><span><b>Overrun</b><small>Hold out as long as you can, or until the time limit you set · with AI squadmates</small></span><span aria-hidden="true">→</span></button>
       </div>
-      <p class="hint">Breakwater uses your selected map. The time limit applies to Timed Overrun; AI squadmates are available in Hive Rounds and Timed Overrun. By default Hive Rounds on El Morro is played at night and Breakwater at sunset.</p>
+      <p class="hint">Breakwater uses your selected map. The time limit applies to Overrun; AI squadmates are available in Hive Rounds and Overrun. By default Hive Rounds on El Morro is played at night and Breakwater at sunset.</p>
     </div>`;
   }
   private renderEntry() {
@@ -261,7 +261,7 @@ export class Lobby {
       ${s.mode === 'versus' ? '' : `<p class="hint">${this.players.length}/${maxSeats(s.mode)} seats taken. Friends can also join after the match starts${s.mode === 'overrun' ? '; they replace an AI squadmate if the team is full' : ''}.</p>`}
       <div class="lobby-settings">${s.mode === 'overrun' ? `
         <label>Map ${sel('set-map', MAPS.filter((m) => OV_MAPS.includes(m.id)).map((m) => [m.id, m.name]), s.map)}</label>
-        <label>Match ${sel('set-match', [[0, '♾ Hive Rounds'], [3, '3 min'], [5, '5 min'], [8, '8 min']], s.matchMin)}</label>
+        <label>Match ${sel('set-match', [...OV_LIMITS, [0, '🪲 Hive Rounds']], s.matchMin)}</label>
         <label>AI squadmates ${sel('set-bots', botOpts(MAX_TEAM - this.players.length), Math.min(s.ovBots ?? 0, MAX_TEAM - this.players.length))}</label>
         <label>Time of day ${sel('set-time', OV_TIMES, s.time ?? '')}</label>` : `
         <label>Map ${sel('set-map', MAPS.map((m) => [m.id, m.name]), s.map)}</label>

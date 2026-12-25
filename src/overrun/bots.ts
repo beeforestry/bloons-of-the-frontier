@@ -375,7 +375,7 @@ class Brain {
       if (!perkWhy(ov, p) && !ov.action(p.pid, 'perk', { id: next })) { this.note(next); this.saving = 0; return; }
       this.saving += BOT.think;
     }
-    const own = Math.max(0, p.fp.length - (ovUnit(p.cls).perks?.length ?? 0)) + p.perks.length + p.forge, rich = ov.hiveRounds ? this.built >= own : p.towers >= BOT.line && ov.timeLeft > BOT.spendT;
+    const own = Math.max(0, p.fp.length - (ovUnit(p.cls).perks?.length ?? 0)) + p.perks.length + p.forge, rich = ov.hiveRounds ? this.built >= own : p.towers >= BOT.line && ov.left > BOT.spendT;
     const keep = rich && this.saving < BOT.saveT ? cost : 0;
     if ((this.buildT -= BOT.think) <= 0 && p.towers < OV_MAX_TOWERS && (!thr.length || thr[0].d > this.px(7))) this.build(u, keep);
   }
