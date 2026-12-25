@@ -79,6 +79,7 @@ import { BASE_FX, BUILDING_3D_IDS, buildingMesh3d, foundation, scaffold, type Ba
 import { tierFx, localBox, type TierFx } from './tierFx';
 import type { Building } from '../entities/Building';
 import { FpBuild, type BuildOv } from './build';
+import { releaseGpu } from './gpuTrack';
 import { TowerMenu, type TowerMenuOv } from './towerMenu';
 import { TdBuild, waveCall } from './tdBuild';
 import { Calls3d } from './calls3d';
@@ -137,7 +138,7 @@ const at = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T 
 const pistol = (k: string) => k === 'pistol';
 const lam = (c: number) => new THREE.MeshLambertMaterial({ color: c });
 
-export interface PossessHost { g: Game; onExit(): void }
+export interface PossessHost { g: Game; onExit(): void; /** t233: come straight back in, with a fresh renderer */ again?(): void }
 /** t78: Overrun mode — spawn straight into first person; Esc/E/Tab opens the tactical map instead of 'leaving'. */
 export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
@@ -376,7 +377,7 @@ export class Possess {
   /** t80: parked world vehicles in the scene (by ParkedVeh id) + what the possessed trooper currently is. */
   private parkedObjs = new Map<number, { g: THREE.Group; glb?: string }>(); private vehId = '';
   private war: WarFx | null = null;
-  private ctxLost = false;
+  private ctxLost = false; private lostAt = 0; private bad = 0; private badT = 0;
   /** t107: pooled GLB death parts + cursor into g.deaths. */
   deathParts!: FpDeaths; private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color; sz?: number }[] = [];
@@ -451,8 +452,8 @@ export class Possess {
     // Isla de Cabras fine ground silently vanish ("no floor"). Count failures; the fine-ground material falls back to plain Lambert.
     this.renderer.debug.onShaderError = (gl, prog) => { this.vm.shaderErrors = (this.vm.shaderErrors ?? 0) + 1; console.warn('[possess] shader link failed:', (gl.getProgramInfoLog(prog) ?? '').slice(0, 240)); };
     // t48: GPU reset under heavy load -> keep the loop alive, skip rendering until three.js restores the context
-    this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ctxLost = true; console.warn('[possess] WebGL context lost'); });
-    this.renderer.domElement.addEventListener('webglcontextrestored', () => { this.ctxLost = false; if (this.composer) this.composer.setSize(innerWidth, innerHeight); });
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!this.alive) return; this.ctxLost = true; this.lostAt = performance.now(); console.warn('[possess] WebGL context lost'); });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => { if (this.alive) this.rebuild(); }); // t233: what was drawn into textures (sky light, shadows) is gone, so start afresh
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, this.isCabras ? 2800 : this.real ? 1100 : 420); // t99: El Morro is ~1.4 km across the bay from Isla de Cabras
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld();
@@ -2096,12 +2097,24 @@ export class Possess {
   }
   private loop = (now: number) => {
     if (!this.alive) return;
+    this.raf = requestAnimationFrame(this.loop); // t233: first, so an error in this frame can't stop the picture for good
+    try { this.frame(now); this.bad = 0; } catch (e) {
+      if (now - this.badT > 1000) { this.badT = now; console.error('[fp loop]', e); logEvent('fp error: ' + String((e as Error)?.message ?? e).slice(0, 120)); }
+      if (++this.bad >= 90) this.rebuild();
+    }
+  };
+  /** t233: leave and come back with a fresh renderer (the phone took the graphics away, or every frame fails). At most three times in a minute. */
+  private rebuild() {
+    if (!this.alive) return; const t = performance.now(); while (rebuilds.length && t - rebuilds[0] > 60000) rebuilds.shift();
+    const again = rebuilds.length < 3 ? this.host.again : undefined; rebuilds.push(t); console.warn('[possess] rebuilding the view'); this.exit(again ? undefined : 'The 3D view had a problem'); again?.();
+  }
+  private frame(now: number) {
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
     groundTime.value += dt; this.war?.update(dt, this.camera); this.ocean?.update(dt); if (this.ocean) WET.time.value = this.ocean.mat.uniforms.uTime.value as number;
     if (this.spray) { const cr = this.g.fpAudio?.crashes?.(); this.spray.update(this.g.paused ? 0 : dt, this.camera, this.renderer.domElement.height, this.g.paused ? -1 : (cr ?? -1)); }
     this.fpsAcc += Math.min(1, (now - this.last0) / 1000); this.last0 = now; this.fpsN++; if (this.fpsAcc >= 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; this.governor(); }
     if (!this.tick(dt)) return;
-    if (this.ctxLost) { this.raf = requestAnimationFrame(this.loop); return; }
+    if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
     this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); }
     const r = this.renderer, c = this.camera;
@@ -2115,8 +2128,7 @@ export class Possess {
       c.layers.set(1); r.autoClear = false; r.clearDepth(); r.render(this.scene, c); c.layers.set(0); this.scene.background = bg;
     }
     if (this.fineMesh && this.fineOk == null) this.checkFine();
-    this.raf = requestAnimationFrame(this.loop);
-  };
+  }
   /** t108: the fine El Morro / Isla de Cabras ground mesh + whether its custom shader linked (null = not drawn yet). */
   private fineMesh: THREE.Group | null = null; private fineOk: boolean | null = null;
   private checkFine() {
@@ -3322,6 +3334,16 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     return +(Math.asin(Math.max(-1, Math.min(1, r.y))) * 180 / Math.PI).toFixed(2);
   }
 
+  private release() {
+    this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
+    this.wormSwarm?.dispose(); this.melee?.dispose();
+    fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
+    this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    this.openProps?.dispose(); this.openProps = null;
+    this.fortTextures?.dispose();
+    this.renderer.dispose(); this.renderer.forceContextLoss?.();
+    this.renderer.debug.onShaderError = null;
+  }
   /** Leave first person: release the entity back to its AI and restore the 2D view. */
   exit(msg?: string) {
     if (!this.alive) return; this.ads = false; this.alive = false; setFineHeights(null); setRoof(null); setLofts(null); this.g.footRule = null;
@@ -3332,13 +3354,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     removeEventListener('mousemove', this.onMouse); removeEventListener('mouseup', this.onUp); removeEventListener('blur', this.letGo); document.removeEventListener('visibilitychange', this.letGo); document.removeEventListener('pointerlockchange', this.onLock);
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive && !this.spec) this.g.possessCtl(this.obj, null);
-    this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
-    this.wormSwarm?.dispose(); this.melee?.dispose();
-    fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
-    this.openProps?.dispose(); this.openProps = null;
-    this.fortTextures?.dispose();
-    this.renderer.dispose(); this.renderer.forceContextLoss?.();
+    try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
+    releaseGpu();
     this.root.remove(); document.body.classList.remove('possess-on', 'ps-touch-on');
     if (cur === this) cur = null;
     if (pad.fp && !cur) pad.fp = null;
@@ -3349,7 +3366,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
 }
 
-let cur: Possess | null = null;
+let cur: Possess | null = null; const rebuilds: number[] = [];
 /** Enter first person from one of your towers / troops (replaces any current possession). */
 export function possess(host: PossessHost, obj: Target, opts: PossessOpts = {}): Possess | null {
   cur?.exit();

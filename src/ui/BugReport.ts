@@ -36,6 +36,18 @@ export function logEvent(s: string) { push(eventRing, `${stamp()} ${s}`); }
 let ctxFn: () => ReportContext = () => ({ screen: 'menu' });
 export function setReportContext(fn: () => ReportContext) { ctxFn = fn; }
 
+// t233: a phone that runs out of memory closes the page without a word. While a match runs, a small note of what is going on stays in this browser;
+// if the page goes away without saying goodbye, the next bug report carries it as `lastCrash`. It is never sent on its own.
+const ALIVE = 'bof.alive', CRASH = 'bof.lastCrash';
+export function watchForCrash() {
+  const was = lsGet<{ at?: number; away?: boolean } | null>(ALIVE, null); localStorage.removeItem(ALIVE);
+  if (was?.at && !was.away) { lsSet(CRASH, was); push(consoleRing, `${stamp()} NOTE the last match ended without closing the page`); }
+  const t0 = Date.now();
+  const note = (away = document.hidden) => { const { canvas: _c, ...c } = ctxFn(); if (!c.map) return; const m = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory; lsSet(ALIVE, { ...c, at: Date.now(), away, mins: +((Date.now() - t0) / 60000).toFixed(1), heapMB: m && Math.round(m.usedJSHeapSize / 1e6), build: BUILD, last: consoleRing.slice(-4), events: eventRing.slice(-6) }); };
+  setInterval(() => { if (!document.hidden) note(); }, 5000);
+  document.addEventListener('visibilitychange', () => note()); addEventListener('pagehide', () => localStorage.removeItem(ALIVE));
+}
+
 function lsGet<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d; } catch { return d; } }
 function lsSet(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* quota: drop screenshots */ } }
 export function queued(): Report[] { return lsGet<Report[]>(QKEY, []); }
@@ -60,7 +72,7 @@ export function buildReport(category: ReportCategory, description: string, withS
   const { canvas, ...ctx } = ctxFn();
   return {
     id: Math.random().toString(36).slice(2, 10), at: new Date().toISOString(), category, description: description.trim(), build: BUILD,
-    context: { ...ctx, url: location.href, ua: navigator.userAgent, screen: `${screen.width}x${screen.height}`, viewport: `${innerWidth}x${innerHeight}`, dpr: devicePixelRatio, lang: navigator.language, touch: 'ontouchstart' in window },
+    context: { ...ctx, lastCrash: lsGet<unknown>(CRASH, null) ?? undefined, url: location.href, ua: navigator.userAgent, screen: `${screen.width}x${screen.height}`, viewport: `${innerWidth}x${innerHeight}`, dpr: devicePixelRatio, lang: navigator.language, touch: 'ontouchstart' in window },
     console: [...consoleRing], events: [...eventRing], screenshot: withShot ? snapshot(canvas) : undefined,
   };
 }
