@@ -1901,13 +1901,14 @@ export class Possess {
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true })); label.scale.set(3.4, 0.85, 1); return label;
   }
-  private stGrp: THREE.Group | null = null; private stSig = '';
+  private stGrp: THREE.Group | null = null; private locker: THREE.Group | null = null; private stSig = '';
   private syncStations(dt: number) {
     const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; stationLabel?: (id: string) => { name: string; icon: string; color: string; price: string; kind: string } } | null;
     const list = ov?.stations ?? [];
     const sig = (this.fort ? 'F' : '') + (this.vm.walls ? 'W' : '') + list.map((s) => `${s.id}@${s.x},${s.y}:${s.id === 'drop' ? '' : ov?.stationLabel?.(s.id)?.price ?? ''}`).join('|');
     if (sig !== this.stSig) {
       this.stSig = sig;
+      this.locker?.removeFromParent();
       if (this.stGrp) { this.scene.remove(this.stGrp); this.stGrp.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); }); }
       this.stGrp = null;
       if (list.length) {
@@ -1931,8 +1932,9 @@ export class Possess {
             one.add(box, lamp, beam, label); grp.add(one); continue;
           }
           if (lb.kind === 'gear') { // t224: the locker, its open side towards where the team starts
-            const box = gearLocker(OV_UNITS.filter((u) => !u.vehicle && (!this.g.overrun?.rounds || u.id === 'marine' || u.id === 'knight')), col.getHex()), o = this.obj; box.rotation.y = Math.atan2(o.x - st.x, o.y - st.y); box.name = 'gear';
-            const label = this.stationSign(lb.name, 'Change character', lb.color); label.position.y = 3.55; one.add(box, label); grp.add(one); continue;
+            const o = this.obj, had = this.locker, box = had ?? (this.locker = new THREE.Group()); one.add(box); grp.add(one); if (had) continue; // kept for the whole match: a supply drop rebuilds the other stations
+            const body = gearLocker(OV_UNITS.filter((u) => !u.vehicle && (!this.g.overrun?.rounds || u.id === 'marine' || u.id === 'knight')), col.getHex()); body.rotation.y = Math.atan2(o.x - st.x, o.y - st.y); body.name = 'gear';
+            const label = this.stationSign(lb.name, 'Change character', lb.color); label.position.y = 3.55; box.add(body, label); continue;
           }
           const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.0, 20), new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.5 })); base.position.y = 0.5;
           const rim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: col })); rim.rotation.x = -Math.PI / 2; rim.position.y = 1.02;

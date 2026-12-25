@@ -67,7 +67,7 @@ try {
   await frames(3);
   check(await until(() => /📦 \d+ m · \d+s/.test(document.getElementById('ov-event').textContent)), `…the event chip tracks it (“${await E(() => document.getElementById('ov-event').textContent)}”)`);
   const crate = await E(() => { const g = window.__possess.cur.scene.getObjectByName('ov-stations'); let beam = 0; g?.traverse((o) => { if (o.name === 'beam') beam = o.geometry.parameters.height; }); return { n: g?.children.length ?? 0, beam }; });
-  check(crate.n === 1 && crate.beam >= 30, `in first person: a crate under a ${crate.beam} m beam`);
+  check(crate.n === 2 && crate.beam >= 30, `in first person: the gear station and a crate under a ${crate.beam} m beam`);
   await E((d) => { window.__overrun.teleport(d.x - 220, d.y + 40); }, d); await pg.waitForTimeout(400);
   await E((d) => { const c = window.__possess.cur; c.aimAt(d.x, d.y, 0); c.pitch = 0.12; }, d); await frames(4); await shot('drop_beam');
   // walk up and press F
