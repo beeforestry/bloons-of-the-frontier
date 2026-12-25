@@ -107,7 +107,12 @@ export const OV_PLACE_RANGE = 560;
 
 /** Must stay a subset of AVAILABLE_MAPS (El Morro + Isla de Cabras). */
 export const OV_MAPS = ['tropical', 'morro'];
-export const OV_DEFAULT_MIN = 5;
+/** t223: minutes of a survival match; NO_LIMIT plays on until the whole team has fallen (0 is taken: Hive Rounds). */
+export const NO_LIMIT = -1;
+export const OV_DEFAULT_MIN = NO_LIMIT;
+export const OV_LIMITS: [number, string][] = [[NO_LIMIT, '♾ No time limit'], [3, '3 min'], [5, '5 min'], [8, '8 min'], [15, '15 min']];
+/** Without a limit: seconds until the hive is at full strength, then how much more health it gets per minute (and at most), seconds between two Weavers. */
+export const ENDLESS = { ramp: 600, hpPerMin: 0.08, hpMax: 6, weaverEvery: 420 };
 export const OV_DISPLAY = 'Overrun';
 
 // =============================================================================

@@ -729,6 +729,11 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Survival without a time limit (t223)
+- Survival (solo and online) now starts with **♾ No time limit**: the match ends only when the whole team has fallen. 3, 5, 8 and 15 minutes are still there; Hive Rounds is unchanged. The clock counts up, and the best time is kept in the browser.
+- The hive reaches full strength after 10 minutes (`ENDLESS.ramp`); from then on bugs, Brutes and the Weaver get 8 % more health per minute, up to ×6. Surges and supply drops keep coming, the Weaver returns every 7 minutes, and there is no Final Surge.
+- `matchMin`: -1 = no limit (`NO_LIMIT`), 0 = Hive Rounds. Test: `tests/e2e_endless.py [solo|online]`.
+
 ### Shared income (t222)
 - **Co-Op Defense**: kills, farms, Supply Pads, wave bonuses (also for calling a wave early) and scrap are split equally between the players, whoever earned them. It used to be half for the owner of the tower or troop and the rest split. Everybody still has a wallet of their own; selling or cancelling pays back only the player who does it.
 - **Survival / Hive Rounds**: ★ from kills, hits and supply drops are split equally between everyone still on the survivors' side, AI squadmates and fallen players included. Personal rewards (reviving, the Mystery Cache you paid for) stay personal.

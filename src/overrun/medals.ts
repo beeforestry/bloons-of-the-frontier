@@ -118,7 +118,7 @@ export class Medals {
     this.ov.tell(`${w.icon} ${this.ov.nameOf(p)} called in a ${w.name}`); this.g.sfx('command', u.x, u.y); return '';
   }
   /** Keeps up with tougher monsters later in the match. */
-  private power() { return this.ov.hiveRounds ? Math.min(RND.hpMax, 1 + RND.hpPerRound * Math.max(0, this.ov.round - 1)) ** 0.8 : 1 + 0.4 * (1 - this.ov.timeLeft / Math.max(1, this.ov.total)); }
+  private power() { return this.ov.hiveRounds ? Math.min(RND.hpMax, 1 + RND.hpPerRound * Math.max(0, this.ov.round - 1)) ** 0.8 : 1 + 0.4 * this.ov.prog; }
   private hit(p: OvPlayer | null, e: Enemy, dmg: number, type: 'explosive' | 'sharp', at?: { x: number; y: number }) {
     if (p?.unit) e.lastUnitSrc = p.unit as unknown as Enemy['lastUnitSrc']; this.byReward.set(e, this.g.time);
     e.takeDamage(this.g, dmg * this.power() * (e.ov.brute || e.data.boss ? 0.6 : 1), type, at, { antiAir: true });

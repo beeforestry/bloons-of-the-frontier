@@ -58,7 +58,7 @@ export class SurvivalRecord {
     h.xp += Math.max(0, xp); h.kills = p.kills; h.got = { ...r.got }; for (const [id, n] of fresh) this.tour.medals[id] = (this.tour.medals[id] ?? 0) + n;
     this.tour.bank(xp, (q) => { q.kills += kills; q.minutes += mins; for (const [id, n] of fresh) q.medals[id] = (q.medals[id] ?? 0) + n; q.bestStreak = Math.max(q.bestStreak, r.best); if (this.ov.hiveRounds) q.bestRound = Math.max(q.bestRound, this.ov.round); end?.(q); });
   }
-  private finish(p: OvPlayer) { this.closed = true; const won = this.ov.result === 'survivors' ? p.role === 'survivor' || p.role === 'down' : !this.ov.hiveRounds && !this.ov.rounds && (p.role === 'turned' || p.role === 'turning'); this.bank(p, (q) => { q.matches++; if (won) q.wins++; }); }
+  private finish(p: OvPlayer) { this.closed = true; const won = this.ov.result === 'survivors' ? p.role === 'survivor' || p.role === 'down' : !this.ov.hiveRounds && !this.ov.endless && !this.ov.rounds && (p.role === 'turned' || p.role === 'turning'); this.bank(p, (q) => { q.matches++; if (won) q.wins++; }); }
   /** The match just ended and the end screen is about to draw: put everything on the record first. */
   close(p: OvPlayer) { if (!this.closed && this.had) this.finish(p); }
   dispose() { removeEventListener('pagehide', this.hide); }
