@@ -3057,6 +3057,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.hudHp(Math.ceil(o instanceof Enemy ? o.hp : o.health.hp), hpFrac);
     const cd = o instanceof Enemy ? 1 - Math.max(0, o.ov.biteCd) / ovMonster(o.data.id).every : o instanceof Tower ? (o.combat ? 1 - Math.max(0, o.combat.cooldown) / Math.max(0.01, o.combat.period) : 1) : (() => { const per = 1 / (o.t(g).stats.attackRate * o.rateMul); return 1 - Math.max(0, o.cooldown) / per; })();
     this.el.cd.style.width = `${Math.max(0, Math.min(1, cd)) * 100}%`;
+    if (g.paused && this.el['pause-ov'].hidden) { this.perkKit?.close(); this.padRow(); } // t228: an open shop lay over RESUME
     this.el['pause-ov'].hidden = !g.paused;
     if (g.paused && document.pointerLockElement) void document.exitPointerLock();
     if (o instanceof Enemy) this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
