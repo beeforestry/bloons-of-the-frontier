@@ -1,6 +1,6 @@
 // 20 waves mixing bloons and hive bugs. Counter-check enemies arrive from wave 4:
 // Ironback (armored: needs pierce/explosive/AP), Shield Warden (pop the shield / EMP),
-// Hive Gargoyle (air: anti-air only — Flak, Sniper, Super Monkey, rifles). [enemy, count, spacing s, start delay s]
+// Hive Gargoyle (air: only what has antiAir hits it). [enemy, count, spacing s, start delay s]
 import type { WaveData } from '../core/types';
 type Row = [string, number, number, number];
 const W = (bonus: number, ...rows: Row[]): WaveData => ({ bonus, groups: rows.map(([enemy, count, spacing, delay]) => ({ enemy, count, spacing, delay })) });

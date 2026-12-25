@@ -36,7 +36,7 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'wizard_monkey', name: 'Arcane Scout', faction: Faction.Primates, kind: 'combat', sprite: 'wizard_monkey',
-    desc: 'Homing magic bolts that burst. Magic pops Lead.', damageType: 'magic', projectile: 'magic',
+    desc: 'Homing magic bolts that burst. Magic pops Lead. Hits aircraft.', antiAir: true, damageType: 'magic', projectile: 'magic',
     tiers: [
       { name: 'Arcane Scout', cost: 380, blurb: 'Homing bolt, small burst.', visual: { level: 0, scale: 1 }, maxHp: 120,
         combat: { damage: 3, fireRate: 1.2, range: 160, pierce: 1, splash: 36, projectileSpeed: 380 } },
@@ -73,7 +73,7 @@ export const TOWERS: TowerData[] = [
   // -------------------------------------------------------------------- FLORA
   {
     id: 'solar_pea_fusion', name: 'Solar Pea Fusion', faction: Faction.Flora, kind: 'combat', sprite: 'solar_pea_fusion',
-    desc: 'Glowing golden peas. Small sun aura: +attack speed nearby (flora auras never stack).', damageType: 'sharp', projectile: 'pea',
+    desc: 'Glowing golden peas. Small sun aura: +attack speed nearby (flora auras never stack). Hits aircraft.', antiAir: true, damageType: 'sharp', projectile: 'pea',
     tiers: [
       { name: 'Solar Pea Fusion', cost: 250, blurb: 'Golden peas.', visual: { level: 0, scale: 1 }, maxHp: 120,
         combat: { damage: 1.13, fireRate: 1.92, range: 150, pierce: 1, projectileSpeed: 520 }, aura: { radius: 90, ratePct: 0.04, incomePct: 0 } },
@@ -85,7 +85,7 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'gatling_cherry_bomber', name: 'Gatling Berry Bomber', faction: Faction.Flora, kind: 'combat', sprite: 'gatling_cherry_bomber',
-    desc: 'Rapid peas; every few shots is an exploding cherry (pops Lead).', damageType: 'sharp', projectile: 'gpea',
+    desc: 'Rapid peas; every few shots is an exploding cherry (pops Lead). Hits aircraft.', antiAir: true, damageType: 'sharp', projectile: 'gpea',
     tiers: [
       { name: 'Gatling Berry', cost: 450, blurb: 'Berry every 6th shot.', visual: { level: 0, scale: 1 }, maxHp: 140,
         combat: { damage: 0.87, fireRate: 3.89, range: 140, pierce: 1, projectileSpeed: 620, specialRate: 1 / 6, specialDamage: 6, splash: 50 } },
@@ -109,7 +109,7 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'star_emperor', name: 'Star Emperor', faction: Faction.Flora, kind: 'combat', sprite: 'star_emperor',
-    desc: 'Cosmic stars pierce whole lines of enemies. Magic pops Lead.', damageType: 'magic', projectile: 'star',
+    desc: 'Cosmic stars pierce whole lines of enemies. Magic pops Lead. Hits aircraft.', antiAir: true, damageType: 'magic', projectile: 'star',
     tiers: [
       { name: 'Star Emperor', cost: 600, blurb: 'Piercing stars.', visual: { level: 0, scale: 1 }, maxHp: 150,
         combat: { damage: 3, fireRate: 1.3, range: 190, pierce: 4, projectileSpeed: 560 } },
@@ -122,8 +122,8 @@ export const TOWERS: TowerData[] = [
   {
     // COVER TOWER (composition: cover + a weak combat module).
     id: 'frost_wallnut_bastion', name: 'Frost Oakshield Bastion', faction: Faction.Flora, kind: 'cover', sprite: 'frost_wallnut_bastion',
-    desc: 'COVER. Aura gives friendly towers & troops +max HP and +range. Troops can garrison. Weak slowing ice shards.',
-    damageType: 'cold', element: 'chill', projectile: 'ice',
+    desc: 'COVER. Aura gives friendly towers & troops +max HP and +range. Troops can garrison. Weak slowing ice shards. Hits aircraft.',
+    antiAir: true, damageType: 'cold', element: 'chill', projectile: 'ice',
     tiers: [
       { name: 'Frost Bastion', cost: 350, blurb: 'Aura +20 HP, +10% range.', visual: { level: 0, scale: 1 }, maxHp: 300,
         cover: { auraRadius: 130, bonusMaxHp: 20, bonusRangePct: 0.1, garrisonSlots: 1, regen: 2, garrisonProtect: 0.4, garrisonRangePct: 0.15 },
@@ -139,7 +139,7 @@ export const TOWERS: TowerData[] = [
   // --------------------------------------------------------------------- UNSC
   {
     id: 'unsc_autoturret', name: 'Frontier Autoturret', faction: Faction.UNSC, kind: 'combat', sprite: 'proc:unsc_autoturret',
-    desc: 'Rapid ballistic fire. Ballistic pops Lead.', damageType: 'ballistic', projectile: 'bullet',
+    desc: 'Rapid ballistic fire. Ballistic pops Lead. Hits aircraft.', antiAir: true, damageType: 'ballistic', projectile: 'bullet',
     tiers: [
       { name: 'Autoturret', cost: 350, blurb: 'Single barrel.', visual: { level: 0, scale: 1 }, maxHp: 180,
         combat: { damage: 1, fireRate: 4.01, range: 150, pierce: 1, projectileSpeed: 900 } },
@@ -151,7 +151,7 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'unsc_rail', name: 'Rail Lance Emplacement', faction: Faction.UNSC, kind: 'combat', sprite: 'proc:unsc_rail',
-    desc: 'Long-range hitscan rail slugs that punch through lines. Great vs Chargers & Sky Colossi.', damageType: 'energy', element: 'shock', projectile: 'rail', hitscan: true,
+    desc: 'Long-range hitscan rail slugs that punch through lines. Great vs Chargers & Sky Colossi. Hits aircraft.', antiAir: true, damageType: 'energy', element: 'shock', projectile: 'rail', hitscan: true,
     tiers: [
       { name: 'Rail Lance', cost: 950, blurb: 'Heavy rail slug.', visual: { level: 0, scale: 1 }, maxHp: 200,
         combat: { damage: 8.57, fireRate: 0.55, range: 280, pierce: 4 } },
@@ -238,7 +238,7 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'repeater_gatling', name: 'Seedstream Gatling', faction: Faction.Flora, kind: 'combat', sprite: 'repeater_gatling',
-    desc: 'Locks to the nearest lane direction at placement and hoses it with seeds: very high damage density down that line.', damageType: 'sharp', projectile: 'seed', fixedLane: true,
+    desc: 'Locks to the nearest lane direction at placement and hoses it with seeds: very high damage density down that line. Hits aircraft.', antiAir: true, damageType: 'sharp', projectile: 'seed', fixedLane: true,
     tiers: [
       { name: 'Seedstream Gatling', cost: 520, blurb: 'Fixed-lane seed stream.', visual: { level: 0, scale: 1 }, maxHp: 140,
         combat: { damage: 1, fireRate: 6.5, range: 240, pierce: 2, projectileSpeed: 700 } },
@@ -250,8 +250,8 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'langstrom_beebox', name: 'Langstrom Beebox', faction: Faction.Frontier, kind: 'combat', sprite: 'langstrom_beebox',
-    desc: 'Wooden Langstroth apiary table that spawns hovering bee drones. Bees keep coming out even with no enemy near: up to 10 / 16 / 24 wait inside its radius and swarm the first ones to come (when you possess it, they wait for your shot). They sting for sharp damage and die on contact. Higher tiers add more beeboxes and honey supers for faster swarms.',
-    damageType: 'sharp', projectile: 'bee', hitsAir: true, hitsGround: true,
+    desc: 'Wooden Langstroth apiary table that spawns hovering bee drones. Bees keep coming out even with no enemy near: up to 10 / 16 / 24 wait inside its radius and swarm the first ones to come (when you possess it, they wait for your shot). They sting for sharp damage and die on contact. Higher tiers add more beeboxes and honey supers for faster swarms. Hits aircraft.',
+    antiAir: true, damageType: 'sharp', projectile: 'bee', hitsAir: true, hitsGround: true,
     tiers: [
       { name: 'Langstrom Beebox', cost: 340, blurb: 'Single hive on table. Up to 10 bees gather and wait.', visual: { level: 0, scale: 1 }, maxHp: 130,
         combat: { damage: 14, fireRate: 0.8, range: 230, pierce: 1, projectileSpeed: 210 } },
@@ -280,7 +280,7 @@ export const TOWERS: TowerData[] = [
   // ---------------------------------------------------------------- UNSC (t24)
   {
     id: 'unsc_flak', name: 'Flak AA Battery', faction: Faction.UNSC, kind: 'combat', sprite: 'proc:unsc_flak',
-    desc: 'ANTI-AIR. Flak bursts shred aircraft (Hive Gargoyles are AA-only) and bloons. Cannot hit ground bugs.', damageType: 'explosive', projectile: 'flak',
+    desc: 'ANTI-AIR. Flak bursts shred aircraft (such as Hive Gargoyles) and bloons. Cannot hit ground bugs.', damageType: 'explosive', projectile: 'flak',
     antiAir: true, hitsGround: false,
     tiers: [
       { name: 'Flak Battery', cost: 400, blurb: 'Twin flak, burst 34.', visual: { level: 0, scale: 1 }, maxHp: 170,
@@ -379,14 +379,14 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'hypno_shroom', name: 'Charmcap', faction: Faction.Flora, kind: 'hypno', sprite: 'hypno_shroom',
-    desc: 'Puffs hypnotic spores: the strongest non-boss enemy in range switches sides at FULL health and marches back down the road fighting its old friends.',
+    desc: 'Puffs hypnotic spores: the strongest enemy it can hold switches sides and marches back down the road fighting its old friends. Small enemies turn at any health, big ones and flyers once they are weak, and even BOSSES when they are nearly beaten.',
     tiers: [
-      { name: 'Charmcap', cost: 450, blurb: 'Spores every 5 s, holds 3 converts, up to 30 HP enemies.', visual: { level: 0, scale: 1 }, maxHp: 90,
-        hypno: { perMin: 12, maxConverted: 3, maxHp: 30, range: 150, power: 1 } },
-      { name: 'Mesmer Cap', cost: 550, blurb: 'Spores every 5 s, 4 converts, up to 120 HP.', visual: { level: 1, scale: 1.08, glow: G1 }, maxHp: 120,
-        hypno: { perMin: 12, maxConverted: 4, maxHp: 120, range: 170, power: 1.4 } },
-      { name: 'Grand Hypnotist', cost: 1200, blurb: 'Spores every 5 s, 6 converts, up to 400 HP (Ironbacks, Chargers), x2 power.', visual: { level: 2, scale: 1.16, glow: G2 }, maxHp: 160,
-        hypno: { perMin: 12, maxConverted: 6, maxHp: 400, range: 190, power: 2 } },
+      { name: 'Charmcap', cost: 450, blurb: 'Spores every 5 s, holds 3 converts. Up to 30 HP at any health, bigger ones below 35%, bosses below 20%.', visual: { level: 0, scale: 1 }, maxHp: 90,
+        hypno: { perMin: 12, maxConverted: 3, maxHp: 30, weakPct: 0.35, bossPct: 0.2, range: 150, power: 1 } },
+      { name: 'Mesmer Cap', cost: 550, blurb: 'Spores every 5 s, 4 converts. Up to 120 HP at any health, bigger ones below 45%, bosses below 25%.', visual: { level: 1, scale: 1.08, glow: G1 }, maxHp: 120,
+        hypno: { perMin: 12, maxConverted: 4, maxHp: 120, weakPct: 0.45, bossPct: 0.25, range: 170, power: 1.4 } },
+      { name: 'Grand Hypnotist', cost: 1200, blurb: 'Spores every 5 s, 6 converts, x2 power. Up to 400 HP at any health, bigger ones below 60%, bosses below 30%.', visual: { level: 2, scale: 1.16, glow: G2 }, maxHp: 160,
+        hypno: { perMin: 12, maxConverted: 6, maxHp: 400, weakPct: 0.6, bossPct: 0.3, range: 190, power: 2 } },
     ],
   },
   {
@@ -415,7 +415,7 @@ export const TOWERS: TowerData[] = [
   },
   {
     id: 'arcane_obelisk', name: 'Arcane Mystic Obelisk', faction: Faction.Frontier, kind: 'combat', sprite: 'arcane_obelisk', armorPiercing: true,
-    desc: 'Slow, heavy arcane blasts: strip energy shields, destroy armor plating, splash. Magic pops Lead.', damageType: 'magic', projectile: 'magic',
+    desc: 'Slow, heavy arcane blasts: strip energy shields, destroy armor plating, splash. Magic pops Lead. Hits aircraft.', antiAir: true, damageType: 'magic', projectile: 'magic',
     tiers: [
       { name: 'Mystic Obelisk', cost: 650, blurb: 'Shield-breaking blasts.', visual: { level: 0, scale: 1 }, maxHp: 160,
         combat: { damage: 12, fireRate: 0.4, range: 200, pierce: 1, splash: 50, armorShred: 0.5, shieldBreak: 3, projectileSpeed: 380 } },

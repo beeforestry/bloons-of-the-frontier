@@ -51,7 +51,7 @@ function statLine(t: TowerTier, td?: TowerData): string {
   if (t.farm) s.push(`¢ ${t.farm.income}×${t.farm.payoutsPerMin}/min`, `+${t.farm.waveBonus}/wave`);
   if (t.aura) s.push(`🌿 ${t.aura.radius}: +${Math.round(t.aura.ratePct * 100)}% rate${t.aura.incomePct ? ` +${Math.round(t.aura.incomePct * 100)}% income` : ''}`);
   if (t.orbs) s.push(`🔆 ${t.orbs.energy}⚡×${t.orbs.perMin}/min`);
-  if (t.hypno) s.push(`🌀 ${t.hypno.maxConverted} max`, `⏱ ${t.hypno.perMin}/min`, `≤${t.hypno.maxHp}HP foes`, `◎ ${t.hypno.range}`);
+  if (t.hypno) s.push(`🌀 ${t.hypno.maxConverted} max`, `⏱ ${t.hypno.perMin}/min`, `≤${t.hypno.maxHp}HP foes`, `bigger <${Math.round(t.hypno.weakPct * 100)}% ♥`, `💀 bosses <${Math.round(t.hypno.bossPct * 100)}% ♥`, `◎ ${t.hypno.range}`);
   if (t.combat?.chain) s.push(`⚡ chains ${t.combat.chain}`);
   if (t.combat?.acid) s.push(`☣ ${t.combat.acid.dps}/s ×${t.combat.acid.grow} per 0.5s, ${t.combat.acid.dur}s`, `◎ spreads ${t.combat.acid.aoe}`, `🟢 pool ${t.combat.acid.poolDps}/s ×${t.combat.acid.poolDur}s`);
   if (t.combat?.devour) s.push(`🍽 devours ≤${t.combat.devour}HP`);
@@ -323,7 +323,7 @@ export class Hud {
     if (t) {
       const n = t.nextTier, f = factionInfo(t.data.faction), slots = t.gSlots();
       p.style.setProperty('--fc', f.color);
-      const tags = [t.data.antiAir ? '✈ Anti-air' : '', t.data.armorPiercing ? 'Armor-piercing' : '', t.data.fixedLane ? 'Fixed lane' : '', t.data.hitsAir === false ? 'Air only' : ''].filter(Boolean).join(' · ');
+      const tags = [t.data.antiAir ? '✈ Anti-air' : '', t.data.armorPiercing ? 'Armor-piercing' : '', t.data.fixedLane ? 'Fixed lane' : '', t.data.hitsGround === false ? 'Air only' : '', t.data.hitsAir === false ? 'Ground only' : ''].filter(Boolean).join(' · ');
       p.innerHTML = `<div class="sp-head">${th(t.t.visual.sprite ?? t.data.sprite, t.tier, 56)}<div><div class="sp-name">${t.t.name}</div>
         <div class="sp-sub">${t.data.name} · Tier ${t.tier + 1}/${t.data.tiers.length}${t.branch != null && specsFor(t.data.id) ? ` · <b class="br-tag" style="color:${specsFor(t.data.id)![t.branch].color}">${specsFor(t.data.id)![t.branch].icon} ${specsFor(t.data.id)![t.branch].name}</b>` : ''}${t.fused ? ' · <b class="fused-tag">★ FUSED</b>' : ''}${tags ? ' · ' + tags : ''}</div></div></div>
         <div class="sp-stats">${statLine(t.t, t.data)}</div>${elemInfo(t.data, t.t, t.elem)}<div class="sp-live"></div>

@@ -11,7 +11,7 @@ OUT = os.path.join(ROOT, 'screenshots', 't28'); os.makedirs(OUT, exist_ok=True)
 M = args.map
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
-httpd = socketserver.TCPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=os.path.join(ROOT, 'dist')))
+httpd = socketserver.TCPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=os.environ.get('DIST') or os.path.join(ROOT, 'dist')))
 port = httpd.server_address[1]; threading.Thread(target=httpd.serve_forever, daemon=True).start()
 URL = f'http://127.0.0.1:{port}/index.html'
 errors, fails = [], []
@@ -102,7 +102,11 @@ with sync_playwright() as p:
     hi = G('H.towerIndex("hypno_shroom")'); G(f'H.g.towers[{hi}].upgrade(H.g); H.g.towers[{hi}].upgrade(H.g)')
     check(G(f'H.g.towers[{hi}].tier') == 2, 'Hypno-Shroom upgraded to tier 3')
     ht = G('H.hypnoTest("red")'); check(ht['ok'] and ht['ally'] and ht['hp'] == ht['max'], 'hypnotize converts at FULL health')
-    check(not G('H.hypnoTest("boss_scarab").ok'), 'bosses cannot be hypnotized')
+    # t235: a boss turns only once it is nearly beaten, and then fights for you for a while
+    r = G(f'''(() => {{ const g = H.g, tw = g.towers[{hi}], h = tw.t.hypno; const e = g.spawnEnemy("boss_scarab", 60, 0, 0); e.x = tw.x + 40; e.y = tw.y; e.shield = 0; e.shieldDown = true;
+      const go = () => {{ for (let i = 0; i < 40; i++) {{ e.x = tw.x + 40; e.y = tw.y; e.stunT = 1; g.update(0.05); }} }};
+      go(); const strong = e.ally; e.hp = e.maxHp * h.bossPct * 0.9; go(); return {{ strong, weak: e.ally, hp: e.hp / e.maxHp, listed: g.enemies.includes(e), t: e.charmT }}; }})()''')
+    check(not r['strong'], 'a healthy boss resists the Charmcap'); check(r['weak'] and not r['listed'] and r['hp'] > 0.3 and r['t'] > 40, f'a nearly beaten boss changes sides {r}')
     G('H.killAll()')
     pool = G('H.enemyIds().filter(e => e.hp >= 8 && e.hp <= 150 && !e.flying && !e.boss && !e.kit).map(e => e.id)')
     print('   hypno pool', pool[:6])

@@ -414,6 +414,19 @@ export class Possess {
     limbPoint(limbs[e.uid % limbs.length], ph, e.legsBroken, v, step, gait).applyMatrix4(m);
   }
   /** aim tolerance around the weak spot (m): grows with the mob and a little with distance; wider on touch */
+  /** t235: a pink halo turning over whatever a Charmcap turned, so you can tell a friendly boss from the real thing. */
+  private halos: THREE.Mesh[] = []; private haloGeo: THREE.TorusGeometry | null = null; private haloMat: THREE.MeshBasicMaterial | null = null;
+  private charmRings(g: Game) {
+    let n = 0; const t = performance.now() / 600;
+    for (const e of g.allies) {
+      const p = e.alive ? this.seen.get(e) : null; if (!p || n >= 40) continue;
+      let h = this.halos[n];
+      if (!h) { this.haloGeo ??= new THREE.TorusGeometry(1, 0.07, 5, 20); this.haloMat ??= new THREE.MeshBasicMaterial({ color: 0xff5ad8, transparent: true, opacity: 0.85, depthWrite: false }); h = new THREE.Mesh(this.haloGeo, this.haloMat); this.halos.push(h); this.scene.add(h); }
+      const r = enemyR(e), k = Math.min(2.2, Math.max(0.35, r * 0.6)), top = e.data.air || e.data.family === 'bloon' ? r + 0.5 : Math.max(0.9, r * (e.data.boss ? 2 : 1.5));
+      h.visible = true; h.position.set(p.x, p.y + top + Math.sin(t * 2 + e.uid) * 0.08, p.z); h.scale.setScalar(k); h.rotation.set(Math.PI / 2 + Math.sin(t + e.uid) * 0.25, Math.cos(t + e.uid) * 0.25, 0); n++;
+    }
+    for (; n < this.halos.length; n++) this.halos[n].visible = false;
+  }
   private weakR(e: Enemy, dist: number) { return (Math.max(0.15, e.data.radius * SZ * (e.data.boss ? 0.24 : 0.2)) * (e.ov.brute ? SURV.bruteScale : 1) + dist * 0.006) * (this.touch ? 1.45 : 1); }
   /** t177 weakspots: glowing limb markers (one instanced sac per ground mob) + feedback state. */
   private weakCore!: THREE.InstancedMesh; private weakLegs!: THREE.InstancedMesh; private weakSeen = new WeakMap<Enemy, { seq: number; broken: boolean }>();
@@ -2760,6 +2773,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
       }
     }
+    this.charmRings(g);
     this.syncWeakspots(dt, live);
     // popped / killed since last frame -> burst of bits
     for (const [e, p] of this.seen) if (!live.has(e)) { this.seen.delete(e); if (!this.dyingUids.has(e.uid)) this.burst(p.x, p.y, p.z, p.c, e.data.boss ? 30 : 8); } // t107: kills already broke apart

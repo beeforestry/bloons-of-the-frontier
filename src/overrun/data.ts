@@ -73,6 +73,8 @@ export const OV_BLOONS: Record<string, { hp: number; mps: number; burst: number 
 };
 /** Every Nth round of Hive Rounds (after `from`) is a balloon raid; a Sky Colossus leads it from `boss` on. Timed: it comes once, at `bossAt` of the match. */
 export const RAID = { every: 5, from: 3, boss: 8, bossAt: 0.62, weight: 0.42 } as const;
+/** t235: a boss (or Hive Brute) a Charmcap turned fights for you this long (s); the least time between two such spores. */
+export const CHARM_BOSS_S = 45, CHARM_BOSS_CD = 10;
 export const OV_TURNED_POINTS = 120;
 /** t197: a player's boss pays like a Hive Brute */
 export const OV_TURNED_BOSS_POINTS = 400;
