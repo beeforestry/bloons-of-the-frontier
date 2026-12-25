@@ -8,6 +8,8 @@ import { DEFAULT_SETTINGS, type MpSettings, type PlayerInfo, type Mode } from '.
 import { PLAYABLE_MAPS as MAPS, resolveMapId } from '../data/maps';
 import { DIFFICULTIES } from '../data/difficulty';
 import { PCOLORS, PNAMES, MAX_TEAM, maxSeats } from '../core/players';
+import { friends } from '../net/friends';
+import { self, readCard } from '../net/names';
 import { assetUrl } from '../assetUrl';
 import { OV_MAPS, OV_DEFAULT_MIN, OV_LIMITS } from '../overrun/data';
 import { tabRoom, setTabRoom, savedRoom, dropRoom, asHost, takeAsked, howFar, type RoomSave } from '../net/room';
@@ -233,7 +235,7 @@ export class Lobby {
         if (i >= 6) return; // the server lets a dead host's code go after a minute or so
         this.hosting = this.opening = true; this.prog = null; this.status = `Waiting for room ${s.code} to come free…`; this.renderEntry(); continue;
       }
-      done(); this.net = n; this.code = n.code; this.localPid = 0; this.settings = s.settings; this.players = s.players.map((p) => ({ ...p, ready: true }));
+      done(); this.net = n; this.code = n.code; this.localPid = 0; this.settings = s.settings; this.players = s.players.map((p) => ({ ...p, ready: true, ...(p.pid ? {} : self.card()) }));
       if (s.seats) n.seatList = s.seats; n.oldHost = s.oldHost ?? -1;
       this.hostTab(n); this.resume = s; dropRoom('guest'); setLastRoom(null); this.launch(); return;
     }
@@ -255,9 +257,9 @@ export class Lobby {
     try { if (again) await n.reopen(again.code, again.tok).catch(() => n.host()); else await n.host(); this.code = n.code; } catch (e) { this.hosting = false; this.syncNavigation(); this.setStatus(`⚠ Could not open a room: ${(e as Error).message}`); return; }
     this.hosting = false;
     this.net = n; this.localPid = 0;
-    this.players = [{ pid: 0, name: 'P1 (host)', ready: true }];
-    n.onJoin = (pid) => { if (this.launched) return; this.players = this.players.filter((p) => p.pid !== pid); this.players.push({ pid, name: `P${pid + 1}`, ready: false }); this.players.sort((a, b) => a.pid - b.pid); this.setStatus(`P${pid + 1} joined`); this.pushLobby(); };
-    n.onLeave = (pid) => { if (this.launched) return; this.players = this.players.filter((p) => p.pid !== pid); this.setStatus(`P${pid + 1} left the room`); this.pushLobby(); };
+    this.players = [{ pid: 0, name: 'P1 (host)', ready: true, ...self.card() }];
+    n.onJoin = (pid) => { if (this.launched) return; this.players = this.players.filter((p) => p.pid !== pid); this.players.push({ pid, name: `P${pid + 1}`, ready: false, ...n.cards.get(pid) }); this.players.sort((a, b) => a.pid - b.pid); this.setStatus(`${n.cards.get(pid)?.nick || `P${pid + 1}`} joined`); this.pushLobby(); };
+    n.onLeave = (pid) => { if (this.launched) return; const was = this.players.find((p) => p.pid === pid)?.nick; this.players = this.players.filter((p) => p.pid !== pid); this.setStatus(`${was || `P${pid + 1}`} left the room`); this.pushLobby(); };
     n.onMsg = (pid, m) => this.hostMsg(pid, m);
     n.onStatus = (s) => { if (!this.launched) this.setStatus(s); };
     this.hostTab(n);
@@ -290,10 +292,11 @@ export class Lobby {
   private hostMsg(pid: number, m: Msg) {
     const p = this.players.find((x) => x.pid === pid); if (!p) return;
     if (m.t === 'ready') { p.ready = !!m.on; this.pushLobby(); }
+    else if (m.t === 'who') { const c = readCard(m.who); this.net?.cards.set(pid, c); Object.assign(p, c); this.pushLobby(); }
   }
   private clientMsg(m: Msg) {
     if (m.t === 'welcome') this.localPid = m.pid as number;
-    else if (m.t === 'lobby') { this.players = m.players as PlayerInfo[]; this.settings = m.settings as MpSettings; this.settings.map = resolveMapId(this.settings.map); this.pickMode(this.settings.mode, true); this.renderLobby(); }
+    else if (m.t === 'lobby') { const was = this.settings.mode; this.players = m.players as PlayerInfo[]; this.settings = m.settings as MpSettings; this.settings.map = resolveMapId(this.settings.map); if (was !== this.settings.mode || !document.getElementById('room-code')) this.pickMode(this.settings.mode, true); /* not every time: it moves the focus */ this.renderLobby(); }
     else if (m.t === 'start') { this.settings = m.settings as MpSettings; this.settings.map = resolveMapId(this.settings.map); this.players = m.players as PlayerInfo[]; this.launch(); }
   }
   private pushLobby() { this.net?.broadcast({ t: 'lobby', players: this.players, settings: this.settings, code: this.code }); this.renderLobby(); }
@@ -301,6 +304,7 @@ export class Lobby {
   private get canStart() { const n = this.players.length; return n <= maxSeats(this.settings.mode) && (this.settings.mode !== 'versus' || n === 2) && this.players.every((p) => p.ready); }
   renderLobby() {
     this.syncNavigation();
+    const box = document.activeElement as HTMLInputElement | null, typing = box?.id === 'lobby-name' ? { v: box.value, at: box.selectionStart ?? 16 } : null; // somebody joining must not eat what you type
     const host = this.net?.role === 'host', s = this.settings;
     const me = this.players.find((p) => p.pid === this.localPid);
     const roleOf = (pid: number) => s.mode !== 'versus' ? '' : (pid === 0) === (s.hostRole === 'defender') ? '🛡 Defender' : '🦠 Invader';
@@ -309,7 +313,7 @@ export class Lobby {
       <div class="lobby-code"><span>${s.mode === 'coop' ? '🤝 Co-Op Defense' : s.mode === 'overrun' ? '🪲 Overrun' : '⚔ 1v1 Versus'} · Room</span><b id="room-code">${this.code}</b>
         <button class="btn small" id="copy-link" title="${esc(this.link)}">🔗 Copy invite link</button>${'share' in navigator ? '<button class="btn small" id="share-link">📤 Share</button>' : ''}</div>
       <input class="lobby-link" id="room-link" readonly value="${esc(this.link)}">
-      <ul class="lobby-players">${this.players.map((p) => `<li style="--pc:${PCOLORS[p.pid]}"><i></i><b>P${p.pid + 1}</b> ${PNAMES[p.pid]}${p.pid === 0 ? ' · host' : ''}${p.pid === this.localPid ? ' (you)' : ''} <em>${roleOf(p.pid)}</em><span class="${p.ready ? 'ok' : 'wait'}">${p.ready ? '✔ Ready' : '… not ready'}</span></li>`).join('')}
+      <ul class="lobby-players">${this.players.map((p) => `<li style="--pc:${PCOLORS[p.pid]}"><i></i><b>P${p.pid + 1}</b> ${p.pid === this.localPid ? `<input id="lobby-name" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="off" value="${esc(typing?.v ?? friends.name)}">` : esc(readCard(p).nick || PNAMES[p.pid])}${p.pid === 0 ? ' · host' : ''}${p.pid === this.localPid ? ' (you)' : ''} <em>${roleOf(p.pid)}</em><span class="${p.ready ? 'ok' : 'wait'}">${p.ready ? '✔ Ready' : '… not ready'}</span></li>`).join('')}
         ${Array.from({ length: Math.max(0, 2 - this.players.length) }, () => '<li class="empty"><i></i>Waiting for a player…</li>').join('')}</ul>
       ${s.mode === 'versus' ? '' : `<p class="hint">${this.players.length}/${maxSeats(s.mode)} seats taken. Friends can also join after the match starts${s.mode === 'overrun' ? '; they replace an AI squadmate if the team is full' : ''}.</p>`}
       <div class="lobby-settings">${s.mode === 'overrun' ? `
@@ -340,6 +344,10 @@ export class Lobby {
     };
     const sh = $('share-link'); if (sh) sh.onclick = () => { navigator.share({ title: 'Balloons of the Frontier', text: `Join my room ${this.code}`, url: this.link }).catch(() => {}); };
     $('btn-leave')!.onclick = () => { if (this.net?.role === 'host') { this.net.bye(); setTabRoom(null); } const n = this.net; setTimeout(() => { n?.close(); location.href = location.pathname; }, 150); };
+    const nm = $('lobby-name') as HTMLInputElement | null; if (nm) {
+      const save = () => { if (nm.value.trim() === friends.name) return; friends.name = nm.value; const c = self.card(); if (me) Object.assign(me, c); if (host) this.net?.broadcast({ t: 'lobby', players: this.players, settings: this.settings, code: this.code }); else this.net?.send(0, { t: 'who', who: c }); };
+      nm.oninput = save; if (typing) { nm.focus({ preventScroll: true }); nm.setSelectionRange(typing.at, typing.at); }
+    }
     const rd = $('btn-ready'); if (rd) rd.onclick = () => { const on = !me?.ready; if (me) me.ready = on; this.net?.send(0, { t: 'ready', on }); this.renderLobby(); };
     const st = $('btn-mpstart'); if (st) st.onclick = () => { if (!this.canStart) return; for (const p of this.players) this.net!.send(p.pid, { t: 'start', settings: this.settings, players: this.players }); this.launch(); };
     if (host) {

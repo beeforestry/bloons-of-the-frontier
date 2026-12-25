@@ -38,7 +38,7 @@ class Q(http.server.SimpleHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError): pass
         finally:
             with QL:
-                if QS.get(pid) is q: del QS[pid]
+                if not taken and QS.get(pid) is q: del QS[pid]
 class TS(socketserver.ThreadingTCPServer): daemon_threads = True; allow_reuse_address = True
 def serve():
     """Start the server; returns (relay_url, base_url)."""

@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import type { Overrun, OvPlayer } from '../overrun/Overrun';
 import { ovUnit } from '../overrun/data';
+import { callOf } from '../net/names';
 
 const ROSE = 0xff5a78;
-const nameOf = (p: OvPlayer) => (p.bot ? `${ovUnit(p.cls).name} (AI)` : `P${p.pid + 1}`);
+const nameOf = (p: OvPlayer) => (p.bot ? `${ovUnit(p.cls).name} (AI)` : callOf(p.pid));
 interface Mark { root: THREE.Group; ring: THREE.Mesh; beam: THREE.Mesh; label: THREE.Sprite; cv: HTMLCanvasElement; tex: THREE.CanvasTexture; sig: string }
 
 export class DownedMarks {

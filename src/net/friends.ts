@@ -3,22 +3,25 @@
 // Only people on your list get an answer; anyone else can only leave a request.
 import { Peer } from 'peerjs';
 import { iceServers, broker, relayUrl, RelayEndpoint } from './Net';
+import { cleanName, self, type Card } from './names';
+export { cleanName };
 
 /** What a friend is up to. `room` = the code to get in with ('' = nothing to join). */
 export interface Doing { at: 'menu' | 'solo' | 'lobby' | 'match'; mode: string; map: string; far: string; room: string; n: number; max: number }
 export interface Friend { code: string; name: string; /** false: asked, not accepted yet */ ok: boolean; seen: number }
+/** t234: somebody you shared a match with */
+export interface Met { code: string; name: string; at: number; where: string }
 export interface Request { code: string; name: string }
 interface Book { code: string; key: string; name: string; list: Friend[]; asks: Request[]; no: string[] }
 type Link = { peer: string; send(m: unknown): void; close(): void; open: boolean; on(ev: string, f: (d?: unknown) => void): void };
-const KEY = 'bof.friends', PRE = 'bof-friend-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX = 40, ASK_MS = 20000, QUIET_MS = 25000;
+const KEY = 'bof.friends', METKEY = 'bof.met', PRE = 'bof-friend-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX = 40, ASK_MS = 20000, QUIET_MS = 25000;
 const rnd = (n: number, abc: string) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) => abc[v % abc.length]).join('');
-export const cleanName = (s: unknown) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 /** "abc 234", a whole invite link, ... -> ABC234 ('' = not a friend code) */
 export function readCode(s: string): string {
   const m = /[?&]friend=([a-z0-9]+)/i.exec(s), c = (m ? m[1] : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
   return c.length === 6 && [...c].every((x) => ABC.includes(x)) ? c : '';
 }
-const str = (v: unknown, n: number) => cleanName(v).slice(0, n);
+const str = (v: unknown, n: number) => cleanName(v, n);
 const num = (v: unknown) => (typeof v === 'number' && v >= 0 && v < 100 ? Math.floor(v) : 0);
 function readDoing(v: unknown): Doing | null {
   const d = v as Partial<Doing> | null; if (!d || !['menu', 'solo', 'lobby', 'match'].includes(String(d.at))) return null;
@@ -60,13 +63,25 @@ class Friends {
     const f = this.b.list.find((x) => x.code === code); if (f) return f.ok ? `${f.name || code} is already on your list` : 'Already asked. They will see it when they open the game';
     if (this.b.list.length >= MAX) return `Your list is full (${MAX})`;
     const ask = this.b.asks.find((a) => a.code === code);
-    this.b.list.push({ code, name: ask?.name ?? '', ok: !!ask, seen: 0 }); this.b.asks = this.b.asks.filter((a) => a.code !== code); this.b.no = this.b.no.filter((c) => c !== code);
+    this.b.list.push({ code, name: ask?.name || this.lately.find((m) => m.code === code)?.name || '', ok: !!ask, seen: 0 }); this.b.asks = this.b.asks.filter((a) => a.code !== code); this.b.no = this.b.no.filter((c) => c !== code);
     this.save(); const l = this.links.get(code); if (l && ask) this.answer(l.c); else this.dial(code); return '';
   }
-  ignore(code: string) { this.b.asks = this.b.asks.filter((a) => a.code !== code); this.b.no = [...this.b.no, code].slice(-50); this.save(); }
-  remove(code: string) { this.b.list = this.b.list.filter((f) => f.code !== code); this.now.delete(code); const l = this.links.get(code); if (l) { l.c.send({ t: 'gone' }); setTimeout(() => l.c.close(), 200); this.links.delete(code); } this.save(); }
+  ignore(code: string) { this.forget(code); this.b.asks = this.b.asks.filter((a) => a.code !== code); this.b.no = [...this.b.no, code].slice(-50); this.save(); }
+  remove(code: string) { this.forget(code); this.b.list = this.b.list.filter((f) => f.code !== code); this.now.delete(code); const l = this.links.get(code); if (l) { l.c.send({ t: 'gone' }); setTimeout(() => l.c.close(), 200); this.links.delete(code); } this.save(); }
   /** Ask a friend into the room you are in. */
   invite(code: string) { const l = this.links.get(code), d = this.doing(); if (!l?.c.open || !d.room) return false; l.c.send({ t: 'come', d, name: this.b.name }); return true; }
+
+  // ---- t234: who you played with lately, so a friend is one tap away after a match (its own key: another tab may hold the list)
+  private lately: Met[] = (() => { try { const l = JSON.parse(localStorage.getItem(METKEY) ?? '[]') as Met[]; return Array.isArray(l) ? l.filter((m) => m && readCode(String(m.code)) === m.code).map((m) => ({ code: m.code, name: cleanName(m.name), at: +m.at || 0, where: str(m.where, 48) })) : []; } catch { return []; } })();
+  private keepMet() { try { localStorage.setItem(METKEY, JSON.stringify(this.lately)); } catch { /* private mode */ } }
+  private forget(code: string) { this.lately = this.lately.filter((m) => m.code !== code); this.keepMet(); }
+  met(who: Card[], where: string) {
+    let any = false;
+    for (const w of who) { const code = readCode(w.code); if (!code || code === this.b.code) continue; any = true; this.lately = [{ code, name: cleanName(w.nick), at: Date.now(), where }, ...this.lately.filter((m) => m.code !== code)].slice(0, 20); }
+    if (any) { this.keepMet(); this.onChange(); }
+  }
+  /** the ones who are not on your list yet */
+  get recent() { return this.lately.filter((m) => !this.b.list.some((f) => f.code === m.code) && !this.b.asks.some((a) => a.code === m.code)); }
 
   // ---- the line to the others
   /** One tab at a time holds the code; the next one takes over when that closes. */
@@ -136,3 +151,4 @@ class Friends {
   }
 }
 export const friends = new Friends();
+self.card = () => ({ nick: friends.name, code: friends.code });

@@ -12,6 +12,9 @@ import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { unitById } from '../data/units';
 import { PCOLORS } from '../core/players';
+import { callOf } from '../net/names';
+import { playersOnField } from '../fps/nameTags';
+import type { Overrun } from '../overrun/Overrun';
 import type { Building, BuildPad } from '../entities/Building';
 import { MAC, HEAL } from '../data/buildings';
 import type { Tower } from '../entities/Tower';
@@ -238,7 +241,7 @@ export class Renderer {
     for (const b of g.barriers) if (this.inView(b.x, b.y)) objs.push({ y: b.y, f: () => this.barrier(b) });
     for (const p of g.parked) if (this.inView(p.x, p.y, 120)) objs.push({ y: p.y, f: () => this.parkedVeh(p) });
     const mp = g.net !== 'solo';
-    for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y)) objs.push({ y: u.y, f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
+    for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y)) objs.push({ y: u.y, f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0 && !mp) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
     for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
@@ -281,6 +284,8 @@ export class Renderer {
       for (const st of ov?.stations ?? []) { const lb = ov?.stationLabel?.(st.id); if (!lb) continue;
         c.globalAlpha = 0.35; c.fillStyle = lb.color; c.beginPath(); c.arc(st.x, st.y, 22, 0, 7); c.fill(); c.globalAlpha = 1;
         this.ringAt(st.x, st.y, 22, lb.color, 3); this.label(st.x, st.y - 30, `${lb.name} · ${lb.price}`, '#fff', 12); } }
+    // t234: players' names over whoever they are playing (towers carry their own badge)
+    for (const p of playersOnField(g, g.overrun as unknown as Overrun | null)) if (!('cell' in p.o) && this.inView(p.o.x, p.o.y)) this.possessBadge(p.o.x, p.o.y - ('lateral' in p.o ? p.o.data.radius + 16 : 34), p.pid);
     // t197: fallen squadmates waiting for a revive
     for (const p of (g.overrun as unknown as { downed?: () => { bodyX: number; bodyY: number; reviveK: number; reviver: number }[]; nameOf(p: unknown): string } | null)?.downed?.() ?? []) {
       const nm = (g.overrun as unknown as { nameOf(p: unknown): string }).nameOf(p); this.ringAt(p.bodyX, p.bodyY, 16, '#ff5a78', 4);
@@ -315,7 +320,7 @@ export class Renderer {
   private possessBadge(x: number, y: number, pid: number) {
     const c = this.ctx, col = PCOLORS[pid] ?? '#fff', mp = this.g.net !== 'solo';
     c.save(); c.font = 'bold 12px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const label = mp ? `👁 P${pid + 1}` : '👁', w = c.measureText(label).width + 10;
+    const label = mp ? callOf(pid) : '👁', w = c.measureText(label).width + 10;
     c.fillStyle = 'rgba(10,14,24,.78)'; c.strokeStyle = col; c.lineWidth = 1.5;
     c.beginPath(); c.roundRect(x - w / 2, y - 9, w, 18, 9); c.fill(); c.stroke();
     c.fillStyle = '#fff'; c.fillText(label, x, y + 1); c.restore();
@@ -339,7 +344,7 @@ export class Renderer {
     this.ringAt(p.x, p.y, 18, col, 4);
     c.fillStyle = col; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - 10, p.y - 26); c.lineTo(p.x + 10, p.y - 26); c.closePath(); c.fill();
     this.label(p.x, p.y - 40, `${info.icon} ${info.text}`, info.c2, 16, 4);
-    this.label(p.x, p.y - 58, `P${p.pid + 1}`, col, 13, 3);
+    this.label(p.x, p.y - 58, callOf(p.pid), col, 13, 3);
   }
   /** Shockwave ripple: the frame inside an expanding annulus is redrawn slightly magnified
    *  (cheap refraction) plus a bright ring. Screen-space, one drawImage per ripple. */

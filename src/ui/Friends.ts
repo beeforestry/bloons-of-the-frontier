@@ -49,6 +49,7 @@ export function openFriends() {
   el.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do]'); if (!b) return; const code = b.dataset.code!, act = b.dataset.do;
     if (act === 'yes') { friends.add(code); say(''); } else if (act === 'no') friends.ignore(code);
+    else if (act === 'add') say(friends.add(code) || 'Request sent. You are friends as soon as they accept');
     else if (act === 'join') { const d = friends.of(code); if (d?.room) { close(); host.join(d.room); } }
     else if (act === 'invite') { say(friends.invite(code) ? 'Invitation sent' : 'They just went offline'); }
     else if (act === 'del') { if (b.dataset.sure) friends.remove(code); else { b.dataset.sure = '1'; b.textContent = 'Remove?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = '✕'; } }, 3000); } }
@@ -62,7 +63,8 @@ function paint() {
   const here = host.room(), free = host.canJoin(), html = friends.asks.map((a) => `<div class="fr-row ask"><i></i><span><b>${esc(a.name || a.code)}</b><small>wants to be your friend</small></span><button class="btn small go" data-do="yes" data-code="${a.code}">Accept</button><button class="btn small" data-do="no" data-code="${a.code}">No</button></div>`).join('')
     + friends.list.map((f) => { const d = friends.of(f.code), nm = esc(f.name || f.code);
       return `<div class="fr-row${d ? ' on' : ''}${d?.room ? ' play' : ''}"><i></i><span><b>${nm}</b><small>${esc(line(f, d))}</small></span>${d?.room && d.room !== here && free ? (full(d) ? '<em>Full</em>' : `<button class="btn small go" data-do="join" data-code="${f.code}" aria-label="Join ${nm}">▶ Join</button>`) : d && here && d.room !== here ? `<button class="btn small go" data-do="invite" data-code="${f.code}" aria-label="Invite ${nm}">Invite</button>` : ''}<button class="btn small fr-del" data-do="del" data-code="${f.code}" aria-label="Remove ${nm}">✕</button></div>`; }).join('')
-    + (friends.up ? '' : '<p class="fr-none">Connecting…</p>') + (friends.list.length || friends.asks.length ? '' : '<p class="fr-none">Nobody here yet. Send your code to a friend, or type theirs above.</p>');
+    + (friends.recent.length ? `<h3 class="fr-h">Recently played with</h3>` + friends.recent.map((m) => `<div class="fr-row"><i></i><span><b>${esc(m.name || m.code)}</b><small>${esc([ago(m.at), m.where].filter(Boolean).join(' · '))}</small></span><button class="btn small go" data-do="add" data-code="${m.code}" aria-label="Add ${esc(m.name || m.code)} as a friend">+ Add friend</button></div>`).join('') : '')
+    + (friends.up ? '' : '<p class="fr-none">Connecting…</p>') + (friends.list.length || friends.asks.length || friends.recent.length ? '' : '<p class="fr-none">Nobody here yet. Send your code to a friend, or type theirs above. People you play online with show up here too.</p>');
   if (html !== sig || !box.firstChild) { sig = html; box.innerHTML = html; }
 }
 /** A friend asks you into their room. */
