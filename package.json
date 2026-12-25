@@ -34,6 +34,7 @@
     "test:revive": "node tests/e2e_revive.mjs",
     "test:monster": "node tests/e2e_monster.mjs",
     "test:aim": "node tests/e2e_aim.mjs",
+    "test:horde": "node tests/e2e_horde.mjs",
     "test:ghosts": "node tests/e2e_ghosts.mjs",
     "test:watchtowers": "node tests/e2e_towers.mjs",
     "test:balloons": "node tests/e2e_balloons.mjs",

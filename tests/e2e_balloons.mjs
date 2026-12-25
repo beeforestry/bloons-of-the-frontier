@@ -24,7 +24,7 @@ async function run(mode) {
       const e3 = ov.balloons.spawn('moab', { x: o.x + 12 / S, y: o.y }, 1); heal(); step(e3, 14); res.ram = +(o.health.max - o.health.hp).toFixed(1); res.moabAlive = e3.alive; heal(); e3.takeDamage(g, 1e5, 'explosive', { x: o.x, y: o.y }, { src: o, antiAir: true }); T.noSpawn?.(true); ov.update(g, 1 / 30); res.spill = [...ov.mobs].filter((m) => m.alive).map((m) => m.data.id); T.killMobs(); ov.update(g, 1 / 30);
       return res;
     });
-    check(r.fly.low > 0.2 && r.fly.arrived === r.fly.n, `fly over everything to you: ${JSON.stringify(r.fly)}`); check(r.burst > 2 && r.burst < 20, `a red one bursts for ${r.burst}`);
+    check(r.fly.low > 0.2 && r.fly.arrived === r.fly.n, `fly over everything to you: ${JSON.stringify(r.fly)}`); check(r.burst > 10 && r.burst < 40, `a red one bursts for ${r.burst}`);
     check(r.layers === 'lead>pink>yellow>green>blue>red' && r.sibling === 1, `layers ${r.layers}, +${r.sibling} beside it`); check(r.points >= 50, `layers pay ${r.points}`);
     check(r.ram > 15 && r.moabAlive && r.spill.length === 6, `Sky Colossus rams for ${r.ram}, spills ${r.spill}`);
     // the real spawner

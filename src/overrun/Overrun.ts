@@ -37,7 +37,7 @@ import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import { rawH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RAID, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RAID, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -560,8 +560,8 @@ export class Overrun {
   }
   /** t230: balloons (see balloons.ts). */
   balloons = new Balloons(this); raid = false; private colossusCame = false;
-  private spawnFlock(at: Vec, prog: number, hpMul: number, max: number): number {
-    const ids = flock(prog).slice(0, max); ids.forEach((id, i) => this.balloons.spawn(id, { x: at.x + Math.cos(i * 2.1) * this.px(1.6 * Math.sqrt(i)), y: at.y + Math.sin(i * 2.1) * this.px(1.6 * Math.sqrt(i)) }, hpMul)); return ids.length;
+  private spawnFlock(at: Vec, prog: number, biteK: number, pay: number, max: number): number {
+    const ids = flock(prog).slice(0, max); ids.forEach((id, i) => this.balloons.spawn(id, { x: at.x + Math.cos(i * 2.1) * this.px(1.6 * Math.sqrt(i)), y: at.y + Math.sin(i * 2.1) * this.px(1.6 * Math.sqrt(i)) }, 1, undefined, biteK, pay)); return ids.length;
   }
   private spawnColossus(hpMul: number) { this.balloons.spawn('moab', this.spawnPoint(), hpMul); this.say('🎈 A SKY COLOSSUS is drifting in. Bring it down before it reaches you!'); this.g.sfx('boss'); }
   /** A balloon ran into a survivor (host). */
@@ -570,8 +570,15 @@ export class Overrun {
     const p = this.player(u.squad.owner); if (p) { p.hurtT = 0; this.medals.hurt(p); }
   }
   /** A layer came off: half its value, straight away (the last one pays as a kill). */
-  layerPopped(e: Enemy, was: { id: string }) { if (this.mobs.has(e)) this.credit(e, Math.round((OV_POINTS[was.id] ?? 10) / 2), true); }
-  spawnMob(id: string, at: Vec, hpMul: number): Enemy {
+  layerPopped(e: Enemy, was: { id: string }) { if (this.mobs.has(e)) this.credit(e, (OV_POINTS[was.id] ?? 10) / 2 * (e.ov.pay ?? 1), true); }
+  /** t231: how much bigger the horde is by now (and how much harder bosses are); team size counts too. */
+  private grow() { return (this.hiveRounds ? Math.min(RND.growMax, 1 + RND.growPerRound * Math.max(0, this.round - 1)) : (1 + 0.5 * this.prog) * this.late); }
+  private lostT = 0;
+  private get horde() { return this.phoneHost ? HORDE.phone : HORDE.max; }
+  private phoneHost = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  /** t231: what `n` damage means to a survivor: only ordinary hive bugs hit at face value (no attacker given = something a boss or a turned player threw). */
+  foeHit(n: number, e?: Enemy | null) { return e && e.turnedBy < 0 && !e.ov.brute && !e.data.boss ? n : n * OV_FOE; }
+  spawnMob(id: string, at: Vec, hpMul: number, biteK = hpMul, pay = 1): Enemy {
     const g = this.g, e = g.spawnEnemy(id, 0, 0, 0, hpMul);
     e.hunt = true; e.x = at.x; e.y = at.y; e.ov.side = Math.random() < 0.5 ? 1 : -1;
     e.ov.spawnT = (ENEMIES[id].spawns?.every ?? 0) * 0.8;
@@ -581,7 +588,7 @@ export class Overrun {
     const ov = OV_MONSTERS.find((m) => m.id === id);
     const baseHp = id === 'worm_swarm' ? 240 : id === 'apiarist' ? 300 : ov ? ov.hp : Math.max(e.maxHp, 80);
     const hp = Math.round(baseHp * hpMul);
-    e.maxHp = e.hp = hp; e.ov.hpK = hpMul; if (isBalloon(id)) { this.balloons.dress(e); e.ov.alt = standH(g.map, at.x, at.y) + 4; }
+    e.maxHp = e.hp = hp; e.ov.hpK = hpMul; e.ov.biteK = biteK; e.ov.pay = pay; if (isBalloon(id)) { this.balloons.dress(e); e.ov.alt = standH(g.map, at.x, at.y) + 4; }
     this.mobs.add(e);
     return e;
   }
@@ -618,7 +625,7 @@ export class Overrun {
     const g = this.g, m = ovMonster(p.mon || 'hunter'), at = this.spawnPoint();
     const e = g.spawnEnemy(m.id, 0, 0, 0, 1);
     e.hunt = true; e.turnedBy = p.pid; e.x = at.x; e.y = at.y;
-    e.maxHp = e.hp = m.hp; e.ov.hpK = 1;
+    e.maxHp = e.hp = m.hp; e.ov.hpK = e.ov.biteK = 1;
     if (m.fly) { e.ov.alt = standH(g.map, at.x, at.y) + 9; e.ov.vel = [0, 0, 0]; }
     if (m.boss) { e.shield = 0; e.shieldDown = true; e.armor = 0.15; } // a player's boss: a big health pool instead of the wave boss's plating
     p.enemy = e; p.enemyUid = e.uid; p.role = 'turned'; p.mon = m.id;
@@ -655,7 +662,7 @@ export class Overrun {
       if (e.data.id === 'moab') { this.balloons.spill(e); this.say('💥 The Sky Colossus is down!'); this.g.shake(12); }
       if (e === this.brute) { this.brute = null; this.say('💀 The Hive Brute is down!'); this.g.shake(10); }
       if (e.splitDone && !e.isSplitChild) continue; // split parent hands its kill points to its two children
-      const rawPts = e.ov.brute ? SURV.brutePts : (OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0);
+      const rawPts = e.ov.brute ? SURV.brutePts : Math.max(1, Math.round(((OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0)) * (e.ov.pay ?? 1))); // t231: a bigger horde pays the same in all
       this.credit(e, e.isSplitChild ? Math.round(rawPts * 0.55) : rawPts);
     }
     for (const p of this.players) {
@@ -692,16 +699,16 @@ export class Overrun {
     this.events(dt, prog);
     if (this.noSpawn) return;
     this.spawnT -= dt;
-    const n = this.survivors().length, cap = Math.round((6 + 13 * prog) * (1 + 0.35 * (crowd(n) - 1)) * (this.surging ? SURV.surgeCap : 1));
+    const n = this.survivors().length, grow = this.grow() * (1 + 0.25 * (n - 1)), cap = Math.min(this.horde, Math.round((6 + 13 * prog) * (1 + 0.35 * (crowd(n) - 1)) * this.grow() * (this.surging ? SURV.surgeCap : 1)));
     if (this.spawnT <= 0) {
-      this.spawnT = (3.0 - 1.8 * prog) / Math.sqrt(n) * (this.surging ? SURV.surgeGap : 1);
+      this.spawnT = (3.0 - 1.8 * prog) / Math.sqrt(n) / grow * (this.surging ? SURV.surgeGap : 1);
       if (this.mobs.size < cap) {
-        const at = this.spawnPoint(), hpMul = (1 + 0.5 * prog + 0.25 * (n - 1)) * this.late;
+        const at = this.spawnPoint(), pay = 1 / grow;
         const ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
         let r = Math.random() * tot, k = 0; while (k < ws.length - 1 && (r -= ws[k]) > 0) k++;
         const [id, , pack] = AI_MIX[k];
-        if (id === 'balloons') this.spawnFlock(at, prog, hpMul, cap - this.mobs.size);
-        else for (let i = 0; i < Math.min(pack, cap - this.mobs.size); i++) this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul);
+        if (id === 'balloons') this.spawnFlock(at, prog, grow, pay, cap - this.mobs.size);
+        else for (let i = 0; i < Math.min(pack, cap - this.mobs.size); i++) this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, 1, grow, pay);
       }
     }
   }
@@ -740,7 +747,7 @@ export class Overrun {
   private weaverCame = false; private weaverT = 0;
   spawnWeaver(prog: number): Enemy {
     const n = this.survivors().length, e = this.spawnMob('boss_weaver', this.spawnPoint(), (1 + 0.4 * prog + 0.25 * (n - 1)) * SURV.weaverHp * this.late);
-    e.ov.hpK = 1 + 0.25 * prog; e.shield = 0; e.shieldDown = true; e.armor = 0.15; this.say('🕸 THE WEAVER is hunting you. Hurt it to snap its webs!'); this.g.sfx('boss'); return e;
+    e.ov.hpK = e.ov.biteK = 1 + 0.25 * prog; e.shield = 0; e.shieldDown = true; e.armor = 0.15; this.say('🕸 THE WEAVER is hunting you. Hurt it to snap its webs!'); this.g.sfx('boss'); return e;
   }
   /** A Hive Brute: a charger (an ironback late on) with ×7 HP, ×1.7 size and a harder bite. */
   private spawnBrute(prog: number) {
@@ -767,8 +774,8 @@ export class Overrun {
     this.say(`📦 Supply drop — ${m} m ${dir}. Get there first!`);
     g.fx({ kind: 'ring', x: at.x, y: at.y, r: 60, color: OV_DROP.color, dur: 0.8 }); g.sfx('command', at.x, at.y);
     if (!this.noSpawn) { // the hive smells it too
-      const hpMul = 1 + 0.5 * prog;
-      for (let i = 0; i < SURV.dropGuards + 1; i++) { const a = (i / (SURV.dropGuards + 1)) * Math.PI * 2, q = this.landNear({ x: at.x + Math.cos(a) * this.px(9), y: at.y + Math.sin(a) * this.px(9) }); this.spawnMob(i === SURV.dropGuards ? 'hunter' : 'scavenger', q, hpMul); }
+      const G = SURV.dropGuards + Math.round(4 * prog);
+      for (let i = 0; i < G + 1; i++) { const a = (i / (G + 1)) * Math.PI * 2, q = this.landNear({ x: at.x + Math.cos(a) * this.px(9), y: at.y + Math.sin(a) * this.px(9) }); this.spawnMob(i === G ? 'hunter' : 'scavenger', q, 1, 1 + 0.5 * prog); }
     }
   }
   private clearDrop() { this.drop = null; this.stations = this.stations.filter((s) => s.id !== OV_DROP.id); }
@@ -805,32 +812,36 @@ export class Overrun {
       return;
     }
     if (!this.toSpawn && !this.mobs.size) { this.endRound(); return; }
+    // t231: the last few of a big round come back to the team if they got lost or stuck somewhere: a round can't hang on one bug
+    if (!this.toSpawn && this.mobs.size <= 4) {
+      if ((this.lostT += dt) > 35) { this.lostT = 0; for (const e of this.mobs) if (e.alive && !e.data.boss && !e.ov.brute && e.turnedBy < 0 && e.pathLen > this.px(4)) { const q = this.spawnPoint(); e.x = q.x; e.y = q.y; e.ov.stuckT = 0; if (e.ov.alt != null) e.ov.alt = standH(this.g.map, q.x, q.y) + 5; } }
+    } else this.lostT = 0;
     if (this.noSpawn || !this.toSpawn) return;
     const n = this.survivors().length, r = this.round;
-    const cap = Math.round(Math.min(RND.capMax, RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (crowd(n) - 1)));
+    const cap = Math.min(this.horde, Math.round((RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (crowd(n) - 1))));
     this.spawnT -= dt;
     if (this.spawnT > 0 || this.mobs.size >= cap) return;
-    this.spawnT = Math.max(RND.gapMin, RND.gap0 * Math.pow(0.9, r - 1)) / Math.sqrt(n) * (this.swarm ? 0.5 : 1);
-    const hpMul = Math.min(RND.hpMax, 1 + RND.hpPerRound * (r - 1)) * (1 + 0.25 * (n - 1)) * (this.swarm ? 0.6 : 1);
+    this.spawnT = Math.max(RND.gapMin, RND.gap0 * Math.pow(0.9, r - 1)) / Math.sqrt(n) / Math.sqrt(this.grow()) * (this.swarm ? 0.5 : 1);
+    const grow = this.grow() * (1 + 0.25 * (n - 1)), hpMul = this.swarm ? 0.6 : 1, biteK = grow * hpMul, pay = 1 / grow;
     let id = 'scavenger', pack = 2;
     if (!this.swarm && this.wormQuota > 0 && (this.toSpawn <= this.wormQuota + 2 || Math.random() < 0.35)) {
       id = 'worm_swarm'; pack = 1; this.wormQuota--;
     } else if (!this.swarm) {
       const prog = Math.min(1, (r - 1) / 14), ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
       let x = Math.random() * tot, k = 0; while (k < ws.length - 1 && (x -= ws[k]) > 0) k++;
-      id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], 2);
+      id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], r < 6 ? 2 : 4);
     }
     const at = this.spawnPoint(); if (this.raid) id = 'balloons';
-    if (id === 'balloons') this.toSpawn -= this.spawnFlock(at, Math.min(1, (r - 1) / 14), hpMul, Math.min(this.toSpawn, Math.max(1, cap - this.mobs.size)));
-    else for (let i = 0; i < Math.min(pack, this.toSpawn, cap - this.mobs.size); i++) { this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul); this.toSpawn--; }
+    if (id === 'balloons') this.toSpawn -= this.spawnFlock(at, Math.min(1, (r - 1) / 14), biteK, pay, Math.min(this.toSpawn, Math.max(1, cap - this.mobs.size)));
+    else for (let i = 0; i < Math.min(pack, this.toSpawn, cap - this.mobs.size); i++) { this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul, biteK, pay); this.toSpawn--; }
     this.roundLeft = this.toSpawn + this.mobs.size;
   }
   private startRound() {
     const n = Math.max(1, this.survivors().length);
     this.round++; this.swarm = this.round % RND.swarmEvery === 0; this.raid = this.round >= RAID.from && this.round % RAID.every === RAID.from;
-    if (this.raid && this.round >= RAID.boss) this.spawnColossus(Math.min(RND.hpMax, 1 + 0.1 * (this.round - RAID.boss)) * (1 + 0.25 * (n - 1)));
+    if (this.raid && this.round >= RAID.boss) this.spawnColossus(Math.min(RND.growMax, 1 + 0.1 * (this.round - RAID.boss)) * (1 + 0.25 * (n - 1)));
     if (this.round % SURV.weaverRound === SURV.weaverRound - 1) this.spawnWeaver(Math.min(1, this.round / 15));
-    let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)));
+    let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)) * this.grow() * (1 + 0.25 * (n - 1)));
     if (this.swarm) count = Math.round(count * 1.3);
     this.toSpawn = this.roundTotal = Math.min(RND.maxCount, count); this.roundLeft = this.toSpawn;
     this.wormQuota = !this.swarm && !this.raid && this.round >= 2 && (this.round % 2 === 0 || this.round >= 6) ? Math.min(3, 1 + Math.floor(this.round / 4)) : 0;
@@ -982,7 +993,7 @@ export class Overrun {
       const x0 = e.x, y0 = e.y; this.moveMonster(g, e, ang, sp * dt, false, isWorm); if (turned) this.powers.stomp(e, Math.hypot(e.x - x0, e.y - y0) * this.S, run);
     } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
       const cls = turned, b = cls ? { dmg: cls.bite, every: cls.every } : OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };
-      ov.biteCd = b.every; this.bite(g, e, tgt, b.dmg * (e.ov.brute ? SURV.bruteBite : e.ov.hpK ?? 1));
+      ov.biteCd = b.every; this.bite(g, e, tgt, b.dmg * (e.ov.brute ? SURV.bruteBite : !(tgt instanceof Unit) ? 1 : (e.ov.biteK ?? 1) * (turned ? 1 : HORDE.bite))); // t231: towers are bitten at early-game strength all match
     }
     e.ang = ang;
     if (d.webber) { // t217: hook them from afar when nothing stands between, then skitter in for the meal
@@ -991,7 +1002,7 @@ export class Overrun {
     }
     if (e.turnedBy >= 0 && ov.abilCd <= 0 && prey && pd < this.px(d.id === 'brood' || d.id === 'boss_scarab' ? 22 : d.id === 'boss_dreadnought' ? 6 : 13)) this.monsterAbility(g, e); // an AI squadmate's monster uses its ability too
     if (turned?.ability2 && prey && pd < this.px(20)) this.monsterAbility(g, e, 2);
-    if (d.spawns) { ov.spawnT -= dt; if (ov.spawnT <= 0) { ov.spawnT = d.spawns.every * 1.6; if (this.mobs.size < 40) for (let i = 0; i < 2; i++) this.spawnMob(d.spawns.id, { x: e.x + (i ? 14 : -14), y: e.y + 10 }, 1); } }
+    if (d.spawns) { ov.spawnT -= dt; if (ov.spawnT <= 0) { ov.spawnT = d.spawns.every * 1.6; if (this.mobs.size < this.horde) for (let i = 0; i < 2; i++) this.spawnMob(d.spawns.id, { x: e.x + (i ? 14 : -14), y: e.y + 10 }, 1); } }
     this.separate(g, e, me);
   }
   private stepWarden(g: Game, enemy: Enemy, target: Unit, distance: number, dt: number) {
@@ -1006,7 +1017,7 @@ export class Overrun {
       if (state.windup <= 0) {
         state.windup = undefined;
         state.biteCd = 1.7;
-        const dmg = 9 * (state.hpK ?? 1), back = g.melee.deflect(target, enemy.x, enemy.y, dmg); // t214: a raised shield sends the bolt home
+        const dmg = 9 * HORDE.bite * (state.biteK ?? 1), back = g.melee.deflect(target, enemy.x, enemy.y, dmg); // t214: a raised shield sends the bolt home
         if (back) { enemy.takeDamage(g, 420, 'energy', { x: target.x, y: target.y }, { src: target, ap: true }); g.fx({ kind: 'beam', x: target.x, y: target.y, x2: enemy.x, y2: enemy.y, color: '#ffe9a0', width: 3, dur: .22 }); if (!enemy.alive) g.melee.reward(target, enemy); }
         const took = back ? 0 : target.takeDamage(g, dmg, { x: enemy.x, y: enemy.y, k: 'shot', e: enemy });
         const player = this.player(target.squad.owner);

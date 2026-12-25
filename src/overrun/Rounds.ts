@@ -129,8 +129,9 @@ export class Rounds {
     return { ...t, stats: { ...t.stats, attackRate: w.rate, damage: w.damage, range: w.range },
       weapon: { name: w.name, type: 'ballistic', hitscan: true, hitsAir: true, antiAir: true, armorPiercing: this.weapon !== 'marine', pierce: RACK_PIERCE[this.weapon] } };
   }
+  private get most() { return 6 + 2 * this.round; }
   private planArrival(u: Unit) {
-    const desired = Math.min(this.round < 3 ? 2 : 3, this.queue.length, 8 - this.ov.mobs.size);
+    const desired = Math.min(this.round < 3 ? 2 : 3, this.queue.length, this.most - this.ov.mobs.size);
     const angle = Math.random() * Math.PI * 2;
     const center = this.spot(u, angle, 33) ?? this.spot(u, angle, 23);
     if (!center || dist(center, u) < this.ov.px(7)) return false;
@@ -172,7 +173,8 @@ export class Rounds {
     if (this.wait > 0) {
       this.wait = Math.max(0, this.wait - dt);
       if (this.wait) return;
-      this.queue = [...waves[this.round++]];
+      const w = waves[this.round++], more = w.filter((id) => id !== 'bile_titan'); // t231: more bugs each round, as healthy as the first ones
+      this.queue = [...more.slice(0, 3 * (this.round - 1)), ...w];
       this.group = 0;
       this.delay = 0;
     }
@@ -186,7 +188,7 @@ export class Rounds {
           this.queue.unshift(...this.manifest.map(({ id }) => id));
         } else {
           for (const { id, point, role } of this.manifest) {
-            const enemy = spawn(id, point, 1 + .1 * (this.round - 1));
+            const enemy = spawn(id, point, 1); enemy.ov.biteK = 1 + .1 * (this.round - 1);
             if (role) {
               enemy.ov.reinforcement = role;
               enemy.ov.biteCd = 1 + (enemy.uid % 4) * .22;
@@ -200,7 +202,7 @@ export class Rounds {
         this.arrival = null;
         this.delay = 1.3;
       }
-    } else if (this.queue.length && this.ov.mobs.size < 8 && (this.delay -= dt) <= 0) {
+    } else if (this.queue.length && this.ov.mobs.size < this.most && (this.delay -= dt) <= 0) {
       if (!this.planArrival(u)) {
         // A player on an isolated ledge still gets a wave at a valid ground entrance.
         const point = this.ov.spawnPoint(), g = this.ov.g;

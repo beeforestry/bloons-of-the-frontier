@@ -49,7 +49,7 @@ async function keys() {
   let P = await open({ viewport: { width: 1000, height: 620 } }, 'knight'); const { pg, E, until } = P;
   check(P.cards.map((c) => c.id).join() === 'marine,odst,spartan,knight', `on foot only: ${P.cards.map((c) => c.id).join(', ')}`);
   const k = Object.fromEntries(P.cards.map((c) => [c.id, c])); check(k.marine.kit === 3 && k.odst.kit === 2 && k.spartan.kit === 1 && k.knight.kit === 0, 'the lighter the soldier, the more perks on the card');
-  check(/780/.test(k.knight.text) && /320/.test(k.knight.text), 'the knight\'s card shows health 780 and a shield of 320');
+  check(/3600/.test(k.knight.text) && /1920/.test(k.knight.text), "the knight's card shows health 3600 and a shield of 1920");
   let s = await P.m(); check(s.on && s.knight && s.arms && s.hp === 320, 'sword and shield in hand'); check(await E(() => !!document.querySelector('.ps-me .ps-shield')), 'the shield has a bar under the health');
   await pg.mouse.move(500, 310); await P.pack(3, 2.4); await P.blows(); await pg.mouse.down(); await pg.waitForTimeout(60); await pg.mouse.up();
   check(await P.did('slashR'), 'left click slashes'); check(await until(() => window.__game.g.enemies.every((e) => !e.alive)), 'and one slash fells all three'); await P.shot('slash');

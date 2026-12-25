@@ -1172,7 +1172,7 @@ export class Game {
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
   overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
-    pushStep?(g: Game, e: Enemy, dt: number): void; player?(pid: number): { hurtT: number } | null; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: { popped(e: Enemy, count: number): void }; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
+    pushStep?(g: Game, e: Enemy, dt: number): void; player?(pid: number): { hurtT: number } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: { popped(e: Enemy, count: number): void }; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;

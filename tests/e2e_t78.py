@@ -75,7 +75,7 @@ with sync_playwright() as p:
     check(nm == 'Orbital Drop Troopers', f'first-person HUD uses the Overrun display name ("{nm}")')
     print('me', me, 'possess', {k: ps[k] for k in ('kind', 'id', 'ovr')}, flush=True)
     check(me['role'] == 'survivor' and me['unit'] and me['unit']['id'] == 'odst' and ps['kind'] == 'unit' and ps['id'] == 'odst', 'first person as the chosen Drop Trooper')
-    check(me['unit']['max'] == 200, f"Overrun survivor HP (Drop Trooper 200) -> {me['unit']['max']}")
+    check(me['unit']['max'] == 1600, f"Overrun survivor HP (Drop Trooper 1600) -> {me['unit']['max']}")
     team = [q for q in pg.evaluate(ST)['players'] if q['bot']]
     check(len(team) == 1 and team[0]['role'] == 'survivor' and team[0]['unit'], 'AI squadmate spawned with the team')
     if team and team[0]['unit']:

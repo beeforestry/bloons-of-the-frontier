@@ -11,8 +11,9 @@ import { scaledRange } from '../core/scale';
 //   and runs OrganizeFarms().
 // Tiers are researched per troop type (g.unitTier) and apply to living units.
 // =============================================================================
+import { LEECH, OV_FOE } from '../overrun/data';
 import { ARMORY_FX } from '../data/armory';
-import { TargetingMode, type ManualCtl, type AbilityId, type Formation, type Stance, type UnitData, type UnitTier, type Vec } from '../core/types';
+import { TargetingMode, type ManualCtl, type AbilityId, type Formation, type Stance, type DamageType, type UnitData, type UnitTier, type Vec } from '../core/types';
 import { nextId, dist, rand } from '../core/math';
 import { BuffReceiver, Health, type Buffable } from '../systems/BuffSystem';
 import { pickTarget } from '../systems/TargetingSystem';
@@ -156,9 +157,16 @@ export class Unit implements Buffable {
 
   /** Projectile / acid / stomp damage. Garrisoned troops take reduced damage. */
   bitten(g: Game, n: number, e: import('./Enemy').Enemy) { this.takeDamage(g, n, { x: e.x, y: e.y, k: 'bite', e }); }
+  /** t231 life steal: part of the damage it deals mends it. */
+  leech(g: Game, dealt: number, type: DamageType) {
+    if (!this.alive || dealt <= 0) return; const h = this.health.heal(dealt * (!g.overrun ? LEECH.troop : type === 'melee' ? LEECH.blade : LEECH.gun)); if (h <= 0) return;
+    this.leeched += h; if (g.time - this.leechAt > 0.9) { this.leechAt = g.time; if (this.leeched >= 3) g.healNumber(this.x, this.y - 24, this.leeched); this.leeched = 0; }
+  }
+  private leeched = 0; private leechAt = 0;
   takeDamage(g: Game, n: number, by?: HurtBy): number {
     if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient) return 0; // collectors are immune + untargetable
-    if (by && this.mel && (n = g.melee.guard(this, n, by)) <= 0) return 0; // t214: the shield (or a parry) took it
+    const K = g.overrun?.foeHit ? OV_FOE : 1; if (g.overrun?.foeHit) n = g.overrun.foeHit(n, by?.e);
+    if (by && this.mel && (n = g.melee.guard(this, n / K, by) * K) <= 0) return 0; // t231: the shield keeps its own scale, health is what grew
     if (this.garrison) n *= 1 - this.garrison.gProtect();
     else if (g.inCover(this)) n *= 1 - COVER.reduce; // sandbags / barricade cover (t42)
     const took = this.health.damage(n);
