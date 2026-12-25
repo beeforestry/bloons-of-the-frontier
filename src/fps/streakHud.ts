@@ -6,6 +6,7 @@ import { MEDALS, REWARDS, type MedalId, type RewardId } from '../overrun/medals'
 import { medalSvg } from '../overrun/medalArt';
 import type { PerkAudio } from './perks';
 import './streak.css';
+import { tapButton } from '../ui/touchLayout';
 
 export interface StreakHost { root: HTMLElement; touchLayer: HTMLElement | null; ov: Overrun; g: Game; audio: PerkAudio; /** where the crosshair meets the ground, map px */ aim(): { x: number; y: number } }
 const SHOW = 3, HOLD = 1.7;
@@ -19,7 +20,7 @@ export class StreakHud {
     this.meter = document.createElement('div'); this.meter.className = 'sk'; this.meter.id = 'ps-streak'; this.meter.hidden = true;
     this.meter.innerHTML = `<div class="sk-n"><b>0</b><small>streak</small></div>${REWARDS.map((r) => `<button type="button" class="sk-r" data-id="${r.id}" title="${r.name}: ${r.at} kills without falling. ${r.blurb}"><span>${r.icon}</span><i></i><em>${r.at}</em><kbd>T</kbd></button>`).join('')}`;
     (h.touchLayer ?? h.root).appendChild(this.meter);
-    this.meter.querySelectorAll<HTMLButtonElement>('.sk-r').forEach((b) => b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); this.call(b.dataset.id as RewardId); }));
+    this.meter.querySelectorAll<HTMLButtonElement>('.sk-r').forEach((b) => tapButton(b, () => this.call(b.dataset.id as RewardId)));
   }
   private get me() { const p = this.h.ov.me; return p ? this.h.ov.medals.row(p) : null; }
   /** Call in a reward where you look (none given = the best you hold). */

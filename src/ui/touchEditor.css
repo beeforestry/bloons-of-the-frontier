@@ -1,0 +1,9 @@
+/* t228 control editor (touchEditor.ts) */
+#touch-editor { position: fixed; inset: 0; z-index: 9500; background: linear-gradient(#24404dfa, #101d24fa); touch-action: none; user-select: none; -webkit-user-select: none; font-family: var(--font-ui); color: #fff; }
+#touch-editor .te-stage > * { pointer-events: none; } #touch-editor .te-stage > [hidden] { display: none !important; }
+#touch-editor .te-sel { outline: 3px solid #ffd84a; outline-offset: 3px; } #touch-editor .ps-joy.home { opacity: .8; }
+.te-bar { position: absolute; z-index: 5; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(430px, calc(100vw - 260px)); box-sizing: border-box; padding: 8px 12px; border-radius: 12px; background: #0b1820ee; border: 1px solid #ffffff33; }
+.te-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .te-row b { flex: 1 1 100%; font-size: 14px; color: #ffe08a; } .te-row .btn { min-height: 40px; flex: 1; white-space: nowrap; padding-inline: 8px; }
+.te-bar label { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 30px; } .te-bar input { flex: 1; min-width: 0; height: 28px; touch-action: pan-x; } .te-bar output { width: 42px; text-align: right; }
+.te-turn { display: none; position: absolute; inset: 0; z-index: 6; background: #101d24; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; } .te-turn span { font-size: 56px; } .te-turn b { font-size: 21px; }
+@media (orientation: portrait) and (max-width: 700px) { .te-turn { display: flex; } }

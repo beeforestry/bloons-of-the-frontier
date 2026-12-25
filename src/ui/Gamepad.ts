@@ -92,7 +92,7 @@ function read(dt: number): PadState | null {
 }
 
 // ------------------------------------------------------------ menu / overlay navigation
-const MODALS = ['#bug-report', '#friends-box', '#service-record', '#combo-guide', '#ps-pause-ov:not([hidden])', '#pause-menu:not([hidden])', '#ov-screen:not([hidden])', '#gameover.show', '#menu.show'];
+const MODALS = ['#touch-editor', '#bug-report', '#friends-box', '#service-record', '#combo-guide', '#ps-pause-ov:not([hidden])', '#pause-menu:not([hidden])', '#ov-screen:not([hidden])', '#gameover.show', '#menu.show'];
 const FOCUSABLE = 'button, [role=button], a[href], input:not([type=hidden]), select, textarea, .card, .troop, .map-pick';
 
 function visible(el: Element): boolean {

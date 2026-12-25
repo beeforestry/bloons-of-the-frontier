@@ -19,6 +19,7 @@ import { cloudDome } from './clouds';
 import { walkBox, walkMaterial, WALK_GLB, strideM } from './walk3d';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import './possess.css';
+import { applyControls, controls, moveZone, place, saveControls, tapButton, thumb } from '../ui/touchLayout';
 import './perks.css'; // survival perks UI (kept out of perks.ts so the sim can load in node tests)
 import './hud.css'; // HUD polish layer (glass panels, health number, prompts)
 import type { FpSfxName, Game, Listener3d } from '../game/Game';
@@ -466,6 +467,7 @@ export class Possess {
       project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
     if (this.perkKit) { const a = this.perkKit.audio; fanfare.play = () => a.play('rankup'); }
     if (this.perkKit && !this.spec) this.streak = new StreakHud({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, ov: this.g.overrun as unknown as Overrun, g: this.g, audio: this.perkKit.audio, aim: () => this.aimGround() });
+    if (this.touch) applyControls(this.root); // t228: after every kit has added its buttons
     { // t218: tower defense gets the same build bar and tower panel, fed by its own shop and credits
       const td = !this.ovr && !this.isBug ? new TdBuild(this.g, () => this.obj, S) : null, h = (x: number, y: number) => standH(this.g.map, x, y);
       const ov = td ?? (this.ovr && this.obj instanceof Unit ? this.g.overrun as unknown as BuildOv & TowerMenuOv | null : null);
@@ -1331,7 +1333,7 @@ export class Possess {
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
       <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}${this.g.light === 'night' ? `<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp">🔦</button>` : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
-      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div>${this.touch ? '' : '<p class="ps-keys"></p>'}</div></div>`);
+      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div><div class="row" id="ps-ctl"></div>${this.touch ? '' : '<p class="ps-keys"></p>'}</div></div>`);
     { const k = this.root.querySelector('.ps-keys'), h = this.root.querySelector('.ps-help'); if (k && h) k.innerHTML = h.innerHTML.replace(/ · H hides this/, ''); setTimeout(() => h?.classList.add('gone'), 12000); } // the full list stays one key away
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
     this.root.insertAdjacentHTML('beforeend', `<div class="ps-curtain" id="ps-curtain" aria-hidden="true"><div><small>${this.g.overrun?.rounds ? 'Breakwater' : (this.g.overrun as unknown as { hiveRounds?: boolean } | null)?.hiveRounds ? 'Hive Rounds' : this.ovr ? 'Overrun' : 'Deploying'} · ${esc(this.g.map.name)}</small><b>${esc(name)}</b><i><em></em></i></div></div>`);
@@ -1373,12 +1375,19 @@ export class Possess {
     }
     this.mini = this.root.querySelector('#ps-mini') as HTMLCanvasElement; this.miniImg.src = assetUrl(this.g.map.image);
   }
-  private setPause(on: boolean) { const g = this.g; if (g.netPause) g.netPause(on); else g.paused = on; }
+  private padRow = () => {};
+  private setPause(on: boolean) { this.padRow(); const g = this.g; if (g.netPause) g.netPause(on); else g.paused = on; }
   private bindInput() {
     const cv = this.renderer.domElement, $ = (id: string) => this.root.querySelector('#ps-' + id) as HTMLElement;
     $('exit').onclick = $('pexit').onclick = () => this.exit();
     $('pause').onclick = () => this.setPause(true);
     $('resume').onclick = () => { this.setPause(false); if (!this.touch) void cv.requestPointerLock?.(); };
+    { // t228: your own controls
+      const row = $('ctl'), add = (label: () => string, fn: () => void) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = label(); b.onclick = () => { fn(); b.textContent = label(); }; row.append(b); return b; };
+      if (this.touch) add(() => '🎛 Button layout', () => void import('../ui/touchEditor').then((m) => m.openTouchEditor(() => applyControls(this.root)))).id = 'ps-layout';
+      const steps = [0.5, 0.75, 1, 1.25, 1.5, 2], pads = [add(() => `🎮 Look speed ${Math.round(controls.padLook * 100)}%`, () => { controls.padLook = steps[(steps.indexOf(controls.padLook) + 1) % steps.length]; saveControls(); }), add(() => `🎮 Sticks: ${controls.swap ? 'swapped' : 'normal'}`, () => { controls.swap = !controls.swap; saveControls(); })];
+      this.padRow = () => { for (const b of pads) b.hidden = !pad.connected && !pad.active; };
+    }
     for (const id of ['exit', 'pause']) $(id).onpointerdown = (e) => e.stopPropagation();
     this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerdown = (e) => e.stopPropagation(); b.onclick = () => b.dataset.bug ? this.bugAbility(+b.dataset.bug) : this.ability(b.dataset.ab as AbilityId); });
     cv.addEventListener('wheel', (e) => { if (this.build?.active) { e.preventDefault(); this.build.cycle(e.deltaY > 0 ? 1 : -1); } else if (this.melee.on && !this.spec && !this.g.paused) { e.preventDefault(); this.melee.wheel(e.deltaY); } }, { passive: false });
@@ -1403,8 +1412,9 @@ export class Possess {
     addEventListener('keydown', this.onKey, true); addEventListener('keyup', this.onKeyUp, true);
     // touch: left 40% = move stick (troops), elsewhere = look drag; FIRE button
     const tl = $('touch');
+    thumb.look = (dx, dy) => { const k = 2.2 * this.onTarget * controls.look; this.look(dx * k, dy * k); };
     tl.addEventListener('pointerdown', (e) => {
-      if (!this.isTower && !this.spec && e.clientX < innerWidth * 0.4 && this.joy.id < 0 && this.el.joy) { this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; this.el.joy.classList.remove('home'); Object.assign(this.el.joy.style, { display: 'block', left: e.clientX - 60 + 'px', top: e.clientY - 60 + 'px' }); }
+      if (!this.isTower && !this.spec && moveZone(e.clientX, innerWidth) && this.joy.id < 0 && this.el.joy) { this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; this.el.joy.classList.remove('home'); Object.assign(this.el.joy.style, { display: 'block', left: e.clientX - 60 + 'px', top: e.clientY - 60 + 'px', right: 'auto', bottom: 'auto', translate: 'none', scale: '1' }); }
       else if (this.lookId < 0) { this.lookId = e.pointerId; this.lookX = e.clientX; this.lookY = e.clientY; }
     });
     tl.addEventListener('pointermove', (e) => {
@@ -1412,9 +1422,9 @@ export class Possess {
         let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy; const L = Math.hypot(dx, dy); if (L > 50) { dx *= 50 / L; dy *= 50 / L; }
         this.joy.x = dx / 50; this.joy.y = dy / 50; (this.el.joy.firstElementChild as HTMLElement).style.transform = `translate(${dx}px,${dy}px)`;
         if (this.joy.y < -0.92 && Math.abs(this.joy.x) < 0.45 && this.canRun && !this.ads && !this.sprint) this.sprint = true; // t142: stick pushed to the top edge = sprint
-      } else if (e.pointerId === this.lookId) { const k = 2.2 * this.onTarget; this.look((e.clientX - this.lookX) * k, (e.clientY - this.lookY) * k); this.lookX = e.clientX; this.lookY = e.clientY; }
+      } else if (e.pointerId === this.lookId) { thumb.look(e.clientX - this.lookX, e.clientY - this.lookY); this.lookX = e.clientX; this.lookY = e.clientY; }
     });
-    const up = (e: PointerEvent) => { if (e.pointerId === this.joy.id) { this.joy.id = -1; this.joy.x = this.joy.y = 0; this.el.joy.removeAttribute('style'); this.el.joy.classList.add('home'); (this.el.joy.firstElementChild as HTMLElement).style.transform = ''; } if (e.pointerId === this.lookId) this.lookId = -1; };
+    const up = (e: PointerEvent) => { if (e.pointerId === this.joy.id) { this.joy.id = -1; this.joy.x = this.joy.y = 0; this.el.joy.removeAttribute('style'); place(this.el.joy, 'joy'); this.el.joy.classList.add('home'); (this.el.joy.firstElementChild as HTMLElement).style.transform = ''; } if (e.pointerId === this.lookId) this.lookId = -1; };
     tl.addEventListener('pointerup', up); tl.addEventListener('pointercancel', up);
     const fire = this.el.fire;
     // fire like a mobile shooter: hold to shoot, and drag the same thumb on the button to aim while firing
@@ -1425,14 +1435,14 @@ export class Possess {
     });
     fire.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.fireId) return; e.stopPropagation();
-      const k = 2.2 * this.onTarget; this.look((e.clientX - this.fireX) * k, (e.clientY - this.fireY) * k); this.fireX = e.clientX; this.fireY = e.clientY;
+      thumb.look(e.clientX - this.fireX, e.clientY - this.fireY); this.fireX = e.clientX; this.fireY = e.clientY;
     });
     // t142 touch action buttons: sprint (toggle; also full forward on the stick), aim (toggle), use (vehicle / buy), build
-    const tb = (id: string, fn: () => void) => { const b = this.root.querySelector<HTMLElement>('#ps-' + id); if (!b) return; b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); fn(); }); };
+    const tb = (id: string, fn: () => void, now?: () => boolean) => { const b = this.root.querySelector<HTMLElement>('#ps-' + id); if (b) tapButton(b, fn, now); }; // t228: tap = press, slide = look
     tb('tsprint', () => { if (!this.canRun) return; this.sprint = !this.sprint; if (this.sprint) this.setAds(false); });
-    tb('tads', () => { if (this.melee.on) { this.sprint = false; this.melee.guard('touch', true); return; } this.setAds(!this.ads); if (this.ads) this.sprint = false; });
+    tb('tads', () => { if (this.melee.on) { this.sprint = false; this.melee.guard('touch', true); return; } this.setAds(!this.ads); if (this.ads) this.sprint = false; }, () => this.melee.on);
     { const g = $('tads'); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) g?.addEventListener(ev, () => this.melee.guard('touch', false)); } // t214: the guard is up while your thumb is
-    tb('tover', () => this.melee.blow(1)); tb('tstab', () => this.melee.blow(2)); tb('tsword', () => { if (this.bayonet()) return; if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); });
+    tb('tover', () => this.melee.blow(1), () => true); tb('tstab', () => this.melee.blow(2), () => true); tb('tsword', () => { if (this.bayonet()) return; if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); }, () => this.melee.bayonet || this.melee.knight);
     tb('go', () => this.startWave());
     tb('tlamp', () => this.lampToggle());
     tb('tuse', () => { if (!this.interact()) this.toggleVehicle(); });
@@ -1450,7 +1460,8 @@ export class Possess {
   private padInput(s: PadState, dt: number): string {
     if (!this.alive) return '';
     const curve = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 1.7);
-    const px = (2.9 / 0.0022) * dt * (this.ctl.target ? 0.55 : 1); // ~2.9 rad/s at full tilt
+    if (controls.swap) s = { ...s, lx: s.rx, ly: s.ry, rx: s.lx, ry: s.ly };
+    const px = (2.9 / 0.0022) * dt * controls.padLook * (this.ctl.target ? 0.55 : 1); // ~2.9 rad/s at full tilt
     if (s.rx || s.ry) this.look(curve(s.rx) * px, curve(s.ry) * px * 0.75);
     if (this.spec) {
       if (s.pressed(BTN.B)) { this.exit(); return ''; } if (s.pressed(BTN.START)) { this.setPause(true); return ''; }

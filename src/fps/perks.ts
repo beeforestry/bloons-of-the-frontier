@@ -11,6 +11,7 @@
 //    volume / mute setting applies.
 // The sim side (perkFx, perkOnHit, perkStep, perkWhy) is host-authoritative and DOM-free; the rest is first-person UI.
 // =============================================================================
+import { tapButton } from '../ui/touchLayout';
 import type { Overrun, OvPlayer } from '../overrun/Overrun';
 import type { Enemy } from '../entities/Enemy';
 import type { Unit } from '../entities/Unit';
@@ -287,7 +288,7 @@ export class FpPerkKit {
     this.ammo = this.hud.querySelector('.pk-ammo')!; this.owned = this.hud.querySelector('.pk-owned')!;
     if (h.touchLayer) for (const [cls, html, fn] of [['pk-treload', '↻<small>RELOAD</small>', () => this.reload()], ['pk-tshop', '🧪<small>PERKS</small>', () => this.shop.toggle()]] as [string, string, () => void][]) {
       const b = document.createElement('button'); b.className = 'pk-tb ' + cls; b.id = cls; b.innerHTML = html;
-      b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); fn(); });
+      tapButton(b, fn);
       h.touchLayer.appendChild(b); this.btns.push(b);
     }
     h.g.onDmg = (key, n, crit, color) => {
