@@ -29,11 +29,16 @@ async function run(map, w, h, touch) {
   }, id);
   const st = (uid) => pg.evaluate((uid) => { const ov = window.__overrun.ov, t = window.__game.g.towers.find((x) => x.uid === uid), m = window.__possess.cur.towerMenu, el = document.querySelector('.ps-tower');
     return { focus: m.focus?.uid === uid, shown: !el.hidden, text: el.innerText.replace(/\s+/g, ' '), n: el.querySelectorAll('button').length, pts: ov.me.points, towers: ov.me.towers, tier: t?.tier ?? -1, branch: t?.branch ?? null, name: t?.t.name, dmg: t?.t.combat?.damage, up: t ? ov.towerUpCost(t) : 0, sell: t ? ov.towerSell(t) : 0 }; }, uid);
-  const act = async (a) => { if (touch) { const q = await pg.evaluate((a) => { const r = document.querySelector(`.ps-tower [data-a="${a}"]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, a); await pg.touchscreen.tap(q.x, q.y); } else await pg.keyboard.press({ 0: 'u', 1: 'i', sell: 'x' }[a]); await pg.waitForTimeout(350); };
+  const act = async (a) => { if (touch) { const q = await pg.evaluate((a) => { const r = document.querySelector(`.ps-tower [data-a="${a}"]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, a); await pg.touchscreen.tap(q.x, q.y); } else await pg.keyboard.press({ 0: 'u', 1: 'i', sell: 'x', open: 'u', close: 'o' }[a]); await pg.waitForTimeout(350); };
   const until = (uid) => pg.waitForFunction((uid) => window.__possess.cur.towerMenu.focus?.uid === uid, uid, { timeout: 20000 }).then(() => true, () => false);
   const a = await put('dart_monkey'); if (a.why) { check(false, 'tower placed: ' + a.why); await ctx.close(); return; }
-  check(await until(a.uid), 'looking at your tower opens its panel'); await pg.waitForTimeout(200);
-  let s = await st(a.uid), p0 = s.pts, c0 = s.up; const t0 = s; check(s.shown && s.n === 2 && c0 === 140, `next tier and sell are offered (${s.text.slice(0, 90)})`);
+  check(await until(a.uid), 'looking at your tower shows its button'); await pg.waitForTimeout(200);
+  const box = () => pg.evaluate(() => { const r = document.querySelector('.ps-tower').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+  let q = await st(a.uid); const b0 = await box(); check(q.n === 1 && q.tier === 0 && b0[1] <= 40, `only a small button at first (${b0.join('×')}, ${q.text})`); if (shots) await pg.screenshot({ path: `${shots}/tm_${map}_${w}_shut.png` });
+  if (!touch) { await act('sell'); await act('sell'); check((await st(a.uid)).tier === 0, 'X sells nothing while it is closed'); }
+  const pts0 = q.pts; await act('open'); q = await st(a.uid); check(q.n === 3 && q.tier === 0 && q.pts === pts0, `it opens the panel and buys nothing (${(await box()).join('×')})`);
+  await act('close'); q = await st(a.uid); check(q.n === 1 && q.shown, 'the X closes it again'); await act('open');
+  let s = await st(a.uid), p0 = s.pts, c0 = s.up; const t0 = s; check(s.shown && s.n === 3 && c0 === 140, `next tier and sell are offered (${s.text.slice(0, 90)})`);
   if (shots) await pg.screenshot({ path: `${shots}/tm_${map}_${w}.png` });
   const clear = async (what) => {
     if (!touch) return;
@@ -42,21 +47,21 @@ async function run(map, w, h, touch) {
     check(!hit.length && mid, `${what} covers no control nor the crosshair` + (hit.length ? ': ' + hit : ''));
   }; await clear('the panel');
   await act('0'); s = await st(a.uid); check(s.tier === 1 && s.pts === p0 - c0, `upgrade to tier 2 costs ${c0} ★ (${p0} → ${s.pts})`);
-  check(s.n === 3, 'the last tier offers its two branches'); await clear('the branch panel'); if (shots) await pg.screenshot({ path: `${shots}/tm_${map}_${w}_branch.png` });
+  check(s.n === 4, 'the last tier offers its two branches'); await clear('the branch panel'); if (shots) await pg.screenshot({ path: `${shots}/tm_${map}_${w}_branch.png` });
   p0 = s.pts; c0 = s.up; await act('1'); s = await st(a.uid);
   check(s.tier === 2 && s.branch === 1 && s.pts === p0 - c0, `branch 2 is taken for ${c0} ★ (${s.name})`);
   check(s.dmg >= t0.dmg && s.text.includes('Fully upgraded'), `it hits at least as hard (${t0.dmg} → ${s.dmg}) and is maxed`);
   p0 = s.pts; await act('sell'); let s2 = await st(a.uid); check(s2.tier === 2 && s2.pts === p0 && /again/i.test(s2.text), 'one sell press only asks');
   await act('sell'); s2 = await st(a.uid); check(s2.tier === -1 && s2.pts === p0 + s.sell && s2.towers === s.towers - 1 && !s2.shown, `the second sells it for ${s.sell} ★ and frees a slot`);
   if (!touch) {
-    const b = await put('stone_wall'); await until(b.uid);
+    const b = await put('stone_wall'); await until(b.uid); await act('open');
     await pg.evaluate(() => { window.__overrun.ov.me.points = 5; }); await act('0'); s = await st(b.uid); check(s.tier === 0 && s.pts === 5, 'no points: refused, nothing is spent');
     const x = await pg.evaluate((uid) => { const ov = window.__overrun.ov, t = window.__game.g.towers.find((q) => q.uid === uid), u = ov.me.unit, ox = u.x; ov.me.points = 5000; const own = t.owner; t.owner = 7; const other = ov.action(ov.me.pid, 'sell', { uid }); t.owner = own; u.x += ov.px(40); const far = ov.action(ov.me.pid, 'upgrade', { uid, b: 0 }); u.x = ox; return { other, far, bad: ov.action(ov.me.pid, 'sell', { uid: -1 }), tier: t.tier }; }, b.uid);
     check(!!x.other && !!x.far && !!x.bad && x.tier === 0, `host refuses other players' towers, far ones and unknown ids (${x.other} / ${x.far} / ${x.bad})`);
     const pd = await pg.evaluate((uid) => { // controller: Y upgrades, D-pad down twice sells (standard mapping: 3 = Y, 13 = down)
       const c = window.__possess.cur, g = window.__game.g, on = (b) => c.padInput({ lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, pressed: (x) => x === b }, 0.016), t = g.towers.find((q) => q.uid === uid);
-      on(3); const tier = t.tier; on(13); const still = g.towers.includes(t); on(13); return { tier, still, gone: !g.towers.includes(t) }; }, b.uid);
-    check(pd.tier === 1 && pd.still && pd.gone, `controller: Y upgrades, D-pad down twice sells (${JSON.stringify(pd)})`);
+      window.__possess.cur.towerMenu.toggle(false); on(13); on(3); const t0 = t.tier; on(1); const shut = !c.towerMenu.open && !!window.__possess.cur; on(3); on(3); const tier = t.tier; on(13); const still = g.towers.includes(t); on(13); return { t0, shut, tier, still, gone: !g.towers.includes(t) }; }, b.uid);
+    check(pd.t0 === 0 && pd.shut && pd.tier === 1 && pd.still && pd.gone, `controller: Y opens, B closes, Y upgrades, D-pad down twice sells (${JSON.stringify(pd)})`);
     const e = await put('stone_wall'); await until(e.uid);
     await pg.evaluate(() => { const c = window.__possess.cur; c.yaw += Math.PI; }); check(await pg.waitForFunction(() => document.querySelector('.ps-tower').hidden, null, { timeout: 15000 }).then(() => true, () => false), 'looking away closes the panel ' + JSON.stringify(await pg.evaluate(() => { const m = window.__possess.cur.towerMenu.focus, u = window.__overrun.ov.me.unit; return m && { id: m.data.id, d: Math.hypot(m.x - u.x, m.y - u.y) }; })));
   }

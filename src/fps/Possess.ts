@@ -1492,13 +1492,13 @@ export class Possess {
       if (s.pressed(BTN.RB)) this.melee.blow(1); if (s.pressed(BTN.X)) this.melee.blow(2); if (s.pressed(BTN.A)) this.melee.blow(3);
     }
     if (this.melee.canDraw && s.pressed(BTN.LEFT) && !this.g.overrun?.rounds?.exploring) this.swordToggle();
-    if (s.pressed(BTN.B)) { this.exit(); return ''; }
+    if (s.pressed(BTN.B)) { if (!this.towerMenu?.toggle(false)) this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
     if (this.g.overrun?.rounds?.exploring && s.pressed(BTN.LEFT)) { this.g.overrun.rounds.begin(); return 'Round starting'; }
     if (s.pressed(BTN.R3)) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.streak?.call(); }
     const wv = !this.ovr && !this.el.go?.hidden; if (wv && s.pressed(BTN.LEFT)) { this.startWave(); return 'Wave called'; } // t218
-    const tm = this.towerMenu?.focus ? this.towerMenu : null; // t193: looking at your own tower, Y and D-pad up / down work on it
-    if (s.pressed(BTN.Y) && !this.interact() && !tm?.upgrade(0)) this.toggleVehicle();
+    const near = this.towerMenu?.focus ? this.towerMenu : null, tm = near?.open ? near : null; // t193: looking at your own tower, Y opens its panel (t232), then Y and D-pad up / down work on it
+    if (s.pressed(BTN.Y) && !this.interact() && !near?.upgrade(0)) this.toggleVehicle();
     if (tm && s.pressed(BTN.UP)) tm.upgrade(1);
     if (tm && s.pressed(BTN.DOWN)) tm.sell();
     if (this.isBug) { if (s.pressed(BTN.A)) this.bugAbility(); if (s.pressed(BTN.X)) this.bugAbility(2); return `RT ${this.isFly ? 'Bomb' : 'Bite'} · L3 Run · Ⓐ/Ⓧ Abilities${this.isFly ? ' · Look up / down to climb / dive' : ''} · Ⓑ Tactical map · ☰ Pause`; }
@@ -1512,7 +1512,7 @@ export class Possess {
       return `${this.old?.arm === 'bow' ? 'RT Hold: draw, let go: shoot' : 'RT Fire'}${this.melee.bayonet ? ' · RB Bayonet' : ''} · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Exit`;
     }
     if (this.lamps && s.pressed(BTN.DOWN) && (!tm || tm.focus === tm.self)) this.lampToggle();
-    return `RT Fire${wv ? ' · ◀ Start wave' : ''}${this.build ? ' · ⧉ Build' : ''}${tm ? ' · Ⓨ Upgrade' : ''}${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
+    return `RT Fire${wv ? ' · ◀ Start wave' : ''}${this.build ? ' · ⧉ Build' : ''}${near ? ' · Ⓨ Upgrade' : ''}${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
   private onUp = (e?: MouseEvent) => { if (e && e.button === 2) { this.setAds(false); return; } this.firing = false; };
   // t74: Marksman Scout aim-down-scope (hold RMB or Shift): FOV zoom, slower look, scope sight picture
@@ -1690,10 +1690,11 @@ export class Possess {
     e.stopImmediatePropagation(); // the 2D game's hotkeys (WASD pan, Space, Q...) don't apply while possessed
     if (!this.build?.active && this.perkKit?.key(k, e.repeat)) return; // V perks (and the shop's own keys while it is open)
     if (k === 'escape' && this.build?.active) { this.build.toggle(false); return; } // Esc first closes the build bar
+    if (k === 'escape' && this.towerMenu?.toggle(false)) return; // t232: then the tower panel
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
     if (k === 'b' && this.build && !e.repeat) { if (!this.build.toggle()) { this.g.toast(!this.ovr ? "You can't build right now" : this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } return; }
     if (this.build?.active && /^Digit[0-9]$/.test(e.code)) { const d = +e.code.slice(5); this.build.select((d || 10) - 1 + (e.shiftKey ? 10 : 0)); return; } // 1-9, 0 = 10th, Shift+1.. = 11th.. tower while building
-    if (!e.repeat && !this.g.paused && (k === 'u' ? this.build?.research() || this.towerMenu?.upgrade(0) : k === 'i' ? this.towerMenu?.upgrade(1) : k === 'x' ? this.towerMenu?.sell() : false)) return; // t193
+    if (!e.repeat && !this.g.paused && (k === 'u' ? this.build?.research() || this.towerMenu?.upgrade(0) : k === 'i' ? this.towerMenu?.upgrade(1) : k === 'x' ? this.towerMenu?.sell() : k === 'o' ? this.towerMenu?.toggle() : false)) return; // t193
     if (!this.ovr && this.build && !e.repeat && (k === 'n' || k === 'm' || k === 'j')) { // t219: straight to the troops / barrage / heal drop (M and J as on the map)
       if (!this.g.paused) { if (k === 'n') this.build.open(TdBuild.TROOPS, 0); else this.build.open(TdBuild.POWERS, k === 'm' ? 0 : 1); } return;
     }

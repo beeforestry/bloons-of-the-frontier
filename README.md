@@ -729,6 +729,9 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Tower panel on demand (t232)
+In first person, aiming at your own tower only shows a small button (name and price). Tap it, or press U / O or gamepad Y, to open the upgrade panel, now smaller; its ✕, O, Esc or gamepad B closes it, and looking away for 3 seconds does too. The first press never buys anything. Test: `node tests/e2e_tower_menu.mjs`.
+
 ### Sturdier troops and turrets, life steal, a growing horde (t231)
 Survival numbers (`src/overrun/data.ts`): gun troops have 1500-1800 health, the Knight 3600 and a 1920 shield. Turrets have x6 health in survival and x2 on the lanes (`TOWER_HP`). Whoever deals damage mends with part of it (`LEECH`: guns 10%, blades 25%, turrets 15%, tower-defense troops 3%; overkill doesn't count). Ordinary bugs keep their early-game health for the whole match; the horde grows instead (`RND.growPerRound`, `HORDE`: up to 60 alive at once, 38 when a phone hosts), in Hive Rounds, timed and timeless matches, and pays about the same per round in all. Their bite on survivors still gets stronger, and bosses, Hive Brutes and players' monsters hit survivors x6 (`OV_FOE`) so they stay dangerous. Test: `npm run test:horde`.
 The Reactor building shows our own model again (it changes with every tier); the generated `bldg_reactor_trellis.glb` is no longer loaded.
