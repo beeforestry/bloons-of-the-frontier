@@ -31,7 +31,7 @@ export type RewardId = 'recon' | 'mortar' | 'gunship';
 export interface Reward { id: RewardId; name: string; icon: string; at: number; blurb: string }
 /** Streak rewards, cheapest first. After the last one the count starts over. */
 export const REWARDS: Reward[] = [
-  { id: 'recon', name: 'Recon Sweep', icon: '📡', at: 7, blurb: 'every monster marked, the team hits 20% harder' },
+  { id: 'recon', name: 'Recon Sweep', icon: '📡', at: 7, blurb: 'the whole team hits 20% harder for 18 s' },
   { id: 'mortar', name: 'Mortar Barrage', icon: '💥', at: 14, blurb: 'shells rain where you look' },
   { id: 'gunship', name: 'Gunship', icon: '🚁', at: 24, blurb: 'circles over you and shoots what comes near' },
 ];

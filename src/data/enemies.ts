@@ -39,7 +39,7 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
     BUG({ id: 'ironback', name: 'Ironback', sprite: 'bug_ironback', hp: 60, speed: 40, color: '#6f7780', armored: 0.8, heavy: true, scrap: 10, meleeDps: 12, bounty: 14, leak: 4, size: 64, radius: 20, swarm: 2, dropChance: 0.2 }),
     BUG({ id: 'warden', name: 'Shield Warden', sprite: 'bug_warden', hp: 40, shield: 50, speed: 46, color: '#46c6e8', heavy: true, scrap: 8, meleeDps: 8, bounty: 12, leak: 3, size: 58, radius: 18, swarm: 3, dropChance: 0.2 }),
     // t202: area debuffer: his smoke makes towers and troops fire 30 % slower. Kill him first, or move the troops out.
-    BUG({ id: 'apiarist', name: 'Futuristic Beekeeper', sprite: 'bug_apiarist', hp: 55, speed: 50, color: '#d9b36a', smoker: { every: 5.5, radius: 130, cloud: 4.5, last: 4.5, slow: 0.3 }, meleeDps: 5, bounty: 16, leak: 3, scrap: 6, size: 62, radius: 14, swarm: 0, dropChance: 0.25 }),
+    BUG({ id: 'apiarist', name: 'Futuristic Beekeeper', sprite: 'bug_apiarist', hp: 90, speed: 50, color: '#d9b36a', smoker: { every: 5.5, radius: 230, cloud: 6, last: 4.5, slow: 0.3 }, meleeDps: 5, bounty: 22, leak: 3, scrap: 6, size: 62, radius: 14, swarm: 0, dropChance: 0.25 }),
     // ---- t28 multi-phase bosses. Phase 1: heavy plating + energy shield. Phase 2 (<50% HP):
     // sub-wave spawns and attacks that target YOUR turrets & troops. Never hypnotizable.
     BUG({ id: 'boss_scarab', name: 'Heavy Scarab Walker', sprite: 'boss_scarab', hp: 1000, shield: 200, speed: 15, color: '#8a6f4a', boss: true, heavy: true, scrap: 70,

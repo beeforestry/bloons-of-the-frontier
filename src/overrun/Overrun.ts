@@ -36,7 +36,7 @@ import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import { rawH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RND, ENDLESS, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -49,7 +49,7 @@ export interface OvPlayer {
   /** survival perks + weapon mods bought in first person (src/fps/perks.ts) */
   fp: string[];
   /** t197: falls so far, where the body lies while down, revive progress (0..1), who is reviving them (pid, -1 = nobody) */
-  revives?: number; /** t214: has its class's own perks */ kitted?: boolean; downs: number; bodyX: number; bodyY: number; reviveK: number; reviver: number;
+  revives?: number; /** t214: has its class's own perks; t224: which of them, so changing character swaps them and keeps what was bought */ kitted?: boolean; kit?: string[]; /** t224: how much of the knight's shield was left when he changed */ shieldK?: number; downs: number; bodyX: number; bodyY: number; reviveK: number; reviver: number;
 }
 export interface OvOpts { rounds?: boolean; hiveRounds?: boolean; minutes: number; bots: number; humans: number[]; localPid: number }
 type Snap = { ph: string; /** t223: seconds played, without a limit */ el?: number; tl: number; tt: number; res: string; pl: unknown[][]; fd: [number, string][]; lb?: (string | number)[][]; ml?: number[][]; md?: ReturnType<Medals['snap']>; rd?: number[]; st?: [string, number, number][]; og?: string; ev?: number[] };
@@ -181,6 +181,7 @@ export class Overrun {
     if (a === 'streak') return this.medals.use(p, String(d.id ?? ''), Number(d.x), Number(d.y));
     if (a === 'place') return this.place(p, String(d.id ?? ''), { x: +(d.x as number), y: +(d.y as number) });
     if (a === 'upgrade' || a === 'sell') return this.manageTower(p, a, Number(d.uid), d.b === 1 ? 1 : 0);
+    if (a === 'gear') return this.changeClass(p, String(d.id ?? ''));
     if (a === 'buy') return this.buy(p, String(d.id ?? ''));
     if (a === 'perk') { const why = perkBuy(this, p, String(d.id ?? '')); if (!why) { this.applyPerks(p); this.say(`${this.nameOf(p)} picked up a perk`); } return why; }
     return 'unknown action';
@@ -211,10 +212,10 @@ export class Overrun {
   stationLabel(id: string) {
     const st = ovStation(id), p = this.me; if (!st) return undefined;
     const c = p ? this.stationCost(p, st) : st.cost;
-    return { kind: st.kind, name: `${st.icon} ${st.name}`, icon: st.icon, color: st.color, blurb: st.blurb, cost: c, price: st.kind === 'drop' ? `OPEN · ${Math.max(0, Math.ceil(this.drop?.t ?? 0))}s` : isFinite(c) ? `${c.toLocaleString()} ★` : st.kind === 'forge' ? 'MAX' : 'OWNED' };
+    return { kind: st.kind, name: `${st.icon} ${st.name}`, icon: st.icon, color: st.color, blurb: st.blurb, cost: c, price: st.kind === 'drop' ? `OPEN · ${Math.max(0, Math.ceil(this.drop?.t ?? 0))}s` : st.kind === 'gear' ? 'FREE' : isFinite(c) ? `${c.toLocaleString()} ★` : st.kind === 'forge' ? 'MAX' : 'OWNED' };
   }
   /** The station the local survivor stands at (for the prompt), if any. */
-  myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; return (this.hiveRounds || this.drop) && u?.alive ? this.stationNear(u) : null; }
+  myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; const s = u?.alive ? this.stationNear(u) : null; return s?.id === OV_GEAR.id && u!.data.vehicle ? null : s; }
   /** Players who lost their connection (host): what they steered goes back to the AI, and they don't hold the boss slot. */
   private gone = new Set<number>();
   playerLeft(pid: number) {
@@ -296,12 +297,14 @@ export class Overrun {
       return true;
     }
     const st = this.myStation(); if (!st) return false;
+    if (st.id === OV_GEAR.id) { this.onGear?.(); return true; }
     const why = this.actLocal('buy', { id: st.id });
     if (why) { this.g.toast(why, '#ff8a7a'); this.g.sfx('error'); }
     return true;
   }
   /** Hive Rounds: buy a perk / forge / cache roll at a station the survivor stands next to. */
   buy(p: OvPlayer, id: string): string {
+    if (id === OV_GEAR.id) return 'Choose a character';
     if (!this.hiveRounds && id !== OV_DROP.id) return 'Buy stations are a Hive Rounds feature';
     const st = ovStation(id), at = this.stations.find((s) => s.id === id), u = p.unit;
     if (!st || !at) return 'Unknown station';
@@ -446,21 +449,71 @@ export class Overrun {
       if (!g.parked.some((p) => dist(p, at) < 60)) g.park(k as string, at.x, at.y, i * 1.7);
     });
     this.phase = 'live'; this.spawnT = 5;
-    if (this.rounds) { this.rounds.start(this.me!.unit!); return; }
+    if (this.rounds) { this.rounds.start(this.me!.unit!); this.placeGear({ x: from[0], y: from[1] }); return; }
     if (this.hiveRounds) {
       this.stations = L
         ? [...Object.entries(L.stations).map(([id, [x, y]]) => ({ id, ...this.landNear({ x, y }) })),
            ...L.gates.map((id) => { const [x, y] = gateMid(OV_GATES.find((gt) => gt.id === id)!); return { id, x, y }; })]
         : OV_STATIONS.map((st) => ({ id: st.id, ...this.landNear({ x: base[0] + st.dx, y: base[1] + st.dy }) }));
-      this.restT = RND.firstRest; this.round = 0;
+      this.placeGear({ x: from[0], y: from[1] }); this.restT = RND.firstRest; this.round = 0;
       g.toast('Hive Rounds — hold out as long as you can!', '#ffd84a');
-    } else if (this.endless) g.toast('Overrun — no time limit: hold out as long as you can!', '#ffd84a');
+      return;
+    }
+    this.placeGear({ x: from[0], y: from[1] });
+    if (this.endless) g.toast('Overrun — no time limit: hold out as long as you can!', '#ffd84a');
     else g.toast(`Overrun — survive ${Math.round(this.total / 60)} minutes!`, '#ffd84a');
+  }
+  /** The perks a class comes with, beside the ones you bought. */
+  private giveKit(p: OvPlayer) {
+    p.fp = p.fp.filter((k) => !p.kit?.includes(k)); p.kit = (ovUnit(p.cls).perks ?? []).filter((k) => !p.fp.includes(k)); p.fp.push(...p.kit);
+  }
+  /** t224: the characters you can change into here. */
+  gearChoices() { return OV_UNITS.filter((u) => !u.vehicle && (!this.rounds || u.id === 'marine' || u.id === 'knight')); }
+  /** t224: opens the character menu in first person (set by the first-person view). */
+  onGear: (() => void) | null = null;
+  /** Why the character menu is shut for this player right now ('' = open). */
+  gearWhy(p: OvPlayer): string {
+    const u = p.unit, at = this.stations.find((s) => s.id === OV_GEAR.id);
+    if (this.phase !== 'live' || p.role !== 'survivor' || !u?.alive) return 'Only survivors can change character';
+    if (u.data.vehicle) return 'Step out of the vehicle first';
+    return !at || dist(at, u) > this.px(RND.reachM) * 1.5 ? `Walk up to the ${OV_GEAR.name}` : '';
+  }
+  /** t224: change character on the spot: same body on the map, same ★, towers, bought perks and share of health. */
+  private changeClass(p: OvPlayer, id: string): string {
+    const why = this.gearWhy(p); if (why) return why;
+    if (!this.gearChoices().some((x) => x.id === id)) return 'unknown unit';
+    if (p.cls === id) return `You already are the ${ovUnit(id).name}`;
+    const g = this.g, u = p.unit!, frac = u.health.frac, ou = ovUnit(id);
+    if (u.data.id === 'knight' && u.mel?.max) p.shieldK = u.mel.hp / u.mel.max;
+    u.sword = false; u.mel = null;
+    p.cls = id; if (!this.rounds) this.giveKit(p);
+    g.swapData(u, { ...unitById(id), squadSize: 1 }); u.armorMax = ou.armor; u.ovDmg = ou.dmg;
+    this.applyPerks(p); if (id === 'knight') g.melee.setLeft(u, p.shieldK ?? 1);
+    u.resyncTier(g); u.health.hp = Math.max(1, u.health.max * frac); u.cooldown = Math.max(u.cooldown, 0.5);
+    this.say(`🧰 ${this.nameOf(p)} is now the ${ou.name}`); g.fx({ kind: 'ring', x: u.x, y: u.y, r: 40, color: OV_GEAR.color, dur: 0.5 }); g.sfx('ability', u.x, u.y);
+    return '';
+  }
+  /** Could someone walk straight from a to b? (steps, walls, water) */
+  clearWalk(a: Vec, b: Vec) {
+    const n = Math.ceil(dist(a, b) / this.px(0.45)), g = this.g; let x = a.x, y = a.y;
+    for (let i = 1; i <= n; i++) {
+      const nx = a.x + (b.x - a.x) * i / n, ny = a.y + (b.y - a.y) * i / n;
+      if (Math.abs(standH(g.map, nx, ny) - standH(g.map, x, y)) > 0.95 || !g.walkable(nx, ny, x, y) || !g.grid.isLandAt(nx, ny)) return false;
+      x = nx; y = ny;
+    }
+    return true;
+  }
+  /** The gear station: a few steps from where the team starts, in the open and clear of the other stations and racks. */
+  private placeGear(from: Vec) {
+    const o = this.landNear(from), busy = [...this.stations, ...(this.rounds?.racks ?? [])], flat = (q: Vec) => Math.abs(standH(this.g.map, q.x, q.y) - standH(this.g.map, o.x, o.y)) < 0.8;
+    let at: Vec | null = null;
+    for (const m of [7, 9, 5.5, 12, 4]) for (let i = 0; i < 16 && !at; i++) { const a = 0.6 + i * 2.4, q = { x: o.x + Math.cos(a) * this.px(m), y: o.y + Math.sin(a) * this.px(m) }; if (flat(q) && this.clearWalk(o, q) && !busy.some((s) => dist(s, q) < this.px(6))) at = q; }
+    at ??= o; this.stations.push({ id: OV_GEAR.id, x: at.x, y: at.y });
   }
   private spawnSurvivor(p: OvPlayer, at: Vec) {
     const g = this.g, d = { ...unitById(p.cls), squadSize: 1 };
     const prev = g.actingPid; g.actingPid = p.pid;
-    if (!p.kitted) { p.kitted = true; if (!this.rounds) p.fp = [...(ovUnit(p.cls).perks ?? [])]; } // t214: lighter classes come with perks of their own
+    if (!p.kitted) { p.kitted = true; if (!this.rounds) this.giveKit(p); } // t214: lighter classes come with perks of their own
     const sq: Squad = g.spawnSquad(d, at, false);
     g.actingPid = prev;
     sq.stance = 'aggressive';
@@ -508,7 +561,7 @@ export class Overrun {
     // tower-defense stats. Without this, a squadmate's SMG erased packs before
     // they could bite, and the player got no kills or points.
     const ov = OV_MONSTERS.find((m) => m.id === id);
-    const baseHp = id === 'worm_swarm' ? 240 : id === 'apiarist' ? 170 : ov ? ov.hp : Math.max(e.maxHp, 80);
+    const baseHp = id === 'worm_swarm' ? 240 : id === 'apiarist' ? 300 : ov ? ov.hp : Math.max(e.maxHp, 80);
     const hp = Math.round(baseHp * hpMul);
     e.maxHp = e.hp = hp; e.ov.hpK = hpMul;
     this.mobs.add(e);
@@ -688,7 +741,7 @@ export class Overrun {
       at = q;
     }
     if (!at) at = this.landNear({ x: who.x + this.px(20), y: who.y });
-    this.drop = { x: at.x, y: at.y, t: SURV.dropLife }; this.stations = [{ id: OV_DROP.id, x: at.x, y: at.y }];
+    this.drop = { x: at.x, y: at.y, t: SURV.dropLife }; this.stations = [...this.stations.filter((s) => s.id !== OV_DROP.id), { id: OV_DROP.id, x: at.x, y: at.y }];
     const m = Math.round(dist(who, at) * this.S), dir = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][Math.round(((Math.atan2(at.y - who.y, at.x - who.x) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
     this.say(`📦 Supply drop — ${m} m ${dir}. Get there first!`);
     g.fx({ kind: 'ring', x: at.x, y: at.y, r: 60, color: OV_DROP.color, dur: 0.8 }); g.sfx('command', at.x, at.y);

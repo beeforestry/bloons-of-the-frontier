@@ -645,7 +645,7 @@ export class Sync {
       if (moved && (sq.owner !== this.localPid || (sq.auto && !sq.manual))) { sq.rally = { x: rx, y: ry }; sq.waypoints = []; }
       const useen = new Set<number>();
       // t80: a trooper climbed into / out of a parked vehicle -> the squad's unit type changed in place (same uids)
-      if (sq.data.id !== id) { (sq as unknown as { data: typeof d }).data = d; for (const x of sq.units) (x as unknown as { data: typeof d }).data = d; }
+      if (sq.data.id !== id) { (sq as unknown as { data: typeof d }).data = d; for (const x of sq.units) { (x as unknown as { data: typeof d }).data = d; x.mel = null; } }
       for (const ur of units) {
         const [uuid, index, x, y, hp, stars, gar, drop, pby, aim, dark] = ur as [number, number, number, number, number, number, string | 0, number, number, number?, number?];
         useen.add(uuid);
@@ -654,7 +654,7 @@ export class Sync {
           const from = u.squad; from.units = from.units.filter((x) => x !== u);
           (u as unknown as { squad: Squad }).squad = sq; sq.units.push(u);
         }
-        if (u && u.data.id !== id) (u as unknown as { data: typeof d }).data = d;
+        if (u && u.data.id !== id) { (u as unknown as { data: typeof d }).data = d; u.mel = null; }
         if (!u) {
           const U = d.role === 'worker' ? WorkerUnit : Unit;
           u = new U(d, sq, index, g, { x, y }); u.x = x; u.y = y; u.dropT = drop ? 0.4 : 0;

@@ -1,10 +1,9 @@
 // t212: streak rewards in the 3D world: the gunship that circles over whoever called it (its own model, rotors, searchlight, tracers and
-// sound), the ring where mortar shells are about to land, and the recon sweep's marks on every monster, seen through walls.
+// sound) and the ring where mortar shells are about to land.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Gunship, Medals } from '../overrun/medals';
 import { STREAK } from '../overrun/medals';
-import type { Enemy } from '../entities/Enemy';
 
 const tint = (g: THREE.BufferGeometry, hex: number) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };
 /** Body of revolution along +x from [x, radius] pairs, squashed by (ky, kz). */
@@ -26,12 +25,12 @@ function shipGeo(): THREE.BufferGeometry {
 }
 interface Ship { g: THREE.Group; rotor: THREE.Object3D; tail: THREE.Object3D; light: THREE.Mesh; flash: number }
 
-export interface AirHost { scene: THREE.Scene; S: number; h(x: number, y: number): number; beam(a: THREE.Vector3, b: THREE.Vector3, col: number, w: number, dur: number): void; ey(e: Enemy): number; audio(): { ctx: AudioContext; out: AudioNode } | null; low: boolean }
+export interface AirHost { scene: THREE.Scene; S: number; h(x: number, y: number): number; beam(a: THREE.Vector3, b: THREE.Vector3, col: number, w: number, dur: number): void; audio(): { ctx: AudioContext; out: AudioNode } | null; low: boolean }
 export class AirSupport {
-  private ships: Ship[] = []; private geo: THREE.BufferGeometry | null = null; private marks: THREE.Points | null = null; private ring: THREE.Group | null = null; private t = 0;
+  private ships: Ship[] = []; private geo: THREE.BufferGeometry | null = null; private ring: THREE.Group | null = null; private t = 0;
   private snd: { src: AudioBufferSourceNode; rot: GainNode; gun: GainNode; pan: StereoPannerNode } | null = null; private a = new THREE.Vector3(); private b = new THREE.Vector3();
   /** what is on screen now (tests) */
-  shown = { ships: 0, marks: 0, ring: false, tracers: 0 };
+  shown = { ships: 0, ring: false, tracers: 0 };
   constructor(private h: AirHost) {}
   private make(): Ship {
     this.geo ??= shipGeo(); const g = new THREE.Group(); g.name = 'gunship';
@@ -46,13 +45,13 @@ export class AirSupport {
     this.h.scene.add(g); return { g, rotor, tail, light, flash: 0 };
   }
   private drop(s: Ship) { this.h.scene.remove(s.g, s.light); s.light.geometry.dispose(); s.g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (m.geometry !== this.geo) m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); (s.light.material as THREE.Material).dispose(); }
-  update(dt: number, M: Medals, foes: readonly Enemy[], cam: THREE.Camera, paused: boolean) {
+  update(dt: number, M: Medals, cam: THREE.Camera, paused: boolean) {
     this.t += paused ? 0 : dt;
     while (this.ships.length > M.ships.length) this.drop(this.ships.pop()!); while (this.ships.length < M.ships.length) this.ships.push(this.make());
     this.shown.ships = M.ships.length; let near = Infinity, gun = false;
     M.ships.forEach((s, i) => { const at = this.fly(this.ships[i], s, paused ? 0 : dt), d = at.distanceTo(cam.position); if (d < near) near = d; gun ||= s.on; });
     this.sound(M.ships.length && !paused ? near : Infinity, gun, M.ships.length ? this.ships[0].g.position : null, cam);
-    this.mark(M.mark); this.recon(M.reconT > 0 ? foes : null, M.reconT);
+    this.mark(M.mark);
   }
   private fly(v: Ship, s: Gunship, dt: number): THREE.Vector3 {
     const { S, h } = this.h, G = STREAK.gunship, age = G.dur - s.t, off = Math.max(0, 1 - age / 2.2, 1 - s.t / 2.4), r = G.orbitM + off * off * 70; // comes in from far away and leaves the same way
@@ -89,15 +88,5 @@ export class AirSupport {
     }
     const { S, h } = this.h; this.ring.visible = true; this.ring.position.set(m[0] * S, h(m[0], m[1]) + 0.22, m[1] * S); this.ring.rotation.y = this.t * 0.7; const k = 1 + 0.05 * Math.sin(this.t * 9); this.ring.scale.set(k, 1, k);
   }
-  private recon(foes: readonly Enemy[] | null, left: number) {
-    if (!foes) { if (this.marks) this.marks.visible = false; this.shown.marks = 0; return; }
-    if (!this.marks) {
-      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; x.lineJoin = 'round'; for (const [w, s] of [[11, 'rgba(0,0,0,.55)'], [6, '#ff4a34']] as [number, string][]) { x.lineWidth = w; x.strokeStyle = s; for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { x.beginPath(); x.moveTo(32 + a * 24, 32 + b * 9); x.lineTo(32 + a * 24, 32 + b * 24); x.lineTo(32 + a * 9, 32 + b * 24); x.stroke(); } }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 80), 3));
-      this.marks = new THREE.Points(g, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), size: 30 * Math.min(2, devicePixelRatio || 1), sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); this.marks.renderOrder = 60; this.marks.frustumCulled = false; this.marks.name = 'recon_marks'; this.h.scene.add(this.marks);
-    }
-    const P = this.marks.geometry.attributes.position as THREE.BufferAttribute; let n = 0; for (const e of foes) if (e.alive && e.hunt && !e.ally && n < 80) P.setXYZ(n++, e.x * this.h.S, this.h.ey(e), e.y * this.h.S);
-    P.needsUpdate = true; this.marks.geometry.setDrawRange(0, n); this.marks.visible = n > 0; this.shown.marks = n; (this.marks.material as THREE.PointsMaterial).opacity = Math.min(1, left / 2) * (0.75 + 0.25 * Math.sin(this.t * 6));
-  }
-  dispose() { while (this.ships.length) this.drop(this.ships.pop()!); this.geo?.dispose(); this.sound(Infinity, false, null, null as unknown as THREE.Camera); for (const o of [this.marks, this.ring]) if (o) { this.h.scene.remove(o); o.traverse((q) => { const m = q as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); }); } this.marks = this.ring = null; }
+  dispose() { while (this.ships.length) this.drop(this.ships.pop()!); this.geo?.dispose(); this.sound(Infinity, false, null, null as unknown as THREE.Camera); for (const o of [this.ring]) if (o) { this.h.scene.remove(o); o.traverse((q) => { const m = q as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); }); } this.ring = null; }
 }

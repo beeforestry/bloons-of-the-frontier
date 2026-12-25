@@ -13,6 +13,7 @@ import type { DeathCause } from '../systems/Deaths';
 import type { DamageType, EnemyData, HitOpts, Vec } from '../core/types';
 import { nextId, rand, dist, dist2 } from '../core/math';
 import { ENEMIES, totalLeak, totalStrength } from '../data/enemies';
+import { SMOKE } from '../overrun/data';
 import type { Game } from '../game/Game';
 import { KNOCK } from '../systems/Boosts';
 
@@ -208,7 +209,7 @@ export class Enemy {
     if (this.smokeT > 0) { this.smokeT -= dt; this.targetable = this.smokeT <= 0; }
     if (this.stunT > 0) { this.stunT -= dt; return; }
     if (d.smoker && !this.ally && this.turnedBy < 0 && (this.fumeT -= dt) <= 0) { // t202: also runs on co-op clients, so everyone sees the cloud
-      const s = d.smoker; this.fumeT = s.every; g.smokeCloud(this.x, this.y, this.hunt ? g.overrun?.px?.(6) ?? s.radius : s.radius, s.cloud, s.last, s.slow);
+      const s = d.smoker; this.fumeT = s.every; g.smokeCloud(this.x, this.y, this.hunt ? g.overrun?.px?.(SMOKE.wildR) ?? s.radius : s.radius, s.cloud, s.last, s.slow);
     }
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);

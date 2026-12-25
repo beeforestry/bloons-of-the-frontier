@@ -34,7 +34,7 @@ export const OV_MONSTERS: OvMonster[] = [
   { id: 'hunter', name: 'Hunter', hp: 140, mps: 6.2, run: 8.6, bite: 18, every: 0.7, icons: ['🐾'], ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
   { id: 'charger', name: 'Charger', hp: 340, mps: 5.2, run: 7.2, bite: 32, every: 0.95, icons: ['🐂'], ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
   { id: 'brood', name: 'Brood Sac', hp: 260, mps: 4.8, run: 6.6, bite: 10, every: 0.7, icons: ['🥚'], ability: 'Spawn brood', abilCd: 14, blurb: 'Tough, and births three Scavengers on command.', portrait: 'assets/v3/bug_brood.webp' },
-  { id: 'apiarist', name: 'Beekeeper', hp: 320, mps: 5.0, run: 7.0, bite: 16, every: 0.7, icons: ['💨', '🐝'], ability: 'Hive smoke', abilCd: 7, ability2: 'Bee swarm', abil2Cd: 9, blurb: 'Smoke makes troops and towers shoot at half speed; its bees chase survivors over walls.', portrait: 'assets/v3/bug_apiarist.webp' },
+  { id: 'apiarist', name: 'Beekeeper', hp: 520, mps: 5.0, run: 7.0, bite: 16, every: 0.7, icons: ['💨', '🐝'], ability: 'Hive smoke', abilCd: 7, ability2: 'Bee swarm', abil2Cd: 9, blurb: 'A wide, thick smoke makes troops and towers shoot at half speed; its bees chase survivors over walls.', portrait: 'assets/v3/bug_apiarist.webp' },
   { id: 'bile_titan', name: 'Bile Titan', hp: 2600, mps: 4.8, run: 7.4, bite: 42, every: 1.2, icons: ['🧪', '🥚'], ability: 'Acid burst', abilCd: 8, ability2: 'Hatch swarm', abil2Cd: 18, blurb: 'Its steps crush whoever is underfoot. Spits acid over a wide patch in front of it.', portrait: 'assets/v3/bug_titan.webp', boss: true },
   { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 3000, mps: 5.0, run: 7.2, bite: 46, every: 1.3, icons: ['🔴', '🐛'], ability: 'Hive laser', abilCd: 9, ability2: 'Release hunters', abil2Cd: 18, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
   { id: 'boss_dreadnought', name: 'Zombie Dreadnought', hp: 4000, mps: 4.6, run: 7.8, bite: 55, every: 1.5, icons: ['💥', '🪨'], ability: 'Ground smash', abilCd: 10, ability2: 'Hurl boulder', abil2Cd: 8, blurb: 'The giant. Run (Shift): every step shakes the ground and hurts everyone around its feet.', portrait: 'assets/v3/boss_dreadnought.webp', boss: true },
@@ -51,8 +51,8 @@ export const STOMP: { strideM: number; reachM: number } & Record<string, { walk:
 export const FLY = { clearM: 2.3, riseM: 9, roofM: 6, ceilM: 24, drag: 1.7, ramMin: 3, ramDmg: 18, ramPerMps: 5, ramEvery: 1.1, carpet: 6, carpetGap: 0.24 } as const;
 /** t210: things monsters drop, throw and send. */
 export const LOB = { bomb: { r: 3.6, dmg: 28, g: 14 }, rock: { r: 4.2, dmg: 55, g: 12, v: 16, up: 5 }, bee: { n: 6, dmg: 7, v: 10.5, seek: 28, life: 7 }, shell: { r: 4.6, dmg: 0, g: 10 } } as const;
-/** t210: the playable Beekeeper's smoke. */
-export const SMOKE = { aheadM: 7, r: 7, dur: 6, last: 4.5, slow: 0.5 } as const;
+/** t210, t224: the playable Beekeeper's smoke; `wildR`: the radius of the clouds an AI one trails in survival (m). */
+export const SMOKE = { aheadM: 8, r: 14, dur: 8, last: 4.5, slow: 0.5, wildR: 12 } as const;
 /** t197 going down: the first fall leaves you on the ground until an ally revives you; the second makes you a monster. */
 export const DOWN = {
   /** falls before you turn */
@@ -65,7 +65,7 @@ export const DOWN = {
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 50, worm_swarm: 50, boss_weaver: 400 };
+export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, boss_weaver: 400 };
 export const OV_TURNED_POINTS = 120;
 /** t197: a player's boss pays like a Hive Brute */
 export const OV_TURNED_BOSS_POINTS = 400;
@@ -145,7 +145,7 @@ export const RND = {
   reachM: 3.2,
 } as const;
 
-export type OvStationKind = 'perk' | 'forge' | 'cache' | 'gate' | 'drop';
+export type OvStationKind = 'perk' | 'forge' | 'cache' | 'gate' | 'drop' | 'gear';
 export interface OvStation { id: string; kind: OvStationKind; name: string; icon: string; color: string; cost: number; blurb: string; /** offset from the rally point (px) */ dx: number; dy: number }
 export const OV_STATIONS: OvStation[] = [
   { id: 'ironhide', kind: 'perk', name: 'Ironhide Tonic', icon: '🛡', color: '#e0503c', cost: 2500, blurb: '+60% max health', dx: -230, dy: -120 },
@@ -155,7 +155,9 @@ export const OV_STATIONS: OvStation[] = [
   { id: 'forge', kind: 'forge', name: 'Weapon Forge', icon: '🔥', color: '#ffb02e', cost: 5000, blurb: 'Reforge your weapon: ×1.8 damage (second forge ×2.6, 9000)', dx: 0, dy: -260 },
   { id: 'cache', kind: 'cache', name: 'Hive Cache', icon: '🎁', color: '#b07cff', cost: 950, blurb: 'Random: a perk, Fury (×2 damage 45 s), a heal + points, or a dud', dx: 0, dy: 250 },
 ];
-export const ovStation = (id: string) => OV_STATIONS.find((s) => s.id === id) ?? OV_GATES.find((s) => s.id === id) ?? (id === OV_DROP.id ? OV_DROP : undefined);
+/** t224: near the start in every survival mode: change character (free, as often as you like). */
+export const OV_GEAR: OvStation = { id: 'gear', kind: 'gear', name: 'Gear Station', icon: '🧰', color: '#5fd0ff', cost: 0, blurb: 'Change your character', dx: 0, dy: 0 };
+export const ovStation = (id: string) => OV_STATIONS.find((s) => s.id === id) ?? OV_GATES.find((s) => s.id === id) ?? (id === OV_DROP.id ? OV_DROP : id === OV_GEAR.id ? OV_GEAR : undefined);
 export const OV_PERKS = OV_STATIONS.filter((s) => s.kind === 'perk').map((s) => s.id);
 /** Weapon forge levels: damage multiplier and the price of the NEXT level. */
 export const FORGE = { mul: [1, 1.8, 2.6], cost: [5000, 9000] } as const;
