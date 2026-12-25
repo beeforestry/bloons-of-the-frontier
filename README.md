@@ -729,6 +729,12 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Your own controls (t228)
+**Button layout** (main menu on phones, both pause screens): drag every first-person button and the move stick anywhere, resize them,
+mirror for left-handers, set look speed and visibility. Kept per browser (`localStorage['bof.controls']`), measured from the nearest corner.
+A thumb that lands on a button and **slides looks around** and presses nothing; only a tap presses (blows and the shield still act at once).
+With a controller plugged in, first person's pause screen has look speed and swapped sticks. `src/ui/touchLayout.ts`, `src/ui/touchEditor.ts`; `tests/e2e_layout.mjs [WxH]`.
+
 ### Friends list (t227)
 **👥 Friends** on the main menu: your friend code, an invite link (`?friend=CODE`), requests to accept, and who is online, what they
 play and how far they are. **Join** goes straight into their running match (co-op defense, Hive Rounds, Overrun; not Versus or solo);

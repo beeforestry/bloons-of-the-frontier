@@ -35,10 +35,10 @@ export function openTouchEditor(done?: () => void) {
   };
   stage.addEventListener('pointerdown', (e) => {
     e.preventDefault(); if (grab) return; const hit = KEYS.filter(([id]) => !node(id).hidden).find(([id]) => { const r = node(id).getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
-    sel = hit?.[0] ?? null; if (sel) { const [x, y] = mid(sel); grab = { id: e.pointerId, dx: x - e.clientX, dy: y - e.clientY }; try { stage.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } } paint();
+    sel = hit?.[0] ?? null; if (sel) { const [x, y] = mid(sel); grab = { id: e.pointerId, dx: x - e.clientX, dy: y - e.clientY }; el.classList.add('te-grab'); try { stage.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } } paint();
   });
   stage.addEventListener('pointermove', (e) => { if (grab?.id === e.pointerId && sel) pin(sel, e.clientX + grab.dx, e.clientY + grab.dy); });
-  for (const ev of ['pointerup', 'pointercancel'] as const) stage.addEventListener(ev, (e) => { if (grab?.id === e.pointerId) { grab = null; saveControls(); } });
+  for (const ev of ['pointerup', 'pointercancel'] as const) stage.addEventListener(ev, (e) => { if (grab?.id === e.pointerId) { grab = null; el.classList.remove('te-grab'); saveControls(); } });
   $('size').oninput = (e) => { if (!sel) return; const [x, y] = mid(sel), s = +(e.target as HTMLInputElement).value / 100; pin(sel, x, y, s); pin(sel, x, y, s); saveControls(); paint(); }; // twice: the second time with its new size, to keep it on the screen
   $('look').oninput = (e) => { controls.look = +(e.target as HTMLInputElement).value / 100; saveControls(); paint(); };
   $('fade').oninput = (e) => { controls.fade = +(e.target as HTMLInputElement).value / 100; saveControls(); applyControls(stage); paint(); };
