@@ -42,7 +42,7 @@ import { friends } from './net/friends';
 import { setupFriends } from './ui/Friends';
 import { maxSeats } from './core/players';
 import type { PingKind, Sfx3dName } from './game/Game';
-import { installConsoleCapture, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
+import { installConsoleCapture, watchForCrash, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
 import { PauseMenu, phone } from './ui/PauseMenu';
 import { pad, BTN, startGamepad, activeModal, padFocus } from './ui/Gamepad';
 import { Overrun } from './overrun/Overrun';
@@ -54,7 +54,7 @@ import type { Enemy } from './entities/Enemy';
 export interface OvStart { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number; time?: DayTime }
 import { DAY_NIGHT, asTime, keepTime, lastTime, type DayTime } from './data/daytime';
 import { readSave, writeSave, clearSave, applySave, snapshot, type SaveData } from './game/Save';
-installConsoleCapture();
+installConsoleCapture(); try { watchForCrash(); } catch { /* no storage */ }
 
 const LS = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } } };
 
@@ -491,7 +491,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (possessing) return; possessing = true;
     sync?.net.busy(); // building the 3D world can freeze a slow phone for many seconds
     g.toast(ov ? '🎯 Deploying…' : `👁 ${g.briefStatus()}`, '#7fe8ff');
-    import('./fps/Possess').then((m) => { const p = m.possess({ g, onExit: () => { possessing = false; keys.clear(); hud.refresh(true); ovUI?.onExitFP(); } }, o, { overrun: !!ov }); if (!p) possessing = false; })
+    import('./fps/Possess').then((m) => { const p = m.possess({ g, onExit: () => { possessing = false; keys.clear(); hud.refresh(true); ovUI?.onExitFP(); }, again: () => { if (ovUI) ovUI.backToFP(); else if (o.alive) enterFP(o); } }, o, { overrun: !!ov }); if (!p) possessing = false; })
       .catch((e) => { possessing = false; console.error('possess load failed', e); g.toast('Could not load the 3D view', '#ff8a6a'); });
   };
   hud.onPossess = (o) => { if (!ov) enterFP(o); };

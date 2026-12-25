@@ -729,6 +729,9 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### No more sudden crashes (t233)
+Every visit to first person used to leave its whole 3D world in memory (~40 MB each: opening the tactical map, turning into a monster, changing towers…) until the phone closed the page: three.js links shared textures and materials to the renderer that drew them. `src/fps/gpuTrack.ts` cuts those links on the way out. An error in one first-person frame no longer stops the picture for good, and when the phone takes the graphics away (switching apps) or every frame fails, the view is built again by itself. If a match still dies, the next bug report says what was going on (`lastCrash`, kept in the browser). Test: `npm run test:soak -- cycle|recover|chaos`.
+
 ### Tower panel on demand (t232)
 In first person, aiming at your own tower only shows a small button (name and price). Tap it, or press U / O or gamepad Y, to open the upgrade panel, now smaller; its ✕, O, Esc or gamepad B closes it, and looking away for 3 seconds does too. The first press never buys anything. Test: `node tests/e2e_tower_menu.mjs`.
 
