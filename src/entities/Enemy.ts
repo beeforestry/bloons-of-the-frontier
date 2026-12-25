@@ -117,7 +117,9 @@ export class Enemy {
     this.strengthOfChildren = data.children ? data.children.count * totalStrength(data.children.id) : 0;
     if (data.bossKit) { this.armor = data.bossKit.armor1; this.bossSpawnT = data.bossKit.spawnEvery * 0.5; this.bossAtkT = data.bossKit.attackEvery * 0.6; }
   }
-  get blockCap() { return 2; }
+  get blockCap() { return this.data.boss ? 8 : 2; }
+  /** t235: seconds a charmed boss still fights for you */
+  charmT = 0;
   get strength() { return this.hp + this.shield + this.strengthOfChildren; }
   /** EMP: strips the energy shield for good, stuns heavies. */
   emp(g: Game, stun: number) {
@@ -565,15 +567,17 @@ export class Enemy {
     const d = this.data;
     this.hitFlash = Math.max(0, this.hitFlash - dt);
     const path = this.route ?? g.paths[this.lane] ?? g.path; this.pathLen = path.length;
-    let foe: Enemy | null = null, bd = Infinity;
+    if (this.charmT > 0 && (this.charmT -= dt) <= 0) { this.alive = false; g.fx({ kind: 'boom', x: this.x, y: this.y, r: d.size * 0.5, dur: 0.6 }); g.fx({ kind: 'ring', x: this.x, y: this.y, r: d.radius * 2.5, color: '#d86bff', dur: 0.7 }); return; }
+    let foe: Enemy | null = null, bd = Infinity; const flies = d.air || d.flying || this.ov.alt != null, all: Enemy[] = [];
     for (const e of g.enemies) {
-      if (!e.alive || e.data.air || (e.data.flying && !d.flying)) continue;
+      if (!e.alive || (!flies && (e.data.air || e.data.flying))) continue;
       const d2 = (e.x - this.x) ** 2 + (e.y - this.y) ** 2, reach = d.radius + e.data.radius + 16;
-      if (d2 < reach * reach && d2 < bd) { bd = d2; foe = e; }
+      if (d2 < reach * reach) { if (d.boss) all.push(e); if (d2 < bd) { bd = d2; foe = e; } }
     }
     if (foe) {
       const dps = Math.max(d.meleeDps ?? 0, 6, Math.sqrt(this.maxHp) * 1.6) * this.allyPower;
       foe.takeDamage(g, dps * dt, 'magic', this, { ap: true });
+      for (const e of all) if (e !== foe) e.takeDamage(g, dps * 0.6 * dt, 'magic', this, { ap: true }); // t235: a boss on your side crushes everything around it
       // bloon foes don't block, so they "bump" the ally instead
       if (foe.blockedBy !== this) this.takeDamage(g, Math.max(foe.data.meleeDps ?? 0, 2 + foe.maxHp * 0.06) * dt * 0.6);
       if (Math.random() < dt * 3) g.fx({ kind: 'text', x: (this.x + foe.x) / 2, y: (this.y + foe.y) / 2 - 16, text: '💥', color: '#d86bff', dur: 0.3 });

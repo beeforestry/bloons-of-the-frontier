@@ -9,7 +9,7 @@
 import { WEB } from '../game/webs';
 import type { ProxState } from '../systems/Proximity';
 import { scaledRange } from '../core/scale';
-import { TargetingMode, type CombatStats, type ManualCtl, type TowerData, type TowerTier } from '../core/types';
+import { TargetingMode, type CombatStats, type HypnoStats, type ManualCtl, type TowerData, type TowerTier } from '../core/types';
 import { nextId, easeInOut } from '../core/math';
 import { AuraEmitter, BuffReceiver, Health, type Buffable } from '../systems/BuffSystem';
 import { pickTargets, canHit } from '../systems/TargetingSystem';
@@ -20,7 +20,7 @@ import type { Unit } from './Unit';
 import type { Enemy } from './Enemy';
 import { gEject, type Garrisonable } from './Garrison';
 import { ABILITIES, SWEEP } from '../data/abilities';
-import { LEECH, TOWER_HP } from '../overrun/data';
+import { CHARM_BOSS_CD, LEECH, TOWER_HP } from '../overrun/data';
 import { fusedTier } from '../data/fusion';
 import { specsFor, branchTier, branchElement } from '../data/specs';
 
@@ -475,37 +475,49 @@ export class FloraTower {
   }
 }
 
-/** Hypno-Shroom: puffs hypnotic spores at a non-boss enemy, converting it to fight
- *  for you at FULL health (walks back up the lane brawling enemies). Tiers raise
- *  how many allies it can hold and the max enemy size. t190: it never stalls when full: the
- *  oldest convert wears off to make room, so there is a spore every 60 / perMin seconds. */
+/** t235: what a Charmcap may turn right now: the share of its health the enemy wakes up with on your side, 0 = not (yet).
+ *  Small enemies at any health, whatever is too big for the tier once it is weak, bosses and Brutes when they are nearly beaten. */
+export function charmShare(g: Game, e: Enemy, h: HypnoStats): number {
+  if (!e.alive || e.ally || e.manual || e.turnedBy >= 0 || e.possessedBy >= 0 || (e.hunt && !g.overrun?.charmable?.(e))) return 0; // never another player
+  const left = (e.hp + e.shield) / e.maxHp;
+  if (isBig(e)) return left <= h.bossPct ? 0.4 : 0;
+  // survival bugs carry ~10-20x the HP of their tower-defence version: judge them by species
+  if ((e.hunt ? e.data.hp : e.maxHp) <= h.maxHp) return 1;
+  return left <= h.weakPct ? 0.6 : 0;
+}
+const isBig = (e: Enemy) => !!(e.data.boss || e.data.bossKit || e.ov.brute);
+/** Charmcap: puffs hypnotic spores at an enemy, turning it to your side (it walks back up the lane brawling). Tiers raise how many
+ *  it can hold and how big / how healthy they may be. t190: it never stalls when full: the oldest convert wears off to make room, so
+ *  there is a spore every 60 / perMin seconds. t235: bosses get a spore of their own, or the moment they are weak would fall
+ *  between two puffs; they take no room and fight for CHARM_BOSS_S seconds. */
 export class HypnoTower {
-  timer = 2.5;
+  timer = 2.5; bossT = 0;
   mine: Enemy[] = [];
+  private pick(tw: Tower, g: Game, h: HypnoStats, big: boolean): Enemy | null {
+    const r = tw.range(h.range); let best: Enemy | null = null, bs = -Infinity;
+    for (const e of g.enemies) {
+      if (isBig(e) !== big || (e.x - tw.x) ** 2 + (e.y - tw.y) ** 2 > (r + e.data.radius) ** 2 || !charmShare(g, e, h)) continue;
+      const s = e.maxHp * 1e4 - e.remaining; // strongest it can hold
+      if (s > bs) { bs = s; best = e; }
+    }
+    return best;
+  }
+  private puff(tw: Tower, g: Game, h: HypnoStats, e: Enemy) {
+    tw.engaged = true; tw.aim = Math.atan2(e.y - tw.y, e.x - tw.x); tw.recoil = 1; tw.sinceFire = 0;
+    return g.hypnotize(e, tw, h.power, charmShare(g, e, h));
+  }
   update(tw: Tower, g: Game, dt: number) {
     const h = tw.t.hypno!;
     this.mine = this.mine.filter((e) => e.alive);
+    if ((this.bossT -= dt) <= 0) { const b = this.pick(tw, g, h, true); this.bossT = b && this.puff(tw, g, h, b) ? CHARM_BOSS_CD : 0.15; }
     this.timer -= dt;
     const period = 60 / h.perMin;
     tw.charge = Math.max(0, Math.min(1, 1 - this.timer / Math.max(0.3, period * 0.35)));
     if (this.timer > 0) return;
-    const r = tw.range(h.range);
-    let best: Enemy | null = null, bs = -1;
-    for (const e of g.enemies) {
-      if (!e.alive || e.data.boss || e.data.air || e.ally) continue;
-      // survival bugs carry ~10-20x the HP of their tower-defence version: judge them by species, never a player or a Brute
-      if (e.hunt ? !g.overrun?.charmable?.(e) || e.data.hp > h.maxHp : e.maxHp > h.maxHp) continue;
-      const d2 = (e.x - tw.x) ** 2 + (e.y - tw.y) ** 2;
-      if (d2 > (r + e.data.radius) ** 2) continue;
-      const s = e.maxHp * 1e4 - e.remaining; // strongest it can hold
-      if (s > bs) { bs = s; best = e; }
-    }
+    const best = this.pick(tw, g, h, false);
     if (!best) { this.timer = 0.25; tw.engaged = false; return; }
-    tw.engaged = true;
-    tw.aim = Math.atan2(best.y - tw.y, best.x - tw.x);
     this.timer = period / (1 + tw.buffs.totals.ratePct);
-    tw.recoil = 1; tw.sinceFire = 0;
-    if (!g.hypnotize(best, tw, h.power)) return;
+    if (!this.puff(tw, g, h, best)) return;
     this.mine.push(best);
     while (this.mine.length > h.maxConverted) { const old = this.mine.shift()!; old.alive = false; g.fx({ kind: 'ring', x: old.x, y: old.y, r: 24, color: '#d86bff', dur: 0.4 }); }
   }

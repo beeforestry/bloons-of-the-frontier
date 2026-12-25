@@ -38,7 +38,7 @@ import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import { rawH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RAID, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -593,19 +593,25 @@ export class Overrun {
     this.mobs.add(e);
     return e;
   }
-  /** t190: bugs a Charmcap may turn (not a turned player, a Brute, a reinforcement or a worm swarm, which splits). */
-  charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0 && !e.ov.brute && !e.ov.reinforcement && e.data.id !== 'worm_swarm' && !e.data.boss && !isBalloon(e.data.id); }
+  /** t190: whatever of the hive a Charmcap may turn; t235: Brutes, bosses, worms and balloons too, only never another player. */
+  charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0; }
   /** t190: a charmed bug leaves the hive: it stops counting towards the round and pays like a kill. */
-  onCharmed(e: Enemy) { if (this.mobs.delete(e)) this.credit(e, (OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0)); }
+  onCharmed(e: Enemy) {
+    if (!this.mobs.delete(e)) return; e.ov.windup = undefined; const pts = Math.max(1, Math.round(((OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0)) * (e.ov.pay ?? 1)));
+    if (e === this.brute) { this.brute = null; e.charmT = CHARM_BOSS_S; this.credit(e, SURV.brutePts); this.say('🌀 The Hive Brute is on your side now!'); this.g.shake(10); return; }
+    this.credit(e, e.isSplitChild ? Math.round(pts * 0.55) : pts); if (e.data.boss) this.say(`🌀 ${e.data.name} is on your side now!`);
+  }
   /** t190: a charmed bug runs at the nearest hive bug within 30 m, else it follows the nearest survivor. */
   stepCharmed(g: Game, e: Enemy, dt: number) {
+    const flies = e.data.air || e.ov.alt != null;
     let to: { x: number; y: number } | null = null, bd = this.px(30);
-    for (const o of g.enemies) if (o.alive && !o.data.air) { const dd = dist(o, e); if (dd < bd) { bd = dd; to = o; } }
+    for (const o of g.enemies) if (o.alive && (flies || !o.data.air)) { const dd = dist(o, e); if (dd < bd) { bd = dd; to = o; } }
     if (!to) {
       bd = Infinity; for (const u of g.units) if (u.alive && u.dropT <= 0) { const dd = dist(u, e); if (dd < bd) { bd = dd; to = u; } }
       if (bd < this.px(4)) return;
     }
     if (!to) return;
+    if (e.ov.alt != null) { this.balloons.glide(e, to, dt); return; }
     // around walls like the hive does: El Morro's navmesh, or the flow field (it leads to the survivors) elsewhere
     const nav = g.map.id === 'morro' ? morroNav() : null, f = this.flow;
     const routed = nav ? this.navHeading(g, e, to, nav, dt) : to instanceof Unit && f?.ready && !f.clear(e.x, e.y, to.x, to.y) ? f.dir(e.x, e.y) : null;

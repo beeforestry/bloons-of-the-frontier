@@ -42,6 +42,7 @@ import { Projectile, BOOM_TURN, type ProjectileOpts } from '../entities/Projecti
 import { Pickup } from '../entities/Pickup';
 import { BuildPad, Building } from '../entities/Building';
 import { BUILDINGS, HEAL, MAC, MAX_ENERGY, POWERS, TRAIN_DISCOUNT, buildingById } from '../data/buildings';
+import { CHARM_BOSS_S } from '../overrun/data';
 import type { BuildingKind } from '../core/types';
 import { PROP_DEFS, PROP_PLAN, COVER, type MapProp } from '../data/props';
 import { Barrier, EnvStructure, Obstacle, gEnter, gFree, gLeave, laneOffset, type EnvKind, type Garrisonable } from '../entities/Garrison';
@@ -643,7 +644,7 @@ export class Game {
       if (load < b.blockCap) { this.blockLoad.set(b, load + 1); return b; }
     }
     for (const a of this.allies) {
-      if (!a.alive || a.data.flying || dist2(a, e) > (e.data.radius + a.data.radius + 6) ** 2) continue;
+      if (!a.alive || a.data.flying || a.data.air || dist2(a, e) > (e.data.radius + a.data.radius + 6) ** 2) continue;
       const load = this.blockLoad.get(a) ?? 0;
       if (load < a.blockCap) { this.blockLoad.set(a, load + 1); return a; }
     }
@@ -656,21 +657,26 @@ export class Game {
     return null;
   }
   // ------------------------------------------------------------------ t28: hypnosis, bosses, vet aura
-  /** Hypno-Shroom: the enemy switches sides at FULL health and marches back down the road. */
-  hypnotize(e: Enemy, tw: Tower | null, power: number): boolean {
-    if (!e.alive || e.ally || e.data.boss || e.data.bossKit || this.isClient) return false;
+  /** Charmcap: the enemy switches sides and marches back down the road, with `share` of its health back (what it may turn: Tower.ts charmShare). */
+  hypnotize(e: Enemy, tw: Tower | null, power: number, share = 1): boolean {
+    if (!e.alive || e.ally || e.manual || e.turnedBy >= 0 || e.possessedBy >= 0 || this.isClient) return false;
+    const boss = !!e.data.boss;
     e.ally = true; e.allyPower = power;
     // sturdier converts: tiny bloons get a hypno HP floor, still converted at FULL health
     e.maxHp = Math.max(e.maxHp, Math.round(30 + 40 * power));
-    e.hp = e.maxHp; e.shield = e.maxShield; e.shieldDown = false;
-    e.stunT = 0; e.slowT = 0; e.blockedBy = null; e.atBase = false;
+    e.hp = Math.max(e.hp, e.maxHp * share); if (share >= 1) { e.shield = e.maxShield; e.shieldDown = false; } else e.shield = 0;
+    e.stunT = 0; e.slowT = 0; e.blockedBy = null; e.atBase = false; e.leapAnim = null; this.webs.release(e);
+    if (boss) {
+      e.charmT = CHARM_BOSS_S; this.shake(12); this.sfx('boss', e.x, e.y); this.toast(`🌀 ${e.data.name} is on your side now!`, '#ff7ae6');
+      if (!e.hunt) { this.res.add(e.data.bounty * this.bountyMul); this.stats.kills++; if (e.data.bossKit) this.stats.bossKills++; if (e.data.scrap) this.spawnPickup(e.x, e.y, e.data.scrap, 'scrap'); } // as good as beaten
+    }
     this.enemies = this.enemies.filter((x) => x !== e);
     this.allies.push(e);
     if (e.hunt) this.overrun?.onCharmed?.(e);
     this.stats.hypno++;
     this.fx({ kind: 'ring', x: e.x, y: e.y, r: 40, color: '#ff4dd8', dur: 0.7 });
     if (tw) this.fx({ kind: 'beam', x: tw.x, y: tw.y - 20, x2: e.x, y2: e.y, color: '#ff4dd8', width: 5, dur: 0.25 });
-    this.fx({ kind: 'text', x: e.x, y: e.y - e.data.radius - 16, text: 'HYPNOTIZED!', color: '#ff7ae6', dur: 1.2 });
+    this.fx({ kind: 'text', x: e.x, y: e.y - e.data.radius - 16, text: boss ? 'BOSS HYPNOTIZED!' : 'HYPNOTIZED!', color: '#ff7ae6', dur: boss ? 2.2 : 1.2 });
     this.sfx('hypno', e.x, e.y);
     return true;
   }

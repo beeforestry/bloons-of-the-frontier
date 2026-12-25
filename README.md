@@ -729,7 +729,16 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
-### Names over heads, recently played with (t234)
+### The Charmcap turns everything, bosses too (t235)
+- Small enemies turn at any health, as before (30 / 120 / 400 HP by tier). Whatever is bigger (flyers, balloons, blimps, worm swarms, Hive Rounds troops) turns once 35 / 45 / 60 % of its health is left, and **bosses and Hive Brutes** at 20 / 25 / 30 %. Rules: `charmShare` in `src/entities/Tower.ts`, numbers in `src/data/towers.ts`.
+- Bosses get a spore of their own (at most one every 10 s) so the short moment they are weak isn't missed. They wake up with 40 % of their health, take no room, hit everything around them and fight for you for 45 s. A turned boss pays its bounty and counts as beaten.
+- Never another player's monster. In first person converts wear a turning pink halo. Tests: `e2e_charmcap.mjs`, `e2e_t28.py`.
+
+## More towers hit aircraft (t235)
+- The Hive Gargoyle could only be hit by Flak, Marksman, Apex Laser, Tesla Coil and a few boats and flyers. Now also by the Langstrom Beebox (its bees climb up to it), Solar Pea Fusion, Gatling Berry Bomber, Star Emperor, Frost Oakshield Bastion, Seedstream Gatling, Frontier Autoturret, Rail Lance, Arcane Scout and Arcane Mystic Obelisk (`antiAir` in `src/data/towers.ts`).
+- Still ground and balloons only: Dart, Shadow and Glaive Scouts, Glue Slinger, Flame Melon Mortar; ground only: Snapjaw, Battle Tank. Test: `e2e_antiair.mjs`.
+
+## Names over heads, recently played with (t234)
 Online, every player has a name (friends list or the lobby). It floats over whatever they are playing in first person (soldier, tower, monster) and on the tactical map: team colour for allies, faint behind walls; red for players on the other side, and only while you can see them. AI squadmates have none.
 The Friends list shows who you played with lately (up to 20, kept in this browser), with one button to send a request. Joining a room shares your name and friend code with the people in it.
 Code: `src/net/names.ts`, `src/fps/nameTags.ts`, `src/net/friends.ts`. Test: `python tests/e2e_names_mp.py [survival|coop]`.

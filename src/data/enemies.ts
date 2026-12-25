@@ -41,7 +41,7 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
     // t202: area debuffer: his smoke makes towers and troops fire 30 % slower. Kill him first, or move the troops out.
     BUG({ id: 'apiarist', name: 'Futuristic Beekeeper', sprite: 'bug_apiarist', hp: 90, speed: 50, color: '#d9b36a', smoker: { every: 5.5, radius: 230, cloud: 6, last: 4.5, slow: 0.3 }, meleeDps: 5, bounty: 22, leak: 3, scrap: 6, size: 62, radius: 14, swarm: 0, dropChance: 0.25 }),
     // ---- t28 multi-phase bosses. Phase 1: heavy plating + energy shield. Phase 2 (<50% HP):
-    // sub-wave spawns and attacks that target YOUR turrets & troops. Never hypnotizable.
+    // sub-wave spawns and attacks that target YOUR turrets & troops. A Charmcap can turn them once they are nearly beaten (t235).
     BUG({ id: 'boss_scarab', name: 'Heavy Scarab Walker', sprite: 'boss_scarab', hp: 1000, shield: 200, speed: 15, color: '#8a6f4a', boss: true, heavy: true, scrap: 70,
       meleeDps: 30, bounty: 180, leak: 60, size: 230, radius: 52, swarm: 0, dropChance: 1,
       bossKit: { armor1: 0.5, armor2: 0.2, spawn: 'hunter', spawnCount: 4, spawnEvery: 7, attack: 'laser', attackEvery: 5.5, attackDamage: 50, attackRadius: 460 } }),

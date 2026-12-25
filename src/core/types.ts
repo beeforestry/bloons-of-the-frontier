@@ -128,14 +128,16 @@ export interface CombatStats {
   secondary?: { damage: number; fireRate: number; range: number; pierce: number };
 }
 
-/** Charmcap: converts non-boss enemies to fight for you at FULL health. All higher-is-better. */
+/** Charmcap: turns enemies to your side: small ones at any health, bigger ones and bosses once they are weak enough. All higher-is-better. */
 export interface HypnoStats {
   /** Conversions per minute (cooldown = 60 / perMin). */
   perMin: number;
   /** Max hypnotized allies alive at once from this shroom. */
   maxConverted: number;
-  /** Largest enemy (max HP of its current layer, after wave scaling) it can convert. */
+  /** Largest enemy (max HP of its current layer, after wave scaling) it can convert at any health. */
   maxHp: number;
+  /** t235: bigger ones once this share of their health (shield included) or less is left; bosses and Brutes have their own share. */
+  weakPct: number; bossPct: number;
   range: number;
   /** Ally damage multiplier. */
   power: number;

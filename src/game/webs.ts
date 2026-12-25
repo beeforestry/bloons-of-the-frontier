@@ -71,6 +71,8 @@ export class Webs {
     this.ties = this.ties.filter((q) => q !== t); t.tgt.webbedT = 0; t.tgt.webFreeT = WEB.free;
     if (why) this.g.fx({ kind: 'text', x: t.tgt.x, y: t.tgt.y - 34, text: why, color: '#9ff0b0', dur: 0.8 });
   }
+  /** t235: this Weaver changed sides: everybody it held is free. */
+  release(src: Enemy) { for (const t of this.ties.filter((q) => q.src === src)) this.drop(t); this.shots = this.shots.filter((s) => s.src !== src); }
   /** The Weaver bites `tgt`: how much harder, because it is caught (and it feeds on it). */
   meal(src: Enemy, tgt: WebPrey) {
     if (!src.data.webber || !this.tied(src, tgt)) return 1;
