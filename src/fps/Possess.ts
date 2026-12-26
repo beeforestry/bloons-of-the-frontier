@@ -3332,7 +3332,12 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   aimAt(x: number, y: number, h = 1.3) {
     const eye = this.eye().clone(), dx = x * S - eye.x, dz = y * S - eye.z;
     this.yaw = Math.atan2(-dx, -dz); this.pitch = 0; this.look(0, -Math.atan2(h - eye.y, Math.hypot(dx, dz)) / 0.0022);
+    if (this.isBug && this.third) for (let i = 0; i < 5; i++) { // t240: the camera hangs behind and above: aim from where it will be
+      const L = Math.hypot(dx, dz) + Math.cos(this.pitch) * this.specD, y0 = eye.y - Math.sin(this.pitch) * this.specD + this.liftM(); this.pitch = Math.max(-1.4, Math.min(1.4, Math.atan2(h - y0, L)));
+    }
   }
+  /** t240: how far the camera rises over the back of the monster you play. */
+  private liftM(far = this.specD) { return this.isBug ? this.body.h * (this.isFly ? 0.3 : 0.2) * Math.min(1, this.specD / Math.max(0.1, far)) : 0; }
   aimNearest(): boolean {
     const o = this.obj, r = this.rangePx() * 1.2;
     if (this.isBug) {
@@ -3432,7 +3437,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const B = this.body, back = new THREE.Vector3(0, 0, 1).applyEuler(this.camera.rotation), far = this.isTower ? Math.min(24, Math.max(4.2, B.h * 1.3 + B.len * 0.75)) * (this.canScope ? 1 - ease(this.adsK) : 1) : Math.max(3.6, this.isFly ? B.len * 0.95 + B.h * 0.5 : B.h * 1.75 + B.len * 0.55);
     const w = this.occl.hit(this.camera.position, back, far + 0.4), b = this.isTower ? this.baseBehind(this.camera.position, back, far + 0.4) : Infinity, want = Math.max(this.isTower ? 0.05 : 0.5, Math.min(w ? w.dist - 0.35 : far, b - 0.35, far));
     this.specD = want < this.specD ? want : this.specD + (want - this.specD) * Math.min(1, dt * 4);
-    const c = this.camera.position.addScaledVector(back, this.specD); if (this.isBug) c.y += B.h * (this.isFly ? 0.3 : 0.2) * Math.min(1, this.specD / far); // t240: over its shoulders, or its own back hides what it hunts
+    const c = this.camera.position.addScaledVector(back, this.specD); c.y += this.liftM(far); // t240: over its shoulders, or its own back hides what it hunts
     c.y = Math.max(c.y, standH(this.g.map, c.x / S, c.z / S) + 0.6, 0.6);
     leafClear.value = this.specD > 2 ? this.specD : 0;
     this.hideMe = this.specD < Math.max(1.4, this.isTower ? B.len * 0.55 : far * 0.3); eye.copy(c);

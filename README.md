@@ -736,6 +736,9 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - As a monster: an arrow to the nearest survivor, a count of survivors you brought down (+150 XP each, "Hunted" on the end screen), and the hive's win is yours there too. Kills by turrets you left behind no longer count for you.
 - Bites do not go through walls or up cliffs; charmed monsters can be bitten back; hatching works on a full island; turrets aim at the closest monster, players included; a guest's monster stands where the guest sees it.
 - A boss place held by a waiting AI goes to the first person who wants it, and a person who dies as a boss chooses anew when others are in the hive.
+- What you do is seen and heard: a bite that lands marks the crosshair, a kill marks it red, a miss sounds like one, and a word says why it failed ("Too far", "Protected"). Acid, steps and boulders throw up splashes and dust in 3D; the Scarab's laser leaves its cannon.
+- The camera looks over a boss's back, so its prey is not hidden behind it; the Zeppelin has a bombsight on the ground.
+- The turn screen fits a phone held sideways, keeps a press while the seconds run, and news is worded for the side you are on.
 - Tests: `tests/e2e_return.mjs [desk|touch]`, `tests/e2e_hiveside.mjs`.
 
 ### More bosses, and monsters worth playing (t237)
