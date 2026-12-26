@@ -768,7 +768,7 @@ export class Game {
   }
   /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
   fxTap: Effect[] | null = null;
-  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire')) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
+  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || (this.overrun && (e.kind === 'dust' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
   sfx(n: SfxName, x?: number, y?: number) { this.sfxHook(n, x, y); }
   /** Camera shake (screen px). Max-combined (never additive), hard-capped, and rate-limited for
    *  routine splash shakes; a run longer than SHAKE_MAX_RUN forces a quiet cooldown. */

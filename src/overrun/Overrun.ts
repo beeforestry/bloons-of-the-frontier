@@ -1148,13 +1148,15 @@ export class Overrun {
       this.moveMonster(g, e, Math.atan2(m.my, m.mx), sp * Math.min(1, L) * dt, true); this.powers.stomp(e, Math.hypot(e.x - x0, e.y - y0) * this.S, !!m.sprint);
     }
     if (m.fire && ov.biteCd <= 0) {
-      ov.biteCd = risenCd(cls.every); ov.bites++;
+      ov.biteCd = risenCd(cls.every); ov.bites++; ov.bit = '';
+      if (!cls.fly) { const t = this.biteTarget(g, e, m.aim), o = t ? null : this.nearest(e); ov.bit = t ? (t instanceof Unit && this.guarded(t) ? 'safe' : 'hit') : o && dist(o, e) < this.px(this.bodyM(e) + 7) ? 'far' : ''; }
       if (cls.fly) { if (this.host) this.powers.bomb(e); }
       else if (this.host) {
         const tgt = this.biteTarget(g, e, m.aim);
         if (tgt instanceof Enemy) this.maul(e, tgt, e.data.boss ? 0.3 : 0.2);
         else if (tgt instanceof Unit && this.guarded(tgt)) g.fx({ kind: 'text', x: tgt.x, y: tgt.y - 30, text: '🛡 PROTECTED', color: '#9fe9ff', dur: 0.6 });
         else if (tgt) this.bite(g, e, tgt, RISEN.bite / (tgt instanceof Unit ? OV_FOE * RISEN.dmg : 1));
+        if (tgt instanceof Unit && !tgt.alive) ov.bit = 'kill';
         else g.fx({ kind: 'text', x: e.x + Math.cos(m.aim) * 20, y: e.y + Math.sin(m.aim) * 20 - 10, text: '·', color: '#ccc', dur: 0.2 });
       }
     }

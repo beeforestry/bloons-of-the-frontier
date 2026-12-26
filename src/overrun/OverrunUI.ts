@@ -175,7 +175,7 @@ export class OverrunUI {
     if (hive !== this.hiveSeen) { this.hiveSeen = hive; const c = this.el['ov-kills-chip']; c.title = hive ? 'Survivors you brought down' : 'Your kills'; c.querySelector('i')!.textContent = hive ? '🍖' : '☠'; this.el['ov-pts-chip'].hidden = hive; }
     if (this.hunts >= 0 && p.hunts > this.hunts) { this.banner(`PREY DOWN<small>${p.hunts} survivor${p.hunts === 1 ? '' : 's'} brought down · +150 XP</small>`, 'swarm'); g.fpAudio?.shot('kill'); }
     this.hunts = p.hunts;
-    const u = e && ov.phase === 'live' && this.bannerT <= 0 ? ov.nearest(e) : null; el.hidden = !u; if (!u || !e) return;
+    const u = e && ov.phase === 'live' && !g.paused && this.bannerT <= 0 ? ov.nearest(e) : null; el.hidden = !u; if (!u || !e) return;
     const m = Math.round(Math.hypot(u.x - e.x, u.y - e.y) * ov.S), a = Math.atan2(u.y - e.y, u.x - e.x) - (e.manual?.aim ?? 0), t = `${m} m`;
     el.querySelector<HTMLElement>('i')!.style.transform = `rotate(${(a * 180 / Math.PI).toFixed(0)}deg)`; const b = el.querySelector('b')!; if (b.textContent !== t) b.textContent = t;
   }
@@ -200,19 +200,19 @@ export class OverrunUI {
   // ---------------------------------------------------------------- t143 timed Overrun: surges, supply drops, the Brute
   private seenSurge = 0; private seenFinal = false; private heldSeen = 0; private dropSeen = false;
   private timedHud(p: OvPlayer) {
-    const { ov } = this.h, live = ov.phase === 'live';
+    const { ov } = this.h, live = ov.phase === 'live', hive = p.role === 'turned' || p.role === 'turning'; // t240: the same news, told to the side you are on
     if (!live) { this.el['ov-event'].hidden = this.el['ov-boss'].hidden = true; return; }
-    if (ov.final && !this.seenFinal) { this.seenFinal = true; this.seenSurge = ov.surgeN; this.banner(`FINAL SURGE<small>Hold on for ${Math.ceil(ov.timeLeft)} seconds</small>`, 'swarm'); }
-    else if (ov.surgeN > this.seenSurge && ov.surgeLeft > 0) { this.seenSurge = ov.surgeN; this.banner(`HIVE SURGE<small>${ov.brute ? 'A Hive Brute leads it — ' : ''}hold out ${Math.ceil(ov.surgeLeft)}s for +${SURV.surgePts} ★</small>`, 'swarm'); }
-    else if (ov.surgesHeld > this.heldSeen) { this.heldSeen = ov.surgesHeld; this.banner(`SURGE HELD<small>+${SURV.surgePts} ★ each</small>`, 'clear'); }
-    if (ov.drop && !this.dropSeen && !ov.surging) this.banner(`📦 SUPPLY DROP<small>Follow the beam — first one there opens it</small>`, 'drop');
+    if (ov.final && !this.seenFinal) { this.seenFinal = true; this.seenSurge = ov.surgeN; this.banner(`FINAL SURGE<small>${hive ? `${Math.ceil(ov.timeLeft)} seconds to finish them` : `Hold on for ${Math.ceil(ov.timeLeft)} seconds`}</small>`, 'swarm'); }
+    else if (ov.surgeN > this.seenSurge && ov.surgeLeft > 0) { this.seenSurge = ov.surgeN; this.banner(`HIVE SURGE<small>${hive ? 'The swarm is with you. Hunt!' : ''}${hive ? '' : ov.brute ? 'A Hive Brute leads it — ' : ''}${hive ? '' : 'hold out ' + Math.ceil(ov.surgeLeft) + 's for +' + SURV.surgePts + ' ★'}</small>`, 'swarm'); }
+    else if (ov.surgesHeld > this.heldSeen) { this.heldSeen = ov.surgesHeld; if (!hive) this.banner(`SURGE HELD<small>+${SURV.surgePts} ★ each</small>`, 'clear'); }
+    if (ov.drop && !this.dropSeen && !ov.surging && !hive) this.banner(`📦 SUPPLY DROP<small>Follow the beam — first one there opens it</small>`, 'drop');
     this.dropSeen = !!ov.drop;
     // event chip: the surge (or the calm before it) and the drop's distance + time left
     const u = p.role === 'survivor' ? p.unit : null, parts: string[] = [];
     if (ov.final) parts.push(`<b class="surge">⚠ FINAL SURGE</b>`);
     else if (ov.surgeLeft > 0) parts.push(`<b class="surge">⚠ SURGE ${Math.ceil(ov.surgeLeft)}s</b>`);
     else if (ov.surgeT <= SURV.surgeWarn + 4 && ov.left - SURV.surgeLen > SURV.finalLen + 15) parts.push(`<b class="warn">Surge in ${Math.ceil(ov.surgeT)}s</b>`);
-    if (ov.drop) parts.push(`<b class="drop">📦 ${u ? Math.round(Math.hypot(ov.drop.x - u.x, ov.drop.y - u.y) * ov.S) + ' m · ' : ''}${Math.ceil(ov.drop.t)}s</b>`);
+    if (ov.drop && !hive) parts.push(`<b class="drop">📦 ${u ? Math.round(Math.hypot(ov.drop.x - u.x, ov.drop.y - u.y) * ov.S) + ' m · ' : ''}${Math.ceil(ov.drop.t)}s</b>`);
     const html = parts.join(''), ev = this.el['ov-event']; ev.hidden = !html; if (ev.innerHTML !== html) ev.innerHTML = html;
     // boss bar
     const b = ov.brute?.alive ? ov.brute : null; this.el['ov-boss'].hidden = !b;
@@ -329,7 +329,7 @@ export class OverrunUI {
 
   private render(kind: string) {
     const { ov } = this.h, sc = this.el['ov-screen'], p = this.me!;
-    this.screen = kind; sc.hidden = !kind; sc.className = 'ov-screen ' + kind;
+    if (kind !== this.screen) sc.scrollTop = 0; this.screen = kind; sc.hidden = !kind; sc.className = 'ov-screen ' + kind;
     if (!kind) { sc.innerHTML = ''; return; }
     if (ov.rounds && (kind === 'pick' || kind === 'end')) { this.missionScreen(kind, sc, p); return; }
     if (kind === 'pick' || kind === 'wait') {
@@ -363,13 +363,13 @@ export class OverrunUI {
       return;
     }
     if (kind === 'turn') {
-      const taken = ov.bossOf(p), sig = `turn|${p.mon}|${Math.ceil(p.respawnT)}|${taken?.pid ?? ''}|${p.falls}`;
-      if (sc.dataset.sig === sig) return; sc.dataset.sig = sig;
+      const taken = ov.bossOf(p), sig = `turn|${p.mon}|${p.respawnT > 0}|${taken?.pid ?? ''}|${p.falls}`;
+      if (sc.dataset.sig === sig) { const c = sc.querySelector('.ov-cd'), n = String(Math.ceil(p.respawnT)); if (c && c.textContent !== n) c.textContent = n; return; } sc.dataset.sig = sig; // t240: only the number changes, so a press is never lost
       sc.innerHTML = `<div class="ov-card bug"><h2>${p.falls ? '☠ Your monster fell' : '☠ You were overrun'}</h2>
         ${hiveLives(p.falls)}
-        <p class="ov-sub">The hive takes you. Choose the mob or boss you rise as, then hunt down the survivors. ${p.respawnT > 0 ? `Respawn in <b>${Math.ceil(p.respawnT)}</b>s` : p.mon ? 'Rising…' : '<b>Pick a monster</b>'}${taken ? ` ${esc(pname(taken))} is already the hive's boss.` : ''}</p>
+        <p class="ov-sub">${p.falls ? `${p.mon ? `You rise again as the <b>${esc(ovMonster(p.mon).name)}</b> unless you pick another.` : 'Choose what you rise as next.'} Small ones are back sooner than bosses.` : 'The hive takes you. Choose the mob or boss you rise as, then hunt down the survivors.'} ${p.respawnT > 0 ? `Respawn in <b class="ov-cd">${Math.ceil(p.respawnT)}</b> s` : p.mon ? 'Rising…' : '<b>Pick a monster</b>'}${taken ? ` ${esc(pname(taken))} is already the hive's boss.` : ''}</p>
         <div class="ov-grid">${OV_MONSTERS.map((m) => `<button class="ov-pick bug${m.boss ? ' boss' : ''}${p.mon === m.id ? ' on' : ''}" data-mon="${m.id}"${m.boss && taken ? ' disabled' : ''}>${m.boss ? '<span class="tag">BOSS</span>' : ''}
-          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${risenHp(m)}${m.boss ? ' (heals)' : ''} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? 'ram' : (m.hit ? 'club ' : 'bite ') + RISEN.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}</small><p>${esc(m.blurb)}</p></button>`).join('')}</div>
+          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${risenHp(m)}${m.boss ? ' (heals)' : ''} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? 'ram' : (m.hit ? 'club ' : 'bite ') + RISEN.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}${m.ability3 ? ' + ' + esc(m.ability3) : ''}</small><p>${esc(m.blurb)}</p></button>`).join('')}</div>
         <p class="ov-help">Click / hold to bite · WASD prowl · <b>Shift: run</b> · <b>Q</b>, <b>R</b> and (bosses) <b>F</b>: attacks. The arrow at the top points to the nearest survivor. The Zeppelin flies where you look. You can't place towers as a monster.</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => { const why = this.h.act('turn', { id: b.dataset.mon }); if (why) this.h.g.toast(why, '#ff8a7a'); else { p.mon = b.dataset.mon!; sc.dataset.sig = ''; this.tick(); } });
       return;

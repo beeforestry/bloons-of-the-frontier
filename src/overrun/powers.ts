@@ -151,14 +151,14 @@ export class Powers {
   /** The walker's laser along `a`: a wall stops it, a raised shield sends it back. */
   private beam(e: Enemy, a: number, dmg: number, slay: boolean) {
     const g = this.g, host = this.ov.host, A = BOSS_ABIL, ca = Math.cos(a), sa = Math.sin(a), px = (m: number) => this.px(m);
-    const w = px(A.laserWideM); let L = px(A.laserM);
-    for (let d = px(2); d < L; d += px(1)) if (!this.ov.canSee(e, { x: e.x + ca * d, y: e.y + sa * d }, 2.2, 1)) { L = d; break; } // a wall stops it
+    const w = px(A.laserWideM); let L = px(A.laserM), draw = Infinity;
+    for (let d = px(2); d < L; d += px(1)) if (!this.ov.canSee(e, { x: e.x + ca * d, y: e.y + sa * d }, 2.2, 1)) { L = d; draw = d - px(1.5); break; } // a wall stops it (drawn to its face, not onto its top)
     for (const u of g.units) { // t214: a raised shield in the beam sends it back into the walker
       const dx = u.x - e.x, dy = u.y - e.y, along = dx * ca + dy * sa; if (!host || !u.alive || along <= 0 || along > L || Math.abs(dy * ca - dx * sa) > w + px(0.5) || !g.melee.deflect(u, e.x, e.y, dmg)) continue;
-      L = along - px(0.6); e.takeDamage(g, MELEE.back, 'energy', { x: u.x, y: u.y }, { src: u, ap: true }); g.fx({ kind: 'beam', x: u.x, y: u.y - 14, x2: e.x, y2: e.y - 18, color: '#9fd8ff', width: 5, dur: 0.35 }); break;
+      L = along - px(0.6); e.takeDamage(g, MELEE.back, 'energy', { x: u.x, y: u.y }, { src: u, ap: true }); g.fx({ kind: 'beam', x: u.x, y: u.y, x2: e.x, y2: e.y, color: '#9fd8ff', width: 5, dur: 0.35 }); break;
     }
     this.strike(dmg, (o, b) => { const dx = o.x - e.x, dy = o.y - e.y, along = dx * ca + dy * sa; return along > 0 && along < L + b && Math.abs(dy * ca - dx * sa) < w + b; }, { x: e.x, y: e.y, k: 'blast', e, slay });
-    g.fx({ kind: 'beam', x: e.x, y: e.y - 14, x2: e.x + ca * L, y2: e.y + sa * L, color: '#ff5a3a', width: 6, dur: 0.35 });
+    g.fx({ kind: 'beam', x: e.x, y: e.y, x2: e.x + ca * Math.min(L, draw), y2: e.y + sa * Math.min(L, draw), color: '#ff5a3a', width: 6, dur: 0.35 });
   }
   private hatch(e: Enemy, id: string, n: number, m: number) {
     let k = 0; if (e.manual) for (const o of this.ov.mobs) if (o.alive && o.ov.mother === e.uid && o.data.id === id) k++; // a player may call them every second: only so many at a time
@@ -168,6 +168,8 @@ export class Powers {
     this.g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(m), color: '#e8c35a', dur: 0.4 });
   }
   /** The blimp's own weapon (click): one bomb straight down, carrying some of its speed. */
+  /** t240: where a bomb let go right now would land. */
+  bombAt(e: Enemy) { const v = e.ov.vel ?? [0, 0, 0], h = Math.max(0.1, (e.ov.alt ?? 6) - 1.6 - standH(this.g.map, e.x, e.y)), v0 = Math.max(0, -v[2]), t = (Math.sqrt(v0 * v0 + 2 * LOB.bomb.g * h) - v0) / LOB.bomb.g; return { x: e.x + this.px(v[0]) * 0.8 * t, y: e.y + this.px(v[1]) * 0.8 * t, r: this.px(LOB.bomb.r) }; }
   bomb(e: Enemy, spread = 0) {
     const v = e.ov.vel ?? [0, 0, 0], h = Math.max(1, (e.ov.alt ?? 6) - standH(this.g.map, e.x, e.y)), T = Math.max(1, Math.sqrt((2 * h) / LOB.bomb.g)), s = () => this.px((Math.random() * 2 - 1) * spread / T); // t237: as wide on the ground from any height
     this.lobs.push({ id: this.nextId++, k: 'bomb', x: e.x, y: e.y, z: (e.ov.alt ?? standH(this.g.map, e.x, e.y) + 6) - 1.6, vx: this.px(v[0]) * 0.8 + s(), vy: this.px(v[1]) * 0.8 + s(), vz: Math.min(0, v[2]), t: 9, e });

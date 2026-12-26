@@ -184,3 +184,10 @@ body.possess-on .ov-leave, .ov-screen.end:not([hidden]) ~ .ov-leave { display: n
 .ov-scent[hidden] { display: none; } .ov-scent i { font-style: normal; display: inline-block; transition: transform .12s linear; color: #ff8a7a; } .ov-chip i { font-style: normal; }
 /* t240: on a phone more than two lines of news would lie over the fire / bite button */
 body.ps-touch-on #ov-ui:not(.breakwater) .ov-feed div:nth-child(n+3) { display: none; }
+/* t240: centred while it fits; taller than the screen (a phone on its side) it starts at the top, so its title and first row can be reached */
+.ov-screen:not(.out) { align-items: safe center; }
+@media (max-height: 520px) and (min-width: 560px) {
+  .ov-screen:not(.out) { padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
+  .ov-screen:is(.turn, .pick, .back) .ov-card { padding: 10px 12px; } .ov-screen:is(.turn, .pick, .back) .ov-card h2 { font-size: 20px; margin-bottom: 2px; padding-right: 90px; } .ov-screen:is(.turn, .pick, .back) .ov-sub { margin-bottom: 6px; padding-right: 90px; }
+  .ov-screen.turn .ov-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .ov-screen.turn .ov-pick { padding: 4px 4px 6px; } .ov-screen.turn .ov-pick img { width: 46px; height: 46px; } .ov-screen.turn .ov-pick p { display: none; } .ov-screen.turn .ov-pick small { font-size: 9.5px; line-height: 1.25; } .ov-screen.turn .ov-pick b { font-size: 12.5px; }
+}

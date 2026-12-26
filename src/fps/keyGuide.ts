@@ -2,6 +2,7 @@
 // (remembered), then a small "H Controls" chip stays in its place; the pause menu always lists everything.
 export interface KeyCtx {
   who: 'trooper' | 'tower' | 'bug' | 'flyer'; survival: boolean; sword: boolean; knight: boolean; canSword: boolean; arm: 'gun' | 'bow' | 'musket'; scope: boolean; night: boolean; breakwater: boolean;
+  /** a monster's click, if not a bite */ hit?: string;
   /** names of the powers, in key order */ powers: string[];
 }
 type Row = [keys: string, what: string];
@@ -10,7 +11,7 @@ export function keyRows(c: KeyCtx): [string, Row[]][] {
   const out: [string, Row[]][] = [], foot = c.who === 'trooper', bug = c.who === 'bug' || c.who === 'flyer';
   const move: Row[] = c.who === 'tower' ? [] : c.who === 'flyer' ? [['W A S D', 'Fly where you look'], ['Space', 'Up'], ['C', 'Down'], ['Shift', 'Full speed']] : [['W A S D', 'Move'], ['Shift', c.who === 'bug' ? 'Run (hold)' : 'Sprint (hold)']];
   const fight: Row[] = [];
-  if (c.who === 'bug') fight.push(['Click', 'Bite']);
+  if (c.who === 'bug') fight.push(['Click', c.hit ?? 'Bite']);
   else if (c.who === 'flyer') fight.push(['Click', 'Drop a bomb']);
   else if (c.sword) fight.push(['Click', 'Slash (hold: keep swinging)'], ['Wheel↑', 'Overhead blow'], ['Wheel↓', 'Stab'], ['Right-click', c.knight ? 'Shield, throws shots back' : 'Parry'], ['C', c.knight ? 'Shield bash' : 'Back to your gun']);
   else {
