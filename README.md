@@ -770,7 +770,7 @@ With a controller plugged in, first person's pause screen has look speed and swa
 ### Friends list (t227)
 **👥 Friends** on the main menu: your friend code, an invite link (`?friend=CODE`), requests to accept, and who is online, what they
 play and how far they are. **Join** goes straight into their running match (co-op defense, Hive Rounds, Overrun; not Versus or solo);
-**Invite** asks an online friend into your room. There is no account server: each browser keeps its own code and list
+**Invite** asks an online friend into your room. A new request pops up on the menu with an **Accept** button (✕ = later: it stays in the list; during a match it waits for the menu). There is no account server: each browser keeps its own code and list
 (`localStorage['bof.friends']`) and answers friends directly over PeerJS while the game is open. Nobody sees your status before you
 both accepted. Clearing the browser's data loses the code, and another browser is another code. `src/net/friends.ts`, `src/ui/Friends.ts`; `tests/e2e_friends.py [relay|rtc]`.
 

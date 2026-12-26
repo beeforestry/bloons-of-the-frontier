@@ -19,7 +19,7 @@ let host: FriendsHost, btn: HTMLButtonElement, msg = '';
 export function setupFriends(h: FriendsHost, slot: HTMLElement) {
   host = h;
   btn = document.createElement('button'); btn.type = 'button'; btn.id = 'menu-friends'; btn.className = 'btn'; btn.onclick = openFriends; slot.append(btn);
-  friends.onChange = () => { paintBtn(); paint(); }; friends.onInvite = invited; paintBtn(); friends.start();
+  friends.onChange = () => { paintBtn(); paint(); asked(); }; friends.onInvite = invited; paintBtn(); friends.start(); asked();
   const q = new URLSearchParams(location.search).get('friend');
   if (q) { const code = readCode(q); history.replaceState(null, '', location.pathname); msg = code ? friends.add(code) || 'Request sent' : 'That friend link is not complete'; openFriends(); }
 }
@@ -35,9 +35,9 @@ export function openFriends() {
       <div class="fr-code"><span>Your friend code</span><b id="fr-mine">${friends.code}</b><button class="btn small go" id="fr-share">${'share' in navigator ? '📤 Send to a friend' : '🔗 Copy invite link'}</button></div></div>
     <form class="fr-add" id="fr-form"><input id="fr-in" placeholder="Friend's code" aria-label="Friend's code" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="btn go" type="submit">Add</button></form>
     <p class="fr-msg" id="fr-msg" role="status"></p><div id="fr-list"></div></div>`;
-  document.body.appendChild(el);
+  document.body.appendChild(el); asked();
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>('#' + id)!, stop = onEscape(close);
-  function close() { friends.name = $<HTMLInputElement>('fr-name').value; el.remove(); stop(); msg = ''; btn.focus({ preventScroll: true }); }
+  function close() { friends.name = $<HTMLInputElement>('fr-name').value; for (const a of friends.asks) later.add(a.code); el.remove(); stop(); msg = ''; btn.focus({ preventScroll: true }); }
   $('fr-close').onclick = close; el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); });
   $<HTMLInputElement>('fr-name').onchange = (e) => { friends.name = (e.target as HTMLInputElement).value; };
   $('fr-share').onclick = () => {
@@ -67,10 +67,21 @@ function paint() {
     + (friends.up ? '' : '<p class="fr-none">Connecting…</p>') + (friends.list.length || friends.asks.length || friends.recent.length ? '' : '<p class="fr-none">Nobody here yet. Send your code to a friend, or type theirs above. People you play online with show up here too.</p>');
   if (html !== sig || !box.firstChild) { sig = html; box.innerHTML = html; }
 }
+/** requests put off with ✕, or already seen in the list: they wait there, without popping up again */
+const later = new Set<string>();
+/** Somebody wants to be friends: say so on the menu itself, with the button to accept. (In a match it waits; the list has its own buttons.) */
+function asked() {
+  const a = friends.looking && !document.getElementById('friends-box') ? friends.asks.find((x) => !later.has(x.code)) : undefined, old = document.getElementById('fr-ask');
+  if (old && old.dataset.code === a?.code) return; old?.remove(); if (!a) return;
+  const nm = esc(a.name || a.code), el = document.createElement('div'); el.id = 'fr-ask'; el.className = 'fr-pop'; el.dataset.code = a.code; el.setAttribute('role', 'alert');
+  el.innerHTML = `<span><b>${nm}</b> wants to be your friend</span><button class="btn small go" aria-label="Accept ${nm} as a friend">✔ Accept</button><button class="btn small" aria-label="Later">✕</button>`;
+  const [y, n] = Array.from(el.querySelectorAll('button')); y.onclick = () => { const why = friends.add(a.code); if (why) { msg = why; openFriends(); } }; n.onclick = () => { later.add(a.code); asked(); };
+  document.body.appendChild(el);
+}
 /** A friend asks you into their room. */
 function invited(f: Friend, d: Doing) {
   if (!host.canJoin()) return; document.getElementById('fr-invite')?.remove();
-  const el = document.createElement('div'); el.id = 'fr-invite'; el.setAttribute('role', 'alert');
+  const el = document.createElement('div'); el.id = 'fr-invite'; el.className = 'fr-pop'; el.setAttribute('role', 'alert');
   el.innerHTML = `<span><b>${esc(f.name || f.code)}</b> invites you: ${esc([d.mode, d.map].filter(Boolean).join(' · '))}</span><button class="btn small go">▶ Join</button><button class="btn small" aria-label="Dismiss">✕</button>`;
   const [y, n] = Array.from(el.querySelectorAll('button')); y.onclick = () => { el.remove(); document.getElementById('friends-box')?.remove(); host.join(d.room); }; n.onclick = () => el.remove();
   document.body.appendChild(el); setTimeout(() => el.remove(), 45000);

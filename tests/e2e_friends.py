@@ -35,6 +35,7 @@ with sync_playwright() as p:
     b.goto(BASE + f'?friend={code}'); check(bool(until(b, "document.getElementById('fr-msg')?.textContent === 'Request sent'")), 'the invite link opens the list and asks'); b.fill('#fr-name', 'Beto'); b.press('#fr-name', 'Tab')
     check('friend=' not in b.url, 'the link does not ask again on reload')
     check(bool(until(a, "document.querySelector('.fr-row.ask')")), 'the request arrives'); check('waiting' in b.evaluate(ROW).lower(), 'until then it is only asked, and shows nothing about them')
+    check(not a.evaluate("!!document.getElementById('fr-ask')"), 'no pop-up on top of the open list')
     a.click('[data-do=yes]'); check(bool(until(a, ROW + ".includes('Online')")) and bool(until(b, ROW + ".includes('Online')")), 'accepted: both see each other online')
     check(b.evaluate("document.querySelector('#fr-list b').textContent") == 'Ana bx', 'the name, with nothing harmful in it'); check(bool(until(a, "document.querySelector('#fr-list b').textContent === 'Beto'")), 'a name changed later arrives too')
     b.reload(); check(bool(until(b, "document.getElementById('menu-friends').textContent.includes('1 online')")), 'after a reload: "1 online" on the menu button')
@@ -50,7 +51,9 @@ with sync_playwright() as p:
     # a stranger learns nothing; a third friend sees a guest's match too
     c = player('C', {'width': 844, 'height': 390}, True); c.goto(BASE); c.tap('#menu-friends'); c.fill('#fr-in', b.evaluate("JSON.parse(localStorage.getItem('bof.friends')).code")); c.press('#fr-in', 'Enter'); time.sleep(4)
     check('waiting' in c.evaluate(ROW).lower() and not c.evaluate("!!document.querySelector('.fr-row.on')"), 'somebody not accepted sees nothing'); check(len(b.evaluate("JSON.parse(localStorage.getItem('bof.friends')).asks")) == 1 and not b.evaluate("!!document.getElementById('friends-box')"), 'the request waits for the menu; the match is not disturbed'); c.screenshot(path=OUT + '/fr_wide.png')
-    b.goto(BASE); check(bool(until(b, "document.getElementById('menu-friends').textContent.includes('1 new')")), 'and is there afterwards'); b.tap('#menu-friends'); b.tap('[data-do=yes]'); check(bool(until(c, "document.querySelector('.fr-row.on')")), 'accepted, C sees them')
+    b.goto(BASE); check(bool(until(b, "document.getElementById('menu-friends').textContent.includes('1 new')")), 'and is there afterwards'); check(bool(until(b, "document.getElementById('fr-ask')?.textContent.includes('wants to be your friend')")), 'and pops up on the menu'); b.screenshot(path=OUT + '/fr_ask.png')
+    b.tap('#fr-ask button:last-child'); check(not b.evaluate("!!document.getElementById('fr-ask')") and '1 new' in b.evaluate("document.getElementById('menu-friends').textContent"), 'later: it goes away, the request stays')
+    b.reload(); until(b, "document.getElementById('fr-ask')"); b.tap('#fr-ask .go'); check(not b.evaluate("!!document.getElementById('fr-ask')") and not b.evaluate("!!document.getElementById('friends-box')"), 'accepted with one tap on the menu'); b.tap('#menu-friends'); check(bool(until(c, "document.querySelector('.fr-row.on')")), 'accepted, C sees them')
     n = b.evaluate("document.querySelectorAll('.fr-row').length"); b.evaluate("[...document.querySelectorAll('.fr-row')].find(r => r.textContent.includes('Ana')).querySelector('.fr-del').id = 'x'"); b.tap('#x'); check(b.evaluate("document.querySelectorAll('.fr-row').length") == n, 'remove asks first'); b.tap('#x'); check(b.evaluate("document.querySelectorAll('.fr-row').length") == n - 1, 'removed')
     for x in bs: x.close()
 check(not errors, f'no page errors {errors[:4]}'); print('FAILS:', len(fails)); raise SystemExit(1 if fails else 0)
