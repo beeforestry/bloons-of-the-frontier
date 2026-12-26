@@ -15,7 +15,7 @@ import { OVERLOAD, RAGE, overloadCost } from '../systems/Boosts';
 import { sprite } from '../render/sprites';
 
 const CALL_M = 75;    // drop pods, barrages and heal drops land where you can still see them
-const REACH_M = 30;   // you build what you can walk up to, not the far side of the map
+const REACH_M = 45;   // you build what you can walk up to, not the far side of the map
 const CUR = '¢';
 type Body = { x: number; y: number; alive: boolean };
 type Me = { pid: number; role: string; points: number; towers: number; unit: Body };
@@ -30,7 +30,7 @@ function icon(key: string): string {
 const isPath = (id: string) => towerById(id).kind === 'path';
 
 export class TdBuild implements BuildOv, TowerMenuOv {
-  phase = 'live'; cur = CUR; maxTowers = Infinity; range: number; tab = 0; tabs: NonNullable<BuildOv['tabs']>;
+  phase = 'live'; cur = CUR; range: number; tab = 0; tabs: NonNullable<BuildOv['tabs']>;
   private lists: BuildItem[][]; private callR: number;
   constructor(private g: Game, private body: () => Body, S: number) {
     this.range = REACH_M / S; this.callR = CALL_M / S;

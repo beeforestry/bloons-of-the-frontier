@@ -10,7 +10,7 @@ if args.url: URL = args.url.rstrip('/') + '/'
 else:
     class Q(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a): pass
-    httpd = socketserver.TCPServer(('127.0.0.1', 0), functools.partial(Q, directory=os.path.join(ROOT, 'dist')))
+    httpd = socketserver.TCPServer(('127.0.0.1', 0), functools.partial(Q, directory=os.environ.get('DIST') or os.path.join(ROOT, 'dist')))
     threading.Thread(target=httpd.serve_forever, daemon=True).start(); URL = f'http://127.0.0.1:{httpd.server_address[1]}/'
 errors, fails = [], []
 def check(c, msg):

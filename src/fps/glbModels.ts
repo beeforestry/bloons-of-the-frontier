@@ -3,6 +3,7 @@
 // t72: tower_dart + gun_dart are the refined Dart Scout (art_src/glb_t72/scripts/build_dart_scout.py, matches dart_monkey_2.webp).
 // t76: every first-person enemy (bloons, bugs, bosses) has its own GLB from art_src/glb_t76/scripts/build_enemies.py.
 // t73: tower_sniper + gun_sniper are the refined Marksman Scout (art_src/glb_t73/scripts/build_marksman.py, matches sniper_monkey_2.webp).
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { weaverTemplate } from './weaver3d';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -110,6 +111,42 @@ export function loadGlbParts(name: string): Promise<GlbPart[]> {
   return p;
 }
 
+/** t236: a tower built of a dozen plain-coloured pieces is a dozen draws, and there is no cap on towers now: the still, untextured pieces
+ *  become one mesh that carries each piece's colour, roughness, metal and glow per vertex. It looks the same. */
+const packed = new Map<string, Promise<THREE.Group>>();
+let packMat: THREE.MeshStandardMaterial | null = null;
+function packMaterial() {
+  if (packMat) return packMat;
+  const m = packMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide }); m.name = 'packed';
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRM; attribute vec3 aGlow; varying vec2 vRM; varying vec3 vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM = aRM; vGlow = aGlow;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRM; varying vec3 vGlow;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow;');
+  };
+  m.customProgramCacheKey = () => 'packed'; return m;
+}
+export function loadTowerGlb(name: string): Promise<THREE.Group> {
+  let p = packed.get(name);
+  if (!p) packed.set(name, p = loadScene(name).then((src) => {
+    const root = src.clone(true); root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), take: THREE.Mesh[] = [];
+    root.traverse((o) => {
+      const m = o as THREE.Mesh, q = m.material as THREE.MeshStandardMaterial; if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || Array.isArray(m.material) || !q.isMeshStandardMaterial || m.morphTargetInfluences?.length) return;
+      if (q.map || q.normalMap || q.roughnessMap || q.metalnessMap || q.emissiveMap || q.aoMap || q.transparent || q.alphaTest > 0 || q.vertexColors || q.flatShading || (q as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial || !m.geometry.getAttribute('normal')) return;
+      take.push(m);
+    });
+    if (take.length < 3) return root;
+    const geos = take.map((m) => {
+      const q = m.material as THREE.MeshStandardMaterial, src2 = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, g = new THREE.BufferGeometry(), n = src2.getAttribute('position').count;
+      const plain = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => { const f = new Float32Array(n * 3); for (let i = 0; i < n; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } return new THREE.BufferAttribute(f, 3); }; // meshopt files hold small integers
+      const fill = (v: number[]) => { const f = new Float32Array(n * v.length); for (let i = 0; i < f.length; i++) f[i] = v[i % v.length]; return new THREE.BufferAttribute(f, v.length); };
+      g.setAttribute('position', plain(src2.getAttribute('position') as THREE.BufferAttribute)); g.setAttribute('normal', plain(src2.getAttribute('normal') as THREE.BufferAttribute)); g.applyMatrix4(inv.clone().multiply(m.matrixWorld));
+      g.setAttribute('color', fill([q.color.r, q.color.g, q.color.b])); g.setAttribute('aRM', fill([q.roughness, q.metalness])); const k = q.emissiveIntensity; g.setAttribute('aGlow', fill([q.emissive.r * k, q.emissive.g * k, q.emissive.b * k])); return g;
+    });
+    const mesh = new THREE.Mesh(mergeGeometries(geos)!, packMaterial()); mesh.name = 'packed'; mesh.castShadow = take[0].castShadow; mesh.receiveShadow = take[0].receiveShadow;
+    for (const m of take) { m.removeFromParent(); for (const c of [...m.children]) root.attach(c); } root.add(mesh); return root;
+  }));
+  return p.then((s) => s.clone(true));
+}
 export function loadGlbClone(name: string): Promise<THREE.Group> {
   return loadScene(name).then((s) => s.clone(true));
 }

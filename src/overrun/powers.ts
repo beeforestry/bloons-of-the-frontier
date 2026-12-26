@@ -97,6 +97,13 @@ export class Powers {
     this.lobs.push({ id: this.nextId++, k: 'bomb', x: e.x, y: e.y, z: (e.ov.alt ?? standH(this.g.map, e.x, e.y) + 6) - 1.6, vx: this.px(v[0]) * 0.8 + s(), vy: this.px(v[1]) * 0.8 + s(), vz: Math.min(0, v[2]), t: 9 });
   }
 
+  /** t236: a charmed monster throws bees, a boulder or bombs at the hive: they fly like ones a shield sent back. */
+  send(k: 'bee' | 'rock' | 'bomb', e: Enemy, to: { x: number; y: number }, i: number) {
+    const m = this.g.map, d = Math.max(1, dist(e, to)), a = Math.atan2(to.y - e.y, to.x - e.x), z = (e.ov.alt ?? standH(m, e.x, e.y) + (k === 'rock' ? 4.2 : 1.7)), base = { id: this.nextId++, k, back: true, pid: -1, tgt: null };
+    if (k === 'bee') { const b = a + (i - (LOB.bee.n - 1) / 2) * 0.28; this.lobs.push({ ...base, x: e.x, y: e.y, z, vx: Math.cos(b) * this.px(5), vy: Math.sin(b) * this.px(5), vz: 1.2, t: LOB.bee.life }); return; }
+    const spread = k === 'bomb' ? 4 : 0, tx = to.x + this.px((Math.random() * 2 - 1) * spread), ty = to.y + this.px((Math.random() * 2 - 1) * spread), t = Math.max(0.8, (d * this.ov.S) / 18) + i * 0.18, G = LOB[k].g;
+    this.lobs.push({ ...base, x: e.x, y: e.y, z, vx: (tx - e.x) / t, vy: (ty - e.y) / t, vz: (standH(m, tx, ty) - z) / t + G * t / 2, t: 9 });
+  }
   /** t212: a mortar shell of a survivor's barrage, falling from `z` (it hurts monsters, not people). */
   shell(x: number, y: number, z: number, pid: number) { this.lobs.push({ id: this.nextId++, k: 'shell', x, y, z, vx: 0, vy: 0, vz: -34, t: 9, pid }); }
 
@@ -212,7 +219,7 @@ export class Powers {
     const g = this.g, B = LOB.bee;
     if (host && l.back) { // sent back: it goes for the hive now
       let o: Enemy | null = null, bd = this.px(B.seek); for (const e of g.enemies) if (e.alive && !e.ally) { const d = dist(e, l); if (d < bd) { bd = d; o = e; } }
-      if (o) { const a = Math.atan2(o.y - l.y, o.x - l.x), k = 1 - Math.exp(-dt * 6); l.vx += (Math.cos(a) * this.px(B.v) - l.vx) * k; l.vy += (Math.sin(a) * this.px(B.v) - l.vy) * k; if (bd < this.px(this.ov.bodyM(o) + 0.6)) { l.t = 0; this.pay(l.x, l.y, 2, 120, l.pid!); return; } }
+      if (o) { const a = Math.atan2(o.y - l.y, o.x - l.x), k = 1 - Math.exp(-dt * 6); l.vx += (Math.cos(a) * this.px(B.v) - l.vx) * k; l.vy += (Math.sin(a) * this.px(B.v) - l.vy) * k; if (bd < this.px(this.ov.bodyM(o) + 0.6)) { l.t = 0; this.pay(l.x, l.y, this.px(0.7), 120, l.pid!); return; } }
     } else if (host) {
       if (!l.tgt?.alive) {
         l.tgt = null; let bd = this.px(B.seek);

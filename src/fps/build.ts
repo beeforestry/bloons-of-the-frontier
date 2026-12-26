@@ -3,7 +3,7 @@
 // ring drapes over the terrain, green markers show every buildable spot around you (a magnet snaps onto them), and click / RT / Ⓐ builds it through the same host action as the tactical map.
 import * as THREE from 'three';
 import { towerById } from '../data/towers';
-import { OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE } from '../overrun/data';
+import { OV_SHOP, OV_PLACE_RANGE } from '../overrun/data';
 import { assetUrl } from '../assetUrl';
 import type { Game } from '../game/Game';
 import type { Vec } from '../core/types';
@@ -17,7 +17,7 @@ export interface BuildItem {
 }
 export interface BuildOv {
   /** t218 tower defense: its own list (the current faction's), limits and currency; survival leaves these out. */
-  shop?: BuildItem[]; maxTowers?: number; range?: number; cur?: string;
+  shop?: BuildItem[]; range?: number; cur?: string;
   tabs?: { label: string; icon: string; color: string }[]; tab?: number;
   spotOk?(id: string, x: number, y: number): boolean;
   /** changes whenever a card would read differently for a reason other than your points (cooldowns, energy…) */
@@ -38,12 +38,12 @@ export interface BuildHost {
 }
 
 const CALL_M = 70;         // you can call things down farther than you can build
-const REACH_M = 28;        // the crosshair ray looks this far for ground (m); placement range still applies on top
-const MIN_M = 4.5;         // never closer than this (horizontal m): a tower dropped at your feet would wall you in and fill the view
+const REACH_M = 40;        // the crosshair ray looks this far for ground (m); placement range still applies on top
+const MIN_M = 3;         // never closer than this (horizontal m): a tower dropped at your feet would wall you in and fill the view
 const RING_N = 72;
-const SPOT_M = 2.0;        // build-marker spacing (m)
+const SPOT_M = 1.6;        // build-marker spacing (m)
 const SPOT_R = 34;         // markers are shown this far around you (m)
-const SPOT_MAX = 900;
+const SPOT_MAX = 1400;
 const MAGNET_M = 2.6;      // a crosshair this close to a marker snaps the ghost onto it
 
 export class FpBuild {
@@ -177,7 +177,7 @@ export class FpBuild {
       // t196: the cards are built once and updated in place, so earning points mid-swipe does not cut the swipe off
       if (!this.bar.querySelector('.row')) this.bar.innerHTML = `<div class="hd"></div><div class="row">${this.list.map((s, i) =>
         `<button data-i="${i}"><i>${keyLabel(i)}</i>${s.call?.glyph ? `<span class="gl">${s.call.glyph}</span>` : `<img src="${assetUrl(s.icon)}" alt="">`}<b>${esc(this.name(s))}</b><small>${esc(s.label)}</small><em></em></button>`).join('')}</div>`;
-      const hd = this.bar.querySelector<HTMLElement>('.hd')!, money = `${(this.ov.maxTowers ?? OV_MAX_TOWERS) < Infinity ? `${p.towers}/${this.ov.maxTowers ?? OV_MAX_TOWERS} towers · ` : ''}${this.ov.cur ? this.money(p.points) : `${p.points.toLocaleString()} ★`}`, head = `🛠 Build <small><span class="mo"></span> · ${this.host.touch ? (this.ov.tabs ? '' : 'swipe for more, tap to pick') : `<kbd>1-9 0</kbd>${this.list.length > 10 ? `<kbd>⇧${this.list.length >= 20 ? '1-9 0' : `1-${this.list.length - 10}`}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> ${this.list.length > 20 ? 'all' : 'pick'}${this.ov.tabs ? ' · <kbd>Tab</kbd><kbd class="pad">◀ ▶</kbd> tab' : ''}`}</small>${(this.ov.tabs ?? []).map((t, i) => `<span class="ps-ft${i === this.ov.tab ? ' on' : ''}" data-t="${i}" style="--fc:${t.color}">${t.icon}<s> ${esc(t.label)}</s></span>`).join('')}${it.call?.up ? `<span class="ps-ft up${it.call.up.poor ? ' poor' : ''}" data-up="1">${this.host.touch ? '' : '<kbd>U</kbd><kbd class="pad">Ⓨ</kbd> '}⬆ ${esc(it.call.up.text)}</span>` : ''}`;
+      const hd = this.bar.querySelector<HTMLElement>('.hd')!, money = `${this.ov.cur ? this.money(p.points) : `${p.points.toLocaleString()} ★`}`, head = `🛠 Build <small><span class="mo"></span> · ${this.host.touch ? (this.ov.tabs ? '' : 'swipe for more, tap to pick') : `<kbd>1-9 0</kbd>${this.list.length > 10 ? `<kbd>⇧${this.list.length >= 20 ? '1-9 0' : `1-${this.list.length - 10}`}</kbd>` : ''}/<kbd>wheel</kbd><kbd class="pad">LB RB</kbd> ${this.list.length > 20 ? 'all' : 'pick'}${this.ov.tabs ? ' · <kbd>Tab</kbd><kbd class="pad">◀ ▶</kbd> tab' : ''}`}</small>${(this.ov.tabs ?? []).map((t, i) => `<span class="ps-ft${i === this.ov.tab ? ' on' : ''}" data-t="${i}" style="--fc:${t.color}">${t.icon}<s> ${esc(t.label)}</s></span>`).join('')}${it.call?.up ? `<span class="ps-ft up${it.call.up.poor ? ' poor' : ''}" data-up="1">${this.host.touch ? '' : '<kbd>U</kbd><kbd class="pad">Ⓨ</kbd> '}⬆ ${esc(it.call.up.text)}</span>` : ''}`;
       if (hd.dataset.h !== head) { hd.innerHTML = head; hd.dataset.h = head; } hd.querySelector('.mo')!.textContent = money; // the tabs stay put while credits and cooldowns tick
       this.bar.querySelectorAll<HTMLElement>('.row button').forEach((b, i) => {
         const c = this.ov.shopCost(this.list[i]); b.classList.toggle('on', i === this.sel); b.classList.toggle('poor', !this.affordable(i)); b.querySelector('em')!.textContent = this.priceOf(this.list[i], c); if (this.list[i].call) b.querySelector('small')!.textContent = this.list[i].label;

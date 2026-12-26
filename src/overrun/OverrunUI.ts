@@ -3,10 +3,11 @@
 // match HUD (timer / survivors / monsters / points), the tactical tower shop and
 // the end screen. Lives in #ov-ui above the first-person view (z 40).
 // =============================================================================
+import { askLeave } from '../ui/phone';
 import type { Game } from '../game/Game';
 import type { ViewState } from '../render/Renderer';
 import type { Overrun, OvPlayer } from './Overrun';
-import { OV_UNITS, OV_MONSTERS, OV_SHOP, OV_MAX_TOWERS, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, RND, ovStation, FORGE, SURV, OV_DROP, DOWN, NO_LIMIT } from './data';
+import { OV_UNITS, OV_MONSTERS, OV_SHOP, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, RND, ovStation, FORGE, SURV, OV_DROP, DOWN, NO_LIMIT } from './data';
 import { towerById } from '../data/towers';
 import { assetUrl } from '../assetUrl';
 import { SurvivalRecord, endCard, playAgain } from '../ui/service';
@@ -83,11 +84,13 @@ export class OverrunUI {
       <div class="ov-vig" id="ov-vig"></div>
       <div class="ov-shop" id="ov-shop" hidden></div>
       <button class="ov-fp btn big go" id="ov-fp" hidden>🎯 Back to first person (E)</button>
-      <div class="ov-screen" id="ov-screen" hidden></div>`;
+      <div class="ov-screen" id="ov-screen" hidden></div>
+      <button class="btn ov-leave" id="ov-leave" title="Leave the match">✕ Exit</button>`;
     document.body.appendChild(this.root);
     for (const id of ['ov-hud', 'ov-time', 'ov-time-chip', 'ov-surv', 'ov-mon', 'ov-pts', 'ov-kills', 'ov-role', 'ov-feed', 'ov-vig', 'ov-shop', 'ov-fp', 'ov-screen', 'ov-round', 'ov-banner', 'ov-perks', 'ov-prompt', 'ov-popups', 'ov-event', 'ov-boss', 'ov-boss-hp', 'ov-down']) this.el[id] = this.root.querySelector('#' + id)!;
     if (h.ov.hiveRounds) document.body.classList.add('ov-rounds');
     this.el['ov-fp'].onclick = () => this.backToFP();
+    this.root.querySelector<HTMLElement>('#ov-leave')!.onclick = () => askLeave(h.mp ? 'Your team plays on without you.' : 'This match ends here.'); // t236
     h.ov.onFeed = (t) => this.feed(t);
     addEventListener('keydown', (e) => {
       if (this.h.inFP() || (e.target as HTMLElement)?.tagName === 'INPUT') return;
@@ -245,7 +248,6 @@ export class OverrunUI {
   private renderShop(p: OvPlayer) {
     const sig = `${p.points}|${p.towers}|${this.h.view.placing ?? ''}`;
     if (sig === this.shopSig) return; this.shopSig = sig;
-    const full = p.towers >= OV_MAX_TOWERS;
     // t196: built once, then updated in place: a rebuild on every kill reset the strip's scroll and cut off a swipe
     const root = this.el['ov-shop'];
     if (!root.querySelector('.ov-shop-row')) {
@@ -257,11 +259,11 @@ export class OverrunUI {
         this.tick();
       });
     }
-    root.querySelector('.ov-shop-h')!.innerHTML = `<b>Tactical map</b> · ★ ${p.points} pts · towers ${p.towers}/${OV_MAX_TOWERS}`;
+    root.querySelector('.ov-shop-h')!.innerHTML = `<b>Tactical map</b> · ★ ${p.points} pts · towers ${p.towers}`;
     root.querySelector('.ov-shop-hint')!.textContent = this.h.view.placing ? 'Click near your unit to place · right-click / Esc cancels' : 'Kills earn points. Spend them on towers near your unit (they guard you, bugs can chew them down).';
     root.querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b, i) => {
       const it = OV_SHOP[i], cost = this.h.ov.shopCost(it);
-      b.disabled = p.points < cost || full; b.classList.toggle('on', this.h.view.placing === it.id); b.querySelector('em')!.textContent = `★ ${cost}`;
+      b.disabled = p.points < cost; b.classList.toggle('on', this.h.view.placing === it.id); b.querySelector('em')!.textContent = `★ ${cost}`;
     });
   }
   /** Map click while placing (tactical view). */

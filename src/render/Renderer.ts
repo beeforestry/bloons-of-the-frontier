@@ -1384,11 +1384,11 @@ export class Renderer {
     c.restore();
   }
   /** t202: the Beekeeper's cloud: a dozen soft amber-grey puffs rolling outward, thinning as it ages. */
-  private smokeCloud(s: { x: number; y: number; r: number; t: number; dur: number }) {
+  private smokeCloud(s: { x: number; y: number; r: number; t: number; dur: number; mine?: boolean }) {
     const c = this.ctx, grow = Math.min(1, 0.35 + s.t * 1.1), k = Math.min(1, s.t / 0.4) * Math.min(1, (s.dur - s.t) / 1.2), n = this.quality >= 2 ? 9 : 18;
     c.save();
     for (let i = 0; i < n; i++) {
-      const a = i * 2.4 + s.x * 0.13 + s.t * (i % 2 ? 0.16 : -0.12), d = s.r * 0.72 * Math.sqrt((i + 0.4) / n) * grow, r = s.r * (0.3 + 0.12 * ((i * 0.37) % 1)) * grow, x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d * 0.72 - s.t * 5, g = c.createRadialGradient(x, y, 0, x, y, r), col = i % 3 === 0 ? '214,176,112' : i % 3 === 1 ? '176,164,146' : '150,140,128';
+      const a = i * 2.4 + s.x * 0.13 + s.t * (i % 2 ? 0.16 : -0.12), d = s.r * 0.72 * Math.sqrt((i + 0.4) / n) * grow, r = s.r * (0.3 + 0.12 * ((i * 0.37) % 1)) * grow, x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d * 0.72 - s.t * 5, g = c.createRadialGradient(x, y, 0, x, y, r), col = s.mine ? (i % 2 ? '224,150,212' : '190,130,196') : i % 3 === 0 ? '214,176,112' : i % 3 === 1 ? '176,164,146' : '150,140,128';
       g.addColorStop(0, `rgba(${col},${0.5 * k})`); g.addColorStop(0.55, `rgba(${col},${0.32 * k})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
     }
     c.fillStyle = `rgba(255,214,140,${0.75 * k})`; for (let i = 0; i < n; i++) { const p = (s.t * 0.35 + i * 0.173) % 1, a = i * 1.9 + s.y; c.fillRect(s.x + Math.cos(a) * s.r * 0.75 * p, s.y + Math.sin(a) * s.r * 0.55 * p - p * 16, 2, 2); } // embers

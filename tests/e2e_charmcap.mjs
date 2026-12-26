@@ -61,7 +61,7 @@ try {
         if (!small) run(e, 6, 1); const strong = e.ally; run(e, 14, (boss ? h.bossPct : h.weakPct) * 0.9); // held there: a Brute heals by itself
         const turned = e.ally, x0 = e.x; const prey = turned ? ov.spawnMob('scavenger', ov.landNear({ x: e.x + 90, y: e.y }), 1) : null; let dmg = 0;
         g.towers = g.towers.filter((t) => t !== tw); // or it would turn the prey too
-        if (prey) { prey.maxHp = prey.hp = 1e5; for (let i = 0; i < 240; i++) { prey.stunT = 1; u.health.heal(9999); e.hp = e.maxHp; g.update(0.05); } dmg = Math.round(1e5 - prey.hp); prey.alive = false; }
+        if (prey) { prey.hp = 1e5; for (let i = 0; i < 240; i++) { prey.stunT = 1; u.health.heal(9999); e.hp = e.maxHp; g.update(0.05); } dmg = Math.round(1e5 - prey.hp); prey.alive = false; }
         g.towers.push(tw); out[id] = { small, strong, turned, dmg, inMobs: ov.mobs.has(e), nan: !(e.x > 0) }; if (id !== 'boss_weaver' && id !== 'moab') e.alive = false; else { e.charmT = 999; e.hp = e.maxHp; }
       }
       for (const x of g.enemies) x.alive = false; g.update(0.05);
