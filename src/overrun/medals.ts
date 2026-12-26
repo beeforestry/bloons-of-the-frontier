@@ -99,7 +99,9 @@ export class Medals {
   /** A surge or round that lasted since `t0` was held. */
   held(t0: number, xp: number) { for (const p of this.ov.survivors()) { const r = this.row(p); r.xp += xp; if (r.hurt < t0) this.award(p, 'untouched'); } }
   /** The match is over: XP for lasting, more for winning. */
-  finish(won: boolean, minutes: number) { for (const p of this.ov.players) this.row(p).xp += Math.round(minutes * 50) + (won && (p.role === 'survivor' || p.role === 'down') ? 400 : 0); }
+  finish(minutes: number) { for (const p of this.ov.players) this.row(p).xp += Math.round(minutes * 50) + (this.ov.wonBy(p) ? 400 : 0); }
+  /** t240: a monster player brought a survivor down. */
+  hunted(p: OvPlayer) { this.row(p).xp += 150; }
 
   // ------------------------------------------------------------------ rewards
   /** Call in a reward (id, or the best one held) at the spot `p` looks at. '' = done, else why not. */

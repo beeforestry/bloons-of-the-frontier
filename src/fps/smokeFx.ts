@@ -31,16 +31,16 @@ export class SmokeFx {
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; scene.add(this.mesh);
   }
   get live() { return this.mesh.count; }
-  update(g: Game, S: number, cam: THREE.Camera, dt: number, h: (x: number, y: number) => number) {
+  update(g: Game, S: number, cam: THREE.Camera, dt: number, h: (x: number, y: number) => number, /** t240: the hive sees through its own smoke */ thin = 1) {
     let n = 0; const D = this.D, put = (x: number, y: number, z: number, s: number, a: number, spin: number, col: THREE.Color) => {
       if (n >= MAX || a <= 0.01) return; const near = Math.hypot(x - cam.position.x, y - cam.position.y, z - cam.position.z); // thin out right at the lens
       D.position.set(x, y, z); D.quaternion.copy(cam.quaternion); D.rotateZ(spin); D.scale.setScalar(s); D.updateMatrix(); this.mesh.setMatrixAt(n, D.matrix); this.mesh.setColorAt(n, col); this.alpha.setX(n, a * Math.min(1, near / (s * 0.6))); n++;
     };
     for (const c of g.smokeClouds) {
-      const R = c.r * S, grow = Math.min(1, 0.3 + c.t * 0.9), k = Math.min(1, c.t / 0.5) * Math.min(1, (c.dur - c.t) / 1.4), gy = h(c.x, c.y), n1 = Math.round(this.per * Math.max(1, Math.min(this.per > 12 ? 3 : 1.8, (R / 6.5) ** 1.5))); // t224: a wide cloud gets more billows, not thinner ones
+      const R = c.r * S, grow = Math.min(1, 0.3 + c.t * 0.9), k = Math.min(1, c.t / 0.5) * Math.min(1, (c.dur - c.t) / 1.4), gy = h(c.x, c.y), n1 = Math.round(this.per * Math.max(1, Math.min(this.per > 12 ? 4 : 2.6, (R / 6.5) ** 1.5))); // t224: a wide cloud gets more billows, not thinner ones
       for (let i = 0; i < n1; i++) { // low billows roll outward along the ground, a few climb in the middle; each sits high enough not to be cut by the ground
-        const a = i * 2.39996 + c.x, u = Math.sqrt((i + 0.3) / n1), d = R * 0.85 * u * grow, x = c.x * S + Math.cos(a) * d, z = c.y * S + Math.sin(a) * d, j = (i * 0.37) % 1, s = Math.min(5, R * 0.7) * (0.75 + 0.5 * j) * (0.55 + 0.45 * grow);
-        put(x, gy + s * 0.3 + (1 - u * 0.6) * 1.5 * j + c.t * 0.13, z, s, k * (1 - 0.15 * u), a + c.t * (i % 2 ? 0.16 : -0.13), (c.mine ? MINE : COLS)[i % 4]);
+        const a = i * 2.39996 + c.x, u = Math.sqrt((i + 0.3) / n1), d = R * 0.85 * u * grow, x = c.x * S + Math.cos(a) * d, z = c.y * S + Math.sin(a) * d, j = (i * 0.37) % 1, s = Math.min(5 + Math.max(0, R - 14) * 0.22, R * 0.7) * (0.75 + 0.5 * j) * (0.55 + 0.45 * grow);
+        put(x, gy + s * 0.3 + (1 - u * 0.6) * 1.5 * j + Math.min(10, c.t) * 0.13, z, s, k * (c.mine ? 1 : thin) * (1 - 0.15 * u), a + c.t * (i % 2 ? 0.16 : -0.13), (c.mine ? MINE : COLS)[i % 4]);
       }
     }
     this.trailT -= dt;

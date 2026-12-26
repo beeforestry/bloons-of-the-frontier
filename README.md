@@ -730,6 +730,17 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Playing for the hive, polished (t240)
+- Five deaths as a monster (`DOWN.hive`) and you return to the human team after 8 s, as the class you pick, beside a survivor, with your ★, perks and both falls. The match does not end while someone is on the way back.
+- The Beekeeper's smoke reaches 28 m from its middle (`SMOKE`), twice as far; the wild one's 24 m, and on the lanes 460 px instead of 230. Whoever breathes it walks at half speed, cannot be healed by anything and burns: 3.5 % of full health a second from a player's Beekeeper, 1.5 % from a wild one, 1 % on the lanes. Clouds do not add up. Squadmates walk out of it.
+- As a monster: an arrow to the nearest survivor, a count of survivors you brought down (+150 XP each, "Hunted" on the end screen), and the hive's win is yours there too. Kills by turrets you left behind no longer count for you.
+- Bites do not go through walls or up cliffs; charmed monsters can be bitten back; hatching works on a full island; turrets aim at the closest monster, players included; a guest's monster stands where the guest sees it.
+- A boss place held by a waiting AI goes to the first person who wants it, and a person who dies as a boss chooses anew when others are in the hive.
+- What you do is seen and heard: a bite that lands marks the crosshair, a kill marks it red, a miss sounds like one, and a word says why it failed ("Too far", "Protected"). Acid, steps and boulders throw up splashes and dust in 3D; the Scarab's laser leaves its cannon.
+- The camera looks over a boss's back, so its prey is not hidden behind it; the Zeppelin has a bombsight on the ground.
+- The turn screen fits a phone held sideways, keeps a press while the seconds run, and news is worded for the side you are on.
+- Tests: `tests/e2e_return.mjs [desk|touch]`, `tests/e2e_hiveside.mjs`.
+
 ### More bosses, and monsters worth playing (t237)
 - Bosses: one from round 3 of Hive Rounds, every round from 5, two at once from 8, up to five (`bossesIn` in `src/overrun/data.ts`); a timed match brings them at set moments (`SURV.bossAt`), an endless one every 110 s. Six take turns, the Hive Leviathan is new, and each has about three times its old health.
 - Their big blow kills outright, towers too, after a red zone on the ground (`src/fps/danger3d.ts`). Each has a third attack (`Powers.third`): acid rain, laser sweep, split ground, web storm, bomb storm, shockwaves.

@@ -33,6 +33,7 @@ export class Powers {
     const g = this.g; let n = 0; if (!this.ov.host) return 0;
     for (const u of [...g.units]) if (u.alive && u.dropT <= 0 && inside(u, this.px(this.ov.unitBody(u)))) { this.hurt(u, dmg, by); n++; }
     for (const t of [...g.towers]) if (t.alive && !t.disabled && inside(t, g.towerRadius(t.data.id))) { t.takeDamage(g, by?.slay ? 1e6 : dmg); n++; }
+    if (by?.e && by.e.turnedBy >= 0) for (const a of [...g.allies]) if (a.alive && a.hunt && inside(a as unknown as Unit, this.px(this.ov.bodyM(a)))) { this.ov.maul(by.e, a, by.slay ? 0.5 : 0.15); n++; } // t240: a monster on the survivors' side can be hit too
     return n;
   }
   private hurt(o: Unit | Tower, dmg: number, by?: HurtBy) { if (!this.ov.host) return; if (!(o instanceof Unit)) { o.takeDamage(this.g, by?.slay ? 1e6 : dmg); return; } if (o.takeDamage(this.g, dmg, by) > 0) { const p = this.ov.player(o.squad.owner); if (p) { p.hurtT = 0; this.ov.medals.hurt(p); } } }
@@ -94,7 +95,7 @@ export class Powers {
         if (host) { const at = this.ov.landNear({ x: e.x - ca * px(1.6), y: e.y - sa * px(1.6) }), t = this.ov.spawnMob('brood', at, 1); t.ov.mother = e.uid; t.ov.pay = 0.2; t.ang = e.ang; }
         g.fx({ kind: 'splat', x: e.x - ca * px(1.4), y: e.y - sa * px(1.4), r: 16, color: '#e8c35a', dur: 0.4 }); break;
       case 'brood2': this.hatch(e, 'scavenger', 3, 0.8); break;
-      case 'apiarist1': { const c = at(SMOKE.aheadM); g.smokeCloud(c.x, c.y, px(SMOKE.r), SMOKE.dur, SMOKE.last, SMOKE.slow); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(SMOKE.r * 0.6), color: '#e9c98a', dur: 0.8 }); break; }
+      case 'apiarist1': { const c = at(SMOKE.aheadM); g.smokeCloud(c.x, c.y, px(SMOKE.r), SMOKE.dur, SMOKE.last, SMOKE.slow, false, e); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(SMOKE.r * 0.6), color: '#e9c98a', dur: 0.8 }); break; }
       case 'apiarist2':
         if (host) for (let i = 0; i < LOB.bee.n; i++) { const a = e.ang + (i - (LOB.bee.n - 1) / 2) * 0.28; this.lobs.push({ id: this.nextId++, k: 'bee', x: e.x, y: e.y, z: standH(g.map, e.x, e.y) + 1.7, vx: Math.cos(a) * px(5), vy: Math.sin(a) * px(5), vz: 1.2, t: LOB.bee.life, tgt: null, e }); }
         break;
@@ -150,21 +151,25 @@ export class Powers {
   /** The walker's laser along `a`: a wall stops it, a raised shield sends it back. */
   private beam(e: Enemy, a: number, dmg: number, slay: boolean) {
     const g = this.g, host = this.ov.host, A = BOSS_ABIL, ca = Math.cos(a), sa = Math.sin(a), px = (m: number) => this.px(m);
-    const w = px(A.laserWideM); let L = px(A.laserM);
-    for (let d = px(2); d < L; d += px(1)) if (!this.ov.canSee(e, { x: e.x + ca * d, y: e.y + sa * d }, 2.2, 1)) { L = d; break; } // a wall stops it
+    const w = px(A.laserWideM); let L = px(A.laserM), draw = Infinity;
+    for (let d = px(2); d < L; d += px(1)) if (!this.ov.canSee(e, { x: e.x + ca * d, y: e.y + sa * d }, 2.2, 1)) { L = d; draw = d - px(1.5); break; } // a wall stops it (drawn to its face, not onto its top)
     for (const u of g.units) { // t214: a raised shield in the beam sends it back into the walker
       const dx = u.x - e.x, dy = u.y - e.y, along = dx * ca + dy * sa; if (!host || !u.alive || along <= 0 || along > L || Math.abs(dy * ca - dx * sa) > w + px(0.5) || !g.melee.deflect(u, e.x, e.y, dmg)) continue;
-      L = along - px(0.6); e.takeDamage(g, MELEE.back, 'energy', { x: u.x, y: u.y }, { src: u, ap: true }); g.fx({ kind: 'beam', x: u.x, y: u.y - 14, x2: e.x, y2: e.y - 18, color: '#9fd8ff', width: 5, dur: 0.35 }); break;
+      L = along - px(0.6); e.takeDamage(g, MELEE.back, 'energy', { x: u.x, y: u.y }, { src: u, ap: true }); g.fx({ kind: 'beam', x: u.x, y: u.y, x2: e.x, y2: e.y, color: '#9fd8ff', width: 5, dur: 0.35 }); break;
     }
     this.strike(dmg, (o, b) => { const dx = o.x - e.x, dy = o.y - e.y, along = dx * ca + dy * sa; return along > 0 && along < L + b && Math.abs(dy * ca - dx * sa) < w + b; }, { x: e.x, y: e.y, k: 'blast', e, slay });
-    g.fx({ kind: 'beam', x: e.x, y: e.y - 14, x2: e.x + ca * L, y2: e.y + sa * L, color: '#ff5a3a', width: 6, dur: 0.35 });
+    g.fx({ kind: 'beam', x: e.x, y: e.y, x2: e.x + ca * Math.min(L, draw), y2: e.y + sa * Math.min(L, draw), color: '#ff5a3a', width: 6, dur: 0.35 });
   }
   private hatch(e: Enemy, id: string, n: number, m: number) {
     let k = 0; if (e.manual) for (const o of this.ov.mobs) if (o.alive && o.ov.mother === e.uid && o.data.id === id) k++; // a player may call them every second: only so many at a time
-    if (this.ov.host) for (let i = 0; i < n && this.ov.mobs.size < 44 && k < RISEN.brood; i++, k++) { const a = (i / n) * 6.283 + 0.4; this.ov.spawnMob(id, this.ov.landNear({ x: e.x + Math.cos(a) * this.px(m), y: e.y + Math.sin(a) * this.px(m) }), 1, 1, e.turnedBy >= 0 ? 0.2 : 1).ov.mother = e.uid; }
+    const most = e.turnedBy >= 0 ? HORDE.max + RISEN.brood : 44, was = k; // t240: a full island doesn't silence a player
+    if (this.ov.host) for (let i = 0; i < n && this.ov.mobs.size < most && k < RISEN.brood; i++, k++) { const a = (i / n) * 6.283 + 0.4; this.ov.spawnMob(id, this.ov.landNear({ x: e.x + Math.cos(a) * this.px(m), y: e.y + Math.sin(a) * this.px(m) }), 1, 1, e.turnedBy >= 0 ? 0.2 : 1).ov.mother = e.uid; }
+    if (this.ov.host && k === was && e.manual) this.g.fx({ kind: 'text', x: e.x, y: e.y - 40, text: 'Your brood is full', color: '#ffd98a', dur: 1 });
     this.g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(m), color: '#e8c35a', dur: 0.4 });
   }
   /** The blimp's own weapon (click): one bomb straight down, carrying some of its speed. */
+  /** t240: where a bomb let go right now would land. */
+  bombAt(e: Enemy) { const v = e.ov.vel ?? [0, 0, 0], h = Math.max(0.1, (e.ov.alt ?? 6) - 1.6 - standH(this.g.map, e.x, e.y)), v0 = Math.max(0, -v[2]), t = (Math.sqrt(v0 * v0 + 2 * LOB.bomb.g * h) - v0) / LOB.bomb.g; return { x: e.x + this.px(v[0]) * 0.8 * t, y: e.y + this.px(v[1]) * 0.8 * t, r: this.px(LOB.bomb.r) }; }
   bomb(e: Enemy, spread = 0) {
     const v = e.ov.vel ?? [0, 0, 0], h = Math.max(1, (e.ov.alt ?? 6) - standH(this.g.map, e.x, e.y)), T = Math.max(1, Math.sqrt((2 * h) / LOB.bomb.g)), s = () => this.px((Math.random() * 2 - 1) * spread / T); // t237: as wide on the ground from any height
     this.lobs.push({ id: this.nextId++, k: 'bomb', x: e.x, y: e.y, z: (e.ov.alt ?? standH(this.g.map, e.x, e.y) + 6) - 1.6, vx: this.px(v[0]) * 0.8 + s(), vy: this.px(v[1]) * 0.8 + s(), vz: Math.min(0, v[2]), t: 9, e });

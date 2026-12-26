@@ -173,3 +173,21 @@ body.possess-on .ov-leave, .ov-screen.end:not([hidden]) ~ .ov-leave { display: n
 
 /* t237: nothing can hurt you for the first seconds after you spawn */
 .ov-safe { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 99px; background: #0c3b4acc; border: 1px solid #7fe8ff88; color: #dffaff; font: 700 13px/1.3 var(--font-ui, system-ui); white-space: nowrap; pointer-events: none !important; }
+
+/* t240: the smoke you breathe, how far you are from being human again, and the card for coming back */
+.ov-safe.smoke { background: #3d2a0cdd; border-color: #ffc46a; color: #ffe9c4; }
+.ov-vig.smoke { opacity: 0.55 !important; background: radial-gradient(ellipse at center, transparent 45%, #b98a3c88 100%); box-shadow: none; }
+.ov-lives { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; font-size: 14px; color: #dfe9d2; } .ov-lives i { font-style: normal; font-size: 18px; opacity: 0.28; filter: grayscale(1); } .ov-lives i.on { opacity: 1; filter: none; color: #ff8a7a; } .ov-lives span { margin-left: 4px; }
+.ov-card.human { border-color: #7fe8ff88; } .ov-card.human h2 { color: #bff2ff; }
+/* t240: scent: which way the nearest survivor is, for monster players */
+.ov-scent { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 3px 12px; border-radius: 99px; background: #2b1210cc; border: 1px solid #ff8a7a88; color: #ffd9d2; font: 700 14px/1.4 var(--font-ui, system-ui); pointer-events: none !important; }
+.ov-scent[hidden] { display: none; } .ov-scent i { font-style: normal; display: inline-block; transition: transform .12s linear; color: #ff8a7a; } .ov-chip i { font-style: normal; }
+/* t240: on a phone more than two lines of news would lie over the fire / bite button */
+body.ps-touch-on #ov-ui:not(.breakwater) .ov-feed div:nth-child(n+3) { display: none; }
+/* t240: centred while it fits; taller than the screen (a phone on its side) it starts at the top, so its title and first row can be reached */
+.ov-screen:not(.out) { align-items: safe center; }
+@media (max-height: 520px) and (min-width: 560px) {
+  .ov-screen:not(.out) { padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
+  .ov-screen:is(.turn, .pick, .back) .ov-card { padding: 10px 12px; } .ov-screen:is(.turn, .pick, .back) .ov-card h2 { font-size: 20px; margin-bottom: 2px; padding-right: 90px; } .ov-screen:is(.turn, .pick, .back) .ov-sub { margin-bottom: 6px; padding-right: 90px; }
+  .ov-screen.turn .ov-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .ov-screen.turn .ov-pick { padding: 4px 4px 6px; } .ov-screen.turn .ov-pick img { width: 46px; height: 46px; } .ov-screen.turn .ov-pick p { display: none; } .ov-screen.turn .ov-pick small { font-size: 9.5px; line-height: 1.25; } .ov-screen.turn .ov-pick b { font-size: 12.5px; }
+}

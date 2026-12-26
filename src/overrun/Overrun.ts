@@ -42,7 +42,7 @@ import { rawH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
 import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
-export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
+export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | /** t240: enough deaths as a monster: about to be human again */ 'back' | 'out';
 export interface OvPlayer {
   /** t222: fraction of a ★ still owed from shared income */ owed?: number;
   pid: number; bot: boolean; role: OvRole; cls: string; mon: string;
@@ -54,7 +54,7 @@ export interface OvPlayer {
   /** survival perks + weapon mods bought in first person (src/fps/perks.ts) */
   fp: string[];
   /** t197: falls so far, where the body lies while down, revive progress (0..1), who is reviving them (pid, -1 = nobody) */
-  revives?: number; /** t214: has its class's own perks; t224: which of them, so changing character swaps them and keeps what was bought */ kitted?: boolean; kit?: string[]; /** t224: how much of the knight's shield was left when he changed */ shieldK?: number; downs: number; bodyX: number; bodyY: number; reviveK: number; reviver: number;
+  revives?: number; /** t214: has its class's own perks; t224: which of them, so changing character swaps them and keeps what was bought */ kitted?: boolean; kit?: string[]; /** t224: how much of the knight's shield was left when he changed */ shieldK?: number; downs: number; /** t240: deaths as a monster since they turned */ falls: number; /** t240: survivors brought down as a monster */ hunts: number; bodyX: number; bodyY: number; reviveK: number; reviver: number;
 }
 export interface OvOpts { rounds?: boolean; hiveRounds?: boolean; minutes: number; bots: number; humans: number[]; localPid: number }
 /** t226: what brings a survival match back after the host's page was gone. The round (or minute) under way starts over, everyone on their feet. */
@@ -144,13 +144,28 @@ export class Overrun {
     g.overrun = this;
   }
   private newPlayer(pid: number, bot: boolean): OvPlayer {
-    return { pid, bot, role: 'pick', cls: '', mon: '', points: 0, earned: 0, kills: 0, deaths: 0, respawnT: 0, towers: 0, unit: null, enemy: null, unitUid: -1, enemyUid: -1, hurtT: 99, perks: [], forge: 0, furyT: 0, fp: [], downs: 0, bodyX: 0, bodyY: 0, reviveK: 0, reviver: -1 };
+    return { pid, bot, role: 'pick', cls: '', mon: '', points: 0, earned: 0, kills: 0, deaths: 0, respawnT: 0, towers: 0, unit: null, enemy: null, unitUid: -1, enemyUid: -1, hurtT: 99, perks: [], forge: 0, furyT: 0, fp: [], downs: 0, falls: 0, hunts: 0, bodyX: 0, bodyY: 0, reviveK: 0, reviver: -1 };
   }
   get host() { return !this.g.isClient; }
   player(pid: number) { return this.players.find((p) => p.pid === pid) ?? null; }
   get me() { return this.player(this.localPid); }
   humans() { return this.players.filter((p) => !p.bot); }
+  /** t240: players on their way back to the human team: the team holds on for them. */
+  /** t240: did this player's side win? */
+  wonBy(p: OvPlayer) { return this.result === 'survivors' ? p.role === 'survivor' || p.role === 'down' || p.role === 'back' : this.result === 'turned' && (p.role === 'turned' || p.role === 'turning'); }
+  /** t240: the player behind a monster: its own body, or one it laid. */
+  hunterOf(e: Enemy | null | undefined): OvPlayer | null {
+    if (!e) return null; if (e.turnedBy >= 0) return this.player(e.turnedBy);
+    return e.ov.mother == null ? null : this.players.find((p) => p.enemy?.uid === e.ov.mother) ?? null;
+  }
+  /** t240: a monster player's blow on a charmed monster: a share of its health (a 9999 bite would end every charmed boss at once). */
+  maul(e: Enemy, a: Enemy, k: number) { const dmg = Math.max(120, a.maxHp * k); a.takeDamage(this.g, dmg, 'melee', e, { ap: true }); this.g.fx({ kind: 'splat', x: (a.x + e.x) / 2, y: (a.y + e.y) / 2, r: 12, color: '#ff9ce8', dur: 0.3 }); }
+  /** t240: a blow on this survivor does nothing right now. */
+  guarded(u: Unit) { const p = this.player(u.squad.owner); return !!p && this.safeLeft(p) > 0; }
+  coming(but?: OvPlayer) { return this.players.filter((p) => p.role === 'back' && p !== but && !this.gone.has(p.pid)); }
   survivors() { return this.players.filter((p) => p.role === 'survivor'); }
+  /** t240: how many the hive sizes itself for (never 0: somebody may be on their way back). */
+  private crew() { return Math.max(1, this.survivors().length); }
   downed() { return this.players.filter((p) => p.role === 'down'); }
   nameOf(p: OvPlayer) { return p.bot ? ovUnit(p.cls).name : callOf(p.pid); }
   /** px from metres on this map. */
@@ -173,7 +188,8 @@ export class Overrun {
       if (this.rounds && id !== 'marine' && id !== 'knight') return 'Deploy as a rifleman or a knight';
       if (!OV_UNITS.some((u) => u.id === id)) return 'unknown unit';
       if (ovUnit(id).vehicle) return 'Survivors deploy on foot'; // t214: the parked vehicles wait on the map
-      if (this.phase === 'done' || p.role !== 'pick') return 'already deployed';
+      if (this.phase === 'done' || (p.role !== 'pick' && p.role !== 'back')) return 'already deployed';
+      if (p.role === 'back') { this.newClass(p, id); return ''; }
       p.cls = id;
       if (this.phase === 'live') { this.spawnSurvivor(p, this.joinSpot()); this.applyPerks(p); p.hurtT = 0; this.say(`${this.nameOf(p)} joined the fight`); return ''; }
       if (this.humans().every((h) => h.cls)) this.beginLive();
@@ -184,9 +200,10 @@ export class Overrun {
       if (!OV_MONSTERS.some((m) => m.id === id)) return 'unknown monster';
       if (p.role !== 'turning') return 'not respawning';
       const boss = !!ovMonster(id).boss;
+      const hog = this.bossOf(p); if (boss && !p.bot && hog?.bot && hog.role === 'turning') { hog.mon = 'hunter'; hog.respawnT = Math.min(hog.respawnT, DOWN.againMob); } // t240: a person goes before an AI that is still waiting
       if (boss && this.bossOf(p)) return `The hive already has a boss (${this.nameOf(this.bossOf(p)!)})`;
       // a boss takes longer to rise; switching back to a mob gives the difference back
-      const extra = p.deaths > DOWN.falls ? DOWN.againBoss - DOWN.againMob : DOWN.turnBoss - DOWN.turnMob, was = !!p.mon && !!ovMonster(p.mon).boss;
+      const extra = p.falls > 0 ? DOWN.againBoss - DOWN.againMob : DOWN.turnBoss - DOWN.turnMob, was = !!p.mon && !!ovMonster(p.mon).boss;
       if (boss !== was) p.respawnT = Math.max(0, p.respawnT + (boss ? extra : -extra));
       p.mon = id; if (p.respawnT <= 0) this.spawnTurned(p);
       return '';
@@ -561,6 +578,7 @@ export class Overrun {
     for (let i = 0; i < 40; i++) {
       const a = Math.random() * Math.PI * 2, r = 380 + Math.random() * 340, q = { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
       if (!g.walkable(q.x, q.y) || !g.grid.isLandAt(q.x, q.y)) continue;
+      if (i < 30 && this.flow?.ready && this.flow.dir(q.x, q.y) == null) continue; // t240: no way from there to the team
       if (sv.some((u) => dist(u, q) < 330)) continue;
       return q;
     }
@@ -640,6 +658,20 @@ export class Overrun {
   }
   /** t237: a monster passes between its player and the AI: a blow the one began is not finished by the other. */
   handOver(e: Enemy) { e.ov.windup = e.ov.windN = undefined; this.powers.release(e); }
+  /** t240: another class while waiting to come back; its own perks replace those of the last one, bought ones stay. */
+  private newClass(p: OvPlayer, id: string) {
+    if (id === p.cls) return; p.cls = id; p.shieldK = undefined;
+    if (!this.rounds) this.giveKit(p); p.kitted = true;
+  }
+  /** t240: human again, beside the team, with both falls to spare. */
+  private comeBack(p: OvPlayer) {
+    p.downs = p.falls = 0; p.mon = ''; p.hurtT = 0; p.reviveK = 0; p.reviver = -1; if (!p.cls) p.cls = 'marine';
+    this.spawnSurvivor(p, this.joinSpot()); this.applyPerks(p); const u = p.unit!; u.resyncTier(this.g); u.health.hp = u.health.max;
+    this.g.fx({ kind: 'ring', x: u.x, y: u.y, r: 60, color: '#7fe8ff', dur: 0.8 }); this.g.sfx('ability', u.x, u.y);
+    this.say(`🧍 ${this.nameOf(p)} is human again and back with the team!`);
+  }
+  /** t240: the smoke burned a survivor. */
+  choked(u: Unit) { const p = this.player(u.squad.owner); if (p) { p.hurtT = 0; this.medals.hurt(p); } }
   private spawnTurned(p: OvPlayer) {
     const g = this.g, m = ovMonster(p.mon || 'hunter'), at = this.spawnPoint();
     const e = g.spawnEnemy(m.id, 0, 0, 0, 1);
@@ -654,7 +686,7 @@ export class Overrun {
   }
   private end(res: 'survivors' | 'turned') {
     const g = this.g; if (this.phase === 'done') return;
-    this.phase = 'done'; this.result = res; this.medals.finish(res === 'survivors', (this.rounds?.elapsed ?? (this.hiveRounds || this.endless ? this.elapsed : this.total - this.timeLeft)) / 60);
+    this.phase = 'done'; this.result = res; this.medals.finish((this.rounds?.elapsed ?? (this.hiveRounds || this.endless ? this.elapsed : this.total - this.timeLeft)) / 60);
     if (res === 'survivors') g.win();
     else if (g.state === 'playing') { g.state = 'lost'; g.bus.emit('gameover', { won: false }); }
   }
@@ -691,10 +723,13 @@ export class Overrun {
       else if (p.role === 'turned' && p.enemy && !p.enemy.alive) {
         const boss = !!ovMonster(p.mon).boss;
         this.credit(p.enemy, boss ? OV_TURNED_BOSS_POINTS : OV_TURNED_POINTS);
-        p.enemy = null; p.enemyUid = -1; p.role = 'turning'; p.respawnT = boss ? DOWN.againBoss : DOWN.againMob; p.deaths++;
+        p.enemy = null; p.enemyUid = -1; p.role = 'turning'; p.respawnT = boss ? DOWN.againBoss : DOWN.againMob; p.deaths++; p.falls++;
         this.say(`${this.nameOf(p)}'s ${ovMonster(p.mon).name} was killed`);
+        if (p.falls >= DOWN.hive) { p.role = 'back'; p.mon = ''; p.respawnT = p.bot ? 3 : DOWN.backT; this.say(`🧍 ${this.nameOf(p)} is free of the hive and coming back!`); continue; }
+        if (boss && !p.bot && this.players.some((q) => q !== p && !q.bot && !this.gone.has(q.pid) && (q.role === 'turned' || q.role === 'turning'))) p.mon = ''; // t240: with others in the hive a boss is chosen anew: nobody keeps the place all match
         if (this.gone.has(p.pid)) p.mon = ''; else if (p.bot) this.botTurn(p);
-      } else if (p.role === 'turning') { p.respawnT = Math.max(0, p.respawnT - dt); if (p.respawnT <= 0 && p.mon) this.spawnTurned(p); }
+      } else if (p.role === 'back') { p.respawnT = Math.max(0, p.respawnT - dt); if (p.respawnT <= 0 && !this.gone.has(p.pid)) this.comeBack(p); }
+      else if (p.role === 'turning') { p.respawnT = Math.max(0, p.respawnT - dt); if (p.respawnT <= 0 && p.mon) this.spawnTurned(p); }
     }
     if (this.phase !== 'live') return;
     this.stepRevives(dt);
@@ -709,7 +744,7 @@ export class Overrun {
     // ---- broken towers are gone for good in Overrun (no Farmhand to revive them)
     for (const t of [...g.towers]) if (t.alive && t.disabled) { g.grid.releaseOwner(t); t.remove(); g.towers = g.towers.filter((x) => x !== t); g.losVer++; const o = this.player(t.owner); if (o) o.towers = Math.max(0, o.towers - 1); g.fx({ kind: 'boom', x: t.x, y: t.y, r: 30, dur: 0.5 }); }
     // ---- win / lose
-    if (!this.survivors().length) { this.end('turned'); return; }
+    if (!this.survivors().length && !this.coming().length) { this.end('turned'); return; }
     if (this.rounds) {
       if (!this.noSpawn && this.rounds.step(dt, (id, at, hp) => this.spawnMob(id, at, hp))) this.end('survivors');
       return;
@@ -720,7 +755,7 @@ export class Overrun {
     this.events(dt, prog);
     if (this.noSpawn) return;
     this.spawnT -= dt;
-    const n = this.survivors().length, grow = this.grow() * (1 + 0.25 * (n - 1)), cap = Math.min(this.horde, Math.round((6 + 13 * prog) * (1 + 0.35 * (crowd(n) - 1)) * this.grow() * (this.surging ? SURV.surgeCap : 1)));
+    const n = this.crew(), grow = this.grow() * (1 + 0.25 * (n - 1)), cap = Math.min(this.horde, Math.round((6 + 13 * prog) * (1 + 0.35 * (crowd(n) - 1)) * this.grow() * (this.surging ? SURV.surgeCap : 1)));
     if (this.spawnT <= 0) {
       this.spawnT = (3.0 - 1.8 * prog) / Math.sqrt(n) / grow * (this.surging ? SURV.surgeGap : 1);
       if (this.wildN < cap) {
@@ -739,7 +774,7 @@ export class Overrun {
     // t237: bosses all through a match: every couple of minutes without a time limit, at set moments with one
     if (this.endless) { if (!this.noSpawn && (this.weaverCame ? (this.weaverT -= dt) <= 0 : this.elapsed >= ENDLESS.bossFirst)) { this.weaverCame = true; this.weaverT = ENDLESS.bossEvery; this.spawnBosses(1 + Math.floor(this.elapsed / ENDLESS.bossMore), prog); } }
     else if (!this.noSpawn) { let n = 0; while (this.bossStep < SURV.bossAt.length && prog >= SURV.bossAt[this.bossStep][0]) n = SURV.bossAt[this.bossStep++][1]; if (n) this.spawnBosses(n, prog); }
-    if (!this.colossusCame && !this.noSpawn && prog >= RAID.bossAt) { this.colossusCame = true; this.spawnColossus((1 + 0.25 * (this.survivors().length - 1)) * this.late); }
+    if (!this.colossusCame && !this.noSpawn && prog >= RAID.bossAt) { this.colossusCame = true; this.spawnColossus((1 + 0.25 * (this.crew() - 1)) * this.late); }
     // supply drops
     if (this.drop) { this.drop.t -= dt; if (this.drop.t <= 0) { this.clearDrop(); this.say('📦 The hive took the supply drop'); } }
     else if ((this.dropT -= dt) <= 0) { this.dropT = SURV.dropEvery; if (this.left > 25) this.landDrop(prog); }
@@ -777,19 +812,19 @@ export class Overrun {
   spawnBosses(n: number, prog: number) { let on = 0; for (const e of this.mobs) if (e.alive && e.data.boss && e.data.id !== 'moab') on++; n = Math.min(SURV.bossMax - on, Math.max(1, n)); const L: Enemy[] = []; for (let i = 0; i < n; i++) L.push(this.spawnBoss(prog)); if (n > 1) this.say(`⚠ ${n} BOSSES AT ONCE: ${L.map((e) => e.data.name).join(' + ')}`); return L; }
   /** t237: any other boss of the lanes, hunting by itself: a big health pool instead of plating, and it winds up before its powers. */
   spawnWild(id: string, prog: number): Enemy {
-    const n = this.survivors().length, at = this.spawnPoint(), e = this.spawnMob(id, at, (SURV.bossHp + SURV.bossHpProg * prog) * (1 + SURV.bossHpMate * (n - 1)) * this.late);
+    const n = this.crew(), at = this.spawnPoint(), e = this.spawnMob(id, at, (SURV.bossHp + SURV.bossHpProg * prog) * (1 + SURV.bossHpMate * (n - 1)) * this.late);
     e.ov.hpK = e.ov.biteK = 1 + 0.25 * prog; e.shield = 0; e.shieldDown = true; e.armor = 0.15; e.ov.abilCd = 4; e.ov.abil2Cd = 8; e.ov.abil3Cd = 11;
     if (ovMonster(id).fly) { e.ov.alt = standH(this.g.map, at.x, at.y) + 9; e.ov.vel = [0, 0, 0]; }
     this.say(BOSS_CALL[id] ?? `⚠ ${e.data.name}!`); this.g.sfx('boss'); return e;
   }
   spawnWeaver(prog: number): Enemy {
-    const n = this.survivors().length, e = this.spawnMob('boss_weaver', this.spawnPoint(), (SURV.bossHp + SURV.bossHpProg * prog) * (1 + SURV.bossHpMate * (n - 1)) * this.late);
+    const n = this.crew(), e = this.spawnMob('boss_weaver', this.spawnPoint(), (SURV.bossHp + SURV.bossHpProg * prog) * (1 + SURV.bossHpMate * (n - 1)) * this.late);
     e.ov.hpK = e.ov.biteK = 1 + 0.25 * prog; e.shield = 0; e.shieldDown = true; e.armor = 0.15; this.say('🕸 THE WEAVER is hunting you. Hurt it to snap its webs!'); this.g.sfx('boss'); return e;
   }
   /** A Hive Brute: a charger (an ironback late on) with ×7 HP, ×1.7 size and a harder bite. */
   private spawnBrute(prog: number) {
     if (this.noSpawn || this.brute?.alive) return;
-    const n = this.survivors().length, hpMul = (1 + 0.5 * prog + 0.25 * (n - 1)) * SURV.bruteHp * this.late;
+    const n = this.crew(), hpMul = (1 + 0.5 * prog + 0.25 * (n - 1)) * SURV.bruteHp * this.late;
     const e = this.spawnMob(prog > 0.55 ? 'ironback' : 'charger', this.spawnPoint(), hpMul);
     e.ov.brute = true; this.brute = e;
     this.say('🪲 A HIVE BRUTE leads the surge!');
@@ -854,7 +889,7 @@ export class Overrun {
       if ((this.lostT += dt) > 35) { this.lostT = 0; for (const e of this.mobs) if (e.alive && !e.ov.brute && e.turnedBy < 0 && e.pathLen > this.px(e.data.boss ? 35 : 4)) { const q = this.spawnPoint(); e.x = q.x; e.y = q.y; e.ov.stuckT = 0; if (e.ov.alt != null) e.ov.alt = standH(this.g.map, q.x, q.y) + 5; } }
     } else this.lostT = 0;
     if (this.noSpawn || !this.toSpawn) return;
-    const n = this.survivors().length, r = this.round;
+    const n = this.crew(), r = this.round;
     const cap = Math.min(this.horde, Math.round((RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (crowd(n) - 1))));
     this.spawnT -= dt;
     if (this.spawnT > 0 || this.wildN >= cap) return;
@@ -874,7 +909,7 @@ export class Overrun {
     this.roundLeft = this.toSpawn + this.wildN;
   }
   private startRound() {
-    const n = Math.max(1, this.survivors().length);
+    const n = this.crew();
     this.round++; this.swarm = this.round % RND.swarmEvery === 0; this.raid = this.round >= RAID.from && this.round % RAID.every === RAID.from;
     if (this.raid && this.round >= RAID.boss) this.spawnColossus(Math.min(RND.growMax, 1 + 0.1 * (this.round - RAID.boss)) * (1 + 0.25 * (n - 1)));
     { const n = bossesIn(this.round); if (n) this.spawnBosses(n, Math.min(1, this.round / 15)); }
@@ -912,7 +947,7 @@ export class Overrun {
     }
     const p = pid >= 0 ? this.player(pid) : null;
     if (!p) return;
-    const each = this.earn(val); if (layer) return; p.kills++; this.medals.kill(p, e, src instanceof Unit && src.squad.owner === pid);
+    const each = this.earn(val); if (layer || (p.role !== 'survivor' && p.role !== 'down' && p.role !== 'back')) return; p.kills++; // t240: a turret you left behind earns for the team, not for you this.medals.kill(p, e, src instanceof Unit && src.squad.owner === pid);
     if (p.bot) return;
     this.g.fx({ kind: 'text', x: e.x, y: e.y - 30, text: `+${each}`, color: '#ffd84a', dur: 1 });
   }
@@ -926,8 +961,10 @@ export class Overrun {
       this.say(`${this.nameOf(p)} catches a Second Wind!`);
       return;
     }
+    const hunter = p.unit && g.time - p.unit.foeAt < 8 ? this.hunterOf(p.unit.lastFoe) : null;
+    if (hunter && hunter !== p) { hunter.hunts++; this.medals.hunted(hunter); this.say(`🍖 ${this.nameOf(hunter)} brought down ${this.nameOf(p)}!`, true); }
     this.medals.fell(p); p.unit = null; p.unitUid = -1; p.deaths++; p.downs++; p.furyT = 0; p.reviveK = 0; p.reviver = -1;
-    const left = this.survivors().filter((q) => q !== p).length, who = this.nameOf(p);
+    const left = this.survivors().filter((q) => q !== p).length + this.coming(p).length, who = this.nameOf(p);
     if (!left) p.role = 'out';
     else if (p.downs < DOWN.falls && at) { // t197: the first fall: down until an ally gets there
       const b = this.landNear(at); p.role = 'down'; p.bodyX = b.x; p.bodyY = b.y;
@@ -1100,7 +1137,7 @@ export class Overrun {
   /** A turned player's monster: WASD prowl, Shift run, click bite, abilities on Q and R. */
   private stepTurned(g: Game, e: Enemy, dt: number) {
     const m = e.manual!, cls = ovMonster(e.data.id), ov = e.ov as Enemy['ov'] & { ab?: number; ab2?: number; ab3?: number }, L = Math.hypot(m.mx, m.my);
-    e.ang = m.aim;
+    e.ang = m.aim; { const o = this.nearest(e); e.progress = 0; e.pathLen = o ? dist(o, e) : this.px(30); } // t240: turrets take the closest first: that is you, too
     if (m.ab != null && m.ab !== ov.ab) { const first = ov.ab == null; ov.ab = m.ab; if (!first) { if (BOSS_TELL[e.data.id]) { if (ov.abilCd <= 0 && ov.windup == null) { ov.windup = BOSS_TELL_ME; this.warnOf(e, BOSS_TELL_ME); } } else this.monsterAbility(g, e); } }
     if (ov.windup != null && (ov.windup -= dt) <= 0) { ov.windup = undefined; this.monsterAbility(g, e); }
     if (m.ab2 != null && m.ab2 !== ov.ab2) { const first = ov.ab2 == null; ov.ab2 = m.ab2; if (!first) this.monsterAbility(g, e, 2); }
@@ -1111,11 +1148,15 @@ export class Overrun {
       this.moveMonster(g, e, Math.atan2(m.my, m.mx), sp * Math.min(1, L) * dt, true); this.powers.stomp(e, Math.hypot(e.x - x0, e.y - y0) * this.S, !!m.sprint);
     }
     if (m.fire && ov.biteCd <= 0) {
-      ov.biteCd = risenCd(cls.every); ov.bites++;
+      ov.biteCd = risenCd(cls.every); ov.bites++; ov.bit = '';
+      if (!cls.fly) { const t = this.biteTarget(g, e, m.aim), o = t ? null : this.nearest(e); ov.bit = t ? (t instanceof Unit && this.guarded(t) ? 'safe' : 'hit') : o && dist(o, e) < this.px(this.bodyM(e) + 7) ? 'far' : ''; }
       if (cls.fly) { if (this.host) this.powers.bomb(e); }
       else if (this.host) {
         const tgt = this.biteTarget(g, e, m.aim);
-        if (tgt) this.bite(g, e, tgt, RISEN.bite / (tgt instanceof Unit ? OV_FOE * RISEN.dmg : 1));
+        if (tgt instanceof Enemy) this.maul(e, tgt, e.data.boss ? 0.3 : 0.2);
+        else if (tgt instanceof Unit && this.guarded(tgt)) g.fx({ kind: 'text', x: tgt.x, y: tgt.y - 30, text: '🛡 PROTECTED', color: '#9fe9ff', dur: 0.6 });
+        else if (tgt) this.bite(g, e, tgt, RISEN.bite / (tgt instanceof Unit ? OV_FOE * RISEN.dmg : 1));
+        if (tgt instanceof Unit && !tgt.alive) ov.bit = 'kill';
         else g.fx({ kind: 'text', x: e.x + Math.cos(m.aim) * 20, y: e.y + Math.sin(m.aim) * 20 - 10, text: '·', color: '#ccc', dur: 0.2 });
       }
     }
@@ -1127,18 +1168,20 @@ export class Overrun {
   /** Survivor / tower in front of a turned monster within bite reach. */
   /** First-person crosshair feedback: would a bite now land? */
   prey(e: Enemy, aim: number) { return ovMonster(e.data.id).fly ? null : this.biteTarget(this.g, e, aim); }
-  biteTarget(g: Game, e: Enemy, aim: number): Unit | Tower | null {
+  biteTarget(g: Game, e: Enemy, aim: number): Unit | Tower | Enemy | null {
     const me = this.bodyM(e);
-    let best: Unit | Tower | null = null, bd = Infinity;
-    const consider = (o: Unit | Tower, body: number) => {
+    const h = standH(g.map, e.x, e.y);
+    let best: Unit | Tower | Enemy | null = null, bd = Infinity;
+    const consider = (o: Unit | Tower | Enemy, body: number) => {
       const dd = dist(o, e), reach = this.px(me + body + 1.8);
       if (dd > reach) return;
       let da = Math.abs(Math.atan2(o.y - e.y, o.x - e.x) - aim); if (da > Math.PI) da = 2 * Math.PI - da;
       if (da > 1.0 && dd > this.px(me + body + 0.2)) return;
-      if (dd < bd) { bd = dd; best = o; }
+      if (dd < bd && Math.abs(standH(g.map, o.x, o.y) - h) < 1.8 + me && this.canSee(e, o, Math.max(1.6, me * 1.4), 1.4)) { bd = dd; best = o; } // t240: not through a wall, nor up a cliff
     };
     for (const u of g.units) if (u.alive && u.dropT <= 0) consider(u, this.unitBody(u));
     for (const t of g.towers) if (t.alive && !t.disabled) consider(t, g.towerRadius(t.data.id) * this.S);
+    if (e.turnedBy >= 0) for (const a of g.allies) if (a.alive && a.hunt) consider(a, this.bodyM(a)); // t240: charmed ones fight you: bite back
     return best;
   }
   /** Use a turned monster's ability 1 or 2 (false = still recharging, or it has none). */
@@ -1216,7 +1259,7 @@ export class Overrun {
   /** Keep monsters from stacking into one blob. */
   private separate(g: Game, e: Enemy, me: number) {
     for (const o of g.enemies) {
-      if (o === e || !o.alive || !o.hunt) continue;
+      if (o === e || !o.alive || !o.hunt || (o.ov.alt != null) !== (e.ov.alt != null) || (e.manual && o.ov.mother === e.uid)) continue; // t240: a blimp overhead shoves nobody; your own brood makes way
       const dx = e.x - o.x, dy = e.y - o.y, dd = Math.hypot(dx, dy), want = this.px((me + this.bodyM(o)) * 0.9);
       if (dd > 0.01 && dd < want) { const push = (want - dd) * 0.25, nx = e.x + (dx / dd) * push, ny = e.y + (dy / dd) * push; if (g.walkable(nx, ny, e.x, e.y)) { e.x = nx; e.y = ny; } }
     }
@@ -1229,7 +1272,7 @@ export class Overrun {
   snapshot(uidOf: (o: object) => number = (o) => (o as { uid: number }).uid): Snap {
     return {
       ph: this.phase, tl: Math.round(this.timeLeft * 10) / 10, tt: this.total, ...(this.endless ? { el: Math.round(this.elapsed * 10) / 10 } : {}), res: this.result, fd: this.feed, ...(this.powers.lobs.length ? { lb: this.powers.snap() } : {}), ml: this.players.flatMap((p) => { const u = p.unit; const dark = u?.manual?.lamp === false; return u?.alive && (u.mel || u.sword || dark) ? [[uidOf(u), (u.sword ? 1 : 0) | (dark ? 2 : 0), ...(this.g.melee.snap(u) ?? [])]] : []; }), md: this.medals.snap(),
-      pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT), p.fp.join(','), p.downs, Math.round(p.bodyX), Math.round(p.bodyY), Math.round(p.reviveK * 100) / 100, p.reviver, Math.ceil(this.safeLeft(p))]),
+      pl: this.players.map((p) => [p.pid, p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT), p.fp.join(','), p.downs, Math.round(p.bodyX), Math.round(p.bodyY), Math.round(p.reviveK * 100) / 100, p.reviver, Math.ceil(this.safeLeft(p)), p.falls, p.hunts]),
       ...(this.hiveRounds ? {} : { st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), ev: [this.drop ? Math.round(this.drop.x) : -1, this.drop ? Math.round(this.drop.y) : -1, Math.round((this.drop?.t ?? 0) * 10) / 10, Math.round(this.surgeLeft * 10) / 10, Math.round(this.surgeT * 10) / 10, this.final ? 1 : 0, this.brute?.alive ? uidOf(this.brute) : -1, this.surgeN, this.dropsOpened, this.surgesHeld] }),
       ...(this.hiveRounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed)], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), og: this.gatesOpen.join(',') } : {}),
     };
@@ -1251,9 +1294,9 @@ export class Overrun {
     }
     if (this.players.length > s.pl.length) { const on = new Set(s.pl.map((r) => r[0])); this.players = this.players.filter((p) => on.has(p.pid)); }
     for (const row of s.pl) {
-      const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy, fp, dn, bx, by, rk, rv, sf] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?, string?, number?, number?, number?, number?, number?, number?];
+      const [pid, bot, role, cls, mon, pts, earned, kills, deaths, rt, towers, uu, eu, pk, fg, fy, fp, dn, bx, by, rk, rv, sf, fl, hu] = row as [number, number, OvRole, string, string, number, number, number, number, number, number, number, number, string?, number?, number?, string?, number?, number?, number?, number?, number?, number?, number?, number?];
       let p = this.player(pid); if (!p) { p = this.newPlayer(pid, !!bot); this.players.push(p); }
-      Object.assign(p, { role, cls, mon, points: pts, earned, kills, deaths, respawnT: rt, towers, unitUid: uu, enemyUid: eu, perks: pk ? pk.split(',') : [], forge: fg ?? 0, furyT: fy ?? 0, fp: fp ? fp.split(',') : [], downs: dn ?? 0, bodyX: bx ?? 0, bodyY: by ?? 0, reviveK: rk ?? 0, reviver: rv ?? -1, safe: sf ?? 0 });
+      Object.assign(p, { role, cls, mon, points: pts, earned, kills, deaths, respawnT: rt, towers, unitUid: uu, enemyUid: eu, perks: pk ? pk.split(',') : [], forge: fg ?? 0, furyT: fy ?? 0, fp: fp ? fp.split(',') : [], downs: dn ?? 0, bodyX: bx ?? 0, bodyY: by ?? 0, reviveK: rk ?? 0, reviver: rv ?? -1, safe: sf ?? 0, falls: fl ?? 0, hunts: hu ?? 0 });
       p.unit = uu >= 0 ? (local(uu) as Unit | undefined) ?? null : null;
       p.enemy = eu >= 0 ? (local(eu) as Enemy | undefined) ?? null : null;
     }

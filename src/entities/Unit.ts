@@ -11,7 +11,7 @@ import { scaledRange } from '../core/scale';
 //   and runs OrganizeFarms().
 // Tiers are researched per troop type (g.unitTier) and apply to living units.
 // =============================================================================
-import { LEECH, OV_FOE } from '../overrun/data';
+import { LEECH, OV_FOE, SMOKE } from '../overrun/data';
 import { ARMORY_FX } from '../data/armory';
 import { TargetingMode, type ManualCtl, type AbilityId, type Formation, type Stance, type DamageType, type UnitData, type UnitTier, type Vec } from '../core/types';
 import { nextId, dist, rand } from '../core/math';
@@ -89,7 +89,7 @@ export class Unit implements Buffable {
   dropT = 0.7;
   cooldown = rand(0, 0.4);
   /** t202: in a Beekeeper's smoke: attacks slower. */
-  smokedT = 0; smokeSlow = 0;
+  smokedT = 0; smokeSlow = 0; smokeBurn = 0;
   /** t217: held by the Weaver's web (kept fresh while it is), and how long it can't be hooked again. */
   webbedT = 0; webFreeT = 0;
   specialT: number;
@@ -163,6 +163,7 @@ export class Unit implements Buffable {
     this.leeched += h; if (g.time - this.leechAt > 0.9) { this.leechAt = g.time; if (this.leeched >= 3) g.healNumber(this.x, this.y - 24, this.leeched); this.leeched = 0; }
   }
   /** t237: nothing hurts it before this game time (a survivor who just spawned) */ safeUntil = -1;
+  /** t240: the monster that last hurt it, and when; whose smoke it breathes */ lastFoe: import('./Enemy').Enemy | null = null; foeAt = -99; smoker: import('./Enemy').Enemy | null = null;
   private leeched = 0; private leechAt = 0;
   takeDamage(g: Game, n: number, by?: HurtBy): number {
     if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient || g.time < this.safeUntil) return 0; // collectors are immune + untargetable
@@ -172,9 +173,15 @@ export class Unit implements Buffable {
     if (this.garrison) n *= 1 - this.garrison.gProtect();
     else if (g.inCover(this)) n *= 1 - COVER.reduce; // sandbags / barricade cover (t42)
     const took = this.health.damage(n);
-    this.hitPulse = 1;
+    this.hitPulse = 1; if (by?.e && took > 0) { this.lastFoe = by.e; this.foeAt = g.time; }
     if (!this.health.alive) this.kill(g);
     return took;
+  }
+  /** t240: smoke in the lungs: a share of its full health, whatever it wears or holds up. Returns what it lost. */
+  choke(g: Game, share: number): number {
+    if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient || g.time < this.safeUntil) return 0;
+    const n = Math.min(this.health.hp, this.health.max * share * (this.garrison ? 1 - this.garrison.gProtect() : 1)); this.health.hp -= n; this.hitPulse = 1;
+    if (!this.health.alive) this.kill(g); return n;
   }
   kill(g: Game) {
     this.alive = false;
@@ -231,7 +238,7 @@ export class Unit implements Buffable {
     if (this.specialT > 0) this.specialT -= dt;
     this.beamTo = null;
 
-    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1);
+    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1) * (this.smokedT > 0 ? SMOKE.move : 1);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
     this.bowT = 0; this.stab = null;
     if (this.mel) { if (g.isClient) g.melee.glide(this, dt); else g.melee.rest(this); }

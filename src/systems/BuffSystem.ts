@@ -106,6 +106,7 @@ export class AuraEmitter {
 export class Health {
   hp: number;
   private bonus = 0;
+  /** t240: in a Beekeeper's smoke: nothing heals it */ foul = false;
   constructor(private base: number, public armor = 0) { this.hp = base; }
   get max() { return this.base + this.bonus; }
   get alive() { return this.hp > 0; }
@@ -130,7 +131,7 @@ export class Health {
     return d;
   }
   heal(n: number): number {
-    if (this.hp <= 0) return 0;
+    if (this.hp <= 0 || this.foul) return 0;
     const h = Math.min(n, this.max - this.hp);
     this.hp += h;
     return h;

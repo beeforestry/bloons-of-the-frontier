@@ -43,7 +43,7 @@ import { Projectile, BOOM_TURN, type ProjectileOpts } from '../entities/Projecti
 import { Pickup } from '../entities/Pickup';
 import { BuildPad, Building } from '../entities/Building';
 import { BUILDINGS, HEAL, MAC, MAX_ENERGY, POWERS, TRAIN_DISCOUNT, buildingById } from '../data/buildings';
-import { CHARM_BOSS_S } from '../overrun/data';
+import { CHARM_BOSS_S, SMOKE } from '../overrun/data';
 import type { BuildingKind } from '../core/types';
 import { PROP_DEFS, PROP_PLAN, COVER, type MapProp } from '../data/props';
 import { Barrier, EnvStructure, Obstacle, gEnter, gFree, gLeave, laneOffset, type EnvKind, type Garrisonable } from '../entities/Garrison';
@@ -768,7 +768,7 @@ export class Game {
   }
   /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
   fxTap: Effect[] | null = null;
-  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire')) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
+  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || (this.overrun && (e.kind === 'dust' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
   sfx(n: SfxName, x?: number, y?: number) { this.sfxHook(n, x, y); }
   /** Camera shake (screen px). Max-combined (never additive), hard-capped, and rate-limited for
    *  routine splash shakes; a run longer than SHAKE_MAX_RUN forces a quiet cooldown. */
@@ -974,8 +974,8 @@ export class Game {
       if (o instanceof Unit) o.holdFire = false;
       if (!o.manual) { this.stats.possessions++; this.bus.emit('possess', { on: true, pid }); }
       o.manual = { ...ctl, pid }; o.possessedBy = pid;
-      if (o instanceof Unit) {
-        o.squad.manual = true;
+      if (o instanceof Unit) o.squad.manual = true;
+      if (o instanceof Unit || (o instanceof Enemy && o.stunT <= 0)) { // t240: a guest's monster too: its bites landed where the host thought it was, metres off
         // t199: a co-op guest walks on the guest's own machine, where the walls are; walking a second copy here let it drift through them and then snap the guest there
         const at = ctl.at;
         if (at && !this.isClient && pid !== 0 && Number.isFinite(at[0]) && Number.isFinite(at[1]) && Math.hypot(at[0] - o.x, at[1] - o.y) < 60 && this.walkable(at[0], at[1], o.x, o.y)) { o.x = at[0]; o.y = at[1]; }
@@ -1181,7 +1181,7 @@ export class Game {
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
   overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
-    pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; player?(pid: number): { hurtT: number } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: { popped(e: Enemy, count: number): void }; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
+    pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: { popped(e: Enemy, count: number): void }; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;
@@ -1201,26 +1201,40 @@ export class Game {
     if (this.acidPools.length > 40) this.acidPools.shift();
     this.acidPools.push({ x, y, r: p.r, t: 0, dur: p.dur, dps: p.dps, slow, type, hit: hit ? { ...hit, crit: false } : undefined, acc: 0 });
   }
-  /** t202 Futuristic Beekeeper: drifting amber smoke. Towers and troops it touches attack slower for `last` s, refreshed while they stay in it. */
-  smokeClouds: { x: number; y: number; r: number; t: number; dur: number; last: number; slow: number; acc: number; /** t236: from a charmed Beekeeper: it slows the hive */ mine?: boolean }[] = [];
-  smokeCloud(x: number, y: number, r: number, dur: number, last: number, slow: number, mine = false) {
+  /** t202 Futuristic Beekeeper: drifting amber smoke. Towers and troops it touches attack slower for `last` s, refreshed while they stay in it.
+   *  t240: they also walk slower, cannot heal and lose `burn` of their full health a second. `by` = who laid it. */
+  smokeClouds: { x: number; y: number; r: number; t: number; dur: number; last: number; slow: number; acc: number; burn: number; by?: Enemy; /** t236: from a charmed Beekeeper: it slows the hive */ mine?: boolean }[] = [];
+  smokeCloud(x: number, y: number, r: number, dur: number, last: number, slow: number, mine = false, by?: Enemy) {
+    const burn = mine ? SMOKE.mineBurn : by && by.turnedBy >= 0 ? SMOKE.burn : by?.hunt ? SMOKE.wildBurn : SMOKE.laneBurn;
+    if (by) {
+      const own = this.smokeClouds.filter((c) => c.by === by && c.dur - c.t > 1.3), old = own.find((c) => dist2(c, { x, y }) < (r * SMOKE.join) ** 2);
+      if (old) { old.dur = old.t + dur; return; }
+      if (own.length >= SMOKE.max) own[0].dur = own[0].t + 1.3; // the oldest drifts away
+    }
     if (this.smokeClouds.length > 24) this.smokeClouds.shift();
-    this.smokeClouds.push({ x, y, r, t: 0, dur, last, slow, acc: 1, mine });
+    this.smokeClouds.push({ x, y, r, t: 0, dur, last, slow, acc: 1, mine, by, burn });
   }
   /** t217: the Weaver's webs in the air and the prey they hold. */
   webs = new Webs(this);
+  private chokeT = 0;
   private tickSmoke(dt: number) {
-    for (const o of this.towers) if (o.smokedT > 0) o.smokedT -= dt;
-    for (const o of this.units) if (o.smokedT > 0) o.smokedT -= dt;
+    let any = false;
+    for (const o of this.towers) { if (o.smokedT > 0) { o.smokedT -= dt; any = true; } o.health.foul = o.smokedT > 0; }
+    for (const o of this.units) { if (o.smokedT > 0) { o.smokedT -= dt; any = true; } o.health.foul = o.smokedT > 0; }
+    if (any && !this.isClient && (this.chokeT += dt) >= 0.5) { // twice a second; however many clouds, once
+      const t = this.chokeT; this.chokeT = 0;
+      for (const o of this.towers) if (o.smokedT > 0 && o.alive && !o.disabled) o.takeDamage(this, o.health.max * o.smokeBurn * t);
+      for (const o of this.units) if (o.smokedT > 0) { if (o.smoker) { o.lastFoe = o.smoker; o.foeAt = this.time; } if (o.choke(this, o.smokeBurn * t) > 0) this.overrun?.choked?.(o); }
+    }
     if (!this.smokeClouds.length) return;
     for (const c of this.smokeClouds) {
-      c.t += dt; c.acc += dt; if (c.acc < 0.25) continue; c.acc = 0;
+      c.t += dt; c.acc += dt; if (c.acc < 0.25) continue; const gone = Math.min(0.25, c.acc); c.acc = 0;
       const r = c.r * Math.min(1, 0.4 + c.t * 1.2), hit = (o: Tower | Unit) => {
-        if (!o.alive || dist2(o, c) > r * r) return;
-        if (o.smokedT <= 0) this.fx({ kind: 'text', x: o.x, y: o.y - 34, text: `💨 -${Math.round(c.slow * 100)}%`, color: '#e9c98a', dur: 0.9 });
-        o.smokedT = c.last; o.smokeSlow = c.slow;
+        if (!o.alive || dist2(o, c) > r * r || (o instanceof Unit && this.time < o.safeUntil)) return;
+        const fresh = o.smokedT <= 0; if (fresh) this.fx({ kind: 'text', x: o.x, y: o.y - 34, text: `💨 -${Math.round(c.slow * 100)}% · no healing`, color: '#e9c98a', dur: 1.1 });
+        o.smokedT = c.last; o.smokeSlow = c.slow; o.smokeBurn = fresh ? c.burn : Math.max(o.smokeBurn, c.burn); o.health.foul = true; if (o instanceof Unit) o.smoker = c.by ?? null;
       };
-      if (c.mine) { if (!this.isClient) for (const e of this.enemies) if (e.alive && !e.ally && dist2(e, c) <= r * r) fogged(this, e); continue; }
+      if (c.mine) { if (!this.isClient) for (const e of this.enemies) if (e.alive && !e.ally && dist2(e, c) <= r * r) { fogged(this, e); e.takeDamage(this, e.maxHp * c.burn * (e.data.boss ? 0.25 : 1) * gone, 'magic', undefined, { ap: true }); } continue; }
       for (const t of this.towers) hit(t); for (const u of this.units) hit(u);
     }
     this.smokeClouds = this.smokeClouds.filter((c) => c.t < c.dur);
