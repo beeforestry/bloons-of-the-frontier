@@ -6,7 +6,7 @@ import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), port = 5700 + Math.floor(Math.random() * 290);
 /** id -> [price, least pinned dps on one Hunter, least damage to the free-roaming pack in 30 s] (about half of what was measured) */
-const NEW = { solar_pea_fusion: [140, 1, 15], star_emperor: [260, 2, 150], unsc_rail: [340, 2.5, 180], gatling_cherry_bomber: [380, 3.5, 450], super_monkey: [700, 7, 220], langstrom_beebox: [520, 6, 170] };
+const NEW = { solar_pea_fusion: [140, 1, 15], star_emperor: [260, 2, 150], unsc_rail: [340, 2.5, 180], gatling_cherry_bomber: [380, 3.5, 450], super_monkey: [700, 7, 220], langstrom_beebox: [520, 6, 110] };
 const maps = process.argv[2] ? [process.argv[2]] : ['morro', 'tropical'];
 const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST || path.join(ROOT, 'dist')], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));

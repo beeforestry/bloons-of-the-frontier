@@ -281,3 +281,6 @@ body.ps-touch-on .ps-tower .hd button { min-width: 40px; min-height: 34px; justi
 .ps-tags b { display: block; font: 600 15px/1.15 Fredoka, system-ui, sans-serif; white-space: nowrap; color: color-mix(in srgb, var(--pc) 45%, #fff); text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 1px #000; }
 .ps-tags .foe b { color: #ff7a6a; }
 .ps-tags i { display: block; width: 46px; height: 3px; margin: 2px auto 0; background: #000a; border-radius: 2px; } .ps-tags s { display: block; height: 100%; background: var(--pc); border-radius: 2px; }
+/* t236 */
+#ps-leave { border-color: #ff8a7a; }
+body.ps-touch-on #ps-leave span { display: none; }

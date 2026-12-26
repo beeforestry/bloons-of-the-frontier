@@ -1,3 +1,4 @@
+import { askLeave } from '../ui/phone';
 import { towerById } from '../data/towers';
 // Possess / First-Person (t37). Select one of YOUR towers or troops and press 👁 (or E) to
 // see the LIVE match through its eyes. The 2D sim keeps running underneath (host authoritative,
@@ -445,7 +446,7 @@ export class Possess {
       const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
       const lock = () => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => {});
       try { if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => {}); else lock(); } catch { /* not in a gesture / unsupported */ }
-      const rot = document.createElement('div'); rot.className = 'ps-rotate'; rot.innerHTML = '<div><span>📱</span><b>Turn your phone sideways</b><small>First person plays in landscape · Gira tu teléfono</small><button class="btn" type="button">🐞 Report a problem · Reportar</button></div>';
+      const rot = document.createElement('div'); rot.className = 'ps-rotate'; rot.innerHTML = '<div><span>📱</span><b>Turn your phone sideways</b><small>First person plays in landscape · Gira tu teléfono</small><button class="btn" type="button">🐞 Report a problem · Reportar</button>'+(this.ovr ? '<button class="btn ps-rotout" type="button">✕ Exit to main menu · Salir</button>' : '')+'</div>'; rot.querySelector<HTMLElement>('.ps-rotout')?.addEventListener('click', () => this.root.querySelector<HTMLElement>('#ps-leave')?.click());
       rot.querySelector('button')!.onclick = (e) => { e.stopPropagation(); void import('../ui/BugReport').then((m) => m.openBugReport()); }; // t199: the card covers the 🐞 button
       this.root.appendChild(rot);
     }
@@ -1350,7 +1351,7 @@ export class Possess {
         <div class="ps-blood" id="ps-blood"></div><div class="ps-ddir" id="ps-ddir"></div><div class="ps-cross" id="ps-cross"><s class="t"></s><s class="b"></s><s class="l"></s><s class="r"></s><em class="hm"><u></u><u></u><u></u><u></u></em></div>
         <div class="ps-top"><span class="ps-tag">${this.ovr ? '🪲 OVERRUN' : '👁 POSSESSED'}</span><span class="ps-chip">🌊 Wave <b id="ps-wave"></b></span>
           <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span>${!this.ovr && !mon ? '<button class="ps-chip ps-go" id="ps-go" hidden></button><span class="ps-chip ps-next" id="ps-next" hidden></span>' : ''}${this.g.light === 'night' && !mon && !this.touch ? `<span class="ps-chip${Lamps.on ? '' : ' off'}" id="ps-lamp">🔦 <b>L</b></span>` : ''}</div>
-        <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? '🗺 Tactical map (E/Tab)' : '⏏ Exit (Esc/E)'}</button></div>
+        <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? (this.touch ? '🗺 Map' : '🗺 Tactical map (E/Tab)') : '⏏ Exit (Esc/E)'}</button>${this.ovr ? '<button id="ps-leave" title="Leave the match" aria-label="Leave the match">✕<span> Exit</span></button>' : ''}</div>
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} · bite ${mon.bite}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : this.ovr && !this.isTower ? 'H controls · P pause' : `${this.isTower ? 'Stationary turret' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞ · H controls`}</small></div>
         <div class="ps-abil" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? `<button data-bug="1">${mon.icons[0]} ${mon.ability}<br><small>Q${mon.fly ? '' : ' / Space'}</small><i></i></button>${mon.ability2 ? `<button data-bug="2">${mon.icons[1]} ${mon.ability2}<br><small>R / 2</small><i></i></button>` : ''}` : ''}</div>
@@ -1360,7 +1361,7 @@ export class Possess {
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
       <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}${this.g.light === 'night' ? `<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp">🔦</button>` : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
-      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button></div><div class="row" id="ps-ctl"></div>${this.touch ? '' : '<p class="ps-keys"></p>'}</div></div>`);
+      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div>${this.touch ? '' : '<p class="ps-keys"></p>'}</div></div>`);
     { const k = this.root.querySelector('.ps-keys'), h = this.root.querySelector('.ps-help'); if (k && h) k.innerHTML = h.innerHTML.replace(/ · H hides this/, ''); setTimeout(() => h?.classList.add('gone'), 12000); } // the full list stays one key away
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
     this.root.insertAdjacentHTML('beforeend', `<div class="ps-curtain" id="ps-curtain" aria-hidden="true"><div><small>${this.g.overrun?.rounds ? 'Breakwater' : (this.g.overrun as unknown as { hiveRounds?: boolean } | null)?.hiveRounds ? 'Hive Rounds' : this.ovr ? 'Overrun' : 'Deploying'} · ${esc(this.g.map.name)}</small><b>${esc(name)}</b><i><em></em></i></div></div>`);
@@ -1408,6 +1409,10 @@ export class Possess {
     const cv = this.renderer.domElement, $ = (id: string) => this.root.querySelector('#ps-' + id) as HTMLElement;
     $('exit').onclick = $('pexit').onclick = () => this.exit();
     $('pause').onclick = () => this.setPause(true);
+    if (this.ovr) { // t236: out of the match from where you stand; a solo match holds while you decide
+      const leave = () => { const g = this.g, solo = !g.roomCode, was = g.paused; if (solo && !was) this.setPause(true); askLeave(solo ? 'This match ends here.' : 'Your team plays on without you.', () => { if (solo && !was) this.setPause(false); }); };
+      $('leave').onclick = $('pleave').onclick = leave; $('leave').onpointerdown = (e) => e.stopPropagation();
+    }
     $('resume').onclick = () => { this.setPause(false); if (!this.touch) void cv.requestPointerLock?.(); };
     { // t228: your own controls
       const row = $('ctl'), add = (label: () => string, fn: () => void) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = label(); b.onclick = () => { fn(); b.textContent = label(); }; row.append(b); return b; };

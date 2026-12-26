@@ -166,3 +166,7 @@ body.ps-touch-on .ov-prompt kbd { display: none; }
 body.possess-on:not(.ps-touch-on) #ov-ui:not(.breakwater) .ov-feed { top: 206px; }
 /* t212: in a small desktop window the pills go to the left corner in first person, clear of the pause / map buttons */
 @media (max-width: 1000px) { body.possess-on:not(.ps-touch-on) #ov-ui:not(.breakwater) .ov-hud { left: 10px; right: 310px; transform: none; justify-content: flex-start; } }
+/* t236: the way out, on the tactical map and the character screens (first person has its own beside the pause button) */
+.ov-leave { position: absolute; z-index: 5; left: max(10px, env(safe-area-inset-left)); top: max(64px, env(safe-area-inset-top)); min-height: 44px; padding: 6px 16px; }
+.ov-screen:not([hidden]) ~ .ov-leave { top: max(14px, env(safe-area-inset-top)); left: auto; right: max(14px, env(safe-area-inset-right)); }
+body.possess-on .ov-leave, .ov-screen.end:not([hidden]) ~ .ov-leave { display: none; }

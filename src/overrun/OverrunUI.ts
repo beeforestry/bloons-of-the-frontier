@@ -3,6 +3,7 @@
 // match HUD (timer / survivors / monsters / points), the tactical tower shop and
 // the end screen. Lives in #ov-ui above the first-person view (z 40).
 // =============================================================================
+import { askLeave } from '../ui/phone';
 import type { Game } from '../game/Game';
 import type { ViewState } from '../render/Renderer';
 import type { Overrun, OvPlayer } from './Overrun';
@@ -83,11 +84,13 @@ export class OverrunUI {
       <div class="ov-vig" id="ov-vig"></div>
       <div class="ov-shop" id="ov-shop" hidden></div>
       <button class="ov-fp btn big go" id="ov-fp" hidden>🎯 Back to first person (E)</button>
-      <div class="ov-screen" id="ov-screen" hidden></div>`;
+      <div class="ov-screen" id="ov-screen" hidden></div>
+      <button class="btn ov-leave" id="ov-leave" title="Leave the match">✕ Exit</button>`;
     document.body.appendChild(this.root);
     for (const id of ['ov-hud', 'ov-time', 'ov-time-chip', 'ov-surv', 'ov-mon', 'ov-pts', 'ov-kills', 'ov-role', 'ov-feed', 'ov-vig', 'ov-shop', 'ov-fp', 'ov-screen', 'ov-round', 'ov-banner', 'ov-perks', 'ov-prompt', 'ov-popups', 'ov-event', 'ov-boss', 'ov-boss-hp', 'ov-down']) this.el[id] = this.root.querySelector('#' + id)!;
     if (h.ov.hiveRounds) document.body.classList.add('ov-rounds');
     this.el['ov-fp'].onclick = () => this.backToFP();
+    this.root.querySelector<HTMLElement>('#ov-leave')!.onclick = () => askLeave(h.mp ? 'Your team plays on without you.' : 'This match ends here.'); // t236
     h.ov.onFeed = (t) => this.feed(t);
     addEventListener('keydown', (e) => {
       if (this.h.inFP() || (e.target as HTMLElement)?.tagName === 'INPUT') return;

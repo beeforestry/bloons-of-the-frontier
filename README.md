@@ -737,6 +737,9 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Drawing: a tower made of many plain-coloured pieces is packed into one mesh (`loadTowerGlb`), and only the nearest 12 towers (24 on high) throw shadows. Sixty mixed towers cost 192 draw calls instead of 491.
 - Test: `tests/e2e_tower_freedom.mjs`.
 
+### A way out of survival (t236)
+- ✕ Exit beside the pause button in first person, on the tactical map and on the character screens, and "Exit to main menu" in the pause menu. It asks first; a solo match holds while you decide. Test: `tests/e2e_exit.mjs`.
+
 ### Charmed enemies use their powers (t236)
 - Whatever a Charmcap turns now fights with its own abilities, in survival and on the lanes (`src/game/charmPowers.ts`): the Beekeeper throws smoke (pink, so you know it is yours; the hive in it walks and bites at half strength) and bees, the Brood Sac hatches friendly Scavengers, Hunters pounce, Chargers charge, Gargoyles spit, a Worm Swarm splits for you, and the bosses bring laser, acid, webs, boulders, smashes and bombs.
 - Friendly hatchlings last 30 s, at most 6 per parent, and earn nothing.

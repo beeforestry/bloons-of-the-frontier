@@ -40,17 +40,19 @@ export function steadyPage() {
 export function guardMatch(active: () => boolean, pause: (() => void) | null) {
   playing = active; const state = () => history.pushState({ bof: 'match' }, '');
   state();
-  addEventListener('popstate', () => { if (!active()) return; state(); ask(); });
+  addEventListener('popstate', () => { if (!active()) return; state(); askLeave('That was the back gesture. The match is still running.'); });
   if (pause) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && touchUi() && active()) pause(); });
 }
 
-function ask() {
+/** "Leave the match?" (t236: also behind survival's ✕ Exit). `keep` runs when the player stays. */
+export function askLeave(why: string, keep?: () => void) {
   if (document.getElementById('leave-ask')) return;
   const d = document.createElement('div'); d.id = 'leave-ask'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'leave-q');
-  d.innerHTML = '<div><b id="leave-q">Leave the match?</b><p>That was the back gesture. The match is still running.</p><span><button class="btn go" id="leave-no">Keep playing</button><button class="btn" id="leave-yes">Leave</button></span></div>';
+  d.innerHTML = '<div><b id="leave-q">Leave the match?</b><p></p><span><button class="btn go" id="leave-no">Keep playing</button><button class="btn" id="leave-yes">Leave</button></span></div>';
   d.addEventListener('pointerdown', (e) => e.stopPropagation());
-  document.body.appendChild(d);
-  d.querySelector<HTMLElement>('#leave-no')!.onclick = () => d.remove();
+  d.querySelector('p')!.textContent = why; document.body.appendChild(d); document.exitPointerLock?.();
+  const no = d.querySelector<HTMLElement>('#leave-no')!; no.onclick = () => { d.remove(); keep?.(); }; no.focus();
+  d.addEventListener('keydown', (e) => { if (e.key === 'Escape') no.click(); e.stopPropagation(); });
   d.querySelector<HTMLElement>('#leave-yes')!.onclick = () => { location.href = location.pathname; };
 }
 
