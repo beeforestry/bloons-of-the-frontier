@@ -92,13 +92,13 @@ export class Enemy {
   /** t78 Overrun: free-roaming monster that hunts survivors off-road (no lanes, no HQ). */
   hunt = false;
   /** t78 Overrun: player id controlling this monster (a turned survivor), -1 = AI. */
-  turnedBy = -1;
+  turnedBy = -1; /** t237: nothing hurts it before this game time (a player who just rose) */ safeUntil = -1;
   /** t78: first-person control of a turned monster (same shape as tower / troop possession). */
   manual: import('../core/types').ManualCtl | null = null;
   possessedBy = -1;
   /** t78 Overrun per-monster AI / attack state (owned by the Overrun controller). */
-  ov: { biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; /** t231: bite x (its health stays), and the share of its bounty it pays */ biteK?: number; pay?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; brute?: boolean;
-    /** t210: second ability cooldown; height of a flying blimp (m, absolute) and its velocity (m/s); stride of a giant */ abil2Cd?: number; alt?: number; vel?: [number, number, number]; stride?: number; foot?: number; /** t211: health last step, seconds since it was last hurt, time to the next healing glow */ hpWas?: number; calm?: number; glowT?: number } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
+  ov: { biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; /** t231: bite x (its health stays), and the share of its bounty it pays */ biteK?: number; pay?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; /** t237: which power a boss is gathering */ windN?: 1 | 2; /** t237: the Brood Sac that laid this one */ mother?: number; brute?: boolean;
+    /** t210: second ability cooldown; height of a flying blimp (m, absolute) and its velocity (m/s); stride of a giant */ abil2Cd?: number; abil3Cd?: number; alt?: number; vel?: [number, number, number]; stride?: number; foot?: number; /** t211: health last step, seconds since it was last hurt, time to the next healing glow */ hpWas?: number; calm?: number; glowT?: number } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
   /** SAS 4-style near-death split state (Worm Swarm). */
   isSplitChild = false; splitDone = false; scaleMul = 1; flankSign = 0;
   /** Impact scatter pulse for Verlet 3D / 2D worm swarm visuals. */
@@ -296,7 +296,7 @@ export class Enemy {
 
   /** Apply damage; returns damage actually dealt. `from` is used for Charger front armor. */
   takeDamage(g: Game, amount: number, type: DamageType = 'melee', from?: Vec, hit?: HitOpts): number {
-    if (!this.alive || amount <= 0) return 0;
+    if (!this.alive || amount <= 0 || (g.time < this.safeUntil && !g.isClient)) return 0;
     const d = this.data;
     if (g.isClient) { // mirror: visuals only, the host's snapshot owns HP / pops
       this.hitFlash = 0.08; this.wormHit(type, from); // t215: a guest sees the worms fly too

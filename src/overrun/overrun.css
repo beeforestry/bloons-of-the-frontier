@@ -170,3 +170,6 @@ body.possess-on:not(.ps-touch-on) #ov-ui:not(.breakwater) .ov-feed { top: 206px;
 .ov-leave { position: absolute; z-index: 5; left: max(10px, env(safe-area-inset-left)); top: max(64px, env(safe-area-inset-top)); min-height: 44px; padding: 6px 16px; }
 .ov-screen:not([hidden]) ~ .ov-leave { top: max(14px, env(safe-area-inset-top)); left: auto; right: max(14px, env(safe-area-inset-right)); }
 body.possess-on .ov-leave, .ov-screen.end:not([hidden]) ~ .ov-leave { display: none; }
+
+/* t237: nothing can hurt you for the first seconds after you spawn */
+.ov-safe { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 99px; background: #0c3b4acc; border: 1px solid #7fe8ff88; color: #dffaff; font: 700 13px/1.3 var(--font-ui, system-ui); white-space: nowrap; pointer-events: none !important; }

@@ -25,32 +25,61 @@ export const OV_BITE: Record<string, { dmg: number; every: number }> = {
 };
 
 /** Monster classes a turned player can pick (own enemy GLB + bite + one or two abilities). */
-export interface OvMonster { id: string; name: string; hp: number;
+export interface OvMonster { id: string; name: string; /** health in the wild */ hp: number; /** t237: health as a player's body (a boss: hp x RISEN.bossHp) */ risen?: number;
   /** t210: metres per second walking and running (Shift). A survivor walks 3.5-4.5 and sprints 5-6.5. */ mps: number; run: number;
-  bite: number; every: number; ability: string; abilCd: number; /** second ability (R / 2) */ ability2?: string; abil2Cd?: number; icons: [string, string?];
+  bite: number; every: number; ability: string; abilCd: number; /** second ability (R / 2) */ /** what its click does, if not a bite */ hit?: string; ability2?: string; abil2Cd?: number; /** t237: a boss's third attack (F / 3) */ ability3?: string; abil3Cd?: number; icons: [string, string?, string?];
   blurb: string; portrait: string; /** t197: a boss: a longer wait, and only one player at a time */ boss?: true; /** t210: flies over everything and rams */ fly?: true }
 export const OV_MONSTERS: OvMonster[] = [
-  { id: 'scavenger', name: 'Scavenger', hp: 80, mps: 7.4, run: 9.8, bite: 10, every: 0.5, icons: ['💨'], ability: 'Skitter', abilCd: 5, blurb: 'Fastest. Weak bite: swarm with the hive.', portrait: 'assets/v3/bug_scavenger.webp' },
-  { id: 'hunter', name: 'Hunter', hp: 140, mps: 6.2, run: 8.6, bite: 18, every: 0.7, icons: ['🐾'], ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
-  { id: 'charger', name: 'Charger', hp: 340, mps: 5.2, run: 7.2, bite: 32, every: 0.95, icons: ['🐂'], ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
-  { id: 'brood', name: 'Brood Sac', hp: 260, mps: 4.8, run: 6.6, bite: 10, every: 0.7, icons: ['🥚'], ability: 'Spawn brood', abilCd: 14, blurb: 'Tough, and births three Scavengers on command.', portrait: 'assets/v3/bug_brood.webp' },
-  { id: 'apiarist', name: 'Beekeeper', hp: 520, mps: 5.0, run: 7.0, bite: 16, every: 0.7, icons: ['💨', '🐝'], ability: 'Hive smoke', abilCd: 7, ability2: 'Bee swarm', abil2Cd: 9, blurb: 'A wide, thick smoke makes troops and towers shoot at half speed; its bees chase survivors over walls.', portrait: 'assets/v3/bug_apiarist.webp' },
-  { id: 'bile_titan', name: 'Bile Titan', hp: 2600, mps: 4.8, run: 7.4, bite: 42, every: 1.2, icons: ['🧪', '🥚'], ability: 'Acid burst', abilCd: 8, ability2: 'Hatch swarm', abil2Cd: 18, blurb: 'Its steps crush whoever is underfoot. Spits acid over a wide patch in front of it.', portrait: 'assets/v3/bug_titan.webp', boss: true },
-  { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 3000, mps: 5.0, run: 7.2, bite: 46, every: 1.3, icons: ['🔴', '🐛'], ability: 'Hive laser', abilCd: 9, ability2: 'Release hunters', abil2Cd: 18, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
-  { id: 'boss_dreadnought', name: 'Zombie Dreadnought', hp: 4000, mps: 4.6, run: 7.8, bite: 55, every: 1.5, icons: ['💥', '🪨'], ability: 'Ground smash', abilCd: 10, ability2: 'Hurl boulder', abil2Cd: 8, blurb: 'The giant. Run (Shift): every step shakes the ground and hurts everyone around its feet.', portrait: 'assets/v3/boss_dreadnought.webp', boss: true },
-  { id: 'boss_weaver', name: 'The Weaver', hp: 2700, mps: 5.0, run: 7.2, bite: 38, every: 0.95, icons: ['🕸️', '🕷️'], ability: 'Web shot', abilCd: 3, ability2: 'Skitter', abil2Cd: 7, blurb: 'Hook a survivor from 48 m: the web slows them and draws them in. Skitter over and eat: a webbed bite hits harder and heals you.', portrait: 'assets/v3/boss_weaver.webp', boss: true },
-  { id: 'boss_zeppelin', name: 'Balloon Zeppelin', hp: 2800, mps: 8.0, run: 12.5, bite: 34, every: 1.1, icons: ['💣', '🪂'], ability: 'Carpet bombs', abilCd: 9, ability2: 'Drop the swarm', abil2Cd: 18, blurb: 'Flies anywhere: look where you want to go. Ram survivors and towers, the faster the harder. Click drops a bomb.', portrait: 'assets/v3/boss_zeppelin.webp', boss: true, fly: true },
+  { id: 'scavenger', name: 'Scavenger', hp: 80, risen: 900, mps: 7.4, run: 9.8, bite: 10, every: 0.5, icons: ['💨'], ability: 'Skitter', abilCd: 5, blurb: 'Fastest. Weak bite: swarm with the hive.', portrait: 'assets/v3/bug_scavenger.webp' },
+  { id: 'hunter', name: 'Hunter', hp: 140, risen: 1400, mps: 6.2, run: 8.6, bite: 18, every: 0.7, icons: ['🐾'], ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
+  { id: 'charger', name: 'Charger', hp: 340, risen: 3000, mps: 5.2, run: 7.2, bite: 32, every: 0.95, icons: ['🐂'], ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
+  { id: 'brood', name: 'Brood Sac', hp: 260, risen: 2600, mps: 4.8, run: 6.6, bite: 10, every: 0.7, icons: ['🥚', '🪲'], ability: 'Spawn a twin', abilCd: 1.6, ability2: 'Spawn scavengers', abil2Cd: 14, blurb: 'Lays copies of itself as fast as you can press, up to ten that hunt with you. Also births three Scavengers.', portrait: 'assets/v3/bug_brood.webp' },
+  { id: 'apiarist', name: 'Beekeeper', hp: 520, risen: 4500, mps: 5.0, run: 7.0, bite: 16, every: 0.7, icons: ['💨', '🐝'], ability: 'Hive smoke', abilCd: 7, ability2: 'Bee swarm', abil2Cd: 9, blurb: 'A wide, thick smoke makes troops and towers shoot at half speed; its bees chase survivors over walls.', portrait: 'assets/v3/bug_apiarist.webp' },
+  { id: 'bile_titan', name: 'Bile Titan', hp: 7800, mps: 4.8, run: 7.4, bite: 42, every: 1.2, icons: ['🧪', '🥚', '🌧'], ability: 'Acid burst', abilCd: 8, ability2: 'Hatch swarm', abil2Cd: 18, ability3: 'Acid rain', abil3Cd: 12, blurb: 'Its steps crush whoever is underfoot. Spits acid over a wide patch in front of it.', portrait: 'assets/v3/bug_titan.webp', boss: true },
+  { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 9000, mps: 5.0, run: 7.2, bite: 46, every: 1.3, icons: ['🔴', '🐛', '🔥'], ability: 'Hive laser', abilCd: 9, ability2: 'Release hunters', abil2Cd: 18, ability3: 'Laser sweep', abil3Cd: 13, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
+  { id: 'boss_dreadnought', name: 'Zombie Dreadnought', hp: 12000, mps: 4.6, run: 7.8, bite: 55, every: 1.5, icons: ['💥', '🪨', '🌋'], ability: 'Ground smash', abilCd: 10, ability2: 'Throw boulder', abil2Cd: 6, ability3: 'Split the ground', abil3Cd: 11, hit: 'Swing club', blurb: 'The giant. Its boulder flies as far as you can see and lands where you point. Run (Shift): every step shakes the ground.', portrait: 'assets/v3/boss_dreadnought.webp', boss: true },
+  { id: 'boss_weaver', name: 'The Weaver', hp: 8100, mps: 5.0, run: 7.2, bite: 38, every: 0.95, icons: ['🕸️', '🕷️', '🌐'], ability: 'Web shot', abilCd: 3, ability2: 'Skitter', abil2Cd: 7, ability3: 'Web storm', abil3Cd: 13, blurb: 'Hook a survivor from 48 m: the web slows them and draws them in. Skitter over and eat: a webbed bite hits harder and heals you.', portrait: 'assets/v3/boss_weaver.webp', boss: true },
+  { id: 'boss_zeppelin', name: 'Balloon Zeppelin', hp: 8400, mps: 8.0, run: 12.5, bite: 34, every: 1.1, icons: ['💣', '🪂', '☄️'], ability: 'Carpet bombs', abilCd: 9, ability2: 'Drop the swarm', abil2Cd: 18, ability3: 'Bomb storm', abil3Cd: 14, blurb: 'Flies anywhere: look where you want to go. Ram survivors and towers, the faster the harder. Click drops a bomb.', portrait: 'assets/v3/boss_zeppelin.webp', boss: true, fly: true },
 ];
+/** t237: hunts only on the hive's own side (nobody turns into it): the last of the bosses. */
+export const OV_WILD: OvMonster[] = [
+  { id: 'boss_leviathan', name: 'Hive Leviathan', hp: 18000, mps: 3.9, run: 6.4, bite: 60, every: 1.5, icons: ['💥', '🥚'], ability: 'Ground smash', abilCd: 8, ability2: 'Hatch chargers', abil2Cd: 20, ability3: 'Shockwaves', abil3Cd: 13, blurb: '', portrait: 'assets/v3/boss_leviathan.webp', boss: true },
+];
+/** t237: the hive's bosses take turns, in this order (a timed match starts anywhere but at the last). */
+export const BOSS_ROTA = ['boss_weaver', 'bile_titan', 'boss_scarab', 'boss_zeppelin', 'boss_dreadnought', 'boss_leviathan'] as const;
+export const BOSS_CALL: Record<string, string> = {
+  bile_titan: '🧪 A BILE TITAN is coming. Stay out of its acid!', boss_scarab: '🔴 HEAVY SCARAB WALKER! Step off its aiming line or get behind a wall',
+  boss_zeppelin: '🎈 BALLOON ZEPPELIN overhead! It bombs and rams', boss_dreadnought: '🪨 ZOMBIE DREADNOUGHT! Keep away from its fists', boss_leviathan: '👁 THE HIVE LEVIATHAN HAS COME FOR YOU',
+};
+/** t237: a boss's big blow kills a survivor or wrecks a tower outright. Seconds its red danger zone lies on the ground before it lands (other powers: BOSS_WINDUP),
+ *  and for a boss a player controls. */
+export const BOSS_WINDUP = 0.9, BOSS_TELL: Record<string, number> = { bile_titan: 1.1, boss_scarab: 1, boss_dreadnought: 1.15, boss_leviathan: 1.7 }, BOSS_TELL_ME = 0.6;
+/** t237: wasps: metres, metres per second, seconds; most of them alive at once. */
+export const WASP = { hp: 90, mps: 6.2, diveMps: 12.5, ringM: 7, highM: 3.4, diveM: 13, rearS: 0.55, diveEvery: 4.2, sting: 16, spit: 11, spitR: 1.5, spitV: 13, spitEvery: 5.5, max: 8 } as const;
+/** t237: the giant's throw: seconds until the boulder leaves its hand, the whole move, how far it can reach (m), its flight (seconds = base + metres / v), and how close to the aim an enemy draws it. */
+export const THROW = { at: 0.85, dur: 1.5, reachM: 120, base: 0.6, v: 40, snapM: 4 } as const;
+/** t237: a player among the bugs is something to fear: health x for a boss, every power x, and what its bite (or club) does. */
+export const RISEN = { bossHp: 2, dmg: 2.5, bite: 9999, /** most seconds between two uses of any attack */ cd: 1, /** most hatched bugs one of them keeps around */ brood: 12 } as const;
+export const risenCd = (cd: number) => Math.min(RISEN.cd, cd);
+export const risenHp = (m: OvMonster) => m.risen ?? m.hp * RISEN.bossHp;
+/** t237: the third attacks. rain: globs over raM metres; sweep: beams across +-arc; split: blows along lenM; storm: webs all round; bombs over spreadM. */
+export const THIRD = { tell: 0.8, tellMe: 0.45, rain: 22, rainM: 8, reachM: 45, sweep: 9, arc: 0.7, sweepK: 0.6, split: 7, splitM: 26, splitR: 3.4, splitK: 0.8, webs: 9, bombs: 16, spreadM: 11, rings: 3 } as const;
+/** t237: how many bosses round r of Hive Rounds brings: one from round 3, every round from 5, two from 8, three from 12, up to five. */
+export const bossesIn = (r: number) => (r < 3 || r === 4 ? 0 : r < 8 ? 1 : Math.min(5, 2 + Math.floor((r - 8) / 4)));
+/** t237: twins a Brood Sac can have alive at once. */
+export const TWINS = 10;
+/** t237: seconds nothing can hurt a player who just spawned: as a survivor, back on their feet, or risen as a bug. */
+export const SAFE_S = 10;
 /** t211: bosses (yours, the AI's and the Hive Brute) heal by themselves once nobody has hurt them for `wait` s: `rate` of their health a second. */
 export const BOSS_REGEN = { wait: 5, rate: 0.02 };
 /** t197: boss abilities (metres / damage): acid patch ahead, laser line, smash around. */
-export const BOSS_ABIL = { acidAheadM: 9, acidM: 6, acidDmg: 38, laserM: 30, laserWideM: 1.6, laserDmg: 50, smashM: 8, smashDmg: 48 } as const;
+export const BOSS_ABIL = { acidAheadM: 9, acidM: 6, acidDmg: 38, laserM: 30, laserWideM: 1.6, laserDmg: 50, smashM: 8, bigSmashM: 12, smashDmg: 48 } as const;
 /** t210: the giants' steps: damage per footfall walking / running, a foot every `strideM`, reaching `reachM` past the body. */
-export const STOMP: { strideM: number; reachM: number } & Record<string, { walk: number; run: number } | undefined> = { strideM: 3.1, reachM: 1.5, bile_titan: { walk: 5, run: 9 }, boss_dreadnought: { walk: 7, run: 11 } } as never;
+export const STOMP: { strideM: number; reachM: number } & Record<string, { walk: number; run: number } | undefined> = { strideM: 3.1, reachM: 1.5, bile_titan: { walk: 5, run: 9 }, boss_leviathan: { walk: 8, run: 12 }, boss_dreadnought: { walk: 7, run: 11 } } as never;
 /** t210: the blimp: hull clearance, ceiling over the highest ground, ram damage (base + per m/s), carpet of bombs. */
-export const FLY = { clearM: 2.3, riseM: 9, roofM: 6, ceilM: 24, drag: 1.7, ramMin: 3, ramDmg: 18, ramPerMps: 5, ramEvery: 1.1, carpet: 6, carpetGap: 0.24 } as const;
+export const FLY = { clearM: 2.3, riseM: 9, roofM: 6, ceilM: 24, drag: 1.7, ramMin: 3, ramDmg: 18, ramPerMps: 5, ramEvery: 1.1, /** t237: a hit at this share of its full speed kills */ slayK: 0.75, /** s an AI blimp stays away after a ram */ awayS: 7, carpet: 6, carpetGap: 0.24 } as const;
 /** t210: things monsters drop, throw and send. */
-export const LOB = { bomb: { r: 3.6, dmg: 28, g: 14 }, rock: { r: 4.2, dmg: 55, g: 12, v: 16, up: 5 }, bee: { n: 6, dmg: 7, v: 10.5, seek: 28, life: 7 }, shell: { r: 4.6, dmg: 0, g: 10 } } as const;
+export const LOB = { bomb: { r: 3.6, dmg: 28, g: 14 }, rock: { r: 4.8, dmg: 55, g: 12 }, bee: { n: 6, dmg: 7, v: 10.5, seek: 28, life: 7 }, shell: { r: 4.6, dmg: 0, g: 10 }, /** t237: a wasp's acid */ spit: { r: 1.5, dmg: 11, g: 7 } } as const;
 /** t210, t224: the playable Beekeeper's smoke; `wildR`: the radius of the clouds an AI one trails in survival (m). */
 export const SMOKE = { aheadM: 8, r: 14, dur: 8, last: 4.5, slow: 0.5, wildR: 12 } as const;
 /** t197 going down: the first fall leaves you on the ground until an ally revives you; the second makes you a monster. */
@@ -62,10 +91,10 @@ export const DOWN = {
   /** respawn waits (s): first time as a mob / boss, then after your monster is killed */
   turnMob: 3, turnBoss: 12, againMob: 5, againBoss: 30,
 } as const;
-export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_MONSTERS[0];
+export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_WILD.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, boss_weaver: 400, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
+export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, gargoyle: 25, boss_weaver: 400, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
 /** t230: balloons in survival: health of each layer, metres per second, and what it does to whoever it bursts on (the Sky Colossus rams). */
 export const OV_BLOONS: Record<string, { hp: number; mps: number; burst: number }> = {
   red: { hp: 40, mps: 3.2, burst: 7 }, blue: { hp: 45, mps: 3.8, burst: 8 }, green: { hp: 50, mps: 4.4, burst: 9 }, yellow: { hp: 55, mps: 5.4, burst: 10 }, pink: { hp: 60, mps: 6, burst: 11 },
@@ -132,7 +161,7 @@ export const NO_LIMIT = -1;
 export const OV_DEFAULT_MIN = NO_LIMIT;
 export const OV_LIMITS: [number, string][] = [[NO_LIMIT, '♾ No time limit'], [3, '3 min'], [5, '5 min'], [8, '8 min'], [15, '15 min']];
 /** Without a limit: seconds until the hive is at full strength, then how much bigger the horde gets per minute (and at most; bosses get that much more health), seconds between two Weavers. */
-export const ENDLESS = { ramp: 600, hpPerMin: 0.08, hpMax: 6, weaverEvery: 420 };
+export const ENDLESS = { ramp: 600, hpPerMin: 0.08, hpMax: 6, /** t237: seconds to the first boss, between bosses, and per one more at a time */ bossFirst: 75, bossEvery: 110, bossMore: 420 };
 export const OV_DISPLAY = 'Overrun';
 
 // =============================================================================
@@ -258,7 +287,7 @@ export const SURV = {
   /** Hive Brute: HP ×, size ×, bite ×, bounty, from which surge on (the Final Surge always has one) */
   bruteHp: 9, bruteScale: 1.7, bruteBite: 1.8, brutePts: 400, bruteFrom: 2,
   /** t217: the Weaver hunts on its own: how far into the match it comes, Hive Rounds: every so many rounds, its health × */
-  weaverAt: 0.45, weaverRound: 5, weaverHp: 0.7,
+/** t237: a timed match's bosses: [share of the match gone, how many] */ bossAt: [[0.18, 1], [0.36, 1], [0.52, 1], [0.68, 2], [0.84, 2]] as [number, number][], /** t237: a boss's health: x this at the start, + this over a match, + this per extra survivor */ bossHp: 0.6, bossHpProg: 1, bossHpMate: 0.3, /** most bosses that come together */ bossMax: 5,
   /** boons: Fury length (s), airstrike radius (m) and damage */
   furyDur: 30, strikeM: 22, strikeDmg: 900,
 } as const;

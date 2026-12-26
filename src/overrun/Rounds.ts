@@ -21,9 +21,9 @@ type Reinforcement = { point: Vec; id: string; role?: 'warden' | 'lancer' };
 const waves = [
   ['scavenger','scavenger','hunter','scavenger','hunter'],
   ['hunter','scavenger','worm_swarm','red','red','blue','scavenger','scavenger','charger','hunter'],
-  ['charger','hunter','hunter','scavenger','ironback','green','blue','blue','hunter','charger','scavenger','hunter'],
-  ['ironback','hunter','worm_swarm','scavenger','hunter','pink','yellow','green','charger','hunter','worm_swarm','scavenger','hunter','charger'],
-  ['charger','hunter','worm_swarm','hunter','scavenger','charger','hunter','lead','ceramic','ironback','worm_swarm','charger','hunter','scavenger','bile_titan'],
+  ['charger','hunter','hunter','gargoyle','gargoyle','scavenger','ironback','green','blue','blue','hunter','charger','scavenger','hunter'],
+  ['ironback','hunter','worm_swarm','gargoyle','gargoyle','gargoyle','scavenger','hunter','pink','yellow','green','charger','hunter','worm_swarm','scavenger','hunter','charger'],
+  ['charger','hunter','worm_swarm','gargoyle','gargoyle','apiarist','gargoyle','hunter','scavenger','charger','hunter','lead','ceramic','ironback','worm_swarm','charger','hunter','scavenger','bile_titan'],
 ];
 
 export class Rounds {

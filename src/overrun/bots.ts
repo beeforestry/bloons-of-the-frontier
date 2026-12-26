@@ -197,6 +197,8 @@ class Brain {
   private thinkT = 0; private lookT = 0; private reactT = 0; private aim = 0; private lastCd = 0; private hit = true; private head = false;
   private flow: FlowField | null = null; private flowAt: Vec | null = null; private flowT = 0;
   private field: Field | null = null; private draft: Field | null = null; private wayT = 0; private way: number | null = null; private lost = 0; private adrift = 0;
+  /** t237: it sees most of them coming, not all */
+  private dodges(u: Unit) { const w = this.ov.powers.warns[this.ov.powers.warns.length - 1]; const l = w ? null : this.ov.powers.lobs.find((q) => q.k === 'rock' && !q.back); return (!!w && (u.uid * 7 + w.e.uid + w.e.ov.bites) % 5 > 0) || (!!l && (u.uid * 7 + l.id) % 5 > 0); }
   private built = 0; private cramped = 0; private saving = 0;
   private early = 20; private stuckT = 0; private was: Vec = { x: 0, y: 0 }; private jink = 0; private jinkT = 0; private buildT = 0;
   /** places it couldn't get to: skipped for a while */
@@ -498,6 +500,7 @@ class Brain {
       let bm = 9; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; if (!this.free(u, a)) continue; if (bm === 9) { bm = 8; head = a; }
         for (let r = 0.3; r < 2; r += 0.3) if (r < bm && G0.safe(G0.at({ x: u.x + Math.cos(a) * this.px(r), y: u.y + Math.sin(a) * this.px(r) }))) { bm = r; head = a; } }
     }
+    const out2 = this.dodges(u) ? this.ov.powers.wayOut(u, 1) : null; if (out2 != null) head = out2; // t237: a boss's red zone
     if (head == null) { stop(); return; }
     // slide round whatever is right in front; a stuck bot tries another way for a moment
     this.jinkT = Math.max(0, this.jinkT - dt); if (this.jinkT > 0) head += this.jink;
@@ -505,6 +508,7 @@ class Brain {
     for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const b = head + off; if (!this.free(u, b, CLIMB.ahead, !off && head === route)) continue; if (off && G0?.lip(G0.at({ x: u.x + Math.cos(b) * this.px(0.45), y: u.y + Math.sin(b) * this.px(0.45) }))) { lip ??= b; continue; } a = b; break; }
     a ??= lip;
     if (a == null) { m.mx = m.my = 0; } else { m.mx = Math.cos(a); m.my = Math.sin(a); }
+    if (out2 != null) { m.sprint = !u.data.vehicle; return; }
     if (knight) { m.sprint = charge ? gap > this.px(4.5) : near > this.px(8) && gd > this.px(6) || u.health.frac < BOT.spent; return; }
     m.sprint = !u.data.vehicle && ((near > this.px(10) && gd > this.px(8)) || (hurt && near < this.px(5)) || (G?.kind === 'revive' && near > this.px(4)));
     if (m.sprint && !(near > this.px(10))) m.fire = false; // running for it

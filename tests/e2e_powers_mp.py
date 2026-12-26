@@ -43,16 +43,18 @@ with sync_playwright() as p:
     for pg in pages: pg.click('.ov-pick[data-cls="marine"]')
     check(bool(until(host, "window.__overrun.inFP() && window.__overrun.state().phase === 'live'", 40000)) and bool(until(cl, "window.__overrun.inFP()", 40000)), 'both in first person')
     host.evaluate("() => { const o = window.__overrun; o.noSpawn(true); o.noBrains(true); o.noEvents(true); o.killMobs(); o.setDowns(1, 10); o.killUnit(10); setInterval(() => { for (const m of o.ov.mobs) if (m.turnedBy < 0) m.ov.biteCd = 9; for (const n of [0, 1]) { const u = o.ov.player(n).unit; if (!u?.alive) continue; if (n === 0 && o.ov.powers.stats.rams) window.__hurt = Math.max(window.__hurt ?? 0, u.health.max - u.health.hp); u.health.hp = u.health.max; } }, 50); }")  # the survivors stand still here: keep them alive, or the match ends
-    cl.evaluate("() => { const P = window.__overrun.ov.powers; window.__c = { lobs: 0, smoke: 0 }; setInterval(() => { window.__c.lobs = Math.max(window.__c.lobs, P.lobs.length); window.__c.smoke = Math.max(window.__c.smoke, window.__game.g.smokeClouds.length); }, 20); }")
+    cl.evaluate("() => { const P = window.__overrun.ov.powers; window.__c = { lobs: 0, smoke: 0 }; const L = P.load; P.load = function (q) { L.call(this, q); window.__c.lobs = Math.max(window.__c.lobs, this.lobs.length); }; setInterval(() => { window.__c.lobs = Math.max(window.__c.lobs, P.lobs.length); window.__c.smoke = Math.max(window.__c.smoke, window.__game.g.smokeClouds.length); }, 20); }")
     turn = "(id) => { const o = window.__overrun; o.ov.action(10, 'turn', { id }); o.skipRespawn(); }"
     until(host, "['turning', 'turned'].includes(window.__overrun.ov.player(10).role)")
     # the AI is a giant: 14 m from the guest, who watches it
+    host.evaluate("() => { for (const n of [0, 1]) window.__overrun.ov.player(n).unit.safeUntil = 1e9; }")  # t237: a boulder kills whoever stands under it
     host.evaluate(turn, 'boss_dreadnought'); check(bool(until(host, "window.__overrun.ov.player(10).enemy?.data.id === 'boss_dreadnought'")), 'an AI plays the Dreadnought')
-    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = 99; e.ov.abilCd = 99; e.ov.abil2Cd = 99; e.x = u.x - 14 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
-    check(bool(until(cl, "[...window.__game.g.enemies].some((e) => e.alive && e.data.id === 'boss_dreadnought' && e.maxHp >= 4000)")), 'the guest sees it, with its 4000 health')
-    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy; e.ang = 0; e.ov.abil2Cd = 0; o.ov.monsterAbility(window.__game.g, e, 2); }")
+    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = e.ov.abil3Cd = 99; e.ov.abilCd = 99; e.ov.abil2Cd = 99; e.x = u.x - 14 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
+    check(bool(until(cl, "[...window.__game.g.enemies].some((e) => e.alive && e.data.id === 'boss_dreadnought' && e.maxHp >= 24000)")), 'the guest sees it, with its 24000 health')
+    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy; e.ang = 0; e.ov.abil2Cd = 0; o.ov.monsterAbility(window.__game.g, e, 2); e.ov.abil2Cd = 99; }")
     check(bool(until(cl, "window.__c.lobs > 0", 8000)), 'its boulder flies on the guest\'s screen'); check(bool(until(cl, "window.__overrun.ov.powers.stats.booms > 0", 8000)), '…and lands there')
     n = cl.evaluate("window.__overrun.ov.powers.stats.booms"); hb = host.evaluate("window.__overrun.ov.powers.stats.booms"); time.sleep(1); check(cl.evaluate("window.__overrun.ov.powers.stats.booms") == n == hb == 1, f'once on each screen ({hb} / {n})')
+    host.evaluate("() => { for (const n of [0, 1]) window.__overrun.ov.player(n).unit.safeUntil = -1; }")
     s0 = cl.evaluate("window.__overrun.ov.powers.stats.stomps")
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy; let n = 0, k = 1, t = performance.now(); window.__w = setInterval(() => { const now = performance.now(), m = Math.min(1, (now - t) * 0.004); t = now; if ((n += m) > 5) { n = 0; k = -k; } e.x += k * m / o.ov.S; o.ov.powers.stomp(e, m, false); }, 33); }") # to and fro at 4 m/s, 5 m each way
     h0 = host.evaluate("window.__overrun.ov.powers.stats.stomps"); until(host, f"window.__overrun.ov.powers.stats.stomps >= {h0} + 6", 40000)  # as long as six steps take on this machine
@@ -64,12 +66,12 @@ with sync_playwright() as p:
     # Beekeeper
     host.evaluate("() => { const e = window.__overrun.ov.player(10).enemy; e.hp = 0.5; e.takeDamage(window.__game.g, 1e5, 'bullet'); }"); until(host, "window.__overrun.ov.player(10).role === 'turning'")
     host.evaluate(turn, 'apiarist'); until(host, "window.__overrun.ov.player(10).enemy?.data.id === 'apiarist'")
-    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = 99; e.ov.abil2Cd = 99; e.x = u.x - 9 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
+    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = e.ov.abil3Cd = 99; e.ov.abil2Cd = 99; e.x = u.x - 9 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy; e.ang = 0; e.ov.abilCd = 0; o.ov.monsterAbility(window.__game.g, e, 1); }"); check(bool(until(cl, "window.__c.smoke > 0", 8000)), 'the guest sees the Beekeeper\'s smoke')
     # t217: the Weaver hooks the guest: the web, the strand and the pull show on the guest's own screen, where its survivor is moved
     host.evaluate("() => { const e = window.__overrun.ov.player(10).enemy; e.hp = 0.5; e.takeDamage(window.__game.g, 1e5, 'bullet'); }"); until(host, "window.__overrun.ov.player(10).role === 'turning'")
     host.evaluate(turn, 'boss_weaver'); until(host, "window.__overrun.ov.player(10).enemy?.data.id === 'boss_weaver'")
-    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = 99; e.ov.abil2Cd = 99; e.ov.abilCd = 99; e.x = u.x - 14 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
+    host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = e.ov.abil3Cd = 99; e.ov.abil2Cd = 99; e.ov.abilCd = 99; e.x = u.x - 14 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
     cl.evaluate("() => { const w = window.__game.g.webs; window.__c.webs = 0; window.__c.ties = 0; const u = window.__overrun.ov.me.unit; window.__x0 = u.x; setInterval(() => { window.__c.webs = Math.max(window.__c.webs, w.shots.length); if (w.hold(window.__overrun.ov.me.unit ?? {})) window.__c.ties++; }, 10); }")
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; window.__game.g.webs.cast(e, Math.atan2(u.y - e.y, u.x - e.x)); }")
     check(bool(until(cl, "window.__c.ties > 3", 10000)), "the guest's screen shows the web that holds them"); check(bool(until(cl, "document.querySelector('#ps-web.on') && window.__possess.cur.webs3d.stats.strands > 0", 5000)), '…the strand, and how to get free')

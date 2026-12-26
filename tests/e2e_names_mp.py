@@ -41,6 +41,7 @@ with sync_playwright() as p:
     if part == 'survival':
         for pg in pages: until(pg, "!!document.querySelector('.ov-pick[data-cls=\"marine\"]')"); pg.click('.ov-pick[data-cls="marine"]')
         check(bool(until(host, 'window.__overrun?.inFP()', 45000)) and bool(until(cl, 'window.__overrun?.inFP()', 45000)), 'both in first person')
+        until(host, 'window.__possess.cur.curtainDone', 30000)  # nothing is drawn before
         cl.evaluate("() => { window.__possess.cur.renderer.render = () => {}; }")
         host.evaluate("""() => { const H = window.__overrun, a = H.ov.me.unit, b = H.ov.player(1).unit; H.noSpawn(true); H.setTime(170); for (const e of H.ov.g.enemies) e.hp = 0;
           window.__T = (d) => { const c = window.__possess.cur, p = window.__possess; const o = H.ov.player(1).enemy ?? H.ov.player(1).unit; const m = d / H.ov.S; o.x = a.x + m; o.y = a.y; c.aimAt(o.x, o.y, c.headTop(o) - 0.5); }; }""")
@@ -54,7 +55,7 @@ with sync_playwright() as p:
         ok = until(host, "window.__overrun.ov.player(1).enemy?.alive", 15000); check(bool(ok), f"they are a monster now ({host.evaluate('window.__why')})")
         if ok:
             for _ in range(6): host.evaluate('__T(7)'); time.sleep(0.3)
-            t = host.evaluate(ONE); check(bool(t) and t['foe'] and t['n'] == 'Beto b', f'the name is red over the monster: {t}'); host.evaluate('() => { window.__I = setInterval(() => { const e = window.__overrun.ov.player(1).enemy; if (e) { e.hp = e.maxHp; __T(7); } }, 30); }'); time.sleep(.5); host.screenshot(path=OUT + '/nm_foe.png'); host.evaluate('clearInterval(__I)')
+            t = host.evaluate(ONE); check(t is None, f'nothing tells a survivor that this bug is a player: {t}'); host.evaluate('() => { window.__I = setInterval(() => { const e = window.__overrun.ov.player(1).enemy; if (e) { e.hp = e.maxHp; __T(7); } }, 30); }'); time.sleep(.5); host.screenshot(path=OUT + '/nm_foe.png'); host.evaluate('clearInterval(__I)')
             host.evaluate("() => { window.__possess.cur.space.blocked = () => true; }"); time.sleep(1); check(host.evaluate(ONE) is None, 'a player on the other side is never shown through a wall')
     else:
         until(host, "window.__game?.mp()?.net === 'host'"); until(cl, 'window.__game?.mp()?.snaps > 3', 60000)

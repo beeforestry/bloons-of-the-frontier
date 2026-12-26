@@ -308,7 +308,7 @@ export class Game {
   /** Client mirror: true only while applying a host snapshot (allows entity creation). */
   syncing = false;
   /** Network hooks: client actions become commands, the host reports events (pings, combos, telegraphs). */
-  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
+  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2 | 3 | 4) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
   get isClient() { return this.net === 'client'; }
   /** t214: swords, shields and what they stop */
   readonly melee = new Melee(this);
@@ -966,10 +966,11 @@ export class Game {
     if (!o || !o.alive) return false;
     const pid = this.actingPid ?? 0;
     if (ctl) {
-      for (const k of ['mx', 'my', 'mz', 'aim', 'ab', 'ab2'] as const) if (ctl[k] != null && !Number.isFinite(ctl[k])) return false; // from a broken or tampered client
+      for (const k of ['mx', 'my', 'mz', 'aim', 'ab', 'ab2', 'ab3', 'far'] as const) if (ctl[k] != null && !Number.isFinite(ctl[k])) return false; // from a broken or tampered client
       if (o instanceof Tower && !o.t.combat) return false;
       if (o.possessedBy >= 0 && o.possessedBy !== pid) return false;
-      if (!o.manual && o instanceof Enemy) Object.assign(o.ov, { ab: ctl.ab, ab2: ctl.ab2 }); // t211: back from the map: the presses start counting anew, none goes off by itself
+      if (!o.manual && o instanceof Enemy) this.overrun?.handOver?.(o);
+      if (!o.manual && o instanceof Enemy) Object.assign(o.ov, { ab: ctl.ab, ab2: ctl.ab2, ab3: ctl.ab3 }); // t211: back from the map: the presses start counting anew, none goes off by itself
       if (o instanceof Unit) o.holdFire = false;
       if (!o.manual) { this.stats.possessions++; this.bus.emit('possess', { on: true, pid }); }
       o.manual = { ...ctl, pid }; o.possessedBy = pid;
@@ -981,6 +982,7 @@ export class Game {
       }
     } else {
       o.manual = null; o.possessedBy = -1;
+      if (o instanceof Enemy) this.overrun?.handOver?.(o);
       if (o instanceof Unit) { o.squad.manual = false; o.squad.rally = { x: o.x, y: o.y }; o.holdFire = !!this.overrun && pid < 10; } // t211: your survivor doesn't shoot by itself while you look at the map
     }
     return true;
@@ -1179,7 +1181,7 @@ export class Game {
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
   overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
-    pushStep?(g: Game, e: Enemy, dt: number): void; player?(pid: number): { hurtT: number } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: { popped(e: Enemy, count: number): void }; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
+    pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; player?(pid: number): { hurtT: number } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: { popped(e: Enemy, count: number): void }; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;

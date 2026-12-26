@@ -4,7 +4,8 @@
 // cut out: rocks / logs, the HQ keep and building pads, parked Raider / Scorpion vehicles and the OpenStreetMap building
 // footprints (src/data/osmBlocks.ts). Placed towers are dynamic, so they are handled by local walkable() checks while moving.
 // Coordinates: recast works in metres, x = px * mpp, z = py * mpp, y = ground height.
-import { init, NavMeshQuery, type NavMesh } from 'recast-navigation';
+import { init, importNavMesh, NavMeshQuery, type NavMesh } from 'recast-navigation';
+import type { MeshJob } from '../overrun/navWorker';
 import { canueloPx } from './cabras3d';
 import { generateSoloNavMesh } from 'recast-navigation/generators';
 import type { Game } from '../game/Game';
@@ -43,6 +44,14 @@ export function staticFree(g: Game) {
   };
 }
 
+function inWorker(job: MeshJob): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL('../overrun/navWorker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (ev: MessageEvent<{ ok: boolean; data?: Uint8Array; error?: string }>) => { w.terminate(); if (ev.data.ok && ev.data.data) resolve(ev.data.data); else reject(new Error(ev.data.error)); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage(job, [job.pos.buffer, job.idx.buffer]);
+  });
+}
 async function build(g: Game): Promise<Nav | null> {
   const t0 = performance.now(), m = g.map, mpp = m.mpp ?? 0.05;
   await (inited ??= init());
@@ -83,12 +92,17 @@ async function build(g: Game): Promise<Nav | null> {
     }
     if (walkable) stair = [threshold, landing];
   }
-  const res = generateSoloNavMesh(pos, idx, {
+  const cfg = {
     cs: 0.3, ch: 0.2, walkableSlopeAngle: 50, walkableHeight: 9, walkableClimb: 4, walkableRadius: g.overrun?.rounds ? 1 : 2,
     maxEdgeLen: 40, maxSimplificationError: 1.3, minRegionArea: 8, mergeRegionArea: 20, detailSampleDist: 6,
-  });
-  if (!res.success) { console.warn('[navmesh] build failed', res.error); return null; }
-  const mesh = res.navMesh, q = new NavMeshQuery(mesh);
+  };
+  let mesh: NavMesh;
+  try { mesh = importNavMesh(await inWorker({ pos: new Float32Array(pos), idx: new Uint32Array(idx), cfg })).navMesh; } catch (e) { // t237: off the main thread (it froze the picture for seconds); here only if that fails
+    console.warn('[navmesh] worker', e);
+    const res = generateSoloNavMesh(pos, idx, cfg); if (!res.success) { console.warn('[navmesh] build failed', res.error); return null; }
+    mesh = res.navMesh;
+  }
+  const q = new NavMeshQuery(mesh);
   q.defaultQueryHalfExtents = { x: 2, y: 6, z: 2 };
 
   function recastPath(ax: number, ay: number, bx: number, by: number): [number, number][] {

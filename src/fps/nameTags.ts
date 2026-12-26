@@ -1,5 +1,6 @@
 // t234: the name of every other player over their head, whatever they are playing: a soldier, a tower, a monster.
-// Teammates show at any distance (faint behind a wall); a player on the other side only while you can see them.
+// Teammates show at any distance (faint behind a wall); a survivor in the hive's sight too, but t237: nobody tells
+// the survivors which bug is a player.
 import * as THREE from 'three';
 import type { Game } from '../game/Game';
 import type { Overrun } from '../overrun/Overrun';
@@ -18,7 +19,7 @@ export function playersOnField(g: Game, ov: Overrun | null): Who[] {
   if (g.net === 'solo') return [];
   const out = new Map<number, Who>(), me = g.localPid, bot = (p: number) => !!ov?.player(p)?.bot, hive = ov?.me?.role === 'turned';
   const add = (pid: number, o: Unit | Enemy | Tower, foe: boolean, hp: number) => { if (pid >= 0 && pid !== me && !bot(pid) && o.alive) out.set(pid, { pid, o, foe, hp }); };
-  if (ov) for (const p of ov.players) { if (p.unit) add(p.pid, p.unit, hive, p.unit.health.frac); if (p.enemy) add(p.pid, p.enemy, !hive, p.enemy.hp / Math.max(1, p.enemy.maxHp)); }
+  if (ov) for (const p of ov.players) { if (p.unit) add(p.pid, p.unit, hive, p.unit.health.frac); if (p.enemy && hive) add(p.pid, p.enemy, false, p.enemy.hp / Math.max(1, p.enemy.maxHp)); }
   else for (const u of g.units) if (u.possessedBy >= 0 && !u.garrison) add(u.possessedBy, u, g.mode === 'versus', u.health.frac);
   if (!ov) for (const e of g.enemies) if (e.possessedBy >= 0) add(e.possessedBy, e, !e.ally, e.hp / Math.max(1, e.maxHp));
   for (const t of g.towers) if (t.possessedBy >= 0) add(t.possessedBy, t, ov ? hive : g.mode === 'versus', t.health.frac);

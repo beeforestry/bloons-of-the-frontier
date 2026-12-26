@@ -6,12 +6,19 @@ import { init, exportNavMesh } from '@recast-navigation/core';
 import { generateSoloNavMesh } from '@recast-navigation/generators';
 
 export interface NavJob { h: Float32Array; win: { x0: number; y0: number; step: number; cols: number; rows: number }; S: number; K: number }
+/** t237: a ground mesh that is ready made (src/fps/navmesh.ts), with its own settings. */
+export interface MeshJob { pos: Float32Array; idx: Uint32Array; cfg: Parameters<typeof generateSoloNavMesh>[2] }
 export const NAV_CFG = { cs: 0.4, ch: 0.2, walkableSlopeAngle: 50, walkableHeight: 5, walkableClimb: 3, walkableRadius: 1, maxEdgeLen: 24, minRegionArea: 16, mergeRegionArea: 40, maxSimplificationError: 1.3, detailSampleDist: 6, detailSampleMaxError: 1 };
 
-self.onmessage = async (ev: MessageEvent<NavJob>) => {
-  const { h, win, S, K } = ev.data, t0 = performance.now();
+self.onmessage = async (ev: MessageEvent<NavJob | MeshJob>) => {
+  const t0 = performance.now();
   try {
     await init();
+    if ('pos' in ev.data) {
+      const j = ev.data, res = generateSoloNavMesh(j.pos, j.idx, j.cfg); if (!res.success) throw new Error(res.error);
+      const data = exportNavMesh(res.navMesh); (self as unknown as Worker).postMessage({ ok: true, data, ms: performance.now() - t0, tris: j.idx.length / 3 }, [data.buffer]); return;
+    }
+    const { h, win, S, K } = ev.data;
     const C = Math.floor((win.cols - 1) / K) + 1, R = Math.floor((win.rows - 1) / K) + 1;
     const pos = new Float32Array(C * R * 3), idx = new Uint32Array((C - 1) * (R - 1) * 6);
     for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) {
