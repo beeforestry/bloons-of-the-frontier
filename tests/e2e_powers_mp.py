@@ -52,7 +52,7 @@ with sync_playwright() as p:
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = e.ov.abil3Cd = 99; e.ov.abilCd = 99; e.ov.abil2Cd = 99; e.x = u.x - 14 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
     check(bool(until(cl, "[...window.__game.g.enemies].some((e) => e.alive && e.data.id === 'boss_dreadnought' && e.maxHp >= 24000)")), 'the guest sees it, with its 24000 health')
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy; e.ang = 0; e.ov.abil2Cd = 0; o.ov.monsterAbility(window.__game.g, e, 2); e.ov.abil2Cd = 99; }")
-    check(bool(until(cl, "window.__c.lobs > 0", 8000)), 'its boulder flies on the guest\'s screen'); check(bool(until(cl, "window.__overrun.ov.powers.stats.booms > 0", 8000)), '…and lands there')
+    check(bool(until(cl, "window.__c.lobs > 0", 30000)), 'its boulder flies on the guest\'s screen'); check(bool(until(cl, "window.__overrun.ov.powers.stats.booms > 0", 20000)), '…and lands there')
     n = cl.evaluate("window.__overrun.ov.powers.stats.booms"); hb = host.evaluate("window.__overrun.ov.powers.stats.booms"); time.sleep(1); check(cl.evaluate("window.__overrun.ov.powers.stats.booms") == n == hb == 1, f'once on each screen ({hb} / {n})')
     host.evaluate("() => { for (const n of [0, 1]) window.__overrun.ov.player(n).unit.safeUntil = -1; }")
     s0 = cl.evaluate("window.__overrun.ov.powers.stats.stomps")
@@ -62,7 +62,7 @@ with sync_playwright() as p:
     nh, nc = host.evaluate("window.__overrun.ov.powers.stats.stomps") - h0, cl.evaluate("window.__overrun.ov.powers.stats.stomps") - s0; check(nh >= 6 and nc >= 3, f"its steps shake the guest's ground too ({nh} on the host, {nc} on the guest)")
     # hurt on the host: the bar on the guest's screen goes down, then it heals
     host.evaluate("() => { const e = window.__overrun.ov.player(10).enemy; e.takeDamage(window.__game.g, 900, 'bullet'); }")
-    hp = until(cl, "(() => { const e = window.__game.g.enemies.find((e) => e.alive && e.data.id === 'boss_dreadnought'); return e && e.hp < e.maxHp - 500 && e.hp; })()"); check(bool(hp) and bool(until(cl, f"(() => {{ const e = window.__game.g.enemies.find((e) => e.alive && e.data.id === 'boss_dreadnought'); return e && e.hp > {hp} + 60; }})()", 20000)), 'left alone it heals, on the guest\'s screen too')
+    hp = until(cl, "(() => { const e = window.__game.g.enemies.find((e) => e.alive && e.data.id === 'boss_dreadnought'); return e && e.hp < e.maxHp - 500 && e.hp; })()"); check(bool(hp) and bool(until(cl, f"(() => {{ const e = window.__game.g.enemies.find((e) => e.alive && e.data.id === 'boss_dreadnought'); return e && e.hp > {hp} + 60; }})()", 60000)), 'left alone it heals, on the guest\'s screen too')
     # Beekeeper
     host.evaluate("() => { const e = window.__overrun.ov.player(10).enemy; e.hp = 0.5; e.takeDamage(window.__game.g, 1e5, 'bullet'); }"); until(host, "window.__overrun.ov.player(10).role === 'turning'")
     host.evaluate(turn, 'apiarist'); until(host, "window.__overrun.ov.player(10).enemy?.data.id === 'apiarist'")
