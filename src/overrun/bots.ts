@@ -501,6 +501,7 @@ class Brain {
         for (let r = 0.3; r < 2; r += 0.3) if (r < bm && G0.safe(G0.at({ x: u.x + Math.cos(a) * this.px(r), y: u.y + Math.sin(a) * this.px(r) }))) { bm = r; head = a; } }
     }
     const out2 = this.dodges(u) ? this.ov.powers.wayOut(u, 1) : null; if (out2 != null) head = out2; // t237: a boss's red zone
+    else if (u.smokedT > 0 && u.health.frac < 0.7) { const c = g0.smokeClouds.find((c) => !c.mine && D(c, u) < c.r); if (c) head = Math.atan2(u.y - c.y, u.x - c.x); } // t240: hurt, out of the smoke by the shortest way
     if (head == null) { stop(); return; }
     // slide round whatever is right in front; a stuck bot tries another way for a moment
     this.jinkT = Math.max(0, this.jinkT - dt); if (this.jinkT > 0) head += this.jink;

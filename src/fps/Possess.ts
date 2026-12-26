@@ -2001,8 +2001,12 @@ export class Possess {
   /** Damage feedback HUD: red edge vignette (hit flash + low health pulse) and a direction arc toward the attacker. */
   private hurtFx(k: number) {
     this.hurtV = Math.min(1, this.hurtV + 0.45 + k * 0.5);
-    const o = this.obj; let best: Enemy | null = null, bd = Infinity;
-    for (const e of this.g.enemies) if (e.alive && e !== o && (e.hunt || e.blockedBy === o)) { const dd = Math.hypot(e.x - o.x, e.y - o.y); if (dd < bd) { bd = dd; best = e; } }
+    const o = this.obj; let best: { x: number; y: number } | null = null, bd = Infinity;
+    if (o instanceof Enemy) { // t240: you are the bug: where the shot came from, or the nearest gun that can have fired it
+      if (Number.isFinite(o.lastFx)) best = { x: o.lastFx, y: o.lastFy };
+      else for (const u of [...this.g.units, ...this.g.towers]) if (u.alive) { const dd = Math.hypot(u.x - o.x, u.y - o.y); if (dd < bd) { bd = dd; best = u; } }
+      bd = 0;
+    } else for (const e of this.g.enemies) if (e.alive && (e.hunt || e.blockedBy === o)) { const dd = Math.hypot(e.x - o.x, e.y - o.y); if (dd < bd) { bd = dd; best = e; } }
     if (!best || bd * S > 14) return;
     const el = document.createElement('div'); el.className = 'ps-dd'; this.el.ddir?.appendChild(el);
     this.ddirs.push({ el, ang: Math.atan2(best.y - o.y, best.x - o.x), t: 1.4 });
@@ -2432,7 +2436,7 @@ export class Possess {
     const sprinting = this.sprint && this.canRun && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     const blade = this.melee.on; if (sprinting && !this.isBug && (blade ? this.melee.guarding : this.firing || this.padFire)) this.sprint = false; // a blade swings at full run
-    const ctl: ManualCtl = { ...(this.curtainDone ? {} : { load: true }), ...(zone ? { zone } : {}), ...(this.isBug || this.isTower ? {} : this.melee.ctl()), ...(g.net === 'client' && o instanceof Unit ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N, ab3: this.ab3N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), lamp: Lamps.on ? undefined : false, ...(o instanceof Enemy && o.data.boss ? { far: this.crossGround(d) } : {}), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || blade || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { ...(this.curtainDone ? {} : { load: true }), ...(zone ? { zone } : {}), ...(this.isBug || this.isTower ? {} : this.melee.ctl()), ...(g.net === 'client' && !(o instanceof Tower) ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N, ab3: this.ab3N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), lamp: Lamps.on ? undefined : false, ...(o instanceof Enemy && o.data.boss ? { far: this.crossGround(d) } : {}), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || blade || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
@@ -2452,7 +2456,7 @@ export class Possess {
         this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
         this.punchP.v += rp.cam * a * 30; this.punchY.v += r() * rp.cam * a * 18; }
       const ws = this.weaponSfx(); this.lastSfx = ws; g.fpAudio?.shot(ws);
-      if (o instanceof Enemy) { if (this.g.overrun?.prey?.(o, aim)) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); } }
+      if (o instanceof Enemy) { const got = this.g.overrun?.prey?.(o, aim); if (got && !(got instanceof Unit && (this.ov2?.guarded(got) ?? false))) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); } }
       else {
       const end = best ? new THREE.Vector3(best.x * S, this.ey(best), best.y * S) : from.clone().addScaledVector(d, Math.min(range, 40, this.wall ? this.wall.dist : Infinity));
       const pk = this.obj instanceof Tower ? (this.obj.data.projectile ?? 'bullet') : 'bullet';
@@ -2958,7 +2962,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.rotation.set(0, -Math.atan2(p.vy, p.vx), Math.PI / 2); D.scale.set(0.16, 0.9, 0.16);
       D.updateMatrix(); this.acidMesh.setMatrixAt(na++, D.matrix); }
     this.acidMesh.count = na; this.acidMesh.instanceMatrix.needsUpdate = true;
-    (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y));
+    (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y), this.isBug ? 0.3 : 1);
     let nq = 0;
     for (const pl of g.acidPools) { if (nq >= 48) break; const k = Math.min(1, (pl.dur - pl.t) / 0.6); D.position.set(pl.x * S, standH(g.map, pl.x, pl.y) + 0.06, pl.y * S); D.rotation.set(0, 0, 0); D.scale.set(pl.r * S * k, 1, pl.r * S * k); D.updateMatrix(); this.poolMesh.setMatrixAt(nq++, D.matrix); }
     this.poolMesh.count = nq; this.poolMesh.instanceMatrix.needsUpdate = true;

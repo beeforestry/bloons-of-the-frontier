@@ -33,6 +33,7 @@ export class Powers {
     const g = this.g; let n = 0; if (!this.ov.host) return 0;
     for (const u of [...g.units]) if (u.alive && u.dropT <= 0 && inside(u, this.px(this.ov.unitBody(u)))) { this.hurt(u, dmg, by); n++; }
     for (const t of [...g.towers]) if (t.alive && !t.disabled && inside(t, g.towerRadius(t.data.id))) { t.takeDamage(g, by?.slay ? 1e6 : dmg); n++; }
+    if (by?.e && by.e.turnedBy >= 0) for (const a of [...g.allies]) if (a.alive && a.hunt && inside(a as unknown as Unit, this.px(this.ov.bodyM(a)))) { this.ov.maul(by.e, a, by.slay ? 0.5 : 0.15); n++; } // t240: a monster on the survivors' side can be hit too
     return n;
   }
   private hurt(o: Unit | Tower, dmg: number, by?: HurtBy) { if (!this.ov.host) return; if (!(o instanceof Unit)) { o.takeDamage(this.g, by?.slay ? 1e6 : dmg); return; } if (o.takeDamage(this.g, dmg, by) > 0) { const p = this.ov.player(o.squad.owner); if (p) { p.hurtT = 0; this.ov.medals.hurt(p); } } }
@@ -94,7 +95,7 @@ export class Powers {
         if (host) { const at = this.ov.landNear({ x: e.x - ca * px(1.6), y: e.y - sa * px(1.6) }), t = this.ov.spawnMob('brood', at, 1); t.ov.mother = e.uid; t.ov.pay = 0.2; t.ang = e.ang; }
         g.fx({ kind: 'splat', x: e.x - ca * px(1.4), y: e.y - sa * px(1.4), r: 16, color: '#e8c35a', dur: 0.4 }); break;
       case 'brood2': this.hatch(e, 'scavenger', 3, 0.8); break;
-      case 'apiarist1': { const c = at(SMOKE.aheadM); g.smokeCloud(c.x, c.y, px(SMOKE.r), SMOKE.dur, SMOKE.last, SMOKE.slow); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(SMOKE.r * 0.6), color: '#e9c98a', dur: 0.8 }); break; }
+      case 'apiarist1': { const c = at(SMOKE.aheadM); g.smokeCloud(c.x, c.y, px(SMOKE.r), SMOKE.dur, SMOKE.last, SMOKE.slow, false, e); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(SMOKE.r * 0.6), color: '#e9c98a', dur: 0.8 }); break; }
       case 'apiarist2':
         if (host) for (let i = 0; i < LOB.bee.n; i++) { const a = e.ang + (i - (LOB.bee.n - 1) / 2) * 0.28; this.lobs.push({ id: this.nextId++, k: 'bee', x: e.x, y: e.y, z: standH(g.map, e.x, e.y) + 1.7, vx: Math.cos(a) * px(5), vy: Math.sin(a) * px(5), vz: 1.2, t: LOB.bee.life, tgt: null, e }); }
         break;
@@ -161,7 +162,9 @@ export class Powers {
   }
   private hatch(e: Enemy, id: string, n: number, m: number) {
     let k = 0; if (e.manual) for (const o of this.ov.mobs) if (o.alive && o.ov.mother === e.uid && o.data.id === id) k++; // a player may call them every second: only so many at a time
-    if (this.ov.host) for (let i = 0; i < n && this.ov.mobs.size < 44 && k < RISEN.brood; i++, k++) { const a = (i / n) * 6.283 + 0.4; this.ov.spawnMob(id, this.ov.landNear({ x: e.x + Math.cos(a) * this.px(m), y: e.y + Math.sin(a) * this.px(m) }), 1, 1, e.turnedBy >= 0 ? 0.2 : 1).ov.mother = e.uid; }
+    const most = e.turnedBy >= 0 ? HORDE.max + RISEN.brood : 44, was = k; // t240: a full island doesn't silence a player
+    if (this.ov.host) for (let i = 0; i < n && this.ov.mobs.size < most && k < RISEN.brood; i++, k++) { const a = (i / n) * 6.283 + 0.4; this.ov.spawnMob(id, this.ov.landNear({ x: e.x + Math.cos(a) * this.px(m), y: e.y + Math.sin(a) * this.px(m) }), 1, 1, e.turnedBy >= 0 ? 0.2 : 1).ov.mother = e.uid; }
+    if (this.ov.host && k === was && e.manual) this.g.fx({ kind: 'text', x: e.x, y: e.y - 40, text: 'Your brood is full', color: '#ffd98a', dur: 1 });
     this.g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(m), color: '#e8c35a', dur: 0.4 });
   }
   /** The blimp's own weapon (click): one bomb straight down, carrying some of its speed. */

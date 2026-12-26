@@ -42,7 +42,7 @@ export class Tower implements Buffable, Garrisonable {
   /** Knocked out by acid: offline until repaired / timer runs out. */
   disabledT = 0;
   /** t202: inside (or just out of) a Beekeeper's smoke: attacks slower. */
-  smokedT = 0; smokeSlow = 0;
+  smokedT = 0; smokeSlow = 0; smokeBurn = 0;
   /** t217: held by the Weaver's web (kept fresh while it is), and how long it can't be hooked again. */
   webbedT = 0; webFreeT = 0;
   get smokeK() { return (this.smokedT > 0 ? 1 - this.smokeSlow : 1) * (this.webbedT > 0 ? 1 - WEB.rate : 1); }

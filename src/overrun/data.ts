@@ -34,7 +34,7 @@ export const OV_MONSTERS: OvMonster[] = [
   { id: 'hunter', name: 'Hunter', hp: 140, risen: 1400, mps: 6.2, run: 8.6, bite: 18, every: 0.7, icons: ['🐾'], ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
   { id: 'charger', name: 'Charger', hp: 340, risen: 3000, mps: 5.2, run: 7.2, bite: 32, every: 0.95, icons: ['🐂'], ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
   { id: 'brood', name: 'Brood Sac', hp: 260, risen: 2600, mps: 4.8, run: 6.6, bite: 10, every: 0.7, icons: ['🥚', '🪲'], ability: 'Spawn a twin', abilCd: 1.6, ability2: 'Spawn scavengers', abil2Cd: 14, blurb: 'Lays copies of itself as fast as you can press, up to ten that hunt with you. Also births three Scavengers.', portrait: 'assets/v3/bug_brood.webp' },
-  { id: 'apiarist', name: 'Beekeeper', hp: 520, risen: 4500, mps: 5.0, run: 7.0, bite: 16, every: 0.7, icons: ['💨', '🐝'], ability: 'Hive smoke', abilCd: 7, ability2: 'Bee swarm', abil2Cd: 9, blurb: 'A wide, thick smoke makes troops and towers shoot at half speed; its bees chase survivors over walls.', portrait: 'assets/v3/bug_apiarist.webp' },
+  { id: 'apiarist', name: 'Beekeeper', hp: 520, risen: 4500, mps: 5.0, run: 7.0, bite: 16, every: 0.7, icons: ['💨', '🐝'], ability: 'Hive smoke', abilCd: 7, ability2: 'Bee swarm', abil2Cd: 9, blurb: 'A huge choking smoke: whoever breathes it walks and shoots at half speed, cannot heal and burns away. Its bees chase survivors over walls.', portrait: 'assets/v3/bug_apiarist.webp' },
   { id: 'bile_titan', name: 'Bile Titan', hp: 7800, mps: 4.8, run: 7.4, bite: 42, every: 1.2, icons: ['🧪', '🥚', '🌧'], ability: 'Acid burst', abilCd: 8, ability2: 'Hatch swarm', abil2Cd: 18, ability3: 'Acid rain', abil3Cd: 12, blurb: 'Its steps crush whoever is underfoot. Spits acid over a wide patch in front of it.', portrait: 'assets/v3/bug_titan.webp', boss: true },
   { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 9000, mps: 5.0, run: 7.2, bite: 46, every: 1.3, icons: ['🔴', '🐛', '🔥'], ability: 'Hive laser', abilCd: 9, ability2: 'Release hunters', abil2Cd: 18, ability3: 'Laser sweep', abil3Cd: 13, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
   { id: 'boss_dreadnought', name: 'Zombie Dreadnought', hp: 12000, mps: 4.6, run: 7.8, bite: 55, every: 1.5, icons: ['💥', '🪨', '🌋'], ability: 'Ground smash', abilCd: 10, ability2: 'Throw boulder', abil2Cd: 6, ability3: 'Split the ground', abil3Cd: 11, hit: 'Swing club', blurb: 'The giant. Its boulder flies as far as you can see and lands where you point. Run (Shift): every step shakes the ground.', portrait: 'assets/v3/boss_dreadnought.webp', boss: true },
@@ -80,8 +80,11 @@ export const STOMP: { strideM: number; reachM: number } & Record<string, { walk:
 export const FLY = { clearM: 2.3, riseM: 9, roofM: 6, ceilM: 24, drag: 1.7, ramMin: 3, ramDmg: 18, ramPerMps: 5, ramEvery: 1.1, /** t237: a hit at this share of its full speed kills */ slayK: 0.75, /** s an AI blimp stays away after a ram */ awayS: 7, carpet: 6, carpetGap: 0.24 } as const;
 /** t210: things monsters drop, throw and send. */
 export const LOB = { bomb: { r: 3.6, dmg: 28, g: 14 }, rock: { r: 4.8, dmg: 55, g: 12 }, bee: { n: 6, dmg: 7, v: 10.5, seek: 28, life: 7 }, shell: { r: 4.6, dmg: 0, g: 10 }, /** t237: a wasp's acid */ spit: { r: 1.5, dmg: 11, g: 7 } } as const;
-/** t210, t224: the playable Beekeeper's smoke; `wildR`: the radius of the clouds an AI one trails in survival (m). */
-export const SMOKE = { aheadM: 8, r: 14, dur: 8, last: 4.5, slow: 0.5, wildR: 12 } as const;
+/** t210, t224: the playable Beekeeper's smoke; `wildR`: the radius of the clouds an AI one trails in survival (m).
+ *  t240: whoever breathes it walks at `move` of their speed, cannot be healed by anything and loses a share of their full health every second:
+ *  `burn` from a player's Beekeeper, `wildBurn` from an AI's in survival, `laneBurn` in tower defense, `mineBurn` the hive in a charmed one's (bosses a quarter).
+ *  Clouds never add up. One Beekeeper keeps `max` of them; a new one laid within `join` of an older one's radius feeds that one instead. */
+export const SMOKE = { aheadM: 8, r: 28, dur: 8, last: 4.5, slow: 0.5, wildR: 24, move: 0.5, burn: 0.035, wildBurn: 0.015, laneBurn: 0.01, mineBurn: 0.02, max: 3, join: 0.5 } as const;
 /** t197 going down: the first fall leaves you on the ground until an ally revives you; the second makes you a monster. */
 export const DOWN = {
   /** falls before you turn */
@@ -90,6 +93,8 @@ export const DOWN = {
   reviveM: 2.8, reviveT: 3.5, hp: 0.5, pts: 100,
   /** respawn waits (s): first time as a mob / boss, then after your monster is killed */
   turnMob: 3, turnBoss: 12, againMob: 5, againBoss: 30,
+  /** t240: deaths as a monster before you are human again, and the wait (s) while you may choose another class */
+  hive: 5, backT: 8,
 } as const;
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_WILD.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
