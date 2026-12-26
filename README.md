@@ -730,6 +730,11 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### The small bugs, from behind and tougher (t241)
+- The Scavenger, Hunter, Charger and Brood Sac are played in third person like the bosses, so you see them walk and bite. On El Morro at night the body is one of the Hollow Garrison and the camera sizes to it. Monsters see better in the dark (`Night.eyes`), as they carry no flashlight.
+- Health as a player's body: Scavenger 900 -> 2400, Hunter 1400 -> 3200, Brood Sac 2600 -> 5000, Charger 3000 -> 6500 (`risen` in `src/overrun/data.ts`). The wild ones keep theirs: rounds grow in numbers, not health.
+- Two of El Morro's Hive Rounds spawn points were shut in by the walls; one moved out, one is gone.
+
 ### Playing for the hive, polished (t240)
 - Five deaths as a monster (`DOWN.hive`) and you return to the human team after 8 s, as the class you pick, beside a survivor, with your ★, perks and both falls. The match does not end while someone is on the way back.
 - The Beekeeper's smoke reaches 28 m from its middle (`SMOKE`), twice as far; the wild one's 24 m, and on the lanes 460 px instead of 230. Whoever breathes it walks at half speed, cannot be healed by anything and burns: 3.5 % of full health a second from a player's Beekeeper, 1.5 % from a wild one, 1 % on the lanes. Clouds do not add up. Squadmates walk out of it.
