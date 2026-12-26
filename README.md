@@ -729,6 +729,17 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### More bosses, and monsters worth playing (t237)
+- Bosses: one from round 3 of Hive Rounds, every round from 5, two at once from 8, up to five (`bossesIn` in `src/overrun/data.ts`); a timed match brings them at set moments (`SURV.bossAt`), an endless one every 110 s. Six take turns, the Hive Leviathan is new, and each has about three times its old health.
+- Their big blow kills outright, towers too, after a red zone on the ground (`src/fps/danger3d.ts`). Each has a third attack (`Powers.third`): acid rain, laser sweep, split ground, web storm, bomb storm, shockwaves.
+- A player's monster (`RISEN`, `risen` in `OV_MONSTERS`): its own, much higher health, 9999 for a bite, at most a second between attacks. Ordinary bugs keep their early-game health. A Brood Sac lays twins of itself (ten at a time). What a monster hatches holds up neither a round nor the next spawns.
+- The Zombie Dreadnought scoops up a boulder, lifts it and throws it as far as you point (120 m); its landing spot is marked. The arms bend in the shader (`src/fps/giant.ts`).
+- Every attack is a card with its key and name; `src/fps/keyGuide.ts` lists the keys of any body (H).
+- Ten seconds of protection for a player who spawns, is revived or rises as a bug, counted once they can see. Survivors are not told which bug is a player.
+- Wasps (`src/overrun/wasps.ts`), balloons and the tower-defense bugs come in survival too.
+- Loading: leaving first person parks the 3D world and the next body wakes it (`?park=0` turns it off), shaders compile behind the curtain, and the navmesh is made in a worker.
+- Tests: `tests/e2e_giant.mjs`, `tests/e2e_risen.mjs [desk|touch]`, `tests/e2e_wild.mjs`.
+
 ### As many towers as you can pay for, closer together, in more places (t236)
 - Survival has no tower limit for players any more (it was 8). AI squadmates stop at `BOT_TOWERS` (8) each. Everything here is in `Game.ts` (`towerGap`, `openGround`, `spotWhy`) and holds for tower defense too.
 - Two towers may stand about 2.2 m apart (it was 4.4 m); wide ones as close as their 3D bodies allow. Someone standing where a tower goes up can walk out of it.

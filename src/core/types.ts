@@ -428,7 +428,7 @@ export interface BuildingData {
 export interface PowerData { id: 'mac' | 'heal'; name: string; icon: string; energy: number; cooldown: number; desc: string }
 
 /** First-person possession input for one tower / unit (t37). Angles are top-down radians. */
-export interface ManualCtl {/** Aim yaw (top-down) and whether the trigger is held. */
+export interface ManualCtl { /** t237: still behind the loading curtain */ load?: boolean; /** t237: metres to the ground under the crosshair (a thrown boulder goes there) */ far?: number;/** Aim yaw (top-down) and whether the trigger is held. */
   aim: number; fire: boolean;
   /** Enemy under the crosshair (3D ray pick), if any: direct hits get MANUAL_BONUS. */
   target: import('../entities/Enemy').Enemy | null;
@@ -448,7 +448,7 @@ export interface ManualCtl {/** Aim yaw (top-down) and whether the trigger is he
   /** t210: up / down input of a flying monster (-1..1). */
   mz?: number;
   /** t78: Overrun monster ability press counters (first, second ability). */
-  ab?: number; ab2?: number;
+  ab?: number; ab2?: number; ab3?: number;
   /** t216: the flashlight at night (absent = on). */
   lamp?: boolean;
   /** First person: sprinting (troops on foot; can't fire while sprinting). */

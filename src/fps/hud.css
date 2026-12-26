@@ -53,12 +53,21 @@
 .ps-abil button { border-radius: var(--r-md); background: var(--glass-strong); border: 1px solid var(--line-strong); font: 650 var(--fs-sm)/1.3 var(--font-ui); }
 .ps-abil button small { color: var(--text-mute); font-weight: 600; }
 
-/* ---- controls hint: there for the first seconds, then gone; H brings it back and the pause screen lists it (t212) */
-.ps-help { left: max(14px, env(safe-area-inset-left)); right: auto; top: 58px; bottom: auto; max-width: min(330px, 34vw); padding: 7px 11px; border-radius: var(--r-md); font: 500 var(--fs-xs)/1.6 var(--font-ui); color: var(--text-dim); text-align: left; pointer-events: none;
-  opacity: .92; animation: hud-in-left var(--t-slow) var(--ease-out) .1s backwards; transition: opacity .6s, visibility .6s; }
-.ps-help b { color: var(--text); font-weight: 700; }
+/* ---- controls as keycaps (t237): there until H hides them; the pause screen lists them too */
+.ps-help { left: max(14px, env(safe-area-inset-left)); right: auto; top: 58px; bottom: auto; width: 228px; max-width: none; padding: 8px 11px 9px; border-radius: var(--r-md); text-align: left; pointer-events: none; opacity: .94; animation: hud-in-left var(--t-slow) var(--ease-out) .1s backwards; transition: opacity .3s, visibility .3s; }
 .ps-help.gone { opacity: 0; visibility: hidden; }
-.ps-keys { max-width: 460px; margin: var(--sp-4) auto 0; padding-top: var(--sp-3); border-top: 1px solid var(--line); font: 500 var(--fs-sm)/1.7 var(--font-ui); color: var(--text-dim); } .ps-keys b { color: var(--text); }
+.ps-keychip { position: absolute; left: max(14px, env(safe-area-inset-left)); top: 58px; font: 600 var(--fs-sm)/1.2 var(--font-ui); color: var(--text); opacity: 0; transition: opacity .3s; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.ps-help.gone + .ps-keychip { opacity: .9; }
+body.ps-touch-on .ps-keychip, #possess-root.spec .ps-keychip, body:has(.ps-pause:not([hidden])) :is(.ps-help, .ps-keychip) { display: none; }
+:is(.ps-help, .ps-keys) h4 { margin: 7px 0 3px; font: 700 11px/1.2 var(--font-ui); letter-spacing: .06em; color: var(--accent); }
+.ps-help section:first-child h4 { margin-top: 0; }
+:is(.ps-help, .ps-keys) section div { display: flex; align-items: center; gap: 8px; min-height: 21px; font: 500 12.5px/1.2 var(--font-ui); color: var(--text); }
+:is(.ps-help, .ps-keys) section div > span { flex: 0 0 82px; display: flex; gap: 2px; align-items: center; }
+:is(.ps-help, .ps-keys) em { font-style: normal; } :is(.ps-help, .ps-keys) i { font-style: normal; opacity: .6; }
+:is(.ps-help, .ps-keys, .ps-keychip) kbd { display: inline-block; min-width: 18px; padding: 2px 5px; box-sizing: border-box; border-radius: 4px; border: 1px solid #ffffff5c; border-bottom-width: 2px; background: #22303c; color: #fff; font: 700 11px/1.2 var(--font-ui); text-align: center; white-space: nowrap; }
+.ps-help p { margin: 7px 0 0; font: 500 11.5px/1.2 var(--font-ui); color: var(--text-dim); }
+.ps-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 28px; margin: var(--sp-4) auto 0; padding-top: var(--sp-2); border-top: 1px solid var(--line); text-align: left; } .ps-keys section { width: 262px; }
+@media (max-height: 640px) { .ps-help { padding: 5px 9px 6px; top: 54px; } .ps-help h4 { margin: 3px 0 1px; } .ps-help section div { min-height: 18px; font-size: 11.5px; } .ps-help kbd { padding: 1px 4px; font-size: 10px; } }
 
 /* ---- centre messages and context prompts share one style */
 .ps-msg { border-radius: var(--r-md); padding: 9px 18px; font: 700 var(--fs-lg)/1.35 var(--font-ui); letter-spacing: .01em; animation: bf-in-scale var(--t-med) var(--ease-out) both; }
@@ -110,3 +119,17 @@ body.ps-touch-on .ps-chip { padding: 2px 7px; }
   #possess-root, #possess-root .ps-hud *, .pk-ammo, .ps-pause, .ps-pause .panel { animation: none !important; transition: none !important; }
 }
 body.ov-mode .ps-msg { top: 60%; font: 650 var(--fs-md)/1.35 var(--font-ui); padding: 6px 13px; } /* under the crosshair, not over the fight */
+/* t237: a monster's attacks: the key first, big, then what it does; seconds left while it recharges */
+.ps-abil.bug { gap: 10px; }
+.ps-abil.bug button { position: relative; display: grid; justify-items: center; gap: 3px; min-width: 104px; padding: 8px 10px 10px; border-radius: 12px; }
+.ps-abil.bug .k { display: flex; gap: 4px; min-height: 22px; }
+.ps-abil.bug kbd { padding: 1px 8px; border-radius: 6px; background: #ffd84a; color: #141414; font: 800 14px/1.4 var(--font-ui); box-shadow: 0 2px 0 #a8842088; }
+.ps-abil.bug kbd.pad { display: none; } body.pad-on .ps-abil.bug kbd { display: none; } body.pad-on .ps-abil.bug kbd.pad { display: inline-block; }
+.ps-abil.bug em { font: 24px/1.1 sans-serif; } .ps-abil.bug b { font: 700 13px/1.2 var(--font-ui); white-space: nowrap; }
+.ps-abil.bug u { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: #000a; color: #fff; font: 800 24px/1 var(--font-ui); text-decoration: none; } .ps-abil.bug u:empty { display: none; }
+.ps-abil.bug button:disabled { opacity: 1; }
+body.ps-touch-on .ps-abil.bug { top: auto; bottom: calc(58px + env(safe-area-inset-bottom)); right: calc(118px + env(safe-area-inset-right)); display: grid; grid-auto-flow: row; gap: 8px; }
+body.ps-touch-on .ps-abil.bug button { width: 96px; min-width: 0; min-height: 58px; padding: 6px 4px 8px; border: 2px solid #ffd84a; } body.ps-touch-on .ps-abil.bug .k { display: none; }
+body.ps-touch-on .ps-abil.bug em { font-size: 22px; } body.ps-touch-on .ps-abil.bug b { font-size: 11px; white-space: normal; text-align: center; }
+body:not(.ps-touch-on) .ps-abil.bug { left: calc(50% + 80px); }
+body:not(.ps-touch-on) .ps-hud:has(.ps-abil.bug) .ps-me small { display: none; }

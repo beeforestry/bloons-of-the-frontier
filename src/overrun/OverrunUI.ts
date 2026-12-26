@@ -7,7 +7,7 @@ import { askLeave } from '../ui/phone';
 import type { Game } from '../game/Game';
 import type { ViewState } from '../render/Renderer';
 import type { Overrun, OvPlayer } from './Overrun';
-import { OV_UNITS, OV_MONSTERS, OV_SHOP, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, RND, ovStation, FORGE, SURV, OV_DROP, DOWN, NO_LIMIT } from './data';
+import { OV_UNITS, OV_MONSTERS, OV_SHOP, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, risenHp, RISEN, RND, ovStation, FORGE, SURV, OV_DROP, DOWN, NO_LIMIT } from './data';
 import { towerById } from '../data/towers';
 import { assetUrl } from '../assetUrl';
 import { SurvivalRecord, endCard, playAgain } from '../ui/service';
@@ -72,7 +72,7 @@ export class OverrunUI {
         <span class="ov-chip" title="Your kills">☠ <b id="ov-kills">0</b></span>
         <span class="ov-chip ov-role" id="ov-role"></span>
       </div>
-      <div class="ov-feed" id="ov-feed"></div>
+      <div class="ov-feed" id="ov-feed"></div><div class="ov-safe" id="ov-safe" hidden></div>
       <div class="ov-round" id="ov-round" hidden></div>
       <div class="ov-banner" id="ov-banner" hidden></div>
       <div class="ov-event" id="ov-event" hidden></div>
@@ -87,7 +87,7 @@ export class OverrunUI {
       <div class="ov-screen" id="ov-screen" hidden></div>
       <button class="btn ov-leave" id="ov-leave" title="Leave the match">✕ Exit</button>`;
     document.body.appendChild(this.root);
-    for (const id of ['ov-hud', 'ov-time', 'ov-time-chip', 'ov-surv', 'ov-mon', 'ov-pts', 'ov-kills', 'ov-role', 'ov-feed', 'ov-vig', 'ov-shop', 'ov-fp', 'ov-screen', 'ov-round', 'ov-banner', 'ov-perks', 'ov-prompt', 'ov-popups', 'ov-event', 'ov-boss', 'ov-boss-hp', 'ov-down']) this.el[id] = this.root.querySelector('#' + id)!;
+    for (const id of ['ov-hud', 'ov-time', 'ov-time-chip', 'ov-surv', 'ov-mon', 'ov-pts', 'ov-kills', 'ov-role', 'ov-feed', 'ov-safe', 'ov-vig', 'ov-shop', 'ov-fp', 'ov-screen', 'ov-round', 'ov-banner', 'ov-perks', 'ov-prompt', 'ov-popups', 'ov-event', 'ov-boss', 'ov-boss-hp', 'ov-down']) this.el[id] = this.root.querySelector('#' + id)!;
     if (h.ov.hiveRounds) document.body.classList.add('ov-rounds');
     this.el['ov-fp'].onclick = () => this.backToFP();
     this.root.querySelector<HTMLElement>('#ov-leave')!.onclick = () => askLeave(h.mp ? 'Your team plays on without you.' : 'This match ends here.'); // t236
@@ -126,8 +126,9 @@ export class OverrunUI {
     this.record.tick(p, dt);
     // HUD chips
     if (ov.rounds) { this.el['ov-time'].textContent = ov.rounds.status; } else this.el['ov-time'].textContent = ov.endless ? (ov.phase === 'pick' ? '♾' : mmss(Math.floor(ov.elapsed))) : ov.phase === 'pick' ? mmss(ov.total) : mmss(ov.timeLeft);
+    { const n = ov.phase === 'live' ? Math.ceil(ov.safeLeft(p)) : 0, el = this.el['ov-safe']; if (el.hidden !== !n) el.hidden = !n; if (n) { const t = `🛡 Protected · ${n} s`; if (el.textContent !== t) el.textContent = t; } } // t237
     this.el['ov-surv'].textContent = String(ov.survivors().length);
-    this.el['ov-mon'].textContent = String(g.enemies.filter((e) => e.alive && e.hunt && e.turnedBy < 0).length);
+    this.el['ov-mon'].textContent = String(g.enemies.filter((e) => e.alive && e.hunt && !e.ally).length);
     bump(this.el['ov-pts'], String(p.points));
     bump(this.el['ov-kills'], String(p.kills));
     this.el['ov-role'].textContent = p.role === 'survivor' ? `🧍 ${ovUnit(p.cls).name}` : p.role === 'turned' ? `🪲 ${ovMonster(p.mon).name}` : p.role === 'turning' ? '🪲 Turning…' : p.role === 'down' ? '🩸 Down' : p.role === 'out' ? '💀 Overrun' : '…';
@@ -338,7 +339,7 @@ export class OverrunUI {
       sc.innerHTML = `<div class="ov-card bug"><h2>☠ You were overrun</h2>
         <p class="ov-sub">The hive takes you. Choose the mob or boss you rise as, then hunt down the survivors. ${p.respawnT > 0 ? `Respawn in <b>${Math.ceil(p.respawnT)}</b>s` : p.mon ? 'Rising…' : '<b>Pick a monster</b>'}${taken ? ` ${esc(pname(taken))} is already the hive's boss.` : ''}</p>
         <div class="ov-grid">${OV_MONSTERS.map((m) => `<button class="ov-pick bug${m.boss ? ' boss' : ''}${p.mon === m.id ? ' on' : ''}" data-mon="${m.id}"${m.boss && taken ? ' disabled' : ''}>${m.boss ? '<span class="tag">BOSS</span>' : ''}
-          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${m.hp}${m.boss ? ' (heals)' : ''} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? 'ram' : 'bite ' + m.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}</small><p>${esc(m.blurb)}</p></button>`).join('')}</div>
+          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${risenHp(m)}${m.boss ? ' (heals)' : ''} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? 'ram' : (m.hit ? 'club ' : 'bite ') + RISEN.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}</small><p>${esc(m.blurb)}</p></button>`).join('')}</div>
         <p class="ov-help">Click / hold to bite · WASD prowl · <b>Shift: run</b> · <b>Q</b> and <b>R</b>: abilities. The Zeppelin flies where you look. You can't place towers as a monster.</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => { const why = this.h.act('turn', { id: b.dataset.mon }); if (why) this.h.g.toast(why, '#ff8a7a'); else { p.mon = b.dataset.mon!; sc.dataset.sig = ''; this.tick(); } });
       return;

@@ -94,7 +94,7 @@ const parts = {
       await until((id) => window.__possess.cur.vm.kind.includes(id.replace('boss_', '')), 20000, id);
       await E(() => { const o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(11).unit; u.health.hp = u.health.max; o.teleport(e.x + { bile_titan: 80, boss_scarab: 150, boss_dreadnought: 55 }[e.data.id], e.y, 11); }); await frames(3);
       const q = await E(async () => { const o = window.__overrun, g = window.__game.g, e = o.ov.me.enemy, c = window.__possess.cur, u = o.ov.player(11).unit, raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), go = (n) => { for (let i = 0; i < n; i++) g.update(1 / 60); };
-        c.aimAt(u.x, u.y, 1); await raf(); const h0 = u.health.hp, d = Math.hypot(u.x - e.x, u.y - e.y) * o.ov.S; e.ov.abilCd = 0; c.bugAbility(); await raf(); go(6); const hit = h0 - u.health.hp;
+        c.aimAt(u.x, u.y, 1); await raf(); const d = Math.hypot(u.x - e.x, u.y - e.y) * o.ov.S; let hit = 0; u.takeDamage = (_, n) => { hit += n; return 1; }; e.ov.abilCd = 0; c.bugAbility(); await raf(); go(45); delete u.takeDamage;
         c.setMove(-1, 0); await raf(); const x0 = e.x, y0 = e.y; go(60); c.setMove(0, 0); return { hp: e.maxHp, hit, d, eye: c.camera.position.y, ms: Math.hypot(e.x - x0, e.y - y0) * o.ov.S }; });
       check(q.hp >= 1500 && q.hit > 5, `…its ${dmg} hurts a survivor ${q.d.toFixed(1)} m away (−${q.hit.toFixed(0)})`); check(q.ms > 3.5 && q.ms < 5.5, `…and it walks at ${q.ms.toFixed(1)} m/s`); await shot('as_' + id);
     }

@@ -50,7 +50,7 @@ try {
   await E(() => { window.__overrun.noSpawn(true); window.__overrun.killMobs?.(); });
   await pg.waitForTimeout(4000);
   check(!!(await B()), 'a survivor on foot has the build tool');
-  check(await E(() => /B: build/.test(document.querySelector('.ps-help')?.textContent ?? '')), 'help line mentions B: build');
+  check(await E(() => /BBuild towers/.test(document.querySelector('.ps-help')?.textContent ?? '')), 'the controls panel lists B Build towers');
   await E(() => { window.aimG = (x, y) => { const c = window.__possess.cur; c.aimAt(x, y, c.groundAt(x, y)); }; window.__overrun.addPoints(5000); });
   const p0 = await me(), n0 = p0.towers;
 

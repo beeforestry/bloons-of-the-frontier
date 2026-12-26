@@ -190,7 +190,7 @@ body.ps-touch-on .ps-build-tip { top: auto; bottom: 66px; font-size: 12px; max-w
 .last-signal .ps-me .cd { display: none; }
 .last-signal .ps-msg { top: auto; bottom: 76px; font: 550 12px/1.5 system-ui; padding: 4px 9px; }
 .last-signal .ps-btns button { font: 650 13px system-ui; min-height: 44px; min-width: 44px; border-radius: 6px; border-width: 1px; }
-.last-signal .ps-help { color: #e2eee8; font: 500 12px/1.5 system-ui; padding: 4px 8px; background: #07181b99; }
+.last-signal .ps-help { background: #07181bcc; }
 .last-signal .ps-fire { background: #753d2ceb !important; border-color: #f0bd8a99; font-family: system-ui; }
 .last-signal .ps-trade, .last-signal .ps-zoom { border-radius: 6px; }
 .last-signal .ps-mini { top: 62px; }

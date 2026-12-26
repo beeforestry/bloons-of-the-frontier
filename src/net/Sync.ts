@@ -35,6 +35,7 @@ import { setLastRoom } from './Net';
 import { keepRoom, dropRoom, type RoomSave } from './room';
 import { applySave, snapshot as tdSnapshot } from '../game/Save';
 import type { OvSave } from '../overrun/Overrun';
+import { BOSS_TELL, BOSS_TELL_ME } from '../overrun/data';
 import type { Vec } from '../core/types';
 import { DEATH_CAUSES } from '../systems/Deaths';
 
@@ -368,7 +369,7 @@ export class Sync {
       case 'paused': g.paused = !!ev.on; g.toast(`${ev.on ? '⏸ Paused' : '▶ Resumed'} by ${callOf(ev.pid as number)}`, '#ffd24a'); break;
       case 'ping': g.addPing({ x: ev.x as number, y: ev.y as number, kind: ev.kind as PingKind, pid: ev.pid as number }); break;
       case 'combo': if (!this.isHost) g.fx({ kind: 'text', x: ev.x as number, y: (ev.y as number) - 30, text: 'COMBO! +20% AoE', color: '#ffd84a', dur: 1.2 }); break;
-      case 'pow': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined, pw = (g.overrun as unknown as { powers?: { use(e: Enemy, n: 1 | 2): void } } | null)?.powers; if (e?.alive && pw) { const a = e.ang; e.ang = ev.a as number; pw.use(e, ev.n as 1 | 2); e.ang = a; } } break;
+      case 'pow': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined, pw = (g.overrun as unknown as { powers?: { use(e: Enemy, n: 1 | 2 | 3): void; warn(e: Enemy, dur: number): void } } | null)?.powers; if (e?.alive && pw && ev.n === 3) { if (!e.manual) { e.ang = ev.a as number; pw.warn(e, e.turnedBy >= 0 ? BOSS_TELL_ME : BOSS_TELL[e.data.id] ?? 1); } } else if (e?.alive && pw) { const a = e.ang; e.ang = ev.a as number; pw.use(e, ev.n === 4 ? 3 : ev.n as 1 | 2); e.ang = a; } } break;
       case 'chm': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; charmFx(g, e ?? { x: ev.x as number, y: ev.y as number }, ev.f as CharmFx, ev.x as number, ev.y as number); } break;
       case 'toast': g.bus.emit('toast', { text: ev.text as string, color: ev.color as string }); break;
       case 'tele': if (!this.isHost) { g.telegraphs.push({ x: ev.x as number, y: ev.y as number, lane: ev.lane as number, t: 0, dur: ev.dur as number, label: ev.label as string }); g.sfx('boss'); } break;

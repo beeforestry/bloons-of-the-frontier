@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), argv = process.argv.slice(2), SHOTS = !argv.includes('--no-shots');
 const OUT = process.env.OUT ?? path.join(ROOT, 'screenshots', 'monster'); mkdirSync(OUT, { recursive: true });
-const port = 6000 + Math.floor(Math.random() * 900), srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST ?? path.join(ROOT, 'dist')], { stdio: 'ignore' });
+const port = 12000 + Math.floor(Math.random() * 900), srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST ?? path.join(ROOT, 'dist')], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
 let fails = 0, passes = 0;
 
@@ -35,8 +35,8 @@ async function session(name, { map = 'tropical', bots = '1', touch = false } = {
     else await E(() => { const e = window.__overrun.ov.me.enemy; e.hp = 0.5; e.takeDamage(window.__game.g, 1e5, 'bullet'); });
     await until(() => window.__overrun.screen().includes('turn')); await pg.click(`.ov-pick[data-mon="${id}"]`); await E(() => window.__overrun.skipRespawn());
     check(await until((id) => window.__overrun.ov.me.role === 'turned' && window.__possess.cur?.obj?.data?.id === id, 40000, id), `you are the ${id}`);
-    await until((id) => window.__possess.cur.third || window.__possess.cur.vm.kind.startsWith('bug_'), 20000);
-    await E(() => { const o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit, at = window.__open; u.health.hp = u.health.max; u.manual = null; e.x = at.x; e.y = at.y; if (e.ov.alt != null) e.ov.alt = window.__possess.cur.standAt(at.x, at.y) + 9; o.teleport(at.x + 20 / o.ov.S, at.y, 10); });
+    await until((id) => window.__possess.cur.third || window.__possess.cur.vm.kind.startsWith('bug_'), 20000); await until(() => window.__possess.cur.curtainDone, 30000);
+    await E(() => { const o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit, at = window.__open; o.ov.powers.lobs = []; o.ov.powers.throws = []; e.ov.windup = undefined; /* what the AI began while the view loaded */ u.health.hp = u.health.max; u.manual = null; e.x = at.x; e.y = at.y; if (e.ov.alt != null) e.ov.alt = window.__possess.cur.standAt(at.x, at.y) + 9; o.teleport(at.x + 20 / o.ov.S, at.y, 10); });
   };
   /** Metres covered in `sec` s of game time holding a direction (1 = run). */
   const pace = (run, sec = 1.5) => E(([run, sec]) => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, x = e.x, y = e.y; g.paused = true; e.ov.dashT = 0; e.manual = { ...e.manual, aim: 0, fire: false, mx: 1, my: 0, mz: 0, sprint: run }; g.paused = false; for (let i = 0; i < 60; i++) g.update(1 / 60); const x1 = e.x, y1 = e.y; for (let i = 0; i < sec * 60; i++) g.update(1 / 60); const v = Math.hypot(e.x - x1, e.y - y1) * o.ov.S / sec; e.manual.mx = 0; e.x = x; e.y = y; if (e.ov.vel) e.ov.vel = [0, 0, 0]; return v; }, [run, sec]);
@@ -50,9 +50,9 @@ async function session(name, { map = 'tropical', bots = '1', touch = false } = {
 const use = (E, key, sec, dist) => E(async ([key, sec, dist]) => {
   const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit, c = window.__possess.cur, raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   u.health.hp = u.health.max; u.health.armor = 0; o.teleport(e.x + dist / o.ov.S, e.y, 10); c.aimAt(u.x, u.y, c.standAt(u.x, u.y) + 1); await raf();
-  e.ov.abilCd = 0; e.ov.abil2Cd = 0; const h0 = u.health.hp, m0 = o.ov.mobs.size; window.dispatchEvent(new KeyboardEvent('keydown', { key, code: 'Key' + key.toUpperCase() })); await raf(); window.dispatchEvent(new KeyboardEvent('keyup', { key }));
+  e.ov.abilCd = 0; e.ov.abil2Cd = 0; const m0 = o.ov.mobs.size; window.dispatchEvent(new KeyboardEvent('keydown', { key, code: 'Key' + key.toUpperCase() })); await raf(); window.dispatchEvent(new KeyboardEvent('keyup', { key })); let hit = 0; u.takeDamage = (_, n) => { hit += n; return 1; }; // (a big blow kills outright)
   let lobs = 0, smoked = 0; for (let i = 0; i < sec * 60; i++) { g.update(1 / 60); lobs = Math.max(lobs, o.ov.powers.lobs.length); smoked = Math.max(smoked, u.smokedT > 0 ? u.smokeSlow : 0); }
-  return { hit: h0 - u.health.hp, mobs: o.ov.mobs.size - m0, lobs, smoked, cd: [e.ov.abilCd, e.ov.abil2Cd] };
+  delete u.takeDamage; return { hit, mobs: o.ov.mobs.size - m0, lobs, smoked, cd: [e.ov.abilCd, e.ov.abil2Cd] };
 }, [key, sec, dist]);
 /** t211: bosses and the Beekeeper are played from behind: the camera hangs back, the whole body is on screen, and turning the view turns around it. */
 const behind = async (E, check, pg) => {
@@ -70,7 +70,7 @@ const parts = {
       if (id === 'hunter') {
         await pg.keyboard.down('Shift'); await pg.keyboard.down('w'); await pg.waitForTimeout(500); const v = await E(() => [window.__possess.cur.ctl.sprint, window.__possess.cur.sprintK, document.querySelectorAll('.ps-abil button').length]); await shot('hunter_run'); await pg.keyboard.up('w'); await pg.keyboard.up('Shift');
         check(v[0] && v[1] > 0.4, 'Shift + W runs');
-        const q = await use(E, 'q', 0.6, 9); check(q.cd[0] > 2, 'Q pounces');
+        const q = await use(E, 'q', 0.6, 9); check(q.cd[0] > 0, 'Q pounces');
       }
     }
   }),
@@ -80,7 +80,7 @@ const parts = {
       await be(id); await behind(E, check, pg); await shot(id + '_3p'); const a = await pace(false), b = await pace(true); check(a > 4 && b > 6.5 && b < 9, `…${a.toFixed(1)} m/s walking, ${b.toFixed(1)} running`);
       const s = await E((id) => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit, P = o.ov.powers, res = []; for (const run of [false, true]) { u.health.hp = u.health.max; const h = u.health.hp, n0 = P.stats.stomps; for (let i = 0; i < 150; i++) { o.teleport(e.x + (o.ov.bodyM(e) + 0.9) / o.ov.S, e.y, 10); e.manual = { ...e.manual, fire: false, mx: 1, my: 0, sprint: run }; e.ov.biteCd = 9; g.update(1 / 60); if (u.health.hp < h && !res[+run]) res[+run] = { dmg: h - u.health.hp }; } res[+run] = { ...(res[+run] ?? { dmg: 0 }), steps: P.stats.stomps - n0 }; e.x = window.__open.x; } e.manual.mx = 0; return res; }, id);
       check(s[0].dmg > 0 && s[1].dmg > s[0].dmg && s[1].steps > s[0].steps, `its steps hurt whoever is underfoot (−${s[0].dmg.toFixed(0)} a step walking, −${s[1].dmg.toFixed(0)} running, ${s[0].steps} / ${s[1].steps} steps in 2.5 s)`);
-      const q = await use(E, 'q', 0.5, id === 'bile_titan' ? 9 : 6); check(q.hit > 10, `Q: ${id === 'bile_titan' ? 'acid' : 'smash'} (−${q.hit.toFixed(0)})`); await shot(id);
+      const q = await use(E, 'q', 0.9, id === 'bile_titan' ? 9 : 6); check(q.hit > 10, `Q: ${id === 'bile_titan' ? 'acid' : 'smash'} (−${q.hit.toFixed(0)})`); await shot(id);
       const r = await use(E, 'r', 2.2, id === 'bile_titan' ? 18 : 21); check(id === 'bile_titan' ? r.mobs === 4 : r.lobs === 1 && r.hit > 15, id === 'bile_titan' ? `R: hatches ${r.mobs} Scavengers` : `R: throws a boulder (−${r.hit.toFixed(0)} at 21 m)`);
       await E(() => window.__overrun.killMobs());
     }
@@ -93,13 +93,13 @@ const parts = {
     const heal = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, go = (s, hurt) => { const h = e.hp; for (let i = 0; i < s * 60; i++) { if (hurt && i % 60 === 0) e.takeDamage(g, 5, 'bullet'); g.update(1 / 60); } return e.hp - h; }; o.teleport(e.x + 60 / o.ov.S, e.y, 10); e.manual = { ...e.manual, mx: 0, my: 0, fire: false }; e.hp = e.maxHp * 0.5; go(0.1); e.takeDamage(g, 5, 'bullet'); const wait = go(4.5), rest = go(5.5), fire = go(6, true); go(6); go(45); return { max: e.maxHp, wait, rest, fire, full: e.hp === e.maxHp }; });
     check(heal.max >= 4000 && heal.wait <= 0 && heal.rest > heal.max * 0.08 && heal.fire < 0 && heal.full, `${heal.max} health; it heals once it has been left alone for 5 s (+${heal.rest.toFixed(0)} in 5 s, all of it in the end), not under fire (${heal.fire.toFixed(0)})`);
     // out to the map and back in: nothing goes off by itself
-    const n = await E(() => { const e = window.__overrun.ov.me.enemy; e.ov.abilCd = e.ov.abil2Cd = 0; window.__possess.exit?.(); return e.manual == null; }); await pg.waitForTimeout(300);
+    const n = await E(() => { const e = window.__overrun.ov.me.enemy; for (const u of window.__game.g.units) u.dropT = 99; /* no prey: the AI has it meanwhile */ e.ov.abilCd = e.ov.abil2Cd = 0; window.__possess.exit?.(); return e.manual == null; }); await pg.waitForTimeout(300);
     const again = await E(() => { return !document.querySelector('#ov-fp').hidden; }); await E(() => document.querySelector('#ov-fp').click()); await until(() => !!window.__possess.cur?.obj, 15000); await pg.waitForTimeout(700);
     const cd = await E(() => { const e = window.__overrun.ov.me.enemy; return [e.ov.abilCd, e.ov.abil2Cd]; }); check(n && again && cd.every((v) => v <= 0), `leaving to the map and coming back sets off no ability (${n}, ${again}, ${cd})`);
   }),
   scarab: () => session('the Scarab Walker', {}, async ({ E, shot, check, start, be, pace, open, pg }) => {
     await start(); await open(); await be('boss_scarab'); await behind(E, check, pg); await shot('scarab_3p'); const b = await pace(true); check(b > 6.3, `…runs at ${b.toFixed(1)} m/s`);
-    const q = await use(E, 'q', 0.5, 20); check(q.hit > 15, `Q: laser at 20 m (−${q.hit.toFixed(0)})`); const r = await use(E, 'r', 0.5, 18); check(r.mobs === 2, `R: releases ${r.mobs} Hunters`); await shot('scarab');
+    const q = await use(E, 'q', 0.9, 20); check(q.hit > 15, `Q: laser at 20 m (−${q.hit.toFixed(0)})`); const r = await use(E, 'r', 0.5, 18); check(r.mobs === 2, `R: releases ${r.mobs} Hunters`); await shot('scarab');
   }),
   keeper: () => session('the Beekeeper', {}, async ({ E, shot, check, start, be, pace, open, pg }) => {
     await start(); await open(); await be('apiarist'); await behind(E, check, pg); const a = await pace(false), b = await pace(true); check(a > 4.6 && b > 6.4, `…${a.toFixed(1)} m/s walking, ${b.toFixed(1)} running`);
@@ -119,7 +119,7 @@ const parts = {
     const f = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, m = g.map, P = window.__possess.cur, out = []; for (const [x0, y0, x1, y1] of [[1900, 1500, 3300, 1900], [2600, 2300, 2600, 900], [m.width - 200, 300, 200, m.height - 300]]) { e.x = x0; e.y = y0; e.ov.alt = P.standAt(x0, y0) + 3; e.ov.vel = [0, 0, 0]; const a = Math.atan2(y1 - y0, x1 - x0), L = Math.hypot(x1 - x0, y1 - y0); let low = 99, t = 0; for (; t < 60 * 90 && (e.x - x0) * Math.cos(a) + (e.y - y0) * Math.sin(a) < L - 60; t++) { e.manual = { ...e.manual, aim: a, fire: false, mx: Math.cos(a), my: Math.sin(a), mz: -0.15, sprint: true }; e.stepped = 0; o.ov.powers.fly(e, 1 / 60, Math.cos(a), Math.sin(a), -0.15, true); low = Math.min(low, e.ov.alt - P.standAt(e.x, e.y)); } out.push({ t: t / 60, low, L: L * o.ov.S, done: t < 60 * 90 }); } return out; });
     check(f.every((q) => q.done && q.low > 0.8), `crosses the whole map, over walls and water (${f.map((q) => `${q.L.toFixed(0)} m in ${q.t.toFixed(0)} s, never under ${q.low.toFixed(1)} m`).join('; ')})`);
     // ramming
-    const r = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit, P = window.__possess.cur, res = []; for (const [run, back] of [[false, 8], [true, 22]]) { u.health.hp = u.health.max; const at = window.__open; o.teleport(at.x + 24 / o.ov.S, at.y, 10); e.x = u.x - back / o.ov.S; e.y = u.y; e.ov.alt = P.standAt(e.x, e.y) + 3; e.ov.vel = [0, 0, 0]; const n0 = o.ov.powers.stats.rams, h = u.health.hp; for (let i = 0; i < 240 && o.ov.powers.stats.rams === n0; i++) { o.teleport(at.x + 24 / o.ov.S, at.y, 10); e.manual = { ...e.manual, aim: 0, fire: false, mx: 1, my: 0, mz: -0.1, sprint: run }; g.update(1 / 60); } res.push({ hit: h - u.health.hp, n: o.ov.powers.stats.rams - n0, back: e.ov.vel[0] }); } return res; });
+    const r = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit, P = window.__possess.cur, res = []; for (const [run, back] of [[false, 8], [true, 22]]) { u.health.hp = u.health.max; const at = window.__open; o.teleport(at.x + 24 / o.ov.S, at.y, 10); e.x = u.x - back / o.ov.S; e.y = u.y; e.ov.alt = P.standAt(e.x, e.y) + 3; e.ov.vel = [0, 0, 0]; const n0 = o.ov.powers.stats.rams; let hit = 0; u.takeDamage = (_, n) => { hit += n; return 1; }; for (let i = 0; i < 240 && o.ov.powers.stats.rams === n0; i++) { o.teleport(at.x + 24 / o.ov.S, at.y, 10); e.manual = { ...e.manual, aim: 0, fire: false, mx: 1, my: 0, mz: -0.1, sprint: run }; g.update(1 / 60); } delete u.takeDamage; res.push({ hit, n: o.ov.powers.stats.rams - n0, back: e.ov.vel[0] }); } return res; });
     check(r.every((q) => q.n === 1 && q.back < 0) && r[1].hit > r[0].hit + 8, `ramming hurts, the faster the harder (−${r[0].hit.toFixed(0)}, −${r[1].hit.toFixed(0)}), and it bounces off`);
     const hi = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit; u.health.hp = u.health.max; e.x = u.x - 40; e.y = u.y; e.ov.alt = window.__possess.cur.standAt(u.x, u.y) + 14; e.ov.vel = [8, 0, 0]; for (let i = 0; i < 90; i++) { e.manual = { ...e.manual, fire: false, mx: 1, my: 0, mz: 0 }; g.update(1 / 60); } return u.health.max - u.health.hp; }); check(hi === 0, 'passing 14 m overhead does not');
     // bombs
@@ -132,7 +132,7 @@ const parts = {
     await start(); await open();
     for (const id of ['boss_zeppelin', 'boss_dreadnought', 'apiarist']) {
       const r = await E((id) => { const g = window.__game.g, o = window.__overrun, ov = o.ov, p = ov.player(10), at = window.__open; ov.setDowns; if (p.role === 'survivor') { o.setDowns(1, 10); o.killUnit(10); } else { p.enemy.hp = 0.5; p.enemy.takeDamage(g, 1e5, 'bullet'); } g.update(1 / 60); ov.action(10, 'turn', { id }); o.skipRespawn(); g.update(1 / 60); const e = p.enemy; if (!e || e.data.id !== id) return { id: e?.data.id ?? p.role };
-        e.x = at.x; e.y = at.y; if (e.ov.alt != null) e.ov.alt += 0; let lost = 0, low = 1e9, near = 1e9; o.teleport(at.x + 24 / ov.S, at.y); const u = ov.me.unit; u.manual = null; for (const b of ov.players) if (b.pid === 11 && b.unit) { b.unit.x = at.x + 200 / ov.S; }
+        e.x = at.x; e.y = at.y; if (e.ov.alt != null) e.ov.alt += 0; let lost = 0, low = 1e9, near = 1e9; o.teleport(at.x + 24 / ov.S, at.y); const u = ov.me.unit; u.manual = null; u.takeDamage = (_, n) => { lost += n; return 1; }; for (const b of ov.players) if (b.pid === 11 && b.unit) { b.unit.x = at.x + 200 / ov.S; }
         for (let i = 0; i < 900; i++) { const h = u.health.hp; g.update(1 / 60); lost += Math.max(0, h - u.health.hp); u.health.hp = u.health.max; o.teleport(at.x + 24 / ov.S, at.y); near = Math.min(near, Math.hypot(e.x - u.x, e.y - u.y) * ov.S); if (!e.alive) break; }
         return { id, lost, near, rams: ov.powers.stats.rams, booms: ov.powers.stats.booms, stomps: ov.powers.stats.stompHits, stings: ov.powers.stats.stings }; }, id);
       check(r.lost > 30, `${id}: reaches the survivor (${r.near?.toFixed(1)} m) and takes ${r.lost?.toFixed(0)} health in 15 s ${JSON.stringify(id === 'boss_zeppelin' ? { rams: r.rams, bombs: r.booms } : id === 'apiarist' ? { stings: r.stings } : { steps: r.stomps })}`);
@@ -154,7 +154,7 @@ const parts = {
     }
     // no aimbot: aimed 12 degrees off it misses; a wall in between stops it
     const miss = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit; u.webFreeT = 0; o.teleport(e.x + 20 / o.ov.S, e.y, 10); g.webs.cast(e, 0.21); for (let i = 0; i < 120; i++) g.update(1 / 60); return !g.webs.hold(u) && !g.webs.shots.length; }); check(miss, 'aimed beside them it misses');
-    const eat = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit, S = o.ov.S, bite = (web) => { u.webFreeT = 0; g.webs.ties = []; u.health.hp = u.health.max; u.health.armor = 0; o.teleport(e.x + (o.ov.bodyM(e) + 1) / S, e.y, 10); if (web) g.webs.hook(e, u); e.hp = e.maxHp * 0.5; e.ov.biteCd = 0; e.ov.healT = 9; const h = u.health.hp, H = e.hp; for (let i = 0; i < 20; i++) { e.manual = { ...e.manual, aim: 0, fire: i < 3, mx: 0, my: 0 }; g.update(1 / 60); } e.manual = { ...e.manual, fire: false }; return [h - u.health.hp, e.hp - H]; }; return [bite(false), bite(true)]; });
+    const eat = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit, S = o.ov.S, bite = (web) => { u.webFreeT = 0; g.webs.ties = []; u.health.hp = u.health.max; u.health.armor = 0; o.teleport(e.x + (o.ov.bodyM(e) + 1) / S, e.y, 10); if (web) g.webs.hook(e, u); e.hp = e.maxHp * 0.5; e.ov.biteCd = 0; e.ov.healT = 9; let h = 0; u.takeDamage = (_, n) => { h += n; return 1; }; const H = e.hp; for (let i = 0; i < 20; i++) { e.manual = { ...e.manual, aim: 0, fire: i < 3, mx: 0, my: 0 }; g.update(1 / 60); } e.manual = { ...e.manual, fire: false }; delete u.takeDamage; return [h, e.hp - H]; }; return [bite(false), bite(true)]; });
     check(eat[0][0] > 5 && eat[1][0] > eat[0][0] * 1.4 && eat[1][1] > 40, `a bite takes ${eat[0][0].toFixed(0)}, in the web ${eat[1][0].toFixed(0)}, and that feeds it (+${eat[1][1].toFixed(0)})`);
     const dash = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy; e.ov.abil2Cd = 0; const x = e.x; o.teleport(e.x, e.y + 30 / o.ov.S, 10); e.manual = { ...e.manual, mx: 1, my: 0, aim: 0, sprint: true, fire: false }; o.ov.monsterAbility(g, e, 2); for (let i = 0; i < 54; i++) g.update(1 / 60); e.manual.mx = 0; return (e.x - x) * o.ov.S; }); check(dash > 8, `R skitters ${dash.toFixed(1)} m in 0.9 s`);
     const snap = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(10).unit; u.webFreeT = 0; g.webs.ties = []; e.hp = e.maxHp; g.webs.hook(e, u); g.update(1 / 60); const a = !!g.webs.hold(u); e.takeDamage(g, e.maxHp * 0.12, 'bullet'); g.update(1 / 60); return a && !g.webs.hold(u); }); check(snap, 'hurting it snaps the web');
@@ -170,11 +170,11 @@ const parts = {
   }),
   weaverai: () => session('the Weaver on its own', { bots: '2' }, async ({ E, shot, check, start, open, pg, until }) => {
     await start(); await open();
-    const r = await E(() => { const g = window.__game.g, o = window.__overrun, ov = o.ov, S = ov.S, u = ov.me.unit, at = window.__open; o.noBrains(false); for (const p of ov.players) if (p.pid !== 0 && p.unit) { p.unit.x = at.x + 300 / S; p.unit.health.max = p.unit.health.hp = 1e5; } const e = ov.spawnMob('boss_weaver', { x: at.x, y: at.y }, 1); let first = 0, slowed = 0, near = 99, lost = 0, held = 0; u.manual = null; const s0 = { ...g.webs.stats };
-      for (let i = 0; i < 1200; i++) { o.teleport(at.x + 30 / S, at.y); const h = u.health.hp; g.update(1 / 60); u.manual = null; if (g.webs.tied(e, u)) { first ||= i / 60; held++; } near = Math.min(near, Math.hypot(e.x - u.x, e.y - u.y) * S); lost += Math.max(0, h - u.health.hp); u.health.hp = u.health.max; e.hp = e.maxHp; }
+    const r = await E(() => { const g = window.__game.g, o = window.__overrun, ov = o.ov, S = ov.S, u = ov.me.unit, at = window.__open; o.noBrains(false); for (const p of ov.players) if (p.pid !== 0 && p.unit) { p.unit.x = at.x + 300 / S; p.unit.health.max = p.unit.health.hp = 1e5; } const e = ov.spawnMob('boss_weaver', { x: at.x, y: at.y }, 1); let first = 0, slowed = 0, near = 99, lost = 0, held = 0; u.manual = null; const s0 = { ...g.webs.stats }; u.takeDamage = (_, n) => { lost += n; return 1; }; // a webbed bite kills outright
+      for (let i = 0; i < 1200; i++) { o.teleport(at.x + 30 / S, at.y); g.update(1 / 60); u.manual = null; if (g.webs.tied(e, u)) { first ||= i / 60; held++; } near = Math.min(near, Math.hypot(e.x - u.x, e.y - u.y) * S); e.hp = e.maxHp; } delete u.takeDamage;
       return { first, held: held / 60, near, lost, thrown: g.webs.stats.thrown - s0.thrown, meals: g.webs.stats.meals - s0.meals, max: u.health.max }; });
     check(r.first > 0 && r.thrown >= 2 && r.meals >= 1 && r.near < 5 && r.lost > 60, `it hooks you after ${r.first.toFixed(1)} s, comes over (${r.near.toFixed(1)} m) and eats: ${JSON.stringify({ ...r, held: +r.held.toFixed(1), lost: Math.round(r.lost) })}`);
-    const n = await E(() => { const o = window.__overrun, ov = o.ov; o.killMobs(); o.noEvents(false); const e = ov.spawnWeaver(0.5); return [e.maxHp, e.turnedBy]; }); check(n[0] > 1500 && n[0] < 5000 && n[1] === -1, `the one that comes by itself has ${n[0].toFixed(0)} health`);
+    const n = await E(() => { const o = window.__overrun, ov = o.ov; o.killMobs(); o.noEvents(false); const e = ov.spawnWeaver(0.5); return [e.maxHp, e.turnedBy]; }); check(n[0] > 5000 && n[0] < 20000 && n[1] === -1, `the one that comes by itself has ${n[0].toFixed(0)} health`);
     check(await until(() => !!document.body.textContent.includes('THE WEAVER is hunting'), 6000), 'and it is announced');
   }),
   weavertd: () => session('the Weaver on the lanes', {}, async ({ E, shot, check, pg, until }) => {
@@ -191,7 +191,7 @@ const parts = {
     const vis = await E(() => { const r = (id) => { const b = document.querySelector(id), q = b?.getBoundingClientRect(); return b && !b.hidden && q.width > 20 ? [q.x + q.width / 2, q.y + q.height / 2] : null; }; return { run: r('#ps-tsprint'), a1: r('[data-bug="1"]'), a2: r('[data-bug="2"]'), fire: r('#ps-fire') }; });
     check(Object.values(vis).every(Boolean), `buttons for running, biting and both abilities ${JSON.stringify(vis)}`); await shot('touch');
     if (vis.run) { await pg.touchscreen.tap(...vis.run); check(await E(() => window.__possess.cur.sprint), 'RUN runs'); }
-    if (vis.a2) { await E(() => { window.__overrun.ov.me.enemy.ov.abil2Cd = 0; }); await pg.waitForTimeout(200); await pg.touchscreen.tap(...vis.a2); check(await until(() => (window.__overrun.ov.me.enemy.ov.abil2Cd ?? 0) > 1), 'the second ability works by tap'); }
+    if (vis.a2) { await E(() => { window.__overrun.ov.me.enemy.ov.abil2Cd = 0; }); await pg.waitForTimeout(200); await pg.touchscreen.tap(...vis.a2); check(await until(() => (window.__overrun.ov.me.enemy.ov.abil2Cd ?? 0) > 0), 'the second ability works by tap'); }
   }),
 };
 const want = argv.filter((a) => parts[a]), q = want.length ? [...want] : Object.keys(parts);

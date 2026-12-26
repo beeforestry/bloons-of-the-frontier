@@ -31,7 +31,7 @@ export const MELEE = {
   /** what a projectile thrown back does to the hive */ back: 420, backR: 3.2,
 } as const;
 /** Where a hurt comes from: jaws, something thrown or fired, or a blast that washes over everything. */
-export interface HurtBy { x: number; y: number; k: 'bite' | 'shot' | 'blast'; e?: Enemy | null }
+export interface HurtBy { x: number; y: number; k: 'bite' | 'shot' | 'blast'; e?: Enemy | null; /** t237: a boss's big blow: kills outright, unless a shield or blade was up against it */ slay?: boolean }
 export interface MeleeEv { t: 'swing' | 'cut' | 'block' | 'parry' | 'deflect' | 'break' | 'mend' | 'clang'; u: Unit; x: number; y: number; e?: Enemy; kill?: boolean; kind?: SwingKind }
 
 export interface Fighter extends MeleeState {

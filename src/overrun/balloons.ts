@@ -39,7 +39,7 @@ export class Balloons {
   }
   /** t235: one that a Charmcap turned drifts over the walls to `to` (an old friend, or the survivor it follows). */
   glide(e: Enemy, to: Vec & { ov?: { alt?: number } }, dt: number) {
-    const ov = this.ov, m = ov.g.map, ang = (e.ang = Math.atan2(to.y - e.y, to.x - e.x)), R = ov.bodyM(e), ahead = ov.px(1.6 + R), k = ov.px((OV_BLOONS[e.data.id]?.mps ?? 4) * 1.2) * dt;
+    const ov = this.ov, m = ov.g.map, ang = (e.ang = Math.atan2(to.y - e.y, to.x - e.x)), R = ov.bodyM(e), ahead = ov.px(1.6 + R), k = ov.px((OV_BLOONS[e.data.id]?.mps ?? (e.data.id === 'gargoyle' ? 5.5 : 4)) * 1.2) * dt;
     const need = Math.max(this.floor(e.x, e.y), this.floor(e.x + Math.cos(ang) * ahead, e.y + Math.sin(ang) * ahead)) + R + 0.25, near = dist(e, to) < ov.px(10);
     const goal = Math.max(need, near ? (to.ov?.alt ?? standH(m, to.x, to.y) + 1.6) : this.floor(e.x, e.y) + 4.5), alt = e.ov.alt!;
     e.ov.alt = alt + Math.max(-3.2 * dt, Math.min(6 * dt, goal - alt)); if (e.ov.alt < need - 0.6) return;

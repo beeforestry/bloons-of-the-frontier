@@ -162,11 +162,13 @@ export class Unit implements Buffable {
     if (!this.alive || dealt <= 0) return; const h = this.health.heal(dealt * (!g.overrun ? LEECH.troop : type === 'melee' ? LEECH.blade : LEECH.gun)); if (h <= 0) return;
     this.leeched += h; if (g.time - this.leechAt > 0.9) { this.leechAt = g.time; if (this.leeched >= 3) g.healNumber(this.x, this.y - 24, this.leeched); this.leeched = 0; }
   }
+  /** t237: nothing hurts it before this game time (a survivor who just spawned) */ safeUntil = -1;
   private leeched = 0; private leechAt = 0;
   takeDamage(g: Game, n: number, by?: HurtBy): number {
-    if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient) return 0; // collectors are immune + untargetable
+    if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient || g.time < this.safeUntil) return 0; // collectors are immune + untargetable
     const K = g.overrun?.foeHit ? OV_FOE : 1; if (g.overrun?.foeHit) n = g.overrun.foeHit(n, by?.e);
-    if (by && this.mel && (n = g.melee.guard(this, n / K, by) * K) <= 0) return 0; // t231: the shield keeps its own scale, health is what grew
+    const raw = n; if (by && this.mel && (n = g.melee.guard(this, n / K, by) * K) <= 0) return 0; // t231: the shield keeps its own scale, health is what grew
+    if (by?.slay && n > raw * 0.99) n = this.data.vehicle ? n * 3 : 1e6;
     if (this.garrison) n *= 1 - this.garrison.gProtect();
     else if (g.inCover(this)) n *= 1 - COVER.reduce; // sandbags / barricade cover (t42)
     const took = this.health.damage(n);
