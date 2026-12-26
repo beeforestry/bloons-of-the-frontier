@@ -265,7 +265,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hide(); });
     window.addEventListener('pagehide', hide);
   }
-  friends.looking = false; document.getElementById('friends-box')?.remove(); document.getElementById('fr-invite')?.remove(); // t227: from here the game only answers
+  friends.looking = false; document.getElementById('friends-box')?.remove(); document.querySelectorAll('.fr-pop').forEach((e) => e.remove()); // t227: from here the game only answers
   friends.doing = () => {
     const over = g.state !== 'playing' && !ov, mode = ov?.rounds ? 'Breakwater' : modeName({ mode: ov ? 'overrun' : mp ? mp.settings.mode : 'coop', matchMin: ov?.hiveRounds ? 0 : -1 }, !mp);
     const far = ov ? (ov.phase === 'done' ? 'just finished' : ov.hiveRounds ? `round ${Math.max(1, ov.round)}` : ov.rounds ? '' : `${Math.max(1, Math.ceil((ov.endless ? ov.elapsed : ov.total - ov.timeLeft) / 60))} min in`) : over ? 'just finished' : `wave ${g.waves.active ? g.waves.current : g.waves.index + 1}`;

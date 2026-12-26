@@ -40,10 +40,10 @@ function load(war = false): Record<string, THREE.Texture> {
 export function waterNormal(): THREE.Texture { return load().water_n; }
 
 /** t213: bare earth and lawn as two surfaces with a ragged edge, instead of the photo's soft smear between them (medium / high).
- *  gdFoot, gdDamp, gdSkip come from the fort's shader; the plain terrain leaves them at 0. */
+ *  gdFoot, gdDamp, gdSkip, gdEdge come from the fort's shader; the plain terrain leaves them at 0. */
 const LAND_GLSL = `
   {
-    float land = (1.0 - wW) * (1.0 - wS) * (1.0 - smoothstep(0.22, 0.12, sat) * smoothstep(0.24, 0.14, ntLum(gdA))) * smoothstep(0.55, 0.8, max(vGNy, abs(normalize(cross(dFdx(vGW), dFdy(vGW))).y))) * (1.0 - gdSkip);
+    float grey = 1.0 - gdEdge, land = (1.0 - wW * grey) * (1.0 - wS * grey) * (1.0 - smoothstep(0.22, 0.12, sat) * smoothstep(0.24, 0.14, ntLum(gdA)) * grey) * smoothstep(0.55, 0.8, max(vGNy, abs(normalize(cross(dFdx(vGW), dFdy(vGW))).y))) * (1.0 - gdSkip);
     if (land > 0.002) {
       // how green the photo is here, from its hue: 0 on red earth and sand, about a third on the pale paths, 1 on any lawn (green or parched)
       float dry = dryLawn(gdA), veg = smoothstep(-0.42, 0.02, (s.g - s.r) / (mx - mn + 0.02)) * smoothstep(0.08, 0.2, sat); vec2 tf = gdTurf(vGW.xz, veg, gdFoot * 0.14 - 0.02); vec2 dh = vec2(0.0); vec3 e = vec3(0.0);

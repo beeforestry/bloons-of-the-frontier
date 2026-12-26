@@ -353,7 +353,9 @@ const richMasks = (ext: boolean) => `
   { vec2 q = vGW.xz; float fr = ntN(q * 2.7 + 3.3) * 0.6 + ntN(q * 9.0) * 0.4 - 0.5;
     gdFoot = vColor.g; gdDamp = smoothstep(0.45, 1.05, vColor.g + (ntN(q / 1.3) - 0.5) * 0.8) * 0.75;
     gdEw = smoothstep(0.46, 0.54, vEa + fr * 0.3); gdDk = smoothstep(0.47, 0.53, ${ext ? 'vM1.x' : 'vFl'} + fr * 0.22) * smoothstep(0.80, 0.90, sqrt(max(1.0 - dot(vGn.xy, vGn.xy), 0.0))) * (1.0 - gdEw);
-    gdSkip = max(gdEw, gdDk); }`;
+    gdSkip = max(gdEw, gdDk);${ext ? `
+    // the verge of asphalt, worn stone and brick: earth and turf run right up to them (the photo's soft grey rim was left bare)
+    float pv = vM1.w + vM2.x + vM2.y; gdEdge = smoothstep(0.0, 0.06, pv) * (1.0 - smoothstep(0.6, 0.75, pv));` : ''} }`;
 /** t213: the fort / Cabras floors and walls for medium and high. Same layers as the plain version below it (t80: wall faces, t134 cliffs, t93 floors),
  *  but every split between wall and floor follows the real facet, walls are one masonry skin, floors are built-up earth and brick paving. */
 const richFort = (ext: boolean) => `{
@@ -376,6 +378,7 @@ const richFort = (ext: boolean) => `{
     if (mas > 0.01) { m = masonryAt(vGW, wx, wy, wd, up, vTop.x); ms = ntWS; }
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(rock, m, mas), cliff); ntDH = mix(ntDH, mix(rs, ms, mas), cliff); fortWall = max(fortWall, cliff * mas); gdN = mix(gdN, mix(normalize(vFN), wN, mas), cliff);
   }
+  // t93: floors (level facets only)
   float flt93 = smoothstep(0.70, 0.84, nY) * (1.0 - fortWall), al0 = ntLum(gdA), rim = vColor.b * step(0.2, vCls); vec2 fs = vec2(0.0);
   if (gdEw > 0.002 && flt93 > 0.0) {   // t93: packed reddish earth of the plaza, the lower court and the garita walks
     vec3 e = gdEarth(vGW.xz, vec3(0.30, 0.205, 0.135) * (0.8 + 0.8 * al0), gdDamp, gdFoot, fs) * vec3(1.10, 0.93, 0.80);

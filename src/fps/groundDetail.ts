@@ -14,6 +14,7 @@ export const GROUND_GLSL = `
 vec3 gdA = vec3(0.0);                      // the aerial's own colour here, before any detail
 vec2 gdGx = vec2(0.0), gdGy = vec2(0.0);   // metres of ground (world xz) from this pixel to its neighbours
 float gdFoot = 0.0, gdDamp = 0.0, gdSkip = 0.0;          // 0..1 close to the foot of a wall / how damp the ground is there / covered by a floor of its own (the fort's shader fills these in)
+float gdEdge = 0.0;                        // 0..1 on the verge of a paved floor: grey in the photo there is only the road's blurred outline, not paving
 float gdPx = 0.01, gdAmb = 0.0;            // pixel footprint (m); how much of this pixel is bare ground / paving (takes more sky light, below)
 vec2 gdS = vec2(0.0); float gdR = 0.0;     // slope (m per m, world xz) of the last stone, and where on it we are (0 middle .. 1 rim)
 void gdBegin(vec2 p) { gdGx = dFdx(p); gdGy = dFdy(p); gdPx = max(length(gdGx), length(gdGy)) * 0.6 + min(length(gdGx), length(gdGy)) * 0.4; }
