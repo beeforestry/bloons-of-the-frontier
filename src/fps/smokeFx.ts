@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Game } from '../game/Game';
 
 const MAX = 1000, COLS = [new THREE.Color(0xb3a284), new THREE.Color(0xa39c90), new THREE.Color(0x968f83), new THREE.Color(0xb8a683)];
+const MINE = [new THREE.Color(0xd9a0cf), new THREE.Color(0xc48fc0), new THREE.Color(0xb583b4), new THREE.Color(0xe0b0d6)]; // t236: a charmed Beekeeper's smoke
 let tex: THREE.CanvasTexture | null = null;
 /** One billow of smoke: layered value noise eroding a round falloff (alpha reaches 0 well inside the quad), lit from above. */
 function billow(): THREE.CanvasTexture {
@@ -39,7 +40,7 @@ export class SmokeFx {
       const R = c.r * S, grow = Math.min(1, 0.3 + c.t * 0.9), k = Math.min(1, c.t / 0.5) * Math.min(1, (c.dur - c.t) / 1.4), gy = h(c.x, c.y), n1 = Math.round(this.per * Math.max(1, Math.min(this.per > 12 ? 3 : 1.8, (R / 6.5) ** 1.5))); // t224: a wide cloud gets more billows, not thinner ones
       for (let i = 0; i < n1; i++) { // low billows roll outward along the ground, a few climb in the middle; each sits high enough not to be cut by the ground
         const a = i * 2.39996 + c.x, u = Math.sqrt((i + 0.3) / n1), d = R * 0.85 * u * grow, x = c.x * S + Math.cos(a) * d, z = c.y * S + Math.sin(a) * d, j = (i * 0.37) % 1, s = Math.min(5, R * 0.7) * (0.75 + 0.5 * j) * (0.55 + 0.45 * grow);
-        put(x, gy + s * 0.3 + (1 - u * 0.6) * 1.5 * j + c.t * 0.13, z, s, k * (1 - 0.15 * u), a + c.t * (i % 2 ? 0.16 : -0.13), COLS[i % 4]);
+        put(x, gy + s * 0.3 + (1 - u * 0.6) * 1.5 * j + c.t * 0.13, z, s, k * (1 - 0.15 * u), a + c.t * (i % 2 ? 0.16 : -0.13), (c.mine ? MINE : COLS)[i % 4]);
       }
     }
     this.trailT -= dt;

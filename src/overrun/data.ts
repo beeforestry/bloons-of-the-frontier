@@ -120,9 +120,10 @@ export const OV_SHOP: OvShopItem[] = [
   { id: 'super_monkey', cost: 700, label: 'Rapid laser beams', icon: 'assets/v3/super_monkey_0.webp' },
   { id: 'langstrom_beebox', cost: 520, label: 'Homing bee swarm', icon: 'assets/v3/langstrom_beebox_0.webp' }, // t195
 ];
-export const OV_MAX_TOWERS = 8;
+/** t236: players build as many towers as they can pay for; an AI squadmate stops here, so the ground stays yours. */
+export const BOT_TOWERS = 8;
 /** Towers must go down within this many px of your survivor (protection, not a remote fortress). */
-export const OV_PLACE_RANGE = 560;
+export const OV_PLACE_RANGE = 1200;
 
 /** Must stay a subset of AVAILABLE_MAPS (El Morro + Isla de Cabras). */
 export const OV_MAPS = ['tropical', 'morro'];

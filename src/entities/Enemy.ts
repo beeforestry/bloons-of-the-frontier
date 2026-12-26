@@ -9,6 +9,7 @@
 //    toward nearby troops), Hunters leap, Chargers have front armor, Brood Sacs
 //    spawn Scavengers, Bile Titans lob acid at towers/troops.
 // =============================================================================
+import { FOG, charmDash, charmPowers, spawnAlly } from '../game/charmPowers';
 import type { DeathCause } from '../systems/Deaths';
 import type { DamageType, EnemyData, HitOpts, Vec } from '../core/types';
 import { nextId, rand, dist, dist2 } from '../core/math';
@@ -120,6 +121,8 @@ export class Enemy {
   get blockCap() { return this.data.boss ? 8 : 2; }
   /** t235: seconds a charmed boss still fights for you */
   charmT = 0;
+  /** t236: seconds left in a charmed Beekeeper's smoke: it bites at half strength */
+  fogT = 0;
   get strength() { return this.hp + this.shield + this.strengthOfChildren; }
   /** EMP: strips the energy shield for good, stuns heavies. */
   emp(g: Game, stun: number) {
@@ -179,7 +182,7 @@ export class Enemy {
   update(g: Game, dt: number) {
     const d = this.data;
     this.hitFlash = Math.max(0, this.hitFlash - dt);
-    if (this.shatterT > 0) this.shatterT -= dt; if (this.castT > 0) this.castT -= dt;
+    if (this.shatterT > 0) this.shatterT -= dt; if (this.castT > 0) this.castT -= dt; if (this.fogT > 0) this.fogT -= dt;
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slowAmt = 0; }
     if (!g.isClient) { elemTick(g, this, dt); if (!this.alive) return; }
     if (this.acidDotT > 0 && !g.isClient) {
@@ -257,7 +260,7 @@ export class Enemy {
       if (L.t >= 1) this.leapAnim = null;
     } else if (this.blockedBy) {
       // melee the blocker
-      const b = this.blockedBy, n = (d.meleeDps ?? 0) * dt; if (b.bitten) b.bitten(g, n, this); else b.takeDamage(g, n);
+      const b = this.blockedBy, n = (d.meleeDps ?? 0) * (this.fogT > 0 ? FOG.bite : 1) * dt; if (b.bitten) b.bitten(g, n, this); else b.takeDamage(g, n);
     } else if (this.atBase) {
       // bugs that reach the gate maul the HQ until killed
       g.damageHQ((d.meleeDps ?? 0) * 0.25 * dt, this);
@@ -308,6 +311,7 @@ export class Enemy {
     }
     if (this.ally) { // hypnotized: hurt by the enemies it brawls
       this.hp -= amount; this.hitFlash = 0.08;
+      if (this.hp <= 0 && d.split && !this.isSplitChild && !this.splitDone) { this.splitDone = true; for (let i = 0; i < d.split.count; i++) { const c = spawnAlly(g, this, d.id, i, d.split.count, Math.round(this.maxHp * 0.3)); c.isSplitChild = c.splitDone = true; c.scaleMul = d.split.scale; } } // t236: a charmed Worm Swarm splits for you
       if (this.hp <= 0) { this.alive = false; g.fx({ kind: 'pop', x: this.x, y: this.y, r: d.size * 0.5, color: '#d86bff', dur: 0.4 }); }
       return amount;
     }
@@ -568,6 +572,9 @@ export class Enemy {
     this.hitFlash = Math.max(0, this.hitFlash - dt);
     const path = this.route ?? g.paths[this.lane] ?? g.path; this.pathLen = path.length;
     if (this.charmT > 0 && (this.charmT -= dt) <= 0) { this.alive = false; g.fx({ kind: 'boom', x: this.x, y: this.y, r: d.size * 0.5, dur: 0.6 }); g.fx({ kind: 'ring', x: this.x, y: this.y, r: d.radius * 2.5, color: '#d86bff', dur: 0.7 }); return; }
+    if (g.isClient && this.hunt) { g.overrun?.stepMonster(g, this, dt); return; } // t236: a guest's copy glides to where the host has it
+    if (this.stunT > 0) this.stunT -= dt;
+    charmPowers(g, this, dt);
     let foe: Enemy | null = null, bd = Infinity; const flies = d.air || d.flying || this.ov.alt != null, all: Enemy[] = [];
     for (const e of g.enemies) {
       if (!e.alive || (!flies && (e.data.air || e.data.flying))) continue;
@@ -582,7 +589,7 @@ export class Enemy {
       if (foe.blockedBy !== this) this.takeDamage(g, Math.max(foe.data.meleeDps ?? 0, 2 + foe.maxHp * 0.06) * dt * 0.6);
       if (Math.random() < dt * 3) g.fx({ kind: 'text', x: (this.x + foe.x) / 2, y: (this.y + foe.y) / 2 - 16, text: '💥', color: '#d86bff', dur: 0.3 });
     } else if (!this.hunt) {
-      this.progress -= d.speed * 0.75 * dt;
+      this.progress -= d.speed * 0.75 * charmDash(this) * dt;
       if (this.progress <= 0) { this.alive = false; g.fx({ kind: 'ring', x: this.x, y: this.y, r: 24, color: '#d86bff', dur: 0.4 }); return; }
     }
     this.phase += dt * 6;

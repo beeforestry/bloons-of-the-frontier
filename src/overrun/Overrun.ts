@@ -1,3 +1,4 @@
+import { FOG, charmDash } from '../game/charmPowers';
 import { callOf } from '../net/names';
 import { Balloons, flock, isBalloon } from './balloons';
 import { standH, floorH, hasFine, roofOf, inRoof } from '../data/terrain';
@@ -38,7 +39,7 @@ import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import { rawH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
-import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_MAX_TOWERS, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -384,7 +385,7 @@ export class Overrun {
   /** Can the local survivor afford / reach a tower spot (placement ghost colour). */
   placeOk(id: string, at: Vec): boolean {
     const p = this.me, it = OV_SHOP.find((s) => s.id === id), u = p?.unit;
-    return !!p && !!it && p.role === 'survivor' && p.points >= this.shopCost(it) && p.towers < OV_MAX_TOWERS && !!u && u.alive && dist(u, at) <= OV_PLACE_RANGE;
+    return !!p && !!it && p.role === 'survivor' && p.points >= this.shopCost(it) && !!u && u.alive && dist(u, at) <= OV_PLACE_RANGE;
   }
   /** Why `p` can't build `id` at `at` ('' = it can), and the snapped spot. No side effects: the first-person build
    *  preview and the real placement share it, so the ghost's colour never disagrees with the result. */
@@ -393,7 +394,6 @@ export class Overrun {
     if (!it) return no('Not in the Overrun shop');
     if (this.phase !== 'live') return no('Wait for the match to start');
     if (p.role !== 'survivor' || !p.unit?.alive) return no('Only survivors can place towers');
-    if (p.towers >= OV_MAX_TOWERS) return no(`Tower limit reached (${OV_MAX_TOWERS})`);
     if (p.points < cost) return no(`Need ${cost} ★ (have ${p.points})`);
     if (dist(p.unit, at) > OV_PLACE_RANGE) return no('Too far from your unit — place towers near you');
     const g = this.g, spot = g.placementSpot(id, at);
@@ -616,7 +616,7 @@ export class Overrun {
     const nav = g.map.id === 'morro' ? morroNav() : null, f = this.flow;
     const routed = nav ? this.navHeading(g, e, to, nav, dt) : to instanceof Unit && f?.ready && !f.clear(e.x, e.y, to.x, to.y) ? f.dir(e.x, e.y) : null;
     e.ang = routed ?? Math.atan2(to.y - e.y, to.x - e.x);
-    this.moveMonster(g, e, e.ang, e.data.speed * e.speedK * this.K * FP_MOB_SPEED * dt);
+    this.moveMonster(g, e, e.ang, e.data.speed * e.speedK * this.K * FP_MOB_SPEED * charmDash(e) * dt);
   }
   recycleMob(enemy: Enemy) {
     if (!this.mobs.delete(enemy)) return;
@@ -791,7 +791,7 @@ export class Overrun {
     const g = this.g, u = p.unit!, who = this.nameOf(p);
     this.clearDrop(); this.dropsOpened++;
     u.health.heal(u.health.max); this.earn(SURV.dropPts); p.hurtT = 99;
-    const boons = ['fury', 'strike', 'medic', 'turret'].filter((b) => b !== 'turret' || p.towers < OV_MAX_TOWERS);
+    const boons = ['fury', 'strike', 'medic', 'turret'];
     let b = boons[Math.floor(Math.random() * boons.length)], text = '';
     if (b === 'turret') {
       const id = 'unsc_autoturret'; let s = g.placementSpot(id, at);
@@ -1101,7 +1101,7 @@ export class Overrun {
     return true;
   }
   private bite(g: Game, e: Enemy, tgt: Unit | Tower, dmg: number) {
-    dmg *= g.webs.meal(e, tgt);
+    dmg *= g.webs.meal(e, tgt) * (e.fogT > 0 ? FOG.bite : 1);
     const took = tgt instanceof Unit ? tgt.takeDamage(g, dmg, { x: e.x, y: e.y, k: 'bite', e }) : (tgt.takeDamage(g, dmg), dmg); if (took <= 0) return; // t214: caught on the shield
     if (tgt instanceof Unit) { const p = this.player(tgt.squad.owner); if (p) { p.hurtT = 0; this.medals.hurt(p); } }
     if (Math.random() < 0.35) g.fx({ kind: 'text', x: tgt.x, y: tgt.y - 24, text: 'CHOMP', color: '#ff8a5a', dur: 0.45 });

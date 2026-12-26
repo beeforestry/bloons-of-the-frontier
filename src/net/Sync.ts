@@ -11,6 +11,7 @@
 //    meant for one player) are sent immediately as reliable messages.
 // Single player never constructs this class, so it is completely unaffected.
 // =============================================================================
+import { charmFx, type CharmFx } from '../game/charmPowers';
 import { ENEMIES } from '../data/enemies';
 import type { DayTime } from '../data/daytime';
 import type { Game, PingKind } from '../game/Game';
@@ -131,6 +132,7 @@ export class Sync {
         for (const [pid, w] of resume.wallets) if (pid === this.resPid) this.loadWallet(w); else this.wallets.set(pid, w);
       }
       g.netHook.onPower = (e, n) => this.event({ k: 'pow', u: e.uid, n, a: r2(e.ang) });
+      g.netHook.onCharmFx = (e, k, x, y) => this.event({ k: 'chm', u: e.uid, f: k, x: Math.round(x), y: Math.round(y) });
       g.netHook.onCombo = (x, y) => this.event({ k: 'combo', x: Math.round(x), y: Math.round(y) });
       net.onMsg = (pid, m) => this.hostMsg(pid, m);
       const roster = this.everyone = players.map((p) => ({ ...p })), startEnergy = g.energy, startRes = g.res.dump();
@@ -367,6 +369,7 @@ export class Sync {
       case 'ping': g.addPing({ x: ev.x as number, y: ev.y as number, kind: ev.kind as PingKind, pid: ev.pid as number }); break;
       case 'combo': if (!this.isHost) g.fx({ kind: 'text', x: ev.x as number, y: (ev.y as number) - 30, text: 'COMBO! +20% AoE', color: '#ffd84a', dur: 1.2 }); break;
       case 'pow': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined, pw = (g.overrun as unknown as { powers?: { use(e: Enemy, n: 1 | 2): void } } | null)?.powers; if (e?.alive && pw) { const a = e.ang; e.ang = ev.a as number; pw.use(e, ev.n as 1 | 2); e.ang = a; } } break;
+      case 'chm': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; charmFx(g, e ?? { x: ev.x as number, y: ev.y as number }, ev.f as CharmFx, ev.x as number, ev.y as number); } break;
       case 'toast': g.bus.emit('toast', { text: ev.text as string, color: ev.color as string }); break;
       case 'tele': if (!this.isHost) { g.telegraphs.push({ x: ev.x as number, y: ev.y as number, lane: ev.lane as number, t: 0, dur: ev.dur as number, label: ev.label as string }); g.sfx('boss'); } break;
       case 'spell': if (!this.isHost) this.spellFx(ev); break;
@@ -586,7 +589,7 @@ export class Sync {
       }
       if (hunt && e.data.id !== id && ENEMIES[id]) { e.setType(ENEMIES[id]); e.hitFlash = 0.12; } // t230: a balloon lost a layer
       if (hunt) { // t78 Overrun monster: free-roaming, glide to the host position (your own turned monster is predicted)
-        e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow;
+        e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow; if ((fl & 1) && !e.ally) { e.ally = true; e.allyPower = ap; g.allies.push(e); } // t236: guests see who was charmed
         const mine = e.turnedBy === this.localPid && !!e.manual, off = Math.hypot(hx - e.x, hy - e.y), t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
         if (alt != null) { if (e.ov.alt == null || Math.abs(alt - e.ov.alt) > 7) e.ov.alt = alt; t.ta = alt; }
         if (e.turnedBy >= 0) { e.legsBroken = !!(fl & 512); if (slowK != null) e.slowAmt = slowK; } // or its own player would run ahead of the host's copy

@@ -6,7 +6,7 @@
 import type { Game } from '../game/Game';
 import type { ViewState } from '../render/Renderer';
 import type { Overrun, OvPlayer } from './Overrun';
-import { OV_UNITS, OV_MONSTERS, OV_SHOP, OV_MAX_TOWERS, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, RND, ovStation, FORGE, SURV, OV_DROP, DOWN, NO_LIMIT } from './data';
+import { OV_UNITS, OV_MONSTERS, OV_SHOP, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, RND, ovStation, FORGE, SURV, OV_DROP, DOWN, NO_LIMIT } from './data';
 import { towerById } from '../data/towers';
 import { assetUrl } from '../assetUrl';
 import { SurvivalRecord, endCard, playAgain } from '../ui/service';
@@ -245,7 +245,6 @@ export class OverrunUI {
   private renderShop(p: OvPlayer) {
     const sig = `${p.points}|${p.towers}|${this.h.view.placing ?? ''}`;
     if (sig === this.shopSig) return; this.shopSig = sig;
-    const full = p.towers >= OV_MAX_TOWERS;
     // t196: built once, then updated in place: a rebuild on every kill reset the strip's scroll and cut off a swipe
     const root = this.el['ov-shop'];
     if (!root.querySelector('.ov-shop-row')) {
@@ -257,11 +256,11 @@ export class OverrunUI {
         this.tick();
       });
     }
-    root.querySelector('.ov-shop-h')!.innerHTML = `<b>Tactical map</b> · ★ ${p.points} pts · towers ${p.towers}/${OV_MAX_TOWERS}`;
+    root.querySelector('.ov-shop-h')!.innerHTML = `<b>Tactical map</b> · ★ ${p.points} pts · towers ${p.towers}`;
     root.querySelector('.ov-shop-hint')!.textContent = this.h.view.placing ? 'Click near your unit to place · right-click / Esc cancels' : 'Kills earn points. Spend them on towers near your unit (they guard you, bugs can chew them down).';
     root.querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b, i) => {
       const it = OV_SHOP[i], cost = this.h.ov.shopCost(it);
-      b.disabled = p.points < cost || full; b.classList.toggle('on', this.h.view.placing === it.id); b.querySelector('em')!.textContent = `★ ${cost}`;
+      b.disabled = p.points < cost; b.classList.toggle('on', this.h.view.placing === it.id); b.querySelector('em')!.textContent = `★ ${cost}`;
     });
   }
   /** Map click while placing (tactical view). */

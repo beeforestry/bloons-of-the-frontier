@@ -729,6 +729,20 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### As many towers as you can pay for, closer together, in more places (t236)
+- Survival has no tower limit for players any more (it was 8). AI squadmates stop at `BOT_TOWERS` (8) each. Everything here is in `Game.ts` (`towerGap`, `openGround`, `spotWhy`) and holds for tower defense too.
+- Two towers may stand about 2.2 m apart (it was 4.4 m); wide ones as close as their 3D bodies allow. Someone standing where a tower goes up can walk out of it.
+- Any dry ground that is not the bugs' path, a wall, a building, a tree trunk or a steep face takes a tower: inside the fort of El Morro, the shores and breakwaters of Isla de Cabras. Share of the dry ground: 47 to 81 % on El Morro, 39 to 76 % on Isla de Cabras.
+- In survival you can build up to 40 m ahead in first person, and 150 m from your unit on the tactical map.
+- Drawing: a tower made of many plain-coloured pieces is packed into one mesh (`loadTowerGlb`), and only the nearest 12 towers (24 on high) throw shadows. Sixty mixed towers cost 192 draw calls instead of 491.
+- Test: `tests/e2e_tower_freedom.mjs`.
+
+### Charmed enemies use their powers (t236)
+- Whatever a Charmcap turns now fights with its own abilities, in survival and on the lanes (`src/game/charmPowers.ts`): the Beekeeper throws smoke (pink, so you know it is yours; the hive in it walks and bites at half strength) and bees, the Brood Sac hatches friendly Scavengers, Hunters pounce, Chargers charge, Gargoyles spit, a Worm Swarm splits for you, and the bosses bring laser, acid, webs, boulders, smashes and bombs.
+- Friendly hatchlings last 30 s, at most 6 per parent, and earn nothing.
+- Guests in a survival room now see which enemies were charmed. Bees sent back by a shield sting again.
+- Test: `tests/e2e_charm_powers.mjs`.
+
 ### The Charmcap turns everything, bosses too (t235)
 - Small enemies turn at any health, as before (30 / 120 / 400 HP by tier). Whatever is bigger (flyers, balloons, blimps, worm swarms, Hive Rounds troops) turns once 35 / 45 / 60 % of its health is left, and **bosses and Hive Brutes** at 20 / 25 / 30 %. Rules: `charmShare` in `src/entities/Tower.ts`, numbers in `src/data/towers.ts`.
 - Bosses get a spore of their own (at most one every 10 s) so the short moment they are weak isn't missed. They wake up with 40 % of their health, take no room, hit everything around them and fight for you for 45 s. A turned boss pays its bounty and counts as beaten.

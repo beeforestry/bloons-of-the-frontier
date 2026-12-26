@@ -13,7 +13,7 @@ const argv = process.argv.slice(2);
 let srv = null, base = argv.includes('--url') ? argv[argv.indexOf('--url') + 1] : null;
 if (!base) {
   const port = 4800 + Math.floor(Math.random() * 500);
-  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST || path.join(ROOT, 'dist')], { stdio: 'ignore' });
   base = `http://127.0.0.1:${port}/`;
   await new Promise((r) => setTimeout(r, 800));
 }

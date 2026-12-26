@@ -24,7 +24,7 @@ import { Melee } from '../systems/Melee';
 import { ENEMIES } from '../data/enemies';
 import { buildWaves } from '../data/waves';
 import { DIFFICULTIES, applyCostMul, type Difficulty } from '../data/difficulty';
-import { groundH } from '../data/terrain';
+import { groundH, standH } from '../data/terrain';
 import { setHQ } from '../systems/TargetingSystem';
 import { PathSystem } from '../systems/PathSystem';
 import { SHORTCUT, Shortcut, routeThrough, segDistance, type ShortcutDef } from '../systems/Shortcuts';
@@ -36,6 +36,7 @@ import { autoArmyUpdate } from '../systems/AutoArmy';
 import { planOrganize } from '../systems/FarmOrganizer';
 import type { Buffable } from '../systems/BuffSystem';
 import { Tower } from '../entities/Tower';
+import { fogged } from './charmPowers';
 import { Enemy } from '../entities/Enemy';
 import { Squad, Unit, WorkerUnit } from '../entities/Unit';
 import { Projectile, BOOM_TURN, type ProjectileOpts } from '../entities/Projectile';
@@ -307,7 +308,7 @@ export class Game {
   /** Client mirror: true only while applying a host snapshot (allows entity creation). */
   syncing = false;
   /** Network hooks: client actions become commands, the host reports events (pings, combos, telegraphs). */
-  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
+  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
   get isClient() { return this.net === 'client'; }
   /** t214: swords, shields and what they stop */
   readonly melee = new Melee(this);
@@ -994,7 +995,7 @@ export class Game {
     // t108: solids in metres, matching what first person draws (see SOLID_M); boxes for the HQ keep / pads
     const k = 1 / (this.map.mpp ?? 0.05);
     for (const o of this.obstacles) if (o.alive) { const r = ((o.kind === 'rock' ? SOLID_M.rock : SOLID_M.log) + BODY_M) * k; if ((o.x - x) ** 2 + (o.y - y) ** 2 < r * r) return false; }
-    for (const t of this.towers) if (t.alive) { const r = ((TOWER_SOLID_M[t.data.id] ?? SOLID_M.tower) + BODY_M) * k; if ((t.x - x) ** 2 + (t.y - y) ** 2 < r * r) return false; }
+    for (const t of this.towers) if (t.alive) { const r = ((TOWER_SOLID_M[t.data.id] ?? SOLID_M.tower) + BODY_M) * k; const d = (t.x - x) ** 2 + (t.y - y) ** 2; if (d < r * r && (fx == null || fy == null || d <= (t.x - fx) ** 2 + (t.y - fy) ** 2)) return false; } // t236: whoever stands where one goes up may walk out of it
     for (const b of this.buildings) if (b.alive) { // t213: someone standing where a building goes up may walk out of it
       const ov = !!this.overrun, d = buildingDepthM(b, ov, (x - b.x) / k, (y - b.y) / k); if (d > 0 && (fx == null || fy == null || d >= buildingDepthM(b, ov, (fx - b.x) / k, (fy - b.y) / k) - 1e-6)) return false; }
     // t101b: parked Raider Buggies / Bulwark Scorpions are solid. A body already overlapping one (spawned / just stepped out) may only move outward.
@@ -1199,10 +1200,10 @@ export class Game {
     this.acidPools.push({ x, y, r: p.r, t: 0, dur: p.dur, dps: p.dps, slow, type, hit: hit ? { ...hit, crit: false } : undefined, acc: 0 });
   }
   /** t202 Futuristic Beekeeper: drifting amber smoke. Towers and troops it touches attack slower for `last` s, refreshed while they stay in it. */
-  smokeClouds: { x: number; y: number; r: number; t: number; dur: number; last: number; slow: number; acc: number }[] = [];
-  smokeCloud(x: number, y: number, r: number, dur: number, last: number, slow: number) {
+  smokeClouds: { x: number; y: number; r: number; t: number; dur: number; last: number; slow: number; acc: number; /** t236: from a charmed Beekeeper: it slows the hive */ mine?: boolean }[] = [];
+  smokeCloud(x: number, y: number, r: number, dur: number, last: number, slow: number, mine = false) {
     if (this.smokeClouds.length > 24) this.smokeClouds.shift();
-    this.smokeClouds.push({ x, y, r, t: 0, dur, last, slow, acc: 1 });
+    this.smokeClouds.push({ x, y, r, t: 0, dur, last, slow, acc: 1, mine });
   }
   /** t217: the Weaver's webs in the air and the prey they hold. */
   webs = new Webs(this);
@@ -1217,6 +1218,7 @@ export class Game {
         if (o.smokedT <= 0) this.fx({ kind: 'text', x: o.x, y: o.y - 34, text: `💨 -${Math.round(c.slow * 100)}%`, color: '#e9c98a', dur: 0.9 });
         o.smokedT = c.last; o.smokeSlow = c.slow;
       };
+      if (c.mine) { if (!this.isClient) for (const e of this.enemies) if (e.alive && !e.ally && dist2(e, c) <= r * r) fogged(this, e); continue; }
       for (const t of this.towers) hit(t); for (const u of this.units) hit(u);
     }
     this.smokeClouds = this.smokeClouds.filter((c) => c.t < c.dur);
@@ -1403,6 +1405,27 @@ export class Game {
   // ------------------------------------------------------------------ t56 free placement (BTD6 style)
   /** Collision radius of a tower's base (px). Big vehicles (3x3) are ~3x wider. */
   towerRadius(id: string) { return (towerById(id).footprint ?? 1) * this.grid.cell * 0.4; }
+  /** t236: how close (px, centre to centre) two towers may stand: half a base apart, or as far as their 3D bodies need. */
+  towerGap(a: string, b: string) {
+    const m = (id: string) => TOWER_SOLID_M[id] ?? SOLID_M.tower;
+    return Math.max((this.towerRadius(a) + this.towerRadius(b)) * 0.46, (m(a) + m(b) + 0.1) / (this.map.mpp ?? 0.05));
+  }
+  /** t236: open ground the traced map mask left out (inside El Morro, under the palms, shores, breakwaters): fine for a tower
+   *  as long as it is dry, no obstacle claims it and no tree trunk stands there. Steep faces: see spotWhy. */
+  private openGround(x: number, y: number) {
+    if (!this.map.terrain || this.grid.isBlockedAt(x, y) || this.isWaterAt(x, y)) return false;
+    const k = 1 / (this.map.mpp ?? 0.05), near = (px: number, py: number, m: number) => (px - x) ** 2 + (py - y) ** 2 < (m * k) ** 2;
+    for (const o of this.obstacles) if (o.alive && near(o.x, o.y, o.kind === 'rock' ? SOLID_M.rock : 0.8)) return false;
+    this.trunks ??= (this.map.deco ?? []).filter((d) => /tree|palm/.test(d[0]));
+    return !this.trunks.some((d) => near(d[1], d[2], 0.5));
+  }
+  private trunks: NonNullable<Game['map']['deco']> | null = null;
+  /** Height difference (m) under a tower's feet. */
+  private tilt(id: string, x: number, y: number) {
+    const r = Math.max(0.5, TOWER_SOLID_M[id] ?? SOLID_M.tower) / (this.map.mpp ?? 0.05); let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < 9; i++) { const a = i * Math.PI / 4, q = i === 8 ? 0 : r, h = standH(this.map, x + Math.cos(a) * q, y + Math.sin(a) * q); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    return hi - lo;
+  }
   /** Farms stay on the light internal grid so the Farmhand can pack them; everything else is free-placed. */
   gridKind(id: string) { return towerById(id).kind === 'farm'; }
   /** Open water (terrain below the water plane). Flat maps without terrain have no water pads. */
@@ -1452,7 +1475,7 @@ export class Game {
   surfaceOk(id: string, x: number, y: number) {
     const d = towerById(id);
     const place = d.placeOn ?? (d.airborne ? 'air' : 'land');
-    const water = this.isWaterAt(x, y), land = this.grid.isLandAt(x, y);
+    const water = this.isWaterAt(x, y), land = this.grid.isLandAt(x, y) || (place !== 'amphibious' && this.openGround(x, y));
     if (place === 'land') return land && !water;
     if (place === 'water') return water;
     if (place === 'air') return water || land || this.onShoal(x, y);
@@ -1465,24 +1488,26 @@ export class Game {
   spotWhy(id: string, x: number, y: number, ignore?: Tower): string {
     const R = this.towerRadius(id), m = this.map;
     if (x < R || y < R || x > m.width - R || y > m.height - R) return 'Off the edge of the map';
-    if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.55) return "That's the bugs' path — keep it clear";
-    const k = R * 0.7;
+    if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.3) return "That's the bugs' path — keep it clear";
+    const k = R * 0.45;
     for (const [sx, sy] of [[x, y], [x + k, y], [x - k, y], [x, y + k], [x, y - k]]) {
       if (!this.surfaceOk(id, sx, sy)) return this.isWaterAt(sx, sy) && !this.isWaterAt(x, y) ? 'Too close to the water' : this.isWaterAt(x, y) ? "That's water" : "This ground isn't buildable";
       const o = this.grid.occupant(...(Object.values(this.grid.worldToCell({ x: sx, y: sy })) as [number, number]));
       if (o && o !== ignore && o.alive && this.gridKind(o.data.id)) return 'A wall is in the way';
     }
-    for (const t of this.towers) if (t.alive && t !== ignore && Math.hypot(t.x - x, t.y - y) < (R + this.towerRadius(t.data.id)) * 0.92) return `Too close to the ${t.data.name}`;
-    for (const b of this.buildings) if (b.alive && Math.hypot(b.x - x, b.y - y) < R + (b.isHQ ? 110 : 50)) return b.isHQ ? 'Too close to the HQ' : 'Too close to a building';
-    for (const e of this.envs) if (Math.hypot(e.x - x, e.y - y) < R + 34) return 'Too close to a structure';
-    for (const [wx, wy, wr] of this.map.walls ?? []) if (Math.hypot(wx - x, wy - y) < wr + R * 0.6) return 'Up against the fort wall';
+    for (const t of this.towers) if (t.alive && t !== ignore && Math.hypot(t.x - x, t.y - y) < this.towerGap(id, t.data.id)) return `Too close to the ${t.data.name}`;
+    if (!this.gridKind(id) && !this.isWaterAt(x, y) && !this.grid.isLandAt(x, y) && this.tilt(id, x, y) > 1) return 'Too steep here';
+    if (!this.overrun) for (const p of this.pads) if (!p.building?.alive && Math.hypot(p.x - x, p.y - y) < R + 30) return 'Kept free for a base building';
+    for (const b of this.buildings) if (b.alive && Math.hypot(b.x - x, b.y - y) < R * 0.5 + (b.isHQ ? 62 : 38)) return b.isHQ ? 'Too close to the HQ' : 'Too close to a building';
+    for (const e of this.envs) if (Math.hypot(e.x - x, e.y - y) < R * 0.5 + 34) return 'Too close to a structure';
+    for (const [wx, wy, wr] of this.map.walls ?? []) if (Math.hypot(wx - x, wy - y) < wr * 0.5 + R * 0.2) return 'Up against the fort wall';
     if (this.nearOsm(id, x, y)) return 'Up against a building or vehicle';
     return '';
   }
   /** t123: a tower's solid (plus a trooper's width either side) may not touch an OSM building or a parked vehicle that first
    *  person draws, so no tower ends up wedged against one (the moved lanes freed grid cells next to some parked vehicles). */
   private nearOsm(id: string, x: number, y: number) {
-    const r = (TOWER_SOLID_M[id] ?? SOLID_M.tower) + 1.0;
+    const r = (TOWER_SOLID_M[id] ?? SOLID_M.tower) + 0.5;
     if (this.map.blocks?.length && footprintNear(this.map, x, y, r)) return true;
     if (this.parked.length) { const k = (r - BODY_M) / (this.map.mpp ?? 0.05); for (let a = 0; a < 12; a++) if (this.parkedDepth(x + Math.cos(a * 0.5236) * k, y + Math.sin(a * 0.5236) * k) > 0) return true; if (this.parkedDepth(x, y) > 0) return true; }
     return false;
@@ -1492,14 +1517,14 @@ export class Game {
     const fp = towerById(id).footprint ?? 1;
     if (this.gridKind(id)) {
       const c = this.grid.snap(p, fp); if (!c) return null;
-      const q = this.grid.cellCenter(c.c, c.r), R = this.towerRadius(id);
+      const q = this.grid.cellCenter(c.c, c.r);
       if (this.nearOsm(id, q.x, q.y)) return null;
-      return this.towers.some((t) => t.alive && !this.gridKind(t.data.id) && Math.hypot(t.x - q.x, t.y - q.y) < (R + this.towerRadius(t.data.id)) * 0.92) ? null : c;
+      return this.towers.some((t) => t.alive && !this.gridKind(t.data.id) && Math.hypot(t.x - q.x, t.y - q.y) < this.towerGap(id, t.data.id)) ? null : c;
     }
     // test the rounded point that is handed back, so placeTower's re-check of the same spot can't disagree (t123)
     const tryAt = (x: number, y: number): Spot | null => { x = Math.round(x); y = Math.round(y); return this.spotOk(id, x, y) ? { ...this.grid.worldToCell({ x, y }), x, y } : null; };
     const s = tryAt(p.x, p.y); if (s) return s;
-    for (const d of [6, 12]) for (let a = 0; a < 8; a++) { const r = tryAt(p.x + Math.cos(a * Math.PI / 4) * d, p.y + Math.sin(a * Math.PI / 4) * d); if (r) return r; }
+    for (const d of [6, 12, 20]) for (let a = 0; a < 8; a++) { const r = tryAt(p.x + Math.cos(a * Math.PI / 4) * d, p.y + Math.sin(a * Math.PI / 4) * d); if (r) return r; }
     return null;
   }
   /** Alive tower whose base is under p (free-placed towers aren't one-per-cell). */

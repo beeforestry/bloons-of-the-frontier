@@ -8,7 +8,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), port = 
 /** id -> [price, least pinned dps on one Hunter, least damage to the free-roaming pack in 30 s] (about half of what was measured) */
 const NEW = { solar_pea_fusion: [140, 1, 15], star_emperor: [260, 2, 150], unsc_rail: [340, 2.5, 180], gatling_cherry_bomber: [380, 3.5, 450], super_monkey: [700, 7, 220], langstrom_beebox: [520, 6, 170] };
 const maps = process.argv[2] ? [process.argv[2]] : ['morro', 'tropical'];
-const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST || path.join(ROOT, 'dist')], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
 let pass = 0, fail = 0; const check = (ok, m) => { ok ? pass++ : fail++; console.log(ok ? '  ✓' : '  ✗', m); };
 const br = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -45,7 +45,7 @@ try {
         for (let i = 0; i < 12; i++) bugs.push(track(ov.spawnMob(['scavenger', 'hunter', 'scavenger', 'charger'][i % 4], ov.landNear({ x: tw.x + Math.cos(i * 0.52) * 170, y: tw.y + Math.sin(i * 0.52) * 170 }), 1), free));
         const hunt = bugs.every((e) => e.hunt), hp = bugs.slice(0, 4).map((e) => e.maxHp);
         for (let t = 0; t < 30; t += 0.05) step();
-        ov.me.towers = 8; const full = ov.placeCheck(ov.me, id, tw).why; ov.me.towers = 1; clear();
+        ov.me.towers = 80; const full = ov.placeCheck(ov.me, id, tw).why; ov.me.towers = 1; clear();
         return { why: '', paid, one, pack, charger, free, shots: tw.combat.shotCount - s0, hunt, hp, full };
       }, id);
       if (r.why) { check(false, `${id} placed: ${r.why}`); continue; }
@@ -53,7 +53,7 @@ try {
       check(r.paid === price, `${id}: bought near the survivor for ${r.paid} ★`);
       check(r.one >= minDps && r.pack >= minDps && r.charger >= minDps, `  fires and hurts pinned bugs: ${r.one} dps on a Hunter, ${r.pack} on 8 Hunters, ${r.charger} on a Charger`);
       check(r.hunt && r.shots > 5 && r.free.dmg >= minFree, `  12 free-roaming bugs (HP ${r.hp.join('/')}) in 30 s: ${r.shots} shots, ${r.free.hits} hits, ${Math.round(r.free.dmg)} damage, ${r.free.kills} kills`);
-      check(/limit reached \(8\)/.test(r.full), '  the cap stays at 8 towers');
+      check(!/limit/.test(r.full), `  no cap on towers (${r.full})`);
     }
     check(Object.entries(dps).every(([id, v]) => id === 'super_monkey' || id === 'langstrom_beebox' || v < dps.super_monkey), 'the priciest (Apex Laser) has the highest single-target damage of the t192 towers (the Beebox matches it on one bug, not on a pack)');
     check(errs.length === 0, 'no page errors' + (errs[0] ? ': ' + errs[0] : ''));

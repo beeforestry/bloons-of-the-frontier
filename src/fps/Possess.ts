@@ -69,7 +69,7 @@ import { FP_GUN, fpGun } from './fpGuns';
 import { oldArm, type OldArm } from './fpOld';
 import { BOW, MUSKET, armPace, fpArm } from '../data/arms';
 import { FarShadow } from './farShadow';
-import { loadGlbClone, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, skinPending, type GlbPart } from './glbModels';
+import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, skinPending, type GlbPart } from './glbModels';
 import { creatureTime } from './creature';
 import { depthFor, stepLen } from './trooper3d';
 import { SmokeFx } from './smokeFx';
@@ -1247,6 +1247,16 @@ export class Possess {
     return root;
   }
   private towerDetail() { return this.vm.quality === 'high' ? 1 : this.vm.quality === 'medium' ? 0.85 : 0.6; }
+  /** t236: there is no cap on towers any more, so only the nearest few throw shadows (a shadow draws the whole tower again). */
+  private towerShT = 0;
+  private towerShadows(dt: number) {
+    if ((this.towerShT -= dt) > 0) return; this.towerShT = 0.4; const c = this.camera.position, max = this.vm.quality === 'high' ? 24 : 12;
+    const near = [...this.towerModels.values()].map((m) => ({ m, d: (m.root.position.x - c.x) ** 2 + (m.root.position.z - c.z) ** 2 })).sort((a, b) => a.d - b.d);
+    near.forEach(({ m }, i) => {
+      const on = i < max; if (on && m.root.userData.shOff !== true) return; // never touched: as its model was made
+      m.root.traverse((o) => { const u = o.userData; if (u.sh === undefined) u.sh = o.castShadow; o.castShadow = on && !!u.sh; }); m.root.userData.shOff = !on; // (every time while off: its model may load later)
+    });
+  }
   private towerModel(t: Tower) {
     let m = this.towerModels.get(t);
     if (m && m.tier !== t.tier) { this.scene.remove(m.root); this.towerModels.delete(t); m = undefined; }
@@ -1265,7 +1275,7 @@ export class Possess {
     if (glbName) {
       const root = new THREE.Group(), head = new THREE.Group(); root.add(head);
       const mm: { root: THREE.Group; head: THREE.Group; veh?: undefined; tier: number; model?: THREE.Group; base?: number; fx?: TierFx } = { root, head, tier: t.tier, base: 1, model: undefined };
-      void loadGlbClone(glbName).then((model) => {
+      void loadTowerGlb(glbName).then((model) => {
         if (!this.alive || this.towerModels.get(t) !== mm) return;
         // Model stands on y=0 facing +X; put in head so aim yaw rotates the whole hero
         model.scale.setScalar(1.15);
@@ -2812,6 +2822,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       m.fx?.update(g.paused ? 0 : dt); // t169: tier accents freeze while paused
     }
     for (const [t, m] of this.towerModels) if (!tl.has(t)) { this.scene.remove(m.root); this.towerModels.delete(t); }
+    this.towerShadows(dt);
     this.syncPads(dt);
     // troops (instanced), coloured by faction / co-op owner. t77: Vanguard troops use their own per-tier Blender GLB set.
     let nu = 0; const ug: Record<string, string[]> = {}; this.melee.begin();

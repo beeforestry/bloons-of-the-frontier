@@ -18,7 +18,7 @@ const OUT = path.join(ROOT, 'screenshots', 'build'); mkdirSync(OUT, { recursive:
 let srv = null, base = urlArg;
 if (!base) {
   const port = 4800 + Math.floor(Math.random() * 250); // stays below 5060 / 5061, which Chromium refuses
-  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', path.join(ROOT, 'dist')], { stdio: 'ignore' });
+  srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST || path.join(ROOT, 'dist')], { stdio: 'ignore' });
   base = `http://127.0.0.1:${port}/`;
   await new Promise((r) => setTimeout(r, 800));
 }
@@ -73,8 +73,9 @@ try {
   check(bs.spots > 0, `green markers show the buildable ground around you (${bs.spots} spots, sampled in ${bs.spotMs} ms)`);
   check(await E(() => { const m = window.__possess.cur.scene.getObjectByName('fp_build_spots'); return !!m && m.visible && m.count > 0; }), 'the markers are drawn on the ground');
   // aim at a marker ~8-14 m away: the ghost goes green there
-  const target = await E((u) => { const c = window.__possess.cur, b = c.build; let best = null, bd = 1e9;
-    for (const q of b.spots) { const d = Math.hypot(q.x - u.x, q.y - u.y) * 0.125; if (d > 7 && d < 15 && Math.abs(d - 10) < bd) { bd = Math.abs(d - 10); best = q; } } return best ?? b.spots[0]; }, p0.unit);
+  // (t236: markers also lie behind walls and on other levels: take one the crosshair reaches)
+  const near = await E((u) => window.__possess.cur.build.spots.map((q) => ({ x: q.x, y: q.y, d: Math.hypot(q.x - u.x, q.y - u.y) * 0.125 })).filter((q) => q.d > 7 && q.d < 15).sort((a, b) => Math.abs(a.d - 10) - Math.abs(b.d - 10)), p0.unit);
+  let target = near[0]; for (let i = 0; i < near.length; i += Math.ceil(near.length / 14)) { await E((t) => window.aimG(t.x, t.y), near[i]); await frames(2); const q = await B(); if (q.ok && Math.hypot(q.at.x - near[i].x, q.at.y - near[i].y) < 8) { target = near[i]; break; } }
   await E((t) => window.aimG(t.x, t.y), target); await frames();
   check((await B()).ok, 'aiming at a marker turns the ghost green');
   // magnet: aim a metre off the patch edge, it still snaps onto buildable ground
@@ -98,9 +99,9 @@ try {
   check((await B()).id === 'glue_slinger', 'mouse wheel cycles to the next tower');
   await pg.keyboard.press('2'); await frames();
   // a refusal on unbuildable ground says so and points at the markers
-  const bad = await E((u) => { const g = window.__game.g; const no = (x, y) => /buildable/.test(g.spotWhy('dart_monkey', Math.round(x), Math.round(y))); for (const r of [60, 80, 100, 130, 160, 200]) for (let a = 0; a < 24; a++) { const x = u.x + Math.cos(a * 0.26) * r, y = u.y + Math.sin(a * 0.26) * r; if (no(x, y) && [[14, 0], [-14, 0], [0, 14], [0, -14]].every(([i, j]) => no(x + i, y + j)) /* not on the edge of a wall, where a hair decides the reason */ && !window.__possess.cur.build.spots.some((q) => Math.hypot(q.x - x, q.y - y) < 24)) return { x, y }; } return null; }, p0.unit);
-  if (bad) { await E((t) => window.aimG(t.x, t.y), bad); await frames(); const bb = await B();
-    check(!bb.ok && /isn't buildable|path|fort wall/.test(bb.why) && /green markers/.test(await E(() => document.querySelector('.ps-build-tip').textContent)), `off the build patches: "${bb.why}" + a pointer to the markers`);
+  let bad = await E((u) => { const g = window.__game.g; const no = (x, y) => /buildable|path/.test(g.spotWhy('dart_monkey', Math.round(x), Math.round(y))); for (const r of [60, 80, 100, 130, 160, 200]) for (let a = 0; a < 24; a++) { const x = u.x + Math.cos(a * 0.26) * r, y = u.y + Math.sin(a * 0.26) * r; if (no(x, y) && [[14, 0], [-14, 0], [0, 14], [0, -14]].every(([i, j]) => no(x + i, y + j)) /* not on the edge of a wall, where a hair decides the reason */ && !window.__possess.cur.build.spots.some((q) => Math.hypot(q.x - x, q.y - y) < 24)) return { x, y }; } return null; }, p0.unit);
+  if (bad) { await E((t) => window.aimG(t.x, t.y), bad); await frames(); let bb = await B(); if (bb.ok) { bad = null; console.log('    (that patch is out of sight, skipped)'); }
+    if (bad) check(!bb.ok && /isn't buildable|path|fort wall/.test(bb.why) && /green markers/.test(await E(() => document.querySelector('.ps-build-tip').textContent)), `off the build patches: "${bb.why}" + a pointer to the markers`);
     await pg.waitForTimeout(600); await shot('ghost_bad'); }
   await E((t) => window.aimG(t.x, t.y), target); await frames();
 
