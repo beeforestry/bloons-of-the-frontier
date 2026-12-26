@@ -143,6 +143,12 @@ export class Night {
     glow.name = 'lamps'; for (const b of [...bodies, glow]) { b.computeBoundingSphere(); this.group.add(b); }
   }
   /** Re-assert night lighting after async loads (the HDR environment sets its own intensity). */
+  private keen = false;
+  /** t241: whoever plays a monster has no lamp on a gun: its eyes take in more of the dark. */
+  eyes(on: boolean) {
+    if (on === this.keen) return; this.keen = on; const k = on ? 1 : -1;
+    this.c.renderer.toneMappingExposure *= 1.6 ** k; this.c.scene.traverse((o) => { const h = o as THREE.HemisphereLight; if (h.isHemisphereLight) h.intensity *= 1.9 ** k; });
+  }
   envLoaded() { this.c.scene.environmentIntensity = NIGHT.env; }
   private nightSky() {
     const sky = this.c.sky; if (!sky) return;

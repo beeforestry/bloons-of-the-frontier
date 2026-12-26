@@ -30,10 +30,10 @@ export interface OvMonster { id: string; name: string; /** health in the wild */
   bite: number; every: number; ability: string; abilCd: number; /** second ability (R / 2) */ /** what its click does, if not a bite */ hit?: string; ability2?: string; abil2Cd?: number; /** t237: a boss's third attack (F / 3) */ ability3?: string; abil3Cd?: number; icons: [string, string?, string?];
   blurb: string; portrait: string; /** t197: a boss: a longer wait, and only one player at a time */ boss?: true; /** t210: flies over everything and rams */ fly?: true }
 export const OV_MONSTERS: OvMonster[] = [
-  { id: 'scavenger', name: 'Scavenger', hp: 80, risen: 900, mps: 7.4, run: 9.8, bite: 10, every: 0.5, icons: ['💨'], ability: 'Skitter', abilCd: 5, blurb: 'Fastest. Weak bite: swarm with the hive.', portrait: 'assets/v3/bug_scavenger.webp' },
-  { id: 'hunter', name: 'Hunter', hp: 140, risen: 1400, mps: 6.2, run: 8.6, bite: 18, every: 0.7, icons: ['🐾'], ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
-  { id: 'charger', name: 'Charger', hp: 340, risen: 3000, mps: 5.2, run: 7.2, bite: 32, every: 0.95, icons: ['🐂'], ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
-  { id: 'brood', name: 'Brood Sac', hp: 260, risen: 2600, mps: 4.8, run: 6.6, bite: 10, every: 0.7, icons: ['🥚', '🪲'], ability: 'Spawn a twin', abilCd: 1.6, ability2: 'Spawn scavengers', abil2Cd: 14, blurb: 'Lays copies of itself as fast as you can press, up to ten that hunt with you. Also births three Scavengers.', portrait: 'assets/v3/bug_brood.webp' },
+  { id: 'scavenger', name: 'Scavenger', hp: 80, risen: 2400, mps: 7.4, run: 9.8, bite: 10, every: 0.5, icons: ['💨'], ability: 'Skitter', abilCd: 5, blurb: 'Fastest. Weak bite: swarm with the hive.', portrait: 'assets/v3/bug_scavenger.webp' },
+  { id: 'hunter', name: 'Hunter', hp: 140, risen: 3200, mps: 6.2, run: 8.6, bite: 18, every: 0.7, icons: ['🐾'], ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
+  { id: 'charger', name: 'Charger', hp: 340, risen: 6500, mps: 5.2, run: 7.2, bite: 32, every: 0.95, icons: ['🐂'], ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
+  { id: 'brood', name: 'Brood Sac', hp: 260, risen: 5000, mps: 4.8, run: 6.6, bite: 10, every: 0.7, icons: ['🥚', '🪲'], ability: 'Spawn a twin', abilCd: 1.6, ability2: 'Spawn scavengers', abil2Cd: 14, blurb: 'Lays copies of itself as fast as you can press, up to ten that hunt with you. Also births three Scavengers.', portrait: 'assets/v3/bug_brood.webp' },
   { id: 'apiarist', name: 'Beekeeper', hp: 520, risen: 4500, mps: 5.0, run: 7.0, bite: 16, every: 0.7, icons: ['💨', '🐝'], ability: 'Hive smoke', abilCd: 7, ability2: 'Bee swarm', abil2Cd: 9, blurb: 'A huge choking smoke: whoever breathes it walks and shoots at half speed, cannot heal and burns away. Its bees chase survivors over walls.', portrait: 'assets/v3/bug_apiarist.webp' },
   { id: 'bile_titan', name: 'Bile Titan', hp: 7800, mps: 4.8, run: 7.4, bite: 42, every: 1.2, icons: ['🧪', '🥚', '🌧'], ability: 'Acid burst', abilCd: 8, ability2: 'Hatch swarm', abil2Cd: 18, ability3: 'Acid rain', abil3Cd: 12, blurb: 'Its steps crush whoever is underfoot. Spits acid over a wide patch in front of it.', portrait: 'assets/v3/bug_titan.webp', boss: true },
   { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 9000, mps: 5.0, run: 7.2, bite: 46, every: 1.3, icons: ['🔴', '🐛', '🔥'], ability: 'Hive laser', abilCd: 9, ability2: 'Release hunters', abil2Cd: 18, ability3: 'Laser sweep', abil3Cd: 13, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
@@ -258,7 +258,7 @@ export const OV_LAYOUTS: Record<string, OvLayout> = {
     spawns: {
       bastion: [[2434, 1634], [1994, 2134], [2534, 2166], [2182, 1858], [2262, 2114], [2346, 2278]],
       plaza: [[2526, 1358], [2606, 1790], [2666, 1578], [2510, 1654]],
-      outer: [[2078, 654], [2182, 2626], [3390, 1618], [2314, 1630], [2858, 2202], [2846, 1130], [1698, 2274], [2862, 1670], [2050, 1182], [2182, 2166], [2434, 942], [3230, 2010]],
+      outer: [[2078, 654], [2182, 2626], [3390, 1618], [2282, 1646], [2858, 2202], [2846, 1130], [1698, 2274], [2862, 1670], [2050, 1182], [2434, 942], [3230, 2010]], // t241: two were shut in by the walls
     },
   },
 };

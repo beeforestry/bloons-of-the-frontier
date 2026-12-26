@@ -442,7 +442,7 @@ export class Possess {
   private ray = new THREE.Raycaster(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3s = new THREE.Vector3();
 
   /** t237: what you are now (the world stays; this can change) */
-  private become(obj: Target) { this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.isFly = obj instanceof Enemy && !!ovMonster(obj.data.id).fly; this.third = obj instanceof Tower || (obj instanceof Enemy && (!!obj.data.boss || obj.data.id === 'apiarist')); }
+  private become(obj: Target) { this.obj = obj; this.isTower = obj instanceof Tower; this.isBug = obj instanceof Enemy; this.isFly = obj instanceof Enemy && !!ovMonster(obj.data.id).fly; this.third = obj instanceof Tower || obj instanceof Enemy; } // t241: every monster, the small bugs too
   constructor(public host: PossessHost, obj: Target, opts: PossessOpts = {}) {
     leafClear.value = 0; this.g = host.g; this.obj = obj; this.become(obj); this.ovr = !!opts.overrun; S = this.g.map.mpp ?? 0.05;
     this.g.footRule = (u, x0, y0, x1, y1) => u === this.obj && !this.spec && this.footBlocked(x0, y0, x1, y1);
@@ -997,7 +997,7 @@ export class Possess {
       // eye just behind the head: the front ~third of the body shows under the crosshair
       model.position.set(-(box.min.x + box.max.x) / 2, -box.min.y - this.bugEye - h * 0.14, -box.min.z - len * 0.4);
       if (this.third) { // t210: its own body stands in the world like everyone else's: the camera turns around a point over its head
-        const q = o.data.boss ? 1 : 2 / h; this.body = { h: h * q, len: len * q }; this.bugEye = this.isFly ? h * 0.42 : h * q * 1.06;
+        const q = o.data.id === 'apiarist' ? 2 / h : 1; this.body = { h: h * q, len: len * q }; this.bugEye = this.isFly ? h * 0.42 : Math.max(1.05, h * q * 1.06);
         return swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_' + glb, 0.01);
       }
       model.traverse((x) => { x.castShadow = false; });
@@ -2386,7 +2386,7 @@ export class Possess {
     if (o instanceof Tower) this.sizeUp(o);
     const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.isFly, g.shakeScale, eye.x, eye.z, !this.inVehicle); if (this.isBug && !this.isFly) eye.y = Math.max(eye.y, standH(g.map, o.x, o.y) + 0.35); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
     if (!this.isTower && !this.inVehicle && !this.third) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
-    this.rideCamera(dt); if (this.third) this.follow(dt, eye);
+    this.rideCamera(dt); this.night?.eyes(this.isBug); if (this.third) this.follow(dt, eye);
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     // crosshair ray -> enemy under the crosshair (manual direct hit) / aim point on the ground
     this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
@@ -3434,6 +3434,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
    *  takes its pitch / roll, seen from wherever you are looking (look out the side on a camber and the view tips that way). */
   /** t210: third person: behind and above the boss you play, closer when a wall is in the way. Moves `eye` to where the camera is. */
   private follow(dt: number, eye: THREE.Vector3) {
+    if (this.isBug && this.undead) { const w = this.enemySets.get(this.obj.data.id); if (w?.skin) { const h = (w.top ?? 1) * w.skin.scale; this.body = { h, len: h * 0.5 }; this.bugEye = Math.max(1.05, h * 1.06); } } // t241: at night on El Morro its body is one of the Hollow Garrison
     const B = this.body, back = new THREE.Vector3(0, 0, 1).applyEuler(this.camera.rotation), far = this.isTower ? Math.min(24, Math.max(4.2, B.h * 1.3 + B.len * 0.75)) * (this.canScope ? 1 - ease(this.adsK) : 1) : Math.max(3.6, this.isFly ? B.len * 0.95 + B.h * 0.5 : B.h * 1.75 + B.len * 0.55);
     const w = this.occl.hit(this.camera.position, back, far + 0.4), b = this.isTower ? this.baseBehind(this.camera.position, back, far + 0.4) : Infinity, want = Math.max(this.isTower ? 0.05 : 0.5, Math.min(w ? w.dist - 0.35 : far, b - 0.35, far));
     this.specD = want < this.specD ? want : this.specD + (want - this.specD) * Math.min(1, dt * 4);

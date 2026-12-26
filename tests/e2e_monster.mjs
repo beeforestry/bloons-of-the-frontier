@@ -55,10 +55,10 @@ const use = (E, key, sec, dist) => E(async ([key, sec, dist]) => {
   delete u.takeDamage; return { hit, mobs: o.ov.mobs.size - m0, lobs, smoked, cd: [e.ov.abilCd, e.ov.abil2Cd] };
 }, [key, sec, dist]);
 /** t211: bosses and the Beekeeper are played from behind: the camera hangs back, the whole body is on screen, and turning the view turns around it. */
-const behind = async (E, check, pg) => {
+const behind = async (E, check, pg, tall = 0.35) => {
   await E(() => { const c = window.__possess.cur; c.yaw = -Math.PI / 2; c.pitch = -0.12; }); await pg.waitForTimeout(700);
   const r = await E(() => { const c = window.__possess.cur, e = c.obj, S = window.__overrun.ov.S, p = c.camera.position, f = p.clone().set(e.x * S, 0, e.y * S), d = Math.hypot(p.x - f.x, p.z - f.z), top = f.clone(), foot = f.clone(), g = e.ov.alt ?? c.standAt(e.x, e.y); foot.y = g; top.y = g + c.body.h; for (const v of [top, foot]) v.project(c.camera); const q = c.camera.getWorldDirection(p.clone()); return { third: c.third, d, over: c.camera.position.y - c.standAt(p.x / S, p.z / S), top: top.y, foot: foot.y, x: (top.x + foot.x) / 2, ahead: q.x, shown: !c.hideMe, vm: c.vm.kind }; });
-  check(r.third && r.shown && r.d > 2.5 && r.over > 0.4 && r.ahead > 0.9 && Math.abs(r.x) < 0.45 && r.top < 1.02 && r.top - r.foot > 0.35, `…seen from ${r.d.toFixed(1)} m behind, whole body in the picture (top ${r.top.toFixed(2)}, feet ${r.foot.toFixed(2)} of ±1)`);
+  check(r.third && r.shown && r.d > 2.5 && r.over > 0.4 && r.ahead > 0.9 && Math.abs(r.x) < 0.45 && r.top < 1.02 && r.top - r.foot > tall, `…seen from ${r.d.toFixed(1)} m behind, whole body in the picture (top ${r.top.toFixed(2)}, feet ${r.foot.toFixed(2)} of ±1)`);
 };
 const SPRINT = 5.1; // m/s, a Frontier Marine flat out (the fastest survivor on foot runs 6.2)
 
@@ -66,7 +66,7 @@ const parts = {
   insects: () => session('the insects', {}, async ({ pg, E, shot, check, start, be, pace, open }) => {
     await start(); const at = await open(); check(!!at, `an open spot (${at?.bs.toFixed(1)} m of relief)`);
     for (const [id, walk, run] of [['scavenger', 7, 9], ['hunter', 5.8, 8], ['charger', 4.8, 6.6], ['brood', 4.4, 6]]) {
-      await be(id); const a = await pace(false), b = await pace(true); check(a > walk && b > run && b > SPRINT, `…${a.toFixed(1)} m/s walking, ${b.toFixed(1)} running (a marine sprints ${SPRINT})`);
+      await be(id); await behind(E, check, pg, 0.15); { const hp = await E(() => window.__overrun.ov.me.enemy.maxHp); check(hp >= 2400, `${id}: ${hp} health, more than any trooper`); } const a = await pace(false), b = await pace(true); check(a > walk && b > run && b > SPRINT, `…${a.toFixed(1)} m/s walking, ${b.toFixed(1)} running (a marine sprints ${SPRINT})`);
       if (id === 'hunter') {
         await pg.keyboard.down('Shift'); await pg.keyboard.down('w'); await pg.waitForTimeout(500); const v = await E(() => [window.__possess.cur.ctl.sprint, window.__possess.cur.sprintK, document.querySelectorAll('.ps-abil button').length]); await shot('hunter_run'); await pg.keyboard.up('w'); await pg.keyboard.up('Shift');
         check(v[0] && v[1] > 0.4, 'Shift + W runs');
