@@ -730,6 +730,12 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### AI enemies (t242)
+- **AI enemies** (0 to 7) in the survival menu and in an online room put AI players on the hive's side. They rise as monsters (one of them as a boss at most), hunt with their abilities, and rise again after every fall; unlike people they never turn human. They take no seat on the team and never hold the boss place against a person.
+- The first rises after 10 s, the others 15 s apart, at 40 % health and damage growing to a player monster's full strength after 4 minutes; no bosses in the first 75 s (`HIVE_AI` in `src/overrun/data.ts`).
+- Fixed: kills had stopped counting for medals and streaks (since t240).
+- Tests: `tests/e2e_hiveai.mjs [tropical|morro]`, `tests/e2e_hiveai_mp.py`.
+
 ### The small bugs, from behind and tougher (t241)
 - The Scavenger, Hunter, Charger and Brood Sac are played in third person like the bosses, so you see them walk and bite. On El Morro at night the body is one of the Hollow Garrison and the camera sizes to it. Monsters see better in the dark (`Night.eyes`), as they carry no flashlight.
 - Health as a player's body: Scavenger 900 -> 2400, Hunter 1400 -> 3200, Brood Sac 2600 -> 5000, Charger 3000 -> 6500 (`risen` in `src/overrun/data.ts`). The wild ones keep theirs: rounds grow in numbers, not health.

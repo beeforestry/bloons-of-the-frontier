@@ -531,9 +531,9 @@ export class BotBrains {
   of(p: OvPlayer) { return this.heads.get(p.pid); }
   step(dt: number) {
     const t0 = performance.now(), map = this.ov.g.map;
-    if (!this.off && map.id === 'morro' && hasFine(map) && this.ov.players.some((p) => p.bot)) (this.foot ??= new Ground(this.ov)).update();
+    if (!this.off && map.id === 'morro' && hasFine(map) && this.ov.players.some((p) => p.bot && !p.hive)) (this.foot ??= new Ground(this.ov)).update();
     for (const p of this.ov.players) {
-      if (!p.bot) continue;
+      if (!p.bot || p.hive) continue;
       let b = this.heads.get(p.pid); if (!b) { b = new Brain(this.ov, p, this.ground); this.heads.set(p.pid, b); }
       if (this.off) { const u = p.unit; if (u?.alive) { if (!u.manual) b.take(u); const m = u.manual!; m.mx = m.my = 0; m.fire = false; } continue; }
       b.step(dt);

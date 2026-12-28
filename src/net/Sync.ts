@@ -40,7 +40,7 @@ import type { Vec } from '../core/types';
 import { DEATH_CAUSES } from '../systems/Deaths';
 
 export type Mode = 'coop' | 'versus' | 'overrun';
-export interface MpSettings { mode: Mode; map: string; diff: DifficultyId; credits: number; waveTimer: number; speed: 1 | 2; matchMin: number; hostRole: 'defender' | 'invader'; /** t78 Overrun: AI squadmates */ ovBots?: number; /** t215 day / night, for everybody in the room */ time?: DayTime }
+export interface MpSettings { mode: Mode; map: string; diff: DifficultyId; credits: number; waveTimer: number; speed: 1 | 2; matchMin: number; hostRole: 'defender' | 'invader'; /** t78 Overrun: AI squadmates */ ovBots?: number; /** t242: AI players on the hive's side */ ovHive?: number; /** t215 day / night, for everybody in the room */ time?: DayTime }
 export interface PlayerInfo { pid: number; name: string; ready: boolean; /** t234: their name and friend code */ nick?: string; code?: string }
 export const DEFAULT_SETTINGS: MpSettings = { mode: 'coop', map: 'tropical', diff: 'medium', credits: 650, waveTimer: 25, speed: 1, matchMin: 8, hostRole: 'defender' };
 export const SNAP_HZ = 15, SNAP_HZ_BIG = 10; // a phone hosting five or more players has to upload all of it

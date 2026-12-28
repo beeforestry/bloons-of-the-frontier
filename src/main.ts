@@ -51,7 +51,7 @@ import { OV_DEFAULT_MIN } from './overrun/data';
 import type { Unit } from './entities/Unit';
 import type { Enemy } from './entities/Enemy';
 /** t78 Overrun (single player / offline): map, match length, AI squadmates. */
-export interface OvStart { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number; time?: DayTime }
+export interface OvStart { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number; hive?: number; time?: DayTime }
 import { DAY_NIGHT, asTime, keepTime, lastTime, type DayTime } from './data/daytime';
 import { readSave, writeSave, clearSave, applySave, snapshot, type SaveData } from './game/Save';
 installConsoleCapture(); try { watchForCrash(); } catch { /* no storage */ }
@@ -165,8 +165,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   // Multiplayer: host-authoritative sync (single player never creates it)
   const sync = mp ? new Sync(g, mp.net, mp.settings, mp.players, mp.localPid, mp.resume) : null;
   const ov = ovMode ? new Overrun(g, mp
-    ? { minutes: mp.settings.matchMin ?? OV_DEFAULT_MIN, bots: mp.settings.ovBots ?? 0, humans: mp.players.map((p) => p.pid), localPid: mp.localPid }
-    : { rounds: ovs!.rounds, hiveRounds: ovs!.hiveRounds, minutes: ovs!.minutes, bots: ovs!.bots, humans: [0], localPid: 0 }) : null;
+    ? { minutes: mp.settings.matchMin ?? OV_DEFAULT_MIN, bots: mp.settings.ovBots ?? 0, hive: mp.settings.ovHive ?? 0, humans: mp.players.map((p) => p.pid), localPid: mp.localPid }
+    : { rounds: ovs!.rounds, hiveRounds: ovs!.hiveRounds, minutes: ovs!.minutes, bots: ovs!.bots, hive: ovs!.hive, humans: [0], localPid: 0 }) : null;
   if (ov && !mp) g.waves.start = () => false;
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const view: ViewState = { placing: null, deploying: null, hoverCell: null, mouse: null, selTower: null, selSquad: null, selBuilding: null, selPad: null, power: null, rallyFor: null,

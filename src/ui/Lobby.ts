@@ -11,7 +11,7 @@ import { PCOLORS, PNAMES, MAX_TEAM, maxSeats } from '../core/players';
 import { friends } from '../net/friends';
 import { self, readCard } from '../net/names';
 import { assetUrl } from '../assetUrl';
-import { OV_MAPS, OV_DEFAULT_MIN, OV_LIMITS } from '../overrun/data';
+import { HIVE_AI, OV_MAPS, OV_DEFAULT_MIN, OV_LIMITS } from '../overrun/data';
 import { tabRoom, setTabRoom, savedRoom, dropRoom, asHost, takeAsked, howFar, type RoomSave } from '../net/room';
 import { DAY_NIGHT, asTime, keepTime, lastTime, type DayTime } from '../data/daytime';
 
@@ -30,7 +30,7 @@ export class Lobby {
   code = '';
   status = '';
   private el: HTMLElement;
-  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number; time?: DayTime }) => void) {
+  constructor(private onStart: (s: MpStart) => void, private onSolo?: (o: { rounds?: boolean; hiveRounds?: boolean; map: string; minutes: number; bots: number; hive?: number; time?: DayTime }) => void) {
     const modes = document.createElement('div');
     modes.id = 'modes';
     modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'Tower defense mode');
@@ -125,6 +125,7 @@ export class Lobby {
         <label>Map ${sel('ov-map', OV_MAPS.map((m) => [m, mapName(m)]), s.map)}</label>
         <label>Time limit ${sel('ov-min', OV_LIMITS, s.matchMin || OV_DEFAULT_MIN)}</label>
         <label>AI squadmates ${sel('ov-bots', botOpts(MAX_TEAM - 1), s.ovBots ?? 1)}</label>
+        <label>AI enemies ${sel('ov-foes', botOpts(HIVE_AI.max), s.ovHive ?? 0)}</label>
         <label>Time of day ${sel('ov-time', OV_TIMES, s.time ?? '')}</label>
       </div>
       <div class="launcher-step">2 · Choose a solo survival game</div>
@@ -133,7 +134,7 @@ export class Lobby {
         <button class="survival-game" id="ov-hive"><img src="${assetUrl('assets/v3/bug_titan.webp')}" alt=""><span><b>Hive Rounds</b><small>Endless waves · survival with AI squadmates</small></span><span aria-hidden="true">→</span></button>
         <button class="survival-game" id="ov-solo"><img src="${assetUrl('assets/v3/marine_1.webp')}" alt=""><span><b>Overrun</b><small>Hold out as long as you can, or until the time limit you set · with AI squadmates</small></span><span aria-hidden="true">→</span></button>
       </div>
-      <p class="hint">Breakwater uses your selected map. The time limit applies to Overrun; AI squadmates are available in Hive Rounds and Overrun. By default Hive Rounds on El Morro is played at night and Breakwater at sunset.</p>
+      <p class="hint">Breakwater uses your selected map. The time limit applies to Overrun; AI squadmates and AI enemies are available in Hive Rounds and Overrun. AI enemies play for the hive: they rise as monsters and bosses, use their attacks and keep coming back, stronger as the match goes on. One or two make a good fight; five or more are brutal. By default Hive Rounds on El Morro is played at night and Breakwater at sunset.</p>
     </div>`;
   }
   private renderEntry() {
@@ -148,11 +149,11 @@ export class Lobby {
     (this.el.querySelector('#mp-host') as HTMLElement).onclick = () => void this.host();
     if (ovr) {
       const v = (id: string) => (this.el.querySelector('#' + id) as HTMLSelectElement).value;
-      const keep = () => { this.settings.map = resolveMapId(v('ov-map')); this.settings.matchMin = +v('ov-min'); this.settings.ovBots = +v('ov-bots'); this.settings.time = asTime(v('ov-time')); keepTime('survival', this.settings.time); };
-      for (const id of ['ov-map', 'ov-min', 'ov-bots', 'ov-time']) (this.el.querySelector('#' + id) as HTMLSelectElement).onchange = keep;
+      const keep = () => { this.settings.map = resolveMapId(v('ov-map')); this.settings.matchMin = +v('ov-min'); this.settings.ovBots = +v('ov-bots'); this.settings.ovHive = +v('ov-foes'); this.settings.time = asTime(v('ov-time')); keepTime('survival', this.settings.time); };
+      for (const id of ['ov-map', 'ov-min', 'ov-bots', 'ov-foes', 'ov-time']) (this.el.querySelector('#' + id) as HTMLSelectElement).onchange = keep;
       (this.el.querySelector('#ov-rounds') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: 0, rounds: true, time: this.settings.time }); };
-      (this.el.querySelector('#ov-hive') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: this.settings.ovBots ?? 0, hiveRounds: true, time: this.settings.time }); };
-      (this.el.querySelector('#ov-solo') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: this.settings.matchMin, bots: this.settings.ovBots ?? 0, time: this.settings.time }); };
+      (this.el.querySelector('#ov-hive') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: this.settings.ovBots ?? 0, hive: this.settings.ovHive ?? 0, hiveRounds: true, time: this.settings.time }); };
+      (this.el.querySelector('#ov-solo') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: this.settings.matchMin, bots: this.settings.ovBots ?? 0, hive: this.settings.ovHive ?? 0, time: this.settings.time }); };
     }
     const inp = this.el.querySelector('#mp-code') as HTMLInputElement;
     (this.el.querySelector('#mp-joinb') as HTMLElement).onclick = () => { if (this.joining) return; if (/^\d{4}$/.test(inp.value.trim())) void this.join(inp.value.trim()); else this.setStatus('⚠ Enter the 4-digit room code'); };
@@ -320,6 +321,7 @@ export class Lobby {
         <label>Map ${sel('set-map', MAPS.filter((m) => OV_MAPS.includes(m.id)).map((m) => [m.id, m.name]), s.map)}</label>
         <label>Match ${sel('set-match', [...OV_LIMITS, [0, '🪲 Hive Rounds']], s.matchMin)}</label>
         <label>AI squadmates ${sel('set-bots', botOpts(MAX_TEAM - this.players.length), Math.min(s.ovBots ?? 0, MAX_TEAM - this.players.length))}</label>
+        <label>AI enemies ${sel('set-foes', botOpts(HIVE_AI.max), s.ovHive ?? 0)}</label>
         <label>Time of day ${sel('set-time', OV_TIMES, s.time ?? '')}</label>` : `
         <label>Map ${sel('set-map', MAPS.map((m) => [m.id, m.name]), s.map)}</label>
         <label>Difficulty ${sel('set-diff', DIFFICULTIES.map((d) => [d.id, `${d.icon} ${d.name}`]), s.diff)}</label>
@@ -352,7 +354,7 @@ export class Lobby {
     const st = $('btn-mpstart'); if (st) st.onclick = () => { if (!this.canStart) return; for (const p of this.players) this.net!.send(p.pid, { t: 'start', settings: this.settings, players: this.players }); this.launch(); };
     if (host) {
       const bind = (id: string, k: keyof MpSettings, num = false) => { const e = $(id) as HTMLSelectElement | null; if (e) e.onchange = () => { (this.settings as unknown as Record<string, unknown>)[k] = num ? +e.value : e.value; if (k === 'map') this.settings.map = resolveMapId(this.settings.map); this.pushLobby(); }; };
-      bind('set-map', 'map'); bind('set-diff', 'diff'); bind('set-credits', 'credits', true); bind('set-timer', 'waveTimer', true); bind('set-match', 'matchMin', true); bind('set-role', 'hostRole'); bind('set-speed', 'speed', true); bind('set-bots', 'ovBots', true); bind('set-time', 'time');
+      bind('set-map', 'map'); bind('set-diff', 'diff'); bind('set-credits', 'credits', true); bind('set-timer', 'waveTimer', true); bind('set-match', 'matchMin', true); bind('set-role', 'hostRole'); bind('set-speed', 'speed', true); bind('set-bots', 'ovBots', true); bind('set-foes', 'ovHive', true); bind('set-time', 'time');
     }
   }
   private launch() {
