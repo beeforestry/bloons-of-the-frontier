@@ -316,6 +316,7 @@ selected), and the tower panel lists "Neighbour effects". Tuning: `PROX` in `src
 - **🔥 Rage** (button or **X**): all towers fire 50% faster for 9 s, then a 30 s cooldown. Shared by the team in co-op.
 - **Crit:** 10% at the start, rising 0.4% per wave to 33%. Crits deal ×2.5 and show ✦ popups. The top bar shows the current %.
 - **Knockback:** Flame Melon Mortar and Battle Tank push enemies back along their road. Bosses resist, and repeated pushes weaken (no stun-lock).
+- **Bullet knockback in PvP (t248):** in survival, a monster another person plays takes 40% of a bullet's shove, and shots never slide it faster than it walks. AI monsters and the horde take the full shove (`PVP_PUSH` in `src/entities/Enemy.ts`, test: `node --import tsx tests/pvp_push.ts`).
 - **Sell:** always 70% of everything invested (upgrades, branch, fusion and recipe fees). The button shows both numbers.
 
 ## Death effects (t107)

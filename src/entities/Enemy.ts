@@ -21,6 +21,9 @@ import { KNOCK } from '../systems/Boosts';
 /** t177 weakspots (first-person shots): the glowing spot on a limb (zone 'head') = critical hit; legs have their own integrity pool (fraction of max HP)
  *  and, once broken, the mob is crippled to `slow` of its speed (bosses `bossSlow`). Leg hits also deal `legDmg` to the body. */
 export const WEAK = { crit: 1.9, legDmg: 1.15, leg: 0.3, legHeavy: 0.36, legBoss: 0.42, slow: 0.45, bossSlow: 0.6 };
+/** t248: player against player: how much of a bullet's shove a monster played by another person takes, and the fastest (m/s) shots can ever slide it:
+ *  slower than the slowest monster walks, so it always gains ground under fire. AI monsters and the horde keep the full shove. */
+export const PVP_PUSH = { k: 0.4, capMps: 3.5 } as const;
 import { newElemState, onHit as elemOnHit, preHit as elemPreHit, tick as elemTick, type ElemState } from '../systems/Elements';
 /** Anything that can physically hold a ground enemy (troops, Wall-Nut barriers). */
 export interface Blocker { x: number; y: number; alive: boolean; garrison: unknown; takeDamage(g: Game, n: number): unknown; /** t214: a troop can catch the jaws on its shield */ bitten?(g: Game, n: number, e: Enemy): void }
@@ -161,9 +164,11 @@ export class Enemy {
     const mps = id === 'scorpion' ? 9 : id === 'sniper_monkey' ? 6.5 : id === 'spartan' ? 4.5 : id === 'warthog' ? 2.6 : 3.2;
     const heavy = this.data.boss ? 0.35 : this.data.heavy ? 0.6 : 1;
     const mpp = g.map.mpp ?? 0.05;
-    const v = (mps / mpp) * heavy * (1 - this.pushRes) * (hit.crit ? 1.2 : 1);
+    // t248: a monster another person is playing is shoved much less, and no hail of bullets outpaces its walk
+    const foe = this.turnedBy >= 0 ? g.overrun?.player?.(this.turnedBy) : null, pvp = !!foe && !foe.bot;
+    const v = (mps / mpp) * (pvp ? PVP_PUSH.k : 1) * heavy * (1 - this.pushRes) * (hit.crit ? 1.2 : 1);
     this.pushRes = Math.min(0.7, this.pushRes + 0.12);
-    const cap = 11 / mpp, nx = this.pushX + (dx / L) * v, ny = this.pushY + (dy / L) * v, n = Math.hypot(nx, ny);
+    const cap = pvp ? Math.max(PVP_PUSH.capMps / mpp, Math.hypot(this.pushX, this.pushY)) : 11 / mpp, nx = this.pushX + (dx / L) * v, ny = this.pushY + (dy / L) * v, n = Math.hypot(nx, ny);
     if (n > cap) { this.pushX = nx * cap / n; this.pushY = ny * cap / n; } else { this.pushX = nx; this.pushY = ny; }
     this.hitFlash = Math.max(this.hitFlash, 0.12);
   }
