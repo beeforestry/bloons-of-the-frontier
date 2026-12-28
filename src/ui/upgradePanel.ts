@@ -14,7 +14,7 @@ export function pathRows(id: string, up: Up): PathRow[] {
   return ps.map((path, p) => {
     const s = shut(up, p), n = up[p];
     return { p, path, n, step: s ? null : stepAt(id, p, n) ?? null, done: s === 'done',
-      why: s === 'done' ? 'Finished' : s === 'side' ? `Stops here: ${ps[main!].name} is finished` : s === 'third' ? 'Closed: this tower already follows two paths' : '' };
+      why: s === 'done' ? 'Finished' : s === 'side' ? `Stops here: ${ps[main!].name} is finished` : s === 'third' ? 'This tower already follows two paths' : '' };
   });
 }
 /** Steps owned as dots: ●●○ */

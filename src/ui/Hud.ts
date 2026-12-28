@@ -48,7 +48,7 @@ const th = (key: string, tier = 0, size = 44) => { const k = `${key}|${tier}|${s
 function statLine(t: TowerTier, td?: TowerData): string {
   const s: string[] = [];
   const et = td ? elemTag(td, t.combat?.status) : ''; if (et) s.push(et);
-  if (t.combat) s.push(`⚔ ${t.combat.damage}${t.combat.shots && t.combat.shots > 1 ? '×' + t.combat.shots : ''}`, `⏱ ${t.combat.fireRate}/s`, `◎ ${t.combat.range}`, `➹ ${t.combat.pierce}`);
+  if (t.combat) s.push(`⚔ ${+t.combat.damage.toFixed(1)}${t.combat.shots && t.combat.shots > 1 ? '×' + t.combat.shots : ''}`, `⏱ ${+t.combat.fireRate.toFixed(1)}/s`, `◎ ${t.combat.range}`, `➹ ${t.combat.pierce}`);
   if (t.cover) s.push(`🛡 +${t.cover.bonusMaxHp}HP`, `◎ +${Math.round(t.cover.bonusRangePct * 100)}%`, `👤 ${t.cover.garrisonSlots}`);
   if (t.farm) s.push(`¢ ${t.farm.income}×${t.farm.payoutsPerMin}/min`, `+${t.farm.waveBonus}/wave`);
   if (t.aura) s.push(`🌿 ${t.aura.radius}: +${Math.round(t.aura.ratePct * 100)}% rate${t.aura.incomePct ? ` +${Math.round(t.aura.incomePct * 100)}% income` : ''}`);
@@ -67,7 +67,7 @@ function statLine(t: TowerTier, td?: TowerData): string {
   if (t.aura?.dmgPct) s.push(`🌿 +${Math.round(t.aura.dmgPct * 100)}% dmg`); if (t.cover?.dmgPct) s.push(`🛡 +${Math.round(t.cover.dmgPct * 100)}% dmg`); if (t.cover?.ratePct) s.push(`🛡 +${Math.round(t.cover.ratePct * 100)}% rate`);
   if (t.farm?.interest) s.push(`🏦 ${Math.round(t.farm.interest * 100)}% interest ≤¢${t.farm.interestCap}`); if (t.farm?.scrapWave) s.push(`🔩 +${t.farm.scrapWave}/wave`); if (t.farm?.hqHeal) s.push(`❤ HQ +${t.farm.hqHeal}/wave`); if (t.farm?.disc) s.push(`🏷 upgrades −${Math.round(t.farm.disc * 100)}%`);
   if (t.barrier) s.push(t.barrier.blast ? `💥 ${t.barrier.blast} r${t.barrier.blastRadius}` : `🧱 blocks ${t.barrier.blockCap}`);
-  s.push(`❤ ${t.maxHp}`);
+  if (!t.barrier) s.push(`❤ ${t.maxHp}`);
   return s.join(' · ');
 }
 function deltaLine(a: TowerTier, b: TowerTier, td?: TowerData): string {
@@ -80,10 +80,10 @@ function deltaLine(a: TowerTier, b: TowerTier, td?: TowerData): string {
     d.push(`<span class="dl"><b>${name}</b> ${v} <i class="${dv >= 0 ? 'up' : 'dn'}">${dv >= 0 ? '+' : ''}${dv}${pct ? '%' : ''}</i></span>`);
   };
   cmp('Dmg', a.combat?.damage, b.combat?.damage); cmp('Rate', a.combat?.fireRate, b.combat?.fireRate); cmp('Range', a.combat?.range, b.combat?.range);
-  cmp('Pierce', a.combat?.pierce, b.combat?.pierce); cmp('Shots', a.combat?.shots, b.combat?.shots); cmp('Splash', a.combat?.splash, b.combat?.splash);
+  cmp('Pierce', a.combat?.pierce, b.combat?.pierce); cmp('Shots', a.combat && (a.combat.shots ?? 1), b.combat && (b.combat.shots ?? 1)); cmp('Splash', a.combat?.splash ?? 0, b.combat?.splash);
   cmp('Aura', a.cover?.auraRadius, b.cover?.auraRadius); cmp('+HP', a.cover?.bonusMaxHp, b.cover?.bonusMaxHp); cmp('+Range', a.cover?.bonusRangePct, b.cover?.bonusRangePct, true);
   cmp('Slots', a.cover?.garrisonSlots, b.cover?.garrisonSlots); cmp('Income', a.farm?.income, b.farm?.income); cmp('Payouts/min', a.farm?.payoutsPerMin, b.farm?.payoutsPerMin);
-  cmp('Wave bonus', a.farm?.waveBonus, b.farm?.waveBonus); cmp('HP', a.maxHp, b.maxHp);
+  cmp('Wave bonus', a.farm?.waveBonus, b.farm?.waveBonus); if (!td || b.maxHp > a.maxHp * 1.2) cmp('HP', a.maxHp, b.maxHp); // (every upgrade adds a little)
   cmp('Aura', a.aura?.radius, b.aura?.radius); cmp('Aura rate', a.aura?.ratePct, b.aura?.ratePct, true); cmp('Aura income', a.aura?.incomePct, b.aura?.incomePct, true);
   cmp('Orb ⚡', a.orbs?.energy, b.orbs?.energy); cmp('Orbs/min', a.orbs?.perMin, b.orbs?.perMin);
   cmp('Status s', a.combat?.status, b.combat?.status); cmp('Knockback', a.combat?.knockback, b.combat?.knockback); cmp('Shred', a.combat?.armorShred, b.combat?.armorShred, true); cmp('Slow', a.combat?.slow, b.combat?.slow, true);
@@ -273,8 +273,8 @@ export class Hud {
     if (!b.alive || this.view.selBuilding || this.view.selPad) { this.view.selBarrier = null; return false; }
     const mine = g.net === 'solo' || b.owner === g.localPid, key = `br${b.uid}:${upKey(b.up)}:${this.afford(b)}:${this.allUp}:${mine}:${Math.ceil(b.hp)}`; if (key === this.lastSel) return true; this.lastSel = key;
     p.classList.add('show'); p.style.setProperty('--fc', factionInfo(b.data.faction).color);
-    p.innerHTML = `<div class="sp-head">${th(b.data.sprite, 0, 48)}<div><div class="sp-name">${b.t.name}</div><div class="sp-sub">${b.data.name} · ${upCount(b.up)}/5 upgrades · HP ${Math.ceil(b.hp)}/${b.maxHp}</div></div></div>
-      ${mine ? pathPanel(b, g, this.allUp, (q) => { const u = [...b.up] as typeof b.up; u[q]++; return deltaLine(b.t, buildTier(b.data, u), b.data); }) : ''}<div class="sp-stats">${statLine(b.t, b.data)}</div>`;
+    p.innerHTML = `<div class="sp-head">${th(b.data.sprite, 0, 48)}<div><div class="sp-name">${b.t.name}</div><div class="sp-sub">${upCount(b.up)}/5 upgrades</div></div></div>
+      ${mine ? pathPanel(b, g, this.allUp, (q) => { const u = [...b.up] as typeof b.up; u[q]++; return deltaLine(b.t, buildTier(b.data, u), b.data); }) : ''}<div class="sp-stats">HP ${Math.ceil(b.hp)}/${b.maxHp} · ${statLine(b.t, b.data)}</div>`;
     this.bindPaths(p, b); return true;
   }
   /** t-paths: is the full list of nine open? (stays that way from tower to tower) */

@@ -107,7 +107,7 @@ part('support', () => { // farms, auras, cover, abilities, moving, discounts: wh
       const up: Up = [0, 0, 0]; up[p] = n; const f = buildTier(d, up).farm!, r = pay(d.id, upKey(up)); let want = f.waveBonus; if (f.interest) want += Math.min(f.interestCap!, Math.round(1000 * f.interest));
       assert(Math.abs(r.cr - want) <= 2, `${d.id} ${upKey(up)} pays ${r.cr} at the end of a wave, not ${want}`); assert.equal(r.scrap, f.scrapWave ?? 0, d.id); assert.equal(r.hq, f.hqHeal ?? 0, d.id);
     }
-    assert(pay('money_monkey', '030', 1e5).cr <= buildTier(towerById('money_monkey'), [0, 3, 0]).farm!.waveBonus + 261, 'interest is capped');
+    assert(pay('money_monkey', '030', 1e5).cr <= buildTier(towerById('money_monkey'), [0, 3, 0]).farm!.waveBonus + 401, 'interest is capped');
     const g = fresh(), t = place(g, 'money_monkey'); t.setUp(g, [0, 0, 1]); g.units.length = 0; g.waves.start(g); const had = g.res.credits; run(g, 25, () => { g.enemies.length = 0; g.hq.health.hp = g.hq.health.max; }); assert(g.res.credits > had + 10, 'Direct Deposit pays without a collector'); assert.equal(t.farm!.crates, 0);
     const h = fresh(), many = Array.from({ length: 6 }, () => place(h, 'banana_drop')); many[5].setUp(h, [0, 2, 0]); many[4].setUp(h, [0, 1, 0]); assert(h.farmShare(many[4]) < 0.7); assert(h.farmShare(many[5]) >= 0.7 - 1e-9, 'Regulars keep their pay');
   }

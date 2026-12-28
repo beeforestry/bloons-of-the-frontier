@@ -95,7 +95,7 @@ with sync_playwright() as p:
         except Exception: return False
     def load(m='tropical'):
         pg.goto(URL + sep + f'map={m}&diff=medium', timeout=90000); pg.wait_for_function('window.__game', timeout=60000); pg.wait_for_timeout(800)
-    bi = lambda i: G(f'H.branchInfo({i})')
+    bi = lambda i: G(f'H.pathInfo({i})')
     warn = []
     DF = lambda: G('H.deathFx()')
     def arena(specs, frac=0.45, focus=1.7):

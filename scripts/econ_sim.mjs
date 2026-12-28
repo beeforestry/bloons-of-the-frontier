@@ -19,8 +19,8 @@ await pg.evaluate((max) => {
   window.__farm = () => { // farm first once six towers stand; whatever is left goes to the bot
     if (!max || g.towers.filter((t) => !t.t.farm).length < 6) return;
     for (let k = 0; k < 40; k++) {
-      const F = g.towers.filter((t) => t.t.farm), up = F.filter((t) => t.nextTier).sort((p, q) => p.nextTier.cost - q.nextTier.cost)[0];
-      if (up && g.res.credits >= up.nextTier.cost + 100) { up.upgrade(g, 0); continue; }
+      const F = g.towers.filter((t) => t.t.farm), up = F.filter((t) => t.canUp(0)).sort((p, q) => p.upCost(g, 0) - q.upCost(g, 0))[0];
+      if (up && g.res.credits >= up.upCost(g, 0) + 100) { up.upgrade(g, 0); continue; }
       const id = ids[i % 3]; if (F.length >= max || (up && F.length % 3 === 0 && F.length) || g.res.credits < H.towerCost(id) + 100) break;
       let ok = false; for (const p of spots) { const s = g.placementSpot(id, p); if (s && g.placeTower(id, s)) { ok = true; break; } } i++; if (!ok && i > 200) break;
     }

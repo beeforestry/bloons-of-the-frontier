@@ -95,7 +95,7 @@ with sync_playwright() as p:
         except Exception: return False
     def load(m='tropical'):
         pg.goto(URL + sep + f'map={m}&diff=medium', timeout=90000); pg.wait_for_function('window.__game', timeout=60000); pg.wait_for_timeout(800)
-    bi = lambda i: G(f'H.branchInfo({i})')
+    bi = lambda i: G(f'H.pathInfo({i})')
     warn = []
     pg.on('console', lambda m: warn.append(m.text) if '[validate]' in m.text else None)
     TAP = """(() => { const g = H.g; if (window.__tap) return; const P = Object.getPrototypeOf(g.enemies[0] || g.spawnEnemy('red', 10)); if (!g.enemies[0]) H.killAllEnemies();

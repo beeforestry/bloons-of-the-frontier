@@ -72,7 +72,7 @@ PLACE = """(id, lane, frac, off) => { const g = H.g, p = g.paths[lane];
 NEXTTO = """(id, i, k = 1) => { const g = H.g, a = g.towers[i], R = (g.towerRadius(id) + g.towerRadius(a.data.id) + 6) * k;
   for (let s = 0; s < 24; s++) { const an = s * Math.PI / 12, q = g.placementSpot(id, { x: a.x + Math.cos(an) * R, y: a.y + Math.sin(an) * R }); if (!q) continue;
     const t = g.placeTower(id, q); if (t) return g.towers.indexOf(t); } return -1; }"""
-MAXUP = "(i) => { const t = H.g.towers[i]; while (t.upgrade(H.g)) {} return t.tier; }"
+MAXUP = "(i) => { const t = H.g.towers[i]; while (t.upgrade(H.g, 0)) {} return t.tier; }"
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), headless=True, args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     ctx = b.new_context(viewport={'width': 1440, 'height': 860}); ctx.add_init_script("localStorage.setItem('bof.tutorialDone','1')")
@@ -234,7 +234,7 @@ with sync_playwright() as p:
             HP = PLACE.replace('H.g', '__game.g'); HN = NEXTTO.replace('H.g', '__game.g')
             # host pair (P1) + client pair (P2)
             h1 = host.evaluate(f'({HP})("dart_monkey", 0, 0.3, 64)'); h2 = host.evaluate(f'({HN})("dart_monkey", {h1})')
-            host.evaluate(f'(() => {{ for (const i of [{h1}, {h2}]) {{ const t = __game.g.towers[i]; while (t.upgrade(__game.g)) {{}} }} }})()')
+            host.evaluate(f'(() => {{ for (const i of [{h1}, {h2}]) {{ const t = __game.g.towers[i]; while (t.upgrade(__game.g, 0)) {{}} }} }})()')
             spot = host.evaluate(f"""(() => {{ const g = __game.g, p = g.paths[0]; for (const o of [64, 82, 100, -64, -82]) for (const dd of [0, 40, -40, 80]) {{
               const b = p.at(p.length * 0.6 + dd), x = b.x + Math.cos(b.ang + Math.PI / 2) * o, y = b.y + Math.sin(b.ang + Math.PI / 2) * o;
               const s = g.placementSpot('dart_monkey', {{ x, y }}); if (!s) continue; const R = g.towerRadius('dart_monkey') * 2 + 6;
@@ -244,9 +244,9 @@ with sync_playwright() as p:
                 cli.evaluate(f'__game.g.placeTower("dart_monkey", {json.dumps(spot[0])})'); time.sleep(0.6); cli.evaluate(f'__game.g.placeTower("dart_monkey", {json.dumps(spot[1])})')
                 check(bool(wait(host, '__game.g.towers.filter(t => t.owner === 1).length === 2', 8000)), 'client placed 2 Dart Monkeys (owner P2) on the host')
                 for _ in range(6):
-                    cli.evaluate('__game.g.towers.filter(t => t.owner === 1).forEach(t => t.upgrade(__game.g))'); time.sleep(0.5)
-                check(bool(wait(host, '__game.g.towers.filter(t => t.owner === 1 && t.isMaxTier).length === 2', 8000)), 'client upgraded both to max tier')
-                wait(cli, '__game.g.towers.filter(t => t.owner === 1 && t.isMaxTier).length === 2', 8000)
+                    cli.evaluate('__game.g.towers.filter(t => t.owner === 1).forEach(t => t.upgrade(__game.g, 0))'); time.sleep(0.5)
+                check(bool(wait(host, '__game.g.towers.filter(t => t.owner === 1 && t.main != null).length === 2', 8000)), 'client upgraded both to max tier')
+                wait(cli, '__game.g.towers.filter(t => t.owner === 1 && t.main != null).length === 2', 8000)
                 # client tries to fuse the host's pair -> denied
                 cli.evaluate('(() => { const g = __game.g, m = g.towers.filter(t => t.owner === 0); g.fuseTowers(m[0], m[1]); })()'); time.sleep(1)
                 check(host.evaluate('__game.g.towers.filter(t => t.fused).length') == 0, "client cannot fuse P1's towers")

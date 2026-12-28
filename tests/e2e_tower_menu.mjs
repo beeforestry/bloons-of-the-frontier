@@ -28,7 +28,7 @@ async function run(map, w, h, touch) {
     if (why) return { why }; const t = g.towers[g.towers.length - 1]; c.aimAt(t.x, t.y, c.eye().y - 0.5); return { why: '', uid: t.uid, pts: ov.me.points, towers: ov.me.towers };
   }, id);
   const st = (uid) => pg.evaluate((uid) => { const ov = window.__overrun.ov, t = window.__game.g.towers.find((x) => x.uid === uid), m = window.__possess.cur.towerMenu, el = document.querySelector('.ps-tower');
-    return { focus: m.focus?.uid === uid, shown: !el.hidden, text: el.innerText.replace(/\s+/g, ' '), n: el.querySelectorAll('button').length, pts: ov.me.points, towers: ov.me.towers, tier: t?.tier ?? -1, branch: t?.branch ?? null, name: t?.t.name, dmg: t?.t.combat?.damage, up: t ? ov.towerUpCost(t) : 0, sell: t ? ov.towerSell(t) : 0 }; }, uid);
+    return { focus: m.focus?.uid === uid, shown: !el.hidden, text: el.innerText.replace(/\s+/g, ' '), n: el.querySelectorAll('button').length, pts: ov.me.points, towers: ov.me.towers, tier: t?.tier ?? -1, ups: t?.up.join('') ?? '', name: t?.t.name, dmg: t?.t.combat?.damage, up: t ? ov.towerUpCost(t, 0) : 0, up1: t ? ov.towerUpCost(t, 1) : 0, sell: t ? ov.towerSell(t) : 0 }; }, uid);
   const act = async (a) => { if (touch) { const q = await pg.evaluate((a) => { const r = document.querySelector(`.ps-tower [data-a="${a}"]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, a); await pg.touchscreen.tap(q.x, q.y); } else await pg.keyboard.press({ 0: 'u', 1: 'i', sell: 'x', open: 'u', close: 'o' }[a]); await pg.waitForTimeout(350); };
   const until = (uid) => pg.waitForFunction((uid) => window.__possess.cur.towerMenu.focus?.uid === uid, uid, { timeout: 20000 }).then(() => true, () => false);
   const a = await put('dart_monkey'); if (a.why) { check(false, 'tower placed: ' + a.why); await ctx.close(); return; }
@@ -36,9 +36,9 @@ async function run(map, w, h, touch) {
   const box = () => pg.evaluate(() => { const r = document.querySelector('.ps-tower').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
   let q = await st(a.uid); const b0 = await box(); check(q.n === 1 && q.tier === 0 && b0[1] <= 40, `only a small button at first (${b0.join('×')}, ${q.text})`); if (shots) await pg.screenshot({ path: `${shots}/tm_${map}_${w}_shut.png` });
   if (!touch) { await act('sell'); await act('sell'); check((await st(a.uid)).tier === 0, 'X sells nothing while it is closed'); }
-  const pts0 = q.pts; await act('open'); q = await st(a.uid); check(q.n === 3 && q.tier === 0 && q.pts === pts0, `it opens the panel and buys nothing (${(await box()).join('×')})`);
+  const pts0 = q.pts; await act('open'); q = await st(a.uid); check(q.n === 5 && q.tier === 0 && q.pts === pts0, `it opens the panel and buys nothing (${(await box()).join('×')})`);
   await act('close'); q = await st(a.uid); check(q.n === 1 && q.shown, 'the X closes it again'); await act('open');
-  let s = await st(a.uid), p0 = s.pts, c0 = s.up; const t0 = s; check(s.shown && s.n === 3 && c0 === 140, `next tier and sell are offered (${s.text.slice(0, 90)})`);
+  let s = await st(a.uid), p0 = s.pts, c0 = s.up; const t0 = s; check(s.shown && s.n === 5 && c0 === 60, `three paths and sell are offered (${s.text.slice(0, 90)})`);
   if (shots) await pg.screenshot({ path: `${shots}/tm_${map}_${w}.png` });
   const clear = async (what) => {
     if (!touch) return;
@@ -46,12 +46,12 @@ async function run(map, w, h, touch) {
     const mid = await pg.evaluate(() => { const r = document.querySelector('.ps-tower').getBoundingClientRect(); return r.right < innerWidth / 2 - 12; });
     check(!hit.length && mid, `${what} covers no control nor the crosshair` + (hit.length ? ': ' + hit : ''));
   }; await clear('the panel');
-  await act('0'); s = await st(a.uid); check(s.tier === 1 && s.pts === p0 - c0, `upgrade to tier 2 costs ${c0} ★ (${p0} → ${s.pts})`);
-  check(s.n === 4, 'the last tier offers its two branches'); await clear('the branch panel'); if (shots) await pg.screenshot({ path: `${shots}/tm_${map}_${w}_branch.png` });
-  p0 = s.pts; c0 = s.up; await act('1'); s = await st(a.uid);
-  check(s.tier === 2 && s.branch === 1 && s.pts === p0 - c0, `branch 2 is taken for ${c0} ★ (${s.name})`);
-  check(s.dmg >= t0.dmg && s.text.includes('Fully upgraded'), `it hits at least as hard (${t0.dmg} → ${s.dmg}) and is maxed`);
-  p0 = s.pts; await act('sell'); let s2 = await st(a.uid); check(s2.tier === 2 && s2.pts === p0 && /again/i.test(s2.text), 'one sell press only asks');
+  await act('0'); s = await st(a.uid); check(s.tier === 1 && s.pts === p0 - c0, `the first step of path 1 costs ${c0} ★ (${p0} → ${s.pts})`);
+  await clear('the panel after an upgrade'); if (shots) await pg.screenshot({ path: `${shots}/tm_${map}_${w}_branch.png` });
+  p0 = s.pts; c0 = s.up1; await act('1'); s = await st(a.uid);
+  check(s.ups === '110' && s.pts === p0 - c0, `path 2 is taken for ${c0} ★ (${s.name})`);
+  check(s.dmg >= t0.dmg && s.n === 4 && /already follows two paths/.test(s.text), `it hits harder (${t0.dmg} → ${s.dmg}) and the third path is shut`);
+  p0 = s.pts; await act('sell'); let s2 = await st(a.uid); check(s2.tier === 1 && s2.pts === p0 && /again/i.test(s2.text), 'one sell press only asks');
   await act('sell'); s2 = await st(a.uid); check(s2.tier === -1 && s2.pts === p0 + s.sell && s2.towers === s.towers - 1 && !s2.shown, `the second sells it for ${s.sell} ★ and frees a slot`);
   if (!touch) {
     const b = await put('stone_wall'); await until(b.uid); await act('open');

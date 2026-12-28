@@ -50,7 +50,7 @@ npx tsx scripts/validate-selftest.ts   # proves the validator catches a bad upgr
 - **Drag to place (BTD6 style):** press a tower card and drag it onto the map. The ghost and range ring follow the pointer, and releasing
   on open ground builds the tower (Shift keeps placing). Drag back onto the panel to cancel. A plain click on a card still works.
 - **Pops:** every combat tower counts the layers and bugs it popped (💥 in the tower panel, kept through fusions).
-- **Branch hotkeys:** at a tier-3 choice, `,` buys branch A and `.` buys branch B.
+- **Upgrade hotkeys:** `,` `.` `/` buy the next step of the selected tower's three paths; `U` goes on with the path you started.
 
 ## Hive Rounds (Overrun, first person)
 Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for endless round-based survival in first person:
@@ -212,7 +212,7 @@ the buttons for whatever you are doing.
 | View / Back | **HUD focus mode**: every button (sell, branches, research, troops, powers…) with D-pad + Ⓐ | | leave HUD mode |
 | Start / Menu | pause menu | pause | resume |
 
-When a tower reaches its tier-3 choice, Ⓧ jumps straight to the two branch buttons. Picking a card, troop or power in HUD mode
+With a tower selected, Ⓧ jumps to its three upgrade paths: D-pad picks, Ⓐ buys, Ⓑ goes back. Picking a card, troop or power in HUD mode
 drops you back on the map, ready to place. Code: `src/ui/Gamepad.ts` (polling, spatial menu navigation, hint bar), the 2D
 handler in `src/main.ts`, the first-person handler in `src/fps/Possess.ts`. Test: `npm run test:pad` (a synthetic pad drives
 the menu, building, upgrades, zoom, pause, early call, HUD mode and first person).
@@ -223,12 +223,12 @@ See `docs/DESIGN.md` for the architecture.
 Some towers stamp an element status on what they hit; a second, different status on the same enemy triggers a combo.
 Open **⚗ Element combos** on the main menu, or **⚗ ?** in a selected tower's panel, for the in-game guide (English + Spanish).
 
-| Status | Towers (tier that unlocks it) |
+| Status | Towers (upgrade that unlocks it) |
 |---|---|
-| 💧 Soaked | Tidebreaker Destroyer (all), Corrosive Glue Slinger (tier 2+) |
-| 🔥 Burning (damage over time) | Flame Melon Mortar (all), Bulwark Battle Tank (tier 3, incendiary shells) |
-| ❄ Chilled | Frost Oakshield Bastion (all) |
-| ⚡ Shocked | Tesla Coil (all), Harbor Beacon (tier 2+), Rail Lance Emplacement (tier 2+) |
+| 💧 Soaked | Tidebreaker Destroyer |
+| 🔥 Burning (damage over time) | Flame Melon Mortar; upgrades of the Arcane Scout, Solar Pea, Gatling Berry, Sunflower, Harbor Beacon |
+| ❄ Chilled | Frost Oakshield Bastion; Shadow Scout (Frost Kunai) |
+| ⚡ Shocked | Tesla Coil; upgrades of the Arcane Scout, Rail Lance, Harbor Beacon |
 
 | Combo | Recipe | Effect |
 |---|---|---|
@@ -243,17 +243,16 @@ The idea comes from **[Lightkeepers](https://github.com/vega-star/lightkeepers)*
 No code or art was taken from it; this is our own implementation.
 
 ## Tower fusion + predictive aiming (t104)
-**Fusion.** Build two towers of the same type, take both to their last tier, and put them side by side (their footprints
+**Fusion.** Build two towers of the same type, finish the same upgrade path on both, and put them side by side (their footprints
 touching, up to 40 px apart). Select either one: the panel shows **⚛ Fuse with neighbour** with the fee and the stat
 changes, and a dashed gold line marks the partner. Fusing merges the partner into the selected tower and frees its spot.
-- Fused tower: ×1.4 damage, +10% fire rate, +8% range, +1 pierce/chain, ×1.2 splash, ×1.8 HP, and every other stat at least
-  as good (support auras, farm income ×2.1, slows capped at 75%). Visual level +1, model 15% bigger, gold glow.
-- Overall about 2× one max tower (the pair's power in one spot). Fee: 40% of one tower's full price (e.g. Dart Scout ¢390,
-  Apex Laser Scout ¢2,685). Sell value stays 70% of everything
+- Fused tower: ×1.3 damage, +7% fire rate, +6% range, +1 pierce/chain, ×1.15 splash, ×1.6 HP, and every other stat at least
+  as good (support auras, farm income ×1.8, slows capped at 75%). Visual level +1, model 15% bigger, gold glow.
+- Overall about 2× one max tower (the pair's power in one spot). Fee: 40% of one tower's full price (e.g. a Dart Scout with one finished path ¢405). Sell value stays 70% of everything
   invested (both towers + fee).
 - Look: gold aura with counter-rotating rings, orbiting sparks and a ★ medallion in 2D; gold halo rings, a light column and
   a ★ badge over the model in first person; the name gets "★ Fused".
-- Same owner only (co-op), not path objects or single-use pods, a fused tower can't fuse again. Save/Continue and co-op
+- Same owner only (co-op), not path objects or single-use pods, a fused tower can't fuse again but may still finish its second path. Save/Continue and co-op
   sync keep the fused state. Data: `src/data/fusion.ts`; the validator checks that every fused tier is strictly stronger.
 
 **Predictive aiming.** Towers with finite-speed projectiles now lead their target: `Enemy.predict(t)` walks the enemy
@@ -263,34 +262,19 @@ predicted point. Troop rifles lead too. Hitscan and beam weapons, boomerangs and
 person, a shot with the crosshair on an enemy leads it; a free crosshair shot goes exactly where you aim.
 Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9% → 94.4%, Isla de Cabras 83.1% → 90.5%.
 
-## Tier-3 specializations, hidden fusions, neighbour effects (t105)
-**Specializations.** 16 towers pick one of two permanent branches when they buy their last tier (the panel shows two
-buttons with the stat changes; the U hotkey won't pick for you). Every branch is strictly stronger than tier 2 and at
-least as strong as the old plain tier 3 (about +5% to +30% power; element branches trade raw power for a status).
-Branches get a coloured ground ring plus a shield emblem with their initials in 2D, and a coloured halo plus the same
-emblem over the model in first person.
+## Upgrade paths, hidden fusions, neighbour effects
+**Paths.** Every tower (farms, cover, support and the two road objects too) has three paths of three upgrades. One path can go to its
+end, a second one up to its 2nd upgrade, the third stays shut: six finished builds per tower, five upgrades at most. The last step of a path
+changes how the tower plays and gives it its name, a coloured ground ring and an emblem; stars at its feet show the steps in the colours of
+their paths. Oakshields and Burst Berries are upgraded by clicking them on the road (map view only).
+- Content: `src/data/upgrades/*.ts`, in a one-line notation (`c: 'damage*1.5 pierce+2 hot=1'`). System and rule: `src/data/paths.ts`.
+  What a step adds to a hit (marks, stuns, sparks, finishing blows): `src/game/pathFx.ts`. Panel: `src/ui/upgradePanel.ts`.
+- `npm run validate` checks every step from every build the rule allows (no stat down, power up, looks up), unique names, fused builds.
+- `Tower.tier` (0 to 2) only picks the model: 1 from the first step, 2 with a finished path. AI squadmates follow `planNext`.
+- Old saves and rooms: tier 2 comes back as two steps, the last tier as that path finished (branch B = path 2).
+- The full list with prices: `npx tsx scripts/upgrades-md.ts > upgrades.md`. Test: `npm run test:paths`.
 
-| Tower | Branch A | Branch B |
-|---|---|---|
-| Dart Scout | Longshot Marksman (×1.18 dmg, +6% range) | Rapid Volley (+23% rate) |
-| Shadow Scout | Frost Kunai (❄ Chilled, +25% slow) | Shadow Blade (×1.21 dmg) |
-| Arcane Scout | Stormcaller (⚡ Shocked) | Pyromancer (🔥 Burning, ×1.18 splash) |
-| Apex Laser Scout | Plasma Lance (×1.21 dmg) | Hyper Beam (+21% rate) |
-| Marksman Scout | Deadeye (×1.25 dmg) | Suppressor (+21% rate, slow) |
-| Glaive Scout | Razor Arc | Twin Glaives |
-| Solar Pea Fusion | Sunburst (stronger sun aura) | Gatling Pods |
-| Gatling Cherry Bomber | Firestorm (🔥) | Overclock |
-| Flame Melon Mortar | Napalm Melons (longer burn) | Siege Melons |
-| Tesla Coil | Arc Web (+2 chain) | Overcharge |
-| Autoturret / Flak / Tank / Destroyer | Hailstorm / Skyshredder / Siege Breaker / Tidal Barrage | AP Rounds / Flak Barrage / Hunter Killer / Broadside |
-| Corrosive Glue Slinger | Corrosive Vat | Tar Pit |
-| Frost Oakshield Bastion | Glacier Keep (cover) | Permafrost (ice shots) |
-
-Fusion rule: two specialised towers fuse only if they took the same branch. A specialised pair's fusion multipliers are
-halved, so the fused result is still about 2× one max tower. Data: `src/data/specs.ts`. The validator checks both branches
-against tier 2 (no stat down, power up, looks up) and checks every fused branch.
-
-**Hidden fusions.** Two different max-tier towers of the same owner, side by side, can react into a tower that is never sold
+**Hidden fusions.** Two different towers of the same owner, side by side, each with any path finished, can react into a tower that is never sold
 in the shop. The panel shows **⚛ Fuse with … → ???** (and a violet link line) until you have made it once on this browser
 (`localStorage` `bof.recipes`); after that it shows the name. The ⚗ guide has an almanac with hints and discovered entries.
 
@@ -613,10 +597,9 @@ The survivor build menu grows from 16 to 21 base-tier towers (still 8 at once). 
 Test: `npm run build && node tests/e2e_turrets.mjs`.
 
 ## Upgrade and sell towers in first person (t193)
-Survival towers used to stay at their base tier for the whole match. Look at one of **your own** towers from within 8 m and a panel offers its next tier and a sale (`src/fps/towerMenu.ts`; the host decides in `Overrun.manageTower`).
-- **Price:** the shop price scaled by the tower-defence price steps (Dart Scout 120 ★, then 140 and 320). Hive Rounds multiplies it by 4 like the shop. Selling returns half of everything the tower cost and frees its slot.
-- **Last tier:** towers with two branches let you pick one, for good.
-- **Keys:** `U` upgrade / branch 1, `I` branch 2, `X` twice sell. **Controller:** Y, D-pad up, D-pad down twice. **Phone:** tap the panel.
+Survival towers used to stay at their base tier for the whole match. Look at one of **your own** towers from within 8 m and a panel offers the next step of its three paths and a sale (`src/fps/towerMenu.ts`; the host decides in `Overrun.manageTower`).
+- **Price:** the shop price scaled by the tower-defence price steps (Dart Scout 120 ★, first upgrade 60). Hive Rounds multiplies it by 4 like the shop. Selling returns half of everything the tower cost and frees its slot.
+- **Keys:** `U` / `I` / `K` the three paths, `X` twice sell. **Controller:** Y / D-pad up / D-pad right, D-pad down twice sells. **Phone:** tap the panel.
 
 Tests: `npm run build && npm run test:towermenu`; two players: `python tests/e2e_tower_menu_mp.py`.
 

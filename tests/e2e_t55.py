@@ -49,10 +49,10 @@ with sync_playwright() as p:
     ids = ['dart_monkey', 'sniper_monkey', 'dart_monkey']
     for (c, r, _), tid in zip(cells, ids): G(f'H.placeTower("{tid}", {c}, {r})')
     G('H.g.towers[0].upgrade(H.g); H.g.towers[0].upgrade(H.g); H.g.towers[1].upgrade(H.g); H.g.towers[2].targeting = H.g.towers[2].targeting === "strong" ? "last" : "strong"')
-    G('H.selectTower(2)'); pg.wait_for_selector('#sp-up', state='attached', timeout=5000); pg.locator('#sp-up').scroll_into_view_if_needed(); pg.hover('#sp-up'); pg.wait_for_timeout(400)
-    tip = pg.get_attribute('#sp-up', 'title') or ''; chips = pg.locator('#sp-up .delta i.up').count()
+    G('H.selectTower(2)'); pg.wait_for_selector('#sel-panel [data-path]', state='attached', timeout=5000); pg.locator('#sel-panel [data-path]').first.scroll_into_view_if_needed(); pg.hover('#sel-panel [data-path]'); pg.wait_for_timeout(400)
+    tip = pg.locator('#sel-panel .up-row .delta').first.inner_text(); chips = pg.locator('#sel-panel .up-row .delta i.up').count()
     check('→' in tip and chips >= 1, f'upgrade tooltip with stat deltas ({tip[:60]}…, {chips} + chips)')
-    box = pg.locator('#sel-panel').bounding_box() or pg.locator('#sp-up').bounding_box()
+    box = pg.locator('#sel-panel').bounding_box() or pg.locator('#sel-panel [data-path]').first.bounding_box()
     shot(pg, 'upgrade_tooltip', clip={'x': max(0, box['x'] - 10), 'y': max(0, box['y'] - 10), 'width': min(560, box['width'] + 20), 'height': min(700, box['height'] + 20)})
     G('H.setSpeed(0)'); G('(() => { const p = H.lanePoint(0, 0.45); H.camFocus(p.x, p.y, 1.4); for (let i = 0; i < 3; i++) H.g.fx({ kind: i ? "boom_fire" : "boom", x: p.x + i * 50 - 50, y: p.y + (i % 2) * 30, r: 60 + i * 10, dur: 0.6 }); for (const e of H.g.effects) e.t = 0.12; })()')
     pg.wait_for_timeout(250); shot(pg, 'explosion_fx'); G('H.setSpeed(1)')
