@@ -30,7 +30,7 @@ import { Squad, Unit } from '../entities/Unit';
 import { Tower } from '../entities/Tower';
 import { unitById } from '../data/units';
 import { towerById } from '../data/towers';
-import { isLine, nextStep, ownedSteps, upFromTier, upKey } from '../data/paths';
+import { ownedSteps, stepAt, upFromTier, upKey } from '../data/paths';
 import { ENEMIES } from '../data/enemies';
 import { dist } from '../core/math';
 import { MAX_TEAM } from '../core/players';
@@ -464,7 +464,7 @@ export class Overrun {
     return Math.max(10, Math.round((credits / t.data.tiers[0].cost) * it.cost / 10) * 10) * (this.shopCost(it) / it.cost);
   }
   /** ★ for the next step of path `p` (none given = the one an AI would take); Infinity = shut. */
-  towerUpCost(t: Tower, p: number | null = t.plan) { return p == null || !t.canUp(p) ? Infinity : this.stepStars(t, nextStep(t.data.id, t.up, p)!.cost); }
+  towerUpCost(t: Tower, p: number | null = t.plan) { return p == null || !t.canUp(p) ? Infinity : this.stepStars(t, stepAt(t.data.id, p, t.up[p])!.cost); }
   /** Selling gives back half of what the tower and its upgrades cost. */
   towerSell(t: Tower) { const it = OV_SHOP.find((s) => s.id === t.data.id); return it ? Math.floor((this.shopCost(it) + ownedSteps(t.data.id, t.up).reduce((a, s) => a + this.stepStars(t, s.cost), 0)) / 2) : 0; }
   private manageTower(p: OvPlayer, a: 'upgrade' | 'sell', uid: number, path: number | null): string {
@@ -481,7 +481,7 @@ export class Overrun {
     }
     const p2 = path ?? t.plan, cost = this.towerUpCost(t, p2);
     if (!t.open.length) return 'Already fully upgraded';
-    if (p2 == null || !isFinite(cost)) return isLine(t.data.id) ? 'Upgrade it once first' : 'That path is closed: one path to the end, a second one up to step 2';
+    if (p2 == null || !isFinite(cost)) return 'That path is closed: one path to the end, a second one up to step 2';
     if (p.points < cost) return `Need ${cost} ★ (have ${p.points})`;
     p.points -= cost; t.raise(g, p2); g.sfx('upgrade', t.x, t.y);
     return '';

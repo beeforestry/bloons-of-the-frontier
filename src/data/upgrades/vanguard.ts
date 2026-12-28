@@ -72,6 +72,20 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
       { name: 'Paint the Target', cost: 320, blurb: 'Whatever it hits takes 15% more damage from everyone.', c: 'mark=0.15 damage*1.15' },
       { name: 'Level the Guns', cost: 960, blurb: 'It can fire at the ground too.', c: 'ground=1 fireRate*1.3 damage*1.3' } ] },
   ],
+  unsc_tank: [
+    { key: 'siege', name: 'Siege Gun', icon: '💥', color: '#ffb35a', steps: [
+      { name: 'Long Gun', cost: 395, blurb: 'Shells hit 70% harder.', c: 'damage*1.7' },
+      { name: 'High Explosive', cost: 720, blurb: 'Shells explode on impact and hit 25% harder.', c: 'blast=44 damage*1.25' },
+      { name: 'Siege Breaker', cost: 2160, blurb: 'A giant shell: wide blast, every 4th one stuns, +30% to bosses.', c: 'damage*3.1 blast*1.35 stun=0.9 bossDmg+0.3' } ] },
+    { key: 'hunter', name: 'Hunter Killer', icon: '🎯', color: '#7affc8', steps: [
+      { name: 'Autoloader', cost: 395, blurb: 'Fires 50% faster.', c: 'fireRate*1.5' },
+      { name: 'Tuned Engine', cost: 720, blurb: 'Drives 60% faster, 12% more reach, +45% damage.', c: 'drive=0.6 range*1.12 damage*1.45' },
+      { name: 'Roof Gunner', cost: 2160, blurb: 'A gunner on the roof picks his own targets while the main gun fires faster.', c: 'mgDamage=8 mgRate=6 mgRange=220 mgPierce=2 fireRate*1.35' } ] },
+    { key: 'bunker', name: 'Rolling Bunker', icon: '🛡', color: '#8fb8ff', steps: [
+      { name: 'Extra Plates', cost: 390, blurb: '60% more health, +25% damage.', c: 'damage*1.25', hp: 1.6 },
+      { name: 'Plate Cracker', cost: 715, blurb: 'Shells tear off armour and hit 50% harder.', c: 'armorShred+0.5 damage*1.5' },
+      { name: 'Mobile Command', cost: 2155, blurb: 'Carries 2 troops and shields everyone around it wherever it drives.', c: 'damage*2.2 fireRate*1.4', v: 'auraRadius=170 bonusMaxHp=45 bonusRangePct=0.12 garrisonSlots=2 garrisonProtect=0.65 garrisonRangePct=0.25 regen=4 dmgPct=0.08', hp: 1.3 } ] },
+  ],
   unsc_heli: [
     { key: 'rockets', name: 'Rocket Rails', icon: '🚀', color: '#ff8a5a', steps: [
       { name: 'Rocket Pods', cost: 335, blurb: 'Every 4th shot is an exploding rocket.', c: 'rockets=0.25 damage*1.15' },

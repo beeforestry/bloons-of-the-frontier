@@ -7,7 +7,8 @@ import { scaledRange, SCALE } from '../core/scale';
 import { SIGNAL } from '../overrun/Rounds';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
-import { buildMark, isLine, PATHS, upCount, type Up } from '../data/paths';
+import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
+import { buildMark, PATHS, upCount, type Up } from '../data/paths';
 import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { RIFT, type Flight, type Wreck } from '../game/rift';
@@ -745,6 +746,7 @@ export class Renderer {
   /** Tower art: painted 3/4 body (flips to face the target), turret heads rotate on their base,
    *  idle breathing, fire recoil (squash + kick back), muzzle flash for gun-type towers. */
   private towerImg(key: string, tier: number, x: number, y: number, vis: TierVisual, aim: number, flash: boolean, recoil = 0, phase = 0, an?: TowerAnim) {
+    if (key === 'proc:unsc_tank' && this.bulwark(tier, x, y, vis, aim, recoil)) return;
     if (key === 'proc:unsc_tank' || key === 'proc:unsc_heli') { this.vehicle(key.slice(10), tier, x, y, vis, aim, recoil, phase); return; }
     if (key === 'proc:unsc_destroyer' || key === 'proc:unsc_beacon') { this.naval(key.slice(10), tier, x, y, vis, aim, recoil, phase); return; }
     const c = this.ctx, sz = TOWER_PX * (vis.scale ?? 1), footY = y + 20;
@@ -904,9 +906,23 @@ export class Renderer {
       c.fillStyle = gr; c.beginPath(); c.ellipse(x, y, L * 0.5, B * 0.9, 0, 0, 7); c.fill();
     }
   }
+  /** The Bulwark Battle Tank in the look of its upgrades (bulwarkArt.ts); it faces left or right. False = pictures not there yet. */
+  private bulwark(look: number, x: number, y: number, vis: TierVisual, aim: number, recoil: number): boolean {
+    const im = IMG['bulwark_' + look]; if (!im) return false;
+    const c = this.ctx, w = BULWARK_W * (vis.scale ?? 1), h = w * im.height / im.width, [fx, fy] = BULWARK_FOOT, dir = Math.cos(aim) < -0.15 ? -1 : 1, gy = y + 6, bx = x - dir * recoil * 6;
+    if (vis.glow) {
+      const gr = c.createRadialGradient(x, gy, 6, x, gy, w * 0.62); gr.addColorStop(0, vis.glow + '55'); gr.addColorStop(1, vis.glow + '00');
+      c.fillStyle = gr; c.beginPath(); c.ellipse(x, gy, w * 0.62, w * 0.4, 0, 0, 7); c.fill();
+    }
+    this.shadowAt(x + 3, gy + h * 0.07, w * 0.46, h * 0.24, 0.45); this.topY = gy - h * (fy - 0.06);
+    c.save(); c.translate(bx, gy); c.scale(dir, 1); c.drawImage(im, -fx * w, -fy * h, w, h); c.restore();
+    if (recoil > 0.55) { const m = BULWARK_MUZZLE[look] ?? BULWARK_MUZZLE[0]; this.additive(IMG.fx_muzzle, bx + dir * (m[0] - fx + 0.05) * w, gy + (m[1] - fy) * h, look % 3 === 0 && look ? 66 : 52, dir < 0 ? Math.PI - 0.35 : 0.35, (recoil - 0.55) / 0.45); }
+    return true;
+  }
   /** t42/t64: painted v3 tank/heli when available (flip to face target); else 16-yaw mil sheets. */
   private vehicle(k: string, tier: number, x: number, y: number, vis: TierVisual, aim: number, recoil: number, phase: number) {
     const c = this.ctx, time = this.g.time + phase, heli = k === 'heli';
+    if (!heli) tier = tier ? Math.min(2, tier > 2 ? ((tier - 1) % 3 ? 1 : 2) : tier) : 0;
     const painted = body('unsc_' + k, tier);
     const m = MIL[`${k}_${tier}`], im = IMG[`mil:${k}_${tier}`];
     const ppm = (m?.ppm ?? 25) * MIL_K, el = m?.elev ?? 0.72, se = Math.sin(el), ce = Math.cos(el);
@@ -998,7 +1014,7 @@ export class Renderer {
       c.fillStyle = 'rgba(230,210,160,0.55)';
       for (let i = 0; i < 4; i++) { const k = i / 4; c.beginPath(); c.arc(t.slide.fx + (t.x - t.slide.fx) * k, t.slide.fy + (t.y - t.slide.fy) * k + 18, 4 + i * 2, 0, 7); c.fill(); }
     }
-    const big = (t.data.footprint ?? 1) > 1, top = big ? (t.data.airborne ? 230 : 140) : 38, pw = big ? 2.6 : 1;
+    const big = (t.data.footprint ?? 1) > 1, tank = t.data.id === 'unsc_tank', top = tank ? 80 : big ? (t.data.airborne ? 230 : 140) : 38, pw = big ? 2.6 : 1;
     if (this.g.net !== 'solo' && this.g.mode === 'coop') this.ownerRing(t.x, t.y + 18, 30 * pw, PCOLORS[t.owner] ?? '#fff');
     const bm = buildMark(t);
     if (this.g.rageT > 0 && t.t.combat) { // t106 Rage: flickering red-orange heat ring under every gun
@@ -1011,10 +1027,10 @@ export class Renderer {
     if (t.fused) this.fusedAura(t, pw, big ? 6 : 18); else if (bm) this.specAura(t, pw, big ? 6 : 18, bm.color, !!t.data.hidden);
     if (sel && !t.fused && t.main != null) { const fp = this.g.fusionPartner(t); if (fp) this.fusionLink(t, fp); const rp = this.g.recipePartner(t); if (rp) this.fusionLink(t, rp.o, isDiscovered(rp.r.id) ? towerById(rp.r.id).mark?.color ?? '#c9a6ff' : '#c9a6ff'); }
     if (t.disabled) c.globalAlpha = 0.55;
-    this.topY = t.y - top; this.towerImg(t.data.sprite, t.data.lookTier ?? t.tier, t.x, t.y, t.t.visual, t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged });
+    this.topY = t.y - top; this.towerImg(t.data.sprite, t.look, t.x, t.y, t.t.visual, t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged });
     if (t.hypno) { const n = t.hypno.mine.filter((e) => e.alive).length; if (n) this.label(t.x, t.y - 44, '🌀'.repeat(n), '#ff7ae6', 11); }
     c.globalAlpha = 1;
-    if (isLine(t.data.id)) this.pips(t.x, t.y + (big ? 74 : 26), t.tier, t.t.visual.glow); else this.stepPips(t.x, t.y + (big ? 74 : 26), t.data.id, t.up);
+    this.stepPips(t.x, t.y + (tank ? 54 : big ? 74 : 26), t.data.id, t.up);
     if (t.fused) this.fusedBadge(t.x + 22 * pw, t.y - top + 6);
     if (bm) this.specBadge(t.x - (t.fused ? 22 : -22) * pw, t.y - top + 6, bm.color, bm.glyph);
     if (t.possessedBy >= 0) this.possessBadge(t.x, t.y - top - 16, t.possessedBy);

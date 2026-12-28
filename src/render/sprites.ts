@@ -48,6 +48,7 @@ export async function loadSprites(mapImages: string[], awaitMaps = true) {
     if (painted) IMG[`unsc_${k}_icon_${t}`] = painted;
     else { const f = milFrame(`${k}_${t}`, 14); if (f) IMG[`unsc_${k}_icon_${t}`] = f; }
   }
+  for (let i = 0; i < 10; i++) { const im = IMG[`bulwark_${i}`]; if (im) IMG[`unsc_tank_icon_${i}`] = trimmed(im); } // the tank tower's own looks (its map pictures have room around them)
   for (let t = 0; t < 3; t++) {
     IMG[`unsc_destroyer_icon_${t}`] = IMG[`unsc_destroyer_${t}`] ?? navalIcon('destroyer', t);
     IMG[`unsc_beacon_icon_${t}`] = IMG[`unsc_beacon_${t}`] ?? navalIcon('beacon', t);
@@ -91,6 +92,12 @@ function turretIcon(k: string, t: number) {
   if (b) g.drawImage(b, (256 - b.width) / 2, 256 - b.height);
   if (h) { const s = 230 / h.width; g.save(); g.translate(128, 256 - (b?.height ?? 120) * 0.62); g.rotate(-0.35); g.drawImage(h, -h.width * s * HEAD_PIVOT, -h.height * s / 2, h.width * s, h.height * s); g.restore(); }
   return c;
+}
+/** A picture without the empty room around it, for the menus. */
+function trimmed(im: Img): Img {
+  const [c, g] = canvas(im.width, im.height); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 90) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 <= x0) return im; const [o, q] = canvas(x1 - x0 + 1, y1 - y0 + 1); q.drawImage(c, -x0, -y0); return o;
 }
 /** One yaw frame of a military sheet cut out to its own canvas (HUD icons). */
 function milFrame(k: string, i: number) {

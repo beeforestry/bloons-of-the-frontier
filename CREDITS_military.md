@@ -352,3 +352,10 @@ The painting was supplied by the project owner (their own upload). Everything el
 
 ## Supply Depot (2026-12-28)
 - `public/assets/glb/tower_unsc_depot_{0,1,2}.glb` — original project art modelled in Blender after our own `public/assets/v3/unsc_depot_{0,1,2}.webp`, with procedurally generated textures. Source: `art_src/glb_depot1228/`. No third-party assets.
+
+## Bulwark Battle Tank, new graphics (Dec 28, 2026)
+Map pictures `public/assets/v3/bulwark_0..9.webp` and first-person models `public/assets/glb/bulwark_0..9.glb`: original work, modelled, painted and rendered in
+Blender 5.3 (Cycles) by our own scripts in `art_src/glb_bulwark/` (`parts.py`, `tank.py`, `render.py`, `post.py`, `bake.py`, `pack.mjs`). All paint is procedural.
+No third-party meshes, textures, photos or AI images; not modelled on a tank from another game or film. The sun on the bow is the game's own emblem, and the
+domed lookout of Mobile Command takes its idea from the garitas of El Morro.
+The earlier tank art (`v3/unsc_tank_*.webp`, `military/tank_*`, see t42, t64, t65) stays in use for the Bulwark Scorpion troop and the wrecks on the maps.

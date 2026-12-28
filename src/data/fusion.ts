@@ -6,7 +6,7 @@
 // Fee = 40% of what the survivor cost. Sell value stays 70% of everything invested (both towers + fee).
 // =============================================================================
 import type { TowerData, TowerTier } from '../core/types';
-import { PATHS, buildTier, isLine, upKey, upSpent, type Up } from './paths';
+import { PATHS, buildTier, upKey, upSpent, type Up } from './paths';
 
 export const FUSION = {
   /** Fee as a fraction of the surviving tower's price (with its upgrades). */
@@ -32,15 +32,13 @@ const round = (n: number) => Math.round(n * 100) / 100;
 
 /** The multipliers are softened a little: a finished path is already strong, and the result should be about twice one tower, not more. */
 export const FUSE_SOFT = 0.75;
-/** For a tower that still has its old line of upgrades (paths.ts LINES). */
-const LINE_SOFT = 0.5;
 function boost(o: Record<string, unknown>, soft = FUSE_SOFT): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(o)) {
     if (typeof v === 'number') {
       let n = v * (1 + ((MUL[k] ?? 1.15) - 1) * soft) + (ADD[k] ?? 0);
       if (CAP[k] != null) n = Math.max(v, Math.min(CAP[k], n));
-      out[k] = Math.max(v, WHOLE.has(k) && soft !== LINE_SOFT ? Math.round(n) : round(n));
+      out[k] = Math.max(v, WHOLE.has(k) ? Math.round(n) : round(n));
     } else if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = boost(v as Record<string, unknown>, soft); // e.g. tank roof MG
     else out[k] = v;
   }
@@ -51,12 +49,12 @@ const cache = new Map<string, TowerTier>();
 /** The fused version of a build. */
 export function fusedTier(d: TowerData, up: Up): TowerTier {
   const key = d.id + upKey(up); let t = cache.get(key); if (t) return t;
-  const line = isLine(d.id), sf = line ? LINE_SOFT : FUSE_SOFT, last = buildTier(d, up), b = <K extends 'combat' | 'cover' | 'farm' | 'aura' | 'orbs' | 'hypno' | 'zone'>(k: K): TowerTier[K] => last[k] && (boost(last[k] as unknown as Record<string, unknown>, sf) as unknown as TowerTier[K]);
+  const last = buildTier(d, up), b = <K extends 'combat' | 'cover' | 'farm' | 'aura' | 'orbs' | 'hypno' | 'zone'>(k: K): TowerTier[K] => last[k] && (boost(last[k] as unknown as Record<string, unknown>) as unknown as TowerTier[K]);
   t = {
     ...last,
     name: `${last.name} ★ Fused`,
-    blurb: line ? 'Two same-branch towers forged into one: ×1.2 damage, +5% fire rate, +4% range, +1 pierce, ×1.4 armour (on top of the branch).' : 'Two towers with the same finished path, forged into one: ×1.3 damage, faster, farther, +1 pierce, ×1.6 armour.',
-    maxHp: Math.round(last.maxHp * (1 + 0.8 * sf)),
+    blurb: 'Two towers with the same finished path, forged into one: ×1.3 damage, faster, farther, +1 pierce, ×1.6 armour.',
+    maxHp: Math.round(last.maxHp * (1 + 0.8 * FUSE_SOFT)),
     visual: { ...last.visual, level: last.visual.level + 1, scale: round((last.visual.scale ?? 1) * 1.15), glow: FUSION.glow },
     combat: b('combat'), cover: b('cover'), farm: b('farm'), aura: b('aura'), orbs: b('orbs'), hypno: b('hypno'), zone: b('zone'),
   };

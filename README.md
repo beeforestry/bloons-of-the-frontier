@@ -263,13 +263,12 @@ person, a shot with the crosshair on an enemy leads it; a free crosshair shot go
 Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9% → 94.4%, Isla de Cabras 83.1% → 90.5%.
 
 ## Upgrade paths, hidden fusions, neighbour effects
-**Paths.** Every tower except the Bulwark Battle Tank (farms, cover, support and the two road objects too) has three paths of three upgrades. One path can go to its
+**Paths.** Every tower (farms, cover, support and the two road objects too) has three paths of three upgrades. One path can go to its
 end, a second one up to its 2nd upgrade, the third stays shut: six finished builds per tower, five upgrades at most. The last step of a path
 changes how the tower plays and gives it its name, a coloured ground ring and an emblem; stars at its feet show the steps in the colours of
 their paths. Oakshields and Burst Berries are upgraded by clicking them on the road (map view only).
 - Content: `src/data/upgrades/*.ts`, in a one-line notation (`c: 'damage*1.5 pierce+2 hot=1'`). System and rule: `src/data/paths.ts`.
   What a step adds to a hit (marks, stuns, sparks, finishing blows): `src/game/pathFx.ts`. Panel: `src/ui/upgradePanel.ts`.
-- The Battle Tank keeps its single line (tier 2, then Siege Breaker or Hunter Killer) until its new graphics are ready: `src/data/upgrades/tankLine.ts`, `LINES` in `paths.ts`.
 - `npm run validate` checks every step from every build the rule allows (no stat down, power up, looks up), unique names, fused builds.
 - `Tower.tier` (0 to 2) only picks the model: 1 from the first step, 2 with a finished path. AI squadmates follow `planNext`.
 - Old saves and rooms: tier 2 comes back as two steps, the last tier as that path finished (branch B = path 2).
@@ -293,6 +292,13 @@ next to a 🔥 fire tower adds Burning, and next to a support tower gets +6% att
 elemental neighbour counts, never its own element. This feeds the normal element system, so neighbours can set up combos
 (a Soaking Glue Slinger beside a Frost Bastion freezes enemies). Faint animated link lines show the links (brighter when
 selected), and the tower panel lists "Neighbour effects". Tuning: `PROX` in `src/systems/Proximity.ts`.
+
+## Bulwark Battle Tank: ten looks
+
+The tank tower changes with every upgrade: one look as built and three on each path (Siege Gun orange, Hunter Killer mint, Rolling Bunker blue).
+`artLook()` in `src/data/paths.ts` picks look 0..9; map pictures are `public/assets/v3/bulwark_N.webp` (drawn by `Renderer.bulwark`), first-person
+models `public/assets/glb/bulwark_N.glb` (`src/fps/bulwark3d.ts`: hull, turret, sliding gun, roof gunner). Both come from the same Blender scripts in
+`art_src/glb_bulwark` (`render.py`, `post.py`, `bake.py`, `pack.mjs`). The Scorpion troop keeps its own older pictures. Test: `npm run test:tank`.
 
 ## Capa 4: targeting, Overload Core, Rage, crit, knockback (t106)
 
