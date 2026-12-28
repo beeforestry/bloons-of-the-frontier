@@ -66,7 +66,7 @@ import { CITY_LIGHTS, oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
 import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
 import { BOARD_M, TOWER_SOLID_M, buildingHalf } from '../game/Game';
-import { tank, heli, destroyer, beacon, prop, gun, hand, gunFor } from './military';
+import { tank, heli, destroyer, launchCells, beacon, prop, gun, hand, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
 import { WormKings, KING_TOP, lobe, lobesOf, placeLobe } from './wormKing';
@@ -324,7 +324,7 @@ export class Possess {
     if (o instanceof Tower) {
       const id = o.data.id, pk = o.data.projectile ?? 'bullet';
       if (id === 'sniper_monkey') return 'marksman';
-      if (id === 'unsc_tank' || pk === 'shell') return 'cannon';
+      if (id === 'unsc_tank' || pk === 'shell' || pk === 'missile') return 'cannon';
       if (id === 'unsc_heli' || id === 'unsc_autoturret' || id === 'unsc_flak' || pk === 'flak') return 'chaingun';
       if (pk === 'rail' || id === 'unsc_rail') return 'rail';
       if (pk === 'laser' || pk === 'tesla' || pk === 'magic') return 'beam';
@@ -1013,7 +1013,7 @@ export class Possess {
     }
     if (o instanceof Tower) { // t216: seen from behind; its shots, flash and smoke leave its own model (towerMuzzle)
       const id = o.data.id, pk = o.data.projectile ?? 'bullet';
-      swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), id === 'unsc_tank' || pk === 'shell' ? 'tank_cannon' : id === 'unsc_heli' ? 'heli_chingun' : id === 'unsc_autoturret' || id === 'unsc_flak' ? 'mounted_mg' : id === 'sniper_monkey' ? 'tower_marksman' : 'tower_' + id);
+      swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), id === 'unsc_tank' || pk === 'shell' || pk === 'missile' ? 'tank_cannon' : id === 'unsc_heli' ? 'heli_chingun' : id === 'unsc_autoturret' || id === 'unsc_flak' ? 'mounted_mg' : id === 'sniper_monkey' ? 'tower_marksman' : 'tower_' + id);
       this.flash.traverse((x) => x.layers.set(0)); this.flash.scale.setScalar(id === 'unsc_tank' ? 6 : 2.4); this.scene.add(this.flash, this.flashLight); return;
     }
     if (o instanceof Unit && this.melee.on) { // t214: sword (and shield) in hand
@@ -2478,7 +2478,7 @@ export class Possess {
     if (shotNo !== this.lastShot) {
       this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1; this.perkKit?.onShot();
       if (o instanceof Tower) { // t216: powder smoke and a flash only from what fires powder; a dart, a melon or a spell has none
-        const pw = /^(bullet|shell|flak|rail)$/.test(o.data.projectile ?? 'bullet') && !o.t.combat?.chain && o.t.combat?.devour == null, at = this.towerMuzzle(o); if (pw) { this.mflash.pop(1); this.smoke.shot(at, o.data.id === 'unsc_tank' ? 3 : 1); } else this.flashT = 0; this.flash.position.copy(at); this.flashLight.position.copy(at); }
+        const pw = /^(bullet|shell|missile|flak|rail)$/.test(o.data.projectile ?? 'bullet') && !o.t.combat?.chain && o.t.combat?.devour == null, at = this.towerMuzzle(o); if (pw) { this.mflash.pop(1); this.smoke.shot(at, o.data.id === 'unsc_tank' ? 3 : 1); } else this.flashT = 0; this.flash.position.copy(at); this.flashLight.position.copy(at); }
       else if (this.old?.arm === 'bow') { this.old.shot(); this.flashT = 0; } // t221: no powder in a bow
       else if (!this.isBug) { this.old?.shot(); this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank|musket/.test(this.vm.kind) ? 3 : 1); if (!/rocket|beam|cannon|scorpion|tank|heli|musket/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
       { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
@@ -2551,6 +2551,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private towerMuzzle(t: Tower): THREE.Vector3 {
     const m = this.towerModels.get(t), gh = standH(this.g.map, t.x, t.y), out = new THREE.Vector3(t.x * S, gh + 1.8, t.y * S);
     if (!m) return out;
+    if (m.veh === 'destroyer') { const c = launchCells(t.data.lookTier ?? t.tier); out.x += Math.cos(t.aim) * c.x; out.z += Math.sin(t.aim) * c.x; out.y = m.root.position.y + c.y; return out; } // t247: its missiles rise out of the hatches on the aft deck
     const key = m.model ?? (m.head.children.length ? m.root : null);
     let z = this.muzzles.get(t);
     if (key && z?.key !== key) {

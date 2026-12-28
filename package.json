@@ -45,6 +45,7 @@
     "test:walls": "node tests/e2e_walls.mjs morro && node tests/e2e_walls.mjs tropical",
     "test:brief": "node tests/e2e_brief_hide.mjs",
     "test:economy": "node tests/e2e_economy.mjs",
+    "test:coast": "tsx tests/coast_unit.ts",
     "test:lanes": "node tests/e2e_lane_place.mjs",
     "test:rift": "npx tsx tests/rift_unit.ts",
     "test:susp": "npx tsx tests/susp_unit.ts && node tests/e2e_susp.mjs"

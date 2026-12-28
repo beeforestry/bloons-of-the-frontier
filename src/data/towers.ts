@@ -327,21 +327,21 @@ export const TOWERS: TowerData[] = [
   {
     id: 'unsc_destroyer', name: 'Tidebreaker Destroyer', faction: Faction.UNSC, kind: 'combat', sprite: 'proc:unsc_destroyer', footprint: 3,
     placeOn: 'water',
-    desc: 'Water-only destroyer. Dual deck guns with splash; hits air and ground. Place on open water near the lanes.', damageType: 'explosive', element: 'wet', projectile: 'shell',
+    desc: 'Water-only destroyer. Its missiles climb off the deck, tip over and drop on the target, with splash; hits air and ground. Place on open water near the lanes.', damageType: 'explosive', element: 'wet', projectile: 'missile',
     antiAir: true, defaultTargeting: TargetingMode.First,
     tiers: [
-      { name: 'Patrol Corvette', cost: 850, blurb: 'Single deck gun on a light hull.', visual: { level: 0, scale: 1 }, maxHp: 420,
+      { name: 'Patrol Corvette', cost: 850, blurb: 'Single missile launcher on a light hull.', visual: { level: 0, scale: 1 }, maxHp: 420,
         combat: { damage: 4, fireRate: 1.1, range: 260, pierce: 2, splash: 36, projectileSpeed: 700, status: 3 } },
-      { name: 'Coast Destroyer', cost: 780, blurb: 'Twin turrets, deeper magazine.', visual: { level: 1, scale: 1.06, glow: G1 }, maxHp: 540,
+      { name: 'Coast Destroyer', cost: 780, blurb: 'Twin launchers, deeper magazine.', visual: { level: 1, scale: 1.06, glow: G1 }, maxHp: 540,
         combat: { damage: 6, fireRate: 1.35, range: 285, pierce: 3, splash: 48, shots: 2, projectileSpeed: 760, status: 3.5 } },
-      { name: 'Tidebreaker Flagship', cost: 1850, blurb: 'Heavy dual mounts + flak burst.', visual: { level: 2, scale: 1.14, glow: G2 }, maxHp: 720,
+      { name: 'Tidebreaker Flagship', cost: 1850, blurb: 'Heavy twin missiles, wide blast.', visual: { level: 2, scale: 1.14, glow: G2 }, maxHp: 720,
         combat: { damage: 9, fireRate: 1.6, range: 315, pierce: 4, splash: 60, shots: 2, projectileSpeed: 820, status: 4 } },
     ],
   },
   {
     id: 'unsc_beacon', name: 'Harbor Beacon', faction: Faction.UNSC, kind: 'combat', sprite: 'proc:unsc_beacon', footprint: 2,
     placeOn: 'amphibious', hitscan: true,
-    desc: 'Shoreline or water lighthouse. Hitscan laser beam; damage ramps the longer it stays locked on the same target.', damageType: 'energy', element: 'shock', projectile: 'laser',
+    desc: 'Lighthouse for land, shore or water. Hitscan laser beam; damage ramps the longer it stays locked on the same target.', damageType: 'energy', element: 'shock', projectile: 'laser',
     antiAir: true, defaultTargeting: TargetingMode.Strong,
     tiers: [
       { name: 'Harbor Lantern', cost: 700, blurb: 'Steady shaft; burn cap ×2.5.', visual: { level: 0, scale: 1 }, maxHp: 280,

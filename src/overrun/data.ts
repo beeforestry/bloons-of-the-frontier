@@ -163,6 +163,7 @@ export const OV_SHOP: OvShopItem[] = [
   { id: 'gatling_cherry_bomber', cost: 380, label: 'Minigun + bombs', icon: 'assets/v3/gatling_cherry_bomber_0.webp' },
   { id: 'super_monkey', cost: 700, label: 'Rapid laser beams', icon: 'assets/v3/super_monkey_0.webp' },
   { id: 'langstrom_beebox', cost: 520, label: 'Homing bee swarm', icon: 'assets/v3/langstrom_beebox_0.webp' }, // t195
+  { id: 'unsc_beacon', cost: 550, label: 'Lighthouse beam, heats up', icon: 'assets/v3/unsc_beacon_0.webp' }, // t247
 ];
 /** t236: players build as many towers as they can pay for; an AI squadmate stops here, so the ground stays yours. */
 export const BOT_TOWERS = 8;

@@ -73,7 +73,7 @@ export const SPECS: Record<string, [Branch, Branch]> = {
   ],
   unsc_destroyer: [
     { key: 'tidal', name: 'Tidal Barrage', icon: '🌊', color: '#4ab8ff', blurb: 'Soaked lasts 60% longer, ×1.14 splash.', mul: { status: 1.6, splash: 1.14 } },
-    { key: 'broadside', name: 'Broadside', icon: '💣', color: '#ff8a5a', blurb: '×1.21 damage per shell.', mul: { damage: 1.21 } },
+    { key: 'broadside', name: 'Broadside', icon: '💣', color: '#ff8a5a', blurb: '×1.21 damage per missile.', mul: { damage: 1.21 } },
   ],
   glue_slinger: [
     { key: 'corrode', name: 'Corrosive Vat', icon: '☣', color: '#a6ff4a', blurb: '×1.14 damage, ×1.35 armor shred.', mul: { damage: 1.14, armorShred: 1.35 } },

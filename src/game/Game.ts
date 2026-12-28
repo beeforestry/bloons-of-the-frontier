@@ -155,6 +155,8 @@ function kitTier(t: UnitTier, k: (typeof MANUAL_KIT)[string]): UnitTier {
   const w = t.weapon;
   return { ...t, stats: { ...t.stats, damage: t.stats.damage * (k.dmg ?? 1) }, weapon: { ...w, splash: k.splash ? Math.max(w.splash ?? 0, k.splash) : w.splash, armorPiercing: !!w.armorPiercing || !!k.ap } };
 }
+/** t247 the destroyer's missiles: seconds spent going up and down on top of the flight across, height of the curve (px, plus a share of the distance), px between two of one volley and seconds between their hits. */
+export const MISSILE = { climb: 0.7, arc: 150, arcPerPx: 0.35, apart: 18, gap: 0.12 } as const;
 const SHAKE_CAP = 14, SHAKE_DECAY = 8, SHAKE_MAX_RUN = 1.2;
 
 export class Game {
@@ -247,7 +249,7 @@ export class Game {
   towerVoice(tw: Tower): FpSfxName {
     const id = tw.data.id, pk = tw.data.projectile ?? 'bullet';
     if (id === 'sniper_monkey') return 'marksman';
-    if (id === 'unsc_tank' || pk === 'shell') return 'cannon';
+    if (id === 'unsc_tank' || pk === 'shell' || pk === 'missile') return 'cannon';
     if (id === 'unsc_heli' || id === 'unsc_autoturret' || id === 'unsc_flak' || pk === 'flak') return 'chaingun';
     if (pk === 'rail' || id === 'unsc_rail') return 'rail';
     if (pk === 'laser' || pk === 'tesla' || pk === 'magic') return 'beam';
@@ -925,6 +927,15 @@ export class Game {
       }
       return;
     }
+    if (kind === 'missile') { // t247 destroyer: up off the deck, over the top, down on where the target will be
+      const n = c.shots ?? 1, deck = { x: tw.x, y: tw.y - 16 }, d = dist(deck, tgt), dur = Math.min(1.9, MISSILE.climb + d / (c.projectileSpeed ?? 700)), lp = this.leadLob(tgt, dur, dur), ang = Math.atan2(lp.y - deck.y, lp.x - deck.x);
+      for (let i = 0; i < n; i++) {
+        const k = i - (n - 1) / 2, side = k * MISSILE.apart;
+        this.shoot({ kind, x: deck.x + k * 16, y: deck.y, angle: -Math.PI / 2, speed: 0, damage: dmg0, type, pierce: 1, splash: c.splash, hit: i ? { ...hit } : hit, hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround, mark: tgt.alive ? tgt : null,
+          lob: { tx: lp.x - Math.sin(ang) * side, ty: lp.y + Math.cos(ang) * side, dur: dur + i * MISSILE.gap, arc: MISSILE.arc + d * MISSILE.arcPerPx, up: true } });
+      }
+      return;
+    }
     const shots = c.shots ?? 1;
     // Skyranger: chin minigun (bullet) + rocket pods on T1+ (shell every 4th volley)
     const heliRocket = tw.data.id === 'unsc_heli' && tw.tier >= 1 && shotNo % 4 === 0;
@@ -1110,7 +1121,7 @@ export class Game {
     const direct = !!tgt && tgt === m.target;
     const c2: CombatStats = direct ? { ...c, damage: c.damage * MANUAL_BONUS, specialDamage: c.specialDamage != null ? c.specialDamage * MANUAL_BONUS : undefined } : c;
     if (!tgt) {
-      const lobs = tw.data.projectile === 'melon' || tw.data.projectile === 'glue', far = lobs && m.skim ? Math.max(3 / (this.map.mpp ?? 0.05), Math.min(range, m.skim[2])) : range; // t211: a lob lands where you point
+      const lobs = tw.data.projectile === 'melon' || tw.data.projectile === 'glue' || tw.data.projectile === 'missile', far = lobs && m.skim ? Math.max(3 / (this.map.mpp ?? 0.05), Math.min(range, m.skim[2])) : range; // t211: a lob lands where you point
       const ex = tw.x + Math.cos(m.aim) * far, ey = tw.y + Math.sin(m.aim) * far;
       if (tw.data.hitscan || c.chain || c.devour != null) { this.fx({ kind: 'beam', x: tw.x, y: tw.y - 14, x2: ex, y2: ey, color: '#ffe08a', width: 2, dur: 0.08 }); this.towerShotSfx(tw); return; }
       // a free shot down the crosshair: fake 'target' at the aim point (projectiles fly on and can still hit)
@@ -1487,7 +1498,7 @@ export class Game {
     for (const [wx, wy, wr] of this.map.walls ?? []) if (Math.hypot(wx - x, wy - y) < wr + 34) return false;   // El Canuelo's walls / interior edge
     return this.onShoal(x, y) || this.nearWater(x, y, 40);
   }
-  /** Land cell within `r` px of open water (shoreline for Harbor Beacon). */
+  /** Land within `r` px of open water. */
   nearWater(x: number, y: number, r = 36) {
     if (this.isWaterAt(x, y)) return true;
     for (let a = 0; a < 8; a++) {
@@ -1500,11 +1511,11 @@ export class Game {
   surfaceOk(id: string, x: number, y: number) {
     const d = towerById(id);
     const place = d.placeOn ?? (d.airborne ? 'air' : 'land');
-    const water = this.isWaterAt(x, y), land = this.grid.isLandAt(x, y) || (place !== 'amphibious' && this.openGround(x, y));
+    const water = this.isWaterAt(x, y), land = this.grid.isLandAt(x, y) || this.openGround(x, y);
     if (place === 'land') return land && !water;
     if (place === 'water') return water;
     if (place === 'air') return water || land || this.onShoal(x, y);
-    if (place === 'amphibious') return water || (land && this.nearWater(x, y)) || this.isShoreAt(x, y);
+    if (place === 'amphibious') return water || land || this.isShoreAt(x, y); // t247: the lighthouse stands anywhere
     return land;
   }
   /** Is a tower of `id` allowed with its centre at (x, y)? */
@@ -1595,7 +1606,7 @@ export class Game {
     if (data.kind === 'path') return null;
     const fp = data.footprint ?? 1;
     if (cell.x !== undefined) cell = { ...cell, ...this.grid.worldToCell({ x: cell.x, y: cell.y! }) };
-    if (!this.spotValid(id, cell)) { const need = data.placeOn === 'water' ? 'open water' : data.placeOn === 'amphibious' ? 'shore or water' : data.placeOn === 'air' ? 'clear land or water' : 'clear ground'; if (fp > 1 || data.placeOn) this.toast(`${data.name} needs ${need}`, '#ff8a7a'); return null; }
+    if (!this.spotValid(id, cell)) { const need = data.placeOn === 'water' ? 'open water' : data.placeOn === 'amphibious' || data.placeOn === 'air' ? 'clear land or water' : 'clear ground'; if (fp > 1 || data.placeOn) this.toast(`${data.name} needs ${need}`, '#ff8a7a'); return null; }
     if (!this.res.spend({ credits: data.tiers[0].cost })) { this.toast('Not enough credits', '#ff8a7a'); return null; }
     const t = new Tower(data, cell, this);
     t.owner = this.actingPid;

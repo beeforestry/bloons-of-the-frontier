@@ -192,7 +192,7 @@ export interface TowerTier {
 }
 
 export type TowerKind = 'combat' | 'cover' | 'farm' | 'support' | 'path' | 'hypno';
-export type ProjectileKind = 'dart' | 'pea' | 'gpea' | 'shuriken' | 'magic' | 'melon' | 'star' | 'bullet' | 'laser' | 'rail' | 'ice' | 'glue' | 'acid_vial' | 'acid_spray' | 'acid_can' | 'flak' | 'seed' | 'boomerang' | 'tesla' | 'arrow' | 'shell' | 'bee';
+export type ProjectileKind = 'dart' | 'pea' | 'gpea' | 'shuriken' | 'magic' | 'melon' | 'star' | 'bullet' | 'laser' | 'rail' | 'ice' | 'glue' | 'acid_vial' | 'acid_spray' | 'acid_can' | 'flak' | 'seed' | 'boomerang' | 'tesla' | 'arrow' | 'shell' | 'missile' | 'bee';
 
 export interface TowerData {
   id: string;
@@ -229,7 +229,7 @@ export interface TowerData {
   footprint?: number;
   /** Hovering aircraft tower (drawn airborne, shadow on the ground). */
   airborne?: boolean;
-  /** Where the tower may be placed: land (default), open water, shoreline+water, or air (land+water). */
+  /** Where the tower may be placed: land (default), open water, amphibious (t247: land, shoreline and water), or air (land+water). */
   placeOn?: 'land' | 'water' | 'amphibious' | 'air';
   /** Select + click ground to relocate (tank / gunship). */
   movable?: boolean;
