@@ -4,6 +4,7 @@
 //  · leaving the app pauses a solo match · on the Home Screen the game runs full screen, with no browser around it
 // What no web page can stop is the swipe up from the bottom of the phone (Guided Access can).
 import './phone.css';
+import { goBack } from './back';
 
 const EDGE = 30, TIP = 'bof.homeTip';
 const touchUi = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -40,7 +41,7 @@ export function steadyPage() {
 export function guardMatch(active: () => boolean, pause: (() => void) | null) {
   playing = active; const state = () => history.pushState({ bof: 'match' }, '');
   state();
-  addEventListener('popstate', () => { if (!active()) return; state(); askLeave('That was the back gesture. The match is still running.'); });
+  addEventListener('popstate', () => { if (!active()) return; state(); if (goBack()) return; /* t246: like in any app: it closes what is open first */ askLeave('That was the back gesture. The match is still running.'); });
   if (pause) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && touchUi() && active()) pause(); });
 }
 
