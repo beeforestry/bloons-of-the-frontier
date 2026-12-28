@@ -269,10 +269,10 @@ export class Renderer {
       if (!bt || !bt.alive || tw.data.id !== 'unsc_beacon') continue;
       const lock = tw.combat!.lockT, cap = tw.t.combat?.lockRampMax ?? 2;
       const heat = Math.min(1, lock * (tw.t.combat?.lockRamp ?? 0.25) / Math.max(0.01, cap));
-      const mx = tw.x + Math.cos(tw.aim) * 10, my = tw.y - 48 - tw.tier * 6;
+      const vk = tw.t.visual.scale ?? 1, mx = tw.x, my = tw.y + 6 + (12 - 77 * vk * vk) * SCALE.sprite; // t247: from the lantern as drawn (naval() below), also on the big maps
       this.lighthouseBeam(mx, my, bt.x, bt.y, 5 + tw.tier * 2.5 + heat * 6, heat);
     }
-    for (const p of g.projectiles) if (this.inView(p.x, p.y, 40)) this.projectile(p, gdt);
+    for (const p of g.projectiles) if (this.inView(p.x, p.y, 40 + p.height)) this.projectile(p, gdt);
     for (const a of g.acids) this.acid(a);
     this.parts.update(gdt);
     this.parts.draw(c, this.vx0 - 20, this.vy0 - 20, this.vx1 + 20, this.vy1 + 20);
@@ -565,14 +565,14 @@ export class Renderer {
     c.fillStyle = ok ? 'rgba(255,255,255,0.12)' : 'rgba(255,60,60,0.16)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
     this.ringAt(x, y, r, ok ? 'rgba(255,255,255,0.6)' : 'rgba(255,80,80,0.7)', 2);
   }
-  /** t100: while placing a water / amphibious tower, tint every spot it may use (open water, shoreline) — cached per tower + layout. */
+  /** t100: while placing a water / amphibious tower, tint every spot it may use (open water, land) — cached per tower + layout. */
   private zoneCache: { key: string; cv: HTMLCanvasElement; s: number } | null = null;
   private waterZones(id: string) {
     const g = this.g, d = towerById(id), place = d.placeOn;
     if ((place !== 'water' && place !== 'amphibious') || !g.map.terrain) return;
     const key = `${id}|${g.towers.length}|${g.buildings.length}|${g.map.id}`;
     if (this.zoneCache?.key !== key) {
-      const s = 24, W = Math.ceil(g.map.width / s), H = Math.ceil(g.map.height / s);
+      const s = place === 'amphibious' ? 36 : 24, W = Math.ceil(g.map.width / s), H = Math.ceil(g.map.height / s);
       const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d')!; const im = x.createImageData(W, H);
       for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
         const px = (i + 0.5) * s, py = (j + 0.5) * s; if (!g.spotOk(id, px, py)) continue;
@@ -1503,6 +1503,20 @@ export class Renderer {
       case 'shell':
         this.additive(IMG.fx_boom_fire, p.x - Math.cos(ang) * 8, y - Math.sin(ang) * 8, 18, p.spin, 0.6);
         c.fillStyle = '#3a3f45'; c.beginPath(); c.ellipse(p.x, y, 6, 4, ang, 0, 7); c.fill(); break;
+      case 'missile': { // t247: climbs off the deck, tips over, dives. Its shadow runs along the ground below; higher = nearer to you = a little bigger
+        const z = SCALE.sprite * s * (1 + p.height / 700), a = p.angle, ca = Math.cos(a), sa = Math.sin(a), low = Math.max(0, 1 - p.height / 220);
+        this.shadowAt(p.x, p.y, (7 + 7 * low) * SCALE.sprite, (3 + 3 * low) * SCALE.sprite, 0.16 + 0.24 * low);
+        if (dt && (this.quality < 2 || Math.random() < 0.4)) {
+          for (let i = 0; i < (this.quality ? 1 : 2); i++) { const q = 13 + Math.random() * 9, r = () => (Math.random() - 0.5) * 5 * z; this.parts.spawn(PK.Dust, p.x - ca * q * z + r(), y - sa * q * z + r(), (Math.random() - 0.5) * 22, (Math.random() - 0.5) * 22 - 6, 0.6 + Math.random() * 0.5, (1.6 + Math.random() * 1.8) * z, i ? 0xc3c9d0 : 0xe9edf1); }
+          if (this.quality < 2) this.parts.spawn(PK.Ember, p.x - ca * 13 * z, y - sa * 13 * z, -ca * 60, -sa * 60, 0.22, 6 * z, 0xff9a3a);
+        }
+        this.additive(IMG.fx_boom_fire, p.x - ca * 14 * z, y - sa * 14 * z, 17 * z, p.spin, 0.9);
+        c.save(); c.translate(p.x, y); c.rotate(a); c.scale(z, z); c.lineJoin = 'round'; c.strokeStyle = '#20262d'; c.lineWidth = 1;
+        c.fillStyle = '#3c4650'; c.beginPath(); c.moveTo(-5, 0); c.lineTo(-12, -5.5); c.lineTo(-10, 0); c.lineTo(-12, 5.5); c.closePath(); c.fill(); c.stroke(); // fins
+        c.fillStyle = '#e9edf1'; c.beginPath(); c.moveTo(-10, -2.4); c.lineTo(6, -2.4); c.quadraticCurveTo(12, -1.6, 13.5, 0); c.quadraticCurveTo(12, 1.6, 6, 2.4); c.lineTo(-10, 2.4); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = '#d8402c'; c.beginPath(); c.moveTo(7, -2.2); c.quadraticCurveTo(12, -1.5, 13.5, 0); c.quadraticCurveTo(12, 1.5, 7, 2.2); c.closePath(); c.fill();
+        c.fillStyle = '#4c5864'; c.fillRect(-4, -2.4, 2.2, 4.8); c.restore(); break;
+      }
       case 'laser':
       case 'rail':
       case 'tesla': { // rare travelling energy bolt

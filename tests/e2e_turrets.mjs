@@ -6,7 +6,7 @@ import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), port = 5700 + Math.floor(Math.random() * 290);
 /** id -> [price, least pinned dps on one Hunter, least damage to the free-roaming pack in 30 s] (about half of what was measured) */
-const NEW = { solar_pea_fusion: [140, 1, 15], star_emperor: [260, 2, 150], unsc_rail: [340, 2.5, 180], gatling_cherry_bomber: [380, 3.5, 450], super_monkey: [700, 7, 220], langstrom_beebox: [520, 6, 110] };
+const NEW = { solar_pea_fusion: [140, 1, 15], star_emperor: [260, 2, 150], unsc_rail: [340, 2.5, 180], gatling_cherry_bomber: [380, 3.5, 450], super_monkey: [700, 7, 220], langstrom_beebox: [520, 6, 110], unsc_beacon: [550, 11, 150] };
 const maps = process.argv[2] ? [process.argv[2]] : ['morro', 'tropical'];
 const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', process.env.DIST || path.join(ROOT, 'dist')], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
@@ -55,7 +55,7 @@ try {
       check(r.hunt && r.shots > 5 && r.free.dmg >= minFree, `  12 free-roaming bugs (HP ${r.hp.join('/')}) in 30 s: ${r.shots} shots, ${r.free.hits} hits, ${Math.round(r.free.dmg)} damage, ${r.free.kills} kills`);
       check(!/limit/.test(r.full), `  no cap on towers (${r.full})`);
     }
-    check(Object.entries(dps).every(([id, v]) => id === 'super_monkey' || id === 'langstrom_beebox' || v < dps.super_monkey), 'the priciest (Apex Laser) has the highest single-target damage of the t192 towers (the Beebox matches it on one bug, not on a pack)');
+    check(Object.entries(dps).every(([id, v]) => id === 'super_monkey' || id === 'langstrom_beebox' || id === 'unsc_beacon' || v < dps.super_monkey), 'the priciest (Apex Laser) has the highest single-target damage of the t192 towers (the Beebox and the lighthouse match or beat it on one bug, not on a pack)');
     check(errs.length === 0, 'no page errors' + (errs[0] ? ': ' + errs[0] : ''));
     await ctx.close();
   }

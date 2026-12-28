@@ -605,7 +605,7 @@ The survivor build menu grows from 16 to 21 base-tier towers (still 8 at once). 
 | Gatling Berry Bomber | 380 ★ | 6.5 / 7.5, splash | 854 / 936 |
 | Apex Laser Scout | 700 ★ | 12.2 / 12.2 | 593 / 507 |
 
-- **Left out:** Flak (cannot hit ground bugs, and survival has no aircraft), Harbor Beacon and Destroyer (need shore or water), Skyranger (an aircraft), Battle Tank (a 3x3 vehicle with few spots that fit on El Morro).
+- **Left out:** Flak (cannot hit ground bugs, and survival has no aircraft), Destroyer (needs open water), Skyranger (an aircraft), Battle Tank (a 3x3 vehicle with few spots that fit on El Morro).
 - **Keys:** `1`-`9`, `0`, `Shift`+`1`-`9`, `Shift`+`0` pick towers 1-20. The 21st has no key: use the mouse wheel, LB / RB or a tap.
 - **Phone:** the build bar is always one row that you swipe, so it stays above the crosshair.
 
@@ -722,6 +722,13 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 ### Soldiers and the Beekeeper wear their 2D art and really walk (t207)
 - **Models.** `glb/<unit>_skin.glb`: a TRELLIS body painted with the unit's own sprite, two detail levels and a leg skeleton in one file (`art_src/glb_t207/bake.sh` rebuilds them, sources in `CREDITS_military.md`). The code-sculpted versions (`troops3d.ts`, `apiarist3d.ts`) stand in if a file fails to load, or with `?creatures=sculpt`. While a new tier downloads, soldiers keep the previous one.
 - **Walk** (`src/fps/trooper3d.ts`). Each leg is solved in the vertex shader from a foot path: heel strike, planted sole, heel lift, swing. The planted boot stays where it is on the ground. Steps lengthen with speed (`stepLen`), from a walk to a run with both feet off the ground. `aStep.x` turns the hips towards the direction of travel while the rifle keeps its aim, and walking backwards plays the steps in reverse. `legPose` is the same maths in TypeScript for weak points and `npx tsx tests/walk_gait.ts`.
+
+### Lighthouses everywhere, and missiles that go up and come down (t247)
+- **Harbor Beacon on land.** It used to stand only on water or right at the shore, which left El Morro without a useful spot. Now any dry ground that takes a tower takes a lighthouse (`Game.surfaceOk`, `placeOn: 'amphibious'`); water and shores still work, the bugs' path never does. While you place it the map tints water blue and land gold. Its beam leaves the lantern on the big maps too.
+- **In every survival mode.** It joins the survivor shop for 550 ★ (2,200 in Hive Rounds): timed Overrun, no limit, Hive Rounds and Last Signal. Measured like the t192 towers: 23 damage per second on one pinned Hunter once the beam is hot, 11 with eight around it (the light loses its heat when it changes target), 429 / 293 on the free-roaming pack (El Morro / Isla de Cabras).
+- **Tidebreaker Destroyer.** Still water only, still not in survival. It fired flat shells; now its missiles rise straight off the deck, tip over at about 27 m and drop on the target (`MISSILE` in `Game.ts`, `lob.up` in `Projectile.ts`). They burst with the splash its cards always promised, instead of passing through a few bodies in a line. Total damage stays close to what it was; volleys lead a moving target and reach balloons.
+- First person draws the same curve with a smoke trail, out of a launcher on the aft deck (`shots.ts`, `launchCells` in `military.ts`).
+- Test, no browser needed: `npm run test:coast` (every mode, on both maps).
 
 ### Projectiles and beams in first person (t206)
 - `src/fps/shots.ts`: every projectile kind has its own small model: a striped, burning watermelon for the Melon Mortar, darts, shurikens, peas, cherry pairs, stars, ice shards, boomerangs, brass-banded shells, arcane orbs, acid vials and canisters. Before, they were all the same coloured capsule.
