@@ -25,6 +25,7 @@ export const WEAK = { crit: 1.9, legDmg: 1.15, leg: 0.3, legHeavy: 0.36, legBoss
  *  slower than the slowest monster walks, so it always gains ground under fire. AI monsters and the horde keep the full shove. */
 export const PVP_PUSH = { k: 0.4, capMps: 3.5 } as const;
 import { setMark, upPost, upPre } from '../game/pathFx';
+import { NEST } from '../overrun/nests';
 import { newElemState, onHit as elemOnHit, preHit as elemPreHit, tick as elemTick, type ElemState } from '../systems/Elements';
 /** Anything that can physically hold a ground enemy (troops, Wall-Nut barriers). */
 export interface Blocker { x: number; y: number; alive: boolean; garrison: unknown; takeDamage(g: Game, n: number): unknown; /** t214: a troop can catch the jaws on its shield */ bitten?(g: Game, n: number, e: Enemy): void }
@@ -158,6 +159,7 @@ export class Enemy {
   get legMax() { return this.maxHp * (this.data.boss ? WEAK.legBoss : this.data.heavy ? WEAK.legHeavy : WEAK.leg); }
   /** t176: a player bullet shoves a hunting monster away from the shooter along the shot's horizontal direction. */
   private bulletPush(g: Game, from: Vec | undefined, hit: HitOpts) {
+    if (this.data.nest) return; // t251: it is part of the ground
     let dx = from ? this.x - from.x : Math.cos(this.ang), dy = from ? this.y - from.y : Math.sin(this.ang);
     let L = Math.hypot(dx, dy);
     if (L < 1) { dx = Math.cos(this.ang); dy = Math.sin(this.ang); L = 1; }
@@ -348,6 +350,7 @@ export class Enemy {
     this.wsLast = ws; if (ws) { this.wsSeq++; this.wsKind = ws; this.wsDmg = amount; }
     if (this.hunt && hit?.fp && !g.isClient) this.bulletPush(g, from, hit); // Hive Rounds: points per hit
     this.lastType = type; this.lastElem = hit?.elem; if (from) { this.lastFx = from.x; this.lastFy = from.y; } else { this.lastFx = NaN; }
+    if (d.nest && type === 'explosive') amount *= NEST.boom; // t251
     amount *= elemPreHit(g, this, type, hit) * upPre(this, hit?.up);
     const raw = amount;
     // energy shield soaks everything first (arcane shieldBreak multiplies)

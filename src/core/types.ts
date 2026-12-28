@@ -428,6 +428,8 @@ export interface EnemyData {
   vine?: 'wall' | 'bomb';
   /** t246: a dropship: flies by game/rift.ts, never walks a lane. */
   ship?: boolean;
+  /** t251: a hive nest: stands still and hatches bugs (overrun/nests.ts). */
+  nest?: boolean;
   /** Swarm wander amplitude (px) off the path centerline. */
   swarm?: number;
   /** Chance (0..1) to drop a credit shard pickup on death. */

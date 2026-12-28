@@ -1,18 +1,18 @@
 // t249: the balloons of first person, modelled after their map art: a teardrop of rubber with a window of light on it, a gathered neck and
 // a curl of string; a riveted iron ball; a cracked clay ball in a rope net. Plain triangles without three.js (bloons3d.ts puts them in the
 // scene). The front, where the light sits, is +z; about 1.3 across, centred on the origin like the models before them.
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 export interface BloonMesh { pos: number[]; nor: number[]; /** sRGB 0..1 */ col: number[] }
 export const RUBBER: Record<string, V3> = { bloon_red: [0.9, 0.07, 0.05], bloon_blue: [0.03, 0.36, 0.9], bloon_green: [0.08, 0.6, 0.16], bloon_yellow: [1, 0.74, 0.04], bloon_pink: [0.97, 0.13, 0.5] };
 
-const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a: V3, b: V3): V3 => add(a, b, -1), dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const mix = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], tone = (c: V3, k: number): V3 => [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
-const bump = (v: number, at: number, w: number) => Math.exp(-(((v - at) / w) ** 2)), smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a: V3, b: V3): V3 => add(a, b, -1), dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+export const mix = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], tone = (c: V3, k: number): V3 => [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
+export const bump = (v: number, at: number, w: number) => Math.exp(-(((v - at) / w) ** 2)), smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** the same speckle every time */
-const hash = (a: number, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + 7.3) * 43758.5453; return s - Math.floor(s); };
+export const hash = (a: number, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + 7.3) * 43758.5453; return s - Math.floor(s); };
 
-class Shape implements BloonMesh {
+export class Shape implements BloonMesh {
   pos: number[] = []; nor: number[] = []; col: number[] = [];
   tri(p: V3[], n: V3[], c: V3[]) { for (let i = 0; i < 3; i++) { this.pos.push(...p[i]); this.nor.push(...n[i]); this.col.push(...c[i]); } }
   /** A smooth sheet of rows x columns; `wrap` joins the last column to the first. Rows go up, columns to the right, seen from outside. */
@@ -29,10 +29,10 @@ class Shape implements BloonMesh {
   lathe(rows: number, cols: number, prof: (k: number, a: number) => [number, number], paint: (k: number, a: number, p: V3) => V3) {
     const ang = (c: number) => (c / cols) * Math.PI * 2; this.sheet(rows, cols, true, (r, c) => { const [q, y] = prof(r / rows, ang(c)); return [Math.sin(ang(c)) * q, y, Math.cos(ang(c)) * q]; }, (r, c, p) => paint(r / rows, ang(c), p));
   }
-  tube(path: V3[], r: number, sides: number, paint: (i: number, s: number) => V3, loop = false) {
+  tube(path: V3[], r: number | ((i: number) => number), sides: number, paint: (i: number, s: number) => V3, loop = false) {
     const n = path.length, T = path.map((_, i) => unit(sub(path[loop ? (i + 1) % n : Math.min(n - 1, i + 1)], path[loop ? (i + n - 1) % n : Math.max(0, i - 1)])));
     const N = path.map((p, i) => { const ref: V3 = Math.hypot(...p) > 0.3 ? p : [0.3, 0, 1]; return unit(sub(ref, T[i].map((v) => v * dot(ref, T[i])) as V3)); }), B = T.map((t, i) => cross(t, N[i]));
-    this.sheet(loop ? n : n - 1, sides, true, (i, s) => { const k = i % n, a = (s / sides) * Math.PI * 2; return add(add(path[k], N[k], Math.cos(a) * r), B[k], Math.sin(a) * r); }, (i, s) => paint(i, s));
+    this.sheet(loop ? n : n - 1, sides, true, (i, s) => { const k = i % n, a = (s / sides) * Math.PI * 2, q = typeof r === 'number' ? r : r(i); return add(add(path[k], N[k], Math.cos(a) * q), B[k], Math.sin(a) * q); }, (i, s) => paint(i, s));
   }
   /** A rivet or a knot: a low cone of `sides` faces standing on `at` along `up`. */
   stud(at: V3, up: V3, r: number, h: number, sides: number, c: V3) {
