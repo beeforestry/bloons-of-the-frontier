@@ -7,7 +7,7 @@ import { scaledRange, SCALE } from '../core/scale';
 import { SIGNAL } from '../overrun/Rounds';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
-import { branchMark } from '../data/specs';
+import { buildMark, PATHS, upCount, type Up } from '../data/paths';
 import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { RIFT, type Flight, type Wreck } from '../game/rift';
@@ -50,6 +50,7 @@ export interface ViewState {
   hoverCell: (Cell & { x?: number; y?: number; bad?: boolean }) | null;
   mouse: { x: number; y: number } | null;
   selTower: Tower | null;
+  /** A road object (Oakshield, Burst Berry) picked for its upgrades. */ selBarrier?: Barrier | null;
   selSquad: Squad | null;
   selBuilding: Building | null;
   selPad: BuildPad | null;
@@ -242,7 +243,7 @@ export class Renderer {
     for (const pr of g.props) if (this.inView(pr.x, pr.y, 120)) objs.push({ y: pr.y, f: () => this.prop(pr) });
     for (const e of g.envs) if (this.inView(e.x, e.y, 160)) objs.push({ y: e.y + 20, f: () => this.env(e, v) });
     for (const o of g.obstacles) if (this.inView(o.x, o.y)) objs.push({ y: o.y, f: () => this.obstacle(o) });
-    for (const b of g.barriers) if (this.inView(b.x, b.y)) objs.push({ y: b.y, f: () => this.barrier(b) });
+    for (const b of g.barriers) if (this.inView(b.x, b.y)) objs.push({ y: b.y, f: () => this.barrier(b, b === v.selBarrier) });
     for (const p of g.parked) if (this.inView(p.x, p.y, 120)) objs.push({ y: p.y, f: () => this.parkedVeh(p) });
     const mp = g.net !== 'solo';
     for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y)) objs.push({ y: u.y, f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0 && !mp) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
@@ -501,11 +502,14 @@ export class Renderer {
     if (im) { const [w, h] = this.fitWH(im, sz); this.feet(o.hitFlash > 0 ? this.fl(im) : im, o.x, o.y + 22, w, h, o.ang > 1.5); }
     if (o.hp < o.maxHp) this.bar(o.x, o.y - sz * 0.45, 46, o.hp / o.maxHp, '#c9a36a', o.uid);
   }
-  private barrier(b: Barrier) {
+  private barrier(b: Barrier, sel = false) {
     const c = this.ctx, im = body(b.data.sprite, 0), pod = b.isPod;
-    const sz = pod ? 50 : 62, fuse = b.fuse > 0 ? 1 + Math.sin(this.g.time * 40) * 0.08 : 1;
+    const sz = (pod ? 50 : 62) * (b.t.visual.scale ?? 1), fuse = b.fuse > 0 ? 1 + Math.sin(this.g.time * 40) * 0.08 : 1;
     this.shadowAt(b.x + 3, b.y + 12, sz * 0.4, sz * 0.13, 0.42);
+    if (sel) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); c.ellipse(b.x, b.y + 14, 30, 12, 0, 0, 7); c.stroke(); c.setLineDash([]); if (pod) this.ringAt(b.x, b.y, b.b.blastRadius!, 'rgba(255,140,90,0.7)', 2); }
+    c.globalAlpha = b.resting ? 0.5 : 1;
     if (im) { const [w, h] = this.fitWH(im, sz); this.feet(b.hitFlash > 0 ? this.fl(im) : im, b.x, b.y + 16, w, h, false, fuse, fuse); }
+    c.globalAlpha = 1; if (upCount(b.up)) this.stepPips(b.x, b.y + 24, b.data.id, b.up);
     if (b.fuse > 0) { this.additive(IMG.fx_spark, b.x + 8, b.y - sz * 0.7, 26, this.g.time * 9, 0.9); c.globalAlpha = 0.4; this.ringAt(b.x, b.y, b.b.blastRadius!, '#ff7040', 2); c.globalAlpha = 1; }
     if (!pod && b.hp < b.maxHp) this.bar(b.x, b.y - sz * 0.75, 40, b.hp / b.maxHp, '#e3b35a', b.uid);
   }
@@ -525,6 +529,12 @@ export class Renderer {
   }
   private auras(v: ViewState) {
     const c = this.ctx;
+    for (const t of this.g.towers) { // a tower with a ring of trouble around it (upgrade paths): thorns, sparks, cold
+      const z = t.t.zone; if (!z || t.disabled || !this.inView(t.x, t.y, z.radius)) continue;
+      const sel = t === v.selTower, col = t.t.visual.glow ?? '#ffb35a', gr = c.createRadialGradient(t.x, t.y, z.radius * 0.4, t.x, t.y, z.radius);
+      gr.addColorStop(0, hexA(col, 0)); gr.addColorStop(1, hexA(col, sel ? 0.26 : 0.12)); c.fillStyle = gr; c.beginPath(); c.arc(t.x, t.y, z.radius, 0, 7); c.fill();
+      if (sel) this.ringAt(t.x, t.y, z.radius, hexA(col, 0.8), 2);
+    }
     for (const t of this.g.towers) {
       const a = t.t.aura; if (!a || t.disabled || !this.inView(t.x, t.y, a.radius)) continue;
       const sel = t === v.selTower, r = a.radius * (1 + Math.sin(this.g.time * 1.8 + t.uid) * 0.015);
@@ -990,7 +1000,7 @@ export class Renderer {
     }
     const big = (t.data.footprint ?? 1) > 1, top = big ? (t.data.airborne ? 230 : 140) : 38, pw = big ? 2.6 : 1;
     if (this.g.net !== 'solo' && this.g.mode === 'coop') this.ownerRing(t.x, t.y + 18, 30 * pw, PCOLORS[t.owner] ?? '#fff');
-    const bm = branchMark(t);
+    const bm = buildMark(t);
     if (this.g.rageT > 0 && t.t.combat) { // t106 Rage: flickering red-orange heat ring under every gun
       const c = this.ctx, T = this.g.time, k = 0.55 + 0.45 * Math.sin(T * 14 + t.uid);
       c.save(); c.strokeStyle = `rgba(255,${Math.round(70 + 60 * k)},40,${0.55 + 0.35 * k})`; c.lineWidth = 3;
@@ -999,12 +1009,12 @@ export class Renderer {
     }
     if (t.prox) this.proxLinks(t, sel || (!!selT && (selT === t.prox.elemFrom || selT === t.prox.support)));
     if (t.fused) this.fusedAura(t, pw, big ? 6 : 18); else if (bm) this.specAura(t, pw, big ? 6 : 18, bm.color, !!t.data.hidden);
-    if (sel && !t.fused && !t.nextTier) { const fp = this.g.fusionPartner(t); if (fp) this.fusionLink(t, fp); const rp = this.g.recipePartner(t); if (rp) this.fusionLink(t, rp.o, isDiscovered(rp.r.id) ? towerById(rp.r.id).mark?.color ?? '#c9a6ff' : '#c9a6ff'); }
+    if (sel && !t.fused && t.main != null) { const fp = this.g.fusionPartner(t); if (fp) this.fusionLink(t, fp); const rp = this.g.recipePartner(t); if (rp) this.fusionLink(t, rp.o, isDiscovered(rp.r.id) ? towerById(rp.r.id).mark?.color ?? '#c9a6ff' : '#c9a6ff'); }
     if (t.disabled) c.globalAlpha = 0.55;
     this.topY = t.y - top; this.towerImg(t.data.sprite, t.data.lookTier ?? t.tier, t.x, t.y, t.t.visual, t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged });
     if (t.hypno) { const n = t.hypno.mine.filter((e) => e.alive).length; if (n) this.label(t.x, t.y - 44, '🌀'.repeat(n), '#ff7ae6', 11); }
     c.globalAlpha = 1;
-    this.pips(t.x, t.y + (big ? 74 : 26), t.data.lookTier ?? t.tier, t.t.visual.glow);
+    this.stepPips(t.x, t.y + (big ? 74 : 26), t.data.id, t.up);
     if (t.fused) this.fusedBadge(t.x + 22 * pw, t.y - top + 6);
     if (bm) this.specBadge(t.x - (t.fused ? 22 : -22) * pw, t.y - top + 6, bm.color, bm.glyph);
     if (t.possessedBy >= 0) this.possessBadge(t.x, t.y - top - 16, t.possessedBy);
@@ -1092,6 +1102,25 @@ export class Renderer {
       c.fillStyle = tier === 0 ? '#ddd' : glow ?? '#ffd24a'; c.strokeStyle = '#1d2128'; c.lineWidth = 1.5;
       c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 2 : 4.6; c.lineTo(px + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke();
     }
+  }
+  /** Upgrades owned: one star per step in its path's colour, a small gap between the paths (one grey star = none yet). */
+  private stepPips(x: number, y: number, id: string, up: Up) {
+    const ps = PATHS[id], cols: string[] = []; if (ps) up.forEach((n, p) => { for (let i = 0; i < n; i++) cols.push(ps[p].color); });
+    if (!cols.length) { this.pips(x, y, 0); return; }
+    const c = this.ctx, gap = up.filter((n) => n > 0).length > 1 ? 4 : 0, w = (cols.length - 1) * 9 + gap; let px = x - w / 2;
+    c.strokeStyle = '#1d2128'; c.lineWidth = 1.5;
+    cols.forEach((col, i) => {
+      if (i && col !== cols[i - 1]) px += gap; c.fillStyle = col; c.beginPath();
+      for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 2 : 4.6; c.lineTo(px + Math.cos(a) * r, y + Math.sin(a) * r); }
+      c.closePath(); c.stroke(); c.fill(); px += 9;
+    });
+  }
+  /** Marked by a tower (it takes more damage from everyone): small red brackets over its body. */
+  private markFx(e: Enemy, y: number, r: number) {
+    if (e.markT <= 0) return;
+    const c = this.ctx, s = r * (1 + 0.08 * Math.sin(this.g.time * 7)); c.save(); c.globalAlpha = Math.min(1, e.markT * 2); c.strokeStyle = '#ff5a6a'; c.lineWidth = 2;
+    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + (k * Math.PI) / 2; c.beginPath(); c.arc(e.x, y, s, a - 0.32, a + 0.32); c.stroke(); }
+    c.restore();
   }
   /** Crisp health bar, pixel-snapped, with a damage ghost that drains behind. t216: a hairline (3 px on screen, 4 for bosses and the base) and
    *  about half as wide as what it belongs to, at every zoom, so it never hides a tower or a trooper. `y` = its lower edge; shown sizes in `barSeen`. */
@@ -1267,6 +1296,7 @@ export class Renderer {
     }
     if (e.armor > 0.05 && !bug) this.label(e.x + w * 0.4, e.y - h * 0.4, '⛨', '#cfd6de', 11);
     else if (e.armor > 0.05) { c.globalAlpha = 0.85; this.label(e.x + w * 0.42, e.y - h * 0.5, '⛨', e.armor < (d.armored ?? 0) ? '#ff9a6a' : '#cfd6de', 12); c.globalAlpha = 1; }
+    this.markFx(e, e.y - h * 0.15, Math.max(14, h * 0.5));
     if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 14, e.y - h * 0.6 + Math.sin(a) * 4, '✦', '#fff27a', 10); }
     if (d.air) { this.shadowAt(e.x, e.y + h + 26, w * 0.35, w * 0.1, 0.25); }
     if (e.ally) { // hypnotized: swirl + magenta ring, fights for you
@@ -1309,7 +1339,7 @@ export class Renderer {
     c.save(); c.translate(e.x, y); c.rotate(s * (p.lean * 0.12 + Math.sin(time * 1.4) * 0.015)); if (flip) c.scale(-1, 1); c.drawImage(im, -w / 2, -h / 2, w, h);
     if (e.hitFlash > 0) { c.globalAlpha = Math.min(1, e.hitFlash * 8) * 0.22; c.drawImage(this.fl(im), -w / 2, -h / 2, w, h); } c.restore(); // a light flash: a whole battery hits it at once
     const hurt = 1 - e.hp / e.maxHp; if (hurt > 0.35 && Math.random() < hurt * 0.22) this.parts.spawn(PK.Dust, e.x - w * 0.2 * s + (Math.random() - 0.5) * w * 0.2, y, -s * 20, -26, 0.9, 5 + hurt * 5, 0x686070);
-    this.elemFx(e, w * 0.6, h * 0.6, time); if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 30, y - h * 0.4 + Math.sin(a) * 6, '✦', '#fff27a', 12); }
+    this.elemFx(e, w * 0.6, h * 0.6, time); this.markFx(e, y, Math.max(24, h * 0.45)); if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 30, y - h * 0.4 + Math.sin(a) * 6, '✦', '#fff27a', 12); }
     this.bar(e.x, y - h * 0.5 - 8, 64, e.hp / e.maxHp, '#c79aff', e.uid);
     if (f.aboard && f.t < f.drop) this.label(e.x, y - h * 0.5 - 20, `${f.aboard} aboard`, '#ecd9ff', 11);
   }
@@ -1371,6 +1401,7 @@ export class Renderer {
     c.restore();
     if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.28)'; c.beginPath(); c.ellipse(e.x, e.y, w * 0.48, h * 0.42, 0, 0, 7); c.fill(); }
     this.elemFx(e, w, h, time);
+    this.markFx(e, e.y - h * 0.15, Math.max(14, h * 0.5));
     if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 14, e.y - h * 0.6 + Math.sin(a) * 4, '✦', '#fff27a', 10); }
     if (e.ally) { c.globalAlpha = 0.8; this.ringAt(e.x, e.y + h * 0.25, R + 6, '#ff4dd8', 2); c.globalAlpha = 1; this.bar(e.x, e.y - h * 0.6 - 4, 28, e.hp / e.maxHp, '#ff7ae6', e.uid); return; }
     if (e.maxHp > 1 && e.hp < e.maxHp) this.bar(e.x, e.y - h * 0.6 - 4, king ? 70 : e.isSplitChild ? 22 : 30, e.hp / e.maxHp, '#ff5a5a', e.uid);
@@ -1465,12 +1496,13 @@ export class Renderer {
     c.restore();
   }
   /** t45: bubbling corrosive acid puddle (fades in, shrinks out). */
-  private acidPool(pl: { x: number; y: number; r: number; t: number; dur: number }) {
+  private acidPool(pl: { x: number; y: number; r: number; t: number; dur: number; look?: 'fire' | 'honey' }) {
+    const [c0, c1, c2, c3] = pl.look === 'fire' ? ['#fff0a0', '#ff8a2a', 'rgba(180,40,10,0)', '#ffe27a'] : pl.look === 'honey' ? ['#ffe89a', '#e0a020', 'rgba(150,90,10,0)', '#fff0b8'] : ['#c8ff5a', '#6ccf2a', 'rgba(60,140,20,0)', '#e6ffb0'];
     const c = this.ctx, k = Math.min(1, pl.t / 0.15) * Math.min(1, (pl.dur - pl.t) / 0.6), r = pl.r * (0.85 + 0.15 * Math.min(1, pl.t / 0.3));
     c.save(); c.globalAlpha = 0.55 * k; const gr = c.createRadialGradient(pl.x, pl.y, 0, pl.x, pl.y, r);
-    gr.addColorStop(0, '#c8ff5a'); gr.addColorStop(0.6, '#6ccf2a'); gr.addColorStop(1, 'rgba(60,140,20,0)');
+    gr.addColorStop(0, c0); gr.addColorStop(0.6, c1); gr.addColorStop(1, c2);
     c.fillStyle = gr; c.beginPath(); c.ellipse(pl.x, pl.y, r, r * 0.62, 0, 0, 7); c.fill();
-    c.globalAlpha = 0.8 * k; c.fillStyle = '#e6ffb0'; const tm = performance.now() / 1000;
+    c.globalAlpha = 0.8 * k; c.fillStyle = c3; const tm = performance.now() / 1000;
     for (let i = 0; i < 4; i++) { const a = i * 2.4 + pl.x, ph = (tm * 1.3 + i * 0.37) % 1, d = r * 0.55 * ((i * 0.37 + 0.2) % 1);
       c.beginPath(); c.arc(pl.x + Math.cos(a) * d, pl.y + Math.sin(a) * d * 0.62, 1.5 + ph * 3, 0, 7); c.globalAlpha = 0.8 * k * (1 - ph); c.fill(); }
     c.restore();

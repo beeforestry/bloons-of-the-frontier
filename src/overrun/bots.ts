@@ -354,7 +354,7 @@ class Brain {
     const ov = this.ov, p = this.p, mine = this.g.towers.filter((t) => t.alive && !t.disabled && t.owner === p.pid);
     if (!mine.length || (mine.length < 3 && p.towers < BOT_TOWERS)) return null;
     let best: Tower | null = null, bc = Infinity;
-    for (const t of mine) { const c = t.nextTier ? ov.towerUpCost(t) : Infinity; if (c < bc && c <= p.points && D(t, u) < this.px(40) && !this.skip('t' + t.uid)) { bc = c; best = t; } }
+    for (const t of mine) { const c = ov.towerUpCost(t); if (c < bc && c <= p.points && D(t, u) < this.px(40) && !this.skip('t' + t.uid)) { bc = c; best = t; } }
     return best;
   }
   private note(what: string) { this.bought.push(what); if (this.bought.length > 60) this.bought.shift(); }
@@ -367,7 +367,7 @@ class Brain {
       if (this.goal) return;
     }
     if (G.kind === 'upgrade' && G.tower) {
-      if (D(G.tower, u) - this.g.towerRadius(G.tower.data.id) < this.px(8)) { const why = ov.action(p.pid, 'upgrade', { uid: G.tower.uid, b: Math.random() < 0.5 ? 1 : 0 }); if (why) this.avoid.set('t' + G.tower.uid, 20); else this.note('up:' + G.tower.data.id); }
+      if (D(G.tower, u) - this.g.towerRadius(G.tower.data.id) < this.px(8)) { const why = ov.action(p.pid, 'upgrade', { uid: G.tower.uid }); if (why) this.avoid.set('t' + G.tower.uid, 20); else this.note('up:' + G.tower.data.id); }
       return;
     }
     // timed: a few towers first (they hold the hive off the team, and without them people fall), then it saves up for perks.

@@ -8,7 +8,9 @@
 //  Barrier: path objects (Wall-Nut blocker, Cherry Bomb pod) placed ON the road.
 // =============================================================================
 import { nextId } from '../core/math';
-import type { TowerData, Vec } from '../core/types';
+import type { BarrierStats, TowerData, Vec } from '../core/types';
+import { PATHS, buildTier, canStep, noUp, planNext, stepAt, type Up } from '../data/paths';
+import { stun } from '../game/pathFx';
 import type { Cell } from '../systems/PlacementSystem';
 import type { Game } from '../game/Game';
 import type { Unit } from './Unit';
@@ -83,36 +85,79 @@ export class Obstacle {
 export class Barrier {
   readonly uid = nextId();
   alive = true;
-  hp: number; readonly maxHp: number;
+  hp: number; maxHp: number;
   readonly garrison = null;
   dropT = 0;
   fuse = -1;
   hitFlash = 0;
+  /** Upgrade paths, like a tower's (src/data/paths.ts). */
+  up: Up = noUp();
+  private now: BarrierStats | null = null; private sprouted = false; private podT = 0; /** Pod: how many times it went off. */ private went = 0;
   constructor(readonly data: TowerData, public x: number, public y: number, readonly lane: number) {
-    const b = data.tiers[0].barrier!;
-    this.hp = this.maxHp = b.hp;
+    this.hp = this.maxHp = this.b.hp;
   }
-  get b() { return this.data.tiers[0].barrier!; }
+  get b(): BarrierStats { return (this.now ??= buildTier(this.data, this.up).barrier!); }
+  get t() { return buildTier(this.data, this.up); }
   get blockCap() { return this.b.blockCap; }
-  get isPod() { return !!this.b.blast; }
+  get isPod() { return !!this.b.blast && !!this.data.tiers[0].barrier!.blast; }
+  /** Pod: recharging between two blasts. */
+  get resting() { return this.podT > 0; }
   owner = 0;
+  canUp(p: number) { return this.alive && !!PATHS[this.data.id] && canStep(this.up, p); }
+  upCost(g: Game, p: number) { return this.canUp(p) ? Math.max(5, Math.round((stepAt(this.data.id, p, this.up[p])!.cost * (1 - g.discountAt(this))) / 5) * 5) : Infinity; }
+  get plan() { return PATHS[this.data.id] ? planNext(this.up, this.uid) : null; }
+  upgrade(g: Game, p?: number): boolean {
+    const path = p ?? this.plan; if (path == null || !this.canUp(path) || this.fuse >= 0) return false;
+    if (!g.res.spend({ credits: this.upCost(g, path) })) return false;
+    const n = [...this.up] as Up; n[path]++; this.setUp(n); this.showUp(g, path); g.sfx2dCue('upgrade');
+    return true;
+  }
+  /** More health comes on top of what is left. */
+  setUp(up: Up) { this.up = [...up] as Up; this.now = null; const gain = this.b.hp - this.maxHp; this.maxHp = this.b.hp; if (gain > 0) this.hp += gain; }
+  showUp(g: Game, path: number) {
+    const p = PATHS[this.data.id]![path]; if (!this.up[path]) return;
+    g.fx({ kind: 'ring', x: this.x, y: this.y, r: 34 + this.up[path] * 10, color: p.color, dur: 0.6 });
+    g.fx({ kind: 'text', x: this.x, y: this.y - 40, text: p.steps[this.up[path] - 1].name + '!', color: '#ffe27a', dur: 1.2 });
+  }
   takeDamage(g: Game, n: number) {
     if (!this.alive || g.isClient) return;
     this.hp -= n; this.hitFlash = 0.08;
-    if (this.hp <= 0) { if (this.isPod) this.detonate(g); else { this.alive = false; g.fx({ kind: 'splat', x: this.x, y: this.y, r: 30, color: '#b5823d', dur: 0.4 }); g.toast('Oakshield barrier broke!', '#ffb35a'); } }
+    if (this.hp > 0) return;
+    if (this.isPod) { if (this.podT > 0) this.alive = false; else this.detonate(g); return; }
+    if (this.b.spite) g.bigBlast(this.x, this.y, this.b.blastRadius ?? 100, this.b.spite, 'explosive', { ap: true });
+    if (this.b.sprout && !this.sprouted) { this.sprouted = true; this.hp = this.maxHp * 0.5; g.fx({ kind: 'ring', x: this.x, y: this.y, r: 50, color: '#7dff9a', dur: 0.7 }); g.toast('The oak sprouts again!', '#7dff9a'); return; }
+    this.alive = false; g.fx({ kind: 'splat', x: this.x, y: this.y, r: 30, color: '#b5823d', dur: 0.4 }); g.toast('Oakshield barrier broke!', '#ffb35a');
   }
+  private acc = 0;
   update(g: Game, dt: number) {
     this.hitFlash = Math.max(0, this.hitFlash - dt);
-    if (!this.isPod || g.isClient) return;
+    if (this.podT > 0) this.podT -= dt;
+    if (g.isClient) return;
+    if (!this.isPod) {
+      const b = this.b; if (b.regen) this.hp = Math.min(this.maxHp, this.hp + b.regen * dt);
+      if ((b.thorns || b.sap) && (this.acc += dt) >= 0.5) {
+        this.acc = 0;
+        for (const e of g.enemies) {
+          if (!e.alive || e.data.air || e.data.flying) continue; const d = Math.hypot(e.x - this.x, e.y - this.y);
+          if (b.thorns && d < e.data.radius + 34) e.takeDamage(g, b.thorns * 0.5, 'melee', undefined, { ap: true });
+          if (b.sap && e.alive && !e.data.boss && d < 95) { e.slowAmt = Math.max(e.slowAmt, b.sap); e.slowT = Math.max(e.slowT, 0.7); e.markSlow(g); }
+        }
+      }
+      return;
+    }
     if (this.fuse < 0) {
+      if (this.podT > 0) return;
       for (const e of g.enemies) if (e.alive && !e.data.air && (e.x - this.x) ** 2 + (e.y - this.y) ** 2 < 60 * 60) { this.fuse = 0.7; g.sfx('fuse'); break; }
     } else { this.fuse -= dt; if (this.fuse <= 0) this.detonate(g); }
   }
   detonate(g: Game) {
     if (!this.alive) return;
-    this.alive = false;
-    const b = this.b;
-    g.bigBlast(this.x, this.y, b.blastRadius!, b.blast!, 'fire', { ap: true });
+    const b = this.b, r = b.blastRadius!; this.fuse = -1;
+    if (++this.went > (b.charges ?? 0)) this.alive = false; else { this.podT = 3; this.hp = this.maxHp; }
+    const near = b.stun ? g.enemies.filter((e) => e.alive && !e.data.air && Math.hypot(e.x - this.x, e.y - this.y) <= r + e.data.radius) : [];
+    g.bigBlast(this.x, this.y, r, b.blast!, 'fire', { ap: true, up: b.bossDmg ? { bossDmg: b.bossDmg } : undefined });
+    for (const e of near) if (e.alive) { e.stunFree = 0; stun(g, e, b.stun!); }
+    if (b.embers) g.acidPools.push({ x: this.x, y: this.y, r: r * 0.7, t: 0, dur: 4, dps: b.embers, type: 'fire', hit: { ap: true }, acc: 0, look: 'fire' });
   }
 }
 

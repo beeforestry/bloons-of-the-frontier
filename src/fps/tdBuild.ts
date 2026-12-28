@@ -114,7 +114,7 @@ export class TdBuild implements BuildOv, TowerMenuOv {
   }
   /** Is this lattice point buildable (the green ground markers)? */
   spotOk(id: string, x: number, y: number) { const g = this.g; return isPath(id) ? !!g.roadSpot({ x, y }) : g.gridKind(id) ? !!g.placementSpot(id, { x, y }) : !g.spotWhy(id, Math.round(x), Math.round(y)); }
-  towerUpCost(t: Tower) { return t.nextTier?.cost ?? Infinity; }
+  towerUpCost(t: Tower, p: number | null = t.plan) { return p == null ? Infinity : t.upCost(this.g, p); }
   towerSell(t: Tower) { return t.sellValue; }
   /** Same contract as Overrun.actLocal: '' = done (or sent to the host), else why not. */
   actLocal = (a: string, d: Record<string, unknown>): string => {
@@ -137,9 +137,9 @@ export class TdBuild implements BuildOv, TowerMenuOv {
     const t = g.towers.find((x) => x.uid === d.uid && x.alive); if (!t) return 'That tower is gone';
     if (a === 'sell') { g.sellTower(t); return ''; }
     if (a === 'upgrade') {
-      const c = this.towerUpCost(t); if (!isFinite(c)) return 'Fully upgraded';
+      const p = d.b === 0 || d.b === 1 || d.b === 2 ? d.b : t.plan, c = this.towerUpCost(t, p); if (p == null || !isFinite(c)) return 'That path is closed';
       if (g.res.credits < c) return `Need ${CUR}${c} (have ${CUR}${Math.floor(g.res.credits)})`;
-      return t.upgrade(g, t.branchPick ? (d.b as number) : undefined) ? '' : "Can't upgrade right now";
+      return t.upgrade(g, p) ? '' : "Can't upgrade right now";
     }
     return 'Not available here';
   };

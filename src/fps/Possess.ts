@@ -46,7 +46,7 @@ import { AirSupport } from './airSupport';
 import { gunLook } from '../ui/profile';
 import type { AbilityId, ManualCtl } from '../core/types';
 import { factionInfo } from '../data/factions';
-import { branchMark } from '../data/specs';
+import { buildMark } from '../data/paths';
 import { ABILITIES } from '../data/abilities';
 import { PCOLORS } from '../core/players';
 import { NameTags } from './nameTags';
@@ -245,6 +245,8 @@ interface TroopSet extends TroopLod { cap: number; far: TroopLod | null }
 const WEAK_UP = new THREE.Vector3(0, 1, 0);
 /** t212: a lumpy wet chip for hits and deaths (was a flat bright triangle). */
 function chipGeo() { const g = new THREE.IcosahedronGeometry(0.1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.35 * Math.sin(x * 61 + y * 43) * Math.cos(z * 57); p.setXYZ(i, x * k * 1.35, y * k * 0.8, z * k); } g.computeVertexNormals(); return g; }
+/** Colours of the pools on the ground: acid, burning ground, honey. */
+const POOL_C = { acid: new THREE.Color(0x7ee02c), fire: new THREE.Color(0xff7a22), honey: new THREE.Color(0xe8ac2a) };
 export class Possess {
   readonly g: Game; obj: Target; isTower = false;
   /** t78: possessing a turned Overrun monster (bite + ability instead of a gun). */
@@ -1144,7 +1146,7 @@ export class Possess {
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
     this.acidMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 8), new THREE.MeshBasicMaterial({ color: 0x8cff3a }), 200);
-    this.poolMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7ee02c, transparent: true, opacity: 0.6, depthWrite: false }), 48);
+    this.poolMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }), 48); this.poolMesh.setColorAt(0, POOL_C.acid);
     // Cute 3D hovering bee drones (yellow plump body + dark stripes/head + fluttering white wings)
     const beeBodyGeo = new THREE.SphereGeometry(0.18, 10, 8); beeBodyGeo.scale(1.35, 0.92, 0.92);
     this.beeBodyMesh = new THREE.InstancedMesh(beeBodyGeo, new THREE.MeshLambertMaterial({ color: 0xffce1c, emissive: 0x4a3400 }), 200);
@@ -1618,12 +1620,13 @@ export class Possess {
     const near = this.towerMenu?.focus ? this.towerMenu : null, tm = near?.open ? near : null; // t193: looking at your own tower, Y opens its panel (t232), then Y and D-pad up / down work on it
     if (!this.isBug && s.pressed(BTN.Y) && !this.interact() && !near?.upgrade(0)) this.toggleVehicle();
     if (tm && s.pressed(BTN.UP)) tm.upgrade(1);
+    if (tm && s.pressed(BTN.RIGHT)) tm.upgrade(2);
     if (tm && s.pressed(BTN.DOWN)) tm.sell();
     if (this.isBug) { if (s.pressed(BTN.A)) this.bugAbility(); if (s.pressed(BTN.X)) this.bugAbility(2); if (s.pressed(BTN.Y)) this.bugAbility(3); return `RT ${this.isFly ? 'Bomb' : ovMonster(this.obj.data.id).hit ?? 'Bite'} · L3 Run · Ⓐ/Ⓧ/Ⓨ Attacks${this.isFly ? ' · Look up / down to climb / dive' : ''} · Ⓑ Tactical map · ☰ Pause`; }
     if (!this.isTower) {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = this.melee.on ? [BTN.UP, BTN.RIGHT] : [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, ...(this.melee.canDraw ? [] : [BTN.LEFT])];
-      order.forEach((b, i) => { if (s.pressed(b) && ab[i] && !(tm && (b === BTN.UP || b === BTN.DOWN))) this.ability(ab[i]); });
+      order.forEach((b, i) => { if (s.pressed(b) && ab[i] && !(tm && (b === BTN.UP || b === BTN.DOWN || b === BTN.RIGHT))) this.ability(ab[i]); });
       const dn = order.indexOf(BTN.DOWN), light = this.lamps && !(dn >= 0 && ab[dn]) ? ' · ▼ Light' : ''; if (light && !tm && s.pressed(BTN.DOWN)) this.lampToggle(); // t216
       const missionKeys = light + (wv ? ' · ◀ Start wave' : '') + (this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '');
       if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''}${light} · Ⓑ Exit`;
@@ -1820,7 +1823,7 @@ export class Possess {
     if (k === 'escape' || k === 'e' || (this.ovr && k === 'tab')) { if (k === 'tab') e.preventDefault(); if (!e.repeat) this.exit(); return; }
     if (k === 'b' && this.build && !e.repeat) { if (!this.build.toggle()) { this.g.toast(!this.ovr ? "You can't build right now" : this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } return; }
     if (this.build?.active && /^Digit[0-9]$/.test(e.code)) { const d = +e.code.slice(5); this.build.select((d || 10) - 1 + (e.shiftKey ? 10 : 0)); return; } // 1-9, 0 = 10th, Shift+1.. = 11th.. tower while building
-    if (!e.repeat && !this.g.paused && (k === 'u' ? this.build?.research() || this.towerMenu?.upgrade(0) : k === 'i' ? this.towerMenu?.upgrade(1) : k === 'x' ? this.towerMenu?.sell() : k === 'o' ? this.towerMenu?.toggle() : false)) return; // t193
+    if (!e.repeat && !this.g.paused && (k === 'u' ? this.build?.research() || this.towerMenu?.upgrade(0) : k === 'i' ? this.towerMenu?.upgrade(1) : k === 'k' ? this.towerMenu?.upgrade(2) : k === 'x' ? this.towerMenu?.sell() : k === 'o' ? this.towerMenu?.toggle() : false)) return; // t193
     if (!this.ovr && this.build && !e.repeat && (k === 'n' || k === 'm' || k === 'j')) { // t219: straight to the troops / barrage / heal drop (M and J as on the map)
       if (!this.g.paused) { if (k === 'n') this.build.open(TdBuild.TROOPS, 0); else this.build.open(TdBuild.POWERS, k === 'm' ? 0 : 1); } return;
     }
@@ -2631,7 +2634,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private syncFused() {
     const g = this.g, live = new Set<Tower>(), now = performance.now() / 1000;
     for (const t of g.towers) {
-      const bm = t.alive && !t.fused ? branchMark(t) : null; // t105: specialized / recipe towers get a coloured ring + emblem
+      const bm = t.alive && !t.fused ? buildMark(t) : null; // t105: specialized / recipe towers get a coloured ring + emblem
       if (!t.alive || (!t.fused && !bm)) continue; live.add(t);
       const fk = t.fused ? 'fused' : bm!.color + bm!.glyph;
       let fx = this.fusedFx.get(t);
@@ -3009,8 +3012,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.acidMesh.count = na; this.acidMesh.instanceMatrix.needsUpdate = true;
     (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y), this.isBug ? 0.3 : 1);
     let nq = 0;
-    for (const pl of g.acidPools) { if (nq >= 48) break; const k = Math.min(1, (pl.dur - pl.t) / 0.6); D.position.set(pl.x * S, standH(g.map, pl.x, pl.y) + 0.06, pl.y * S); D.rotation.set(0, 0, 0); D.scale.set(pl.r * S * k, 1, pl.r * S * k); D.updateMatrix(); this.poolMesh.setMatrixAt(nq++, D.matrix); }
-    this.poolMesh.count = nq; this.poolMesh.instanceMatrix.needsUpdate = true;
+    for (const pl of g.acidPools) { if (nq >= 48) break; const k = Math.min(1, (pl.dur - pl.t) / 0.6); D.position.set(pl.x * S, standH(g.map, pl.x, pl.y) + 0.06, pl.y * S); D.rotation.set(0, 0, 0); D.scale.set(pl.r * S * k, 1, pl.r * S * k); D.updateMatrix(); this.poolMesh.setColorAt(nq, POOL_C[pl.look ?? 'acid']); this.poolMesh.setMatrixAt(nq++, D.matrix); }
+    if (this.poolMesh.instanceColor) this.poolMesh.instanceColor.needsUpdate = true; this.poolMesh.count = nq; this.poolMesh.instanceMatrix.needsUpdate = true;
     let nbBee = 0, nwBee = 0;
     for (const p of g.projectiles) {
       if (!p.alive || p.o.kind !== 'bee' || nbBee >= 200) continue;

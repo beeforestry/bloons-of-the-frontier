@@ -1,5 +1,5 @@
 // Entry point: boot assets, map select, input handling, main loop, test hooks.
-import { fusedTier } from './data/fusion';
+import { fusionFee } from './data/fusion';
 import { openComboGuide } from './ui/ComboGuide';
 import { rankPlate } from './ui/record';
 import { defenseRecord, takeAgain } from './ui/service';
@@ -17,7 +17,7 @@ import { loadSprites, loadMapImage, mapThumb, IMG } from './render/sprites';
 import { assetUrl } from './assetUrl';
 import { PLAYABLE_MAPS, DEFAULT_MAP, resolveMap, resolveMapId } from './data/maps';
 import { validateAll, towerPower } from './data/validate';
-import { SPECS, SPEC_TUNE, specsFor } from './data/specs';
+import { PATHS, upKey, upCount } from './data/paths';
 import { discovered, isDiscovered } from './data/recipes';
 import { PROX, updateProximity } from './systems/Proximity';
 import { RAGE, CRIT, OVERLOAD, KNOCK, overloadCost } from './systems/Boosts';
@@ -456,6 +456,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (view.selTower?.alive && view.selTower.data.movable && !sqs.length) {
       if (g.moveTower(view.selTower, p)) { hud.refresh(true); return; }
     }
+    const br = sqs.length ? null : g.barriers.find((b) => b.alive && Math.abs(b.x - p.x) < 34 && p.y > b.y - 48 && p.y < b.y + 26);
+    if (br) { hud.selectBarrier(br); return; }
     if (env) { g.toast(`${env.gName()}: select troops, then click/right-click it to garrison (−50% damage taken, +35% range)`); return; }
     const ob = g.obstacles.find((o) => dist(o, p) < (o.shortcut ? 80 : 50));
     if (ob?.shortcut && !sqs.length) { hud.selectShortcut(ob.shortcut); return; }
@@ -529,8 +531,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (ev.key === 'Escape') { view.placing = view.deploying = null; view.power = null; view.rallyFor = null; view.patrolMode = false; view.queueMode = false; view.patrolPts = []; hud.select(null, null); }
     else if (ev.key === ' ') { ev.preventDefault(); g.waves.start(g); }
     else if (k === 'x') { g.activateRage(); hud.refresh(true); } // t106 Rage
-    else if (k === 'u' && view.selTower) { if (!view.selTower.branchPick) view.selTower.upgrade(g); hud.refresh(true); }
-    else if ((k === ',' || k === '.') && view.selTower?.branchPick) { view.selTower.upgrade(g, k === ',' ? 0 : 1); hud.refresh(true); } // tier-3 branch A / B
+    else if (k === 'u' && hud.upTarget) hud.buyPath();
+    else if (hud.upTarget && (k === ',' || k === '.' || k === '/')) { ev.preventDefault(); hud.buyPath(k === ',' ? 0 : k === '.' ? 1 : 2); } // the three upgrade paths
     else if (k === 'u' && view.selBuilding) { view.selBuilding.upgrade(g); hud.refresh(true); }
     else if ((ev.key === 'Delete' || ev.key === 'Backspace') && view.selTower) { g.sellTower(view.selTower); hud.select(null, null); }
     else if (k === 't' && view.selTower) { g.cycleTargeting(view.selTower); hud.refresh(true); }
@@ -652,10 +654,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (s.pressed(BTN.A)) { const was = view.placing; const n = g.towers.length; click(p); if (was) { lastCard = was; if (g.towers.length > n) pad.rumble(0.25, 0.4, 70); } }
     if (s.pressed(BTN.X)) {
       if (sq.length || busy()) command(p);
-      else if (view.selTower?.alive) {
-        if (view.selTower.branchPick) padFocus(document.getElementById('sp-br0'));
-        else { view.selTower.upgrade(g); hud.refresh(true); }
-      } else if (view.selBuilding) { view.selBuilding.upgrade(g); hud.refresh(true); }
+      else if (hud.upTarget?.alive) padFocus(document.querySelector<HTMLElement>('#sel-panel [data-path]')); // into the panel, on the first open path
+      else if (view.selBuilding) { view.selBuilding.upgrade(g); hud.refresh(true); }
     }
     if (s.pressed(BTN.B)) {
       if (busy()) command(p);
@@ -678,7 +678,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (view.placing) return 'Ⓐ Place · Ⓑ Cancel · LB/RB Other tower · LT/RT Zoom';
     if (view.power || view.deploying || view.rallyFor) return 'Ⓐ Target here · Ⓑ Cancel';
     if (sq.length) return `Ⓧ Move / garrison ${sq.length} squad${sq.length > 1 ? 's' : ''} · Ⓐ Select · Ⓑ Deselect · ⧉ Orders`;
-    if (view.selTower) return `Ⓧ ${view.selTower.branchPick ? 'Pick branch' : 'Upgrade'} · ✚↓ Targeting · ⧉ Sell / more · Ⓑ Deselect`;
+    if (view.selBarrier) return 'Ⓧ Upgrades · Ⓑ Deselect';
+    if (view.selTower) return `Ⓧ Upgrades · ✚↓ Targeting · ⧉ Sell / more · Ⓑ Deselect`;
     const early = g.waves.earlyBonus(g);
     return `Ⓐ Select · RB Build · Ⓨ ${early ? `Call early +¢${early}` : g.waves.active ? 'Wave running' : 'Start wave'} · ✚↑ Rage · ⧉ HUD · ☰ Pause`;
   };
@@ -815,7 +816,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     panel: () => ({ hidden: document.body.classList.contains('panel-hidden'), sideW: document.getElementById('side')!.getBoundingClientRect().width, stored: LS.get('bof.panelHidden') }),
     togglePanel,
     voice: () => ({ on: voiceOn, log: [...voiceLog] }),
-    towerList: () => TOWERS.filter((t) => t.kind !== 'path').map((t) => [t.id, t.footprint ?? 1, t.tiers.length]),
+    towerList: () => TOWERS.filter((t) => t.kind !== 'path').map((t) => [t.id, t.footprint ?? 1, PATHS[t.id] ? 9 : 0]),
     los: { canSee: (i: number, x: number, y: number) => canSee(g, g.towers[i], { x, y }), blockers: () => losBlockers(g) },
     diff: () => ({ ...g.diff, total: g.waves.total, freeplay: g.waves.freeplay, dartCost: towerById('dart_monkey').tiers[0].cost }),
     skipTo: (n: number) => g.waves.skipTo(n),
@@ -828,21 +829,20 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     stats: () => ({ ...g.stats }),
     // t104 fusion + predictive aiming
     fusion: (i: number) => { const t = g.towers[i]; if (!t) return null; const fp = g.fusionPartner(t);
-      return { id: t.data.id, uid: t.uid, tier: t.tier, fused: t.fused, max: t.isMaxTier, name: t.t.name, sell: t.sellValue, invested: t.invested, partner: fp ? g.towers.indexOf(fp) : -1,
-        fee: fusedTier(t.data, t.branch).cost, branch: t.branch, dmg: t.t.combat?.damage ?? 0, rate: t.t.combat?.fireRate ?? 0, range: t.t.combat?.range ?? 0, pierce: t.t.combat?.pierce ?? 0, maxHp: t.health.max, scale: t.t.visual.scale ?? 1, x: t.x, y: t.y }; },
+      return { id: t.data.id, uid: t.uid, tier: t.tier, fused: t.fused, max: t.main != null, up: upKey(t.up), open: t.open, name: t.t.name, sell: t.sellValue, invested: t.invested, partner: fp ? g.towers.indexOf(fp) : -1,
+        fee: t.main != null ? fusionFee(t.data, t.up) : 0, branch: t.main, dmg: t.t.combat?.damage ?? 0, rate: t.t.combat?.fireRate ?? 0, range: t.t.combat?.range ?? 0, pierce: t.t.combat?.pierce ?? 0, maxHp: t.health.max, scale: t.t.visual.scale ?? 1, x: t.x, y: t.y }; },
     fuse: (i: number, j?: number) => g.fuseTowers(g.towers[i], j == null ? null : g.towers[j]),
     setLead: (on: boolean) => { g.leadAim = on; },
     // t105 hooks
-    specialize: (i: number, b: number) => { const t = g.towers[i]; return !!t && t.branchPick && t.upgrade(g, b); },
-    branchInfo: (i: number) => { const t = g.towers[i]; if (!t) return null; const sp = specsFor(t.data.id);
-      return { id: t.data.id, tier: t.tier, branch: t.branch, pick: t.branchPick, name: t.t.name, elem: t.elem ?? null, glow: t.t.visual.glow ?? null, power: towerPower(t.t), specs: sp ? sp.map((b) => b.name) : null }; },
-    specList: () => Object.keys(SPECS),
+    upgradePath: (i: number, p: number) => { const t = g.towers[i]; return !!t && t.upgrade(g, p); },
+    pathInfo: (i: number) => { const t = g.towers[i]; if (!t) return null;
+      return { id: t.data.id, up: [...t.up], steps: upCount(t.up), open: t.open, main: t.main, name: t.t.name, elem: t.elem ?? null, glow: t.t.visual.glow ?? null, power: towerPower(t.t), costs: [0, 1, 2].map((p) => t.upCost(g, p)), paths: PATHS[t.data.id]?.map((q) => q.steps.map((x) => x.name)) ?? null }; },
     recipe: (i: number) => { const t = g.towers[i]; if (!t) return null; const rp = g.recipePartner(t); return rp ? { id: rp.r.id, partner: g.towers.indexOf(rp.o), known: isDiscovered(rp.r.id) } : null; },
     fuseRecipe: (i: number, j?: number) => { const nt = g.fuseRecipe(g.towers[i], j == null ? null : g.towers[j]); return nt ? g.towers.indexOf(nt) : -1; },
     discovered: () => discovered(),
     prox: (i: number) => { const t = g.towers[i]; return t ? { elem: t.prox?.elem ?? null, from: t.prox?.elemFrom ? g.towers.indexOf(t.prox.elemFrom) : -1, support: t.prox?.support ? g.towers.indexOf(t.prox.support) : -1, rate: t.buffs.totals.ratePct } : null; },
     proxNow: () => updateProximity(g),
-    tune: { PROX, SPEC_TUNE, RAGE, CRIT, OVERLOAD, KNOCK },
+    tune: { PROX, RAGE, CRIT, OVERLOAD, KNOCK },
     // t107 hooks
     popfx: () => ({ ...r.popfx.stats, live: r.popfx.shards.length, marks: r.popfx.marks.length, solids: r.popfx.solids.length, engine: !!r.popfx.engine }),
     deathFx: () => ({ seq: g.deathSeq, last: g.deaths.slice(-6).map((d) => ({ id: d.id, cause: d.cause, layer: d.layer, boss: d.boss, shatter: d.shatter, dx: +d.dx.toFixed(2), dy: +d.dy.toFixed(2) })), debris: r.debris.live.length, ground: r.debris.ground.length, cap: r.debris.cap, stats: r.debris.stats, byCause: g.stats.deathFx, slowT: g.slowT, kinds: r.debris.live.reduce((m, f) => { m[f.k] = (m[f.k] ?? 0) + 1; return m; }, {} as Record<number, number>), maxZ: Math.max(0, ...r.debris.live.map((f) => f.z)) }),
@@ -873,7 +873,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     predict: (uid: number, t: number) => { const e = g.enemies.find((x) => x.uid === uid); return e ? e.predict(g, t) : null; },
     // t103 element combos
     elemTune: ELEM_TUNE,
-    elemTowers: () => TOWERS.filter((t) => t.element).map((t) => ({ id: t.id, el: t.element, tiers: t.tiers.map((x) => x.combat?.status ?? 0) })),
+    elemTowers: () => TOWERS.filter((t) => t.element).map((t) => ({ id: t.id, el: t.element, status: t.tiers[0].combat?.status ?? 0 })),
     elemState: (uid: number) => { const e = [...g.enemies, ...g.allies].find((x) => x.uid === uid); return e ? { ...e.el, alive: e.alive, hp: e.hp, maxHp: e.maxHp, stunT: e.stunT, x: e.x, y: e.y, armor: e.armor } : null; },
     elemHit: (uid: number, elem: string | null, dur: number, dmg: number, type = 'magic', heavy = false) => { const e = g.enemies.find((x) => x.uid === uid); if (!e) return -1;
       return e.takeDamage(g, dmg, type as import('./core/types').DamageType, undefined, { ap: true, antiAir: true, heavy, ...(elem ? { elem: elem as import('./core/types').Element, elemDur: dur } : {}) }); },

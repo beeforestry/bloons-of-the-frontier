@@ -23,9 +23,11 @@ export interface Buff {
   ratePct?: number;
   /** Flora / sun aura: +farm income %. */
   incomePct?: number;
+  /** Upgrade paths: +damage %. */
+  dmgPct?: number;
 }
-export interface BuffTotals { bonusMaxHp: number; bonusRangePct: number; regen: number; ratePct: number; incomePct: number }
-const ZERO: BuffTotals = { bonusMaxHp: 0, bonusRangePct: 0, regen: 0, ratePct: 0, incomePct: 0 };
+export interface BuffTotals { bonusMaxHp: number; bonusRangePct: number; regen: number; ratePct: number; incomePct: number; dmgPct: number }
+const ZERO: BuffTotals = { bonusMaxHp: 0, bonusRangePct: 0, regen: 0, ratePct: 0, incomePct: 0, dmgPct: 0 };
 
 export class BuffReceiver {
   private buffs = new Map<string, Buff>();
@@ -39,7 +41,7 @@ export class BuffReceiver {
   /** Add or replace the buff from buff.sourceId. */
   apply(buff: Buff) {
     const old = this.buffs.get(buff.sourceId);
-    if (old && old.bonusMaxHp === buff.bonusMaxHp && old.bonusRangePct === buff.bonusRangePct && old.regen === buff.regen && (old.ratePct ?? 0) === (buff.ratePct ?? 0) && (old.incomePct ?? 0) === (buff.incomePct ?? 0)) return;
+    if (old && old.bonusMaxHp === buff.bonusMaxHp && old.bonusRangePct === buff.bonusRangePct && old.regen === buff.regen && (old.ratePct ?? 0) === (buff.ratePct ?? 0) && (old.incomePct ?? 0) === (buff.incomePct ?? 0) && (old.dmgPct ?? 0) === (buff.dmgPct ?? 0)) return;
     this.buffs.set(buff.sourceId, buff);
     this.recalc();
   }
@@ -57,10 +59,11 @@ export class BuffReceiver {
       cur.regen = Math.max(cur.regen, b.regen);
       cur.ratePct = Math.max(cur.ratePct, b.ratePct ?? 0);
       cur.incomePct = Math.max(cur.incomePct, b.incomePct ?? 0);
+      cur.dmgPct = Math.max(cur.dmgPct, b.dmgPct ?? 0);
       byKey.set(b.stackKey, cur);
     }
     const t = { ...ZERO };
-    for (const v of byKey.values()) { t.bonusMaxHp += v.bonusMaxHp; t.bonusRangePct += v.bonusRangePct; t.regen += v.regen; t.ratePct += v.ratePct; t.incomePct += v.incomePct; }
+    for (const v of byKey.values()) { t.bonusMaxHp += v.bonusMaxHp; t.bonusRangePct += v.bonusRangePct; t.regen += v.regen; t.ratePct += v.ratePct; t.incomePct += v.incomePct; t.dmgPct += v.dmgPct; }
     this.totals = t;
     this.onChange?.(t);
   }

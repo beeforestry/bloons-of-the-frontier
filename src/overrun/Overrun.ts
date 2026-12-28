@@ -30,6 +30,7 @@ import { Squad, Unit } from '../entities/Unit';
 import { Tower } from '../entities/Tower';
 import { unitById } from '../data/units';
 import { towerById } from '../data/towers';
+import { ownedSteps, stepAt, upFromTier, upKey } from '../data/paths';
 import { ENEMIES } from '../data/enemies';
 import { dist } from '../core/math';
 import { MAX_TEAM } from '../core/players';
@@ -63,7 +64,7 @@ export interface OvPlayer {
 }
 export interface OvOpts { rounds?: boolean; hiveRounds?: boolean; minutes: number; bots: number; /** t242: AI players on the hive's side */ hive?: number; humans: number[]; localPid: number }
 /** t226: what brings a survival match back after the host's page was gone. The round (or minute) under way starts over, everyone on their feet. */
-export interface OvSave { round: number; el: number; tl: number; gates: string[]; sn: number; /** t237: whose turn among the bosses */ bo?: number; dop: number; sh: number; pl: Partial<OvPlayer>[]; /** id, x, y, tier, branch (-1 = none), owner */ tw: [string, number, number, number, number, number][] }
+export interface OvSave { round: number; el: number; tl: number; gates: string[]; sn: number; /** t237: whose turn among the bosses */ bo?: number; dop: number; sh: number; pl: Partial<OvPlayer>[]; /** id, x, y, look tier, branch (rooms from before the upgrade paths; now -1), owner, steps owned per path ("320") */ tw: [string, number, number, number, number, number, string?][] }
 const KEEP = ['pid', 'bot', 'hive', 'side', 'cls', 'points', 'earned', 'kills', 'deaths', 'perks', 'forge', 'fp', 'kit', 'kitted', 'downs', 'revives', 'owed', 'shieldK'] as const;
 type Snap = { ph: string; /** t223: seconds played, without a limit */ el?: number; tl: number; tt: number; res: string; pl: unknown[][]; fd: [n: number, text: string, hive?: number][]; lb?: (string | number)[][]; ml?: number[][]; md?: ReturnType<Medals['snap']>; rd?: number[]; st?: [string, number, number][]; og?: string; ev?: number[] };
 
@@ -222,7 +223,7 @@ export class Overrun {
     if (a === 'revive') return this.startRevive(p, Number(d.pid));
     if (a === 'streak') return this.medals.use(p, String(d.id ?? ''), Number(d.x), Number(d.y));
     if (a === 'place') return this.place(p, String(d.id ?? ''), { x: +(d.x as number), y: +(d.y as number) });
-    if (a === 'upgrade' || a === 'sell') return this.manageTower(p, a, Number(d.uid), d.b === 1 ? 1 : 0);
+    if (a === 'upgrade' || a === 'sell') return this.manageTower(p, a, Number(d.uid), d.b === 0 || d.b === 1 || d.b === 2 ? d.b : null);
     if (a === 'gear') return this.changeClass(p, String(d.id ?? ''));
     if (a === 'buy') return this.buy(p, String(d.id ?? ''));
     if (a === 'perk') { const why = perkBuy(this, p, String(d.id ?? '')); if (!why) { this.applyPerks(p); this.say(`${this.nameOf(p)} picked up a perk`); } return why; }
@@ -457,15 +458,16 @@ export class Overrun {
     return spot ? { why: '', spot, cost } : no((!g.gridKind(id) && g.spotWhy(id, Math.round(at.x), Math.round(at.y))) || "Can't build there");
   }
   // ---- t193: upgrade / sell your own towers for ★ (first person: src/fps/towerMenu.ts)
-  /** ★ for tier `i` of a shop tower: its shop price, then the tower-defence price steps in the same proportion. */
-  private tierStars(t: Tower, i: number): number {
-    const it = OV_SHOP.find((s) => s.id === t.data.id), T = t.data.tiers; if (!it || !T[i]) return Infinity;
-    return i === 0 ? this.shopCost(it) : Math.round((T[i].cost / T[0].cost) * it.cost / 10) * 10 * (this.shopCost(it) / it.cost);
+  /** ★ for an upgrade of a shop tower: priced like in tower defence, in proportion to its shop price. */
+  private stepStars(t: Tower, credits: number): number {
+    const it = OV_SHOP.find((s) => s.id === t.data.id); if (!it) return Infinity;
+    return Math.max(10, Math.round((credits / t.data.tiers[0].cost) * it.cost / 10) * 10) * (this.shopCost(it) / it.cost);
   }
-  towerUpCost(t: Tower) { return this.tierStars(t, t.tier + 1); }
-  /** Selling gives back half of what the tower and its tiers cost. */
-  towerSell(t: Tower) { let sum = 0; for (let i = 0; i <= t.tier; i++) { const c = this.tierStars(t, i); if (isFinite(c)) sum += c; } return Math.floor(sum / 2); }
-  private manageTower(p: OvPlayer, a: 'upgrade' | 'sell', uid: number, branch: number): string {
+  /** ★ for the next step of path `p` (none given = the one an AI would take); Infinity = shut. */
+  towerUpCost(t: Tower, p: number | null = t.plan) { return p == null || !t.canUp(p) ? Infinity : this.stepStars(t, stepAt(t.data.id, p, t.up[p])!.cost); }
+  /** Selling gives back half of what the tower and its upgrades cost. */
+  towerSell(t: Tower) { const it = OV_SHOP.find((s) => s.id === t.data.id); return it ? Math.floor((this.shopCost(it) + ownedSteps(t.data.id, t.up).reduce((a, s) => a + this.stepStars(t, s.cost), 0)) / 2) : 0; }
+  private manageTower(p: OvPlayer, a: 'upgrade' | 'sell', uid: number, path: number | null): string {
     const g = this.g, t = g.towers.find((x) => x.uid === uid), u = p.unit;
     if (this.phase !== 'live' || p.role !== 'survivor' || !u?.alive) return 'Only survivors can manage towers';
     if (!t?.alive || t.disabled) return 'That tower is gone';
@@ -477,10 +479,11 @@ export class Overrun {
       g.fx({ kind: 'dust', x: t.x, y: t.y + 16, r: 26, color: '#e8d8b0', dur: 0.4 }); g.sfx('command', t.x, t.y);
       return '';
     }
-    const cost = this.towerUpCost(t);
-    if (!t.nextTier || !isFinite(cost)) return 'Already fully upgraded';
+    const p2 = path ?? t.plan, cost = this.towerUpCost(t, p2);
+    if (!t.open.length) return 'Already fully upgraded';
+    if (p2 == null || !isFinite(cost)) return 'That path is closed: one path to the end, a second one up to step 2';
     if (p.points < cost) return `Need ${cost} ★ (have ${p.points})`;
-    p.points -= cost; t.raise(g, branch); g.sfx('upgrade', t.x, t.y);
+    p.points -= cost; t.raise(g, p2); g.sfx('upgrade', t.x, t.y);
     return '';
   }
   place(p: OvPlayer, id: string, at: Vec): string {
@@ -995,7 +998,7 @@ export class Overrun {
     if (pid < 0 || this.player(pid)?.role !== 'survivor') {
       pid = -1;
       const t = this.g.towers.filter((x) => x.alive).sort((a, b) => dist(a, e) - dist(b, e))[0];
-      if (t && dist(t, e) < 520) { pid = t.owner; val = Math.round(pts * OV_TOWER_SHARE); }
+      if (t && dist(t, e) < 520) { pid = t.owner; val = Math.round(pts * OV_TOWER_SHARE * (1 + (e.lastSrc?.bounty ?? 0))); }
     }
     const p = pid >= 0 ? this.player(pid) : null;
     if (!p) return;
@@ -1379,7 +1382,7 @@ export class Overrun {
     if (this.phase !== 'live' || this.rounds || !this.host) return null;
     return { round: this.hiveRounds && this.restT <= 0 ? Math.max(0, this.round - 1) : this.round, el: Math.round(this.elapsed), tl: Math.round(this.timeLeft), gates: [...this.gatesOpen], sn: this.surgeN, bo: this.rota, dop: this.dropsOpened, sh: this.surgesHeld,
       pl: this.players.map((p) => ({ ...Object.fromEntries(KEEP.map((k) => [k, p[k]])), ...(!p.hive && (p.role === 'turned' || p.role === 'turning') ? { side: 'hive' } : {}) }) as Partial<OvPlayer>),
-      tw: this.g.towers.filter((t) => t.alive).map((t) => [t.data.id, Math.round(t.x), Math.round(t.y), t.tier, t.branch ?? -1, t.owner]) };
+      tw: this.g.towers.filter((t) => t.alive).map((t) => [t.data.id, Math.round(t.x), Math.round(t.y), t.tier, -1, t.owner, upKey(t.up)]) };
   }
   restore(c: OvSave) {
     const g = this.g;
@@ -1387,12 +1390,12 @@ export class Overrun {
     if (this.players.some((p) => p.cls)) this.beginLive(false); this.rota = c.bo ?? -1;
     for (const p of this.players) if (p.unit) { this.applyPerks(p); p.unit.resyncTier(g); p.unit.health.hp = p.unit.health.max; }
     for (const id of c.gates) this.openGate(id);
-    for (const [id, x, y, tier, br, owner] of c.tw) {
+    for (const [id, x, y, tier, br, owner, up] of c.tw) {
       try {
         const s = g.placementSpot(id, { x, y }); if (!s) continue;
         const t = new Tower(towerById(id), { ...g.grid.worldToCell({ x: s.x ?? x, y: s.y ?? y }), x: s.x, y: s.y }, g);
         t.owner = owner; g.occupyTower(t); g.towers.push(t); g.losVer++; const p = this.player(owner); if (p) p.towers++;
-        while (t.tier < tier && t.nextTier) t.raise(g, br >= 0 ? br : undefined);
+        t.loadUp(g, up ?? upFromTier(tier, br));
       } catch { /* tower id gone */ }
     }
     this.round = c.round; this.elapsed = c.el; this.timeLeft = c.tl; this.weaverCame = this.endless && this.elapsed >= ENDLESS.bossFirst; this.weaverT = ENDLESS.bossEvery; while (this.bossStep < SURV.bossAt.length && this.prog >= SURV.bossAt[this.bossStep][0]) this.bossStep++; this.surgeN = c.sn; this.dropsOpened = c.dop; this.surgesHeld = c.sh;

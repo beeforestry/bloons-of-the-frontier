@@ -24,6 +24,7 @@ export const WEAK = { crit: 1.9, legDmg: 1.15, leg: 0.3, legHeavy: 0.36, legBoss
 /** t248: player against player: how much of a bullet's shove a monster played by another person takes, and the fastest (m/s) shots can ever slide it:
  *  slower than the slowest monster walks, so it always gains ground under fire. AI monsters and the horde keep the full shove. */
 export const PVP_PUSH = { k: 0.4, capMps: 3.5 } as const;
+import { setMark, upPost, upPre } from '../game/pathFx';
 import { newElemState, onHit as elemOnHit, preHit as elemPreHit, tick as elemTick, type ElemState } from '../systems/Elements';
 /** Anything that can physically hold a ground enemy (troops, Wall-Nut barriers). */
 export interface Blocker { x: number; y: number; alive: boolean; garrison: unknown; takeDamage(g: Game, n: number): unknown; /** t214: a troop can catch the jaws on its shield */ bitten?(g: Game, n: number, e: Enemy): void }
@@ -48,6 +49,8 @@ export class Enemy {
   shield: number; readonly maxShield: number; shieldDown = false; private shieldIdle = 0;
   /** EMP / Hijack stun (also t103 Freeze). */
   stunT = 0;
+  /** Upgrade paths: marked by a tower (takes `markAmt` more from everything) / game time from which it can be stunned again. */
+  markT = 0; markAmt = 0; stunFree = 0;
   /** t103 element statuses + combo cooldowns (host-side). */
   el: ElemState = newElemState();
   /** EMP disable: while > 0 armor plating / front armor are offline. */
@@ -187,6 +190,7 @@ export class Enemy {
   update(g: Game, dt: number) {
     const d = this.data;
     this.hitFlash = Math.max(0, this.hitFlash - dt);
+    if (this.markT > 0) this.markT -= dt;
     if (this.shatterT > 0) this.shatterT -= dt; if (this.castT > 0) this.castT -= dt; if (this.tossT > 0) this.tossT -= dt; if (this.fogT > 0) this.fogT -= dt;
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slowAmt = 0; }
     if (!g.isClient) { elemTick(g, this, dt); if (!this.alive) return; }
@@ -307,7 +311,7 @@ export class Enemy {
     if (!this.alive || amount <= 0 || (g.time < this.safeUntil && !g.isClient)) return 0;
     const d = this.data;
     if (g.isClient) { // mirror: visuals only, the host's snapshot owns HP / pops
-      this.hitFlash = 0.08; this.wormHit(type, from); // t215: a guest sees the worms fly too
+      setMark(this, hit?.up); this.hitFlash = 0.08; this.wormHit(type, from); // t215: a guest sees the worms fly too
       if (!this.ally && !(d.air && !hit?.antiAir)) g.dmgNumber(this.x, this.y - d.size * 0.4, amount, hit?.crit ? '#ffe14d' : '#ffffff', hit?.crit, this.uid);
       return 0;
     }
@@ -344,7 +348,7 @@ export class Enemy {
     this.wsLast = ws; if (ws) { this.wsSeq++; this.wsKind = ws; this.wsDmg = amount; }
     if (this.hunt && hit?.fp && !g.isClient) this.bulletPush(g, from, hit); // Hive Rounds: points per hit
     this.lastType = type; this.lastElem = hit?.elem; if (from) { this.lastFx = from.x; this.lastFy = from.y; } else { this.lastFx = NaN; }
-    amount *= elemPreHit(g, this, type, hit);
+    amount *= elemPreHit(g, this, type, hit) * upPre(this, hit?.up);
     const raw = amount;
     // energy shield soaks everything first (arcane shieldBreak multiplies)
     if (this.shield > 0) {
@@ -353,7 +357,7 @@ export class Enemy {
       this.shield -= take; amount -= take / sb; this.hitFlash = 0.08;
       g.dmgNumber(this.x, this.y - d.size * 0.4, take, '#7fe8ff', false, this.uid);
       if (this.shield <= 0) { this.shieldDown = true; g.fx({ kind: 'pop', x: this.x, y: this.y, r: d.size * 0.6, color: '#7fe8ff', dur: 0.35 }); g.sfx('pop'); }
-      if (amount <= 0.001) { elemOnHit(g, this, raw, type, hit); return take; }
+      if (amount <= 0.001) { elemOnHit(g, this, raw, type, hit); if (hit?.up && this.alive) upPost(g, this, raw, hit); return take; }
     }
     if (this.armor > 0 && this.empT <= 0 && this.el.steamT <= 0) {
       if (hit?.shred) this.armor = Math.max(0, this.armor - hit.shred * (d.bossKit ? 0.25 : 1));
@@ -361,7 +365,7 @@ export class Enemy {
       if (pierces && d.bossKit && this.bossPhase === 1) amount *= 1 - this.armor * 0.5; // boss plating resists even AP
       else if (!pierces) { amount *= 1 - this.armor; if (Math.random() < 0.06) g.fx({ kind: 'text', x: this.x, y: this.y - 28, text: 'PLATED', color: '#c9d1dc', dur: 0.5 }); }
     }
-    if (d.lead && type === 'sharp') { g.fx({ kind: 'text', x: this.x, y: this.y - 16, text: 'clink', color: '#c9d1dc', dur: 0.5 }); return 0; }
+    if (d.lead && type === 'sharp' && !hit?.up?.hot) { g.fx({ kind: 'text', x: this.x, y: this.y - 16, text: 'clink', color: '#c9d1dc', dur: 0.5 }); return 0; }
     if (d.frontArmor && from && type !== 'explosive' && this.empT <= 0) {
       const fx = from.x - this.x, fy = from.y - this.y, L = Math.hypot(fx, fy) || 1;
       const dot = (fx / L) * Math.cos(this.ang) + (fy / L) * Math.sin(this.ang);
@@ -382,8 +386,11 @@ export class Enemy {
     if (this.hp <= 0) this.popLayers(g, -this.hp);
     elemOnHit(g, this, raw, type, hit);
     if (hit?.kb && this.alive) this.shove(g, hit.kb);
+    if (hit?.up && this.alive) upPost(g, this, raw, hit);
     return dealt;
   }
+  /** Upgrade paths: a finishing blow. A balloon loses the layer it is on, like any other pop. */
+  finish(g: Game) { if (!this.alive || g.isClient) return; this.shield = 0; this.hp = 0; g.fx({ kind: 'pop', x: this.x, y: this.y, r: this.data.size * 0.4, color: '#ffffff', dur: 0.25 }); this.popLayers(g, 0); }
 
   /** Tell the Worm Swarm drawings (3D and 2D) where and how hard it was just hit. */
   private wormHit(type: DamageType, from?: Vec) {
@@ -491,7 +498,7 @@ export class Enemy {
 
   /** Bounty / kill / XP / scrap / pop fx for one popped layer. */
   private reward(g: Game, d: EnemyData) {
-    g.res.add(d.bounty * (this.isSplitChild ? 0.55 : 1) * g.bountyMul);
+    g.res.add(d.bounty * (this.isSplitChild ? 0.55 : 1) * g.bountyMul * (1 + (this.lastSrc?.bounty ?? 0)));
     g.stats.kills++;
     if (d.bossKit) { g.stats.bossKills++; g.toast(`💀 ${d.name} destroyed!`, '#ffd84a'); g.shake(18); g.fx({ kind: 'boom', x: this.x, y: this.y, r: d.size * 0.7, dur: 0.9 }); g.voice('Target down! Outstanding!'); }
     g.stats.layers = (g.stats.layers ?? 0) + 1;

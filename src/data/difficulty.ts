@@ -22,10 +22,13 @@ export const difficultyById = (id: string) => DIFFICULTIES.find((d) => d.id === 
 import { TOWERS } from './towers';
 import { UNITS } from './units';
 import { BUILDINGS } from './buildings';
+import { PATHS } from './paths';
+import './upgrades';
 const BASE_COST = new WeakMap<object, number>();
 /** Scale every tower / troop / building cost for the run (idempotent: from the authored base). */
 export function applyCostMul(mul: number) {
-  for (const d of [...TOWERS, ...UNITS, ...BUILDINGS] as { tiers: { cost: number }[] }[]) for (const t of d.tiers) {
+  const priced = [...([...TOWERS, ...UNITS, ...BUILDINGS] as { tiers: { cost: number }[] }[]).flatMap((d) => d.tiers), ...Object.values(PATHS).flatMap((ps) => ps.flatMap((p) => p.steps as { cost: number }[]))];
+  for (const t of priced) {
     if (!BASE_COST.has(t)) BASE_COST.set(t, t.cost);
     const b = BASE_COST.get(t)!;
     t.cost = mul === 1 ? b : Math.max(5, Math.round((b * mul) / 5) * 5);

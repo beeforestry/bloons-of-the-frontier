@@ -48,7 +48,7 @@ export interface HitOpts {
   shieldBreak?: number;
   /** Veterancy receiver (Unit). */
   /** who fired: a troop (XP) or a tower; `pops` counts the layers it popped (BTD6-style). */
-  src?: { addXp?: (n: number) => void; pops?: number; /** t231 life steal: told how much a hit of its own really took off */ leech?: (g: import('../game/Game').Game, dealt: number, type: DamageType) => void } | null;
+  src?: { addXp?: (n: number) => void; pops?: number; readonly bounty?: number; /** t231 life steal: told how much a hit of its own really took off */ leech?: (g: import('../game/Game').Game, dealt: number, type: DamageType) => void } | null;
   /** t109: hit fired by a tower (Overload / Routing / contract multipliers apply). */
   tower?: boolean;
   crit?: boolean;
@@ -68,7 +68,11 @@ export interface HitOpts {
   heavy?: boolean;
   /** t106 knockback: px pushed back along the path (Enemy.shove). */
   kb?: number;
+  /** Upgrade paths: the tower's bought extras this hit carries (src/game/pathFx.ts). */
+  up?: HitUp;
 }
+/** What a tower's upgrades add to a hit; see CombatStats for each. */
+export interface HitUp { execute?: number; bossDmg?: number; hot?: boolean; mark?: number; stun?: number; arc?: number; slow?: number }
 /** t103 element statuses: towers stamp them on enemies, two different ones meeting trigger a combo. */
 export type Element = 'wet' | 'burn' | 'chill' | 'shock';
 export type AbilityId = 'stim' | 'emp' | 'hijack' | 'laser_sweep' | 'rally';
@@ -124,8 +128,49 @@ export interface CombatStats {
   knockback?: number;
   /** Cap on lockRamp bonus multiplier (added to 1). */
   lockRampMax?: number;
-  /** Independent secondary weapon (Bulwark Tank roof MG at last tier). */
+  /** Independent secondary weapon (the Bulwark Tank's roof gunner, a sentry's sister gun...): bullets, on its own clock. */
   secondary?: { damage: number; fireRate: number; range: number; pierce: number };
+  // ---- upgrade paths (src/data/paths.ts): everything below is bought, 0 / absent = the tower doesn't have it. All "higher is better".
+  /** Extra chance of a critical hit (0..1). */
+  critAdd?: number;
+  /** Finishes off ordinary enemies left with this share of their health or less. Never bosses or another player. */
+  execute?: number;
+  /** Extra damage against bosses and heavies (0.5 = +50%). */
+  bossDmg?: number;
+  /** 1 = pops Lead whatever its damage type. */
+  hot?: number;
+  /** 1 = also reaches true aircraft / 1 = an anti-air gun may also fire at the ground. */
+  air?: number; ground?: number;
+  /** Enemies it hits take this much more damage from everything for MARK_S seconds. */
+  mark?: number;
+  /** Seconds every 4th shot stops what it hits (bosses barely; nobody twice in a row). */
+  stun?: number;
+  /** Lightning jumps from what was hit to this many neighbours for half the damage. */
+  arc?: number;
+  /** The first body a shot hits sends out this many splinters (half damage). */
+  frag?: number;
+  /** Every NOVA_S seconds in a fight: this many shots at once, all around. */
+  nova?: number;
+  /** Fire rate climbs by up to this much while it keeps firing. */
+  ramp?: number;
+  /** Shots that hit leave burning (or freezing, or sticky) ground. */
+  poolDps?: number; poolDur?: number; poolR?: number;
+  /** Ordinary shots burst: splash radius for darts, bullets, shells... */
+  blast?: number;
+  /** 1 = shots turn after their target. */
+  homing?: number;
+  /** Extra credits (survival: points) for everything it pops or kills. */
+  bounty?: number;
+  /** Beebox: how many bees may wait around the hive. */
+  swarm?: number;
+  /** Gunship: share of shots that are rockets. Vehicles: extra driving / flying speed. Gunship: 1 = hunts by itself. */
+  rockets?: number; drive?: number; chase?: number;
+  /** Fixed-lane guns: 1 = turns to follow its targets. */
+  swivel?: number;
+  /** Laser Sweep: share cut off its cooldown / 1 = goes off by itself. */
+  abilCut?: number; abilAuto?: number;
+  /** Secondary weapon bought through a path (becomes `secondary`). */
+  mgDamage?: number; mgRate?: number; mgRange?: number; mgPierce?: number;
 }
 
 /** Charmcap: turns enemies to your side: small ones at any health, bigger ones and bosses once they are weak enough. All higher-is-better. */
@@ -141,10 +186,15 @@ export interface HypnoStats {
   range: number;
   /** Ally damage multiplier. */
   power: number;
+  /** A convert that falls or wears off bursts for this much damage. */
+  boom?: number;
 }
 
+/** Upgrade paths: a ring of trouble around the tower (cold, spikes, circling blades, static). Ground enemies; aircraft only for anti-air towers. */
+export interface ZoneStats { radius: number; /** damage per second */ dps?: number; /** 0..1 */ slow?: number }
+
 /** Flora / sun aura: green radius that speeds up nearby towers & troops and boosts farm income. Never stacks with itself. */
-export interface AuraStats { radius: number; ratePct: number; incomePct: number }
+export interface AuraStats { radius: number; ratePct: number; incomePct: number; /** +damage for towers and troops */ dmgPct?: number }
 /** Sunflower: energy orbs that fuel Orbital Barrage / Heal Drop. */
 export interface OrbStats { energy: number; perMin: number }
 
@@ -162,6 +212,8 @@ export interface CoverStats {
   garrisonProtect?: number;
   /** Garrisoned troops get +range (0.35 = +35%). */
   garrisonRangePct?: number;
+  /** Upgrade paths: the aura also gives +damage / +attack speed. */
+  dmgPct?: number; ratePct?: number;
 }
 
 export interface FarmStats {
@@ -171,6 +223,19 @@ export interface FarmStats {
   payoutsPerMin: number;
   /** End-of-wave bonus credits. */
   waveBonus: number;
+  // ---- upgrade paths
+  /** 1 = crates go straight to your credits, nobody has to collect them. */
+  auto?: number;
+  /** Chance that a crate pays double. */
+  lucky?: number;
+  /** Share of the credits you hold paid at the end of each wave, up to `interestCap`. */
+  interest?: number; interestCap?: number;
+  /** Never pays less than this share, however many farms you own. */
+  steady?: number;
+  /** Scrap / HQ health at the end of each wave. */
+  scrapWave?: number; hqHeal?: number;
+  /** Your towers within `discR` upgrade this much cheaper. */
+  disc?: number; discR?: number;
 }
 
 export interface TowerTier {
@@ -187,8 +252,25 @@ export interface TowerTier {
   aura?: AuraStats;
   orbs?: OrbStats;
   hypno?: HypnoStats;
+  zone?: ZoneStats;
   /** Path objects (Oakshield barrier / Burst Berry pod). */
-  barrier?: { hp: number; blockCap: number; blast?: number; blastRadius?: number };
+  barrier?: BarrierStats;
+}
+export interface BarrierStats {
+  hp: number; blockCap: number; blast?: number; blastRadius?: number;
+  // ---- upgrade paths
+  /** Health it grows back per second / damage per second to whatever leans on it. */
+  regen?: number; thorns?: number;
+  /** Damage of the burst when it breaks. */
+  spite?: number;
+  /** 1 = grows back once at half health. */
+  sprout?: number;
+  /** Slows bugs within reach of it (0..1). */
+  sap?: number;
+  /** Pod: goes off this many more times. */
+  charges?: number;
+  /** Pod: burning ground left behind (per second) / seconds the blast stops what it hits / extra damage to bosses. */
+  embers?: number; stun?: number; bossDmg?: number;
 }
 
 export type TowerKind = 'combat' | 'cover' | 'farm' | 'support' | 'path' | 'hypno';
@@ -235,8 +317,6 @@ export interface TowerData {
   movable?: boolean;
   /** Relocation speed in px/s while moving. */
   moveSpeed?: number;
-  /** Last-tier gunship: auto-chase the nearest enemy when idle. */
-  autoChase?: boolean;
   /** t105 hidden cross-type fusion recipe tower (never in the shop). */
   hidden?: boolean;
   /** t105 recipe looks: 2D/FP art tier to draw for `sprite`, plus the aura colour + emblem glyph. */
@@ -245,7 +325,7 @@ export interface TowerData {
   mark?: { color: string; glyph: string };
   /** t105: second element, stamped on alternate hits (Storm Core: shock / chill). */
   element2?: Element;
-  /** tiers[0] is the base tower; tiers[1..] are upgrades. */
+  /** tiers[0] = the tower as built; its upgrades are paths (src/data/paths.ts). */
   tiers: TowerTier[];
 }
 
