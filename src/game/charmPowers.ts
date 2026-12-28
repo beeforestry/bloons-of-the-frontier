@@ -17,6 +17,7 @@ export const CHARM_POWERS: Record<string, Pow[]> = {
   bile_titan: [{ every: 8, m: 20, k: 0.9 }, { every: 16, m: 26, hatch: ['scavenger', 4] }],
   boss_scarab: [{ every: 7, m: 30, k: 3 }, { every: 16, m: 30, hatch: ['hunter', 2] }],
   boss_dreadnought: [{ every: 7, m: 8, k: 3 }, { every: 8, m: 30, k: 3 }],
+  boss_worms: [{ every: 7, m: 10, k: 3 }, { every: 14, m: 30, hatch: ['worm_swarm', 2] }],
   boss_weaver: [{ every: 4, m: 30, k: 1 }],
   boss_zeppelin: [{ every: 7, m: 26, k: 2.5 }, { every: 18, m: 30, hatch: ['scavenger', 4] }],
   boss_leviathan: [{ every: 7, m: 11, k: 3 }, { every: 16, m: 30, hatch: ['charger', 2] }],
@@ -88,7 +89,7 @@ export function charmPowers(g: Game, e: Enemy, dt: number) {
         for (const o of [...g.enemies]) { const dx = o.x - e.x, dy = o.y - e.y, al = dx * c + dy * q; if (o.alive && !o.ally && al > 0 && al < end + o.data.radius && Math.abs(dy * c - dx * q) < w + o.data.radius) hurt(o, d); }
         show('laser', e.x + c * end, e.y + q * end); break;
       }
-      case 'boss_dreadnought0': case 'boss_leviathan0': around(e.x, e.y, p.m * px, d); show('smash', e.x, e.y); break;
+      case 'boss_worms0': case 'boss_dreadnought0': case 'boss_leviathan0': around(e.x, e.y, p.m * px, d); show('smash', e.x, e.y); break;
       case 'boss_dreadnought1': if (ov?.powers && e.hunt) ov.powers.send('rock', e, at, 0); else { around(at.x, at.y, LOB.rock.r * px, d); show('bomb', at.x, at.y); } break;
       case 'boss_weaver0': if (!sees(at)) { s.cd[i] = 0.5; break; } hurt(at, d); if (at.alive) { slow(g, at, 0.6, 3); if (!at.data.boss) at.stunT = Math.max(at.stunT, 0.8); } show('web', at.x, at.y); break;
       case 'boss_zeppelin0':

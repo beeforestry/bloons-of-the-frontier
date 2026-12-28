@@ -1219,7 +1219,7 @@ export class Renderer {
     const c = this.ctx, d = e.data, im0 = body(d.sprite), time = this.g.time + (e.uid % 13) * 0.7;
     const im = im0 && e.ally ? tintOf(im0, '#ff3fd2') : im0;
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
-    if (d.id === 'worm_swarm') { this.drawWormSwarm(e, time); return; }
+    if (d.id === 'worm_swarm' || d.id === 'boss_worms') { this.drawWormSwarm(e, time); return; }
     const bug = d.family === 'bug';
     if (!im) { c.fillStyle = d.color; c.beginPath(); c.arc(e.x, e.y, d.radius, 0, 7); c.fill(); return; }
     const flip = Math.cos(e.ang) < -0.05;
@@ -1279,9 +1279,9 @@ export class Renderer {
   /** Bespoke 2D worm heap: slimy crimson worms piled up around the middle that string out along the lane (each follows the path the swarm
    *  really took), burst apart when hit (a bullet throws the near side, a blast or the split throws all of them in a hop) and crawl back in. */
   private drawWormSwarm(e: Enemy, time: number) {
-    const c = this.ctx, d = e.data, sc = e.scaleMul || 1, now = this.g.time;
-    const R = d.radius * sc, w = d.size * sc, h = d.size * sc * 0.8;
-    const count = e.isSplitChild ? 9 : this.quality >= 2 ? 12 : 16;
+    const c = this.ctx, d = e.data, king = d.id === 'boss_worms', sc = king ? 1.45 + 0.75 * Math.max(0, e.hp / e.maxHp) : e.scaleMul || 1, now = this.g.time; // t243: the Worm King is a far bigger heap that shrinks as it loses pieces
+    const R = king ? 17 * sc : d.radius * sc, w = (king ? 54 : d.size) * sc, h = w * 0.8;
+    const count = king ? 30 : e.isSplitChild ? 9 : this.quality >= 2 ? 12 : 16;
     let m = this.wormMem.get(e); if (!m) this.wormMem.set(e, (m = { x: [e.x], y: [e.y], seq: 0, t: -9, big: false, dx: 0, dy: 0 }));
     if (Math.hypot(e.x - m.x[0], e.y - m.y[0]) > 90) { m.x.length = m.y.length = 1; m.x[0] = e.x; m.y[0] = e.y; } // moved in one jump: no trail
     if (Math.hypot(e.x - m.x[0], e.y - m.y[0]) > 3) { m.x.unshift(e.x); m.y.unshift(e.y); if (m.x.length > 9) { m.x.pop(); m.y.pop(); } }
@@ -1323,7 +1323,7 @@ export class Renderer {
     this.elemFx(e, w, h, time);
     if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 14, e.y - h * 0.6 + Math.sin(a) * 4, '✦', '#fff27a', 10); }
     if (e.ally) { c.globalAlpha = 0.8; this.ringAt(e.x, e.y + h * 0.25, R + 6, '#ff4dd8', 2); c.globalAlpha = 1; this.bar(e.x, e.y - h * 0.6 - 4, 28, e.hp / e.maxHp, '#ff7ae6', e.uid); return; }
-    if (e.maxHp > 1 && e.hp < e.maxHp) this.bar(e.x, e.y - h * 0.6 - 4, e.isSplitChild ? 22 : 30, e.hp / e.maxHp, '#ff5a5a', e.uid);
+    if (e.maxHp > 1 && e.hp < e.maxHp) this.bar(e.x, e.y - h * 0.6 - 4, king ? 70 : e.isSplitChild ? 22 : 30, e.hp / e.maxHp, '#ff5a5a', e.uid);
   }
 
   private wormP = new Float32Array(12);

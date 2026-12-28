@@ -40,7 +40,7 @@ import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import { rawH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
-import { HIVE_AI, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | /** t240: enough deaths as a monster: about to be human again */ 'back' | 'out';
 export interface OvPlayer {
@@ -718,6 +718,7 @@ export class Overrun {
     // ---- deaths & kills
     for (const e of [...this.mobs]) if (!e.alive) {
       this.mobs.delete(e);
+      if (e.data.id === 'boss_worms') this.shed(e, KING.death);
       if (e.data.id === 'moab') { this.balloons.spill(e); this.say('💥 The Sky Colossus is down!'); this.g.shake(12); }
       if (e === this.brute) { this.brute = null; this.say('💀 The Hive Brute is down!'); this.g.shake(10); }
       if (e.splitDone && !e.isSplitChild) continue; // split parent hands its kill points to its two children
@@ -727,7 +728,7 @@ export class Overrun {
     for (const p of this.players) {
       if (p.role === 'survivor' && p.unit && !p.unit.alive) this.survivorDown(p);
       else if (p.role === 'turned' && p.enemy && !p.enemy.alive) {
-        const boss = !!ovMonster(p.mon).boss;
+        const boss = !!ovMonster(p.mon).boss; if (p.enemy.data.id === 'boss_worms') this.shed(p.enemy, KING.death);
         this.credit(p.enemy, boss ? OV_TURNED_BOSS_POINTS : OV_TURNED_POINTS);
         p.enemy = null; p.enemyUid = -1; p.role = 'turning'; p.respawnT = (boss ? DOWN.againBoss : DOWN.againMob) + (p.hive ? HIVE_AI.wait : 0); p.deaths++; p.falls++;
         this.say(`${this.nameOf(p)}'s ${ovMonster(p.mon).name} was killed`);
@@ -1010,6 +1011,20 @@ export class Overrun {
     if (this.host && v.calm > BOSS_REGEN.wait && e.hp < e.maxHp) { e.hp = Math.min(e.maxHp, e.hp + e.maxHp * BOSS_REGEN.rate * dt); if (e.hp >= e.maxHp) { e.legHp = -1; e.legsBroken = false; } }
     if (e.hp > was + 0.01) { v.glowT = (v.glowT ?? 0) - dt; if (v.glowT <= 0) { v.glowT = 1; g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(this.bodyM(e) * 1.6), color: '#7dffa0', dur: 0.8 }); g.fx({ kind: 'text', x: e.x, y: e.y - 30, text: `+${Math.round(e.maxHp * BOSS_REGEN.rate)}`, color: '#7dffa0', dur: 0.8 }); } }
     v.hpWas = e.hp;
+    if (e.data.id === 'boss_worms' && this.host) { // t243: every wound tears pieces off
+      const step = e.maxHp * KING.step; v.shedHp = Math.max(v.shedHp ?? e.hp, e.hp); const n = Math.floor((v.shedHp - e.hp) / step); if (n > 0) { v.shedHp -= n * step; this.shed(e, Math.min(KING.burst, n)); }
+    }
+  }
+  /** t243: `n` pieces tear off the Worm King and hunt by themselves. */
+  shed(e: Enemy, n: number) {
+    if (!this.host) return; const g = this.g; let own = 0; for (const o of this.mobs) if (o.alive && o.ov.mother === e.uid) own++;
+    n = Math.min(n, (this.phoneHost ? KING.phone : KING.max) - own, this.horde + KING.max - this.mobs.size);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.2832, r = this.px(2.4), c = this.spawnMob('worm_swarm', this.landNear({ x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r }), 1);
+      c.maxHp = c.hp = Math.round(KING.hp * Math.max(1, Math.min(2, e.ov.hpK ?? 1))); c.ov.biteK = KING.bite * (e.ov.biteK ?? 1); c.ov.pay = KING.pay; c.ov.mother = e.uid; c.ang = a; c.speedK *= KING.speed;
+      c.scatterSeq = 1; c.scatterPower = 2.2; c.scatterFx = e.x; c.scatterFy = e.y; g.fx({ kind: 'splat', x: c.x, y: c.y, r: 22, color: '#8a0d13', dur: 0.5 });
+    }
+    if (n > 0) g.sfx('splat', e.x, e.y);
   }
   private stepHunt(g: Game, e: Enemy, dt: number) {
     const ov = e.ov, d = e.data;
@@ -1044,7 +1059,7 @@ export class Overrun {
     if (prey && this.rounds && ov.reinforcement === 'warden') {
       if (this.stepWarden(g, e, prey, pd, dt)) return;
     }
-    const isWorm = d.id === 'worm_swarm';
+    const isWorm = d.id === 'worm_swarm' && ov.mother == null; // t243: a piece of the Worm King takes whatever is closest, a tower too
     const towerFirst = !isWorm && !!tw && td < this.px(me + 1.4) && (!prey || td < pd);
     const tgt: Unit | Tower | null = towerFirst ? tw : prey;
     if (!tgt) return;
@@ -1103,7 +1118,7 @@ export class Overrun {
       this.separate(g, e, me); return true;
     }
     if (!prey) return false;
-    const m = pd * this.S, near = id === 'bile_titan' ? A.acidAheadM + 4 : id === 'boss_scarab' ? A.laserM - 6 : (big ? A.bigSmashM : A.smashM) - 2, n = v.abilCd <= 0 && m < near ? 1 : (v.abil2Cd ?? 0) <= 0 && m < (giant ? THROW.reachM * 0.8 : 26) ? 2 : (v.abil3Cd ?? 0) <= 0 && m < 20 ? 3 : 0;
+    const m = pd * this.S, near = id === 'boss_worms' ? KING.lashM - 2 : id === 'bile_titan' ? A.acidAheadM + 4 : id === 'boss_scarab' ? A.laserM - 6 : (big ? A.bigSmashM : A.smashM) - 2, n = v.abilCd <= 0 && m < near ? 1 : (v.abil2Cd ?? 0) <= 0 && m < (giant ? THROW.reachM * 0.8 : 26) ? 2 : (v.abil3Cd ?? 0) <= 0 && m < 20 ? 3 : 0;
     if (!n || (id === 'boss_scarab' && n === 1) && !this.canSee(e, prey, 2.4, 1.2)) return false;
     if (n === 3) { e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); this.monsterAbility(g, e, 3); v.windN = undefined; v.windup = THIRD.tell + 0.8; return true; } // it tells by itself (Powers.third)
     e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); v.windN = n; const tell = n === 1 ? BOSS_TELL[id] : undefined; v.windup = tell ?? (giant ? 0.05 : BOSS_WINDUP); if (tell) { this.warnOf(e, tell); return true; }
