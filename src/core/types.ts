@@ -346,6 +346,8 @@ export interface EnemyData {
   webber?: { every: number; range: number; pull: number; stray: number };
   /** t244: Bramblehead's handiwork (game/vines.ts): a barrier that stands still, or a balloon bomb. */
   vine?: 'wall' | 'bomb';
+  /** t246: a dropship: flies by game/rift.ts, never walks a lane. */
+  ship?: boolean;
   /** Swarm wander amplitude (px) off the path centerline. */
   swarm?: number;
   /** Chance (0..1) to drop a credit shard pickup on death. */

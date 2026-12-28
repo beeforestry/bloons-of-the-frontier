@@ -68,7 +68,7 @@ export class PopFx {
     for (const d of g.deaths) {
       if (d.seq <= this.cursor) continue;
       this.cursor = d.seq;
-      if (inView(d.x, d.y)) this.pop(g, d, low);
+      if (inView(d.x, d.y) && d.id !== 'rift_carrier') this.pop(g, d, low);
       // explosion kills scorch nearby structures
       if (d.cause === 'boom' && this.nearSolid(g, d.x, d.y, 40)) this.mark(d.x, d.y, 'scorch', low);
     }

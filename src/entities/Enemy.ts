@@ -216,6 +216,7 @@ export class Enemy {
     if (d.smoker && !this.ally && this.turnedBy < 0 && (this.fumeT -= dt) <= 0) { // t202: also runs on co-op clients, so everyone sees the cloud
       const s = d.smoker; this.fumeT = s.every; g.smokeCloud(this.x, this.y, this.hunt ? g.overrun?.px?.(SMOKE.wildR) ?? s.radius : s.radius, s.cloud, s.last, s.slow, false, this);
     }
+    if (d.ship) { g.rifts.fly(this, dt); return; } // t246
     if (d.vine && !this.hunt) { g.vines.tend(this, dt); return; } // t244
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
     if (d.id === 'bramble') g.vines.think(this, dt);
@@ -504,6 +505,7 @@ export class Enemy {
     const d = this.data;
     this.alive = false;
     this.reward(g, d);
+    if (d.ship) g.rifts.downed(this); // t246: before the wreck takes over its flight
     this.emitDeath(g, false);
     if (d.children && !this.hunt) { // (a survival monster has no lane for them) bugs (Bile Titan) burst into separate children
       const child = ENEMIES[d.children.id];
@@ -555,6 +557,7 @@ export class Enemy {
   /** Where this enemy will be in `t` seconds if it keeps walking its lane at its current (slowed/surged) speed.
    *  Stunned time, blocked/at-gate/leaping/hunting/ally enemies stay put. Lateral offset is kept; swarm wobble ignored. */
   predict(g: Game, t: number): Vec {
+    if (this.data.ship && this.alive && t > 0) return g.rifts.ahead(this, t);
     if (!this.alive || t <= 0 || this.ally || this.hunt || this.blockedBy || this.atBase || this.leapAnim) return { x: this.x, y: this.y };
     const mv = Math.max(0, t - Math.max(0, this.stunT));
     if (mv <= 0) return { x: this.x, y: this.y };

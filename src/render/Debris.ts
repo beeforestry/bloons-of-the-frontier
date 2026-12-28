@@ -46,7 +46,7 @@ export class Debris {
     for (const d of deaths) {
       if (d.seq <= this.cursor) continue;
       this.cursor = d.seq;
-      if (!inView(d.x, d.y)) continue;
+      if (!inView(d.x, d.y) || d.id === 'rift_carrier') continue; // t246: a dropship falls as one piece (game/rift.ts)
       this.spawn(d, src);
     }
     this.cursor = Math.max(this.cursor, seq);
