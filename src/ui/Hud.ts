@@ -12,7 +12,7 @@ import { FACTIONS, factionInfo } from '../data/factions';
 import { TOWERS, towerById } from '../data/towers';
 import { UNITS, unitById } from '../data/units';
 import { canFuseType, fusedTier, fusionFee } from '../data/fusion';
-import { buildTier, isLine, upCount, upKey, upLabel, PATHS } from '../data/paths';
+import { buildTier, upCount, upKey, PATHS } from '../data/paths';
 import { pathPanel, pathRows } from './upgradePanel';
 import type { Barrier } from '../entities/Garrison';
 import { recipeFee, isDiscovered, type Recipe } from '../data/recipes';
@@ -105,7 +105,7 @@ function deltaLine(a: TowerTier, b: TowerTier, td?: TowerData): string {
 function elemInfo(td: TowerData, t: TowerTier, el: TowerData['element'] | null = td.element): string {
   if (!el) return '';
   const e = ELEMENTS[el], cs = [...new Set([...combosFor(el), ...(td.element2 ? combosFor(td.element2) : [])])].map((id) => COMBOS[id].name.charAt(0) + COMBOS[id].name.slice(1).toLowerCase()).join(', ');
-  const how = td.tiers[0].combat?.status ? '' : isLine(td.id) ? 'The last upgrade' : PATHS[td.id]?.flatMap((p) => p.steps).find((x) => x.el === el || (!x.el && /status[+=]/.test(x.c ?? '')))?.name;
+  const how = td.tiers[0].combat?.status ? '' : PATHS[td.id]?.flatMap((p) => p.steps).find((x) => x.el === el || (!x.el && /status[+=]/.test(x.c ?? '')))?.name;
   const e2 = td.element2 ? ELEMENTS[td.element2] : null;
   const head = t.combat?.status ? `${e.icon} Hits leave <b style="color:${e.color}">${e.name}</b>${e2 ? ` / ${e2.icon} <b style="color:${e2.color}">${e2.name}</b> (alternating)` : ''} (${t.combat.status}s)` : `${e.icon} ${how ?? 'An upgrade'} unlocks <b style="color:${e.color}">${e.name}</b>`;
   return `<div class="sp-sub sp-elem">${head} · combos: ${cs} <button class="btn mini" id="sp-combos" title="Element combos guide">⚗ ?</button></div>`;
@@ -290,18 +290,13 @@ export class Hud {
   /** Buy the next step of a path of the selected tower or road object (button, keys , . / and the pad all come here). No path = the one you are on. */
   buyPath(p?: number): boolean {
     const g = this.g, t = this.upTarget; if (!t?.alive || (g.net !== 'solo' && t.owner !== g.localPid) || !PATHS[t.data.id]) return false;
-    if (p == null && isLine(t.data.id)) { // the tank's single line: U buys the next tier, the last one is your pick
-      if (upCount(t.up)) { if (t.canUp(0)) g.toast('Pick one of the two last upgrades ( , or . )', '#ffd84a'); return false; }
-      p = 0;
-    }
     if (p == null) { // U: goes on with what you started; a fresh tower needs your pick
       const lead = [0, 1, 2].filter((q) => t.up[q] > 0 && t.canUp(q)).sort((a, b) => t.up[b] - t.up[a])[0];
       if (lead == null) { if (!upCount(t.up)) g.toast('Pick one of the three paths first ( , . / )', '#ffd84a'); return false; }
       p = lead;
     }
-    const why = pathRows(t.data.id, t.up).find((r) => r.p === p)?.why, c = t.upCost(g, p);
+    const why = pathRows(t.data.id, t.up)[p]?.why, c = t.upCost(g, p);
     if (why) { g.toast(why, '#ff8a7a'); g.sfx('error'); return false; }
-    if (!isFinite(c)) return false;
     if (g.res.credits < c) { g.toast(`Needs ¢${c}, you have ¢${Math.floor(g.res.credits)}`, '#ff8a7a'); g.sfx('error'); return false; }
     const ok = t.upgrade(g, p); this.lastSel = ''; this.refresh(true); return ok;
   }
@@ -390,7 +385,7 @@ export class Hud {
       p.style.setProperty('--fc', f.color);
       const tags = [t.antiAir ? '✈ Anti-air' : '', t.data.armorPiercing ? 'Armor-piercing' : '', t.data.fixedLane && !t.t.combat?.swivel ? 'Fixed lane' : '', !t.hitsGround ? 'Air only' : '', t.data.hitsAir === false ? 'Ground only' : ''].filter(Boolean).join(' · ');
       p.innerHTML = `<div class="sp-head">${th(t.t.visual.sprite ?? t.data.sprite, t.tier, 56)}<div><div class="sp-name">${t.t.name}</div>
-        <div class="sp-sub">${t.data.name}${PATHS[t.data.id] ? ` · ${upLabel(t.data.id, t.up)}` : ''}${t.fused ? ' · <b class="fused-tag">★ FUSED</b>' : ''}${tags ? ' · ' + tags : ''}</div></div></div>
+        <div class="sp-sub">${t.data.name}${PATHS[t.data.id] ? ` · ${upCount(t.up)}/5 upgrades` : ''}${t.fused ? ' · <b class="fused-tag">★ FUSED</b>' : ''}${tags ? ' · ' + tags : ''}</div></div></div>
         ${t.main != null || t.data.hidden ? this.fusePanel(t, fp) + this.recipeBtn(t, rp, rfee) : ''}
         ${this.mine(t) ? pathPanel(t, g, this.allUp, (q) => deltaLine(t.t, t.after(q), t.data)) : ''}
         <div class="sp-stats">${statLine(t.t, t.data)}</div>${elemInfo(t.data, t.t, t.elem)}<div class="sp-live"></div>

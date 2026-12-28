@@ -5,7 +5,7 @@
 import type * as THREE from 'three';
 import type { Game } from '../game/Game';
 import type { Tower } from '../entities/Tower';
-import { upKey, upLabel } from '../data/paths';
+import { upKey } from '../data/paths';
 import { pathRows, dots } from '../ui/upgradePanel';
 
 export interface TowerMenuOv {
@@ -69,17 +69,17 @@ export class TowerMenu {
     const row = (a: string, k: string, pad: string, name: string, sub: string, price: string, cls = '') =>
       `<button data-a="${a}" class="${cls}"><kbd>${k}</kbd><kbd class="pad">${pad}</kbd><span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><em>${price}</em></button>`;
     if (!this.open) { this.el.innerHTML = `<button data-a="open"><kbd>U</kbd><kbd class="pad">Ⓨ</kbd><b>⬆ ${esc(t.t.name)}</b><em class="${can ? '' : 'no'}">${isFinite(cost) ? this.money(cost) : 'MAX'}</em></button>`; return; }
-    const up = pathRows(t.data.id, t.up).map(({ p, path, n, of, step, why, done }) => step
-      ? row(String(p), 'UIK'[p], ['Ⓨ', '✚▲', '✚▶'][p], step.name, step.blurb, `${this.money(costs[p])}<i style="color:${path.color}">${dots(n, of)}</i>`, pts >= costs[p] ? '' : 'poor')
-      : `<div class="max${done ? '' : ' no'}"><span><b>${path.icon} ${esc(done ? path.steps[2].name : path.name)}</b><small>${esc(why)}</small></span><i style="color:${path.color}">${dots(n, of)}</i></div>`).join('') || '<div class="max">Fully upgraded</div>';
-    this.el.innerHTML = `<div class="hd"><b>${esc(t.t.name)}</b><small>${upLabel(t.data.id, t.up)} · ${hp}% HP</small><button data-a="close" aria-label="Close"><kbd>O</kbd><kbd class="pad">Ⓑ</kbd>‹ Back</button></div>${up}${own ? '' : row('sell', 'X', '✚▼', this.sure > 0 ? 'Press again to sell' : 'Sell', '', `+${this.money(this.ov.towerSell(t))}`, this.sure > 0 ? 'sell sure' : 'sell')}`;
+    const up = pathRows(t.data.id, t.up).map(({ p, path, n, step, why, done }) => step
+      ? row(String(p), 'UIK'[p], ['Ⓨ', '✚▲', '✚▶'][p], step.name, step.blurb, `${this.money(costs[p])}<i style="color:${path.color}">${dots(n)}</i>`, pts >= costs[p] ? '' : 'poor')
+      : `<div class="max${done ? '' : ' no'}"><span><b>${path.icon} ${esc(done ? path.steps[2].name : path.name)}</b><small>${esc(why)}</small></span><i style="color:${path.color}">${dots(n)}</i></div>`).join('') || '<div class="max">Fully upgraded</div>';
+    this.el.innerHTML = `<div class="hd"><b>${esc(t.t.name)}</b><small>${t.up[0] + t.up[1] + t.up[2]}/5 upgrades · ${hp}% HP</small><button data-a="close" aria-label="Close"><kbd>O</kbd><kbd class="pad">Ⓑ</kbd>‹ Back</button></div>${up}${own ? '' : row('sell', 'X', '✚▼', this.sure > 0 ? 'Press again to sell' : 'Sell', '', `+${this.money(this.ov.towerSell(t))}`, this.sure > 0 ? 'sell sure' : 'sell')}`;
   }
   /** Each returns true when a tower was in focus (the key / button is used up). */
   upgrade(path = 0): boolean {
     const t = this.focus; if (t && !this.open) return path === 0 && this.toggle(true); // t232: the first press opens the panel
     if (!t) return false;
     if (t.canUp(path)) this.send('upgrade', { uid: t.uid, b: path });
-    else { const r = pathRows(t.data.id, t.up).find((x) => x.p === path); if (r?.why) this.host.g.toast(`${r.path.name}: ${r.why}`, '#ff8a7a'); }
+    else { const r = pathRows(t.data.id, t.up)[path]; if (r) this.host.g.toast(`${r.path.name}: ${r.why}`, '#ff8a7a'); }
     return true;
   }
   sell(): boolean {

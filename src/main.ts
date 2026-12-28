@@ -17,7 +17,7 @@ import { loadSprites, loadMapImage, mapThumb, IMG } from './render/sprites';
 import { assetUrl } from './assetUrl';
 import { PLAYABLE_MAPS, DEFAULT_MAP, resolveMap, resolveMapId } from './data/maps';
 import { validateAll, towerPower } from './data/validate';
-import { PATHS, isLine, upKey, upCount } from './data/paths';
+import { PATHS, upKey, upCount } from './data/paths';
 import { discovered, isDiscovered } from './data/recipes';
 import { PROX, updateProximity } from './systems/Proximity';
 import { RAGE, CRIT, OVERLOAD, KNOCK, overloadCost } from './systems/Boosts';
@@ -816,7 +816,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     panel: () => ({ hidden: document.body.classList.contains('panel-hidden'), sideW: document.getElementById('side')!.getBoundingClientRect().width, stored: LS.get('bof.panelHidden') }),
     togglePanel,
     voice: () => ({ on: voiceOn, log: [...voiceLog] }),
-    towerList: () => TOWERS.filter((t) => t.kind !== 'path').map((t) => [t.id, t.footprint ?? 1, PATHS[t.id] ? (isLine(t.id) ? 3 : 9) : 0]),
+    towerList: () => TOWERS.filter((t) => t.kind !== 'path').map((t) => [t.id, t.footprint ?? 1, PATHS[t.id] ? 9 : 0]),
     los: { canSee: (i: number, x: number, y: number) => canSee(g, g.towers[i], { x, y }), blockers: () => losBlockers(g) },
     diff: () => ({ ...g.diff, total: g.waves.total, freeplay: g.waves.freeplay, dartCost: towerById('dart_monkey').tiers[0].cost }),
     skipTo: (n: number) => g.waves.skipTo(n),
