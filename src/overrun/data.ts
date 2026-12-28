@@ -28,7 +28,7 @@ export const OV_BITE: Record<string, { dmg: number; every: number }> = {
 export interface OvMonster { id: string; name: string; /** health in the wild */ hp: number; /** t237: health as a player's body (a boss: hp x RISEN.bossHp) */ risen?: number;
   /** t210: metres per second walking and running (Shift). A survivor walks 3.5-4.5 and sprints 5-6.5. */ mps: number; run: number;
   bite: number; every: number; ability: string; abilCd: number; /** second ability (R / 2) */ /** what its click does, if not a bite */ hit?: string; ability2?: string; abil2Cd?: number; /** t237: a boss's third attack (F / 3) */ ability3?: string; abil3Cd?: number; icons: [string, string?, string?];
-  blurb: string; portrait: string; /** t197: a boss: a longer wait, and only one player at a time */ boss?: true; /** t210: flies over everything and rams */ fly?: true }
+  blurb: string; portrait: string; /** t197: a boss: a longer wait, and only DOWN.bosses people at a time */ boss?: true; /** t210: flies over everything and rams */ fly?: true }
 export const OV_MONSTERS: OvMonster[] = [
   { id: 'scavenger', name: 'Scavenger', hp: 80, risen: 2400, mps: 7.4, run: 9.8, bite: 10, every: 0.5, icons: ['💨'], ability: 'Skitter', abilCd: 5, blurb: 'Fastest. Weak bite: swarm with the hive.', portrait: 'assets/v3/bug_scavenger.webp' },
   { id: 'hunter', name: 'Hunter', hp: 140, risen: 3200, mps: 6.2, run: 8.6, bite: 18, every: 0.7, icons: ['🐾'], ability: 'Pounce', abilCd: 4, blurb: 'Pounce across the gap and maul a straggler.', portrait: 'assets/v3/bug_hunter.webp' },
@@ -97,8 +97,10 @@ export const DOWN = {
   falls: 2,
   /** an ally within this many metres of the body, for this many seconds, gets you up with this share of your health */
   reviveM: 2.8, reviveT: 3.5, hp: 0.5, pts: 100,
-  /** respawn waits (s): first time as a mob / boss, then after your monster is killed */
-  turnMob: 3, turnBoss: 12, againMob: 5, againBoss: 30,
+  /** respawn waits (s): first time as a mob / boss, then after your monster is killed; t248: a person's first boss is quick, only a boss that fell waits `againBoss` */
+  turnMob: 3, turnBoss: 6, againMob: 5, againBoss: 30,
+  /** t248: how many people can be a boss at once (an AI's boss never takes a place from a person) */
+  bosses: 2,
 } as const;
 /** t242: AI players on the hive's side: they start as monsters and stay monsters. Seconds until the first rises, between the first ones,
  *  added to every later wait, and how long nothing hurts one that just rose (a person's ten seconds would last it all the way to your throat). */
