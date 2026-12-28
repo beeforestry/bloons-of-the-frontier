@@ -4,6 +4,7 @@
 // the end screen. Lives in #ov-ui above the first-person view (z 40).
 // =============================================================================
 import { askLeave } from '../ui/phone';
+import { SIDE_PREY } from './Overrun';
 import type { Game } from '../game/Game';
 import type { ViewState } from '../render/Renderer';
 import type { Overrun, OvPlayer } from './Overrun';
@@ -39,6 +40,9 @@ const mmss = (t: number) => { const s = Math.max(0, Math.ceil(t)); return `${Mat
 const pname = (p: OvPlayer) => (p.hive ? `${HIVE_AI.names[(p.pid - 20) % HIVE_AI.names.length]} (AI)` : p.bot ? `${ovUnit(p.cls).name} (AI)` : callOf(p.pid));
 
 /** t240: how far a monster player is from being human again: one skull per death. */
+const HIVE_HELP = `Click / hold to bite · WASD prowl · <b>Shift: run</b> · <b>Q</b>, <b>R</b> and (bosses) <b>F</b>: attacks. The arrow at the top points to the nearest survivor. The Zeppelin flies where you look. You can't place towers as a monster.`;
+/** t246: from the survival start screen back to the set-up it came from. */
+const backToSetup = () => { try { sessionStorage.setItem('bof.setup', 'overrun'); } catch { /* the main menu, then */ } location.href = location.pathname; };
 const hiveLives = (n: number) => `<div class="ov-lives" role="img" aria-label="${n} of ${DOWN.hive} deaths as a monster">${Array.from({ length: DOWN.hive }, (_, i) => `<i class="${i < n ? 'on' : ''}">☠</i>`).join('')}<span>${n ? `${DOWN.hive - n} more death${DOWN.hive - n === 1 ? '' : 's'} and you are human again` : `Die ${DOWN.hive} times as a monster and you return to the human team`}</span></div>`;
 
 /** Set a HUD counter and replay its short "tick" animation when the value goes up (overrun-polish.css). */
@@ -58,6 +62,7 @@ export class OverrunUI {
   private lastHp = -1; private hurt = 0;
   private screen = '';
   private picked = '';
+  /** t246: the side the start screen shows */ private side: 'human' | 'hive' = 'human';
   private timer = 0; private last = performance.now();
   /** t212: XP, medals and rank for the player at this screen */
   readonly record: SurvivalRecord;
@@ -327,6 +332,11 @@ export class OverrunUI {
     primary.focus({ preventScroll: true });
   }
 
+  /** Every mob and boss a player can be. */
+  private monGrid(on: string, taken: boolean, off = false) {
+    return OV_MONSTERS.map((m) => `<button class="ov-pick bug${m.boss ? ' boss' : ''}${on === m.id ? ' on' : ''}" data-mon="${m.id}"${off || (m.boss && taken) ? ' disabled' : ''}>${m.boss ? '<span class="tag">BOSS</span>' : ''}
+          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${risenHp(m)}${m.boss ? ' (heals)' : ''} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? 'ram' : (m.hit ? 'club ' : 'bite ') + RISEN.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}${m.ability3 ? ' + ' + esc(m.ability3) : ''}</small><p>${esc(m.blurb)}</p></button>`).join('');
+  }
   private render(kind: string) {
     const { ov } = this.h, sc = this.el['ov-screen'], p = this.me!;
     if (kind !== this.screen) sc.scrollTop = 0; this.screen = kind; sc.hidden = !kind; sc.className = 'ov-screen ' + kind;
@@ -334,20 +344,27 @@ export class OverrunUI {
     if (ov.rounds && (kind === 'pick' || kind === 'end')) { this.missionScreen(kind, sc, p); return; }
     if (kind === 'pick' || kind === 'wait') {
       const others = ov.players.filter((q) => q !== p);
-      const roster = others.length ? `<div class="ov-roster">${others.map((q) => `<span style="--pc:${PCOLORS[q.pid % PCOLORS.length]}"><i></i>${esc(pname(q))} · ${q.hive ? '🪲 on the hive’s side' : q.cls ? '✔ ' + esc(ovUnit(q.cls).name) : 'choosing…'}</span>`).join('')}</div>` : '';
-      const sig = kind + '|' + roster + '|' + this.picked;
+      const roster = others.length ? `<div class="ov-roster">${others.map((q) => `<span style="--pc:${PCOLORS[q.pid % PCOLORS.length]}"><i></i>${esc(pname(q))} · ${q.hive || q.side ? '🪲 on the hive’s side' : q.cls ? '✔ ' + esc(ovUnit(q.cls).name) : 'choosing…'}</span>`).join('')}</div>` : '';
+      if (kind === 'wait' && p.side) this.side = 'hive';
+      const hv = this.side === 'hive', sig = kind + '|' + roster + '|' + this.picked + '|' + this.side + '|' + p.mon;
       if (sc.dataset.sig === sig) return; sc.dataset.sig = sig;
-      sc.innerHTML = `<div class="ov-card"><h2>🪲 Overrun</h2>
-        <p class="ov-sub">The hive is loose on ${esc(this.h.g.map.name)}. ${ov.phase === 'live' ? '<b>The match is under way</b>: pick your unit and you land beside your team.' : 'Pick your unit — the team spawns together in first person.'} ${ov.hiveRounds ? `<b>Hive Rounds</b>: endless rounds that get tougher every time. Every hit and kill pays ★ — spend it at the glowing stations around the spawn (perks, a Weapon Forge, the Hive Cache). Best so far: <b>round ${this.best()}</b>.` : ov.endless ? `<b>No time limit</b>: hold out as long as you can. The hive grows stronger all the time.${this.bestTime() ? ` Best so far: <b>${mmss(this.bestTime())}</b>.` : ''}` : `Survive <b>${Math.round(ov.total / 60)} min</b>.`}${ov.players.length > 1 ? ' If you fall, a teammate can revive you. Fall twice and you rise as a monster or a boss.' : ''}</p>
-        <div class="ov-grid">${OV_UNITS.filter((u) => !u.vehicle).map((u) => `<button class="ov-pick${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
+      sc.innerHTML = `<div class="ov-card"><button type="button" class="btn ov-back" data-back="${kind === 'wait' ? 'Change' : 'Back'}">‹ ${kind === 'wait' ? 'Change' : 'Back'}</button><h2>🪲 Overrun</h2>
+        <p class="ov-sub">The hive is loose on ${esc(this.h.g.map.name)}. ${hv ? `${ov.phase === 'live' ? '<b>The match is under way</b>: pick' : 'Pick'} your monster and hunt the survivors down. Die ${DOWN.hive} times and you join the human team.${ov.humans().every((q) => q === p || q.side) ? ` At least ${SIDE_PREY} AI soldiers will be there to hunt.` : ''}` : ov.phase === 'live' ? '<b>The match is under way</b>: pick your unit and you land beside your team.' : 'Pick your unit — the team spawns together in first person.'} ${ov.hiveRounds ? `<b>Hive Rounds</b>: endless rounds that get tougher every time. Every hit and kill pays ★ — spend it at the glowing stations around the spawn (perks, a Weapon Forge, the Hive Cache). Best so far: <b>round ${this.best()}</b>.` : ov.endless ? `<b>No time limit</b>: hold out as long as you can. The hive grows stronger all the time.${this.bestTime() ? ` Best so far: <b>${mmss(this.bestTime())}</b>.` : ''}` : `Survive <b>${Math.round(ov.total / 60)} min</b>.`}${ov.players.length > 1 ? ' If you fall, a teammate can revive you. Fall twice and you rise as a monster or a boss.' : ''}</p>
+        <div class="ov-sides" role="group" aria-label="Choose your side">${([['human', '🧍 Survivors', 'Hold out against the hive'], ['hive', '🪲 The hive', 'Play as a mob or a boss']] as const).map(([s, n, t]) => `<button type="button" class="${s}${this.side === s ? ' on' : ''}" data-side="${s}" aria-pressed="${this.side === s}"${kind === 'wait' ? ' disabled' : ''}><b>${n}</b><small>${t}</small></button>`).join('')}</div>
+        <div class="ov-grid">${hv ? this.monGrid(p.mon, false, kind === 'wait') : OV_UNITS.filter((u) => !u.vehicle).map((u) => `<button class="ov-pick${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
           <img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${esc(u.role)} · ❤ ${u.hp}${u.shield ? ` · 🛡 ${u.shield}` : ''}</small><p>${esc(u.blurb)}</p>${u.perks?.length ? `<span class="ov-kit" aria-label="Starts with">${u.perks.map((id) => { const k = fpPerk(id)!; return `<i style="--c:${k.color}" title="${esc(k.blurb)}">${k.icon} ${esc(k.name)}</i>`; }).join('')}</span>` : ''}</button>`).join('')}</div>
         ${roster}${kind === 'wait' ? '<p class="ov-wait">Waiting for the squad to pick…</p>' : ''}
-        <p class="ov-help">${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS})${ov.players.length > 1 ? ', <b>shared equally by the whole team</b>' : ''}. Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map. Change character any time at the <b>🧰 Gear Station</b> by the start.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b> — the last minute is the Final Surge.`}</p></div>`;
+        <p class="ov-help">${hv ? HIVE_HELP : ''}</p><p class="ov-help"${hv ? ' hidden' : ''}>${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS})${ov.players.length > 1 ? ', <b>shared equally by the whole team</b>' : ''}. Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map. Change character any time at the <b>🧰 Gear Station</b> by the start.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b> — the last minute is the Final Surge.`}</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => {
-        const why = this.h.act('pick', { id: b.dataset.cls }); if (why) { this.h.g.toast(why, '#ff8a7a'); return; }
-        this.picked = b.dataset.cls!; this.tick();
+        const id = b.dataset.mon ?? b.dataset.cls!, why = this.h.act('pick', b.dataset.mon ? { id, side: 'hive' } : { id }); if (why) { this.h.g.toast(why, '#ff8a7a'); return; }
+        this.picked = id; this.tick();
       });
-      const head = document.createElement('div'), h2 = sc.querySelector('.ov-card h2')!; head.className = 'ov-top'; h2.before(head); head.append(h2, rankPlate('ov-rank'));
+      sc.querySelectorAll<HTMLButtonElement>('[data-side]').forEach((b) => b.onclick = () => { this.side = b.dataset.side as 'human' | 'hive'; this.tick(); sc.querySelector<HTMLElement>(`[data-side="${this.side}"]`)?.focus({ preventScroll: true }); });
+      sc.querySelector<HTMLElement>('[data-back]')!.onclick = () => {
+        if (kind === 'wait') { this.h.act('unpick', {}); this.picked = ''; this.tick(); }
+        else if (this.h.mp) this.root.querySelector<HTMLElement>('#ov-leave')!.click(); else backToSetup();
+      };
+      const head = document.createElement('div'), h2 = sc.querySelector('.ov-card h2')!; head.className = 'ov-top'; h2.before(head); head.append(sc.querySelector('[data-back]')!, h2, rankPlate('ov-rank'));
       return;
     }
     if (kind === 'back') { // t240: five deaths as a monster: human again
@@ -365,12 +382,11 @@ export class OverrunUI {
     if (kind === 'turn') {
       const taken = ov.bossOf(p), sig = `turn|${p.mon}|${p.respawnT > 0}|${taken?.pid ?? ''}|${p.falls}`;
       if (sc.dataset.sig === sig) { const c = sc.querySelector('.ov-cd'), n = String(Math.ceil(p.respawnT)); if (c && c.textContent !== n) c.textContent = n; return; } sc.dataset.sig = sig; // t240: only the number changes, so a press is never lost
-      sc.innerHTML = `<div class="ov-card bug"><h2>${p.falls ? '☠ Your monster fell' : '☠ You were overrun'}</h2>
+      sc.innerHTML = `<div class="ov-card bug"><h2>${p.falls ? '☠ Your monster fell' : p.side ? '🪲 You play for the hive' : '☠ You were overrun'}</h2>
         ${hiveLives(p.falls)}
-        <p class="ov-sub">${p.falls ? `${p.mon ? `You rise again as the <b>${esc(ovMonster(p.mon).name)}</b> unless you pick another.` : 'Choose what you rise as next.'} Small ones are back sooner than bosses.` : 'The hive takes you. Choose the mob or boss you rise as, then hunt down the survivors.'} ${p.respawnT > 0 ? `Respawn in <b class="ov-cd">${Math.ceil(p.respawnT)}</b> s` : p.mon ? 'Rising…' : '<b>Pick a monster</b>'}${taken ? ` ${esc(pname(taken))} is already the hive's boss.` : ''}</p>
-        <div class="ov-grid">${OV_MONSTERS.map((m) => `<button class="ov-pick bug${m.boss ? ' boss' : ''}${p.mon === m.id ? ' on' : ''}" data-mon="${m.id}"${m.boss && taken ? ' disabled' : ''}>${m.boss ? '<span class="tag">BOSS</span>' : ''}
-          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${risenHp(m)}${m.boss ? ' (heals)' : ''} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? 'ram' : (m.hit ? 'club ' : 'bite ') + RISEN.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}${m.ability3 ? ' + ' + esc(m.ability3) : ''}</small><p>${esc(m.blurb)}</p></button>`).join('')}</div>
-        <p class="ov-help">Click / hold to bite · WASD prowl · <b>Shift: run</b> · <b>Q</b>, <b>R</b> and (bosses) <b>F</b>: attacks. The arrow at the top points to the nearest survivor. The Zeppelin flies where you look. You can't place towers as a monster.</p></div>`;
+        <p class="ov-sub">${p.falls ? `${p.mon ? `You rise again as the <b>${esc(ovMonster(p.mon).name)}</b> unless you pick another.` : 'Choose what you rise as next.'} Small ones are back sooner than bosses.` : p.side ? `You rise as the <b>${esc(ovMonster(p.mon).name)}</b> unless you pick another. Hunt down the survivors.` : 'The hive takes you. Choose the mob or boss you rise as, then hunt down the survivors.'} ${p.respawnT > 0 ? `Respawn in <b class="ov-cd">${Math.ceil(p.respawnT)}</b> s` : p.mon ? 'Rising…' : '<b>Pick a monster</b>'}${taken ? ` ${esc(pname(taken))} is already the hive's boss.` : ''}</p>
+        <div class="ov-grid">${this.monGrid(p.mon, !!taken)}</div>
+        <p class="ov-help">${HIVE_HELP}</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => { const why = this.h.act('turn', { id: b.dataset.mon }); if (why) this.h.g.toast(why, '#ff8a7a'); else { p.mon = b.dataset.mon!; sc.dataset.sig = ''; this.tick(); } });
       return;
     }
