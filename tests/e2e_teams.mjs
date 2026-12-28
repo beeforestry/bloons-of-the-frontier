@@ -14,5 +14,5 @@ const s = await E(() => { const ov = window.__overrun.ov, m = ov.me; window.__ov
 check(['turning', 'turned'].includes(s.role) && !s.unit && s.falls === 0, `you start as a monster, never as a soldier: ${JSON.stringify(s)}`); check(s.prey === 3 && !s.res, 'three AI soldiers to hunt, though none were asked for');
 await pg.waitForFunction(() => { const c = window.__possess?.cur; return c?.worldReady && c.curtainDone && c.obj.alive && c.obj.data.id === 'hunter'; }); await pg.waitForTimeout(800); await shot('hunter'); check(true, 'and you see through its eyes');
 await E(() => { const o = window.__overrun.ov, g = window.__game.g; for (let i = 0; i < 5; i++) { if (o.me.role === 'turning') { o.action(o.me.pid, 'turn', { id: 'hunter' }); window.__overrun.skipRespawn(); g.update(1 / 60); } o.me.enemy.safeUntil = -1; o.me.enemy.alive = false; g.update(1 / 60); } });
-check(await E(() => window.__overrun.ov.me.role === 'back' && !window.__overrun.ov.me.side), 'five deaths later you are human'); check(!errs.length, `no page errors ${errs.slice(0, 2)}`);
+check(await E(() => window.__overrun.ov.me.role === 'turning' && window.__overrun.ov.me.side === 'hive'), 'five deaths later you still play for the hive'); check(!errs.length, `no page errors ${errs.slice(0, 2)}`);
 await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -1,4 +1,4 @@
-// t240: five deaths as a monster make you human again; the Beekeeper's smoke: twice as wide, slows, burns, and nothing heals in it.
+// t240: the hive never lets you go, and your side survives a reload; the Beekeeper's smoke: twice as wide, slows, burns, and nothing heals in it.
 // Usage: npm run build && node tests/e2e_return.mjs [desk|touch ...]   (OUT=dir saves pictures)
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright'), dist = process.env.DIST ?? path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'dist'), port = 16000 + Math.floor(Math.random() * 900);
@@ -29,17 +29,12 @@ for (const kind of runs) {
   const tw = await E(() => { const g = window.__game.g, ov = window.__overrun.ov, T = window.__overrun; T.addPoints(20000); const u = ov.me.unit; let t = null; for (let i = 0; i < 60 && !t; i++) { const a = i * 0.7, d = (2 + i * 0.1) / ov.S; ov.action(ov.me.pid, 'place', { id: 'dart_monkey', x: u.x + Math.cos(a) * d, y: u.y + Math.sin(a) * d }); t = g.towers[0]; } if (!t) return null; const h = t.health.hp; g.smokeCloud(t.x, t.y, 200, 8, 4.5, 0.5); for (let i = 0; i < 180; i++) g.update(1 / 60); return { lost: h - t.health.hp, heal: t.health.heal(100), k: t.smokeK }; });
   if (tw) check(tw.lost > 0 && tw.heal === 0 && tw.k === 0.5, `towers burn, shoot slower and cannot be mended in it: ${JSON.stringify(tw)}`); else console.log('  · no tower placed here');
 
-  // ---- five deaths as a monster
-  await E(() => { const T = window.__overrun; window.__game.g.smokeClouds.length = 0; T.ov.me.perks.push('juggernaut'); T.setDowns(1); T.killUnit(); }); await pg.waitForFunction(() => window.__overrun.ov.me.role === 'turning');
-  for (let i = 0; i < 5; i++) {
-    const L = await pg.waitForSelector('.ov-lives').then((h) => h.evaluate((x) => ({ n: x.querySelectorAll('i.on').length, t: x.textContent }))); if (i === 0 || i === 4) { check(L.n === i, `${i} deaths shown: ${L.t}`); await shot(`turn${i}`); }
-    await E(() => { const T = window.__overrun, ov = T.ov; ov.action(ov.me.pid, 'turn', { id: 'hunter' }); T.skipRespawn(); }); await pg.waitForFunction(() => window.__overrun.ov.me.role === 'turned'); if (i === 3) { await ready('hunter'); await pg.waitForTimeout(400); await shot('hunter'); }
-    await E(() => { const e = window.__overrun.ov.me.enemy; e.safeUntil = -1; e.hp = 0; e.alive = false; }); await pg.waitForFunction(() => ['turning', 'back'].includes(window.__overrun.ov.me.role));
-  }
-  await E(() => window.__overrun.noSpawn(false)); check(await E(() => window.__overrun.ov.me.role === 'back'), 'the fifth death sets you free'); await pg.waitForSelector('.ov-card.human'); await shot('back');
-  const live = await E(() => { const ov = window.__overrun.ov, g = window.__game.g, q = ov.player(10), keep = q.role; q.role = 'out'; g.update(1 / 60); const on = ov.phase === 'live'; q.role = keep; return on; }); check(live, 'the match goes on while the only one left is on the way back');
-  if (await E(() => window.__overrun.ov.me.role === 'back')) await pg.click('.ov-card.human .ov-pick[data-cls="marine"]').catch(() => {}); await ready('marine'); const h = await E(() => { const ov = window.__overrun.ov, me = ov.me, u = me.unit, v = ov.player(10).unit; return { role: me.role, downs: me.downs, falls: me.falls, hp: u.health.frac, safe: ov.safeLeft(me), perks: me.perks, near: v ? Math.hypot(u.x - v.x, u.y - v.y) * ov.S : -1, bug: window.__possess.cur.isBug }; });
-  check(h.role === 'survivor' && h.downs === 0 && h.falls === 0 && h.hp > 0.99 && h.safe > 5 && h.perks.includes('juggernaut') && !h.bug, `human again as the class picked, with full health, both falls and the perks: ${JSON.stringify(h)}`); check(h.near >= 0 && h.near < 12, `beside the team (${h.near.toFixed(1)} m)`); await shot('human');
+  // ---- t247: once a monster, always a monster
+  await E(() => { const T = window.__overrun; window.__game.g.smokeClouds.length = 0; T.setDowns(1); T.killUnit(); }); await pg.waitForFunction(() => window.__overrun.ov.me.role === 'turning'); await pg.waitForSelector('.ov-screen.turn .ov-pick'); check(!(await pg.$('.ov-lives')), 'no count towards turning human');
+  const v = await E(() => { const T = window.__overrun, ov = T.ov, g = window.__game.g, roles = []; for (let i = 0; i < 8; i++) { ov.action(ov.me.pid, 'turn', { id: 'hunter' }); T.skipRespawn(); g.update(1 / 60); roles.push(ov.me.role); ov.me.enemy.safeUntil = -1; ov.me.enemy.hp = 0; ov.me.enemy.alive = false; g.update(1 / 60); roles.push(ov.me.role); } return { roles, falls: ov.me.falls, pick: ov.action(ov.me.pid, 'pick', { id: 'marine' }), save: ov.checkpoint().pl.map((q) => [q.pid, q.side ?? '']) }; });
+  check(v.falls === 8 && v.roles.every((x, i) => x === (i % 2 ? 'turning' : 'turned')), `eight deaths later still the hive's (${v.falls})`); check(!!v.pick, `no way round it: ${v.pick}`); check(v.save[0][1] === 'hive' && v.save[1][1] === '', `the save knows the sides: ${JSON.stringify(v.save)}`);
+  const r = await E(() => { const ov = window.__overrun.ov, c = ov.checkpoint(); for (const p of ov.players) { if (p.unit) p.unit.alive = false; if (p.enemy) p.enemy.alive = false; } ov.restore(c); return ov.players.map((p) => [p.pid, p.role, !!p.unit]); }); check(r[0][1] === 'turning' && !r[0][2] && r[1][1] === 'survivor' && r.length === 2, `a reload keeps them: ${JSON.stringify(r)}`);
+  await pg.waitForTimeout(400); await shot('turn');
   check(!errs.length, `no page errors ${errs.slice(0, 2)}`); await b.close();
 }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

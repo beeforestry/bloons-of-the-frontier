@@ -99,8 +99,6 @@ export const DOWN = {
   reviveM: 2.8, reviveT: 3.5, hp: 0.5, pts: 100,
   /** respawn waits (s): first time as a mob / boss, then after your monster is killed */
   turnMob: 3, turnBoss: 12, againMob: 5, againBoss: 30,
-  /** t240: deaths as a monster before you are human again, and the wait (s) while you may choose another class */
-  hive: 5, backT: 8,
 } as const;
 /** t242: AI players on the hive's side: they start as monsters and stay monsters. Seconds until the first rises, between the first ones,
  *  added to every later wait, and how long nothing hurts one that just rose (a person's ten seconds would last it all the way to your throat). */
