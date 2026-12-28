@@ -18,7 +18,7 @@ towers, farm Credits, and use a Farmhand worker to **Organize Farms** into a tig
 
 **Stack:** Vite 5, TypeScript (strict), plain Canvas 2D for the map, DOM/CSS for the UI. There is no runtime dependency.
 `npm run build` writes a static `dist/` that works from any path (`base: './'`), so it can be dropped into any static host. Serve it over http(s), e.g. `npx serve dist` or `python3 -m http.server -d dist`. For a double-click build, `npm run single` packs everything (JS, CSS, art, fonts) into one self-contained HTML that runs from `file://`.
-GitHub Pages: the live site is served from the `gh-pages` branch (a `BASE=/bloons-of-the-frontier/ npm run build` of `dist/`). An Actions workflow that does this on every push is ready in `docs/pages-workflow.yml`: move it to `.github/workflows/` to switch Pages to "GitHub Actions" (pushing workflow files needs a token with the `workflow` scope).
+GitHub Pages: `.github/workflows/pages.yml` builds and publishes the site on every push to `main`. It needs Settings → Pages → Source set to "GitHub Actions"; until then the live site is still served from the `gh-pages` branch. For the multiplayer relay, add the repository secrets `METERED_APP` (Metered app name) and `METERED_API_KEY` (a TURN credential's `apiKey`, which is visible in the public build; never the account Secret Key). Without them the game falls back to the shared Open Relay server.
 
 ## Run
 ```bash

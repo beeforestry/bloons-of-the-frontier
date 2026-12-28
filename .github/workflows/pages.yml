@@ -20,9 +20,21 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      # TURN relay for multiplayer (src/config/turn.ts). The apiKey ends up in the public bundle:
+      # use a credential apiKey, never the Metered account Secret Key.
+      - name: Check Metered TURN settings
+        env:
+          METERED_APP: ${{ secrets.METERED_APP }}
+          METERED_API_KEY: ${{ secrets.METERED_API_KEY }}
+        run: |
+          if [ -z "$METERED_APP" ] || [ -z "$METERED_API_KEY" ]; then
+            echo "::warning::METERED_APP or METERED_API_KEY is not set; multiplayer falls back to Open Relay."
+          fi
       - run: npm run build
         env:
           BASE: /${{ github.event.repository.name }}/
+          METERED_APP: ${{ secrets.METERED_APP }}
+          METERED_API_KEY: ${{ secrets.METERED_API_KEY }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
