@@ -33,7 +33,6 @@ export function pickTarget(enemies: Enemy[], origin: Vec, range: number, mode: T
       case TargetingMode.HQ: s = -dist2(e, HQ_POS); break;
       default: s = -e.remaining;
     }
-    if (e.marked) return e; // t249: the team's mark comes before every priority
     if (s > score) { score = s; best = e; }
   }
   return best;

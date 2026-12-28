@@ -224,14 +224,6 @@ function fusedGroup(r: number, color = '#ffd84a', glyph?: string): THREE.Group {
   gr.add(r1, r2, col, badge); gr.name = 'fusedFx';
   return gr;
 }
-/** t249: how far off you can mark (m), and the brackets of the mark, the same as on the map */
-const MARK_M = 140; let markT3: THREE.CanvasTexture | null = null;
-function targetTex(): THREE.CanvasTexture {
-  if (markT3) return markT3; const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d')!; c.lineCap = c.lineJoin = 'round';
-  for (const [w, s] of [[13, 'rgba(20,6,6,.7)'], [7, '#ff4438']] as const) { c.lineWidth = w; c.strokeStyle = s; c.beginPath(); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(64 + x * 54, 66 + y * 30); c.lineTo(64 + x * 54, 66 + y * 54); c.lineTo(64 + x * 30, 66 + y * 54); } c.stroke(); }
-  c.fillStyle = '#ff4438'; c.beginPath(); c.moveTo(64, 26); c.lineTo(52, 8); c.lineTo(76, 8); c.closePath(); c.fill();
-  markT3 = new THREE.CanvasTexture(cv); markT3.colorSpace = THREE.SRGBColorSpace; return markT3;
-}
 function badgeTex(k: Badge): THREE.CanvasTexture {
   let t = BADGES.get(k); if (t) return t;
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d')!;
@@ -1459,7 +1451,7 @@ export class Possess {
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
-      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}${this.g.light === 'night' ? `<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp">🔦</button>` : ''}<button class="ps-tb ps-tmark" id="ps-tmark">⌖<small>MARK</small></button><button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
+      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}${this.g.light === 'night' ? `<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp">🔦</button>` : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div>${this.touch ? '' : '<div class="ps-keys"></div>'}</div></div>`);
     this.keyPanel(); if (keysHidden()) this.root.querySelector('.ps-help')!.classList.add('gone'); // t237
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
@@ -1531,7 +1523,6 @@ export class Possess {
       if (!this.touch && e.button === 2) { if (this.spec) this.specStep(-1); else this.setAds(true); return; }
       if (!this.touch && e.button === 1 && this.bayonet()) { e.preventDefault(); return; }
       if (!this.touch && e.button === 1 && this.melee.on) { e.preventDefault(); this.melee.blow(3); return; }
-      if (!this.touch && e.button === 1) { e.preventDefault(); this.markIt(); return; } // t249
       if (this.touch || e.button !== 0) return;
       if (this.spec) { if (this.locked) this.specStep(1); else void cv.requestPointerLock?.(); return; }
       if (!this.locked) { void cv.requestPointerLock?.(); }
@@ -1577,7 +1568,7 @@ export class Possess {
     { const g = $('tads'); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) g?.addEventListener(ev, () => this.melee.guard('touch', false)); } // t214: the guard is up while your thumb is
     tb('tover', () => this.melee.blow(1), () => true); tb('tstab', () => this.melee.blow(2), () => true); tb('tsword', () => { if (this.bayonet()) return; if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); }, () => this.melee.bayonet || this.melee.knight);
     tb('go', () => this.startWave());
-    tb('tlamp', () => this.lampToggle()); tb('tmark', () => this.markIt());
+    tb('tlamp', () => this.lampToggle());
     tb('tuse', () => { if (!this.interact()) this.toggleVehicle(); });
     tb('tbuild', () => { if (!this.build) return; if (!this.build.toggle()) { this.g.toast(!this.ovr ? "You can't build right now" : this.inVehicle ? 'Step out of the vehicle to build' : 'Only survivors can build', '#ff8a7a'); this.g.sfx('error'); } });
     const fireUp = (e: PointerEvent) => { e.stopPropagation(); if (e.pointerId === this.fireId) this.fireId = -1; this.firing = false; };
@@ -1626,7 +1617,7 @@ export class Possess {
     if (s.pressed(BTN.B)) { if (!this.towerMenu?.toggle(false)) this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
     if (this.g.overrun?.rounds?.exploring && s.pressed(BTN.LEFT)) { this.g.overrun.rounds.begin(); return 'Round starting'; }
-    if (s.pressed(BTN.R3)) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else if (!this.streak?.waiting) this.markIt(); else this.streak.call(); } // t249: no reward waiting = mark
+    if (s.pressed(BTN.R3)) { if (this.kit && this.obj instanceof Unit && this.kit.near(this.obj)) this.trade(); else this.streak?.call(); }
     const wv = !this.ovr && !this.el.go?.hidden; if (wv && s.pressed(BTN.LEFT)) { this.startWave(); return 'Wave called'; } // t218
     const near = this.towerMenu?.focus ? this.towerMenu : null, tm = near?.open ? near : null; // t193: looking at your own tower, Y opens its panel (t232), then Y and D-pad up / down work on it
     if (!this.isBug && s.pressed(BTN.Y) && !this.interact() && !near?.upgrade(0)) this.toggleVehicle();
@@ -1639,12 +1630,12 @@ export class Possess {
       const order = this.melee.on ? [BTN.UP, BTN.RIGHT] : [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, ...(this.melee.canDraw ? [] : [BTN.LEFT])];
       order.forEach((b, i) => { if (s.pressed(b) && ab[i] && !(tm && (b === BTN.UP || b === BTN.DOWN || b === BTN.RIGHT))) this.ability(ab[i]); });
       const dn = order.indexOf(BTN.DOWN), light = this.lamps && !(dn >= 0 && ab[dn]) ? ' · ▼ Light' : ''; if (light && !tm && s.pressed(BTN.DOWN)) this.lampToggle(); // t216
-      const missionKeys = light + (this.perkKit ? '' : ' · R3 Mark') + (wv ? ' · ◀ Start wave' : '') + (this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '');
+      const missionKeys = light + (wv ? ' · ◀ Start wave' : '') + (this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '');
       if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''}${light} · Ⓑ Exit`;
       return `${this.old?.arm === 'bow' ? 'RT Hold: draw, let go: shoot' : 'RT Fire'}${this.melee.bayonet ? ' · RB Bayonet' : ''} · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Exit`;
     }
     if (this.lamps && s.pressed(BTN.DOWN) && (!tm || tm.focus === tm.self)) this.lampToggle();
-    return `RT Fire · R3 Mark${wv ? ' · ◀ Start wave' : ''}${this.build ? ' · ⧉ Build' : ''}${near ? ' · Ⓨ Upgrade' : ''}${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
+    return `RT Fire${wv ? ' · ◀ Start wave' : ''}${this.build ? ' · ⧉ Build' : ''}${near ? ' · Ⓨ Upgrade' : ''}${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
   }
   private onUp = (e?: MouseEvent) => { if (e && e.button === 2) { this.setAds(false); return; } this.firing = false; };
   // t74: Marksman Scout aim-down-scope (hold RMB or Shift): FOV zoom, slower look, scope sight picture
@@ -1848,7 +1839,6 @@ export class Possess {
     if (k === 'c' && !e.repeat && this.bayonet()) return; // t221
     if (k === 'c' && !e.repeat && !this.isBug && (this.melee.on || this.melee.canDraw)) { if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); return; } // t214
     if (k === 'l') { if (!e.repeat) this.lampToggle(); return; } // t216
-    if (k === 'z') { if (!e.repeat) this.markIt(); return; } // t249
     this.keys.add(k);
     if (k === ' ') e.preventDefault();
     if (this.isBug) { if (!e.repeat) { if (k === 'q' || k === '1' || (k === ' ' && !this.isFly)) this.bugAbility(); else if (k === 'r' || k === '2') this.bugAbility(2); else if (k === 'f' || k === '3') this.bugAbility(3); } }
@@ -2413,7 +2403,7 @@ export class Possess {
     // 2026-12-22: moored vessels creak and lap positionally (nothing requested while paused: the rig holds still)
     if (this.openProps && g.fpAudio?.at3d) for (const hs of this.openProps.drainSounds()) g.fpAudio.at3d(hs.kind, hs.px, hs.py, 0.6);
     else this.openProps?.drainSounds();
-    this.syncParked(); this.syncEntities(dt); this.syncElemIcons(); this.syncMark(); this.syncFused();
+    this.syncParked(); this.syncEntities(dt); this.syncElemIcons(); this.syncFused();
     if (this.ov2?.downed) (this.downed ??= new DownedMarks(this.scene, S, (x, y) => standH(g.map, x, y))).sync(this.ov2, this.camera.position);
   }
   /** Returns false once possession ended. */
@@ -2663,20 +2653,6 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       badge.position.y = h + 0.3; badge.visible = !mine; col.visible = !mine;
     }
     for (const [t, fx] of this.fusedFx) if (!live.has(t)) { this.scene.remove(fx); this.fusedFx.delete(t); }
-  }
-  /** t249: Z, middle click, MARK or R3: the enemy you look at is the one every tower shoots first. Not through walls. */
-  private markIt() {
-    if (this.spec || this.isBug || this.g.paused || this.g.state !== 'playing') return;
-    this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera); const { best, bt } = this.pick(MARK_M), o = this.ray.ray.origin, d = this.ray.ray.direction, w = best && this.occl.hit(o, d, bt);
-    if (!best || (w && w.dist < bt - enemyR(best) - 0.5) || !this.g.mark.press(best)) { this.g.sfx('error'); return; }
-  }
-  private markSp: THREE.Sprite | null = null;
-  /** The mark round its enemy, the same size on your screen however far off, and seen over hills. */
-  private syncMark() {
-    const { e, t } = this.g.mark, p = e?.alive ? this.seen.get(e) : undefined; if (!e || !p) { if (this.markSp) this.markSp.visible = false; return; }
-    if (!this.markSp) { this.markSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: targetTex(), depthTest: false, depthWrite: false, transparent: true, fog: false })); this.markSp.renderOrder = 6; this.scene.add(this.markSp); }
-    const c = this.camera, far = Math.hypot(p.x - c.position.x, p.y - c.position.y, p.z - c.position.z), body = enemyR(e) * 2.7, least = far * 0.075 * Math.tan((c.fov * Math.PI) / 360) * 2, n = performance.now() / 1000;
-    this.markSp.visible = true; this.markSp.position.set(p.x, e.data.family === 'bloon' ? p.y : this.ey(e), p.z); this.markSp.scale.setScalar(Math.max(body, least) * (1 + 0.05 * Math.sin(n * 7))); this.markSp.material.opacity = t < 2 ? 0.4 + 0.6 * Math.abs(Math.sin(n * 6)) : 0.95;
   }
   private syncElemIcons() {
     const cam = this.camera.position, list: [number, Enemy, { x: number; y: number; z: number }][] = [];

@@ -6,7 +6,6 @@
 import { Webs } from './webs';
 import { Vines } from './vines';
 import { Rifts } from './rift';
-import { Mark } from './mark';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
 import { setMapScale } from '../core/scale';
@@ -322,10 +321,6 @@ export class Game {
   pings: Ping[] = [];
   telegraphs: Telegraph[] = [];
   addPing(p: Omit<Ping, 't'>) { this.pings.push({ ...p, t: 0 }); if (this.pings.length > 12) this.pings.shift(); this.sfx('select'); }
-  /** t249: the enemy everyone shoots first; a guest asks the host for it */
-  readonly mark = new Mark(this);
-  netMark: ((e: Enemy) => void) | null = null;
-  /** Versus: the player who sends the balloons (-1 = nobody) */ invader = -1;
   /** Client: clicking / hovering a pickup asks the host to bank it. */
   netCollect: ((p: Pickup, rate: number, by: string) => void) | null = null;
   /** MP: pause/resume for everyone (client -> host request; host broadcasts via snapshots). */
@@ -2071,7 +2066,7 @@ export class Game {
     for (const e of this.enemies) if (e.alive) e.update(this, dt);
     for (const a of this.allies) if (a.alive) a.updateAlly(this, dt);
     for (const p of this.projectiles) { this.curOwner = p.owner; p.update(this, dt); }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.mark.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {
