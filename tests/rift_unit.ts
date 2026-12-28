@@ -24,9 +24,19 @@ for (const map of ['morro', 'tropical']) {
       run(g, 0.1); const f = g.rifts.of(e)!; assert(f, 'a flight'); assert(Math.hypot(e.x - f.x, e.y - f.y) > 500, 'starts far off');
       assert.equal(e.takeDamage(g, 50, 'sharp', undefined, {}), 0, 'aircraft: no ground weapon'); run(g, RIFT.inS + 0.5); assert(Math.hypot(e.x - f.x, e.y - f.y) < 1, 'hovers over its ring');
       const lead = e.predict(g, 0.5); assert(Math.hypot(lead.x - e.x, lead.y - e.y) < 1);
-      run(g, RIFT.dropS - RIFT.inS); assert.equal(kinds(g, RIFT.troop), RIFT.td.load, 'four land'); for (const l of g.enemies.filter((q) => q.data.id === RIFT.troop)) { assert.equal(l.lane, lane); assert.equal(l.maxHp, 112); assert(l.progress > g.paths[lane].length * 0.1 && l.progress < g.paths[lane].length * 0.45); }
+      run(g, RIFT.dropS - RIFT.inS); assert.equal(kinds(g, RIFT.troop), RIFT.td.load, 'four land'); for (const l of g.enemies.filter((q) => q.data.id === RIFT.troop)) { assert.equal(l.lane, g.rifts.road(lane)); assert.equal(l.maxHp, 112); }
       run(g, 4); assert(!e.alive && !g.rifts.flights.length, 'gone'); assert.equal(g.hq.health.hp, hp, 'a ship never costs lives'); assert.equal(g.rifts.stats.downed, 0);
     }
+  }
+  { // t248: never at the base: the ship, its lancers and its way out keep their distance on every road, also in a planned wave and from the Versus card
+    const g = new Game(resolveMap(map)), S = g.map.mpp!, hq = (q: { x: number; y: number }) => Math.hypot(q.x - g.hq.x, q.y - g.hq.y) * S; let near = Infinity, pads = Infinity;
+    for (let lane = 0; lane < g.paths.length; lane++) for (let i = 0; i < 60; i++) {
+      const e = g.spawnEnemy(RIFT.ship, 0, 0, lane, 1); g.rifts.fly(e, 0.001); const f = g.rifts.of(e)!;
+      for (const q of [f, ...f.sites]) { near = Math.min(near, hq(q)); for (const [x, y] of g.map.pads) pads = Math.min(pads, Math.hypot(q.x - x, q.y - y) * S); assert(q.x > 0 && q.y > 0 && q.x < g.map.width && q.y < g.map.height, 'on the map'); }
+      for (let t = 0; t < f.end; t += 0.2) assert(hq(g.rifts.pose(f, t)) >= RIFT.td.hqM - 2, `the ship passes the base at ${t.toFixed(1)} s`); g.rifts.dismiss(e);
+    }
+    assert(near >= RIFT.td.hqM && pads >= RIFT.td.padM, `lands ${near.toFixed(0)} m from the HQ, ${pads.toFixed(0)} m from a pad`); console.log(`  lands at least ${near.toFixed(0)} m from the HQ and ${pads.toFixed(0)} m from its pads`);
+    for (let w = 0; w < 18; w++) for (const q of g.waves.plan(g, w)?.queue ?? []) if (q.id === RIFT.ship) assert.equal(q.lane, g.rifts.road(q.lane), 'the brief shows the road it takes');
   }
   { // shot down with everyone aboard: nobody lands, all of them pay, and the wreck hurts the road
     const g = new Game(resolveMap(map)), e = g.spawnEnemy(RIFT.ship, 0, 0, 0, 1); run(g, RIFT.inS + 0.6); const f = g.rifts.of(e)!, res = g.res.credits, kills = g.stats.kills;

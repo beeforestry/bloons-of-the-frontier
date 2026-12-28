@@ -16,8 +16,9 @@ export const RIFT = {
   inS: 2.3, dropS: 5.2, awayS: 0.6, goneS: 3,
   /** metres: hover height, how much higher and how far off it comes from */ hoverM: 8, skyM: 28, farM: 78,
   /** the wreck: seconds it falls from hover height (longer from higher up), how long it smoulders */ fallS: 1.05, wreckS: 5,
-  /** on the lanes: lancers aboard, where on the lane it lands them (share of its length), blast radius (px) and damage (x the wave's health) */
-  td: { load: 4, /** px between them */ gap: 46, from: 0.14, to: 0.3, blast: 100, dmg: 110 },
+  /** on the lanes: lancers aboard, where on the lane it lands them (share of its length), blast radius (px) and damage (x the wave's health).
+   *  t248: never closer than `hqM` metres to the HQ or `padM` to the base's building pads; a road with no such spot gets no ships (road()). */
+  td: { load: 4, /** px between them */ gap: 46, from: 0.14, to: 0.3, hqM: 200, padM: 150, blast: 100, dmg: 110 },
   /** survival: lancers aboard, ships at once (a phone that hosts: one), ship and lancer health, landing distance from a survivor (m), blast (m) and damage */
   ov: { load: 3, max: 2, hp: 620, hpMate: 0.35, troopHp: 190, nearM: 18, farM: 32, blastM: 6.5, dmg: 520 },
   /** Last Signal: its health there */ missionHp: 420,
@@ -41,8 +42,10 @@ export class Rifts {
   doors(f: Flight) { return ease(f.t, f.drop - 1.5, f.drop - 0.7) * (1 - ease(f.t, f.drop + 0.2, f.drop + 0.9)); }
   /** Where a ship is `t` seconds into its flight: map px, metres above the ground at its ring, heading, roll. */
   pose(f: Flight, t = f.t) {
-    const inn = 1 - ease(t, 0, RIFT.inS), off = ease(t, f.drop + RIFT.awayS, f.end), out = f.ang + 0.56, R = this.far;
-    return { x: f.x + (Math.cos(f.ang) * inn - Math.cos(out) * off) * R, y: f.y + (Math.sin(f.ang) * inn - Math.sin(out) * off) * R, up: RIFT.hoverM + inn * RIFT.skyM + off * (RIFT.skyM + 6), ang: f.ang + Math.PI + off * 0.56, lean: off - inn };
+    const inn = 1 - ease(t, 0, RIFT.inS), off = ease(t, f.drop + RIFT.awayS, f.end), R = this.far;
+    // t248: on the lanes it swings round and leaves the way it came, not across the base
+    const td = !this.g.overrun, turn = td ? 2.3 : 0.56, out = f.ang + turn, yaw = (td ? ease(t, f.drop, f.drop + 1.5) : off) * turn;
+    return { x: f.x + (Math.cos(f.ang) * inn - Math.cos(out) * off) * R, y: f.y + (Math.sin(f.ang) * inn - Math.sin(out) * off) * R, up: RIFT.hoverM + inn * RIFT.skyM + off * (RIFT.skyM + 6), ang: f.ang + Math.PI + yaw, lean: off - inn };
   }
   /** Where a shot fired now would meet it (Enemy.predict). */
   ahead(e: Enemy, t: number): Vec { const f = this.of(e); if (!f) return { x: e.x, y: e.y }; const p = this.pose(f, f.t + t); return { x: p.x, y: p.y }; }
@@ -56,9 +59,20 @@ export class Rifts {
     const e = f.ship, p = this.pose(f), g = this.g; e.x = p.x; e.y = p.y; e.ang = p.ang; e.ov.alt = standH(g.map, f.x, f.y) + p.up;
     if (g.overrun) { let bd = Infinity; for (const u of g.units) if (u.alive) bd = Math.min(bd, dist(u, e)); e.progress = 0; e.pathLen = Number.isFinite(bd) ? bd : 99999; } else e.progress = f.d;
   }
+  /** t248: the stretch of a road where a ship may land (px along it): on the map, a little way in, all four lancers far enough from the base. */
+  zone(lane: number): [number, number] | null {
+    const g = this.g, m = g.map, p = g.paths[lane], T = RIFT.td; if (!p) return null; const hq = this.px(T.hqM), pad = this.px(T.padM), half = (T.load - 1) / 2 * T.gap;
+    const ok = (d: number) => { for (const o of [-half, 0, half]) { const a = p.at(d + o); if (a.x < 0 || a.y < 0 || a.x > m.width || a.y > m.height || dist(a, g.hq) < hq || m.pads.some(([x, y]) => dist(a, { x, y }) < pad)) return false; } return true; };
+    const end = Math.min(p.length - 260, p.length * T.to), run = (d: number): [number, number] | null => { while (d <= end && !ok(d)) d += 10; if (d > end) return null; let b = d; while (b + 10 <= end && ok(b + 10)) b += 10; return [d, b]; };
+    return run(p.length * T.from) ?? run(half);
+  }
+  /** t248: the road a ship really takes: the one asked for, or the next with room to land far from the base (El Morro's south road has none). */
+  road(lane: number): number {
+    const n = this.g.paths.length; for (let i = 0; i < n; i++) if (this.zone((lane + i) % n)) return (lane + i) % n; return lane;
+  }
   /** Lanes: over the road a little way in, past the first towers. */
   private lane(e: Enemy): Flight {
-    const g = this.g, p = g.paths[e.lane] ?? g.path, T = RIFT.td, d = Math.min(p.length - 260, p.length * (T.from + Math.random() * (T.to - T.from))), at = p.at(d), hpMul = Math.max(0.2, e.maxHp / e.data.hp);
+    const g = this.g, T = RIFT.td; e.lane = this.road(e.lane); const p = g.paths[e.lane] ?? g.path, z = this.zone(e.lane) ?? [p.length * T.from, p.length * T.from], d = z[0] + Math.random() * (z[1] - z[0]), at = p.at(d), hpMul = Math.max(0.2, e.maxHp / e.data.hp);
     g.toast('🛸 Rift Carrier inbound. Shoot it down before it unloads!', '#c79aff'); g.sfx('boss', at.x, at.y);
     return this.fly0(e, at, { d, hpMul, sites: Array.from({ length: T.load }, (_, i) => p.at(d + (i - (T.load - 1) / 2) * T.gap)) });
   }

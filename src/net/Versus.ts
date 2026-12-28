@@ -19,7 +19,7 @@ export const CARDS: Card[] = [
   { id: 'shielded', name: 'Shielded Troopers', icon: '🔷', cost: 28, desc: '3 Shield Wardens + Hunters', spawn: [['warden', 3], ['hunter', 3]], gap: 0.6 },
   { id: 'siege', name: 'Siege Walkers', icon: '🦏', cost: 42, desc: '2 Ironbacks + 2 Chargers (MAJOR: telegraphed)', spawn: [['ironback', 2], ['charger', 2]], gap: 1.1, major: true },
   { id: 'bramble', name: 'Bramblehead', icon: '🌿', cost: 34, desc: 'barriers, new paths and balloon bombs', spawn: [['bramble', 1]] },
-  { id: 'dropship', name: 'Rift Carrier', icon: '🛸', cost: 36, desc: 'A dropship lands 4 lancers past the first towers, unless it is shot down', spawn: [['rift_carrier', 1]] },
+  { id: 'dropship', name: 'Rift Carrier', icon: '🛸', cost: 36, desc: 'A dropship lands 4 lancers on the road, well away from the base, unless it is shot down', spawn: [['rift_carrier', 1]] },
   { id: 'vinewall', name: 'Vine barrier', icon: '🧱', cost: 14, desc: 'Stands ahead of your front bug on this lane and soaks up fire', vine: 'wall' },
   { id: 'vinepath', name: 'Redirect lane', icon: '↪️', cost: 22, desc: 'Opens a path past the towers on this lane for 16 s; bugs run on it', vine: 'path' },
   { id: 'boss', name: 'Boss', icon: '💀', cost: 95, desc: 'Bile Titan + Sky Colossus (BOSS: telegraphed)', spawn: [['bile_titan', 1], ['moab', 1]], gap: 2.5, major: true },
@@ -58,6 +58,7 @@ export class Versus {
     this.s.te -= c.cost; this.s.played++; if (c.vine) return null;
     if (c.eco) { this.s.eco++; this.s.regen = TE_BASE + this.s.eco * c.eco; g.toast(`Invader grew the hive: +${c.eco} TE/s`, '#d86bff'); return null; }
     lane = Math.max(0, Math.min(g.paths.length - 1, lane));
+    if (c.id === 'dropship') { const to = g.rifts.road(lane); if (to !== lane) g.toast(`🛸 Lane ${lane + 1} is too close to the base for a landing: the ship takes lane ${to + 1}`, '#c79aff'); lane = to; } // t248
     const delay = c.major ? TELEGRAPH_S : 0;
     if (c.major) this.telegraph(g, lane, c.name);
     let t = delay;
