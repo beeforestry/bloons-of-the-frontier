@@ -148,7 +148,7 @@ export class Unit implements Buffable {
   range(g: Game) { return scaledRange(this.t(g).stats.range) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
   get isWorker() { return this.data.role === 'worker'; }
   get blockCap() { return this.data.blockCap ?? 2; }
-  get dmgMul() { return this.ovDmg * this.pkDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1); }
+  get dmgMul() { return this.ovDmg * this.pkDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1) * (1 + this.buffs.totals.dmgPct); }
   get rateMul() { return this.pkRate * (1 + VET.rate * this.stars) * (1 + this.buffs.totals.ratePct) * (this.stimT > 0 ? STIM.rate : 1) * (this.vetAuraT > 0 ? 1 + VET_AURA.rate : 1) * (this.smokedT > 0 ? 1 - this.smokeSlow : 1) * (this.webbedT > 0 ? 1 - WEB.rate : 1); }
   addXp = (n: number) => {
     if (!this.alive) return;

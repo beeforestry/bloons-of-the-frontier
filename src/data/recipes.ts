@@ -1,12 +1,14 @@
 // =============================================================================
 // t105 HIDDEN CROSS-TYPE FUSION RECIPES
-// Two DIFFERENT max-tier towers of the same owner, side by side, can fuse into a tower that is never
+// Two DIFFERENT towers of the same owner, side by side, each with ANY upgrade path finished, can fuse into a tower that is never
 // sold in the shop. The Fuse button shows "???" until the player has discovered the recipe once
 // (localStorage 'bof.recipes'); the Almanac (Element guide) lists cryptic hints + discovered entries.
-// Stats derive from the parents' last tiers so the result is always stronger than either parent.
+// Stats derive from the parents' finished paths so the result is always stronger than either parent, whichever paths they took.
 // =============================================================================
 import type { CombatStats, TowerData, TowerTier } from '../core/types';
 import { HIDDEN_TOWERS, TOWERS } from './towers';
+import { buildTier, upSpent, type Up } from './paths';
+import './upgrades';
 
 export interface Recipe {
   id: string;
@@ -25,8 +27,10 @@ export const RECIPES: Recipe[] = [
 ];
 
 const byId = (id: string) => TOWERS.find((t) => t.id === id)!;
-const last = (d: TowerData) => d.tiers[d.tiers.length - 1];
-const full = (d: TowerData) => d.tiers.reduce((s, t) => s + t.cost, 0);
+/** The build each parent's share of the stats and of the price is taken from. */
+const FROM: Record<string, Up> = { tesla_coil: [3, 2, 0], frost_wallnut_bastion: [3, 2, 0], flame_melon_mortar: [2, 3, 0], dart_monkey: [0, 3, 0], solar_pea_fusion: [0, 3, 0], unsc_firebase: [3, 0, 2], sunflower: [3, 2, 0] };
+const last = (d: TowerData) => buildTier(d, FROM[d.id]);
+const full = (d: TowerData) => d.tiers[0].cost + upSpent(d.id, FROM[d.id]);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 /** Fusion fee for a recipe: 30% of the parents' average full cost. */
 export function recipeFee(r: Recipe, bId = r.b[0]): number { return Math.round((0.3 * (full(byId(r.a)) + full(byId(bId)))) / 2 / 5) * 5; }
@@ -54,12 +58,12 @@ function build(): TowerData[] {
       tiers: [tier('Inferno Battery', ri, '3-melon volleys, +35% rate, ×1.15 dmg, longer burn.', '#ff6a2a', { combat: inferno }, melon.maxHp + dart.maxHp)] },
     { id: 'elite_barracks', name: 'Elite Barracks', faction: byId('unsc_firebase').faction, kind: 'cover', sprite: byId('unsc_firebase').sprite, hidden: true, lookId: 'unsc_firebase', lookTier: 2,
       mark: { color: '#7aff9a', glyph: 'EB' },
-      desc: 'HIDDEN FUSION (Firebase + Sunflower). Veteran garrison: +2 slots, tougher and longer-ranged troops, stronger cover aura, plus a sun aura (+attack speed, +income).',
+      desc: 'HIDDEN FUSION (Firebase + Sunflower). Veteran garrison: +2 slots, tougher and longer-ranged troops, stronger cover aura, plus a sun aura (+attack speed, +damage, +income).',
       tiers: [tier('Elite Barracks', re, '+2 slots, ×1.4 aura HP, troops −80% damage taken, sun aura.', '#7aff9a', {
         cover: { auraRadius: Math.round(fb.cover!.auraRadius * 1.1), bonusMaxHp: Math.round(fb.cover!.bonusMaxHp * 1.4), bonusRangePct: r2(fb.cover!.bonusRangePct * 1.2),
-          garrisonSlots: fb.cover!.garrisonSlots + 2, regen: r2(fb.cover!.regen * 1.5), garrisonProtect: Math.min(0.8, (fb.cover!.garrisonProtect ?? 0.5) + 0.15),
+          garrisonSlots: fb.cover!.garrisonSlots + 2, dmgPct: 0.08, ratePct: 0.08, regen: r2(fb.cover!.regen * 1.5), garrisonProtect: Math.min(0.8, (fb.cover!.garrisonProtect ?? 0.5) + 0.15),
           garrisonRangePct: r2((fb.cover!.garrisonRangePct ?? 0.35) + 0.1) },
-        aura: { radius: Math.round(sun.aura!.radius * 1.05), ratePct: r2(sun.aura!.ratePct * 1.15), incomePct: sun.aura!.incomePct } }, fb.maxHp + sun.maxHp)] },
+        aura: { radius: Math.round(sun.aura!.radius * 1.05), ratePct: r2(sun.aura!.ratePct * 1.15), incomePct: r2(sun.aura!.incomePct + 0.1), dmgPct: r2((sun.aura!.dmgPct ?? 0) + 0.04) } }, fb.maxHp + sun.maxHp)] },
   ];
 }
 if (!HIDDEN_TOWERS.length) HIDDEN_TOWERS.push(...build());

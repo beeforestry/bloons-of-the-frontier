@@ -189,7 +189,7 @@ with sync_playwright() as p:
     bbox = lambda cs: (max(c[0] for c in cs) - min(c[0] for c in cs) + 1) * (max(c[1] for c in cs) - min(c[1] for c in cs) + 1)
     check(bbox(after) < bbox(before), f'Organize Farms shrank farm footprint {bbox(before)} -> {bbox(after)} cells')
     G('H.selectTower(1)'); pg.wait_for_timeout(150)
-    pg.click('#sp-up'); pg.wait_for_timeout(100); pg.click('#sel-panel [data-tgt="last"]')
+    pg.click('#sel-panel [data-path="0"]'); pg.wait_for_timeout(100); pg.click('#sel-panel [data-tgt="last"]')
     check(G('H.g.towers[1].tier') == 1 and G('H.g.towers[1].targeting') == 'last', 'tower upgraded + targeting set to Last via the 5-way selector')
     G('H.upgradeAll(); H.upgradeAll();')
     pg.keyboard.press('Escape')

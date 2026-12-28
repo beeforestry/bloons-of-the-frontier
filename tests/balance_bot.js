@@ -68,7 +68,7 @@ window.__bot = (() => {
   // are built right next to it, and every eligible pair is fused as soon as the fee is affordable.
   const FUSE = !!window.__BOT_FUSE && !!g.fuseTowers;
   const fuseSpot = (id) => {
-    const solo = g.towers.find((t) => t.data.id === id && !t.fused && t.isMaxTier && !g.fusionPartner(t)); if (!solo) return null;
+    const solo = g.towers.find((t) => t.data.id === id && !t.fused && t.main != null && !g.fusionPartner(t)); if (!solo) return null;
     const R = g.towerRadius(id) * 2 + 8;
     for (const k of [1, 1.3]) for (let a = 0; a < 12; a++) { const s = g.placementSpot(id, { x: solo.x + Math.cos(a * 0.5236) * R * k, y: solo.y + Math.sin(a * 0.5236) * R * k }); if (s) return s; }
     return null; };
@@ -78,15 +78,15 @@ window.__bot = (() => {
     fuseAll();
     for (let guard = 0; guard < 60; guard++) {
       const id = ROT[rot % ROT.length], cost = H.towerCost(id);
-      const ups = g.towers.filter((t) => t.nextTier).sort((a, b) => a.nextTier.cost - b.nextTier.cost);
+      const ups = g.towers.filter((t) => t.open.length).sort((a, b) => a.upCost(g, a.plan) - b.upCost(g, b.plan));
       const cheapUp = ups[0];
-      const wantNew = g.towers.length < Math.min(70, 8 + g.waves.index * 0.8) && (!cheapUp || g.towers.length < 5 || cost <= cheapUp.nextTier.cost * 1.2);
+      const wantNew = g.towers.length < Math.min(70, 8 + g.waves.index * 0.8) && (!cheapUp || g.towers.length < 5 || cost <= cheapUp.upCost(g, cheapUp.plan) * 1.2);
       if (wantNew) {
         if (g.res.credits < cost) break;
         const cell = (FUSE && fuseSpot(id)) || spotFor(id);
         if (!cell || !g.placeTower(id, cell)) { rot++; continue; }
         rot++; maxTowers = Math.max(maxTowers, g.towers.length);
-      } else if (cheapUp) { if (!cheapUp.upgrade(g, cheapUp.uid % 2)) break; } else break;
+      } else if (cheapUp) { if (!cheapUp.upgrade(g, cheapUp.plan)) break; } else break;
     }
     fuseAll();
     // t106: Overload Core once spare money piles up (more than 2× its price after this round of building)

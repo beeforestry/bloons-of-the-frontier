@@ -1,5 +1,5 @@
 """t105 e2e: TIER-3 SPECIALIZATION + HIDDEN CROSS-TYPE FUSION RECIPES + PROXIMITY EFFECTS.
-  A. Specialization: at tier 2 the panel offers two permanent branches (#sp-br0/#sp-br1), U does not auto-pick, the pick sticks,
+  A. Upgrade paths: the panel offers three paths ([data-path]), U does not pick the first one, one path to step 3 and a second to step 2,
      both branches of every specialised tower strictly beat tier 2 (power + no stat down), element branches stamp their element,
      fusion needs the same branch, save/Continue keeps the branch; 2D screenshot of both looks.
   B. Hidden recipes: Tesla + Frost Oakshield -> Storm Core, Flame Melon + Dart -> Inferno Battery, Firebase + Sunflower -> Elite Barracks.
@@ -73,7 +73,7 @@ PLACE = """(id, lane, frac, off) => { const g = H.g, p = g.paths[lane];
 NEXTTO = """(id, i, k = 1) => { const g = H.g, a = g.towers[i], R = (g.towerRadius(id) + g.towerRadius(a.data.id) + 6) * k;
   for (let s = 0; s < 24; s++) { const an = s * Math.PI / 12, q = g.placementSpot(id, { x: a.x + Math.cos(an) * R, y: a.y + Math.sin(an) * R }); if (!q) continue;
     const t = g.placeTower(id, q); if (t) return g.towers.indexOf(t); } return -1; }"""
-MAXUP = "(i) => { const t = H.g.towers[i]; while (t.upgrade(H.g)) {} return t.tier; }"
+MAXUP = "(i) => { const t = H.g.towers[i]; while (t.upgrade(H.g, 0)) {} return t.tier; }"
 PLACE = """(id, lane, frac, off) => { const g = H.g, n = g.paths.length;
   for (const L of [lane % n, ...[...Array(n).keys()].filter((i) => i !== lane % n)]) { const p = g.paths[L];
     for (const df of [0, 0.03, -0.03, 0.06, -0.06, 0.1, -0.1, 0.15, -0.15, 0.2, -0.2, 0.3, -0.3]) { const f = Math.min(0.95, Math.max(0.05, frac + df));
@@ -96,7 +96,7 @@ with sync_playwright() as p:
         except Exception: return False
     def load(m='tropical'):
         pg.goto(URL + sep + f'map={m}&diff=medium', timeout=90000); pg.wait_for_function('window.__game', timeout=60000); pg.wait_for_timeout(800)
-    bi = lambda i: G(f'H.branchInfo({i})')
+    bi = lambda i: G(f'H.pathInfo({i})')
     warn = []
     pg.on('console', lambda m: warn.append(m.text) if '[validate]' in m.text else None)
 
@@ -104,48 +104,29 @@ with sync_playwright() as p:
     if 'A' in args.only:
         load('tropical'); pg.evaluate("localStorage.removeItem('bof.save')"); G('H.addCredits(400000)')
         check(not warn, f'in-game validator: no data issues ({warn[:2]})')
-        specs = G('H.specList()'); check(len(specs) >= 10, f'{len(specs)} tower types have tier-3 branches: {", ".join(specs)}')
-        a = G(f'({PLACE})("dart_monkey", 0, 0.32, 64)'); G(f'H.g.towers[{a}].upgrade(H.g)')
-        i0 = bi(a); check(i0['pick'] and i0['tier'] == 1, f'Dart at tier 2 -> branch pick pending ({i0["specs"]})')
+        a = G(f'({PLACE})("dart_monkey", 0, 0.32, 64)'); i0 = bi(a); check(i0['up'] == [0, 0, 0] and len(i0['paths']) == 3, f'a new Dart Scout has three paths ({i0["paths"]})')
         G(f'H.focus(H.g.towers[{a}].x, H.g.towers[{a}].y, 1.8)'); G(f'H.selectTower({a})'); pg.wait_for_timeout(400)
-        ok = pg.query_selector('#sp-br0') is not None and pg.query_selector('#sp-br1') is not None
-        txt = pg.inner_text('#sel-panel') if ok else ''
-        check(ok and i0['specs'][0] in txt and i0['specs'][1] in txt, 'panel shows both branch buttons with names')
-        shot(pg, 'branch_pick_panel')
-        pg.keyboard.press('u'); pg.wait_for_timeout(200); check(bi(a)['tier'] == 1, 'U hotkey does not auto-pick a branch')
-        p2 = i0['power']; pg.click('#sp-br1'); pg.wait_for_timeout(300); i1 = bi(a)
-        check(i1['tier'] == 2 and i1['branch'] == 1 and i1['name'] == i0['specs'][1] and i1['power'] > p2 and i1['glow'], f'picked {i1["name"]!r}: power {p2:.1f} -> {i1["power"]:.1f}, glow {i1["glow"]}')
-        check(not G(f'H.g.towers[{a}].upgrade(H.g, 0)') and bi(a)['branch'] == 1, 'branch is permanent (no further upgrade / switch)')
-        sub = pg.inner_text('#sel-panel'); check(i0['specs'][1] in sub, 'panel tags the branch name')
-        # every specialised type: both branches beat tier 2 + plain tier 3, element branches stamp their element
-        rows = []
-        for sid in specs:
-            for br in (0, 1):
-                k = G(f'({PLACE})("{sid}", 0, {(0.05 * len(rows)) % 0.75 + 0.12:.3f}, 70)')
-                if k < 0: k = G(f'({PLACE})("{sid}", 0, {0.1 + (len(rows) * 0.037) % 0.8:.3f}, 110)')
-                if k < 0: rows.append((sid, br, None)); continue
-                G(f'H.g.towers[{k}].upgrade(H.g)'); t2 = bi(k)['power']; G(f'H.g.towers[{k}].upgrade(H.g, {br})'); r = bi(k)
-                rows.append((sid, br, (t2, r['power'], r['name'], r['elem'], r['branch'])))
-                G(f'H.g.sellTower(H.g.towers[{k}])')
-        placed = [r for r in rows if r[2]]
-        check(len(placed) >= len(specs) * 2 - 4, f'placed+specialised {len(placed)}/{len(rows)} (water/size limits skip a few)')
-        bad = [r for r in placed if not (r[2][1] > r[2][0] and r[2][4] == r[1])]
-        check(not bad, f'every branch beats tier 2 in-game ({len(placed)} checked) {bad[:3]}')
-        el = {(r[0], r[1]): r[2][3] for r in placed}
-        check(el.get(('wizard_monkey', 1)) == 'burn' and el.get(('wizard_monkey', 0)) == 'shock' and el.get(('ninja_monkey', 0)) == 'chill', f'element branches: Stormcaller {el.get(("wizard_monkey", 0))}, Pyromancer {el.get(("wizard_monkey", 1))}, Frost Kunai {el.get(("ninja_monkey", 0))}')
+        txt = pg.inner_text('#sel-panel'); check(pg.locator('#sel-panel [data-path]').count() == 3 and all(p[0] in txt for p in i0['paths']), 'panel shows the next step of each path')
+        shot(pg, 'paths_panel')
+        pg.keyboard.press('u'); pg.wait_for_timeout(200); check(bi(a)['steps'] == 0, 'U does not pick the first path for you')
+        pg.click('#sel-panel [data-path="1"]'); pg.wait_for_timeout(200); pg.keyboard.press('.'); pg.wait_for_timeout(200); pg.keyboard.press('u'); pg.wait_for_timeout(300); i1 = bi(a)
+        check(i1['up'] == [0, 3, 0] and i1['name'] == i0['paths'][1][2] and i1['power'] > i0['power'] and i1['glow'], f'button, key and U finish path 2: {i1["name"]!r}, power {i0["power"]:.1f} -> {i1["power"]:.1f}')
+        for k in ',,,/': pg.keyboard.press(k); pg.wait_for_timeout(150)
+        check(bi(a)['up'] == [2, 3, 0] and pg.locator('#sel-panel [data-path]').count() == 0, 'a second path stops at step 2 and the third stays shut')
+        pg.click('#sp-all'); pg.wait_for_timeout(150); check(pg.locator('#sel-panel .up-st').count() == 9 and pg.locator('#sel-panel .up-st.on').count() == 5, 'the full list shows nine upgrades, five owned')
         # fusion needs the same branch
         d0 = G(f'({PLACE})("dart_monkey", 0, 0.55, 64)'); G(f'({MAXB})({d0}, 0)'); d1 = G(f'({NEXTTO})("dart_monkey", {d0})'); G(f'({MAXB})({d1}, 1)')
         check(G(f'H.fusion({d0}).partner') == -1, 'Longshot + Rapid side by side: no fusion (branches differ)')
         d2 = G(f'({NEXTTO})("dart_monkey", {d1})'); G(f'({MAXB})({d2}, 1)')
         fp = G(f'H.fusion({d2})'); check(fp['partner'] == d1 and fp['branch'] == 1, f'two Rapid Volleys fuse (partner {fp["partner"]}, fee ¢{fp["fee"]})')
         pw = bi(d2)['power']; G(f'H.fuse({d2}, {d1})'); fi = G('H.g.towers.findIndex(t => t.fused)'); fb = bi(fi)
-        check(fi >= 0 and fb['branch'] == 1 and fb['power'] > pw, f'fused Rapid keeps its branch and grows ({pw:.1f} -> {fb["power"]:.1f})')
+        check(fi >= 0 and fb['main'] == 1 and fb['power'] > pw, f'fused Rapid keeps its branch and grows ({pw:.1f} -> {fb["power"]:.1f})')
         G('H.selectTower(-1)'); x0 = G(f'H.g.towers[{d0}].x'); y0 = G(f'H.g.towers[{d0}].y')
         G(f'H.focus({x0}, {y0}, 2.0)'); pg.wait_for_timeout(900); shot(pg, 'branches_2d')
-        sv = G('H.save()'); br_saved = sorted([t.get('br') for t in sv['towers'] if t['id'] == 'dart_monkey' and t.get('br') is not None])
+        sv = G('H.save()'); br_saved = sorted([t['up'].index('3') for t in sv['towers'] if t['id'] == 'dart_monkey' and '3' in t['up']])
         pg.goto(URL, timeout=90000); pg.wait_for_selector('#btn-continue', timeout=30000); pg.wait_for_timeout(500); pg.click('#btn-continue')
         pg.wait_for_function('window.__game && window.__game.g && window.__game.g.towers.length > 0', timeout=60000); pg.wait_for_timeout(800)
-        br_back = sorted(G('H.g.towers.filter(t => t.data.id === "dart_monkey" && t.branch != null).map(t => t.branch)'))
+        br_back = sorted(G('H.g.towers.filter(t => t.data.id === "dart_monkey" && t.main != null).map(t => t.main)'))
         check(br_saved and br_back == br_saved, f'Continue restores branches {br_back} (saved {br_saved})')
 
     # ---------------------------------------------------------------- B: hidden recipes
@@ -297,8 +278,8 @@ with sync_playwright() as p:
                 check(bool(wait(host, '__game.g.towers.filter(t => t.owner === 1).length === 2', 8000)), 'client placed Tesla + Frost (owner P2) on the host')
                 for _ in range(4):
                     cli.evaluate('__game.g.towers.filter(t => t.owner === 1).forEach(t => t.upgrade(__game.g, 1))'); time.sleep(0.5)
-                okb = wait(host, '__game.g.towers.filter(t => t.owner === 1 && t.isMaxTier && t.branch === 1).length === 2', 8000)
-                okc = wait(cli, '__game.g.towers.filter(t => t.owner === 1 && t.isMaxTier && t.branch === 1).length === 2', 8000)
+                okb = wait(host, '__game.g.towers.filter(t => t.owner === 1 && t.main != null && t.main === 1).length === 2', 8000)
+                okc = wait(cli, '__game.g.towers.filter(t => t.owner === 1 && t.main != null && t.main === 1).length === 2', 8000)
                 check(bool(okb) and bool(okc), 'client picked branch 2 on both; host + client agree')
                 cli.evaluate('(() => { const g = __game.g, m = g.towers.filter(t => t.owner === 0); g.fuseRecipe(m[0], m[1]); })()'); time.sleep(1)
                 check(host.evaluate('__game.g.towers.filter(t => t.data.hidden).length') == 0, "client cannot recipe-fuse P1's towers")

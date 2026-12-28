@@ -41,7 +41,8 @@ import { Tower } from '../entities/Tower';
 import { fogged } from './charmPowers';
 import { Enemy } from '../entities/Enemy';
 import { Squad, Unit, WorkerUnit } from '../entities/Unit';
-import { Projectile, BOOM_TURN, type ProjectileOpts } from '../entities/Projectile';
+import { Projectile, BOOM_TURN, type PoolLook, type ProjectileOpts } from '../entities/Projectile';
+import { FRAG, hitUp } from './pathFx';
 import { Pickup } from '../entities/Pickup';
 import { BuildPad, Building } from '../entities/Building';
 import { BUILDINGS, HEAL, MAC, MAX_ENERGY, POWERS, TRAIN_DISCOUNT, buildingById } from '../data/buildings';
@@ -200,7 +201,7 @@ export class Game {
   unitTiers: Record<string, number> = {};
   /** Deploy cooldown per troop type. */
   deployCd: Record<string, number> = {};
-  stats = { kills: 0, earlyCalls: 0, leaked: 0, organizes: 0, pickups: {} as Record<string, number>, supplyIncome: 0, trained: 0, macHits: 0, built: 0,
+  stats = { kills: 0, stuns: 0, earlyCalls: 0, leaked: 0, organizes: 0, pickups: {} as Record<string, number>, supplyIncome: 0, trained: 0, macHits: 0, built: 0,
     combos: 0, powers: 0, hover: 0, hypno: 0, allyKills: 0, bossPhase2: 0, bossAttacks: 0, bossKills: 0, chain: 0, devoured: 0, vetAura: 0, rally: 0,
     orbs: 0, scrap: 0, promotions: 0, abilities: 0, possessions: 0, manualShots: 0, manualHits: 0, bananaBank: 0, cleared: 0, shieldsPopped: 0, crits: 0, layers: 0, shortcuts: 0, armory: 0, freeCollectors: 0, scrapBy: {} as Record<string, number>,
     /** t103 element combos triggered, by combo id, and element stamps applied. */
@@ -851,26 +852,32 @@ export class Game {
     // t106: Overload Core (+5% damage per level) is baked into the shot so projectiles,
     // splash, beams, and e2e_t106 (which wraps takeDamage and records `amount`) all see it.
     // t109: per-target residual (Routing + contracts) is applied in Enemy.takeDamage via hit.tower.
-    const om = overloadMul(this.overload); if (om !== 1) c = { ...c, damage: c.damage * om, specialDamage: c.specialDamage != null ? c.specialDamage * om : undefined };
-    const crit = Math.random() < critChance(this.waves.index); if (crit) this.stats.crits++;
-    const hit: HitOpts = { antiAir: !!tw.data.antiAir, ap: !!tw.data.armorPiercing || c.pierce >= 3, shred: c.armorShred, shieldBreak: c.shieldBreak, crit, tower: true, src: tw };
+    const om = overloadMul(this.overload) * (1 + tw.buffs.totals.dmgPct); if (om !== 1) c = { ...c, damage: c.damage * om, specialDamage: c.specialDamage != null ? c.specialDamage * om : undefined };
+    const crit = Math.random() < critChance(this.waves.index) + (c.critAdd ?? 0); if (crit) this.stats.crits++;
+    const hit: HitOpts = { antiAir: tw.antiAir, ap: !!tw.data.armorPiercing || c.pierce >= 3, shred: c.armorShred, shieldBreak: c.shieldBreak, crit, tower: true, src: tw };
     if (weak) { hit.zone = weak.zone; hit.zoneUid = weak.zoneUid; } // t177 weakspots (possessed tower aimed by the player)
     // t103 element status + heavy-impact flag (Shatter); the tank's roof MG (secondary) carries neither
     { const el = tw.data.element2 && shotNo % 2 === 1 ? tw.data.element2 : tw.elem; if (el && c.status && shotNo < 900) { hit.elem = el; hit.elemDur = c.status; }
       // t105 proximity: every 3rd shot carries the adjacent ice / fire tower's element instead (combo setups)
       const pe = tw.prox?.elem; if (pe && shotNo < 900 && shotNo % PROX.stampEvery === 0) { hit.elem = pe; hit.elemDur = PROX.dur; this.stats.proxStamps++; } }
     if (type === 'explosive' || HEAVY_TOWERS.has(tw.data.id)) hit.heavy = shotNo < 900;
+    if (shotNo < 900) { const up = hitUp(c, shotNo, !!tw.data.hitscan); if (up) hit.up = up; } // what its upgrades add
     if (c.knockback && shotNo < 900) hit.kb = c.knockback; // t106 Melon Mortar / Battle Tank shove (path distance)
     const dmg0 = c.damage * (crit ? CRIT.mul : 1);
+    // Second weapon (shotNo >= 900: a roof gunner, a sister gun): bullets of its own, not the main gun's shell / rail / dart.
+    if (shotNo >= 900 && c.secondary) {
+      const lp = this.leadPoint(muzzle, targets[0], c.projectileSpeed ?? 1100), ang = Math.atan2(lp.y - muzzle.y, lp.x - muzzle.x);
+      this.shoot({ kind: 'bullet', x: muzzle.x, y: muzzle.y, angle: ang, speed: c.projectileSpeed ?? 1100, damage: dmg0, type: 'ballistic', pierce: c.pierce, hitsAir: tw.data.hitsAir, hitsGround: tw.hitsGround, hit });
+      return;
+    }
     if (c.chain) { this.teslaChain(tw, targets[0], dmg0, c, hit); return; }
     if (c.devour != null) {
-      const tgt = targets[0];
-      if (!tgt.data.boss && tgt.maxHp <= c.devour && !tgt.data.children) {
+      for (const tgt of targets) if (!tgt.data.boss && tgt.maxHp <= c.devour && !tgt.data.children) {
         this.stats.devoured++;
         tgt.takeDamage(this, tgt.hp + tgt.shield + 9999, 'magic', tw, { ...hit, ap: true, shieldBreak: 99 });
         this.fx({ kind: 'text', x: tgt.x, y: tgt.y - 26, text: 'CHOMP!', color: '#c6ff6a', dur: 0.8 });
       } else tgt.takeDamage(this, dmg0, 'melee', tw, hit);
-      this.fx({ kind: 'splat', x: tgt.x, y: tgt.y, r: 20, color: '#8fdc5a', dur: 0.3 });
+      for (const tgt of targets) this.fx({ kind: 'splat', x: tgt.x, y: tgt.y, r: 20, color: '#8fdc5a', dur: 0.3 });
       this.sfx('splat', tw.x, tw.y);
       return;
     }
@@ -878,30 +885,21 @@ export class Game {
       const sniper = tw.data.id === 'sniper_monkey';
       const beacon = tw.data.id === 'unsc_beacon';
       const rail = tw.data.id === 'unsc_rail';
-      // Roof MG secondary (shotNo >= 900): bullet tracers, not the main gun's shell/rail.
-      const sec = shotNo >= 900 && !!c.secondary;
-      if (sec) {
-        const lp = this.leadPoint(muzzle, targets[0], c.projectileSpeed ?? 1100), ang = Math.atan2(lp.y - muzzle.y, lp.x - muzzle.x);
-        this.shoot({
-          kind: 'bullet', x: muzzle.x, y: muzzle.y, angle: ang, speed: c.projectileSpeed ?? 1100,
-          damage: dmg0, type: 'ballistic', pierce: c.pierce, hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround, hit,
-        });
-        return;
-      }
       // Beacon: lock beam is drawn continuously from CombatTower.beamTo — only deal damage here.
       if (beacon) {
         for (const tgt of targets) this.beam(muzzle, tgt, dmg0, type, c.pierce, '#ffe9a0', 0, hit, { reach: dist(muzzle, tgt) + 40, silent: true });
         return;
       }
       // Rail Lance: keep acquire range, but the slug travels/pierces far across the map (cooler long streak).
-      const col = sniper ? '#fff6d0' : rail ? (tw.tier >= 2 ? '#c8f0ff' : tw.tier >= 1 ? '#9adfff' : '#7ec8ff') : '#ff4040';
+      const col = sniper ? '#fff6d0' : tw.data.id === 'sunflower' ? '#ffd84a' : rail ? (tw.tier >= 2 ? '#c8f0ff' : tw.tier >= 1 ? '#9adfff' : '#7ec8ff') : '#ff4040';
       const w = sniper ? 2.2 : rail ? 5.5 + tw.tier * 2.2 : 2.5;
       const reach = rail ? 950 + tw.tier * 280 : sniper ? 4200 : undefined;
       const dur = rail ? 0.22 + tw.tier * 0.04 : 0.1;
       for (const tgt of targets) this.beam(muzzle, tgt, dmg0, type, c.pierce, col, w, hit, { reach, dur });
       return;
     }
-    const tgt = targets[0];
+    const tgt = targets[0], pool = c.poolDps && c.poolDur && c.poolR ? { r: c.poolR, dur: c.poolDur, dps: c.poolDps, by: tw, look: (hit.elem === 'burn' ? 'fire' : 'honey') as PoolLook } : undefined;
+    const extra = { ...(pool ? { pool } : {}), ...(c.frag ? { frag: c.frag } : {}) };
     const special = c.specialRate && shotNo % Math.round(1 / c.specialRate) === 0;
     if (kind === 'glue') { this.fireAcid(tw, tgt, c, muzzle, dmg0, type, hit); return; }
     if (kind === 'bee') {
@@ -913,7 +911,7 @@ export class Game {
       const bee: ProjectileOpts = {
         kind: 'bee', x: sx, y: sy, angle: launchAng, speed: pSpeed,
         damage: dmg0, type, pierce: 1, splash: c.splash, homing: tgt,
-        scale: 1 + tw.tier * 0.08, hit, hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround, ...(tw.manual && !this.quietBee ? {} : { hive: tw }),
+        scale: 1 + tw.tier * 0.08, slow: c.slow, ...extra, hit, hitsAir: tw.data.hitsAir, hitsGround: tw.hitsGround, ...(tw.manual && !this.quietBee ? {} : { hive: tw }),
       };
       if (this.quietBee) { const p = new Projectile(bee); p.waiting = true; this.projectiles.push(p); } else this.shoot(bee, true);
       return;
@@ -922,7 +920,7 @@ export class Game {
       const lp = this.leadLob(tgt, 0.75, 0.5), n = c.shots ?? 1, ang = Math.atan2(lp.y - muzzle.y, lp.x - muzzle.x);
       for (let i = 0; i < n; i++) { // t105 Inferno Battery: a volley of melons spread across the lane
         const k = n > 1 ? (i - (n - 1) / 2) * 34 : 0, tx = lp.x - Math.sin(ang) * k, ty = lp.y + Math.cos(ang) * k;
-        this.shoot({ kind, x: muzzle.x, y: muzzle.y, angle: 0, speed: 0, damage: dmg0, type: 'fire', pierce: 1, splash: c.splash, hit: i ? { ...hit } : hit,
+        this.shoot({ kind, x: muzzle.x, y: muzzle.y, angle: 0, speed: 0, damage: dmg0, type: 'fire', pierce: 1, splash: c.splash, ...extra, hit: i ? { ...hit } : hit,
           lob: { tx, ty, dur: 0.75 + i * 0.06 } }, i === (n >> 1));
       }
       return;
@@ -931,17 +929,17 @@ export class Game {
       const n = c.shots ?? 1, deck = { x: tw.x, y: tw.y - 16 }, d = dist(deck, tgt), dur = Math.min(1.9, MISSILE.climb + d / (c.projectileSpeed ?? 700)), lp = this.leadLob(tgt, dur, dur), ang = Math.atan2(lp.y - deck.y, lp.x - deck.x);
       for (let i = 0; i < n; i++) {
         const k = i - (n - 1) / 2, side = k * MISSILE.apart;
-        this.shoot({ kind, x: deck.x + k * 16, y: deck.y, angle: -Math.PI / 2, speed: 0, damage: dmg0, type, pierce: 1, splash: c.splash, hit: i ? { ...hit } : hit, hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround, mark: tgt.alive ? tgt : null,
+        this.shoot({ kind, x: deck.x + k * 16, y: deck.y, angle: -Math.PI / 2, speed: 0, damage: dmg0, type, pierce: 1, splash: c.splash, slow: c.slow, ...extra, hit: i ? { ...hit } : hit, hitsAir: tw.data.hitsAir, hitsGround: tw.hitsGround, mark: tgt.alive ? tgt : null,
           lob: { tx: lp.x - Math.sin(ang) * side, ty: lp.y + Math.cos(ang) * side, dur: dur + i * MISSILE.gap, arc: MISSILE.arc + d * MISSILE.arcPerPx, up: true } });
       }
       return;
     }
     const shots = c.shots ?? 1;
-    // Skyranger: chin minigun (bullet) + rocket pods on T1+ (shell every 4th volley)
-    const heliRocket = tw.data.id === 'unsc_heli' && tw.tier >= 1 && shotNo % 4 === 0;
+    // Skyranger: chin minigun (bullet) + rocket pods once bought (a share of its volleys are rockets)
+    const heliRocket = !!c.rockets && shotNo % Math.round(1 / c.rockets) === 0;
     // t104: lead the target (boomerangs curve and fixed-lane guns don't aim, so they keep the old aim)
     const pSpeed = heliRocket ? (c.projectileSpeed ?? 600) * 0.75 : c.projectileSpeed ?? 600;
-    const lane = tw.manual ? null : tw.fixedAim, aimAt = kind === 'boomerang' || lane != null ? tgt : this.leadPoint(muzzle, tgt, pSpeed);
+    const lane = tw.manual ? null : tw.laneAim, aimAt = kind === 'boomerang' || lane != null ? tgt : this.leadPoint(muzzle, tgt, pSpeed);
     const base = (lane ?? Math.atan2(aimAt.y - muzzle.y, aimAt.x - muzzle.x)) + (kind === 'boomerang' ? -0.8 : 0);
     for (let i = 0; i < shots; i++) {
       const spread = shots > 1 ? (i - (shots - 1) / 2) * (kind === 'shuriken' ? 0.22 : kind === 'boomerang' ? 0.5 : heliRocket ? 0.12 : 0.16) : 0;
@@ -949,12 +947,31 @@ export class Game {
       (kind === 'boomerang' ? (o: ProjectileOpts) => { this.projectiles.push(new Projectile(o)); } : (o: ProjectileOpts) => this.shoot(o, Math.abs(i - (shots - 1) / 2) < 0.6))({
         kind: pk, x: muzzle.x, y: muzzle.y, angle: base + spread, speed: pSpeed,
         damage: (special ? c.specialDamage ?? c.damage : c.damage) * (crit ? CRIT.mul : 1) * (heliRocket ? 1.6 : 1), type: special || heliRocket ? 'explosive' : type, pierce: heliRocket ? Math.max(2, c.pierce) : c.pierce,
-        splash: special ? c.splash : heliRocket ? 36 + tw.tier * 10 : kind === 'magic' || kind === 'flak' ? c.splash : undefined, slow: c.slow,
-        homing: kind === 'magic' ? tgt : null, scale: special ? 1.8 : heliRocket ? 1.5 : tw.data.id === 'arcane_obelisk' ? 2 : 1, hit,
-        hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround,
+        splash: special ? c.splash : heliRocket ? 36 + tw.tier * 10 : kind === 'magic' || kind === 'flak' ? c.splash : c.blast || undefined, slow: c.slow, ...(!c.specialRate || special ? extra : {}),
+        homing: kind === 'magic' || (c.homing && !heliRocket) ? tgt : null, scale: special ? 1.8 : heliRocket ? 1.5 : tw.data.id === 'arcane_obelisk' ? 2 : 1, hit,
+        hitsAir: tw.data.hitsAir, hitsGround: tw.hitsGround,
       });
     }
   }
+  /** Upgrade path: a ring of shots in every direction at once (guests see their own copy, like every projectile). */
+  towerNova(tw: Tower, c: CombatStats) {
+    const n = c.nova!, bomb = !!c.specialDamage, a0 = Math.random() * Math.PI * 2, om = overloadMul(this.overload) * (1 + tw.buffs.totals.dmgPct), hit: HitOpts = { antiAir: tw.antiAir, ap: c.pierce >= 3, tower: true, src: tw, up: hitUp(c, 1, false) };
+    for (let i = 0; i < n; i++) this.projectiles.push(new Projectile({ kind: bomb ? 'gpea' : tw.data.projectile ?? 'dart', x: tw.x, y: tw.y - 14, angle: a0 + (i * Math.PI * 2) / n, speed: (c.projectileSpeed ?? 600) * 0.7, damage: (bomb ? c.specialDamage! : c.damage) * om,
+      type: bomb ? 'explosive' : tw.data.damageType ?? 'sharp', pierce: c.pierce, splash: bomb ? c.splash : undefined, slow: c.slow, scale: 1.5, hit, hitsAir: tw.data.hitsAir, hitsGround: tw.hitsGround }));
+    this.fx({ kind: 'ring', x: tw.x, y: tw.y, r: 70, color: tw.t.visual.glow ?? '#fff', dur: 0.5 }); this.towerShotSfx(tw);
+  }
+  /** Upgrade path: the first body a shot hits sends splinters flying. `not` = that body (it was hit already). */
+  splinter(o: ProjectileOpts, x: number, y: number, not: Enemy | null) {
+    const n = o.frag!, a0 = Math.random() * Math.PI * 2, kind = o.kind === 'melon' || o.kind === 'flak' || o.lob ? 'seed' : o.kind, { stun: _s, arc: _a, ...up } = o.hit?.up ?? {};
+    for (let i = 0; i < n; i++) { const p = new Projectile({ kind, x, y, angle: a0 + (i * Math.PI * 2) / n + (Math.random() - 0.5) * 0.3, speed: FRAG.speed, damage: o.damage * FRAG.k, type: o.type, pierce: 1, scale: 0.7, hit: { ...o.hit, kb: 0, up }, hitsAir: o.hitsAir, hitsGround: o.hitsGround, not }); p.life = FRAG.life; p.owner = this.curOwner; this.projectiles.push(p); }
+  }
+  /** Upgrade path (Quartermaster): the best discount one of the owner's depots gives a tower standing here. */
+  discountAt(t: { x: number; y: number; owner: number }): number {
+    let d = 0; for (const o of this.towers) if (o !== t && o.alive && !o.disabled && o.owner === t.owner && o.t.farm?.disc && dist(o, t) <= (o.t.farm.discR ?? 0)) d = Math.max(d, o.t.farm.disc);
+    return d;
+  }
+  /** Credits a player holds (co-op: each has a wallet of their own; Sync sets this). */
+  holds: (pid: number) => number = () => this.res.credits;
   // ------------------------------------------------------------------ t104 predictive aiming
   /** Lead finite-speed shots (false = old aim-at-current-position; test/sim toggle). */
   leadAim = true;
@@ -1113,7 +1130,7 @@ export class Game {
   manualTowerFire(tw: Tower, c: CombatStats, shotNo: number) {
     const kit = MANUAL_KIT[tw.data.id];
     if (kit) c = { ...c, damage: c.damage * (kit.dmg ?? 1), pierce: (c.pierce ?? 1) + (kit.pierce ?? 0), splash: kit.splash ? Math.max(c.splash ?? 0, kit.splash) : c.splash };
-    const m = tw.manual!, range = tw.range(c.range), antiAir = !!tw.data.antiAir || (tw.data.hitsAir ?? true);
+    const m = tw.manual!, range = tw.range(c.range), antiAir = tw.antiAir || (tw.data.hitsAir ?? true);
     const reach = m.reach ?? Infinity; // t137: the first wall along the crosshair (first person)
     let tgt = m.target && m.target.alive && dist(m.target, tw) <= Math.min(range * 1.25, reach) + m.target.data.radius ? m.target : null;
     if (!tgt && m.assist !== 0 && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, Math.min(range * 1.1, reach, m.assist ?? Infinity), antiAir, 10);
@@ -1210,8 +1227,13 @@ export class Game {
     return 1;
   }
   /** t45: lingering acid puddles (Glue Slinger) - corrode + slow whatever crosses them, ticking every 0.5 s. */
-  acidPools: { x: number; y: number; r: number; t: number; dur: number; dps: number; slow?: number; type: DamageType; hit?: HitOpts; acc: number }[] = [];
-  acidPool(x: number, y: number, p: { r: number; dur: number; dps: number }, slow: number | undefined, type: DamageType, hit?: HitOpts) {
+  acidPools: { x: number; y: number; r: number; t: number; dur: number; dps: number; slow?: number; type: DamageType; hit?: HitOpts; acc: number; /** burning ground / honey (upgrade paths); none = acid */ look?: PoolLook; by?: Tower }[] = [];
+  acidPool(x: number, y: number, p: { r: number; dur: number; dps: number; look?: PoolLook; by?: Tower }, slow: number | undefined, type: DamageType, hit?: HitOpts) {
+    if (p.by) { // burning ground of one tower doesn't pile up: a new patch on an old one keeps it alight
+      const old = this.acidPools.find((q) => q.by === p.by && dist2(q, { x, y }) < (q.r * 0.7) ** 2); if (old) { old.t = Math.min(old.t, 0.2); old.dps = p.dps; return; }
+      this.acidPools.push({ x, y, r: p.r, t: 0, dur: p.dur, dps: p.dps, slow, type: p.look === 'fire' ? 'fire' : 'magic', hit: hit ? { src: hit.src, tower: true, antiAir: false, ap: true } : undefined, acc: 0, look: p.look, by: p.by });
+      if (this.acidPools.length > 60) this.acidPools.shift(); return;
+    }
     if (this.acidPools.length > 40) this.acidPools.shift();
     this.acidPools.push({ x, y, r: p.r, t: 0, dur: p.dur, dps: p.dps, slow, type, hit: hit ? { ...hit, crit: false } : undefined, acc: 0 });
   }
@@ -1275,7 +1297,7 @@ export class Game {
     const lead = (s: number) => this.leadLob(tgt, s, s); // t104: true path prediction over the lob time
     const ac = c.acid, apool = ac ? { r: ac.poolR, dur: ac.poolDur, dps: ac.poolDps } : undefined;
     if (ac) hit = { ...hit, acidDot: { dps: ac.dps, dur: ac.dur, grow: ac.grow, aoe: ac.aoe } };
-    const base = { x: muzzle.x, y: muzzle.y, angle: 0, speed: 0, damage: dmg, type, pierce: 1, splash: c.splash, slow: c.slow, hit, hitsAir: tw.data.hitsAir, hitsGround: tw.data.hitsGround };
+    const base = { x: muzzle.x, y: muzzle.y, angle: 0, speed: 0, damage: dmg, type, pierce: 1, splash: c.splash, slow: c.slow, hit, hitsAir: tw.data.hitsAir, hitsGround: tw.hitsGround };
     if (tw.tier === 0) { const p = this.leadAim ? lead(0.55) : lead(0.4); this.shoot({ ...base, kind: 'acid_vial', lob: { tx: p.x, ty: p.y, dur: 0.55, arc: 70 }, pool: apool ?? { r: (c.splash ?? 28) * 0.75, dur: 2, dps: dmg * 0.3 } }); return; }
     if (tw.tier === 1) {
       const sp = c.projectileSpeed ?? 500, lp = this.leadPoint(muzzle, tgt, sp * 0.93), a = Math.atan2(lp.y - muzzle.y, lp.x - muzzle.x);
@@ -1393,7 +1415,7 @@ export class Game {
   farmShare(t: Tower): number {
     const val = (f: Tower) => f.t.farm!.income * f.t.farm!.payoutsPerMin, me = val(t); let place = 0;
     for (const f of this.towers) if (f !== t && f.alive && !f.disabled && f.t.farm && f.owner === t.owner) { const v = val(f); if (v > me || (v === me && f.uid < t.uid)) place += f.fused ? 2 : 1; }
-    return farmShareAt(place, t.fused);
+    return Math.max(farmShareAt(place, t.fused), t.t.farm!.steady ?? 0);
   }
   incomeMul() { return this.contract === 'supply' ? SUPPLY_FARM : 1; }
   waveBonusMul() { return (this.contract === 'supply' ? SUPPLY_WAVE_BONUS : 1) * earlyWaveMul(this.waves.index + 1); }
@@ -1636,12 +1658,12 @@ export class Game {
     this.fx({ kind: 'text', x: t.x, y: t.y - 20, text: `+${t.sellValue}`, color: '#ffe14d', dur: 1 });
     this.sfx2dCue('sell');
   }
-  /** t104: the nearest tower `t` can fuse with right now (same type + owner, both last tier, unfused, adjacent), or null. */
+  /** t104: the nearest tower `t` can fuse with right now (same type + owner, the same path finished on both, unfused, adjacent), or null. */
   fusionPartner(t: Tower): Tower | null {
-    if (!t.alive || t.fused || !t.isMaxTier || !canFuseType(t.data)) return null;
+    if (!t.alive || t.fused || t.main == null || !canFuseType(t.data)) return null;
     let best: Tower | null = null, bd = Infinity;
     for (const o of this.towers) {
-      if (o === t || !o.alive || o.fused || o.data.id !== t.data.id || !o.isMaxTier || o.owner !== t.owner || o.branch !== t.branch) continue; // t105: same branch only
+      if (o === t || !o.alive || o.fused || o.data.id !== t.data.id || o.main !== t.main || o.owner !== t.owner) continue; // the same path finished on both
       const d = dist(o, t), reach = this.towerRadius(t.data.id) + this.towerRadius(o.data.id) + FUSION.reach;
       if (d <= reach && d < bd) { bd = d; best = o; }
     }
@@ -1650,10 +1672,10 @@ export class Game {
   /** t104: fuse `b` into `a` (a keeps its spot and becomes the Fused super-tower; b's spot is freed). Networked (Sync G_METHODS). */
   fuseTowers(a: Tower, b?: Tower | null): boolean {
     const p = b ?? this.fusionPartner(a);
-    if (!p || !a.alive || a.fused || !a.isMaxTier || !canFuseType(a.data) || p.data.id !== a.data.id || p === a || !p.alive || p.fused || !p.isMaxTier || p.owner !== a.owner
-      || p.branch !== a.branch || dist(a, p) > this.towerRadius(a.data.id) * 2 + FUSION.reach) { this.toast('Fusion needs two max-tier towers of the same type side by side', '#ff8a7a'); this.sfx('error'); return false; }
+    if (!p || !a.alive || a.fused || a.main == null || !canFuseType(a.data) || p.data.id !== a.data.id || p === a || !p.alive || p.fused || p.main !== a.main || p.owner !== a.owner
+      || dist(a, p) > this.towerRadius(a.data.id) * 2 + FUSION.reach) { this.toast('Fusion needs two towers of the same type side by side, with the same path finished', '#ff8a7a'); this.sfx('error'); return false; }
     if (a.disabled || p.disabled) { this.toast('Repair the tower before fusing', '#ff8a7a'); this.sfx('error'); return false; }
-    const fee = fusionFee(a.data, a.branch);
+    const fee = fusionFee(a.data, a.up);
     if (!this.res.spend({ credits: fee })) { this.toast(`Fusion costs ¢${fee}`, '#ff8a7a'); this.sfx('error'); return false; }
     // the partner's troops hop over, then it dissolves into the survivor (beam of light toward it)
     this.fx({ kind: 'beam', x: p.x, y: p.y - 20, x2: a.x, y2: a.y - 20, color: '#ffd84a', width: 6, dur: 0.45 });
@@ -1667,24 +1689,24 @@ export class Game {
     this.sfx2dCue('fusion'); this.shake(5);
     return true;
   }
-  /** t105: an adjacent DIFFERENT max-tier tower that forms a hidden recipe with `t`, or null. */
+  /** t105: an adjacent DIFFERENT tower, a path finished on both, that forms a hidden recipe with `t`, or null. */
   recipePartner(t: Tower): { o: Tower; r: Recipe } | null {
-    if (!t.alive || t.fused || t.data.hidden || !t.isMaxTier) return null;
+    if (!t.alive || t.fused || t.data.hidden || t.main == null) return null;
     let best: { o: Tower; r: Recipe } | null = null, bd = Infinity;
     for (const o of this.towers) {
-      if (o === t || !o.alive || o.fused || o.data.hidden || !o.isMaxTier || o.owner !== t.owner || o.data.id === t.data.id) continue;
+      if (o === t || !o.alive || o.fused || o.data.hidden || o.main == null || o.owner !== t.owner || o.data.id === t.data.id) continue;
       const r = recipeFor(t.data.id, o.data.id); if (!r) continue;
       const d = dist(o, t), reach = this.towerRadius(t.data.id) + this.towerRadius(o.data.id) + FUSION.reach;
       if (d <= reach && d < bd) { bd = d; best = { o, r }; }
     }
     return best;
   }
-  /** t105: fuse two different adjacent max-tier towers into their hidden recipe tower (takes the recipe's `a` tower spot). Networked (Sync G_METHODS). */
+  /** t105: fuse two different adjacent towers, a path finished on both, into their hidden recipe tower (takes the recipe's `a` tower spot). Networked (Sync G_METHODS). */
   fuseRecipe(x: Tower, y?: Tower | null): Tower | null {
     const rp = y ? (recipeFor(x.data.id, y.data.id) ? { o: y, r: recipeFor(x.data.id, y.data.id)! } : null) : this.recipePartner(x);
     const o = rp?.o;
-    if (!rp || !o || !x.alive || !o.alive || x.fused || o.fused || x.data.hidden || o.data.hidden || !x.isMaxTier || !o.isMaxTier || x.owner !== o.owner
-      || dist(x, o) > this.towerRadius(x.data.id) + this.towerRadius(o.data.id) + FUSION.reach) { this.toast('Nothing happens… (needs two different matching max-tier towers side by side)', '#ff8a7a'); this.sfx('error'); return null; }
+    if (!rp || !o || !x.alive || !o.alive || x.fused || o.fused || x.data.hidden || o.data.hidden || x.main == null || o.main == null || x.owner !== o.owner
+      || dist(x, o) > this.towerRadius(x.data.id) + this.towerRadius(o.data.id) + FUSION.reach) { this.toast('Nothing happens… (needs two different matching towers side by side, a path finished on both)', '#ff8a7a'); this.sfx('error'); return null; }
     if (x.disabled || o.disabled) { this.toast('Repair the towers before fusing', '#ff8a7a'); this.sfx('error'); return null; }
     const r = rp.r, base = x.data.id === r.a ? x : o, other = base === x ? o : x, fee = recipeFee(r, other.data.id);
     if (!this.res.spend({ credits: fee })) { this.toast(`This fusion costs ¢${fee}`, '#ff8a7a'); this.sfx('error'); return null; }

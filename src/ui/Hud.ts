@@ -12,7 +12,9 @@ import { FACTIONS, factionInfo } from '../data/factions';
 import { TOWERS, towerById } from '../data/towers';
 import { UNITS, unitById } from '../data/units';
 import { canFuseType, fusedTier, fusionFee } from '../data/fusion';
-import { specsFor, branchTier } from '../data/specs';
+import { buildTier, isLine, upCount, upKey, upLabel, PATHS } from '../data/paths';
+import { pathPanel, pathRows } from './upgradePanel';
+import type { Barrier } from '../entities/Garrison';
 import { recipeFee, isDiscovered, type Recipe } from '../data/recipes';
 import { proxLines } from '../systems/Proximity';
 import { OVERLOAD, OVERLOAD_ROUTES, RAGE, overloadCost, overloadRouteMul } from '../systems/Boosts';
@@ -46,7 +48,7 @@ const th = (key: string, tier = 0, size = 44) => { const k = `${key}|${tier}|${s
 function statLine(t: TowerTier, td?: TowerData): string {
   const s: string[] = [];
   const et = td ? elemTag(td, t.combat?.status) : ''; if (et) s.push(et);
-  if (t.combat) s.push(`⚔ ${t.combat.damage}${t.combat.shots && t.combat.shots > 1 ? '×' + t.combat.shots : ''}`, `⏱ ${t.combat.fireRate}/s`, `◎ ${t.combat.range}`, `➹ ${t.combat.pierce}`);
+  if (t.combat) s.push(`⚔ ${+t.combat.damage.toFixed(1)}${t.combat.shots && t.combat.shots > 1 ? '×' + t.combat.shots : ''}`, `⏱ ${+t.combat.fireRate.toFixed(1)}/s`, `◎ ${t.combat.range}`, `➹ ${t.combat.pierce}`);
   if (t.cover) s.push(`🛡 +${t.cover.bonusMaxHp}HP`, `◎ +${Math.round(t.cover.bonusRangePct * 100)}%`, `👤 ${t.cover.garrisonSlots}`);
   if (t.farm) s.push(`¢ ${t.farm.income}×${t.farm.payoutsPerMin}/min`, `+${t.farm.waveBonus}/wave`);
   if (t.aura) s.push(`🌿 ${t.aura.radius}: +${Math.round(t.aura.ratePct * 100)}% rate${t.aura.incomePct ? ` +${Math.round(t.aura.incomePct * 100)}% income` : ''}`);
@@ -55,8 +57,17 @@ function statLine(t: TowerTier, td?: TowerData): string {
   if (t.combat?.chain) s.push(`⚡ chains ${t.combat.chain}`);
   if (t.combat?.acid) s.push(`☣ ${t.combat.acid.dps}/s ×${t.combat.acid.grow} per 0.5s, ${t.combat.acid.dur}s`, `◎ spreads ${t.combat.acid.aoe}`, `🟢 pool ${t.combat.acid.poolDps}/s ×${t.combat.acid.poolDur}s`);
   if (t.combat?.devour) s.push(`🍽 devours ≤${t.combat.devour}HP`);
+  const c = t.combat;
+  if (c) { // what upgrades added
+    const pct = (n?: number) => `${Math.round((n ?? 0) * 100)}%`;
+    if (c.critAdd) s.push(`✸ +${pct(c.critAdd)} crit`); if (c.bossDmg) s.push(`💀 +${pct(c.bossDmg)}`); if (c.mark) s.push(`🎯 marks +${pct(c.mark)}`); if (c.execute) s.push(`☠ finishes <${pct(c.execute)}`); if (c.stun) s.push(`💫 ${c.stun}s`);
+    if (c.arc) s.push(`⚡ jumps ×${c.arc}`); if (c.frag) s.push(`✦ ${c.frag} splinters`); if (c.nova) s.push(`✺ ring of ${c.nova}`); if (c.ramp) s.push(`⏫ up to +${pct(c.ramp)} rate`); if (c.poolDps) s.push(`🔥 ground ${c.poolDps}/s`); if (c.bounty) s.push(`💰 +${pct(c.bounty)}`); if (c.hot) s.push('pops Lead');
+  }
+  if (t.zone) s.push(`◌ ring ${t.zone.radius}${t.zone.dps ? `: ${t.zone.dps}/s` : ''}${t.zone.slow ? ` −${Math.round(t.zone.slow * 100)}% speed` : ''}`);
+  if (t.aura?.dmgPct) s.push(`🌿 +${Math.round(t.aura.dmgPct * 100)}% dmg`); if (t.cover?.dmgPct) s.push(`🛡 +${Math.round(t.cover.dmgPct * 100)}% dmg`); if (t.cover?.ratePct) s.push(`🛡 +${Math.round(t.cover.ratePct * 100)}% rate`);
+  if (t.farm?.interest) s.push(`🏦 ${Math.round(t.farm.interest * 100)}% interest ≤¢${t.farm.interestCap}`); if (t.farm?.scrapWave) s.push(`🔩 +${t.farm.scrapWave}/wave`); if (t.farm?.hqHeal) s.push(`❤ HQ +${t.farm.hqHeal}/wave`); if (t.farm?.disc) s.push(`🏷 upgrades −${Math.round(t.farm.disc * 100)}%`);
   if (t.barrier) s.push(t.barrier.blast ? `💥 ${t.barrier.blast} r${t.barrier.blastRadius}` : `🧱 blocks ${t.barrier.blockCap}`);
-  s.push(`❤ ${t.maxHp}`);
+  if (!t.barrier) s.push(`❤ ${t.maxHp}`);
   return s.join(' · ');
 }
 function deltaLine(a: TowerTier, b: TowerTier, td?: TowerData): string {
@@ -69,13 +80,24 @@ function deltaLine(a: TowerTier, b: TowerTier, td?: TowerData): string {
     d.push(`<span class="dl"><b>${name}</b> ${v} <i class="${dv >= 0 ? 'up' : 'dn'}">${dv >= 0 ? '+' : ''}${dv}${pct ? '%' : ''}</i></span>`);
   };
   cmp('Dmg', a.combat?.damage, b.combat?.damage); cmp('Rate', a.combat?.fireRate, b.combat?.fireRate); cmp('Range', a.combat?.range, b.combat?.range);
-  cmp('Pierce', a.combat?.pierce, b.combat?.pierce); cmp('Shots', a.combat?.shots, b.combat?.shots); cmp('Splash', a.combat?.splash, b.combat?.splash);
+  cmp('Pierce', a.combat?.pierce, b.combat?.pierce); cmp('Shots', a.combat && (a.combat.shots ?? 1), b.combat && (b.combat.shots ?? 1)); cmp('Splash', a.combat?.splash ?? 0, b.combat?.splash);
   cmp('Aura', a.cover?.auraRadius, b.cover?.auraRadius); cmp('+HP', a.cover?.bonusMaxHp, b.cover?.bonusMaxHp); cmp('+Range', a.cover?.bonusRangePct, b.cover?.bonusRangePct, true);
   cmp('Slots', a.cover?.garrisonSlots, b.cover?.garrisonSlots); cmp('Income', a.farm?.income, b.farm?.income); cmp('Payouts/min', a.farm?.payoutsPerMin, b.farm?.payoutsPerMin);
-  cmp('Wave bonus', a.farm?.waveBonus, b.farm?.waveBonus); cmp('HP', a.maxHp, b.maxHp);
+  cmp('Wave bonus', a.farm?.waveBonus, b.farm?.waveBonus); if (!td || b.maxHp > a.maxHp * 1.2) cmp('HP', a.maxHp, b.maxHp); // (every upgrade adds a little)
   cmp('Aura', a.aura?.radius, b.aura?.radius); cmp('Aura rate', a.aura?.ratePct, b.aura?.ratePct, true); cmp('Aura income', a.aura?.incomePct, b.aura?.incomePct, true);
   cmp('Orb ⚡', a.orbs?.energy, b.orbs?.energy); cmp('Orbs/min', a.orbs?.perMin, b.orbs?.perMin);
   cmp('Status s', a.combat?.status, b.combat?.status); cmp('Knockback', a.combat?.knockback, b.combat?.knockback); cmp('Shred', a.combat?.armorShred, b.combat?.armorShred, true); cmp('Slow', a.combat?.slow, b.combat?.slow, true);
+  const x = a.combat, y = b.combat;
+  if (y) { // what only upgrades bring
+    cmp('Crit', x?.critAdd ?? 0, y.critAdd, true); cmp('Bosses', x?.bossDmg ?? 0, y.bossDmg, true); cmp('Mark', x?.mark ?? 0, y.mark, true); cmp('Finishes under', x?.execute ?? 0, y.execute, true); cmp('Stun s', x?.stun ?? 0, y.stun);
+    cmp('Jumps', x?.arc ?? 0, y.arc); cmp('Chain', x?.chain ?? 0, y.chain); cmp('Splinters', x?.frag ?? 0, y.frag); cmp('Ring shots', x?.nova ?? 0, y.nova); cmp('Speeds up', x?.ramp ?? 0, y.ramp, true); cmp('Blast', x?.blast ?? 0, y.blast);
+    cmp('Ground/s', x?.poolDps ?? 0, y.poolDps); cmp('Bounty', x?.bounty ?? 0, y.bounty, true); cmp('Bees', x?.swarm, y.swarm); cmp('Devours', x?.devour, y.devour); cmp('Acid/s', x?.acid?.dps, y.acid?.dps); cmp('Puddle', x?.acid?.poolR, y.acid?.poolR);
+  }
+  cmp('Ring dmg/s', a.zone?.dps ?? 0, b.zone?.dps); cmp('Ring', a.zone?.radius ?? 0, b.zone?.radius);
+  cmp('Aura dmg', a.aura?.dmgPct ?? 0, b.aura?.dmgPct, true); cmp('Cover dmg', a.cover?.dmgPct ?? 0, b.cover?.dmgPct, true); cmp('Cover rate', a.cover?.ratePct ?? 0, b.cover?.ratePct, true);
+  cmp('Interest', a.farm?.interest ?? 0, b.farm?.interest, true); cmp('Double crates', a.farm?.lucky ?? 0, b.farm?.lucky, true); cmp('Scrap/wave', a.farm?.scrapWave ?? 0, b.farm?.scrapWave); cmp('HQ/wave', a.farm?.hqHeal ?? 0, b.farm?.hqHeal); cmp('Cheaper upgrades', a.farm?.disc ?? 0, b.farm?.disc, true);
+  cmp('Charm/min', a.hypno?.perMin, b.hypno?.perMin); cmp('Allies', a.hypno?.maxConverted, b.hypno?.maxConverted);
+  cmp('HP', a.barrier?.hp, b.barrier?.hp); cmp('Blocks', a.barrier?.blockCap, b.barrier?.blockCap); cmp('Blast', a.barrier?.blast, b.barrier?.blast); cmp('Radius', a.barrier?.blastRadius, b.barrier?.blastRadius);
   cmp('Garrison armor', a.cover?.garrisonProtect, b.cover?.garrisonProtect, true); cmp('Garrison range', a.cover?.garrisonRangePct, b.cover?.garrisonRangePct, true);
   return d.join('');
 }
@@ -83,9 +105,9 @@ function deltaLine(a: TowerTier, b: TowerTier, td?: TowerData): string {
 function elemInfo(td: TowerData, t: TowerTier, el: TowerData['element'] | null = td.element): string {
   if (!el) return '';
   const e = ELEMENTS[el], cs = [...new Set([...combosFor(el), ...(td.element2 ? combosFor(td.element2) : [])])].map((id) => COMBOS[id].name.charAt(0) + COMBOS[id].name.slice(1).toLowerCase()).join(', ');
-  const first = td.tiers.findIndex((x) => !!x.combat?.status);
+  const how = td.tiers[0].combat?.status ? '' : isLine(td.id) ? 'The last upgrade' : PATHS[td.id]?.flatMap((p) => p.steps).find((x) => x.el === el || (!x.el && /status[+=]/.test(x.c ?? '')))?.name;
   const e2 = td.element2 ? ELEMENTS[td.element2] : null;
-  const head = t.combat?.status ? `${e.icon} Hits leave <b style="color:${e.color}">${e.name}</b>${e2 ? ` / ${e2.icon} <b style="color:${e2.color}">${e2.name}</b> (alternating)` : ''} (${t.combat.status}s)` : `${e.icon} Tier ${first + 1} unlocks <b style="color:${e.color}">${e.name}</b>`;
+  const head = t.combat?.status ? `${e.icon} Hits leave <b style="color:${e.color}">${e.name}</b>${e2 ? ` / ${e2.icon} <b style="color:${e2.color}">${e2.name}</b> (alternating)` : ''} (${t.combat.status}s)` : `${e.icon} ${how ?? 'An upgrade'} unlocks <b style="color:${e.color}">${e.name}</b>`;
   return `<div class="sp-sub sp-elem">${head} · combos: ${cs} <button class="btn mini" id="sp-combos" title="Element combos guide">⚗ ?</button></div>`;
 }
 function bldLine(t: BuildingTier) {
@@ -206,7 +228,7 @@ export class Hud {
   }
   select(t: Tower | null, s: Squad | null, group?: Squad[]) {
     if (t || s || group?.length) this.selShortcut = null;
-    this.view.selTower = t; this.view.selSquad = s; this.view.selBuilding = null; this.view.selPad = null;
+    this.view.selTower = t; this.view.selSquad = s; this.view.selBuilding = null; this.view.selPad = null; this.view.selBarrier = null;
     this.view.selSquads = group ?? (s ? [s] : []);
     if (t || s || group?.length) this.g.sfx('select');
     for (const q of this.view.selSquads) q.pulse = 0.6;
@@ -241,10 +263,52 @@ export class Hud {
     $('#sp-desel', p).onclick = () => { this.selShortcut = null; this.lastSel = ''; this.refresh(true); };
     return true;
   }
+  /** Oakshield / Burst Berry on the road: only its upgrades. */
+  selectBarrier(b: Barrier) {
+    this.selectBase(null, null); this.selShortcut = null; this.view.selBarrier = b; this.g.sfx('select');
+    this.lastSel = '\u0000'; this.refresh(true);
+  }
+  private barrierPanel(p: HTMLElement): boolean {
+    const g = this.g, b = this.view.selBarrier; if (!b) return false;
+    if (!b.alive || this.view.selBuilding || this.view.selPad) { this.view.selBarrier = null; return false; }
+    const mine = g.net === 'solo' || b.owner === g.localPid, key = `br${b.uid}:${upKey(b.up)}:${this.afford(b)}:${this.allUp}:${mine}:${Math.ceil(b.hp)}`; if (key === this.lastSel) return true; this.lastSel = key;
+    p.classList.add('show'); p.style.setProperty('--fc', factionInfo(b.data.faction).color);
+    p.innerHTML = `<div class="sp-head">${th(b.data.sprite, 0, 48)}<div><div class="sp-name">${b.t.name}</div><div class="sp-sub">${upCount(b.up)}/5 upgrades</div></div></div>
+      ${mine ? pathPanel(b, g, this.allUp, (q) => { const u = [...b.up] as typeof b.up; u[q]++; return deltaLine(b.t, buildTier(b.data, u), b.data); }) : ''}<div class="sp-stats">HP ${Math.ceil(b.hp)}/${b.maxHp} · ${statLine(b.t, b.data)}</div>`;
+    this.bindPaths(p, b); return true;
+  }
+  /** t-paths: is the full list of nine open? (stays that way from tower to tower) */
+  private allUp = false;
+  private afford(t: Tower | Barrier) { return [0, 1, 2].map((q) => { const c = t.upCost(this.g, q); return `${c}${this.g.res.credits >= c ? 'y' : 'n'}`; }).join(); }
+  private bindPaths(p: HTMLElement, t: Tower | Barrier) {
+    for (const el of Array.from(p.querySelectorAll<HTMLElement>('[data-path]'))) el.onclick = () => this.buyPath(+el.dataset.path!);
+    const all = $('#sp-all', p); if (all) all.onclick = () => { this.allUp = !this.allUp; this.lastSel = ''; this.refresh(true); };
+    void t;
+  }
+  /** What the panel is showing upgrades for. */
+  get upTarget(): Tower | Barrier | null { return this.view.selTower ?? this.view.selBarrier ?? null; }
+  /** Buy the next step of a path of the selected tower or road object (button, keys , . / and the pad all come here). No path = the one you are on. */
+  buyPath(p?: number): boolean {
+    const g = this.g, t = this.upTarget; if (!t?.alive || (g.net !== 'solo' && t.owner !== g.localPid) || !PATHS[t.data.id]) return false;
+    if (p == null && isLine(t.data.id)) { // the tank's single line: U buys the next tier, the last one is your pick
+      if (upCount(t.up)) { if (t.canUp(0)) g.toast('Pick one of the two last upgrades ( , or . )', '#ffd84a'); return false; }
+      p = 0;
+    }
+    if (p == null) { // U: goes on with what you started; a fresh tower needs your pick
+      const lead = [0, 1, 2].filter((q) => t.up[q] > 0 && t.canUp(q)).sort((a, b) => t.up[b] - t.up[a])[0];
+      if (lead == null) { if (!upCount(t.up)) g.toast('Pick one of the three paths first ( , . / )', '#ffd84a'); return false; }
+      p = lead;
+    }
+    const why = pathRows(t.data.id, t.up).find((r) => r.p === p)?.why, c = t.upCost(g, p);
+    if (why) { g.toast(why, '#ff8a7a'); g.sfx('error'); return false; }
+    if (!isFinite(c)) return false;
+    if (g.res.credits < c) { g.toast(`Needs ¢${c}, you have ¢${Math.floor(g.res.credits)}`, '#ff8a7a'); g.sfx('error'); return false; }
+    const ok = t.upgrade(g, p); this.lastSel = ''; this.refresh(true); return ok;
+  }
   /** Select a base building or an empty build pad. */
   selectBase(b: Building | null, pad: BuildPad | null) {
     if (b || pad) this.selShortcut = null;
-    this.view.selTower = null; this.view.selSquad = null; this.view.selSquads = []; this.view.selBuilding = b; this.view.selPad = pad;
+    this.view.selTower = null; this.view.selBarrier = null; this.view.selSquad = null; this.view.selSquads = []; this.view.selBuilding = b; this.view.selPad = pad;
     this.lastSel = '\u0000';
     this.g.bus.emit('selection', { kind: 'none' });
     this.refresh(true);
@@ -309,11 +373,12 @@ export class Hud {
   private drawSelPanel() {
     const p = $('#sel-panel'), g = this.g, t = this.view.selTower, s = this.view.selSquad, grp = this.view.selSquads.filter((q) => q.alive);
     if (!t && !s && this.shortcutPanel(p)) return;
+    if (!t && !s && this.barrierPanel(p)) return;
     if (!t && !s && this.basePanel(p)) return;
     if (!t && grp.length > 1) return this.groupPanel(p, grp);
-    const fp = t && !t.nextTier && !t.fused ? g.fusionPartner(t) : null;
-    const rp = t && !t.nextTier && !t.fused ? g.recipePartner(t) : null, rfee = rp ? recipeFee(rp.r, rp.o.data.id === rp.r.a ? t!.data.id : rp.o.data.id) : 0;
-    const key = t ? `t${t.uid}:${t.tier}:${t.targeting}:${t.garrisoned.length}:${g.res.credits >= (t.nextTier?.cost ?? 1e9)}:${t.disabled}:${t.fused}:${fp?.uid ?? 0}:${fp ? g.res.credits >= fusionFee(t.data, t.branch) : 0}:${t.branch}:${rp ? rp.r.id + rp.o.uid + (g.res.credits >= rfee) + isDiscovered(rp.r.id) : ''}`
+    const fp = t && t.main != null && !t.fused ? g.fusionPartner(t) : null;
+    const rp = t && t.main != null && !t.fused ? g.recipePartner(t) : null, rfee = rp ? recipeFee(rp.r, rp.o.data.id === rp.r.a ? t!.data.id : rp.o.data.id) : 0;
+    const key = t ? `t${t.uid}:${upKey(t.up)}:${this.allUp}:${t.targeting}:${t.garrisoned.length}:${this.afford(t)}:${t.disabled}:${t.fused}:${fp?.uid ?? 0}:${fp ? g.res.credits >= fusionFee(t.data, t.up) : 0}:${rp ? rp.r.id + rp.o.uid + (g.res.credits >= rfee) + isDiscovered(rp.r.id) : ''}`
       : s ? `s${s.uid}:${s.units.length}:${g.unitTier(s.data.id)}:${s.units.filter((u) => u.garrison).length}:${s.stance}:${s.targeting}:${s.units.map((u) => u.stars).join('')}:${this.view.queueMode}:${this.view.patrolMode}:${s.auto}:${s.manual}:${s.autoTask}` : '';
     if (key === this.lastSel) { if (t) this.liveTower(t); return; }
     this.lastSel = key;
@@ -321,23 +386,23 @@ export class Hud {
     if (s && !s.alive) { this.select(null, null); return; }
     p.classList.toggle('show', !!(t || s));
     if (t) {
-      const n = t.nextTier, f = factionInfo(t.data.faction), slots = t.gSlots();
+      const f = factionInfo(t.data.faction), slots = t.gSlots();
       p.style.setProperty('--fc', f.color);
-      const tags = [t.data.antiAir ? '✈ Anti-air' : '', t.data.armorPiercing ? 'Armor-piercing' : '', t.data.fixedLane ? 'Fixed lane' : '', t.data.hitsGround === false ? 'Air only' : '', t.data.hitsAir === false ? 'Ground only' : ''].filter(Boolean).join(' · ');
+      const tags = [t.antiAir ? '✈ Anti-air' : '', t.data.armorPiercing ? 'Armor-piercing' : '', t.data.fixedLane && !t.t.combat?.swivel ? 'Fixed lane' : '', !t.hitsGround ? 'Air only' : '', t.data.hitsAir === false ? 'Ground only' : ''].filter(Boolean).join(' · ');
       p.innerHTML = `<div class="sp-head">${th(t.t.visual.sprite ?? t.data.sprite, t.tier, 56)}<div><div class="sp-name">${t.t.name}</div>
-        <div class="sp-sub">${t.data.name} · Tier ${t.tier + 1}/${t.data.tiers.length}${t.branch != null && specsFor(t.data.id) ? ` · <b class="br-tag" style="color:${specsFor(t.data.id)![t.branch].color}">${specsFor(t.data.id)![t.branch].icon} ${specsFor(t.data.id)![t.branch].name}</b>` : ''}${t.fused ? ' · <b class="fused-tag">★ FUSED</b>' : ''}${tags ? ' · ' + tags : ''}</div></div></div>
+        <div class="sp-sub">${t.data.name}${PATHS[t.data.id] ? ` · ${upLabel(t.data.id, t.up)}` : ''}${t.fused ? ' · <b class="fused-tag">★ FUSED</b>' : ''}${tags ? ' · ' + tags : ''}</div></div></div>
+        ${t.main != null || t.data.hidden ? this.fusePanel(t, fp) + this.recipeBtn(t, rp, rfee) : ''}
+        ${this.mine(t) ? pathPanel(t, g, this.allUp, (q) => deltaLine(t.t, t.after(q), t.data)) : ''}
         <div class="sp-stats">${statLine(t.t, t.data)}</div>${elemInfo(t.data, t.t, t.elem)}<div class="sp-live"></div>
-        ${n && t.branchPick ? this.branchPanel(t) : n ? `<button class="btn up" id="sp-up" title="${deltaLine(t.t, n, t.data).replace(/<\/span>/g, ' · ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()}" ${g.res.credits < n.cost ? 'disabled' : ''}>⬆ ${n.name} <b>¢${n.cost}</b><div class="delta">${deltaLine(t.t, n, t.data)}</div></button>` : this.fusePanel(t, fp) + this.recipeBtn(t, rp, rfee)}
         ${t.combat ? `<div class="sp-sub">🎯 Targeting</div>${tgtButtons(t.targeting)}` : ''}
         ${t.data.ability ? `<button class="btn ability" id="sp-abil">${ABILITIES[t.data.ability].icon} ${ABILITIES[t.data.ability].name} <small>(1)</small></button>` : ''}
-        ${t.data.movable && this.mine(t) ? `<div class="sp-sub">Click the map to relocate${t.data.airborne ? ' (flies over water)' : ''}${t.data.autoChase && t.tier >= 2 ? ' · Hunter Patrol auto-chases' : ''}${t.t.combat?.secondary ? ' · Roof gunner active' : ''}</div>` : ''}
-        <div class="row">${t.combat && this.mine(t) ? `<button class="btn possess" id="sp-possess" title="Take control of this tower: you see it from behind and aim it yourself (E)">👁 Possess <small>(E)</small></button>` : ''}<button class="btn sell" id="sp-sell" title="Refund ¢${t.sellValue} = 70% of the ¢${t.invested} invested in this tower${t.fused ? " (both towers + fusion fee)" : t.data.hidden ? " (both parent towers + recipe fee)" : t.branch != null ? " (all tiers incl. the branch)" : ""}">Sell ¢${t.sellValue} <small>(70% of ¢${t.invested})</small></button></div>
+        ${t.data.movable && this.mine(t) ? `<div class="sp-sub">Click the map to relocate${t.data.airborne ? ' (flies over water)' : ''}${t.t.combat?.chase ? ' · hunts by itself' : ''}${t.t.combat?.secondary ? ' · Roof gunner active' : ''}</div>` : ''}
+        <div class="row">${t.combat && this.mine(t) ? `<button class="btn possess" id="sp-possess" title="Take control of this tower: you see it from behind and aim it yourself (E)">👁 Possess <small>(E)</small></button>` : ''}<button class="btn sell" id="sp-sell" title="Refund ¢${t.sellValue} = 70% of the ¢${t.invested} invested in this tower${t.fused ? " (both towers + fusion fee)" : t.data.hidden ? " (both parent towers + recipe fee)" : ""}">Sell ¢${t.sellValue} <small>(70% of ¢${t.invested})</small></button></div>
         ${slots ? `<div class="sp-sub">Garrison: ${t.garrisoned.length}/${slots} · −${Math.round(t.gProtect() * 100)}% dmg taken · +${Math.round(t.gRange() * 100)}% range · select a squad and press Garrison</div>${t.garrisoned.length ? '<button class="btn" id="sp-eject">Eject troops</button>' : ''}` : ''}
         ${t.isFarm ? '<div class="sp-sub sp-share"></div>' : ''}
         ${t.isFarm ? '<div class="sp-sub">Tip: your free Sprout Farmhand can pack farms — press 🧹 Organize Farms to pack farms into a tight block.</div>' : ''}`;
       const cg = $('#sp-combos', p); if (cg) cg.onclick = () => openComboGuide();
-      const up = $('#sp-up', p); if (up) up.onclick = () => { t.upgrade(g); this.lastSel = ''; this.refresh(true); };
-      for (const bi of [0, 1]) { const bb = $(`#sp-br${bi}`, p); if (bb) bb.onclick = () => { t.upgrade(g, bi); this.lastSel = ''; this.refresh(true); }; }
+      this.bindPaths(p, t);
       const rb = $('#sp-recipe', p); if (rb) rb.onclick = () => { const nt = g.fuseRecipe(t, rp?.o ?? null); if (nt) { this.view.selTower = nt; } this.lastSel = ''; this.refresh(true); };
       const fu = $('#sp-fuse', p); if (fu && fp) fu.onclick = () => { g.fuseTowers(t, fp); this.lastSel = ''; this.refresh(true); };
       for (const el of Array.from(p.querySelectorAll<HTMLElement>('[data-tgt]'))) el.onclick = () => { g.setTargeting(t, el.dataset.tgt as never); this.lastSel = ''; this.refresh(true); };
@@ -435,14 +500,7 @@ export class Hud {
   }
   /** Hotkeys 1..n fire the ability bar. */
   abilityUse: (() => void)[] = [];
-  /** t105: the tier-3 pick: two permanent specialization branches. */
-  private branchPanel(t: Tower): string {
-    const sp = specsFor(t.data.id)!, n = t.nextTier!, poor = this.g.res.credits < n.cost;
-    return `<div class="sp-sub br-h">⬆ Tier 3: choose a permanent specialization</div><div class="br-row">${[0, 1].map((bi) => {
-      const b = sp[bi], bt = branchTier(t.data, bi);
-      return `<button class="btn up br" id="sp-br${bi}" style="--bc:${b.color}" ${poor ? 'disabled' : ''}><span class="br-ic">${b.icon}</span> ${b.name} <b>¢${n.cost}</b><div class="br-bl">${b.blurb}</div><div class="delta">${deltaLine(t.t, bt, t.data)}</div></button>`; }).join('')}</div>`;
-  }
-  /** t104: Fuse button (partner adjacent) / how-to hint (max tier, no partner) / fused badge. */
+  /** t104: Fuse button (partner adjacent) / how-to hint (finished path, no partner) / fused badge. */
   /** t105: hidden cross-type recipe button ("???" until discovered on this browser). */
   private recipeBtn(t: Tower, rp: { o: Tower; r: Recipe } | null, fee: number): string {
     if (!rp || !this.mine(t)) return '';
@@ -451,14 +509,14 @@ export class Hud {
   }
   private fusePanel(t: Tower, fp: Tower | null): string {
     if (t.data.hidden) return `<div class="maxed recipe-tag" style="color:${t.data.mark?.color}">⚛ Hidden fusion · cannot be upgraded or fused</div>`;
-    if (t.fused) return '<div class="maxed fused">★ FUSED super-tower · fully upgraded</div>';
-    if (!canFuseType(t.data)) return '<div class="maxed">★ Max tier</div>';
-    const ft = fusedTier(t.data, t.branch), fee = ft.cost;
+    if (t.fused) return '<div class="maxed fused">★ FUSED super-tower</div>';
+    if (!canFuseType(t.data)) return '';
+    const ft = fusedTier(t.data, t.up), fee = fusionFee(t.data, t.up);
     if (fp && this.mine(t)) {
       const dl = deltaLine(t.t, ft, t.data);
       return `<button class="btn up fuse" id="sp-fuse" title="Merge the highlighted neighbour into this tower: frees one spot" ${this.g.res.credits < fee ? 'disabled' : ''}>⚛ Fuse with neighbour <b>¢${fee}</b><div class="delta">${dl}</div></button>`;
     }
-    return `<div class="maxed">★ Max tier</div><div class="sp-sub fuse-hint">⚛ Fusion: build a 2nd max-tier ${t.data.name} right next to this one, then fuse them into a ★ super-tower (¢${fee}).</div>`;
+    return `<div class="sp-sub fuse-hint">⚛ Fusion: finish ${PATHS[t.data.id][t.main!].name} on a 2nd ${t.data.name} right next to this one, then fuse them into a ★ super-tower (¢${fee}).</div>`;
   }
   private liveTower(t: Tower) {
     const el = $('#sel-panel .sp-live'); if (!el) return;

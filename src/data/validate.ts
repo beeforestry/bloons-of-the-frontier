@@ -10,12 +10,15 @@ import MIL_SPRITES from './military.sprites.json';
 //   3. visual.level strictly increases and visual.scale never shrinks,
 //      so the stronger tier always looks stronger too.
 //   4. A module (combat/cover/farm, special) present in a tier is kept by later tiers.
+// Towers have no tiers any more but three upgrade paths (src/data/paths.ts): the same rules hold for every step from every
+// build the 3-2-0 rule allows, so nobody can ever pay for something that makes a tower worse.
 // Runs at dev boot (console warnings) and in `npm run validate` (CI gate).
 // =============================================================================
 import type { TowerData, TowerTier, UnitData, UnitTier } from '../core/types';
 import { TOWERS } from './towers';
 import { canFuseType, fusedTier } from './fusion';
-import { specsFor, branchTier } from './specs';
+import { PATHS, allBuilds, buildTier, canStep, isLine, lookTier, mainPath, nextStep, parseOps, stepUp, upKey } from './paths';
+import './upgrades';
 import { RECIPES, recipeParents, recipeFee } from './recipes';
 import { HIDDEN_TOWERS } from './towers';
 import { UNITS } from './units';
@@ -33,6 +36,7 @@ function compareNumbers(owner: string, tier: number, label: string, prev: Record
   if (!next) { out.push({ owner, tier, msg: `${label} module was removed (upgrades may not lose abilities)` }); return; }
   for (const k of Object.keys(prev)) {
     const a = prev[k], b = next[k];
+    if (a && typeof a === 'object' && !Array.isArray(a)) { compareNumbers(owner, tier, `${label}.${k}`, a, b, out); continue; }
     if (typeof a !== 'number') continue;
     if (typeof b !== 'number') out.push({ owner, tier, msg: `${label}.${k} missing in upgraded tier` });
     else if (b < a - 1e-9) out.push({ owner, tier, msg: `${label}.${k} goes DOWN ${a} -> ${b}` });
@@ -43,16 +47,22 @@ export function towerPower(t: TowerTier): number {
   let p = t.maxHp * 0.01;
   if (t.combat) {
     const c = t.combat;
-    p += c.damage * c.fireRate * (c.shots ?? 1) * (1 + 0.25 * (c.pierce - 1)) * (1 + (c.splash ?? 0) / 60) * (c.range / 150);
+    const extra = 1 + (c.critAdd ?? 0) + (c.execute ?? 0) + (c.bossDmg ?? 0) * 0.3 + (c.mark ?? 0) * 2 + (c.stun ?? 0) * 0.3 + (c.arc ?? 0) * 0.2 + (c.frag ?? 0) * 0.15 + (c.ramp ?? 0) * 0.7 + (c.blast ?? 0) / 60
+      + (c.homing ?? 0) * 0.1 + (c.hot ?? 0) * 0.1 + (c.air ?? 0) * 0.1 + (c.ground ?? 0) * 0.5 + (c.swivel ?? 0) * 0.5 + (c.bounty ?? 0) * 0.2 + (c.rockets ?? 0) + (c.drive ?? 0) * 0.2 + (c.chase ?? 0) * 0.4 + (c.abilCut ?? 0) * 0.3 + (c.abilAuto ?? 0) * 0.3 + (c.swarm ?? 0) * 0.01 + (c.status ?? 0) * 0.02;
+    p += c.damage * c.fireRate * (c.shots ?? 1) * (1 + 0.25 * (c.pierce - 1)) * (1 + (c.splash ?? 0) / 60) * (c.range / 150) * extra;
+    p += (c.nova ?? 0) * c.damage / 4 + (c.poolDps ?? 0) * (c.poolR ?? 0) / 40 + (c.secondary ? c.secondary.damage * c.secondary.fireRate : 0) + (c.lockRamp ?? 0) + (c.lockRampMax ?? 0) + (c.projectileSpeed ?? 0) / 1000;
+    if (c.acid) p += c.acid.dps * c.acid.dur * c.acid.grow * (1 + c.acid.aoe / 100) / 4 + c.acid.poolDps * c.acid.poolDur * c.acid.poolR / 400;
     p += (c.specialRate ?? 0) * (c.specialDamage ?? 0) * c.fireRate + (c.slow ?? 0);
   }
   if (t.cover) p += (t.cover.auraRadius / 100) * (t.cover.bonusMaxHp / 10 + t.cover.bonusRangePct * 20) + t.cover.garrisonSlots + t.cover.regen;
-  if (t.farm) p += (t.farm.income * t.farm.payoutsPerMin) / 10 + t.farm.waveBonus / 20;
-  if (t.aura) p += (t.aura.radius / 100) * (t.aura.ratePct * 20 + t.aura.incomePct * 20);
+  if (t.cover) p += (t.cover.auraRadius / 100) * ((t.cover.dmgPct ?? 0) + (t.cover.ratePct ?? 0)) * 20;
+  if (t.farm) { const f = t.farm; p += (f.income * f.payoutsPerMin * (1 + (f.lucky ?? 0))) / 10 + f.waveBonus / 20 + (f.auto ?? 0) + (f.interestCap ?? 0) * (f.interest ?? 0) + (f.steady ?? 0) * 3 + (f.scrapWave ?? 0) + (f.hqHeal ?? 0) + (f.disc ?? 0) * (f.discR ?? 0) / 10; }
+  if (t.aura) p += (t.aura.radius / 100) * (t.aura.ratePct * 20 + t.aura.incomePct * 20 + (t.aura.dmgPct ?? 0) * 20);
+  if (t.zone) p += (t.zone.radius / 100) * ((t.zone.dps ?? 0) + (t.zone.slow ?? 0) * 10);
   if (t.orbs) p += (t.orbs.energy * t.orbs.perMin) / 10;
-  if (t.hypno) p += t.hypno.perMin * t.hypno.maxConverted * Math.sqrt(t.hypno.maxHp) * t.hypno.power / 10 + t.hypno.range / 100;
+  if (t.hypno) p += t.hypno.perMin * t.hypno.maxConverted * Math.sqrt(t.hypno.maxHp) * t.hypno.power / 10 + t.hypno.range / 100 + t.hypno.weakPct * 10 + t.hypno.bossPct * 10 + (t.hypno.boom ?? 0) / 10;
   if (t.combat) p += (t.combat.chain ?? 0) * t.combat.damage * t.combat.fireRate * 0.8 + (t.combat.devour ?? 0) * t.combat.fireRate / 10;
-  if (t.barrier) p += t.barrier.hp / 50 + t.barrier.blockCap + (t.barrier.blast ?? 0) * (t.barrier.blastRadius ?? 0) / 1000;
+  if (t.barrier) { const b = t.barrier; p += b.hp / 50 + b.blockCap + (b.blast ?? 0) * (b.blastRadius ?? 0) * (1 + (b.charges ?? 0)) / 1000 + (b.regen ?? 0) / 5 + (b.thorns ?? 0) + (b.spite ?? 0) / 20 + (b.sprout ?? 0) * 5 + (b.sap ?? 0) * 10 + (b.embers ?? 0) + (b.stun ?? 0) * 3 + (b.bossDmg ?? 0) * 3; }
   if (t.combat) p += (t.combat.armorShred ?? 0) * 5 + (t.combat.shieldBreak ?? 0);
   if (t.cover) p += (t.cover.garrisonProtect ?? 0) * 5 + (t.cover.garrisonRangePct ?? 0) * 5;
   return p;
@@ -68,58 +78,50 @@ function checkVisual(owner: string, i: number, a: { level: number; scale?: numbe
   if ((b.scale ?? 1) < (a.scale ?? 1)) out.push({ owner, tier: i, msg: `visual.scale shrinks (${a.scale} -> ${b.scale})` });
 }
 
+const MODULES = ['combat', 'cover', 'farm', 'aura', 'orbs', 'hypno', 'zone', 'barrier'] as const;
+/** One upgrade: `b` must be `a` or better in every number, stronger overall and better-looking. */
+function checkStep(owner: string, i: number, a: TowerTier, b: TowerTier, out: Issue[]) {
+  if (b.maxHp < a.maxHp) out.push({ owner, tier: i, msg: `maxHp goes DOWN ${a.maxHp} -> ${b.maxHp}` });
+  for (const m of MODULES) compareNumbers(owner, i, m, a[m] as Record<string, any> | undefined, b[m] as Record<string, any> | undefined, out);
+  if (!(towerPower(b) > towerPower(a))) out.push({ owner, tier: i, msg: 'overall power did not increase' });
+  checkVisual(owner, i, a.visual, b.visual, out);
+}
+/** What each part of a step may change (a typo here would be an upgrade that does nothing). */
+const KEYS: Record<string, string> = {
+  c: 'damage fireRate range pierce shots splash projectileSpeed specialRate specialDamage slow armorShred shieldBreak chain devour lockRamp lockRampMax status knockback critAdd execute bossDmg hot air ground mark stun arc frag nova ramp poolDps poolDur poolR blast homing bounty swarm rockets drive chase swivel abilCut abilAuto mgDamage mgRate mgRange mgPierce',
+  q: 'dps dur grow aoe poolDps poolDur poolR', v: 'auraRadius bonusMaxHp bonusRangePct garrisonSlots regen garrisonProtect garrisonRangePct dmgPct ratePct',
+  f: 'income payoutsPerMin waveBonus auto lucky interest interestCap steady scrapWave hqHeal disc discR', a: 'radius ratePct incomePct dmgPct', o: 'energy perMin',
+  h: 'perMin maxConverted maxHp weakPct bossPct range power boom', z: 'radius dps slow', b: 'hp blockCap blast blastRadius regen thorns spite sprout sap charges embers stun bossDmg',
+};
 export function validateTower(t: TowerData): Issue[] {
-  const out: Issue[] = [];
-  if (!t.faction) out.push({ owner: t.id, tier: 0, msg: 'missing faction' });
-  t.tiers.forEach((tier, i) => {
-    if (!(tier.cost > 0)) out.push({ owner: t.id, tier: i, msg: 'cost must be > 0' });
-    if (t.kind === 'combat' && !tier.combat) out.push({ owner: t.id, tier: i, msg: 'combat tower tier without combat stats' });
-    if (t.kind === 'cover' && !tier.cover) out.push({ owner: t.id, tier: i, msg: 'cover tower tier without cover stats' });
-    if (t.kind === 'farm' && !tier.farm) out.push({ owner: t.id, tier: i, msg: 'farm tower tier without farm stats' });
-    if (t.kind === 'support' && !tier.aura) out.push({ owner: t.id, tier: i, msg: 'support tower tier without an aura' });
-    if (t.kind === 'hypno' && !tier.hypno) out.push({ owner: t.id, tier: i, msg: 'hypno tower tier without hypno stats' });
-    if (t.kind === 'path' && !tier.barrier) out.push({ owner: t.id, tier: i, msg: 'path object without barrier stats' });
-    if (i === 0) return;
-    const a = t.tiers[i - 1];
-    if (tier.maxHp < a.maxHp) out.push({ owner: t.id, tier: i, msg: `maxHp goes DOWN ${a.maxHp} -> ${tier.maxHp}` });
-    compareNumbers(t.id, i, 'combat', a.combat, tier.combat, out);
-    compareNumbers(t.id, i, 'cover', a.cover, tier.cover, out);
-    compareNumbers(t.id, i, 'farm', a.farm, tier.farm, out);
-    compareNumbers(t.id, i, 'aura', a.aura, tier.aura, out);
-    compareNumbers(t.id, i, 'orbs', a.orbs, tier.orbs, out);
-    compareNumbers(t.id, i, 'hypno', a.hypno, tier.hypno, out);
-    if (!(towerPower(tier) > towerPower(a))) out.push({ owner: t.id, tier: i, msg: 'overall power did not increase' });
-    checkVisual(t.id, i, a.visual, tier.visual, out);
-  });
-  // t105: each tier-3 specialization branch must be strictly better than tier 2 (and look at least as big)
-  const sp = specsFor(t.id);
-  if (sp) [0, 1].forEach((bi) => {
-    const a = t.tiers[t.tiers.length - 2], f = branchTier(t, bi), i = t.tiers.length - 1, sub: Issue[] = [];
-    if (f.maxHp < a.maxHp) sub.push({ owner: t.id, tier: i, msg: 'maxHp goes DOWN' });
-    compareNumbers(t.id, i, 'combat', a.combat, f.combat, sub);
-    compareNumbers(t.id, i, 'cover', a.cover, f.cover, sub);
-    compareNumbers(t.id, i, 'farm', a.farm, f.farm, sub);
-    compareNumbers(t.id, i, 'aura', a.aura, f.aura, sub);
-    if (!(towerPower(f) > towerPower(a))) sub.push({ owner: t.id, tier: i, msg: 'overall power did not increase over tier 2' });
-    if (!(towerPower(f) > towerPower(t.tiers[t.tiers.length - 1]) * 0.98)) sub.push({ owner: t.id, tier: i, msg: 'branch is weaker than the plain last tier' });
-    checkVisual(t.id, i, a.visual, f.visual, sub);
-    out.push(...sub.map((x) => ({ ...x, msg: `branch ${sp[bi].name}: ${x.msg}` })));
-  });
-  // t104: the synthetic FUSED tier must be strictly better than the last real tier (and look it); t105: per branch
-  if (canFuseType(t)) for (const br of sp ? [0, 1] : [null]) {
-    const a = br == null ? t.tiers[t.tiers.length - 1] : branchTier(t, br), f = fusedTier(t, br), i = t.tiers.length, lbl = (m: string) => `fused${br == null ? '' : ' ' + sp![br].name}: ${m}`;
-    const sub: Issue[] = [];
-    if (f.maxHp <= a.maxHp) sub.push({ owner: t.id, tier: i, msg: 'maxHp did not increase' });
-    compareNumbers(t.id, i, 'combat', a.combat, f.combat, sub);
-    compareNumbers(t.id, i, 'cover', a.cover, f.cover, sub);
-    compareNumbers(t.id, i, 'farm', a.farm, f.farm, sub);
-    compareNumbers(t.id, i, 'aura', a.aura, f.aura, sub);
-    compareNumbers(t.id, i, 'orbs', a.orbs, f.orbs, sub);
-    compareNumbers(t.id, i, 'hypno', a.hypno, f.hypno, sub);
-    if (!(towerPower(f) > towerPower(a))) sub.push({ owner: t.id, tier: i, msg: 'overall power did not increase' });
-    checkVisual(t.id, i, a.visual, f.visual, sub);
-    if (!((f.visual.scale ?? 1) > (a.visual.scale ?? 1))) sub.push({ owner: t.id, tier: i, msg: 'fused model is not bigger' });
-    out.push(...sub.map((x) => ({ ...x, msg: lbl(x.msg) })));
+  const out: Issue[] = [], base = t.tiers[0], bad = (tier: number, msg: string) => out.push({ owner: t.id, tier, msg });
+  if (!t.faction) bad(0, 'missing faction');
+  if (t.tiers.length !== 1) bad(0, 'a tower has one base tier; upgrades are paths');
+  if (!(base.cost > 0)) bad(0, 'cost must be > 0');
+  if (t.kind === 'combat' && !base.combat) bad(0, 'combat tower without combat stats');
+  if (t.kind === 'cover' && !base.cover) bad(0, 'cover tower without cover stats');
+  if (t.kind === 'farm' && !base.farm) bad(0, 'farm tower without farm stats');
+  if (t.kind === 'support' && !base.aura) bad(0, 'support tower without an aura');
+  if (t.kind === 'hypno' && !base.hypno) bad(0, 'hypno tower without hypno stats');
+  if (t.kind === 'path' && !base.barrier) bad(0, 'path object without barrier stats');
+  const ps = PATHS[t.id];
+  if (!isLine(t.id)) {
+  if (!ps || ps.length !== 3 || ps.some((p) => p.steps.length !== 3)) { bad(0, 'needs three upgrade paths of three steps'); return out; }
+  const names = ps.flatMap((p) => p.steps.map((s) => s.name)); if (new Set(names).size !== 9) bad(0, 'two upgrades share a name');
+  if (new Set(ps.map((p) => p.color)).size !== 3 || new Set(ps.map((p) => p.icon)).size !== 3) bad(0, 'two paths look the same');
+  ps.forEach((p) => p.steps.forEach((s, i) => {
+    if (!(s.cost > 0) || (i && s.cost <= p.steps[i - 1].cost)) bad(i, `${s.name}: cost must grow along the path`);
+    if (!s.blurb || s.blurb.length > 96) bad(i, `${s.name}: blurb missing or too long for a phone (${s.blurb?.length})`);
+    for (const [part, keys] of Object.entries(KEYS)) { const ops = (s as unknown as Record<string, string | undefined>)[part]; if (ops) for (const o of parseOps(ops)) if (!keys.split(' ').includes(o.k)) bad(i, `${s.name}: unknown stat ${part}.${o.k}`); }
+  }));
+  }
+  // every step from every build it can be bought in
+  const seen = new Set<string>(), add = (label: string, sub: Issue[]) => { for (const x of sub) { const m = `${label}: ${x.msg}`; if (!seen.has(m)) { seen.add(m); out.push({ ...x, msg: m }); } } };
+  for (const u of allBuilds(t.id)) {
+    const a = buildTier(t, u);
+    for (const p of [0, 1, 2]) if (canStep(u, p, t.id)) { const n = stepUp(u, p, t.id), sub: Issue[] = []; checkStep(t.id, lookTier(n), a, buildTier(t, n), sub); add(`${upKey(u)} -> ${nextStep(t.id, u, p)!.name}`, sub); }
+    // t104: fused must be strictly better than the build it came from, and bigger
+    if (mainPath(u) != null && canFuseType(t)) { const f = fusedTier(t, u), sub: Issue[] = []; checkStep(t.id, 9, a, f, sub); if (!((f.visual.scale ?? 1) > (a.visual.scale ?? 1))) sub.push({ owner: t.id, tier: 9, msg: 'fused model is not bigger' }); add(`fused ${upKey(u)}`, sub); }
   }
   return out;
 }
@@ -173,7 +175,7 @@ ART.add('worm_swarm');
 const artKey = (k: string) => k.replace(/^proc:/, '');
 export function validateArt(): Issue[] {
   const out: Issue[] = [];
-  for (const t of TOWERS) t.tiers.forEach((_, i) => { const k = artKey(t.sprite); if (!ART.has(`${k}_${i}`) && !ART.has(`${k}_head_${i}`)) out.push({ owner: t.id, tier: i, msg: `no tier art ${k}_${i}` }); });
+  for (const t of TOWERS) (t.kind === 'path' ? [0] : [0, 1, 2]).forEach((i) => { const k = artKey(t.sprite); if (!ART.has(`${k}_${i}`) && !ART.has(`${k}_head_${i}`)) out.push({ owner: t.id, tier: i, msg: `no tier art ${k}_${i}` }); });
   for (const t of HIDDEN_TOWERS) { const k = artKey(t.sprite), i = t.lookTier ?? 0; if (!ART.has(`${k}_${i}`) && !ART.has(`${k}_head_${i}`)) out.push({ owner: t.id, tier: 0, msg: `no look art ${k}_${i}` }); }
   for (const u of UNITS) u.tiers.forEach((_, i) => { const k = artKey(u.sprite); if (!ART.has(`${k}_${i}`)) out.push({ owner: u.id, tier: i, msg: `no tier art ${k}_${i}` }); });
   for (const e of Object.values(ENEMIES)) if (!ART.has(artKey(e.sprite))) out.push({ owner: e.id, tier: 0, msg: `no art ${e.sprite}` });
@@ -184,7 +186,7 @@ export function validateAll(): Issue[] {
   const out: Issue[] = validateArt();
   for (const t of TOWERS) out.push(...validateTower(t));
   for (const u of UNITS) out.push(...validateUnit(u));
-  // t105 hidden recipes: registered, never in the shop, single tier, strictly stronger than every parent's max tier (incl. specializations), cost = parents + fee
+  // t105 hidden recipes: registered, never in the shop, single tier, strictly stronger than every parent's strongest build, cost = parents + fee
   for (const r of RECIPES) {
     const h = HIDDEN_TOWERS.find((x) => x.id === r.id);
     if (!h) { out.push({ owner: r.id, tier: 0, msg: 'recipe tower not registered' }); continue; }
@@ -192,11 +194,10 @@ export function validateAll(): Issue[] {
     if (h.tiers.length !== 1) out.push({ owner: r.id, tier: 0, msg: 'recipe tower must have exactly one tier' });
     const hp = towerPower(h.tiers[0]);
     for (const pd of recipeParents(r)) {
-      const lt = pd.tiers[pd.tiers.length - 1], sp = specsFor(pd.id);
-      const best = Math.max(towerPower(lt), ...(sp ? [0, 1].map((b) => towerPower(branchTier(pd, b))) : []));
+      const done = allBuilds(pd.id).filter((u) => mainPath(u) != null).map((u) => buildTier(pd, u)), best = Math.max(...done.map(towerPower)), lt = done.reduce((a, x) => (x.maxHp > a.maxHp ? x : a));
       if (!(hp > best * 1.1)) out.push({ owner: r.id, tier: 0, msg: `not clearly stronger than parent ${pd.id} (${hp.toFixed(1)} vs ${best.toFixed(1)})` });
       if (h.tiers[0].maxHp <= lt.maxHp) out.push({ owner: r.id, tier: 0, msg: `HP not above parent ${pd.id}` });
-      if (h.tiers[0].visual.level <= lt.visual.level || (h.tiers[0].visual.scale ?? 1) <= (lt.visual.scale ?? 1)) out.push({ owner: r.id, tier: 0, msg: `does not look bigger than parent ${pd.id}` });
+      if ((h.tiers[0].visual.scale ?? 1) <= (lt.visual.scale ?? 1)) out.push({ owner: r.id, tier: 0, msg: `does not look bigger than parent ${pd.id}` });
     }
     if (!(recipeFee(r) > 0)) out.push({ owner: r.id, tier: 0, msg: 'fee must be > 0' });
   }

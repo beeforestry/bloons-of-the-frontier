@@ -160,7 +160,10 @@ function navigate(root: Element, s: PadState, dt: number, modal: HTMLElement | n
   if (!dx && !dy && m > 0.55) {
     if (navT <= 0) { if (Math.abs(s.lx) > Math.abs(s.ly)) dx = Math.sign(s.lx); else dy = Math.sign(s.ly); navT = navT < -0.2 ? 0.32 : 0.16; }
   } else if (m <= 0.55) navT = -1;
-  if (!focused || !root.contains(focused) || !visible(focused)) setFocus(focusables(root)[0] ?? null);
+  if (!focused || !root.contains(focused) || !visible(focused)) { // an upgrade was bought and the panel redrew: stay on that path (or the next open one)
+    const p = focused?.dataset.path, again = p == null ? null : root.querySelector<HTMLElement>(`#sel-panel [data-path="${p}"]`) ?? root.querySelector<HTMLElement>('#sel-panel [data-path]');
+    setFocus(again ?? focusables(root)[0] ?? null);
+  }
   if (dx || dy) moveFocus(root, dx, dy);
   if (s.pressed(BTN.A) && focused) { press(focused); pad.rumble(0, 0.25, 40); }
   if (s.pressed(BTN.B)) {
@@ -175,7 +178,7 @@ function navigate(root: Element, s: PadState, dt: number, modal: HTMLElement | n
   if (s.pressed(BTN.BACK) && !modal) { pad.hud = false; setFocus(null); }
 }
 
-/** Jump into HUD focus mode on a specific button (e.g. the two tier-3 branch choices). */
+/** Jump into HUD focus mode on a specific button (e.g. the first open upgrade path). */
 export function padFocus(el: HTMLElement | null) { if (!el) return; pad.hud = true; setFocus(el); }
 /** Current HUD focus target (tests). */
 export function padFocused() { return focused; }

@@ -2,15 +2,18 @@
 import { COMBOS, ELEMENTS, type ComboId } from '../systems/Elements';
 import { TOWERS, towerById } from '../data/towers';
 import { RECIPES, discovered, isDiscovered } from '../data/recipes';
+import { PATHS, isLine } from '../data/paths';
 import { PROX } from '../systems/Proximity';
 import type { Element, TowerData } from '../core/types';
 
-/** Which tower tiers stamp which element, e.g. "Tesla Coil (all tiers)", "Corrosive Glue Slinger (tier 2+)". */
+/** Which towers stamp which element: by birth, or with the upgrade named in brackets. */
 export function elementSources(el: Element): string[] {
-  return TOWERS.filter((t) => t.element === el).map((t) => {
-    const first = t.tiers.findIndex((x) => !!x.combat?.status);
-    return `${t.name}${first <= 0 ? '' : ` (tier ${first + 1}+)`}`;
-  });
+  const out: string[] = [];
+  for (const t of TOWERS) {
+    if (t.element === el && t.tiers[0].combat?.status) { out.push(t.name); continue; }
+    const st = PATHS[t.id]?.flatMap((p) => p.steps).find((x) => (x.el ?? t.element) === el && /status[+=]/.test(x.c ?? '')); if (st) out.push(`${t.name} (${isLine(t.id) ? 'last upgrade' : st.name})`);
+  }
+  return out;
 }
 /** Combos the given element takes part in. */
 export function combosFor(el: Element): ComboId[] {
@@ -41,7 +44,7 @@ export function openComboGuide() {
     <h3>⚛ Hidden fusions <small>· Fusiones ocultas</small> <span class="cg-count" id="cg-rec-count">${discovered().filter((d) => RECIPES.some((r) => r.id === d)).length}/${RECIPES.length}</span></h3>
     <div class="cg-recipes">${RECIPES.map((r) => { const k = isDiscovered(r.id), d = towerById(r.id);
       return `<div class="cg-rec ${k ? 'known' : 'unknown'}" data-recipe="${r.id}">${k ? `<b style="color:${d.mark?.color}">${d.name}</b> = ${towerById(r.a).name} + ${r.b.map((b) => towerById(b).name).join(' / ')}<div>${d.tiers[0].blurb}</div>` : `<b>???</b> <i>${r.hint}</i>`}</div>`; }).join('')}</div>
-    <p class="cg-es">Two DIFFERENT max-tier towers side by side may react… · Dos torres distintas al máximo, juntas, pueden reaccionar…</p>
+    <p class="cg-es">Two DIFFERENT towers side by side, each with a finished path, may react… · Dos torres distintas, juntas y con un camino completo, pueden reaccionar…</p>
     <p class="cg-credit">Idea inspired by <a href="https://github.com/vega-star/lightkeepers" target="_blank" rel="noopener">Lightkeepers</a> (vega-star, Apache-2.0).</p>
     <button class="btn" id="cg-close">Close · Cerrar</button></div>`;
   document.body.appendChild(ov);

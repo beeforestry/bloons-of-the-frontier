@@ -16,7 +16,7 @@ import { ENEMIES } from '../data/enemies';
 import type { DayTime } from '../data/daytime';
 import type { Game, PingKind } from '../game/Game';
 import { Tower } from '../entities/Tower';
-import { fusionFee } from '../data/fusion';
+import { cleanUp, upKey } from '../data/paths';
 import { Squad, Unit, WorkerUnit } from '../entities/Unit';
 import { Building, BuildPad } from '../entities/Building';
 import { Enemy } from '../entities/Enemy';
@@ -54,7 +54,7 @@ const G_METHODS = ['placeTower', 'placeBarrier', 'sellTower', 'moveTower', 'cycl
 /** Applied optimistically on the client too (instant response; the snapshot corrects). */
 const OPTIMISTIC = new Set(['possessCtl', 'moveSquad', 'moveGroup', 'moveTower', 'patrolSquad', 'setStance', 'setTargeting', 'cycleTargeting']);
 /** Proto methods (Tower / Building instances). */
-const P_METHODS: [typeof Tower | typeof Building, string, string][] = [[Tower, 'upgrade', 'tw.upgrade'], [Tower, 'useAbility', 'tw.useAbility'], [Building, 'upgrade', 'bd.upgrade'], [Building, 'enqueue', 'bd.enqueue'], [Building, 'cancel', 'bd.cancel']];
+const P_METHODS: [typeof Tower | typeof Building | typeof Barrier, string, string][] = [[Tower, 'upgrade', 'tw.upgrade'], [Barrier, 'upgrade', 'br.upgrade'], [Tower, 'useAbility', 'tw.useAbility'], [Building, 'upgrade', 'bd.upgrade'], [Building, 'enqueue', 'bd.enqueue'], [Building, 'cancel', 'bd.cancel']];
 let ACTIVE: Sync | null = null;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 let patched = false;
@@ -117,6 +117,7 @@ export class Sync {
     g.res.load({ ...g.res.dump(), credits: settings.credits, scrap: 0 }, true);
     if (this.isHost) {
       for (const p of players) if (p.pid !== this.resPid) this.wallets.set(p.pid, { res: { ...g.res.dump() }, energy: g.energy, powerCd: {}, deployCd: {} });
+      g.holds = (pid) => this.creditsOf(pid);
       if (settings.mode === 'coop') g.res.splitHook = (amt, type) => this.split(amt, type);
       if (settings.mode === 'overrun') g.waves.start = () => false; // t78: the Overrun director replaces waves
       if (settings.mode === 'versus') {
@@ -258,6 +259,7 @@ export class Sync {
     if (['sellTower', 'moveTower', 'cycleTargeting', 'tw.upgrade', 'tw.useAbility', 'fuseTowers', 'fuseRecipe'].includes(name) && (!ownTower(a0) || ((name === 'fuseTowers' || name === 'fuseRecipe') && !ownTower(args[1])))) return `That's ${callOf((a0 as Tower).owner)}'s tower — only its owner can upgrade or sell it`;
     if (name === 'setTargeting' && a0 instanceof Tower && !ownTower(a0)) return `That's ${callOf(a0.owner)}'s tower`;
     if (['demolish', 'setRally', 'bd.upgrade', 'bd.enqueue', 'bd.cancel'].includes(name) && a0 instanceof Building && !a0.isHQ && a0.owner !== pid) return `That's ${callOf(a0.owner)}'s building`;
+    if (name === 'br.upgrade' && a0 instanceof Barrier && a0.owner !== pid) return `That's ${callOf(a0.owner)}'s — only its owner can upgrade it`;
     const canSq = (s: unknown) => !(s instanceof Squad) || s.owner === pid || !!this.allowAlly.get(s.owner);
     if (['moveSquad', 'patrolSquad', 'setStance', 'garrisonSquad', 'ungarrisonSquad', 'useAbility', 'setSquadAuto'].includes(name) && !canSq(a0)) return `${callOf((a0 as Squad).owner)} hasn't allowed ally control`;
     if (name === 'setTargeting' && !canSq(a0)) return 'Not your squad';
@@ -356,6 +358,7 @@ export class Sync {
     }
     if (op === 'collect') { const p = g.pickups.find((k) => k.uid === d.u); if (p) this.exec(pid, 'collect', [p, d.rate, d.by]); }
   }
+  /** Credits in a player's own wallet. */
   creditsOf(pid: number) { return pid === this.resPid ? this.g.res.credits : this.wallets.get(pid)?.res.credits ?? 0; }
   private addCredits(pid: number, n: number) {
     if (pid === this.resPid) { const w = this.g.res.dump(); w.credits += n; this.g.res.load(w, pid !== this.localPid); }
@@ -418,6 +421,7 @@ export class Sync {
     if (v === null || v === undefined || typeof v !== 'object') return v;
     if (Array.isArray(v)) return v.map((x) => this.ser(x));
     if (v instanceof Tower) return { $: 'tw', u: this.hid(v) };
+    if (v instanceof Barrier) return { $: 'br', u: this.hid(v) };
     if (v instanceof Squad) return { $: 'sq', u: this.hid(v) };
     if (v instanceof Unit) return { $: 'un', u: this.hid(v) };
     if (v instanceof Building) return { $: 'bd', p: v.isHQ ? -1 : v.pad?.index ?? -2 };
@@ -443,6 +447,7 @@ export class Sync {
         let o: unknown;
         switch (ref.$) {
           case 'tw': o = g.towers.find((t) => t.uid === ref.u); break;
+          case 'br': o = g.barriers.find((t) => t.uid === ref.u); break;
           case 'sq': o = g.squads.find((s) => s.uid === ref.u); break;
           case 'un': o = g.units.find((s) => s.uid === ref.u); break;
           case 'bd': o = ref.p === -1 ? g.hq : g.pads[ref.p!]?.building ?? undefined; break;
@@ -499,10 +504,10 @@ export class Sync {
       E: [...g.enemies.filter((e) => e.alive).map(en), ...g.allies.filter((e) => e.alive).map(en)],
       // t107: death events since the last snapshot (cosmetic: clients replay the break-apart locally)
       DE: g.deaths.filter((d) => d.seq > this.deSent).slice(-30).map((d) => [d.uid, d.id, DEATH_CAUSES.indexOf(d.cause), r2(d.dx), r2(d.dy), (d.layer ? 1 : 0) | (d.shatter ? 2 : 0) | (d.boss ? 4 : 0), Math.round(d.x), Math.round(d.y), r2(d.ang)]),
-      T: g.towers.filter((t) => t.alive).map((t) => [t.uid, t.data.id, t.cell.c, t.cell.r, t.tier, t.owner, t.targeting, r1(t.health.hp), r1(t.disabledT), r1(t.abilityCd), t.sweep ? 1 : 0, t.farm?.crates ?? 0, t.possessedBy, r1(t.aim), Math.round(t.x), Math.round(t.y), t.fused ? 1 : 0, t.branch ?? -1]),
+      T: g.towers.filter((t) => t.alive).map((t) => [t.uid, t.data.id, t.cell.c, t.cell.r, t.tier, t.owner, t.targeting, r1(t.health.hp), r1(t.disabledT), r1(t.abilityCd), t.sweep ? 1 : 0, t.farm?.crates ?? 0, t.possessedBy, r1(t.aim), Math.round(t.x), Math.round(t.y), t.fused ? 1 : 0, upKey(t.up), t.invested]),
       S: g.squads.filter((s) => s.alive).map((s) => [s.uid, s.data.id, s.owner, s.stance, s.targeting, Math.round(s.rally.x), Math.round(s.rally.y), s.units.filter((u) => u.alive).map((u) => [u.uid, u.index, Math.round(u.x), Math.round(u.y), r1(u.health.hp), u.stars, garCode(u), u.dropT > 0 ? 1 : 0, u.possessedBy, ...(u.manual ? [r2(u.manual.aim), u.manual.lamp === false ? 1 : 0] : [])]), (s.auto ? 1 : 0) | (s.manual ? 2 : 0), s.autoTask]),
       B: g.buildings.filter((b) => b.alive).map((b) => [b.isHQ ? -1 : b.pad!.index, b.data.id, b.tier, r1(b.health.hp), b.build ? [r1(b.build.t), b.build.dur, b.build.to] : 0, b.queue.map((q) => [q.unitId, r1(q.t), q.dur, q.held]), Math.round(b.rally.x), Math.round(b.rally.y), b.owner]),
-      X: g.barriers.filter((b) => b.alive).map((b) => [b.uid, b.data.id, Math.round(b.x), Math.round(b.y), b.lane, r1(b.hp), b.owner]),
+      X: g.barriers.filter((b) => b.alive).map((b) => [b.uid, b.data.id, Math.round(b.x), Math.round(b.y), b.lane, r1(b.hp), b.owner, upKey(b.up)]),
       P: g.pickups.filter((p) => p.alive).map((p) => [p.uid, Math.round(p.x), Math.round(p.y), p.value, p.kind]),
       O: g.obstacles.map((o) => (o.alive ? r1(o.hp) : -1)),
       U: (g as unknown as { unitTiers: Record<string, number> }).unitTiers,
@@ -624,9 +629,9 @@ export class Sync {
   private syncTowers(T: unknown[][]) {
     const g = this.g, seen = new Set<number>();
     for (const row of T) {
-      const [uid, id, c, r, tier, owner, targeting, hp, dis, acd, sweep, crates, pby, aim, tx, ty, fu, br] = row as [number, string, number, number, number, number, Tower['targeting'], number, number, number, number, number, number, number, number?, number?, number?, number?];
+      const [uid, id, c, r, , owner, targeting, hp, dis, acd, sweep, crates, pby, aim, tx, ty, fu, up, inv] = row as [number, string, number, number, number, number, Tower['targeting'], number, number, number, number, number, number, number, number?, number?, number?, string?, number?];
       seen.add(uid);
-      let t = this.h2l.get(uid) as Tower | undefined;
+      let t = this.h2l.get(uid) as Tower | undefined; const born = !t;
       if (!t) {
         const fp = towerById(id).footprint ?? 1;
         for (const q of g.grid.area(c, r, fp)) { const occ = g.grid.occupant(q.c, q.r); if (occ && !this.l2h.has(occ)) g.grid.release(q.c, q.r); }
@@ -643,18 +648,11 @@ export class Sync {
         const q = g.grid.cellCenter(c, r); t.x = q.x; t.y = q.y; g.occupyTower(t);
         t.slide = { fx, fy, tx: q.x, ty: q.y, t: 0, dur: 0.6 };
       }
-      if (t.tier > tier && t.data.tiers[tier] && !t.fused) { // client got ahead (rejected optimistic upgrade / corruption): host wins
-        t.tier = tier; t.invested = t.data.tiers.slice(0, tier + 1).reduce((a2, n) => a2 + n.cost, 0); t.health.setBase(t.data.tiers[tier].maxHp, 0);
-        (t as unknown as { attachModules(): void }).attachModules(); t.cover?.aura.refresh(); t.flora?.aura.refresh();
+      if (up && up !== upKey(t.up)) { // the host's build is the build: show what was just bought
+        const was = t.up, seenIt = born ? null : [0, 1, 2].find((i) => +up[i] > was[i]); t.loadUp(g, up); if (seenIt != null) { t.showUp(g, seenIt); g.sfx('upgrade'); }
       }
-      if (br != null && br >= 0 && t.branch !== br) { t.branch = br; (t as unknown as { attachModules(): void }).attachModules(); } // t105 branch
-      while (t.tier < tier) { // replay the tier-up locally (no spend)
-        const n = t.data.tiers[t.tier + 1]; t.tier++; t.invested += n.cost; t.health.setBase(n.maxHp, 0);
-        (t as unknown as { attachModules(): void }).attachModules(); t.cover?.aura.refresh(); t.flora?.aura.refresh();
-        g.fx({ kind: 'ring', x: t.x, y: t.y, r: 40, color: n.visual.glow ?? '#fff', dur: 0.6 });
-        g.fx({ kind: 'text', x: t.x, y: t.y - 40, text: n.name + '!', color: '#ffe27a', dur: 1 }); g.sfx('upgrade');
-      }
-      if (fu && !t.fused) { t.applyFusion(g, t.invested + fusionFee(t.data, t.branch)); g.sfx('upgrade'); } // t104 fused super-tower
+      if (fu && !t.fused) { t.applyFusion(g, 0); if (!born) g.sfx('upgrade'); } // t104 fused super-tower
+      if (inv != null) t.invested = inv;
       t.owner = owner; t.targeting = targeting; t.health.hp = hp; t.disabledT = dis;
       if (sweep && !t.sweep) { this.inExec = true; try { t.abilityCd = 0; ORIG['tw.useAbility'].call(t, g); } finally { this.inExec = false; } }
       t.abilityCd = acd;
@@ -736,10 +734,11 @@ export class Sync {
   }
   private syncBarriers(X: unknown[][]) {
     const g = this.g, seen = new Set<number>();
-    for (const [uid, id, x, y, lane, hp, owner] of X as [number, string, number, number, number, number, number][]) {
+    for (const [uid, id, x, y, lane, hp, owner, up] of X as [number, string, number, number, number, number, number, string?][]) {
       seen.add(uid);
       let b = this.h2l.get(uid) as Barrier | undefined;
       if (!b) { b = new Barrier(towerById(id), x, y, lane); g.barriers.push(b); this.map(uid, b); }
+      if (up && up !== upKey(b.up)) { const was = b.up, now = cleanUp(up); b.setUp(now); const p = [0, 1, 2].find((i) => now[i] > was[i]); if (p != null && was !== now) { b.showUp(g, p); g.sfx('upgrade'); } }
       b.hp = hp; b.owner = owner;
     }
     for (const b of g.barriers) { const u = this.l2h.get(b); if (u === undefined || !seen.has(u)) { b.alive = false; g.fx({ kind: 'boom', x: b.x, y: b.y, r: 30, dur: 0.35 }); } }
@@ -766,7 +765,7 @@ export class Sync {
   digest() {
     const g = this.g;
     return {
-      towers: g.towers.filter((t) => t.alive).map((t) => `${t.data.id}@${t.cell.c},${t.cell.r}:${t.tier}:${t.owner}`).sort(),
+      towers: g.towers.filter((t) => t.alive).map((t) => `${t.data.id}@${t.cell.c},${t.cell.r}:${upKey(t.up)}${t.fused ? 'F' : ''}:${t.owner}`).sort(),
       buildings: g.buildings.filter((b) => b.alive).map((b) => `${b.data.id}:${b.tier}:${b.owner}`).sort(),
       squads: g.squads.filter((s) => s.alive).map((s) => `${s.data.id}:${s.owner}:${s.units.length}`).sort(),
       enemies: g.enemies.filter((e) => e.alive).length,
