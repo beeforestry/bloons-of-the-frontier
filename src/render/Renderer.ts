@@ -7,7 +7,7 @@ import { scaledRange, SCALE } from '../core/scale';
 import { SIGNAL } from '../overrun/Rounds';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
-import { buildMark, PATHS, upCount, type Up } from '../data/paths';
+import { buildMark, isLine, PATHS, upCount, type Up } from '../data/paths';
 import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { RIFT, type Flight, type Wreck } from '../game/rift';
@@ -1014,7 +1014,7 @@ export class Renderer {
     this.topY = t.y - top; this.towerImg(t.data.sprite, t.data.lookTier ?? t.tier, t.x, t.y, t.t.visual, t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged });
     if (t.hypno) { const n = t.hypno.mine.filter((e) => e.alive).length; if (n) this.label(t.x, t.y - 44, '🌀'.repeat(n), '#ff7ae6', 11); }
     c.globalAlpha = 1;
-    this.stepPips(t.x, t.y + (big ? 74 : 26), t.data.id, t.up);
+    if (isLine(t.data.id)) this.pips(t.x, t.y + (big ? 74 : 26), t.tier, t.t.visual.glow); else this.stepPips(t.x, t.y + (big ? 74 : 26), t.data.id, t.up);
     if (t.fused) this.fusedBadge(t.x + 22 * pw, t.y - top + 6);
     if (bm) this.specBadge(t.x - (t.fused ? 22 : -22) * pw, t.y - top + 6, bm.color, bm.glyph);
     if (t.possessedBy >= 0) this.possessBadge(t.x, t.y - top - 16, t.possessedBy);

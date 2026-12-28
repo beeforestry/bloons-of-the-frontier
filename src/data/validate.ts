@@ -17,7 +17,7 @@ import MIL_SPRITES from './military.sprites.json';
 import type { TowerData, TowerTier, UnitData, UnitTier } from '../core/types';
 import { TOWERS } from './towers';
 import { canFuseType, fusedTier } from './fusion';
-import { PATHS, allBuilds, buildTier, canStep, mainPath, parseOps, upCount, upKey, type Up } from './paths';
+import { PATHS, allBuilds, buildTier, canStep, isLine, lookTier, mainPath, nextStep, parseOps, stepUp, upKey } from './paths';
 import './upgrades';
 import { RECIPES, recipeParents, recipeFee } from './recipes';
 import { HIDDEN_TOWERS } from './towers';
@@ -105,6 +105,7 @@ export function validateTower(t: TowerData): Issue[] {
   if (t.kind === 'hypno' && !base.hypno) bad(0, 'hypno tower without hypno stats');
   if (t.kind === 'path' && !base.barrier) bad(0, 'path object without barrier stats');
   const ps = PATHS[t.id];
+  if (!isLine(t.id)) {
   if (!ps || ps.length !== 3 || ps.some((p) => p.steps.length !== 3)) { bad(0, 'needs three upgrade paths of three steps'); return out; }
   const names = ps.flatMap((p) => p.steps.map((s) => s.name)); if (new Set(names).size !== 9) bad(0, 'two upgrades share a name');
   if (new Set(ps.map((p) => p.color)).size !== 3 || new Set(ps.map((p) => p.icon)).size !== 3) bad(0, 'two paths look the same');
@@ -113,11 +114,12 @@ export function validateTower(t: TowerData): Issue[] {
     if (!s.blurb || s.blurb.length > 96) bad(i, `${s.name}: blurb missing or too long for a phone (${s.blurb?.length})`);
     for (const [part, keys] of Object.entries(KEYS)) { const ops = (s as unknown as Record<string, string | undefined>)[part]; if (ops) for (const o of parseOps(ops)) if (!keys.split(' ').includes(o.k)) bad(i, `${s.name}: unknown stat ${part}.${o.k}`); }
   }));
+  }
   // every step from every build it can be bought in
   const seen = new Set<string>(), add = (label: string, sub: Issue[]) => { for (const x of sub) { const m = `${label}: ${x.msg}`; if (!seen.has(m)) { seen.add(m); out.push({ ...x, msg: m }); } } };
-  for (const u of allBuilds()) {
+  for (const u of allBuilds(t.id)) {
     const a = buildTier(t, u);
-    for (const p of [0, 1, 2]) if (canStep(u, p)) { const n = [...u] as Up; n[p]++; const sub: Issue[] = []; checkStep(t.id, upCount(n), a, buildTier(t, n), sub); add(`${upKey(u)} -> ${ps[p].steps[u[p]].name}`, sub); }
+    for (const p of [0, 1, 2]) if (canStep(u, p, t.id)) { const n = stepUp(u, p, t.id), sub: Issue[] = []; checkStep(t.id, lookTier(n), a, buildTier(t, n), sub); add(`${upKey(u)} -> ${nextStep(t.id, u, p)!.name}`, sub); }
     // t104: fused must be strictly better than the build it came from, and bigger
     if (mainPath(u) != null && canFuseType(t)) { const f = fusedTier(t, u), sub: Issue[] = []; checkStep(t.id, 9, a, f, sub); if (!((f.visual.scale ?? 1) > (a.visual.scale ?? 1))) sub.push({ owner: t.id, tier: 9, msg: 'fused model is not bigger' }); add(`fused ${upKey(u)}`, sub); }
   }
@@ -192,7 +194,7 @@ export function validateAll(): Issue[] {
     if (h.tiers.length !== 1) out.push({ owner: r.id, tier: 0, msg: 'recipe tower must have exactly one tier' });
     const hp = towerPower(h.tiers[0]);
     for (const pd of recipeParents(r)) {
-      const done = allBuilds().filter((u) => mainPath(u) != null).map((u) => buildTier(pd, u)), best = Math.max(...done.map(towerPower)), lt = done.reduce((a, x) => (x.maxHp > a.maxHp ? x : a));
+      const done = allBuilds(pd.id).filter((u) => mainPath(u) != null).map((u) => buildTier(pd, u)), best = Math.max(...done.map(towerPower)), lt = done.reduce((a, x) => (x.maxHp > a.maxHp ? x : a));
       if (!(hp > best * 1.1)) out.push({ owner: r.id, tier: 0, msg: `not clearly stronger than parent ${pd.id} (${hp.toFixed(1)} vs ${best.toFixed(1)})` });
       if (h.tiers[0].maxHp <= lt.maxHp) out.push({ owner: r.id, tier: 0, msg: `HP not above parent ${pd.id}` });
       if ((h.tiers[0].visual.scale ?? 1) <= (lt.visual.scale ?? 1)) out.push({ owner: r.id, tier: 0, msg: `does not look bigger than parent ${pd.id}` });

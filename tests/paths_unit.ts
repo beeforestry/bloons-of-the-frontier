@@ -1,11 +1,11 @@
-// Three upgrade paths of three steps for every tower, without a browser: npx tsx tests/paths_unit.ts [part]
+// Three upgrade paths of three steps for every tower, without a browser: npm run test:paths -- [part]
 // The rule, every purchase, what the texts promise, every mode, AI squadmates, saves (old ones too), a host with a guest, fusion.
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/Game';
 import { applySave, snapshot, type SaveData } from '../src/game/Save';
 import { resolveMap } from '../src/data/maps';
 import { TOWERS, towerById } from '../src/data/towers';
-import { PATHS, allBuilds, buildTier, canStep, cleanUp, openPaths, planNext, shut, stepAt, upCount, upFromTier, upKey, upSpent, type Up } from '../src/data/paths';
+import { PATHS, allBuilds, buildTier, canStep, cleanUp, isLine, openPaths, planNext, shut, stepAt, upCount, upFromTier, upKey, upSpent, type Up } from '../src/data/paths';
 import { fusedTier, fusionFee } from '../src/data/fusion';
 import { RECIPES } from '../src/data/recipes';
 import { OV_SHOP } from '../src/overrun/data';
@@ -31,15 +31,15 @@ function spot(g: Game, id: string) {
   assert(best, `a spot for ${id} on ${g.map.id}`); spotCache.set(key, best!); return best!;
 }
 const place = (g: Game, id: string, at = spot(g, id)): Tower => { const c = g.placementSpot(id, at); assert(c, id); const t = g.placeTower(id, c!); assert(t, id); return t!; };
-const REAL = TOWERS.filter((t) => !t.hidden), STAND = REAL.filter((t) => t.kind !== 'path'), ROAD = REAL.filter((t) => t.kind === 'path');
+const REAL = TOWERS.filter((t) => !t.hidden), STAND = REAL.filter((t) => t.kind !== 'path' && !isLine(t.id)), ROAD = REAL.filter((t) => t.kind === 'path');
 const eq = (a: number, b: number, m: string) => assert(Math.abs(a - b) < 0.011, `${m}: ${a} is not ${b}`);
 /** Walk a tower to `up` the way a player would, step by step. */
 const buy = (g: Game, t: { up: Up; canUp(p: number): boolean; upgrade(g: Game, p?: number): boolean }, up: Up) => { for (let n = 1; n <= 3; n++) for (let p = 0; p < 3; p++) if (up[p] >= n) assert(t.upgrade(g, p), `path ${p} step ${n}`); assert.equal(upKey(t.up), upKey(up)); };
 
 part('rule', () => {
   assert.equal(REAL.length, 33); let names = new Set<string>(), n = 0;
-  for (const d of REAL) { const ps = PATHS[d.id]; assert.equal(ps?.length, 3, d.id); for (const p of ps) { assert.equal(p.steps.length, 3, d.id); for (const s of p.steps) { n++; assert(s.cost > 0 && s.blurb.length > 8); names.add(d.id + s.name); } } }
-  assert.equal(n, 33 * 9); assert.equal(names.size, n, 'nine different names per tower');
+  for (const d of REAL) { if (isLine(d.id)) continue; const ps = PATHS[d.id]; assert.equal(ps?.length, 3, d.id); for (const p of ps) { assert.equal(p.steps.length, 3, d.id); for (const s of p.steps) { n++; assert(s.cost > 0 && s.blurb.length > 8); names.add(d.id + s.name); } } }
+  assert.equal(n, 32 * 9, 'all but the tank'); assert.deepEqual(REAL.filter((d) => isLine(d.id)).map((d) => d.id), ['unsc_tank']); assert.equal(names.size, n, 'nine different names per tower');
   const all = allBuilds(), full = all.filter((u) => !openPaths(u).length).map(upKey).sort();
   assert.deepEqual(full, ['023', '032', '203', '230', '302', '320']); assert(all.every((u) => u.filter((x) => x > 0).length <= 2 && u.filter((x) => x === 3).length <= 1 && upCount(u) <= 5));
   assert.equal(shut([2, 1, 0], 2), 'third'); assert.equal(shut([3, 2, 0], 1), 'side'); assert.equal(shut([3, 2, 0], 0), 'done'); assert.equal(shut([2, 2, 0], 0), '');
@@ -140,7 +140,7 @@ part('support', () => { // farms, auras, cover, abilities, moving, discounts: wh
 
 part('fusion', () => {
   const g = fresh(), twin = (id: string, id2 = id): [Tower, Tower] | null => { const a = place(g, id); for (let r = 20; r < 160; r += 4) for (let k = 0; k < 24; k++) { const c = g.placementSpot(id2, { x: a.x + Math.cos(k * 0.262) * r, y: a.y + Math.sin(k * 0.262) * r }); if (c && Math.hypot((c.x ?? 0) - a.x, (c.y ?? 0) - a.y) <= g.towerRadius(id) + g.towerRadius(id2) + 20) { const b = g.placeTower(id2, c); if (b) return [a, b]; } } g.sellTower(a); return null; };
-  for (const id of ['dart_monkey', 'unsc_tank', 'tesla_coil', 'sunflower']) {
+  for (const id of ['dart_monkey', 'unsc_heli', 'tesla_coil', 'sunflower']) {
     const pair = twin(id); assert(pair, `${id}: two side by side`); const [a, b] = pair!; assert.equal(g.fusionPartner(a), null); a.setUp(g, [3, 1, 0]); b.setUp(g, [0, 3, 0]); assert.equal(g.fusionPartner(a), null, 'different paths do not fuse'); assert(!g.fuseTowers(a, b)); b.setUp(g, [2, 0, 0]); assert.equal(g.fusionPartner(a), null, 'an unfinished one does not fuse');
     b.setUp(g, [3, 0, 2]); assert.equal(g.fusionPartner(a), b); const had = g.res.credits, inv = a.invested + b.invested, was = a.t; assert(g.fuseTowers(a, b)); eq(had - g.res.credits, fusionFee(a.data, [3, 1, 0]), 'fee'); assert(a.fused && !b.alive); assert.equal(upKey(a.up), '310'); assert.equal(a.t, fusedTier(a.data, a.up)); if (was.combat) assert(a.t.combat!.damage > was.combat.damage); assert(a.invested >= inv);
     assert(a.upgrade(g, 1), 'a fused tower may still finish its second path'); assert.equal(upKey(a.up), '320'); assert(a.fused); assert(!a.canUp(2)); g.sellTower(a);
@@ -163,7 +163,7 @@ part('modes', () => { // a purchase of every path in every mode, by hand and by 
   for (const [name, o] of [['timed', { minutes: 10 }], ['no limit', { minutes: -1 }], ['Hive Rounds', { minutes: 0, hiveRounds: true }], ['Last Signal', { minutes: 0, rounds: true }]] as const) {
     const g = new Game(resolveMap('tropical')); g.mode = 'overrun' as never; const ov = new Overrun(g, { humans: [0], localPid: 0, bots: 0, ...o }); assert.equal(ov.action(0, 'pick', { id: 'marine' }), ''); ov.pack = { update() {}, heading: () => null, size: 0, steered: 0 } as never; ov.noSpawn = true; ov.noEvents = true;
     const p = ov.me!, u = p.unit!, keep = () => { u.health.hp = u.health.max; u.dropT = 0; }; run(g, 0.5, keep); assert.equal(ov.phase, 'live', name);
-    for (const it of OV_SHOP) { // every tower survival sells
+    for (const it of OV_SHOP) { if (isLine(it.id)) continue; // every tower survival sells
       p.points = 1e6; let why = 'no spot'; for (let d = 60; d < 420 && why; d += 20) for (let a = 0; a < 24 && why; a++) why = ov.place(p, it.id, { x: u.x + Math.cos(a * 0.262) * d, y: u.y + Math.sin(a * 0.262) * d }); if (why) { if (/water/i.test(why)) continue; assert.fail(`${name} ${it.id}: ${why}`); }
       const t = g.towers.find((x) => x.data.id === it.id)!, x0 = u.x, y0 = u.y; u.x = t.x + 20; u.y = t.y; let spent = 0;
       for (const b of [0, 0, 1, 1, 0]) { const c = ov.towerUpCost(t, b); assert(c > 0 && isFinite(c) && c % 10 === 0 || isFinite(c), `${name} ${it.id}`); p.points = c - 1; assert.match(ov.action(0, 'upgrade', { uid: t.uid, b }), /Need/); p.points = c; assert.equal(ov.action(0, 'upgrade', { uid: t.uid, b }), '', `${name} ${it.id} path ${b}`); assert.equal(p.points, 0); spent += c; }
@@ -175,6 +175,32 @@ part('modes', () => { // a purchase of every path in every mode, by hand and by 
       for (const [cut, want] of [[false, '103'], [true, '030']] as const) { const c = JSON.parse(JSON.stringify(ck)) as OvSave; if (cut) { c.tw[0] = c.tw[0].slice(0, 6) as never; c.tw[0][3] = 2; c.tw[0][4] = 1; } const g2 = new Game(resolveMap('tropical')); g2.mode = 'overrun' as never; const o2 = new Overrun(g2, { humans: [0], localPid: 0, bots: 0, ...o }); o2.restore(c); assert.equal(g2.towers.length, 1); assert.equal(upKey(g2.towers[0].up), want); }
     }
   }
+});
+
+part('tank', () => { // the Battle Tank keeps its single line: tier 2, then one of two last tiers, with the prices and numbers it always had
+  const T = 'unsc_tank', d = towerById(T), twin = (g: Game, a: Tower) => { for (let r = 40; r < 260; r += 6) for (let k = 0; k < 24; k++) { const c = g.placementSpot(T, { x: a.x + Math.cos(k * 0.262) * r, y: a.y + Math.sin(k * 0.262) * r }); if (c && Math.hypot((c.x ?? 0) - a.x, (c.y ?? 0) - a.y) <= g.towerRadius(T) * 2 + 20) { const b = g.placeTower(T, c); if (b) return b; } } throw new Error('no room for a second tank'); };
+  assert.deepEqual(allBuilds(T).map(upKey), ['000', '200', '300', '030']);
+  for (const [b, key, name, dmg, rate, range, splash] of [[0, '300', 'Siege Breaker', 22.8, 0.75, 275, 74.1], [1, '030', 'Hunter Killer', 20, 0.91, 286, 65]] as const) {
+    const g = fresh(), t = place(g, T); assert.equal(t.t.combat!.splash, 45); assert.deepEqual(t.open, [0]); assert(!t.upgrade(g, 1) && !t.upgrade(g, 2)); assert.deepEqual(pathRows(T, t.up).map((r) => [r.p, r.step?.name]), [[0, 'Main Battle Tank']]);
+    let had = g.res.credits; assert(t.upgrade(g, 0)); eq(had - g.res.credits, 950, 'tier 2'); assert.equal(t.tier, 1); assert.equal(t.t.name, 'Main Battle Tank'); assert.deepEqual(t.open, [0, 1]); assert.deepEqual(pathRows(T, t.up).map((r) => r.step?.name), ['Siege Breaker', 'Hunter Killer']); assert.equal(t.after(b).name, name);
+    had = g.res.credits; assert(t.upgrade(g, b)); eq(had - g.res.credits, 2200, name); assert.equal(upKey(t.up), key); assert.equal(t.tier, 2); assert.equal(t.t.name, name); assert.deepEqual(t.open, []); assert(!t.upgrade(g) && !t.upgrade(g, 1 - b)); assert.equal(t.invested, 1100 + 950 + 2200);
+    const c = t.t.combat!; eq(c.damage, dmg, 'damage'); eq(c.fireRate, rate, 'rate'); eq(c.range, range, 'range'); eq(c.splash!, splash, 'splash'); eq(c.secondary!.damage, 1.5, 'roof gunner'); assert.equal(t.elem, 'burn');
+    const s = JSON.parse(JSON.stringify(snapshot(g, 'medium' as never))) as SaveData, back = (x: SaveData) => { const h = fresh(); applySave(h, x); return h.towers[0]; }; assert.equal(upKey(back(s).up), key); assert.equal(back(s).t.name, name);
+    const o = JSON.parse(JSON.stringify(s)) as SaveData; o.towers = [{ ...o.towers[0], tier: 2, br: b } as never]; delete (o.towers[0] as { up?: string }).up; assert.equal(upKey(back(o).up), key, 'a save from before the paths'); (o.towers[0] as { tier: number }).tier = 1; assert.equal(upKey(back(o).up), '200');
+    const t2 = twin(g, t); t2.setUp(g, [...(b ? [3, 0, 0] : [0, 3, 0])] as Up); assert.equal(g.fusionPartner(t), null); t2.setUp(g, t.up); assert.equal(g.fusionPartner(t), t2); had = g.res.credits; assert(g.fuseTowers(t, t2)); eq(had - g.res.credits, 1700, 'fusion fee'); assert(t.fused); assert.equal(t.t.name, name + ' ★ Fused'); assert.deepEqual(t.open, []); assert(back(JSON.parse(JSON.stringify(snapshot(g, 'medium' as never))) as SaveData).fused);
+    const v = fresh(), w = place(v, T); w.setUp(v, t.up); const nl = v.nearestLane(w), q = v.paths[nl.lane].at(nl.d), e = v.spawnEnemy('charger', nl.d, 0, nl.lane, 1); e.maxHp = e.hp = 1e5; run(v, 6, () => pin(e, q.x, q.y)); assert(e.hp < 1e5 - 50, 'it shoots'); assert(e.el.burn > 0, 'and burns');
+  }
+  for (let s = 0; s < 6; s++) { const u = fresh(), t = place(u, T); assert(t.upgrade(u)); assert(t.upgrade(u)); assert(t.main != null); assert(!t.upgrade(u)); }
+  for (const bad of ['110', '320', '333', '100', 'x', null]) assert(allBuilds(T).some((u) => upKey(u) === upKey(cleanUp(bad, T))));
+  { const g = fresh(); g.mode = 'versus' as never; g.versus = new Versus(300, 0, 1) as never; const t = place(g, T); assert(t.upgrade(g, 0) && t.upgrade(g, 1)); run(g, 2); }
+  const it = OV_SHOP.find((s) => s.id === T);
+  if (it) for (const b of [0, 1]) {
+    const g = new Game(resolveMap('tropical')); g.mode = 'overrun' as never; const ov = new Overrun(g, { humans: [0], localPid: 0, bots: 0, minutes: 10 }); ov.action(0, 'pick', { id: 'marine' }); ov.pack = { update() {}, heading: () => null, size: 0, steered: 0 } as never; ov.noSpawn = true; ov.noEvents = true; const p = ov.me!, u = p.unit!; run(g, 0.5);
+    p.points = 1e6; let why = 'x'; for (let r = 60; r < 600 && why; r += 20) for (let a = 0; a < 24 && why; a++) why = ov.place(p, T, { x: u.x + Math.cos(a * 0.262) * r, y: u.y + Math.sin(a * 0.262) * r }); assert.equal(why, ''); const t = g.towers[0]; u.x = t.x + 20; u.y = t.y;
+    assert.equal(ov.towerUpCost(t, 0), Math.round((950 / 1100) * it.cost / 10) * 10); assert.notEqual(ov.action(0, 'upgrade', { uid: t.uid, b: 1 }), ''); assert.equal(ov.action(0, 'upgrade', { uid: t.uid, b: 0 }), ''); assert.equal(ov.towerUpCost(t, b), it.cost * 2 - (it.cost * 2) % 10); assert.equal(ov.action(0, 'upgrade', { uid: t.uid, b }), ''); assert.equal(upKey(t.up), b ? '030' : '300'); assert.equal(ov.action(0, 'upgrade', { uid: t.uid, b: 0 }), 'Already fully upgraded');
+    const g2 = new Game(resolveMap('tropical')); g2.mode = 'overrun' as never; const o2 = new Overrun(g2, { humans: [0], localPid: 0, bots: 0, minutes: 10 }); o2.restore(JSON.parse(JSON.stringify(ov.checkpoint())) as OvSave); assert.equal(upKey(g2.towers[0].up), upKey(t.up));
+  }
+  console.log('   survival', it ? `sells it for ${it.cost} ★` : 'does not sell it');
 });
 
 part('bots', () => { // AI squadmates walk to their towers and follow a sensible plan to the end
@@ -196,8 +222,9 @@ part('online', () => { // a host and a guest in one process, wired to each other
     for (const p of [0, 0, 1, 0, 1]) { const cost = ct.upCost(cg, p); assert(isFinite(cost)); assert(ct.upgrade(cg, p)); tick(0.3); assert.equal(upKey(ct.up), upKey(ht.up)); eq(had - paid(), cost, `${mode} pays`); had = paid(); } assert.equal(upKey(ht.up), '320'); assert.equal(ct.t.name, ht.t.name); assert.equal(ct.invested, ht.invested); assert.equal(ct.sellValue, ht.sellValue); assert.equal(host.creditsOf(0), others);
     assert(!ct.upgrade(cg, 2) || (tick(0.3), upKey(ht.up) === '320'), 'the third path stays shut'); tick(0.3); assert.equal(upKey(ct.up), '320');
     cg.placeBarrier('wallnut_barrier', cg.paths[0].at(900)); tick(0.4); const cb = cg.barriers[0], hb = hg.barriers[0]; assert(cb && hb); had = paid(); const bc = cb.upCost(cg, 1); cb.upgrade(cg, 1); tick(0.3); assert.equal(upKey(hb.up), '010'); assert.equal(upKey(cb.up), '010'); eq(had - paid(), bc, 'the Oakshield upgrade'); assert.equal(cb.maxHp, hb.maxHp);
+    { host.exec(0, 'placeTower', ['unsc_tank', hg.placementSpot('unsc_tank', spot(hg, 'unsc_tank'))]); tick(0.3); const mine = hg.towers.find((t) => t.data.id === 'unsc_tank'), seen = cg.towers.find((t) => t.data.id === 'unsc_tank'); if (mode === 'coop') assert(mine && seen); if (mine && seen) { for (const [p, key] of [[0, '200'], [1, '030']] as const) { host.exec(0, 'tw.upgrade', [mine, p]); tick(0.3); assert.equal(upKey(mine.up), key); assert.equal(upKey(seen.up), key, 'the guest sees the tank grow'); assert.equal(seen.t.name, mine.t.name); } host.exec(0, 'sellTower', [mine]); tick(0.3); } others = host.creditsOf(0); }
     if (mode === 'coop') { // not somebody else's
-      host.exec(0, 'placeTower', ['unsc_tank', hg.placementSpot('unsc_tank', spot(hg, 'unsc_tank'))]); tick(0.3); const mine = hg.towers.find((t) => t.owner === 0)!, seen = cg.towers.find((t) => t.owner === 0)!; assert(mine && seen); seen.upgrade(cg, 0); tick(0.3); assert.equal(upKey(mine.up), '000', "a guest can't upgrade the host's tower"); host.exec(0, 'tw.upgrade', [mine, 2]); tick(0.3); assert.equal(upKey(seen.up), '001');
+      host.exec(0, 'placeTower', ['tesla_coil', hg.placementSpot('tesla_coil', spot(hg, 'tesla_coil'))]); tick(0.3); const mine = hg.towers.find((t) => t.owner === 0)!, seen = cg.towers.find((t) => t.owner === 0)!; assert(mine && seen); seen.upgrade(cg, 0); tick(0.3); assert.equal(upKey(mine.up), '000', "a guest can't upgrade the host's tower"); host.exec(0, 'tw.upgrade', [mine, 2]); tick(0.3); assert.equal(upKey(seen.up), '001');
       others = host.creditsOf(1);
     }
     const lg = new Game(resolveMap('tropical')), ln = net('client'); const late = new Sync(lg, ln as never, S, P, 1); hn.send = hn.broadcast = ((...a: unknown[]) => { ln.onMsg(0, wire(a[a.length - 1] as Msg)); }) as never; for (let t = 0; t < 0.4; t += DT) { hg.update(DT); host.update(DT); } assert.equal(upKey(lg.towers.find((t) => t.owner === 1)!.up), '320', 'somebody who comes back sees the upgrades'); assert.equal(upKey(lg.barriers[0].up), '010');

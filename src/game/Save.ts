@@ -4,7 +4,7 @@
 // A save that fails the version / map-size check is ignored (and cleared).
 // =============================================================================
 import { fusionFee } from '../data/fusion';
-import { cleanUp, mainPath, upFromTier, upKey } from '../data/paths';
+import { buyOrder, cleanUp, mainPath, upFromTier, upKey } from '../data/paths';
 import type { Game } from './Game';
 import type { TargetingMode } from '../core/types';
 import type { DifficultyId } from '../data/difficulty';
@@ -72,8 +72,8 @@ export function applySave(g: Game, s: SaveData) {
       // exact spot first; fall back to the saved cell (legacy cell-centre placements can fail the stricter free-spot check)
       const tw = (t.x !== undefined && !g.gridKind(t.id) ? g.placeTower(t.id, { c: t.c, r: t.r, x: t.x, y: t.y }) : null) ?? g.placeTower(t.id, { c: t.c, r: t.r }); if (!tw) continue;
       // before the paths a tower had tiers and a branch: tier 2 = two steps, the last tier = that path finished (nothing is lost)
-      const up = t.up != null ? cleanUp(t.up) : upFromTier(t.tier, t.br);
-      for (let n = 1; n <= 3; n++) for (const p of [0, 1, 2]) if (up[p] >= n) tw.upgrade(g, p);
+      const up = t.up != null ? cleanUp(t.up, t.id) : upFromTier(t.tier, t.br);
+      for (const p of buyOrder(up, t.id)) tw.upgrade(g, p);
       if (t.fu && mainPath(tw.up) != null) tw.applyFusion(g, tw.invested + fusionFee(tw.data, tw.up)); // t104: fused tower = two towers + fee
       tw.targeting = t.tg;
     } catch { /* tower id gone */ }

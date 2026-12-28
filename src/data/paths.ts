@@ -28,6 +28,19 @@ export type PathSet = [UpPath, UpPath, UpPath];
 
 /** Filled by src/data/upgrades/index.ts. */
 export const PATHS: Record<string, PathSet> = {};
+
+// ------------------------------------------------------------------ a tower that still has one line of upgrades
+/** Tier 2, then one of two last tiers. In `up` that is 2-0-0 and then 3-0-0 or 0-3-0, the same builds old saves turn into,
+ *  so saves, rooms, fusion and the "finished path" work as for every other tower. */
+export interface Line { second: TowerTier; last: { icon: string; color: string; tier: TowerTier }[] }
+/** Filled by src/data/upgrades/index.ts. */
+export const LINES: Record<string, Line> = {};
+export const isLine = (id: string) => !!LINES[id];
+/** The line as two "paths", so that everything that reads names, colours and prices finds them in PATHS. */
+export function linePaths(l: Line): PathSet {
+  const two: Step = { name: l.second.name, cost: l.second.cost, blurb: l.second.blurb };
+  return l.last.map(({ icon, color, tier }) => ({ key: tier.name, name: tier.name, icon, color, steps: [two, two, { name: tier.name, cost: tier.cost, blurb: tier.blurb, c: tier.combat?.status ? `status=${tier.combat.status}` : undefined }] })) as unknown as PathSet;
+}
 export const pathsFor = (id: string): PathSet | null => PATHS[id] ?? null;
 
 export const MAX_STEP = 3, SIDE_STEP = 2;
@@ -55,16 +68,23 @@ export function shut(u: Up, p: number): Shut {
   if (u[p] >= SIDE_STEP && u.some((n, i) => i !== p && n >= MAX_STEP)) return 'side';
   return '';
 }
-export const canStep = (u: Up, p: number) => p >= 0 && p < 3 && !shut(u, p);
-export const openPaths = (u: Up): number[] => [0, 1, 2].filter((p) => canStep(u, p));
+export const canStep = (u: Up, p: number, id = '') => (isLine(id) ? (u[0] === 2 ? p === 0 || p === 1 : p === 0 && !upCount(u)) : p >= 0 && p < 3 && !shut(u, p));
+export const openPaths = (u: Up, id = ''): number[] => [0, 1, 2].filter((p) => canStep(u, p, id));
+/** The build after one more step on path `p`. */
+export function stepUp(u: Up, p: number, id = ''): Up {
+  if (isLine(id)) return u[0] === 2 ? (p === 1 ? [0, 3, 0] : [3, 0, 0]) : [2, 0, 0];
+  const n = [...u] as Up; n[p]++; return n;
+}
 /** A build that the rule allows (saves and the network are checked with this). */
-export function cleanUp(v: unknown): Up {
+export function cleanUp(v: unknown, id = ''): Up {
   const u = noUp(), want = Array.isArray(v) ? v : typeof v === 'string' ? [...v].map(Number) : [];
+  if (isLine(id)) return want[1] >= 3 ? [0, 3, 0] : want[0] >= 3 ? [3, 0, 0] : want[0] > 0 || want[1] > 0 ? [2, 0, 0] : u;
   for (let n = 1; n <= MAX_STEP; n++) for (let p = 0; p < 3; p++) if ((Number(want[p]) || 0) >= n && u[p] === n - 1 && canStep(u, p)) u[p] = n;
   return u;
 }
 /** Every build the rule allows. */
-export function allBuilds(): Up[] {
+export function allBuilds(id = ''): Up[] {
+  if (isLine(id)) return [[0, 0, 0], [2, 0, 0], [3, 0, 0], [0, 3, 0]];
   const out: Up[] = [];
   for (let a = 0; a <= 3; a++) for (let b = 0; b <= 3; b++) for (let c = 0; c <= 3; c++) { const u: Up = [a, b, c]; if (upKey(cleanUp(u)) === upKey(u)) out.push(u); }
   return out;
@@ -77,7 +97,8 @@ export function upFromTier(tier: number, branch?: number | null): Up {
 }
 /** What a tower nobody chooses for goes for (AI squadmates, "upgrade all"): one path to the end, a second one along the way.
  *  Four times out of five one of the first two paths leads (the plain fighting ones); the third is usually about reach, marks or helping others. */
-export function planNext(u: Up, seed: number): number | null {
+export function planNext(u: Up, seed: number, id = ''): number | null {
+  if (isLine(id)) return !upCount(u) ? 0 : u[0] === 2 ? Math.abs(Math.floor(seed)) % 2 : null;
   const s = Math.abs(Math.floor(seed)) || 0, lead = leadPath(u), main = lead ?? [0, 1, 0, 1, 2][s % 5];
   let side = [0, 1, 2].find((p) => p !== main && u[p] > 0); if (side == null) side = main === 2 ? s % 2 : s % 3 === 0 ? 2 : 1 - main;
   const order = u[main] < 2 ? [main] : u[side] < 1 ? [side, main] : u[main] < 3 ? [main] : [side];
@@ -117,10 +138,13 @@ function build(base: object | undefined, ops: Op[], part = ''): Num | undefined 
 const PARTS = [['c', 'combat'], ['v', 'cover'], ['f', 'farm'], ['a', 'aura'], ['o', 'orbs'], ['h', 'hypno'], ['z', 'zone'], ['b', 'barrier']] as const;
 const cache = new Map<string, TowerTier>();
 /** The steps a build owns. */
-export function ownedSteps(id: string, u: Up): Step[] { const ps = PATHS[id]; return ps ? ps.flatMap((p, i) => p.steps.slice(0, u[i])) : []; }
+export function ownedSteps(id: string, u: Up): Step[] {
+  const ps = PATHS[id]; if (isLine(id)) { const m = leadPath(u); return m == null ? [] : u[m] >= 3 ? [ps[m].steps[0], ps[m].steps[2]] : [ps[m].steps[0]]; }
+  return ps ? ps.flatMap((p, i) => p.steps.slice(0, u[i])) : []; }
 /** The tower's stats, name and look for a build (cached; `cost` is the price of the base tower only). */
 export function buildTier(d: TowerData, u: Up): TowerTier {
   const base = d.tiers[0], n = upCount(u); if (!n || !PATHS[d.id]) return base;
+  if (isLine(d.id)) return u[1] >= 3 ? LINES[d.id].last[1].tier : u[0] >= 3 ? LINES[d.id].last[0].tier : LINES[d.id].second;
   const key = d.id + upKey(u); let t = cache.get(key); if (t) return t;
   const ps = PATHS[d.id], steps = ownedSteps(d.id, u), lead = ps[leadPath(u)!], best = bestStep(u), top = lead.steps[best - 1];
   t = { name: best >= MAX_STEP ? top.name : base.name, cost: base.cost, blurb: top.blurb, visual: { level: n, scale: SCALE[best], glow: lead.color },
@@ -142,6 +166,15 @@ export function buildElement(d: TowerData, u: Up): Element | undefined {
   return d.element;
 }
 export const stepAt = (id: string, p: number, i: number): Step | undefined => PATHS[id]?.[p]?.steps[i];
+/** What the next press on path `p` buys. */
+export const nextStep = (id: string, u: Up, p: number): Step | undefined => stepAt(id, p, isLine(id) && upCount(u) ? 2 : u[p]);
+/** The paths to press, in order, to get from a new tower to build `u`. */
+export function buyOrder(u: Up, id = ''): number[] {
+  if (isLine(id)) return [...(upCount(u) ? [0] : []), ...(mainPath(u) != null ? [mainPath(u)!] : [])];
+  return [1, 2, 3].flatMap((n) => [0, 1, 2].filter((p) => u[p] >= n));
+}
+/** "3/5 upgrades" (a tower on the old line: "Tier 2/3"). */
+export const upLabel = (id: string, u: Up) => (isLine(id) ? `Tier ${lookTier(u) + 1}/3` : `${upCount(u)}/5 upgrades`);
 /** What the build cost on top of the tower itself. */
 export const upSpent = (id: string, u: Up) => ownedSteps(id, u).reduce((a, s) => a + s.cost, 0);
 

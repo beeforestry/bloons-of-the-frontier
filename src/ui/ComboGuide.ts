@@ -2,7 +2,7 @@
 import { COMBOS, ELEMENTS, type ComboId } from '../systems/Elements';
 import { TOWERS, towerById } from '../data/towers';
 import { RECIPES, discovered, isDiscovered } from '../data/recipes';
-import { PATHS } from '../data/paths';
+import { PATHS, isLine } from '../data/paths';
 import { PROX } from '../systems/Proximity';
 import type { Element, TowerData } from '../core/types';
 
@@ -11,7 +11,7 @@ export function elementSources(el: Element): string[] {
   const out: string[] = [];
   for (const t of TOWERS) {
     if (t.element === el && t.tiers[0].combat?.status) { out.push(t.name); continue; }
-    const st = PATHS[t.id]?.flatMap((p) => p.steps).find((x) => (x.el ?? t.element) === el && /status[+=]/.test(x.c ?? '')); if (st) out.push(`${t.name} (${st.name})`);
+    const st = PATHS[t.id]?.flatMap((p) => p.steps).find((x) => (x.el ?? t.element) === el && /status[+=]/.test(x.c ?? '')); if (st) out.push(`${t.name} (${isLine(t.id) ? 'last upgrade' : st.name})`);
   }
   return out;
 }

@@ -24,7 +24,7 @@ import { gEject, type Garrisonable } from './Garrison';
 import { ABILITIES, SWEEP } from '../data/abilities';
 import { CHARM_BOSS_CD, LEECH, TOWER_HP } from '../overrun/data';
 import { fusedTier } from '../data/fusion';
-import { PATHS, buildElement, buildTier, canStep, cleanUp, lookTier, mainPath, noUp, openPaths, planNext, stepAt, upCount, upKey, type Up } from '../data/paths';
+import { PATHS, buildElement, buildTier, canStep, cleanUp, lookTier, mainPath, nextStep, noUp, openPaths, planNext, stepUp, upCount, upKey, type Up } from '../data/paths';
 import { NOVA_S, RAMP } from '../game/pathFx';
 
 /** t231: towers last longer: x6 health in survival, x2 on the lanes. */
@@ -115,14 +115,14 @@ export class Tower implements Buffable, Garrisonable {
   /** The finished path (0..2) or null: what fusing needs. */
   get main() { return mainPath(this.up); }
   /** What it would be after one more step on path `p`. */
-  after(p: number): TowerTier { const u = [...this.up] as Up; u[p]++; return this.fused ? fusedTier(this.data, u) : buildTier(this.data, u); }
+  after(p: number): TowerTier { const u = stepUp(this.up, p, this.data.id); return this.fused ? fusedTier(this.data, u) : buildTier(this.data, u); }
   /** Paths that can still take a step. */
-  get open(): number[] { return PATHS[this.data.id] ? openPaths(this.up) : []; }
-  canUp(p: number) { return !!PATHS[this.data.id] && canStep(this.up, p); }
+  get open(): number[] { return PATHS[this.data.id] ? openPaths(this.up, this.data.id) : []; }
+  canUp(p: number) { return !!PATHS[this.data.id] && canStep(this.up, p, this.data.id); }
   /** Price of the next step of path `p` in credits, with a Quartermaster's discount; Infinity = shut. */
-  upCost(g: Game, p: number) { return this.canUp(p) ? Math.max(5, Math.round((stepAt(this.data.id, p, this.up[p])!.cost * (1 - g.discountAt(this))) / 5) * 5) : Infinity; }
+  upCost(g: Game, p: number) { return this.canUp(p) ? Math.max(5, Math.round((nextStep(this.data.id, this.up, p)!.cost * (1 - g.discountAt(this))) / 5) * 5) : Infinity; }
   /** The next step for whoever doesn't choose (AI squadmates, tests): the same tower always follows the same plan. */
-  get plan() { return PATHS[this.data.id] ? planNext(this.up, this.uid) : null; }
+  get plan() { return PATHS[this.data.id] ? planNext(this.up, this.uid, this.data.id) : null; }
   /** Reaches true aircraft / the ground, by birth or by upgrade. */
   get antiAir() { return !!this.data.antiAir || !!this.t.combat?.air; }
   get hitsGround() { return (this.data.hitsGround ?? true) || !!this.t.combat?.ground; }
@@ -162,8 +162,8 @@ export class Tower implements Buffable, Garrisonable {
   /** One step up without paying (t193: survival pays in ★ through Overrun). */
   raise(g: Game, p?: number, paid?: number) {
     const path = p ?? this.plan; if (path == null || !this.canUp(path)) return;
-    const s = stepAt(this.data.id, path, this.up[path])!, n = [...this.up] as Up; n[path]++;
-    this.invested += paid ?? s.cost; this.setUp(g, n); this.showUp(g, path);
+    const s = nextStep(this.data.id, this.up, path)!, n = stepUp(this.up, path, this.data.id);
+    this.invested += paid ?? s.cost; this.setUp(g, n); this.showUp(g, n[path] ? path : 0);
   }
   /** Ring in the path's colour and the upgrade's name over the tower. */
   showUp(g: Game, path: number) {
@@ -172,7 +172,7 @@ export class Tower implements Buffable, Garrisonable {
     g.fx({ kind: 'text', x: this.x, y: this.y - 40, text: ps[path].steps[this.up[path] - 1].name + '!', color: '#ffe27a', dur: 1.2 });
   }
   /** A saved or networked build; anything the rule forbids is dropped. */
-  loadUp(g: Game, up: unknown) { const u = cleanUp(up); if (upKey(u) !== upKey(this.up)) this.setUp(g, u); return upCount(u); }
+  loadUp(g: Game, up: unknown) { const u = cleanUp(up, this.data.id); if (upKey(u) !== upKey(this.up)) this.setUp(g, u); return upCount(u); }
 
   /** t104: become the fused super-tower (no spend here: Game.fuseTowers pays the fee / Save + Sync replay it). */
   applyFusion(g: Game, addInvested: number) {
