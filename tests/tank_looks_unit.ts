@@ -12,7 +12,7 @@ import { driveBulwark, type BulwarkRig } from '../src/fps/bulwark3d';
 const looks = new Map<number, string[]>();
 for (const u of allBuilds()) { const k = artLook('unsc_tank', u); assert(k >= 0 && k <= 9, upKey(u)); (looks.get(k) ?? looks.set(k, []).get(k)!).push(upKey(u)); const p = leadPath(u); assert.equal(k, p == null ? 0 : p * 3 + bestStep(u), upKey(u)); }
 assert.equal(looks.size, 10); assert.deepEqual([artLook('unsc_tank', [3, 2, 0]), artLook('unsc_tank', [2, 3, 0]), artLook('unsc_tank', [0, 2, 3]), artLook('unsc_tank', [0, 0, 1])], [3, 6, 9, 7]);
-for (const t of TOWERS) if (t.id !== 'unsc_tank' && PATHS[t.id]) for (const u of allBuilds()) assert.equal(artLook(t.id, u), lookTier(u), `${t.id} keeps its three pictures`);
+for (const t of TOWERS) if (t.id !== 'unsc_tank' && t.id !== 'unsc_destroyer' && PATHS[t.id]) for (const u of allBuilds()) assert.equal(artLook(t.id, u), lookTier(u), `${t.id} keeps its three pictures`);
 console.log('✓ ten looks, one per step; every other tower as before');
 
 const man = MANIFEST as Record<string, number[]>;

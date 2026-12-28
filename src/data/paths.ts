@@ -45,7 +45,7 @@ export const lookTier = (u: Up) => { const m = bestStep(u); return m >= MAX_STEP
 /** The finished path, or null. */
 export const mainPath = (u: Up): number | null => { const i = u.indexOf(MAX_STEP); return i < 0 ? null : i; };
 /** Towers with a look for every step of every path: 0 as built, then 1-3, 4-6 and 7-9 for the first, second and third path. */
-const STEP_LOOKS = new Set(['unsc_tank']);
+const STEP_LOOKS = new Set(['unsc_tank', 'unsc_destroyer']);
 /** Which picture / model a build wears: 0..9 for the towers above, the look tier 0..2 for every other. */
 export const artLook = (id: string, u: Up) => { const p = STEP_LOOKS.has(id) ? leadPath(u) : null; return p == null ? lookTier(u) : p * 3 + u[p]; };
 /** The path that leads (most steps; the first one on a tie), or null on a fresh tower. */
@@ -99,7 +99,7 @@ export function parseOps(s: string): Op[] {
   parsed.set(s, o); return o;
 }
 const WHOLE = new Set(['pierce', 'shots', 'chain', 'arc', 'frag', 'nova', 'swarm', 'garrisonSlots', 'blockCap', 'maxConverted', 'maxHp', 'income', 'waveBonus', 'interestCap', 'charges', 'hp', 'bonusMaxHp',
-  'range', 'splash', 'blast', 'poolR', 'radius', 'auraRadius', 'blastRadius', 'discR', 'devour', 'mgRange', 'mgPierce', 'aoe', 'boom', 'spite', 'blast']);
+  'range', 'splash', 'blast', 'poolR', 'radius', 'auraRadius', 'blastRadius', 'discR', 'devour', 'mgRange', 'mgPierce', 'aoe', 'boom', 'spite', 'blast', 'nuke']);
 /** Things a tower has one of when its data says nothing. */
 const ONE: Num = { shots: 1, pierce: 1 };
 export const CAPS: Num = { slow: 0.75, armorShred: 1, garrisonProtect: 0.85, critAdd: 0.6, execute: 0.3, mark: 0.4, weakPct: 0.85, bossPct: 0.45, disc: 0.25, lucky: 0.6, sap: 0.7, steady: 1 };

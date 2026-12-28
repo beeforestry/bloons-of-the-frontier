@@ -48,7 +48,7 @@ const th = (key: string, tier = 0, size = 44) => { const k = `${key}|${tier}|${s
 function statLine(t: TowerTier, td?: TowerData): string {
   const s: string[] = [];
   const et = td ? elemTag(td, t.combat?.status) : ''; if (et) s.push(et);
-  if (t.combat) s.push(`⚔ ${+t.combat.damage.toFixed(1)}${t.combat.shots && t.combat.shots > 1 ? '×' + t.combat.shots : ''}`, `⏱ ${+t.combat.fireRate.toFixed(1)}/s`, `◎ ${t.combat.range}`, `➹ ${t.combat.pierce}`);
+  if (t.combat) s.push(`⚔ ${+t.combat.damage.toFixed(1)}${t.combat.shots && t.combat.shots > 1 ? '×' + t.combat.shots : ''}`, `⏱ ${+t.combat.fireRate.toFixed(1)}/s`, `◎ ${t.combat.global ? 'whole map' : t.combat.range}`, `➹ ${t.combat.pierce}`);
   if (t.cover) s.push(`🛡 +${t.cover.bonusMaxHp}HP`, `◎ +${Math.round(t.cover.bonusRangePct * 100)}%`, `👤 ${t.cover.garrisonSlots}`);
   if (t.farm) s.push(`¢ ${t.farm.income}×${t.farm.payoutsPerMin}/min`, `+${t.farm.waveBonus}/wave`);
   if (t.aura) s.push(`🌿 ${t.aura.radius}: +${Math.round(t.aura.ratePct * 100)}% rate${t.aura.incomePct ? ` +${Math.round(t.aura.incomePct * 100)}% income` : ''}`);
@@ -61,7 +61,7 @@ function statLine(t: TowerTier, td?: TowerData): string {
   if (c) { // what upgrades added
     const pct = (n?: number) => `${Math.round((n ?? 0) * 100)}%`;
     if (c.critAdd) s.push(`✸ +${pct(c.critAdd)} crit`); if (c.bossDmg) s.push(`💀 +${pct(c.bossDmg)}`); if (c.mark) s.push(`🎯 marks +${pct(c.mark)}`); if (c.execute) s.push(`☠ finishes <${pct(c.execute)}`); if (c.stun) s.push(`💫 ${c.stun}s`);
-    if (c.arc) s.push(`⚡ jumps ×${c.arc}`); if (c.frag) s.push(`✦ ${c.frag} splinters`); if (c.nova) s.push(`✺ ring of ${c.nova}`); if (c.ramp) s.push(`⏫ up to +${pct(c.ramp)} rate`); if (c.poolDps) s.push(`🔥 ground ${c.poolDps}/s`); if (c.bounty) s.push(`💰 +${pct(c.bounty)}`); if (c.hot) s.push('pops Lead');
+    if (c.arc) s.push(`⚡ jumps ×${c.arc}`); if (c.frag) s.push(`✦ ${c.frag} splinters`); if (c.nova) s.push(`✺ ring of ${c.nova}`); if (c.ramp) s.push(`⏫ up to +${pct(c.ramp)} rate`); if (c.poolDps) s.push(`🔥 ground ${c.poolDps}/s`); if (c.bounty) s.push(`💰 +${pct(c.bounty)}`); if (c.hot) s.push('pops Lead'); if (c.nuke) s.push(`☢ nuke ${c.nuke} to all`);
   }
   if (t.zone) s.push(`◌ ring ${t.zone.radius}${t.zone.dps ? `: ${t.zone.dps}/s` : ''}${t.zone.slow ? ` −${Math.round(t.zone.slow * 100)}% speed` : ''}`);
   if (t.aura?.dmgPct) s.push(`🌿 +${Math.round(t.aura.dmgPct * 100)}% dmg`); if (t.cover?.dmgPct) s.push(`🛡 +${Math.round(t.cover.dmgPct * 100)}% dmg`); if (t.cover?.ratePct) s.push(`🛡 +${Math.round(t.cover.ratePct * 100)}% rate`);
@@ -90,6 +90,7 @@ function deltaLine(a: TowerTier, b: TowerTier, td?: TowerData): string {
   const x = a.combat, y = b.combat;
   if (y) { // what only upgrades bring
     cmp('Crit', x?.critAdd ?? 0, y.critAdd, true); cmp('Bosses', x?.bossDmg ?? 0, y.bossDmg, true); cmp('Mark', x?.mark ?? 0, y.mark, true); cmp('Finishes under', x?.execute ?? 0, y.execute, true); cmp('Stun s', x?.stun ?? 0, y.stun);
+    if (y.global && !x?.global) d.push('<span class="dl"><b>NEW</b> ◎ reaches the whole map</span>'); if (y.nuke && !x?.nuke) d.push(`<span class="dl"><b>NEW</b> ☢ nuke: ${y.nuke} to every enemy</span>`);
     cmp('Jumps', x?.arc ?? 0, y.arc); cmp('Chain', x?.chain ?? 0, y.chain); cmp('Splinters', x?.frag ?? 0, y.frag); cmp('Ring shots', x?.nova ?? 0, y.nova); cmp('Speeds up', x?.ramp ?? 0, y.ramp, true); cmp('Blast', x?.blast ?? 0, y.blast);
     cmp('Ground/s', x?.poolDps ?? 0, y.poolDps); cmp('Bounty', x?.bounty ?? 0, y.bounty, true); cmp('Bees', x?.swarm, y.swarm); cmp('Devours', x?.devour, y.devour); cmp('Acid/s', x?.acid?.dps, y.acid?.dps); cmp('Puddle', x?.acid?.poolR, y.acid?.poolR);
   }
@@ -390,7 +391,7 @@ export class Hud {
         ${this.mine(t) ? pathPanel(t, g, this.allUp, (q) => deltaLine(t.t, t.after(q), t.data)) : ''}
         <div class="sp-stats">${statLine(t.t, t.data)}</div>${elemInfo(t.data, t.t, t.elem)}<div class="sp-live"></div>
         ${t.combat ? `<div class="sp-sub">🎯 Targeting</div>${tgtButtons(t.targeting)}` : ''}
-        ${t.data.ability ? `<button class="btn ability" id="sp-abil">${ABILITIES[t.data.ability].icon} ${ABILITIES[t.data.ability].name} <small>(1)</small></button>` : ''}
+        ${t.ability ? `<button class="btn ability" id="sp-abil" title="${ABILITIES[t.ability].desc}">${ABILITIES[t.ability].icon} ${ABILITIES[t.ability].name} <small>(1)</small></button>` : ''}
         ${t.data.movable && this.mine(t) ? `<div class="sp-sub">Click the map to relocate${t.data.airborne ? ' (flies over water)' : ''}${t.t.combat?.chase ? ' · hunts by itself' : ''}${t.t.combat?.secondary ? ' · Roof gunner active' : ''}</div>` : ''}
         <div class="row">${t.combat && this.mine(t) ? `<button class="btn possess" id="sp-possess" title="Take control of this tower: you see it from behind and aim it yourself (E)">👁 Possess <small>(E)</small></button>` : ''}<button class="btn sell" id="sp-sell" title="Refund ¢${t.sellValue} = 70% of the ¢${t.invested} invested in this tower${t.fused ? " (both towers + fusion fee)" : t.data.hidden ? " (both parent towers + recipe fee)" : ""}">Sell ¢${t.sellValue} <small>(70% of ¢${t.invested})</small></button></div>
         ${slots ? `<div class="sp-sub">Garrison: ${t.garrisoned.length}/${slots} · −${Math.round(t.gProtect() * 100)}% dmg taken · +${Math.round(t.gRange() * 100)}% range · select a squad and press Garrison</div>${t.garrisoned.length ? '<button class="btn" id="sp-eject">Eject troops</button>' : ''}` : ''}
@@ -471,9 +472,9 @@ export class Hud {
       const ready = sqs.find((q) => (q.abilityCd[id] ?? 0) <= 0), cd = Math.min(...sqs.map((q) => q.abilityCd[id] ?? 0));
       items.push({ key: id, icon: ABILITIES[id].icon, name: ABILITIES[id].name, cd, max: ABILITIES[id].cooldown, use: () => { const q = ready ?? sqs[0]; g.useAbility(q, id); }, hot: items.length + 1 });
     }
-    const sms = (this.view.selTower?.data.ability ? [this.view.selTower] : g.towers.filter((t) => t.alive && t.data.ability));
-    if (sms.length) {
-      const ready = sms.find((t) => t.abilityCd <= 0), t0 = sms[0], id = t0.data.ability!;
+    const st = this.view.selTower, own = st?.ability ? [st] : g.towers.filter((t) => t.alive && t.ability && this.mine(t));
+    for (const id of [...new Set(own.map((t) => t.ability!))]) {
+      const sms = own.filter((t) => t.ability === id), ready = sms.find((t) => t.abilityCd <= 0 && !t.disabled), t0 = sms[0];
       items.push({ key: id, icon: ABILITIES[id].icon, name: ABILITIES[id].name, cd: Math.min(...sms.map((t) => Math.max(0, t.abilityCd))), max: t0.abilityMax, use: () => (ready ?? t0).useAbility(g), hot: items.length + 1 });
     }
     const sig = items.map((i) => i.key).join(',');

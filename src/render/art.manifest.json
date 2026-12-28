@@ -739,17 +739,69 @@
     340,
     172
   ],
-  "unsc_destroyer_0": [
+  "fx_blast": [
+    576,
+    576
+  ],
+  "fx_missile": [
+    240,
+    85
+  ],
+  "fx_mushroom": [
+    1536,
+    1024
+  ],
+  "fx_nuke": [
     420,
     213
   ],
-  "unsc_destroyer_1": [
-    420,
-    190
+  "fx_puffs": [
+    512,
+    128
   ],
-  "unsc_destroyer_2": [
-    419,
-    211
+  "tidebreaker_0": [
+    460,
+    312
+  ],
+  "tidebreaker_1": [
+    460,
+    312
+  ],
+  "tidebreaker_2": [
+    460,
+    312
+  ],
+  "tidebreaker_3": [
+    460,
+    312
+  ],
+  "tidebreaker_4": [
+    460,
+    312
+  ],
+  "tidebreaker_5": [
+    460,
+    312
+  ],
+  "tidebreaker_6": [
+    460,
+    312
+  ],
+  "tidebreaker_7": [
+    460,
+    312
+  ],
+  "tidebreaker_8": [
+    460,
+    312
+  ],
+  "tidebreaker_9": [
+    460,
+    312
+  ],
+  "tidebreaker_foam": [
+    460,
+    312
   ],
   "unsc_beacon_0": [
     141,

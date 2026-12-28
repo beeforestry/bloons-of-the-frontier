@@ -49,8 +49,8 @@ export async function loadSprites(mapImages: string[], awaitMaps = true) {
     else { const f = milFrame(`${k}_${t}`, 14); if (f) IMG[`unsc_${k}_icon_${t}`] = f; }
   }
   for (let i = 0; i < 10; i++) { const im = IMG[`bulwark_${i}`]; if (im) IMG[`unsc_tank_icon_${i}`] = trimmed(im); } // the tank tower's own looks (its map pictures have room around them)
+  for (let i = 0; i < 10; i++) { const im = IMG[`tidebreaker_${i}`]; IMG[`unsc_destroyer_icon_${i}`] = im ? trimmed(im) : navalIcon('destroyer', i ? Math.min(2, (i + 2) % 3) : 0); } // the destroyer's
   for (let t = 0; t < 3; t++) {
-    IMG[`unsc_destroyer_icon_${t}`] = IMG[`unsc_destroyer_${t}`] ?? navalIcon('destroyer', t);
     IMG[`unsc_beacon_icon_${t}`] = IMG[`unsc_beacon_${t}`] ?? navalIcon('beacon', t);
   }
   tint('fx_pea', 'fx_pea_cherry', [255, 70, 60]);

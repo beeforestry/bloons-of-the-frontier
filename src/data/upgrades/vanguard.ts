@@ -108,11 +108,11 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
     { key: 'broadside', name: 'Broadside', icon: '💣', color: '#ff8a5a', steps: [
       { name: 'Heavy Warhead', cost: 330, blurb: 'Missiles hit 50% harder.', c: 'damage*1.5' },
       { name: 'Quick Reload', cost: 605, blurb: 'Fires 35% faster.', c: 'fireRate*1.35' },
-      { name: 'Bunker Buster', cost: 1805, blurb: 'Missiles hit over twice as hard, +50% to bosses, strip armour.', c: 'damage*2.6 bossDmg+0.5 armorShred+0.3' } ] },
+      { name: 'Sunfall Nuke', cost: 3400, blurb: 'Ability: a nuke hits the whole map. Missiles hit 2.6 times as hard, +50% to bosses.', c: 'nuke=500 damage*2.6 bossDmg+0.5 armorShred+0.3' } ] },
     { key: 'picket', name: 'Radar Picket', icon: '📡', color: '#9be36a', steps: [
       { name: 'Tall Mast', cost: 330, blurb: '20% more reach, +15% damage.', c: 'range*1.2 damage*1.15' },
-      { name: 'Target Link', cost: 605, blurb: 'Whatever it hits takes 12% more damage from everyone.', c: 'mark=0.12 damage*1.15' },
-      { name: 'Deck Guns', cost: 1805, blurb: 'Quick deck guns pick their own targets between missiles.', c: 'mgDamage=6 mgRate=6 mgRange=290 mgPierce=2 fireRate*1.2' } ] },
+      { name: 'Satellite Link', cost: 1250, blurb: 'Missiles reach the whole map. What they hit takes 12% more damage from everyone.', c: 'global=1 mark=0.12 damage*1.15' },
+      { name: 'Deck Guns', cost: 2100, blurb: 'Quick deck guns pick their own targets between missiles.', c: 'mgDamage=6 mgRate=6 mgRange=290 mgPierce=2 fireRate*1.2' } ] },
   ],
   unsc_beacon: [
     { key: 'lens', name: 'Burning Lens', icon: '🔆', color: '#ff8a3a', steps: [

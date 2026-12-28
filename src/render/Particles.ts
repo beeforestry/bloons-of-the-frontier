@@ -3,7 +3,8 @@
 // Kinds: glow sparks / trails (additive, cached radial sprites), dust puffs,
 // pollen & leaves (ambient near flora). Hard cap scales with quality level.
 // =============================================================================
-export const enum PK { Glow = 0, Dust = 1, Pollen = 2, Leaf = 3, Ember = 4 }
+import { IMG } from './sprites';
+export const enum PK { Glow = 0, Dust = 1, Pollen = 2, Leaf = 3, Ember = 4, /** billowing smoke (fx_puffs), tinted by its colour */ Smoke = 5 }
 const CAP = 2400;
 export const QUALITY_CAPS = [2000, 900, 350];
 
@@ -36,6 +37,7 @@ export class Particles {
       if (this.life[i] <= 0) { this.copy(--this.n, i); continue; }
       const k = this.kind[i];
       if (k === PK.Dust) { this.vx[i] *= 1 - 2.5 * dt; this.vy[i] *= 1 - 2.5 * dt; this.size[i] += dt * 10; }
+      else if (k === PK.Smoke) { const u = this.life[i] / this.max[i]; this.vx[i] *= 1 - 2.2 * dt; this.vy[i] *= 1 - 2.2 * dt; this.vx[i] += 7 * dt; this.vy[i] -= 5 * dt; this.size[i] *= 1 + (0.35 + 1.1 * u) * dt; this.rot[i] += ((i & 1) * 2 - 1) * 0.35 * dt; } // spreads fast at first, then hangs and drifts off
       else if (k === PK.Pollen) { this.vx[i] += Math.sin(this.life[i] * 3 + i) * 12 * dt; }
       else if (k === PK.Leaf) { this.vx[i] += Math.sin(this.life[i] * 2 + i) * 30 * dt; this.rot[i] += dt * 3; }
       else if (k === PK.Ember) { this.vy[i] -= 30 * dt; }
@@ -61,6 +63,19 @@ export class Particles {
     }
     return c;
   }
+  private puffCache = new Map<number, HTMLCanvasElement[]>();
+  /** The four puffs of smoke in one colour (made once); null until the picture has loaded. */
+  puffs(rgb: number): HTMLCanvasElement[] | null {
+    const im = IMG.fx_puffs; if (!im) return null; let a = this.puffCache.get(rgb);
+    if (!a) {
+      a = [0, 1, 2, 3].map((n) => {
+        const c = document.createElement('canvas'), x = (c.width = c.height = 64, c.getContext('2d')!), put = () => x.drawImage(im, n * im.height, 0, im.height, im.height, 0, 0, 64, 64);
+        put(); x.globalCompositeOperation = 'multiply'; x.fillStyle = `#${rgb.toString(16).padStart(6, '0')}`; x.fillRect(0, 0, 64, 64); x.globalCompositeOperation = 'destination-in'; put(); return c;
+      });
+      this.puffCache.set(rgb, a);
+    }
+    return a;
+  }
   /** Draw with view culling. Additive kinds are batched in one composite pass. */
   draw(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
     // pass 1: normal blend (dust, pollen, leaves)
@@ -68,6 +83,10 @@ export class Particles {
       const k = this.kind[i]; if (k === PK.Glow || k === PK.Ember) continue;
       const x = this.x[i], y = this.y[i]; if (x < x0 || y < y0 || x > x1 || y > y1) continue;
       const a = Math.min(1, this.life[i] / this.max[i] * 1.5), s = this.size[i], c = this.color[i];
+      if (k === PK.Smoke) {
+        const u = this.life[i] / this.max[i], P = this.puffs(c); if (!P) continue; ctx.globalAlpha = Math.min(1, (1 - u) * 14) * Math.min(1, u * 1.7) * 0.8; const q = this.rot[i];
+        ctx.save(); ctx.translate(x, y); ctx.rotate(q - 3.14); ctx.drawImage(P[(q * 97 | 0) & 3], -s, -s, s * 2, s * 2); ctx.restore(); continue;
+      }
       ctx.globalAlpha = k === PK.Dust ? a * 0.45 : a * 0.85;
       ctx.fillStyle = `#${c.toString(16).padStart(6, '0')}`;
       if (k === PK.Leaf) {

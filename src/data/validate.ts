@@ -48,9 +48,10 @@ export function towerPower(t: TowerTier): number {
   if (t.combat) {
     const c = t.combat;
     const extra = 1 + (c.critAdd ?? 0) + (c.execute ?? 0) + (c.bossDmg ?? 0) * 0.3 + (c.mark ?? 0) * 2 + (c.stun ?? 0) * 0.3 + (c.arc ?? 0) * 0.2 + (c.frag ?? 0) * 0.15 + (c.ramp ?? 0) * 0.7 + (c.blast ?? 0) / 60
-      + (c.homing ?? 0) * 0.1 + (c.hot ?? 0) * 0.1 + (c.air ?? 0) * 0.1 + (c.ground ?? 0) * 0.5 + (c.swivel ?? 0) * 0.5 + (c.bounty ?? 0) * 0.2 + (c.rockets ?? 0) + (c.drive ?? 0) * 0.2 + (c.chase ?? 0) * 0.4 + (c.abilCut ?? 0) * 0.3 + (c.abilAuto ?? 0) * 0.3 + (c.swarm ?? 0) * 0.01 + (c.status ?? 0) * 0.02;
+      + (c.homing ?? 0) * 0.1 + (c.hot ?? 0) * 0.1 + (c.air ?? 0) * 0.1 + (c.ground ?? 0) * 0.5 + (c.swivel ?? 0) * 0.5 + (c.bounty ?? 0) * 0.2 + (c.rockets ?? 0) + (c.drive ?? 0) * 0.2 + (c.chase ?? 0) * 0.4 + (c.abilCut ?? 0) * 0.3 + (c.abilAuto ?? 0) * 0.3 + (c.global ?? 0) * 0.6 + (c.swarm ?? 0) * 0.01 + (c.status ?? 0) * 0.02;
     p += c.damage * c.fireRate * (c.shots ?? 1) * (1 + 0.25 * (c.pierce - 1)) * (1 + (c.splash ?? 0) / 60) * (c.range / 150) * extra;
     p += (c.nova ?? 0) * c.damage / 4 + (c.poolDps ?? 0) * (c.poolR ?? 0) / 40 + (c.secondary ? c.secondary.damage * c.secondary.fireRate : 0) + (c.lockRamp ?? 0) + (c.lockRampMax ?? 0) + (c.projectileSpeed ?? 0) / 1000;
+    p += (c.nuke ?? 0) / 10;
     if (c.acid) p += c.acid.dps * c.acid.dur * c.acid.grow * (1 + c.acid.aoe / 100) / 4 + c.acid.poolDps * c.acid.poolDur * c.acid.poolR / 400;
     p += (c.specialRate ?? 0) * (c.specialDamage ?? 0) * c.fireRate + (c.slow ?? 0);
   }
@@ -88,7 +89,7 @@ function checkStep(owner: string, i: number, a: TowerTier, b: TowerTier, out: Is
 }
 /** What each part of a step may change (a typo here would be an upgrade that does nothing). */
 const KEYS: Record<string, string> = {
-  c: 'damage fireRate range pierce shots splash projectileSpeed specialRate specialDamage slow armorShred shieldBreak chain devour lockRamp lockRampMax status knockback critAdd execute bossDmg hot air ground mark stun arc frag nova ramp poolDps poolDur poolR blast homing bounty swarm rockets drive chase swivel abilCut abilAuto mgDamage mgRate mgRange mgPierce',
+  c: 'damage fireRate range pierce shots splash projectileSpeed specialRate specialDamage slow armorShred shieldBreak chain devour lockRamp lockRampMax status knockback critAdd execute bossDmg hot air ground mark stun arc frag nova ramp poolDps poolDur poolR blast homing bounty swarm rockets drive chase swivel abilCut abilAuto global nuke mgDamage mgRate mgRange mgPierce',
   q: 'dps dur grow aoe poolDps poolDur poolR', v: 'auraRadius bonusMaxHp bonusRangePct garrisonSlots regen garrisonProtect garrisonRangePct dmgPct ratePct',
   f: 'income payoutsPerMin waveBonus auto lucky interest interestCap steady scrapWave hqHeal disc discR', a: 'radius ratePct incomePct dmgPct', o: 'energy perMin',
   h: 'perMin maxConverted maxHp weakPct bossPct range power boom', z: 'radius dps slow', b: 'hp blockCap blast blastRadius regen thorns spite sprout sap charges embers stun bossDmg',
@@ -167,7 +168,9 @@ const ART = new Set(Object.keys(ART_MANIFEST as Record<string, number[]>));
 // t42 vehicle towers: per-tier 16-yaw sheets rendered from the GLBs (tank_0 -> unsc_tank_0 ...)
 for (const k of Object.keys(MIL_SPRITES)) ART.add('unsc_' + k);
 // t57 procedural naval towers (drawn in Renderer.naval; icons generated in sprites.ts)
-for (const id of ['unsc_destroyer', 'unsc_beacon']) for (let i = 0; i < 3; i++) ART.add(`${id}_${i}`);
+for (let i = 0; i < 3; i++) ART.add(`unsc_beacon_${i}`);
+// the destroyer's ten looks (src/render/tidebreakerArt.ts)
+for (let i = 0; i < 10; i++) if (ART.has(`tidebreaker_${i}`)) ART.add(`unsc_destroyer_${i}`);
 // Procedural Verlet worm swarm (3D instanced capsules + 2D animated cluster + procedural HUD icon)
 ART.add('worm_swarm');
 const artKey = (k: string) => k.replace(/^proc:/, '');

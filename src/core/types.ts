@@ -75,7 +75,7 @@ export interface HitOpts {
 export interface HitUp { execute?: number; bossDmg?: number; hot?: boolean; mark?: number; stun?: number; arc?: number; slow?: number }
 /** t103 element statuses: towers stamp them on enemies, two different ones meeting trigger a combo. */
 export type Element = 'wet' | 'burn' | 'chill' | 'shock';
-export type AbilityId = 'stim' | 'emp' | 'hijack' | 'laser_sweep' | 'rally';
+export type AbilityId = 'stim' | 'emp' | 'hijack' | 'laser_sweep' | 'rally' | 'nuke';
 
 /** Damage types. Lead bloons ignore Sharp; Charger front armor ignores most non-explosive. */
 export type DamageType = 'sharp' | 'explosive' | 'energy' | 'magic' | 'fire' | 'cold' | 'ballistic' | 'melee';
@@ -167,6 +167,10 @@ export interface CombatStats {
   rockets?: number; drive?: number; chase?: number;
   /** Fixed-lane guns: 1 = turns to follow its targets. */
   swivel?: number;
+  /** 1 = its main weapon reaches the whole map (`range` stays what auras, second guns and the lesser upgrades go by). */
+  global?: number;
+  /** Has the nuke ability: damage to every enemy on the map (src/data/abilities.ts NUKE). */
+  nuke?: number;
   /** Laser Sweep: share cut off its cooldown / 1 = goes off by itself. */
   abilCut?: number; abilAuto?: number;
   /** Secondary weapon bought through a path (becomes `secondary`). */

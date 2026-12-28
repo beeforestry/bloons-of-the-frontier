@@ -295,45 +295,7 @@ export async function heli(t: number): Promise<THREE.Group> {
 }
 
 // ---------------------------------------------------------------- naval (t57) — procedural, CC0 metal palette
-const SHIP_L = [12, 14, 16];
-/** t247: where the destroyer's missiles leave it: the hatches on the aft deck (metres along the hull, height over the water). */
-export const launchCells = (t: number) => ({ x: -SHIP_L[Math.min(2, t)] * 0.3, y: 2.1 });
-/** Tidebreaker Destroyer: waterline hull ~12-16 m, deck guns aim via userData.turret, missile hatches on the aft deck. */
-export function destroyer(t: number): THREE.Group {
-  const g = new THREE.Group(), L = SHIP_L[Math.min(2, t)];
-  const dark = lam(0x434a53, 'paint'), hull = lam(0x7c8994, 'paint'), deck = lam(0x8d98a3, 'paint'); // t170: naval grey paint (polished 'metal' read black)
-  const white = lam(0xd8dce0, 'paint'), rust = lam(0x6a4a3a, 'rust'), gold = lam(0xffb35a, 'gold');
-  // hull with slight bow rake + waterline rust streak
-  g.add(at(new THREE.Mesh(new THREE.BoxGeometry(L, 1.4, 3.2 + t * 0.3), hull), 0, 0.7, 0));
-  g.add(at(new THREE.Mesh(new THREE.BoxGeometry(L * 0.98, 0.18, 3.25 + t * 0.3), rust), 0, 0.12, 0));
-  g.add(at(new THREE.Mesh(new THREE.BoxGeometry(L * 0.92, 0.35, 3.0 + t * 0.25), deck), 0, 1.5, 0));
-  g.add(at(new THREE.Mesh(new THREE.ConeGeometry(1.7 + t * 0.1, 2.8, 4).rotateZ(-Math.PI / 2), hull), L / 2 + 0.4, 0.85, 0));
-  // deck detail plates
-  for (let i = 0; i < 3 + t; i++) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 1.4), dark), -L * 0.25 + i * 1.5, 1.7, 0));
-  g.add(at(new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.6 + t * 0.3, 2.2), white), -0.5, 2.4, 0));
-  g.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.4), dark), -0.3, 3.5 + t * 0.15, 0));
-  // bridge windows
-  g.add(at(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.35, 0.08), lam(0x7ad0ff, 'paint')), -0.5, 2.9, 1.12));
-  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2 + t * 0.4, 6), dark), 0.4, 4.5 + t * 0.2, 0));
-  if (t >= 1) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.15, 0.6), lam(0x8fa0b0, 'metal')), 0.4, 5.6, 0));
-  if (t >= 2) g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), gold), 0.4, 6.2, 0));
-  const turret = new THREE.Group();
-  const guns = 1 + t;
-  for (let i = 0; i < guns; i++) {
-    const gx = L * 0.22 - i * 2.4;
-    const cup = new THREE.Group();
-    cup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.5, 10), dark));
-    cup.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.2 + t * 0.3, 8).rotateZ(Math.PI / 2), dark), 1.2, 0.1, 0));
-    if (t >= 2) cup.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.35), gold), 0, 0.32, 0));
-    at(cup, gx, 1.85, 0); turret.add(cup);
-  }
-  { const c = launchCells(t), n = 1 + t; // t247: a raised launcher with two rows of round hatches, longer with every tier
-    g.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.9 + n * 0.75, 0.3, 1.9), dark), c.x, 1.83, 0));
-    for (let i = 0; i < n * 2; i++) g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 12), i % 3 ? white : rust), c.x + ((i >> 1) - (n - 1) / 2) * 0.75, 2.01, i % 2 ? 0.45 : -0.45)); }
-  g.add(turret); g.userData.turret = turret; g.userData.kind = 'destroyer'; g.userData.textured = true;
-  g.traverse((m) => { const mesh = m as THREE.Mesh; if (mesh.isMesh) mesh.castShadow = true; });
-  return g;
-}
+// (the destroyer has models of its own: tidebreaker3d.ts)
 /** Harbor Beacon lighthouse: photoreal white/red striped tower + lantern (CC0 photo mats, t65). */
 export function beacon(t: number): THREE.Group {
   const g = new THREE.Group(), H = 8 + t * 1.5;

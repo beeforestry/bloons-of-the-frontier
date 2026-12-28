@@ -11,7 +11,7 @@
 import { WEB } from '../game/webs';
 import type { ProxState } from '../systems/Proximity';
 import { scaledRange } from '../core/scale';
-import { TargetingMode, type CombatStats, type HypnoStats, type ManualCtl, type TowerData, type TowerTier } from '../core/types';
+import { TargetingMode, type AbilityId, type CombatStats, type HypnoStats, type ManualCtl, type TowerData, type TowerTier } from '../core/types';
 import { nextId, easeInOut } from '../core/math';
 import { AuraEmitter, BuffReceiver, Health, type Buffable } from '../systems/BuffSystem';
 import { pickTargets, canHit } from '../systems/TargetingSystem';
@@ -21,12 +21,14 @@ import type { Game } from '../game/Game';
 import type { Unit } from './Unit';
 import type { Enemy } from './Enemy';
 import { gEject, type Garrisonable } from './Garrison';
-import { ABILITIES, SWEEP } from '../data/abilities';
+import { ABILITIES, NUKE, SWEEP } from '../data/abilities';
 import { CHARM_BOSS_CD, LEECH, TOWER_HP } from '../overrun/data';
 import { fusedTier } from '../data/fusion';
 import { PATHS, artLook, buildElement, buildTier, canStep, cleanUp, lookTier, mainPath, noUp, openPaths, planNext, stepAt, upCount, upKey, type Up } from '../data/paths';
 import { NOVA_S, RAMP } from '../game/pathFx';
 
+/** A reach that covers any map (px). */
+export const WHOLE_MAP = 1e5;
 /** t231: towers last longer: x6 health in survival, x2 on the lanes. */
 const hpK = (g: Game) => (g.overrun ? TOWER_HP.ov : TOWER_HP.td);
 export class Tower implements Buffable, Garrisonable {
@@ -78,6 +80,8 @@ export class Tower implements Buffable, Garrisonable {
   /** Repeater: fixed firing direction. */
   fixedAim: number | null = null;
   abilityCd = 0;
+  /** Seconds until the nuke it launched comes down (0 = none on its way). */
+  nukeT = 0;
   sweep: { t: number; a0: number; a1: number; tick: number } | null = null;
   /** Selection-ring pulse (damage / ability). */
   pulse = 0;
@@ -130,6 +134,8 @@ export class Tower implements Buffable, Garrisonable {
   get hitsGround() { return (this.data.hitsGround ?? true) || !!this.t.combat?.ground; }
   /** Extra pay for what it pops (read by Enemy through lastSrc). */
   get bounty() { return this.t.combat?.bounty ?? 0; }
+  /** What the player can press: by birth (Laser Sweep) or by upgrade (the destroyer's nuke). */
+  get ability(): AbilityId | undefined { return this.t.combat?.nuke ? 'nuke' : this.data.ability; }
   /** Fixed-lane guns: the direction they are stuck to, until they learn to turn. */
   get laneAim() { return this.t.combat?.swivel ? null : this.fixedAim; }
   get sellValue() { return Math.floor(this.invested * 0.7); }
@@ -137,6 +143,9 @@ export class Tower implements Buffable, Garrisonable {
   get disabled() { return this.disabledT > 0; }
   /** Buffed range (CoverTower aura adds a %). */
   range(base: number) { return scaledRange(base) * (1 + this.buffs.totals.bonusRangePct); } // t108: x SCALE.range on the big maps
+
+  /** How far its main weapon reaches: the whole map once it has a satellite link. */
+  get reach() { const c = this.t.combat; return !c ? 0 : c.global ? WHOLE_MAP : this.range(c.range); }
 
   private attachModules() {
     if (this.t.combat && !this.combat) this.combat = new CombatTower();
@@ -148,7 +157,8 @@ export class Tower implements Buffable, Garrisonable {
   }
   /** Set the steps owned and everything that follows from them (no payment, no effects). */
   setUp(g: Game, up: Up) {
-    this.up = [...up] as Up; this.now = null;
+    const could = this.ability; this.up = [...up] as Up; this.now = null;
+    if (this.ability === 'nuke' && could !== 'nuke') this.abilityCd = NUKE.first; // loading it takes a while
     this.health.setBase(Math.round(this.t.maxHp * hpK(g)), 0);
     this.attachModules(); this.cover?.aura.refresh(); this.flora?.aura.refresh();
   }
@@ -221,7 +231,11 @@ export class Tower implements Buffable, Garrisonable {
   /** Player ability (Super Monkey Laser Sweep). */
   useAbility(g: Game): boolean { return this.cast(g); }
   private cast(g: Game): boolean {
-    const id = this.data.ability; if (!id || this.abilityCd > 0 || this.disabled) return false;
+    const id = this.ability; if (!id || this.abilityCd > 0 || this.disabled) return false;
+    if (id === 'nuke') {
+      if (!g.launchNuke(this)) { if (!g.isClient) g.toast('No enemy on the map to aim the nuke at'); return false; }
+      this.abilityCd = this.abilityMax; this.pulse = 1; this.nukeT = NUKE.fall; g.stats.abilities++; return true;
+    }
     this.abilityCd = this.abilityMax;
     this.pulse = 1;
     this.sweep = { t: 0, a0: this.aim - SWEEP.arc / 2, a1: this.aim + SWEEP.arc / 2, tick: 0 };
@@ -229,7 +243,7 @@ export class Tower implements Buffable, Garrisonable {
     g.fx({ kind: 'text', x: this.x, y: this.y - 50, text: 'LASER SWEEP!', color: '#ff6b6b', dur: 1 });
     return true;
   }
-  get abilityMax() { return this.data.ability ? (ABILITIES[this.data.ability].cooldown - this.tier * 4) * (1 - (this.t.combat?.abilCut ?? 0)) : 1; }
+  get abilityMax() { const id = this.ability; return id ? (ABILITIES[id].cooldown - (id === 'nuke' ? 0 : this.tier * 4)) * (1 - (this.t.combat?.abilCut ?? 0)) : 1; }
 
   update(g: Game, dt: number) {
     this.recoil = Math.max(0, this.recoil - dt * 6);
@@ -240,6 +254,7 @@ export class Tower implements Buffable, Garrisonable {
     }
     this.pulse = Math.max(0, this.pulse - dt * 2);
     if (this.abilityCd > 0) this.abilityCd -= dt;
+    if (this.nukeT > 0) this.nukeT -= dt;
     this.garrisoned = this.garrisoned.filter((u) => u.alive);
     if (this.sweep) this.updateSweep(g, dt);
     if (this.slide) {
@@ -402,7 +417,7 @@ export class CombatTower {
       if (this.trackT <= 0 && tw.laneAim === null && !tw.sweep) {
         this.trackT = 0.12;
         const f = sights(g, tw);
-        const t0 = pickTargets(g.enemies, tw, tw.range(c.range), tw.targeting, f, 1)[0];
+        const t0 = pickTargets(g.enemies, tw, tw.reach, tw.targeting, f, 1)[0];
         tw.engaged = !!t0;
         if (t0) tw.aim = Math.atan2(t0.y - tw.y, t0.x - tw.x);
         if (c.lockRamp) this.beamTo = t0 && t0.alive ? t0 : null;
@@ -410,7 +425,7 @@ export class CombatTower {
       return;
     }
     if (tw.sweep) return;
-    const range = tw.range(c.range);
+    const range = tw.reach;
     const shots = c.shots ?? 1;
     const filter = sights(g, tw);
     let targets: Enemy[];
