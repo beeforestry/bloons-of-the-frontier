@@ -4,6 +4,7 @@
 // Rendering and DOM UI only READ from this object.
 // =============================================================================
 import { Webs } from './webs';
+import { Vines } from './vines';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
 import { setMapScale } from '../core/scale';
@@ -1179,9 +1180,9 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; spawnMob?(id: string, at: Vec, hpMul: number): Enemy; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
-    pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: { popped(e: Enemy, count: number): void }; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
+    pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: import("../overrun/balloons").Balloons; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;
@@ -1216,6 +1217,8 @@ export class Game {
   }
   /** t217: the Weaver's webs in the air and the prey they hold. */
   webs = new Webs(this);
+  /** t244: Bramblehead's paths, barriers and balloon bombs. */
+  vines = new Vines(this);
   private chokeT = 0;
   private tickSmoke(dt: number) {
     let any = false;
@@ -2024,7 +2027,7 @@ export class Game {
     for (const e of this.enemies) if (e.alive) e.update(this, dt);
     for (const a of this.allies) if (a.alive) a.updateAlly(this, dt);
     for (const p of this.projectiles) { this.curOwner = p.owner; p.update(this, dt); }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

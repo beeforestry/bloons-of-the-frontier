@@ -54,6 +54,7 @@ export const ENEMY_GLB: Record<string, string> = {
   scavenger: 'bug_scavenger', hunter: 'bug_hunter', charger: 'bug_charger', brood: 'bug_brood',
   ironback: 'bug_ironback', warden: 'bug_warden', apiarist: 'bug_apiarist', gargoyle: 'bug_gargoyle', bile_titan: 'bile_titan_trellis',
   boss_scarab: 'boss_scarab_trellis', boss_zeppelin: 'boss_zeppelin_trellis', boss_dreadnought: 'boss_dreadnought_trellis', boss_leviathan: 'boss_leviathan_trellis',
+  bramble: 'bramble', // t244: likewise (bramble3d.ts)
   boss_weaver: 'weaver', // t217: built in code from its painting (weaver3d.ts)
 };
 /** t76: GLBs authored centred on the origin (balloons / blimps / flyer); the rest stand with feet at y=0. */

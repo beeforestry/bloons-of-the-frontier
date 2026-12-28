@@ -123,7 +123,7 @@ export class Melee {
     const g = this.g, d = this.px(m); if (!(d > 0)) return;
     for (const e of g.enemies) if (e.alive && Math.hypot(e.x - u.x, e.y - u.y) < this.body(e) + this.px(0.7) && Math.cos(Math.atan2(e.y - u.y, e.x - u.x) - aim) > 0.5) return; // already chest to chest
     const x = u.x + Math.cos(aim) * d, y = u.y + Math.sin(aim) * d;
-    if (g.walkable(x, y, u.x, u.y) && !g.footRule?.(u, u.x, u.y, x, y)) { u.x = x; u.y = y; }
+    if (g.walkable(x, y, u.x, u.y) && !g.vines.blocks(x, y, u.x, u.y) && !g.footRule?.(u, u.x, u.y, x, y)) { u.x = x; u.y = y; }
   }
   private body(e: Enemy) { const ov = this.g.overrun; return ov ? this.px(ov.bodyM(e)) : e.data.radius; }
   /** The blade went from k0 to k1 of its release: whatever stands in between is cut, once per blow. */

@@ -1,7 +1,9 @@
 // t230: balloons in survival. They float over the walls in flocks, come down on the nearest survivor and burst on whoever they touch.
 // Popping one reveals the next colour, as on the lanes. The host flies them; guests glide to its positions (Sync.ts sends `alt`).
 import type { Enemy } from '../entities/Enemy';
-import type { Unit } from '../entities/Unit';
+import { Unit } from '../entities/Unit';
+import type { Tower } from '../entities/Tower';
+import { VINE } from '../game/vines';
 import type { Vec } from '../core/types';
 import { ENEMIES } from '../data/enemies';
 import { standH } from '../data/terrain';
@@ -49,6 +51,7 @@ export class Balloons {
   step(e: Enemy, dt: number) {
     const ov = this.ov, g = ov.g, m = g.map, b = OV_BLOONS[e.data.id], v = e.ov, S = ov.S; if (!b) return;
     let u: Unit | null = null, bd = Infinity; for (const q of g.units) if (q.alive && q.dropT <= 0) { const d = dist(q, e); if (d < bd) { bd = d; u = q; } }
+    if (e.data.vine && !g.isClient) { if ((v.life = (v.life ?? VINE.life) - dt) <= 0) { g.vines.burst(e); return; } const o = g.vines.prey(e); u = o as Unit | null; bd = o ? dist(o, e) : Infinity; } // t244: a balloon bomb takes towers too
     e.progress = 0; e.pathLen = u ? bd : 99999; let alt = (v.alt ??= this.floor(e.x, e.y) + 5);
     if (!u) return;
     const d = bd * S, uh = standH(m, u.x, u.y), R = ov.bodyM(e), t = g.time + e.uid * 1.7, back = v.biteCd > 0; // a Colossus drifts off a little after a hit
@@ -62,6 +65,7 @@ export class Balloons {
     if (alt < need - 0.6) sp = 0;
     if (sp > 0 && nx > 12 && ny > 12 && nx < m.width - 12 && ny < m.height - 12) { e.x = nx; e.y = ny; }
     for (const o of g.enemies) if (o !== e && o.alive && o.ov.alt != null && isBalloon(o.data.id)) { const dx = e.x - o.x, dy = e.y - o.y, l = Math.hypot(dx, dy), w = ov.px(R + ov.bodyM(o)); if (l > 0.01 && l < w) { e.x += (dx / l) * (w - l) * 0.1; e.y += (dy / l) * (w - l) * 0.1; } }
+    if (e.data.vine) { if (bd * S < R + (u instanceof Unit ? ov.unitBody(u) : g.towerRadius((u as Tower).data.id) * S) + 0.6 && alt - R < uh + 3) g.vines.burst(e); return; }
     if (back || bd * S > R + ov.unitBody(u) + 0.35 || alt - R > uh + 2.1 || alt + R < uh) return;
     ov.struck(e, u, b.burst * (e.data.boss ? 1 : 3) * Math.min(2.2, v.biteK ?? 1)); this.stats.bursts++;
     if (e.data.boss) { v.biteCd = 1.6; g.sfx('smash', e.x, e.y); return; }

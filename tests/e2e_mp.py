@@ -219,7 +219,7 @@ def versus(b):
     H = lambda js: host.evaluate(js); C = lambda js: cli.evaluate(js)
     check(H('__game.mp().role') == 'defender' and C('__game.mp().role') == 'invader', 'host = Defender, client = Invader')
     check(C("getComputedStyle(document.getElementById('tower-cards')).display") == 'none' and C("!!document.getElementById('vs-panel')"), 'invader HUD replaces the build panel')
-    check(C("document.querySelectorAll('.vs-card').length") == 6 and C("document.querySelectorAll('.vs-spell').length") == 3, 'invader hand: 5 attack cards + eco, 3 spells')
+    check(C("document.querySelectorAll('.vs-card').length") == 9 and C("document.querySelectorAll('.vs-spell').length") == 3, 'invader hand: 8 attack cards + eco, 3 spells')
     check(bool(until(cli, '__game.mp().vs && __game.mp().vs.timer > 0', 5000)), f'versus timer running')
     cells = H('__game.freeCells().filter(([c,r]) => { const g = __game.g, p = g.grid.cellCenter(c,r), d = g.nearestLane(p).dist; return d > 70 && d < 120; })')
     H(f'__game.placeTower("dart_monkey",{cells[5][0]},{cells[5][1]})')

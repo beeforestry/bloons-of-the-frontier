@@ -344,6 +344,8 @@ export interface EnemyData {
   smoker?: { every: number; radius: number; cloud: number; last: number; slow: number };
   /** The Weaver: throws a web every N s at whatever is within `range` px, draws troops in at `pull` px/s and leaves its lane by up to `stray` px to eat what it caught (game/webs.ts). */
   webber?: { every: number; range: number; pull: number; stray: number };
+  /** t244: Bramblehead's handiwork (game/vines.ts): a barrier that stands still, or a balloon bomb. */
+  vine?: 'wall' | 'bomb';
   /** Swarm wander amplitude (px) off the path centerline. */
   swarm?: number;
   /** Chance (0..1) to drop a credit shard pickup on death. */

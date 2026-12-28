@@ -5,6 +5,7 @@
 // t73: tower_sniper + gun_sniper are the refined Marksman Scout (art_src/glb_t73/scripts/build_marksman.py, matches sniper_monkey_2.webp).
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { weaverTemplate } from './weaver3d';
+import { brambleTemplate } from './bramble3d';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -42,6 +43,7 @@ function loadScene(name: string): Promise<THREE.Group> {
     p = hasSkin(id) && !name.endsWith('@sc') ? loadSkin(id, name !== id).catch((err) => { console.warn('skin', id, err); return sculpt(); }).then((g) => { skinReady.add(id); return shade(g); }) : Promise.resolve(shade(sculpt()));
     sceneCache.set(name, p);
   }
+  if (!p && name === 'bramble') sceneCache.set(name, p = brambleTemplate());
   if (!p && name === 'weaver') sceneCache.set(name, p = weaverTemplate());
   if (!p) {
     p = loader.loadAsync(assetUrl(`assets/glb/${name}.glb`)).then((g) => {

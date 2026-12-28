@@ -10,7 +10,7 @@ import type { Game } from '../game/Game';
 import type { Tower } from '../entities/Tower';
 import { dist } from '../core/math';
 
-export interface Card { id: string; name: string; icon: string; cost: number; desc: string; spawn?: [string, number][]; gap?: number; major?: boolean; eco?: number }
+export interface Card { id: string; name: string; icon: string; cost: number; desc: string; spawn?: [string, number][]; gap?: number; major?: boolean; eco?: number; /** t244: works on the lane itself */ vine?: 'wall' | 'path' }
 /** Costs balanced against the defender economy: a card's bounty is ~45-70% of its TE cost in credits,
  *  and TE regen (1.6/s base, +0.4 per eco card) buys roughly one mid card every ~15 s. */
 export const CARDS: Card[] = [
@@ -18,6 +18,9 @@ export const CARDS: Card[] = [
   { id: 'armored', name: 'Armored Bloons', icon: '🛡', cost: 24, desc: '2 Lead + 2 Ceramic (lead ignores sharp)', spawn: [['lead', 2], ['ceramic', 2]], gap: 0.7 },
   { id: 'shielded', name: 'Shielded Troopers', icon: '🔷', cost: 28, desc: '3 Shield Wardens + Hunters', spawn: [['warden', 3], ['hunter', 3]], gap: 0.6 },
   { id: 'siege', name: 'Siege Walkers', icon: '🦏', cost: 42, desc: '2 Ironbacks + 2 Chargers (MAJOR: telegraphed)', spawn: [['ironback', 2], ['charger', 2]], gap: 1.1, major: true },
+  { id: 'bramble', name: 'Bramblehead', icon: '🌿', cost: 34, desc: 'barriers, new paths and balloon bombs', spawn: [['bramble', 1]] },
+  { id: 'vinewall', name: 'Vine barrier', icon: '🧱', cost: 14, desc: 'Stands ahead of your front bug on this lane and soaks up fire', vine: 'wall' },
+  { id: 'vinepath', name: 'Redirect lane', icon: '↪️', cost: 22, desc: 'Opens a path past the towers on this lane for 16 s; bugs run on it', vine: 'path' },
   { id: 'boss', name: 'Boss', icon: '💀', cost: 95, desc: 'Bile Titan + Sky Colossus (BOSS: telegraphed)', spawn: [['bile_titan', 1], ['moab', 1]], gap: 2.5, major: true },
   { id: 'eco', name: 'Hive Supply', icon: '🧬', cost: 30, desc: '+0.4 Threat Energy / s (max 5)', eco: 0.4 },
 ];
@@ -50,7 +53,8 @@ export class Versus {
     if (this.s.phase === 'done') return 'Match over';
     if (this.s.te < c.cost) return `Need ${c.cost} Threat Energy`;
     if (c.eco && this.s.eco >= ECO_MAX) return 'Hive Supply maxed';
-    this.s.te -= c.cost; this.s.played++;
+    if (c.vine) { const no = this.vine(g, c.vine, Math.max(0, Math.min(g.paths.length - 1, lane))); if (no) return no; }
+    this.s.te -= c.cost; this.s.played++; if (c.vine) return null;
     if (c.eco) { this.s.eco++; this.s.regen = TE_BASE + this.s.eco * c.eco; g.toast(`Invader grew the hive: +${c.eco} TE/s`, '#d86bff'); return null; }
     lane = Math.max(0, Math.min(g.paths.length - 1, lane));
     const delay = c.major ? TELEGRAPH_S : 0;
@@ -59,6 +63,12 @@ export class Versus {
     for (const [eid, n] of c.spawn ?? []) for (let i = 0; i < n; i++) { this.q.push({ t, id: eid, lane, major: !!c.major }); t += c.gap ?? 0.5; }
     this.q.sort((a, b) => a.t - b.t);
     return null;
+  }
+  /** t244: a barrier in front of the invader's leading bug, or a short cut for it. Returns why not. */
+  private vine(g: Game, k: 'wall' | 'path', lane: number): string | null {
+    let front = 0; for (const e of g.enemies) if (e.alive && !e.ally && !e.data.vine && e.lane === lane && !e.route) front = Math.max(front, e.progress);
+    if (k === 'path') { for (let d = front ? front + 30 : 60; d < g.paths[lane].length - 400; d += 240) if (g.vines.open(lane, d)) return null; return 'No room for a new path on this lane right now'; }
+    return g.vines.bar(lane, front ? front + 80 : g.paths[lane].length * 0.3, this.hpMul() * 1.6) ? null : 'No room for a barrier there';
   }
   telegraph(g: Game, lane: number, label: string) {
     const p = this.lanePoint(g, lane);

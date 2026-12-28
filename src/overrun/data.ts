@@ -21,7 +21,7 @@ export const ovUnit = (id: string) => OV_UNITS.find((u) => u.id === id) ?? OV_UN
 /** AI-monster bite stats (per bite; discrete hits so armour reads like it does in the main game). */
 export const OV_BITE: Record<string, { dmg: number; every: number }> = {
   scavenger: { dmg: 5, every: 0.7 }, hunter: { dmg: 9, every: 0.8 }, charger: { dmg: 20, every: 1.0 }, brood: { dmg: 6, every: 0.8 },
-  ironback: { dmg: 14, every: 1.0 }, warden: { dmg: 9, every: 0.9 }, apiarist: { dmg: 7, every: 1.0 }, worm_swarm: { dmg: 11, every: 0.7 },
+  ironback: { dmg: 14, every: 1.0 }, warden: { dmg: 9, every: 0.9 }, apiarist: { dmg: 7, every: 1.0 }, bramble: { dmg: 12, every: 1.0 }, worm_swarm: { dmg: 11, every: 0.7 },
 };
 
 /** Monster classes a turned player can pick (own enemy GLB + bite + one or two abilities). */
@@ -35,6 +35,7 @@ export const OV_MONSTERS: OvMonster[] = [
   { id: 'charger', name: 'Charger', hp: 340, risen: 6500, mps: 5.2, run: 7.2, bite: 32, every: 0.95, icons: ['🐂'], ability: 'Charge', abilCd: 7, blurb: 'Armoured head. Charge breaks lines and towers.', portrait: 'assets/v3/bug_charger.webp' },
   { id: 'brood', name: 'Brood Sac', hp: 260, risen: 5000, mps: 4.8, run: 6.6, bite: 10, every: 0.7, icons: ['🥚', '🪲'], ability: 'Spawn a twin', abilCd: 1.6, ability2: 'Spawn scavengers', abil2Cd: 14, blurb: 'Lays copies of itself as fast as you can press, up to ten that hunt with you. Also births three Scavengers.', portrait: 'assets/v3/bug_brood.webp' },
   { id: 'apiarist', name: 'Beekeeper', hp: 520, risen: 4500, mps: 5.0, run: 7.0, bite: 16, every: 0.7, icons: ['💨', '🐝'], ability: 'Hive smoke', abilCd: 7, ability2: 'Bee swarm', abil2Cd: 9, blurb: 'A huge choking smoke: whoever breathes it walks and shoots at half speed, cannot heal and burns away. Its bees chase survivors over walls.', portrait: 'assets/v3/bug_apiarist.webp' },
+  { id: 'bramble', name: 'Bramblehead', hp: 640, risen: 5600, mps: 5.0, run: 7.4, bite: 20, every: 0.8, icons: ['🧱', '🌿'], ability: 'Vine barrier', abilCd: 7, ability2: 'Open a path', abil2Cd: 9, hit: 'Vine arms', blurb: 'Raise barriers where you point and open paths: your hive runs along them, survivors wade. Its long arms sweep everyone in front. Balloon bombs drift to the closest target by themselves.', portrait: 'assets/v3/bug_bramble.webp' },
   { id: 'bile_titan', name: 'Bile Titan', hp: 7800, mps: 4.8, run: 7.4, bite: 42, every: 1.2, icons: ['🧪', '🥚', '🌧'], ability: 'Acid burst', abilCd: 8, ability2: 'Hatch swarm', abil2Cd: 18, ability3: 'Acid rain', abil3Cd: 12, blurb: 'Its steps crush whoever is underfoot. Spits acid over a wide patch in front of it.', portrait: 'assets/v3/bug_titan.webp', boss: true },
   { id: 'boss_scarab', name: 'Heavy Scarab Walker', hp: 9000, mps: 5.0, run: 7.2, bite: 46, every: 1.3, icons: ['🔴', '🐛', '🔥'], ability: 'Hive laser', abilCd: 9, ability2: 'Release hunters', abil2Cd: 18, ability3: 'Laser sweep', abil3Cd: 13, blurb: 'Burns everything on a 30 m line. Walls stop it.', portrait: 'assets/v3/boss_scarab.webp', boss: true },
   { id: 'boss_dreadnought', name: 'Zombie Dreadnought', hp: 12000, mps: 4.6, run: 7.8, bite: 55, every: 1.5, icons: ['💥', '🪨', '🌋'], ability: 'Ground smash', abilCd: 10, ability2: 'Throw boulder', abil2Cd: 6, ability3: 'Split the ground', abil3Cd: 11, hit: 'Swing club', blurb: 'The giant. Its boulder flies as far as you can see and lands where you point. Run (Shift): every step shakes the ground.', portrait: 'assets/v3/boss_dreadnought.webp', boss: true },
@@ -107,10 +108,11 @@ export const HIVE_AI = { max: 7, first: 10, gap: 15, wait: 7, safe: 3, /** share
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_WILD.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, gargoyle: 25, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
+export const OV_POINTS: Record<string, number> = { bramble: 90, vine_wall: 10, vine_bomb: 12, scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, gargoyle: 25, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
 /** t230: balloons in survival: health of each layer, metres per second, and what it does to whoever it bursts on (the Sky Colossus rams). */
 export const OV_BLOONS: Record<string, { hp: number; mps: number; burst: number }> = {
   red: { hp: 40, mps: 3.2, burst: 7 }, blue: { hp: 45, mps: 3.8, burst: 8 }, green: { hp: 50, mps: 4.4, burst: 9 }, yellow: { hp: 55, mps: 5.4, burst: 10 }, pink: { hp: 60, mps: 6, burst: 11 },
+  vine_bomb: { hp: 45, mps: 4.4, burst: 0 }, // t244: bursts by itself (game/vines.ts)
   lead: { hp: 190, mps: 2.7, burst: 18 }, ceramic: { hp: 260, mps: 3.5, burst: 16 }, moab: { hp: 1900, mps: 2.8, burst: 26 },
 };
 /** Every Nth round of Hive Rounds (after `from`) is a balloon raid; a Sky Colossus leads it from `boss` on. Timed: it comes once, at `bossAt` of the match. */

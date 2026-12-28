@@ -31,14 +31,14 @@ export class Shortcut {
 }
 
 /** Polyline of `p` from its start up to arc length d (inclusive end point). */
-function prefix(p: PathSystem, d: number): Vec[] {
+export function prefix(p: PathSystem, d: number): Vec[] {
   const out: Vec[] = [];
   for (const s of p.segs) { if (s.cum >= d) break; out.push(s.a); }
   const e = p.at(d); out.push({ x: e.x, y: e.y });
   return out;
 }
 /** Polyline of `p` from arc length d to its end. */
-function suffix(p: PathSystem, d: number): Vec[] {
+export function suffix(p: PathSystem, d: number): Vec[] {
   const s0 = p.at(d), out: Vec[] = [{ x: s0.x, y: s0.y }];
   for (const s of p.segs) if (s.cum + s.len > d + 1e-6) out.push(s.b);
   return out;

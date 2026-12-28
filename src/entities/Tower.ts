@@ -478,6 +478,7 @@ export class FloraTower {
 /** t235: what a Charmcap may turn right now: the share of its health the enemy wakes up with on your side, 0 = not (yet).
  *  Small enemies at any health, whatever is too big for the tier once it is weak, bosses and Brutes when they are nearly beaten. */
 export function charmShare(g: Game, e: Enemy, h: HypnoStats): number {
+  if (e.data.vine) return 0; // t244: a fence has no mind to turn
   if (!e.alive || e.ally || e.manual || e.turnedBy >= 0 || e.possessedBy >= 0 || (e.hunt && !g.overrun?.charmable?.(e))) return 0; // never another player
   const left = (e.hp + e.shield) / e.maxHp;
   if (isBig(e)) return left <= h.bossPct ? 0.4 : 0;

@@ -6,6 +6,7 @@ import { towerById } from '../data/towers';
 // co-op safe): this module only renders a lazy three.js view of the current entities and feeds
 // aim / fire / move input into the possessed entity's ManualCtl (Game.possessCtl).
 import { poseWeaver } from './weaver3d';
+import { poseBramble, Vines3d, type VBomb, type VWall } from './bramble3d';
 import { Webs3d } from './webs3d';
 import * as THREE from 'three';
 import { compressedFortTextures, createFortTextureLoader } from './fortTextures';
@@ -133,13 +134,13 @@ const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
   return (e.data.family === 'bloon' ? BLOON_COL : BUG_COL)[e.data.id] ?? 0xe8352f;
 }
-const BOSS_COL: Record<string, number> = { moab: 0x2f6fd8, boss_zeppelin: 0x8a3fd8, boss_leviathan: 0x1f9a8a, boss_scarab: 0xb8862b, boss_dreadnought: 0x3a3f48, boss_weaver: 0x3a3440, boss_worms: 0x8e141b, gargoyle: 0x707070 };
+const BOSS_COL: Record<string, number> = { moab: 0x2f6fd8, boss_zeppelin: 0x8a3fd8, boss_leviathan: 0x1f9a8a, boss_scarab: 0xb8862b, boss_dreadnought: 0x3a3f48, boss_weaver: 0x3a3440, boss_worms: 0x8e141b, gargoyle: 0x707070, bramble: 0x8a8a4a };
 const coarse = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const at = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T => { o.position.set(x, y, z); return o; };
 const pistol = (k: string) => k === 'pistol';
@@ -151,10 +152,10 @@ export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
 
 /** Enemy -> 3D centre height (m). Aircraft fly high, bloons float, bugs crawl. */
-function enemyY(e: Enemy) { const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
+function enemyY(e: Enemy) { if (e.data.vine === 'wall') return 1.15; if (e.data.id === 'bramble') return 1.5; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
 /** t209: aim assist in radians off the body's edge, and its cap in metres. */
 const AIM_ASSIST = { mouse: 0.004, pad: 0.022, touch: 0.026, maxM: 0.45 } as const;
-function enemyR(e: Enemy) { const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
+function enemyR(e: Enemy) { if (e.data.vine === 'wall') return 1.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
 
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
@@ -164,14 +165,14 @@ const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t177 weakspots: at/below this fraction of the drawn height = legs. The critical spot is the glowing mark on a limb (weakLimb.ts). */
 export const WEAK_LEGS = 0.36;
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
-const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8 };
+const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4 };
 export { CLIMB };
 /** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
 const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35], /** t229: knee height, for props */ low: 0.5, /** and how far past an edge a parapet still holds you */ beyond: 0.6 } as const;
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
-const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a };
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34 };
 function elemTint(e: Enemy): number | null {
   if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
@@ -562,7 +563,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.vines3d?.dispose(); this.vines3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -1158,7 +1159,7 @@ export class Possess {
   }
   /** t76: load each enemy's own Blender GLB. Common bloons/bugs -> instanced multi-material sets; bosses/blimps/flyer -> clone templates. */
   private async upgradeEnemyGlbs() {
-    const isBossType = (id: string) => id === 'moab' || id === 'gargoyle' || id === 'bile_titan' || id.startsWith('boss_');
+    const isBossType = (id: string) => id === 'moab' || id === 'gargoyle' || id === 'bile_titan' || id === 'bramble' || id.startsWith('boss_');
     await Promise.all(Object.entries(ENEMY_GLB).map(async ([id, glb]) => {
       try {
         if (isBossType(id)) {
@@ -1249,6 +1250,16 @@ export class Possess {
     poseWeaver(m, { ph: w.ph, g: Math.min(1, w.v / 0.8), run: Math.min(1, Math.max(0, w.v - 4.5) / 3), t: this.g.time + e.uid, cast: Math.sin(Math.min(1, c * 1.6) * Math.PI * 0.5), bite: Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI) });
     m.updateMatrixWorld(true); const n = m.userData.nodes as Record<string, THREE.Object3D> | undefined; if (!n) return;
     let at = this.weakAt.get(e); if (!at) this.weakAt.set(e, at = new THREE.Vector3()); const knee = n[`shin${e.uid % 2}`]; if (knee) knee.getWorldPosition(at);
+  }
+  // ------------------------------------------------------------------ t244 Bramblehead
+  private vines3d: Vines3d | null = null; private vWalls: VWall[] = []; private vBombs: VBomb[] = []; private vHit = new WeakMap<Enemy, { hp: number; at: number }>();
+  /** Seconds since a barrier last lost health. */
+  private vineHit(e: Enemy) { let q = this.vHit.get(e); if (!q) this.vHit.set(e, q = { hp: e.hp, at: -99 }); if (e.hp < q.hp - 0.5) q.at = this.g.time; q.hp = e.hp; return this.g.time - q.at; }
+  private bramble(e: Enemy, m: THREE.Group, dt: number) {
+    let w = this.weaverV.get(e); if (!w) this.weaverV.set(e, w = { x: e.x, y: e.y, ph: 0, v: 0 });
+    const v = Math.min(12, (Math.hypot(e.x - w.x, e.y - w.y) * S) / Math.max(1e-3, dt)); w.x = e.x; w.y = e.y; if (!this.g.paused && dt > 0) w.v += (v - w.v) * Math.min(1, dt * 6);
+    const lg = this.eAnim.get(e)?.lunge ?? 0; poseBramble(m, { t: this.g.time + e.uid, go: Math.min(1, w.v / 5), bite: Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI), toss: Math.sin(Math.min(1, Math.max(0, e.tossT) / 0.7) * Math.PI), cast: Math.sin(Math.min(1, Math.max(0, e.castT) / 0.55) * Math.PI) });
+    m.updateMatrixWorld(true); const hand = m.getObjectByName('hand0'); if (!hand) return; let at = this.weakAt.get(e); if (!at) this.weakAt.set(e, at = new THREE.Vector3()); hand.getWorldPosition(at);
   }
   /** Where the silk leaves it: the left hand of its model, or chest height when that isn't drawn. */
   private webHand(e: Enemy, out: THREE.Vector3) {
@@ -2843,7 +2854,12 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const w = this.ov2?.powers.warns.find((q) => q.e === e); this.wormKings.pose(e, x, gh, z, e === me ? this.bodyAng : e.ang, g.time + e.uid, g.paused ? 0 : dt, w && w.t > 0 ? 1 - w.t / w.dur * 0.6 : 0, elemTint(e));
         this.seen.set(e, { x, y: gh + 1.4, z, c: 0x8e141b }); continue;
       }
-      if (e.data.boss || id === 'moab' || e.data.air) {
+      if (e.data.vine) { // t244: drawn together after the loop
+        if (e.data.vine === 'wall') { const L = e.hunt ? 2 / S : 5.6 / S; this.vWalls.push({ id: e.uid, x: e.x, y: e.y, ang: e.ang + Math.PI / 2, len: L, hp: e.hp / e.maxHp, grow: Math.min(1, g.vines.age(e) / 0.5), hit: this.vineHit(e) }); }
+        else { const o = g.vines.prey(e), d = o ? Math.hypot(o.x - e.x, o.y - e.y) * S : 99; this.vBombs.push({ id: e.uid, x: e.x, y: e.y, z: y, fuse: Math.min(1, Math.max(0, (6 - d) / 5)) }); }
+        this.seen.set(e, { x, y: e.data.vine === 'wall' ? gh + 1 : y, z, c: enemyCol(e) }); continue;
+      }
+      if (e.data.boss || id === 'moab' || id === 'bramble' || e.data.air) {
         const m = this.bossModel(e), k = Math.max(1, e.data.radius * SZ * 0.9), glb = m.userData.glb as string | undefined; if (e === me) m.visible = true;
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
         const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh;
@@ -2852,7 +2868,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (m.userData.arm) this.giant(e, m, k, dt);
         if (glb === 'weaver') this.weaver(e, m, k, dt);
-        if (glb) eg[id] = glb; if (glb && glb !== 'weaver' && !CENTRED_GLB.has(glb)) { m.updateMatrix(); this.markLimb(e, this.bossLimbs.get(id), m.matrix, 0); }
+        if (glb === 'bramble') this.bramble(e, m, dt);
+        if (glb) eg[id] = glb; if (glb && glb !== 'weaver' && glb !== 'bramble' && !CENTRED_GLB.has(glb)) { m.updateMatrix(); this.markLimb(e, this.bossLimbs.get(id), m.matrix, 0); }
         if (e.legsBroken) { // t177
           const cu = m.userData.crippleU as { value: number } | undefined; m.traverse((q) => { const mm = (q as THREE.Mesh).material as THREE.Material | undefined; const c2 = mm?.userData.crippleU as { value: number } | undefined; if (c2) c2.value = 1; }); void cu;
           m.position.y -= 0.12 * k; m.rotation.z += 0.08;
@@ -2903,6 +2920,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
       }
     }
+    if (this.vines3d || this.vWalls.length || this.vBombs.length || g.vines.busy) (this.vines3d ??= new Vines3d(this.scene)).sync(this.vWalls, this.vBombs, g.vines.shown(), S, g.time, (x, y) => standH(g.map, x, y));
+    this.vWalls.length = this.vBombs.length = 0;
     this.charmRings(g);
     this.syncWeakspots(dt, live);
     // popped / killed since last frame -> burst of bits
@@ -3144,7 +3163,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const col = this.weakColumn(e);
       if (col && n < 300) {
         const set = this.enemySets.get(e.data.id);
-        const k = e.data.boss ? Math.max(1, e.data.radius * SZ * 0.9) : (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
+        const k = e.data.boss || e.data.id === 'bramble' ? Math.max(1, e.data.radius * SZ * 0.9) : (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
         const at = this.weakAt.get(e);
         if (at) pos.copy(at); else pos.set(e.x * S - Math.sin(e.ang) * 0.35 * k, col.gy + col.h * 0.3, e.y * S + Math.cos(e.ang) * 0.35 * k); // model still loading
         const sz = Math.max(1.5, k * (e.scaleMul || 1)) * pulse * (e.data.boss ? 1.8 : 1);
@@ -3393,10 +3412,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private ey(e: Enemy) { return e.ov.alt ?? enemyY(e) + standH(this.g.map, e.x, e.y); }
   /** t177: vertical body column of a ground mob (metres): ground, feet, top of the drawn model, drawn height. Null for bloons / flyers. */
   weakColumn(e: Enemy): { gy: number; y0: number; y1: number; h: number } | null {
-    if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.data.id === 'boss_worms' || e.ov.reinforcement) return null;
+    if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.data.id === 'boss_worms' || e.data.vine || e.ov.reinforcement) return null;
     const gy = standH(this.g.map, e.x, e.y);
     let h: number;
-    if (e.data.boss) { const k = Math.max(1, e.data.radius * SZ * 0.9); h = (BUG_TOP[e.data.id] ?? 2.2) * k; }
+    if (e.data.boss || e.data.id === 'bramble') { const k = Math.max(1, e.data.radius * SZ * 0.9); h = (BUG_TOP[e.data.id] ?? 2.2) * k; }
     else {
       const set = this.enemySets.get(e.data.id);
       const k = (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
