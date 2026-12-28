@@ -73,7 +73,7 @@ export function planWave(opts: {
       cls: d ? threatClass(d) : 'rush',
       air: !!(d?.flying || d?.air), armored: (d?.armored ?? 0) > 0 || !!d?.bossKit,
       shielded: !!(d?.shield || d?.bossKit), boss: !!(d?.boss || d?.bossKit),
-      lanes: laneHits, delay: grp.delay, spacing,
+      lanes: d?.ship ? [] : laneHits, /* t248: a dropship lands anywhere */ delay: grp.delay, spacing,
     });
   });
   queue.sort((a, b) => a.t - b.t);
