@@ -316,6 +316,7 @@ selected), and the tower panel lists "Neighbour effects". Tuning: `PROX` in `src
 - **🔥 Rage** (button or **X**): all towers fire 50% faster for 9 s, then a 30 s cooldown. Shared by the team in co-op.
 - **Crit:** 10% at the start, rising 0.4% per wave to 33%. Crits deal ×2.5 and show ✦ popups. The top bar shows the current %.
 - **Knockback:** Flame Melon Mortar and Battle Tank push enemies back along their road. Bosses resist, and repeated pushes weaken (no stun-lock).
+- **Bullet knockback in PvP (t248):** in survival, a monster another person plays takes 40% of a bullet's shove, and shots never slide it faster than it walks. AI monsters and the horde take the full shove (`PVP_PUSH` in `src/entities/Enemy.ts`, test: `node --import tsx tests/pvp_push.ts`).
 - **Sell:** always 70% of everything invested (upgrades, branch, fusion and recipe fees). The button shows both numbers.
 
 ## Death effects (t107)
@@ -531,7 +532,7 @@ Applies to timed Overrun and Hive Rounds, alone with AI squadmates or online. Br
 - **Reviving:** stand within 2.8 m and press F (Ⓨ, or the Revive button on touch), then stay close for 3.5 s. The fallen
   player gets up with half health and the reviver earns 100 ★. Walking away cancels it.
 - **Second fall:** you pick what to rise as: Scavenger, Hunter, Charger, Brood Sac, Beekeeper, or a boss (Bile Titan, Heavy
-  Scarab Walker, Zombie Dreadnought, Zeppelin), see *Playable monsters* below. Bosses take 12 s to rise (30 s after being killed) and only one player can be a boss at a time.
+  Scarab Walker, Zombie Dreadnought, Zeppelin), see *Playable monsters* below. Bosses take 6 s to rise (30 s after a boss of yours was killed) and two people can be bosses at a time (see *Boss places*).
 - **AI squadmates** (`src/overrun/bots.ts`) play by the player's rules: they aim with a reaction time and can miss, reload,
   walk the ramps, revive, open supply drops, and spend their own ★ on perks, stations, gates, towers and tower tiers.
 - Online, a player whose device freezes while its 3D view loads is no longer dropped from the match (`Net.busy`).
@@ -750,6 +751,13 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - **Choose your side**: survival's start screen has *Survivors* and *The hive*. On the hive's side you pick any mob or boss and hunt from the first minute (`pick` with `side: 'hive'`, `OvPlayer.side`), to the end of the match. If every person picks the hive, AI soldiers fill the team up to `SIDE_PREY` (3). Breakwater stays survivors only.
 - **Back** (`src/ui/back.ts`): `goBack()` closes the topmost window. The floating *‹ Back* / *‹ Cancel* button, Android's back gesture and the gamepad's Ⓑ all call it. A new window goes into `PANELS` (over the whole screen) or `INLINE` (over a match, with its own *‹ Back*).
 - Tests: `tests/e2e_teams.mjs [map] [rounds]`, `tests/e2e_teams_mp.py`, `tests/e2e_back.mjs`.
+
+### Boss places (t248)
+- **Two people** on the hive's side can be bosses at once (`DOWN.bosses`); it was one. **An AI never holds a place against a person**: before, a fallen AI squadmate that rose as a boss kept every person out until it died. AIs still want a hive without any other boss.
+- **Early boss**: the first boss rises after 6 s (was 12), also when you started as a mob (that was 30 s). A boss that falls still costs 30 s, whatever you pick in between.
+- **The screen says why**: when both places are taken the boss cards are locked, with the names of the two bosses, on the start screen too (a guest's pick used to be turned down with only a passing message).
+- Fixed: with others in the hive, choosing a boss again after yours fell took 55 s instead of 30, and a mob 30 s instead of 5.
+- Test: `npm run test:boss` (no browser needed).
 
 ### Bramblehead (t244)
 A patched balloon skull on vines that floats down the lane. All of its rules are in `src/game/vines.ts`; the 3D model, barriers, bombs and paths are in `src/fps/bramble3d.ts`.

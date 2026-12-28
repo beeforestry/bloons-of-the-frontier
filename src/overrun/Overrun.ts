@@ -49,6 +49,7 @@ export interface OvPlayer {
   /** t222: fraction of a ★ still owed from shared income */ owed?: number;
   /** t242: an AI on the hive's side for the whole match */ hive?: boolean;
   /** t246: a person who chose the hive's side at the start; in a save, anyone the hive has: nobody turns human again (t247) */ side?: 'hive';
+  /** t248 (host): the wait running now is a boss's; the monster that fell last was a boss */ bossWait?: boolean; fellBoss?: boolean;
   pid: number; bot: boolean; role: OvRole; cls: string; mon: string;
   points: number; earned: number; kills: number; deaths: number; respawnT: number; towers: number;
   /** t237: a guest's copy of safeLeft; seconds the 3D view has kept a player waiting since they spawned */ safe?: number; waitT?: number; seenU?: number;
@@ -210,11 +211,11 @@ export class Overrun {
       if (!OV_MONSTERS.some((m) => m.id === id)) return 'unknown monster';
       if (p.role !== 'turning') return 'not respawning';
       const boss = !!ovMonster(id).boss;
-      const hog = this.bossOf(p); if (boss && !p.bot && hog?.bot && hog.role === 'turning') { hog.mon = 'hunter'; hog.respawnT = Math.min(hog.respawnT, DOWN.againMob); } // t240: a person goes before an AI that is still waiting
-      if (boss && this.bossOf(p)) return `The hive already has a boss (${this.nameOf(this.bossOf(p)!)})`;
-      // a boss takes longer to rise; switching back to a mob gives the difference back
-      const extra = p.falls > 0 ? DOWN.againBoss - DOWN.againMob : DOWN.turnBoss - DOWN.turnMob, was = !!p.mon && !!ovMonster(p.mon).boss;
-      if (boss !== was) p.respawnT = Math.max(0, p.respawnT + (boss ? extra : -extra));
+      const full = boss ? this.bossFull(p) : ''; if (full) return full;
+      if (boss && !p.bot) for (const q of this.players) if (q.bot && !q.hive && q.role === 'turning' && q.mon && ovMonster(q.mon).boss) { q.mon = 'hunter'; q.respawnT = Math.min(q.respawnT, DOWN.againMob); q.bossWait = false; } // t240: a person goes before an AI that is still waiting
+      // a boss takes longer to rise; switching back to a mob gives the difference back. t248: the long wait is only for a boss that fell (an AI: after any fall)
+      const extra = p.fellBoss || (p.bot && p.falls > 0) ? DOWN.againBoss - DOWN.againMob : DOWN.turnBoss - DOWN.turnMob;
+      if (boss !== !!p.bossWait) p.respawnT = Math.max(0, p.respawnT + (boss ? extra : -extra)); p.bossWait = boss;
       p.mon = id; if (p.respawnT <= 0) this.spawnTurned(p);
       return '';
     }
@@ -232,14 +233,13 @@ export class Overrun {
     if (this.rounds) return 'Breakwater is played as a survivor';
     if (!OV_MONSTERS.some((m) => m.id === id)) return 'unknown monster';
     if (this.phase === 'done' || p.role !== 'pick') return 'already deployed';
-    const boss = !!ovMonster(id).boss, hog = boss ? this.players.find((q) => q !== p && q.side === 'hive' && q.role === 'pick' && !!q.mon && !!ovMonster(q.mon).boss) ?? this.bossOf(p) : null;
-    if (hog) return `The hive already has a boss (${this.nameOf(hog)})`;
+    const full = ovMonster(id).boss ? this.bossFull(p) : ''; if (full) return full;
     p.side = 'hive'; p.mon = id; p.cls = 'marine'; // = has chosen
     if (this.phase === 'live') { this.joinHive(p); return ''; }
     if (this.humans().every((h) => h.cls)) this.beginLive();
     return '';
   }
-  private joinHive(p: OvPlayer) { p.role = 'turning'; p.respawnT = p.mon && ovMonster(p.mon).boss ? DOWN.turnBoss : DOWN.turnMob; this.say(`🪲 ${this.nameOf(p)} plays for the hive`); }
+  private joinHive(p: OvPlayer) { p.role = 'turning'; p.bossWait = !!p.mon && !!ovMonster(p.mon).boss; p.fellBoss = false; p.respawnT = p.bossWait ? DOWN.turnBoss : DOWN.turnMob; this.say(`🪲 ${this.nameOf(p)} plays for the hive`); }
   /** Nobody human among the survivors: the hive's players still need a team to hunt. */
   private fillTeam() {
     if (this.humans().some((p) => p.side !== 'hive')) return;
@@ -304,8 +304,13 @@ export class Overrun {
     const sv = this.survivors().filter((p) => p.unit?.alive), u = (sv.find((p) => !p.bot) ?? sv[0])?.unit, r = this.px(2.5);
     return this.landNear(u ? { x: u.x + r, y: u.y } : { x: this.g.map.rally?.[0] ?? this.g.hq.x, y: this.g.map.rally?.[1] ?? this.g.hq.y });
   }
-  /** t197: another player who is (or is about to rise as) a boss. */
-  bossOf(p: OvPlayer) { return this.players.find((q) => q !== p && !(q.hive && !p.bot) && /* t242: an AI of the hive never takes the place from a person */ !this.gone.has(q.pid) && (q.role === 'turned' || q.role === 'turning') && !!q.mon && !!ovMonster(q.mon).boss) ?? null; }
+  /** t197: the others who are (or are about to rise as) a boss. t242, t248: an AI never takes the place from a person, so people only see people. */
+  bossesBut(p: OvPlayer) { return this.players.filter((q) => q !== p && (p.bot || !q.bot) && !this.gone.has(q.pid) && (q.role === 'turned' || q.role === 'turning' || (q.role === 'pick' && q.side === 'hive')) && !!q.mon && !!ovMonster(q.mon).boss); }
+  /** t248: why this player can't be a boss right now ('' = they can). People share DOWN.bosses places; an AI wants the hive without any. */
+  bossFull(p: OvPlayer): string {
+    const L = this.bossesBut(p); if (L.length < (p.bot ? 1 : DOWN.bosses)) return '';
+    return `Boss places are full: ${L.map((q) => this.nameOf(q)).join(' and ')}. One opens when a boss falls`;
+  }
   /** How far (px) a unit can stand from a body and still revive. */
   private reviveReach(u: Unit) { return this.px(DOWN.reviveM + (u.data.vehicle ? this.unitBody(u) : 0)); }
   /** The downed ally a unit stands at, if any (nearest first). */
@@ -509,7 +514,7 @@ export class Overrun {
     });
     this.phase = 'live'; this.spawnT = 5;
     for (const p of this.players) if (p.side === 'hive') { this.joinHive(p); if (p.bot && this.host) this.botTurn(p); }
-    this.players.filter((p) => p.hive).forEach((p, i) => { p.role = 'turning'; p.mon = ''; p.respawnT = HIVE_AI.first + i * HIVE_AI.gap; if (this.host) this.botTurn(p); });
+    this.players.filter((p) => p.hive).forEach((p, i) => { p.role = 'turning'; p.mon = ''; p.bossWait = false; p.respawnT = HIVE_AI.first + i * HIVE_AI.gap; if (this.host) this.botTurn(p); });
     if (this.rounds) { this.rounds.start(this.me!.unit!); this.placeGear({ x: from[0], y: from[1] }); return; }
     if (this.hiveRounds) {
       this.stations = L
@@ -769,7 +774,7 @@ export class Overrun {
       else if (p.role === 'turned' && p.enemy && !p.enemy.alive) {
         const boss = !!ovMonster(p.mon).boss; if (p.enemy.data.id === 'boss_worms') this.shed(p.enemy, KING.death);
         this.credit(p.enemy, boss ? OV_TURNED_BOSS_POINTS : OV_TURNED_POINTS);
-        p.enemy = null; p.enemyUid = -1; p.role = 'turning'; p.respawnT = (boss ? DOWN.againBoss : DOWN.againMob) + (p.hive ? HIVE_AI.wait : 0); p.deaths++; p.falls++;
+        p.enemy = null; p.enemyUid = -1; p.role = 'turning'; p.bossWait = p.fellBoss = boss; p.respawnT = (boss ? DOWN.againBoss : DOWN.againMob) + (p.hive ? HIVE_AI.wait : 0); p.deaths++; p.falls++;
         this.say(`${this.nameOf(p)}'s ${ovMonster(p.mon).name} was killed`);
         if (boss && !p.bot && this.players.some((q) => q !== p && !q.bot && !this.gone.has(q.pid) && (q.role === 'turned' || q.role === 'turning'))) p.mon = ''; // t240: with others in the hive a boss is chosen anew: nobody keeps the place all match
         if (this.gone.has(p.pid)) p.mon = ''; else if (p.bot) this.botTurn(p);
@@ -1017,13 +1022,13 @@ export class Overrun {
     else if (p.downs < DOWN.falls && at) { // t197: the first fall: down until an ally gets there
       const b = this.landNear(at); p.role = 'down'; p.bodyX = b.x; p.bodyY = b.y;
       this.say(`🩸 ${who} is down — revive them!`);
-    } else { p.role = 'turning'; p.respawnT = DOWN.turnMob; p.mon = ''; this.say(`${who} was overrun — turning…`); if (p.bot) this.botTurn(p); }
+    } else { p.role = 'turning'; p.respawnT = DOWN.turnMob; p.bossWait = p.fellBoss = false; p.mon = ''; this.say(`${who} was overrun — turning…`); if (p.bot) this.botTurn(p); }
     g.sfx('splat', at?.x, at?.y);
   }
 
   /** An AI squadmate picks what it rises as: mostly mobs, a boss when the hive has none. */
   private botTurn(p: OvPlayer) {
-    const boss = Math.random() < 0.3 && !this.bossOf(p) && !(p.hive && this.played < HIVE_AI.boss), pool = OV_MONSTERS.filter((m) => !!m.boss === boss);
+    const boss = Math.random() < 0.3 && !this.bossFull(p) && !(p.hive && this.played < HIVE_AI.boss), pool = OV_MONSTERS.filter((m) => !!m.boss === boss);
     this.action(p.pid, 'turn', { id: pool[Math.floor(Math.random() * pool.length)].id });
   }
   // ------------------------------------------------------------------ monster behaviour (Enemy.update -> here)

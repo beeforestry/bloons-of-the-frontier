@@ -89,7 +89,7 @@ const parts = {
     await pg.waitForFunction(() => [...document.querySelectorAll('.ov-pick img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 }); await shot('picker');
     for (const [id, dmg] of [['bile_titan', 'acid'], ['boss_scarab', 'laser'], ['boss_dreadnought', 'smash']]) {
       if (id !== 'bile_titan') { await E(() => { window.__overrun.ov.me.enemy.hp = 0.5; window.__overrun.ov.me.enemy.takeDamage(window.__game.g, 50, 'bullet'); }); await until(() => window.__overrun.screen().includes('turn')); }
-      await pg.click(`.ov-pick[data-mon="${id}"]`); const wait = (await P()).respawnT; check(wait > 8, `${id}: a boss takes its time (${wait.toFixed(0)} s)`);
+      await pg.click(`.ov-pick[data-mon="${id}"]`); const wait = (await P()).respawnT; check(wait > 2.5, `${id}: a boss takes its time (${wait.toFixed(0)} s)`);
       await E(() => window.__overrun.skipRespawn()); check(await until((id) => window.__overrun.ov.me.role === 'turned' && window.__possess.cur?.obj?.data?.id === id, 40000, id), '…you see through its eyes');
       await until((id) => window.__possess.cur.vm.kind.includes(id.replace('boss_', '')), 20000, id);
       await E(() => { const o = window.__overrun, e = o.ov.me.enemy, u = o.ov.player(11).unit; u.health.hp = u.health.max; o.teleport(e.x + { bile_titan: 80, boss_scarab: 150, boss_dreadnought: 55 }[e.data.id], e.y, 11); }); await frames(3);
@@ -98,7 +98,7 @@ const parts = {
         c.setMove(-1, 0); await raf(); const x0 = e.x, y0 = e.y; go(60); c.setMove(0, 0); return { hp: e.maxHp, hit, d, eye: c.camera.position.y, ms: Math.hypot(e.x - x0, e.y - y0) * o.ov.S }; });
       check(q.hp >= 1500 && q.hit > 5, `…its ${dmg} hurts a survivor ${q.d.toFixed(1)} m away (−${q.hit.toFixed(0)})`); check(q.ms > 3.5 && q.ms < 5.5, `…and it walks at ${q.ms.toFixed(1)} m/s`); await shot('as_' + id);
     }
-    const left = await E(() => { const ov = window.__overrun.ov, p = ov.player(11), held = !!ov.bossOf(p); ov.playerLeft(0); const r = [held, !ov.bossOf(p), !ov.me.enemy.manual]; ov.playerBack(0); return r; });
+    const left = await E(() => { const ov = window.__overrun.ov, p = ov.player(11), held = !!ov.bossFull(p); ov.playerLeft(0); const r = [held, !ov.bossFull(p), !ov.me.enemy.manual]; ov.playerBack(0); return r; });
     check(left.every(Boolean), 'a boss who disconnects goes to the AI and frees the boss slot');
     await E(() => { window.__overrun.killUnit(10); window.__overrun.killUnit(11); }); await until(() => window.__overrun.state().phase === 'done');
     check((await E(() => window.__overrun.state())).result === 'turned', 'when the last survivor falls the hive wins, downed or not'); await pg.waitForTimeout(400); await shot('end');

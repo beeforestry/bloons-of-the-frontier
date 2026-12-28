@@ -24,7 +24,7 @@ const r = await E(() => {
   // fall again and again: always back as a monster
   const f = foes[0]; r.roles = []; for (let i = 0; i < 6; i++) { if (f.enemy) f.enemy.alive = false; g.update(1 / 60); r.roles.push(f.role); if (!i) { r.wait = +f.respawnT.toFixed(1); r.waitMon = f.mon; } f.mon = 'hunter'; f.respawnT = 0; g.update(1 / 60); } r.falls = f.falls;
   // a person may be the boss although an AI of the hive is one
-  foes[1].mon = 'bile_titan'; r.boss = [ov.bossOf(foes[2])?.pid, ov.bossOf(team[0])?.pid ?? null];
+  foes[1].mon = 'bile_titan'; r.boss = [ov.bossesBut(foes[2])[0]?.pid, ov.bossesBut(team[0])[0]?.pid ?? null];
   // a kill earns its medal again
   const k0 = ov.medals.row(team[0]).run ?? ov.medals.row(team[0]).best, u = team[0].unit; for (let i = 0; i < 3; i++) { const e = wild.call(ov, 'scavenger', { x: u.x + 6 * m, y: u.y }, 1); g.update(1 / 60); e.safeUntil = -1; e.takeDamage(g, 1e6, 'bullet', u, { src: u }); g.update(1 / 60); } r.best = ov.medals.row(team[0]).best; r.names = foes.map((p) => ov.nameOf(p)); r.crew = ov.survivors().length; ov.elapsed = 320; if (f.enemy) f.enemy.alive = false; g.update(1 / 60); f.mon = 'hunter'; f.respawnT = 0; g.update(1 / 60); r.full = f.enemy?.maxHp;
   for (const p of team) if (p.unit) delete p.unit.takeDamage; return r;
