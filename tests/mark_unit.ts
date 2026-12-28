@@ -1,4 +1,4 @@
-// t249 marking an enemy, without a browser: npx tsx tests/mark_unit.ts
+// t249 marking an enemy, without a browser: npm run test:mark
 // Every tower and troop that can reach the marked enemy shoots it first; who may mark; how it ends; what a guest sees. Also the balloon models.
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/Game';
