@@ -29,7 +29,7 @@ export const TROOPER = 'rift-trooper';
 export const CORE = { x: 0.24, y: 1.47 } as const;
 export interface Trooper { eye: THREE.MeshBasicMaterial; arms: THREE.Object3D; legs: [THREE.Object3D, THREE.Object3D] }
 export function riftTrooper(warden = false): THREE.Group {
-  const k = kit(warden), root = new THREE.Group(), eye = shine().clone(), arms = draw(k.arms, eye), legs = [1, -1].map((s) => { const l = draw(k.leg, eye); l.position.set(0, LANCER.hipY, LANCER.hipZ * s); return l; }) as [THREE.Object3D, THREE.Object3D];
+  const k = kit(warden), root = new THREE.Group(), eye = shine().clone(), arms = draw(k.arms, eye), leg = (s: number) => { const l = draw(k.leg, eye); l.position.set(0, LANCER.hipY, LANCER.hipZ * s); return l; }, legs: Trooper['legs'] = [leg(1), leg(-1)];
   root.name = TROOPER; root.add(draw(k.body, eye), arms, ...legs); root.userData.trooper = { eye, arms, legs } satisfies Trooper; return root;
 }
 /** `ph` walking phase, `go` 0 standing .. 1 striding, `stab` 0..1 the lance going out, `charge` 0..1 light gathering for a shot. */
