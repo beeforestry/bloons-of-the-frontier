@@ -24,7 +24,7 @@ import { gEject, type Garrisonable } from './Garrison';
 import { ABILITIES, SWEEP } from '../data/abilities';
 import { CHARM_BOSS_CD, LEECH, TOWER_HP } from '../overrun/data';
 import { fusedTier } from '../data/fusion';
-import { PATHS, buildElement, buildTier, canStep, cleanUp, lookTier, mainPath, noUp, openPaths, planNext, stepAt, upCount, upKey, type Up } from '../data/paths';
+import { PATHS, artLook, buildElement, buildTier, canStep, cleanUp, lookTier, mainPath, noUp, openPaths, planNext, stepAt, upCount, upKey, type Up } from '../data/paths';
 import { NOVA_S, RAMP } from '../game/pathFx';
 
 /** t231: towers last longer: x6 health in survival, x2 on the lanes. */
@@ -35,6 +35,8 @@ export class Tower implements Buffable, Garrisonable {
   up: Up = noUp();
   /** Which of the three models / sprites it wears. */
   get tier() { return lookTier(this.up); }
+  /** The picture / model it wears (the tank has one per upgrade step, the others one per tier). */
+  get look() { return this.data.lookTier ?? artLook(this.data.id, this.up); }
   /** Layers popped / bugs killed by this tower's shots (shown in the panel). */
   pops = 0;
   /** Player who built it (multiplayer; 0 = host / single player). */

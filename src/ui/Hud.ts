@@ -384,7 +384,7 @@ export class Hud {
       const f = factionInfo(t.data.faction), slots = t.gSlots();
       p.style.setProperty('--fc', f.color);
       const tags = [t.antiAir ? '✈ Anti-air' : '', t.data.armorPiercing ? 'Armor-piercing' : '', t.data.fixedLane && !t.t.combat?.swivel ? 'Fixed lane' : '', !t.hitsGround ? 'Air only' : '', t.data.hitsAir === false ? 'Ground only' : ''].filter(Boolean).join(' · ');
-      p.innerHTML = `<div class="sp-head">${th(t.t.visual.sprite ?? t.data.sprite, t.tier, 56)}<div><div class="sp-name">${t.t.name}</div>
+      p.innerHTML = `<div class="sp-head">${th(t.t.visual.sprite ?? t.data.sprite, t.look, 56)}<div><div class="sp-name">${t.t.name}</div>
         <div class="sp-sub">${t.data.name}${PATHS[t.data.id] ? ` · ${upCount(t.up)}/5 upgrades` : ''}${t.fused ? ' · <b class="fused-tag">★ FUSED</b>' : ''}${tags ? ' · ' + tags : ''}</div></div></div>
         ${t.main != null || t.data.hidden ? this.fusePanel(t, fp) + this.recipeBtn(t, rp, rfee) : ''}
         ${this.mine(t) ? pathPanel(t, g, this.allUp, (q) => deltaLine(t.t, t.after(q), t.data)) : ''}

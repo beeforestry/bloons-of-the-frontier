@@ -66,6 +66,7 @@ import { CITY_LIGHTS, oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
 import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
 import { BOARD_M, TOWER_SOLID_M, buildingHalf } from '../game/Game';
+import { bulwark, driveBulwark, type BulwarkRig } from './bulwark3d';
 import { tank, heli, destroyer, launchCells, beacon, prop, gun, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
@@ -1348,14 +1349,14 @@ export class Possess {
   }
   private towerModel(t: Tower) {
     let m = this.towerModels.get(t);
-    if (m && m.tier !== t.tier) { this.scene.remove(m.root); this.towerModels.delete(t); m = undefined; }
+    if (m && m.tier !== t.look) { this.scene.remove(m.root); this.towerModels.delete(t); m = undefined; }
     if (m) return m;
-    const mid = t.data.lookId ?? t.data.id, mt = t.data.lookTier ?? t.tier; // t105 recipe towers borrow a parent's max-tier model
+    const mid = t.data.lookId ?? t.data.id, mt = t.look; // t105 recipe towers borrow a parent's max-tier model
     if (mid === 'unsc_tank' || mid === 'unsc_heli' || mid === 'unsc_destroyer' || mid === 'unsc_beacon') {
       const root = new THREE.Group(), head = new THREE.Group(); root.add(head);
       const veh = (mid === 'unsc_tank' ? 'tank' : mid === 'unsc_heli' ? 'heli' : mid === 'unsc_destroyer' ? 'destroyer' : 'beacon') as 'tank' | 'heli' | 'destroyer' | 'beacon';
-      const mm: { root: THREE.Group; head: THREE.Group; veh: typeof veh; tier: number; model: THREE.Group | undefined; base?: number; fx?: TierFx } = { root, head, veh, tier: t.tier, model: undefined };
-      const load = veh === 'tank' ? tank(mt) : veh === 'heli' ? heli(mt) : Promise.resolve(veh === 'destroyer' ? destroyer(mt) : beacon(mt));
+      const mm: { root: THREE.Group; head: THREE.Group; veh: typeof veh; tier: number; model: THREE.Group | undefined; base?: number; fx?: TierFx } = { root, head, veh, tier: t.look, model: undefined };
+      const load = veh === 'tank' ? bulwark(mt) : veh === 'heli' ? heli(mt) : Promise.resolve(veh === 'destroyer' ? destroyer(mt) : beacon(mt));
       void load.then((model) => { if (!this.alive) return; model.traverse((x) => { x.castShadow = true; }); head.add(model); mm.model = model; this.vm.vehicles++; const z = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()); this.vm.size[veh] = [z.x, z.y, z.z].map((n) => +n.toFixed(2)); });
       root.userData.veh = veh; this.scene.add(root); this.towerModels.set(t, mm); return mm;
     }
@@ -1363,7 +1364,7 @@ export class Possess {
     const glbName = towerGlb(mid, mt); // t169: TRELLIS.2 / tiered towers load per-tier GLBs
     if (glbName) {
       const root = new THREE.Group(), head = new THREE.Group(); root.add(head);
-      const mm: { root: THREE.Group; head: THREE.Group; veh?: undefined; tier: number; model?: THREE.Group; base?: number; fx?: TierFx } = { root, head, tier: t.tier, base: 1, model: undefined };
+      const mm: { root: THREE.Group; head: THREE.Group; veh?: undefined; tier: number; model?: THREE.Group; base?: number; fx?: TierFx } = { root, head, tier: t.look, base: 1, model: undefined };
       void loadTowerGlb(glbName).then((model) => {
         if (!this.alive || this.towerModels.get(t) !== mm) return;
         // Model stands on y=0 facing +X; put in head so aim yaw rotates the whole hero
@@ -1380,10 +1381,10 @@ export class Possess {
     const tm = towerMesh(mid, mt, this.towerDetail()); // t44: per-tower, per-tier procedural model (merged + cached geometry)
     if (tm) { this.vm.towers3d[tm.root.userData.tower3d] = (this.vm.towers3d[tm.root.userData.tower3d] ?? 0) + 1; this.scene.add(tm.root);
       const fx = tierFx(mid, mt, localBox(tm.root)); if (fx) tm.root.add(fx.group); // t169: the same animated tier accents as on the GLB
-      m = { root: tm.root, head: tm.head, tier: t.tier, base: tm.root.scale.x, ...(fx ? { fx } : {}) }; this.towerModels.set(t, m); return m; }
+      m = { root: tm.root, head: tm.head, tier: t.look, base: tm.root.scale.x, ...(fx ? { fx } : {}) }; this.towerModels.set(t, m); return m; }
     const root = new THREE.Group(), head = new THREE.Group(); root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0));
     head.add(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(new THREE.Color(factionInfo(t.data.faction).color).getHex()))); head.position.y = 2.0; root.add(head);
-    this.scene.add(root); m = { root, head, tier: t.tier }; this.towerModels.set(t, m); return m;
+    this.scene.add(root); m = { root, head, tier: t.look }; this.towerModels.set(t, m); return m;
   }
 
   /** t213: drawn by syncPads(); the HQ too, except in survival, where the island's watch house stands in its place. */
@@ -2555,6 +2556,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const m = this.towerModels.get(t), gh = standH(this.g.map, t.x, t.y), out = new THREE.Vector3(t.x * S, gh + 1.8, t.y * S);
     if (!m) return out;
     if (m.veh === 'destroyer') { const c = launchCells(t.data.lookTier ?? t.tier); out.x += Math.cos(t.aim) * c.x; out.z += Math.sin(t.aim) * c.x; out.y = m.root.position.y + c.y; return out; } // t247: its missiles rise out of the hatches on the aft deck
+    const rig = m.model?.userData.rig as BulwarkRig | undefined; if (rig) { m.root.updateWorldMatrix(true, true); return rig.muzzle.getWorldPosition(out); } // the tank fires from the end of its gun
     const key = m.model ?? (m.head.children.length ? m.root : null);
     let z = this.muzzles.get(t);
     if (key && z?.key !== key) {
@@ -2963,7 +2965,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       m.root.visible = t === me ? !this.hideMe : !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
       if (t.data.id !== 'langstrom_beebox' && (t.data.lookId ?? t.data.id) !== 'unsc_depot') { // t216: a shot rocks it back a little
         const a = t === me ? this.ctl.aim : t.aim, k = Math.min(1, Math.max(0, t.recoil)) ** 2, hp = (m.head.userData.at ??= m.head.position.clone()) as THREE.Vector3, d = k * (m.veh === 'tank' ? 0.16 : m.veh ? 0 : 0.07);
-        m.head.rotation.set(0, -a, m.veh === 'heli' ? 0 : k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
+        const rig = m.model?.userData.rig as BulwarkRig | undefined;
+        if (rig) driveBulwark(m.head, rig, { x: t.x, y: t.y, aim: a, recoil: t.recoil, engaged: t.engaged, moving: !!t.moveTo }, g.paused ? 0 : dt, g.time + t.uid);
+        else m.head.rotation.set(0, -a, m.veh === 'heli' ? 0 : k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
       } else m.head.rotation.y = 0;
       if (m.veh === 'heli') { m.root.position.y += 6 + Math.sin(performance.now() / 640 + t.uid) * 0.3; const md = m.model?.userData; if (md) { (md.rotor as THREE.Object3D).rotation.y += dt * 24; (md.tail as THREE.Object3D).rotation.z += dt * 40; } }
       else if (!m.veh) m.root.scale.setScalar((m.base ?? 1) * (t.t.visual.scale ?? 1));

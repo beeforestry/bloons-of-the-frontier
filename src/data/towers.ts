@@ -211,7 +211,7 @@ export const TOWERS: TowerData[] = [
     desc: 'Heavy armour you can relocate. Click ground while selected to drive there. Slow, crushing shells that go through 3 bugs. Ground only. One of its upgrade paths ends in a gunner on the roof.', damageType: 'explosive', element: 'burn', projectile: 'shell',
     hitsAir: false, defaultTargeting: TargetingMode.Strong,
     tiers: [
-      { name: 'Light Tank', cost: 1100, blurb: 'Desert-tan light tank, 90 mm gun. Relocatable.', visual: { level: 0, scale: 1 }, maxHp: 600,
+      { name: 'Light Tank', cost: 1100, blurb: 'Olive light tank with a 90 mm gun. Relocatable.', visual: { level: 0, scale: 1 }, maxHp: 600,
         combat: { knockback: 12, damage: 7, fireRate: 0.5, range: 230, pierce: 3, projectileSpeed: 620 } },
     ],
   },

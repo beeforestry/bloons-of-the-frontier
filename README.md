@@ -293,6 +293,13 @@ elemental neighbour counts, never its own element. This feeds the normal element
 (a Soaking Glue Slinger beside a Frost Bastion freezes enemies). Faint animated link lines show the links (brighter when
 selected), and the tower panel lists "Neighbour effects". Tuning: `PROX` in `src/systems/Proximity.ts`.
 
+## Bulwark Battle Tank: ten looks
+
+The tank tower changes with every upgrade: one look as built and three on each path (Siege Gun orange, Hunter Killer mint, Rolling Bunker blue).
+`artLook()` in `src/data/paths.ts` picks look 0..9; map pictures are `public/assets/v3/bulwark_N.webp` (drawn by `Renderer.bulwark`), first-person
+models `public/assets/glb/bulwark_N.glb` (`src/fps/bulwark3d.ts`: hull, turret, sliding gun, roof gunner). Both come from the same Blender scripts in
+`art_src/glb_bulwark` (`render.py`, `post.py`, `bake.py`, `pack.mjs`). The Scorpion troop keeps its own older pictures. Test: `npm run test:tank`.
+
 ## Capa 4: targeting, Overload Core, Rage, crit, knockback (t106)
 
 - **Targeting** (tower panel, or T to cycle): ⏩ First · ⏪ Last · 💪 Strongest · 🎯 Weakest · 📍 Closest · 🏰 Closest to Exit. Each has a tooltip and a tip line. Works with fusions, recipes, predictive aiming and first person.
