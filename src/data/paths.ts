@@ -75,10 +75,11 @@ export function upFromTier(tier: number, branch?: number | null): Up {
   if (tier >= 2) u[p] = 3; else if (tier === 1) u[p] = 2;
   return u;
 }
-/** What a tower nobody chooses for goes for (AI squadmates, "upgrade all"): one path to the end, a second one along the way. */
+/** What a tower nobody chooses for goes for (AI squadmates, "upgrade all"): one path to the end, a second one along the way.
+ *  Four times out of five one of the first two paths leads (the plain fighting ones); the third is usually about reach, marks or helping others. */
 export function planNext(u: Up, seed: number): number | null {
-  const lead = leadPath(u), main = lead ?? ((seed % 3) + 3) % 3;
-  let side = [0, 1, 2].find((p) => p !== main && u[p] > 0); if (side == null) side = (main + 1 + ((seed >> 2) & 1)) % 3;
+  const s = Math.abs(Math.floor(seed)) || 0, lead = leadPath(u), main = lead ?? [0, 1, 0, 1, 2][s % 5];
+  let side = [0, 1, 2].find((p) => p !== main && u[p] > 0); if (side == null) side = main === 2 ? s % 2 : s % 3 === 0 ? 2 : 1 - main;
   const order = u[main] < 2 ? [main] : u[side] < 1 ? [side, main] : u[main] < 3 ? [main] : [side];
   for (const p of [...order, main, side, 0, 1, 2]) if (canStep(u, p)) return p;
   return null;
