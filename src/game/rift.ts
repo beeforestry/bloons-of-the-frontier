@@ -18,9 +18,9 @@ export const RIFT = {
   inS: 2.3, dropS: 5.2, awayS: 0.6, goneS: 3,
   /** metres: hover height, how much higher and how far off it comes from */ hoverM: 8, skyM: 28, farM: 78,
   /** the wreck: seconds it falls from hover height (longer from higher up), how long it smoulders */ fallS: 1.05, wreckS: 5,
-  /** on the lanes: lancers aboard, blast radius (px) and damage (x the wave's health). t248: a landing keeps `hqM` metres from the HQ, `padM` from the base's building pads and `towerM` from any tower;
+  /** on the lanes: lancers aboard, blast radius (px) and damage (x the wave's health). t248: a landing keeps `hqM` metres from the HQ, `padM` from the base's building pads, `fortM` from the fort's sentry boxes and `towerM` from any tower;
    *  its lancers walk at most `walkM` to a road and have at least `leastM` to go to the HQ */
-  td: { load: 4, /** px between them */ gap: 46, hqM: 100, padM: 25, towerM: 14, walkM: 110, leastM: 105, blast: 100, dmg: 110 },
+  td: { load: 4, /** px between them */ gap: 46, hqM: 100, padM: 25, fortM: 35, towerM: 14, walkM: 110, leastM: 105, blast: 100, dmg: 110 },
   /** survival: lancers aboard, ships at once (a phone that hosts: one), ship and lancer health, landing distance from a survivor (m), blast (m) and damage */
   ov: { load: 3, max: 2, hp: 620, hpMate: 0.35, troopHp: 190, nearM: 18, farM: 32, blastM: 6.5, dmg: 520 },
   /** Last Signal: its health there */ missionHp: 420,
@@ -66,7 +66,7 @@ export class Rifts {
   // t248: on the lanes a ship comes down anywhere on dry land its lancers can walk from, but never on the base or on somebody's tower
   /** Clear ground for a landing: on the map, no water, off the base, no tower in the way. */
   private ground(a: Vec): boolean {
-    const g = this.g, m = g.map, T = RIFT.td; if (a.x < 60 || a.y < 60 || a.x > m.width - 60 || a.y > m.height - 60 || dist(a, g.hq) < this.px(T.hqM) || m.pads.some(([x, y]) => dist(a, { x, y }) < this.px(T.padM))) return false;
+    const g = this.g, m = g.map, T = RIFT.td; if (a.x < 60 || a.y < 60 || a.x > m.width - 60 || a.y > m.height - 60 || dist(a, g.hq) < this.px(T.hqM) || m.pads.some(([x, y]) => dist(a, { x, y }) < this.px(T.padM)) || m.envs?.some(([, x, y]) => dist(a, { x, y }) < this.px(T.fortM))) return false; // fortM: not in El Morro's moat, under its sentry boxes
     return !g.isWaterAt(a.x, a.y) && !g.towers.some((t) => t.alive && dist(t, a) < this.px(T.towerM)) && g.walkable(a.x, a.y);
   }
   private build(id: number, lane: number, d1: number, x: number, y: number): Track {

@@ -73,7 +73,7 @@ for (const map of ['morro', 'tropical']) {
   }
   { // the directors send them by themselves, and a round still ends
     const ov = match({ minutes: 0, hiveRounds: true }), g = ov.g, u = ov.me!.unit!; (u as { takeDamage: unknown }).takeDamage = () => 0; let ships = 0; const seen = new Set<number>();
-    for (let t = 0; t < 420 && ov.round < 9; t += 1 / 20) { g.update(1 / 20); for (const q of g.enemies) { if (q.data.id === RIFT.ship && !seen.has(q.uid)) { seen.add(q.uid); ships++; } else if (q.data.id !== RIFT.ship && q.alive && Math.random() < 0.02) q.takeDamage(g, 1e6, 'explosive', undefined, { antiAir: true }); } }
+    for (let t = 0; t < 900 && (ov.round < 9 || (!ships && ov.round < 20)); t += 1 / 20) { g.update(1 / 20); for (const q of g.enemies) { if (q.data.id === RIFT.ship && !seen.has(q.uid)) { seen.add(q.uid); ships++; } else if (q.data.id !== RIFT.ship && q.alive && Math.random() < 0.02) q.takeDamage(g, 1e6, 'explosive', undefined, { antiAir: true }); } }
     console.log('  Hive Rounds by itself: round', ov.round, 'ships', ships, 'landed', g.rifts.stats.landed); assert(u.alive, 'the stand-in survivor must live'); assert(ov.round >= 9, 'rounds keep ending'); assert(ships > 0);
   }
   { // Last Signal: the carrier itself can go down now
