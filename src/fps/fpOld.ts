@@ -162,7 +162,7 @@ class FpMusket implements OldArm {
     // socket bayonet: collar, elbow, three-sided blade beside the muzzle's axis
     const bx = 0.0235, by = BORE - 0.012; k.ring('bright', 0.0168, 0.0122, MUZZLE + 0.062, MUZZLE + 0.004, BORE); k.ring('bright', 0.0182, 0.0122, MUZZLE + 0.066, MUZZLE + 0.058, BORE); rod(k, 'bright', [0.013, BORE - 0.004, MUZZLE + 0.024], [bx, by, MUZZLE - 0.03], 0.006, 0.0066); rod(k, 'bright', [bx, by, MUZZLE - 0.028], [bx * 0.9, by, MUZZLE - 0.075], 0.0076, 0.021, 3); rod(k, 'bright', [bx * 0.9, by, MUZZLE - 0.075], [bx * 0.6, by + 0.003, MUZZLE - 0.56], 0.0215, 0.0008, 3, 1.4);
     // the hand under the fore-end
-    const lz = -0.33; wrapHand(k, { plain: true, at: [0, 0.016, lz], axis: [0, 0, -1], from: [-0.35, -1, 0], r: 0.0225, sweep: 2.0, gap: 0.021, flip: 1, wrist: [-0.05, -0.055, lz + 0.075], elbow: [-0.3, -0.42, lz + 0.56], thumb: [-1.5, -2.25] });
+    const lz = -0.33; wrapHand(k, { plain: true, at: [0, 0.016, lz], axis: [0, 0, -1], from: [-0.35, -1, 0], r: 0.0225, sweep: 2.0, gap: 0.021, flip: -1, wrist: [-0.05, -0.055, lz + 0.075], elbow: [-0.3, -0.42, lz + 0.56], thumb: [-1.25, -1.3], forwardThumb: true });
     this.body.add(k.build(L.sleeve, 0xffffff, 0, over));
     // moving parts
     const part = (f: (k: Kit) => void) => { const q = new Kit(); f(q); const g = q.build(L.sleeve, 0xffffff, 0, over); this.body.add(g); return g; }, px = X + 0.007;
