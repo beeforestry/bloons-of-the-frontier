@@ -6,6 +6,7 @@ import { towerById } from '../data/towers';
 // co-op safe): this module only renders a lazy three.js view of the current entities and feeds
 // aim / fire / move input into the possessed entity's ManualCtl (Game.possessCtl).
 import { poseWeaver } from './weaver3d';
+import { VINE } from '../game/vines';
 import { poseBramble, Vines3d, type VBomb, type VWall } from './bramble3d';
 import { Webs3d } from './webs3d';
 import * as THREE from 'three';
@@ -152,7 +153,7 @@ export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
 
 /** Enemy -> 3D centre height (m). Aircraft fly high, bloons float, bugs crawl. */
-function enemyY(e: Enemy) { if (e.data.vine === 'wall') return 1.15; if (e.data.id === 'bramble') return 1.5; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
+function enemyY(e: Enemy) { if (e.data.vine === 'wall') return 1.15; if (e.data.id === 'bramble') return 1.5 + VINE.hoverM; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
 /** t209: aim assist in radians off the body's edge, and its cap in metres. */
 const AIM_ASSIST = { mouse: 0.004, pad: 0.022, touch: 0.026, maxM: 0.45 } as const;
 function enemyR(e: Enemy) { if (e.data.vine === 'wall') return 1.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
@@ -1001,6 +1002,7 @@ export class Possess {
       model.position.set(-(box.min.x + box.max.x) / 2, -box.min.y - this.bugEye - h * 0.14, -box.min.z - len * 0.4);
       if (this.third) { // t210: its own body stands in the world like everyone else's: the camera turns around a point over its head
         const q = o.data.id === 'apiarist' ? 2 / h : 1; this.body = { h: h * q, len: len * q }; this.bugEye = this.isFly ? h * 0.42 : Math.max(1.05, h * q * 1.06);
+        if (o.data.id === 'bramble') { this.body = { h: h * 1.3, len: 4.2 }; this.bugEye = h * 0.86; } // t245: far enough back to see it hang and drift
         return swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_' + glb, 0.01);
       }
       model.traverse((x) => { x.castShadow = false; });
@@ -1255,6 +1257,12 @@ export class Possess {
   private vines3d: Vines3d | null = null; private vWalls: VWall[] = []; private vBombs: VBomb[] = []; private vHit = new WeakMap<Enemy, { hp: number; at: number }>();
   /** Seconds since a barrier last lost health. */
   private vineHit(e: Enemy) { let q = this.vHit.get(e); if (!q) this.vHit.set(e, q = { hp: e.hp, at: -99 }); if (e.hp < q.hp - 0.5) q.at = this.g.time; q.hp = e.hp; return this.g.time - q.at; }
+  /** t245: how high (m above sea level) its tail hangs: it floats, gliding over steps and bumps instead of following every one. */
+  private hoverAt = new WeakMap<Enemy, number>();
+  private hover(e: Enemy, gh: number, dt: number) {
+    const was = this.hoverAt.get(e), to = gh + VINE.hoverM, y = was == null || Math.abs(was - to) > 6 ? to : Math.max(gh + VINE.hoverM * 0.45, was + (to - was) * Math.min(1, dt * 3.5)); this.hoverAt.set(e, y);
+    const t = this.g.time + e.uid * 1.7; return y + Math.sin(t * 1.5) * 0.16 + Math.sin(t * 2.7) * 0.05;
+  }
   private bramble(e: Enemy, m: THREE.Group, dt: number) {
     let w = this.weaverV.get(e); if (!w) this.weaverV.set(e, w = { x: e.x, y: e.y, ph: 0, v: 0 });
     const v = Math.min(12, (Math.hypot(e.x - w.x, e.y - w.y) * S) / Math.max(1e-3, dt)); w.x = e.x; w.y = e.y; if (!this.g.paused && dt > 0) w.v += (v - w.v) * Math.min(1, dt * 6);
@@ -2313,7 +2321,7 @@ export class Possess {
   private eye(): THREE.Vector3 {
     const o = this.obj;
     const gh = standH(this.g.map, o.x, o.y);
-    if (o instanceof Enemy) return this.v.set(o.x * S, (o.ov.alt ?? gh) + this.bugEye, o.y * S);
+    if (o instanceof Enemy) return this.v.set(o.x * S, (o.ov.alt ?? (o.data.id === 'bramble' ? this.hoverAt.get(o) ?? gh + VINE.hoverM : gh)) + this.bugEye, o.y * S);
     if (o instanceof Tower) return this.v.set(o.x * S, gh + this.body.h + 0.3 + this.body.h * 0.1, o.y * S);
     return this.v.set(o.x * S, gh + (o.data.id === 'scorpion' ? 3.3 : o.data.vehicle ? 2.4 : 1.65), o.y * S);
   }
@@ -2407,7 +2415,7 @@ export class Possess {
     if (this.isTower) this.ray.ray.origin.addScaledVector(this.ray.ray.direction, this.specD); // t216: the crosshair line passes just over its head: everything behind that point is not in front of it
     const from = this.isTower ? this.ray.ray.origin.clone() : eye;
     const range = this.rangePx() * S * 1.3, hit = this.pick(range), { core, bt, bestHy } = hit; let best = hit.best;
-    const zone: 'head' | 'body' | 'legs' | undefined = best && this.weakColumn(best) ? (core === best ? 'head' : bestHy <= WEAK_LEGS ? 'legs' : 'body') : undefined;
+    const zone: 'head' | 'body' | 'legs' | undefined = best && this.weakColumn(best) ? (core === best ? 'head' : bestHy <= WEAK_LEGS && best.data.id !== 'bramble' ? 'legs' : 'body') : undefined;
     this.aimZone = zone;
     const d = this.ray.ray.direction;
     // t137: the first wall along the crosshair: a bug behind it can't be picked, and the sim's hitscan stops there too
@@ -2504,7 +2512,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // t101: footsteps on each stride (troops on foot + turned monsters); engine loop in Raider / Scorpion / Tank
     const inVeh = (o instanceof Unit && !!o.data.vehicle) || (o instanceof Tower && o.data.id === 'unsc_tank');
     const sn = Math.floor(this.bob / Math.PI);
-    if (sn !== this.stepN) { this.stepN = sn; if (moving && !inVeh && !this.isFly && !g.paused) { this.steps++; g.fpAudio?.shot('step', this.isBug ? 0.7 : 1); } }
+    if (sn !== this.stepN) { this.stepN = sn; if (moving && !inVeh && !this.isFly && !(o instanceof Enemy && o.data.id === 'bramble') && !g.paused) { this.steps++; g.fpAudio?.shot('step', this.isBug ? 0.7 : 1); } }
     if (inVeh) { this.engOn = true; g.fpAudio?.engine(!g.paused, moving ? 1 : 0, (o instanceof Unit && o.data.id === 'scorpion') || o instanceof Tower); }
     else if (this.engOn) { this.engOn = false; g.fpAudio?.engine(false, 0, false); }
     // ambience (2026-11-18): sea / wind / gull ambience bed for the coastal maps (stronger wind up on the walls)
@@ -2863,7 +2871,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const m = this.bossModel(e), k = Math.max(1, e.data.radius * SZ * 0.9), glb = m.userData.glb as string | undefined; if (e === me) m.visible = true;
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
         const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh;
-        if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, gh, z, k, null, dt); // walkers: smooth turn + flinch (no step bob on giants)
+        if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, id === 'bramble' ? this.hover(e, gh, g.paused ? 0 : dt) : gh, z, k, null, dt); // walkers: smooth turn + flinch (no step bob on giants)
         else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); }
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (m.userData.arm) this.giant(e, m, k, dt);
@@ -2872,7 +2880,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (glb) eg[id] = glb; if (glb && glb !== 'weaver' && glb !== 'bramble' && !CENTRED_GLB.has(glb)) { m.updateMatrix(); this.markLimb(e, this.bossLimbs.get(id), m.matrix, 0); }
         if (e.legsBroken) { // t177
           const cu = m.userData.crippleU as { value: number } | undefined; m.traverse((q) => { const mm = (q as THREE.Mesh).material as THREE.Material | undefined; const c2 = mm?.userData.crippleU as { value: number } | undefined; if (c2) c2.value = 1; }); void cu;
-          m.position.y -= 0.12 * k; m.rotation.z += 0.08;
+          if (id !== 'bramble') { m.position.y -= 0.12 * k; m.rotation.z += 0.08; }
         } else m.traverse((q) => { const c2 = ((q as THREE.Mesh).material as THREE.Material | undefined)?.userData.crippleU as { value: number } | undefined; if (c2 && c2.value) c2.value = 0; });
         this.seen.set(e, { x, y, z, c: BOSS_COL[id] ?? 0x8a3fd8 }); continue;
       }
@@ -3413,7 +3421,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   /** t177: vertical body column of a ground mob (metres): ground, feet, top of the drawn model, drawn height. Null for bloons / flyers. */
   weakColumn(e: Enemy): { gy: number; y0: number; y1: number; h: number } | null {
     if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.data.id === 'boss_worms' || e.data.vine || e.ov.reinforcement) return null;
-    const gy = standH(this.g.map, e.x, e.y);
+    const gy = e.data.id === 'bramble' ? this.hoverAt.get(e) ?? standH(this.g.map, e.x, e.y) + VINE.hoverM : standH(this.g.map, e.x, e.y);
     let h: number;
     if (e.data.boss || e.data.id === 'bramble') { const k = Math.max(1, e.data.radius * SZ * 0.9); h = (BUG_TOP[e.data.id] ?? 2.2) * k; }
     else {

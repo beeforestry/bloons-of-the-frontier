@@ -1235,10 +1235,10 @@ export class Renderer {
       const stride = ws.d / Math.max(8, d.size * 0.22);
       const fighting = !!e.blockedBy;
       const legs = d.flying || bram ? im : walkFrame(d.sprite + (e.ally ? ':ally' : ''), im, stride); // t108 GMMG-3: leg walk cycle
-      const bob = bram ? 7 + Math.sin(time * 2.4) * 3 : Math.abs(Math.sin(stride)) * (d.boss ? 2 : 1.6) + (fighting ? Math.abs(Math.sin(time * 14)) * 2 : 0);
-      const sx = 1 + Math.sin(stride * 2) * 0.035, sy = 1 - Math.sin(stride * 2) * 0.035;
-      const rot = Math.sin(stride) * 0.04 + (fighting ? Math.sin(time * 14) * 0.06 : 0);
-      this.shadowAt(e.x, footY - 2, w * 0.45, Math.max(4, h * 0.14), 0.38);
+      const bob = bram ? h * 0.26 + Math.sin(time * 1.9) * h * 0.045 : Math.abs(Math.sin(stride)) * (d.boss ? 2 : 1.6) + (fighting ? Math.abs(Math.sin(time * 14)) * 2 : 0);
+      const sq = bram ? Math.sin(time * 1.9 + 1) * 0.015 : Math.sin(stride * 2) * 0.035, sx = 1 + sq, sy = 1 - sq; // t245: it floats, no steps
+      const rot = (bram ? Math.sin(time * 1.1) * 0.06 : Math.sin(stride) * 0.04) + (fighting ? Math.sin(time * 14) * 0.06 : 0);
+      if (bram) this.shadowAt(e.x, footY, w * (0.27 - Math.sin(time * 1.9) * 0.02), Math.max(4, h * 0.08), 0.42); else this.shadowAt(e.x, footY - 2, w * 0.45, Math.max(4, h * 0.14), 0.38);
       this.feet(legs, e.x, footY - bob, w, h, flip, sx, sy, rot);
       if (e.hitFlash > 0) { c.globalAlpha = Math.min(1, e.hitFlash * 8) * 0.6; this.feet(this.fl(legs), e.x, footY - bob, w, h, flip, sx, sy, rot); c.globalAlpha = 1; }
     } else {

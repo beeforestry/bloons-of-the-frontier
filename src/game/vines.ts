@@ -13,6 +13,7 @@ import { standH } from '../data/terrain';
 import { dist } from '../core/math';
 
 export const VINE = {
+  /** t245: Bramblehead floats: how high its tail hangs (m), and how fast it picks up speed and drifts to a stop (1/s) */ hoverM: 1.15, glide: 4.5,
   /** survival, metres / seconds: bays in a barrier, a bay's length, half its thickness, how long it stands, its health, bays one of them keeps up */
   bays: 4, bayM: 2, thickM: 0.35, stand: 18, hp: 900, most: 12, aheadM: 4, reachM: 22,
   /** a path: how long, how wide, how long it stays; the hive runs x fast on it, survivors x slow */
@@ -138,7 +139,7 @@ export class Vines {
   /** Lets one go beside `src`. */
   toss(src: Enemy) {
     const g = this.g, a = src.ang + 1.1; if (g.isClient) return; src.tossT = 0.7; let b: Enemy;
-    if (src.hunt && g.overrun?.balloons) { b = g.overrun.balloons.spawn('vine_bomb', { x: src.x + Math.cos(a) * this.px(1.3), y: src.y + Math.sin(a) * this.px(1.3) }, 1, standH(g.map, src.x, src.y) + 3, src.turnedBy >= 0 ? VINE.mine : src.ov.biteK ?? 1, 0.3); b.ov.life = VINE.life; }
+    if (src.hunt && g.overrun?.balloons) { b = g.overrun.balloons.spawn('vine_bomb', { x: src.x + Math.cos(a) * this.px(1.3), y: src.y + Math.sin(a) * this.px(1.3) }, 1, standH(g.map, src.x, src.y) + 2.6 + VINE.hoverM, src.turnedBy >= 0 ? VINE.mine : src.ov.biteK ?? 1, 0.3); b.ov.life = VINE.life; }
     else { b = g.spawnEnemy('vine_bomb', src.progress, 0, src.lane, Math.max(1, src.maxHp / src.data.hp)); b.x = src.x + Math.cos(a) * 26; b.y = src.y + Math.sin(a) * 26; b.ov.life = 14; }
     b.ov.mother = src.uid; this.stats.bombs++; g.sfx('pop', b.x, b.y);
   }

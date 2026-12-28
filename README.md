@@ -732,6 +732,7 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 
 ### Bramblehead (t244)
 A patched balloon skull on vines that floats down the lane. All of its rules are in `src/game/vines.ts`; the 3D model, barriers, bombs and paths are in `src/fps/bramble3d.ts`.
+- **It floats** (t245): tail over a metre off the ground (`VINE.hoverM`), gliding over bumps, no steps or footsteps, no legs to cripple; a player's one gathers way and drifts to a stop (`VINE.glide`). Ground towers can still hit it.
 - **Vine barriers**: each one is an enemy that stands still (`vine_wall`), so every gun, tower and blade already knows how to break it. The hive walks through, survivors don't. On the lanes it soaks up the fire meant for the bugs behind it.
 - **Paths**: on the lanes it redirects the road: across a corner where there is one, else a bend away from your towers that bugs run along 1.5x as fast. In survival a 26 m strip: the hive runs on it, survivors wade.
 - **Balloon bombs** (`vine_bomb`): let go by themselves, they drift to the closest troop or tower and burst. Shot in the air they just pop.
