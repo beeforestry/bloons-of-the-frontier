@@ -512,7 +512,7 @@ export class Sync {
       CT: g.contract, OR: g.overloadRoute,
       V: this.versus ? this.versus.s : null,
       OV: g.overrun ? (g.overrun as unknown as { snapshot(): unknown }).snapshot() : null,
-      ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}),
+      ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}), ...(g.rifts.tracks.length ? { RT: g.rifts.snapTracks() } : {}),
       ...(g.webs.shots.length || g.webs.ties.length ? { WB: g.webs.snap() } : {}),
       AL: [...this.allowAlly].filter(([, v]) => v).map(([k]) => k),
       PV: g.parked.map((p) => [p.id, p.kind, Math.round(p.x), Math.round(p.y), r1(p.ang), r1(p.hp)]),
@@ -562,6 +562,7 @@ export class Sync {
       this.syncPickups(s.P as unknown[][]);
       this.syncObstacles(s.O as number[]);
       if (s.RF || g.rifts.flights.length) g.rifts.load(s.RF as never, (u) => this.h2l.get(u)); // t246
+      if (s.RT || g.rifts.tracks.length) g.rifts.loadTracks(s.RT as never, (u) => this.h2l.get(u)); // t248
       if (s.VN || g.vines.busy) g.vines.load(s.VN as never, (u) => this.h2l.get(u));
       if (s.WB || g.webs.ties.length || g.webs.shots.length) g.webs.load(s.WB as never, (u) => this.h2l.get(u));
       if (s.OV && g.overrun) (g.overrun as unknown as { applySnap(s: unknown, l: (u: number) => object | undefined): void }).applySnap(s.OV, (u) => this.h2l.get(u));

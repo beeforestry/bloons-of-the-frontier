@@ -4,7 +4,6 @@
 // finale) and, after victory, endless FREEPLAY with ever-scaling procedural waves.
 import type { WaveData } from '../core/types';
 import type { Game } from '../game/Game';
-import { ENEMIES } from '../data/enemies';
 import { procWave } from '../data/waves';
 import { planWave, waveScale, type WavePlan } from './WavePreview';
 
@@ -41,15 +40,11 @@ export class WaveManager {
   plan(g: Game, index = this.index): WavePlan | null {
     const w = this.wave(index);
     if (!w) return null;
-    const plan = planWave({
+    return planWave({
       mapId: this.mapId, index, wave: w, lanes: Math.max(1, g.paths.length),
       diffHp: this.diffHp, diffCount: this.diffCount, diffLate: this.diffLate,
       mapEase: this.mapEase, boostHp: this.boostHp,
     });
-    // t248: a dropship takes a road with room to land far from the base; the Threat Brief shows the same one
-    for (const q of plan.queue) if (ENEMIES[q.id]?.ship) q.lane = g.rifts.road(q.lane);
-    for (const k of plan.groups) if (ENEMIES[k.id]?.ship) k.lanes = k.lanes.map((l) => g.rifts.road(l));
-    return plan;
   }
 
   /** Seconds since the current wave started. */
