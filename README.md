@@ -746,7 +746,7 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 
 ### Teams and the way back (t246)
 
-- **Choose your side**: survival's start screen has *Survivors* and *The hive*. On the hive's side you pick any mob or boss and hunt from the first minute (`pick` with `side: 'hive'`, `OvPlayer.side`); five deaths and you are human, as before. If every person picks the hive, AI soldiers fill the team up to `SIDE_PREY` (3). Breakwater stays survivors only.
+- **Choose your side**: survival's start screen has *Survivors* and *The hive*. On the hive's side you pick any mob or boss and hunt from the first minute (`pick` with `side: 'hive'`, `OvPlayer.side`), to the end of the match. If every person picks the hive, AI soldiers fill the team up to `SIDE_PREY` (3). Breakwater stays survivors only.
 - **Back** (`src/ui/back.ts`): `goBack()` closes the topmost window. The floating *‹ Back* / *‹ Cancel* button, Android's back gesture and the gamepad's Ⓑ all call it. A new window goes into `PANELS` (over the whole screen) or `INLINE` (over a match, with its own *‹ Back*).
 - Tests: `tests/e2e_teams.mjs [map] [rounds]`, `tests/e2e_teams_mp.py`, `tests/e2e_back.mjs`.
 
@@ -766,7 +766,7 @@ A patched balloon skull on vines that floats down the lane. All of its rules are
 - Test: `tests/e2e_wormking.mjs [tropical|morro]`; online in `tests/e2e_hiveai_mp.py`.
 
 ### AI enemies (t242)
-- **AI enemies** (0 to 7) in the survival menu and in an online room put AI players on the hive's side. They rise as monsters (one of them as a boss at most), hunt with their abilities, and rise again after every fall; unlike people they never turn human. They take no seat on the team and never hold the boss place against a person.
+- **AI enemies** (0 to 7) in the survival menu and in an online room put AI players on the hive's side. They rise as monsters (one of them as a boss at most), hunt with their abilities, and rise again after every fall. They take no seat on the team and never hold the boss place against a person.
 - The first rises after 10 s, the others 15 s apart, at 25 % health and damage growing to a player monster's full strength after 5 minutes; no bosses in the first 150 s (`HIVE_AI` in `src/overrun/data.ts`).
 - Fixed: kills had stopped counting for medals and streaks (since t240).
 - Tests: `tests/e2e_hiveai.mjs [tropical|morro]`, `tests/e2e_hiveai_mp.py`.
@@ -777,7 +777,7 @@ A patched balloon skull on vines that floats down the lane. All of its rules are
 - Two of El Morro's Hive Rounds spawn points were shut in by the walls; one moved out, one is gone.
 
 ### Playing for the hive, polished (t240)
-- Five deaths as a monster (`DOWN.hive`) and you return to the human team after 8 s, as the class you pick, beside a survivor, with your ★, perks and both falls. The match does not end while someone is on the way back.
+- (Until t247 five deaths as a monster made you human again. Now whoever is with the hive, by choice or by falling, stays there; a reloaded host page keeps the sides too.)
 - The Beekeeper's smoke reaches 28 m from its middle (`SMOKE`), twice as far; the wild one's 24 m, and on the lanes 460 px instead of 230. Whoever breathes it walks at half speed, cannot be healed by anything and burns: 3.5 % of full health a second from a player's Beekeeper, 1.5 % from a wild one, 1 % on the lanes. Clouds do not add up. Squadmates walk out of it.
 - As a monster: an arrow to the nearest survivor, a count of survivors you brought down (+150 XP each, "Hunted" on the end screen), and the hive's win is yours there too. Kills by turrets you left behind no longer count for you.
 - Bites do not go through walls or up cliffs; charmed monsters can be bitten back; hatching works on a full island; turrets aim at the closest monster, players included; a guest's monster stands where the guest sees it.
