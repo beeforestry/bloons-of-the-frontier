@@ -1,5 +1,6 @@
 import { FOG, charmDash } from '../game/charmPowers';
 import { VINE } from '../game/vines';
+import { RIFT } from '../game/rift';
 import { callOf } from '../net/names';
 import { Balloons, flock, isBalloon } from './balloons';
 import { Wasps, isWasp } from './wasps';
@@ -71,6 +72,7 @@ const AI_MIX: [string, (p: number) => number, number][] = [
   ['brood', (p) => (p > 0.3 ? 0.12 : 0), 1], ['warden', (p) => (p > 0.42 ? 0.1 : 0), 1], ['ironback', (p) => (p > 0.55 ? 0.12 : 0), 1],
   ['apiarist', (p) => (p > 0.25 ? 0.12 : 0), 1],
   ['bramble', (p) => (p > 0.2 ? 0.1 : 0), 1], // t244
+  [RIFT.ship, (p) => (p > 0.08 ? 0.16 + 0.1 * p : 0), RIFT.ov.load], // t246: comes with its lancers aboard
   ['worm_swarm', (p) => (p > 0.12 ? 0.16 + 0.24 * p : 0), 1],
   ['gargoyle', (p) => (p >= 0.05 ? 0.3 + 0.3 * p : 0), 2], // t237: wasps
   ['balloons', () => RAID.weight, 4], // t230: a flock
@@ -629,6 +631,28 @@ export class Overrun {
   }
   /** A layer came off: half its value, straight away (the last one pays as a kill). */
   layerPopped(e: Enemy, was: { id: string }) { if (this.mobs.has(e)) this.credit(e, (OV_POINTS[was.id] ?? 10) / 2 * (e.ov.pay ?? 1), true); }
+  // ---- t246: dropships (game/rift.ts)
+  /** A ship with `n` lancers for a survivor: it lands them in the open, close enough to be seen coming and shot at. */
+  sendShip(n: number, biteK = 1, pay = 1): Enemy | null {
+    const g = this.g, R = RIFT.ov, who = this.survivors().map((p) => p.unit).filter((u): u is Unit => !!u?.alive); if (!who.length || n < 1) return null;
+    const u = who[Math.floor(Math.random() * who.length)]; let at: Vec | null = null;
+    for (let i = 0; i < 50 && !at; i++) {
+      const a = Math.random() * Math.PI * 2, r = this.px(R.nearM + Math.random() * (R.farM - R.nearM)), q = { x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r };
+      if (q.x < 40 || q.y < 40 || q.x > g.map.width - 40 || q.y > g.map.height - 40 || !g.walkable(q.x, q.y) || !g.grid.isLandAt(q.x, q.y) || who.some((o) => dist(o, q) < this.px(10))) continue;
+      if (this.layout?.zoneOf && !this.zones.has(this.layout.zoneOf(q.x, q.y, floorH(g.map, q.x, q.y)) ?? '')) continue; // behind a closed gate
+      if (this.flow?.ready && !this.flow.clear(u.x, u.y, q.x, q.y) && this.flow.dir(q.x, q.y) == null) continue;
+      at = q;
+    }
+    at ??= this.spawnPoint(); const sites: Vec[] = [];
+    for (let i = 0; i < n; i++) { const a = i * 2.1; sites.push(i ? this.landNear({ x: at.x + Math.cos(a) * this.px(2.4), y: at.y + Math.sin(a) * this.px(2.4) }) : at); }
+    this.say('🛸 Rift Carrier inbound: shoot it down before the doors open!');
+    return g.rifts.launch(at, R.hp * (1 + 0.5 * this.prog) * (1 + R.hpMate * (this.crew() - 1)) * this.late, { ang: Math.atan2(at.y - u.y, at.x - u.x), aboard: n, sites, bite: biteK, pay });
+  }
+  /** It was shot down with `n` of them still aboard: the ship pays, and so does everyone in it. */
+  shipDown(e: Enemy, n: number) {
+    const per = (OV_POINTS[RIFT.troop] + (this.hiveRounds ? RND.killPts : 0)) * (this.g.rifts.of(e)?.pay ?? 1);
+    this.credit(e, OV_POINTS[RIFT.ship] + Math.round(per * n)); this.say(n ? `💥 Dropship down with ${n} aboard!` : '💥 Dropship down!');
+  }
   /** t231: how much bigger the horde is by now (and how much harder bosses are); team size counts too. */
   private grow() { return (this.hiveRounds ? Math.min(RND.growMax, 1 + RND.growPerRound * Math.max(0, this.round - 1)) : (1 + 0.5 * this.prog) * this.late); }
   private lostT = 0;
@@ -646,7 +670,7 @@ export class Overrun {
     // tower-defense stats. Without this, a squadmate's SMG erased packs before
     // they could bite, and the player got no kills or points.
     const ov = OV_MONSTERS.find((m) => m.id === id) ?? OV_WILD.find((m) => m.id === id);
-    const baseHp = isWasp(id) ? WASP.hp : id === 'worm_swarm' ? 240 : id === 'apiarist' ? 300 : ov ? ov.hp : Math.max(e.maxHp, 80);
+    const baseHp = isWasp(id) ? WASP.hp : id === 'worm_swarm' ? 240 : id === 'apiarist' ? 300 : id === RIFT.troop ? RIFT.ov.troopHp : ov ? ov.hp : Math.max(e.maxHp, 80);
     const hp = Math.round(baseHp * hpMul);
     e.maxHp = e.hp = hp; e.ov.hpK = hpMul; e.ov.biteK = biteK; e.ov.pay = pay; if (isBalloon(id)) { this.balloons.dress(e); e.ov.alt = standH(g.map, at.x, at.y) + 4; }
     if (isWasp(id)) { e.ov.alt = standH(g.map, at.x, at.y) + 5; e.ov.abilCd = 2 + Math.random() * 3; }
@@ -654,7 +678,8 @@ export class Overrun {
     return e;
   }
   /** t237: the hive's own bugs: what a boss or a player's monster hatched holds up neither a round nor the next spawns. */
-  private get wildN() { let n = 0; for (const e of this.mobs) if (e.ov.mother == null) n++; return n; }
+  private get wildN() { let n = this.g.rifts.aboard; // t246: whoever is still in the air, too
+    for (const e of this.mobs) if (e.ov.mother == null) n++; return n; }
   /** t190: whatever of the hive a Charmcap may turn; t235: Brutes, bosses, worms and balloons too, only never another player. */
   charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0 && !e.data.vine; }
   /** t190: a charmed bug leaves the hive: it stops counting towards the round and pays like a kill. */
@@ -798,8 +823,9 @@ export class Overrun {
         const at = this.spawnPoint(), pay = 1 / grow;
         const ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
         let r = Math.random() * tot, k = 0; while (k < ws.length - 1 && (r -= ws[k]) > 0) k++;
-        let [id, , pack] = AI_MIX[k]; if (isWasp(id) && this.waspsFull()) { id = 'scavenger'; pack = 4; }
+        let [id, , pack] = AI_MIX[k]; if ((isWasp(id) && this.waspsFull()) || (id === RIFT.ship && !this.g.rifts.room)) { id = 'scavenger'; pack = 4; }
         if (id === 'balloons') this.spawnFlock(at, prog, grow, pay, cap - this.wildN);
+        else if (id === RIFT.ship) this.sendShip(Math.min(pack, cap - this.wildN), grow, pay);
         else for (let i = 0; i < Math.min(pack, cap - this.wildN); i++) this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, 1, grow, pay);
       }
     }
@@ -937,10 +963,11 @@ export class Overrun {
     } else if (!this.swarm) {
       const prog = Math.min(1, (r - 1) / 14), ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
       let x = Math.random() * tot, k = 0; while (k < ws.length - 1 && (x -= ws[k]) > 0) k++;
-      id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], r < 6 ? 2 : 4); if (isWasp(id) && this.waspsFull()) id = 'scavenger';
+      id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], r < 6 ? 2 : 4); if ((isWasp(id) && this.waspsFull()) || (id === RIFT.ship && !this.g.rifts.room)) id = 'scavenger';
     }
     const at = this.spawnPoint(); if (this.raid) id = 'balloons';
     if (id === 'balloons') this.toSpawn -= this.spawnFlock(at, Math.min(1, (r - 1) / 14), biteK, pay, Math.min(this.toSpawn, Math.max(1, cap - this.wildN)));
+    else if (id === RIFT.ship) { const n = Math.min(RIFT.ov.load, this.toSpawn, cap - this.wildN); this.sendShip(n, biteK, pay); this.toSpawn -= n; }
     else for (let i = 0; i < Math.min(pack, this.toSpawn, cap - this.wildN); i++) { this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, hpMul, biteK, pay); this.toSpawn--; }
     this.roundLeft = this.toSpawn + this.wildN;
   }
@@ -1123,7 +1150,7 @@ export class Overrun {
       if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
       const run = !!turned && pd > this.px(10); // an AI squadmate's monster runs until it is close
       let sp = FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * (turned ? this.px(run ? turned.run : turned.mps) * this.dashMul(e) : d.speed * e.speedK * this.K * (ov.dashT > 0 ? 3.6 : 1)) * g.vines.pace(e);
-      if ((d.id === 'charger' && !turned || ov.reinforcement === 'lancer') && pd < this.px(22)) sp *= 1.7;
+      if ((d.id === 'charger' && !turned || ov.reinforcement === 'lancer' || d.id === RIFT.troop) && pd < this.px(22)) sp *= 1.7;
       const x0 = e.x, y0 = e.y; this.moveMonster(g, e, ang, sp * dt, false, isWorm); if (turned) this.powers.stomp(e, Math.hypot(e.x - x0, e.y - y0) * this.S, run);
     } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
       const cls = turned, b = cls ? { dmg: cls.bite, every: cls.every } : OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };

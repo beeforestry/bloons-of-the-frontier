@@ -44,6 +44,9 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
     BUG({ id: 'bramble', name: 'Bramblehead', sprite: 'bug_bramble', hp: 260, speed: 32, color: '#8a8a4a', heavy: true, scrap: 14, meleeDps: 15, bounty: 38, leak: 8, size: 92, radius: 18, swarm: 0, dropChance: 0.5 }),
     BUG({ id: 'vine_wall', name: 'Vine barrier', sprite: 'vine_wall', vine: 'wall', hp: 150, speed: 0, color: '#6b7a3a', meleeDps: 0, bounty: 3, leak: 0, size: 96, radius: 17, swarm: 0, dropChance: 0 }),
     B({ id: 'vine_bomb', name: 'Balloon bomb', sprite: 'vine_bomb', vine: 'bomb', hp: 12, speed: 0, color: '#c8a06a', bounty: 1, leak: 0, size: 42, radius: 11 }),
+    // t246: Rift Lancers come by dropship (game/rift.ts): shoot the ship down before its doors open and they never land.
+    BUG({ id: 'rift_lancer', name: 'Rift Lancer', sprite: 'bug_lancer', hp: 56, speed: 62, color: '#8a5ad0', scrap: 3, meleeDps: 12, bounty: 9, leak: 3, size: 74, radius: 15, swarm: 4, dropChance: 0.1 }),
+    BUG({ id: 'rift_carrier', name: 'Rift Carrier', sprite: 'rift_carrier', ship: true, hp: 40, speed: 0, color: '#8a5ad0', flying: true, air: true, heavy: true, scrap: 14, meleeDps: 0, bounty: 30, leak: 0, size: 190, radius: 40, swarm: 0, dropChance: 0.6 }),
     // ---- t28 multi-phase bosses. Phase 1: heavy plating + energy shield. Phase 2 (<50% HP):
     // sub-wave spawns and attacks that target YOUR turrets & troops. A Charmcap can turn them once they are nearly beaten (t235).
     BUG({ id: 'boss_scarab', name: 'Heavy Scarab Walker', sprite: 'boss_scarab', hp: 1000, shield: 200, speed: 15, color: '#8a6f4a', boss: true, heavy: true, scrap: 70,

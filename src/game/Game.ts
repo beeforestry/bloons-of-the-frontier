@@ -5,6 +5,7 @@
 // =============================================================================
 import { Webs } from './webs';
 import { Vines } from './vines';
+import { Rifts } from './rift';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
 import { setMapScale } from '../core/scale';
@@ -764,6 +765,7 @@ export class Game {
     this.deaths.push(d); if (this.deaths.length > DEATH_TUNE.queue) this.deaths.splice(0, this.deaths.length - DEATH_TUNE.queue);
     const st = this.stats.deathFx; st[d.cause] = (st[d.cause] ?? 0) + 1;
     if (d.layer) return;
+    if (ENEMIES[d.id]?.ship) this.rifts.fall(d); // t246: also a guest's copy
     if (d.boss) { this.shake(16); if (this.net === 'solo') this.slowT = DEATH_TUNE.bossSlow.dur; }
     else if (d.cause === 'boom') this.shake(2.5, true);
   }
@@ -1180,7 +1182,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; spawnMob?(id: string, at: Vec, hpMul: number): Enemy; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: import("../overrun/balloons").Balloons; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
@@ -1219,6 +1221,10 @@ export class Game {
   webs = new Webs(this);
   /** t244: Bramblehead's paths, barriers and balloon bombs. */
   vines = new Vines(this);
+  /** t246: dropships and what is left of them. */
+  rifts = new Rifts(this);
+  /** What one of these pays right now. */
+  troopBounty(id: string) { return ENEMIES[id].bounty * this.bountyMul; }
   private chokeT = 0;
   private tickSmoke(dt: number) {
     let any = false;
@@ -2027,7 +2033,7 @@ export class Game {
     for (const e of this.enemies) if (e.alive) e.update(this, dt);
     for (const a of this.allies) if (a.alive) a.updateAlly(this, dt);
     for (const p of this.projectiles) { this.curOwner = p.owner; p.update(this, dt); }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

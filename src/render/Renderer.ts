@@ -10,6 +10,8 @@ import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { branchMark } from '../data/specs';
 import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
+import { RIFT, type Flight, type Wreck } from '../game/rift';
+import { standH } from '../data/terrain';
 import { unitById } from '../data/units';
 import { PCOLORS } from '../core/players';
 import { callOf } from '../net/names';
@@ -221,6 +223,7 @@ export class Renderer {
     // y-sorted world objects (culled)
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
     if (g.vines.busy) this.vineRoads(g);
+    for (const f of g.rifts.flights) this.riftRing(f);
     // t107: death debris — new events, physics, scorch marks under the world
     const mob = this.coarse || this.vw < 800;
     this.debris.cap = mob ? DEATH_TUNE.capMobile : DEATH_TUNE.caps2d[this.quality];
@@ -262,6 +265,7 @@ export class Renderer {
     this.debris.draw(c, this.vx0 - 60, this.vy0 - 60, this.vx1 + 60, this.vy1 + 60);
     this.popfx.drawShards(c);
     for (const e of g.enemies) if (e.data.flying && this.inView(e.x, e.y)) this.scaled(e.x, e.y, () => this.enemy(e));
+    for (const w of g.rifts.wrecks) if (this.inView(w.x, w.y, 200)) this.riftWreck(w, gdt);
     this.emitAmbient(gdt);
     // Harbor Beacon: constant lighthouse shaft (not a blink) while locked
     for (const tw of g.towers) {
@@ -1222,6 +1226,7 @@ export class Renderer {
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
     if (d.id === 'worm_swarm' || d.id === 'boss_worms') { this.drawWormSwarm(e, time); return; }
     if (d.vine === 'wall') { this.vineWall(e); return; }
+    if (d.ship) { this.riftShip(e, time); return; }
     const bug = d.family === 'bug';
     if (!im) { c.fillStyle = d.color; c.beginPath(); c.arc(e.x, e.y, d.radius, 0, 7); c.fill(); return; }
     const flip = Math.cos(e.ang) < -0.05;
@@ -1274,6 +1279,49 @@ export class Renderer {
     if (e.maxShield > 0 && e.shield > 0) this.bar(e.x, e.y - h * 0.6 - 4 - Math.max(6, 6 / (this.cam.zoom * this.sk)), d.boss ? 70 : 28, e.shield / e.maxShield, '#7fe8ff');
     if (d.boss || (e.maxHp > 1 && e.hp < e.maxHp)) this.bar(e.x, e.y - h * 0.6 - 4, d.boss ? 70 : 28, e.hp / e.maxHp, d.boss ? '#ff5a5a' : '#ffb347', e.uid);
     void footY;
+  }
+
+  // ---------------------------------------------------------------- t246: the Rift Carrier
+  /** The landing ring: it closes as the doors get ready, so you can see how long is left to shoot. */
+  private riftRing(f: Flight) {
+    const c = this.ctx, left = Math.max(0, 1 - f.t / f.drop), t = this.g.time, R = 46; if (!this.inView(f.x, f.y) || f.t > f.drop + 0.5) return;
+    c.save(); c.translate(f.x, f.y); c.scale(1, 0.62); c.globalAlpha = 0.16 + 0.05 * Math.sin(t * 7); c.fillStyle = '#b46bff'; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
+    c.globalAlpha = 0.9; c.strokeStyle = '#c79aff'; c.lineWidth = 3; c.setLineDash([12, 9]); c.lineDashOffset = -t * 26; c.beginPath(); c.arc(0, 0, R, 0, 7); c.stroke(); c.setLineDash([]);
+    c.strokeStyle = left < 0.3 ? '#ff6b8a' : '#f0dcff'; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, R + 8, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); c.stroke(); c.restore();
+  }
+  private riftGlow(x: number, y: number, r: number, a: number, col = '180,107,255') {
+    const c = this.ctx, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(245,230,255,${a})`); g.addColorStop(0.35, `rgba(${col},${a * 0.7})`); g.addColorStop(1, `rgba(${col},0)`);
+    c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.restore();
+  }
+  /** Height above the ground (m) -> px up the screen. */
+  private riftLift(up: number) { return 56 + (up - RIFT.hoverM) * 6; }
+  private riftShip(e: Enemy, time: number) {
+    const c = this.ctx, g = this.g, f = g.rifts.of(e), p = f && g.rifts.pose(f); if (!f || !p) return;
+    const open = g.rifts.doors(f), im = body(open > 0.35 ? 'rift_carrier_open' : 'rift_carrier') ?? body('rift_carrier'); if (!im) return;
+    const [w, h] = this.fitWH(im, e.data.size), flip = Math.cos(e.ang) < -0.05, s = flip ? -1 : 1, lift = this.riftLift(p.up), y = e.y - lift + Math.sin(time * 2.3) * 2.5;
+    this.shadowAt(e.x, e.y + 6, w * 0.36, w * 0.13, Math.max(0.06, 0.34 - (p.up - RIFT.hoverM) * 0.012));
+    if (open > 0) { // light from the bay, and the lancers riding it down
+      const gr = c.createLinearGradient(0, y, 0, e.y); gr.addColorStop(0, `rgba(220,180,255,${0.55 * open})`); gr.addColorStop(1, `rgba(180,107,255,${0.1 * open})`); c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = gr; c.beginPath(); c.moveTo(e.x - 12, y + h * 0.12); c.lineTo(e.x + 12, y + h * 0.12); c.lineTo(e.x + 44, e.y); c.lineTo(e.x - 44, e.y); c.fill(); c.restore();
+      const lim = body('bug_lancer'), k = (f.t - (f.drop - 0.45)) / 0.45;
+      if (lim && f.aboard && k > 0) f.sites.forEach((q, i) => { const z = Math.max(0, Math.min(1, k * 1.25 - i * 0.08)); if (z <= 0) return; const [lw, lh] = this.fitWH(lim, 85 * (0.35 + 0.65 * z)), Y0 = y + h * 0.42, X = e.x + (q.x - e.x) * z, Y = Y0 + (q.y + 30 - Y0) * z * z; this.riftGlow(X, Y - lh * 0.9, 14, 0.7 * (1 - z * 0.5)); this.feet(lim, X, Y, lw, lh, flip); });
+    }
+    for (const [ex, ey, r] of [[0.036, 0.38, 19], [-0.3, 0.15, 14], [0.237, 0.1, 13]] as const) this.riftGlow(e.x + ex * w * s, y + ey * h, r * (1 + 0.15 * Math.sin(time * 31 + ex * 9)), 0.75); // engines
+    c.save(); c.translate(e.x, y); c.rotate(s * (p.lean * 0.12 + Math.sin(time * 1.4) * 0.015)); if (flip) c.scale(-1, 1); c.drawImage(im, -w / 2, -h / 2, w, h);
+    if (e.hitFlash > 0) { c.globalAlpha = Math.min(1, e.hitFlash * 8) * 0.22; c.drawImage(this.fl(im), -w / 2, -h / 2, w, h); } c.restore(); // a light flash: a whole battery hits it at once
+    const hurt = 1 - e.hp / e.maxHp; if (hurt > 0.35 && Math.random() < hurt * 0.22) this.parts.spawn(PK.Dust, e.x - w * 0.2 * s + (Math.random() - 0.5) * w * 0.2, y, -s * 20, -26, 0.9, 5 + hurt * 5, 0x686070);
+    this.elemFx(e, w * 0.6, h * 0.6, time); if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 30, y - h * 0.4 + Math.sin(a) * 6, '✦', '#fff27a', 12); }
+    this.bar(e.x, y - h * 0.5 - 8, 64, e.hp / e.maxHp, '#c79aff', e.uid);
+    if (f.aboard && f.t < f.drop) this.label(e.x, y - h * 0.5 - 20, `${f.aboard} aboard`, '#ecd9ff', 11);
+  }
+  /** Shot down: it tumbles out of the sky burning, and lies smoking where it hit. */
+  private riftWreck(w: Wreck, dt: number) {
+    const im0 = body('rift_carrier'); if (!im0) return; const c = this.ctx, gh = standH(this.g.map, w.x, w.y), up = Math.max(0, w.alt - gh), k = Math.min(1, w.t / w.dur), lift = w.down ? 0 : this.riftLift(up) * Math.min(1, up / 3), [W, H] = this.fitWH(im0, 190), flip = Math.cos(w.ang) < -0.05, s = flip ? -1 : 1, y = w.y - lift;
+    const age = w.t - w.dur, gone = Math.max(0, Math.min(1, (age - RIFT.wreckS + 1.4) / 1.4)), im = w.down ? tintOf(im0, '#120c14', 0.62) : im0;
+    if (!w.down) this.shadowAt(w.x, w.y + 6, W * (0.22 + 0.16 * k), W * (0.08 + 0.06 * k), 0.2 + 0.25 * k);
+    c.save(); c.globalAlpha = 1 - gone; c.translate(w.x, y - (w.down ? H * 0.16 : 0)); c.rotate(s * (w.down ? 0.3 : k * 0.62 + Math.sin(w.t * 9) * 0.05)); if (flip) c.scale(-1, 1); if (w.down) c.scale(1, 0.86); c.drawImage(im, -W / 2, -H / 2, W, H); c.restore();
+    const burn = w.down ? Math.max(0, 1 - age / 3.2) : 1, rnd = () => Math.random() - 0.5;
+    for (const [ex, ey] of [[-0.3, 0], [0.15, 0.15]] as const) this.riftGlow(w.x + ex * W * s, y + ey * H, (20 + 10 * Math.sin(w.t * 27 + ex * 9)) * (0.4 + 0.6 * burn), 0.75 * burn, '255,140,60');
+    if (dt > 0 && this.quality < 2) for (let i = 0; i < (w.down ? 1 : 2); i++) { const px = w.x + rnd() * W * 0.55, py = y + rnd() * H * 0.4; if (Math.random() < (w.down ? 0.14 : 0.4)) this.parts.spawn(PK.Dust, px, py, rnd() * 18, -30 - Math.random() * 20, 1.1, 8 + Math.random() * 7, 0x5c5462); if (Math.random() < 0.7 * burn) this.parts.spawn(PK.Ember, px, py, rnd() * 40, -30 - Math.random() * 40, 0.6, 3 + Math.random() * 3, 0xffa046); }
   }
 
   /** t215: where each 2D worm swarm has been (map px, newest first) and its last hit: when, how hard, which way. */

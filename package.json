@@ -46,6 +46,7 @@
     "test:brief": "node tests/e2e_brief_hide.mjs",
     "test:economy": "node tests/e2e_economy.mjs",
     "test:lanes": "node tests/e2e_lane_place.mjs",
+    "test:rift": "npx tsx tests/rift_unit.ts",
     "test:susp": "npx tsx tests/susp_unit.ts && node tests/e2e_susp.mjs"
   },
   "devDependencies": {
