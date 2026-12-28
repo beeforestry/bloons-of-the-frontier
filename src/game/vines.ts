@@ -91,7 +91,8 @@ export class Vines {
     if (!e.hunt) { const q = e.route && this.detours.find((r) => r.path === e.route); return q && e.progress > q.d0 && e.progress < q.d1 + q.path.length - this.g.paths[q.lane].length ? VINE.td.fast : 1; }
     return e.ov.alt == null && this.roads.some((r) => this.on(r, e)) ? VINE.fast : 1;
   }
-  private clear(a: Vec, b: Vec) {
+  /** Can a bug walk straight from a to b? */
+  clear(a: Vec, b: Vec) {
     const g = this.g, L = dist(a, b), n = Math.ceil(L / 10); let h = standH(g.map, a.x, a.y);
     for (let i = 0; i <= n; i++) {
       const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n, q = standH(g.map, x, y); if (Math.abs(q - h) > 1.6 || g.isWaterAt(x, y) || !g.walkable(x, y)) return false; h = q;
