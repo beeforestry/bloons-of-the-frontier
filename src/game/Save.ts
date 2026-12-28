@@ -25,6 +25,8 @@ export interface SaveData {
   ct?: string;
   or?: string;
   towers: { id: string; c: number; r: number; x?: number; y?: number; tier: number; tg: TargetingMode; fu?: number; /** saves from before the upgrade paths: which tier-3 branch */ br?: number; /** steps owned on each path, e.g. "320" */ up?: string; /** t226 co-op: whose it is */ o?: number }[];
+  /** what stands on the road, with its upgrades (missing in older saves) */
+  road?: { id: string; x: number; y: number; hp: number; up?: string; o?: number }[];
   buildings: { pad: number; id: string; tier: number; o?: number }[];
   squads: { id: string; x: number; y: number; n: number; auto: boolean; tg: TargetingMode; o?: number }[];
 }
@@ -37,6 +39,7 @@ export function snapshot(g: Game, diff: DifficultyId): SaveData {
     wave: g.waves.index, freeplay: g.waves.freeplay, credits: Math.floor(w.credits), scrap: Math.floor(w.scrap), energy: g.energy, hq: Math.ceil(g.hq.health.hp),
     unitTiers: { ...g.unitTiers }, armory: [...g.armory], ov: g.overload, ct: g.contract, or: g.overloadRoute,
     towers: g.towers.filter((t) => t.alive).map((t) => ({ id: t.data.id, c: t.cell.c, r: t.cell.r, x: Math.round(t.x), y: Math.round(t.y), tier: t.tier, tg: t.targeting, up: upKey(t.up), ...(t.fused ? { fu: 1 } : {}), ...(t.owner ? { o: t.owner } : {}) })),
+    road: g.barriers.filter((b) => b.alive).map((b) => ({ id: b.data.id, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), up: upKey(b.up), ...(b.owner ? { o: b.owner } : {}) })),
     buildings: g.buildings.filter((b) => b.alive && b.built && b.pad).map((b) => ({ pad: g.pads.indexOf(b.pad!), id: b.data.id, tier: b.tier, ...(b.owner ? { o: b.owner } : {}) })).filter((b) => b.pad >= 0),
     squads: g.squads.filter((s) => s.alive).map((s) => { const c = s.center; return { id: s.data.id, x: Math.round(c.x), y: Math.round(c.y), n: s.units.filter((u) => u.alive).length, auto: s.auto, tg: s.targeting, ...(s.owner ? { o: s.owner } : {}) }; }),
   };
@@ -74,6 +77,9 @@ export function applySave(g: Game, s: SaveData) {
       if (t.fu && mainPath(tw.up) != null) tw.applyFusion(g, tw.invested + fusionFee(tw.data, tw.up)); // t104: fused tower = two towers + fee
       tw.targeting = t.tg;
     } catch { /* tower id gone */ }
+  }
+  for (const b of s.road ?? []) {
+    try { g.actingPid = b.o ?? actor; const q = g.placeBarrier(b.id, b); if (q) { q.setUp(cleanUp(b.up)); q.hp = Math.max(1, Math.min(q.maxHp, b.hp)); } } catch { /* id gone */ }
   }
   for (const b of s.buildings) {
     try {

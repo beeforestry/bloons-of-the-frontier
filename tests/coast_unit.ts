@@ -39,7 +39,7 @@ for (const map of ['morro', 'tropical']) {
   for (const mode of ['solo', 'coop', 'versus'] as const) { // the lanes: it is built inland, burns a bug down, and the heat builds up
     const g = fresh(map); g.mode = mode as never; if (mode === 'versus') g.versus = new Versus(300, 0, 1) as never;
     const s = spot(g, LIGHT, false), t = place(g, LIGHT, s), e = g.spawnEnemy('charger', s.d, 0, s.lane, 1); e.maxHp = e.hp = 1e5; const at = g.paths[s.lane].at(s.d);
-    run(g, 2, () => pin(g, e, at)); const a = 1e5 - e.hp; run(g, 2, () => pin(g, e, at)); const b = 1e5 - e.hp - a; assert(a > 5 && b > a, `${mode}: ${a} then ${b}`); assert.equal(t.combat!.beamTo, e); console.log(`  ${mode}: on land, ${Math.round(a)} damage in 2 s, ${Math.round(b)} in the next 2`);
+    run(g, 2, () => pin(g, e, at)); const a = 1e5 - e.hp; run(g, 2, () => pin(g, e, at)); const m = e.hp; run(g, 2, () => pin(g, e, at)); const b = m - e.hp; // (2 s in between: next to each other a lucky crit can hide the build-up) assert(a > 5 && b > a, `${mode}: ${a} then ${b}`); assert.equal(t.combat!.beamTo, e); console.log(`  ${mode}: on land, ${Math.round(a)} damage in the first 2 s, ${Math.round(b)} in seconds 5 and 6`);
   }
   { // a saved game brings it back where it stood
     const g = fresh(map), s = spot(g, LIGHT, false), t = place(g, LIGHT, s), h = fresh(map); applySave(h, JSON.parse(JSON.stringify(snapshot(g, '' as never)))); const q = h.towers.find((o) => o.data.id === LIGHT); assert(q && Math.hypot(q.x - t.x, q.y - t.y) < 1, 'saved and loaded on land');

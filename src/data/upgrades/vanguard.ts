@@ -6,11 +6,11 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
     { key: 'hail', name: 'Hailstorm', icon: '🌧', color: '#5ad1ff', steps: [
       { name: 'Light Bolt', cost: 200, blurb: 'Fires 35% faster.', c: 'fireRate*1.35' },
       { name: 'Twin Barrel', cost: 320, blurb: 'Two barrels, two bullets.', c: 'shots+1' },
-      { name: 'Hailstorm', cost: 710, blurb: 'Spins up while it fires, to twice the speed.', c: 'ramp=1 damage*1.35 pierce+1' } ] },
+      { name: 'Hailstorm', cost: 710, blurb: 'Spins up while it fires, to twice the speed.', c: 'ramp=1 damage*1.25 pierce+1' } ] },
     { key: 'ap', name: 'Breaker Rounds', icon: '🛡', color: '#ff6b5a', steps: [
       { name: 'Heavy Slugs', cost: 200, blurb: 'Bullets hit 55% harder.', c: 'damage*1.55' },
       { name: 'Armour Drill', cost: 320, blurb: 'Goes through 1 more and strips armour.', c: 'pierce+1 armorShred+0.08 damage*1.15' },
-      { name: 'Blast Rounds', cost: 710, blurb: 'Every bullet explodes.', c: 'blast=34 damage*1.8' } ] },
+      { name: 'Blast Rounds', cost: 710, blurb: 'Every bullet explodes.', c: 'blast=34 damage*2' } ] },
     { key: 'sensors', name: 'Field Sensors', icon: '📡', color: '#9be36a', steps: [
       { name: 'Long Optics', cost: 190, blurb: '20% more reach, +15% damage.', c: 'range*1.2 damage*1.15' },
       { name: 'Laser Tag', cost: 325, blurb: 'Whatever it hits takes 10% more damage from everyone.', c: 'mark=0.1 damage*1.15' },
@@ -28,7 +28,7 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
     { key: 'ion', name: 'Ion Storm', icon: '🌩', color: '#8fb8ff', steps: [
       { name: 'Charged Slug', cost: 480, blurb: 'Hits leave enemies shocked. +10% reach.', c: 'status+1.5 range*1.1 damage*1.2' },
       { name: 'Shield Breaker', cost: 790, blurb: 'Tears energy shields and strips armour.', c: 'shieldBreak=3 armorShred+0.3 damage*1.2' },
-      { name: 'System Shock', cost: 1760, blurb: 'Every 4th slug stuns for a second. Finishes off anything under 12% health.', c: 'stun=1 execute=0.12 damage*1.75' } ] },
+      { name: 'System Shock', cost: 1760, blurb: 'Every 4th slug stuns for a second. Finishes off anything under 12% health.', c: 'stun=1 execute=0.12 damage*2.2' } ] },
   ],
   unsc_firebase: [
     { key: 'strong', name: 'Stronghold', icon: '🧱', color: '#d6b48a', steps: [
@@ -38,7 +38,7 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
     { key: 'nest', name: 'Gun Nest', icon: '🔫', color: '#ff6b5a', steps: [
       { name: 'Door Gun', cost: 220, blurb: 'The bunker shoots back with a machine gun.', c: 'damage=1.6 fireRate=3.5 range=170 pierce=1' },
       { name: 'Belt Feed', cost: 320, blurb: 'The gun fires 45% faster and hits 25% harder.', c: 'fireRate*1.45 damage*1.25' },
-      { name: 'Quad Nest', cost: 710, blurb: 'Two guns with bursting rounds and more reach.', c: 'shots+1 blast=26 damage*1.25 range*1.15' } ] },
+      { name: 'Quad Nest', cost: 710, blurb: 'Two guns with bursting rounds and more reach.', c: 'shots+1 blast=26 damage*1.5 range*1.15' } ] },
     { key: 'command', name: 'Command Post', icon: '📻', color: '#7fd3ff', steps: [
       { name: 'Field Radio', cost: 200, blurb: 'Aura +7% range, a little wider.', v: 'bonusRangePct+0.07 auraRadius*1.1' },
       { name: 'Drill Sergeant', cost: 320, blurb: 'Everyone in the aura attacks 7% faster.', v: 'ratePct=0.07' },
@@ -74,17 +74,17 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
   ],
   unsc_tank: [
     { key: 'siege', name: 'Siege Gun', icon: '💥', color: '#ffb35a', steps: [
-      { name: 'Long Gun', cost: 535, blurb: 'Shells hit 45% harder.', c: 'damage*1.45' },
-      { name: 'High Explosive', cost: 850, blurb: 'Shells explode on impact.', c: 'blast=44' },
-      { name: 'Siege Breaker', cost: 1890, blurb: 'A giant shell: wide blast, every 4th one stuns, +30% to bosses.', c: 'damage*1.75 blast*1.35 stun=0.9 bossDmg+0.3' } ] },
+      { name: 'Long Gun', cost: 535, blurb: 'Shells hit 70% harder.', c: 'damage*1.7' },
+      { name: 'High Explosive', cost: 850, blurb: 'Shells explode on impact and hit 25% harder.', c: 'blast=44 damage*1.25' },
+      { name: 'Siege Breaker', cost: 1890, blurb: 'A giant shell: wide blast, every 4th one stuns, +30% to bosses.', c: 'damage*3.1 blast*1.35 stun=0.9 bossDmg+0.3' } ] },
     { key: 'hunter', name: 'Hunter Killer', icon: '🎯', color: '#7affc8', steps: [
-      { name: 'Autoloader', cost: 535, blurb: 'Fires 30% faster.', c: 'fireRate*1.3' },
-      { name: 'Tuned Engine', cost: 850, blurb: 'Drives 60% faster, 12% more reach, +20% damage.', c: 'drive=0.6 range*1.12 damage*1.2' },
-      { name: 'Roof Gunner', cost: 1890, blurb: 'A gunner on the roof picks his own targets while the main gun fires faster.', c: 'mgDamage=5 mgRate=6 mgRange=220 mgPierce=2 fireRate*1.35' } ] },
+      { name: 'Autoloader', cost: 535, blurb: 'Fires 50% faster.', c: 'fireRate*1.5' },
+      { name: 'Tuned Engine', cost: 850, blurb: 'Drives 60% faster, 12% more reach, +45% damage.', c: 'drive=0.6 range*1.12 damage*1.45' },
+      { name: 'Roof Gunner', cost: 1890, blurb: 'A gunner on the roof picks his own targets while the main gun fires faster.', c: 'mgDamage=8 mgRate=6 mgRange=220 mgPierce=2 fireRate*1.35' } ] },
     { key: 'bunker', name: 'Rolling Bunker', icon: '🛡', color: '#8fb8ff', steps: [
-      { name: 'Extra Plates', cost: 510, blurb: '60% more health, +15% damage.', c: 'damage*1.15', hp: 1.6 },
-      { name: 'Plate Cracker', cost: 860, blurb: 'Shells tear off armour and hit 25% harder.', c: 'armorShred+0.5 damage*1.25' },
-      { name: 'Mobile Command', cost: 1890, blurb: 'Carries 2 troops and shields everyone around it wherever it drives.', c: 'damage*1.5 fireRate*1.15', v: 'auraRadius=170 bonusMaxHp=45 bonusRangePct=0.12 garrisonSlots=2 garrisonProtect=0.65 garrisonRangePct=0.25 regen=4 dmgPct=0.08', hp: 1.3 } ] },
+      { name: 'Extra Plates', cost: 510, blurb: '60% more health, +25% damage.', c: 'damage*1.25', hp: 1.6 },
+      { name: 'Plate Cracker', cost: 860, blurb: 'Shells tear off armour and hit 50% harder.', c: 'armorShred+0.5 damage*1.5' },
+      { name: 'Mobile Command', cost: 1890, blurb: 'Carries 2 troops and shields everyone around it wherever it drives.', c: 'damage*2.2 fireRate*1.4', v: 'auraRadius=170 bonusMaxHp=45 bonusRangePct=0.12 garrisonSlots=2 garrisonProtect=0.65 garrisonRangePct=0.25 regen=4 dmgPct=0.08', hp: 1.3 } ] },
   ],
   unsc_heli: [
     { key: 'rockets', name: 'Rocket Rails', icon: '🚀', color: '#ff8a5a', steps: [
@@ -94,11 +94,11 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
     { key: 'chain', name: 'Chain Guns', icon: '🔫', color: '#ffd84a', steps: [
       { name: 'Second Gun', cost: 470, blurb: 'Two guns at once.', c: 'shots+1' },
       { name: 'Hard Points', cost: 730, blurb: 'Bullets go through 1 more and hit 25% harder.', c: 'pierce+1 damage*1.25' },
-      { name: 'Buzzsaw', cost: 1620, blurb: 'The guns speed up by 80% while they fire.', c: 'ramp=0.8 damage*1.55' } ] },
+      { name: 'Buzzsaw', cost: 1620, blurb: 'The guns speed up by 80% while they fire.', c: 'ramp=0.8 damage*1.35' } ] },
     { key: 'patrol', name: 'Night Patrol', icon: '🌙', color: '#8fb8ff', steps: [
       { name: 'Turbines', cost: 440, blurb: 'Flies 50% faster, 10% more reach, +15% damage.', c: 'drive=0.5 range*1.1 damage*1.15' },
       { name: 'Searchlight', cost: 740, blurb: 'Whatever it hits takes 10% more damage from everyone.', c: 'mark=0.1 damage*1.2' },
-      { name: 'Hunter Patrol', cost: 1630, blurb: 'Hunts across the map by itself and finishes off anything under 12% health.', c: 'chase=1 execute=0.12 damage*1.75 drive+0.3' } ] },
+      { name: 'Hunter Patrol', cost: 1630, blurb: 'Hunts across the map by itself and finishes off anything under 12% health.', c: 'chase=1 execute=0.12 damage*3 drive+0.3' } ] },
   ],
   unsc_destroyer: [
     { key: 'tidal', name: 'Tidal Barrage', icon: '🌊', color: '#4ab8ff', steps: [
@@ -108,7 +108,7 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
     { key: 'broadside', name: 'Broadside', icon: '💣', color: '#ff8a5a', steps: [
       { name: 'Heavy Warhead', cost: 450, blurb: 'Missiles hit 50% harder.', c: 'damage*1.5' },
       { name: 'Quick Reload', cost: 710, blurb: 'Fires 35% faster.', c: 'fireRate*1.35' },
-      { name: 'Bunker Buster', cost: 1580, blurb: 'Missiles hit over twice as hard, +50% to bosses, strip armour.', c: 'damage*2.2 bossDmg+0.5 armorShred+0.3' } ] },
+      { name: 'Bunker Buster', cost: 1580, blurb: 'Missiles hit over twice as hard, +50% to bosses, strip armour.', c: 'damage*2.6 bossDmg+0.5 armorShred+0.3' } ] },
     { key: 'picket', name: 'Radar Picket', icon: '📡', color: '#9be36a', steps: [
       { name: 'Tall Mast', cost: 440, blurb: '20% more reach, +15% damage.', c: 'range*1.2 damage*1.15' },
       { name: 'Target Link', cost: 720, blurb: 'Whatever it hits takes 12% more damage from everyone.', c: 'mark=0.12 damage*1.15' },
@@ -118,7 +118,7 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
     { key: 'lens', name: 'Burning Lens', icon: '🔆', color: '#ff8a3a', steps: [
       { name: 'Ground Lens', cost: 375, blurb: 'Heats up 60% faster.', c: 'lockRamp*1.6 damage*1.1' },
       { name: 'White Heat', cost: 595, blurb: 'Gets much hotter on one target.', c: 'lockRampMax+1.2 damage*1.15' },
-      { name: 'Lighthouse Laser', cost: 1320, blurb: 'Hotter still, sets targets on fire, +40% to bosses.', c: 'damage*1.7 lockRampMax+1 bossDmg+0.4 status+2', el: 'burn' } ] },
+      { name: 'Lighthouse Laser', cost: 1320, blurb: 'Hotter still, sets targets on fire, +40% to bosses.', c: 'damage*2.1 lockRampMax+1 bossDmg+0.4 status+2', el: 'burn' } ] },
     { key: 'twin', name: 'Twin Lamp', icon: '💡', color: '#ffe95a', steps: [
       { name: 'Fast Shutter', cost: 370, blurb: 'The beam burns 30% faster.', c: 'fireRate*1.3' },
       { name: 'Wide Shaft', cost: 600, blurb: 'Goes through 4 more and burns 15% harder.', c: 'pierce+4 damage*1.15' },

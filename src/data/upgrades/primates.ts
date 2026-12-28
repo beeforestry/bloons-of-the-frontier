@@ -4,17 +4,17 @@ import type { PathSet } from '../paths';
 export const PRIMATE_PATHS: Record<string, PathSet> = {
   dart_monkey: [
     { key: 'heavy', name: 'Heavy Throw', icon: '🎯', color: '#ff6b5a', steps: [
-      { name: 'Weighted Tips', cost: 130, blurb: 'Darts hit 60% harder.', c: 'damage*1.6' },
-      { name: 'Red-Hot Iron', cost: 210, blurb: 'Glowing darts pop Lead and hit 45% harder.', c: 'damage*1.45 hot=1' },
-      { name: 'Longshot Marksman', cost: 470, blurb: 'One huge dart: far reach, many critical hits, +40% to bosses.', c: 'damage*3 range*1.25 critAdd+0.2 bossDmg+0.4 pierce+2' } ] },
+      { name: 'Weighted Tips', cost: 130, blurb: 'Darts hit 45% harder.', c: 'damage*1.45' },
+      { name: 'Red-Hot Iron', cost: 210, blurb: 'Glowing darts pop Lead and hit 30% harder.', c: 'damage*1.3 hot=1' },
+      { name: 'Longshot Marksman', cost: 470, blurb: 'One huge dart: far reach, many critical hits, +40% to bosses.', c: 'damage*2.4 range*1.25 critAdd+0.2 bossDmg+0.4 pierce+1' } ] },
     { key: 'rapid', name: 'Quick Hands', icon: '💨', color: '#5ad1ff', steps: [
       { name: 'Loose Wrist', cost: 130, blurb: 'Throws 35% faster.', c: 'fireRate*1.35' },
       { name: 'Double Handful', cost: 215, blurb: 'Two darts per throw.', c: 'shots+1' },
-      { name: 'Rapid Volley', cost: 470, blurb: 'A fan of four darts, thrown faster and faster while there are targets.', c: 'shots+2 fireRate*1.2 ramp=0.5' } ] },
+      { name: 'Rapid Volley', cost: 470, blurb: 'A fan of four darts, thrown faster and faster while there are targets.', c: 'shots+2 fireRate*1.3 ramp=0.5' } ] },
     { key: 'craft', name: 'Trail Craft', icon: '🧭', color: '#9be36a', steps: [
       { name: 'Lookout Post', cost: 120, blurb: 'Sees 20% farther, darts go through 1 more.', c: 'range*1.2 pierce+1' },
       { name: 'Paint Darts', cost: 220, blurb: 'Whatever it hits takes 10% more damage from everyone. Reaches aircraft.', c: 'mark=0.1 air=1 damage*1.2' },
-      { name: 'Splinter Darts', cost: 460, blurb: 'Every dart breaks into 3 sharp splinters on its first hit.', c: 'frag=3 damage*2 pierce+2' } ] },
+      { name: 'Splinter Darts', cost: 460, blurb: 'Every dart breaks into 3 sharp splinters on its first hit.', c: 'frag=3 damage*2.3 pierce+2' } ] },
   ],
   ninja_monkey: [
     { key: 'frost', name: 'Frost Kunai', icon: '❄', color: '#9fe8ff', steps: [
@@ -24,7 +24,7 @@ export const PRIMATE_PATHS: Record<string, PathSet> = {
     { key: 'shadow', name: 'Shadow Blade', icon: '🗡', color: '#b06bff', steps: [
       { name: 'Honed Stars', cost: 230, blurb: 'Stars cut 45% deeper.', c: 'damage*1.45' },
       { name: 'Third Blade', cost: 365, blurb: 'Three stars per throw.', c: 'shots+1' },
-      { name: 'Thousand Cuts', cost: 820, blurb: 'Five stars at once that go through crowds and often crit.', c: 'shots+2 pierce+3 damage*1.45 critAdd+0.1' } ] },
+      { name: 'Thousand Cuts', cost: 820, blurb: 'Five stars at once that go through crowds and often crit.', c: 'shots+2 pierce+2 damage*1.3 critAdd+0.1' } ] },
     { key: 'hunter', name: 'Silent Hunter', icon: '👁', color: '#ffd36a', steps: [
       { name: 'Seeking Stars', cost: 220, blurb: 'Stars turn after their target. +10% reach.', c: 'homing=1 range*1.1 damage*1.15' },
       { name: 'Last Breath', cost: 360, blurb: 'Finishes off anything under 12% health.', c: 'execute=0.12 damage*1.25' },
@@ -42,7 +42,7 @@ export const PRIMATE_PATHS: Record<string, PathSet> = {
     { key: 'scholar', name: 'Rune Scholar', icon: '📜', color: '#c79bff', steps: [
       { name: 'Quick Chant', cost: 220, blurb: 'Casts 30% faster.', c: 'fireRate*1.3' },
       { name: 'Hex Mark', cost: 360, blurb: 'Whatever it hits takes 12% more damage from everyone.', c: 'mark=0.12 damage*1.15' },
-      { name: 'Teaching Circle', cost: 800, blurb: 'Towers and troops close by attack 12% faster and hit 10% harder.', c: 'fireRate*1.35 damage*1.5', a: 'radius=150 ratePct=0.12 dmgPct=0.1' } ] },
+      { name: 'Teaching Circle', cost: 800, blurb: 'Towers and troops close by attack 12% faster and hit 10% harder.', c: 'fireRate*1.35 damage*1.8', a: 'radius=150 ratePct=0.12 dmgPct=0.1' } ] },
   ],
   super_monkey: [
     { key: 'plasma', name: 'Plasma Lance', icon: '🔆', color: '#ff5ad1', steps: [
@@ -80,25 +80,25 @@ export const PRIMATE_PATHS: Record<string, PathSet> = {
     { key: 'suppress', name: 'Pinning Fire', icon: '🔁', color: '#9fe8ff', steps: [
       { name: 'Oiled Bolt', cost: 270, blurb: 'Fires 35% faster.', c: 'fireRate*1.35' },
       { name: 'Leg Shot', cost: 430, blurb: 'Hits slow by 30%.', c: 'slow+0.3 fireRate*1.12' },
-      { name: 'Pin Down', cost: 960, blurb: 'Fires twice as fast; every 4th shot stops its target cold.', c: 'stun=0.8 fireRate*2' } ] },
+      { name: 'Pin Down', cost: 960, blurb: 'Fires over twice as fast; every 4th shot stops its target cold.', c: 'stun=0.8 fireRate*2.3 damage*1.6' } ] },
     { key: 'bounty', name: 'Bounty Board', icon: '💰', color: '#ffd84a', steps: [
       { name: 'Wanted Poster', cost: 260, blurb: 'Its target takes 10% more damage from everyone.', c: 'mark=0.1 damage*1.15' },
       { name: 'Paid Work', cost: 430, blurb: 'Whatever it finishes off pays 50% more.', c: 'bounty+0.5 damage*1.2' },
-      { name: 'Head Hunter', cost: 960, blurb: 'Pays double, finishes off anything under 20% health, fires faster.', c: 'bounty+0.5 execute=0.2 fireRate*1.35 damage*1.4 mark+0.05' } ] },
+      { name: 'Head Hunter', cost: 960, blurb: 'Pays double, finishes off anything under 20% health, fires faster.', c: 'bounty+0.5 execute=0.2 fireRate*1.35 damage*2 mark+0.05' } ] },
   ],
   glue_slinger: [
     { key: 'corrode', name: 'Corrosive Vat', icon: '☣', color: '#a6ff4a', steps: [
       { name: 'Stronger Acid', cost: 180, blurb: 'The burn hurts 45% more.', q: 'dps*1.45', c: 'damage*1.2' },
       { name: 'Plate Eater', cost: 280, blurb: 'Strips armour twice as fast.', c: 'armorShred*2', q: 'dps*1.2' },
-      { name: 'Runaway Reaction', cost: 630, blurb: 'The burn grows faster, lasts longer and eats through whole packs.', q: 'dps*1.7 grow+0.08 dur+1.5 aoe*1.6', c: 'damage*1.8 splash*1.3' } ] },
+      { name: 'Runaway Reaction', cost: 630, blurb: 'The burn grows faster, lasts longer and eats through whole packs.', q: 'dps*1.7 grow+0.08 dur+1.5 aoe*1.6', c: 'damage*2.2 splash*1.3' } ] },
     { key: 'tar', name: 'Tar Pit', icon: '🫧', color: '#c8a26a', steps: [
       { name: 'Bigger Puddles', cost: 175, blurb: 'Puddles are 35% wider and last longer.', q: 'poolR*1.35 poolDur*1.35' },
       { name: 'Thick Tar', cost: 285, blurb: 'Slows by 55%, splashes 40% wider.', c: 'slow+0.15 splash*1.4' },
-      { name: 'Bubbling Pit', cost: 630, blurb: 'Huge pits that stop every 4th splash of bugs and burn four times as much.', q: 'poolR*1.5 poolDps*4 poolDur*1.4', c: 'stun=0.7 slow+0.1' } ] },
+      { name: 'Bubbling Pit', cost: 630, blurb: 'Huge pits that stop every 4th splash of bugs and burn five times as much.', q: 'poolR*1.5 poolDps*5 poolDur*1.4', c: 'stun=0.7 slow+0.1' } ] },
     { key: 'mixer', name: 'Fast Mixer', icon: '🧪', color: '#6affd0', steps: [
       { name: 'Hand Pump', cost: 180, blurb: 'Shoots 35% faster.', c: 'fireRate*1.35' },
       { name: 'Pressure Tank', cost: 280, blurb: '25% more reach, hits aircraft.', c: 'range*1.25 air=1 damage*1.3' },
-      { name: 'Weakening Mist', cost: 630, blurb: 'Whatever it soaks takes 20% more damage from everyone. Shoots faster.', c: 'mark=0.2 fireRate*1.5 splash*1.4', q: 'dps*1.4' } ] },
+      { name: 'Weakening Mist', cost: 630, blurb: 'Whatever it soaks takes 20% more damage from everyone. Shoots faster.', c: 'mark=0.2 fireRate*1.7 splash*1.4', q: 'dps*1.4' } ] },
   ],
   banana_drop: [
     { key: 'orchard', name: 'Big Orchard', icon: '🍌', color: '#ffe14d', steps: [
@@ -118,14 +118,14 @@ export const PRIMATE_PATHS: Record<string, PathSet> = {
     { key: 'razor', name: 'Razor Arc', icon: '🪃', color: '#ffb35a', steps: [
       { name: 'Sharper Blade', cost: 210, blurb: 'Cuts 50% deeper.', c: 'damage*1.5' },
       { name: 'Forged Glaive', cost: 330, blurb: 'Glowing steel cuts Lead and goes through 3 more.', c: 'hot=1 pierce+3 damage*1.2' },
-      { name: 'Reaper Arc', cost: 740, blurb: 'A giant glaive that goes through everything and tears armour.', c: 'damage*2 pierce+8 armorShred+0.12 bossDmg+0.3' } ] },
+      { name: 'Reaper Arc', cost: 740, blurb: 'A giant glaive that goes through everything and tears armour.', c: 'damage*4 pierce+8 armorShred+0.12 bossDmg+0.3' } ] },
     { key: 'twin', name: 'Twin Glaives', icon: '✳', color: '#5ad1ff', steps: [
       { name: 'Quick Catch', cost: 205, blurb: 'Throws 30% faster.', c: 'fireRate*1.3' },
       { name: 'Second Glaive', cost: 335, blurb: 'Two glaives per throw.', c: 'shots+1' },
-      { name: 'Storm of Glaives', cost: 740, blurb: 'Three glaives that keep coming faster while it fights.', c: 'shots+1 ramp=0.5 damage*1.35' } ] },
+      { name: 'Storm of Glaives', cost: 740, blurb: 'Three glaives that keep coming faster while it fights.', c: 'shots+1 ramp=0.5 damage*2.3' } ] },
     { key: 'orbit', name: 'Close Orbit', icon: '🌀', color: '#b8ff7a', steps: [
       { name: 'Longer Arm', cost: 200, blurb: '15% more reach, cuts 20% deeper.', c: 'range*1.15 damage*1.2' },
       { name: 'Hamstring', cost: 335, blurb: 'Cuts slow by 25%.', c: 'slow+0.25 damage*1.15' },
-      { name: 'Circling Blades', cost: 745, blurb: 'Blades circle the scout and cut everything that comes close.', c: 'damage*1.5', z: 'radius=125 dps=16' } ] },
+      { name: 'Circling Blades', cost: 745, blurb: 'Blades circle the scout and cut everything that comes close.', c: 'damage*1.5', z: 'radius=125 dps=10' } ] },
   ],
 };

@@ -5,7 +5,7 @@ export const FLORA_PATHS: Record<string, PathSet> = {
   solar_pea_fusion: [
     { key: 'sunburst', name: 'Sunburst', icon: '☀', color: '#ffd84a', steps: [
       { name: 'Warmer Glow', cost: 140, blurb: 'Peas hit 30% harder; the sun aura grows.', c: 'damage*1.3', a: 'ratePct+0.02 radius*1.15' },
-      { name: 'Blazing Peas', cost: 220, blurb: 'Peas set enemies on fire and pop Lead.', c: 'damage*1.4 hot=1 status+1.5', el: 'burn' },
+      { name: 'Blazing Peas', cost: 220, blurb: 'Peas set enemies on fire and pop Lead.', c: 'damage*1.25 hot=1 status+1.5', el: 'burn' },
       { name: 'Noon Sun', cost: 490, blurb: 'A wide aura: +10% speed and +6% damage. Peas hit twice as hard.', c: 'damage*2.2 pierce+1', a: 'ratePct+0.04 radius*1.4 dmgPct=0.06' } ] },
     { key: 'pods', name: 'More Pods', icon: '💨', color: '#7aff7a', steps: [
       { name: 'Twin Pods', cost: 140, blurb: 'Two peas per volley.', c: 'shots+1' },
@@ -24,7 +24,7 @@ export const FLORA_PATHS: Record<string, PathSet> = {
     { key: 'overclock', name: 'Overspin', icon: '⚙', color: '#c8c8ff', steps: [
       { name: 'Loose Bearings', cost: 220, blurb: 'Spins 30% faster.', c: 'fireRate*1.3' },
       { name: 'Hard Pits', cost: 355, blurb: 'Peas hit 40% harder and go through 1 more.', c: 'damage*1.4 pierce+1' },
-      { name: 'Full Throttle', cost: 790, blurb: 'The longer it fires the faster it spins, up to twice the speed.', c: 'ramp=1 damage*1.5 fireRate*1.1' } ] },
+      { name: 'Full Throttle', cost: 790, blurb: 'The longer it fires the faster it spins, up to twice the speed.', c: 'ramp=1 damage*1.8 fireRate*1.1' } ] },
     { key: 'jam', name: 'Jam Session', icon: '🫐', color: '#b06bff', steps: [
       { name: 'Sticky Juice', cost: 215, blurb: 'Shots slow by 20%.', c: 'slow+0.2 damage*1.15' },
       { name: 'Long Vines', cost: 350, blurb: '25% more reach, berries hit 30% harder.', c: 'range*1.25 specialDamage*1.3 damage*1.15' },
@@ -56,7 +56,7 @@ export const FLORA_PATHS: Record<string, PathSet> = {
     { key: 'eclipse', name: 'Eclipse', icon: '🌑', color: '#b48cff', steps: [
       { name: 'Far Sight', cost: 310, blurb: '20% more reach, +15% damage.', c: 'range*1.2 damage*1.15' },
       { name: 'Omen', cost: 515, blurb: 'Whatever it hits takes 12% more damage from everyone.', c: 'mark=0.12 damage*1.15' },
-      { name: 'Total Eclipse', cost: 1130, blurb: 'Finishes off anything under 15% health, +60% to bosses.', c: 'execute=0.15 bossDmg+0.6 damage*1.7 fireRate*1.25' } ] },
+      { name: 'Total Eclipse', cost: 1130, blurb: 'Finishes off anything under 15% health, +60% to bosses.', c: 'execute=0.15 bossDmg+0.6 damage*2 fireRate*1.25' } ] },
   ],
   frost_wallnut_bastion: [
     { key: 'keep', name: 'Glacier Keep', icon: '🏰', color: '#bfe8ff', steps: [
@@ -98,7 +98,7 @@ export const FLORA_PATHS: Record<string, PathSet> = {
     { key: 'swivel', name: 'Swivel Stem', icon: '🔄', color: '#ffb35a', steps: [
       { name: 'Stretched Stem', cost: 275, blurb: '20% more reach, +10% damage.', c: 'range*1.2 damage*1.1' },
       { name: 'Gummy Seeds', cost: 455, blurb: 'Seeds slow by 20%.', c: 'slow+0.2 damage*1.15' },
-      { name: 'Free Turner', cost: 1000, blurb: 'No longer stuck to one line: it turns to follow its targets.', c: 'swivel=1 fireRate*1.35 damage*1.25' } ] },
+      { name: 'Free Turner', cost: 1000, blurb: 'No longer stuck to one line: it turns to follow its targets.', c: 'swivel=1 fireRate*1.05 damage*1.05' } ] },
   ],
   chomper: [
     { key: 'belly', name: 'Bottomless Belly', icon: '👄', color: '#c6ff6a', steps: [
@@ -106,9 +106,9 @@ export const FLORA_PATHS: Record<string, PathSet> = {
       { name: 'Quick Gulp', cost: 410, blurb: 'Swallows up to 60 HP, chews 20% faster.', c: 'devour*1.7 fireRate*1.2' },
       { name: 'Bottomless Belly', cost: 905, blurb: 'Swallows up to 160 HP, and every meal pays 50% more.', c: 'devour*2.62 bounty+0.5 damage*1.6 fireRate*1.2' } ] },
     { key: 'jaw', name: 'Iron Jaw', icon: '🦷', color: '#ffb35a', steps: [
-      { name: 'Sharp Teeth', cost: 255, blurb: 'Bites 50% harder.', c: 'damage*1.5' },
-      { name: 'Shell Cracker', cost: 410, blurb: 'Bites 30% faster and cracks armour.', c: 'fireRate*1.3 armorShred+0.12' },
-      { name: 'Titan Jaw', cost: 905, blurb: 'Monstrous bites: +60% to bosses, every 4th one stuns.', c: 'damage*2.1 bossDmg+0.6 stun=1' } ] },
+      { name: 'Sharp Teeth', cost: 255, blurb: 'Bites twice as hard.', c: 'damage*2' },
+      { name: 'Shell Cracker', cost: 410, blurb: 'Bites 40% faster and cracks armour.', c: 'fireRate*1.4 armorShred+0.12' },
+      { name: 'Titan Jaw', cost: 905, blurb: 'Monstrous bites: +60% to bosses, every 4th one stuns.', c: 'damage*3.6 bossDmg+0.6 stun=1' } ] },
     { key: 'vines', name: 'Creeping Vines', icon: '🌿', color: '#7dff9a', steps: [
       { name: 'Longer Neck', cost: 250, blurb: 'Reaches 25% farther, bites 15% harder.', c: 'range*1.25 damage*1.15' },
       { name: 'Second Head', cost: 415, blurb: 'Bites two enemies at once.', c: 'shots+1' },
