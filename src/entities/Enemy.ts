@@ -87,7 +87,7 @@ export class Enemy {
   /** t202 Beekeeper: seconds to the next smoke cloud. */
   fumeT = 2.5;
   /** t217 The Weaver: seconds to the next web and the next mouthful, how far it leans out of its lane (px), arm still out from a throw (s, for the models). */
-  webT = 2; webChew = 0; castT = 0;
+  webT = 2; webChew = 0; castT = 0; /** t244: Bramblehead's arm still up from letting a balloon go */ tossT = 0;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
   /** t78 Overrun: free-roaming monster that hunts survivors off-road (no lanes, no HQ). */
   hunt = false;
@@ -97,7 +97,7 @@ export class Enemy {
   manual: import('../core/types').ManualCtl | null = null;
   possessedBy = -1;
   /** t78 Overrun per-monster AI / attack state (owned by the Overrun controller). */
-  ov: { /** t242: strength of an AI player's monster (1 = full) */ hiveK?: number; /** t243: the Worm King's health when it last lost a piece */ shedHp?: number; /** t240: what the last bite of a player's monster met */ bit?: 'hit' | 'kill' | 'safe' | 'far' | ''; biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; /** t231: bite x (its health stays), and the share of its bounty it pays */ biteK?: number; pay?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; /** t237: which power a boss is gathering */ windN?: 1 | 2; /** t237: the Brood Sac that laid this one */ mother?: number; brute?: boolean;
+  ov: { /** t244: seconds until a vine barrier or a balloon bomb is gone */ life?: number; /** t242: strength of an AI player's monster (1 = full) */ hiveK?: number; /** t243: the Worm King's health when it last lost a piece */ shedHp?: number; /** t240: what the last bite of a player's monster met */ bit?: 'hit' | 'kill' | 'safe' | 'far' | ''; biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; /** t231: bite x (its health stays), and the share of its bounty it pays */ biteK?: number; pay?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; /** t237: which power a boss is gathering */ windN?: 1 | 2; /** t237: the Brood Sac that laid this one */ mother?: number; brute?: boolean;
     /** t210: second ability cooldown; height of a flying blimp (m, absolute) and its velocity (m/s); stride of a giant */ abil2Cd?: number; abil3Cd?: number; alt?: number; vel?: [number, number, number]; stride?: number; foot?: number; /** t211: health last step, seconds since it was last hurt, time to the next healing glow */ hpWas?: number; calm?: number; glowT?: number } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
   /** SAS 4-style near-death split state (Worm Swarm). */
   isSplitChild = false; splitDone = false; scaleMul = 1; flankSign = 0;
@@ -182,7 +182,7 @@ export class Enemy {
   update(g: Game, dt: number) {
     const d = this.data;
     this.hitFlash = Math.max(0, this.hitFlash - dt);
-    if (this.shatterT > 0) this.shatterT -= dt; if (this.castT > 0) this.castT -= dt; if (this.fogT > 0) this.fogT -= dt;
+    if (this.shatterT > 0) this.shatterT -= dt; if (this.castT > 0) this.castT -= dt; if (this.tossT > 0) this.tossT -= dt; if (this.fogT > 0) this.fogT -= dt;
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slowAmt = 0; }
     if (!g.isClient) { elemTick(g, this, dt); if (!this.alive) return; }
     if (this.acidDotT > 0 && !g.isClient) {
@@ -216,10 +216,12 @@ export class Enemy {
     if (d.smoker && !this.ally && this.turnedBy < 0 && (this.fumeT -= dt) <= 0) { // t202: also runs on co-op clients, so everyone sees the cloud
       const s = d.smoker; this.fumeT = s.every; g.smokeCloud(this.x, this.y, this.hunt ? g.overrun?.px?.(SMOKE.wildR) ?? s.radius : s.radius, s.cloud, s.last, s.slow, false, this);
     }
+    if (d.vine && !this.hunt) { g.vines.tend(this, dt); return; } // t244
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
+    if (d.id === 'bramble') g.vines.think(this, dt);
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);
     const eating = !!d.webber && g.webs.think(this, dt); if (d.webber && !eating) this.webChew = Math.max(0, this.webChew - dt);
-    const speedMul = (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK;
+    const speedMul = (this.route && !this.ally ? g.vines.pace(this) : 1) * (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK;
 
     // --- blocking by troops (ground only; Bile Titans stomp through)
     if (!d.flying && !this.leapAnim) {

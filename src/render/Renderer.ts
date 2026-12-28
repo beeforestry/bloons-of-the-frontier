@@ -220,6 +220,7 @@ export class Renderer {
     for (const p of g.pickups) if (this.inView(p.x, p.y)) this.pickup(p);
     // y-sorted world objects (culled)
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
+    if (g.vines.busy) this.vineRoads(g);
     // t107: death debris — new events, physics, scorch marks under the world
     const mob = this.coarse || this.vw < 800;
     this.debris.cap = mob ? DEATH_TUNE.capMobile : DEATH_TUNE.caps2d[this.quality];
@@ -1217,9 +1218,10 @@ export class Renderer {
   }
   private enemyBody(e: Enemy) {
     const c = this.ctx, d = e.data, im0 = body(d.sprite), time = this.g.time + (e.uid % 13) * 0.7;
-    const im = im0 && e.ally ? tintOf(im0, '#ff3fd2') : im0;
+    const bram = d.id === 'bramble', im1 = bram && e.tossT > 0 ? body('bug_bramble_toss') ?? im0 : im0, im = im1 && e.ally ? tintOf(im1, '#ff3fd2') : im1; // t244
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
     if (d.id === 'worm_swarm' || d.id === 'boss_worms') { this.drawWormSwarm(e, time); return; }
+    if (d.vine === 'wall') { this.vineWall(e); return; }
     const bug = d.family === 'bug';
     if (!im) { c.fillStyle = d.color; c.beginPath(); c.arc(e.x, e.y, d.radius, 0, 7); c.fill(); return; }
     const flip = Math.cos(e.ang) < -0.05;
@@ -1232,8 +1234,8 @@ export class Renderer {
       if (this.ewalk.size > 3000) this.ewalk.clear();
       const stride = ws.d / Math.max(8, d.size * 0.22);
       const fighting = !!e.blockedBy;
-      const legs = d.flying ? im : walkFrame(d.sprite + (e.ally ? ':ally' : ''), im, stride); // t108 GMMG-3: leg walk cycle
-      const bob = Math.abs(Math.sin(stride)) * (d.boss ? 2 : 1.6) + (fighting ? Math.abs(Math.sin(time * 14)) * 2 : 0);
+      const legs = d.flying || bram ? im : walkFrame(d.sprite + (e.ally ? ':ally' : ''), im, stride); // t108 GMMG-3: leg walk cycle
+      const bob = bram ? 7 + Math.sin(time * 2.4) * 3 : Math.abs(Math.sin(stride)) * (d.boss ? 2 : 1.6) + (fighting ? Math.abs(Math.sin(time * 14)) * 2 : 0);
       const sx = 1 + Math.sin(stride * 2) * 0.035, sy = 1 - Math.sin(stride * 2) * 0.035;
       const rot = Math.sin(stride) * 0.04 + (fighting ? Math.sin(time * 14) * 0.06 : 0);
       this.shadowAt(e.x, footY - 2, w * 0.45, Math.max(4, h * 0.14), 0.38);
@@ -1335,6 +1337,26 @@ export class Renderer {
     c.stroke();
   }
 
+  /** t244: a vine barrier: the painted wall growing out of the ground, holed once it is half gone, its green net flashing when hit. */
+  private vineWall(e: Enemy) {
+    const c = this.ctx, k = e.hp / e.maxHp, im = IMG[k < 0.5 ? 'vine_wall_hurt' : 'vine_wall'] ?? IMG.vine_wall; if (!im) return;
+    const grow = Math.min(1, this.g.vines.age(e) / 0.5), [w, h] = this.fitWH(im, e.hunt ? 2.4 / (this.g.map.mpp ?? 0.05) : e.data.size), flip = Math.sin(e.ang) * Math.cos(e.ang) > 0;
+    this.shadowAt(e.x, e.y + h * 0.3, w * 0.5, h * 0.2, 0.35);
+    c.save(); c.translate(e.x, e.y + h * 0.4); if (flip) c.scale(-1, 1); c.beginPath(); c.rect(-w, -h * 2, w * 2, h * 2); c.clip(); c.translate(0, h * (1 - grow)); c.drawImage(im, -w / 2, -h, w, h);
+    const s = IMG.vine_shield; if (s && e.hitFlash > 0) { c.globalAlpha = Math.min(1, e.hitFlash * 8) * 0.85; c.drawImage(s, -w * 0.55, -h * 1.05, w * 1.1, h * 1.15); }
+    c.restore(); c.globalAlpha = 1; if (k < 1) this.bar(e.x, e.y - h * 0.75, 28, k, '#a8d86a', e.uid);
+  }
+  /** t244: Bramblehead's paths: a woven strip with arrows running along it; it grows, and withers at the end. */
+  private vineRoads(g: Game) {
+    const c = this.ctx;
+    for (const r of g.vines.shown()) {
+      const L0 = Math.hypot(r.bx - r.ax, r.by - r.ay), ang = Math.atan2(r.by - r.ay, r.bx - r.ax), L = L0 * Math.min(1, r.age / 0.8), w = Math.min(r.w, 46); if (L < 4 || !this.inView((r.ax + r.bx) / 2, (r.ay + r.by) / 2, L0)) continue;
+      c.save(); c.globalAlpha = Math.min(1, r.t); c.translate(r.ax, r.ay); c.rotate(ang); c.lineCap = 'round'; c.fillStyle = 'rgba(38,46,18,0.55)'; c.fillRect(0, -w * 0.45, L, w * 0.9);
+      for (let i = 0; i < 6; i++) { c.beginPath(); for (let x = 0; x <= L; x += 9) { const y = Math.sin(x * 0.055 + i * 1.7) * w * 0.4 + Math.sin(x * 0.13 + i) * 2; if (!x) c.moveTo(x, y); else c.lineTo(x, y); } c.strokeStyle = '#2c3414'; c.lineWidth = 6.5; c.stroke(); c.strokeStyle = i % 2 ? '#7d8a3e' : '#63722f'; c.lineWidth = 4; c.stroke(); }
+      for (let x = (g.time * 26) % 74; x < L - 14; x += 74) { const s = w * 0.62; c.save(); c.translate(x, 0); c.globalAlpha *= 0.9; c.strokeStyle = '#d8ee8a'; c.lineWidth = 5; c.beginPath(); c.moveTo(-s * 0.3, -s * 0.5); c.lineTo(s * 0.3, 0); c.lineTo(-s * 0.3, s * 0.5); c.stroke(); c.restore(); }
+      c.restore();
+    }
+  }
   /** t103 element statuses: tint/overlay per status + a small icon row above the HP bar. */
   private elemFx(e: Enemy, w: number, h: number, time: number) {
     const s = e.el, c = this.ctx;

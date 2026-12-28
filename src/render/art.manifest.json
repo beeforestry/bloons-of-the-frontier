@@ -762,5 +762,37 @@
   "unsc_beacon_2": [
     153,
     280
+  ],
+  "bug_bramble": [
+    320,
+    272
+  ],
+  "bug_bramble_toss": [
+    269,
+    340
+  ],
+  "vine_bomb": [
+    66,
+    150
+  ],
+  "vine_wall": [
+    420,
+    151
+  ],
+  "vine_wall_hurt": [
+    420,
+    153
+  ],
+  "vine_shield": [
+    360,
+    126
+  ],
+  "vine_arrow": [
+    256,
+    221
+  ],
+  "vine_boom": [
+    319,
+    320
   ]
 }

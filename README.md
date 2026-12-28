@@ -730,6 +730,14 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Bramblehead (t244)
+A patched balloon skull on vines that floats down the lane. All of its rules are in `src/game/vines.ts`; the 3D model, barriers, bombs and paths are in `src/fps/bramble3d.ts`.
+- **Vine barriers**: each one is an enemy that stands still (`vine_wall`), so every gun, tower and blade already knows how to break it. The hive walks through, survivors don't. On the lanes it soaks up the fire meant for the bugs behind it.
+- **Paths**: on the lanes it redirects the road: across a corner where there is one, else a bend away from your towers that bugs run along 1.5x as fast. In survival a 26 m strip: the hive runs on it, survivors wade.
+- **Balloon bombs** (`vine_bomb`): let go by themselves, they drift to the closest troop or tower and burst. Shot in the air they just pop.
+- **Playing it** (survival, on the hive's side): first ability = barrier where you point, second = path, attack = vine arms that sweep everyone in front. **1v1 Versus**: the invader has Bramblehead, Vine barrier and Redirect lane cards.
+- Tests: `tests/e2e_bramble.mjs [map] [lanes|survival]`, `tests/e2e_bramble_mp.py [survival|versus]`.
+
 ### The Worm King (t243)
 - A new survival boss, for the hive's AI and for players who turn: a heap of worms as big as a car with three giant fanged worms rearing out of it, 21,000 health when played, seen from behind.
 - Every 8 % of its health lost tears a swarm off (at most 14 alive, 8 when a phone hosts). The pieces are mobs of their own: they hunt whoever is closest, survivor or tower, and split again when nearly dead. When the King falls it bursts into five more. Its heap shrinks with every piece.

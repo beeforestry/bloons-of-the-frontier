@@ -512,6 +512,7 @@ export class Sync {
       CT: g.contract, OR: g.overloadRoute,
       V: this.versus ? this.versus.s : null,
       OV: g.overrun ? (g.overrun as unknown as { snapshot(): unknown }).snapshot() : null,
+      ...(g.vines.busy ? { VN: g.vines.snap() } : {}),
       ...(g.webs.shots.length || g.webs.ties.length ? { WB: g.webs.snap() } : {}),
       AL: [...this.allowAlly].filter(([, v]) => v).map(([k]) => k),
       PV: g.parked.map((p) => [p.id, p.kind, Math.round(p.x), Math.round(p.y), r1(p.ang), r1(p.hp)]),
@@ -560,6 +561,7 @@ export class Sync {
       this.syncBarriers(s.X as unknown[][]);
       this.syncPickups(s.P as unknown[][]);
       this.syncObstacles(s.O as number[]);
+      if (s.VN || g.vines.busy) g.vines.load(s.VN as never, (u) => this.h2l.get(u));
       if (s.WB || g.webs.ties.length || g.webs.shots.length) g.webs.load(s.WB as never, (u) => this.h2l.get(u));
       if (s.OV && g.overrun) (g.overrun as unknown as { applySnap(s: unknown, l: (u: number) => object | undefined): void }).applySnap(s.OV, (u) => this.h2l.get(u));
       const st = s.st as Game['state'];
@@ -585,8 +587,9 @@ export class Sync {
       let e = this.h2l.get(uid) as Enemy | undefined;
       if (!e || !e.alive) {
         e = g.spawnEnemy(id, prog, lat, lane, 1);
-        if (hunt) { e.hunt = true; e.x = hx; e.y = hy; }
+        if (hunt || e.data.vine) { e.hunt = !!hunt; e.x = hx; e.y = hy; }
         this.map(uid, e);
+        if (e.data.vine === 'bomb') for (const o of g.enemies) if (o.data.id === 'bramble' && Math.hypot(o.x - hx, o.y - hy) < 60) o.tossT = 0.7; // t244
       }
       if (hunt && e.data.id !== id && ENEMIES[id]) { e.setType(ENEMIES[id]); e.hitFlash = 0.12; } // t230: a balloon lost a layer
       if (hunt) { // t78 Overrun monster: free-roaming, glide to the host position (your own turned monster is predicted)
@@ -606,7 +609,7 @@ export class Sync {
       e.smokeT = smoke; e.surgeT = surge; e.targetable = smoke <= 0; e.bossPhase = phase; e.allyPower = ap;
       const dp = prog - e.progress;
       if (Math.abs(dp) > 80 || Math.abs(dp) < 0.05 || ally) e.progress = prog; else e.progress += dp * 0.3;
-      e.lateral = lat;
+      e.lateral = lat; if (e.data.vine) { const k = e.data.vine === 'wall' ? 1 : 0.35; e.x += (hx - e.x) * k; e.y += (hy - e.y) * k; if (ang != null) e.ang = ang; }
       if (ally) { e.x += (hx - e.x) * 0.5; e.y += (hy - e.y) * 0.5; }
     }
     for (const list of [g.enemies, g.allies]) for (const e of list) {

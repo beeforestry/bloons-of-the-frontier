@@ -8,6 +8,7 @@ import type { Overrun } from './Overrun';
 import { dist } from '../core/math';
 import type { Vec } from '../core/types';
 import { MELEE, type HurtBy } from '../systems/Melee';
+import { VINE } from '../game/vines';
 import { standH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
 import { BOSS_ABIL, KING, FLY, LOB, THROW, THIRD, RISEN, SMOKE, STOMP, HORDE, WASP, ovMonster } from './data';
@@ -100,6 +101,11 @@ export class Powers {
       case 'apiarist2':
         if (host) for (let i = 0; i < LOB.bee.n; i++) { const a = e.ang + (i - (LOB.bee.n - 1) / 2) * 0.28; this.lobs.push({ id: this.nextId++, k: 'bee', x: e.x, y: e.y, z: standH(g.map, e.x, e.y) + 1.7, vx: Math.cos(a) * px(5), vy: Math.sin(a) * px(5), vz: 1.2, t: LOB.bee.life, tgt: null, e }); }
         break;
+      case 'bramble1': { // t244: a barrier where it points, or between itself and its prey
+        const o = e.manual ? null : this.ov.nearest(e), a = o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, m = e.manual ? Math.min(VINE.reachM, Math.max(VINE.aheadM, e.manual.far ?? 8)) : Math.min(VINE.reachM, Math.max(VINE.aheadM, (o ? dist(o, e) * this.ov.S : 12) * 0.6));
+        const c = { x: e.x + Math.cos(a) * px(m), y: e.y + Math.sin(a) * px(m) }; e.castT = 0.55; if (host && !g.vines.raise(e, c.x, c.y, a, e.turnedBy >= 0 ? 2 : 1) && e.manual) g.fx({ kind: 'text', x: e.x, y: e.y - 40, text: 'No room for a barrier there', color: '#ffd98a', dur: 1 }); break;
+      }
+      case 'bramble2': { const o = e.manual ? null : this.ov.nearest(e); e.castT = 0.55; if (host) g.vines.road(e.x, e.y, o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, e); break; }
       case 'bile_titan1': {
         const c = at(A.acidAheadM), r = px(A.acidM); this.strike(A.acidDmg, (o, b) => Math.hypot(o.x - c.x, o.y - c.y) < r + b, { x: e.x, y: e.y, k: 'blast', e, slay: true });
         g.fx({ kind: 'ring', x: c.x, y: c.y, r, color: '#b6ff4a', dur: 0.6 }); g.fx({ kind: 'dust', x: c.x, y: c.y, r, color: '#8fe03a', dur: 0.8 }); break;

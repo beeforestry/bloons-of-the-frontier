@@ -225,7 +225,7 @@ class Brain {
     const threats = this.threats(u, this.px(18));
     if ((this.thinkT -= dt) <= 0) { this.thinkT = BOT.think * (0.8 + Math.random() * 0.4); this.goal = this.think(u, threats); this.act(u, threats); }
     if (this.g.melee.armed(u)) this.duel(u, m, dt, threats); else { this.foe = null; this.fight(u, m, dt); }
-    this.walk(u, m, dt, threats);
+    this.walk(u, m, dt, threats.filter((q) => !q.e.data.vine || q.e.data.vine === 'bomb')); // t244: nobody runs from a fence
   }
 
   // ------------------------------------------------------------------ what it can see
@@ -249,7 +249,7 @@ class Brain {
       for (const { e, d } of near) {
         if (e.data.flying && !air) continue;
         let s = d; if (e === this.target) s -= this.px(3); if (e.hp < e.maxHp * 0.35) s -= this.px(2);
-        if (fallen) s += D(e, fallen) * 0.5; if (e.data.flying) s += this.px(2);
+        if (fallen) s += D(e, fallen) * 0.5; if (e.data.flying) s += this.px(2); if (e.data.vine === 'wall' && d > this.px(2)) s += this.px(9); // t244: a barrier only when it is in the way
         if (s >= bs) continue; if (++looked > 8) break;
         if (!this.ov.canSee(u, e, 1.6, e.ov.alt != null ? Math.max(0.8, e.ov.alt - standH(this.g.map, e.x, e.y)) : 0.8)) continue;
         bs = s; best = e;
@@ -273,7 +273,7 @@ class Brain {
     if ((this.lookT -= dt) <= 0 || !this.foe?.alive) {
       this.lookT = 0.2; const was = this.foe; this.foe = null; let bs = Infinity;
       for (const { e, d } of thr.slice(0, 10)) {
-        const s = d - (e === was ? px(1.5) : 0) + (e.data.flying || e.ov.alt != null ? px(6) : 0); if (s >= bs || d > px(BOT.charge) || !ov.canSee(u, e, 1.6, 0.9)) continue;
+        const s = d - (e === was ? px(1.5) : 0) + (e.data.flying || e.ov.alt != null ? px(6) : 0) + (e.data.vine === 'wall' && d > px(1.5) ? px(6) : 0); if (s >= bs || d > px(BOT.charge) || !ov.canSee(u, e, 1.6, 0.9)) continue;
         if (this.lead && D(e, this.lead) > px(BOT.leash + BOT.stray) && d > px(4)) continue; bs = s; this.foe = e;
       }
       if (this.foe !== was) this.reactT = BOT.react * 0.5 + Math.random() * BOT.reactVar;
@@ -406,7 +406,7 @@ class Brain {
    *  its route says so (`leap`), never while dodging. */
   private free(u: Unit, a: number, m: number = CLIMB.ahead, leap = false) {
     const g = this.g, L = this.px(m), x = u.x + Math.cos(a) * L, y = u.y + Math.sin(a) * L;
-    if (!g.walkable(x, y, u.x, u.y) || this.ov.gateBlocks(u.x, u.y, x, y)) return false;
+    if (!g.walkable(x, y, u.x, u.y) || g.vines.blocks(x, y, u.x, u.y) || this.ov.gateBlocks(u.x, u.y, x, y)) return false;
     const G = this.ground(); if (G && !leap && (!G.safe(G.at({ x, y })) || !G.safe(G.at({ x: (x + u.x) / 2, y: (y + u.y) / 2 }))) && G.safe(G.at(u))) return false;
     if (g.map.id !== 'morro' || !hasFine(g.map)) return true;
     const n = Math.max(1, Math.round(m / CLIMB.ahead)), H = (px: number, py: number) => G ? G.heightAt(px, py) : standH(g.map, px, py); let h = H(u.x, u.y);
