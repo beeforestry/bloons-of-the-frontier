@@ -347,11 +347,11 @@ export class Renderer {
   }
   /** t249: corner brackets round the enemy everyone shoots first, and who marked it. They run out like a clock. */
   private markedOne() {
-    const { e, t, pid } = this.g.mark, c = this.ctx; if (!e?.alive) return; const y = e.data.ship ? e.y - 50 : e.y, beat = 1 + 0.06 * Math.sin(performance.now() / 130), r = Math.max(24, e.data.size * (e.data.family === 'bloon' ? 0.84 : 0.56)) * beat, arm = r * 0.36, col = '#ff4438';
+    const { e, t, pid } = this.g.mark, c = this.ctx; if (!e?.alive) return; const y = e.data.ship ? e.y - 50 : e.y, beat = 1 + 0.06 * Math.sin(performance.now() / 130), big = Math.max(1, 0.8 / this.cam.zoom), r = Math.max(24 * big, e.data.size * (e.data.family === 'bloon' ? 0.84 : 0.56)) * beat, arm = r * 0.36, col = '#ff4438';
     c.save(); c.globalAlpha = t < 2 ? 0.45 + 0.55 * Math.abs(Math.sin(t * 6)) : 1; c.lineCap = 'round'; c.lineJoin = 'round';
-    for (const [w, s] of [[7, 'rgba(20,6,6,.75)'], [3.5, col]] as const) { c.lineWidth = w; c.strokeStyle = s; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(e.x + sx * r, y + sy * (r - arm)); c.lineTo(e.x + sx * r, y + sy * r); c.lineTo(e.x + sx * (r - arm), y + sy * r); } c.stroke(); }
-    c.fillStyle = col; c.strokeStyle = 'rgba(20,6,6,.75)'; c.lineWidth = 2; const a = y - r - 8 - 4 * beat; c.beginPath(); c.moveTo(e.x, a + 8); c.lineTo(e.x - 9, a - 6); c.lineTo(e.x + 9, a - 6); c.closePath(); c.fill(); c.stroke(); c.restore();
-    this.label(e.x, a - 18, this.g.net === 'solo' ? 'MARKED' : `MARKED · ${callOf(pid)}`, this.g.net === 'solo' ? '#ffb0a8' : PCOLORS[pid] ?? '#fff', 13, 3);
+    for (const [w, s] of [[7, 'rgba(20,6,6,.75)'], [3.5, col]] as const) { c.lineWidth = w * big; c.strokeStyle = s; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(e.x + sx * r, y + sy * (r - arm)); c.lineTo(e.x + sx * r, y + sy * r); c.lineTo(e.x + sx * (r - arm), y + sy * r); } c.stroke(); }
+    c.fillStyle = col; c.strokeStyle = 'rgba(20,6,6,.75)'; c.lineWidth = 2; const a = y - r - (8 + 4 * beat) * big; c.beginPath(); c.moveTo(e.x, a + 8 * big); c.lineTo(e.x - 9 * big, a - 6 * big); c.lineTo(e.x + 9 * big, a - 6 * big); c.closePath(); c.fill(); c.stroke(); c.restore();
+    this.label(e.x, a - 18 * big, this.g.net === 'solo' ? 'MARKED' : `MARKED · ${callOf(pid)}`, this.g.net === 'solo' ? '#ffb0a8' : PCOLORS[pid] ?? '#fff', 13 * big, 3 * big);
   }
   private ping(p: { x: number; y: number; kind: string; pid: number; t: number }) {
     const c = this.ctx, col = PCOLORS[p.pid] ?? '#fff', k = (p.t % 1.2) / 1.2;

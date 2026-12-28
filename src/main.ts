@@ -417,7 +417,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (view.selBuilding?.data.id === 'barracks') g.setRally(view.selBuilding, p);
   }
   function click(p: Vec, keep = false) {
-    if (ovUI) { if (view.placing) ovUI.place(p.x, p.y); else g.mark.press(g.mark.at(p)); return; } // t78: the tactical map only places towers
+    if (ovUI) { if (view.placing) ovUI.place(p.x, p.y); else g.mark.press(g.mark.at(p, r.cam.zoom)); return; } // t78: the tactical map only places towers
     if (netHud?.mapClick(p)) return;
     if (view.power) {
       const id = view.power;
@@ -470,6 +470,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     const pad = g.pads.find((pd) => !pd.building && dist(pd, p) < 56);
     if (pad && !sqs.length) { hud.selectBase(null, pad); return; }
     if (sqs.length) { g.moveGroup(sqs, p, false); g.sfx('command'); return; }
+    g.mark.press(g.mark.at(p, r.cam.zoom)); // t250: nothing else there: an enemy within a thumb's width
     hud.select(null, null);
   }
   const fpsEl = document.getElementById('fps');

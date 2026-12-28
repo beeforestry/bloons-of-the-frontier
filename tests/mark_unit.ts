@@ -30,7 +30,7 @@ for (const map of ['morro', 'tropical']) {
     run(g, MARK.s - 5.5, still); assert(!g.mark.e && !row[0].marked, 'it runs out'); run(g, 1, still); was = lost(); run(g, 3, still); now = lost(); assert(now[3] > was[3]); assert.equal(now[0], was[0]);
   }
   { // it ends with the enemy; a balloon that loses a layer keeps it; a click finds what is under it
-    const { g, row } = field(map); g.mark.press(row[1]); assert.equal(g.mark.at(row[1]), row[1]); assert.equal(g.mark.at({ x: -500, y: -500 }), null); row[1].hp = 1; row[1].takeDamage(g, 2, 'explosive', undefined, {}); run(g, 0.1); if (row[1].alive) assert.equal(g.mark.e, row[1], 'a layer less, still marked');
+    const { g, row } = field(map); g.mark.press(row[1]); assert.equal(g.mark.at(row[1]), row[1]); assert.equal(g.mark.at({ x: -500, y: -500 }), null); { const a = g.paths[0].at(900).ang, w = row[0].data.radius + 40, far = { x: row[0].x - Math.sin(a) * w, y: row[0].y + Math.cos(a) * w }; assert.equal(g.mark.at(far), null); assert(g.mark.at(far, 0.3), 'zoomed out, a thumb is wide'); } row[1].hp = 1; row[1].takeDamage(g, 2, 'explosive', undefined, {}); run(g, 0.1); if (row[1].alive) assert.equal(g.mark.e, row[1], 'a layer less, still marked');
     row[1].alive = false; run(g, 0.1); assert.equal(g.mark.e, null); assert(!g.mark.press(row[1]), 'not a dead one'); row[2].ally = true as never; assert(!g.mark.press(row[2]), 'not a friend');
   }
   { // survival: survivors mark, the hive's side doesn't
