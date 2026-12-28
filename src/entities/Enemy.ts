@@ -84,6 +84,7 @@ export class Enemy {
   /** Which lane (Game.paths index) this enemy follows. */
   lane: number;
   pathLen = 1;
+  /** t249: the team marked it: shoot it first (game/mark.ts) */ marked = false;
   /** Difficulty speed multiplier. */
   speedK = 1;
   /** Co-op COMBO: who slowed/glued this enemy last, and when (game time). */
