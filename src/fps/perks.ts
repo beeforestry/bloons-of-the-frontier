@@ -240,7 +240,7 @@ export class PerkShop {
     const own = this.host.owned(), pts = this.host.points(), sig = `${this.sel}|${pts}|${own.join(',')}`;
     if (sig === this.sig) return; this.sig = sig;
     const t = this.host.touch;
-    this.el.innerHTML = `<div class="pk-hd"><b>🧪 Perks &amp; weapon mods</b><small>★ ${pts.toLocaleString()} · ${t ? 'tap to buy' : '<span class="kb"><kbd>1</kbd>-<kbd>7</kbd> / click: buy · <kbd>V</kbd> close</span><span class="pd"><kbd>◀ ▶</kbd> pick · <kbd>Ⓐ</kbd> buy · <kbd>LB</kbd> close</span>'}</small><button class="pk-close">✕</button></div>
+    this.el.innerHTML = `<div class="pk-hd"><b>🧪 Perks &amp; weapon mods</b><small>★ ${pts.toLocaleString()} · ${t ? 'tap to buy' : '<span class="kb"><kbd>1</kbd>-<kbd>7</kbd> / click: buy · <kbd>V</kbd> close</span><span class="pd"><kbd>◀ ▶</kbd> pick · <kbd>Ⓐ</kbd> buy · <kbd>LB</kbd> close</span>'}</small><button class="pk-close">‹ Back</button></div>
       <div class="pk-row">${FP_PERKS.map((pk, i) => {
         const [name, blurb] = perkText(pk, !!this.host.knight?.()), has = own.includes(pk.id), c = this.host.cost(pk.id), can = !has && pts >= c;
         return `<button data-perk="${pk.id}" data-i="${i}" class="${i === this.sel ? 'sel ' : ''}${has ? 'own' : can ? '' : 'poor'}" style="--c:${pk.color}"><i>${i + 1}</i><span>${pk.icon}</span><b>${esc(name)}</b><small>${esc(blurb)}</small><em>${has ? 'OWNED' : `${c.toLocaleString()} ★`}</em></button>`;

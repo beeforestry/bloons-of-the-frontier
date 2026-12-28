@@ -57,6 +57,7 @@ export class Lobby {
     if (room && mine?.code === room) { // t226: the host's own page came back: open the room again instead of looking for a host
       this.pickMode('coop', true); const s = savedRoom('host', room); void (s ? this.reopen(s) : this.host(mine)); return;
     }
+    try { if (sessionStorage.getItem('bof.setup') === 'overrun' && !room) this.pickMode('overrun'); sessionStorage.removeItem('bof.setup'); } catch { /* private mode */ } // t246: back from survival's start screen
     const own = room ? null : savedRoom('host');
     if (own) {
       const b = document.createElement('button'); b.id = 'menu-reopen'; b.className = 'btn big go'; b.type = 'button'; b.textContent = `↩ Reopen your match · room ${own.code} · ${howFar(own)}`;

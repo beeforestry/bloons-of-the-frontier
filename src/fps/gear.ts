@@ -40,7 +40,7 @@ export class GearMenu {
   update() { if (!this.open) return; if (this.h.why()) this.toggle(false); else this.render(); }
   private render() {
     const cur = this.h.current(), list = this.h.choices(), sig = `${this.sel}|${cur}`; if (sig === this.sig) return; this.sig = sig;
-    this.el.innerHTML = `<div class="pk-hd"><b>🧰 Change character</b><small>${this.h.touch ? 'tap one' : `<span class="kb"><kbd>1</kbd>-<kbd>${list.length}</kbd> / click: change · <kbd>F</kbd> close</span><span class="pd"><kbd>◀ ▶</kbd> pick · <kbd>Ⓐ</kbd> change · <kbd>Ⓑ</kbd> close</span>`} · you keep your ★, towers and bought perks</small><button class="pk-close" aria-label="Close">✕</button></div>
+    this.el.innerHTML = `<div class="pk-hd"><b>🧰 Change character</b><small>${this.h.touch ? 'tap one' : `<span class="kb"><kbd>1</kbd>-<kbd>${list.length}</kbd> / click: change · <kbd>F</kbd> close</span><span class="pd"><kbd>◀ ▶</kbd> pick · <kbd>Ⓐ</kbd> change · <kbd>Ⓑ</kbd> close</span>`} · you keep your ★, towers and bought perks</small><button class="pk-close" aria-label="Close">‹ Back</button></div>
       <div class="pk-row">${list.map((u, i) => `<button data-gear="${u.id}" data-i="${i}" class="${i === this.sel ? 'sel ' : ''}${u.id === cur ? 'own' : ''}" style="--c:#5fd0ff"><i>${i + 1}</i><img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${esc(u.role)} · ❤ ${u.hp}${u.shield ? ` · 🛡 ${u.shield}` : ''}</small><em>${u.id === cur ? 'YOU' : (u.perks ?? []).map((k) => fpPerk(k)?.icon ?? '').join(' ') || '⚔'}</em></button>`).join('')}</div>`;
   }
   dispose() { this.el.remove(); }

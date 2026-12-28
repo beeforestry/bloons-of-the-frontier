@@ -737,6 +737,19 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Rift Lancers and their dropship (t246)
+A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lancers jump out. It used to exist only in Last Signal, as a few dark boxes. All of its rules are in `src/game/rift.ts` (numbers: `RIFT`); the shapes are plain triangles in `src/fps/riftMesh.ts`, used by first person (`src/fps/rift3d.ts`) and by the map sprites (`art_src/rift/`).
+- **Every mode has it**: Tower Defense (waves 8, 11, 14, 16, 18, then every fourth wave), survival with and without a limit, Hive Rounds, Last Signal, and a Rift Carrier card for the invader in 1v1 Versus.
+- **Shoot it down**: before the doors open (5.2 s) and nobody lands; you are paid for everyone aboard. Later, the wreck drops burning on whatever hive bugs stand below. Towers need to reach the air to hit it.
+- Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
+- Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
+
+### Teams and the way back (t246)
+
+- **Choose your side**: survival's start screen has *Survivors* and *The hive*. On the hive's side you pick any mob or boss and hunt from the first minute (`pick` with `side: 'hive'`, `OvPlayer.side`); five deaths and you are human, as before. If every person picks the hive, AI soldiers fill the team up to `SIDE_PREY` (3). Breakwater stays survivors only.
+- **Back** (`src/ui/back.ts`): `goBack()` closes the topmost window. The floating *‹ Back* / *‹ Cancel* button, Android's back gesture and the gamepad's Ⓑ all call it. A new window goes into `PANELS` (over the whole screen) or `INLINE` (over a match, with its own *‹ Back*).
+- Tests: `tests/e2e_teams.mjs [map] [rounds]`, `tests/e2e_teams_mp.py`, `tests/e2e_back.mjs`.
+
 ### Bramblehead (t244)
 A patched balloon skull on vines that floats down the lane. All of its rules are in `src/game/vines.ts`; the 3D model, barriers, bombs and paths are in `src/fps/bramble3d.ts`.
 - **It floats** (t245): tail over a metre off the ground (`VINE.hoverM`), gliding over bumps, no steps or footsteps, no legs to cripple; a player's one gathers way and drifts to a stop (`VINE.glide`). Ground towers can still hit it.

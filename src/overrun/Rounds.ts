@@ -6,6 +6,7 @@ import type { Enemy } from '../entities/Enemy';
 import type { UnitTier, Vec } from '../core/types';
 import { dist } from '../core/math';
 import { standH } from '../data/terrain';
+import { RIFT } from '../game/rift';
 
 export const guns = {
   marine: { name: 'M4', color: '#68ffbe', damage: 21, rate: 8, range: 260 },
@@ -43,6 +44,7 @@ export class Rounds {
   private delay = 0;
   arrival: Arrival | null = null;
   private manifest: Reinforcement[] = [];
+  /** t246: the carrier of this arrival: it can be shot down */ ship: Enemy | null = null;
   private group = 0;
   private tracking = new WeakMap<Enemy, { at: Vec; time: number }>();
   constructor(readonly ov: Overrun) {}
@@ -155,7 +157,8 @@ export class Rounds {
       kind: carrier ? 'carrier' : 'breach', elapsed: 0,
       unloadAt: carrier ? 3.5 : 2.1, endAt: carrier ? 6.4 : 3.1, size: points.length, landingSites: carrier ? points : undefined,
     };
-    this.ov.onFeed(carrier ? 'Carrier detected · watch the violet landing ring' : 'Hive breach · watch the ground signal');
+    if (carrier) this.ship = this.ov.g.rifts.launch(center, RIFT.missionHp, { ang: this.arrival.angle, drop: this.arrival.unloadAt, end: this.arrival.endAt, aboard: points.length, sites: points, own: true });
+    this.ov.onFeed(carrier ? 'Carrier detected · shoot it down before it unloads' : 'Hive breach · watch the ground signal');
     this.ov.g.sfx('ability', center.x, center.y);
     return true;
   }
@@ -180,6 +183,10 @@ export class Rounds {
     }
     if (this.arrival) {
       this.arrival.elapsed += dt;
+      if (this.ship && !this.ship.alive && this.arrival.kind === 'carrier') { // t246: down in flames, and whoever was still aboard with it
+        if (this.manifest.length) this.ov.onFeed('Carrier down · nobody aboard made it out');
+        this.ship = null; this.manifest = []; this.arrival.aborted = true; this.arrival.endAt = Math.min(this.arrival.endAt, this.arrival.elapsed + 1.4); this.arrival.unloadAt = Math.min(this.arrival.unloadAt, this.arrival.elapsed);
+      }
       if (this.manifest.length && this.arrival.elapsed >= this.arrival.unloadAt) {
         const blocked = this.manifest.some(({ point }) => !this.ov.g.walkable(point.x, point.y)
           || dist(u, point) < this.ov.px(2.5));
@@ -196,9 +203,10 @@ export class Rounds {
           }
           this.ov.g.sfx('ability', this.arrival.x, this.arrival.y);
         }
-        this.manifest = [];
+        this.manifest = []; if (this.ship) { const f = this.ov.g.rifts.of(this.ship); if (f) f.aboard = 0; }
       }
       if (this.arrival.elapsed >= this.arrival.endAt) {
+        this.ov.g.rifts.dismiss(this.ship); this.ship = null;
         this.arrival = null;
         this.delay = 1.3;
       }
