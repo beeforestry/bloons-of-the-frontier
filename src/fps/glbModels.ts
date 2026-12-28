@@ -13,6 +13,7 @@ import { assetUrl } from '../assetUrl';
 
 import { detailSurface, groundBounce } from './surfaceDetail';
 import { BUG_BUILD } from './bugs3d';
+import { bloonModel, isBloonModel } from './bloons3d';
 import { TROOP_BUILD, spartanShield } from './troops3d';
 import { buildTrooper } from './trooper3d';
 
@@ -43,6 +44,7 @@ function loadScene(name: string): Promise<THREE.Group> {
     p = hasSkin(id) && !name.endsWith('@sc') ? loadSkin(id, name !== id).catch((err) => { console.warn('skin', id, err); return sculpt(); }).then((g) => { skinReady.add(id); return shade(g); }) : Promise.resolve(shade(sculpt()));
     sceneCache.set(name, p);
   }
+  if (!p && !OLD_CREATURES && isBloonModel(name)) sceneCache.set(name, p = Promise.resolve(bloonModel(name))); // t249
   if (!p && name === 'bramble') sceneCache.set(name, p = brambleTemplate());
   if (!p && name === 'weaver') sceneCache.set(name, p = weaverTemplate());
   if (!p) {

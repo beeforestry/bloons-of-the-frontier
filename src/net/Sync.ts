@@ -169,6 +169,8 @@ export class Sync {
       g.netCollect = (p, rate, by) => { const u = this.l2h.get(p); if (u !== undefined) { p.alive = false; this.send({ t: 'op', op: 'collect', u, rate, by }); } };
     }
     g.netPause = (on) => this.pause(on);
+    if (settings.mode === 'versus') g.invader = this.invaderPid; // t249
+    if (!this.isHost) g.netMark = (e) => { const u = this.l2h.get(e); if (u !== undefined) this.op('mark', { u }); };
     // Route every player action through local() (host: permission + wallet swap; client: command)
     const gg = g as unknown as Record<string, (...a: unknown[]) => unknown>;
     for (const m of G_METHODS) { const o = gg[m].bind(g); this.gOrig[m] = o; gg[m] = (...a: unknown[]) => this.local(m, a); }
@@ -338,6 +340,7 @@ export class Sync {
     const g = this.g;
     if (op === 'ov') { const why = g.overrun ? (g.overrun as unknown as { action(pid: number, a: string, d: Record<string, unknown>): string }).action(pid, String(d.a), (d.d ?? {}) as Record<string, unknown>) : 'no match'; if (why) this.toastTo(pid, why); else this.snapT = 0; return; }
     if (op === 'pause') { if (this.coop || this.ovr) this.setPause(pid, !!d.on); return; }
+    if (op === 'mark') { g.mark.put(g.enemies.find((e) => e.uid === d.u), pid); return; } // t249
     if (op === 'ping') { const ev = { k: 'ping', kind: d.kind, x: d.x, y: d.y, pid }; this.event(ev); return; }
     if (op === 'allow') { this.allowAlly.set(pid, !!d.on); this.event({ k: 'allow', pid, on: !!d.on }); return; }
     if (op === 'donate') {
@@ -517,7 +520,7 @@ export class Sync {
       CT: g.contract, OR: g.overloadRoute,
       V: this.versus ? this.versus.s : null,
       OV: g.overrun ? (g.overrun as unknown as { snapshot(): unknown }).snapshot() : null,
-      ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}), ...(g.rifts.tracks.length ? { RT: g.rifts.snapTracks() } : {}),
+      ...(g.mark.e ? { MK: g.mark.snap() } : {}), ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}), ...(g.rifts.tracks.length ? { RT: g.rifts.snapTracks() } : {}),
       ...(g.webs.shots.length || g.webs.ties.length ? { WB: g.webs.snap() } : {}),
       AL: [...this.allowAlly].filter(([, v]) => v).map(([k]) => k),
       PV: g.parked.map((p) => [p.id, p.kind, Math.round(p.x), Math.round(p.y), r1(p.ang), r1(p.hp)]),
@@ -566,6 +569,7 @@ export class Sync {
       this.syncBarriers(s.X as unknown[][]);
       this.syncPickups(s.P as unknown[][]);
       this.syncObstacles(s.O as number[]);
+      if (s.MK || g.mark.e) g.mark.load(s.MK as never, (u) => this.h2l.get(u)); // t249
       if (s.RF || g.rifts.flights.length) g.rifts.load(s.RF as never, (u) => this.h2l.get(u)); // t246
       if (s.RT || g.rifts.tracks.length) g.rifts.loadTracks(s.RT as never, (u) => this.h2l.get(u)); // t248
       if (s.VN || g.vines.busy) g.vines.load(s.VN as never, (u) => this.h2l.get(u));

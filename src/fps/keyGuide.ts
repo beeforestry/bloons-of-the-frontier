@@ -19,6 +19,7 @@ export function keyRows(c: KeyCtx): [string, Row[]][] {
     if (c.scope) fight.push(['Right-click / Shift', 'Scope (hold)']); else if (foot) fight.push(['Right-click', 'Aim (hold)']);
     if (foot) fight.push(['R', c.breakwater ? 'Reload / swap at a rack' : 'Reload']); if (c.arm === 'musket') fight.push(['C', 'Bayonet']); else if (c.canSword) fight.push(['C', 'Draw your sword']);
   }
+  if (!bug) fight.push([c.sword ? 'Z' : 'Z / Middle-click', 'Mark: towers shoot it first']); // t249
   c.powers.forEach((p, i) => fight.push([bug ? (['Q / 1', 'R / 2', 'F / 3'][i]) : i ? String(i + 1) : 'Q / 1', p]));
   if (move.length) out.push(['Move', move]); out.push([bug ? 'Attack' : 'Fight', fight]);
   if (!bug) {
