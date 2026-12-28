@@ -160,8 +160,8 @@ function handguard(k: Kit, m: Mat, z0: number, z1: number, y: number, h: number,
   k.tube('dark', w * 0.3, w * 0.3, z0, z1 + 0.004, y, 0, 14);
 }
 
-/** A gloved hand whose fingers wrap an axis (a grip, a handguard). Local frame: axis = Y, fingers sweep from angle a0 to a1 around it. */
-export function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; sweep: number; gap?: number; wrist: V3; elbow: V3; trigger?: V3; thumb: [number, number]; flip?: number; /** one-colour sleeve instead of the soldiers' camouflage */ plain?: boolean }) {
+/** A gloved hand whose fingers wrap an axis (a grip, a handguard). Local frame: axis = Y, fingers sweep from angle a0 to a1 around it. flip = 1 builds a right hand; flip = -1 builds a left hand. */
+export function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; sweep: number; gap?: number; wrist: V3; elbow: V3; trigger?: V3; thumb: [number, number]; flip?: number; /** one-colour sleeve instead of the soldiers' camouflage */ plain?: boolean; /** support thumb lies forward along the side of the fore-end */ forwardThumb?: boolean }) {
   const V = (p: V3) => new THREE.Vector3(...p), ax = V(o.axis).normalize(), at = V(o.at), u = V(o.from).addScaledVector(ax, -V(o.from).dot(ax)).normalize(), v = new THREE.Vector3().crossVectors(ax, u).multiplyScalar(o.flip ?? 1);
   const P = (t: number, h: number, r: number) => at.clone().addScaledVector(ax, h).addScaledVector(u, Math.cos(t) * r).addScaledVector(v, Math.sin(t) * r);
   const gap = o.gap ?? 0.0195, wrist = V(o.wrist);
@@ -175,8 +175,13 @@ export function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; swe
     const d = back.clone().sub(kn).normalize(); k.capsule('pad', kn.clone().addScaledVector(u, 0.0062).addScaledVector(d, -0.004), kn.clone().addScaledVector(u, 0.0068).addScaledVector(d, 0.013), 0.0082); // knuckle guard
   }
   const pc = P(-0.9, 0, o.r + 0.004); k.capsule('glove', pc.clone().addScaledVector(ax, 0.02), pc.clone().addScaledVector(ax, -0.022), 0.0185); k.capsule('glove', pc, wrist, 0.021);
-  const t0 = P(o.thumb[0] * 0.45, 1.3 * gap, o.r + 0.012), t1 = P(o.thumb[0], 1.75 * gap, o.r + 0.0095), t2 = P(o.thumb[1], 1.95 * gap, o.r + 0.0085);
-  k.capsule('glove', wrist.clone().lerp(t0, 0.5), t0, 0.0145); k.capsule('glove', t0, t1, 0.0125); k.capsule('glove', t1, t2, 0.0108);
+  if (o.forwardThumb) {
+    const base = P(-0.65, -0.3 * gap, o.r + 0.014), t0 = P(-1.05, 0.65 * gap, o.r + 0.012), t1 = P(o.thumb[0], 1.8 * gap, o.r + 0.009), t2 = P(o.thumb[1], 2.85 * gap, o.r + 0.008);
+    k.capsule('glove', base, t0, 0.0145); k.capsule('glove', t0, t1, 0.0125); k.capsule('glove', t1, t2, 0.0108);
+  } else {
+    const t0 = P(o.thumb[0] * 0.45, 1.3 * gap, o.r + 0.012), t1 = P(o.thumb[0], 1.75 * gap, o.r + 0.0095), t2 = P(o.thumb[1], 1.95 * gap, o.r + 0.0085);
+    k.capsule('glove', wrist.clone().lerp(t0, 0.5), t0, 0.0145); k.capsule('glove', t0, t1, 0.0125); k.capsule('glove', t1, t2, 0.0108);
+  }
   // wrist cuff with a strap, then a folded sleeve down to the elbow
   const el = V(o.elbow), dir = el.clone().sub(wrist).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir), L = wrist.distanceTo(el);
   const lathe = (m: Mat, prof: V2[], folds = 0) => { const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 28), a = g.attributes.position as THREE.BufferAttribute;
@@ -252,10 +257,54 @@ export function fpGun(kind: FpGunKind, o: GunLook = {}): FpGun {
       for (let i = 0; i < P.count; i++) { frac.push(uv.getX(i), uv.getY(i), 0); uv.setXY(i, P.getX(i), P.getY(i) - sight); }
       k.add('holo', q); k.parts.get('holo')![0].setAttribute('color', new THREE.BufferAttribute(new Float32Array(frac), 3)); }
   }
-  // hands: right on the grip, left under / around the handguard
+  // hands: right on the grip, left under the handguard (fingers curl up its right side, thumb forward along its left side)
   wrapHand(k, { at: [0, -0.056, 0.055], axis: [0, 1, -0.34], from: [1, 0, 0.1], r: 0.0175, sweep: 2.75, flip: 1, wrist: [0.022, -0.075, 0.125], elbow: [0.13, -0.27, 0.36], trigger: [0.012, -0.018, 0.0], thumb: [-2.3, -3.2] });
   const lz = front + (hv ? 0.085 : mk ? 0.12 : 0.085), lr = hv ? 0.032 : 0.0265;
-  wrapHand(k, { at: [0, B, lz], axis: [0, 0, -1], from: [-0.35, -1, 0], r: lr, sweep: 2.0, gap: 0.021, flip: 1, wrist: [-0.05, -0.045, lz + 0.075], elbow: [-0.2, -0.27, lz + 0.31], thumb: [-1.5, -2.25] });
+  wrapHand(k, { at: [0, B, lz], axis: [0, 0, -1], from: [-0.35, -1, 0], r: lr, sweep: 2.0, gap: 0.021, flip: -1, wrist: [-0.05, -0.045, lz + 0.075], elbow: [-0.2, -0.27, lz + 0.31], thumb: [-1.25, -1.3], forwardThumb: true });
   const group = k.build(o.sleeve ?? 0x474b34, o.glow ?? (hv ? 0x55e0ff : 0xff3b28), Math.max(0, RETICLES.indexOf(o.reticle ?? 'ring'))); paint(group, o.camo); group.name = 'fpgun_' + kind;
   return { group, muzzle: new THREE.Vector3(0, B, muzzle - 0.01), sight, base: hv ? [0.15, -0.15, -0.27] : [0.135, -0.137, -0.255], phoneBase: hv ? [0.1, -0.18, -0.4] : [0.09, -0.165, -0.39] };
+}
+
+/** Anatomical right and left hands for the scanned / Kenney guns and the Aegis Beam. */
+export function fittedGunHands(kind: string, L: number, sleeve: number, beam = false): THREE.Group[] {
+  const pistol = kind === 'pistol', rocket = kind === 'rocket';
+  const scale = L / 0.86;
+  let right: V3, left: V3 | null = null, rr = 0.02, lr = 0.022;
+  if (pistol) {
+    right = [0, 0.043, 0.068]; rr = 0.021;
+  } else if (rocket) {
+    right = [0.067, 0.085, 0.005]; rr = 0.038;
+    left = [-0.105, 0.132, -0.318]; lr = 0.035;
+  } else if (beam) {
+    right = [0, 0.052, 0.19]; rr = 0.023;
+    left = [0, 0.058, -0.124]; lr = 0.027;
+  } else {
+    // Poly Haven bolt-action rifle, scaled per weapon: wrist of the stock behind the trigger, wooden fore-end in front.
+    const cx = -0.0065 * scale;
+    right = [cx, 0.067 * scale, 0.255 * scale]; rr = THREE.MathUtils.clamp(0.019 * scale, 0.014, 0.027);
+    left = [cx, 0.096 * scale, 0.055 * scale]; lr = THREE.MathUtils.clamp(0.017 * scale, 0.012, 0.025);
+  }
+  const out: THREE.Group[] = [];
+  const finish = (k: Kit, name: string) => {
+    const h = k.build(sleeve, 0xffffff, 0, { glove: { color: 0x5a4a3a } });
+    h.name = name; h.userData.glove = true; out.push(h);
+  };
+  {
+    const k = new Kit(), [x, y, z] = right, vertical = pistol || rocket || beam;
+    wrapHand(k, { plain: true, at: right, axis: vertical ? [0, 1, rocket ? 0 : -0.25] : [0, 0.42, -0.9], from: [1, 0, 0.1], r: rr, sweep: 2.65, flip: 1,
+      wrist: [x + 0.025, y - 0.035, z + 0.065], elbow: [x + 0.14, y - 0.27, z + 0.38], thumb: [-2.1, -2.9] });
+    finish(k, 'fp_right_hand');
+  }
+  if (left) {
+    const k = new Kit(), [x, y, z] = left;
+    if (rocket || beam) {
+      wrapHand(k, { plain: true, at: left, axis: rocket ? [0.8, 0.6, 0] : [0, 1, 0], from: [-1, 0, 0.1], r: lr, sweep: 2.5, flip: -1,
+        wrist: [x - 0.025, y - 0.03, z + 0.07], elbow: [x - 0.2, y - 0.3, z + 0.4], thumb: [-2.1, -3.0] });
+    } else {
+      wrapHand(k, { plain: true, at: left, axis: [0, 0, -1], from: [-0.35, -1, 0], r: lr, sweep: 2.0, gap: 0.021, flip: -1,
+        wrist: [x - 0.05, y - 0.075, z + 0.075], elbow: [x - 0.2, y - 0.3, z + 0.31], thumb: [-1.25, -1.3], forwardThumb: true });
+    }
+    finish(k, 'fp_left_hand');
+  }
+  return out;
 }

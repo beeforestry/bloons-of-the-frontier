@@ -66,7 +66,7 @@ import { CITY_LIGHTS, oldSanJuan } from './oldsj';
 import { osmBuildings, type OsmSet } from './osmBuildings';
 import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
 import { BOARD_M, TOWER_SOLID_M, buildingHalf } from '../game/Game';
-import { tank, heli, destroyer, launchCells, beacon, prop, gun, hand, gunFor } from './military';
+import { tank, heli, destroyer, launchCells, beacon, prop, gun, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
 import { WormKings, KING_TOP, lobe, lobesOf, placeLobe } from './wormKing';
@@ -75,7 +75,7 @@ import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
-import { FP_GUN, fpGun } from './fpGuns';
+import { FP_GUN, fittedGunHands, fpGun } from './fpGuns';
 import { oldArm, type OldArm } from './fpOld';
 import { BOW, MUSKET, armPace, fpArm } from '../data/arms';
 import { FarShadow } from './farShadow';
@@ -1093,9 +1093,9 @@ export class Possess {
       if (!veh) {
         const sleeve = new THREE.Color(factionInfo(o.data.faction).color).lerp(new THREE.Color(0x4a5236), 0.7).getHex();
         const pistol = kind === 'pistol';
-        const rh = hand(sleeve); rh.scale.setScalar(0.9); at(rh, 0.035, mz.y - 0.1, pistol ? 0.02 : L * 0.17); rh.rotation.set(-1.0, 0.15, 0.3); g.add(rh);
-        this.vm.tex.glove++;
-        if (!pistol) { const lh = hand(sleeve); lh.scale.setScalar(0.9); at(lh, gm.userData.textured ? -0.012 : -0.035, mz.y - 0.095, -L * 0.2); lh.rotation.set(-0.55, -0.25, -0.45); g.add(lh); this.vm.hands = 2; } else this.vm.hands = 1;
+        const hands = fittedGunHands(kind, L, sleeve, !!(vg && vgName === 'gun_aegis_beam'));
+        for (const h of hands) g.add(h);
+        this.vm.tex.glove++; this.vm.hands = pistol ? 1 : 2;
         g.rotation.set(0.02, 0.07, 0.03);
       }
       // sights sit a little under and right of the eye line; the stock reaches back toward the shoulder (bottom-right, like the reference M4)
