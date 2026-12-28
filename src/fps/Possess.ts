@@ -85,7 +85,7 @@ import { findLimbs, limbPoint, weakSac, weakSacMaterial, type Limb } from './wea
 import { setMatQuality, matOf } from './mats';
 import { towerMesh } from './towers3d';
 import { BASE_FX, BUILDING_3D_IDS, buildingMesh3d, foundation, scaffold, type BaseFx } from './buildings3d';
-import { tierFx, localBox, type TierFx } from './tierFx';
+import { tierFx, depotTierFx, localBox, type TierFx } from './tierFx';
 import type { Building } from '../entities/Building';
 import { FpBuild, type BuildOv } from './build';
 import { releaseGpu } from './gpuTrack';
@@ -1364,7 +1364,8 @@ export class Possess {
         // Model stands on y=0 facing +X; put in head so aim yaw rotates the whole hero
         model.scale.setScalar(1.15);
         // t168/t169: one GLB per tower + procedural accents that grow with the tier (tierFx.ts: obelisk crystals, tesla rings, …)
-        const fx = tierFx(mid, mt, localBox(model)); if (fx) { model.add(fx.group); mm.fx = fx; }
+        if (mid === 'unsc_depot') model.userData.depotGlb = glbName;
+        const fx = mid === 'unsc_depot' ? depotTierFx(mt) : tierFx(mid, mt, localBox(model)); if (fx) { model.add(fx.group); mm.fx = fx; }
         head.add(model); mm.model = model; this.vm.towers3d['glb_' + glbName] = (this.vm.towers3d['glb_' + glbName] ?? 0) + 1;
         const z = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
         this.vm.size[glbName] = [z.x, z.y, z.z].map((n) => +n.toFixed(2));
@@ -2960,7 +2961,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const t of g.towers) {
       if (!t.alive) continue; tl.add(t); const m = this.towerModel(t);
       m.root.visible = t === me ? !this.hideMe : !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
-      if (t.data.id !== 'langstrom_beebox') { // t216: a shot rocks it back a little
+      if (t.data.id !== 'langstrom_beebox' && (t.data.lookId ?? t.data.id) !== 'unsc_depot') { // t216: a shot rocks it back a little
         const a = t === me ? this.ctl.aim : t.aim, k = Math.min(1, Math.max(0, t.recoil)) ** 2, hp = (m.head.userData.at ??= m.head.position.clone()) as THREE.Vector3, d = k * (m.veh === 'tank' ? 0.16 : m.veh ? 0 : 0.07);
         m.head.rotation.set(0, -a, m.veh === 'heli' ? 0 : k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
       } else m.head.rotation.y = 0;

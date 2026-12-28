@@ -442,3 +442,21 @@ No GLB was generated, so this run went to the fallback.
 - Next TRELLIS queue: unsc_depot, frost_wallnut_bastion, solar_pea_fusion, gatling_cherry_bomber, repeater_gatling, chomper, hypno_shroom, banana_drop; supply and barracks pad buildings (`bldg_supply_trellis`, `bldg_barracks_trellis`) — check their tier accents are placed for the GLB height too.
 - The Dutch ship in the El Morro bay renders almost black in daylight.
 - Night-mode lantern glow boost; fix the 3 pre-existing e2e_t80 baseline checks.
+
+## 2026-12-28 — Supply Depot in first person: three Blender tiers (shipped)
+
+**Selection.** `unsc_depot` previously used only basic procedural boxes and cylinders in first person. It had no custom GLB and was not among the sculpted towers in `towerSculpt.ts`. Several other candidates (repeater, chomper, hypno shroom, solar pea, cherry bomber, frost bastion) already had sculpted 3D models and were skipped. Barracks untouched.
+
+**TRELLIS.2 / HF_TOKEN.** HF_TOKEN was used with cpuai/TRELLIS-2 (seed 42, 1024) on our `unsc_depot_2.webp`. The returned model was flattened and deformed, so it was discarded. A second request for tier 0 was cancelled. Fallback: original detailed Blender models for all three tiers, built from our own v3 sprites by `art_src/glb_depot1228/`.
+
+**What shipped.**
+- `public/assets/glb/tower_unsc_depot_0.glb`: 254,284 bytes, 10,960 tris — supply crates, fuel barrel and a pallet of jerrycans.
+- `public/assets/glb/tower_unsc_depot_1.glb`: 300,980 bytes, 12,964 tris — stacked crates, shipping container, yellow crane and a rotating amber beacon.
+- `public/assets/glb/tower_unsc_depot_2.glb`: 273,788 bytes, 12,608 tris — orbital supply capsule on a cradle, communications tower, cargo and a rotating radar.
+- All three: 512 px WebP base colour, metallic-roughness and emissive textures, meshopt, base on y=0. The depot stays stationary instead of turning like a turret. Gameplay stats unchanged.
+- New test: `tests/e2e_depot1228.py`.
+
+**Tests.**
+- `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS.
+- `tests/e2e_depot1228.py`: PASS on El Morro and Isla de Cabras, tiers 0/1/2; correct GLB, seated on the ground, accents on their mounting pads, 0 console errors.
+- Core `e2e_t53` and `e2e_t97`: PASS (t53 passed on retry after a timeout clicking the possess button).

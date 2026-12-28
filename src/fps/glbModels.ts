@@ -265,7 +265,6 @@ export const TOWER_GLB_NEXT: Record<string, string> = {
   tesla_coil: 'tower_tesla_coil_trellis',
   flame_melon_mortar: 'tower_flame_melon_mortar_trellis',
   unsc_firebase: 'tower_unsc_firebase_trellis',
-  unsc_depot: 'tower_unsc_depot_trellis',
   money_monkey: 'tower_money_monkey_trellis', // t187: Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS) from our own sprite money_monkey_1.webp
   // t194: sunflower ships; the others switch over as soon as their file is committed (TRELLIS, then scripts/trellis-clean.mjs)
   sunflower: 'tower_sunflower_trellis',
@@ -279,6 +278,8 @@ export const TOWER_GLB_NEXT: Record<string, string> = {
 /** Per-tier tower GLBs (Tier 0 / 1 / 2 swap models on upgrade in FPS). */
 export const TOWER_TIER_GLB: Record<string, readonly string[]> = {
   langstrom_beebox: ['tower_langstrom_beebox_0', 'tower_langstrom_beebox_1', 'tower_langstrom_beebox_2'],
+  // Supply Depot: original Blender models after our own unsc_depot_{0,1,2}.webp (art_src/glb_depot1228)
+  unsc_depot: ['tower_unsc_depot_0', 'tower_unsc_depot_1', 'tower_unsc_depot_2'],
 };
 /** Tower id (+ optional tier) → GLB to load, or undefined for the procedural model. */
 export function towerGlb(id: string, tier = 0): string | undefined {

@@ -135,6 +135,39 @@ const FX: Record<string, Maker> = {
   },
 };
 
+/** Animated accents for the Blender Supply Depot, attached to the mounting pads built into each tier. */
+export function depotTierFx(tier: number): TierFx | null {
+  if (tier < 1) return null;
+  const group = new THREE.Group(); group.name = 'tierfx_unsc_depot_' + Math.min(2, tier);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x4b4e45, roughness: 0.7, metalness: 0.2 });
+  const light = new THREE.MeshStandardMaterial({ color: 0xb8b5a0, roughness: 0.5, metalness: 0.25, side: THREE.DoubleSide });
+  const add = (parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, name: string, x = 0, y = 0, z = 0) => {
+    const o = mesh(g, m, name); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o;
+  };
+  if (tier === 1) {
+    const base = new THREE.Group(); base.position.set(0.83, 0.39, -0.57); group.add(base);
+    add(base, new THREE.CylinderGeometry(0.10, 0.11, 0.04, 16), dark, 'depot_beacon_base', 0, 0.02, 0);
+    const beacon = new THREE.Group(); beacon.name = 'depot_beacon'; beacon.position.y = 0.04; base.add(beacon);
+    add(beacon, new THREE.CylinderGeometry(0.07, 0.08, 0.15, 16), glowMat(0xffa030, 1.4), 'depot_lamp', 0, 0.075, 0);
+    add(beacon, new THREE.CylinderGeometry(0.085, 0.10, 0.035, 16), dark, 'depot_beacon_cap', 0, 0.165, 0);
+    for (const side of [-1, 1]) add(beacon, new THREE.BoxGeometry(0.018, 0.15, 0.025), dark, 'depot_beacon_guard', side * 0.085, 0.075, 0);
+    return { group, update(dt) { beacon.rotation.y += dt * 4; } };
+  }
+  const base = new THREE.Group(); base.position.set(0.85, 0.39, 0.78); group.add(base);
+  add(base, new THREE.CylinderGeometry(0.045, 0.075, 0.38, 12), dark, 'depot_post', 0, 0.19, 0);
+  const dish = new THREE.Group(); dish.name = 'depot_radar'; dish.position.y = 0.38; base.add(dish);
+  add(dish, new THREE.SphereGeometry(0.065, 12, 8), dark, 'depot_radar_joint');
+  const tilt = new THREE.Group(); tilt.rotation.z = -0.95; tilt.position.y = 0.10; dish.add(tilt);
+  const profile = [new THREE.Vector2(0, 0), new THREE.Vector2(0.10, 0.015), new THREE.Vector2(0.20, 0.055), new THREE.Vector2(0.29, 0.12)];
+  add(tilt, new THREE.LatheGeometry(profile, 24), light, 'depot_dish');
+  const rim = add(tilt, new THREE.TorusGeometry(0.29, 0.014, 6, 24), dark, 'depot_dish_rim', 0, 0.12, 0); rim.rotation.x = Math.PI / 2;
+  add(tilt, new THREE.CylinderGeometry(0.014, 0.018, 0.25, 8), dark, 'depot_feed', 0, 0.125, 0);
+  add(tilt, new THREE.SphereGeometry(0.035, 10, 8), glowMat(0xffb83d, 1.2), 'depot_feed_tip', 0, 0.25, 0);
+  add(dish, new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8), dark, 'depot_radar_neck', 0, 0.05, 0);
+  const beacon = new THREE.Group(); beacon.name = 'depot_beacon'; dish.add(beacon);
+  return { group, update(dt) { dish.rotation.y += dt * 0.8; beacon.rotation.y += dt * 4; } };
+}
+
 /** Accents for model `id` at `tier`, sized from `box` (the model's bounds in its own space), or null if it has none at that tier. */
 export function tierFx(id: string, tier: number, box: THREE.Box3): TierFx | null {
   const mk = FX[id]; if (!mk || box.isEmpty()) return null;

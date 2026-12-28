@@ -349,3 +349,6 @@ The painting was supplied by the project owner (their own upload). Everything el
 | File | Source | License | Use |
 |---|---|---|---|
 | v3/boss_weaver.webp, v3/boss_weaver_skin.webp | Painting supplied by the project owner, cut by `art_src/weaver_skin.py` | Project art | The Weaver on the map and in first person |
+
+## Supply Depot (2026-12-28)
+- `public/assets/glb/tower_unsc_depot_{0,1,2}.glb` — original project art modelled in Blender after our own `public/assets/v3/unsc_depot_{0,1,2}.webp`, with procedurally generated textures. Source: `art_src/glb_depot1228/`. No third-party assets.
