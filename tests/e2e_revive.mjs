@@ -85,7 +85,7 @@ const parts = {
   turn: () => session('the second fall: a mob or a boss (Isla de Cabras)', {}, async ({ frames, sim, pg, E, until, shot, P, check, start }) => {
     await start(); await E(() => { const o = window.__overrun; o.setDowns(1); o.killUnit(0); }); check(await until(() => window.__overrun.screen().includes('turn')), 'the second fall opens the picker');
     const cards = await E(() => [...document.querySelectorAll('.ov-pick[data-mon]')].map((b) => [b.dataset.mon, b.classList.contains('boss')]));
-    check(cards.length === 10 && cards.filter((c) => c[1]).length === 5, `five mobs and five bosses to choose from (${cards.map((c) => c[0]).join(', ')})`);
+    check(cards.length === 11 && cards.filter((c) => c[1]).length === 6, `five mobs and six bosses to choose from (${cards.map((c) => c[0]).join(', ')})`);
     await pg.waitForFunction(() => [...document.querySelectorAll('.ov-pick img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 }); await shot('picker');
     for (const [id, dmg] of [['bile_titan', 'acid'], ['boss_scarab', 'laser'], ['boss_dreadnought', 'smash']]) {
       if (id !== 'bile_titan') { await E(() => { window.__overrun.ov.me.enemy.hp = 0.5; window.__overrun.ov.me.enemy.takeDamage(window.__game.g, 50, 'bullet'); }); await until(() => window.__overrun.screen().includes('turn')); }

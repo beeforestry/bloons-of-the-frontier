@@ -103,7 +103,7 @@ export const DOWN = {
 } as const;
 /** t242: AI players on the hive's side: they start as monsters and stay monsters. Seconds until the first rises, between the first ones,
  *  added to every later wait, and how long nothing hurts one that just rose (a person's ten seconds would last it all the way to your throat). */
-export const HIVE_AI = { max: 7, first: 10, gap: 15, wait: 7, safe: 3, /** share of a player monster's health and damage at the start; full after `ramp` s; no boss before `boss` s */ weak: 0.4, ramp: 240, boss: 75, names: ['Gnash', 'Venom', 'Mandible', 'Rot', 'Stinger', 'Ichor', 'Husk'] } as const;
+export const HIVE_AI = { max: 7, first: 10, gap: 15, wait: 7, safe: 3, /** share of a player monster's health and damage at the start; full after `ramp` s; no boss before `boss` s */ weak: 0.25, ramp: 300, boss: 150, names: ['Gnash', 'Venom', 'Mandible', 'Rot', 'Stinger', 'Ichor', 'Husk'] } as const;
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_WILD.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */

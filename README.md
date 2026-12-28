@@ -738,7 +738,7 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 
 ### AI enemies (t242)
 - **AI enemies** (0 to 7) in the survival menu and in an online room put AI players on the hive's side. They rise as monsters (one of them as a boss at most), hunt with their abilities, and rise again after every fall; unlike people they never turn human. They take no seat on the team and never hold the boss place against a person.
-- The first rises after 10 s, the others 15 s apart, at 40 % health and damage growing to a player monster's full strength after 4 minutes; no bosses in the first 75 s (`HIVE_AI` in `src/overrun/data.ts`).
+- The first rises after 10 s, the others 15 s apart, at 25 % health and damage growing to a player monster's full strength after 5 minutes; no bosses in the first 150 s (`HIVE_AI` in `src/overrun/data.ts`).
 - Fixed: kills had stopped counting for medals and streaks (since t240).
 - Tests: `tests/e2e_hiveai.mjs [tropical|morro]`, `tests/e2e_hiveai_mp.py`.
 

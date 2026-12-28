@@ -134,7 +134,7 @@ export class Lobby {
         <button class="survival-game" id="ov-hive"><img src="${assetUrl('assets/v3/bug_titan.webp')}" alt=""><span><b>Hive Rounds</b><small>Endless waves · survival with AI squadmates</small></span><span aria-hidden="true">→</span></button>
         <button class="survival-game" id="ov-solo"><img src="${assetUrl('assets/v3/marine_1.webp')}" alt=""><span><b>Overrun</b><small>Hold out as long as you can, or until the time limit you set · with AI squadmates</small></span><span aria-hidden="true">→</span></button>
       </div>
-      <p class="hint">Breakwater uses your selected map. The time limit applies to Overrun; AI squadmates and AI enemies are available in Hive Rounds and Overrun. AI enemies play for the hive: they rise as monsters and bosses, use their attacks and keep coming back, stronger as the match goes on. One or two make a good fight; five or more are brutal. By default Hive Rounds on El Morro is played at night and Breakwater at sunset.</p>
+      <p class="hint">Breakwater uses your selected map. The time limit applies to Overrun; AI squadmates and AI enemies are available in Hive Rounds and Overrun. AI enemies play for the hive: they rise as monsters and bosses, use their attacks and keep coming back, stronger as the match goes on. One makes a good fight; three or more are brutal. By default Hive Rounds on El Morro is played at night and Breakwater at sunset.</p>
     </div>`;
   }
   private renderEntry() {

@@ -1082,6 +1082,8 @@ export class Overrun {
         const dm = pd / this.px(1), cl = (v: number) => Math.min(1, Math.max(0, v));
         const slot = e.isSplitChild && e.flankSign !== 0 ? e.flankSign * 1.25 : ((e.uid * 0.6180339) % 1) * 2 - 1;
         ang += slot * 0.9 * cl((dm - 2.5) / 5) * cl((45 - dm) / 15); // straight in from afar and for the final lunge
+        // t243: the bend feeds back into the pack's steering, which follows the way a bug really went: uncapped it grew until slow ones walked sideways or off for good
+        { const to = Math.atan2(tgt.y - e.y, tgt.x - e.x), off = Math.atan2(Math.sin(ang - to), Math.cos(ang - to)); ang = to + Math.max(-0.9, Math.min(0.9, off)); }
         // t141: on El Morro's real heights, don't let the bend walk a bug off its route onto a ledge or up a wall face
         if (nav) {
           const h0 = rawH(g.map, e.x, e.y), ahead = this.px(1.5), steep = (a: number) => Math.abs(rawH(g.map, e.x + Math.cos(a) * ahead, e.y + Math.sin(a) * ahead) - h0) > 1.0;
