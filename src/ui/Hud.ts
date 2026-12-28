@@ -302,7 +302,7 @@ export class Hud {
   private selPanel() {
     this.drawSelPanel();
     const p = $('#sel-panel'); if (!p.classList.contains('show') || p.querySelector('.sp-x')) return;
-    const x = document.createElement('button'); x.className = 'sp-x'; x.textContent = '✕'; x.title = 'Close and go back to the towers'; x.setAttribute('aria-label', x.title);
+    const x = document.createElement('button'); x.className = 'sp-x'; x.textContent = '‹ Back'; x.title = 'Close and go back to the towers'; x.setAttribute('aria-label', x.title);
     x.onclick = () => { this.selShortcut = null; this.view.queueMode = this.view.patrolMode = false; this.select(null, null); };
     p.prepend(x);
   }
@@ -690,7 +690,7 @@ export class Hud {
       return `<button type="button" data-or="${r.id}" class="${g.overloadRoute === r.id ? 'on' : ''}" ${g.waves.active ? 'disabled' : ''} title="${r.tip}"><b>${r.name}</b><small>Sky +${sky}% · Plate +${pl}% · Rush +${ru}%</small></button>`;
     }).join('')}</div><div class="tb-hint">${g.waves.active ? 'Locked during the wave.' : 'Optional. Change only between waves.'}</div>` : g.overload > 0 && g.nextWaveNum < 31 ? `<div class="tb-hint">Overload Routing unlocks at wave 31 with Core Lv 4+.</div>` : '');
     const range = plans.length ? `Waves ${plans[0].wave}${plans[1] ? '–' + plans[1].wave : ''}` : '';
-    el.innerHTML = `<button type="button" class="tb-x" title="Hide the Threat Brief" aria-label="Hide the Threat Brief">✕</button><div class="tb-head">Threat Brief <span class="tb-sub">${range} · post-scale counts</span></div>${wavesHtml}${ctHtml}${orHtml}`;
+    el.innerHTML = `<button type="button" class="tb-x" title="Hide the Threat Brief" aria-label="Hide the Threat Brief">‹ Back</button><div class="tb-head">Threat Brief <span class="tb-sub">${range} · post-scale counts</span></div>${wavesHtml}${ctHtml}${orHtml}`;
     el.hidden = false;
     void ctOn; void orOn;
   }

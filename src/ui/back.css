@@ -1,0 +1,21 @@
+/* t246: the "‹ Back" button: under the left thumb over windows, in the corner of the battlefield while placing. */
+#back-btn { position: fixed; z-index: 9000; left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); min-width: 96px; min-height: 48px; padding: 8px 18px 8px 14px; border-radius: 24px; font-size: 17px; font-weight: 700; color: #fff; background: #22323c; border: 2px solid #ffd84a; box-shadow: 0 6px 20px #000a; }
+#back-btn[hidden] { display: none; }
+#back-btn.field { bottom: auto; min-height: 44px; }
+/* room to scroll the last row clear of it */
+body.has-back :is(.ov-card, #menu .panel, #friends-box .panel, #service-record > *, #combo-guide .panel, #bug-report .panel) { padding-bottom: 72px; }
+/* the same word on the windows over a match, big enough for a thumb */
+#sel-panel .sp-x, #threat-brief .tb-x { width: auto; padding: 0 12px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.pk-hd .pk-close { min-width: 84px; min-height: 40px; font-weight: 700; white-space: nowrap; }
+/* survival: which side you start on */
+.ov-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+.ov-sides button { min-height: 52px; padding: 6px 12px; border-radius: 12px; border: 2px solid #55606c; background: #1b252c; color: #dfe7ea; font: inherit; cursor: pointer; text-align: left; }
+.ov-sides b { display: block; font-size: 17px; } .ov-sides small { opacity: .8; }
+.ov-sides button.on { border-color: #ffd84a; background: #3a3620; color: #fff; } .ov-sides button.hive.on { border-color: #8fdc5a; background: #24391c; }
+.ov-sides button:disabled { opacity: .6; cursor: default; }
+@media (max-height: 460px) { .ov-sides button { min-height: 44px; padding: 3px 12px; } .ov-sides small { display: none; } }
+/* survival's start screen: Back in its heading (no second way out beside it), the floating one once that scrolls away */
+.ov-back { min-height: 44px; padding: 6px 16px; border: 2px solid #ffd84a; font-weight: 700; } .ov-top h2 { flex: 1; }
+.ov-screen:is(.pick, .wait):not([hidden]) ~ .ov-leave { display: none; }
+#ov-ui.breakwater .ov-screen.pick:not([hidden]) ~ .ov-leave { display: block; }
+@media (max-height: 460px) { .ov-screen:is(.pick) .ov-card :is(h2, .ov-sub) { padding-right: 0 !important; } }

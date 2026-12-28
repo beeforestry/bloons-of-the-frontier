@@ -730,6 +730,12 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - Splash hits now explode in first person (flash, fire, smoke, embers), and melons throw rind and flesh. Damage and speeds are untouched.
 - Test: `tests/e2e_shots.mjs [low|medium|high] [a|b|all|ids] [shots dir]`.
 
+### Teams and the way back (t246)
+
+- **Choose your side**: survival's start screen has *Survivors* and *The hive*. On the hive's side you pick any mob or boss and hunt from the first minute (`pick` with `side: 'hive'`, `OvPlayer.side`); five deaths and you are human, as before. If every person picks the hive, AI soldiers fill the team up to `SIDE_PREY` (3). Breakwater stays survivors only.
+- **Back** (`src/ui/back.ts`): `goBack()` closes the topmost window. The floating *‹ Back* / *‹ Cancel* button, Android's back gesture and the gamepad's Ⓑ all call it. A new window goes into `PANELS` (over the whole screen) or `INLINE` (over a match, with its own *‹ Back*).
+- Tests: `tests/e2e_teams.mjs [map] [rounds]`, `tests/e2e_teams_mp.py`, `tests/e2e_back.mjs`.
+
 ### Bramblehead (t244)
 A patched balloon skull on vines that floats down the lane. All of its rules are in `src/game/vines.ts`; the 3D model, barriers, bombs and paths are in `src/fps/bramble3d.ts`.
 - **It floats** (t245): tail over a metre off the ground (`VINE.hoverM`), gliding over bumps, no steps or footsteps, no legs to cripple; a player's one gathers way and drifts to a stop (`VINE.glide`). Ground towers can still hit it.

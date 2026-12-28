@@ -8,6 +8,7 @@ import { canSee, blockers as losBlockers } from './systems/LineOfSight';
 import './style.css';
 import './ui/polish.css';
 import { steadyPage, guardMatch } from './ui/phone';
+import { startBack, backArmed } from './ui/back';
 import { showLoading } from './ui/loading';
 import { Game } from './game/Game';
 import { Renderer, dmgTextPx, type ViewState } from './render/Renderer';
@@ -61,7 +62,7 @@ const LS = { get: (k: string) => { try { return localStorage.getItem(k); } catch
 declare global { interface Window { __game?: ReturnType<typeof testHooks>; __lobby?: Lobby } }
 
 async function boot() {
-  startGamepad(); steadyPage();
+  startGamepad(); startBack(); steadyPage();
   for (const id of ['topbar', 'layout', 'bottombar']) document.getElementById(id)!.inert = true;
   // Dev-time upgrade-rule validation (also enforced in `npm run build`).
   const issues = validateAll();
@@ -276,6 +277,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     const meet = () => friends.met(sync.players.filter((p) => p.pid !== sync.localPid).map((p) => ({ nick: p.nick ?? '', code: p.code ?? '' })), [friends.doing().mode, map.name].filter(Boolean).join(' · '));
     sync.onPlayers = meet; meet(); setInterval(() => { if (g.state === 'playing' && ov?.phase !== 'done') meet(); }, 60000);
   }
+  backArmed(() => !!(view.placing || view.deploying || view.power || view.rallyFor || view.patrolMode || view.queueMode));
   guardMatch(() => g.state === 'playing' && ov?.phase !== 'done', mp ? null : () => { g.paused = true; });
   const pauseMenu = new PauseMenu(g, () => { if (g.netPause) g.netPause(false); else g.paused = false; });
   document.getElementById('btn-bug')!.onclick = () => openBugReport();

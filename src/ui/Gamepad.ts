@@ -7,6 +7,7 @@
 //   3. The 2D battlefield: the game registers `pad.game` (virtual cursor, see main.ts).
 // The mouse / touch always win: moving the mouse hides the pad cursor until the pad is
 // used again, so both can be used side by side.
+import { goBack } from './back';
 
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16 } as const;
 
@@ -95,7 +96,7 @@ function read(dt: number): PadState | null {
 const MODALS = ['#leave-ask', '#touch-editor', '#bug-report', '#friends-box', '#service-record', '#combo-guide', '#ps-pause-ov:not([hidden])', '#pause-menu:not([hidden])', '#ov-screen:not([hidden])', '#gameover.show', '#menu.show'];
 const FOCUSABLE = 'button, [role=button], a[href], input:not([type=hidden]), select, textarea, .card, .troop, .map-pick';
 
-function visible(el: Element): boolean {
+export function visible(el: Element): boolean {
   const h = el as HTMLElement;
   if (h.closest('[hidden]')) return false;
   const r = h.getBoundingClientRect();
@@ -165,7 +166,7 @@ function navigate(root: Element, s: PadState, dt: number, modal: HTMLElement | n
   if (s.pressed(BTN.B)) {
     if (!modal) { pad.hud = false; setFocus(null); return; } // leave HUD focus mode
     const close = modal.querySelector<HTMLElement>('#leave-no, #cg-close, #sr-close, .br-close, #ps-resume, #pm-resume, [data-close]');
-    if (close && visible(close)) close.click(); else escape();
+    if (close && visible(close)) close.click(); else if (!goBack()) escape();
   }
   if (s.pressed(BTN.START)) {
     const resume = modal?.querySelector<HTMLElement>('#pm-resume, #ps-resume');

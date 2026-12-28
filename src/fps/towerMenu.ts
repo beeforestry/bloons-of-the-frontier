@@ -71,7 +71,7 @@ export class TowerMenu {
     const up = !n || !isFinite(cost) ? '<div class="max">Fully upgraded</div>'
       : t.branchPick ? [0, 1].map((b) => { const x = branchTier(t.data, b); return row(String(b), b ? 'I' : 'U', b ? '✚▲' : 'Ⓨ', x.name, x.blurb ?? '', price, poor); }).join('')
         : row('0', 'U', 'Ⓨ', n.name, n.blurb ?? '', price, poor);
-    this.el.innerHTML = `<div class="hd"><b>${esc(t.t.name)}</b><small>Tier ${t.tier + 1}/${t.data.tiers.length} · ${hp}% HP</small><button data-a="close" aria-label="Close"><kbd>O</kbd><kbd class="pad">Ⓑ</kbd>✕</button></div>${up}${own ? '' : row('sell', 'X', '✚▼', this.sure > 0 ? 'Press again to sell' : 'Sell', '', `+${this.money(this.ov.towerSell(t))}`, this.sure > 0 ? 'sell sure' : 'sell')}`;
+    this.el.innerHTML = `<div class="hd"><b>${esc(t.t.name)}</b><small>Tier ${t.tier + 1}/${t.data.tiers.length} · ${hp}% HP</small><button data-a="close" aria-label="Close"><kbd>O</kbd><kbd class="pad">Ⓑ</kbd>‹ Back</button></div>${up}${own ? '' : row('sell', 'X', '✚▼', this.sure > 0 ? 'Press again to sell' : 'Sell', '', `+${this.money(this.ov.towerSell(t))}`, this.sure > 0 ? 'sell sure' : 'sell')}`;
   }
   /** Each returns true when a tower was in focus (the key / button is used up). */
   upgrade(branch = 0): boolean {
