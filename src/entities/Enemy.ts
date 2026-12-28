@@ -97,7 +97,7 @@ export class Enemy {
   manual: import('../core/types').ManualCtl | null = null;
   possessedBy = -1;
   /** t78 Overrun per-monster AI / attack state (owned by the Overrun controller). */
-  ov: { /** t240: what the last bite of a player's monster met */ bit?: 'hit' | 'kill' | 'safe' | 'far' | ''; biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; /** t231: bite x (its health stays), and the share of its bounty it pays */ biteK?: number; pay?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; /** t237: which power a boss is gathering */ windN?: 1 | 2; /** t237: the Brood Sac that laid this one */ mother?: number; brute?: boolean;
+  ov: { /** t242: strength of an AI player's monster (1 = full) */ hiveK?: number; /** t243: the Worm King's health when it last lost a piece */ shedHp?: number; /** t240: what the last bite of a player's monster met */ bit?: 'hit' | 'kill' | 'safe' | 'far' | ''; biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; /** t231: bite x (its health stays), and the share of its bounty it pays */ biteK?: number; pay?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; /** t237: which power a boss is gathering */ windN?: 1 | 2; /** t237: the Brood Sac that laid this one */ mother?: number; brute?: boolean;
     /** t210: second ability cooldown; height of a flying blimp (m, absolute) and its velocity (m/s); stride of a giant */ abil2Cd?: number; abil3Cd?: number; alt?: number; vel?: [number, number, number]; stride?: number; foot?: number; /** t211: health last step, seconds since it was last hurt, time to the next healing glow */ hpWas?: number; calm?: number; glowT?: number } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
   /** SAS 4-style near-death split state (Worm Swarm). */
   isSplitChild = false; splitDone = false; scaleMul = 1; flankSign = 0;
@@ -451,7 +451,7 @@ export class Enemy {
       child.maxHp = childMaxHp;
       child.hp = childHp;
       child.hunt = this.hunt;
-      child.ov.hpK = this.ov.hpK; child.ov.biteK = this.ov.biteK; child.ov.pay = this.ov.pay;
+      child.ov.hpK = this.ov.hpK; child.ov.biteK = this.ov.biteK; child.ov.pay = this.ov.pay; child.ov.mother = this.ov.mother;
       child.ov.side = side;
       child.flankSign = i === 0 ? 0 : flankDir;
       child.lastSrc = this.lastSrc;

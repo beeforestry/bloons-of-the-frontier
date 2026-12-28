@@ -55,6 +55,8 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
     BUG({ id: 'boss_weaver', name: 'The Weaver', sprite: 'boss_weaver', hp: 1150, shield: 200, speed: 19, color: '#2c2a30', boss: true, heavy: true, scrap: 70,
       webber: { every: 4.2, range: 330, pull: 20, stray: 110 }, meleeDps: 32, bounty: 190, leak: 60, size: 190, radius: 34, swarm: 0, dropChance: 1,
       bossKit: { armor1: 0.4, armor2: 0.15, spawn: 'scavenger', spawnCount: 6, spawnEvery: 8, attack: 'web', attackEvery: 6, attackDamage: 0, attackRadius: 380 } }),
+    // t243: the Worm King: survival's own boss (and yours to turn into). Its heap tears apart as it is hurt (KING in overrun/data.ts).
+    BUG({ id: 'boss_worms', name: 'Worm King', sprite: 'worm_swarm', hp: 1500, speed: 20, color: '#7a0c13', boss: true, heavy: true, scrap: 70, meleeDps: 34, bounty: 200, leak: 60, size: 150, radius: 40, swarm: 0, dropChance: 1 }),
     // FINAL BOSS (wave 100 on Hard / Impoppable; freeplay milestones): three phases via
     // bossKit (phase 2 at 50%) + a phase-3 frenzy below 20% (see Enemy.updateBoss).
     BUG({ id: 'boss_leviathan', name: 'Hive Leviathan — Final Boss', sprite: 'boss_leviathan', hp: 9000, shield: 1500, speed: 8, color: '#b03a5a', boss: true, heavy: true, scrap: 250,

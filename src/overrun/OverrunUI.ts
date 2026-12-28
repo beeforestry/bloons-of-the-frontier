@@ -7,7 +7,7 @@ import { askLeave } from '../ui/phone';
 import type { Game } from '../game/Game';
 import type { ViewState } from '../render/Renderer';
 import type { Overrun, OvPlayer } from './Overrun';
-import { OV_UNITS, OV_MONSTERS, OV_SHOP, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, risenHp, RISEN, RND, ovStation, FORGE, SURV, OV_DROP, DOWN, NO_LIMIT } from './data';
+import { HIVE_AI, OV_UNITS, OV_MONSTERS, OV_SHOP, OV_POINTS, OV_TURNED_POINTS, ovUnit, ovMonster, risenHp, RISEN, RND, ovStation, FORGE, SURV, OV_DROP, DOWN, NO_LIMIT } from './data';
 import { towerById } from '../data/towers';
 import { assetUrl } from '../assetUrl';
 import { SurvivalRecord, endCard, playAgain } from '../ui/service';
@@ -36,7 +36,7 @@ export interface OvUIHost {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const mmss = (t: number) => { const s = Math.max(0, Math.ceil(t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const pname = (p: OvPlayer) => (p.bot ? `${ovUnit(p.cls).name} (AI)` : callOf(p.pid));
+const pname = (p: OvPlayer) => (p.hive ? `${HIVE_AI.names[(p.pid - 20) % HIVE_AI.names.length]} (AI)` : p.bot ? `${ovUnit(p.cls).name} (AI)` : callOf(p.pid));
 
 /** t240: how far a monster player is from being human again: one skull per death. */
 const hiveLives = (n: number) => `<div class="ov-lives" role="img" aria-label="${n} of ${DOWN.hive} deaths as a monster">${Array.from({ length: DOWN.hive }, (_, i) => `<i class="${i < n ? 'on' : ''}">☠</i>`).join('')}<span>${n ? `${DOWN.hive - n} more death${DOWN.hive - n === 1 ? '' : 's'} and you are human again` : `Die ${DOWN.hive} times as a monster and you return to the human team`}</span></div>`;
@@ -334,7 +334,7 @@ export class OverrunUI {
     if (ov.rounds && (kind === 'pick' || kind === 'end')) { this.missionScreen(kind, sc, p); return; }
     if (kind === 'pick' || kind === 'wait') {
       const others = ov.players.filter((q) => q !== p);
-      const roster = others.length ? `<div class="ov-roster">${others.map((q) => `<span style="--pc:${PCOLORS[q.pid % PCOLORS.length]}"><i></i>${esc(pname(q))} · ${q.cls ? '✔ ' + esc(ovUnit(q.cls).name) : 'choosing…'}</span>`).join('')}</div>` : '';
+      const roster = others.length ? `<div class="ov-roster">${others.map((q) => `<span style="--pc:${PCOLORS[q.pid % PCOLORS.length]}"><i></i>${esc(pname(q))} · ${q.hive ? '🪲 on the hive’s side' : q.cls ? '✔ ' + esc(ovUnit(q.cls).name) : 'choosing…'}</span>`).join('')}</div>` : '';
       const sig = kind + '|' + roster + '|' + this.picked;
       if (sc.dataset.sig === sig) return; sc.dataset.sig = sig;
       sc.innerHTML = `<div class="ov-card"><h2>🪲 Overrun</h2>
@@ -392,7 +392,7 @@ export class OverrunUI {
         <table class="ov-table"><tr><th>Player</th><th>Ended as</th><th>Kills</th><th>Hunted</th><th>Best streak</th><th>★ earned</th><th>Deaths</th></tr>${rows}</table>
         <div class="row">${this.h.mp ? '' : '<button class="btn big go" id="ov-replay">Play again</button>'}<button class="btn big${this.h.mp ? ' go' : ''}" id="ov-again">Main menu</button></div></div>`;
       sc.querySelector('.ov-table')!.before(endCard(this.record.tour));
-      const replay = sc.querySelector<HTMLButtonElement>('#ov-replay'); if (replay) { replay.onclick = () => playAgain({ map: this.h.g.map.id, minutes: ov.endless ? NO_LIMIT : Math.round(ov.total / 60), bots: ov.players.filter((q) => q.bot).length, ...(ov.hiveRounds ? { hiveRounds: true } : {}), ...(this.h.g.dayTime ? { time: this.h.g.dayTime } : {}) }); replay.focus({ preventScroll: true }); }
+      const replay = sc.querySelector<HTMLButtonElement>('#ov-replay'); if (replay) { replay.onclick = () => playAgain({ map: this.h.g.map.id, minutes: ov.endless ? NO_LIMIT : Math.round(ov.total / 60), bots: ov.players.filter((q) => q.bot && !q.hive).length, hive: ov.players.filter((q) => q.hive).length, ...(ov.hiveRounds ? { hiveRounds: true } : {}), ...(this.h.g.dayTime ? { time: this.h.g.dayTime } : {}) }); replay.focus({ preventScroll: true }); }
       (sc.querySelector('#ov-again') as HTMLElement).onclick = () => this.h.menu();
     }
   }

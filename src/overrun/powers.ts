@@ -10,7 +10,7 @@ import type { Vec } from '../core/types';
 import { MELEE, type HurtBy } from '../systems/Melee';
 import { standH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
-import { BOSS_ABIL, FLY, LOB, THROW, THIRD, RISEN, SMOKE, STOMP, HORDE, WASP, ovMonster } from './data';
+import { BOSS_ABIL, KING, FLY, LOB, THROW, THIRD, RISEN, SMOKE, STOMP, HORDE, WASP, ovMonster } from './data';
 
 export type LobKind = 'bomb' | 'rock' | 'bee' | 'shell' | 'spit';
 /** Something thrown or dropped by a monster: map px across, metres up. */
@@ -42,12 +42,12 @@ export class Powers {
   warn(e: Enemy, dur: number, n?: 3) { this.warns = this.warns.filter((w) => w.e !== e); this.warns.push({ e, t: dur, dur, n }); this.g.sfx('smash', e.x, e.y); }
   /** Where that blow lands: a circle, or (len) a strip from x, y along ang, r to each side. */
   zone(w: Warn): { x: number; y: number; r: number; ang: number; len: number } {
-    const e = w.e, A = BOSS_ABIL, id = e.data.id, at = id === 'bile_titan' ? this.px(A.acidAheadM) : 0;
+    const e = w.e, A = BOSS_ABIL, id = e.data.id, worms = id === 'boss_worms', at = id === 'bile_titan' ? this.px(A.acidAheadM) : 0;
     if (w.n === 3) {
-      const T = THIRD, c = id === 'bile_titan' ? this.spot(e, T.reachM) : e;
-      return { x: c.x, y: c.y, ang: e.ang, len: id === 'boss_dreadnought' ? this.px(T.splitM) : 0, r: this.px(id === 'bile_titan' ? T.rainM : id === 'boss_dreadnought' ? T.splitR : id === 'boss_leviathan' ? 18 : id === 'boss_zeppelin' ? T.spreadM : A.smashM) };
+      const T = THIRD, c = id === 'bile_titan' || worms ? this.spot(e, T.reachM) : e;
+      return { x: c.x, y: c.y, ang: e.ang, len: id === 'boss_dreadnought' ? this.px(T.splitM) : 0, r: this.px(worms ? KING.eruptM : id === 'bile_titan' ? T.rainM : id === 'boss_dreadnought' ? T.splitR : id === 'boss_leviathan' ? 18 : id === 'boss_zeppelin' ? T.spreadM : A.smashM) };
     }
-    return { x: e.x + Math.cos(e.ang) * at, y: e.y + Math.sin(e.ang) * at, ang: e.ang, len: id === 'boss_scarab' ? this.px(A.laserM) : 0, r: this.px(id === 'bile_titan' ? A.acidM : id === 'boss_scarab' ? A.laserWideM : id === 'boss_leviathan' ? A.bigSmashM : A.smashM) };
+    return { x: e.x + Math.cos(e.ang) * at, y: e.y + Math.sin(e.ang) * at, ang: e.ang, len: worms ? this.px(KING.lashM) : id === 'boss_scarab' ? this.px(A.laserM) : 0, r: this.px(worms ? KING.lashR : id === 'bile_titan' ? A.acidM : id === 'boss_scarab' ? A.laserWideM : id === 'boss_leviathan' ? A.bigSmashM : A.smashM) };
   }
   /** Where a boss aims something far off: under a player's crosshair, or at an AI boss's prey. */
   private spot(e: Enemy, maxM: number): Vec {
@@ -65,6 +65,7 @@ export class Powers {
     else if (id === 'boss_dreadnought') { let a = 0, o = { x: 0, y: 0 }; for (let i = 0; i < T.split; i++) go(i * 0.1, () => { if (!i) { a = e.ang; o = { x: e.x, y: e.y }; } const d = px(3 + (T.splitM - 3) * i / (T.split - 1)), x = o.x + Math.cos(a) * d, y = o.y + Math.sin(a) * d; this.blow(x, y, T.splitR, A.smashDmg * T.splitK, { ...by, x: o.x, y: o.y }); }); }
     else if (id === 'boss_leviathan') for (let i = 0; i < T.rings; i++) go(i * 0.35, () => { const r1 = px(6 * (i + 1)), r0 = r1 - px(6); this.strike(A.smashDmg * T.splitK, (q, b) => { const d = dist(q, e); return d < r1 + b && d >= r0 && this.step1(q, e.x, e.y) < 5; }, by); g.shock(e.x, e.y, r1, 0.4); g.fx({ kind: 'ring', x: e.x, y: e.y, r: r1, color: '#ffcf7a', dur: 0.5 }); this.quake(e.x, e.y, 7, 40); });
     else if (id === 'boss_weaver') go(0, () => { if (host) for (let i = 0; i < T.webs; i++) g.webs.cast(e, e.ang + (i / T.webs) * 6.2832); });
+    else if (id === 'boss_worms') { let c: Vec = e; for (let i = 0; i < KING.erupt; i++) go(i * 0.1, () => { if (!i) c = this.spot(e, T.reachM); const a = i * 2.4, q = px(KING.eruptM * 0.8 * Math.sqrt(i / KING.erupt)), x = c.x + Math.cos(a) * q, y = c.y + Math.sin(a) * q; this.blow(x, y, KING.eruptR, A.smashDmg * T.splitK, by); g.fx({ kind: 'splat', x, y, r: 26, color: '#8a0d13', dur: 0.6 }); }); }
     else if (id === 'boss_zeppelin') for (let i = 0; i < T.bombs; i++) go(i * 0.09, () => { if (host) this.bomb(e, T.spreadM); });
   }
   private blow(x: number, y: number, m: number, dmg: number, by: HurtBy) {
@@ -103,6 +104,11 @@ export class Powers {
         const c = at(A.acidAheadM), r = px(A.acidM); this.strike(A.acidDmg, (o, b) => Math.hypot(o.x - c.x, o.y - c.y) < r + b, { x: e.x, y: e.y, k: 'blast', e, slay: true });
         g.fx({ kind: 'ring', x: c.x, y: c.y, r, color: '#b6ff4a', dur: 0.6 }); g.fx({ kind: 'dust', x: c.x, y: c.y, r, color: '#8fe03a', dur: 0.8 }); break;
       }
+      case 'boss_worms1': { // t243: the three giants whip down ahead of it
+        const L = px(KING.lashM), w = px(KING.lashR), at0 = { x: e.x, y: e.y }; this.strike(A.smashDmg, (o, b) => { const dx = o.x - at0.x, dy = o.y - at0.y, al = dx * ca + dy * sa; return al > -b && al < L + b && Math.abs(dy * ca - dx * sa) < w + b && this.step1(o, e.x, e.y) < 5; }, { x: e.x, y: e.y, k: 'blast', e, slay: true });
+        for (const m of [5, 8.5, 12]) { const c = at(m); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(2.4), color: '#a89478', dur: 0.6 }); g.fx({ kind: 'splat', x: c.x, y: c.y, r: 20, color: '#8a0d13', dur: 0.4 }); } g.shock(at(8).x, at(8).y, px(5), 0.3); g.sfx('smash', e.x, e.y); this.quake(e.x, e.y, 7, 34); break;
+      }
+      case 'boss_worms2': this.ov.shed(e, KING.shed); g.fx({ kind: 'splat', x: e.x, y: e.y, r: 34, color: '#8a0d13', dur: 0.5 }); break;
       case 'bile_titan2': this.hatch(e, 'scavenger', 4, 2.6); break;
       case 'boss_scarab1': this.beam(e, e.ang, A.laserDmg, true); break;
       case 'boss_scarab2': this.hatch(e, 'hunter', 2, 3); break;

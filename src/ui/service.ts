@@ -82,6 +82,6 @@ export function defenseRecord(g: Game, mul: number, versusRole: () => 'defender'
 }
 
 /** "Play again" for a solo survival match: remembered across the reload that clears the old one. */
-const AGAIN = 'bof.again'; export interface Again { map: string; minutes: number; bots: number; hiveRounds?: boolean; time?: DayTime }
+const AGAIN = 'bof.again'; export interface Again { map: string; minutes: number; bots: number; hive?: number; hiveRounds?: boolean; time?: DayTime }
 export function playAgain(a: Again) { try { sessionStorage.setItem(AGAIN, JSON.stringify(a)); } catch { /* back to the menu then */ } location.reload(); }
 export function takeAgain(): Again | null { try { const s = sessionStorage.getItem(AGAIN); sessionStorage.removeItem(AGAIN); const a = s ? (JSON.parse(s) as Again) : null; return a && typeof a.map === 'string' && Number.isFinite(a.minutes) && Number.isFinite(a.bots) ? a : null; } catch { return null; } }
