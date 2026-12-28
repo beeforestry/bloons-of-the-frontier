@@ -1,4 +1,5 @@
 import { FOG, charmDash } from '../game/charmPowers';
+import { VINE } from '../game/vines';
 import { callOf } from '../net/names';
 import { Balloons, flock, isBalloon } from './balloons';
 import { Wasps, isWasp } from './wasps';
@@ -1168,7 +1169,10 @@ export class Overrun {
     if (m.ab2 != null && m.ab2 !== ov.ab2) { const first = ov.ab2 == null; ov.ab2 = m.ab2; if (!first) this.monsterAbility(g, e, 2); }
     if (m.ab3 != null && m.ab3 !== ov.ab3) { const first = ov.ab3 == null; ov.ab3 = m.ab3; if (!first) this.monsterAbility(g, e, 3); }
     if (cls.fly) this.powers.fly(e, dt, m.mx, m.my, m.mz ?? 0, !!m.sprint);
-    else if (L > 0.05) {
+    else if (e.data.id === 'bramble') { // t245: it floats: gathers way, drifts on for a moment when you let go
+      const sp = L > 0.05 ? this.px(m.sprint ? cls.run : cls.mps) * (1 - e.slowAmt) * e.crippleK * this.dashMul(e) * g.vines.pace(e) * Math.min(1, L) : 0, v = ov.glide ??= [0, 0], k = Math.min(1, dt * VINE.glide), n = Math.max(1e-6, L);
+      v[0] += ((m.mx / n) * sp - v[0]) * k; v[1] += ((m.my / n) * sp - v[1]) * k; const q = Math.hypot(v[0], v[1]); if (q > this.px(0.15)) this.moveMonster(g, e, Math.atan2(v[1], v[0]), q * dt, true);
+    } else if (L > 0.05) {
       const sp = this.px(m.sprint ? cls.run : cls.mps) * (1 - e.slowAmt) * e.crippleK * this.dashMul(e) * g.vines.pace(e), x0 = e.x, y0 = e.y;
       this.moveMonster(g, e, Math.atan2(m.my, m.mx), sp * Math.min(1, L) * dt, true); this.powers.stomp(e, Math.hypot(e.x - x0, e.y - y0) * this.S, !!m.sprint);
     }
