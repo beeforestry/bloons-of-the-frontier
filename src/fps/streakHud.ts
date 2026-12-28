@@ -24,7 +24,6 @@ export class StreakHud {
   }
   private get me() { const p = this.h.ov.me; return p ? this.h.ov.medals.row(p) : null; }
   /** Call in a reward where you look (none given = the best you hold). */
-  /** a reward is waiting to be called */ get waiting() { return !!this.me?.ready.length; }
   call(id?: RewardId): boolean {
     const m = this.me, { ov, g } = this.h; if (!m || g.paused) return false;
     const best = id ?? [...REWARDS].reverse().find((r) => m.ready.includes(r.id))?.id;

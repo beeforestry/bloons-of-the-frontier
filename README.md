@@ -736,12 +736,9 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
 - Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
 
-### Marking a target and the new balloons (t249)
-- **Mark** (`src/game/mark.ts`): one enemy at a time for the whole team, the newest wins, for 10 s (`MARK`). Every tower, building gun and troop that can reach it shoots it before its own priority (`pickTarget`). Survival, Tower Defense, co-op and the defender in Versus; nobody on the hive's side.
-- Controls: on the map, click or tap an enemy with nothing selected. In first person **Z** or middle click, the **MARK** button on a phone, **R3** on a gamepad (in survival a waiting streak reward comes first). Not through walls, up to 140 m.
-- Online the host keeps it: guests send the `mark` op and get the `MK` row in the snapshot.
-- **Balloons in first person** (`src/fps/bloonMesh.ts`, plain triangles; `bloons3d.ts` for three.js): red, blue, green, yellow, pink, lead and ceramic follow their map art. One draw call each, 1,200 to 3,700 triangles. `?creatures=old` shows the old files.
-- Test, no browser needed: `npm run test:mark`.
+### New balloons in first person (t249)
+- `src/fps/bloonMesh.ts` (plain triangles; `bloons3d.ts` for three.js): red, blue, green, yellow, pink, lead and ceramic follow their map art. One draw call each, 1,200 to 3,700 triangles. `?creatures=old` shows the old files.
+- Test, no browser needed: `npm run test:bloons3d`.
 
 ### Teams and the way back (t246)
 

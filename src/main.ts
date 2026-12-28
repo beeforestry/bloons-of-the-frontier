@@ -417,7 +417,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (view.selBuilding?.data.id === 'barracks') g.setRally(view.selBuilding, p);
   }
   function click(p: Vec, keep = false) {
-    if (ovUI) { if (view.placing) ovUI.place(p.x, p.y); else g.mark.press(g.mark.at(p)); return; } // t78: the tactical map only places towers
+    if (ovUI) { if (view.placing) ovUI.place(p.x, p.y); return; } // t78: the tactical map only places towers
     if (netHud?.mapClick(p)) return;
     if (view.power) {
       const id = view.power;
@@ -456,7 +456,6 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (view.selTower?.alive && view.selTower.data.movable && !sqs.length) {
       if (g.moveTower(view.selTower, p)) { hud.refresh(true); return; }
     }
-    if (!sqs.length && g.mark.press(g.mark.at(p))) return; // t249: with nothing in hand, a click on an enemy marks it
     const br = sqs.length ? null : g.barriers.find((b) => b.alive && Math.abs(b.x - p.x) < 34 && p.y > b.y - 48 && p.y < b.y + 26);
     if (br) { hud.selectBarrier(br); return; }
     if (env) { g.toast(`${env.gName()}: select troops, then click/right-click it to garrison (−50% damage taken, +35% range)`); return; }
