@@ -26,9 +26,9 @@ function bulge(x: number, y: number, z: number) {
 }
 /** Which cells of the grid are cliff: weight 0..1 per vertex, 0 wherever a neighbour stays as it is (so no crack can open). */
 export function cliffWeights(pos: Float32Array, ok: (k: number) => boolean, cols: number, rows: number, d: number): Float32Array {
-  const n = cols * rows, a = new Float32Array(n), b = new Float32Array(n), Y = (k: number) => pos[k * 3 + 1];
-  for (let r = 4; r < rows - 4; r++) for (let c = 4; c < cols - 4; c++) { const k = r * cols + c; if (!ok(k)) continue; let clear = true; for (const o of [2, -2, 2 * cols, -2 * cols, 1, -1, cols, -cols]) if (!ok(k + o)) { clear = false; break; }
-    if (clear) a[k] = step(0.85, 1.5, Math.hypot(Y(k + 1) - Y(k - 1), Y(k + cols) - Y(k - cols)) / (2 * d)); }
+  const n = cols * rows, a = new Float32Array(n), b = new Float32Array(n), Y = (k: number) => pos[k * 3 + 1], coarse = d > 0.75, off = coarse ? [1, -1, cols, -cols] : [2, -2, 2 * cols, -2 * cols, 1, -1, cols, -cols], lo0 = coarse ? 0.55 : 0.85;   // (the 1 m grid of Medium flattens slopes)
+  for (let r = 4; r < rows - 4; r++) for (let c = 4; c < cols - 4; c++) { const k = r * cols + c; if (!ok(k)) continue; let clear = true; for (const o of off) if (!ok(k + o)) { clear = false; break; }
+    if (clear) a[k] = step(lo0, lo0 + 0.65, Math.hypot(Y(k + 1) - Y(k - 1), Y(k + cols) - Y(k - cols)) / (2 * d)); }
   for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) { const k = r * cols + c; if (!a[k]) continue; let lo = 1, sum = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const v = a[k + y * cols + x]; lo = Math.min(lo, v); sum += v; } b[k] = lo > 0 ? Math.min(a[k], sum / 9) : a[k] * 0.35; }
   return b;
 }
