@@ -108,7 +108,7 @@ export const BAY_LIGHT: [number, number, number] = [BAY.dy * LIGHTHOUSE[0] * MPP
 export async function distantMorro(S: number): Promise<THREE.Group> {
   const f = await loadFort();
   const photo = await new THREE.TextureLoader().loadAsync(assetUrl('assets/maps/morro/ground.jpg')); photo.colorSpace = THREE.SRGBColorSpace;
-  const mat = detailGround(new THREE.MeshLambertMaterial({ map: photo }), { slope: true, stone: 0.25 });
+  const mat = detailGround(new THREE.MeshLambertMaterial({ map: photo }), { slope: true, stone: 0.25, ms: true });
   const g = fortMesh(f, photo, S, 4416, 2976, 4, mat); g.name = 'distant_morro';
   const { dx, dy, tx, tz } = BAY;
   g.matrixAutoUpdate = false; g.matrix.set(dy, 0, -dx, tx, 0, 1, 0, 0, dx, 0, dy, tz, 0, 0, 0, 1); g.updateMatrixWorld(true);

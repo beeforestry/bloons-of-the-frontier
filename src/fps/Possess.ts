@@ -125,6 +125,7 @@ import { Perf } from './perf';
 import { dunes } from './relief';
 import { sunLook, tintEnv } from './sunLook';
 import { gfxChunks, freeChunks } from './gfxChunks';
+import { startMapSynth, stopMapSynth, msTurn, msInfo } from './mapsynth';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
 import { MuzzleFlash, Casings, Impacts } from './fx';
@@ -486,6 +487,7 @@ export class Possess {
     // t139 debris physics (Jolt): desktop medium/high (the world colliders are ~650k triangles: too much memory for phones). ?phys=0: off
     if (this.vm.quality !== 'low' && !this.touch && new URLSearchParams(location.search).get('phys') !== '0') this.phys = new FpPhysics();
     { const low = this.vm.quality === 'low', on = this.gfx.on; setMatQuality(low ? 0 : on.normals ? 2 : 1); setAntiTileQuality(on.relief ? 2 : low ? 0 : 1); }
+    this.msReady = startMapSynth(this.gfx.tex, this.gfx.on.parallax && this.vm.quality !== 'low'); this.msMine = msTurn();   // the ground's own textures (mapsynth.ts)
     this.root.appendChild(this.renderer.domElement);
     // t108: a shader that fails to link on the player's GPU (e.g. more samplers than MAX_TEXTURE_IMAGE_UNITS) used to make the
     // Isla de Cabras fine ground silently vanish ("no floor"). Count failures; the fine-ground material falls back to plain Lambert.
@@ -653,7 +655,7 @@ export class Possess {
       if (!this.alive) return; const o = (buildingHalf({ isHQ: true }, !!g.overrun) + 0.9) / S, p = (buildingHalf({ isHQ: false }, !!g.overrun) + 0.7) / S;
       this.night?.addLamps([[g.hq.x + o, g.hq.y + o], [g.hq.x - o, g.hq.y - o], [g.hq.x - o, g.hq.y + o], [g.hq.x + o, g.hq.y - o], ...g.pads.map((q): [number, number] => [q.x - p, q.y - p])]);
     });
-    void fortP.finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
+    void fortP.finally(() => Promise.race([this.msReady, new Promise((r) => setTimeout(r, 4000))])).finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
     void fortP.then(() => import('./fpai')).then((m) => {
       if (this.alive) m.startFpAi(this.g);
     }).catch((e) => console.warn('fp ai', e));
@@ -2352,7 +2354,7 @@ export class Possess {
     this.vm.fineOk = this.fineOk;
   }
   /** t248 test hook: settings, frame times, GPU time per pass, resolution scale. */
-  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, puddles: PUD.on ? { rain: PUD.rain.value, sky: !!PUD.sky.value } : null, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
+  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, tex: { ...msInfo }, puddles: PUD.on ? { rain: PUD.rain.value, sky: !!PUD.sky.value } : null, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
   /** t108 test hook: most texture samplers any linked program uses vs the GPU limit. */
   samplerAudit() {
     const gl = this.renderer.getContext(); let max = 0, name = '';
@@ -2363,6 +2365,7 @@ export class Possess {
     }
     return { max, name, limit: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number, fineOk: this.fineOk, errors: this.vm.shaderErrors ?? 0 };
   }
+  private msReady: Promise<unknown> = Promise.resolve(); private msMine = -1;
   private upAt = -1e9; private upWait = 12; private fast = 0;
   /** Day and night cost differently, so each remembers its own scale (per preset). */
   private get scaleKey() { return `bof.scale.${this.gfx.preset}.${this.g.light === 'night' ? 'night' : 'day'}`; }
@@ -3609,7 +3612,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    freeChunks(); this.perf.dispose(); this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    freeChunks(); stopMapSynth(this.msMine); this.perf.dispose(); this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
