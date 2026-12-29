@@ -1,7 +1,7 @@
 // t237: the keyboard and mouse controls of first person as keycaps, for whoever you play right now. It stays on screen until you press H
 // (remembered), then a small "H Controls" chip stays in its place; the pause menu always lists everything.
 export interface KeyCtx {
-  who: 'trooper' | 'tower' | 'bug' | 'flyer'; survival: boolean; sword: boolean; knight: boolean; canSword: boolean; arm: 'gun' | 'bow' | 'musket'; scope: boolean; night: boolean; breakwater: boolean;
+  who: 'trooper' | 'tower' | 'bug' | 'flyer'; survival: boolean; sword: boolean; knight: boolean; canSword: boolean; arm: 'gun' | 'bow' | 'musket' | 'dart'; scope: boolean; night: boolean; breakwater: boolean;
   /** a monster's click, if not a bite */ hit?: string;
   /** names of the powers, in key order */ powers: string[];
 }

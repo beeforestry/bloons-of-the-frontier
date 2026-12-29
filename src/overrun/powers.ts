@@ -32,7 +32,7 @@ export class Powers {
   /** Hurt every survivor and tower that `inside` says yes to (b = its body radius, px). Returns how many. */
   strike(dmg: number, inside: (o: Unit | Tower, b: number) => boolean, by?: HurtBy): number {
     const g = this.g; let n = 0; if (!this.ov.host) return 0;
-    for (const u of [...g.units]) if (u.alive && u.dropT <= 0 && inside(u, this.px(this.ov.unitBody(u)))) { this.hurt(u, dmg, by); n++; }
+    for (const u of [...g.prey]) if (u.alive && u.dropT <= 0 && inside(u, this.px(this.ov.unitBody(u)))) { this.hurt(u, dmg, by); n++; }
     for (const t of [...g.towers]) if (t.alive && !t.disabled && inside(t, g.towerRadius(t.data.id))) { t.takeDamage(g, by?.slay ? 1e6 : dmg); n++; }
     if (by?.e && by.e.turnedBy >= 0) for (const a of [...g.allies]) if (a.alive && a.hunt && inside(a as unknown as Unit, this.px(this.ov.bodyM(a)))) { this.ov.maul(by.e, a, by.slay ? 0.5 : 0.15); n++; } // t240: a monster on the survivors' side can be hit too
     return n;
@@ -141,7 +141,7 @@ export class Powers {
     const g = this.g, k = Math.max(1, e.data.radius * 0.045), ca = Math.cos(e.ang), sa = Math.sin(e.ang), S = this.ov.S, x = e.x + this.px(ca * 1.2 * k - sa * k), y = e.y + this.px(sa * 1.2 * k + ca * k), z = standH(g.map, e.x, e.y) + 3 * k; let to: Vec;
     if (e.manual) {
       const f = this.px(Math.max(6, Math.min(THROW.reachM, e.manual.far ?? 45))); to = { x: e.x + ca * f, y: e.y + sa * f }; let bd = this.px(THROW.snapM);
-      for (const o of [...g.units.filter((u) => u.alive && u.dropT <= 0), ...g.towers.filter((t) => t.alive && !t.disabled)]) { const d = dist(o, to); if (d < bd) { bd = d; to = o; } }
+      for (const o of [...g.prey.filter((u) => u.alive && u.dropT <= 0), ...g.towers.filter((t) => t.alive && !t.disabled)]) { const d = dist(o, to); if (d < bd) { bd = d; to = o; } }
     } else to = this.ov.nearest(e) ?? { x: e.x + ca * this.px(30), y: e.y + sa * this.px(30) };
     const d = Math.min(THROW.reachM, Math.hypot(to.x - x, to.y - y) * S), t = THROW.base + d / THROW.v, h = standH(g.map, to.x, to.y) + 0.25;
     this.lobs.push({ id: this.nextId++, k: 'rock', x, y, z, vx: (to.x - x) / t, vy: (to.y - y) / t, vz: (h - z) / t + LOB.rock.g * t / 2, t: 9, e }); g.sfx('smash', e.x, e.y);
@@ -165,7 +165,7 @@ export class Powers {
     const g = this.g, host = this.ov.host, A = BOSS_ABIL, ca = Math.cos(a), sa = Math.sin(a), px = (m: number) => this.px(m);
     const w = px(A.laserWideM); let L = px(A.laserM), draw = Infinity;
     for (let d = px(2); d < L; d += px(1)) if (!this.ov.canSee(e, { x: e.x + ca * d, y: e.y + sa * d }, 2.2, 1)) { L = d; draw = d - px(1.5); break; } // a wall stops it (drawn to its face, not onto its top)
-    for (const u of g.units) { // t214: a raised shield in the beam sends it back into the walker
+    for (const u of g.prey) { // t214: a raised shield in the beam sends it back into the walker
       const dx = u.x - e.x, dy = u.y - e.y, along = dx * ca + dy * sa; if (!host || !u.alive || along <= 0 || along > L || Math.abs(dy * ca - dx * sa) > w + px(0.5) || !g.melee.deflect(u, e.x, e.y, dmg)) continue;
       L = along - px(0.6); e.takeDamage(g, MELEE.back, 'energy', { x: u.x, y: u.y }, { src: u, ap: true }); g.fx({ kind: 'beam', x: u.x, y: u.y, x2: e.x, y2: e.y, color: '#9fd8ff', width: 5, dur: 0.35 }); break;
     }
@@ -250,7 +250,7 @@ export class Powers {
       g.fx({ kind: 'splat', x: o.x, y: o.y, r: 14, color: '#c0392b', dur: 0.3 });
       if (this.ov.host && o instanceof Unit && o.alive) for (let i = 0; i < 5; i++) { const x = o.x + this.px(v[0] / sp * 0.4), y = o.y + this.px(v[1] / sp * 0.4); if (!g.walkable(x, y, o.x, o.y) || (g.footRule && o.manual && g.footRule(o, o.x, o.y, x, y))) break; o.x = x; o.y = y; } // shoved along
     };
-    for (const u of [...g.units]) if (u.alive && u.dropT <= 0) touch(u, this.ov.unitBody(u), u.data.vehicle ? 2.4 : 1.9);
+    for (const u of [...g.prey]) if (u.alive && u.dropT <= 0) touch(u, this.ov.unitBody(u), u.data.vehicle ? 2.4 : 1.9);
     for (const t of [...g.towers]) if (t.alive && !t.disabled) touch(t, g.towerRadius(t.data.id) * this.ov.S, 3.4);
     if (!hit) return;
     this.stats.rams += hit; v[0] *= -0.35; v[1] *= -0.35; v[2] = Math.max(1.5, v[2] * -0.4);
@@ -259,7 +259,7 @@ export class Powers {
   /** An AI squadmate's blimp: cruises over the walls to the nearest survivor, dives to ram, climbs away and comes round again. */
   drive(e: Enemy, dt: number, k: number) {
     const g = this.g, ov = e.ov; let u: Unit | null = null, bd = Infinity;
-    for (const q of g.units) if (q.alive && q.dropT <= 0) { const d = dist(q, e); if (d < bd) { bd = d; u = q; } }
+    for (const q of g.prey) if (q.alive && q.dropT <= 0) { const d = dist(q, e); if (d < bd) { bd = d; u = q; } }
     if (!u) { this.fly(e, dt, 0, 0, 0, false, k); return; }
     const d = bd * this.ov.S, want = Math.atan2(u.y - e.y, u.x - e.x), since = g.time - (this.rams.get(u) ?? -9), away = since < FLY.awayS, alt = ov.alt ?? 0, uh = standH(g.map, u.x, u.y);
     let da = want - e.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); e.ang += Math.max(-1.6 * dt, Math.min(1.6 * dt, da));
@@ -306,7 +306,7 @@ export class Powers {
   // ------------------------------------------------------------------ t214: thrown back
   /** A raised shield in the way of something thrown: off it flies, where its bearer looks. */
   private parry(l: Lob) {
-    const g = this.g; for (const u of g.units) {
+    const g = this.g; for (const u of g.prey) {
       if (!u.mel || !u.alive || (u.x - l.x) ** 2 + (u.y - l.y) ** 2 > this.px(l.k === 'bee' ? 1.4 : 2) ** 2) continue;
       const h = l.z - standH(g.map, u.x, u.y); if (h > 3.4 || h < -0.5) continue;
       const v = Math.hypot(l.vx, l.vy) || 1, from = l.k === 'bomb' ? { x: u.x + Math.cos(u.manual?.aim ?? 0) * 9, y: u.y + Math.sin(u.manual?.aim ?? 0) * 9 } : { x: u.x - (l.vx / v) * 20, y: u.y - (l.vy / v) * 20 };
@@ -330,7 +330,7 @@ export class Powers {
     } else if (host) {
       if (!l.tgt?.alive) {
         l.tgt = null; let bd = this.px(B.seek);
-        for (const u of g.units) if (u.alive && u.dropT <= 0) { const d = dist(u, l); if (d < bd) { bd = d; l.tgt = u; } }
+        for (const u of g.prey) if (u.alive && u.dropT <= 0) { const d = dist(u, l); if (d < bd) { bd = d; l.tgt = u; } }
         if (!l.tgt) for (const t of g.towers) if (t.alive && !t.disabled) { const d = dist(t, l); if (d < bd * 0.6) { bd = d; l.tgt = t; } }
       }
       const o = l.tgt;

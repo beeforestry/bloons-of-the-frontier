@@ -9,16 +9,26 @@
 /** Playable survivor units (internal unit ids; display names are the in-game ones). */
 import { BOSS_HP_FACTOR, ENEMIES } from '../data/enemies';
 
-export interface OvUnit { id: string; name: string; role: string; hp: number; /** armour cap + damage multiplier in Overrun */ armor: number; dmg: number; vehicle?: boolean; blurb: string; portrait: string; body: number; /** t214: perks this class starts with (ids of fps/perks.ts): the less health, the more */ perks?: string[]; /** share of the shield bar on its card */ shield?: number }
+export interface OvUnit { id: string; name: string; role: string; hp: number; /** armour cap + damage multiplier in Overrun */ armor: number; dmg: number; vehicle?: boolean; blurb: string; portrait: string; body: number; /** t214: perks this class starts with (ids of fps/perks.ts): the less health, the more */ perks?: string[]; /** share of the shield bar on its card; t257: also = fights with a shield and a blade or hammer */ shield?: number; /** t257: keeps its own weapon in Breakwater instead of the rack rifles */ own?: true; /** t257: walking speed x its tower defense one */ pace?: number }
 export const OV_UNITS: OvUnit[] = [
   { id: 'marine', name: 'Frontier Marines', role: 'Rifleman', hp: 1500, armor: 1, dmg: 1.3, blurb: 'Assault rifle, hits air + ground. The least armour and the most training: three perks from the start.', portrait: 'assets/v3/marine_0.webp', body: 0.45, perks: ['fasthands', 'extmag', 'hollowpoint'] },
   { id: 'odst', name: 'Orbital Drop Troopers', role: 'Shock trooper', hp: 1600, armor: 1, dmg: 1.2, blurb: 'Fast SMG trooper. Q: Stim (+fire rate, +speed) · 2: EMP.', portrait: 'assets/v3/odst_0.webp', body: 0.45, perks: ['fasthands', 'sprintboost'] },
   { id: 'spartan', name: 'Aegis Operative', role: 'Heavy hero', hp: 1800, armor: 3, dmg: 1, blurb: 'Piercing Aegis Beam melts lines of bugs. Slow to turn a crowd.', portrait: 'assets/v3/spartan_0.webp', body: 0.5, perks: ['extmag'] },
-  { id: 'knight', name: 'Knight', role: 'Swordsman', hp: 3600, armor: 3, dmg: 1, blurb: 'His longsword fells every normal bug it touches, whole packs at a time. The shield throws projectiles back and mends with every kill. No gun.', portrait: 'assets/v3/line_watch_1.webp', body: 0.5, shield: 1920 },
+  { id: 'knight', name: 'Knight', role: 'Swordsman', hp: 3600, armor: 3, dmg: 1, blurb: 'His longsword fells every normal bug it touches, whole packs at a time. The shield throws projectiles back and mends with every kill. No gun.', portrait: 'assets/v3/line_watch_1.webp', body: 0.5, shield: 1920, own: true },
+  // t257: the rest of the troops on foot, each with the weapon it carries in tower defense
+  { id: 'paladin', name: 'Paladin Captain', role: 'Hammer', hp: 4000, armor: 3, dmg: 1, blurb: 'A warhammer that shakes the ground: each blow also hurts and shoves whatever stands around it, and the overhead slam floors a whole pack. Slower than the Knight, harder on bosses. Shield, no gun.', portrait: 'assets/v3/paladin_0.webp', body: 0.5, shield: 1920, own: true, pace: 1.24 },
+  { id: 'ranger', name: 'Frontier Ranger', role: 'Archer', hp: 1400, armor: 1, dmg: 1.35, blurb: 'Longbow: hold to draw, let go to shoot. A full draw hits hardest and reaches farther than any rifle, aircraft too. Never reloads.', portrait: 'assets/v3/ranger_0.webp', body: 0.45, perks: ['hollowpoint'], own: true },
+  { id: 'musketeer', name: 'Musketeer', role: 'Musket + bayonet', hp: 1700, armor: 2, dmg: 1.2, blurb: 'One heavy ball drops a Hunter, then the ramrod. C thrusts the bayonet through whatever got too close.', portrait: 'assets/v3/line_watch_2.webp', body: 0.45, perks: ['fasthands'], own: true },
+  { id: 'monkey_soldier', name: 'Monkey Soldier', role: 'Dart thrower', hp: 1300, armor: 1, dmg: 1.3, blurb: 'The quickest on their feet. Hold to keep throwing razor darts, at short range. Never reloads.', portrait: 'assets/v3/monkey_soldier_0.webp', body: 0.4, perks: ['sprintboost', 'fasthands'], own: true },
   { id: 'warthog', name: 'Raider Buggy', role: 'Fast vehicle', hp: 2400, armor: 2, dmg: 1.1, vehicle: true, blurb: 'Fastest unit. Chaingun fires on the move — kite the swarm.', portrait: 'assets/v3/warthog_0.webp', body: 1.9 },
   { id: 'scorpion', name: 'Bulwark Scorpion', role: 'Heavy vehicle', hp: 3200, armor: 3, dmg: 0.7, vehicle: true, blurb: 'Slow tank. 90mm HE hits hardest of all and blasts whole packs; reloads slowly.', portrait: 'assets/v3/scorpion_0.webp', body: 2.5 },
 ];
 export const ovUnit = (id: string) => OV_UNITS.find((u) => u.id === id) ?? OV_UNITS[0];
+/** t257: the classes that hold a shield and a blade or hammer (Knight, Paladin). */
+export const ovShield = (id: string) => ovUnit(id).shield != null;
+/** t257: the Farmhand can't fight and nothing can hurt it, so in survival it isn't somebody to play: one follows the team and mends its towers.
+ *  followM: how far behind it stays; workM: how far from the team it goes for a damaged tower; hopM: left further behind than this, it catches up at once; mend: x its tower defense repair (towers have more health here). */
+export const HELPER = { followM: 3.2, workM: 22, hopM: 34, mend: 3 } as const;
 
 /** AI-monster bite stats (per bite; discrete hits so armour reads like it does in the main game). */
 export const OV_BITE: Record<string, { dmg: number; every: number }> = {

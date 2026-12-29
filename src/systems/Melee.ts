@@ -30,9 +30,12 @@ export const MELEE = {
   /** metres above or below that the blade still reaches */ high: 2.4,
   /** what a projectile thrown back does to the hive */ back: 420, backR: 3.2,
 } as const;
+/** t257: the Paladin's warhammer: heavier and slower than the sword. `ring`: what a blow does to whoever stands within ringM of what it hit; `slam`: an overhead
+ *  shakes the ground `ahead` metres in front, slamM around: damage, seconds of reeling, shove (m/s). In tower defense the shock is that share of the blow, over the tier's own splash. */
+export const HAMMER = { pace: 0.8, boss: 1.4, ringM: 1.7, ring: 120, ahead: 2.2, slamM: 3.6, slam: 340, reel: 1.4, shove: 11, td: 0.5 } as const;
 /** Where a hurt comes from: jaws, something thrown or fired, or a blast that washes over everything. */
 export interface HurtBy { x: number; y: number; k: 'bite' | 'shot' | 'blast'; e?: Enemy | null; /** t237: a boss's big blow: kills outright, unless a shield or blade was up against it */ slay?: boolean }
-export interface MeleeEv { t: 'swing' | 'cut' | 'block' | 'parry' | 'deflect' | 'break' | 'mend' | 'clang'; u: Unit; x: number; y: number; e?: Enemy; kill?: boolean; kind?: SwingKind }
+export interface MeleeEv { t: 'swing' | 'cut' | 'slam' | 'block' | 'parry' | 'deflect' | 'break' | 'mend' | 'clang'; u: Unit; x: number; y: number; e?: Enemy; kill?: boolean; kind?: SwingKind }
 
 export interface Fighter extends MeleeState {
   knight: boolean; hp: number; max: number; broken: boolean;
@@ -44,7 +47,9 @@ export interface Fighter extends MeleeState {
 export interface Thrust { n: number; t: number; f: Fighter | null }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Troops that fight with sword and shield by nature. */
-export const isKnight = (u: Unit) => u.data.id === 'knight' || u.data.id === 'line_watch';
+export const isKnight = (u: Unit) => u.data.id === 'knight' || u.data.id === 'line_watch' || u.data.id === 'paladin';
+/** t257: ...and who swings a warhammer instead of a sword. */
+export const isHammer = (u: Unit) => u.data.id === 'paladin';
 
 export class Melee {
   /** for the screen and the ears (Possess takes them every frame) */ ev: MeleeEv[] = [];
@@ -72,7 +77,7 @@ export class Melee {
   /** One step of a possessed fighter. Returns how fast it may walk (1 = as always). */
   step(u: Unit, dt: number): number {
     const m = u.manual; if (!m || !this.armed(u)) { if (u.mel) this.rest(u); return 1; }
-    const f = this.fighter(u), rate = u.rateMul * u.pkSwing;
+    const f = this.fighter(u), rate = u.rateMul * u.pkSwing * (isHammer(u) ? HAMMER.pace : 1);
     if (m.atk != null && m.atk !== f.n) { if (f.n >= 0) { f.next = m.atkK ?? 0; f.nextT = MELEE.buffer; } f.n = m.atk; }
     if ((f.nextT -= dt) <= 0) f.next = -1;
     f.jolt = Math.max(0, f.jolt - dt / 0.25); f.parry = Math.max(0, f.parry - dt / 0.5); f.riposteT = Math.max(0, f.riposteT - dt);
@@ -93,7 +98,7 @@ export class Melee {
         if (f.t < f.dur) break;
         f.t -= f.dur; f.k = 0;
         if (f.phase === 0) { f.phase = 1; f.dur = spec.release; f.hit.clear(); f.cuts = 0; f.aim = m.aim; this.stats.swings++; u.attackAnim = 0.18; this.say({ t: 'swing', u, x: u.x, y: u.y, kind: s }); }
-        else if (f.phase === 1) { if (order >= 0) this.begin(u, f, order, true); else { f.phase = 2; f.dur = spec.recover; } }
+        else if (f.phase === 1) { if (s === 'over' && isHammer(u)) this.slam(u, f, m.aim); if (order >= 0) this.begin(u, f, order, true); else { f.phase = 2; f.dur = spec.recover; } }
         else f.swing = null;
         if (f.phase === 2 && order >= 0) this.begin(u, f, order, false);
       }
@@ -139,7 +144,22 @@ export class Melee {
       const up = e.ov.alt != null ? e.ov.alt - this.px(0) - z - b * (g.map.mpp ?? 0.05) * 0.8 : standH(g.map, e.x, e.y) - z;
       if (up > (e.ov.alt != null ? 3.4 : MELEE.high) || up < -MELEE.high - (e.ov.alt != null ? 9 : 0)) continue;
       if (g.overrun && d > b + this.px(1) && !g.overrun.canSee(u, e, 1.5, Math.max(0.9, up + 0.9))) continue; // the wall stops the blade
-      f.hit.add(e); this.strike(u, f, e);
+      const first = !f.cuts; f.hit.add(e); this.strike(u, f, e); if (first && isHammer(u) && f.swing !== 'over' && f.swing !== 'bash') this.shock(u, f, e.x, e.y, HAMMER.ringM, HAMMER.ring, 4, 0.4);
+    }
+  }
+  /** t257: the hammer head meets the ground: everything around it is hurt, thrown back and left reeling. */
+  private slam(u: Unit, f: Fighter, aim: number) {
+    const x = u.x + Math.cos(aim) * this.px(HAMMER.ahead), y = u.y + Math.sin(aim) * this.px(HAMMER.ahead); this.say({ t: 'slam', u, x, y });
+    this.shock(u, f, x, y, HAMMER.slamM, HAMMER.slam, HAMMER.shove, HAMMER.reel); if (!this.g.isClient) this.g.fx({ kind: 'dust', x, y, r: Math.min(60, this.px(HAMMER.slamM)), color: '#d8c7a0', dur: 0.45 });
+  }
+  private shock(u: Unit, f: Fighter, x: number, y: number, rM: number, dmg: number, shove: number, reel: number) {
+    const g = this.g, ov = g.overrun, w = u.t(g), R = ov ? this.px(rM) : Math.max(this.px(rM), w.weapon.splash ?? 0), z = standH(g.map, x, y);
+    for (const e of [...g.enemies]) {
+      if (!e.alive || e.ally || f.hit.has(e) || e.ov.alt != null || e.data.flying || Math.hypot(e.x - x, e.y - y) > R + this.body(e) || Math.abs(standH(g.map, e.x, e.y) - z) > MELEE.high) continue;
+      if (ov && !ov.canSee(u, e, 1.5, 0.9)) continue; // a wall stops it
+      f.hit.add(e); const a = Math.atan2(e.y - y, e.x - x);
+      e.takeDamage(g, ov ? dmg * u.dmgMul / Math.max(1, u.ovDmg) : w.stats.damage * MELEE.td * HAMMER.td * u.dmgMul, 'melee', { x, y }, { src: u, ap: true, shieldBreak: ov ? 2 : 1 });
+      if (!e.alive) { this.stats.kills++; if (!g.isClient) this.reward(u, e); } else if (ov && !e.data.boss) { const v = this.px(shove) / (e.ov.brute ? 4 : 1); e.pushX = Math.cos(a) * v; e.pushY = Math.sin(a) * v; e.ov.biteCd = Math.max(e.ov.biteCd, reel); e.ov.dashT = 0; }
     }
   }
   private strike(u: Unit, f: Fighter, e: Enemy) {
@@ -147,7 +167,7 @@ export class Melee {
     const tough = !!e.data.boss || !!e.ov.brute || e.turnedBy >= 0, hit = { src: u, ap: true, antiAir: true, shieldBreak: 99, crit: s === 'over' };
     f.cuts++; this.stats.cuts++;
     if (ov) {
-      const dmg = s === 'bash' ? 60 : tough ? MELEE.boss * spec.boss * u.dmgMul / Math.max(1, u.ovDmg) * (f.knight ? 1 : MELEE.soldier) : (e.hp + e.shield) * 6 + 400;
+      const dmg = s === 'bash' ? 60 : tough ? MELEE.boss * spec.boss * u.dmgMul / Math.max(1, u.ovDmg) * (isHammer(u) ? HAMMER.boss : f.knight ? 1 : MELEE.soldier) : (e.hp + e.shield) * 6 + 400;
       e.takeDamage(g, dmg, 'melee', from, hit);
       if (e.alive && !e.data.boss) { const v = this.px(s === 'bash' ? 13 : 7) / (e.ov.brute ? 4 : 1); e.pushX = Math.cos(a) * v; e.pushY = Math.sin(a) * v; e.ov.biteCd = Math.max(e.ov.biteCd, s === 'bash' ? 1.3 : 0.5); e.ov.dashT = 0; }
     } else e.takeDamage(g, u.t(g).stats.damage * MELEE.td * spec.boss * u.dmgMul, 'melee', from, { ...hit, shieldBreak: 1 });
@@ -206,6 +226,7 @@ export class Melee {
     if (br && !f.broken) this.say({ t: 'break', u, x: u.x, y: u.y }); else if (!br && f.broken) this.say({ t: 'mend', u, x: u.x, y: u.y });
     f.shield = sh; f.broken = !!br; f.hp = Math.max(0, sh) * f.max; if (own) return;
     const swing = sw >= 0 ? SWING_IDS[sw] : null; if (swing && ph === 1 && (f.swing !== swing || f.phase !== 1)) this.say({ t: 'swing', u, x: u.x, y: u.y, kind: swing });
+    if (isHammer(u) && f.swing === 'over' && f.phase === 1 && ph !== 1) { const a = u.manual?.aim ?? 0; this.say({ t: 'slam', u, x: u.x + Math.cos(a) * this.px(HAMMER.ahead), y: u.y + Math.sin(a) * this.px(HAMMER.ahead) }); }
     f.swing = swing; f.phase = ph as 0 | 1 | 2; f.k = k; f.dur = du || 1; f.t = k * f.dur; f.block = bl;
   }
   /** Between two snapshots a teammate's blow carries on. */
