@@ -36,8 +36,17 @@ for (h, o), w in zip(H, wt):
     me = h.data.copy(); l = bpy.data.objects.new('l', me); bpy.context.collection.objects.link(l); n = sum(len(p.vertices) - 2 for p in me.polygons); want = max(10, BUD * 1.45 * w / S)
     if n > want: q = l.modifiers.new('d', 'DECIMATE'); q.ratio = want / n; q.use_collapse_triangulate = True; sel(l); bpy.ops.object.modifier_apply(modifier='d')
     P = TAG.get(id(o)); a = l.data.attributes.new('own', 'INT', 'FACE'); a.data.foreach_set('value', [len(L)] * len(l.data.polygons)); L.append((l, P))
-for h in hair: # hair as real little ribbons, so it can be painted from
-    c = h.copy(); c.data = h.data.copy(); bpy.context.collection.objects.link(c); sel(c); bpy.ops.object.convert(target='MESH'); H.append((bpy.context.view_layer.objects.active, None)); h.hide_render = True; print('hair faces', len(H[-1][0].data.polygons), flush=True)
+def nearest(tree, P): r = [tree.find_nearest(V(p)) for p in P]; return np.array([tuple(q[1]) for q in r]), [q[2] for q in r]
+def ribbons(h, base, pick=None, wide=0.012, long=1.0, tuft=False):
+    """Hairs as little flat blades lying along the skin: thin ones to paint from, a few broad ones that stay on the light copy."""
+    d = h.data; n = len(d.curves); m = d.curves[0].points_length; P = np.empty(n * m * 3, np.float32); d.attributes['position'].data.foreach_get('vector', P); P = P.reshape(n, m, 3); C = np.empty(n * 4, np.float32); d.attributes['hue'].data.foreach_get('color', C); C = C.reshape(n, 4)
+    if pick is not None: P, C = P[pick], C[pick]; n = len(P)
+    if tuft: P = P[:, [0, m // 2, m - 1]]; m = 3
+    P = P[:, :1] + (P - P[:, :1]) * long; N, fi = nearest(base, P[:, 0]); D = P[:, -1] - P[:, 0]; S = np.cross(D, N); S /= np.linalg.norm(S, axis=1, keepdims=True) + 1e-9; w = np.linspace(1, 0.12, m)[None, :, None] * wide / 2; A = P - S[:, None] * w; B = P + S[:, None] * w; Q = np.stack([A, B], 2).reshape(-1, 3)
+    f = [(i * 2 * m + 2 * k, i * 2 * m + 2 * k + 1, i * 2 * m + 2 * k + 3, i * 2 * m + 2 * k + 2) for i in range(n) for k in range(m - 1)]; me = bpy.data.meshes.new('hair'); me.from_pydata(Q.tolist(), [], f); me.update(); o = bpy.data.objects.new('hair', me); bpy.context.collection.objects.link(o)
+    a = me.color_attributes.new('hue', 'FLOAT_COLOR', 'POINT'); g = np.repeat(np.linspace(0.55, 1.18, m)[None, :, None], 2, 2).reshape(1, -1, 1); a.data.foreach_set('color', np.concatenate([np.clip(C[:, None, :3] * g, 0, 1), np.ones((n, 2 * m, 1))], 2).astype(np.float32).ravel()); return o, fi, m
+for h in hair:
+    skin_ = [q for q, o in H if o is not None]; o, _, _ = ribbons(h, BVHTree.FromPolygons(*(lambda V_, F_: (V_, F_))(*(lambda L_: ([tuple(v.co) for q in L_ for v in q.data.vertices], [tuple(i + b for i in p.vertices) for q, b in zip(L_, np.cumsum([0] + [len(q.data.vertices) for q in L_[:-1]]).tolist()) for p in q.data.polygons]))(skin_)))); o.data.materials.append(h.data.materials[0]); H.append((o, None)); h.hide_render = True; print('hair blades', len(o.data.polygons), flush=True)
 def bvh(obs): 
     from mathutils.bvhtree import BVHTree; vs, fs, n = [], [], 0
     for o in obs: vs += [tuple(v.co) for v in o.data.vertices]; fs += [tuple(i + n for i in p.vertices) for p in o.data.polygons]; n = len(vs)
@@ -121,8 +130,11 @@ from PIL import Image
 A = nd.gaussian_filter(A[..., :1], (0.8, 0.8, 0)); g = lambda a, s: np.stack([nd.gaussian_filter(a[..., j], s) for j in range(3)], -1); C = np.clip(C * ((0.80 + 0.22 * A) if wing else (0.42 + 0.62 * A)), 0, 1); C = np.clip(C + 0.30 * (C - g(C, 1.2)), 0, 1); gr = C.mean(-1, keepdims=True); C = np.clip(gr + (C - gr) * 1.06, 0, 1)
 Image.fromarray((C[::-1] * 255 + .5).astype(np.uint8)).save(f'{out}/{key}_col.png'); Image.fromarray((N[::-1] * 255 + .5).astype(np.uint8)).save(f'{out}/{key}_nrm.png')
 # 5. a few hundred tufts that stand off the fur, coloured like the hair under them
-if key.startswith('dart') and hair:
-    pass
+for h in hair:
+    n = len(h.data.curves); rr = np.random.default_rng(5); pick = np.sort(rr.choice(n, min(n, int(os.environ.get('TUFTS', 1300))), replace=False)); tr = bvh([low]); o, fi, m = ribbons(h, tr, pick, 0.075, 1.25, True); uv = me.uv_layers['UVMap'].data; at = [np.mean([uv[l].uv[:] for l in me.polygons[f].loop_indices], 0) for f in fi]
+    u = o.data.uv_layers.new(name='UVMap'); o.data.color_attributes.remove(o.data.color_attributes['hue']); o.data.materials.append(pm); per = (m - 1) * 4; u.data.foreach_set('uv', np.repeat(np.array(at, np.float32), per, 0).ravel())
+    for p in o.data.polygons: p.use_smooth = True
+    sel(o, low); bpy.ops.object.join(); low = bpy.context.view_layer.objects.active; me = low.data; tris_ = sum(len(p.vertices) - 2 for p in me.polygons)
 def write(ob, name): 
     me = ob.data; me.transform(Matrix.Translation(-OFF)); me.transform(Matrix.Scale(SC, 4)); return ob
 write(low, 'near'); obs = [low]

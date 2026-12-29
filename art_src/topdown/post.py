@@ -1,6 +1,6 @@
 """The finish for the pictures of topcam.shoot, and their sheets.
 python post.py look out.png W cols prefix_nn... shows pictures on the map's own ground."""
-import sys, os
+import sys, os, math
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -41,7 +41,7 @@ def sheet(out, key, prefixes, W, mid, ppu, q=74, st=0.6, n=16, under=None, thin=
                 bb = (im.getchannel('A') if k == 1 else im).point(lambda v: 255 if v > 5 else 0).getbbox() or (0, 0, 2, 2); bb = (max(0, bb[0] - 1), max(0, bb[1] - 1), min(im.width, bb[2] + 1), min(im.height, bb[3] + 1)); a = im.crop(bb)
                 if k == 2: b = Image.new('RGBA', a.size, (0, 0, 0, 255)); b.putalpha(a); a = b
                 cx, cy = W / 2, W / 2 + mid * W / WU[key.rsplit('_', 1)[0] if key not in WU else key]; cuts.append((k, a, round(bb[0] * k - cx, 1), round(bb[1] * k - cy, 1)))
-    cuts.sort(key=lambda c: c[0]); at, w, h = pack([(c[1].width + 1, c[1].height + 1) for c in cuts], 1400); o = Image.new('RGBA', (w, h)); flat = []
+    cuts.sort(key=lambda c: c[0]); bx = [(c[1].width + 1, c[1].height + 1) for c in cuts]; at, w, h = pack(bx, max(1400, int(math.sqrt(sum(a * b for a, b in bx) * 1.12)))); o = Image.new('RGBA', (w, h)); flat = []
     for (k, a, ox, oy), (x, y) in zip(cuts, at): o.paste(a, (x, y)); flat += [x, y, a.width, a.height, round(ox), round(oy)]
     o.save(f'{out}/{key}.webp', quality=q, method=6, alpha_quality=50); print(key, o.size, os.path.getsize(f'{out}/{key}.webp') // 1024, 'K', len(prefixes) * n, 'frames', flush=True); return {'c': len(prefixes), 'n': n, 'u': ppu, 'r': flat}
 WU = {}
