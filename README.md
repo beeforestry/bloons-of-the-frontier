@@ -722,6 +722,12 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
+### Displaced terrain and instanced rocks (t249)
+- `src/fps/relief.ts`. **Cliffs**: the triangles of steep natural ground are split down to about 40 cm (95 cm on Medium) and pushed along the surface by layered noise: rock beds, buttresses, chips. Walls and paving are left alone and nothing cracks at the seams. Drawn only; collision keeps the lidar heights.
+- **Dunes** on Isla de Cabras' sand, up to about 45 cm, in the heights themselves, so feet and props follow. Flat around the base and pads.
+- **Rocks**: boulders and stones along cliff feet, the waterline and riprap, instanced, a detailed mesh near you and a light one farther out; wet and dark at the water. No collision, so they keep off level ground.
+- Switches: Graphics menu, "Displaced terrain" (Medium and up) and "Rocks and debris" (Medium and up; about a third as many on Medium and on phones). Covered by `tests/e2e_graphics.mjs`.
+
 ### Lighthouses everywhere, and missiles that go up and come down (t247)
 - **Harbor Beacon on land.** It used to stand only on water or right at the shore, which left El Morro without a useful spot. Now any dry ground that takes a tower takes a lighthouse (`Game.surfaceOk`, `placeOn: 'amphibious'`); water and shores still work, the bugs' path never does. While you place it the map tints water blue and land gold. Its beam leaves the lantern on the big maps too.
 - **In every survival mode.** It joins the survivor shop for 550 ★ (2,200 in Hive Rounds): timed Overrun, no limit, Hive Rounds and Last Signal. Measured like the t192 towers: 23 damage per second on one pinned Hunter once the beam is hot, 11 with eight around it (the light loses its heat when it changes target), 429 / 293 on the free-roaming pack (El Morro / Isla de Cabras).

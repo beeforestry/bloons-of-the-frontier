@@ -121,6 +121,7 @@ import { N8AOPass } from 'n8ao';
 import { resolveGfx, readGfx } from '../ui/gfx';
 import { openGraphics } from '../ui/GraphicsMenu';
 import { Perf } from './perf';
+import { dunes } from './relief';
 import { gfxChunks, freeChunks } from './gfxChunks';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
@@ -861,14 +862,19 @@ export class Possess {
     });
   }
   private cabras: CabrasSet | null = null;
+  private get landOpts() { return { displace: this.gfx.on.displace, rocks: (this.gfx.on.rocks ? (this.touch || this.vm.quality !== 'high' ? 1 : 2) : 0) as 0 | 1 | 2 }; }
   /** t99: Isla de Cabras — the 0.5 m lidar + El Canuelo fine grid replaces the 3 m terrain in first person; El Morro across the bay. */
   private addCabras(f: CabrasGrid) {
     if (!this.alive) return;
     const g = this.g, W = g.map.width, H = g.map.height;
     setFineHeights(g.map.id, this.land.fine = (x, y) => cabrasH(f, x, y)); this.fort = f;
+    { // t249 dunes: in the heights, drawn and walked on; the grid is kept between visits, so what they add is taken off first
+      const fd = f as CabrasGrid & { dune?: Float32Array }, was = fd.dune, hs = new Set([f.h, f.walk ?? f.h]); if (was) for (const h of hs) for (let k = 0; k < h.length; k++) h[k] -= was[k]; fd.dune = undefined;
+      if (this.gfx.on.displace) { const spots = [g.hq, ...g.pads].map((p) => [p.x, p.y]), add = fd.dune = dunes(f.h, (k) => f.fl[k] === 3, CABRAS, S, 0.35, (x, y) => { let n = 1e9; for (const [a, b] of spots) n = Math.min(n, Math.hypot(a - x, b - y) * S); return Math.max(0, Math.min(1, (n - 9) / 8)); }); for (const h of hs) for (let k = 0; k < h.length; k++) h[k] += add[k]; }
+    }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
-    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, f.fl, { win: CABRAS, ext: true, skipBelow: -3.2, quadBelow: -1.5 }); mesh.name = 'cabras3d'; this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh;
+    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, f.fl, { win: CABRAS, ext: true, skipBelow: -3.2, quadBelow: -1.5, ...this.landOpts }); mesh.name = 'cabras3d'; this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh;
     const geo = this.floorGeo, T = g.map.terrain!;
     if (geo) { // sink the 3 m lidar floor under the fine window (its border ring keeps the seam closed)
       const pos = geo.attributes.position as THREE.BufferAttribute, x0 = CABRAS.x0 * S, z0 = CABRAS.y0 * S, x1 = (CABRAS.x0 + (CABRAS.cols - 1) * CABRAS.step) * S, z1 = (CABRAS.y0 + (CABRAS.rows - 1) * CABRAS.step) * S;
@@ -900,7 +906,7 @@ export class Possess {
     { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
-    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
+    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis, ...this.landOpts }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
     // sink the coarse lidar floor under the fort window (keep its border ring so the seam stays closed)
     const geo = this.floorGeo, T = g.map.terrain!;
     if (geo) {
@@ -2339,7 +2345,7 @@ export class Possess {
     this.vm.fineOk = this.fineOk;
   }
   /** t248 test hook: settings, frame times, GPU time per pass, resolution scale. */
-  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
+  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
   /** t108 test hook: most texture samplers any linked program uses vs the GPU limit. */
   samplerAudit() {
     const gl = this.renderer.getContext(); let max = 0, name = '';
