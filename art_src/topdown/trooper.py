@@ -4,9 +4,9 @@ from parts import *
 V = Vector; W, MID = 7.0, -0.5
 def build(look, pose):
     reset(); walk = pose < 6; ph = pose / 6 * math.tau; st = math.sin(ph) if walk else 0.45; bob = 0.06 * abs(math.cos(ph)) if walk else 0
-    A = paint('armour', *(('#9a9c5c', '#626538', '#f0eebc'), ('#8c9a66', '#56623e', '#eaf2c4'), ('#5b626c', '#343a43', '#c4d0de'))[look], rough=0.55, grime=0.4, wear=0.9, panel=0.7)
+    A = paint('armour', *(('#7e7e4c', '#4c4c2b', '#d8d2a0'), ('#6f7c58', '#434e36', '#cfd8b2'), ('#5b626c', '#343a43', '#c4d0de'))[look], rough=0.55, grime=0.4, wear=0.9, panel=0.7)
     U = paint('cloth', *(('#5f6238', '#3b3e22', '#a0a468'), ('#555a3a', '#343824', '#9aa070'), ('#383c42', '#212429', '#7c848e'))[look], rough=0.95, grime=0.4, wear=0.3); K = paint('gun', '#3c4046', '#212428', '#a8b0ba', rough=0.45, metal=0.3, grime=0.2, wear=0.9); P = paint('pack', *(('#6a5a38', '#443820', '#b8a470'), ('#4f5c40', '#303a28', '#a4b48c'), ('#2f3338', '#1a1d21', '#7a8490'))[look], rough=0.8, grime=0.4, wear=0.6)
-    M = paint('mark', *(('#e8e2c8', '#b0a888', '#ffffff'), ('#2f86dc', '#174a86', '#a8d8ff'), ('#f08a1e', '#9a4a0a', '#ffd08a'))[look], rough=0.6, grime=0.2, wear=0.4); VZ = glow('glow', *(('#ff9a1e', '#ffe08a'), ('#ff9a1e', '#ffe08a'), ('#1e9aff', '#a8e4ff'))[look], 1.9)
+    M = paint('mark', *(('#e8e2c8', '#b0a888', '#ffffff'), ('#2f86dc', '#174a86', '#a8d8ff'), ('#f08a1e', '#9a4a0a', '#ffd08a'))[look], rough=0.6, grime=0.2, wear=0.4); VZ = glow('glow', *(('#ff7a10', '#ffb84a'), ('#ff7a10', '#ffb84a'), ('#1e9aff', '#a8e4ff'))[look], 1.4)
     for s in (1, -1): # legs
         q = st * s; x = q * 0.80; up = 0.30 * max(0, math.cos(ph) * s) if walk else 0
         limb([(0.0, s * 0.32, 1.35 + bob), (x * 0.55 + 0.20 + up * 0.5, s * 0.46, 0.80 + up * 0.6), (x, s * 0.50, 0.24 + up)], [0.32, 0.27, 0.21], U); blob((x * 0.55 + 0.32 + up * 0.5, s * 0.47, 0.82 + up * 0.6), (0.20, 0.22, 0.24), A); box((x + 0.16, s * 0.52, 0.16 + up), (0.72, 0.36, 0.30), K, 0.09)

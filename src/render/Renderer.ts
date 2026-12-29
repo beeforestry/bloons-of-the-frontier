@@ -9,7 +9,7 @@ import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
 import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
-import { BUGS, SCOUT, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, topArt, topFrame, type TopArt } from './topArt';
+import { BUGS, SCOUT, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, clearTopCache, halfOf, topArt, topFrame, type TopArt } from './topArt';
 import { NUKE } from '../data/abilities';
 import { buildMark, PATHS, upCount, type Up } from '../data/paths';
 import { isDiscovered } from '../data/recipes';
@@ -126,7 +126,7 @@ export class Renderer {
   constructor(readonly canvas: HTMLCanvasElement, readonly g: Game) {
     this.ctx = canvas.getContext('2d')!;
     canvas.addEventListener('contextlost', (e) => { e.preventDefault(); this.lost = true; console.warn('[render] 2D canvas context lost'); });
-    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); this.roadCol = ''; });
+    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); this.roadCol = ''; });
     this.resize();
     this.cam.zoom = this.minZoom; this.clamp();
   }
@@ -906,12 +906,13 @@ export class Renderer {
   /** One picture of a sheet with its spot on the ground at (x, y); k = map px per picture px. `sh` = its shadow instead. */
   private putTop(c: CanvasRenderingContext2D, t: TopArt, pose: number, heading: number, x: number, y: number, k: number, sh = false) {
     const f = topFrame(t.s, pose, heading), o = ((sh ? t.s.c * t.s.n : 0) + f.i) * 6, r = t.s.r, w = r[o + 2], h = r[o + 3], q = sh ? 2 * k : k; if (!(w > 0)) return;
-    c.save(); c.translate(x, y); if (Math.abs(f.turn) > 0.004) c.rotate(f.turn); c.drawImage(t.im, r[o], r[o + 1], w, h, r[o + 4] * k, r[o + 5] * k, w * q, h * q); c.restore();
+    c.save(); c.translate(x, y); if (Math.abs(f.turn) > 0.004) c.rotate(f.turn); const far = c === this.ctx && k * this.sk * this.cam.zoom * this.dpr < 0.6, z = far ? 0.5 : 1; c.drawImage(far ? halfOf(t) : t.im, r[o] * z, r[o + 1] * z, w * z, h * z, r[o + 4] * k, r[o + 5] * k, w * q, h * q); c.restore();
   }
   /** A unit from above: soft dark where it touches the ground, its shadow down the sun's way, then itself. `up` = px it flies above the ground. Lit up when it is hit. */
-  private drawTop(t: TopArt, pose: number, heading: number, x: number, y: number, k: number, wide: number, up = 0, flash = 0, col?: string) {
-    const c = this.ctx, ga = c.globalAlpha; if (!up) this.shadowAt(x, y, wide * 0.42, wide * 0.34, 0.34);
-    c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; y -= up * LIFT; if (col) t = { im: tintOf(t.im, col), s: t.s }; this.putTop(c, t, pose, heading, x, y, k);
+  private drawTop(t: TopArt, pose: number, heading: number, x: number, y: number, k: number, wide: number, up = 0, flash = 0, col?: string, feet = true) {
+    const c = this.ctx, ga = c.globalAlpha, plain = !feet && this.quality >= 2; if (!feet && this.quality) heading = Math.round(heading / (TAU / t.s.n)) * (TAU / t.s.n); // (a slow device: bugs turn in steps, then their shadow is a plain spot)
+    if (plain || (!up && feet)) this.shadowAt(x + SUN.x * up, y + SUN.y * up, wide * 0.42, wide * 0.34, 0.34);
+    if (!plain) { c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; } y -= up * LIFT; if (col) t = { im: tintOf(t.im, col), s: t.s }; this.putTop(c, t, pose, heading, x, y, k);
     if (flash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * Math.min(1, flash); this.putTop(c, t, pose, heading, x, y, k); c.globalCompositeOperation = 'source-over'; c.globalAlpha = ga; }
   }
   /** One picture cut out of its sheet (the bits a dead bug breaks into). */
@@ -1384,12 +1385,12 @@ export class Renderer {
 
   /** A trooper seen from above: he walks the way he goes and turns to what he shoots at. False = no pictures. */
   private unitTop(u: Unit, key: string, st: { walk: number; moving: number; ang?: number }, vis: TierVisual, sel: boolean): boolean {
-    const t = topArt(key); if (t === null) return false; const c = this.ctx, z = vis.scale ?? 1, x = u.x, y = u.y + 8, W = 30 * z, pu = Math.max(u.hitPulse, u.squad.pulse), atk = u.attackAnim > 0 ? Math.min(1, u.attackAnim / 0.18) : 0;
+    const t = topArt(key); if (t === null) return false; const c = this.ctx, z = vis.scale ?? 1, x = u.x, y = u.y + 8, W = 36 * z, pu = Math.max(u.hitPulse, u.squad.pulse), atk = u.attackAnim > 0 ? Math.min(1, u.attackAnim / 0.18) : 0;
     if (vis.glow) { c.fillStyle = vis.glow + '38'; c.beginPath(); c.ellipse(x, y, W * 0.62, W * 0.56, 0, 0, 7); c.fill(); }
     if (sel || pu > 0) { c.strokeStyle = u.squad.pulse > u.hitPulse ? `rgba(127,232,255,${0.5 + pu * 0.5})` : u.hitPulse > 0 ? `rgba(255,${Math.round(200 - pu * 140)},${Math.round(200 - pu * 140)},${0.55 + pu * 0.45})` : '#7fd3ff'; c.lineWidth = 2 + pu * 2; c.beginPath(); c.ellipse(x, y, W * 0.66 + pu * 6, W * 0.6 + pu * 5, 0, 0, 7); c.stroke(); }
     const look = u.manual?.aim ?? u.netAim ?? (this.g.time - u.aimedT < 0.7 ? u.aimed : null), a = this.face(u, look ?? (st.moving > 0.3 ? st.ang ?? null : null), 16, u.facing < 0 ? Math.PI - 0.5 : 0.5);
     if (t) {
-      const walk = st.moving > 0.3, pose = walk ? ((Math.floor((st.walk / 0.22 / (TROOP.stride * SCALE.sprite)) * 6) % 6) + 6) % 6 : TROOP.aim; this.drawTop(t, pose, a, x - Math.cos(a) * atk * 1.6, y - Math.sin(a) * atk * 1.6, z / TOP_SHARP, W);
+      const walk = st.moving > 0.3, pose = walk ? ((Math.floor((st.walk / 0.22 / (TROOP.stride * SCALE.sprite)) * 6) % 6) + 6) % 6 : TROOP.aim; this.drawTop(t, pose, a, x - Math.cos(a) * atk * 1.6, y - Math.sin(a) * atk * 1.6, z * TROOP.ppu / t.s.u, W);
       if (atk > 0.35) { const [f, s, h] = TROOP.muzzle, q = TROOP.ppu * z, ca = Math.cos(a), sa = Math.sin(a); this.additive(IMG.fx_muzzle, x + (ca * (f + 0.4) - sa * -s) * q, y + (sa * (f + 0.4) + ca * -s) * q * TIDE.squash - h * q * LIFT, 15 + (vis.level ?? 0) * 3, a, atk); }
       unitWalkDrawn[walk ? 'walk' : 'other']++;
     } else this.shadowAt(x, y, W * 0.4, W * 0.34, 0.4);
@@ -1438,7 +1439,7 @@ export class Renderer {
     if (above !== null) { // seen from above: it turns the way it goes, on its own legs or wings
       const B = BUGS[d.sprite]; w = h = B.wide; footY = e.y; const ws = this.ewalk.get(e.uid) ?? { x: e.x, y: e.y, d: 0 }; ws.d += Math.min(40, Math.hypot(e.x - ws.x, e.y - ws.y)); ws.x = e.x; ws.y = e.y; this.ewalk.set(e.uid, ws); if (this.ewalk.size > 3000) this.ewalk.clear();
       const go = B.beat ? time * B.beat : -ws.d / (B.stride * SCALE.sprite) - (e.blockedBy ? time * 2 : 0), pose = Math.floor((((go % 1) + 1) % 1) * B.poses), a = this.face(e, e.ang, 12) + (e.blockedBy ? Math.sin(time * 14) * 0.1 : 0), up = B.fly ? B.fly + Math.sin(time * 3.1) * 4 : 0;
-      if (above) this.drawTop(above, pose, a, e.x, e.y, (e.scaleMul || 1) / TOP_SHARP, w, up, e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined); else this.shadowAt(e.x, e.y, w * 0.4, w * 0.3, 0.4);
+      if (above) this.drawTop(above, pose, a, e.x, e.y, (e.scaleMul || 1) / TOP_SHARP, w, up, e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined, false); else this.shadowAt(e.x, e.y, w * 0.4, w * 0.3, 0.4);
     } else if (bug) {
       [w, h] = this.fitWH(im, d.size * 1.15);
       footY = e.y + h * 0.42;

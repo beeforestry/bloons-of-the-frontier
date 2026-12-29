@@ -47,7 +47,7 @@ def sheet(out, key, prefixes, W, mid, ppu, q=74, st=0.6, n=16, under=None, thin=
     for p in prefixes:
         for i in range(n):
             c, s = finish(f'{p}_{i:02d}', W, st)
-            if thin: qa = np.asarray(c).astype(np.float32); wa = np.clip((qa[..., :3].min(-1) - 135) / 50, 0, 1); qa[..., 3] *= 1 - 0.42 * wa; c = Image.fromarray(qa.astype(np.uint8), 'RGBA') # wings let the ground through
+            if thin: qa = np.asarray(c).astype(np.float32); wa = np.clip((qa[..., :3].min(-1) - 135) / 50, 0, 1); qa[..., 3] *= 1 - 0.28 * wa; c = Image.fromarray(qa.astype(np.uint8), 'RGBA') # wings let the ground through
             if under: u = Image.new('RGBA', (W, W), SHADE + (255,)); u.putalpha(Image.open(f'{p}_{i:02d}_{under}.png').convert('L').resize((W, W), Image.LANCZOS).point(lambda v: int(v * 0.45))); u.alpha_composite(c); c = u
             for im, k in ((c, 1), (s, 2)):
                 bb = (im.getchannel('A') if k == 1 else im).point(lambda v: 255 if v > 5 else 0).getbbox() or (0, 0, 2, 2); bb = (max(0, bb[0] - 1), max(0, bb[1] - 1), min(im.width, bb[2] + 1), min(im.height, bb[3] + 1)); a = im.crop(bb)

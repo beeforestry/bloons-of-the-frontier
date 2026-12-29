@@ -10,9 +10,16 @@ export const TOP = DATA as Record<string, TopSheet>;
 export const TOP_SHARP = 2.1;
 /** How dark a shadow is (the same as the battleship's). */
 export const TOP_SHADE = 0.5;
-export interface TopArt { im: Img; s: TopSheet }
+export interface TopArt { im: Img; s: TopSheet; half?: Img }
 /** The sheet of a unit's look: undefined = on its way (or there is none by that name: ask `TOP` first), null = it can't be had. */
-export function topArt(key: string): TopArt | undefined | null { const s = TOP[key]; if (!s) return null; const im = lazyImg('top/' + key); return im ? { im, s } : im === null ? null : undefined; }
+export function topArt(key: string): TopArt | undefined | null { const got = ready.get(key); if (got) return got; const s = TOP[key]; if (!s) return null; const im = lazyImg('top/' + key); if (!im) return im; const t: TopArt = { im, s }; ready.set(key, t); return t; }
+const ready = new Map<string, TopArt>();
+/** The sheet at half size, for when the map is seen from far: calmer edges and less to draw (made once). */
+export function halfOf(t: TopArt): Img {
+  if (t.half) return t.half; const b = document.createElement('canvas'); b.width = Math.ceil(t.im.width / 2); b.height = Math.ceil(t.im.height / 2); const x = b.getContext('2d')!; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(t.im, 0, 0, t.im.width / 2, t.im.height / 2); return (t.half = b);
+}
+/** After a GPU reset the half size copies come back blank. */
+export function clearTopCache() { for (const t of ready.values()) t.half = undefined; }
 /** The picture for a pose and a heading, and how far it still has to be turned (rad). */
 export function topFrame(s: TopSheet, pose: number, heading: number): { i: number; turn: number } {
   const st = (Math.PI * 2) / s.n, q = heading / st, k = Math.round(q); return { i: Math.max(0, Math.min(s.c - 1, pose)) * s.n + (((k % s.n) + s.n) % s.n), turn: (q - k) * st };
@@ -20,7 +27,7 @@ export function topFrame(s: TopSheet, pose: number, heading: number): { i: numbe
 /** Map px per unit of the model, and what the renderer has to know of each kind. */
 export const SCOUT = { ppu: 17.5, draw: 0.35, throw: 0.2 } as const;
 /** Troopers: poses 0-5 = one stride (px of map walked per stride), 6 = standing and aiming; where the muzzle is (units ahead, to the side, up). */
-export const TROOP = { ppu: 11.5, stride: 37, aim: 6, muzzle: [2.24, -0.42, 2.15] as [number, number, number] } as const;
+export const TROOP = { ppu: 14, stride: 45, aim: 6, muzzle: [2.24, -0.42, 2.15] as [number, number, number] } as const;
 /** Bugs: poses, px walked per stride (0 = wings: beats per second), how high it flies (px), how wide it is (map px). */
 export const BUGS: Record<string, { poses: number; stride: number; beat?: number; fly: number; wide: number }> = {
   bug_scavenger: { poses: 6, stride: 14, fly: 0, wide: 35 }, bug_gargoyle: { poses: 4, stride: 0, beat: 7, fly: 46, wide: 62 },
