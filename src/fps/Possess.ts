@@ -55,6 +55,7 @@ import { PCOLORS } from '../core/players';
 import { NameTags } from './nameTags';
 import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
+import { MobShade } from './mobShade';
 import { groundH, heights, standH, setFineHeights, setRoof, setLofts, onStairs, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
@@ -1256,7 +1257,7 @@ export class Possess {
     const meshes = parts.map((p) => {
       if (walk) p.geometry.setAttribute('aWalk', walk); if (cripple) p.geometry.setAttribute('aCripple', cripple); if (on) p.geometry.setAttribute('aGait', on); if (step) p.geometry.setAttribute('aStep', step);
       const im = new THREE.InstancedMesh(p.geometry, gait ? walkMaterial(p.material, box!, gait === 'biped') : p.material, cap); im.count = 0; im.frustumCulled = false; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
-      if (p.material.userData.creature) { im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = depthFor(p.geometry); }
+      if (p.material.userData.creature) { im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = depthFor(p.geometry); } else if (!gait && !p.material.transparent) im.castShadow = true; // the balloons
       this.scene.add(im); return im;
     });
     return { meshes, walk, cripple, on, step };
@@ -1308,6 +1309,25 @@ export class Possess {
   }
   // ------------------------------------------------------------------ t244 Bramblehead
   /** t255 */ private shells3d: Shells3d | null = null; /** t256: what rescue.ts is shown at the end of a timed match */ private upRun: RescueRun | null = null;
+  private shade: MobShade | null = null; private shapes = new Map<string, [number, number]>(); /** half the length and width of a mob, m: its model's, else its hit circle's */
+  private shapeOf(e: Enemy, k: number): [number, number] {
+    const id = e.data.id, set = this.enemySets.get(id), tpl = this.bossTpl.get(id), key = set?.glb ?? (tpl ? id : ''); let q = this.shapes.get(key);
+    if (!q && key) { const b = new THREE.Box3(), s = new THREE.Vector3(); if (tpl) b.setFromObject(tpl); else for (const m of set!.parts) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox!); } b.getSize(s); this.shapes.set(key, q = [s.x * 0.48, s.z * 0.42]); } // (legs and tips reach further than the dark does)
+    const r = enemyR(e); return q ? [Math.max(0.25, q[0] * k), Math.max(0.22, q[1] * k)] : [r, r * 0.8];
+  }
+  /** Phones and Low have no sun shadows: every mob gets a patch on the ground instead (mobShade.ts). */
+  private syncShade(me: unknown) {
+    if (this.renderer.shadowMap.enabled) { if (this.shade) this.shade.mesh.visible = false; return; }
+    const g = this.g, h = (x: number, z: number) => standH(g.map, x / S, z / S), sh = (this.shade ??= new MobShade(this.scene, g.light === 'night' ? 0.42 : 0.68)); sh.begin(this.sunDir);
+    for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) {
+      if (!e.alive || (e === me && (!this.third || this.hideMe)) || e.data.ship) continue; const d = e.data, x = e.x * S, z = e.y * S, gh = standH(g.map, e.x, e.y), bloon = d.family === 'bloon', m = this.bossModels.get(e), big = !!(d.boss || d.id === 'moab' || d.id === 'bramble' || d.air);
+      if (d.nest) { sh.put({ x, z, up: 0, ang: 0, hl: 3, hw: 3 }, h); continue; }
+      if (d.vine === 'wall') { sh.put({ x, z, up: 0, ang: e.ang + Math.PI / 2, hl: e.hunt ? 1.2 : 3, hw: 0.8 }, h); continue; }
+      const k = m ? m.scale.x : bloon ? (enemyR(e) / 0.62) * 0.95 : big ? Math.max(1, d.radius * SZ * 0.9) : Math.max(0.6, d.radius * SZ * 1.6) * (e.ov.brute ? SURV.bruteScale : 1), [hl, hw] = this.shapeOf(e, k);
+      const air = bloon || d.air || !!d.vine, y = m ? m.position.y : air ? this.ey(e) : gh; sh.put({ x, z, up: Math.max(0, y - gh - (air ? hw * 0.8 : 0)), ang: e.ang, hl, hw }, h);
+    }
+    sh.end();
+  }
   private nests3d: Nests3d | null = null; private nestList: Enemy[] = []; /** t251: seconds to the next puff from a blimp that is badly hurt */ private smokeT = 0;
   private rift3d: Rift3d | null = null; private riftFx: RiftFx = { puff: (x, y, z, c, size, life, rise) => this.impacts.puff(new THREE.Vector3(x, y, z), c, size, life, rise), burst: (x, y, z, c, n, sz) => this.burst(x, y, z, c, n, sz) }; // t246
   private vines3d: Vines3d | null = null; private vWalls: VWall[] = []; private vBombs: VBomb[] = []; private vHit = new WeakMap<Enemy, { hp: number; at: number }>();
@@ -3039,7 +3059,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.vines3d || this.vWalls.length || this.vBombs.length || g.vines.busy) (this.vines3d ??= new Vines3d(this.scene)).sync(this.vWalls, this.vBombs, g.vines.shown(), S, g.time, (x, y) => standH(g.map, x, y));
     this.vWalls.length = this.vBombs.length = 0; this.shells3d?.end(g.paused ? 0 : dt);
     if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
-    this.charmRings(g);
+    this.syncShade(me); this.charmRings(g);
     this.syncWeakspots(dt, live);
     // popped / killed since last frame -> burst of bits
     for (const [e, p] of this.seen) if (!live.has(e)) { this.seen.delete(e); if (!this.dyingUids.has(e.uid)) this.burst(p.x, p.y, p.z, p.c, e.data.boss ? 30 : 8); } // t107: kills already broke apart

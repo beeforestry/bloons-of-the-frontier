@@ -54,6 +54,7 @@
     "test:graphics": "node tests/e2e_graphics.mjs",
     "test:rift": "npx tsx tests/rift_unit.ts",
     "test:bloons3d": "npx tsx tests/bloon_mesh_unit.ts",
+    "test:shade": "npx tsx tests/mob_shade_unit.ts",
     "test:nests": "npx tsx tests/nests_unit.ts",
     "test:uplink": "npx tsx tests/uplink_unit.ts",
     "test:boss": "npx tsx tests/boss_places_unit.ts",
