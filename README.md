@@ -722,6 +722,12 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
+### God rays, depth of field, motion blur (t252)
+- One pass, `src/fps/cinePass.ts`, between the world and the weapon in your hands, so the gun stays sharp. High and Ultra only; it draws nothing while none of the three has anything to do.
+- **God rays**: a half-size buffer marches towards the sun (or the moon) and counts the open sky it passes. Strength and colour follow the hour. Only when you look roughly towards the sun.
+- **Depth of field**: while you aim down the sights. A scope's picture stays sharp. It uses ambient occlusion's depth picture, so it needs that switch on too.
+- **Motion blur**: from the turn of the camera. Off in every preset; players switch it on by hand.
+
 ### Puddles after the rain (t251)
 - Standing water on level paving and earth (little on lawns), with damp ground round it: `PUD` in `src/fps/groundTex.ts`, part of the ground shader, so no extra pass. It mirrors the photographed sky with the hour's colours, not the walls or units around it.
 - How much is left depends on the time of day: most in the morning, some at sunset and at night, a few by day. Switch: "Puddles and damp stone" (Medium and up on computers, High and up on phones).

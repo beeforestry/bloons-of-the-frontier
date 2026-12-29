@@ -118,6 +118,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Look } from './grade';
 import { N8AOPass } from 'n8ao';
+import { CinePass } from './cinePass';
 import { resolveGfx, readGfx } from '../ui/gfx';
 import { openGraphics } from '../ui/GraphicsMenu';
 import { Perf } from './perf';
@@ -2206,7 +2207,7 @@ export class Possess {
   private resize = () => { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(this.pr); this.composer?.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); };
 
   // ------------------------------------------------------------------ per-frame
-  private last0 = performance.now(); private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null; private ao: N8AOPass | null = null;
+  private last0 = performance.now(); private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null; private ao: N8AOPass | null = null; private cine: CinePass | null = null;
   private envRT: THREE.WebGLRenderTarget | null = null; private floraGrp: THREE.Group | null = null; private lodT = 0;
   /** t51 post: two render passes (world, then viewmodel over cleared depth) + half-res bloom + ACES output. High quality only. */
   private buildPost() {
@@ -2233,13 +2234,17 @@ export class Possess {
         this.ao = ao; comp.addPass(ao);
       } catch { comp.addPass(world); }
     } else comp.addPass(world);
+    if (on.rays || on.dof || on.motion) { // t252
+      const lk = this.lowSun, night = !!this.night;
+      this.cine = new CinePass(c, { rays: on.rays, dof: on.dof, motion: on.motion, depth: () => this.ao?.beautyRenderTarget.depthTexture ?? null, sun: this.sunDir.clone().normalize(), colour: new THREE.Color(night ? 0x8fa6d8 : lk?.sun ?? 0xfff0d8), strength: night ? 0.7 : lk ? 1.35 : 0.6 }); comp.addPass(this.cine);
+    }
     comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook?.info.on || this.fpLook?.info.lens ? this.fpLook.pass() : new OutputPass());
-    for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
+    for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.cine ? 'camera' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
     this.composer = comp;
   }
   readonly gfx = resolveGfx(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); private perf!: Perf; private prMax = 1; private showPerf = !!readGfx().perf;
   /** t248: anything that needs the picture after it is drawn (ambient occlusion, bloom, lens). */
-  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens); }
+  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.dof || o.motion); }
   private get fewFx() { return this.touch || !this.gfx.on.particles; }
   /** t248 the Graphics menu; what changed there needs a fresh world. */
   private graphics = () => openGraphics(() => { this.showPerf = !!readGfx().perf; if (JSON.stringify(resolveGfx(this.touch)) === JSON.stringify(this.gfx)) return; const again = this.host.again; if (this.g.paused) this.setPause(false); this.exit(undefined, true); again?.(); });
@@ -2252,7 +2257,7 @@ export class Possess {
     console.info('[possess] slow frames: low quality');
   }
   private dropPost() {
-    if (!this.composer) return; this.ao?.dispose(); this.ao = null; this.composer.dispose(); this.composer = null; this.bloom = null; this.fpLook?.dropPost(this.root); this.vm.quality = 'medium'; setMatQuality(1); setAntiTileQuality(1); this.ocean?.setMode('medium');
+    if (!this.composer) return; this.ao?.dispose(); this.ao = null; this.cine?.dispose(); this.cine = null; this.composer.dispose(); this.composer = null; this.bloom = null; this.fpLook?.dropPost(this.root); this.vm.quality = 'medium'; setMatQuality(1); setAntiTileQuality(1); this.ocean?.setMode('medium');
     console.info('[possess] slow frames: bloom + AO off');
   }
   /** 2026-11-19: 0..1 how close the eye is to open water (distance to the nearest water cell, +a bit when facing the sea) — surf ambience level. */
@@ -2315,6 +2320,7 @@ export class Possess {
     const r = this.renderer, c = this.camera; this.perf.show(this.root, this.showPerf, () => `${Math.round(this.renderer.domElement.width)}x${this.renderer.domElement.height}`);
     this.farSh?.draw(r);
     if (this.composer && this.bloom) {
+      if (this.cine) this.cine.dof = this.canScope ? 0 : this.adsK * 0.7; // a scope's picture stays sharp from edge to edge
       // high quality: world + viewmodel render passes -> light bloom (off with '⚡ Reduce flashing') -> ACES/sRGB output
       this.bloom.enabled = this.gfx.on.bloom && !this.g.reduceFlash; this.composer.render(dt);
     } else {
@@ -2350,7 +2356,7 @@ export class Possess {
     this.vm.fineOk = this.fineOk;
   }
   /** t248 test hook: settings, frame times, GPU time per pass, resolution scale. */
-  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, puddles: PUD.on ? { rain: PUD.rain.value, sky: !!PUD.sky.value } : null, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
+  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, cine: this.cine ? { ...this.cine.info } : null, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, puddles: PUD.on ? { rain: PUD.rain.value, sky: !!PUD.sky.value } : null, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
   /** t108 test hook: most texture samplers any linked program uses vs the GPU limit. */
   samplerAudit() {
     const gl = this.renderer.getContext(); let max = 0, name = '';
@@ -3594,7 +3600,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    freeChunks(); this.perf.dispose(); this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    freeChunks(); this.perf.dispose(); this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();

@@ -14,6 +14,9 @@ export interface Gfx {
   /** cascaded soft sun shadows: a sharp box near you, a wide one for the fort and palms */ shadows: boolean;
   /** waves, foam lace and sky reflection on the sea */ water: boolean;
   /** full particle counts */ particles: boolean;
+  /** shafts of sunlight between towers, palms and walls */ rays: boolean;
+  /** depth of field while aiming down the sights */ dof: boolean;
+  /** blur when the camera turns fast: a matter of taste, so no preset has it */ motion: boolean;
   bloom: boolean;
   /** ACES tone mapping + split-tone grade + aerial perspective */ grade: boolean;
   /** vignette, film grain, edge aberration */ lens: boolean;
@@ -23,13 +26,13 @@ export type GfxKey = keyof Gfx;
 export interface GfxStore { preset: Preset | 'auto'; set: Partial<Gfx>; perf?: boolean }
 
 const KEY = 'bof.gfx', PRESETS: readonly Preset[] = ['low', 'medium', 'high', 'ultra'];
-const ALL: Gfx = { puddles: true, displace: true, rocks: true, relief: true, props: true, normals: true, rough: true, ao: true, env: true, shadows: true, water: true, particles: true, bloom: true, grade: true, lens: true, dynres: true };
+const ALL: Gfx = { rays: true, dof: true, motion: false, puddles: true, displace: true, rocks: true, relief: true, props: true, normals: true, rough: true, ao: true, env: true, shadows: true, water: true, particles: true, bloom: true, grade: true, lens: true, dynres: true };
 const NONE = Object.fromEntries(Object.keys(ALL).map((k) => [k, false])) as unknown as Gfx;
 
 /** What a preset switches on. Phones keep sun shadows off on Medium: the wide shadow pass is the first thing they can't afford. */
 export function presetOf(p: Preset, touch: boolean): Gfx {
   if (p === 'low') return { ...NONE, rough: true, dynres: true };
-  if (p === 'medium') return { ...ALL, puddles: !touch, relief: false, normals: false, ao: false, bloom: false, lens: false, shadows: !touch };
+  if (p === 'medium') return { ...ALL, rays: false, dof: false, puddles: !touch, relief: false, normals: false, ao: false, bloom: false, lens: false, shadows: !touch };
   return { ...ALL };
 }
 export const autoPreset = (touch: boolean): Preset => (touch ? 'medium' : 'high');
