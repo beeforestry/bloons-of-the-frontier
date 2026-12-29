@@ -1,11 +1,11 @@
 // Instagram reel tech systems (a) Effects, 2D map view: richer explosions (flipbook fireball, rising smoke plume,
 // ember streaks, shock ring, lingering scorch), animated flames + smoke on burning enemies, glowing branched lightning,
 // and spark bursts. Procedural canvas textures only (project-authored). Pooled and capped by quality / mobile.
-import { fireAtlas2D, smokeAtlas2D, glowSprite, tongueSprite, streakSprite, scorchSprite, ringSprite } from './fxTex2d';
+import { fireAtlas2D, smokeAtlas2D, glowSprite, tongueSprite, streakSprite, scorchSprite, ringSprite, crackSprite, splashSprite } from './fxTex2d';
 
-type Kind = 'fire' | 'smoke' | 'glow' | 'tongue' | 'streak';
+type Kind = 'fire' | 'smoke' | 'glow' | 'tongue' | 'streak' | /** t257: a clod, a drop */ 'bit';
 interface P { k: Kind; x: number; y: number; vx: number; vy: number; t: number; life: number; s0: number; s1: number; rot: number; spin: number; col: string; a: number; drag: number; grav: number; delay: number }
-interface D { kind: 'ring' | 'scorch'; x: number; y: number; t: number; life: number; r0: number; r1: number; a: number; rot: number }
+interface D { kind: 'ring' | 'scorch' | 'crack' | 'splash'; col?: string; x: number; y: number; t: number; life: number; r0: number; r1: number; a: number; rot: number }
 
 export class Fx2D {
   private ps: P[] = []; private pool: P[] = []; private ds: D[] = [];
@@ -61,6 +61,16 @@ export class Fx2D {
     }
   }
 
+  /** t257: a blow that is no explosion: broken ground and earth, acid, or a giant's foot. */
+  blow(x: number, y: number, R: number, look: 'earth' | 'acid' | 'step', k = 1) {
+    const q = Math.random, n = (m: number) => Math.max(2, Math.round(m * k)), acid = look === 'acid', small = look === 'step'; while (this.ds.length > (this.cap <= 260 ? 14 : 38)) this.ds.shift();
+    this.ds.push({ kind: acid ? 'splash' : 'crack', x, y, t: 0, life: acid ? 5 : small ? 2.5 : 7, r0: R * 0.7, r1: R * (small ? 0.75 : 1.15), a: acid ? 0.75 : small ? 0.45 : 0.8, rot: q() * 6.28, col: '#86d42a' });
+    for (let i = 0, N = n(small ? 6 : 12); i < N; i++) { const a = (i / N) * 6.28 + q() * 0.5, v = R * (acid ? 0.5 : 2.1); this.spawn({ k: 'smoke', x: x + Math.cos(a) * R * 0.35, y: y + Math.sin(a) * R * 0.3, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.85 - (acid ? R * 0.25 : 0), life: acid ? 1.1 + q() * 0.9 : 0.7 + q() * 0.4, s0: R * 0.3, s1: R * 0.8, rot: q() * 6.28, spin: q() - 0.5, drag: 2.8, a: small ? 0.5 : 0.8, col: acid ? '#b4e070' : i % 2 ? '#c4ab84' : '#8f7a5c', delay: acid ? q() * 0.6 : 0 }); }
+    if (!small) for (let i = 0; i < n(16); i++) { const a = q() * 6.28, v = R * (1 + q() * 2.6); this.spawn({ k: 'bit', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.9, life: 0.35 + q() * 0.4, s0: Math.max(2, R * (0.05 + q() * 0.05)), s1: 1.5, drag: 1.8, col: acid ? '#a4f040' : i % 2 ? '#5a4630' : '#7a6448' }); }
+  }
+  /** t257: dust kicked up behind something fast. */
+  dust(x: number, y: number, r: number, vx: number, vy: number) { const q = Math.random; this.spawn({ k: 'smoke', x, y, vx: vx + (q() - 0.5) * 16, vy: vy + (q() - 0.5) * 16, life: 0.5 + q() * 0.35, s0: r * 0.5, s1: r * 1.3, rot: q() * 6.28, drag: 2.4, a: 0.65, col: '#c9b18c' }); }
+
   /** Animated flames + smoke on a burning enemy. Called per frame while it burns. */
   burn(x: number, y: number, w: number, h: number, dt: number, k = 1) {
     if (this.burns >= (this.cap <= 260 ? 8 : 32)) return;
@@ -103,6 +113,8 @@ export class Fx2D {
       if (d.kind === 'scorch') {
         c.globalAlpha = d.a * (u < 0.7 ? 1 : (1 - u) / 0.3); const s = d.r0 + (d.r1 - d.r0) * Math.min(1, u * 8);
         c.save(); c.translate(d.x, d.y); c.rotate(d.rot); c.scale(1, 0.8); c.drawImage(scorchSprite(), -s, -s, s * 2, s * 2); c.restore();
+      } else if (d.kind === 'crack' || d.kind === 'splash') {
+        c.globalAlpha = d.a * (u < 0.6 ? 1 : (1 - u) / 0.4); const s = d.r0 + (d.r1 - d.r0) * Math.min(1, u * 14); c.save(); c.translate(d.x, d.y); c.rotate(d.rot); c.drawImage(d.kind === 'crack' ? crackSprite() : splashSprite(d.col ?? '#86d42a'), -s, -s, s * 2, s * 2); c.restore();
       } else {
         const s = d.r0 + (d.r1 - d.r0) * (1 - (1 - u) ** 2);
         c.globalAlpha = d.a * (1 - u) ** 1.5; c.save(); c.globalCompositeOperation = 'lighter'; c.translate(d.x, d.y); c.scale(1, 0.8); c.drawImage(ringSprite(), -s, -s, s * 2, s * 2); c.restore();
@@ -113,6 +125,7 @@ export class Fx2D {
 
   draw(c: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
     const dim = this.reduceFlash ? 0.55 : 1;
+    for (const p of this.ps) if (p.k === 'bit' && p.delay <= 0 && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) { const u = p.t / p.life; c.globalAlpha = p.a * Math.min(1, (1 - u) * 3); c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, (p.s0 + (p.s1 - p.s0) * u) * (1 + Math.sin(u * Math.PI) * 0.7), 0, 7); c.fill(); } // t257: bigger in mid air
     // smoke first (normal blend), then additive light
     for (const p of this.ps) {
       if (p.k !== 'smoke' || p.delay > 0 || p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
@@ -125,7 +138,7 @@ export class Fx2D {
     }
     c.globalCompositeOperation = 'lighter';
     for (const p of this.ps) {
-      if (p.k === 'smoke' || p.delay > 0 || p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
+      if (p.k === 'smoke' || p.k === 'bit' || p.delay > 0 || p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
       const u = p.t / p.life, s = p.s0 + (p.s1 - p.s0) * u;
       if (p.k === 'fire') {
         const fr = u * 15, f0 = Math.floor(fr), at = fireAtlas2D();

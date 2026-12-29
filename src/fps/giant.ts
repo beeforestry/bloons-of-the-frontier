@@ -58,9 +58,9 @@ export function giantBend(p: THREE.Vector3, arm: THREE.Vector4): THREE.Vector3 {
   const w = weight(p.x, p.y, p.z); if (w <= 0) return p; const t = Math.max(0, Math.min(1, (p.y - 1.9) / 0.3)), [sh, el] = p.z > 0 ? [arm.x, arm.y] : [arm.z, arm.w];
   let [x, y] = turn(p.x, p.y, EX, EY, el * w * (1 - t * t * (3 - 2 * t))); [x, y] = turn(x, y, SX, SY, sh * w); p.x = x; p.y = y; return p;
 }
-/** The mesh is welded where the club and the hand touch the legs: cut there, or those faces stretch across when an arm lifts. */
+/** The mesh is welded where the club and the hand touch the legs: cut there, or those faces stretch across when an arm lifts (t257: higher on the club's side, whose shreds flew overhead with it). */
 export function giantCut(g: THREE.BufferGeometry) {
   const P = g.attributes.position, I = g.index; if (!I) return; const keep: number[] = [], w = new Float32Array(P.count); for (let i = 0; i < P.count; i++) w[i] = weight(P.getX(i), P.getY(i), P.getZ(i));
-  for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2), lo = Math.min(w[a], w[b], w[c]), hi = Math.max(w[a], w[b], w[c]); if (hi - lo > 0.5 && Math.min(P.getY(a), P.getY(b), P.getY(c)) < (P.getZ(a) + P.getZ(b) + P.getZ(c) < 0 ? 2.25 : 1.45)) continue; // t257: higher on the club's side, whose shreds flew overhead with the arm keep.push(a, b, c); }
+  for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2), lo = Math.min(w[a], w[b], w[c]), hi = Math.max(w[a], w[b], w[c]); if (hi - lo > 0.5 && Math.min(P.getY(a), P.getY(b), P.getY(c)) < (P.getZ(a) + P.getZ(b) + P.getZ(c) < 0 ? 2.25 : 1.45)) continue; keep.push(a, b, c); }
   g.setIndex(keep);
 }
