@@ -722,6 +722,10 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
+### Puddles after the rain (t251)
+- Standing water on level paving and earth (little on lawns), with damp ground round it: `PUD` in `src/fps/groundTex.ts`, part of the ground shader, so no extra pass. It mirrors the photographed sky with the hour's colours, not the walls or units around it.
+- How much is left depends on the time of day: most in the morning, some at sunset and at night, a few by day. Switch: "Puddles and damp stone" (Medium and up on computers, High and up on phones).
+
 ### Morning, day, sunset, night (t250)
 - Time of day has four choices in tower defense, survival and online rooms (`src/data/daytime.ts`; `?time=morning|day|sunset|night`). Breakwater keeps its own evening when left on "Mode default".
 - First person: one table per time (`src/fps/sunLook.ts`) sets the sun, the photo sky, clouds, sea reflections, wet shore, HDRI strength, haze and grade together. The sun rises in the east and sets in the west. The tactical map gets a matching tint.
