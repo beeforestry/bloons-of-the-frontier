@@ -46,6 +46,7 @@ import { Particles, PK, QUALITY_CAPS } from './Particles';
 import { Debris, type DebrisSource } from './Debris';
 import { PopFx } from './popfx';
 import { BlocksFx } from './blocksFx';
+import { CratersFx } from './cratersFx';
 import type { Struct } from '../game/blocks';
 import { DEATH_TUNE } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
@@ -221,7 +222,7 @@ export class Renderer {
   }
   pan(dxScreen: number, dyScreen: number) { this.cam.x += dxScreen / this.cam.zoom; this.cam.y += dyScreen / this.cam.zoom; this.clamp(); }
 
-  private nightL: NightLight | null = null; readonly wreck = new BlocksFx(); private wallT: Tower | null = null;
+  private nightL: NightLight | null = null; readonly wreck = new BlocksFx(); private holes = new CratersFx(); private wallT: Tower | null = null;
   private tidyT = 0;
   /** The ground's grain when zoomed in (groundDetail2d.ts). Texture quality Low, or a device already struggling, keeps the plain map. */
   private gd: GroundDetail2D | null | undefined;
@@ -243,6 +244,7 @@ export class Renderer {
     this.vx0 = this.cam.x; this.vy0 = this.cam.y; this.vx1 = this.cam.x + this.vw / this.cam.zoom; this.vy1 = this.cam.y + this.vh / this.cam.zoom;
     const bg = IMG['map:' + g.map.image];
     if (bg) { this.edgeFill(c, bg as never); c.drawImage(bg, 0, 0, g.map.width, g.map.height); this.closeUp(c, bg as CanvasImageSource, z, rdt); } else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
+    this.holes.light = this.coarse || this.vw < 800 || this.quality >= 2; this.holes.draw(c, g, gdt, (x, y, m) => this.inView(x, y, m)); // craters, under the light of the hour
     const night = g.light === 'night' ? (this.nightL ??= new NightLight()) : null, nx = 40; // t215 (nx: the screen shake must not uncover an edge)
     if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 1); }
     const tint = MAP_TINT[g.light]; if (tint) { c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(this.vx0 - nx, this.vy0 - nx, this.vx1 - this.vx0 + nx * 2, this.vy1 - this.vy0 + nx * 2); c.globalCompositeOperation = 'source-over'; } // t250
