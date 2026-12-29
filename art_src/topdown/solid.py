@@ -131,7 +131,7 @@ A = nd.gaussian_filter(A[..., :1], (0.8, 0.8, 0)); g = lambda a, s: np.stack([nd
 Image.fromarray((C[::-1] * 255 + .5).astype(np.uint8)).save(f'{out}/{key}_col.png'); Image.fromarray((N[::-1] * 255 + .5).astype(np.uint8)).save(f'{out}/{key}_nrm.png')
 # 5. a few hundred tufts that stand off the fur, coloured like the hair under them
 for h in hair:
-    n = len(h.data.curves); rr = np.random.default_rng(5); pick = np.sort(rr.choice(n, min(n, int(os.environ.get('TUFTS', 1300))), replace=False)); tr = bvh([low]); o, fi, m = ribbons(h, tr, pick, 0.075, 1.25, True); uv = me.uv_layers['UVMap'].data; at = [np.mean([uv[l].uv[:] for l in me.polygons[f].loop_indices], 0) for f in fi]
+    n = len(h.data.curves); rr = np.random.default_rng(5); pick = np.sort(rr.choice(n, min(n, int(os.environ.get('TUFTS', 1800))), replace=False)); tr = bvh([low]); o, fi, m = ribbons(h, tr, pick, 0.056, 1.12, True); uv = me.uv_layers['UVMap'].data; at = [np.mean([uv[l].uv[:] for l in me.polygons[f].loop_indices], 0) for f in fi]
     u = o.data.uv_layers.new(name='UVMap'); o.data.color_attributes.remove(o.data.color_attributes['hue']); o.data.materials.append(pm); per = (m - 1) * 4; u.data.foreach_set('uv', np.repeat(np.array(at, np.float32), per, 0).ravel())
     for p in o.data.polygons: p.use_smooth = True
     sel(o, low); bpy.ops.object.join(); low = bpy.context.view_layer.objects.active; me = low.data; tris_ = sum(len(p.vertices) - 2 for p in me.polygons)
