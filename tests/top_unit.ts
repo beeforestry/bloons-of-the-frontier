@@ -12,13 +12,16 @@ import { resolveMap } from '../src/data/maps';
 import MANIFEST from '../src/render/art.manifest.json';
 
 const webp = (b: Buffer): [number, number] => (b.toString('latin1', 12, 16) === 'VP8X' ? [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff]);
-const files = readdirSync('public/assets/v3/top').map((f) => f.replace('.webp', '')).sort(); assert.deepEqual(files, Object.keys(TOP).sort(), 'one sheet per entry'); let bytes = 0, px = 0;
+const avif = (b: Buffer): [number, number] => { const i = b.indexOf('ispe'); assert(i > 0, 'an AVIF picture'); return [b.readUInt32BE(i + 8), b.readUInt32BE(i + 12)]; };
+const DIR = 'public/assets/v3/top/', named = (d: string, x: string) => readdirSync(d).filter((f) => f.endsWith(x)).map((f) => f.replace(x, '')).sort(), files = named(DIR, '.webp');
+assert.deepEqual(files, Object.keys(TOP).sort(), 'one small sheet per entry'); assert.deepEqual(named(DIR + 'big', '.avif'), files, 'and a big one'); let bytes = 0, more = 0, px = 0;
 for (const [k, s] of Object.entries(TOP)) {
-  const b = readFileSync(`public/assets/v3/top/${k}.webp`), [w, h] = webp(b); bytes += b.length; px = Math.max(px, w * h); assert(b.length < 9e5 && w <= 4096 && h <= 4096 && w * h < 12e6, `${k}: ${b.length} bytes, ${w} x ${h}`); assert.equal(s.r.length, s.c * s.n * 12, `${k}: a picture and a shadow for every pose and heading`); assert(!(MANIFEST as Record<string, unknown>)['top/' + k], 'asked for when first drawn');
+  const b = readFileSync(`${DIR}${k}.webp`), B = readFileSync(`${DIR}big/${k}.avif`), [sw, sh] = webp(b), [bw, bh] = avif(B), w = sw * 2, h = sh * 2, n1 = s.c * s.n * 6; bytes += b.length; more += B.length; px = Math.max(px, bw * bh);
+  assert(b.length < 3.5e5 && B.length < 6e5 && w <= 4096 && h <= 4096 && w * h < 12e6, `${k}: ${b.length} and ${B.length} bytes, ${w} x ${h}`); for (let i = 0; i < n1; i += 6) assert(s.r[i] + s.r[i + 2] <= bw && s.r[i + 1] + s.r[i + 3] <= bh, `${k} ${i / 6} lies on the big sheet`); assert.equal(s.r.length, s.c * s.n * 12, `${k}: a picture and a shadow for every pose and heading`); assert(!(MANIFEST as Record<string, unknown>)['top/' + k], 'asked for when first drawn');
   for (let i = 0; i < s.r.length; i += 6) { const [x, y, W, H, ox, oy] = s.r.slice(i, i + 6), q = i / 6 >= s.c * s.n ? 2 : 1; assert(x >= 0 && y >= 0 && x + W <= w && y + H <= h && W > 0 && H > 0, `${k} ${i / 6} lies on the sheet`); assert(ox <= W * q && oy <= H * q && ox + W * q > -40 && oy + H * q > -60, `${k} ${i / 6} is near its spot`); }
   const mid = (o: number) => { let x = 0, y = 0, n = s.c * s.n; for (let i = 0; i < n; i++) { const r = s.r.slice((o + i) * 6, (o + i) * 6 + 6), q = o ? 2 : 1; x += (r[4] + r[2] * q / 2) / n; y += (r[5] + r[3] * q / 2) / n; } return [x, y]; }, body = mid(0), shade = mid(s.c * s.n); assert(shade[1] > body[1] - 2 && shade[0] > body[0] - 2, `${k}: its shadow falls down the map and to the right (flat things: under them)`);
 }
-assert(SUN.y > SUN.x && SUN.x > 0); console.log(`✓ ${files.length} sheets, ${(bytes / 1024) | 0} KB in all, the largest ${(px / 1e6).toFixed(2)} million pixels`);
+assert(SUN.y > SUN.x && SUN.x > 0); console.log(`✓ ${files.length} small sheets, ${(bytes / 1024) | 0} KB in all, and ${(more / 1024) | 0} KB of big ones for up close, the largest ${(px / 1e6).toFixed(2)} million pixels`);
 
 for (let a = -9; a < 9; a += 0.017) for (const s of Object.values(TOP).slice(0, 3)) { const f = topFrame(s, 0, a), d = (f.i % s.n) * (Math.PI * 2 / s.n) + f.turn - a; assert(Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 1e-9 && Math.abs(f.turn) <= Math.PI / s.n + 1e-9 && f.i >= 0 && f.i < s.n); } console.log('✓ headings');
 

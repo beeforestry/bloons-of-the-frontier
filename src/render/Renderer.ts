@@ -10,7 +10,7 @@ import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
 import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
-import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, clearTopCache, fromAbove, pick, tidyTop, tinted, topArt, topFrame, towerTop, type TopArt } from './topArt';
+import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, SMALL, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, clearTopCache, fromAbove, pick, tidyTop, tinted, topArt, topFrame, towerTop, type TopArt } from './topArt';
 import { NUKE } from '../data/abilities';
 import { buildMark, PATHS, upCount, type Up } from '../data/paths';
 import { isDiscovered } from '../data/recipes';
@@ -933,7 +933,7 @@ export class Renderer {
   private putTop(c: CanvasRenderingContext2D, t: TopArt, pose: number, heading: number, x: number, y: number, k: number, sh = false) { this.putCell(c, t, topFrame(t.s, pose, heading), x, y, k, sh); }
   private putCell(c: CanvasRenderingContext2D, t: TopArt, f: { i: number; turn: number }, x: number, y: number, k: number, sh = false) {
     const o = ((sh ? t.s.c * t.s.n : 0) + f.i) * 6, r = t.s.r, w = r[o + 2], h = r[o + 3], q = sh ? 2 * k : k; if (!(w > 0)) return;
-    c.save(); c.translate(x, y); if (Math.abs(f.turn) > 0.004) c.rotate(f.turn); const [im, z] = c === this.ctx ? pick(t, k * this.sk * this.cam.zoom * this.dpr) : [t.im, t.k] as const; c.drawImage(im, r[o] * z, r[o + 1] * z, w * z, h * z, r[o + 4] * k, r[o + 5] * k, w * q, h * q); c.restore();
+    c.save(); c.translate(x, y); if (Math.abs(f.turn) > 0.004) c.rotate(f.turn); const [im, z] = c === this.ctx && !sh ? pick(t, k * this.sk * this.cam.zoom * this.dpr) : [t.im, SMALL] as const; c.drawImage(im, r[o] * z, r[o + 1] * z, w * z, h * z, r[o + 4] * k, r[o + 5] * k, w * q, h * q); c.restore();
   }
   /** A unit from above: soft dark where it touches the ground, its shadow down the sun's way, then itself. `up` = px it flies above the ground. Lit up when it is hit. */
   private drawTop(t: TopArt, pose: number, heading: number, x: number, y: number, k: number, wide: number, up = 0, flash = 0, col?: string, feet = true) {
@@ -943,7 +943,7 @@ export class Renderer {
     if (flash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * Math.min(1, flash); this.putTop(c, t, pose, heading, x, y, k); c.globalCompositeOperation = 'source-over'; c.globalAlpha = ga; }
   }
   /** One picture cut out of its sheet (the bits a dead bug breaks into). */
-  private cutTop(t: TopArt): HTMLCanvasElement { const [x, y, w, h] = t.s.r, b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d')!.drawImage(t.im, x * t.k, y * t.k, w * t.k, h * t.k, 0, 0, w, h); return Object.assign(b, { src: 'cut:' + t.key }); }
+  private cutTop(t: TopArt): HTMLCanvasElement { const [x, y, w, h] = t.s.r, b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d')!.drawImage(t.im, x * SMALL, y * SMALL, w * SMALL, h * SMALL, 0, 0, w, h); return Object.assign(b, { src: 'cut:' + t.key }); }
   /** A round glow on the ground under a tower seen from above. */
   private groundGlow(x: number, y: number, r: number, col: string, a = '66') { const c = this.ctx, gr = c.createRadialGradient(x, y, 4, x, y, r); gr.addColorStop(0, col + a); gr.addColorStop(1, col + '00'); c.fillStyle = gr; c.beginPath(); c.ellipse(x, y, r, r * TIDE.squash, 0, 0, 7); c.fill(); }
   /** Which way somebody on the map faces: a new tower looks towards you, turns to its target and stays that way. */
@@ -1379,7 +1379,7 @@ export class Renderer {
     const c = this.ctx, g = this.g, d = unitById(p.kind); if (!d) return;
     const tier = g.unitTier(p.kind), t = d.tiers[tier];
     if (p.kind === 'warthog' && TOP['warthog_' + tier] && this.buggyTop(tier, p.x, p.y, t.visual, p.ang, p.ang, 0)) { /* drawn */ } else if (p.kind === 'scorpion' && TOP['bulwark_' + SCORPION[Math.min(2, tier)]] && this.bulwarkTop(SCORPION[Math.min(2, tier)], p.x, p.y, t.visual, p.ang, 0, p.ang)) { /* drawn */ }
-    else if (p.kind === 'scorpion' && IMG['mil:tank_' + Math.min(2, tier)]) this.vehicle('tank', Math.min(2, tier), p.x, p.y, t.visual, p.ang, 0, p.id);
+    else if (p.kind === 'scorpion' && body('unsc_tank', Math.min(2, tier))) this.vehicle('tank', Math.min(2, tier), p.x, p.y, t.visual, p.ang, 0, p.id);
     else {
       const im = body(d.sprite, tier), sz = UNIT_PX * (t.visual.scale ?? 1) * 1.8;
       this.shadowAt(p.x + 2, p.y + 13, sz * 0.32, sz * 0.11, 0.35);
@@ -1414,7 +1414,7 @@ export class Renderer {
         if (u.health.frac < 0.999) this.bar(u.x, u.y - R - 8, jeep ? 36 : 60, u.health.frac, '#7fd3ff', u.uid); if (u.stars) this.label(u.x, u.y - R - 16, '★'.repeat(u.stars), '#ffd84a', 10); return;
       }
     }
-    if (u.data.id === 'scorpion' && IMG['mil:tank_' + Math.min(2, tier)]) {
+    if (u.data.id === 'scorpion' && body('unsc_tank', Math.min(2, tier))) {
       const atk = u.attackAnim > 0 ? Math.min(1, u.attackAnim / 0.18) : 0;
       if (st.ang === undefined) st.ang = u.facing < 0 ? Math.PI : 0;
       this.vehicle('tank', Math.min(2, tier), u.x, u.y, t.visual, st.ang, atk, u.uid);

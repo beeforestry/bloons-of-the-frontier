@@ -15,15 +15,15 @@ export const ART_KEYS = Object.keys(MANIFEST as Record<string, number[]>);
 const FILES: Record<string, string> = {};
 for (const k of ART_KEYS) FILES[k] = `assets/v3/${k}.webp`;
 for (const k of ['sun', 'heart', 'frame']) FILES['ui_' + k] = `assets/ui/${k}.png`;
-/** t42 military art: 16-yaw sprite sheets (tank/heli per tier) + prop clusters, rendered from the CC0 GLBs. */
+/** t42 military art: 16-yaw sprite sheets (tank/heli per tier) + prop clusters, rendered from the CC0 GLBs. The tank and heli sheets are no longer fetched: both are drawn from above (topArt.ts), with the paintings to stand in. */
 export interface MilMeta { fw: number; fh: number; ay: number; ppm: number; n?: number; elev?: number; muzzle?: number[]; rotor?: number[]; nose?: number[] }
 export const MIL = MIL_META as Record<string, MilMeta>;
-for (const k of Object.keys(MIL)) FILES['mil:' + k] = `assets/military/${k}.webp`;
+for (const k of Object.keys(MIL)) if (k.startsWith('prop_')) FILES['mil:' + k] = `assets/military/${k}.webp`;
 
-function load(key: string, src: string) {
+function load(key: string, src: string, ready = false) {
   return new Promise<void>((res) => {
     const im = new Image();
-    im.onload = () => { IMG[key] = im; res(); };
+    im.onload = () => { const done = () => { IMG[key] = im; res(); }; if (ready && im.decode) im.decode().then(done, done); else done(); }; // ready = unpacked before it is first drawn, so the picture doesn't stop for it
     im.onerror = () => { console.warn('missing asset', src); res(); };
     im.src = assetUrl(src);
   });
@@ -31,9 +31,9 @@ function load(key: string, src: string) {
 
 /** Big sheets that only show once somebody owns the thing (the destroyer's headings): asked for when first drawn. undefined = on its way, null = there is none. */
 const lazy = new Map<string, boolean>();
-export function lazyImg(key: string): Img | undefined | null {
+export function lazyImg(key: string, ext = 'webp'): Img | undefined | null {
   if (IMG[key]) return IMG[key]; const done = lazy.get(key); if (done) return null;
-  if (done === undefined) { lazy.set(key, false); void load(key, `assets/v3/${key}.webp`).then(() => lazy.set(key, true)); } return undefined;
+  if (done === undefined) { lazy.set(key, false); void load(key, `assets/v3/${key}.${ext}`, true).then(() => lazy.set(key, true)); } return undefined;
 }
 /** Let a big sheet go; it is asked for again when next drawn. */
 export function dropImg(key: string) { delete IMG[key]; lazy.delete(key); }

@@ -41,9 +41,24 @@ def sheet(out, key, prefixes, W, mid, ppu, q=74, st=0.6, n=16, under=None, thin=
                 bb = (im.getchannel('A') if k == 1 else im).point(lambda v: 255 if v > 5 else 0).getbbox() or (0, 0, 2, 2); bb = (max(0, bb[0] - 1), max(0, bb[1] - 1), min(im.width, bb[2] + 1), min(im.height, bb[3] + 1)); a = im.crop(bb)
                 if k == 2: b = Image.new('RGBA', a.size, (0, 0, 0, 255)); b.putalpha(a); a = b
                 cx, cy = W / 2, W / 2 + mid * W / WU[key.rsplit('_', 1)[0] if key not in WU else key]; cuts.append((k, a, round(bb[0] * k - cx, 1), round(bb[1] * k - cy, 1)))
-    cuts.sort(key=lambda c: c[0]); bx = [(c[1].width + 1, c[1].height + 1) for c in cuts]; at, w, h = pack(bx, max(1400, int(math.sqrt(sum(a * b for a, b in bx) * 1.12)))); o = Image.new('RGBA', (w, h)); flat = []
-    for (k, a, ox, oy), (x, y) in zip(cuts, at): o.paste(a, (x, y)); flat += [x, y, a.width, a.height, round(ox), round(oy)]
-    o.save(f'{out}/{key}.webp', quality=q, method=6, alpha_quality=50); print(key, o.size, os.path.getsize(f'{out}/{key}.webp') // 1024, 'K', len(prefixes) * n, 'frames', flush=True); return {'c': len(prefixes), 'n': n, 'u': ppu, 'r': flat}
+    even = lambda v: (v + 3) // 2 * 2 # (room between the pictures, and every one on an even spot: the small sheet is clean too)
+    top, low = [c for c in cuts if c[0] == 1], [c for c in cuts if c[0] == 2]; bx = [(even(c[1].width), even(c[1].height)) for c in top]; bs = [(even(c[1].width), even(c[1].height)) for c in low]
+    wmax = max(1400, int(math.sqrt(sum(a * b for a, b in bx + bs) * 1.12))) // 2 * 2; at, w, H = pack(bx, wmax); a2, w2, h2 = pack(bs, wmax); o = Image.new('RGBA', (max(w, w2), H + h2)); flat = []
+    for (k, a, ox, oy), (x, y) in zip(top + low, at + [(x, y + H) for x, y in a2]): o.paste(a, (x, y)); flat += [x, y, a.width, a.height, round(ox), round(oy)]
+    if os.environ.get('RAW'): o.save(f"{os.environ['RAW']}/{key}.png", compress_level=1)
+    save(o, w, H, out, key); print(key, o.size, [os.path.getsize(f) // 1024 for f in (f'{out}/{key}.webp', f'{out}/big/{key}.avif')], 'K', len(prefixes) * n, 'frames', flush=True); return {'c': len(prefixes), 'n': n, 'u': ppu, 'r': flat}
+def half(im):
+    """Half the size, colours weighed by how solid they are."""
+    q = np.asarray(im).astype(np.float32); q = np.pad(q, ((0, im.height % 2), (0, im.width % 2), (0, 0))); w, h = q.shape[1] // 2, q.shape[0] // 2; a = q[..., 3:] / 255; pm = np.dstack([q[..., :3] * a, a * 255])
+    o = np.stack([np.asarray(Image.fromarray(pm[..., i], 'F').resize((w, h), Image.LANCZOS)) for i in range(4)], -1); A = np.clip(o[..., 3:], 0, 255); return Image.fromarray((np.dstack([np.clip(o[..., :3] / np.maximum(A / 255, 1e-3), 0, 255), A]) + 0.5).astype(np.uint8), 'RGBA')
+def bleed(im):
+    """The colour under the clear parts carried on from the nearest edge and softened: no dark rims, and less to store."""
+    q = np.asarray(im).astype(np.float32); a = q[..., 3]; idx = nd.distance_transform_edt(a < 8, return_distances=False, return_indices=True); f = q[..., :3][tuple(idx)]
+    w = np.clip(nd.distance_transform_edt(a < 8) / 4, 0, 1)[..., None]; return Image.fromarray(np.dstack([np.clip(f * (1 - w) + blur(f, 6) * w + 0.5, 0, 255), a]).astype(np.uint8), 'RGBA')
+SMALL, BIG = dict(quality=74, alpha_quality=10, method=6), dict(quality=40, speed=4, max_threads=1, advanced={'tune': 'iq'})
+def save(o, w, H, out, key):
+    """Two files: the small sheet (half size, pictures and shadows; all that is needed from the usual height) and the big one (pictures alone, fetched when somebody zooms in)."""
+    os.makedirs(out + '/big', exist_ok=True); half(o).save(f'{out}/{key}.webp', **SMALL); bleed(o.crop((0, 0, w, H))).save(f'{out}/big/{key}.avif', **BIG)
 WU = {}
 if __name__ == '__main__' and sys.argv[1] == 'look': # python post.py look out.png W cols prefix_nn...
     out, W, cols = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); L = sys.argv[5:]; g = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public/assets/maps/morro.webp')).convert('RGB'); rows = -(-len(L) // cols); w0, h0 = int(cols * W / 1.7), int(rows * W / 1.7)
