@@ -38,12 +38,12 @@ function leaf(k: Kit, m: Mat, z: number, len: number, w: number, th: number, y =
 const rod = (k: Kit, m: Mat, a: V3, b: V3, r: number, r1 = r, seg = 7, shade = 1) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), L = d.length(), g = new THREE.CylinderGeometry(r1, r, L, seg).translate(0, L / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(...a); k.add(m, g, 1, shade); };
 
 // ------------------------------------------------------------------ the bow
-interface BowLook { wood: number; rough: number; len: number; recurve: number; trim: Mat; over: Over; sleeve: number; string: number; shaft: number; feather: Mat; head: 'broad' | 'bodkin' | 'leaf'; glow: number }
+interface BowLook { /** leather of the jointed gloves: greyer than the sleeve, so it never reads as a bare hand */ gloves: number; wood: number; rough: number; len: number; recurve: number; trim: Mat; over: Over; sleeve: number; string: number; shaft: number; feather: Mat; head: 'broad' | 'bodkin' | 'leaf'; glow: number }
 /** Rangers: a plain yew longbow; Wardens: dark recurve with horn tips and bodkin points; Elven Marksmen: gilded, leafed, with a string of light. */
 const BOWS: BowLook[] = [
-  { wood: 0x80522c, rough: 0.6, len: 0.66, recurve: 0.02, trim: 'pad', over: { pad: { color: 0x3a2415, roughness: 0.85 }, glove: { color: 0x5a3b22 }, tan: { color: 0xe9e3d2 } }, sleeve: 0x6a4a2e, string: 0xd9cfb4, shaft: 0xa8804e, feather: 'tan', head: 'broad', glow: 0 },
-  { wood: 0x452b1b, rough: 0.42, len: 0.64, recurve: 0.075, trim: 'tan', over: { tan: { color: 0xd8c7a0, roughness: 0.4 }, pad: { color: 0x6a4322, roughness: 0.8 }, glove: { color: 0x4a3524 } }, sleeve: 0x666a60, string: 0xe8e0cc, shaft: 0x6a4a2a, feather: 'dark', head: 'bodkin', glow: 0 },
-  { wood: 0x2f6e3c, rough: 0.35, len: 0.68, recurve: 0.095, trim: 'brass', over: { brass: { color: 0xd8b04a, roughness: 0.26 }, pad: { color: 0x1f4a2a, roughness: 0.6 }, glove: { color: 0x2f5a36, roughness: 0.6 }, tan: { color: 0x9fe08a } }, sleeve: 0x2c6238, string: 0xd8ffc0, shaft: 0xd8c48a, feather: 'tan', head: 'leaf', glow: 0xb8ff7a },
+  { gloves: 0x4b4339, wood: 0x80522c, rough: 0.6, len: 0.66, recurve: 0.02, trim: 'pad', over: { pad: { color: 0x3a2415, roughness: 0.85 }, glove: { color: 0x5a3b22 }, tan: { color: 0xe9e3d2 } }, sleeve: 0x6a4a2e, string: 0xd9cfb4, shaft: 0xa8804e, feather: 'tan', head: 'broad', glow: 0 },
+  { gloves: 0x3f3a33, wood: 0x452b1b, rough: 0.42, len: 0.64, recurve: 0.075, trim: 'tan', over: { tan: { color: 0xd8c7a0, roughness: 0.4 }, pad: { color: 0x6a4322, roughness: 0.8 }, glove: { color: 0x4a3524 } }, sleeve: 0x666a60, string: 0xe8e0cc, shaft: 0x6a4a2a, feather: 'dark', head: 'bodkin', glow: 0 },
+  { gloves: 0x3d6a45, wood: 0x2f6e3c, rough: 0.35, len: 0.68, recurve: 0.095, trim: 'brass', over: { brass: { color: 0xd8b04a, roughness: 0.26 }, pad: { color: 0x1f4a2a, roughness: 0.6 }, glove: { color: 0x2f5a36, roughness: 0.6 }, tan: { color: 0x9fe08a } }, sleeve: 0x2c6238, string: 0xd8ffc0, shaft: 0xd8c48a, feather: 'tan', head: 'leaf', glow: 0xb8ff7a },
 ];
 const NOCK0 = 0.165, PULL = 0.36, REST_Y = 0.046, REST_X = -0.021, ARROW = 0.72;
 
@@ -64,7 +64,7 @@ class FpBow implements OldArm {
     if (tier >= 1) for (const s of [-1, 1]) k.add(L.trim, new THREE.TorusGeometry(0.0185, 0.0036, 6, 18).rotateX(Math.PI / 2).translate(0, s > 0 ? 0.062 : -0.066, 0));
     if (!handsReady()) wrapHand(k, { plain: true, at: [0, -0.006, 0.002], axis: [0, 1, 0.06], from: [-1, 0, 0.1], r: 0.0215, sweep: 2.5, flip: -1, wrist: [-0.016, -0.02, 0.085], elbow: [-0.21, -0.32, 0.5], thumb: [-2.1, -3.0] });
     this.body.add(k.build(L.sleeve, 0xffffff, 0, over));
-    const own = handsReady() ? new HandMats({ glove: 'plain', tint: (L.over.glove?.color as number) ?? 0x5a3b22, sleeve: L.sleeve }) : null; if (own) this.body.add(gripHand('bow.grip', 'L', own)!.group);
+    const own = handsReady() ? new HandMats({ glove: 'plain', tint: L.gloves, sleeve: L.sleeve }) : null; if (own) this.body.add(gripHand('bow.grip', 'L', own)!.group);
     // string: two straight runs from the tips to the fingers
     const sm = L.glow ? new THREE.MeshBasicMaterial({ color: L.string }) : new THREE.MeshStandardMaterial({ color: L.string, roughness: 0.8 });
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 1, 5).translate(0, 0.5, 0), sm); m.userData.lifted = true; m.frustumCulled = false; this.strings.push(m); this.body.add(m); }
@@ -133,11 +133,11 @@ class FpBow implements OldArm {
 }
 
 // ------------------------------------------------------------------ the musket
-interface MusketLook { wood: number; barrel: Mat; band: Mat; over: Over; sleeve: number; ornate: boolean }
+interface MusketLook { gloves: number; wood: number; barrel: Mat; band: Mat; over: Over; sleeve: number; ornate: boolean }
 /** Musketeers: walnut and dark steel, buff cuffs over a blue coat; the Elite Line Watch: a gilded, engraved barrel and a navy coat with gold. */
 const MUSKETS: MusketLook[] = [
-  { wood: 0x6b4224, barrel: 'steel', band: 'brass', over: { brass: { color: 0xa8894e, roughness: 0.4 }, glove: { color: 0x8a6238 }, pad: { color: 0xb08a52, roughness: 0.8 } }, sleeve: 0x35598f, ornate: false },
-  { wood: 0x642f1a, barrel: 'brass', band: 'bright', over: { brass: { color: 0xd9a93c, roughness: 0.26 }, glove: { color: 0x3a2a1c }, pad: { color: 0xc9a044, metalness: 0.7, roughness: 0.4 } }, sleeve: 0x2a3d70, ornate: true },
+  { gloves: 0xcdbf9c, wood: 0x6b4224, barrel: 'steel', band: 'brass', over: { brass: { color: 0xa8894e, roughness: 0.4 }, glove: { color: 0x8a6238 }, pad: { color: 0xb08a52, roughness: 0.8 } }, sleeve: 0x35598f, ornate: false },
+  { gloves: 0xe6e0d0, wood: 0x642f1a, barrel: 'brass', band: 'bright', over: { brass: { color: 0xd9a93c, roughness: 0.26 }, glove: { color: 0x3a2a1c }, pad: { color: 0xc9a044, metalness: 0.7, roughness: 0.4 } }, sleeve: 0x2a3d70, ornate: true },
 ];
 const BORE = 0.036, BREECH = -0.06, MUZZLE = -0.8;
 
@@ -173,7 +173,7 @@ class FpMusket implements OldArm {
     this.frizzen = part((q) => { q.side('steel', [[0.0, 0.0], [-0.012, 0.0], [-0.0125, 0.006], [-0.002, 0.012], [0.004, 0.03], [0.008, 0.03], [0.006, 0.008]], 0.0105, { bevel: 0.0012 }); }); this.frizzen.position.set(px, 0.034, -0.052);
     this.ram = part((q) => { rod(q, L.ornate ? 'brass' : 'bright', [0, 0, -0.18], [0, 0, MUZZLE - 0.01], 0.0034); rod(q, L.ornate ? 'brass' : 'bright', [0, 0, MUZZLE + 0.012], [0, 0, MUZZLE - 0.012], 0.0036, 0.0064); }); this.ram.position.set(0, 0.0055, 0);
     this.hand = part((q) => handsReady() || wrapHand(q, { plain: true, at: [0, -0.012, 0.062], axis: [0, 0.42, -0.9], from: [1, 0.05, 0], r: 0.0235, sweep: 2.5, flip: 1, wrist: [0.03, -0.055, 0.135], elbow: [0.27, -0.5, 0.95], trigger: [0.012, -0.026, 0.0], thumb: [-1.9, -2.7] }));
-    if (handsReady()) { const own = new HandMats({ glove: 'plain', tint: (L.over.glove?.color as number) ?? 0x8a6238, sleeve: L.sleeve }); this.grip = gripHand('musket.grip', 'R', own)!; this.hand.add(this.grip.group); this.body.add(gripHand('musket.fore', 'L', own)!.group); }
+    if (handsReady()) { const own = new HandMats({ glove: 'plain', tint: L.gloves, sleeve: L.sleeve }); this.grip = gripHand('musket.grip', 'R', own)!; this.hand.add(this.grip.group); this.body.add(gripHand('musket.fore', 'L', own)!.group); }
     const group = new THREE.Group(); group.name = 'fpold_musket'; group.add(this.body);
     this.fg = { group, muzzle: new THREE.Vector3(0, BORE, MUZZLE - 0.02), sight, base: [0.165, -0.165, -0.25], phoneBase: [0.1, -0.185, -0.4], aim: [0, -sight, -0.27] };
     this.pose();

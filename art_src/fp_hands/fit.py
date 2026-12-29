@@ -77,7 +77,7 @@ def jobs(d):
     for n, L in (('rifle', None), ('sniper', None), ('smg', None), ('shotgun', None)):
         t = g(n); P = np.array(t).reshape(-1, 3); k = (P[:, 2].max() - P[:, 2].min()) / 0.86; cx = -0.0065 * k; rx, ry, rz = cx, 0.067 * k, 0.255 * k; out += [(n + '.grip', t, dict(side='R', at=[rx, 0.068 * k, 0.262 * k], thumb=[0, 1, -0.25], arm=[0.25, -0.15, 0.95], r=0.013 * k, elbow=[rx + 0.17, 0.068 * k - 0.21, 0.262 * k + 0.37], trigger=[cx + 0.002, 0.066 * k, 0.197 * k], web=[rx + 0.004, 0.090 * k + 0.004, 0.262 * k + 0.014], wk=70, thumbtip=[cx - 0.020, 0.094 * k + 0.002, 0.215 * k], tk=70)), (n + '.fore', t, dict(side='L', at=[cx, 0.092 * k, 0.035 * k], thumb=[0, 0, -1], arm=[-0.62, -0.33, 0.69], r=0.018 * k, elbow=[cx - 0.22, 0.1 * k - 0.27, 0.055 * k + 0.33], ceil=0.121 * k, thumbtip=[cx - 0.026, 0.108 * k, -0.035 * k - 0.01], tk=50))]
     t = g('pistol'); out.append(('pistol.grip', t, dict(side='R', at=[0, 0.043, 0.068], thumb=[0, 1, -0.25], arm=[0.2, -0.2, 0.95], r=0.016, elbow=[0.15, -0.19, 0.45], trigger=[0.0, 0.074, 0.017], web=[0.003, 0.084, 0.093], thumbtip=[-0.026, 0.080, 0.03], tk=70, init=('carbine.grip', [0, 0.100, 0.010]))))
-    t = g('bow'); out.append(('bow.grip', t, dict(side='L', at=[0, -0.008, 0.002], thumb=[0, 1, 0.05], back=[-0.75, 0, 0.6], r=0.018, elbow=[-0.21, -0.32, 0.5], reach=0.075)))
+    t = g('bow'); out.append(('bow.grip', t, dict(side='L', at=[0, -0.008, 0.002], thumb=[0, 1, 0.05], arm=[-0.30, -0.22, 0.93], r=0.018, elbow=[-0.23, -0.27, 0.52], reach=0.078)))
     t = g('musket'); out += [('musket.grip', t, dict(side='R', at=[0, -0.018, 0.085], thumb=[0, 1, -0.2], arm=[0.3, -0.2, 0.93], r=0.016, elbow=[0.24, -0.34, 0.62], trigger=[0.002, -0.036, 0.004], web=[0.004, 0.012, 0.100], wk=60, thumbtip=[-0.026, 0.020, 0.045], tk=70)), ('musket.fore', t, dict(side='L', at=[0, 0.02, -0.33], thumb=[0, 0, -1], arm=[-0.62, -0.33, 0.69], r=0.018, elbow=[-0.32, -0.36, 0.16], ceil=0.05, thumbtip=[-0.027, 0.03, -0.42], tk=50))]
     for q in out:
         if q[2].get('trigger', 0) is None: del q[2]['trigger']
@@ -90,7 +90,7 @@ def byhand(side, a, thumb, arm, elbow, what, at):
 def free():
     hook = lambda D: (D[1, :3].mean(0) + D[2, :3].mean(0)) / 2 # inside the crook of first and second finger, the arrow between them
     return {'bow.draw': byhand('R', [0.55, -0.35, 0, 0.5, 0.5, 0.05, 0.12, 1.45, 0.75, 0.02, 0.10, 1.5, 0.8, -0.03, 0.12, 1.5, 0.8, 0, 0.7, 1.5, 0.9], [0, 1, 0.05], [0.42, -0.10, 0.9], [0.24, -0.10, 0.36], hook, [0.0, 0.0, 0.001]),
-            'musket.rod': byhand('R', [0.55, -0.15, 0, 0.55, 0.6, 0, 0.95, 1.35, 0.7, 0, 1.0, 1.4, 0.7, 0, 1.05, 1.4, 0.7, 0, 1.1, 1.4, 0.7], [0, 0.1, -1], [0.72, -0.55, 0.42], [0.46, -0.44, 0.52], lambda D: D[2, :4].mean(0), [-0.012, -0.030, 0.03])}
+            'musket.rod': byhand('R', [0.55, -0.15, 0, 0.55, 0.6, 0, 0.95, 1.35, 0.7, 0, 1.0, 1.4, 0.7, 0, 1.05, 1.4, 0.7, 0, 1.1, 1.4, 0.7], [0, 0.1, -1], [0.72, -0.55, 0.42], [0.80, -0.80, 0.85], lambda D: D[2, :4].mean(0), [-0.012, -0.030, 0.03])}
 if __name__ == '__main__':
     js = jobs(sys.argv[1]); want = sys.argv[2:]; js = [j for j in js if not want or any(j[0].startswith(w) for w in want)]; res = {}; C = HERE + '/poses.json'
     if os.path.exists(C): res = json.load(open(C))
