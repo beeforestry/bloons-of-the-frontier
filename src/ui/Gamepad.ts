@@ -93,7 +93,7 @@ function read(dt: number): PadState | null {
 }
 
 // ------------------------------------------------------------ menu / overlay navigation
-const MODALS = ['#leave-ask', '#touch-editor', '#bug-report', '#friends-box', '#service-record', '#combo-guide', '#ps-pause-ov:not([hidden])', '#pause-menu:not([hidden])', '#ov-screen:not([hidden])', '#gameover.show', '#menu.show'];
+const MODALS = ['#leave-ask', '#gfx-menu', '#touch-editor', '#bug-report', '#friends-box', '#service-record', '#combo-guide', '#ps-pause-ov:not([hidden])', '#pause-menu:not([hidden])', '#ov-screen:not([hidden])', '#gameover.show', '#menu.show'];
 const FOCUSABLE = 'button, [role=button], a[href], input:not([type=hidden]), select, textarea, .card, .troop, .map-pick';
 
 export function visible(el: Element): boolean {
@@ -168,7 +168,7 @@ function navigate(root: Element, s: PadState, dt: number, modal: HTMLElement | n
   if (s.pressed(BTN.A) && focused) { press(focused); pad.rumble(0, 0.25, 40); }
   if (s.pressed(BTN.B)) {
     if (!modal) { pad.hud = false; setFocus(null); return; } // leave HUD focus mode
-    const close = modal.querySelector<HTMLElement>('#leave-no, #cg-close, #sr-close, .br-close, #ps-resume, #pm-resume, [data-close]');
+    const close = modal.querySelector<HTMLElement>('#leave-no, #gm-close, #cg-close, #sr-close, .br-close, #ps-resume, #pm-resume, [data-close]');
     if (close && visible(close)) close.click(); else if (!goBack()) escape();
   }
   if (s.pressed(BTN.START)) {
