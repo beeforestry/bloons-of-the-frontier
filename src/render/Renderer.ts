@@ -1389,9 +1389,9 @@ export class Renderer {
     if (vis.glow) { c.fillStyle = vis.glow + '38'; c.beginPath(); c.ellipse(x, y, W * 0.62, W * 0.56, 0, 0, 7); c.fill(); }
     if (sel || pu > 0) { c.strokeStyle = u.squad.pulse > u.hitPulse ? `rgba(127,232,255,${0.5 + pu * 0.5})` : u.hitPulse > 0 ? `rgba(255,${Math.round(200 - pu * 140)},${Math.round(200 - pu * 140)},${0.55 + pu * 0.45})` : '#7fd3ff'; c.lineWidth = 2 + pu * 2; c.beginPath(); c.ellipse(x, y, W * 0.66 + pu * 6, W * 0.6 + pu * 5, 0, 0, 7); c.stroke(); }
     const look = u.manual?.aim ?? u.netAim ?? (this.g.time - u.aimedT < 0.7 ? u.aimed : null), a = this.face(u, look ?? (st.moving > 0.3 ? st.ang ?? null : null), 16, u.facing < 0 ? Math.PI - 0.5 : 0.5);
-    if (t) {
-      const walk = st.moving > 0.3, pose = walk ? ((Math.floor((st.walk / 0.22 / (TROOP.stride * SCALE.sprite)) * 6) % 6) + 6) % 6 : TROOP.aim; this.drawTop(t, pose, a, x - Math.cos(a) * atk * 1.6, y - Math.sin(a) * atk * 1.6, z * TROOP.ppu / t.s.u, W);
-      if (atk > 0.35) { const [f, s, h] = TROOP.muzzle, q = TROOP.ppu * z, ca = Math.cos(a), sa = Math.sin(a); this.additive(IMG.fx_muzzle, x + (ca * (f + 0.4) - sa * -s) * q, y + (sa * (f + 0.4) + ca * -s) * q * TIDE.squash - h * q * LIFT, 15 + (vis.level ?? 0) * 3, a, atk); }
+    if (t) { // a gun kicks; a blade or a bow has a picture of its own for the blow
+      const walk = st.moving > 0.3, blow = t.s.c > TROOP.aim + 1, pose = atk > 0 && blow ? TROOP.aim + 1 : walk ? ((Math.floor((st.walk / 0.22 / (TROOP.stride * SCALE.sprite)) * 6) % 6) + 6) % 6 : TROOP.aim, kick = blow ? -atk * 4 : atk * 1.6; this.drawTop(t, pose, a, x - Math.cos(a) * kick, y - Math.sin(a) * kick, z / TOP_SHARP, W);
+      if (atk > 0.35 && !blow && !u.isWorker) { const [f, s, h] = TROOP.muzzle, q = (t.s.u / TOP_SHARP) * z, ca = Math.cos(a), sa = Math.sin(a); this.additive(IMG.fx_muzzle, x + (ca * (f + 0.4) - sa * -s) * q, y + (sa * (f + 0.4) + ca * -s) * q * TIDE.squash - h * q * LIFT, 15 + (vis.level ?? 0) * 3, a, atk); }
       unitWalkDrawn[walk ? 'walk' : 'other']++;
     } else this.shadowAt(x, y, W * 0.4, W * 0.34, 0.4);
     if (u.beamTo && u.beamTo.alive) { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,60,40,0.5)'; c.lineWidth = 7; c.beginPath(); c.moveTo(x + Math.cos(a) * 20, y - 8 + Math.sin(a) * 20); c.lineTo(u.beamTo.x, u.beamTo.y); c.stroke(); c.strokeStyle = 'rgba(255,230,220,0.95)'; c.lineWidth = 2; c.stroke(); c.restore(); }

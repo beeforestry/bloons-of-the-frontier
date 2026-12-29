@@ -10,6 +10,12 @@ UNITS = { # key: module, look, poses, map px per unit, glow  (a module's SIZE or
     **{f'{n}_{l}': ('plants', f'{n}_{l}', 1, 20, .6) for n in ('star_emperor', 'frost_wallnut_bastion', 'sunflower', 'hypno_shroom') for l in range(3)}, 'wallnut_barrier_0': ('plants', 'wallnut_barrier_0', 1, 17, .3), 'cherry_pod_0': ('plants', 'cherry_pod_0', 1, 17, .5),
     **{f'{n}_{l}': ('bases', f'{n}_{l}', 1, ppu, .7) for n, ppu in (('turret_base', 20), ('unsc_firebase', 20), ('unsc_depot', 20), ('unsc_beacon', 20), ('stone_wall', 20), ('tesla_coil', 20), ('arcane_obelisk', 20), ('langstrom_beebox', 20), ('banana_drop', 20), ('hq', 30), ('supply', 23), ('reactor', 23), ('barracks', 23)) for l in range(3)},
     **{f'unsc_{n}_{l}_head': ('bases', f'unsc_{n}_{l}_head', 1, 20, .8) for n in ('autoturret', 'rail', 'flak') for l in range(3)}, 'pad_0': ('bases', 'pad_0', 1, 20, .3), 'pad_1': ('bases', 'pad_1', 1, 23, .3),
+    **{f'warthog_{l}{g}': ('vehicles', f'warthog_{l}{g}', 1, 18, .6) for l in range(3) for g in ('', '_gun')}, **T3('heli', 'vehicles', 1, 15), 'bee_drone': ('vehicles', 'bee_drone', 2, 14, .3), 'drop_pod': ('vehicles', 'drop_pod', 1, 14, .3),
+    **{f'ship_{l}': ('vehicles', f'ship_{l}', 1, 11.5, .6) for l in range(10)},
+    # who attacks: the px here are the sheet's own; topArt.ts says how large they stand on the map
+    **{f'bloon_{c}': ('foes', f'bloon_{c}', 1, 18 if c in ('lead', 'ceramic') else 15, .2) for c in ('red', 'blue', 'green', 'yellow', 'pink', 'lead', 'ceramic')}, 'vine_bomb': ('foes', 'vine_bomb', 1, 15, .5), 'bloon_moab': ('foes', 'bloon_moab', 1, 20, .3), 'boss_zeppelin': ('foes', 'boss_zeppelin', 1, 22, .3),
+    **{k: ('foes', k, n, ppu, .6) for k, n, ppu in (('bug_hunter', 6, 13), ('bug_charger', 6, 18), ('bug_brood', 6, 18), ('bug_ironback', 6, 18), ('bug_warden', 6, 18), ('bug_titan', 4, 24), ('boss_scarab', 4, 25), ('boss_leviathan', 3, 28), ('boss_dreadnought', 4, 26), ('boss_weaver', 4, 26), ('bug_bramble', 3, 20), ('bug_lancer', 6, 20), ('rift_carrier', 2, 17))},
+    **{k: ('things', k, n, ppu, .6) for k, n, ppu in (('vine_wall', 2, 18), ('hive_nest', 1, 24), ('env_bunker', 1, 22), ('env_garita', 1, 22), ('env_ruins', 1, 22), ('env_watchtower', 1, 22), ('obs_log', 1, 20), ('obs_rock', 1, 20))},
 }
 SHARP = 2.1  # picture px per map px
 def frame(key, pose):
