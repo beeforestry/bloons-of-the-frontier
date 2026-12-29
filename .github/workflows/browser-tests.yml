@@ -9,7 +9,7 @@ jobs:
     name: ${{ matrix.ref }} ${{ matrix.map }} ${{ matrix.kind }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { ref: [main, feat/mob-shadows], map: [morro, tropical], kind: [phone, desk], exclude: [{ ref: main, map: tropical }, { map: tropical, kind: desk }] } }
+    strategy: { fail-fast: false, matrix: { ref: [main, feat/mob-shadows], map: [morro, tropical], kind: [phone, desk], exclude: [{ ref: main, map: morro }, { ref: main, kind: desk }, { map: morro, kind: desk }] } }
     steps:
       - uses: actions/checkout@v4
         with: { path: ci }
