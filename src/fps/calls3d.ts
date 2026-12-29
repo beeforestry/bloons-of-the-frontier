@@ -71,7 +71,7 @@ export class Calls3d {
     add(new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), lit(0xfff0c8, THREE.DoubleSide)), 'flash');
     add(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0), lit(0xffc890, THREE.DoubleSide)), 'front');
     for (let i = 0; i < 46; i++) { const m = new THREE.SpriteMaterial({ map: this.picture('fx_puffs').clone(), transparent: true, depthWrite: false, opacity: 0 }); m.map!.repeat.set(0.25, 1); m.map!.offset.set((i % 4) * 0.25, 0); add(new THREE.Sprite(m), 'puff'); }
-    const cloud = this.picture('fx_mushroom').clone(); cloud.repeat.set(1 / 6, 1 / 4); const c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloud, transparent: true, depthWrite: false, fog: false, opacity: 0 })); c.center.set(0.5, 0.06); add(c, 'cloud');
+    const cloud = this.picture('fx_mushroom_side').clone(); cloud.repeat.set(1 / 6, 1 / 4); const c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloud, transparent: true, depthWrite: false, fog: false, opacity: 0 })); c.center.set(0.5, 0.06); add(c, 'cloud');
   }
   /** The nuke: up off the ship on a pillar of smoke, down on its target, a flash, a front that runs out over the ground, and the cloud. */
   private stepNuke(d: Drop, S: number, h: (x: number, y: number) => number): boolean {

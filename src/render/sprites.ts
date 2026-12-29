@@ -29,6 +29,12 @@ function load(key: string, src: string) {
   });
 }
 
+/** Big sheets that only show once somebody owns the thing (the destroyer's headings): asked for when first drawn. undefined = on its way, null = there is none. */
+const lazy = new Map<string, boolean>();
+export function lazyImg(key: string): Img | undefined | null {
+  if (IMG[key]) return IMG[key]; const done = lazy.get(key); if (done) return null;
+  if (done === undefined) { lazy.set(key, false); void load(key, `assets/v3/${key}.webp`).then(() => lazy.set(key, true)); } return undefined;
+}
 /** Full-size map art loads on its own (not awaited by the menu): the renderer and minimap draw a plain field until it lands. */
 const mapLoads = new Map<string, Promise<void>>();
 export function loadMapImage(src: string): Promise<void> {

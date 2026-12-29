@@ -1,4 +1,4 @@
-// The Tidebreaker Destroyer: its ten looks, the missile's explosion, the map-wide shot (Satellite Link) and the nuke, without a browser: npm run test:destroyer
+// The Tidebreaker Destroyer: its ten looks from every side, the missile's explosion, the map-wide shot (Satellite Link) and the nuke, without a browser: npm run test:destroyer
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { Game } from '../src/game/Game';
@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS, Sync, type MpSettings } from '../src/net/Sync';
 import { Versus } from '../src/net/Versus';
 import { driveTidebreaker } from '../src/fps/tidebreaker3d';
 import type { BulwarkRig } from '../src/fps/bulwark3d';
-import { TIDE_CELLS, TIDE_FOOT, TIDE_GUN } from '../src/render/tidebreakerArt';
+import { SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from '../src/render/tidebreakerArt';
 import MANIFEST from '../src/render/art.manifest.json';
 import type { Enemy } from '../src/entities/Enemy';
 
@@ -24,14 +24,20 @@ const wet = (g: Game) => { for (let y = 60; y < g.map.height - 60; y += 40) for 
 const ship = (g: Game, up: Up) => { const c = g.placementSpot(SHIP, wet(g)); assert(c); const t = g.placeTower(SHIP, c!); assert(t); for (let p = 0; p < 3; p++) for (let i = 0; i < up[p]; i++) t!.raise(g, p); assert.equal(upKey(t!.up), upKey(up)); return t!; };
 const foe = (g: Game, d: number, hp = 1e6, lane = 0) => { const e = g.spawnEnemy('charger', d, 0, lane, 1); e.maxHp = e.hp = hp; e.shield = 0; return e; };
 
+/** Width and height from a WebP file (VP8X or VP8). */
+const webp = (b: Buffer): [number, number] => (b.toString('latin1', 12, 16) === 'VP8X' ? [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff]);
 for (const u of allBuilds()) { const p = leadPath(u); assert.equal(artLook(SHIP, u), p == null ? 0 : p * 3 + bestStep(u), upKey(u)); }
 for (let i = 0; i < 10; i++) {
-  assert(existsSync(`public/assets/v3/tidebreaker_${i}.webp`)); assert.deepEqual(man[`tidebreaker_${i}`], man.tidebreaker_foam, 'one canvas for all'); const c = TIDE_CELLS[i]; assert(c[0] > 0.1 && c[0] < TIDE_FOOT[0] && c[1] < TIDE_FOOT[1], `cells ${i}`);
+  assert(existsSync(`public/assets/v3/tidebreaker_${i}.webp`) && man[`tidebreaker_${i}`], 'its button'); const top = readFileSync(`public/assets/v3/tidetop_${i}.webp`), side = webp(top); assert(side[0] === side[1] && side[0] % TIDE.cols === 0, `${i}: 16 square headings`); assert(top.length < 4e5, `${top.length} bytes`); assert(!man[`tidetop_${i}`], 'loaded when first worn, not at the start'); const c = TIDE_CELLS[i]; assert(c[0] < -3 && c[0] > -7 && c[1] > 1, `cells ${i}`);
   const f = readFileSync(`public/assets/glb/tidebreaker_${i}.glb`), j = JSON.parse(f.subarray(20, 20 + f.readUInt32LE(12)).toString()), names = j.nodes.map((n: { name?: string }) => n.name); for (const n of ['hull', 'turret', 'gun', 'mg', 'muzzle']) assert(names.includes(n), `model ${i} has ${n}`); assert(f.length < 1.1e6, `model ${i}: ${f.length} bytes`);
   const tris = j.meshes.flatMap((m: { primitives: { indices: number }[] }) => m.primitives).reduce((a: number, p: { indices: number }) => a + j.accessors[p.indices].count / 3, 0); assert(tris < 24000, `model ${i}: ${tris} triangles`);
 }
-assert(TIDE_GUN[0] > TIDE_FOOT[0]); for (const n of ['puffs', 'blast', 'mushroom', 'missile', 'nuke']) assert(man[`fx_${n}`] && existsSync(`public/assets/v3/fx_${n}.webp`), n); console.log('✓ ten looks: pictures, models, moving parts');
+assert(TIDE_GUN[0] > 0 && existsSync('public/assets/v3/fx_mushroom_side.webp')); for (const n of ['puffs', 'blast', 'blast_sh', 'mushroom', 'mushroom_sh', 'missile', 'nuke']) assert(man[`fx_${n}`] && existsSync(`public/assets/v3/fx_${n}.webp`), n); console.log('✓ ten looks: pictures, models, moving parts');
 
+{ // seen from above: whatever way the bow points, the picture next to it is less than half a step off, and the cells lie behind the middle
+  for (let a = -9; a < 9; a += 0.013) { const f = tideFrames(a), st = (Math.PI * 2) / TIDE.n, near = (i: number, turn: number) => { const d = i * st + turn - a; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); }; assert(f.a >= 0 && f.a < 16 && f.b >= 0 && f.b < 16 && f.a !== f.b); assert(near(f.a, f.ra) < 1e-9 && near(f.b, f.rb) < 1e-9, `heading ${a}`); assert(Math.abs(f.ra) <= st / 2 + 1e-9 && Math.abs(f.rb) <= st + 1e-9 && f.k <= 0.5 + 1e-9); const [x, y] = tideAt(a, -5, 0); assert(x * Math.cos(a) + (y - 4) * Math.sin(a) < -30); }
+  assert(SUN.x > 0 && SUN.y > SUN.x, 'shadows fall down the map, a little to the right'); console.log('✓ headings');
+}
 { // from first person: the turrets stay on the target, the hull comes about only when they look far astern, the radar turns
   const node = () => ({ rotation: { x: 0, y: 0, z: 0, set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; } }, position: { x: 1.5 } }), root = node(), rig = { turret: node(), gun: node(), mg: node(), muzzle: node(), gunX: 1.5, yaw: null, x: 0, y: 0 } as unknown as BulwarkRig, st = { aim: 0.4, recoil: 0 };
   const go = (s: number, radar = false) => { for (let t = 0; t < s; t += 1 / 60) driveTidebreaker(root as never, rig, radar, st, 1 / 60, t); }, off = () => { const a = -(root.rotation.y + (rig.turret.rotation as unknown as { y: number }).y) - st.aim; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };

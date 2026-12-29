@@ -8,7 +8,7 @@ import { SIGNAL } from '../overrun/Rounds';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
-import { TIDE_CELLS, TIDE_FOOT, TIDE_GUN, TIDE_W } from './tidebreakerArt';
+import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
 import { NUKE } from '../data/abilities';
 import { buildMark, PATHS, upCount, type Up } from '../data/paths';
 import { isDiscovered } from '../data/recipes';
@@ -31,7 +31,7 @@ import type { TierVisual } from '../core/types';
 import type { Cell } from '../systems/PlacementSystem';
 import { TOWERS, towerById } from '../data/towers';
 const TOWER_BY_SPRITE = (k: string) => TOWERS.find((t) => t.sprite === k);
-import { IMG, HEAD_PIVOT, MIL, body, flashOf, head, tintOf, clearSpriteCaches, type Img } from './sprites';
+import { IMG, HEAD_PIVOT, MIL, body, flashOf, head, tintOf, lazyImg, clearSpriteCaches, type Img } from './sprites';
 import { Faction } from '../core/types';
 import { Particles, PK, QUALITY_CAPS } from './Particles';
 import { Debris, type DebrisSource } from './Debris';
@@ -48,6 +48,8 @@ const FLORA_TOWERS = new Set(['sunflower', 'solar_pea_fusion', 'gatling_cherry_b
 /** Tower animation state handed to towerImg (wind-up, throw, plant sway). */
 export interface TowerAnim { charge: number; since: number; engaged: boolean; }
 
+/** A missile as the map draws it: how far off its true course it starts (at the cells), and the way it flies (over the ground, and up). */
+interface MissileFlight { x: number; y: number; k: number; gx: number; gy: number; h: number; dx: number; dy: number; dh: number }
 export interface ViewState {
   placing: string | null;           // tower id being placed
   deploying: string | null;         // unit id being deployed (click sets rally)
@@ -337,7 +339,7 @@ export class Renderer {
     c.fillStyle = '#fff'; c.fillText(label, x, y + 1); c.restore();
   }
   private ownerRing(x: number, y: number, r: number, col: string) {
-    const c = this.ctx; c.globalAlpha = 0.85; c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y, r, r * 0.42, 0, 0, 7); c.stroke();
+    const c = this.ctx; c.globalAlpha = 0.85; c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y, r, r * 0.42 * this.rnd, 0, 0, 7); c.stroke();
     c.globalAlpha = 0.18; c.fillStyle = col; c.fill(); c.globalAlpha = 1;
   }
   /** Versus: red pulsing warning where a major / boss card is about to spawn (2 s ahead). */
@@ -707,32 +709,55 @@ export class Renderer {
       if (im) { const [w, h] = this.fitWH(im, 64); this.feet(im, st.x, py + 14, w, h); }
     }
   }
+  /** The way a destroyer's bow points on the map: it comes about slowly when its target is far off the bow, and lies still otherwise. */
+  private hulls = new WeakMap<Tower, { a: number; t: number; turning: boolean }>();
+  private hull(t: Tower): number {
+    let h = this.hulls.get(t); const now = this.g.time; if (!h) { h = { a: t.engaged ? t.aimVis : -0.35, t: now, turning: false }; this.hulls.set(t, h); }
+    const dt = Math.max(0, Math.min(0.1, now - h.t)); h.t = now; const rest = () => { const st = TAU / TIDE.n, d = h!.a / st - Math.round(h!.a / st); if (Math.abs(d) > 0.38) h!.a -= Math.sign(d) * 0.12 * dt; return h!.a; }; // it comes to rest where one of its pictures fits, not halfway between two
+    if (!t.engaged && t.possessedBy < 0) { h.turning = false; return rest(); }
+    const off = Math.atan2(Math.sin(t.aimVis - h.a), Math.cos(t.aimVis - h.a)), far = Math.abs(off); if (far > 0.3) h.turning = true; else if (far < 0.04) h.turning = false;
+    if (h.turning) h.a += Math.sign(off) * Math.min(far, Math.min(0.42, 0.1 + far * 0.9) * dt); return h.turning ? h.a : rest();
+  }
   /** From a destroyer's spot to the cells its missiles rise from, as drawn (px). */
-  private cell(t: Tower) { const [mx, my] = TIDE_CELLS[artLook(t.data.id, t.up)] ?? TIDE_CELLS[0], k = SCALE.sprite, im = IMG.tidebreaker_0; return { x: (mx - TIDE_FOOT[0]) * TIDE_W * k * (Math.cos(t.aim) < -0.15 ? -1 : 1), y: (8 + (my - TIDE_FOOT[1]) * TIDE_W * (im ? im.height / im.width : 0.68)) * k }; }
+  private cell(t: Tower) { const [ahead, up] = TIDE_CELLS[artLook(t.data.id, t.up)] ?? TIDE_CELLS[0], k = SCALE.sprite, [x, y] = tideAt(this.hull(t), ahead, up); return { x: x * k, y: y * k }; }
   /** A missile is drawn leaving the cells and is back on its true course (k = 0) once it is well up. */
-  private cells = new WeakMap<object, { x: number; y: number; k: number }>();
+  private cells = new WeakMap<object, MissileFlight>();
   private fromCell(p: Projectile) {
     let f = this.cells.get(p); if (f) return f; const t = this.g.towers.find((q) => q.data.id === 'unsc_destroyer' && Math.hypot(q.x - p.origin.x, q.y - 16 - p.origin.y) < 6), c = t && p.height < 200 ? this.cell(t) : null;
-    f = c ? { x: c.x, y: c.y + 16, k: 1 } : { x: 0, y: 0, k: 0 }; this.cells.set(p, f); return f;
+    f = { gx: p.x, gy: p.y, h: p.height, dx: 0, dy: 0, dh: 1, ...(c ? { x: c.x, y: c.y + 16, k: 1 } : { x: 0, y: 0, k: 0 }) }; this.cells.set(p, f); return f;
   }
   /** Smoke along the way a rocket has come since the last frame, thick and even at any speed. */
   private lastAt = new WeakMap<object, { x: number; y: number }>();
-  private trail(o: object, x: number, y: number, size: number, gap: number, life: number) {
+  private trail(o: object, x: number, y: number, size: number, gap: number, life: number, h = 0) {
     const q = this.lastAt.get(o); if (!q) { this.lastAt.set(o, { x, y }); return true; }
     const step = gap * (this.quality === 0 ? 1 : this.quality === 1 ? 1.7 : 3), L = Math.hypot(x - q.x, y - q.y), n = Math.min(24, Math.floor(L / step)); if (!n) return false;
     const dx = (x - q.x) / L, dy = (y - q.y) / L, r = () => (Math.random() - 0.5) * 2, s = size * (this.quality === 0 ? 1 : 1.25);
-    for (let i = 1; i <= n; i++) { const px = q.x + dx * step * i, py = q.y + dy * step * i; this.parts.spawn(PK.Smoke, px + r() * s * 0.18, py + r() * s * 0.18, r() * 14 - dx * 12, r() * 14 - dy * 12, life * (0.75 + Math.random() * 0.5), s * (0.8 + Math.random() * 0.45), Math.random() < 0.6 ? 0xf2f3f4 : 0xcfd4d9); }
+    for (let i = 1; i <= n; i++) { const px = q.x + dx * step * i, py = q.y + dy * step * i; this.parts.spawn(PK.Smoke, px + r() * s * 0.18, py + r() * s * 0.18, r() * 14 - dx * 12, r() * 14 - dy * 12, life * (0.75 + Math.random() * 0.5), s * (0.8 + Math.random() * 0.45), Math.random() < 0.6 ? 0xf2f3f4 : 0xcfd4d9, h); }
     q.x += dx * step * n; q.y += dy * step * n; return false;
   }
   /** Smoke that rolls out over the deck as a rocket leaves. */
   private liftOff(x: number, y: number, size: number, n: number) {
-    for (let i = 0; i < (this.quality ? n >> 1 : n); i++) { const a = (i / n) * TAU + Math.random(), v = size * (1.6 + Math.random() * 2.2); this.parts.spawn(PK.Smoke, x + Math.cos(a) * size * 0.4, y + Math.sin(a) * size * 0.25, Math.cos(a) * v, Math.sin(a) * v * 0.6, 1.1 + Math.random() * 0.7, size * (0.8 + Math.random() * 0.5), i % 3 ? 0xf2f3f4 : 0xcfd4d9); }
+    for (let i = 0; i < (this.quality ? n >> 1 : n); i++) { const a = (i / n) * TAU + Math.random(), v = size * (1.6 + Math.random() * 2.2); this.parts.spawn(PK.Smoke, x + Math.cos(a) * size * 0.4, y + Math.sin(a) * size * 0.38, Math.cos(a) * v, Math.sin(a) * v * 0.9, 1.1 + Math.random() * 0.7, size * (0.8 + Math.random() * 0.5), i % 3 ? 0xf2f3f4 : 0xcfd4d9, size * 1.2); }
   }
   /** A rocket's flame: white core, orange tongue, flickering. `a` = the way it flies, (x, y) = its tail. */
-  private flame(x: number, y: number, a: number, w: number) {
-    const c = this.ctx, L = w * (4.2 + Math.random() * 1.6); c.save(); c.translate(x, y); c.rotate(a); c.globalCompositeOperation = 'lighter';
+  private flame(x: number, y: number, a: number, w: number, len = 1) {
+    const c = this.ctx, L = w * (4.2 + Math.random() * 1.6) * Math.max(0.45, len); c.save(); c.translate(x, y); c.rotate(a); c.globalCompositeOperation = 'lighter';
     for (const [k, col] of [[1, 'rgba(255,96,16,0.75)'], [0.68, 'rgba(255,190,70,0.9)'], [0.36, 'rgba(255,255,235,1)']] as const) { c.fillStyle = col; c.beginPath(); c.moveTo(w * 0.3, -w * 0.62 * k); c.quadraticCurveTo(-L * 0.35 * k, -w * 0.7 * k, -L * k, 0); c.quadraticCurveTo(-L * 0.35 * k, w * 0.7 * k, w * 0.3, w * 0.62 * k); c.closePath(); c.fill(); }
     c.restore(); this.ctx.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.55; c.drawImage(this.parts.glow(0xff9a3a), x - w * 4, y - w * 4, w * 8, w * 8); c.restore();
+  }
+  /** A rocket seen from almost above: the picture for the way it points (climbing = its nose comes towards you), its flame, and its shadow far below on the ground.
+   *  (x, y) = where it is drawn, (gx, gy) = the ground under it, h = its height, (dx, dy, dh) = the way it flies. Gives its tail. */
+  private rocket(im: Img | undefined, x: number, y: number, gx: number, gy: number, h: number, dx: number, dy: number, dh: number, L: number, fl: number, dark = 0.55): [number, number] {
+    const v = Math.hypot(dx, dy, dh) || 1, sx = dx / v, sy = (dy - dh * LIFT) / v, a = Math.atan2(sy, sx), near = Math.max(-1, Math.min(1, (dy * LIFT + dh * TIDE.squash) / v)), len = Math.max(0.34, Math.sqrt(1 - near * near)), tx = x - Math.cos(a) * L * 0.47 * len, ty = y - Math.sin(a) * L * 0.47 * len, c = this.ctx;
+    const shx = (dx + dh * SUN.x * FLY) / v, shy = (dy + dh * SUN.y * FLY) / v, SH = this.black('fx_missile'), soft = 1 / (1 + h / 900); // (its shadow: the same shape laid along the ground, paler from high up)
+    if (SH) { const w = SH.width / 7, W = L * Math.max(0.5, Math.min(1.1, Math.hypot(shx, shy))), H = L * SH.height / w * (im === IMG.fx_nuke ? 1.7 : 1); c.save(); c.globalAlpha *= dark * soft; c.translate(gx + SUN.x * FLY * h, gy + SUN.y * FLY * h); c.rotate(Math.atan2(shy, shx)); c.drawImage(SH, 3 * w, 0, w, SH.height, -W / 2, -H / 2, W, H); c.restore(); }
+    const draw = () => { if (!im) return; const w = im.width / 7, p = Math.asin(near) * 57.3, i = p < -57 ? 0 : p < -32 ? 1 : p < -10 ? 2 : p < 10 ? 3 : p < 32 ? 4 : p < 57 ? 5 : 6, H = L * im.height / w; c.save(); c.translate(x, y); c.rotate(a); c.drawImage(im, i * w, 0, w, im.height, -L / 2, -H / 2, L, H); c.restore(); };
+    if (near > -0.15) { this.flame(tx, ty, a, fl, len); draw(); } else { draw(); this.flame(tx, ty, a, fl, len); } return [tx, ty];
+  }
+  /** A picture as a black shape, for shadows (made once). */
+  private blacks = new Map<string, HTMLCanvasElement>();
+  private black(key: string): HTMLCanvasElement | undefined {
+    let b = this.blacks.get(key); const im = IMG[key]; if (b || !im) return b; b = document.createElement('canvas'); b.width = im.width; b.height = im.height; const x = b.getContext('2d')!; x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#040c12'; x.fillRect(0, 0, b.width, b.height); this.blacks.set(key, b); return b;
   }
   /** One frame of a sheet of frames (fx_blast 4 x 4, fx_mushroom 6 x 4), its foot or middle at (x, y). */
   private frame(im: Img | undefined, cols: number, rows: number, k: number, x: number, y: number, w: number, fy = 0.5) {
@@ -745,16 +770,18 @@ export class Renderer {
       const up = t < NUKE.up, k = up ? t / NUKE.up : (t - NUKE.up) / (NUKE.fall - NUKE.up), pulse = 0.5 + 0.5 * Math.sin(t * 13), R = NUKE.core * SCALE.range;
       c.save(); c.strokeStyle = '#ff4a2a'; c.fillStyle = `rgba(255,60,20,${0.05 + 0.08 * pulse})`; c.lineWidth = 5; c.setLineDash([26, 16]); c.lineDashOffset = -t * 60; c.beginPath(); c.arc(st.x, st.y, R * (1.25 - 0.25 * Math.min(1, t * 1.6)), 0, 7); c.fill(); c.stroke(); c.setLineDash([]);
       c.globalAlpha = 0.55 + 0.45 * pulse; this.label(st.x, st.y - R - 16, '☢', '#ffcf5a', 46, 6); c.restore();
-      const cell = this.cell(n.tw), sx = n.x + cell.x, sy = n.y + cell.y - 24 * K, x = up ? sx + k * k * 70 * K : st.x - (1 - k) * 210 * K, y = up ? sy - (0.12 * k + 0.88 * k ** 2.6) * 900 * K : st.y - (1 - k ** 1.7) * 1150 * K, a = up ? -Math.PI / 2 + k * 0.10 : Math.atan2(5.2, 1), ca = Math.cos(a), sa = Math.sin(a), L = 62 * S * (up ? 0.8 + 0.5 * k : 1.35 - 0.35 * k), tx = x - ca * L * 0.5, ty = y - sa * L * 0.5;
-      if (dt && this.trail(up ? st : n, tx, ty, 21 * S, 11 * S, 2.6) && up) this.liftOff(sx, sy, 16 * S, 18);
-      if (up && dt && k < 0.35) this.liftOff(sx, sy + 10, 12 * S, 2);
-      if (!up) this.shadowAt(st.x, st.y, 60 * K * k, 26 * K * k, 0.5 * k);
-      this.flame(tx, ty, a, 8.5 * S * L / (62 * S)); if (im) this.img(im, x, y, L, false, a); return;
+      const top = 1500 * K, cell = this.cell(n.tw), out = (1 - k) * 260 * K, gx = up ? n.x + cell.x : st.x - out, gy = up ? n.y + cell.y : st.y - out * 0.25, h = up ? (0.10 * k + 0.90 * k ** 2.6) * top : (1 - k ** 1.6) * top, x = gx, y = gy - LIFT * h, L = 62 * S * ((up ? 0.62 : 0.85) + 0.95 * h / top) * (up ? Math.min(1, 0.72 + k) : 1); // higher = nearer to you = bigger
+      const far = Math.max(0, Math.min(1, (h / top - 0.62) / 0.3)); c.save(); c.globalAlpha = 1 - far; // up into the haze, and out of it again
+      const [tx, ty] = up ? this.rocket(im, x, y, gx, gy, h, 0.02, 0, 1, L, 8 * S * (0.7 + 0.6 * h / top), 0.55) : this.rocket(im, x, y, gx, gy, h, 0.34, 0.08, -1, L, 5 * S, 0.62); c.restore();
+      if (dt && this.trail(up ? st : n, tx, ty, (up ? 17 : 13) * S * (0.8 + 0.5 * h / top), 9 * S, up ? 2.4 : 1.5, h) && up) this.liftOff(gx, gy, 11 * S, 15);
+      if (up && dt && k < 0.35) this.liftOff(gx, gy, 8 * S, 2);
+      return;
     }
     const u = (t - NUKE.fall) / NUKE.show, w = 560 * K, fade = Math.min(1, (1 - u) * 4), low = this.g.reduceFlash; if (u >= 1) return;
-    c.save(); c.globalAlpha = Math.max(0, 1 - u * 1.8) * (low ? 0.35 : 0.8); c.globalCompositeOperation = 'lighter'; const g0 = c.createRadialGradient(st.x, st.y, 10, st.x, st.y, w * 0.8); g0.addColorStop(0, 'rgba(255,170,70,0.95)'); g0.addColorStop(0.4, 'rgba(255,90,20,0.4)'); g0.addColorStop(1, 'rgba(255,60,0,0)'); c.fillStyle = g0; c.beginPath(); c.ellipse(st.x, st.y, w * 0.8, w * 0.5, 0, 0, 7); c.fill(); c.restore();
-    c.save(); c.globalAlpha = fade; this.frame(IMG.fx_mushroom, 6, 4, Math.min(0.999, u ** 0.8 * 1.02), st.x, st.y + 14 * K, w * (0.92 + 0.16 * u), 0.94); c.restore();
-    if (dt && u < 0.25 && this.quality < 2) for (let i = 0; i < 5; i++) { const q = Math.random() * TAU, v = 260 + Math.random() * 420; this.parts.spawn(PK.Ember, st.x, st.y - 40 * K, Math.cos(q) * v, Math.sin(q) * v * 0.6 - 120, 0.7 + Math.random() * 0.6, 9 * K, 0xff9a3a); }
+    c.save(); c.globalAlpha = Math.max(0, 1 - u * 1.8) * (low ? 0.35 : 0.8); c.globalCompositeOperation = 'lighter'; const g0 = c.createRadialGradient(st.x, st.y, 10, st.x, st.y, w * 0.8); g0.addColorStop(0, 'rgba(255,170,70,0.95)'); g0.addColorStop(0.4, 'rgba(255,90,20,0.4)'); g0.addColorStop(1, 'rgba(255,60,0,0)'); c.fillStyle = g0; c.beginPath(); c.ellipse(st.x, st.y, w * 0.8, w * 0.76, 0, 0, 7); c.fill(); c.restore();
+    const f = Math.min(0.999, u ** 0.8 * 1.02), cw = 640 * K * (0.94 + 0.12 * u), dusk = Math.min(1, Math.max(0, (u - 0.05) * 9));
+    c.save(); c.globalAlpha = fade * dusk * 0.62; this.frame(IMG.fx_mushroom_sh, 6, 4, f, st.x, st.y, cw * 1.7); c.globalAlpha = fade; this.frame(IMG.fx_mushroom, 6, 4, f, st.x, st.y, cw, 0.62); c.restore();
+    if (dt && u < 0.25 && this.quality < 2) for (let i = 0; i < 5; i++) { const q = Math.random() * TAU, v = 260 + Math.random() * 420; this.parts.spawn(PK.Ember, st.x, st.y - 20 * K, Math.cos(q) * v, Math.sin(q) * v * 0.94, 0.7 + Math.random() * 0.6, 9 * K, 0xff9a3a); }
   }
   /** The flash that lights the whole map, and the front that runs across it. */
   private nukeLight(st: Strike) {
@@ -872,20 +899,22 @@ export class Renderer {
       this.additive(td.id === 'wizard_monkey' ? IMG.fx_magic : IMG.fx_star, x + (flip ? -1 : 1) * w * 0.3, footY - h * 0.85, 12 + tier * 5, time, 0.35 + 0.25 * Math.sin(time * 3));
     }
   }
-  /** The Tidebreaker Destroyer in the look of its upgrades (tidebreakerArt.ts): faces left or right, rides the swell, foam along the hull. False = pictures not there yet. */
+  /** The Tidebreaker Destroyer in the look of its upgrades, seen almost from above (tidebreakerArt.ts). `aim` = the way its bow points. It lies in the swell with foam round
+   *  its hull and its shadow on the water. False = no pictures. */
+  private tideSeen: Img | null = null;
   private tidebreaker(look: number, x: number, y: number, vis: TierVisual, aim: number, recoil: number, phase: number): boolean {
-    const im = IMG['tidebreaker_' + look]; if (!im) return false;
-    const c = this.ctx, tm = this.g.time + phase, w = TIDE_W * (vis.scale ?? 1), h = w * im.height / im.width, [fx, fy] = TIDE_FOOT, dir = Math.cos(aim) < -0.15 ? -1 : 1, gy = y + 8 + Math.sin(tm * 1.1) * 0.9;
-    if (vis.glow) {
-      const gr = c.createRadialGradient(x, gy, 6, x, gy, w * 0.6); gr.addColorStop(0, vis.glow + '4a'); gr.addColorStop(1, vis.glow + '00');
-      c.fillStyle = gr; c.beginPath(); c.ellipse(x, gy, w * 0.6, w * 0.34, 0, 0, 7); c.fill();
+    const got = lazyImg('tidetop_' + look), im = got ?? this.tideSeen; if (got === null && !im) return false; if (got) this.tideSeen = got;
+    const c = this.ctx, tm = this.g.time + phase, z = vis.scale ?? 1, W = TIDE.m * TIDE.ppm * z, [px, py] = TIDE.pivot, gy = y + 4, hd = aim + Math.sin(tm * 0.6) * 0.012, up = Math.abs(Math.sin(hd)); this.topY = gy - (26 + 44 * up) * z;
+    if (vis.glow) { const r = W * 0.5, gr = c.createRadialGradient(x, gy, 6, x, gy, r); gr.addColorStop(0, vis.glow + '30'); gr.addColorStop(1, vis.glow + '00'); c.fillStyle = gr; c.beginPath(); c.arc(x, gy, r, 0, 7); c.fill(); }
+    const wash = IMG.tidebreaker_foam; if (wash) { const s = 1 + 0.02 * Math.sin(tm * 1.3); c.save(); c.globalAlpha *= 0.62 + 0.2 * Math.sin(tm * 1.7); c.translate(x, gy); c.scale(s, s * TIDE.squash); c.rotate(hd); c.drawImage(wash, -W / 2, -W / 2, W, W); c.restore(); }
+    if (!im) return true; // its picture is on the way
+    const f = tideFrames(hd), F = im.width / TIDE.cols, put = (i: number, turn: number, a: number) => { c.save(); c.globalAlpha *= a; c.translate(x, gy); c.rotate(turn); c.drawImage(im, (i % TIDE.cols) * F, Math.floor(i / TIDE.cols) * F, F, F, -px * W, -py * W, W, W); c.restore(); };
+    put(f.a, f.ra, 1); const mix = (f.k - 0.44) / 0.12; if (mix > 0) put(f.b, f.rb, mix); // (one blends into the other just before they change places)
+    if (recoil > 0.45) {
+      const q = (recoil - 0.45) / 0.55, [ahead, high] = TIDE_CELLS[look] ?? TIDE_CELLS[0], [mx, my] = tideAt(hd, ahead, high); this.additive(IMG.fx_boom_fire, x + mx * z, y + my * z, 30 * q + 10, recoil * 9, q);
+      if (look > 3 && look < 7) { const [ux, uy] = tideAt(hd, ...TIDE_GUN); this.additive(IMG.fx_muzzle, x + ux * z, y + uy * z, 34, hd, q); }
     }
-    this.topY = gy - h * (fy - 0.12);
-    c.save(); c.translate(x, gy); c.scale(dir, 1); c.rotate(Math.sin(tm * 0.8) * 0.010);
-    const wash = IMG.tidebreaker_foam; if (wash) { c.globalAlpha *= 0.8 + 0.2 * Math.sin(tm * 1.7); c.drawImage(wash, -fx * w, -fy * h, w, h); c.globalAlpha = 1; }
-    c.drawImage(im, -fx * w, -fy * h, w, h);
-    if (recoil > 0.45) { const [mx, my] = TIDE_CELLS[look] ?? TIDE_CELLS[0], q = (recoil - 0.45) / 0.55; this.additive(IMG.fx_boom_fire, (mx - fx) * w, (my - fy) * h, 30 * q + 10, recoil * 9, q); if (look > 3 && look < 7) this.additive(IMG.fx_muzzle, (TIDE_GUN[0] - fx) * w, (TIDE_GUN[1] - fy) * h, 34, 0.35, q); }
-    c.restore(); return true;
+    return true;
   }
   /** t57/t64: painted Harbor Beacon when loaded; procedural fallback for it and the destroyer. */
   private naval(k: string, tier: number, x: number, y: number, vis: TierVisual, aim: number, recoil: number, phase: number) {
@@ -1059,7 +1088,7 @@ export class Renderer {
     const c = this.ctx, [w, h] = this.fitWH(im, sz);
     c.save(); c.translate(x, y); if (rot) c.rotate(rot); if (flip) c.scale(-1, 1); c.drawImage(im, -w / 2, -h / 2, w, h); c.restore();
   }
-  private sk = 1; /** t216: where the tower sprite drawn last ends at the top (its health bar sits just above). */ private topY = 0;
+  private sk = 1; /** The rings at a tower's feet are flat ellipses; under the destroyer, which is seen from above, they are this much rounder. */ private rnd = 1; /** t216: where the tower sprite drawn last ends at the top (its health bar sits just above). */ private topY = 0;
   /** t108: draw f() scaled by SCALE.sprite about (x, y) (the feet), so towers / troops / mobs read bigger on the big maps. */
   private scaled(x: number, y: number, f: () => void) {
     const k = SCALE.sprite; if (k === 1) { f(); return; }
@@ -1081,28 +1110,28 @@ export class Renderer {
     c.restore();
   }
   private towerBody(t: Tower, sel: boolean, selT: Tower | null) {
-    const c = this.ctx;
+    const c = this.ctx, afloat = t.data.sprite === 'proc:unsc_destroyer', bow = afloat ? Math.abs(Math.sin(this.hull(t))) : 0; this.rnd = afloat ? 2.2 : 1;
     if (t.slide) { // dust trail while sliding into the organized grid
       c.fillStyle = 'rgba(230,210,160,0.55)';
       for (let i = 0; i < 4; i++) { const k = i / 4; c.beginPath(); c.arc(t.slide.fx + (t.x - t.slide.fx) * k, t.slide.fy + (t.y - t.slide.fy) * k + 18, 4 + i * 2, 0, 7); c.fill(); }
     }
-    const big = (t.data.footprint ?? 1) > 1, tank = t.data.id === 'unsc_tank', top = tank ? 80 : big ? (t.data.airborne ? 230 : 140) : 38, pw = big ? 2.6 : 1;
+    const big = (t.data.footprint ?? 1) > 1, tank = t.data.id === 'unsc_tank', top = tank || t.data.sprite === 'proc:unsc_destroyer' ? 84 : big ? (t.data.airborne ? 230 : 140) : 38, pw = big ? 2.6 : 1;
     if (this.g.net !== 'solo' && this.g.mode === 'coop') this.ownerRing(t.x, t.y + 18, 30 * pw, PCOLORS[t.owner] ?? '#fff');
     const bm = buildMark(t);
     if (this.g.rageT > 0 && t.t.combat) { // t106 Rage: flickering red-orange heat ring under every gun
       const c = this.ctx, T = this.g.time, k = 0.55 + 0.45 * Math.sin(T * 14 + t.uid);
       c.save(); c.strokeStyle = `rgba(255,${Math.round(70 + 60 * k)},40,${0.55 + 0.35 * k})`; c.lineWidth = 3;
-      c.beginPath(); c.ellipse(t.x, t.y + (big ? 6 : 18), 26 * pw + k * 4, 10 * pw + k * 2, 0, 0, 7); c.stroke(); c.restore();
+      c.beginPath(); c.ellipse(t.x, t.y + (big ? 6 : 18), 26 * pw + k * 4, (10 * pw + k * 2) * this.rnd, 0, 0, 7); c.stroke(); c.restore();
       if (t.engaged && (t.uid + Math.floor(T * 8)) % 5 === 0) this.additive(IMG.fx_spark, t.x, t.y - 20, 16, T * 5, 0.7);
     }
     if (t.prox) this.proxLinks(t, sel || (!!selT && (selT === t.prox.elemFrom || selT === t.prox.support)));
     if (t.fused) this.fusedAura(t, pw, big ? 6 : 18); else if (bm) this.specAura(t, pw, big ? 6 : 18, bm.color, !!t.data.hidden);
     if (sel && !t.fused && t.main != null) { const fp = this.g.fusionPartner(t); if (fp) this.fusionLink(t, fp); const rp = this.g.recipePartner(t); if (rp) this.fusionLink(t, rp.o, isDiscovered(rp.r.id) ? towerById(rp.r.id).mark?.color ?? '#c9a6ff' : '#c9a6ff'); }
     if (t.disabled) c.globalAlpha = 0.55;
-    this.topY = t.y - top; this.towerImg(t.data.sprite, t.look, t.x, t.y, t.t.visual, t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged });
+    this.topY = t.y - top; this.towerImg(t.data.sprite, t.look, t.x, t.y, t.t.visual, t.data.sprite === 'proc:unsc_destroyer' ? this.hull(t) : t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged });
     if (t.hypno) { const n = t.hypno.mine.filter((e) => e.alive).length; if (n) this.label(t.x, t.y - 44, '🌀'.repeat(n), '#ff7ae6', 11); }
     c.globalAlpha = 1;
-    this.stepPips(t.x, t.y + (tank ? 54 : big ? 74 : 26), t.data.id, t.up);
+    this.stepPips(t.x, t.y + (tank ? 54 : afloat ? 52 + 38 * bow : big ? 74 : 26), t.data.id, t.up);
     if (t.fused) this.fusedBadge(t.x + 22 * pw, t.y - top + 6);
     if (bm) this.specBadge(t.x - (t.fused ? 22 : -22) * pw, t.y - top + 6, bm.color, bm.glyph);
     if (t.possessedBy >= 0) this.possessBadge(t.x, t.y - top - 16, t.possessedBy);
@@ -1113,8 +1142,9 @@ export class Renderer {
     if (t.ability && t.abilityCd <= 0) this.additive(IMG.fx_spark, t.x, t.y - 46, 22 + Math.sin(this.g.time * 6) * 4, this.g.time * 2, 0.8);
     if (sel || t.pulse > 0) {
       const pu = t.pulse; c.strokeStyle = pu > 0 ? `rgba(255,${Math.round(220 - pu * 120)},120,${0.6 + pu * 0.4})` : '#fff'; c.lineWidth = 2 + pu * 3;
-      c.setLineDash(sel ? [5, 4] : []); c.beginPath(); c.ellipse(t.x, t.y + (big ? 6 : 18), 30 * pw + pu * 10, 12 * pw + pu * 4, 0, 0, 7); c.stroke(); c.setLineDash([]);
+      c.setLineDash(sel ? [5, 4] : []); c.beginPath(); c.ellipse(t.x, t.y + (big ? 6 : 18), 30 * pw + pu * 10, (12 * pw + pu * 4) * this.rnd, 0, 0, 7); c.stroke(); c.setLineDash([]);
     }
+    this.rnd = 1;
   }
   /** t104 fused super-tower: pulsing gold ground glow + two counter-rotating dashed rings + orbiting sparks. */
   private fusedAura(t: Tower, pw: number, dy: number) {
@@ -1122,12 +1152,12 @@ export class Renderer {
     c.save();
     const gr = c.createRadialGradient(t.x, y, 2, t.x, y, R * 1.5);
     gr.addColorStop(0, `rgba(255,216,74,${0.35 + pulse * 0.2})`); gr.addColorStop(1, 'rgba(255,216,74,0)');
-    c.fillStyle = gr; c.beginPath(); c.ellipse(t.x, y, R * 1.5, R * 0.62, 0, 0, 7); c.fill();
+    c.fillStyle = gr; c.beginPath(); c.ellipse(t.x, y, R * 1.5, R * 0.62 * this.rnd, 0, 0, 7); c.fill();
     c.lineWidth = 2.5; c.strokeStyle = '#ffd84a'; c.setLineDash([9, 6]); c.lineDashOffset = -T * 30;
-    c.beginPath(); c.ellipse(t.x, y, R * 1.12, R * 0.45, 0, 0, 7); c.stroke();
+    c.beginPath(); c.ellipse(t.x, y, R * 1.12, R * 0.45 * this.rnd, 0, 0, 7); c.stroke();
     c.strokeStyle = 'rgba(255,243,176,0.8)'; c.lineWidth = 1.5; c.setLineDash([4, 8]); c.lineDashOffset = T * 40;
-    c.beginPath(); c.ellipse(t.x, y, R * 1.32, R * 0.53, 0, 0, 7); c.stroke(); c.setLineDash([]);
-    for (let i = 0; i < 3; i++) { const a = T * 1.6 + (i * Math.PI * 2) / 3; this.additive(IMG.fx_spark, t.x + Math.cos(a) * R * 1.2, y + Math.sin(a) * R * 0.48 - 6, 14, a, 0.85); }
+    c.beginPath(); c.ellipse(t.x, y, R * 1.32, R * 0.53 * this.rnd, 0, 0, 7); c.stroke(); c.setLineDash([]);
+    for (let i = 0; i < 3; i++) { const a = T * 1.6 + (i * Math.PI * 2) / 3; this.additive(IMG.fx_spark, t.x + Math.cos(a) * R * 1.2, y + Math.sin(a) * R * 0.48 * this.rnd - 6, 14, a, 0.85); }
     c.restore();
   }
   /** t105 proximity: faint animated link to the adjacent ice / fire / support tower (brighter when either end is selected). */
@@ -1150,11 +1180,11 @@ export class Renderer {
     c.save();
     const gr = c.createRadialGradient(t.x, y, 2, t.x, y, R * 1.35);
     gr.addColorStop(0, hexA(col, recipe ? 0.42 : 0.28)); gr.addColorStop(1, hexA(col, 0));
-    c.fillStyle = gr; c.beginPath(); c.ellipse(t.x, y, R * 1.35, R * 0.56, 0, 0, 7); c.fill();
-    c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.ellipse(t.x, y, R * 1.05, R * 0.42, 0, 0, 7); c.stroke();
+    c.fillStyle = gr; c.beginPath(); c.ellipse(t.x, y, R * 1.35, R * 0.56 * this.rnd, 0, 0, 7); c.fill();
+    c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.ellipse(t.x, y, R * 1.05, R * 0.42 * this.rnd, 0, 0, 7); c.stroke();
     if (recipe) {
-      c.lineWidth = 1.5; c.setLineDash([3, 5]); c.lineDashOffset = T * 25; c.beginPath(); c.ellipse(t.x, y, R * 1.3, R * 0.52, 0, 0, 7); c.stroke(); c.setLineDash([]);
-      for (let i = 0; i < 4; i++) { const a = -T * 1.2 + (i * Math.PI) / 2; c.fillStyle = col; c.beginPath(); c.arc(t.x + Math.cos(a) * R * 1.18, y + Math.sin(a) * R * 0.47 - 4, 2.6, 0, 7); c.fill(); }
+      c.lineWidth = 1.5; c.setLineDash([3, 5]); c.lineDashOffset = T * 25; c.beginPath(); c.ellipse(t.x, y, R * 1.3, R * 0.52 * this.rnd, 0, 0, 7); c.stroke(); c.setLineDash([]);
+      for (let i = 0; i < 4; i++) { const a = -T * 1.2 + (i * Math.PI) / 2; c.fillStyle = col; c.beginPath(); c.arc(t.x + Math.cos(a) * R * 1.18, y + Math.sin(a) * R * 0.47 * this.rnd - 4, 2.6, 0, 7); c.fill(); }
     }
     c.restore();
   }
@@ -1671,13 +1701,10 @@ export class Renderer {
       case 'shell':
         this.additive(IMG.fx_boom_fire, p.x - Math.cos(ang) * 8, y - Math.sin(ang) * 8, 18, p.spin, 0.6);
         c.fillStyle = '#3a3f45'; c.beginPath(); c.ellipse(p.x, y, 6, 4, ang, 0, 7); c.fill(); break;
-      case 'missile': { // t247: climbs off the deck, tips over, dives. Its shadow runs along the ground below; higher = nearer to you = a little bigger
-        const f = this.fromCell(p), X = p.x + f.x * f.k, Y = y + f.y * f.k; f.k = Math.min(f.k, Math.max(0, 1 - p.height / 260));
-        const z = SCALE.sprite * s * (1 + Math.min(500, p.height) / 700), a = p.angle, ca = Math.cos(a), sa = Math.sin(a), low = Math.max(0, 1 - p.height / 220), L = 34 * z, tx = X - ca * L * 0.47, ty = Y - sa * L * 0.47;
-        this.shadowAt(p.x, p.y, (7 + 7 * low) * SCALE.sprite, (3 + 3 * low) * SCALE.sprite, 0.16 + 0.24 * low);
-        if (dt && this.trail(p, tx, ty, 4.4 * z, 3.4 * z, 1.45)) this.liftOff(X, Y, 5.5 * SCALE.sprite, 8);
-        this.flame(tx, ty, a, 3.1 * z);
-        if (IMG.fx_missile) this.img(IMG.fx_missile, X, Y, L, false, a); break;
+      case 'missile': { // climbs off the deck towards you, tips over, dives. Its shadow leaves the ship, runs over the ground and meets it where it hits
+        const f = this.fromCell(p), h = p.height, S = SCALE.sprite * s; if (dt) { const vx = p.x - f.gx, vy = p.y - f.gy, vh = h - f.h; if (vx || vy || vh) { f.dx = vx; f.dy = vy; f.dh = vh; } f.gx = p.x; f.gy = p.y; f.h = h; }
+        f.k = Math.min(f.k, Math.max(0, 1 - h / 260)); const gx = p.x + f.x * f.k, gy = p.y + f.y * f.k, X = gx, Y = gy - LIFT * h, z = S * (0.9 + Math.min(620, h) / 560), [tx, ty] = this.rocket(IMG.fx_missile, X, Y, gx, gy, h, f.dx, f.dy, f.dh, 34 * z, 3 * z);
+        if (dt && this.trail(p, tx, ty, 4.2 * z, 3.2 * z, 1.45, h)) this.liftOff(gx, gy, 5 * S, 8); break;
       }
       case 'laser':
       case 'rail':
@@ -1750,15 +1777,15 @@ export class Renderer {
         if (im) this.additive(im, e.x, e.y, R * 2.1 * (0.55 + 0.6 * k), k * 0.6, (1 - k * k) * rf); else this.ringAt(e.x, e.y, R, '#ffa040', 4);
         break;
       }
-      case 'blast': { // a missile's explosion: flash, fireball that burns out into smoke, sparks, a ring over the ground it hurts
+      case 'blast': { // a missile's explosion from above: flash, fireball that burns out into smoke, sparks, a ring over the ground it hurts
         const R = e.r ?? 48, rf = this.g.reduceFlash ? 0.45 : 1; c.globalAlpha = 1;
         if (!this.lastAt.has(e)) {
-          this.lastAt.set(e, { x: e.x, y: e.y }); const q = this.quality; if (q < 2) for (let i = 0; i < (q ? 7 : 16); i++) { const a = Math.random() * TAU, v = R * (2.5 + Math.random() * 4); this.parts.spawn(PK.Ember, e.x, e.y - 6, Math.cos(a) * v, Math.sin(a) * v * 0.7 - R * 0.9, 0.35 + Math.random() * 0.45, 5 + Math.random() * 5, i % 2 ? 0xffb040 : 0xff7a20); }
-          for (let i = 0; i < (q ? 3 : 6); i++) { const a = (i / 6) * TAU + Math.random(), v = R * (0.5 + Math.random() * 0.7); this.parts.spawn(PK.Smoke, e.x + Math.cos(a) * R * 0.3, e.y + Math.sin(a) * R * 0.2, Math.cos(a) * v, Math.sin(a) * v * 0.6 - 14, 1.5 + Math.random() * 0.9, R * (0.26 + Math.random() * 0.16), i % 2 ? 0x8b8178 : 0x5f5852); }
+          this.lastAt.set(e, { x: e.x, y: e.y }); const q = this.quality; if (q < 2) for (let i = 0; i < (q ? 7 : 16); i++) { const a = Math.random() * TAU, v = R * (2.5 + Math.random() * 4); this.parts.spawn(PK.Ember, e.x, e.y, Math.cos(a) * v, Math.sin(a) * v * 0.94, 0.35 + Math.random() * 0.45, 5 + Math.random() * 5, i % 2 ? 0xffb040 : 0xff7a20); }
+          for (let i = 0; i < (q ? 3 : 6); i++) { const a = (i / 6) * TAU + Math.random(), v = R * (0.5 + Math.random() * 0.7); this.parts.spawn(PK.Smoke, e.x + Math.cos(a) * R * 0.3, e.y + Math.sin(a) * R * 0.3, Math.cos(a) * v, Math.sin(a) * v * 0.94, 1.5 + Math.random() * 0.9, R * (0.26 + Math.random() * 0.16), i % 2 ? 0x8b8178 : 0x5f5852, R * 0.3); }
         }
         if (k < 0.22) this.additive(this.parts.glow(0xffd890), e.x, e.y, R * 5 * (1 - k * 2), 0, (1 - k / 0.22) * rf);
-        if (k < 0.45) { const q = k / 0.45; c.globalAlpha = (1 - q) * 0.8; c.strokeStyle = '#ffe9c0'; c.lineWidth = 5 * (1 - q) + 1; c.beginPath(); c.ellipse(e.x, e.y, R * (0.35 + 0.8 * q), R * (0.35 + 0.8 * q) * 0.72, 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
-        this.frame(IMG.fx_blast, 4, 4, k ** 0.85, e.x, e.y - R * 0.18 * (1 + k), R * 3.1); break;
+        if (k < 0.45) { const q = k / 0.45; c.globalAlpha = (1 - q) * 0.8; c.strokeStyle = '#ffe9c0'; c.lineWidth = 5 * (1 - q) + 1; c.beginPath(); c.ellipse(e.x, e.y, R * (0.35 + 0.8 * q), R * (0.35 + 0.8 * q) * 0.94, 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
+        { const w = k ** 0.85, dusk = Math.max(0, Math.min(1, (k - 0.12) * 6)); c.globalAlpha = 0.6 * dusk; this.frame(IMG.fx_blast_sh, 4, 4, w, e.x, e.y, R * 3.1 * 1.7); c.globalAlpha = 1; this.frame(IMG.fx_blast, 4, 4, w, e.x, e.y, R * 3.1, 0.56); } break; // (its own light drowns the shadow at first)
       }
       case 'acid': c.globalAlpha = 1; this.additive(IMG.fx_acid, e.x, e.y, (e.r ?? 24) * 2 * (0.6 + k * 0.6), 0, 1 - k); break;
       case 'beam': {
