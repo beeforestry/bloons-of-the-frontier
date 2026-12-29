@@ -359,3 +359,10 @@ Blender 5.3 (Cycles) by our own scripts in `art_src/glb_bulwark/` (`parts.py`, `
 No third-party meshes, textures, photos or AI images; not modelled on a tank from another game or film. The sun on the bow is the game's own emblem, and the
 domed lookout of Mobile Command takes its idea from the garitas of El Morro.
 The earlier tank art (`v3/unsc_tank_*.webp`, `military/tank_*`, see t42, t64, t65) stays in use for the Bulwark Scorpion troop and the wrecks on the maps.
+
+## Natural surfaces of El Morro and Isla de Cabras — grown with MapSynth
+| File | Made with | Author |
+|---|---|---|
+| tex/ms/*.webp (lawn, sand, wet sand, leaf litter, mud, paving, dune limestone, fort stone, tree bark: colour, height and roughness in three sizes) | [MapSynth](https://github.com/xirtus/mapsynth), MPL-2.0, commit 8b407c5, run as an offline tool with this project's own recipes (`scripts/mapsynth/materials.txt`). No photo went in | MapSynth by Andreas Xirtus; recipes: this project |
+
+On these two maps they replace grass.webp, sand.webp, dirt.webp, cobble.webp and rock.webp (t46), mr_coral.webp on the walls and bark.webp on the trees. MapSynth's source is not part of this repository and nothing of it runs in the game.

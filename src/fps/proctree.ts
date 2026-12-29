@@ -8,6 +8,7 @@
 // every instance also gets its own yaw, width and tint, so neighbours never look alike. The far LOD is the SAME seed
 // grown with fewer segments and without the finest twig level (bigger leaf cards), so the silhouette doesn't pop.
 import { leafClear } from './breeze';
+import { barkRelief } from './mapsynth';
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
 
@@ -179,7 +180,7 @@ const tex = (n: LeafTex) => texs.get(n) ?? texs.set(n, makeTex(n)).get(n)!;
 let barkMaps: [THREE.Texture, THREE.Texture] | null = null;
 function bark(): [THREE.Texture, THREE.Texture] {
   if (!barkMaps) {
-    const L = new THREE.TextureLoader(), m = L.load(assetUrl('assets/tex/bark.webp')), n = L.load(assetUrl('assets/tex/bark_n.webp'));
+    const L = new THREE.TextureLoader(), m = L.load(assetUrl('assets/tex/ms/bark_c_512.webp')), n = barkRelief();
     for (const t of [m, n]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; } m.colorSpace = THREE.SRGBColorSpace; barkMaps = [m, n];
   }
   return barkMaps;

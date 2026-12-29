@@ -1,5 +1,5 @@
 // DESTRUCTION step 2, on the map: craters seen from above. Each hole is a small height field (the same bowl the first-person ground
-// gets), lit by the low sun from the lower left with its own shadow, drawn once and kept. Which holes there are comes from the host.
+// gets), lit by the map's sun (tidebreakerArt.ts) with its own shadow, drawn once and kept. Which holes there are comes from the host.
 import type { Game } from '../game/Game';
 import { bowl, type Crater } from '../data/craters';
 
@@ -8,7 +8,7 @@ const noise = (x: number, y: number, s: number) => { const i = Math.floor(x), j 
 /** Turned-up earth per map: dark and damp at the bottom, dry on the rim. */
 export const SOIL: Record<string, [number, number, number]> = { morro: [118, 97, 72], tropical: [150, 129, 100] };
 /** Towards the sun (map px, y down) and its height. */
-const LX = -0.64, LY = 0.44, LZ = 0.63;
+const LX = -0.28, LY = -0.72, LZ = 0.63;
 
 /** How far (bowl radii) the thrown-up earth reaches in the picture. */
 export const REACH = 2.15;
@@ -31,7 +31,7 @@ export function craterArt(c: Crater, mapId: string, k: number, flat = false): HT
   q.putImageData(im, 0, 0); if (flat) return cv;
   // clods thrown out over the rim, each with its small shadow
   for (let i = 0, N = 14 + Math.round(c.r * 7); i < N; i++) { const a = hash(i, 1, s) * 6.283, d = c.r * (0.86 + 1.1 * hash(i, 2, s) ** 1.6), r = k * (0.05 + 0.17 * hash(i, 4, s) ** 2), x = n + Math.cos(a) * d * k, y = n + Math.sin(a) * d * k, t = 0.75 + 0.5 * hash(i, 5, s);
-    q.fillStyle = 'rgba(18,12,6,0.42)'; q.beginPath(); q.ellipse(x + r * 0.8, y - r * 0.5, r * 1.25, r * 0.85, -0.6, 0, 7); q.fill(); q.fillStyle = `rgb(${soil.map((v, z) => Math.min(255, v * t * (z ? 0.94 : 1)) | 0).join()})`; q.beginPath(); q.ellipse(x, y, r, r * 0.8, a, 0, 7); q.fill(); q.fillStyle = `rgba(255,240,210,0.22)`; q.beginPath(); q.ellipse(x - r * 0.25, y + r * 0.15, r * 0.5, r * 0.4, a, 0, 7); q.fill(); }
+    q.fillStyle = 'rgba(18,12,6,0.42)'; q.beginPath(); q.ellipse(x + r * 0.35, y + r * 0.85, r * 1.05, r * 0.95, 0.3, 0, 7); q.fill(); q.fillStyle = `rgb(${soil.map((v, z) => Math.min(255, v * t * (z ? 0.94 : 1)) | 0).join()})`; q.beginPath(); q.ellipse(x, y, r, r * 0.8, a, 0, 7); q.fill(); q.fillStyle = `rgba(255,240,210,0.22)`; q.beginPath(); q.ellipse(x - r * 0.15, y - r * 0.25, r * 0.5, r * 0.4, a, 0, 7); q.fill(); }
   return cv;
 }
 
