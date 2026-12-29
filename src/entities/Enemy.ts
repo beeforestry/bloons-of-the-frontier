@@ -95,6 +95,8 @@ export class Enemy {
   fumeT = 2.5;
   /** t217 The Weaver: seconds to the next web and the next mouthful, how far it leans out of its lane (px), arm still out from a throw (s, for the models). */
   webT = 2; webChew = 0; castT = 0; /** t244: Bramblehead's arm still up from letting a balloon go */ tossT = 0;
+  /** t257: the attack it is in the middle of, for the drawings (game/acts.ts), and how many plain hits it has made. */
+  act: import('../game/acts').Act | null = null; biteN = 0;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
   /** t78 Overrun: free-roaming monster that hunts survivors off-road (no lanes, no HQ). */
   hunt = false;

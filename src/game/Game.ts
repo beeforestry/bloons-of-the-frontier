@@ -124,6 +124,7 @@ export interface Effect {
   x2?: number; y2?: number; width?: number; crit?: boolean; vx?: number;
   /** Aggregated damage-number total / hit count. */
   val?: number; hits?: number;
+  /** t257: what a blow throws up when it is no explosion: earth and stones, acid, or a heavy footfall */ look?: 'earth' | 'acid' | 'step';
 }
 /** Seconds during which repeated hits on one enemy merge into a single number. */
 /** t103: towers whose hits count as heavy impacts (shatter chilled enemies). */
@@ -801,7 +802,7 @@ export class Game {
   }
   /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
   fxTap: Effect[] | null = null;
-  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
+  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || e.kind === 'acid' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
   sfx(n: SfxName, x?: number, y?: number) { this.sfxHook(n, x, y); }
   /** Camera shake (screen px). Max-combined (never additive), hard-capped, and rate-limited for
    *  routine splash shakes; a run longer than SHAKE_MAX_RUN forces a quiet cooldown. */

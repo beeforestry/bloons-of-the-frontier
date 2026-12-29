@@ -9,6 +9,7 @@ import { dist } from '../core/math';
 import type { Vec } from '../core/types';
 import { MELEE, type HurtBy } from '../systems/Melee';
 import { VINE } from '../game/vines';
+import { act, POWER } from '../game/acts';
 import { standH } from '../data/terrain';
 import { blockDepth } from '../data/osmBlocks';
 import { BOSS_ABIL, KING, FLY, LOB, THROW, THIRD, RISEN, SMOKE, STOMP, HORDE, WASP, ovMonster } from './data';
@@ -40,7 +41,7 @@ export class Powers {
   private hurt(o: Unit | Tower, dmg: number, by?: HurtBy) { if (!this.ov.host) return; if (!(o instanceof Unit)) { o.takeDamage(this.g, by?.slay ? 1e6 : dmg); return; } if (o.takeDamage(this.g, dmg, by) > 0) { const p = this.ov.player(o.squad.owner); if (p) { p.hurtT = 0; this.ov.medals.hurt(p); } } }
 
   /** t237: boss `e` is gathering its big blow: show where (told to the others by the host, Sync 'pow' 3). */
-  warn(e: Enemy, dur: number, n?: 3) { this.warns = this.warns.filter((w) => w.e !== e); this.warns.push({ e, t: dur, dur, n }); this.g.sfx('smash', e.x, e.y); }
+  warn(e: Enemy, dur: number, n?: 3) { this.warns = this.warns.filter((w) => w.e !== e); this.warns.push({ e, t: dur, dur, n }); act(e, POWER[e.data.id + (n ?? 1)], this.g.time, dur); this.g.sfx('smash', e.x, e.y); }
   /** Where that blow lands: a circle, or (len) a strip from x, y along ang, r to each side. */
   zone(w: Warn): { x: number; y: number; r: number; ang: number; len: number } {
     const e = w.e, A = BOSS_ABIL, id = e.data.id, worms = id === 'boss_worms', at = id === 'bile_titan' ? this.px(A.acidAheadM) : 0;
@@ -59,7 +60,7 @@ export class Powers {
   private third(e: Enemy) {
     const g = this.g, T = THIRD, A = BOSS_ABIL, id = e.data.id, host = this.ov.host, px = (m: number) => this.px(m), tell = e.turnedBy >= 0 ? T.tellMe : T.tell, by: HurtBy = { x: e.x, y: e.y, k: 'blast', e };
     const go = (s: number, f: () => void) => this.later.push({ e, t: tell + s, f });
-    if (id !== 'boss_scarab' && id !== 'boss_weaver') this.warn(e, tell, 3); else g.fx({ kind: 'ring', x: e.x, y: e.y, r: px(4), color: '#ff7a5a', dur: tell });
+    if (id !== 'boss_scarab' && id !== 'boss_weaver') this.warn(e, tell, 3); else { act(e, POWER[id + 3], g.time, tell); g.fx({ kind: 'ring', x: e.x, y: e.y, r: px(4), color: '#ff7a5a', dur: tell }); }
     if (id === 'bile_titan') go(0, () => { const c = this.spot(e, T.reachM); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(T.rainM), color: '#8fe03a', dur: 1.2 });
       if (host) for (let i = 0; i < T.rain; i++) { const a = i * 2.4, q = px(T.rainM * Math.sqrt((i + 0.5) / T.rain)), x = c.x + Math.cos(a) * q, y = c.y + Math.sin(a) * q; this.lobs.push({ id: this.nextId++, k: 'spit', x, y, z: standH(g.map, x, y) + 12 + i * 0.9, vx: 0, vy: 0, vz: -7, t: 6, e }); } });
     else if (id === 'boss_scarab') for (let i = 0; i < T.sweep; i++) go(i * 0.13, () => this.beam(e, e.ang + T.arc * ((i / (T.sweep - 1)) * 2 - 1), A.laserDmg * T.sweepK, false));
@@ -71,7 +72,7 @@ export class Powers {
   }
   private blow(x: number, y: number, m: number, dmg: number, by: HurtBy) {
     const g = this.g, r = this.px(m); this.strike(dmg, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b && this.step1(o, x, y) < 5, by);
-    g.fx({ kind: 'boom', x, y, r, dur: 0.45 }); g.fx({ kind: 'dust', x, y, r, color: '#a89478', dur: 0.7 }); g.shock(x, y, r * 1.2, 0.3); g.sfx('smash', x, y); this.quake(x, y, 6, 30);
+    g.fx({ kind: 'boom', x, y, r, dur: 0.45, look: 'earth' }); g.shock(x, y, r * 1.2, 0.3); g.sfx('smash', x, y); this.quake(x, y, 6, 30);
   }
   /** The way out of a danger zone for someone standing in it (radians), or null. */
   wayOut(u: { x: number; y: number }, extraM: number): number | null {
@@ -92,6 +93,7 @@ export class Powers {
   use(e: Enemy, n: 1 | 2 | 3) {
     if (n === 3) { this.third(e); return true; }
     const g = this.g, host = this.ov.host, A = BOSS_ABIL, ca = Math.cos(e.ang), sa = Math.sin(e.ang), px = (m: number) => this.px(m), at = (m: number) => ({ x: e.x + ca * px(m), y: e.y + sa * px(m) });
+    act(e, POWER[e.data.id + n], g.time);
     switch (e.data.id + n) {
       case 'brood1': // t237: one more of itself; the twins hunt but lay no eggs of their own
         if (host) { const at = this.ov.landNear({ x: e.x - ca * px(1.6), y: e.y - sa * px(1.6) }), t = this.ov.spawnMob('brood', at, 1); t.ov.mother = e.uid; t.ov.pay = 0.2; t.ang = e.ang; }
@@ -103,16 +105,16 @@ export class Powers {
         break;
       case 'bramble1': { // t244: a barrier where it points, or between itself and its prey
         const o = e.manual ? null : this.ov.nearest(e), a = o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, m = e.manual ? Math.min(VINE.reachM, Math.max(VINE.aheadM, e.manual.far ?? 8)) : Math.min(VINE.reachM, Math.max(VINE.aheadM, (o ? dist(o, e) * this.ov.S : 12) * 0.6));
-        const c = { x: e.x + Math.cos(a) * px(m), y: e.y + Math.sin(a) * px(m) }; e.castT = 0.55; if (host && !g.vines.raise(e, c.x, c.y, a, e.turnedBy >= 0 ? 2 : 1) && e.manual) g.fx({ kind: 'text', x: e.x, y: e.y - 40, text: 'No room for a barrier there', color: '#ffd98a', dur: 1 }); break;
+        const c = { x: e.x + Math.cos(a) * px(m), y: e.y + Math.sin(a) * px(m) }; e.castT = 0.55; act(e, 'wall', g.time, 0, c); if (host && !g.vines.raise(e, c.x, c.y, a, e.turnedBy >= 0 ? 2 : 1) && e.manual) g.fx({ kind: 'text', x: e.x, y: e.y - 40, text: 'No room for a barrier there', color: '#ffd98a', dur: 1 }); break;
       }
       case 'bramble2': { const o = e.manual ? null : this.ov.nearest(e); e.castT = 0.55; if (host) g.vines.road(e.x, e.y, o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, e); break; }
       case 'bile_titan1': {
         const c = at(A.acidAheadM), r = px(A.acidM); this.strike(A.acidDmg, (o, b) => Math.hypot(o.x - c.x, o.y - c.y) < r + b, { x: e.x, y: e.y, k: 'blast', e, slay: true });
-        g.fx({ kind: 'ring', x: c.x, y: c.y, r, color: '#b6ff4a', dur: 0.6 }); g.fx({ kind: 'dust', x: c.x, y: c.y, r, color: '#8fe03a', dur: 0.8 }); break;
+        g.fx({ kind: 'ring', x: c.x, y: c.y, r, color: '#b6ff4a', dur: 0.6 }); g.fx({ kind: 'dust', x: c.x, y: c.y, r, color: '#8fe03a', dur: 0.8, look: 'acid' }); break;
       }
       case 'boss_worms1': { // t243: the three giants whip down ahead of it
         const L = px(KING.lashM), w = px(KING.lashR), at0 = { x: e.x, y: e.y }; this.strike(A.smashDmg, (o, b) => { const dx = o.x - at0.x, dy = o.y - at0.y, al = dx * ca + dy * sa; return al > -b && al < L + b && Math.abs(dy * ca - dx * sa) < w + b && this.step1(o, e.x, e.y) < 5; }, { x: e.x, y: e.y, k: 'blast', e, slay: true });
-        for (const m of [5, 8.5, 12]) { const c = at(m); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(2.4), color: '#a89478', dur: 0.6 }); g.fx({ kind: 'splat', x: c.x, y: c.y, r: 20, color: '#8a0d13', dur: 0.4 }); } g.shock(at(8).x, at(8).y, px(5), 0.3); g.sfx('smash', e.x, e.y); this.quake(e.x, e.y, 7, 34); break;
+        for (const m of [5, 8.5, 12]) { const c = at(m); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(2.4), color: '#a89478', dur: 0.6, look: 'earth' }); g.fx({ kind: 'splat', x: c.x, y: c.y, r: 20, color: '#8a0d13', dur: 0.4 }); } g.shock(at(8).x, at(8).y, px(5), 0.3); g.sfx('smash', e.x, e.y); this.quake(e.x, e.y, 7, 34); break;
       }
       case 'boss_worms2': this.ov.shed(e, KING.shed); g.fx({ kind: 'splat', x: e.x, y: e.y, r: 34, color: '#8a0d13', dur: 0.5 }); break;
       case 'bile_titan2': this.hatch(e, 'scavenger', 4, 2.6); break;
@@ -121,7 +123,7 @@ export class Powers {
       case 'boss_leviathan2': this.hatch(e, 'charger', 2, 5); break;
       case 'boss_leviathan1': case 'boss_dreadnought1': {
         const r = px(e.data.id === 'boss_leviathan' ? A.bigSmashM : A.smashM); this.strike(A.smashDmg, (o, b) => dist(o, e) < r + b && this.step1(o, e.x, e.y) < 4, { x: e.x, y: e.y, k: 'blast', e, slay: true });
-        g.fx({ kind: 'boom', x: e.x, y: e.y, r, dur: 0.5 }); g.shock(e.x, e.y, r * 1.2, 0.4); this.quake(e.x, e.y, 9, 40); break;
+        g.fx({ kind: 'boom', x: e.x, y: e.y, r, dur: 0.5, look: 'earth' }); g.shock(e.x, e.y, r * 1.2, 0.4); this.quake(e.x, e.y, 9, 40); break;
       }
       case 'boss_dreadnought2': this.throws = this.throws.filter((q) => q.e !== e); this.throws.push({ e, t: 0, gone: false }); break;
       case 'boss_weaver1': if (host) { let a = e.ang; if (!e.manual) { const o = this.ov.nearest(e); if (o) a = Math.atan2(o.y - e.y, o.x - e.x) + (Math.random() - 0.5) * 0.05; } g.webs.cast(e, a); } break; // t217
@@ -209,7 +211,7 @@ export class Powers {
     const ov = e.ov, g = this.g; ov.stride = (ov.stride ?? 0) + m; if (ov.stride < STOMP.strideM) return;
     ov.stride = 0; ov.foot = -(ov.foot ?? 1); this.stats.stomps++;
     const r = this.px(this.ov.bodyM(e) + STOMP.reachM), side = this.px(this.ov.bodyM(e) * 0.4) * ov.foot, x = e.x - Math.sin(e.ang) * side, y = e.y + Math.cos(e.ang) * side;
-    g.fx({ kind: 'dust', x, y, r: r * (run ? 0.8 : 0.55), color: '#b59c7a', dur: 0.5 }); if (run) g.shock(x, y, r * 1.1, 0.3);
+    g.fx({ kind: 'dust', x, y, r: r * (run ? 0.8 : 0.55), color: '#b59c7a', dur: 0.5, look: 'step' }); if (run) g.shock(x, y, r * 1.1, 0.3);
     const me = this.ov.me, mine = me?.enemy === e, near = mine ? 0 : me?.unit ? dist(me.unit, e) * this.ov.S : 99;
     if (near < 22) { g.shake((run ? 5 : 2.5) * (1 - near / 24)); g.fpAudio?.shot('step', (run ? 5 : 3) * (1 - near / 26)); }
     if (this.ov.host) this.stats.stompHits += this.strike(run ? st.run : st.walk, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b && this.step1(o, x, y) < 2.5, { x: e.x, y: e.y, k: 'blast', e }); // not through the wall they stand on
@@ -252,7 +254,7 @@ export class Powers {
     };
     for (const u of [...g.units]) if (u.alive && u.dropT <= 0) touch(u, this.ov.unitBody(u), u.data.vehicle ? 2.4 : 1.9);
     for (const t of [...g.towers]) if (t.alive && !t.disabled) touch(t, g.towerRadius(t.data.id) * this.ov.S, 3.4);
-    if (!hit) return;
+    if (!hit) return; act(e, 'ram', g.time);
     this.stats.rams += hit; v[0] *= -0.35; v[1] *= -0.35; v[2] = Math.max(1.5, v[2] * -0.4);
     g.sfx('smash', e.x, e.y); this.quake(e.x, e.y, 7); g.shock(e.x, e.y, this.px(R * 1.3), 0.35);
   }
@@ -300,7 +302,7 @@ export class Powers {
       if (l.k === 'rock') this.strike(P.dmg, (o, b) => d(o) < under + b && near(o), { ...by, slay: true }); // t237: under the boulder itself
       this.strike(P.dmg, (o, b) => d(o) < r + b && d(o) >= under + b && near(o), by);
     }
-      g.fx({ kind: l.k === 'rock' ? 'dust' : 'boom', x: l.x, y: l.y, r, dur: 0.5, ...(l.k === 'rock' ? { color: '#a89478' } : {}) }); if (l.k === 'rock') g.shock(l.x, l.y, r * 1.2, 0.35);
+      g.fx({ kind: l.k === 'rock' ? 'dust' : 'boom', x: l.x, y: l.y, r, dur: 0.5, ...(l.k === 'rock' ? { color: '#a89478', look: 'earth' as const } : {}) }); if (l.k === 'rock') g.shock(l.x, l.y, r * 1.2, 0.35);
       g.sfx(l.k === 'rock' ? 'smash' : 'explosion', l.x, l.y); this.quake(l.x, l.y, l.k === 'rock' ? 5 : 3, 18);
   }
   // ------------------------------------------------------------------ t214: thrown back
