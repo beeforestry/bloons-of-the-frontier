@@ -541,7 +541,8 @@ export class Sync {
     this.last = s; this.snaps++;
     g.syncing = true;
     try {
-      g.speed = s.sp as number; g.paused = !!s.pa; // host pause freezes every mirror
+      g.speed = s.sp as number; g.paused = !!s.pa;
+      if (typeof s.tm === 'number') g.time = s.tm; // GMMG-48: the host's clock drives the day/night cycle everywhere // host pause freezes every mirror
       const [wi, wa, wf, cd, wLeft] = s.w as number[];
       g.waves.index = wi; g.waves.active = !!wa; g.waves.freeplay = !!wf; this.waveCountdown = cd;
       g.waves.remoteLeft = wLeft ?? 1; // older hosts: never offer the early call

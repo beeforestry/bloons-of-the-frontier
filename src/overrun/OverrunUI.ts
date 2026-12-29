@@ -1,3 +1,4 @@
+import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
 // =============================================================================
 // t78 OVERRUN screens: class select (before spawn), monster picker (after you fall),
 // match HUD (timer / survivors / monsters / points), the tactical tower shop and
@@ -75,6 +76,7 @@ export class OverrunUI {
     this.root.innerHTML = `
       <div class="ov-hud" id="ov-hud">
         <span class="ov-chip ov-time" id="ov-time-chip" title="Time left; without a limit, how long you have held out">⏱ <b id="ov-time">0:00</b></span>
+        <span class="ov-chip" id="ov-clock" title="Time of day: it moves on by itself">☀ Day</span>
         <span class="ov-chip" title="Survivors still standing">🧍 <b id="ov-surv">0</b></span>
         <span class="ov-chip" title="Monsters on the island">🪲 <b id="ov-mon">0</b></span>
         <span class="ov-chip ov-pts" id="ov-pts-chip" title="Points: the team shares what kills earn, you spend your own">★ <b id="ov-pts">0</b> pts</span>
@@ -140,6 +142,7 @@ export class OverrunUI {
       if (el.hidden !== !t) el.hidden = !t; el.classList.toggle('smoke', choke); if (t && el.textContent !== t) el.textContent = t; this.el['ov-vig'].classList.toggle('smoke', choke);
     }
     this.el['ov-surv'].textContent = String(ov.survivors().length);
+    { const ph = this.h.g.dayMix.phase, el = document.getElementById('ov-clock'); if (el && el.dataset.ph !== ph) { el.dataset.ph = ph; el.textContent = `${PHASE_ICON[ph]} ${PHASE_NAME[ph]}`; } } // GMMG-48
     this.el['ov-mon'].textContent = String(g.enemies.filter((e) => e.alive && e.hunt && !e.ally).length);
     bump(this.el['ov-pts'], String(p.points));
     const hive = p.role === 'turned' || p.role === 'turning'; bump(this.el['ov-kills'], String(hive ? p.hunts : p.kills)); this.hiveHud(p, hive);

@@ -7,6 +7,7 @@ import { Webs } from './webs';
 import { Vines } from './vines';
 import { Rifts } from './rift';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
+import { mixOf, type Mix } from '../data/daycycle';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
 import { SCALE, setMapScale } from '../core/scale';
 import { EventBus } from '../core/events';
@@ -295,6 +296,10 @@ export class Game {
   /** t215: the time of day the player picked, and the light the match is played in. */
   dayTime: DayTime = '';
   get light(): Light { return lightOf(this.dayTime, this.map.id, this.overrun); }
+  /** GMMG-48: test hooks for the day/night cycle (clock speed, and seconds added to the clock). */
+  cycleRate = 1; cycleShift = 0;
+  /** Where the day/night clock is now, and how the spawns lean (see data/daycycle.ts). */
+  get dayMix(): Mix { return mixOf(this); }
   /** Player whose wallet / ownership applies to the action being executed (host swaps wallets per command). */
   actingPid = 0;
   /** Auto Army toggle per player (new squads inherit it). */
