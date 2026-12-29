@@ -316,7 +316,7 @@ export const TOWER_TIER_GLB: Record<string, readonly string[]> = {
 };
 /** Tower id (+ optional tier) → GLB to load, or undefined for the procedural model. */
 export function towerGlb(id: string, tier = 0): string | undefined {
-  const twin = solidGlb(`${id}_${Math.max(0, Math.min(2, tier))}`) ?? solidGlb(`${id}_0`); if (twin) return twin; // t253
+  const twin = solidGlb(`${id}_${Math.max(0, Math.min(2, tier))}`) ?? (solidGlb(id + '_1') ? undefined : solidGlb(id + '_0')); if (twin) return twin; // t253: a single look serves every step; a step left out on purpose keeps its older, better model
   const tiered = TOWER_TIER_GLB[id];
   if (tiered) return tiered[Math.max(0, Math.min(tier, tiered.length - 1))];
   const n = TOWER_GLB[id] ?? TOWER_GLB_NEXT[id];
