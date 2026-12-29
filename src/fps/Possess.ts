@@ -1163,12 +1163,8 @@ export class Possess {
     const shoulder = new THREE.BoxGeometry(0.7, 0.18, 0.35).translate(0, 1.25, 0);
     const um = (matOf('cloth') as THREE.MeshStandardMaterial).clone(); // t219: no vertexColors: this body has none, so it came out black (instance colours need no flag)
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
-<<<<<<< HEAD
     this.shotFx = new ShotFx(this.scene, this.fewFx);
-=======
-    this.shotFx = new ShotFx(this.scene, this.touch || this.vm.quality === 'low');
     this.vfx = new Vfx3D(this.scene, this.vm.quality, this.touch);
->>>>>>> origin/feat/effects-a
     this.bitMesh = new THREE.InstancedMesh(chipGeo(), new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, flatShading: true }), 500);
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
