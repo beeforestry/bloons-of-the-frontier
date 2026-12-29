@@ -9,7 +9,7 @@ jobs:
     name: ${{ matrix.ref }} ${{ matrix.t }}${{ matrix.n }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    strategy: { fail-fast: false, matrix: { ref: [feat/destruction, feat/crowds], t: [survival], n: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { ref: [feat/crowds], t: [craters], n: [1, 2] } }
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
