@@ -1513,10 +1513,11 @@ export class Renderer {
     const bug = d.family === 'bug';
     if (!im) { c.fillStyle = d.color; c.beginPath(); c.arc(e.x, e.y, d.radius, 0, 7); c.fill(); return; }
     const flip = Math.cos(e.ang) < -0.05;
-    let w: number, h: number, footY: number; const above = TOP[d.sprite] && BUGS[d.sprite] ? topArt(d.sprite) : null;
+    let w: number, h: number, footY: number, ey = e.y; const above = TOP[d.sprite] && BUGS[d.sprite] ? topArt(d.sprite) : null;
     if (above !== null) { // seen from above: it turns the way it goes, on its own legs or wings
       const B = BUGS[d.sprite]; w = h = B.wide; footY = e.y; const ws = this.ewalk.get(e.uid) ?? { x: e.x, y: e.y, d: 0 }; ws.d += Math.min(40, Math.hypot(e.x - ws.x, e.y - ws.y)); ws.x = e.x; ws.y = e.y; this.ewalk.set(e.uid, ws); if (this.ewalk.size > 3000) this.ewalk.clear();
       const go = B.beat ? time * B.beat : B.stride ? -ws.d / (B.stride * SCALE.sprite) - (e.blockedBy ? time * 2 : 0) : 0, hang = B.round || !bug || bram, pose = bram ? (e.tossT > 0 ? 1 : 0) : Math.floor((((go % 1) + 1) % 1) * B.poses), a = B.round ? Math.sin(time * 2.3) * 0.08 : this.face(e, e.ang, d.boss ? 5 : 12) + (e.blockedBy ? Math.sin(time * 14) * 0.1 : 0), up = B.fly || hang ? B.fly + (hang ? 5 : 0) + Math.sin(time * 3.1) * (d.boss ? 3 : 4) : 0;
+      if (above) { const q = above.s.r, k = this.foeK(d.sprite, above); ey += (q[5] + q[3] / 2) * k - up * LIFT; h = (w + Math.min(w, q[3] * k)) / 2; } // the middle of what you see: bars and domes go round that
       if (above) this.drawTop(above, pose, a, e.x, e.y, (e.scaleMul || 1) * this.foeK(d.sprite, above), w, up, e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined, false); else this.shadowAt(e.x, e.y, w * 0.4, w * 0.3, 0.4);
     } else if (bug) {
       [w, h] = this.fitWH(im, d.size * 1.15);
@@ -1544,28 +1545,28 @@ export class Renderer {
       c.restore();
       footY = e.y;
     }
-    if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.3)'; c.beginPath(); c.ellipse(e.x, e.y, w * 0.5, h * 0.45, 0, 0, 7); c.fill(); }
+    if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.3)'; c.beginPath(); c.ellipse(e.x, ey, w * 0.5, h * 0.45, 0, 0, 7); c.fill(); }
     this.elemFx(e, w, h, time);
     if (e.shield > 0) { // energy dome
-      const k = e.shield / e.maxShield, R = Math.max(w, h) * 0.62, gr = c.createRadialGradient(e.x, e.y - 4, R * 0.5, e.x, e.y - 4, R);
+      const k = e.shield / e.maxShield, R = Math.max(w, h) * 0.62, gr = c.createRadialGradient(e.x, ey - 4, R * 0.5, e.x, ey - 4, R);
       gr.addColorStop(0, 'rgba(120,230,255,0)'); gr.addColorStop(0.85, `rgba(120,230,255,${0.18 + 0.2 * k})`); gr.addColorStop(1, `rgba(200,250,255,${0.5 + 0.3 * k})`);
-      c.fillStyle = gr; c.beginPath(); c.arc(e.x, e.y - 4, R, 0, 7); c.fill();
-      c.globalAlpha = 0.5 + 0.3 * Math.sin(time * 6); this.ringAt(e.x, e.y - 4, R, '#bff4ff', 1.5); c.globalAlpha = 1;
+      c.fillStyle = gr; c.beginPath(); c.arc(e.x, ey - 4, R, 0, 7); c.fill();
+      c.globalAlpha = 0.5 + 0.3 * Math.sin(time * 6); this.ringAt(e.x, ey - 4, R, '#bff4ff', 1.5); c.globalAlpha = 1;
     }
-    if (e.armor > 0.05 && !bug) this.label(e.x + w * 0.4, e.y - h * 0.4, '⛨', '#cfd6de', 11);
-    else if (e.armor > 0.05) { c.globalAlpha = 0.85; this.label(e.x + w * 0.42, e.y - h * 0.5, '⛨', e.armor < (d.armored ?? 0) ? '#ff9a6a' : '#cfd6de', 12); c.globalAlpha = 1; }
-    this.markFx(e, e.y - h * 0.15, Math.max(14, h * 0.5));
-    if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 14, e.y - h * 0.6 + Math.sin(a) * 4, '✦', '#fff27a', 10); }
+    if (e.armor > 0.05 && !bug) this.label(e.x + w * 0.4, ey - h * 0.4, '⛨', '#cfd6de', 11);
+    else if (e.armor > 0.05) { c.globalAlpha = 0.85; this.label(e.x + w * 0.42, ey - h * 0.5, '⛨', e.armor < (d.armored ?? 0) ? '#ff9a6a' : '#cfd6de', 12); c.globalAlpha = 1; }
+    this.markFx(e, ey - h * 0.15, Math.max(14, h * 0.5));
+    if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 14, ey - h * 0.6 + Math.sin(a) * 4, '✦', '#fff27a', 10); }
     if (d.air && above === null) { this.shadowAt(e.x, e.y + h + 26, w * 0.35, w * 0.1, 0.25); }
     if (e.ally) { // hypnotized: swirl + magenta ring, fights for you
       c.globalAlpha = 0.8; this.ringAt(e.x, e.y + h * 0.3, d.radius + 6, '#ff4dd8', 2); c.globalAlpha = 1;
-      this.label(e.x, e.y - h * 0.6 - 14, '🌀', '#ff7ae6', 13);
-      this.bar(e.x, e.y - h * 0.6 - 4, 28, e.hp / e.maxHp, '#ff7ae6', e.uid);
+      this.label(e.x, ey - h * 0.6 - 14, '🌀', '#ff7ae6', 13);
+      this.bar(e.x, ey - h * 0.6 - 4, 28, e.hp / e.maxHp, '#ff7ae6', e.uid);
       return;
     }
-    if (e.empT > 0) { c.globalAlpha = 0.6; this.ringAt(e.x, e.y, d.radius + 8, '#7fe8ff', 2); c.globalAlpha = 1; }
-    if (e.maxShield > 0 && e.shield > 0) this.bar(e.x, e.y - h * 0.6 - 4 - Math.max(6, 6 / (this.cam.zoom * this.sk)), d.boss ? 70 : 28, e.shield / e.maxShield, '#7fe8ff');
-    if (d.boss || (e.maxHp > 1 && e.hp < e.maxHp)) this.bar(e.x, e.y - h * 0.6 - 4, d.boss ? 70 : 28, e.hp / e.maxHp, d.boss ? '#ff5a5a' : '#ffb347', e.uid);
+    if (e.empT > 0) { c.globalAlpha = 0.6; this.ringAt(e.x, ey, d.radius + 8, '#7fe8ff', 2); c.globalAlpha = 1; }
+    if (e.maxShield > 0 && e.shield > 0) this.bar(e.x, ey - h * 0.6 - 4 - Math.max(6, 6 / (this.cam.zoom * this.sk)), d.boss ? 70 : 28, e.shield / e.maxShield, '#7fe8ff');
+    if (d.boss || (e.maxHp > 1 && e.hp < e.maxHp)) this.bar(e.x, ey - h * 0.6 - 4, d.boss ? 70 : 28, e.hp / e.maxHp, d.boss ? '#ff5a5a' : '#ffb347', e.uid);
     void footY;
   }
 

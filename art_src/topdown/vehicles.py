@@ -58,7 +58,7 @@ def beedrone(pose):
         for i in range(3): limb([(0.25 - 0.18 * i, k * 0.2, 0.5), (0.25 - 0.28 * i, k * 0.55, 0.50), (0.15 - 0.36 * i, k * 0.72, 0.22)], [0.045, 0.035, 0.02], BK_, 7, 3)
         a = (0.55, -0.15)[pose % 2]; f = (0.10, 0.45)[pose % 2]; wm = wingmat(); leaves([(V((0.10, k * 0.20, 0.98)), V((-0.45 - f, k * 1.0, a)), V((0, -k * a, 1)), 1.30, 0.62, 0.05, '#c8ccc0', 0.02), (V((-0.08, k * 0.20, 0.95)), V((-0.95 - f, k * 0.85, a * 0.8)), V((0, -k * a, 1)), 0.92, 0.46, 0.05, '#c8ccc0', 0.02)], wm, 'petal')
 def ship(l):
-    sys.path.insert(0, os.path.join(HERE, '..', 'glb_tidebreaker')); parts.paint, parts.glow = real.paint, real.glow; import ship as sh; sh.build(sh.LOOKS[l])
+    sys.path.insert(0, os.path.join(HERE, '..', 'glb_tidebreaker')); parts.paint, parts.glow = lambda name, col, *a, **k: real.paint(name, '#dba208', '#6a4408', '#ffe88a', rough=0.40, grime=0.2, wear=0.4) if name == 'brass' else real.paint(name, col, *a, **k), real.glow; import ship as sh; sh.build(sh.LOOKS[l])
     for o in parts.OBJ: o.location.x -= SHIP_X
     bpy.context.view_layer.update()
 def build(key, pose):
