@@ -14,14 +14,16 @@ import { compressedFortTextures, createFortTextureLoader } from './fortTextures'
 import { ArrivalVisual } from './arrival';
 import { RIFT } from '../game/rift';
 import { Nests3d } from './nests3d';
+import { Shells3d } from './shell3d';
+import { UPLINK } from '../overrun/uplink';
 import { CORE, Rift3d, TROOPER, poseTrooper, riftTrooper, trooperParts, type RiftFx, type Trooper } from './rift3d';
-import { RescueVisual } from './rescue';
+import { RescueVisual, type RescueRun } from './rescue';
 import { MissionHud } from './missionHud';
 import { installExhibits, installGaritas, upgrade, meadow, chiringas } from './Coastal';
 import { station } from './Stations';
 import { FpPerkKit } from './perks';
 import type { Overrun } from '../overrun/Overrun';
-import { guns } from '../overrun/Rounds';
+import { guns, SIGNAL } from '../overrun/Rounds';
 import { cloudDome } from './clouds';
 import { walkBox, walkMaterial, WALK_GLB, strideM } from './walk3d';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -45,7 +47,7 @@ import { fanfare } from '../ui/service';
 import { StreakHud } from './streakHud';
 import { AirSupport } from './airSupport';
 import { gunLook } from '../ui/profile';
-import type { AbilityId, ManualCtl } from '../core/types';
+import type { AbilityId, ManualCtl, Vec } from '../core/types';
 import { factionInfo } from '../data/factions';
 import { buildMark } from '../data/paths';
 import { ABILITIES } from '../data/abilities';
@@ -586,7 +588,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.vines3d?.dispose(); this.vines3d = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.vines3d?.dispose(); this.vines3d = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -1305,6 +1307,7 @@ export class Possess {
     let at = this.weakAt.get(e); if (!at) this.weakAt.set(e, at = new THREE.Vector3()); const knee = n[`shin${e.uid % 2}`]; if (knee) knee.getWorldPosition(at);
   }
   // ------------------------------------------------------------------ t244 Bramblehead
+  /** t255 */ private shells3d: Shells3d | null = null; /** t256: what rescue.ts is shown at the end of a timed match */ private upRun: RescueRun | null = null;
   private nests3d: Nests3d | null = null; private nestList: Enemy[] = []; /** t251: seconds to the next puff from a blimp that is badly hurt */ private smokeT = 0;
   private rift3d: Rift3d | null = null; private riftFx: RiftFx = { puff: (x, y, z, c, size, life, rise) => this.impacts.puff(new THREE.Vector3(x, y, z), c, size, life, rise), burst: (x, y, z, c, n, sz) => this.burst(x, y, z, c, n, sz) }; // t246
   private vines3d: Vines3d | null = null; private vWalls: VWall[] = []; private vBombs: VBomb[] = []; private vHit = new WeakMap<Enemy, { hp: number; at: number }>();
@@ -2899,6 +2902,20 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   /** Mirror the live sim into the instanced meshes. */
   private arrivalVisual: ArrivalVisual | null = null;
+  /** t256: the landing spot's beacon, ring and aircraft: Last Signal's own, told by the match clock. */
+  private syncUplink() {
+    const up = this.ov2?.uplink, at = up?.at; if (!up || !at) { if (this.rescue && this.upRun) this.rescue.root.visible = false; return; }
+    if (!this.rescue) { this.rescue = new RescueVisual(); this.scene.add(this.rescue.root); }
+    const r = (this.upRun ??= { signal: null, pickup: null, exploring: false, elapsed: 0, racks: [] }), g = this.g; if (r.signal?.x !== at.x || r.signal.y !== at.y) r.signal = { x: at.x, y: at.y, kind: 'rescue', seconds: 0, required: 1, inRange: false, radiusM: UPLINK.radiusM };
+    r.signal!.seconds = up.done; r.signal!.inRange = up.held > 0; r.pickup = SIGNAL.pickupSeconds * Math.max(0, up.flight * 1.5 - 0.5); r.away = up.flight <= 0; this.rescue.root.visible = true;
+    this.rescue.sync(r, this.obj, S, (x, y) => standH(g.map, x, y), g.time);
+  }
+  /** A marker on the screen over a spot on the ground, while you are not in it. */
+  private pin(post: Vec | null, on: boolean, supply = false) {
+    let marker = this.el.beacon; if (!marker) { if (!post) return; marker = this.el.beacon = document.createElement('div'); marker.className = 'ps-beacon'; marker.setAttribute('aria-hidden', 'true'); marker.innerHTML = '<i></i>'; this.root.appendChild(marker); }
+    marker.hidden = true; if (!post || !on) return; const p = this.v2.set(post.x * S, standH(this.g.map, post.x, post.y) + 5.1, post.y * S).project(this.camera);
+    if (p.z > -1 && p.z < 1 && Math.abs(p.x) < 0.94 && Math.abs(p.y) < 0.88) { marker.hidden = false; marker.style.left = 50 + p.x * 50 + '%'; marker.style.top = 50 - p.y * 50 + '%'; marker.classList.toggle('supply', supply); }
+  }
   private syncEntities(dt: number) {
     this.frameDt = Math.max(1e-3, dt);
     const g = this.g, D = this.dummy, me = this.obj;
@@ -2910,6 +2927,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
       this.arrivalVisual?.sync(g.overrun.rounds.arrival, g.effects, S, (x, y) => standH(g.map, x, y));
     }
+    this.syncUplink(); this.shells3d?.begin();
     this.syncDeaths();
     if (this.webs3d || g.webs.shots.length || g.webs.ties.length) (this.webs3d ??= new Webs3d(this.scene)).sync(g.webs, S, g.time, (x, y) => standH(g.map, x, y), (e, out) => this.webHand(e, out), this.obj);
     this.webNote();
@@ -2993,7 +3011,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (e.legsBroken) { D.position.y -= 0.08 * k; D.rotation.x += 0.1; D.rotation.z += Math.sin(ph * 0.5 + e.uid) * 0.09; D.updateMatrix(); } // t177: sag + hobble
           this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
         }
-        D.updateMatrix(); const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
+        D.updateMatrix(); if (id === 'warden' && (e.shield > 0 || this.shells3d)) { if (!this.shells3d) { this.shells3d = new Shells3d(this.scene); this.shells3d.begin(); } this.shells3d.put(e, D.matrix, D.scale.x, gh); } // t255
+        const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
         if (e.data.family === 'bug') { const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g); }
         set.eyes?.setMatrixAt(set.n + (set.far?.n ?? 0), D.matrix);
         dst.n++; eg[id] = set.glb; continue;
@@ -3018,7 +3037,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
     }
     if (this.vines3d || this.vWalls.length || this.vBombs.length || g.vines.busy) (this.vines3d ??= new Vines3d(this.scene)).sync(this.vWalls, this.vBombs, g.vines.shown(), S, g.time, (x, y) => standH(g.map, x, y));
-    this.vWalls.length = this.vBombs.length = 0;
+    this.vWalls.length = this.vBombs.length = 0; this.shells3d?.end(g.paused ? 0 : dt);
     if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
     this.charmRings(g);
     this.syncWeakspots(dt, live);
@@ -3329,18 +3348,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.el.curtain.style.setProperty('--p', String(Math.min(0.95, (this.worldReady ? 0.5 : 0) + (this.vm.kind !== 'box' ? 0.45 : 0) + Math.min(0.1, t / 20000))));
       if ((ready && t > 300) || t > 9000) { this.curtainDone = true; const c = this.el.curtain; c.classList.add('out'); this.raiseK = 1; setTimeout(() => c.remove(), 650); }
     }
+    if (this.upRun || this.ov2?.uplink?.at) { const up = this.ov2?.uplink; this.pin(up?.at ?? null, !!up?.at && !up.inside(o) && !this.ads && !g.paused); } // t256
     if (g.overrun?.rounds && o instanceof Unit) {
       const t = g.time;
-      const post = g.overrun.rounds.signal, marker = this.el.beacon;
-      marker.hidden = true;
-      if (post && !post.inRange && !this.ads && !g.paused) {
-        const p = this.v2.set(post.x * S, standH(g.map, post.x, post.y) + 5.1, post.y * S).project(this.camera);
-        if (p.z > -1 && p.z < 1 && Math.abs(p.x) < .94 && Math.abs(p.y) < .88) {
-          marker.hidden = false;
-          marker.style.left = (50 + p.x * 50) + '%'; marker.style.top = (50 - p.y * 50) + '%';
-          marker.classList.toggle('supply', post.kind === 'supply');
-        }
-      }
+      const post = g.overrun.rounds.signal; this.pin(post, !!post && !post.inRange && !this.ads && !g.paused, post?.kind === 'supply');
       for (const s of this.stations) s.tick(t,standH(g.map,s.rack.x,s.rack.y),this.camera.position);
       const kit = this.kit, near = kit?.near(o);
       const healthText = Math.ceil(o.health.hp) + ' / ' + Math.ceil(o.health.max) + ' HP';
@@ -3429,7 +3440,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       c.fillStyle = guns[rack.gun].color; c.strokeStyle = '#071626'; c.lineWidth = 1;
       c.beginPath(); c.arc(rack.x*k,rack.y*k,4,0,Math.PI*2); c.fill(); c.stroke();
     }
-    const signal = g.overrun?.rounds?.signal;
+    const signal = g.overrun?.rounds?.signal ?? this.upRun?.signal;
     if (signal) {
       const x = signal.x * k, y = signal.y * k;
       c.fillStyle = signal.kind === 'rescue' ? '#7affe1' : '#ffcb73';

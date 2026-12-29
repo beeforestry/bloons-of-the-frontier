@@ -318,6 +318,7 @@ class Brain {
   }
   /** Where the team is: a spot of its own around the first human standing, else around whoever is still up. */
   private leader(u: Unit): Vec {
+    const up = this.ov.uplink; if (up.at) { this.lead = up.at; return up.post(this.p.pid); } // t256: the last stand: whoever leads, the squad holds the circle
     const ov = this.ov, L = ov.survivors().find((q) => !q.bot && q.unit?.alive)?.unit ?? ov.survivors().find((q) => q !== this.p && q.unit?.alive && q.pid < this.p.pid)?.unit;
     if (!L) { // nobody to follow: it holds the ground it's on (on El Morro the open ground they started from, not some rampart)
       const at = ov.layout?.start; return at && this.ground() ? (this.lead = { x: at[0], y: at[1] }) : this.lead ?? (this.lead = { x: u.x, y: u.y });
