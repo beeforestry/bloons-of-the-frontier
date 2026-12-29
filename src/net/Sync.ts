@@ -245,6 +245,8 @@ export class Sync {
       const a0 = args[0];
       if (name === 'possessCtl') return (a0 instanceof Unit && a0.squad.owner === pid) || (a0 instanceof Enemy && a0.turnedBy === pid) ? null : 'You can only control your own survivor or monster';
       if (['useAbility', 'setTargeting', 'setStance'].includes(name)) return a0 instanceof Squad && a0.owner === pid ? null : 'Not your unit';
+      // Parked Raider Buggies / Bulwark Scorpions: climb into / out of your own survivor only (the host decides, one driver per vehicle)
+      if (name === 'toggleVehicle') return a0 instanceof Unit && a0.squad.owner === pid ? null : 'You can only use your own vehicle';
       return 'Not available in Overrun';
     }
     if (!this.coop) {
