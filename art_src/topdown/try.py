@@ -1,0 +1,5 @@
+import sys,importlib
+from topcam import *
+mod,out,size,spp,step=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),int(sys.argv[5]); m=importlib.import_module(mod)
+for a in sys.argv[6:]:
+    lk,ps=map(int,a.split(',')); m.build(lk,ps); W,MID=getattr(m,"SIZE",{}).get(lk,(m.W,m.MID)); shoot(f"{out}/{mod}_{lk}_{ps}",size,spp,W,MID,step=step)
