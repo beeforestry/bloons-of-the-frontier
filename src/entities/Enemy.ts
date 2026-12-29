@@ -47,7 +47,7 @@ export class Enemy {
   blockedBy: Blocker | null = null;
   /** Ironback plating left (0..1 damage reduction). Corroded by glue / arcane. */
   armor: number;
-  shield: number; readonly maxShield: number; shieldDown = false; private shieldIdle = 0;
+  shield: number; maxShield: number; shieldDown = false; private shieldIdle = 0;
   /** EMP / Hijack stun (also t103 Freeze). */
   stunT = 0;
   /** Upgrade paths: marked by a tower (takes `markAmt` more from everything) / game time from which it can be stunned again. */

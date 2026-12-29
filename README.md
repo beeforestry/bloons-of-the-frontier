@@ -428,7 +428,7 @@ Before this, timed Overrun ramped up in a straight line until the clock ran out.
   Fury (double damage, 30 s), an airstrike on the crate, a team heal, or a free Auto MG. A crate nobody opens within
   45 s is taken by the hive.
 - **⚠ Hive surges** come every ~2 minutes, with a warning first. For 24 s bugs spawn twice as fast and more of them are
-  on the field at once. Every survivor gets +150 ★ for holding one. The last minute is one long Final Surge.
+  on the field at once. Every survivor gets +150 ★ for holding one. The last minute is one long Final Surge. Since t256 the match ends at a landing spot, see below.
 - **🪲 Hive Brutes** lead the second surge onward and the Final Surge. A Brute is a charger, or an ironback late in the
   match, with ×7 HP, ×1.7 size and a harder bite. It has its own health bar and pays a 400 ★ bounty.
 
@@ -783,6 +783,13 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - **Random landings** (t248): on the lanes it comes down anywhere on dry land, at least 100 m from the HQ, 25 m from its building pads and 14 m from any tower, and out of El Morro's moat (`RIFT.td`). The lancers walk straight to the closest dry road they can reach and follow it (`Track`, their `route`; guests get it in the `RT` row), and the ship flies off away from the base. The Versus card works the same, whatever the lane.
 - Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
 - Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
+
+### A landing spot at the end, and a shield that cracks (t255, t256)
+- **Landing spot** (`src/overrun/uplink.ts`, numbers in `UPLINK`): survival against the clock no longer ends by waiting. With 90 s left (40 % of a very short match) a circle of 10 m opens on level ground 16 to 50 m from the team. The clock runs at full speed while a survivor stands in it and at a quarter of that while it is empty.
+- **The rescue flight** is in sight for the last 24 s, shoots what comes near the circle for the last 14 s, and lands when the clock is out: that wins the match. The Final Surge comes as before. Players on the hive's side win time by clearing the circle.
+- AI squadmates go and hold it. Guests get the spot and who is in it with the snapshot (`ev`). First person shows Last Signal's beacon, ring and aircraft (`rescue.ts`), a marker on the screen and one on the small map. Matches without a limit, Hive Rounds and Last Signal end as they did.
+- **Shield Warden**: its shield is a shell of 68 glass plates (`src/fps/shellMesh.ts`) that cracks, loses plates and bursts, in first person (`shell3d.ts`, over whatever body the bug has) and on the map (`src/render/shellArt.ts`). In first person nothing showed it before. In survival it holds 260 damage (`SHIELD_OV`) instead of 50, so it takes about a dozen rifle shots, not three.
+- Test, no browser needed: `npm run test:uplink` (both maps; `SEED=2` for other dice).
 
 ### Hive nests, and the airship's new model (t251)
 - **Hive nests** (`src/overrun/nests.ts`, numbers in `NEST`): in survival against the clock and without a limit, a nest breaks out of the ground 20 to 38 m from a survivor, the first after 55 s and then every 75 s, two at most and none in the final surge. Two or three bugs crawl out of it every 8 s (5.5 s late in a match), on top of the horde, until it is destroyed.

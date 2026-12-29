@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SIGNAL, type Rounds, type SignalPost } from '../overrun/Rounds';
+import { SIGNAL, type SignalPost } from '../overrun/Rounds';
 import type { Vec } from '../core/types';
 
 type Ground = (x: number, y: number) => number;
@@ -32,6 +32,8 @@ function strut(a: number[], b: number[], radius: number) {
 const paint = (color: number, roughness = .64) => new THREE.MeshStandardMaterial({ color, roughness, metalness: .25 });
 
 /** The field radio and the friendly tiltrotor share the simulation's clock and coordinates. */
+/** What it draws from: Last Signal's mission, or the landing spot at the end of a timed match (t256). */
+export interface RescueRun { signal: (SignalPost & { radiusM?: number }) | null; pickup: number | null; exploring: boolean; elapsed: number; racks: Vec[]; /** the flight is not in sight yet */ away?: boolean }
 export class RescueVisual {
   readonly root = new THREE.Group();
   private post = new THREE.Group();
@@ -43,7 +45,7 @@ export class RescueVisual {
   private ring = new THREE.BufferAttribute(new Float32Array(32 * 6), 3);
   private ringTones = new THREE.BufferAttribute(new Float32Array(32 * 6).fill(1), 3);
   private litSegments = -1;
-  private previousPost: SignalPost | null = null;
+  private previousPost: RescueRun['signal'] = null;
   private previousHeight = -Infinity;
   constructor() {
     this.root.name = 'breakwater-rescue';
@@ -93,15 +95,16 @@ export class RescueVisual {
     this.aircraft.add(batch(this.lamp, [box(.23, .12, .18, -3.81, .55, .62), box(.23, .12, .18, 3.81, .55, .62)]));
     this.root.add(this.post, this.aircraft);
   }
-  private terrainRing(post: SignalPost, scale: number, ground: Ground, floor: number) {
+  private terrainRing(post: SignalPost & { radiusM?: number }, scale: number, ground: Ground, floor: number) {
+    const radius = post.radiusM ?? SIGNAL.radiusM;
     for (let i = 0; i < this.ring.count; i++) {
       const angle = (Math.floor(i / 2) + (i % 2) * .68) * tau / (this.ring.count / 2);
-      const x = Math.cos(angle) * SIGNAL.radiusM, z = Math.sin(angle) * SIGNAL.radiusM;
+      const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
       this.ring.setXYZ(i, x, ground(post.x + x / scale, post.y + z / scale) - floor + .11, z);
     }
     this.ring.needsUpdate = true;
   }
-  sync(run: Rounds, origin: Vec, scale: number, ground: Ground, time: number) {
+  sync(run: RescueRun, origin: Vec, scale: number, ground: Ground, time: number) {
     const post = run.signal;
     this.post.visible = !!post;
     if (post) {
@@ -128,7 +131,7 @@ export class RescueVisual {
     }
     this.previousPost = post;
     const rescue = post?.kind === 'rescue';
-    this.aircraft.visible = rescue || run.exploring || run.elapsed < 8;
+    this.aircraft.visible = !run.away && (rescue || run.exploring || run.elapsed < 8);
     if (!this.aircraft.visible) return;
     const anchor = rescue ? post : run.racks[0] ?? origin;
     const approach = THREE.MathUtils.smoothstep(run.pickup ?? 0, 0, SIGNAL.pickupSeconds);
