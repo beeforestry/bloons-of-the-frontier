@@ -53,7 +53,8 @@ import { PCOLORS } from '../core/players';
 import { NameTags } from './nameTags';
 import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
-import { groundH, heights, standH, setFineHeights, setRoof, setLofts, onStairs, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
+import { dentAt } from '../data/craters';
+import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, onStairs, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
@@ -558,7 +559,9 @@ export class Possess {
     this.last = performance.now(); this.raf = requestAnimationFrame(this.loop);
   }
   /** The ground as first person knows it (fine walls, roofs, tower floors): on while you are in, off on the 2D map. */
-  private ground(on: boolean) { const id = this.g.map.id, L = this.land; setFineHeights(on && L.fine ? id : null, L.fine); setRoof(on && L.roof ? id : null, L.roof); setLofts(on && L.lofts ? id : null, L.lofts); }
+  private ground(on: boolean) { const id = this.g.map.id, L = this.land; setFineHeights(on && L.fine ? id : null, L.fine); setRoof(on && L.roof ? id : null, L.roof); setLofts(on && L.lofts ? id : null, L.lofts); setDents(on ? id : null, this.dent); }
+  /** How far the craters lower the ground here (m). */
+  private dent = (x: number, y: number) => { const L = this.g.craters.list; return L.length ? dentAt(L, x, y, S) : 0; }; private holes3: import('./craters3d').Craters3d | null = null; private holesV = 0;
   /** Puts the gun away, its buffers too (a shared model just uploads again). */
   private emptyHands() { for (const ch of [...this.gun.children]) { this.gun.remove(ch); ch.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); } }
   /** Can the world wait for the next body? */
@@ -656,6 +659,9 @@ export class Possess {
       if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y) }, this.touch || this.vm.quality === 'low');
       for (const f of this.wreckQ.splice(0)) f(this.wreck3);
     }).catch((e) => console.warn('blocks', e));
+    void fortP.then(() => import('./craters3d')).then((m) => {
+      if (!this.alive) return; if (parked !== this) setDents(g.map.id, this.dent); this.holes3 = new m.Craters3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => [scene.getObjectByName('floor'), this.fineMesh], dug: (c, y) => { for (let i = 0; i < 5; i++) { const a = i * 1.26; this.burst(c.x * S + Math.cos(a) * c.r * 0.5, y + 0.4, c.y * S + Math.sin(a) * c.r * 0.5, 0x6b5238, this.touch ? 3 : 7, 1.6); } } }, this.touch || this.vm.quality === 'low');
+    }).catch((e) => console.warn('craters', e));
     void fortP.finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
     void fortP.then(() => import('./fpai')).then((m) => {
       if (this.alive) m.startFpAi(this.g);
@@ -673,7 +679,7 @@ export class Possess {
       const fw = cabras ? CABRAS : FORT, ffl = cabras ? (this.fort as CabrasGrid | null)?.fl : (this.fort as (FortGrid & { t93?: { fl: Uint8Array } }) | null)?.t93?.fl;
       const paved = ffl ? (px: number, py: number) => { const i = Math.round((px - fw.x0) / fw.step), j = Math.round((py - fw.y0) / fw.step);
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
-      this.grass = meadow(g.map, this.groundPhoto, this.touch || !this.gfx.on.props ? 0 : this.vm.quality !== 'high' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved);
+      this.grass = meadow(g.map, this.groundPhoto, this.touch || !this.gfx.on.props ? 0 : this.vm.quality !== 'high' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved, (px, py) => g.craters.list.some((c) => Math.hypot(c.x - px, c.y - py) * S < c.r * 1.22));
       scene.add(this.grass.mesh);
       if (morro && !this.night) this.kites = chiringas(scene,g.map); // nobody flies one after dark
     });
@@ -3130,7 +3136,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.bitMesh.setMatrixAt(nbits, D.matrix); this.bitMesh.setColorAt(nbits++, b.c);
     }
     if (this.bits.length > 400) this.bits = this.bits.filter((b) => b.life > 0);
-    this.wreck3?.update(this.g.paused ? 0 : dt); this.phys?.step(dt); this.deathParts.update(dt);
+    this.wreck3?.update(this.g.paused ? 0 : dt); if (this.holes3 && this.holesV !== this.g.craters.ver) { this.holesV = this.g.craters.ver; this.grass?.redo(); } this.holes3?.update(); this.phys?.step(dt); this.deathParts.update(dt);
     this.bitMesh.count = nbits; this.bitMesh.instanceMatrix.needsUpdate = true; if (this.bitMesh.instanceColor) this.bitMesh.instanceColor.needsUpdate = true;
     // range ring
     const r = this.rangePx() * S; this.ring.visible = r < 15 && !this.spec; // t55/t171: a wide ring floats over lower ground and reads as a cyan line across the horizon -> only short ranges
@@ -3612,7 +3618,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    freeChunks(); this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    freeChunks(); this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();

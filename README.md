@@ -722,6 +722,14 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
+### Craters (t253)
+Heavy explosions (a blast of 66 px or wider with 45 damage or more: big shells, bombs, barrages, the MAC strike, the Sunfall Nuke) leave a real hole in soft ground. In first person you see it, walk down into it, and shots, debris and grass follow it. On the map it is drawn from above with light and shadow.
+- **Where.** Lawn, earth, sand and road on El Morro and Isla de Cabras. Never in the fort, on paving, near the water's edge, or under the base, pads, structures, towers, buy stations or trees. `src/data/softGround.ts` holds that as one bit per 2 m, so the host needs no 3D files.
+- **What it changes.** The ground's look and height in first person only. Lanes, walking, line of sight and building stay as they were; a tower built on a hole fills it in. Holes are never steeper than a player can walk (tested). A second blast in the same place widens the hole up to a limit; the ground keeps 24, then the oldest is filled in.
+- **Same for everybody.** The host digs (`src/game/craters.ts`), guests get the list (`CR`, about 500 bytes at most, when it changes and every couple of seconds). Kept in saves and survival rooms.
+- **How it is drawn.** `src/fps/craters3d.ts` (its own chunk) cuts the triangles under a crater out of whichever ground mesh is there and puts back a finer patch of the same material, pushed down, with loose earth on top; `standH` gets the same dent through `setDents`. Phones and low quality get coarser patches and smaller pictures of the same holes. The map art is `src/render/cratersFx.ts`.
+- Tuning: `CRATER` in `src/data/craters.ts`. Tests: `npm run test:craters` (no browser) and `npm run test:craters3d` (browser).
+
 ### Walls and structures that come apart (t252)
 Cannons, bombs, barrages and boss blows break walls and structures block by block, and what they carried comes down with them: El Morro's ruined guard houses and the wall round the powder magazine, Isla de Cabras' park shelters (no posts, no roof), sentry boxes, bunkers, watchtowers, ruins, sandbag nests, crates, tents, drums, barricades, the field defences you see in first person, and the Stone Walls you build (they crumble with their health). El Morro's great walls, the magazine itself, the HQ and Hive Rounds' gates stay whole.
 - **It matters.** An opening can be walked and shot through, by bugs too. Cover that is gone protects nobody, a bunker that is down turns its garrison out and can't be held again, and its ground can be built on. Damage stays for the match and is kept in saves and survival rooms.

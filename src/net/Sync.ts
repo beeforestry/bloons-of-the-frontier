@@ -560,7 +560,7 @@ export class Sync {
       this.allowAlly.clear(); for (const p of s.AL as number[]) this.allowAlly.set(p, true);
       if (s.V) this.vs = s.V as Versus['s'];
       if (Array.isArray(s.DE)) this.replayDeaths(s.DE as unknown[][]); // t107 (before the vanished enemies are dropped)
-      if (s.BK) g.blocks.apply(s.BK); if (s.BF) g.blocks.load(s.BF); // before the towers: one may stand where a structure used to be
+      if (s.BK) g.blocks.apply(s.BK); if (s.BF) g.blocks.load(s.BF); if (s.CR) g.craters.load(s.CR); // before the towers: one may stand where a structure used to be
       this.syncEnemies(s.E as unknown[][]);
       this.syncTowers(s.T as unknown[][]);
       this.syncSquads(s.S as unknown[][]);
@@ -758,10 +758,10 @@ export class Sync {
     for (const p of g.pickups) { const u = this.l2h.get(p); if (u === undefined || !seen.has(u)) p.alive = false; }
     g.pickups = g.pickups.filter((p) => p.alive);
   }
-  /** Walls and structures: what just broke (BK), and every couple of seconds all that is damaged (BF), for whoever joined late. */
-  private blockSnap(): { BK?: unknown; BF?: unknown } {
-    const b = this.g.blocks, ev = b.drain(), all = this.blockN++ % 24 === 0 ? b.state() : null;
-    return { ...(ev.length ? { BK: ev } : {}), ...(all ? { BF: all } : {}) };
+  /** Walls and structures: what just broke (BK), and every couple of seconds all that is damaged (BF), for whoever joined late. Craters (CR) go whole, when they change and with BF. */
+  private blockSnap(): { BK?: unknown; BF?: unknown; CR?: unknown } {
+    const b = this.g.blocks, ev = b.drain(), full = this.blockN++ % 24 === 0, all = full ? b.state() : null, dug = this.g.craters.drain() ?? (full ? this.g.craters.state() : null);
+    return { ...(ev.length ? { BK: ev } : {}), ...(all ? { BF: all } : {}), ...(dug ? { CR: dug } : {}) };
   }
   private blockN = 0;
   private syncObstacles(O: number[]) {
