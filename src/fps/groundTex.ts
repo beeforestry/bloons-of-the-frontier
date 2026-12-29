@@ -44,7 +44,7 @@ const PUD_GLSL = `
       float c = cos(uSkyRot), s = sin(uSkyRot); vec2 h = vec2(c * R.x - s * R.z, s * R.x + c * R.z);   // into the dome's own frame
       vec2 suv = vec2(atan(h.y, -h.x) / 6.2831853, 1.0 - acos(clamp(R.y, 0.0, 1.0)) / (3.14159265 * uSkyCrop)); suv.x = fract(suv.x + 1.0);
       vec3 sky = mix(uSkyHor, uSkyZen, pow(R.y, 0.55)); sky = mix(sky, textureLod(tSkyP, suv, 1.0).rgb * uSkyTint, uSkyCover * step(0.0, suv.y));
-      float F = 0.025 + 0.975 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+      float F = 0.03 + 0.77 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
       diffuseColor.rgb *= mix(1.0, 0.5, p); totalEmissiveRadiance += sky * F * p; ntDH *= 1.0 - p;
     }
   }
