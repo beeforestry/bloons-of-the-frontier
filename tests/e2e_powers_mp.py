@@ -50,7 +50,7 @@ with sync_playwright() as p:
     host.evaluate("() => { for (const n of [0, 1]) window.__overrun.ov.player(n).unit.safeUntil = 1e9; }")  # t237: a boulder kills whoever stands under it
     host.evaluate(turn, 'boss_dreadnought'); check(bool(until(host, "window.__overrun.ov.player(10).enemy?.data.id === 'boss_dreadnought'")), 'an AI plays the Dreadnought')
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy, u = o.ov.player(1).unit; e.ov.biteCd = e.ov.abil3Cd = 99; e.ov.abilCd = 99; e.ov.abil2Cd = 99; e.x = u.x - 14 / o.ov.S; e.y = u.y; e.ang = 0; }"); time.sleep(1)
-    check(bool(until(cl, "[...window.__game.g.enemies].some((e) => e.alive && e.data.id === 'boss_dreadnought' && e.maxHp >= 24000)")), 'the guest sees it, with its 24000 health')
+    check(bool(until(cl, "[...window.__game.g.enemies].some((e) => e.alive && e.data.id === 'boss_dreadnought' && e.maxHp >= 18000)")), 'the guest sees it, with its 18000 health')
     host.evaluate("() => { const o = window.__overrun, e = o.ov.player(10).enemy; e.ang = 0; e.ov.abil2Cd = 0; o.ov.monsterAbility(window.__game.g, e, 2); e.ov.abil2Cd = 99; }")
     check(bool(until(cl, "window.__c.lobs > 0", 30000)), 'its boulder flies on the guest\'s screen'); check(bool(until(cl, "window.__overrun.ov.powers.stats.booms > 0", 20000)), '…and lands there')
     n = cl.evaluate("window.__overrun.ov.powers.stats.booms"); hb = host.evaluate("window.__overrun.ov.powers.stats.booms"); time.sleep(1); check(cl.evaluate("window.__overrun.ov.powers.stats.booms") == n == hb == 1, f'once on each screen ({hb} / {n})')

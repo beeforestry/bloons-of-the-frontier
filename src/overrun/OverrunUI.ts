@@ -4,6 +4,7 @@
 // the end screen. Lives in #ov-ui above the first-person view (z 40).
 // =============================================================================
 import { askLeave } from '../ui/phone';
+import { activeModal } from '../ui/Gamepad';
 import { SIDE_PREY } from './Overrun';
 import type { Game } from '../game/Game';
 import type { ViewState } from '../render/Renderer';
@@ -101,7 +102,7 @@ export class OverrunUI {
     addEventListener('keydown', (e) => {
       if (this.h.inFP() || (e.target as HTMLElement)?.tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
-      if ((k === 'e' || k === 'tab') && !this.el['ov-fp'].hidden) { e.preventDefault(); e.stopImmediatePropagation(); this.backToFP(); }
+      if ((k === 'e' || k === 'tab') && !this.el['ov-fp'].hidden) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && !activeModal()) this.backToFP(); }
     }, true);
     this.timer = window.setInterval(() => this.tick(), 120);
     this.tick();
@@ -167,7 +168,8 @@ export class OverrunUI {
     // tactical: shop (survivors) + back-to-FP button
     const tac = ov.phase === 'live' && !this.h.inFP() && !this.screen;
     this.el['ov-fp'].hidden = !tac || !(p.role === 'survivor' || p.role === 'turned' || p.role === 'down');
-    this.el['ov-fp'].textContent = p.role === 'down' ? '👁 Watch the team (E)' : '🎯 Back to first person (E)';
+    this.el['ov-fp'].dataset.down = p.role === 'down' ? '1' : '0';
+    if (!this.el['ov-fp'].classList.contains('return-fp')) this.el['ov-fp'].textContent = p.role === 'down' ? '👁 Watch the team (E)' : '🎯 Back to first person (E)';
     this.el['ov-shop'].hidden = !tac || p.role !== 'survivor';
     if (!this.el['ov-shop'].hidden) this.renderShop(p);
   }
