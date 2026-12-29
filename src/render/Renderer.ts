@@ -218,8 +218,8 @@ export class Renderer {
   private gd: GroundDetail2D | null | undefined;
   private closeUp(c: CanvasRenderingContext2D, bg: CanvasImageSource, z: number, dt: number) {
     if (!this.g.map.terrain || this.quality >= 2) return;
-    if (this.gd === undefined) this.gd = resolveGfx(this.coarse).tex === 256 ? null : new GroundDetail2D(this.coarse ? 36 : 72);
-    this.gd?.draw(c, bg, this.g.map.width, this.g.map.height, z, this.vx0, this.vy0, this.vx1, this.vy1, dt < 0.03);
+    if (this.gd === undefined) this.gd = resolveGfx(this.coarse).tex === 256 ? null : new GroundDetail2D(this.coarse ? 140 : 280);
+    this.gd?.draw(c, bg, this.g.map, z, this.vx0, this.vy0, this.vx1, this.vy1, dt < 0.03);
   }
   draw(v: ViewState) {
     const { ctx: c, g } = this;
