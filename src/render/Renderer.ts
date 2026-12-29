@@ -9,6 +9,7 @@ import { NightLight } from './nightLight';
 import { Fx2D, drawLightning2D } from './fx2d';
 import { scaledRange, SCALE } from '../core/scale';
 import { SIGNAL } from '../overrun/Rounds';
+import { OV_PLACE_RANGE } from '../overrun/data';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
@@ -348,6 +349,11 @@ export class Renderer {
     if (v.power === 'mac' && v.mouse) this.macPreview(v.mouse.x, v.mouse.y);
     if (v.power === 'heal' && v.mouse) { c.setLineDash([8, 6]); this.ringAt(v.mouse.x, v.mouse.y, HEAL.radius, '#9ff7b0', 3); c.setLineDash([]); }
     if (v.rallyFor && v.mouse) { c.globalAlpha = 0.7; this.ringAt(v.mouse.x, v.mouse.y, 22, '#ffd84a', 3); c.globalAlpha = 1; }
+    { // survival: show how far from your unit a tower may go while one is picked
+      const ov = g.overrun as unknown as { me?: { role: string; unit?: { x: number; y: number; alive: boolean } | null } | null } | null;
+      const u = v.placing && ov?.me?.role === 'survivor' ? ov.me.unit : null;
+      if (u?.alive) { const c2 = this.ctx; c2.save(); c2.setLineDash([14, 10]); c2.globalAlpha = 0.85; this.ringAt(u.x, u.y, OV_PLACE_RANGE, '#b6ffc4', Math.max(3, 3 / this.cam.zoom)); c2.restore(); }
+    }
     if (v.placing && v.mouse && towerById(v.placing).kind === 'path') this.roadGhost(v.placing, v.mouse);
     else if (v.placing && v.hoverCell) { this.waterZones(v.placing); this.ghost(v.placing, v.hoverCell); }
     if (v.deploying && v.mouse) { c.globalAlpha = 0.7; this.ringAt(v.mouse.x, v.mouse.y, 24, '#7fd3ff', 3); c.globalAlpha = 1; }
