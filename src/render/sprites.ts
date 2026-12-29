@@ -29,6 +29,12 @@ function load(key: string, src: string) {
   });
 }
 
+/** Big sheets that only show once somebody owns the thing (the destroyer's headings): asked for when first drawn. undefined = on its way, null = there is none. */
+const lazy = new Map<string, boolean>();
+export function lazyImg(key: string): Img | undefined | null {
+  if (IMG[key]) return IMG[key]; const done = lazy.get(key); if (done) return null;
+  if (done === undefined) { lazy.set(key, false); void load(key, `assets/v3/${key}.webp`).then(() => lazy.set(key, true)); } return undefined;
+}
 /** Full-size map art loads on its own (not awaited by the menu): the renderer and minimap draw a plain field until it lands. */
 const mapLoads = new Map<string, Promise<void>>();
 export function loadMapImage(src: string): Promise<void> {
@@ -49,8 +55,8 @@ export async function loadSprites(mapImages: string[], awaitMaps = true) {
     else { const f = milFrame(`${k}_${t}`, 14); if (f) IMG[`unsc_${k}_icon_${t}`] = f; }
   }
   for (let i = 0; i < 10; i++) { const im = IMG[`bulwark_${i}`]; if (im) IMG[`unsc_tank_icon_${i}`] = trimmed(im); } // the tank tower's own looks (its map pictures have room around them)
+  for (let i = 0; i < 10; i++) { const im = IMG[`tidebreaker_${i}`]; IMG[`unsc_destroyer_icon_${i}`] = im ? trimmed(im) : navalIcon('destroyer', i ? Math.min(2, (i + 2) % 3) : 0); } // the destroyer's
   for (let t = 0; t < 3; t++) {
-    IMG[`unsc_destroyer_icon_${t}`] = IMG[`unsc_destroyer_${t}`] ?? navalIcon('destroyer', t);
     IMG[`unsc_beacon_icon_${t}`] = IMG[`unsc_beacon_${t}`] ?? navalIcon('beacon', t);
   }
   tint('fx_pea', 'fx_pea_cherry', [255, 70, 60]);

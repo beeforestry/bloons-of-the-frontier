@@ -9,7 +9,7 @@ import type { Tower } from './Tower';
 export interface ProjectileOpts {
   kind: ProjectileKind; x: number; y: number; angle: number; speed: number; damage: number; type: DamageType;
   /** t209: a player's shot with nobody under the crosshair: it can only hit bodies as drawn, between these distances flown (map px) */ live?: [number, number]; tight?: number; /** t211: the bug the player had under the crosshair: the shot is for that one, it doesn't stop on others the crosshair passes over */ mark?: Enemy | null; /** t211: how far (map px) a bee looks for a new target; default 220 */ seek?: number;
-  pierce: number; splash?: number; slow?: number; homing?: Enemy | null; lob?: { tx: number; ty: number; dur: number; arc?: number; /** t247 missile: rises and comes down nearly straight, crossing over at the top */ up?: boolean };
+  pierce: number; splash?: number; slow?: number; homing?: Enemy | null; lob?: { tx: number; ty: number; dur: number; arc?: number; /** t247 missile: rises and comes down nearly straight, crossing over at the top */ up?: boolean; /** a guided missile's place in its volley: how far from the target it aims (px) */ off?: { x: number; y: number } };
   /** t45 acid: lingering corrosive puddle left where it bursts. */
   pool?: { r: number; dur: number; dps: number; look?: PoolLook; by?: Tower };
   /** Upgrade paths: splinters sent out by the first body it hits; a splinter never hits that body (`not`). */
@@ -42,6 +42,7 @@ export class Projectile {
     this.vx = Math.cos(o.angle) * o.speed; this.vy = Math.sin(o.angle) * o.speed;
     this.pierce = o.pierce;
     this.origin = { x: o.x, y: o.y };
+    if (o.lob) this.life = Math.max(this.life, o.lob.dur + 0.5); // a missile across the whole map flies longer than any shot
     if (o.kind === 'bee') { this.life = 3.2; this.height = 14; }
   }
   /** t216: a bee with nobody to sting, circling its hive until something comes into reach. `hover` = metres over the ground in first person. */
@@ -69,12 +70,15 @@ export class Projectile {
     const o = this.o;
     if (o.lob) {
       this.lobT += dt / o.lob.dur;
+      if (o.lob.off && o.mark?.alive && this.lobT < 0.9) { // a missile corrects its course towards where its target will be
+        const p = g.leadLob(o.mark, (1 - this.lobT) * o.lob.dur, 0), q = Math.min(1, dt * 5); o.lob.tx += (p.x + o.lob.off.x - o.lob.tx) * q; o.lob.ty += (p.y + o.lob.off.y - o.lob.ty) * q;
+      }
       const t = Math.min(1, this.lobT), k = o.lob.up ? t * t * (3 - 2 * t) : t, x0 = this.x, y0 = this.y - this.height;
       this.x = this.sx + (o.lob.tx - this.sx) * k; this.y = this.sy + (o.lob.ty - this.sy) * k;
       this.height = Math.sin(t * Math.PI) * (o.lob.arc ?? 90);
       if (o.lob.up && dt > 0) this.angle = Math.atan2(this.y - this.height - y0, this.x - x0); // its nose follows the curve as drawn on the map
       if (t >= 1 && o.track) { const R = o.splash ?? 40; if (g.enemies.some((e) => e.alive && dist2(e, this) <= (R + e.data.radius) ** 2 && canHit(e, { hitsAir: o.hitsAir, hitsGround: o.hitsGround, antiAir: o.hit?.antiAir }))) { g.stats.projHits++; if (o.aimed) g.stats.projAimHits++; } }
-      if (t >= 1) { this.alive = false; g.splash(this.x, this.y, o.splash ?? 40, o.damage, o.type, this.origin, o.kind === 'melon' ? 'boom_fire' : o.kind.startsWith('acid') ? 'acid' : 'boom', o.hit, o.slow); if (o.pool) g.acidPool(this.x, this.y, o.pool, o.slow, o.type, o.hit); if (o.frag) g.splinter(o, this.x, this.y, null); }
+      if (t >= 1) { this.alive = false; g.splash(this.x, this.y, o.splash ?? 40, o.damage, o.type, this.origin, o.kind === 'missile' ? 'blast' : o.kind === 'melon' ? 'boom_fire' : o.kind.startsWith('acid') ? 'acid' : 'boom', o.hit, o.slow); if (o.pool) g.acidPool(this.x, this.y, o.pool, o.slow, o.type, o.hit); if (o.frag) g.splinter(o, this.x, this.y, null); }
       return;
     }
     if (o.kind === 'bee') {

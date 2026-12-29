@@ -39,9 +39,10 @@ const MODEL: Partial<Record<ProjectileKind, () => THREE.BufferGeometry>> = {
   glue: () => merge(ball(0.26, 0x9be04a), ball(0.15, 0x86cf38, -0.25, 0.03, 0, 8, 6), ball(0.09, 0x86cf38, -0.44, -0.02, 0, 6, 5)),
   boomerang: () => plate([[0.3, 0], [0.18, 0.17], [-0.42, 0.62], [-0.56, 0.5], [0.02, 0], [-0.56, -0.5], [-0.42, -0.62], [0.18, -0.17]], 0.05, (x) => x < -0.34 ? 0xd23a2a : 0xd79a4a),
   shell: () => merge(rod(0.13, 0.13, 0.5, -0.05, 0x4a5236, 10), rod(0.13, 0.02, 0.34, 0.37, 0x6a7450, 10), rod(0.14, 0.14, 0.07, -0.18, 0xd9a43a, 10), rod(0.132, 0.132, 0.05, 0.1, 0xe8c52e, 10)),
-  // t247 the destroyer's missile: a pale body with a red nose, a dark band and four fins
-  missile: () => merge(rod(0.13, 0.13, 1.25, -0.1, 0xe4e8ec, 12), rod(0.13, 0.02, 0.42, 0.735, 0xd23a28, 12), rod(0.134, 0.134, 0.14, 0.2, 0x46525e, 12), rod(0.09, 0.12, 0.12, -0.78, 0x2a3138, 10),
-    ...[0, 1, 2, 3].map((i) => part(plate([[-0.72, 0.1], [-0.76, 0.4], [-0.58, 0.4], [-0.3, 0.1]], 0.012, 0x3c4650).rotateX(i * Math.PI / 2), 0x3c4650))),
+  // the destroyer's missile, as on its map picture: long pale body, dark seeker nose with a red collar, small wings amidships, tail fins, nozzle
+  missile: () => merge(rod(0.13, 0.13, 1.6, -0.15, 0xe2e6e8, 16), rod(0.13, 0.095, 0.24, 0.77, 0x34383e, 16), rod(0.095, 0.01, 0.26, 1.02, 0x34383e, 16), rod(0.136, 0.136, 0.1, 0.6, 0xc83424, 16), rod(0.135, 0.135, 0.06, -0.32, 0xc83424, 16), rod(0.137, 0.137, 0.12, -0.88, 0x22262b, 16), rod(0.1, 0.065, 0.14, -1.0, 0x3a3f46, 12),
+    ...[0, 1, 2, 3].map((i) => part(plate([[-0.2, 0.11], [-0.22, 0.29], [0.0, 0.29], [0.26, 0.11]], 0.008, 0x565c64).rotateX(i * Math.PI / 2), i % 2 ? 0xc83424 : 0x565c64)),
+    ...[0, 1, 2, 3].map((i) => part(plate([[-0.92, 0.1], [-1.0, 0.38], [-0.8, 0.38], [-0.56, 0.1]], 0.012, 0x4a5058).rotateX(i * Math.PI / 2), 0x4a5058))),
   flak: () => merge(rod(0.09, 0.09, 0.34, 0, 0x3d434b, 8), rod(0.09, 0.0, 0.2, 0.27, 0xc87a30, 8)),
   acid_vial: () => merge(rod(0.15, 0.15, 0.34, -0.06, 0x8dff2a, 10), rod(0.152, 0.152, 0.12, 0.17, 0xe6fff4, 10), rod(0.15, 0.07, 0.1, 0.28, 0xe6fff4, 10), rod(0.07, 0.07, 0.14, 0.4, 0x9a6432, 8)),
   acid_can: () => merge(rod(0.24, 0.24, 0.66, 0, 0x6b7376, 12), rod(0.25, 0.25, 0.2, 0, 0x9cff3a, 12), rod(0.25, 0.25, 0.05, 0.3, 0xffd23a, 12), rod(0.25, 0.25, 0.05, -0.3, 0xffd23a, 12)),
@@ -54,12 +55,12 @@ const LOOK: Record<ProjectileKind, Look> = {
   pea: { c: 0x6dff4a, w: 0.17, len: 1.6, halo: 0.5, a: 0.55, spin: 'roll' }, gpea: { c: 0xff4a4a, w: 0.2, len: 1.8, halo: 0.7, a: 0.6, spin: 'roll' }, seed: { c: 0xd8ff8a, w: 0.09, len: 1.8, halo: 0.3, a: 0.55 },
   shuriken: { c: 0xcfe0ff, w: 0.08, len: 1.6, halo: 0, a: 0.45, spin: 'flat' }, star: { c: 0xffd83a, w: 0.2, len: 2.4, halo: 0.75, a: 0.7, spin: 'flat' }, boomerang: { c: 0xffd9a0, w: 0.1, len: 1.4, halo: 0, a: 0.35, spin: 'flat' },
   ice: { c: 0x8fe0ff, w: 0.16, len: 2, halo: 0.55, a: 0.65 }, glue: { c: 0xa6ff4d, w: 0.15, len: 1.2, halo: 0.35, a: 0.5 }, magic: { c: 0xb050ff, w: 0.24, len: 2.6, halo: 0.95, a: 0.8, spin: 'tumble' },
-  shell: { c: 0xffa040, w: 0.17, len: 2.6, halo: 0.45, a: 0.8, fire: true }, missile: { c: 0xffb060, w: 0.16, len: 1.8, halo: 0.6, a: 0.85, fire: true, smoke: true }, flak: { c: 0xffa040, w: 0.12, len: 3, halo: 0.4, a: 0.8 },
+  shell: { c: 0xffa040, w: 0.17, len: 2.6, halo: 0.45, a: 0.8, fire: true }, missile: { c: 0xffb060, w: 0.19, len: 2.6, halo: 0.7, a: 0.85, fire: true, smoke: true }, flak: { c: 0xffa040, w: 0.12, len: 3, halo: 0.4, a: 0.8 },
   bullet: { c: 0xffc45a, w: 0.075, len: 3.6, halo: 0.22, a: 1 }, laser: { c: 0xff2a2a, w: 0.14, len: 4, halo: 0.4, a: 1 }, rail: { c: 0x5ab8ff, w: 0.16, len: 6, halo: 0.5, a: 1 }, tesla: { c: 0x6fd0ff, w: 0.14, len: 3, halo: 0.6, a: 1 },
   acid_vial: { c: 0x9cff3a, w: 0.14, len: 1.4, halo: 0.6, a: 0.6, spin: 'tumble' }, acid_spray: { c: 0x9cff3a, w: 0.16, len: 2, halo: 0.3, a: 0.6 }, acid_can: { c: 0x9cff3a, w: 0.2, len: 1.6, halo: 0.8, a: 0.6, spin: 'tumble' }, bee: { c: 0xffd22a, w: 0.04, len: 0.8, halo: 0, a: 0.25 },
 };
 
-const MAX = 900, D = new THREE.Object3D(), C = new THREE.Color();
+const MAX = 1500, D = new THREE.Object3D(), C = new THREE.Color();
 /** Camera-facing glowing capsules, one draw call. */
 class Glow {
   readonly mesh: THREE.Mesh; n = 0; peak = 0;
@@ -102,7 +103,7 @@ class Glow {
   flush() { this.peak = Math.max(this.peak, this.n); this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0; for (const n of ['iA', 'iB', 'iC', 'iK']) { const at = this.geo.attributes[n] as THREE.InstancedBufferAttribute; at.clearUpdateRanges(); at.addUpdateRange(0, this.n * at.itemSize); at.needsUpdate = true; } }
 }
 
-interface Fly { ox: number; oy: number; oz: number; x0: number; z0: number; y0: number; y1: number; dist: number; blend: number; x: number; y: number; z: number; seen: number; puff: number; dx: number; dy: number; dz: number }
+interface Fly { ox: number; oy: number; oz: number; x0: number; z0: number; y0: number; y1: number; dist: number; blend: number; x: number; y: number; z: number; seen: number; puff: number; /** where its smoke trail has got to */ tx: number; ty: number; tz: number; dx: number; dy: number; dz: number }
 interface Beam { a: THREE.Vector3; b: THREE.Vector3; col: number; w: number; life: number; dur: number; mode: 'beam' | 'streak' | 'bolt'; own: boolean }
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; r0: number; r1: number; col: number; a: number; t: number; dur: number; soft: number }
 /** What the scene tells about a shot: scale, ground, muzzle of whoever fired it, and the body it is aimed at. */
@@ -142,11 +143,16 @@ export class ShotFx {
     if (this.beams.length > 90) this.beams.shift(); this.beams.push({ a: a.clone(), b: b.clone(), col, w, life: dur, dur, mode, own });
   }
   private puff(x: number, y: number, z: number, r0: number, r1: number, col: number, a: number, dur: number, soft = 0, v = 0, up = 0) {
-    if (this.puffs.length > (this.low ? 160 : 340)) this.puffs.shift(); const q = () => (Math.random() - 0.5) * 2 * v;
+    if (this.puffs.length > (this.low ? 260 : 900)) this.puffs.shift(); const q = () => (Math.random() - 0.5) * 2 * v;
     this.puffs.push({ x, y, z, vx: q(), vy: up + Math.abs(q()) * 0.6, vz: q(), r0, r1, col, a, t: 0, dur, soft });
   }
   /** Where something explodes: a flash, rolling fire, smoke and flying embers. r in metres. */
-  blast(x: number, y: number, z: number, r: number, fire: boolean, dim = 1) {
+  blast(x: number, y: number, z: number, r: number, fire: boolean, dim = 1, missile = false) {
+    if (missile) { // a warhead: a second, bigger ball of fire, dust thrown out along the ground and a column of smoke that stays a while
+      const n = this.low ? 5 : 12, R = Math.min(7, r); this.puff(x, y + R * 0.4, z, R * 0.7, R * 1.7, 0xffe2a8, 0.8 * dim, 0.2);
+      for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + Math.random() * 0.4, c = Math.cos(a), s = Math.sin(a); this.puffs.push({ x: x + c * R * 0.4, y: y + 0.3, z: z + s * R * 0.4, vx: c * R * 1.5, vy: 0.5, vz: s * R * 1.5, r0: R * 0.16, r1: R * 0.42, col: 0x8d8172, a: 0.4, t: 0, dur: 0.9 + Math.random() * 0.4, soft: 1 }); }
+      for (let i = 0; i < n; i++) this.puff(x + (Math.random() - 0.5) * R * 0.7, y + R * (0.3 + (i / n) * 0.9), z + (Math.random() - 0.5) * R * 0.7, R * 0.3, R * 0.75, i % 3 ? 0x4a443f : 0x746b62, 0.45, 1.5 + Math.random() * 1.1, 1, R * 0.12, R * 0.35);
+    }
     this.blasts++; r = Math.min(5, Math.max(0.6, r)); const n = this.low ? 4 : 8;
     this.puff(x, y + r * 0.3, z, r * 0.5, r * 1.15, 0xffd890, 0.9 * dim, 0.14);
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + Math.random(), q = r * 0.42; this.puff(x + Math.cos(a) * q, y + r * (0.15 + Math.random() * 0.4), z + Math.sin(a) * q, r * 0.26, r * 0.5, i % 2 ? 0xff5a10 : 0xffa028, 0.85, 0.38 + Math.random() * 0.25, 0.8, r * 0.7, r * 0.5); }
@@ -161,7 +167,7 @@ export class ShotFx {
       if (!s) {
         const x0 = p.origin.x * S, z0 = p.origin.y * S, m = w.muzzle(p.origin.x, p.origin.y), lob = p.o.lob, y0 = m?.y ?? w.h(p.origin.x, p.origin.y) + 1.5;
         const tg = lob ? { dist: Math.hypot(lob.tx * S - x0, lob.ty * S - z0), y: w.h(lob.tx, lob.ty) + 0.3 } : w.target(p.origin, Math.atan2(p.vy, p.vx)) ?? { dist: 18, y: w.h(p.origin.x + Math.cos(p.angle) * 18 / S, p.origin.y + Math.sin(p.angle) * 18 / S) + 1.2 };
-        s = { ox: m ? m.x - x0 : 0, oy: 0, oz: m ? m.z - z0 : 0, x0, z0, y0, y1: tg.y, dist: Math.max(1, tg.dist), blend: Math.min(9, Math.max(1, tg.dist * 0.7)), x: 0, y: y0, z: 0, seen: f, puff: 0, dx: lob?.up ? 0 : Math.cos(p.angle), dy: lob?.up ? 1 : 0, dz: lob?.up ? 0 : Math.sin(p.angle) };
+        s = { ox: m ? m.x - x0 : 0, oy: 0, oz: m ? m.z - z0 : 0, x0, z0, y0, y1: tg.y, dist: Math.max(1, tg.dist), blend: Math.min(9, Math.max(1, tg.dist * 0.7)), x: 0, y: y0, z: 0, seen: f, puff: 0, tx: m?.x ?? x0, ty: y0, tz: m?.z ?? z0, dx: lob?.up ? 0 : Math.cos(p.angle), dy: lob?.up ? 1 : 0, dz: lob?.up ? 0 : Math.sin(p.angle) };
         this.flying.set(p, s); s.x = x0 + s.ox; s.z = z0 + s.oz; this.seen[k] = (this.seen[k] ?? 0) + 1;
       }
       const run = Math.hypot(px - s.x0, pz - s.z0), q = Math.min(1, run / s.dist), off = Math.max(0, 1 - run / s.blend);
@@ -181,7 +187,12 @@ export class ShotFx {
       const len = Math.min(L.len * sc, Math.hypot(x - (s.x0 + s.ox), y - s.y0, z - (s.z0 + s.oz)));
       if (len > 0.1) G.add(x - s.dx * len, y - s.dy * len, z - s.dz * len, x, y, z, L.c, L.w * sc, L.a, 1);
       if (L.halo) G.add(x, y, z, x, y, z, L.c, L.halo * sc * (0.92 + Math.sin(this.t * 40 + run) * 0.08), L.a * 0.6);
-      if (L.fire && dt > 0 && (s.puff -= dt) <= 0) { s.puff = this.low ? 0.07 : 0.035; this.puff(x - s.dx * 0.4, y - s.dy * 0.4 + 0.1, z - s.dz * 0.4, 0.26 * sc, 0.12, Math.random() < 0.5 ? 0xff5a10 : 0xffb030, 0.85, 0.35, 0.7, 0.6, 0.8); this.puff(x - s.dx * 0.8, y + 0.15, z - s.dz * 0.8, 0.16, 0.5 * sc, 0x4a4440, 0.3, 0.8, 1, 0.3, 0.6); if (L.smoke) this.puff(x - s.dx * 0.9, y - s.dy * 0.9, z - s.dz * 0.9, 0.22, 0.85, 0xd4d9de, 0.42, this.low ? 0.9 : 1.6, 1, 0.25, 0.2); }
+      if (L.fire && dt > 0 && (s.puff -= dt) <= 0) { s.puff = this.low ? 0.07 : 0.035; this.puff(x - s.dx * 0.4, y - s.dy * 0.4 + 0.1, z - s.dz * 0.4, 0.26 * sc, 0.12, Math.random() < 0.5 ? 0xff5a10 : 0xffb030, 0.85, 0.35, 0.7, 0.6, 0.8); this.puff(x - s.dx * 0.8, y + 0.15, z - s.dz * 0.8, 0.16, 0.5 * sc, 0x4a4440, 0.3, 0.8, 1, 0.3, 0.6); }
+      if (L.smoke && dt > 0) { // an unbroken trail of smoke: a puff every metre or so, wider apart on a flight across the map
+        const ex = x - s.dx * 1.1, ey = y - s.dy * 1.1, ez = z - s.dz * 1.1, d = Math.hypot(ex - s.tx, ey - s.ty, ez - s.tz), gap = Math.max(this.low ? 1.6 : 0.8, s.dist / (this.low ? 40 : 110)), n = Math.min(16, Math.floor(d / gap)), g = 0.6 + Math.min(1.4, gap * 0.45);
+        for (let i = 1; i <= n; i++) { const k = (i * gap) / d; this.puff(s.tx + (ex - s.tx) * k, s.ty + (ey - s.ty) * k, s.tz + (ez - s.tz) * k, 0.3 * g, 1.15 * g, i & 1 ? 0xe6e9ec : 0xc6cbd0, 0.5, (this.low ? 1.1 : 2.2) + Math.random() * 0.6, 1, 0.28, 0.12); }
+        if (n) { const k = (n * gap) / d; s.tx += (ex - s.tx) * k; s.ty += (ey - s.ty) * k; s.tz += (ez - s.tz) * k; }
+      }
     }
     for (const [p, s] of this.flying) if (s.seen !== f) { // landed (or spent): a splash of its own colour
       this.flying.delete(p); const k = p.o.kind, L = LOOK[k]; if (k === 'bee' || k === 'boomerang') continue;

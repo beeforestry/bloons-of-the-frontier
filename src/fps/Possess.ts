@@ -68,7 +68,8 @@ import { osmBuildings, type OsmSet } from './osmBuildings';
 import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
 import { BOARD_M, TOWER_SOLID_M, buildingHalf } from '../game/Game';
 import { bulwark, driveBulwark, type BulwarkRig } from './bulwark3d';
-import { tank, heli, destroyer, launchCells, beacon, prop, gun, gunFor } from './military';
+import { driveTidebreaker, tidebreaker } from './tidebreaker3d';
+import { tank, heli, beacon, prop, gun, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
 import { WormKings, KING_TOP, lobe, lobesOf, placeLobe } from './wormKing';
@@ -1359,7 +1360,7 @@ export class Possess {
       const root = new THREE.Group(), head = new THREE.Group(); root.add(head);
       const veh = (mid === 'unsc_tank' ? 'tank' : mid === 'unsc_heli' ? 'heli' : mid === 'unsc_destroyer' ? 'destroyer' : 'beacon') as 'tank' | 'heli' | 'destroyer' | 'beacon';
       const mm: { root: THREE.Group; head: THREE.Group; veh: typeof veh; tier: number; model: THREE.Group | undefined; base?: number; fx?: TierFx } = { root, head, veh, tier: t.look, model: undefined };
-      const load = veh === 'tank' ? bulwark(mt) : veh === 'heli' ? heli(mt) : Promise.resolve(veh === 'destroyer' ? destroyer(mt) : beacon(mt));
+      const load = veh === 'tank' ? bulwark(mt) : veh === 'heli' ? heli(mt) : veh === 'destroyer' ? tidebreaker(mt) : Promise.resolve(beacon(mt));
       void load.then((model) => { if (!this.alive) return; model.traverse((x) => { x.castShadow = true; }); head.add(model); mm.model = model; this.vm.vehicles++; const z = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()); this.vm.size[veh] = [z.x, z.y, z.z].map((n) => +n.toFixed(2)); });
       root.userData.veh = veh; this.scene.add(root); this.towerModels.set(t, mm); return mm;
     }
@@ -1433,9 +1434,15 @@ export class Possess {
   }
 
   // ------------------------------------------------------------------ HUD + input
+  private abilHtml(ids: AbilityId[]) { return ids.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join(''); }
+  /** Make the ability buttons work (and, given `ids`, build them anew first). */
+  private abilButtons(ids?: AbilityId[]) {
+    if (ids) this.el.abil.innerHTML = this.abilHtml(ids);
+    this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerdown = (e) => e.stopPropagation(); b.onclick = () => b.dataset.bug === '0' ? undefined : b.dataset.bug ? this.bugAbility(+b.dataset.bug) : this.ability(b.dataset.ab as AbilityId); });
+  }
   private buildHud() {
     const o = this.obj, name = o instanceof Tower ? o.t.name : o instanceof Enemy ? ovMonster(o.data.id).name : this.ovr ? ovUnit(o.data.id).name : o.squad.data.tiers[this.g.unitTier(o.squad.data.id)].name;
-    const abil = o instanceof Unit ? this.g.squadAbilities(o.squad) : [];
+    const abil = o instanceof Unit ? this.g.squadAbilities(o.squad) : this.towerAbil();
     const mon = o instanceof Enemy ? ovMonster(o.data.id) : null;
     // the scope sits under the HUD and the touch buttons: its black surround used to hide FIRE and AIM on a phone
     if (this.canScope || this.g.overrun?.rounds) this.root.insertAdjacentHTML('beforeend', SCOPE);
@@ -1447,7 +1454,7 @@ export class Possess {
         <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? (this.touch ? '🗺 Map' : '🗺 Tactical map (E/Tab)') : '⏏ Exit (Esc/E)'}</button>${this.ovr ? '<button id="ps-leave" title="Leave the match" aria-label="Leave the match">✕<span> Exit</span></button>' : ''}</div>
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} ${mon.fly ? '' : ` · ${mon.hit ? 'club' : 'bite'} ${RISEN.bite}`}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : this.ovr && !this.isTower ? 'H controls · P pause' : `${this.isTower ? 'Stationary turret' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞ · H controls`}</small></div>
-        <div class="ps-abil${mon ? ' bug' : ''}" id="ps-abil">${abil.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join('')}${mon ? this.attackHtml(mon) : ''}</div>
+        <div class="ps-abil${mon ? ' bug' : ''}" id="ps-abil">${this.abilHtml(abil)}${mon ? this.attackHtml(mon) : ''}</div>
         <div class="ps-help"></div><div class="ps-keychip"><kbd>H</kbd> Controls</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
@@ -1514,7 +1521,7 @@ export class Possess {
       this.padRow = () => { for (const b of pads) b.hidden = !pad.connected && !pad.active; };
     }
     for (const id of ['exit', 'pause']) $(id).onpointerdown = (e) => e.stopPropagation();
-    this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.onpointerdown = (e) => e.stopPropagation(); b.onclick = () => b.dataset.bug === '0' ? undefined : b.dataset.bug ? this.bugAbility(+b.dataset.bug) : this.ability(b.dataset.ab as AbilityId); });
+    this.abilButtons();
     once('wheel', (e) => { if (this.build?.active) { e.preventDefault(); this.build.cycle(e.deltaY > 0 ? 1 : -1); } else if (this.melee.on && !this.spec && !this.g.paused) { e.preventDefault(); this.melee.wheel(e.deltaY); } }, { passive: false });
     once('mousedown', (e) => {
       if (this.build?.active && !this.touch) { // building: left builds, right cancels (no shots, no aim)
@@ -1627,6 +1634,7 @@ export class Possess {
     if (tm && s.pressed(BTN.RIGHT)) tm.upgrade(2);
     if (tm && s.pressed(BTN.DOWN)) tm.sell();
     if (this.isBug) { if (s.pressed(BTN.A)) this.bugAbility(); if (s.pressed(BTN.X)) this.bugAbility(2); if (s.pressed(BTN.Y)) this.bugAbility(3); return `RT ${this.isFly ? 'Bomb' : ovMonster(this.obj.data.id).hit ?? 'Bite'} · L3 Run · Ⓐ/Ⓧ/Ⓨ Attacks${this.isFly ? ' · Look up / down to climb / dive' : ''} · Ⓑ Tactical map · ☰ Pause`; }
+    if (this.isTower && !tm && s.pressed(BTN.X) && this.towerAbil().length) this.ability('nuke');
     if (!this.isTower) {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
       const order = this.melee.on ? [BTN.UP, BTN.RIGHT] : [BTN.A, BTN.X, BTN.UP, BTN.RIGHT, BTN.DOWN, ...(this.melee.canDraw ? [] : [BTN.LEFT])];
@@ -1844,7 +1852,8 @@ export class Possess {
     this.keys.add(k);
     if (k === ' ') e.preventDefault();
     if (this.isBug) { if (!e.repeat) { if (k === 'q' || k === '1' || (k === ' ' && !this.isFly)) this.bugAbility(); else if (k === 'r' || k === '2') this.bugAbility(2); else if (k === 'f' || k === '3') this.bugAbility(3); } }
-    else if (!this.isTower) { const ab = this.g.squadAbilities((this.obj as Unit).squad); const i = k === 'q' ? 0 : /^[1-9]$/.test(k) ? +k - 1 : -1; if (i >= 0 && ab[i]) this.ability(ab[i]); }
+    else if (this.isTower) { if (!e.repeat && (k === 'q' || k === '1') && this.towerAbil().length) this.ability('nuke'); }
+    else { const ab = this.g.squadAbilities((this.obj as Unit).squad); const i = k === 'q' ? 0 : /^[1-9]$/.test(k) ? +k - 1 : -1; if (i >= 0 && ab[i]) this.ability(ab[i]); }
   };
   private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') { if (this.canScope) this.setAds(false); this.sprint = false; } this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
   /** Hive Rounds: F / gamepad Y at a buy station buys there (true = handled, else the key toggles vehicles). */
@@ -2173,7 +2182,9 @@ export class Possess {
     logEvent('possess: vehicle ' + (o.data.vehicle ? 'enter ' : 'exit ') + o.data.id);
     return ok !== false;
   }
-  private ability(id: AbilityId) { if (this.obj instanceof Unit && this.g.useAbility(this.obj.squad, id)) logEvent('possess: ability ' + id); }
+  /** What the tower you play can launch: the destroyer's nuke. */
+  private towerAbil(): AbilityId[] { const o = this.obj; return o instanceof Tower && o.ability === 'nuke' ? ['nuke'] : []; }
+  private ability(id: AbilityId) { if (this.obj instanceof Tower) { if (this.obj.useAbility(this.g)) logEvent('possess: tower ability ' + id); return; } if (this.obj instanceof Unit && this.g.useAbility(this.obj.squad, id)) logEvent('possess: ability ' + id); }
   private resize = () => { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(this.pr); this.composer?.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); };
 
   // ------------------------------------------------------------------ per-frame
@@ -2546,7 +2557,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   private rangePx(): number {
     const o = this.obj;
-    if (o instanceof Tower) return o.t.combat ? o.range(o.t.combat.range) : 200;
+    if (o instanceof Tower) return o.t.combat ? Math.min(o.reach, Math.hypot(this.g.map.width, this.g.map.height)) : 200;
     if (o instanceof Enemy) return 4 / S; // bite reach ~4 m
     return o.range(this.g);
   }
@@ -2558,8 +2569,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private towerMuzzle(t: Tower): THREE.Vector3 {
     const m = this.towerModels.get(t), gh = standH(this.g.map, t.x, t.y), out = new THREE.Vector3(t.x * S, gh + 1.8, t.y * S);
     if (!m) return out;
-    if (m.veh === 'destroyer') { const c = launchCells(t.data.lookTier ?? t.tier); out.x += Math.cos(t.aim) * c.x; out.z += Math.sin(t.aim) * c.x; out.y = m.root.position.y + c.y; return out; } // t247: its missiles rise out of the hatches on the aft deck
-    const rig = m.model?.userData.rig as BulwarkRig | undefined; if (rig) { m.root.updateWorldMatrix(true, true); return rig.muzzle.getWorldPosition(out); } // the tank fires from the end of its gun
+    const rig = m.model?.userData.rig as BulwarkRig | undefined; if (rig) { m.root.updateWorldMatrix(true, true); return rig.muzzle.getWorldPosition(out); } // the tank fires from the end of its gun, the destroyer's missiles rise out of its cells
     const key = m.model ?? (m.head.children.length ? m.root : null);
     let z = this.muzzles.get(t);
     if (key && z?.key !== key) {
@@ -2627,7 +2637,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         for (let i = 0; i < n; i++) { const a = i * 2.4 + e.x, d = r * 0.85 * Math.sqrt((i + 0.4) / n), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = gh(px / S, pz / S) + 0.3 + (acid ? (i % 4) * 1.1 : 0); this.impacts.puff(new THREE.Vector3(px, py, pz), acid ? 0xa6f23c : col, Math.min(2.6, 0.6 + r * 0.2), 0.9 + (i % 3) * 0.25, acid ? 2.4 : 1.1); if (acid) this.burst(px, py + 0.4, pz, 0xb4ff3a, 9, 1.1); }
         continue;
       }
-      F.blast(x, this.shotEnds.find((q) => Math.hypot(q.x - x, q.z - z) < 1.6)?.y ?? gh(e.x, e.y) + 0.2, z, (e.r ?? 30) * S, e.kind === 'boom_fire', g.reduceFlash ? 0.35 : 1);
+      F.blast(x, this.shotEnds.find((q) => Math.hypot(q.x - x, q.z - z) < 1.6)?.y ?? gh(e.x, e.y) + 0.2, z, (e.r ?? 30) * S, e.kind !== 'boom', g.reduceFlash ? 0.35 : 1, e.kind === 'blast');
     }
   }
   /** Height of a chain-lightning joint: the body standing there, else chest height. */
@@ -2972,7 +2982,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (t.data.id !== 'langstrom_beebox' && (t.data.lookId ?? t.data.id) !== 'unsc_depot') { // t216: a shot rocks it back a little
         const a = t === me ? this.ctl.aim : t.aim, k = Math.min(1, Math.max(0, t.recoil)) ** 2, hp = (m.head.userData.at ??= m.head.position.clone()) as THREE.Vector3, d = k * (m.veh === 'tank' ? 0.16 : m.veh ? 0 : 0.07);
         const rig = m.model?.userData.rig as BulwarkRig | undefined;
-        if (rig) driveBulwark(m.head, rig, { x: t.x, y: t.y, aim: a, recoil: t.recoil, engaged: t.engaged, moving: !!t.moveTo }, g.paused ? 0 : dt, g.time + t.uid);
+        if (rig && m.veh === 'destroyer') driveTidebreaker(m.head, rig, !!m.model!.userData.radar, { aim: a, recoil: t.recoil }, g.paused ? 0 : dt, g.time + t.uid);
+        else if (rig) driveBulwark(m.head, rig, { x: t.x, y: t.y, aim: a, recoil: t.recoil, engaged: t.engaged, moving: !!t.moveTo }, g.paused ? 0 : dt, g.time + t.uid);
         else m.head.rotation.set(0, -a, m.veh === 'heli' ? 0 : k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
       } else m.head.rotation.y = 0;
       if (m.veh === 'heli') { m.root.position.y += 6 + Math.sin(performance.now() / 640 + t.uid) * 0.3; const md = m.model?.userData; if (md) { (md.rotor as THREE.Object3D).rotation.y += dt * 24; (md.tail as THREE.Object3D).rotation.z += dt * 40; } }
@@ -3292,8 +3303,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const u = b.querySelector('u')!, t = left > 0.05 ? left.toFixed(left < 3 ? 1 : 0) : ''; if (u.textContent !== t) u.textContent = t;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
-    if (o instanceof Unit) this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
-      const id = b.dataset.ab as AbilityId, left = o.squad.abilityCd[id] ?? 0, tot = ABILITIES[id].cooldown ?? 1;
+    if (o instanceof Tower && this.towerAbil().length !== this.el.abil.childElementCount) this.abilButtons(this.towerAbil()); // bought (or sold) while you play it
+    if (o instanceof Unit || o instanceof Tower) this.el.abil.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      const id = b.dataset.ab as AbilityId, left = o instanceof Tower ? Math.max(0, o.abilityCd) : o.squad.abilityCd[id] ?? 0, tot = o instanceof Tower ? o.abilityMax : ABILITIES[id].cooldown ?? 1;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
     this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? 'drop bombs' : ovMonster(this.obj.data.id).hit?.toLowerCase() ?? 'bite'} · E/Tab: tactical map` : `Click to aim & ${this.melee.on ? 'swing' : 'fire'}${this.ovr ? '' : ' · Esc/E to exit'}`;

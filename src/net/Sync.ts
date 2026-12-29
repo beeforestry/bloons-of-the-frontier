@@ -38,6 +38,7 @@ import type { OvSave } from '../overrun/Overrun';
 import { BOSS_TELL, BOSS_TELL_ME } from '../overrun/data';
 import type { Vec } from '../core/types';
 import { DEATH_CAUSES } from '../systems/Deaths';
+import { NUKE } from '../data/abilities';
 
 export type Mode = 'coop' | 'versus' | 'overrun';
 export interface MpSettings { mode: Mode; map: string; diff: DifficultyId; credits: number; waveTimer: number; speed: 1 | 2; matchMin: number; hostRole: 'defender' | 'invader'; /** t78 Overrun: AI squadmates */ ovBots?: number; /** t242: AI players on the hive's side */ ovHive?: number; /** t215 day / night, for everybody in the room */ time?: DayTime }
@@ -504,7 +505,7 @@ export class Sync {
       E: [...g.enemies.filter((e) => e.alive).map(en), ...g.allies.filter((e) => e.alive).map(en)],
       // t107: death events since the last snapshot (cosmetic: clients replay the break-apart locally)
       DE: g.deaths.filter((d) => d.seq > this.deSent).slice(-30).map((d) => [d.uid, d.id, DEATH_CAUSES.indexOf(d.cause), r2(d.dx), r2(d.dy), (d.layer ? 1 : 0) | (d.shatter ? 2 : 0) | (d.boss ? 4 : 0), Math.round(d.x), Math.round(d.y), r2(d.ang)]),
-      T: g.towers.filter((t) => t.alive).map((t) => [t.uid, t.data.id, t.cell.c, t.cell.r, t.tier, t.owner, t.targeting, r1(t.health.hp), r1(t.disabledT), r1(t.abilityCd), t.sweep ? 1 : 0, t.farm?.crates ?? 0, t.possessedBy, r1(t.aim), Math.round(t.x), Math.round(t.y), t.fused ? 1 : 0, upKey(t.up), t.invested]),
+      T: g.towers.filter((t) => t.alive).map((t) => [t.uid, t.data.id, t.cell.c, t.cell.r, t.tier, t.owner, t.targeting, r1(t.health.hp), r1(t.disabledT), r1(t.abilityCd), t.sweep ? 1 : t.nukeT > NUKE.fall / 2 ? 2 : 0, t.farm?.crates ?? 0, t.possessedBy, r1(t.aim), Math.round(t.x), Math.round(t.y), t.fused ? 1 : 0, upKey(t.up), t.invested]),
       S: g.squads.filter((s) => s.alive).map((s) => [s.uid, s.data.id, s.owner, s.stance, s.targeting, Math.round(s.rally.x), Math.round(s.rally.y), s.units.filter((u) => u.alive).map((u) => [u.uid, u.index, Math.round(u.x), Math.round(u.y), r1(u.health.hp), u.stars, garCode(u), u.dropT > 0 ? 1 : 0, u.possessedBy, ...(u.manual ? [r2(u.manual.aim), u.manual.lamp === false ? 1 : 0] : [])]), (s.auto ? 1 : 0) | (s.manual ? 2 : 0), s.autoTask]),
       B: g.buildings.filter((b) => b.alive).map((b) => [b.isHQ ? -1 : b.pad!.index, b.data.id, b.tier, r1(b.health.hp), b.build ? [r1(b.build.t), b.build.dur, b.build.to] : 0, b.queue.map((q) => [q.unitId, r1(q.t), q.dur, q.held]), Math.round(b.rally.x), Math.round(b.rally.y), b.owner]),
       X: g.barriers.filter((b) => b.alive).map((b) => [b.uid, b.data.id, Math.round(b.x), Math.round(b.y), b.lane, r1(b.hp), b.owner, upKey(b.up)]),
@@ -654,7 +655,7 @@ export class Sync {
       if (fu && !t.fused) { t.applyFusion(g, 0); if (!born) g.sfx('upgrade'); } // t104 fused super-tower
       if (inv != null) t.invested = inv;
       t.owner = owner; t.targeting = targeting; t.health.hp = hp; t.disabledT = dis;
-      if (sweep && !t.sweep) { this.inExec = true; try { t.abilityCd = 0; ORIG['tw.useAbility'].call(t, g); } finally { this.inExec = false; } }
+      if (sweep === 2 ? !(t.nukeT > 0) : sweep && !t.sweep) { this.inExec = true; try { t.abilityCd = 0; ORIG['tw.useAbility'].call(t, g); } finally { this.inExec = false; } }
       t.abilityCd = acd;
       if (t.farm) t.farm.crates = crates;
       if (!(t.manual && pby === this.localPid)) { t.possessedBy = pby ?? -1; if (pby >= 0 && aim != null) t.aim = aim; }

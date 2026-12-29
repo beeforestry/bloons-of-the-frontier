@@ -230,11 +230,11 @@ export const TOWERS: TowerData[] = [
   {
     id: 'unsc_destroyer', name: 'Tidebreaker Destroyer', faction: Faction.UNSC, kind: 'combat', sprite: 'proc:unsc_destroyer', footprint: 3,
     placeOn: 'water',
-    desc: 'Water-only destroyer. Its missiles climb off the deck, tip over and drop on the target, with splash; hits air and ground. Place on open water near the lanes.', damageType: 'explosive', element: 'wet', projectile: 'missile',
+    desc: 'Battleship, water only. Its missiles climb off the deck, tip over and dive on the target; the explosion hurts everyone around it, in the air too. Upgrades let it hit anywhere on the map, or carry a nuke.', damageType: 'explosive', element: 'wet', projectile: 'missile',
     antiAir: true, defaultTargeting: TargetingMode.First,
     tiers: [
-      { name: 'Patrol Corvette', cost: 850, blurb: 'Single missile launcher on a light hull.', visual: { level: 0, scale: 1 }, maxHp: 420,
-        combat: { damage: 4, fireRate: 1.1, range: 260, pierce: 2, splash: 36, projectileSpeed: 700, status: 3 } },
+      { name: 'Patrol Corvette', cost: 850, blurb: 'Missile cells aft, two gun turrets forward.', visual: { level: 0, scale: 1 }, maxHp: 420,
+        combat: { damage: 4, fireRate: 1.1, range: 260, pierce: 2, splash: 48, projectileSpeed: 700, status: 3 } },
     ],
   },
   {

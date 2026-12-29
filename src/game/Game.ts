@@ -8,7 +8,7 @@ import { Vines } from './vines';
 import { Rifts } from './rift';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
-import { setMapScale } from '../core/scale';
+import { SCALE, setMapScale } from '../core/scale';
 import { EventBus } from '../core/events';
 import { dist, dist2, rand } from '../core/math';
 import { toVec, type MapDef, resolveMap, DEFAULT_MAP } from '../data/maps';
@@ -27,7 +27,7 @@ import { ENEMIES } from '../data/enemies';
 import { buildWaves } from '../data/waves';
 import { DIFFICULTIES, applyCostMul, type Difficulty } from '../data/difficulty';
 import { groundH, standH } from '../data/terrain';
-import { setHQ } from '../systems/TargetingSystem';
+import { pickTarget, setHQ } from '../systems/TargetingSystem';
 import { PathSystem } from '../systems/PathSystem';
 import { SHORTCUT, Shortcut, routeThrough, segDistance, type ShortcutDef } from '../systems/Shortcuts';
 import { PlacementSystem, type Cell, type Spot } from '../systems/PlacementSystem';
@@ -52,7 +52,7 @@ import { PROP_DEFS, PROP_PLAN, COVER, type MapProp } from '../data/props';
 import { Barrier, EnvStructure, Obstacle, gEnter, gFree, gLeave, laneOffset, type EnvKind, type Garrisonable } from '../entities/Garrison';
 import type { PickupKind } from '../entities/Pickup';
 import type { Blocker } from '../entities/Enemy';
-import { ABILITIES, EMP, HIJACK, RALLY, STIM, VET_AURA } from '../data/abilities';
+import { ABILITIES, EMP, HIJACK, NUKE, RALLY, STIM, VET_AURA } from '../data/abilities';
 
 /** Anything bugs / acid can hurt. */
 export type Damageable = (Tower | Unit | Building | Barrier) & { takeDamage(g: Game, n: number): void };
@@ -80,7 +80,7 @@ export interface Listener3d { x: number; y: number; z: number; yaw: number; S: n
 export type Sfx3dName = FpSfxName | 'creak' | 'lap' | 'pop' | 'splat' | 'explosion' | 'smash' | 'zap' | 'boss' | 'mac' | 'laser' | 'hypno' | 'emp' | 'fuse';
 export type AmbientKind = 'morro' | 'cabras';
 export type SfxName = 'select' | 'command' | 'fire' | 'laser' | 'rail' | 'pop' | 'splat' | 'explosion' | 'ability' | 'mac' | 'coin' | 'orb' | 'upgrade' | 'error' | 'fuse' | 'emp' | 'hypno' | 'boss' | 'smash' | 'zap' | 'wave' | 'victory' | 'defeat' | 'radioCall' | 'radioPulse' | 'radioLock';
-export interface Strike { kind: 'mac' | 'heal'; x: number; y: number; ang: number; t: number; hit: Set<number>; segs: number; owner?: number; /** MAC: the exact aimed point (clears terrain there even when the sweep snaps to a lane). */ aim?: Vec }
+export interface Strike { kind: 'mac' | 'heal' | 'nuke'; x: number; y: number; ang: number; t: number; hit: Set<number>; segs: number; owner?: number; /** nuke: the ship, where it stood, who it is meant for, its damage and how far the blast has got (px) */ nuke?: { tw: Tower; x: number; y: number; at: Enemy; dmg: number; r: number }; /** MAC: the exact aimed point (clears terrain there even when the sweep snaps to a lane). */ aim?: Vec }
 export interface Decal { x: number; y: number; r: number; ang: number; t: number }
 
 export const START_CREDITS = 750;
@@ -119,7 +119,7 @@ export const MAP_EASE: Record<string, number> = { jungle: 0.88, fortress: 0.95, 
 export const START_LIVES = BUILDINGS[0].tiers[0].stats.maxHp;
 
 export interface Effect {
-  kind: 'text' | 'ring' | 'pop' | 'splat' | 'boom' | 'boom_fire' | 'beam' | 'dust' | 'acid' | 'pod' | 'slide' | 'dmg' | 'emp';
+  kind: 'text' | 'ring' | 'pop' | 'splat' | 'boom' | 'boom_fire' | 'beam' | 'dust' | 'acid' | 'pod' | 'slide' | 'dmg' | 'emp' | /** a missile's explosion */ 'blast';
   x: number; y: number; r?: number; color?: string; text?: string; dur: number; t?: number;
   x2?: number; y2?: number; width?: number; crit?: boolean; vx?: number;
   /** Aggregated damage-number total / hit count. */
@@ -156,8 +156,8 @@ function kitTier(t: UnitTier, k: (typeof MANUAL_KIT)[string]): UnitTier {
   const w = t.weapon;
   return { ...t, stats: { ...t.stats, damage: t.stats.damage * (k.dmg ?? 1) }, weapon: { ...w, splash: k.splash ? Math.max(w.splash ?? 0, k.splash) : w.splash, armorPiercing: !!w.armorPiercing || !!k.ap } };
 }
-/** t247 the destroyer's missiles: seconds spent going up and down on top of the flight across, height of the curve (px, plus a share of the distance), px between two of one volley and seconds between their hits. */
-export const MISSILE = { climb: 0.7, arc: 150, arcPerPx: 0.35, apart: 18, gap: 0.12 } as const;
+/** t247 the destroyer's missiles: seconds spent going up and down on top of the flight across, height of the curve (px, plus a share of the distance), px between two of one volley and seconds between their hits; longest flight, and longest across the whole map (s), and the highest curve. */
+export const MISSILE = { climb: 0.7, arc: 150, arcPerPx: 0.35, apart: 18, gap: 0.12, max: 1.9, maxFar: 3.4, arcMax: 620 } as const;
 const SHAKE_CAP = 14, SHAKE_DECAY = 8, SHAKE_MAX_RUN = 1.2;
 
 export class Game {
@@ -582,9 +582,36 @@ export class Game {
     this.toast(id === 'mac' ? 'Orbital Barrage inbound!' : 'Medical canister away!', id === 'mac' ? '#ffd84a' : '#9ff7b0');
     return true;
   }
+  /** The destroyer's nuke: off the deck, down on the strongest enemy, then a blast front across the whole map. False = nobody to aim at. */
+  launchNuke(tw: Tower): boolean {
+    const at = pickTarget(this.enemies, tw, 1e6, TargetingMode.Strong, { hitsAir: true, hitsGround: true, antiAir: true }) ?? this.enemies.find((e) => e.alive), c = tw.t.combat; if (!at || !c?.nuke) return false;
+    this.strikes.push({ kind: 'nuke', x: at.x, y: at.y, ang: 0, t: 0, hit: new Set(), segs: 0, owner: tw.owner, nuke: { tw, x: tw.x, y: tw.y, at, dmg: c.nuke * overloadMul(this.overload) * (1 + tw.buffs.totals.dmgPct), r: 0 } });
+    this.towerShotSfx(tw); this.shake(6); this.toast('☢ Nuke launched!', '#ffb35a'); return true;
+  }
+  private stepNuke(s: Strike, dt: number) {
+    const n = s.nuke!;
+    if (s.t < NUKE.fall) { if (n.at.alive && s.t < NUKE.fall - 0.35) { const k = Math.min(1, dt * 6); s.x += (n.at.x - s.x) * k; s.y += (n.at.y - s.y) * k; } return; } // it follows its target almost to the end
+    if (!s.segs) {
+      s.segs = 1; const R = NUKE.core * SCALE.range; this.curOwner = s.owner ?? 0;
+      this.shake(SHAKE_CAP); this.shock(s.x, s.y, R * 3.2, 1.1); this.sfx('mac', s.x, s.y); this.sfx('explosion', s.x, s.y);
+      this.blastTerrain(s.x, s.y, R * 0.6, 999);
+      if (!this.isWaterAt(s.x, s.y)) this.decals.push({ x: s.x, y: s.y, r: R * 0.55, ang: Math.random() * 6, t: 0 });
+    }
+    const far = Math.hypot(Math.max(s.x, this.map.width - s.x), Math.max(s.y, this.map.height - s.y)) + 200;
+    if (n.r < far) { // everyone the front passes this step, once (what bursts out of them is behind it)
+      const r0 = n.r ? n.r : -1; n.r += NUKE.speed * dt; const core = NUKE.core * SCALE.range, tc = n.tw.t.combat; this.curOwner = s.owner ?? 0;
+      const up = tc ? hitUp({ ...tc, stun: 0, arc: 0 }, 1, false) : undefined;
+      for (const e of [...this.enemies]) {
+        const d = dist(e, s); if (!e.alive || s.hit.has(e.uid) || d <= r0 || d > n.r) continue; s.hit.add(e.uid);
+        e.takeDamage(this, n.dmg * (1 + (NUKE.coreK - 1) * Math.max(0, 1 - d / core)), 'explosive', { x: s.x, y: s.y }, { antiAir: true, ap: true, tower: true, heavy: true, src: n.tw, up });
+      }
+    }
+    if (s.t > NUKE.fall + NUKE.show) s.t = 99;
+  }
   private updateStrikes(dt: number) {
     for (const s of this.strikes) {
       s.t += dt;
+      if (s.kind === 'nuke') { this.stepNuke(s, dt); continue; }
       if (s.kind === 'mac') {
         if (s.t < MAC.delay) continue;
         const N = 7, k = Math.min(N, Math.floor(((s.t - MAC.delay) / MAC.sweep) * N) + 1);
@@ -774,7 +801,7 @@ export class Game {
   }
   /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
   fxTap: Effect[] | null = null;
-  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || (this.overrun && (e.kind === 'dust' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
+  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
   sfx(n: SfxName, x?: number, y?: number) { this.sfxHook(n, x, y); }
   /** Camera shake (screen px). Max-combined (never additive), hard-capped, and rate-limited for
    *  routine splash shakes; a run longer than SHAKE_MAX_RUN forces a quiet cooldown. */
@@ -926,11 +953,11 @@ export class Game {
       return;
     }
     if (kind === 'missile') { // t247 destroyer: up off the deck, over the top, down on where the target will be
-      const n = c.shots ?? 1, deck = { x: tw.x, y: tw.y - 16 }, d = dist(deck, tgt), dur = Math.min(1.9, MISSILE.climb + d / (c.projectileSpeed ?? 700)), lp = this.leadLob(tgt, dur, dur), ang = Math.atan2(lp.y - deck.y, lp.x - deck.x);
+      const n = c.shots ?? 1, deck = { x: tw.x, y: tw.y - 16 }, d = dist(deck, tgt), dur = Math.min(c.global ? MISSILE.maxFar : MISSILE.max, MISSILE.climb + d / (c.projectileSpeed ?? 700)), lp = this.leadLob(tgt, dur, dur), ang = Math.atan2(lp.y - deck.y, lp.x - deck.x);
       for (let i = 0; i < n; i++) {
         const k = i - (n - 1) / 2, side = k * MISSILE.apart;
         this.shoot({ kind, x: deck.x + k * 16, y: deck.y, angle: -Math.PI / 2, speed: 0, damage: dmg0, type, pierce: 1, splash: c.splash, slow: c.slow, ...extra, hit: i ? { ...hit } : hit, hitsAir: tw.data.hitsAir, hitsGround: tw.hitsGround, mark: tgt.alive ? tgt : null,
-          lob: { tx: lp.x - Math.sin(ang) * side, ty: lp.y + Math.cos(ang) * side, dur: dur + i * MISSILE.gap, arc: MISSILE.arc + d * MISSILE.arcPerPx, up: true } });
+          lob: { tx: lp.x - Math.sin(ang) * side, ty: lp.y + Math.cos(ang) * side, dur: dur + i * MISSILE.gap, arc: Math.min(MISSILE.arcMax, MISSILE.arc + d * MISSILE.arcPerPx), up: true, off: { x: -Math.sin(ang) * side, y: Math.cos(ang) * side } } });
       }
       return;
     }
@@ -1130,7 +1157,7 @@ export class Game {
   manualTowerFire(tw: Tower, c: CombatStats, shotNo: number) {
     const kit = MANUAL_KIT[tw.data.id];
     if (kit) c = { ...c, damage: c.damage * (kit.dmg ?? 1), pierce: (c.pierce ?? 1) + (kit.pierce ?? 0), splash: kit.splash ? Math.max(c.splash ?? 0, kit.splash) : c.splash };
-    const m = tw.manual!, range = tw.range(c.range), antiAir = tw.antiAir || (tw.data.hitsAir ?? true);
+    const m = tw.manual!, range = tw.reach, antiAir = tw.antiAir || (tw.data.hitsAir ?? true);
     const reach = m.reach ?? Infinity; // t137: the first wall along the crosshair (first person)
     let tgt = m.target && m.target.alive && dist(m.target, tw) <= Math.min(range * 1.25, reach) + m.target.data.radius ? m.target : null;
     if (!tgt && m.assist !== 0 && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, Math.min(range * 1.1, reach, m.assist ?? Infinity), antiAir, 10);
@@ -1138,7 +1165,7 @@ export class Game {
     const direct = !!tgt && tgt === m.target;
     const c2: CombatStats = direct ? { ...c, damage: c.damage * MANUAL_BONUS, specialDamage: c.specialDamage != null ? c.specialDamage * MANUAL_BONUS : undefined } : c;
     if (!tgt) {
-      const lobs = tw.data.projectile === 'melon' || tw.data.projectile === 'glue' || tw.data.projectile === 'missile', far = lobs && m.skim ? Math.max(3 / (this.map.mpp ?? 0.05), Math.min(range, m.skim[2])) : range; // t211: a lob lands where you point
+      const lobs = tw.data.projectile === 'melon' || tw.data.projectile === 'glue' || tw.data.projectile === 'missile', far = lobs && m.skim ? Math.max(3 / (this.map.mpp ?? 0.05), Math.min(range, m.skim[2])) : Math.min(range, tw.range(c.range)); // t211: a lob lands where you point
       const ex = tw.x + Math.cos(m.aim) * far, ey = tw.y + Math.sin(m.aim) * far;
       if (tw.data.hitscan || c.chain || c.devour != null) { this.fx({ kind: 'beam', x: tw.x, y: tw.y - 14, x2: ex, y2: ey, color: '#ffe08a', width: 2, dur: 0.08 }); this.towerShotSfx(tw); return; }
       // a free shot down the crosshair: fake 'target' at the aim point (projectiles fly on and can still hit)
@@ -1306,7 +1333,7 @@ export class Game {
     }
     const p = this.leadAim ? lead(0.48) : lead(0.3); this.shoot({ ...base, kind: 'acid_can', lob: { tx: p.x, ty: p.y, dur: 0.48, arc: 42 }, pool: apool ?? { r: (c.splash ?? 60) * 0.8, dur: 3, dps: dmg * 0.3 } });
   }
-  splash(x: number, y: number, r: number, dmg: number, type: DamageType, from?: Vec, look: 'boom' | 'boom_fire' | 'acid' = 'boom', hit?: HitOpts, slow?: number) {
+  splash(x: number, y: number, r: number, dmg: number, type: DamageType, from?: Vec, look: 'boom' | 'boom_fire' | 'acid' | 'blast' = 'boom', hit?: HitOpts, slow?: number) {
     if (type === 'explosive' || type === 'fire') r *= this.comboMul(x, y, r);
     for (const e of this.enemies) if (e.alive && dist2(e, { x, y }) <= (r + e.data.radius) ** 2) {
       e.takeDamage(this, dmg, type, from, hit);
@@ -1318,7 +1345,7 @@ export class Game {
       if (r >= 45) this.sfx('explosion', x, y);
     }
     if (look === 'acid') { this.fx({ kind: 'dust', x, y, r, color: '#8fe03a', dur: 0.5 }); this.fx({ kind: 'ring', x, y, r, color: '#b6ff4a', dur: 0.4 }); }
-    else this.fx({ kind: look, x, y, r, dur: 0.35 });
+    else this.fx({ kind: look, x, y, r, dur: look === 'blast' ? 0.95 : 0.35 });
   }
   unitAttack(u: Unit, tgt: Enemy, t: UnitTier, mul = 1) {
     const w = t.weapon, crit = Math.random() < 0.08 + u.pkCrit, dmg = mul * t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);

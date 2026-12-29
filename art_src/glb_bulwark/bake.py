@@ -1,11 +1,12 @@
 """python bake.py out_dir texture_px samples index... -> bulwark_<i>.glb for first person: the same tank and the same paint as the map picture,
-baked into one texture. Nodes: hull, turret (turns), turret/gun (slides back, its end is 'muzzle'), turret/mg (roof gunner, h3 only)."""
+baked into one texture. MODEL=ship with ../glb_tidebreaker on PYTHONPATH bakes the destroyer (tidebreaker). Nodes: hull, turret (turns), turret/gun (slides back, its end is 'muzzle'), turret/mg (roof gunner, h3 only)."""
 import sys, os, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh, numpy as np
 from mathutils import Vector, Matrix
-import parts, tank
+import importlib, parts
+tank = importlib.import_module(os.environ.get('MODEL', 'tank'))   # or ship: any module with LOOKS and build(look)
 out, TEX, SPP = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]); os.makedirs(out, exist_ok=True)
-SKIP = {'grouser'}                      # too small to see from the ground up
+SKIP = {'grouser', 'post'}                      # too small to see from the ground up
 METAL = {'gunmetal', 'dark', 'brass', 'track'}
 def only(o):
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
@@ -90,7 +91,7 @@ def one(i):
     nodes['turret'].location = piv['turret']
     for c in ('gun', 'mg'):
         if c in nodes: nodes[c].parent = nodes['turret']; nodes[c].location = Vector(piv[c]) - Vector(piv['turret'])
-    mz = bpy.data.objects.new('muzzle', None); bpy.context.collection.objects.link(mz); mz.parent = nodes['gun']; mz.location = Vector(info['muzzle']) - Vector(info['gun'])
+    mz = bpy.data.objects.new('muzzle', None); bpy.context.collection.objects.link(mz); mo = info.get('muzzle_on', 'gun'); mz.parent = nodes[mo]; mz.location = Vector(info['muzzle']) - Vector(piv[mo])
     img.pack(); bpy.ops.object.select_all(action='DESELECT')
     for o in [*nodes.values(), mz]: o.select_set(True)
     f = f'{out}/raw_{i}.glb'
