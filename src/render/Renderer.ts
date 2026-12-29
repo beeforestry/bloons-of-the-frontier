@@ -3,6 +3,7 @@
 // Tier visuals: a distinct painted sprite per tier + scale + glow ring + tier pips.
 // =============================================================================
 import { NightLight } from './nightLight';
+import { Fx2D, drawLightning2D } from './fx2d';
 import { scaledRange, SCALE } from '../core/scale';
 import { SIGNAL } from '../overrun/Rounds';
 import { walkFrame, clearWalkCache } from './walkCycle';
@@ -114,6 +115,10 @@ export class Renderer {
   private scratch: HTMLCanvasElement | null = null;
   setQuality(q: number) { this.quality = Math.max(0, Math.min(2, q)); this.parts.cap = QUALITY_CAPS[this.quality]; this.g.dmgNumbers = this.quality < 2; }
   private lastT = 0;
+  /** reel (a) Effects: flipbook fire / smoke / embers / shock rings / scorch on the 2D map */
+  readonly fx2d = new Fx2D();
+  private fx2dSeen = new WeakSet<Effect>();
+  private fx2dDt = 0.016;
   /** View bounds in world px (culling). */
   private vx0 = 0; private vy0 = 0; private vx1 = 0; private vy1 = 0;
   private inView(x: number, y: number, m = 120) { return x > this.vx0 - m && x < this.vx1 + m && y > this.vy0 - m && y < this.vy1 + m; }
@@ -285,10 +290,13 @@ export class Renderer {
     }
     for (const p of g.projectiles) if (this.inView(p.x, p.y, 40 + p.height)) this.projectile(p, gdt);
     for (const a of g.acids) this.acid(a);
+    this.fx2dDt = gdt; this.fx2d.cap = this.quality >= 2 ? 260 : 700; this.fx2d.update(gdt);
+    this.fx2d.drawGround(c);
     this.parts.update(gdt);
     this.parts.draw(c, this.vx0 - 20, this.vy0 - 20, this.vx1 + 20, this.vy1 + 20);
     this.drawn.parts = this.parts.n;
     for (const e of g.effects) if (e.kind === 'beam' || this.inView(e.x, e.y, 200)) this.effect(e);
+    this.fx2d.draw(c, this.vx0 - 80, this.vy0 - 80, this.vx1 + 80, this.vy1 + 80);
     for (const t of g.towers) if (t.sweep) this.sweepFx(t);
     for (const st of g.strikes) this.strike(st, gdt);
     // Hive Rounds buy stations (Overrun): coloured pad + icon + name on the tactical map
@@ -1577,7 +1585,8 @@ export class Renderer {
       c.fillStyle = 'rgba(70,150,255,0.26)'; c.beginPath(); c.ellipse(e.x, e.y, rx, ry, 0, 0, 7); c.fill();
       c.fillStyle = '#7cc4ff'; for (let i = 0; i < 2; i++) { const t = (time * 1.6 + i * 0.5) % 1; c.globalAlpha = 1 - t; c.beginPath(); c.arc(e.x + (i ? rx * 0.4 : -rx * 0.35), e.y + ry * 0.4 + t * 12, 2.2, 0, 7); c.fill(); } c.globalAlpha = 1;
     }
-    if (s.burn > 0) { // flicker + rising embers
+    if (s.burn > 0) { // flicker + rising embers + animated flame tongues and smoke (reel (a) Effects)
+      if (this.fx2dDt > 0) this.fx2d.burn(e.x, e.y, w, h, this.fx2dDt, this.quality >= 2 ? 0.5 : 1);
       c.globalAlpha = 0.5 + 0.2 * Math.sin(time * 19); this.additive(IMG.fx_boom_fire, e.x, e.y - h * 0.15, Math.max(18, w * 0.7), time * 2, 0.5); c.globalAlpha = 1;
       c.fillStyle = '#ffb347'; for (let i = 0; i < 3; i++) { const t = (time * 1.3 + i * 0.33) % 1; c.globalAlpha = 1 - t; c.beginPath(); c.arc(e.x + Math.sin(i * 2.4 + time * 3) * rx * 0.5, e.y - t * h * 0.7, 1.8, 0, 7); c.fill(); } c.globalAlpha = 1;
     }
@@ -1782,8 +1791,9 @@ export class Renderer {
         if (k < 0.5) { c.globalAlpha = (1 - k * 2) * 0.55 * rf; c.strokeStyle = '#ffe2a8'; c.lineWidth = 3; c.beginPath(); c.arc(e.x, e.y, R * (0.4 + k * 1.6), 0, 7); c.stroke(); }
         c.globalAlpha = 1 - k; c.fillStyle = '#2a2420';
         for (let i = 0; i < 8; i++) { const a = i * 0.785 + R * 0.1, d = R * (0.2 + k * 1.1); c.fillRect(e.x + Math.cos(a) * d - 2, e.y + Math.sin(a) * d + k * k * 18 - 2, 4, 4); }
+        if (!this.fx2dSeen.has(e)) { this.fx2dSeen.add(e); this.fx2d.explosion(e.x, e.y, R, e.kind === 'boom_fire', rf, this.quality >= 2 ? 0.5 : 1); }
         c.globalAlpha = 1;
-        if (im) this.additive(im, e.x, e.y, R * 2.1 * (0.55 + 0.6 * k), k * 0.6, (1 - k * k) * rf); else this.ringAt(e.x, e.y, R, '#ffa040', 4);
+        if (im) this.additive(im, e.x, e.y, R * 2.1 * (0.55 + 0.6 * k), k * 0.6, (1 - k * k) * rf * 0.55); else this.ringAt(e.x, e.y, R, '#ffa040', 4);
         break;
       }
       case 'blast': { // a missile's explosion from above: flash, fireball that burns out into smoke, sparks, a ring over the ground it hurts
@@ -1798,11 +1808,8 @@ export class Renderer {
       }
       case 'acid': c.globalAlpha = 1; this.additive(IMG.fx_acid, e.x, e.y, (e.r ?? 24) * 2 * (0.6 + k * 0.6), 0, 1 - k); break;
       case 'beam': {
-        if ((e as Effect & { jag?: number }).jag) { // lightning: re-jittered zig-zag each frame
-          c.strokeStyle = e.color ?? '#9fe7ff'; c.lineWidth = (e.width ?? 2) * (1 - k * 0.5); c.globalCompositeOperation = 'lighter';
-          c.beginPath(); c.moveTo(e.x, e.y); const n = 7;
-          for (let i = 1; i < n; i++) { const q = i / n; c.lineTo(e.x + (e.x2! - e.x) * q + (Math.random() - 0.5) * 16, e.y + (e.y2! - e.y) * q + (Math.random() - 0.5) * 16); }
-          c.lineTo(e.x2!, e.y2!); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 1; c.stroke(); c.globalCompositeOperation = 'source-over';
+        if ((e as Effect & { jag?: number }).jag) { // lightning: glowing core, blue sheath, side branches, impact glow
+          drawLightning2D(c, e.x, e.y, e.x2!, e.y2!, e.width ?? 2, 1 - k * 0.6, this.g.reduceFlash ? 0.5 : 1, this.quality < 2);
           this.additive(IMG.fx_spark, e.x2!, e.y2!, 22, k * 5, 0.9); break;
         }
         c.strokeStyle = e.color ?? '#fff'; c.lineWidth = (e.width ?? 2) * (1 - k * 0.5); c.shadowColor = e.color ?? '#fff'; c.shadowBlur = 10;

@@ -1,0 +1,178 @@
+// Instagram reel tech systems (a) Effects, 2D map view: richer explosions (flipbook fireball, rising smoke plume,
+// ember streaks, shock ring, lingering scorch), animated flames + smoke on burning enemies, glowing branched lightning,
+// and spark bursts. Procedural canvas textures only (project-authored). Pooled and capped by quality / mobile.
+import { fireAtlas2D, smokeAtlas2D, glowSprite, tongueSprite, streakSprite, scorchSprite, ringSprite } from './fxTex2d';
+
+type Kind = 'fire' | 'smoke' | 'glow' | 'tongue' | 'streak';
+interface P { k: Kind; x: number; y: number; vx: number; vy: number; t: number; life: number; s0: number; s1: number; rot: number; spin: number; col: string; a: number; drag: number; grav: number; delay: number }
+interface D { kind: 'ring' | 'scorch'; x: number; y: number; t: number; life: number; r0: number; r1: number; a: number; rot: number }
+
+export class Fx2D {
+  private ps: P[] = []; private pool: P[] = []; private ds: D[] = [];
+  cap = 700;
+  spawned = 0; explosions = 0; arcs = 0;
+  private spawn(p: Partial<P> & { k: Kind; x: number; y: number; life: number }) {
+    if (this.ps.length >= this.cap) { const i = this.ps.findIndex((q) => q.k === 'smoke'); const [old] = this.ps.splice(i < 0 ? 0 : i, 1); this.pool.push(old); }
+    const q = this.pool.pop() ?? ({} as P);
+    q.k = p.k; q.x = p.x; q.y = p.y; q.vx = p.vx ?? 0; q.vy = p.vy ?? 0; q.t = 0; q.life = p.life; q.s0 = p.s0 ?? 10; q.s1 = p.s1 ?? q.s0;
+    q.rot = p.rot ?? 0; q.spin = p.spin ?? 0; q.col = p.col ?? '#ffffff'; q.a = p.a ?? 1; q.drag = p.drag ?? 0; q.grav = p.grav ?? 0; q.delay = p.delay ?? 0;
+    this.ps.push(q); this.spawned++;
+  }
+  get live() { return this.ps.length + this.ds.length; }
+
+  /** Full explosion at (x, y), radius R (world px). k = quality factor (1 high, lower on mobile). */
+  explosion(x: number, y: number, R: number, fire: boolean, dim = 1, k = 1) {
+    this.explosions++;
+    const q = Math.random, n = (m: number) => Math.max(2, Math.round(m * k));
+    this.spawn({ k: 'glow', x, y, life: 0.1, s0: R * 1.4, s1: R * 2.4, col: '#ffe2a0', a: 0.9 * dim });
+    this.spawn({ k: 'fire', x, y, life: 0.55 + R / 300, s0: R * 1.3, s1: R * 2.1, rot: q() * 6.28, spin: (q() - 0.5) * 1.2, a: dim < 1 ? 0.75 : 1 });
+    const lobes = n(fire ? 6 : 5);
+    for (let i = 0; i < lobes; i++) {
+      const a = (i / lobes) * 6.28 + q(), d = R * (0.2 + q() * 0.3), sp = R * (1.2 + q());
+      this.spawn({ k: 'fire', x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.8, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8 - R * 0.3, life: 0.4 + q() * 0.3, s0: R * (0.5 + q() * 0.3), s1: R * (0.9 + q() * 0.4), rot: q() * 6.28, spin: (q() - 0.5) * 3, drag: 2.5, delay: q() * 0.05, a: dim < 1 ? 0.75 : 1 });
+    }
+    // smoke plume: drifts up (screen up = -y), spreads, lingers
+    for (let i = 0; i < n(7); i++) {
+      const a = q() * 6.28, d = R * q() * 0.45;
+      this.spawn({ k: 'smoke', x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.6, vx: Math.cos(a) * R * 0.35, vy: -R * (0.5 + q() * 0.6) + Math.sin(a) * R * 0.2, life: 1.5 + q() * 1.1, s0: R * (0.45 + q() * 0.25), s1: R * (1.2 + q() * 0.6), rot: q() * 6.28, spin: (q() - 0.5) * 0.8, drag: 0.9, delay: 0.12 + q() * 0.22, a: 0.7, col: fire ? '#3a3432' : '#5a544e' });
+    }
+    // dust kicked outward along the ground
+    for (let i = 0; i < n(5); i++) {
+      const a = (i / n(5)) * 6.28 + q();
+      this.spawn({ k: 'smoke', x: x + Math.cos(a) * R * 0.3, y: y + Math.sin(a) * R * 0.25, vx: Math.cos(a) * R * 2.4, vy: Math.sin(a) * R * 1.6, life: 0.8 + q() * 0.4, s0: R * 0.3, s1: R * 0.8, rot: q() * 6.28, drag: 3, a: 0.4, col: '#a08c70' });
+    }
+    // ember streaks + glowing embers
+    for (let i = 0; i < n(14); i++) {
+      const a = q() * 6.28, sp = R * (3 + q() * 5);
+      this.spawn({ k: 'streak', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35 + q() * 0.45, s0: Math.max(2, R * 0.05), s1: 1, drag: 1.6, col: '#ffc060' });
+    }
+    for (let i = 0; i < n(6); i++) {
+      const a = q() * 6.28, sp = R * (0.8 + q());
+      this.spawn({ k: 'glow', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - R * 0.6, life: 0.9 + q() * 0.7, s0: Math.max(4, R * 0.12), s1: 2, drag: 0.8, col: '#ff8a2a' });
+    }
+    if (this.ds.length < 40) {
+      this.ds.push({ kind: 'ring', x, y, t: 0, life: 0.4, r0: R * 0.4, r1: R * 2.2, a: 0.8 * dim, rot: 0 });
+      if (R >= 28) this.ds.push({ kind: 'scorch', x, y, t: 0, life: 8, r0: R * 1.1, r1: R * 1.15, a: 0.7, rot: q() * 6.28 });
+    }
+  }
+
+  /** Animated flames + smoke on a burning enemy. Called per frame while it burns. */
+  burn(x: number, y: number, w: number, h: number, dt: number, k = 1) {
+    const s = Math.max(14, w * 0.8), q = Math.random;
+    if (q() < dt * 26 * k) this.spawn({ k: 'tongue', x: x + (q() - 0.5) * w * 0.6, y: y + h * 0.25, vx: (q() - 0.5) * 10, vy: -s * (1.1 + q() * 0.6), life: 0.35 + q() * 0.2, s0: s * (0.55 + q() * 0.3), s1: s * 0.2, a: 0.85 });
+    if (q() < dt * 3 * k) this.spawn({ k: 'smoke', x: x + (q() - 0.5) * w * 0.3, y: y - h * 0.4, vx: (q() - 0.5) * 12, vy: -22 - q() * 10, life: 1.1 + q() * 0.5, s0: s * 0.35, s1: s * 1.0, rot: q() * 6.28, spin: (q() - 0.5), a: 0.3, col: '#3c3836' });
+    if (q() < dt * 7) this.spawn({ k: 'glow', x: x + (q() - 0.5) * w * 0.5, y: y, vx: (q() - 0.5) * 20, vy: -30 - q() * 20, life: 0.5 + q() * 0.4, s0: 4, s1: 1, col: '#ff9a30' });
+  }
+
+  /** Spark burst where a shot lands (small, cheap). */
+  sparks(x: number, y: number, n = 6, col = '#ffd080') {
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, sp = 90 + Math.random() * 160; this.spawn({ k: 'streak', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.15 + Math.random() * 0.2, s0: 2.2, s1: 1, drag: 3, col }); }
+    this.spawn({ k: 'glow', x, y, life: 0.07, s0: 10, s1: 20, col: '#fff0c0', a: 0.8 });
+  }
+
+  update(dt: number) {
+    let w = 0;
+    for (let i = 0; i < this.ps.length; i++) {
+      const p = this.ps[i];
+      if (p.delay > 0) { p.delay -= dt; this.ps[w++] = p; continue; }
+      p.t += dt; if (p.t >= p.life) { this.pool.push(p); continue; }
+      if (p.drag) { const f = Math.max(0, 1 - p.drag * dt); p.vx *= f; p.vy *= f; }
+      p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.spin * dt;
+      this.ps[w++] = p;
+    }
+    this.ps.length = w;
+    for (let i = this.ds.length - 1; i >= 0; i--) { this.ds[i].t += dt; if (this.ds[i].t >= this.ds[i].life) this.ds.splice(i, 1); }
+  }
+
+  /** Ground layer: scorch marks and shock rings, drawn under units. */
+  drawGround(c: CanvasRenderingContext2D) {
+    for (const d of this.ds) {
+      const u = d.t / d.life;
+      if (d.kind === 'scorch') {
+        c.globalAlpha = d.a * (u < 0.7 ? 1 : (1 - u) / 0.3); const s = d.r0 + (d.r1 - d.r0) * Math.min(1, u * 8);
+        c.save(); c.translate(d.x, d.y); c.rotate(d.rot); c.scale(1, 0.8); c.drawImage(scorchSprite(), -s, -s, s * 2, s * 2); c.restore();
+      } else {
+        const s = d.r0 + (d.r1 - d.r0) * (1 - (1 - u) ** 2);
+        c.globalAlpha = d.a * (1 - u) ** 1.5; c.save(); c.globalCompositeOperation = 'lighter'; c.translate(d.x, d.y); c.scale(1, 0.8); c.drawImage(ringSprite(), -s, -s, s * 2, s * 2); c.restore();
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  draw(c: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
+    // smoke first (normal blend), then additive light
+    for (const p of this.ps) {
+      if (p.k !== 'smoke' || p.delay > 0 || p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
+      const u = p.t / p.life, s = p.s0 + (p.s1 - p.s0) * u, fr = u * 15, f0 = Math.floor(fr), atlas = smokeAtlas2D();
+      c.globalAlpha = p.a * (u < 0.15 ? u / 0.15 : 1) * (1 - u) ** 1.2;
+      c.save(); c.translate(p.x, p.y); c.rotate(p.rot);
+      tinted(c, atlas, f0, s, p.col, false);
+      if (f0 < 15 && fr - f0 > 0.01) { c.globalAlpha *= 1; tinted(c, atlas, f0 + 1, s, p.col, false, fr - f0); }
+      c.restore();
+    }
+    c.globalCompositeOperation = 'lighter';
+    for (const p of this.ps) {
+      if (p.k === 'smoke' || p.delay > 0 || p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
+      const u = p.t / p.life, s = p.s0 + (p.s1 - p.s0) * u;
+      if (p.k === 'fire') {
+        const fr = u * 15, f0 = Math.floor(fr), at = fireAtlas2D();
+        c.globalAlpha = p.a * (u < 0.06 ? u / 0.06 : 1);
+        c.save(); c.translate(p.x, p.y); c.rotate(p.rot);
+        frame(c, at, f0, s, 1); if (f0 < 15) frame(c, at, f0 + 1, s, fr - f0);
+        c.restore();
+      } else if (p.k === 'tongue') {
+        c.globalAlpha = p.a * (1 - u * u); c.save(); c.translate(p.x, p.y); c.rotate(Math.sin(p.t * 18 + p.s0) * 0.15);
+        c.drawImage(tongueSprite(), -s * 0.35, -s * 1.3, s * 0.7, s * 1.3); c.restore();
+      } else if (p.k === 'streak') {
+        const sp = Math.hypot(p.vx, p.vy), len = Math.max(4, Math.min(26, sp * 0.07));
+        c.globalAlpha = p.a * (1 - u); c.save(); c.translate(p.x, p.y); c.rotate(Math.atan2(p.vy, p.vx) + Math.PI / 2);
+        c.drawImage(streakSprite(), -s, -len * 0.2, s * 2, len); c.restore();
+      } else {
+        c.globalAlpha = p.a * (1 - u); const g = glowSprite(p.col); c.drawImage(g, p.x - s / 2, p.y - s / 2, s, s);
+      }
+    }
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  }
+}
+
+const TILE = 64;
+function frame(c: CanvasRenderingContext2D, at: HTMLCanvasElement, f: number, s: number, alpha: number) {
+  const prev = c.globalAlpha; c.globalAlpha = prev * alpha;
+  c.drawImage(at, (f % 4) * TILE, ((f / 4) | 0) * TILE, TILE, TILE, -s / 2, -s / 2, s, s);
+  c.globalAlpha = prev;
+}
+const tintCache = new Map<string, HTMLCanvasElement>();
+function tinted(c: CanvasRenderingContext2D, at: HTMLCanvasElement, f: number, s: number, col: string, _add: boolean, alpha = 1) {
+  let t = tintCache.get(col);
+  if (!t) {
+    t = document.createElement('canvas'); t.width = at.width; t.height = at.height; const x = t.getContext('2d')!;
+    x.drawImage(at, 0, 0); x.globalCompositeOperation = 'multiply'; x.fillStyle = col; x.fillRect(0, 0, t.width, t.height);
+    x.globalCompositeOperation = 'destination-in'; x.drawImage(at, 0, 0); tintCache.set(col, t);
+  }
+  frame(c, t, f, s, alpha);
+}
+
+/** Branched lightning bolt between two points (2D). Deterministic-ish per call, re-jittered every frame. */
+export function drawLightning2D(c: CanvasRenderingContext2D, x: number, y: number, x2: number, y2: number, w: number, fade: number, dim = 1, branches = true) {
+  const L = Math.hypot(x2 - x, y2 - y), n = Math.max(4, Math.min(12, Math.round(L / 14)));
+  const dx = (x2 - x) / L || 0, dy = (y2 - y) / L || 0, nx = -dy, ny = dx, jit = Math.min(14, 4 + L * 0.08);
+  const pts: [number, number][] = [[x, y]];
+  for (let i = 1; i < n; i++) { const t = i / n, j = (Math.random() - 0.5) * 2 * jit; pts.push([x + (x2 - x) * t + nx * j, y + (y2 - y) * t + ny * j]); }
+  pts.push([x2, y2]);
+  const path = (ps: [number, number][]) => { c.beginPath(); c.moveTo(ps[0][0], ps[0][1]); for (let i = 1; i < ps.length; i++) c.lineTo(ps[i][0], ps[i][1]); c.stroke(); };
+  c.save(); c.globalCompositeOperation = 'lighter'; c.lineJoin = 'round'; c.lineCap = 'round';
+  c.globalAlpha = 0.22 * fade * dim; c.strokeStyle = '#4aa8ff'; c.lineWidth = w * 5; path(pts);
+  c.globalAlpha = 0.55 * fade * dim; c.strokeStyle = '#8fd4ff'; c.lineWidth = w * 2.2; path(pts);
+  c.globalAlpha = 0.95 * fade; c.strokeStyle = '#ffffff'; c.lineWidth = Math.max(1, w * 0.7); path(pts);
+  if (branches) for (let i = 1; i < pts.length - 1; i++) {
+    if (Math.random() > 0.35) continue;
+    const [bx, by] = pts[i], side = Math.random() < 0.5 ? 1 : -1, len = 8 + Math.random() * 16;
+    const bp: [number, number][] = [[bx, by]]; let cx = bx, cy = by;
+    for (let k = 0; k < 3; k++) { cx += (nx * side * 0.8 + dx * 0.5 + (Math.random() - 0.5) * 0.5) * len / 3; cy += (ny * side * 0.8 + dy * 0.5 + (Math.random() - 0.5) * 0.5) * len / 3; bp.push([cx, cy]); }
+    c.globalAlpha = 0.35 * fade * dim; c.strokeStyle = '#6cbcff'; c.lineWidth = w * 1.6; path(bp);
+    c.globalAlpha = 0.7 * fade; c.strokeStyle = '#e8f8ff'; c.lineWidth = Math.max(0.8, w * 0.4); path(bp);
+  }
+  // impact glow at the target and a flash at the source
+  const g = glowSprite('#9fdcff'); c.globalAlpha = 0.9 * fade * dim; c.drawImage(g, x2 - 16, y2 - 16, 32, 32); c.globalAlpha = 0.6 * fade * dim; c.drawImage(g, x - 10, y - 10, 20, 20);
+  c.restore(); c.globalAlpha = 1;
+}
