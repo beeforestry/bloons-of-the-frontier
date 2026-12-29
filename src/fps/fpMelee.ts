@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { SWINGS, bladeAt, type MeleeState, type SwingKind } from '../data/melee';
 import { matQuality } from './mats';
-import { ARM, BONE, Forge, LONGSWORD, N_BONES, SHIELD, SHORTSWORD, cuff, gauntlet, glove, gloveCuff, heater, longsword, newLook, offHand, rerebrace, shortsword, sleeve, vambrace, type V3 } from './blades';
+import { ARM, BONE, Forge, LONGSWORD, N_BONES, SHIELD, SHORTSWORD, cuff, gauntlet, glove, gloveCuff, heater, longsword, newLook, offHand, rerebrace, shortsword, sleeve, vambrace, warhammer, WARHAMMER, type V3 } from './blades';
 
-export type BladeOwner = 'knight' | 'soldier';
+export type BladeOwner = 'knight' | 'soldier' | 'paladin';
 /** `sprint`: yes or no, or how much of it (0..1) */
 interface Env { portrait: boolean; v: number; sprint: boolean | number; bob: number }
 type Q = THREE.Quaternion; type V = THREE.Vector3;
@@ -50,7 +50,7 @@ class Carry {
 
 // ------------------------------------------------------------------ poses [landscape, portrait]: grip, blade direction, leading edge
 type Two<T> = [T, T];
-const REST: Record<BladeOwner, Two<Pose>> = {
+const REST: Record<'knight' | 'soldier', Two<Pose>> = {
   knight: [pl([0.235, -0.235, -0.50], [0.02, 0.80, -0.62], [-0.86, -0.10, -0.42]), pl([0.128, -0.265, -0.60], [-0.06, 0.82, -0.58], [-0.86, -0.10, -0.42])],
   soldier: [pl([0.225, -0.215, -0.47], [-0.10, 0.78, -0.62], [-0.84, -0.12, -0.44]), pl([0.125, -0.25, -0.57], [-0.14, 0.80, -0.58], [-0.84, -0.12, -0.44])],
 };
@@ -86,9 +86,9 @@ export class FpMelee {
   private sword = pose(); private board = pose(); private hand2 = pose(); private cs = new Carry(); private cb = new Carry();
   private wrist = new THREE.Vector3(); private elbow = new THREE.Vector3(); private qF = new THREE.Quaternion();
 
-  constructor(readonly owner: BladeOwner, o: { sleeve?: number } = {}) {
-    const f = new Forge(); this.knight = owner === 'knight'; this.group.name = 'fpmelee_' + owner;
-    if (this.knight) { longsword(f); gauntlet(f, BONE.hand, false); cuff(f, BONE.cuff); vambrace(f, BONE.fore); rerebrace(f, BONE.upper); heater(f); rerebrace(f, BONE.upperL); this.len = LONGSWORD; }
+  constructor(readonly owner: BladeOwner, o: { sleeve?: number; tier?: number } = {}) {
+    const f = new Forge(); this.knight = owner !== 'soldier'; this.group.name = 'fpmelee_' + owner;
+    if (this.knight) { if (owner === 'paladin') warhammer(f, o.tier); else longsword(f); gauntlet(f, BONE.hand, false); cuff(f, BONE.cuff); vambrace(f, BONE.fore); rerebrace(f, BONE.upper); heater(f); rerebrace(f, BONE.upperL); this.len = owner === 'paladin' ? WARHAMMER : LONGSWORD; }
     else { shortsword(f); glove(f, BONE.hand, false); gloveCuff(f, BONE.cuff); sleeve(f, BONE.fore, BONE.upper, o.sleeve ?? 0x474b34); offHand(f, BONE.left); gloveCuff(f, BONE.cuffL); sleeve(f, BONE.foreL, BONE.upperL, o.sleeve ?? 0x474b34, 20); this.len = SHORTSWORD; }
     // sleeves are modelled on a straight arm, so the upper arm's bone starts at the elbow of that; armour is modelled on each bone
     const inv = this.bones.map((_, i) => !this.knight && (i === BONE.upper || i === BONE.upperL) ? new THREE.Matrix4().makeTranslation(0, -ARM.fore, 0) : new THREE.Matrix4());

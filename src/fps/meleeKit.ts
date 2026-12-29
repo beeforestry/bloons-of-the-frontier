@@ -79,7 +79,7 @@ export class MeleeKit {
   /** The arms for the camera (null = no blade in hand). */
   arms(): FpMelee | null {
     this.fp?.dispose(); this.fp = null; this.trail.clear(); if (!this.on) return null;
-    return (this.fp = new FpMelee(this.knight ? 'knight' : 'soldier'));
+    const u = this.u!; return (this.fp = new FpMelee(u.data.id === 'paladin' ? 'paladin' : this.knight ? 'knight' : 'soldier', { tier: this.h.g.unitTier(u.data.id) })); // t254: a Paladin swings his hammer
   }
   /** Your own arms, once per frame. */
   view(dt: number, v: number, sprint: number, bob: number, slow: number) {

@@ -16,7 +16,7 @@ const ramp = (p: number, a: number, b: number) => ease(clamp((p - a) / (b - a)))
 export interface ArmIn { /** trigger held, and it can shoot right now */ pull: boolean; /** how fast this tier handles it */ pace: number; sprint: number; /** aiming, 0..1 */ aim: number; /** the sim's own clock, so a slow device's hands keep up: reload done 0..1, seconds of pulling */ sim?: { load: number; back: number } }
 
 /** A weapon with moving parts. `fg` is what Possess mounts like any gun. */
-export interface OldArm { readonly arm: FpArm; readonly fg: FpGun; shot(): void; thrust(): void; update(dt: number, o: ArmIn): void; /** string back 0..1 (crosshair) */ readonly draw: number; readonly busy: number; state(): Record<string, unknown> }
+export interface OldArm { readonly arm: FpArm | 'dart'; readonly fg: FpGun; shot(): void; thrust(): void; update(dt: number, o: ArmIn): void; /** string back 0..1 (crosshair) */ readonly draw: number; readonly busy: number; state(): Record<string, unknown> }
 export const oldArm = (arm: FpArm, tier: number): OldArm => (arm === 'bow' ? new FpBow(tier) : new FpMusket(tier));
 
 /** Tube with an oval section that follows points; same vertex count whatever the points, so two of them can be morphed. */

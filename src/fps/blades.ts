@@ -218,6 +218,25 @@ export function longsword(f: Forge) {
 }
 export const LONGSWORD = { base: 0.09, tip: 1.061 };
 
+/** t254: the Paladin's warhammer: an ash haft oiled dark, in steel straps, a flared striking face towards the blow (+X), a beak behind it and a spike on top; gilded for a Lord. */
+export function warhammer(f: Forge, tier = 0) {
+  const B = BONE.hand, Y = 0.70, gold = tier > 0 ? 0xb8862e : DARKSTEEL, gilt = steel({ tint: gold, rough: tier > 0 ? 0.3 : 0.45 }), grip: Row[] = [];
+  f.put('hide', tube([[-0.150, 0.0125, 0.7], [-0.10, 0.0148, 1], [0.10, 0.0142, 1], [0.40, 0.0138, 0.95], [0.60, 0.0150, 0.8], [0.76, 0.0150, 0.6]], 10, { sx: 1.2, sz: 0.92, uv: [3, 3] }), B, { tint: 0x6e472a, rough: 0.6, uv: 2 });
+  for (let i = 0; i <= 26; i++) { const t = i / 26; grip.push([0.080 - t * 0.200, 0.0160 + (i % 2 ? 0.0010 : -0.0006), i % 2 ? 1.15 : 0.6]); } f.put('hide', tube(grip, 9, { sx: 1.16, sz: 0.92 }), B, { tint: 0x2f1c11, rough: 0.62, uv: 9 });
+  f.put('plate', tube([[-0.190, 0.0008, 1], [-0.186, 0.012, 1.2], [-0.172, 0.0205, 1.3], [-0.155, 0.0215, 1.05], [-0.140, 0.0165, 0.7]], 12), B, gilt); f.put('plate', tube([[0.080, 0.0160, 0.7], [0.084, 0.0192, 1.25], [0.094, 0.0192, 1.05], [0.098, 0.0158, 0.7]], 10, { sx: 1.16, sz: 0.94 }), B, gilt);
+  // straps down the haft hold the head on
+  for (const z of [1, -1]) f.put('plate', sheet(8, 2, (i, j) => { const y = Y + 0.02 - (i / 8) * 0.30, u = j - 1, w = i === 8 ? 0.004 : 0.0085; return [u * w, y, z * (0.0156 + 0.0018 * (1 - Math.abs(u))), 1]; }, { out: [0, 0, z], uv: [6, 6] }), B, steel());
+  for (const y of [0.45, 0.53]) f.put('plate', tube([[y, 0.0150, 0.7], [y + 0.002, 0.0188, 1.25], [y + 0.014, 0.0188, 1.05], [y + 0.016, 0.0150, 0.7]], 10, { sx: 1.16, sz: 1.02 }), B, gilt);
+  const K = new THREE.Matrix4().makeTranslation(0, Y, 0).multiply(new THREE.Matrix4().makeScale(1.32, 1.32, 1.32)), at = (m: THREE.Matrix4) => K.clone().multiply(m), M = at(new THREE.Matrix4().makeRotationZ(-Math.PI / 2)), SQ = Math.PI / 4, sq = (r: Row[]) => tube(r, 4 * 6, { warp: (a) => { const b = Math.abs(((a % (2 * SQ)) + 2 * SQ) % (2 * SQ) - SQ); return Math.min(1.16, 1 / Math.cos(SQ - b)) * 0.93; }, uv: [6, 6] });
+  f.put('plate', sq([[-0.062, 0.004, 0.7], [-0.060, 0.040, 1], [-0.052, 0.046, 1.3], [0.046, 0.046, 0.95], [0.052, 0.040, 0.7], [0.064, 0.040, 0.8], [0.090, 0.052, 1], [0.126, 0.0600, 1.1], [0.136, 0.0590, 1.4], [0.142, 0.0520, 1.2], [0.1425, 0.0008, 0.95]]), B, { m: M, ...steel({ rough: 0.4 }) });
+  for (const x of [-0.050, 0.040]) f.put('plate', sq([[x, 0.0458, 0.7], [x + 0.002, 0.0495, 1.3], [x + 0.010, 0.0495, 1.05], [x + 0.012, 0.0458, 0.7]]), B, { m: M, ...gilt });
+  f.put('plate', tube([[0.060, 0.030, 0.8], [0.085, 0.0235, 1], [0.130, 0.0135, 1.1], [0.170, 0.0050, 1.3], [0.178, 0.0006, 1.3]], 6), B, { m: at(new THREE.Matrix4().makeRotationZ(Math.PI / 2 + 0.10).setPosition(0, 0.004, 0)), ...steel({ rough: 0.36 }) }); // the beak
+  f.put('plate', tube([[0.044, 0.024, 0.8], [0.056, 0.0205, 1.2], [0.064, 0.0125, 1], [0.110, 0.0055, 1.2], [0.128, 0.0006, 1.3]], 6), B, { m: at(new THREE.Matrix4()), ...gilt });
+  if (tier > 1) for (const z of [1, -1]) f.put('plate', new THREE.SphereGeometry(0.0165, 10, 4, 0, TAU, 0, Math.PI / 2).rotateX(z * Math.PI / 2).translate(0, 0, z * 0.0455), B, { m: K, tint: 0xffe2a0, metal: 0.2, rough: 0.15, shade: 1.6 });
+}
+/** Its head and spike: where the light trail starts and ends. */
+export const WARHAMMER = { base: 0.58, tip: 0.84 };
+
 /** Soldier's sword: coated body, one bare ground edge, angled point, polymer grip with a finger guard and a striking cap. */
 export function shortsword(f: Forge) {
   const B = BONE.hand, y0 = 0.058, L = 0.70, r = rng(9), COAT = 0x1b1d1c, BARE = 0xd9dbda;

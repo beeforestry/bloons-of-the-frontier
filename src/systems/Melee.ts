@@ -43,8 +43,8 @@ export interface Fighter extends MeleeState {
 /** A bayonet thrust: last order seen, seconds into it (-1 = none). */
 export interface Thrust { n: number; t: number; f: Fighter | null }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-/** Troops that fight with sword and shield by nature. */
-export const isKnight = (u: Unit) => u.data.id === 'knight' || u.data.id === 'line_watch';
+/** Troops that fight with sword (a Paladin: hammer) and shield by nature. */
+export const isKnight = (u: Unit) => u.data.id === 'knight' || u.data.id === 'line_watch' || u.data.id === 'paladin';
 
 export class Melee {
   /** for the screen and the ears (Possess takes them every frame) */ ev: MeleeEv[] = [];
