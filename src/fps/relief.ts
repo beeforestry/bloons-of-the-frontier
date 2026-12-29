@@ -1,7 +1,7 @@
 // t249 real relief on the real ground (Graphics: "Displaced terrain", "Rocks and debris").
 // The 0.5 m lidar grids are smooth where nature is not: a sea cliff was one flat sheet with a rock photo on it, and the beach a ramp.
-//  - Cliffs and steep banks: vertices move sideways along the slope by layered noise: broken strata (the limestone ledges of the north
-//    shore), buttresses and hollows. Only what is drawn moves; nobody walks there.
+//  - Cliffs and steep banks: their triangles are cut down to ~40 cm and pushed out along the surface by layered noise: broken strata (the
+//    limestone ledges of the north shore), buttresses and hollows. Only what is drawn moves; nobody walks there.
 //  - Sand: low wind-blown dunes in the heights themselves, so feet, props and bullets agree with what you see. Heights belong to first
 //    person only (the match runs on the flat map), so players with different settings still play the same match.
 //  - Rocks: thousands of boulders and stones along cliff feet, the waterline and riprap, instanced in two levels of detail.
@@ -18,27 +18,47 @@ export function noise3(x: number, y: number, z: number) {
 }
 const ridge = (x: number, y: number, z: number) => 1 - Math.abs(noise3(x, y, z) * 2 - 1);
 
-/** Push the steep natural ground of a drawn grid in and out, and give what moved its true normals. `ok` = natural ground (no masonry, no paving). */
-export function displaceCliffs(pos: Float32Array, nrm: Float32Array, gn: Int8Array | null, ok: (k: number) => boolean, cols: number, rows: number, d: number) {
-  const K = new Float32Array(cols * rows), src = pos.slice(), y = (k: number) => src[k * 3 + 1]; let moved = 0;
-  for (let r = 4; r < rows - 4; r++) for (let c = 4; c < cols - 4; c++) {
-    const k = r * cols + c; if (!ok(k)) continue;
-    const gx = (y(k + 1) - y(k - 1)) / (2 * d), gz = (y(k + cols) - y(k - cols)) / (2 * d), s = Math.hypot(gx, gz), w = step(0.75, 1.5, s); if (w <= 0) continue;
-    let near = true; for (const o of [3, -3, 3 * cols, -3 * cols, 1, -1, cols, -cols]) if (!ok(k + o)) { near = false; break; } if (!near) continue; // clear of walls: they are masonry, not rock
-    const px = src[k * 3], py = y(k), pz = src[k * 3 + 2], dx = -gx / s, dz = -gz / s;
-    // ledges: hard and soft beds of uneven thickness, dipping a little; then buttresses, then chips
-    const bed = py + 0.09 * px + 0.6 * noise3(px / 7, 0, pz / 7), ledge = noise3(bed * 1.15, 3, 0) * 0.65 + noise3(bed * 2.7, 9, 0) * 0.35;
-    const o = w * Math.min(1, d / 0.5) * (0.62 * (ridge(px / 4.3, py / 5, pz / 4.3) - 0.55) + 0.7 * (step(0.3, 0.7, ledge) - 0.5) + 0.3 * (noise3(px / 1.1, py / 0.9, pz / 1.1) - 0.5));
-    pos[k * 3] = px + dx * o; pos[k * 3 + 2] = pz + dz * o; K[k] = w; moved++;
+/** How far the rock stands out at a point, metres. */
+function bulge(x: number, y: number, z: number) {
+  // ledges: hard and soft beds of uneven thickness, dipping a little; then buttresses, then chips
+  const bed = y + 0.07 * x + 0.9 * noise3(x / 6, 0, z / 6), ledge = noise3(bed * 0.95, 3, 0) * 0.6 + noise3(bed * 2.3, 9, 0) * 0.4;
+  return 0.75 * (ridge(x / 4.6, y / 5.5, z / 4.6) - 0.5) + 0.62 * (step(0.18, 0.78, ledge) - 0.5) + 0.34 * (noise3(x / 1.15, y / 0.85, z / 1.15) - 0.5) + 0.12 * (ridge(x * 1.9, y * 2.2, z * 1.9) - 0.5);
+}
+/** Which cells of the grid are cliff: weight 0..1 per vertex, 0 wherever a neighbour stays as it is (so no crack can open). */
+export function cliffWeights(pos: Float32Array, ok: (k: number) => boolean, cols: number, rows: number, d: number): Float32Array {
+  const n = cols * rows, a = new Float32Array(n), b = new Float32Array(n), Y = (k: number) => pos[k * 3 + 1];
+  for (let r = 4; r < rows - 4; r++) for (let c = 4; c < cols - 4; c++) { const k = r * cols + c; if (!ok(k)) continue; let clear = true; for (const o of [2, -2, 2 * cols, -2 * cols, 1, -1, cols, -cols]) if (!ok(k + o)) { clear = false; break; }
+    if (clear) a[k] = step(0.85, 1.5, Math.hypot(Y(k + 1) - Y(k - 1), Y(k + cols) - Y(k - cols)) / (2 * d)); }
+  for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) { const k = r * cols + c; if (!a[k]) continue; let lo = 1, sum = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const v = a[k + y * cols + x]; lo = Math.min(lo, v); sum += v; } b[k] = lo > 0 ? Math.min(a[k], sum / 9) : a[k] * 0.35; }
+  return b;
+}
+/** True displacement: cut the triangles that touch a weighted vertex until no edge is longer than `edge`, then push every vertex along the surface.
+ *  Edges are halved by a rule both neighbours share, so the mesh stays closed, also across chunks. All attributes are carried along. */
+export function displace(geo: THREE.BufferGeometry, w: Float32Array, edge: number): number {
+  const idx = geo.index!.array, names = Object.keys(geo.attributes), src = names.map((n) => geo.attributes[n] as THREE.BufferAttribute), V = src[0].count;
+  const pi = names.indexOf('position'), ni = names.indexOf('normal'), data = src.map((a) => Array.from(a.array as ArrayLike<number>)), W = Array.from(w), P = data[pi], keep: number[] = [], open: number[] = [], mids = new Map<number, number>();
+  for (let t = 0; t < idx.length; t += 3) (W[idx[t]] || W[idx[t + 1]] || W[idx[t + 2]] ? open : keep).push(idx[t], idx[t + 1], idx[t + 2]);
+  if (!open.length) return 0;
+  const long = (a: number, b: number) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]) > edge;
+  const mid = (a: number, b: number) => { const key = Math.min(a, b) * 4194304 + Math.max(a, b); let m = mids.get(key); if (m === undefined) { m = W.length; mids.set(key, m); W.push((W[a] + W[b]) / 2); for (let q = 0; q < data.length; q++) { const s = src[q].itemSize, D = data[q]; for (let e = 0; e < s; e++) D.push((D[a * s + e] + D[b * s + e]) / 2); } } return m; };
+  while (open.length) {
+    const c = open.pop()!, b = open.pop()!, a = open.pop()!; const ab = long(a, b), bc = long(b, c), ca = long(c, a);
+    if (!ab && !bc && !ca) { keep.push(a, b, c); continue; }
+    if (ab && bc && ca) { const x = mid(a, b), y = mid(b, c), z = mid(c, a); open.push(a, x, z, x, b, y, z, y, c, x, y, z); }
+    else if (ab && bc) { const x = mid(a, b), y = mid(b, c); open.push(x, b, y, a, x, y, a, y, c); } else if (bc && ca) { const x = mid(b, c), y = mid(c, a); open.push(x, c, y, b, x, y, b, y, a); } else if (ca && ab) { const x = mid(c, a), y = mid(a, b); open.push(x, a, y, c, x, y, c, y, b); }
+    else if (ab) { const x = mid(a, b); open.push(a, x, c, x, b, c); } else if (bc) { const x = mid(b, c); open.push(b, x, a, x, c, a); } else { const x = mid(c, a); open.push(c, x, b, x, a, b); }
   }
-  for (let r = 4; r < rows - 4; r++) for (let c = 4; c < cols - 4; c++) {
-    const k = r * cols + c; if (!K[k] && !K[k + 1] && !K[k - 1] && !K[k + cols] && !K[k - cols]) continue;
-    const a = (k + 1) * 3, b = (k - 1) * 3, e = (k + cols) * 3, f = (k - cols) * 3;
-    const ux = pos[a] - pos[b], uy = pos[a + 1] - pos[b + 1], uz = pos[a + 2] - pos[b + 2], vx = pos[e] - pos[f], vy = pos[e + 1] - pos[f + 1], vz = pos[e + 2] - pos[f + 2];
-    let nx = vy * uz - vz * uy, ny = vz * ux - vx * uz, nz = vx * uy - vy * ux; const L = Math.hypot(nx, ny, nz) || 1; if (ny < 0) continue; nx /= L; ny /= L; nz /= L;
-    nrm[k * 3] = nx; nrm[k * 3 + 1] = ny; nrm[k * 3 + 2] = nz; if (gn) { gn[k * 4] = nx * 127; gn[k * 4 + 1] = nz * 127; const h = Math.hypot(nx, nz) || 1; gn[k * 4 + 2] = nx / h * 127; gn[k * 4 + 3] = nz / h * 127; }
+  const N = data[ni], gi = names.indexOf('aGn'), ci = names.indexOf('aCls'), G = gi >= 0 ? data[gi] : null, E = 0.18; let moved = 0;
+  for (let v = 0; v < W.length; v++) {
+    const k = W[v]; let nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2]; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L; if (v >= V) { N[v * 3] = nx; N[v * 3 + 1] = ny; N[v * 3 + 2] = nz; } if (k <= 0) continue;
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], o = bulge(x, y, z), gx = (bulge(x + E, y, z) - o) / E * k, gy = (bulge(x, y + E, z) - o) / E * k, gz = (bulge(x, y, z + E) - o) / E * k, dot = gx * nx + gy * ny + gz * nz;
+    if (ci >= 0) data[ci][v] = -k; // tells the shader: bare rock here
+    P[v * 3] = x + nx * o * k; P[v * 3 + 1] = y + ny * o * k; P[v * 3 + 2] = z + nz * o * k; moved++;
+    let mx = nx - (gx - nx * dot), my = ny - (gy - ny * dot), mz = nz - (gz - nz * dot); const M = Math.hypot(mx, my, mz) || 1; mx /= M; my /= M; mz /= M; N[v * 3] = mx; N[v * 3 + 1] = my; N[v * 3 + 2] = mz;
+    if (G) { const h = Math.hypot(mx, mz) || 1; G[v * 4] = mx * 127; G[v * 4 + 1] = mz * 127; G[v * 4 + 2] = mx / h * 127; G[v * 4 + 3] = mz / h * 127; }
   }
-  return moved;
+  names.forEach((n, q) => { const a = src[q], A = a.array.constructor as new (x: number[]) => THREE.TypedArray; geo.setAttribute(n, new THREE.BufferAttribute(new A(data[q]), a.itemSize, a.normalized)); });
+  geo.setIndex(new THREE.BufferAttribute(W.length > 65535 ? new Uint32Array(keep) : new Uint16Array(keep), 1)); return moved;
 }
 
 /** Wind-blown sand: metres to add at each cell. `flat` = places that stay level (buildings, pads, lanes), in map px. */
@@ -77,7 +97,7 @@ export function rocks(pos: Float32Array, ok: (k: number) => boolean, rip: (k: nu
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRk, vRn; varying float vRy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 rkS = vec3(length(instanceMatrix[0].xyz)); vRk = position * rkS + instanceMatrix[3].xyz * 0.37; vRn = normal; vRy = (instanceMatrix * vec4(position, 1.0)).y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRk, vRn; varying float vRy; uniform sampler2D tRock; uniform float uSea; float rkWet;')
       .replace('#include <map_fragment>', `vec3 rw = pow(abs(vRn), vec3(4.0)); rw /= rw.x + rw.y + rw.z; vec3 rc = texture2D(tRock, vRk.zy * 0.9).rgb * rw.x + texture2D(tRock, vRk.xz * 0.9).rgb * rw.y + texture2D(tRock, vRk.xy * 0.9).rgb * rw.z;
-  float rl = dot(rc, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(vec3(rl), rc, 0.4) * 2.1; rkWet = 1.0 - smoothstep(0.15, 0.75, vRy - uSea + (rl - 0.13) * 2.0); diffuseColor.rgb *= 1.0 - 0.58 * rkWet;`)
+  float rl = dot(rc, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(vec3(rl), rc, 0.4) * 0.66; rkWet = 1.0 - smoothstep(0.15, 0.75, vRy - uSea + (rl - 0.13) * 2.0); diffuseColor.rgb *= 1.0 - 0.58 * rkWet;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, rkWet);'); };
   mat.customProgramCacheKey = () => 'relief-rock';
   const caps = rich ? [420, 3200] : [160, 1100], D = rich ? [32, 210] : [18, 110], mk = (det: number, cap: number, name: string) => { const m = new THREE.InstancedMesh(geo(det), mat, cap); m.name = name; m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.raycast = () => {}; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); grp.add(m); return m; };

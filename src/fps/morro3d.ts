@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { NT_GLSL, antiTile } from './antiTile';
 import { groundTier, PAVING_GLSL } from './groundDetail';
 import { groundScatter } from './groundScatter';
-import { displaceCliffs, rocks } from './relief';
+import { cliffWeights, displace, rocks } from './relief';
 import { ASHLAR_GLSL, MASONRY_GLSL, wallLight } from './masonry';
 import { assetUrl } from '../assetUrl';
 
@@ -185,7 +185,7 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
   }
   const near = shadeMasks(FORT, f.h, f.cls, fl, S), gn = groundTier() ? groundNormals(pos, cls, nrm, cols, rows, d) : null;   // t213
   const wild = (k: number) => cls[k] < 0.5 && (fl ? fl[Math.min(FORT.rows - 1, ((k / cols) | 0) * step) * FORT.cols + Math.min(FORT.cols - 1, (k % cols) * step)] : 0) === 0, rip = (k: number) => !!o.ext && !!fl && fl[Math.min(FORT.rows - 1, ((k / cols) | 0) * step) * FORT.cols + Math.min(FORT.cols - 1, (k % cols) * step)] === 4;
-  const moved = o.displace ? displaceCliffs(pos, nrm, gn, (k) => wild(k) || rip(k), cols, rows, d) : 0;   // t249
+  const cw = o.displace ? cliffWeights(pos, (k) => wild(k) || rip(k), cols, rows, d) : null; let moved = 0;   // t249
   const mat = fortMaterial(base, ground, !!o.ext);
   mat.vertexColors = true;
   // 64-vertex chunks: frustum culling (camera AND the tight sun-shadow box) skips most of the fort every frame
@@ -218,7 +218,9 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('aCls', new THREE.BufferAttribute(C, 1)); geo.setAttribute('aFl', new THREE.BufferAttribute(F, 1)); geo.setAttribute('aTop', new THREE.BufferAttribute(TP, 2)); geo.setAttribute('aEa', new THREE.BufferAttribute(EA, 1));
     if (GN) geo.setAttribute('aGn', new THREE.BufferAttribute(GN, 4, true));
     if (M1 && M2) { geo.setAttribute('aM1', new THREE.BufferAttribute(M1, 4)); geo.setAttribute('aM2', new THREE.BufferAttribute(M2, 2)); }
-    geo.setIndex(new THREE.BufferAttribute(n < idx.length ? idx.slice(0, n) : idx, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
+    geo.setIndex(new THREE.BufferAttribute(n < idx.length ? idx.slice(0, n) : idx, 1));
+    if (cw) { const w = new Float32Array(rN * cN); let any = false; for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) if ((w[r * cN + c] = cw[(r0 + r) * cols + c0 + c]) > 0) any = true; if (any) { moved += displace(geo, w, step === 1 ? 0.42 : 0.95); n = geo.index!.count; } }
+    geo.computeBoundingSphere(); geo.computeBoundingBox();
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = true; m.name = 'fort3d_chunk'; grp.add(m); tris += n / 3;
   }
   grp.userData.verts = cols * rows; grp.userData.tris = tris; grp.userData.chunks = grp.children.length;
@@ -310,7 +312,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     float mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0);
     vec3 c = mix(rock, m * 0.9, mas) * (0.8 + 0.2 * smoothstep(-2.0, 6.0, vGW.y));
     diffuseColor.rgb = mix(diffuseColor.rgb, c, cliff); ntDH = mix(ntDH, mix(ntTS * 1.4, msl, mas), cliff);
-    fortWall = max(fortWall, cliff * mas);
+    fortWall = max(fortWall, cliff * max(mas, smoothstep(0.02, 0.3, -vCls)));
   }
   // t93: floors (flat faces only). 1 = reddish packed earth / aggregate (Plaza de Armas, lower court, garita walks),
   // 2 = pale worn lime-concrete gun deck (terreplein); the aerial keeps the large-scale stains on the decks.
@@ -364,7 +366,8 @@ const richMasks = (ext: boolean) => `
 /** t213: the fort / Cabras floors and walls for medium and high. Same layers as the plain version below it (t80: wall faces, t134 cliffs, t93 floors),
  *  but every split between wall and floor follows the real facet, walls are one masonry skin, floors are built-up earth and brick paving. */
 const richFort = (ext: boolean) => `{
-  vec3 wx = dFdx(vGW), wy = dFdy(vGW), nW = normalize(cross(wx, wy)); nW *= sign(nW.y + 1e-4); float nY = nW.y;
+  vec3 wx = dFdx(vGW), wy = dFdy(vGW), nW = normalize(cross(wx, wy)); nW *= sign(dot(nW, vFN) + 1e-4); float nY = nW.y;   // (by the vertex normal: t249 cliffs overhang, and rock seen from below is not a floor)
+ 
   vec2 wd = vGn.zw / max(length(vGn.zw), 1e-3); gdN = normalize(vec3(vGn.x, sqrt(max(1.0 - dot(vGn.xy, vGn.xy), 0.01)), vGn.y));
   float up = max(vTop.y - vTop.x, 0.0), wall = max(smoothstep(0.78, 0.62, nY), smoothstep(0.7, 1.2, min(up, vTop.x)) * smoothstep(0.86, 0.72, vFN.y)) * smoothstep(0.2, 0.8, vCls),   // (a stray level facet half-way up a wall is still wall)
     sy = clamp(nY, 0.06, 0.8); vec3 wN = normalize(vec3(wd.x, sy / sqrt(1.0 - sy * sy), wd.y));
@@ -377,9 +380,10 @@ const richFort = (ext: boolean) => `{
   }
   float cliff = smoothstep(0.78, 0.5, max(nY, vFN.y)) * (1.0 - smoothstep(0.2, 0.8, vCls)) * (1.0 - wall);
   if (cliff > 0.001) {   // t134: natural rock by the water, masonry above it
-    float bgc = ntN(vec2(vGW.x + vGW.z, vGW.y) / 2.3), mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0); vec3 rock = vec3(0.0), m = vec3(0.0); vec2 rs = vec2(0.0), ms = vec2(0.0);
+    float bgc = ntN(vec2(vGW.x + vGW.z, vGW.y) / 2.3), mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0) * (1.0 - smoothstep(0.02, 0.3, -vCls));   // t249: displaced cliff (class below 0) is bare rock to the top
+     vec3 rock = vec3(0.0), m = vec3(0.0); vec2 rs = vec2(0.0), ms = vec2(0.0);
     if (mas < 0.99) { vec3 rk = ntTri(t_rock, vGW, normalize(vFN), 2.4, NT_ORGANIC); rs = ntTS * 1.4;
-      rock = vec3(0.34, 0.32, 0.28) * clamp(ntLum(rk) / 0.13, 0.35, 1.9) * (0.7 + 0.5 * bgc) * ntMacro(vGW.xz + vGW.y) * mix(0.55, 1.0, smoothstep(0.3, 2.2, vGW.y)); }
+      rock = vec3(0.34, 0.32, 0.28) * clamp(ntLum(rk) / 0.13, 0.35, 1.9) * (0.7 + 0.5 * bgc) * ntMacro(vGW.xz + vGW.y) * mix(0.55, 1.0, smoothstep(0.3, 2.2, vGW.y)); rock = mix(rock, rock * vec3(1.62, 1.5, 1.3), smoothstep(0.02, 0.3, -vCls) * smoothstep(1.0, 4.0, vGW.y)); }
     if (mas > 0.01) { m = masonryAt(vGW, wx, wy, wd, up, vTop.x); ms = ntWS; }
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(rock, m, mas), cliff); ntDH = mix(ntDH, mix(rs, ms, mas), cliff); fortWall = max(fortWall, cliff * mas); gdN = mix(gdN, mix(normalize(vFN), wN, mas), cliff);
   }
