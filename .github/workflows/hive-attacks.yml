@@ -1,0 +1,40 @@
+# Runs the Playwright tests that touch the hive's attacks on feat/hive-attacks, and on main to compare. Only a push to this branch starts it; the file is not meant for main.
+name: Hive attacks in a browser
+on:
+  push:
+    branches: [ci/hive-attacks]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.ref }} ${{ matrix.t }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [feat/hive-attacks, main]
+        t: [giant, risen, monster, hiveside, wormking, bramble, weaklimb, survival, powers_mp]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Test browser
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+          case "${{ matrix.t }}" in powers_mp) pip install playwright==1.56.0;; esac
+      - name: Test
+        env: { CHROME: /usr/bin/google-chrome }
+        run: |
+          case "${{ matrix.t }}" in
+            powers_mp) python3 tests/e2e_${{ matrix.t }}.py;;
+            monster|survival) node tests/e2e_${{ matrix.t }}.mjs --no-shots;;
+            *) node tests/e2e_${{ matrix.t }}.mjs;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-${{ strategy.job-index }}', path: screenshots, if-no-files-found: ignore, retention-days: 5 }
