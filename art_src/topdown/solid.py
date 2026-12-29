@@ -130,7 +130,7 @@ from PIL import Image
 A = nd.gaussian_filter(A[..., :1], (0.8, 0.8, 0)); g = lambda a, s: np.stack([nd.gaussian_filter(a[..., j], s) for j in range(3)], -1); C = np.clip(C * ((0.80 + 0.22 * A) if wing else (0.42 + 0.62 * A)), 0, 1); C = np.clip(C + 0.30 * (C - g(C, 1.2)), 0, 1); gr = C.mean(-1, keepdims=True); C = np.clip(gr + (C - gr) * 1.06, 0, 1)
 Image.fromarray((C[::-1] * 255 + .5).astype(np.uint8)).save(f'{out}/{key}_col.png'); Image.fromarray((N[::-1] * 255 + .5).astype(np.uint8)).save(f'{out}/{key}_nrm.png')
 # 5. a few hundred tufts that stand off the fur, coloured like the hair under them
-for h in hair:
+for h in hair if key.startswith('dart') else (): # (a bug's bristles are only painted: loose blades would not follow its legs)
     n = len(h.data.curves); rr = np.random.default_rng(5); pick = np.sort(rr.choice(n, min(n, int(os.environ.get('TUFTS', 1800))), replace=False)); tr = bvh([low]); o, fi, m = ribbons(h, tr, pick, 0.056, 1.12, True); uv = me.uv_layers['UVMap'].data; at = [np.mean([uv[l].uv[:] for l in me.polygons[f].loop_indices], 0) for f in fi]
     u = o.data.uv_layers.new(name='UVMap'); o.data.color_attributes.remove(o.data.color_attributes['hue']); o.data.materials.append(pm); per = (m - 1) * 4; u.data.foreach_set('uv', np.repeat(np.array(at, np.float32), per, 0).ravel())
     for p in o.data.polygons: p.use_smooth = True
