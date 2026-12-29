@@ -20,6 +20,7 @@ import { BuffReceiver, Health, type Buffable } from '../systems/BuffSystem';
 import { pickTarget } from '../systems/TargetingSystem';
 import { RALLY, STIM, VET, VET_AURA } from '../data/abilities';
 import type { Game } from '../game/Game';
+import { FLIGHT } from '../data/units';
 import type { Tower } from './Tower';
 import type { Pickup } from './Pickup';
 import type { Enemy } from './Enemy';
@@ -242,7 +243,7 @@ export class Unit implements Buffable {
     if (this.specialT > 0) this.specialT -= dt;
     this.beamTo = null;
 
-    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1) * (this.vineT > 0 ? VINE.slow : 1) * (this.smokedT > 0 ? SMOKE.move : 1);
+    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1) * (this.vineT > 0 && !this.data.flies ? VINE.slow : 1) * (this.smokedT > 0 ? SMOKE.move : 1);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
     this.bowT = 0; this.stab = null;
     if (this.mel) { if (g.isClient) g.melee.glide(this, dt); else g.melee.rest(this); }
@@ -275,6 +276,7 @@ export class Unit implements Buffable {
       target = (sq.auto && (f.antiAir || f.hitsAir) ? pickTarget(g.enemies, this, this.range(g), TargetingMode.First, { ...f, hitsGround: false }) : null)
         ?? pickTarget(g.enemies, this, this.range(g), sq.targeting, f);
       if (this.garrison) { /* fire from cover */ }
+      else if (this.data.flies) this.fly(g, home, stance, f, speed, dt);
       else if (this.data.vehicle) this.moveTo(home, speed, dt); // vehicles fire on the move
       else if (!target) {
         // Aggressive: hunt enemies near the post, then gather scrap piles near
@@ -308,6 +310,15 @@ export class Unit implements Buffable {
       }
     }
   }
+  /** t257: an aircraft goes for whatever comes near its post and stops short of it (its gun reaches), then flies home. It gathers way first and slows down before it stops. */
+  private fly(g: Game, home: Vec, stance: Stance, f: { hitsAir: boolean; hitsGround: boolean; antiAir: boolean }, speed: number, dt: number) {
+    let to = home; const prey = stance === 'aggressive' ? pickTarget(g.enemies, home, this.range(g) + FLIGHT.hunt, TargetingMode.Close, f) : null;
+    if (prey) { const d = dist(prey, home), stand = this.range(g) * 0.6; if (d > stand) { const k = Math.min(FLIGHT.hunt, d - stand) / d; to = { x: home.x + (prey.x - home.x) * k, y: home.y + (prey.y - home.y) * k }; } }
+    const d = dist(this, to), want = d < 2 ? 0 : Math.min(speed, d * 1.6), n = Math.max(1, d), k = Math.min(1, dt * 2.6);
+    this.vx += ((to.x - this.x) / n * want - this.vx) * k; this.vy += ((to.y - this.y) / n * want - this.vy) * k;
+    this.x += this.vx * dt; this.y += this.vy * dt; const v = Math.hypot(this.vx, this.vy); this.moving = v > 6; if (v > 12) this.facing = this.vx >= 0 ? 1 : -1;
+  }
+  /** An aircraft's speed over the ground, map px a second. */ vx = 0; vy = 0;
   /** Possessed (first-person): move by input at this unit's speed, fire on the trigger. */
   updateManual(g: Game, dt: number, t: UnitTier, speed: number) {
     const m = this.manual!, L = Math.hypot(m.mx, m.my); if (m.sword != null) this.sword = m.sword;
@@ -315,7 +326,7 @@ export class Unit implements Buffable {
     if (L > 0.05) {
       // t55: walk at the same metres/second on every map (El Morro is 0.125 m/px vs 0.05 elsewhere)
       const k = (Math.min(1, L) / L) * speed * this.pkSpeed * (m.sprint && !m.fire && !this.data.vehicle ? SPRINT_MUL : 1) * dt * Math.min(1, 0.05 / (g.map.mpp ?? 0.05)), nx = this.x + m.mx * k, ny = this.y + m.my * k;
-      const ok = (x: number, y: number) => g.walkable(x, y, this.x, this.y) && !g.vines.blocks(x, y, this.x, this.y) && !g.footRule?.(this, this.x, this.y, x, y);
+      const ok = (x: number, y: number) => this.data.flies ? g.inAir(x, y) : g.walkable(x, y, this.x, this.y) && !g.vines.blocks(x, y, this.x, this.y) && !g.footRule?.(this, this.x, this.y, x, y);
       if (ok(nx, ny)) { this.x = nx; this.y = ny; } else if (nx !== this.x && ok(nx, this.y)) this.x = nx; else if (ny !== this.y && ok(this.x, ny)) this.y = ny;
       this.moving = true;
   }

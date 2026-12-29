@@ -163,8 +163,8 @@ export interface CombatStats {
   bounty?: number;
   /** Beebox: how many bees may wait around the hive. */
   swarm?: number;
-  /** Gunship: share of shots that are rockets. Vehicles: extra driving / flying speed. Gunship: 1 = hunts by itself. */
-  rockets?: number; drive?: number; chase?: number;
+  /** Vehicles: extra driving speed. */
+  drive?: number;
   /** Fixed-lane guns: 1 = turns to follow its targets. */
   swivel?: number;
   /** 1 = its main weapon reaches the whole map (`range` stays what auras, second guns and the lesser upgrades go by). */
@@ -313,10 +313,8 @@ export interface TowerData {
   ability?: AbilityId;
   /** Footprint in grid cells per side (odd; default 1). Big vehicles (Tank/Gunship) use 3 = 3x3 cells. */
   footprint?: number;
-  /** Hovering aircraft tower (drawn airborne, shadow on the ground). */
-  airborne?: boolean;
   /** Where the tower may be placed: land (default), open water, amphibious (t247: land, shoreline and water), or air (land+water). */
-  placeOn?: 'land' | 'water' | 'amphibious' | 'air';
+  placeOn?: 'land' | 'water' | 'amphibious';
   /** Select + click ground to relocate (tank / gunship). */
   movable?: boolean;
   /** Relocation speed in px/s while moving. */
@@ -389,6 +387,8 @@ export interface UnitData {
   blockCap?: number;
   /** Vehicle: fires while moving. */
   vehicle?: boolean;
+  /** t257: an aircraft: it flies straight over water, walls, towers and bugs. Nothing on the ground stops it, bites it or steps on it; shots, acid and webs still reach it. */
+  flies?: boolean;
   /** Scrap needed (on top of credits) to field / train this squad. */
   scrapCost?: number;
   hero?: boolean;

@@ -58,6 +58,7 @@
     "test:nests": "npx tsx tests/nests_unit.ts",
     "test:uplink": "npx tsx tests/uplink_unit.ts",
     "test:autopilot": "npx tsx tests/autopilot_unit.ts",
+    "test:skyranger": "npx tsx tests/skyranger_unit.ts",
     "test:boss": "npx tsx tests/boss_places_unit.ts",
     "test:blocks3d": "node tests/e2e_blocks.mjs",
     "test:craters3d": "node tests/e2e_craters.mjs",
