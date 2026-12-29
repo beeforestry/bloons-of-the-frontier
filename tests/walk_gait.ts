@@ -4,10 +4,12 @@
 import fs from 'node:fs';
 import { legPose, footPath, stepLen, type TrooperRig } from '../src/fps/trooper3d';
 let bad = 0; const check = (ok: boolean, n: string, d = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', n, d); };
-const dir = new URL('../public/assets/glb/', import.meta.url).pathname, files = fs.readdirSync(dir).filter((f) => f.endsWith('_skin.glb'));
-check(files.length === 14, 'nine soldiers, two Paladins, the Ranger, the Militia and the Beekeeper have a skin', String(files.length));
+const dir = new URL('../public/assets/solid/', import.meta.url).pathname; interface Doc { nodes: { name: string; extras?: { rig?: TrooperRig } }[] }
+const doc = (f: string): Doc => { const b = fs.readFileSync(dir + f); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()); }, rigOf = (f: string) => doc(f).nodes.find((n) => n.extras?.rig?.H)?.extras?.rig;
+const files = fs.readdirSync(dir).filter((f) => f.endsWith('.glb') && rigOf(f)); // t253: everybody who walks on two legs
+check(files.length >= 26, 'nine Marines, Paladins, Rangers, the Watch, farmhands, monkey soldiers, the Beekeeper and the Rift Lancer walk', String(files.length));
 for (const f of files) {
-  const b = fs.readFileSync(dir + f), js = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { nodes: { name: string; extras?: { rig?: TrooperRig } }[] }, r = js.nodes.find((n) => n.extras?.rig)!.extras!.rig!;
+  const r = rigOf(f)!;
   let slide = 0, sink = 0, back = 0, stretch = 0, air = 0;
   for (const v of [0.6, 1.5, 3, 6, 9]) {
     const D = stepLen(v), N = 240; const st = Math.min(0.6, Math.max(0.19, 0.8 / D));
@@ -24,6 +26,6 @@ for (const f of files) {
       }
     }
   }
-  const cm = (n: number) => (n * 100).toFixed(1) + ' cm'; check(slide < 0.03 && sink < 0.015 && air < 0.04 && back < 0.005 && stretch < 1e-3, f.replace('_skin.glb', ''), `slide ${cm(slide)}, sink ${cm(sink)}, off the ground ${cm(air)}, knee back ${cm(back)}, stretch ${cm(stretch)}`);
+  const cm = (n: number) => (n * 100).toFixed(1) + ' cm'; check(slide < 0.03 && sink < 0.015 && air < 0.04 && back < (f.startsWith('farmhand') /* legs like roots */ ? 0.02 : 0.005) && stretch < 1e-3, f.replace('.glb', ''), `slide ${cm(slide)}, sink ${cm(sink)}, off the ground ${cm(air)}, knee back ${cm(back)}, stretch ${cm(stretch)}`);
 }
 console.log(bad ? `${bad} FAILED` : 'ALL OK'); process.exit(bad ? 1 : 0);

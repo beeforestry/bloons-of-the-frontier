@@ -137,7 +137,7 @@ def wizard(look, pose):
 FLY = [dict(tw=-0.10, lean=0.16, rh=(0.85, -0.95, 1.65), lh=(0.90, 0.95, 1.60)), dict(tw=-0.35, lean=0.10, rh=(0.35, -1.05, 1.95), lh=(1.45, 0.55, 1.95)), dict(tw=0.10, lean=0.26, rh=(1.85, -0.40, 2.05), lh=(1.75, 0.55, 2.0))]
 def super_(look, pose):
     """Flies: legs trail behind, the cape streams back."""
-    r = Rig(**{**FLY[pose], 'rf': (-1.55, -0.36, 1.35), 'lf': (-1.20, 0.42, 0.85), 'nod': NOD, 'tail': [(-0.78, 0, 1.12), (-1.15, -0.10, 0.92), (-1.65, -0.35, 0.85), (-2.05, -0.72, 0.92), (-2.0, -1.10, 1.0), (-1.70, -1.18, 1.05)]}); G = glow('glow', *(('#ff4a20', '#ffd0a0'), ('#30b4ff', '#d8f4ff'), ('#ffb020', '#fff2c0'))[look], 2.2); GD = gold('brass', '#c99a3c'); RD = cloth('red', '#8e2826', None, 0.6, 5.0)
+    r = Rig(**{**FLY[pose], 'rf': (-1.72, -0.30, 1.30) if FP else (-1.55, -0.36, 1.35), 'lf': (-1.58, 0.34, 0.86) if FP else (-1.20, 0.42, 0.85), 'nod': NOD, 'tail': [(-0.78, 0, 1.12), (-1.15, -0.10, 0.92), (-1.65, -0.35, 0.85), (-2.05, -0.72, 0.92), (-2.0, -1.10, 1.0), (-1.70, -1.18, 1.05)]}); G = glow('glow', *(('#ff4a20', '#ffd0a0'), ('#30b4ff', '#d8f4ff'), ('#ffb020', '#fff2c0'))[look], 2.2); GD = gold('brass', '#c99a3c'); RD = cloth('red', '#8e2826', None, 0.6, 5.0)
     M = (cloth('blue', '#2e4064', None, 0.35, 6.0), paint('tech', '#1c2c4c', '#0c1424', '#90a8d0', rough=0.3, grime=0.25, wear=0.5), steel('plate', '#a8a69c', 0.34))[look]; CP = cloth('capecloth', ('#8e2826', '#26406e', '#b08838')[look], None, 0.9, 3.0)
     def dress(b, body):
         out = [suit(b, M, ('back', 'arm', 'chest', 'leg'), 0.06, 0.2, 0.0, 0.32, 0.015 if look == 0 else 0.0, r), *sleeves(r, RD if not look else M, 0.0, 0.88), *shins(r, RD if not look else M, 0.0, 0.9), cape(r, CP, 1.85, 0.50, 0.92, ph=pose * 2.0, drop=0.42)]
@@ -147,7 +147,7 @@ def super_(look, pose):
             for k in (1, -1): limb([r.C(-0.05, k * 0.58, 0.40), r.C(-0.45, k * 0.30, 0.36), r.C(-0.62, k * 0.16, -0.05)], [0.022] * 3, G if look == 1 else GD, 6, 4); limb([r.sh[k].lerp(r.elbow[k], 0.35) + V((0, 0, 0.23)), r.sh[k].lerp(r.elbow[k], 0.9) + V((0, 0, 0.19))], [0.024, 0.02], G if look == 1 else GD, 6, 1)
             out.append(cap_(r, M, 0.05, lambda p: not (L(p).x > 0.12 and abs(L(p).y) < 0.25 and L(p).z < 0.16))); limb([r.H(0.40, 0, 0.24), r.H(0.0, 0, 0.47), r.H(-0.40, 0, 0.30)], [0.03, 0.045, 0.03], G if look == 1 else GD, 8, 4)
         return out
-    monkey(r, seed=14 + pose, dress=dress, bald=('back', 'arm', 'leg', 'chest', 'fore'), dens=0.65); HD = flesh('skindark', '#4a362a')
+    monkey(r, seed=14 + pose, dress=dress, bald=('back', 'arm', 'leg', 'chest', 'fore'), dens=0.65, fat=0.80 if FP else 1.0); HD = flesh('skindark', '#4a362a')
     for k in (1, -1):
         blob(r.H(0.385, k * 0.10, 0.05), 0.046, G)
         if look == 2: d = (r.hand[k] - r.elbow[k]).normalized(); w = r.hand[k]; limb([w - d * 0.36, w + d * 0.10, w + d * 0.22], [0.235, 0.265, 0.235], M, 20, 1, round_=False); [limb([w + d * t, w + d * (t + 0.05)], [0.28, 0.28], GD, 20, 1, round_=False) for t in (-0.30, 0.12)]; blob(w + d * 0.23, 0.15, G, n=16)
