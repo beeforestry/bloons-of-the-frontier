@@ -1385,7 +1385,7 @@ export class Renderer {
 
   /** A trooper seen from above: he walks the way he goes and turns to what he shoots at. False = no pictures. */
   private unitTop(u: Unit, key: string, st: { walk: number; moving: number; ang?: number }, vis: TierVisual, sel: boolean): boolean {
-    const t = topArt(key); if (t === null) return false; const c = this.ctx, z = vis.scale ?? 1, x = u.x, y = u.y + 8, W = 36 * z, pu = Math.max(u.hitPulse, u.squad.pulse), atk = u.attackAnim > 0 ? Math.min(1, u.attackAnim / 0.18) : 0;
+    const t = topArt(key); if (t === null) return false; const c = this.ctx, z = vis.scale ?? 1, mid = u.garrison || u.manual || u.squad.units.length < 2 ? u : u.squad.center, off = (d: number) => Math.max(-14, Math.min(14, d * TROOP.room)), x = u.x + off(u.x - mid.x), y = u.y + 8 + off(u.y - mid.y), W = 36 * z, pu = Math.max(u.hitPulse, u.squad.pulse), atk = u.attackAnim > 0 ? Math.min(1, u.attackAnim / 0.18) : 0;
     if (vis.glow) { c.fillStyle = vis.glow + '38'; c.beginPath(); c.ellipse(x, y, W * 0.62, W * 0.56, 0, 0, 7); c.fill(); }
     if (sel || pu > 0) { c.strokeStyle = u.squad.pulse > u.hitPulse ? `rgba(127,232,255,${0.5 + pu * 0.5})` : u.hitPulse > 0 ? `rgba(255,${Math.round(200 - pu * 140)},${Math.round(200 - pu * 140)},${0.55 + pu * 0.45})` : '#7fd3ff'; c.lineWidth = 2 + pu * 2; c.beginPath(); c.ellipse(x, y, W * 0.66 + pu * 6, W * 0.6 + pu * 5, 0, 0, 7); c.stroke(); }
     const look = u.manual?.aim ?? u.netAim ?? (this.g.time - u.aimedT < 0.7 ? u.aimed : null), a = this.face(u, look ?? (st.moving > 0.3 ? st.ang ?? null : null), 16, u.facing < 0 ? Math.PI - 0.5 : 0.5);

@@ -1,33 +1,21 @@
-"""Painter's finish for the pictures of topcam.shoot (the battleship's, see ../glb_tidebreaker/post_top.py): flat strokes, crisp edges, a thin dark rim, a halo round what shines.
-python post.py sheet out.webp cell quality cols glow_strength prefix...  -> one sheet: a row block per prefix (16 headings each), then the shadows at half size below."""
+"""The finish for the pictures of topcam.shoot, and their sheets.
+python post.py look out.png W cols prefix_nn... shows pictures on the map's own ground."""
 import sys, os
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 blur = lambda a, s: np.stack([nd.gaussian_filter(a[..., i], s) for i in range(a.shape[-1])], -1) if a.ndim == 3 else nd.gaussian_filter(a, s)
-def kuwahara(rgb, a, r):
-    k = r + 1; lum = rgb.mean(-1); best = None
-    for dy in (-r / 2, r / 2):
-        for dx in (-r / 2, r / 2):
-            f = lambda q: nd.shift(nd.uniform_filter(q, k), (dy, dx), order=0, mode='nearest'); w = f(a) + 1e-4; m = f(lum * a) / w; v = f(lum * lum * a) / w - m * m + (1 - f(a)) * 0.5
-            c = np.stack([f(rgb[..., i] * a) / w for i in range(3)], -1)
-            if best is None: best, bc = v.copy(), c
-            else: s = v < best; best[s] = v[s]; bc[s] = c[s]
-    return bc
 def finish(p, W, st=0.6, lift=0.0):
-    """-> (colour RGBA W x W, shadow L W/2 x W/2)"""
-    im = np.asarray(Image.open(p + '.png').convert('RGBA'), np.float32) / 255; rgb, a = im[..., :3], im[..., 3]; f = im.shape[1] / W
-    rgb = 0.6 * rgb + 0.4 * kuwahara(rgb, a, max(2, int(round(1.0 * f)))) * a[..., None] + 0.4 * rgb * (1 - a[..., None])
-    pm = rgb * a[..., None]; wide = blur(pm, 5 * f) / np.maximum(blur(a, 5 * f), 1e-3)[..., None]; fine = blur(pm, 0.9 * f) / np.maximum(blur(a, 0.9 * f), 1e-3)[..., None]
-    rgb = np.clip(rgb + 0.22 * (rgb - wide) + 0.70 * (rgb - fine), 0, 1); rgb = np.clip(rgb * (0.88 + 0.36 * np.sqrt(rgb)) + lift, 0, 1); g = rgb.mean(-1, keepdims=True); rgb = np.clip(g + (rgb - g) * 1.15, 0, 1)
+    """-> (colour RGBA W x W, shadow L W/2 x W/2). A photo's finish: scaled down, a touch of local contrast, light spilling from what shines, a soft edge to the shadow."""
+    im = np.asarray(Image.open(p + '.png').convert('RGBA'), np.float32) / 255; rgb, a = im[..., :3], im[..., 3]
     rs = lambda q: np.stack([np.asarray(Image.fromarray(q[..., j].astype(np.float32), 'F').resize((W, W), Image.LANCZOS)) for j in range(q.shape[-1])], -1)
-    A = np.clip(rs(a[..., None])[..., 0], 0, 1); C = np.clip(rs(rgb * a[..., None]) / np.maximum(A, 1e-3)[..., None], 0, 1)
-    rim = np.clip(nd.gaussian_filter(nd.grey_dilation(A, size=(3, 3)), 0.55) * 1.05, 0, 1) * 0.8; OA = np.maximum(A, rim); C = (C * A[..., None] + np.array([0.05, 0.045, 0.05]) * (OA - A)[..., None]) / np.maximum(OA, 1e-3)[..., None]
+    A = np.clip(rs(a[..., None])[..., 0], 0, 1); pm = np.clip(rs(rgb * a[..., None]), 0, 1); un = lambda s: blur(pm, s) / np.maximum(blur(A, s), 1e-3)[..., None]
+    C = np.clip(pm / np.maximum(A, 1e-3)[..., None], 0, 1); C = np.clip(C + 0.28 * (C - un(0.8)) + 0.16 * (C - un(5.0)) + lift, 0, 1); g = C.mean(-1, keepdims=True); C = np.clip(g + (C - g) * 1.10, 0, 1); C = np.clip(C * (1.04 + 0.05 * C), 0, 1); OA = A
     if os.path.exists(p + '_glow.png'):
-        gl = np.asarray(Image.open(p + '_glow.png').convert('RGB').resize((W, W), Image.LANCZOS), np.float32) / 255; hot = gl * (gl.max(-1) > 0.25)[..., None]; halo = np.clip(0.5 * blur(hot, 1.4) + 0.6 * blur(hot, 4.0), 0, 1) * st
-        C = 1 - (1 - C) * (1 - halo * 0.8); ha = np.clip(halo.max(-1) * 0.8, 0, 0.7); NA = OA + ha * (1 - OA); hc = halo / np.maximum(halo.max(-1, keepdims=True), 1e-3); C = (C * OA[..., None] + hc * (ha * (1 - OA))[..., None]) / np.maximum(NA, 1e-3)[..., None]; OA = NA
+        gl = np.asarray(Image.open(p + '_glow.png').convert('RGB').resize((W, W), Image.LANCZOS), np.float32) / 255; hot = gl * (gl.max(-1) > 0.25)[..., None]; halo = np.clip(0.45 * blur(hot, 1.6) + 0.55 * blur(hot, 5.0), 0, 1) * st
+        C = 1 - (1 - C) * (1 - halo * 0.6); ha = np.clip(halo.max(-1) * 0.55, 0, 0.5); NA = OA + ha * (1 - OA); hc = halo / np.maximum(halo.max(-1, keepdims=True), 1e-3); C = (C * OA[..., None] + hc * (ha * (1 - OA))[..., None]) / np.maximum(NA, 1e-3)[..., None]; OA = NA
     OA[OA < 0.02] = 0; col = Image.fromarray((np.clip(np.dstack([C, OA]), 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA')
-    sh = nd.gaussian_filter(np.asarray(Image.open(p + '_sh.png').convert('L').resize((W // 2, W // 2), Image.LANCZOS), np.float32), 0.6); return col, Image.fromarray(np.clip(sh, 0, 255).astype(np.uint8), 'L')
+    sh = nd.gaussian_filter(np.asarray(Image.open(p + '_sh.png').convert('L').resize((W // 2, W // 2), Image.LANCZOS), np.float32), 1.0); return col, Image.fromarray(np.clip(sh, 0, 255).astype(np.uint8), 'L')
 SHADE = (4, 12, 18)
 def show(p, W, st=0.6, bg=None):
     """One picture on the ground as the game puts it together."""

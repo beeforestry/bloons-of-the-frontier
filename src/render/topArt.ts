@@ -25,9 +25,10 @@ export function topFrame(s: TopSheet, pose: number, heading: number): { i: numbe
   const st = (Math.PI * 2) / s.n, q = heading / st, k = Math.round(q); return { i: Math.max(0, Math.min(s.c - 1, pose)) * s.n + (((k % s.n) + s.n) % s.n), turn: (q - k) * st };
 }
 /** Map px per unit of the model, and what the renderer has to know of each kind. */
-export const SCOUT = { ppu: 17.5, draw: 0.35, throw: 0.2 } as const;
-/** Troopers: poses 0-5 = one stride (px of map walked per stride), 6 = standing and aiming; where the muzzle is (units ahead, to the side, up). */
-export const TROOP = { ppu: 14, stride: 45, aim: 6, muzzle: [2.24, -0.42, 2.15] as [number, number, number] } as const;
+export const SCOUT = { ppu: 20, draw: 0.35, throw: 0.2 } as const;
+/** Troopers: poses 0-5 = one stride (px of map walked per stride), 6 = standing and aiming; where the muzzle is (units ahead, to the side, up);
+ * room = how much further apart a squad is drawn than it stands, so each of them reads from far (only the picture: the game goes by where they stand). */
+export const TROOP = { ppu: 18, stride: 48, aim: 6, room: 0.6, muzzle: [1.94, -0.3, 2.5] as [number, number, number] } as const;
 /** Bugs: poses, px walked per stride (0 = wings: beats per second), how high it flies (px), how wide it is (map px). */
 export const BUGS: Record<string, { poses: number; stride: number; beat?: number; fly: number; wide: number }> = {
   bug_scavenger: { poses: 6, stride: 14, fly: 0, wide: 35 }, bug_gargoyle: { poses: 4, stride: 0, beat: 7, fly: 46, wide: 62 },

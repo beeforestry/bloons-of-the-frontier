@@ -1,73 +1,43 @@
-"""The Dart Scout from above, in three looks (0 leather vest, 1 blue scarf and bandolier, 2 sun armour) and three poses (0 ready, 1 arm drawn back, 2 dart let go).
-Own model: big head, ears, tail and the throwing arm are what tells a monkey apart from high up. Original work, no third-party meshes, textures or photos."""
-from topcam import *
-from parts import *
-V = Vector
-def rz(p, a): return V((p[0] * math.cos(a) - p[1] * math.sin(a), p[0] * math.sin(a) + p[1] * math.cos(a), p[2]))
-def dart(at, d, shaft, tip, vane, L=1.25, r=0.05):
-    d = V(d).normalized(); at = V(at); a, b = at - d * L * 0.45, at + d * L * 0.42; limb([a, b], [r, r], shaft, 8, 1); limb([b, b + d * L * 0.10, b + d * L * 0.30], [r * 2.3, r * 1.9, 0.0], tip, 8, 1, round_=False)
-    s = d.cross(V((0, 0, 1))).normalized()
-    for w in (s, d.cross(s)): leaf([a - d * 0.16, a + d * 0.02, a + d * 0.30], [w * 0.17, w * 0.17, w * 0.04], vane, 0.03)
+"""The Dart Scout: 0 leather vest, 1 quilted coat with blue trim, scarf and bandolier, 2 worn plate with a sun; poses 0 ready, 1 drawn back, 2 let go."""
+from monkey import *
+W, MID, REAL = 7.0, -0.35, True
+POSE = [dict(tw=-0.15, lean=0.05, rh=(1.30, -0.78, 1.62), lh=(1.05, 0.80, 1.28)), dict(tw=-0.75, lean=-0.05, rh=(-0.80, -1.15, 2.62), lh=(1.25, 0.55, 2.0), look=0.0), dict(tw=0.55, lean=0.22, rh=(1.85, -0.25, 1.85), lh=(0.0, 1.35, 1.35))]
+def dart(at, d, L=1.5, tip=None, vane='#d9d2c4', band='#8c2f22', lit=False):
+    d = V(d).normalized(); at = V(at); a, b = at - d * L * 0.42, at + d * L * 0.40; limb([a, b], [0.026, 0.026], wood('shaft', '#a9814f'), 8, 1, round_=False); ST = steel('tip', '#a9b0b6', 0.25); s = d.cross(V((0, 0, 1))).normalized()
+    limb([b - d * 0.05, b + d * 0.05], [0.036, 0.036], leather('wrap', '#3a281a'), 8, 1, round_=False)
+    for w in (s, d.cross(s)): leaf([b + d * 0.02, b + d * 0.12, b + d * 0.36], [w * 0.025, w * 0.082, w * 0.002], tip or ST, 0.018)
+    for i in range(3): w = s * math.cos(i * 2.094) + d.cross(s) * math.sin(i * 2.094); leaf([a + d * 0.02 + w * 0.06, a + d * 0.14 + w * 0.075, a + d * 0.36 + w * 0.035], [w * 0.055, w * 0.065, w * 0.012], plain('vane' + band, vane if i else band, 0.8), 0.008)
 def build(look, pose):
-    reset()
-    F = paint('fur', '#9a6a40', '#6a4427', '#d9a870', rough=0.95, grime=0.25, wear=0.35, scale=1.6); FD = paint('furdark', '#6f4a2e', '#45291a', '#a9774c', rough=0.95, grime=0.3, wear=0.3, scale=1.6)
-    SK = paint('skin', '#e2b583', '#bd8757', '#ffe0b8', rough=0.8, blotch=0.2, grime=0.12, wear=0.3)
-    LE = paint('leather', *(('#5b3a22', '#372012', '#a87444'), ('#4d3a2c', '#2c2019', '#a5825c'), ('#4a3c33', '#2a211c', '#9a8570'))[look], rough=0.7, grime=0.4, wear=0.9); BL = paint('blue', '#2f6fc0', '#1b4482', '#9cc8f6', rough=0.85, grime=0.2, wear=0.5)
-    ST = paint('steel', '#98a4b2', '#5d6876', '#f4f8ff', rough=0.35, metal=0.35, panel=0.55, grime=0.5, wear=0.9); BR = paint('brass', '#e0a030', '#91601a', '#ffe79a', rough=0.4, metal=0.3, grime=0.3, wear=0.9)
-    WD = paint('wood', '#c08a4a', '#80562a', '#f0c88c', rough=0.8, grime=0.2, wear=0.4); IR = paint('iron', '#8f98a3', '#59616c', '#f4f8ff', rough=0.35, metal=0.4, grime=0.2, wear=0.9); RD = paint('vane', ('#d8402c', '#2f7fe0', '#ffcf3a')[look], ('#8c2418', '#1c4c94', '#b67c14')[look], '#ffffff', rough=0.8, grime=0.1, wear=0.3)
-    K = paint('dark', '#1f1a18', '#120e0d', '#4a403a', rough=0.5, grime=0.1, wear=0.2); GL = glow('glow', '#ff9a10', '#ffe27a', 2.2)
-    tw = (-0.10, -0.62, 0.50)[pose]; lean = (0.10, -0.05, 0.30)[pose]                         # the shoulders turn with the throw; the body leans into it
-    S = lambda x, y, z: rz((x, y, z), tw) + V((lean * z / 2.0, 0, 0))                         # a point on the turned upper body
-    # legs: feet apart, one ahead, toes showing
-    for s, x in ((1, 0.72), (-1, -0.42)):
-        limb([(0.0, s * 0.34, 1.05), (x * 0.6 + 0.18, s * 0.80, 0.66), (x, s * 0.92, 0.16)], [0.36, 0.31, 0.22], FD); blob((x + 0.26, s * 0.98, 0.13), (0.46, 0.25, 0.15), SK, (0, 0, s * 0.22))
-        if look: limb([(x * 0.62 + 0.17, s * 0.82, 0.58), (x, s * 0.92, 0.22)], [0.33, 0.28], LE if look == 1 else ST, 10, 1)
-    # tail: a long curl behind it
-    limb([(-0.42, 0.0, 0.95), (-0.95, 0.12, 0.62), (-1.45, 0.50, 0.55), (-1.62, 1.02, 0.72), (-1.30, 1.34, 0.86), (-0.98, 1.16, 0.92), (-1.10, 0.90, 0.94)], [0.17, 0.15, 0.14, 0.13, 0.12, 0.10, 0.07], F, 10, 5)
-    # body
-    blob((0.0, 0, 1.05), (0.56, 0.60, 0.50), FD); blob(S(0.02, 0, 1.62), (0.56, 0.72, 0.62), F if not look else LE, (0, 0, tw)); blob(S(0.30, 0, 1.55), (0.34, 0.46, 0.46), SK if look == 0 else LE, (0, 0, tw))
-    if look < 2: # vest or leather coat over shoulders and back
-        blob(S(-0.10, 0, 1.70), (0.56, 0.80, 0.58), LE, (0, 0, tw)); 
-        for s in (1, -1): blob(S(0.02, s * 0.66, 1.98), (0.36, 0.32, 0.24), LE, (0, 0, tw))
-        for s in (1, -1): limb([S(-0.42, s * 0.62, 2.03), S(0.0, s * 0.86, 2.10), S(0.36, s * 0.60, 1.98)], [0.05, 0.055, 0.05], WD if not look else BL, 6)
-    if look == 0: # a quiver of darts on the back
-        limb([S(-0.62, 0.42, 1.10), S(-0.74, -0.10, 2.10)], [0.20, 0.24], LE, 12, 1); 
-        for q in (-0.10, 0.06, 0.20): d = V((-0.10, -0.42 + q, 1.0)); dart(S(-0.74 + q * 0.4, -0.12 + q * 0.5, 2.25), -d, WD, IR, RD, 0.9, 0.04)
-    if look == 1: # bandolier across the back, scarf with two loose ends
-        limb([S(0.42, 0.62, 1.95), S(-0.10, 0.34, 2.24), S(-0.52, -0.16, 2.02), S(-0.50, -0.62, 1.50)], [0.10, 0.10, 0.10, 0.09], BL, 8)
-        for q in range(5): t = q / 4; limb([S(0.18 - 0.62 * t, 0.46 - 0.66 * t, 2.32 - 0.16 * t + 0.10 * math.sin(t * 3.1)), S(0.10 - 0.62 * t, 0.36 - 0.66 * t, 2.32 - 0.16 * t + 0.10 * math.sin(t * 3.1))], [0.085, 0.085], IR, 8, 1)
-        limb([S(0.45 * math.cos(a), 0.52 * math.sin(a), 2.16) for a in (0, 1.05, 2.1, 3.14, 4.19, 5.24, 6.28)], [0.15] * 7, BL, 8, 3)
-        for s, q in ((0.28, 0.0), (-0.16, 0.35)): leaf([S(-0.40, s, 2.16), S(-0.85, s * 1.5, 1.98), S(-1.25, s * 2.6 + q * 0.3, 1.86), S(-1.62, s * 2.4, 1.78)], [(0, .13, .03), (0, .17, -.03), (0.03, .18, .04), (0.04, .13, 0)], BL, 0.05)
-    if look == 2: # steel and brass plate, a sun on the back that shines
-        blob(S(-0.06, 0, 1.72), (0.64, 0.80, 0.60), ST, (0, 0, tw))
-        for s in (1, -1): blob(S(0.0, s * 0.86, 2.02), (0.46, 0.40, 0.28), ST, (s * -0.35, 0, tw)); limb([S(-0.42, s * 0.92, 1.96), S(-0.30, s * 1.18, 1.94), S(0.05, s * 1.26, 1.92), S(0.36, s * 1.12, 1.95), S(0.44, s * 0.90, 1.99)], [0.055] * 5, BR, 6); blob(S(0.0, s * 0.86, 2.28), 0.10, BR)
-        c = S(-0.52, 0, 2.10); blob(c, (0.24, 0.24, 0.12), GL, (0, -0.55, tw)); 
-        for q in range(8): a = q / 8 * math.tau; d = V((math.cos(a) * 0.85, math.sin(a), 0.55 * math.cos(a))); d = rz(d, tw); spike(c + d * 0.26, c + d * 0.46, 0.075, BR)
-        limb([S(0.40 * math.cos(a), 0.48 * math.sin(a), 2.16) for a in (0, 1.05, 2.1, 3.14, 4.19, 5.24, 6.28)], [0.09] * 7, BR, 8, 3)
-    # head: broad skull, pale face, ears out to the sides
-    h = V((0.34 + lean * 1.25, 0.0, 2.52)); a = tw * 0.25; HS = 1.14; TIP = 0.42; H = lambda x, y, z: h + rz((HS * (x * math.cos(TIP) - z * math.sin(TIP)), HS * y, HS * (x * math.sin(TIP) + z * math.cos(TIP))), a)
-    blob(h, (0.70, 0.68, 0.62), F, (0, -TIP, a)); blob(H(-0.12, 0, 0.12), (0.62, 0.60, 0.56), FD, (0, -TIP, a)); blob(H(0.34, 0, -0.03), (0.40, 0.50, 0.41), SK, (0, -TIP, a)); blob(H(0.62, 0, -0.18), (0.34, 0.38, 0.25), SK, (0, -TIP, a))
-    for s in (1, -1):
-        blob(H(-0.02, s * 0.64, 0.06), (0.20, 0.30, 0.32), F, (0, 0, a)); blob(H(0.05, s * 0.68, 0.08), (0.16, 0.22, 0.25), SK, (0, 0, a))
-        blob(H(0.58, s * 0.20, 0.14), (0.13, 0.13, 0.13), paint('white', '#ffffff', '#d8d8d8', '#ffffff', grime=0, wear=0, blotch=0), (0, 0, a)); blob(H(0.655, s * 0.19, 0.17), (0.07, 0.08, 0.085), K, (0, 0, a)); blob(H(0.86, s * 0.08, -0.12), (0.03, 0.035, 0.03), K)
-        limb([H(0.52, s * 0.05, 0.32), H(0.55, s * 0.22, 0.36), H(0.44, s * 0.38, 0.28)], [0.06, 0.07, 0.05], FD, 6)
-    if look == 0: 
-        for q in (-0.14, 0.0, 0.14): limb([H(0.05, q, 0.55), H(-0.12, q * 1.8, 0.80), H(-0.34, q * 2.2, 0.82)], [0.10, 0.07, 0.0], FD, 6)
-    if look == 1:
-        limb([H(0.52 * math.cos(q), 0.56 * math.sin(q), 0.28 + 0.05 * math.cos(q)) for q in (0, 1.05, 2.1, 3.14, 4.19, 5.24, 6.28)], [0.10] * 7, BL, 8, 3); blob(H(-0.58, 0, 0.26), 0.13, BL)
-        for s in (1, -1): leaf([H(-0.60, s * 0.04, 0.26), H(-0.86, s * 0.20, 0.20), H(-1.14, s * 0.26, 0.12)], [(0.03, .10, 0), (0.02, .13, 0), (0, .10, 0)], BL, 0.05)
-    if look == 2:
-        blob(H(-0.10, 0, 0.18), (0.66, 0.64, 0.56), ST, (0, -TIP, a)); limb([H(0.40, 0, 0.48), H(0.05, 0, 0.74), H(-0.36, 0, 0.66), H(-0.64, 0, 0.36)], [0.06, 0.10, 0.10, 0.05], BR, 8)
-        limb([H(0.50 * math.cos(q) - 0.04, 0.57 * math.sin(q), 0.27) for q in (0, 1.05, 2.1, 3.14, 4.19, 5.24, 6.28)], [0.07] * 7, BR, 8, 3); blob(H(0.50, 0, 0.36), (0.07, 0.11, 0.11), GL)
-    # arms (the right one, on the screen's lower side when it faces right, throws)
-    hand = (S(1.18, -0.62, 1.62), S(-0.72, -1.12, 2.48), S(1.66, -0.40, 1.72))[pose]; elbow = (S(0.52, -1.16, 1.50), S(-0.02, -1.46, 2.16), S(0.92, -0.86, 1.86))[pose]
-    lh = (S(0.92, 0.66, 1.30), S(1.30, 0.62, 1.90), S(0.10, 1.26, 1.30))[pose]; le = (S(0.40, 1.12, 1.42), S(0.62, 1.10, 1.84), S(-0.10, 1.12, 1.62))[pose]
-    for sh, e, w in ((S(0.02, -0.72, 1.96), elbow, hand), (S(0.02, 0.72, 1.96), le, lh)):
-        limb([sh, e, w], [0.25, 0.20, 0.17], F, 10, 5); blob(w + (w - e).normalized() * 0.10, 0.20, SK); d = (w - e).normalized()
-        if look: limb([e.lerp(w, 0.35), e.lerp(w, 0.85)], [0.245, 0.225], (LE, ST)[look - 1], 10, 1); limb([e.lerp(w, 0.80), e.lerp(w, 0.90)], [0.25, 0.25], (BL, BR)[look - 1], 10, 1)
-        if look == 2 and not (pose == 2 and w is hand):
-            sd = d.cross(V((0, 0, 1))).normalized()
-            for q in (-0.17, 0.0, 0.17): p = e.lerp(w, 0.62) + V((0, 0, 0.27 - abs(q) * 0.4)) + sd * q; limb([p - d * 0.24, p + d * 0.24, p + d * 0.46], [0.065, 0.065, 0.0], BR, 7, 1, round_=False)
-    if pose < 2: dart(hand + V((0.12, 0, 0.12)), (rz((1, 0.18, 0.05), 0) if pose == 0 else V((1, 0.12, 0.10))), WD if look < 2 else BR, IR if look < 2 else GL, RD, 1.45, 0.06)
+    fresh(); r = Rig(**POSE[pose]); LE = leather('leather', '#74492a'); BLK = leather('strap', '#2a1c13', fold=0.2); BR = gold('brass'); BLUE = cloth('blue', '#2f66a6')
+    def dress(b, body):
+        q = lambda p: rz(p - r.C(0, 0, 0), -r.tw); out = []
+        if look == 0: # an old open vest: no sleeves, front open, short
+            v = melt(b.pieces(0.075, ('back', 'arm')), LE, 0.035, 5, 'vest', lambda p: (lambda c: abs(c.y) < 0.60 and c.x < 0.30 and p.z > 1.02 and p.x > -0.80 and (p - r.neck).length > 0.36)(q(p)), 0.03, 0.05); out.append(v)
+            limb([r.C(-0.30, 0.42, 0.16), r.C(-0.52, 0.02, -0.02), r.C(-0.42, -0.44, -0.30)], [0.035] * 3, BLK, 8, 4) # quiver strap
+            a, c = r.C(-0.62, 0.34, -0.62), r.C(-0.46, -0.28, 0.44); limb([a, c], [0.135, 0.165], LE, 16, 1, round_=False); limb([c.lerp(a, 0.04), c.lerp(a, 0.10)], [0.18, 0.18], BLK, 16, 1, round_=False); limb([c.lerp(a, 0.62), c.lerp(a, 0.70)], [0.16, 0.158], BLK, 16, 1, round_=False); d = (c - a).normalized()
+            for i in range(6): u = rz((0.10 * math.cos(i * 1.05), 0.10 * math.sin(i * 1.05), 0), 0); dart(c + u * 0.8 - d * (0.12 + 0.05 * (i % 3)), -(d + u * 0.6), 1.0)
+        else:
+            tags = ('back', 'arm', 'chest', 'leg') if look == 1 else ('back', 'chest'); QU = leather('quilt', '#6f4c32', 0.17, 0.35) if look == 1 else steel('plate', '#9da4ab', 0.38)
+            v = melt(b.pieces(0.075, tags), QU, 0.035, 5, 'coat', lambda p: p.z > (0.62 if look == 1 else 1.10) and (p - r.neck).length > 0.34 and all((p - r.elbow[k]).length > 0.24 for k in (1, -1)), 0.03, 0.03 if look == 1 else 0.0); out.append(v)
+        if look == 1:
+            for k in (1, -1): e, w = r.elbow[k], r.hand[k]; bracer = limb([e.lerp(w, 0.22), e.lerp(w, 0.80)], [0.205, 0.15], LE, 16, 1, round_=False); out.append(bracer); [limb([e.lerp(w, t), e.lerp(w, t + 0.07)], [0.218 - 0.08 * t] * 2, BLUE, 16, 1, round_=False) for t in (0.24, 0.72)]; s0, s1 = r.sh[k], r.elbow[k]; limb([s0.lerp(s1, 0.62), s0.lerp(s1, 0.74)], [0.285, 0.265], BLUE, 16, 1, round_=False); kn, ft = r.knee[k], r.foot[k]; out.append(limb([kn.lerp(ft, 0.15), kn.lerp(ft, 0.8)], [0.235, 0.17], LE, 14, 1, round_=False)); blob(s0 + V((0, 0, 0.13)), (0.33, 0.30, 0.20), leather('quilt', '#6f4c32'), (k * -0.35, 0, r.tw))
+            P = [r.C(0.42, 0.40, 0.18), r.C(0.05, 0.30, 0.50), r.C(-0.34, 0.02, 0.42), r.C(-0.56, -0.32, 0.02), r.C(-0.44, -0.52, -0.40)]; Q, _ = smoothed(P, [1] * 5, 6); limb(P, [0.115] * 5, BLK, 10, 5) # bandolier with steel darts
+            for i in range(3, len(Q) - 3, 2): t = (Q[i + 1] - Q[i - 1]).normalized(); n = (Q[i] - r.C(0, 0, -0.1)).normalized(); s = t.cross(n); c = Q[i] + n * 0.125; limb([c - s * 0.13, c + s * 0.08, c + s * 0.20], [0.032, 0.032, 0.004], steel('tip', '#a9b0b6', 0.25), 8, 1, round_=False)
+            b2 = Body(); b2.chain([r.neck + rz((0.30 * math.cos(q), 0.34 * math.sin(q), -0.05 - 0.05 * math.cos(q)), r.tw * 0.5) for q in np.linspace(0, math.tau, 9)], [0.12] * 9, 'scarf', 3); b2.ball(r.neck + rz((-0.32, 0.10, 0.0), r.tw), 0.11); out.append(melt(b2.pieces(), BLUE, 0.03, 3, 'scarf', disp=0.10))
+            for s, L in ((0.16, 1.0), (0.04, 0.72)): c = lambda x, y, z: r.neck + rz((x, y, z), r.tw); leaf([c(-0.34, s, 0.0), c(-0.62, s * 1.8, -0.04), c(-0.62 - 0.35 * L, s * 2.6 + 0.05, -0.10), c(-0.62 - 0.72 * L, s * 3.0, -0.26)], [(0.01, .10, 0), (0.02, .17, .03), (0.02, .20, -.03), (0.03, .15, .02)], BLUE, 0.02)
+        if look == 2:
+            PL = steel('plate', '#9da4ab', 0.38)
+            for k in (1, -1):
+                s0, e, w = r.sh[k], r.elbow[k], r.hand[k]; ax = (0.62 * k * -1, 0, r.tw)
+                for i, (dz, sc_) in enumerate(((0.16, 1.0), (0.05, 1.10), (-0.07, 1.16))): c = s0 + rz((-0.02, k * (0.02 + i * 0.09), dz), r.tw); o = blob(c, (0.36 * sc_, 0.30 * sc_, 0.22), PL, (k * -(0.25 + i * 0.28), 0, r.tw), n=28); limb([c + rz((0.36 * sc_ * math.cos(q), k * 0.30 * sc_ * math.sin(q), -0.03 - 0.10 * math.sin(q)), r.tw) for q in np.linspace(-0.2, 3.34, 9)], [0.022] * 9, BR, 6, 3)
+                out.append(limb([e.lerp(w, 0.12), e.lerp(w, 0.86)], [0.225, 0.155], PL, 18, 1, round_=False)); [limb([e.lerp(w, t), e.lerp(w, t + 0.05)], [0.238 - 0.085 * t] * 2, BR, 18, 1, round_=False) for t in (0.13, 0.80)]; d = (w - e).normalized(); sd = d.cross(V((0, 0, 1))).normalized(); up = sd.cross(d)
+                for i in range(4): p = e.lerp(w, 0.55) + up * (0.20 - 0.03 * abs(i - 1.5)) + sd * (i - 1.5) * 0.085; limb([p - d * 0.22, p + d * 0.18, p + d * 0.36], [0.034, 0.034, 0.003], BR if i % 2 else steel('tip', '#a9b0b6', 0.25), 10, 1, round_=False)
+                h0, kn, ft = r.hipj[k], r.knee[k], r.foot[k]; out.append(limb([h0.lerp(kn, 0.3), kn], [0.34, 0.25], PL, 16, 1)); out.append(limb([kn.lerp(ft, 0.15), kn.lerp(ft, 0.85)], [0.235, 0.155], PL, 16, 1, round_=False)); blob(kn + V((0.06, 0, 0.05)), (0.22, 0.21, 0.21), PL, n=20)
+            G = glow('glow', '#ffb020', '#fff0b0', 3.0); c = r.C(-0.46, 0, 0.34); n = V(rz((-0.62, 0, 0.80), r.tw)).normalized(); u = n.orthogonal().normalized(); v = n.cross(u); lathe(c + n * 0.0, [(-0.05, 0.0), (-0.05, 0.25), (0.02, 0.25), (0.05, 0.21), (0.05, 0.0)], BR, n=28, rot=n.to_track_quat('Z', 'Y').to_euler()); blob(c + n * 0.06, (0.14, 0.14, 0.05), G, n.to_track_quat('Z', 'Y').to_euler())
+            for i in range(12): d = u * math.cos(i * math.tau / 12) + v * math.sin(i * math.tau / 12); spike(c + d * 0.22 + n * 0.02, c + d * (0.42 if i % 2 else 0.35) + n * 0.02, 0.045, BR)
+            limb([r.neck + rz((0.33 * math.cos(q), 0.37 * math.sin(q), -0.02), r.tw * 0.5) for q in np.linspace(0, math.tau, 13)], [0.065] * 13, PL, 10, 3); limb([r.neck + rz((0.34 * math.cos(q), 0.38 * math.sin(q), 0.05), r.tw * 0.5) for q in np.linspace(0, math.tau, 13)], [0.022] * 13, BR, 8, 3)
+        return out
+    monkey(r, seed=3 + pose, dress=dress, bald=((), ('back', 'leg', 'chest'), ('back', 'leg', 'chest'))[look], dens=(1.0, 0.7, 0.55)[look]); HD = flesh('skindark', '#4a362a')
+    aim = V((1, 0.10, 0.05)) if pose == 0 else V((1, 0.12, -0.10)); grip(r.hand[-1], V((0.3, 0.9, 0)) if pose == 0 else V((0.5, 0.8, 0.2)) if pose == 1 else V((1, 0.3, -0.2)), (0, 0, 1), HD, pose == 2); grip(r.hand[1], (1, -0.2, -0.2) if pose < 2 else (0.3, 0.9, -0.3), (0, 0, 1), HD, True)
+    if pose < 2: dart(r.hand[-1] + V((0.10, 0.10, 0.06)), aim, 1.55)
     return parts.OBJ
-W, MID = 7.0, -0.5

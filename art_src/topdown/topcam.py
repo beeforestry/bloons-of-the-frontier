@@ -77,18 +77,26 @@ def shadow(T, a, size, W, mid, floor=0.0, lift=0.0):
     X = X + z * COT * math.sin(SIDE); Y = Y - z * COT * math.cos(SIDE); k = s / W; px = s / 2 + X * k; py = s / 2 - (Y * math.sin(EL) + floor * math.cos(EL) - mid) * k; im = Image.new('L', (s, s)); dr = ImageDraw.Draw(im)
     for t in np.stack([px, py], -1).reshape(-1, 6).tolist(): dr.polygon(t, fill=255)
     return im.resize((size, size), Image.LANCZOS)
-def shoot(out, size, spp, W, mid, objs=None, hide=(), step=1, glow=True, sh=None):
+def shoot(out, size, spp, W, mid, objs=None, hide=(), step=1, glow=True, sh=None, real=False):
     """Pictures of what was built: <out>_<nn>.png, _glow (what shines) and _sh (its shadow). hide = parts that only throw a shadow here."""
     for m in bpy.data.materials:
         for n in m.node_tree.nodes if m.node_tree else []:
-            if n.type == 'AMBIENT_OCCLUSION': n.samples = 8
-    mirror_all(); sc, rig = setup(size, spp, W, mid); bpy.context.view_layer.update(); objs = parts.OBJ if objs is None else objs; T = tris(objs if sh is None else sh)
+            if n.type == 'AMBIENT_OCCLUSION': n.samples = 3
+            if n.type == 'BEVEL': n.samples = 3
+    mirror_all(); sc, rig = setup(size, spp, W, mid)
+    if real: import real as RL; RL.daylight(sc, rig)
+    bpy.context.view_layer.update(); objs = parts.OBJ if objs is None else objs; T = tris(objs if sh is None else sh)
     for o in parts.OBJ: o.hide_render = o not in objs
     for i in range(0, N, step): shadow(T, i * math.tau / N, size // 2, W, mid).save(f'{out}_{i:02d}_sh.png')
     def go(tag):
-        for i in range(0, N, step): rig.rotation_euler = (0, 0, i * math.tau / N); sc.render.filepath = f'{out}_{i:02d}{tag}.png'; bpy.ops.render.render(write_still=True)
+        for i in range(0, N, step):
+            a = i * math.tau / N; X = T[..., 0] * math.cos(a) + T[..., 1] * math.sin(a); Y = (-T[..., 0] * math.sin(a) + T[..., 1] * math.cos(a)) * math.sin(EL) + T[..., 2] * math.cos(EL) - mid; f = lambda v, q: min(1.0, max(0.0, 0.5 + (v + q) / W)); r = sc.render; r.use_border = True; r.use_crop_to_border = False # only where the unit is
+            r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = f(X.min(), -0.22), f(X.max(), 0.22), f(Y.min(), -0.22), f(Y.max(), 0.22); rig.rotation_euler = (0, 0, i * math.tau / N); sc.render.filepath = f'{out}_{i:02d}{tag}.png'; bpy.ops.render.render(write_still=True)
     go(''); shines = [o for o in objs if 'glow' in o.data.materials[0]]
     if glow and shines:
+        for o in bpy.data.objects:
+            if o.type == 'CURVES': o.hide_render = True
+        sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'; sc.view_settings.exposure = 0
         blk = bpy.data.materials.new('blk'); blk.use_nodes = True; blk.node_tree.nodes.clear(); e = blk.node_tree.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value = (0, 0, 0, 1); q = blk.node_tree.nodes.new('ShaderNodeOutputMaterial'); blk.node_tree.links.new(e.outputs[0], q.inputs[0])
         for o in objs:
             if o not in shines: o.data.materials[0] = blk
