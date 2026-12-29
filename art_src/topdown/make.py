@@ -8,6 +8,8 @@ UNITS = { # key: module, look, poses, map px per unit, glow  (a module's SIZE or
     **{f'{n}_{l}': ('monkeys', f'{n}_{l}', p[l] if isinstance(p, tuple) else p, ppu, st) for n, p, ppu, st in (('ninja_monkey', 3, 20, .5), ('boomerang_monkey', 3, 20, .6), ('wizard_monkey', 3, 20, .8), ('super_monkey', 3, 20, .7), ('sniper_monkey', 1, 20, .6), ('glue_slinger', (3, 1, 1), 20, .6), ('monkey_soldier', 8, 14, .4), ('money_monkey', 1, 20, .5)) for l in range(3)},
     **{f'{n}_{l}{h}': ('plants', f'{n}_{l}{h}', (p if h or (n, l) == ('chomper', 2) else 1), 20, .6) for n, p in (('solar_pea_fusion', 1), ('gatling_cherry_bomber', 1), ('flame_melon_mortar', 2), ('repeater_gatling', 1), ('chomper', 2)) for l in range(3) for h in ('', '_head') if (n, l, h) != ('chomper', 2, '_head')},
     **{f'{n}_{l}': ('plants', f'{n}_{l}', 1, 20, .6) for n in ('star_emperor', 'frost_wallnut_bastion', 'sunflower', 'hypno_shroom') for l in range(3)}, 'wallnut_barrier_0': ('plants', 'wallnut_barrier_0', 1, 17, .3), 'cherry_pod_0': ('plants', 'cherry_pod_0', 1, 17, .5),
+    **{f'{n}_{l}': ('bases', f'{n}_{l}', 1, ppu, .7) for n, ppu in (('turret_base', 20), ('unsc_firebase', 20), ('unsc_depot', 20), ('unsc_beacon', 20), ('stone_wall', 20), ('tesla_coil', 20), ('arcane_obelisk', 20), ('langstrom_beebox', 20), ('banana_drop', 20), ('hq', 30), ('supply', 23), ('reactor', 23), ('barracks', 23)) for l in range(3)},
+    **{f'unsc_{n}_{l}_head': ('bases', f'unsc_{n}_{l}_head', 1, 20, .8) for n in ('autoturret', 'rail', 'flak') for l in range(3)}, 'pad_0': ('bases', 'pad_0', 1, 20, .3), 'pad_1': ('bases', 'pad_1', 1, 23, .3),
 }
 SHARP = 2.1  # picture px per map px
 def frame(key, pose):
