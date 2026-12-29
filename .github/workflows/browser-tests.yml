@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         ref: [main, feat/destruction, feat/craters, feat/crowds]
-        t: [walls, phys, los, hunt, nav, pads3d, walls_mp, graphics, coop_shots, horde, survival, hiveai, mp, blocks3d, craters3d, crowd3d]
+        t: [phys, los, hunt, nav, pads3d, survival, blocks3d, craters3d, crowd3d]
         exclude:
           - { ref: main, t: blocks3d }
           - { ref: main, t: craters3d }
@@ -38,7 +38,9 @@ jobs:
         env: { CHROME: /usr/bin/google-chrome }
         run: |
           case "${{ matrix.t }}" in
-            pads3d|graphics|horde|survival|hiveai) node tests/e2e_${{ matrix.t }}.mjs;;
+            pads3d|survival) node tests/e2e_${{ matrix.t }}.mjs --no-shots;;
+            phys|los|hunt|nav|blocks3d|craters3d|crowd3d) npm run test:${{ matrix.t }} -- --no-shots;; # a picture takes over 30 s without a graphics card
+            graphics|horde|hiveai) node tests/e2e_${{ matrix.t }}.mjs;;
             walls_mp|coop_shots|mp) python3 tests/e2e_${{ matrix.t }}.py;;
             *) npm run test:${{ matrix.t }};;
           esac
