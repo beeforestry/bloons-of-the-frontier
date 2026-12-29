@@ -104,7 +104,7 @@ import { WORK_OF } from '../data/fieldworks';
 import { newRig, poseRig, stepRig, suspSpec, type GroundFn, type Rig } from './suspension';
 import { buildMorroNav, morroNav } from '../overrun/nav';
 import { Occluders, type WallHit } from './occlusion';
-import { detailGround, groundTime, waterNormal, groundTex, WET } from './groundTex';
+import { detailGround, groundTime, waterNormal, groundTex, WET, PUD } from './groundTex';
 import { antiTile, setAntiTileQuality } from './antiTile';
 import { breezeTime, leafClear } from './breeze';
 import { LAMP, Lamps, type MateLamp } from './lamps';
@@ -613,6 +613,11 @@ export class Possess {
         scene.environment = rt.texture; scene.environmentIntensity = war ? 0.45 : lk?.env ?? 0.6; this.envRT = rt; this.night?.envLoaded();
       }, undefined, (e) => console.warn('hdri', e));
     }
+    { // t251: how much of the last shower is still standing. Before the ground's shaders are built
+      PUD.on = this.gfx.on.puddles && this.vm.quality !== 'low' && !war; PUD.rain.value = { morning: 1, day: 0.3, dusk: 0.6, sunset: 0.55, night: 0.8 }[g.light];
+      PUD.sky.value = null; PUD.cover.value = 0; PUD.crop.value = SKY_PHOTO.crop; PUD.tint.value.setHex(lk?.photo ?? 0xffffff); PUD.hor.value.setHex(lk?.hor ?? SKY_PHOTO.horizon); PUD.zen.value.setHex(lk?.zen ?? 0x5f97cf);
+      if (g.light === 'night') { PUD.hor.value.setHex(0x26344f); PUD.zen.value.setHex(0x0c1426); }
+    }
     const T = g.map.terrain, flora: FloraItem[] = [];
     if (T) { this.buildTerrain(W, D, flora); } else {
     // floor: the map image itself (lanes, paths and decor are painted into it)
@@ -786,6 +791,7 @@ export class Possess {
       new THREE.TextureLoader().load(assetUrl('assets/tex/sky_photo.webp'), (t) => {
         if (!this.alive) { t.dispose(); return; }
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; pm.map = t; pm.opacity = lk?.cover ?? 1; pm.transparent = !!lk; pm.needsUpdate = true; this.vm.skyPhoto = true;
+        if (!this.night) { PUD.sky.value = t; PUD.rot.value = pd.rotation.y; PUD.cover.value = lk?.cover ?? 1; }
       }, undefined, (e) => console.warn('sky photo', e));
       sky.add(pd);
     }
@@ -833,7 +839,7 @@ export class Possess {
     // 2026-11-25 wet shore: per-map wet band / spray-soak heights (El Morro: tall Atlantic spray + algae film; Cabras: wet sand)
     const mo = ocean.kind === 'morro';
     WET.on.value = 1; WET.sea.value = T.water; WET.time.value = 0; WET.reach.value = mo ? 7 : 9; WET.bandH.value = mo ? 1.2 : 0.75; WET.sprayH.value = mo ? 5.5 : 1.5; WET.algae.value = mo ? 1 : 0.25;
-    WET.sun.value.copy(this.sunDir).normalize(); WET.sunCol.value.set(this.isWar ? 0xffb878 : lk?.glint ?? 0xffe6c4); WET.sky.value.set(this.isWar ? 0x9b9387 : lk?.hor ?? 0xdde4df); WET.gloss.value = this.isWar ? 0.7 : 1;
+    WET.sun.value.copy(this.sunDir).normalize(); WET.sunCol.value.set(this.isWar ? 0xffb878 : lk?.glint ?? 0xffe6c4); WET.sky.value.set(this.isWar ? 0x9b9387 : lk?.hor ?? 0xdde4df); WET.gloss.value = this.isWar ? 0.7 : 1; if (g.light === 'night') { WET.sunCol.value.set(0x8fa6d8); WET.sky.value.set(0x26344f); } // (wet rock used to shine with noon's sky at night)
     this.vm.wet = { on: 1, meshes: 0, verts: 0, band: 0, soaked: 0, tall: 0, bakes: 0, ms: 0 }; this.bakeWet(floor);
     const spray = new Spray(ocean, ocean.kind, this.isWar); scene.add(spray.points); this.spray = spray; if (lk) { const u = (spray.points.material as THREE.ShaderMaterial).uniforms; u.uCol.value.setHex(lk.foam); u.uShade.value.setHex(lk.mist); } this.vm.spray = spray.info;
     const sea2 = new THREE.Mesh(new THREE.PlaneGeometry(SEA, SEA).rotateX(-Math.PI / 2), lam(0x1c2c2e)); sea2.position.set(W / 2, this.real ? T.off - 0.3 : -1.7, D / 2); scene.add(sea2);
@@ -2366,7 +2372,7 @@ export class Possess {
     this.vm.fineOk = this.fineOk;
   }
   /** t248 test hook: settings, frame times, GPU time per pass, resolution scale. */
-  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
+  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, puddles: PUD.on ? { rain: PUD.rain.value, sky: !!PUD.sky.value } : null, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
   /** t108 test hook: most texture samplers any linked program uses vs the GPU limit. */
   samplerAudit() {
     const gl = this.renderer.getContext(); let max = 0, name = '';
