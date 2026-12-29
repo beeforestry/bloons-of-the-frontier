@@ -9,7 +9,7 @@ jobs:
     name: ${{ matrix.ref }} ${{ matrix.t }}${{ matrix.n }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    strategy: { fail-fast: false, matrix: { ref: [main, feat/craters, feat/crowds], t: [los, horde], n: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { ref: [feat/crowds], t: [blocks], n: [1, 2] } }
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
@@ -18,4 +18,4 @@ jobs:
       - run: |
           npm ci --no-audit --no-fund && npm run build
           npm i --no-save --no-audit --no-fund playwright@1.56.1 && npx playwright install --with-deps chromium
-      - run: node tests/e2e_${{ matrix.t }}.mjs ${{ matrix.t == 'los' && '--no-shots' || '' }}
+      - run: node tests/e2e_${{ matrix.t }}.mjs ${{ '--no-shots' }}
