@@ -292,7 +292,8 @@ export class Renderer {
     }
     for (const p of g.projectiles) if (this.inView(p.x, p.y, 40 + p.height)) this.projectile(p, gdt);
     for (const a of g.acids) this.acid(a);
-    this.fx2dDt = gdt; this.fx2d.cap = this.quality >= 2 ? 260 : 700; this.fx2d.update(gdt);
+    const fewFx2d = mob || this.quality >= 2 || g.enemies.length > 90;
+    this.fx2dDt = gdt; this.fx2d.cap = fewFx2d ? 260 : 700; this.fx2d.reduceFlash = !!g.reduceFlash; this.fx2d.update(gdt);
     this.fx2d.drawGround(c);
     this.parts.update(gdt);
     this.parts.draw(c, this.vx0 - 20, this.vy0 - 20, this.vx1 + 20, this.vy1 + 20);
@@ -1588,7 +1589,7 @@ export class Renderer {
       c.fillStyle = '#7cc4ff'; for (let i = 0; i < 2; i++) { const t = (time * 1.6 + i * 0.5) % 1; c.globalAlpha = 1 - t; c.beginPath(); c.arc(e.x + (i ? rx * 0.4 : -rx * 0.35), e.y + ry * 0.4 + t * 12, 2.2, 0, 7); c.fill(); } c.globalAlpha = 1;
     }
     if (s.burn > 0) { // flicker + rising embers + animated flame tongues and smoke (reel (a) Effects)
-      if (this.fx2dDt > 0) this.fx2d.burn(e.x, e.y, w, h, this.fx2dDt, this.quality >= 2 ? 0.5 : 1);
+      if (this.fx2dDt > 0) this.fx2d.burn(e.x, e.y, w, h, this.fx2dDt, this.fx2d.cap <= 260 ? 0.5 : 1);
       c.globalAlpha = 0.5 + 0.2 * Math.sin(time * 19); this.additive(IMG.fx_boom_fire, e.x, e.y - h * 0.15, Math.max(18, w * 0.7), time * 2, 0.5); c.globalAlpha = 1;
       c.fillStyle = '#ffb347'; for (let i = 0; i < 3; i++) { const t = (time * 1.3 + i * 0.33) % 1; c.globalAlpha = 1 - t; c.beginPath(); c.arc(e.x + Math.sin(i * 2.4 + time * 3) * rx * 0.5, e.y - t * h * 0.7, 1.8, 0, 7); c.fill(); } c.globalAlpha = 1;
     }
@@ -1793,7 +1794,7 @@ export class Renderer {
         if (k < 0.5) { c.globalAlpha = (1 - k * 2) * 0.55 * rf; c.strokeStyle = '#ffe2a8'; c.lineWidth = 3; c.beginPath(); c.arc(e.x, e.y, R * (0.4 + k * 1.6), 0, 7); c.stroke(); }
         c.globalAlpha = 1 - k; c.fillStyle = '#2a2420';
         for (let i = 0; i < 8; i++) { const a = i * 0.785 + R * 0.1, d = R * (0.2 + k * 1.1); c.fillRect(e.x + Math.cos(a) * d - 2, e.y + Math.sin(a) * d + k * k * 18 - 2, 4, 4); }
-        if (!this.fx2dSeen.has(e)) { this.fx2dSeen.add(e); this.fx2d.explosion(e.x, e.y, R, e.kind === 'boom_fire', rf, this.quality >= 2 ? 0.5 : 1); }
+        if (!this.fx2dSeen.has(e)) { this.fx2dSeen.add(e); this.fx2d.explosion(e.x, e.y, R, e.kind === 'boom_fire', rf, this.fx2d.cap <= 260 ? 0.5 : 1); }
         c.globalAlpha = 1;
         if (im) this.additive(im, e.x, e.y, R * 2.1 * (0.55 + 0.6 * k), k * 0.6, (1 - k * k) * rf * 0.55); else this.ringAt(e.x, e.y, R, '#ffa040', 4);
         break;
@@ -1806,7 +1807,7 @@ export class Renderer {
         }
         if (k < 0.22) this.additive(this.parts.glow(0xffd890), e.x, e.y, R * 5 * (1 - k * 2), 0, (1 - k / 0.22) * rf);
         if (k < 0.45) { const q = k / 0.45; c.globalAlpha = (1 - q) * 0.8; c.strokeStyle = '#ffe9c0'; c.lineWidth = 5 * (1 - q) + 1; c.beginPath(); c.ellipse(e.x, e.y, R * (0.35 + 0.8 * q), R * (0.35 + 0.8 * q) * 0.94, 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
-        if (!this.fx2dSeen.has(e)) { this.fx2dSeen.add(e); this.fx2d.explosion(e.x, e.y, R * 0.9, true, rf, this.quality >= 2 ? 0.5 : 1); } // reel (a) Effects: missile blasts get the flipbook fireball, smoke plume, embers and scorch too
+        if (!this.fx2dSeen.has(e)) { this.fx2dSeen.add(e); this.fx2d.explosion(e.x, e.y, R * 0.9, true, rf, this.fx2d.cap <= 260 ? 0.5 : 1); } // reel (a) Effects: missile blasts get the flipbook fireball, smoke plume, embers and scorch too
         { const w = k ** 0.85, dusk = Math.max(0, Math.min(1, (k - 0.12) * 6)); c.globalAlpha = 0.6 * dusk; this.frame(IMG.fx_blast_sh, 4, 4, w, e.x, e.y, R * 3.1 * 1.7); c.globalAlpha = 1; this.frame(IMG.fx_blast, 4, 4, w, e.x, e.y, R * 3.1, 0.56); } break; // (its own light drowns the shadow at first)
       }
       case 'acid': c.globalAlpha = 1; this.additive(IMG.fx_acid, e.x, e.y, (e.r ?? 24) * 2 * (0.6 + k * 0.6), 0, 1 - k); break;

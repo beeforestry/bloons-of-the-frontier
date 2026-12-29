@@ -1164,7 +1164,7 @@ export class Possess {
     const um = (matOf('cloth') as THREE.MeshStandardMaterial).clone(); // t219: no vertexColors: this body has none, so it came out black (instance colours need no flag)
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
     this.shotFx = new ShotFx(this.scene, this.fewFx);
-    this.vfx = new Vfx3D(this.scene, this.vm.quality, this.touch);
+    this.vfx = new Vfx3D(this.scene, !this.gfx.on.particles ? 'low' : this.vm.quality, this.touch);
     this.bitMesh = new THREE.InstancedMesh(chipGeo(), new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, flatShading: true }), 500);
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
@@ -3066,6 +3066,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.syncShots(dt);
     { // reel (a) Effects: burning enemies carry animated flames and smoke
       const V = this.vfx, c = this.camera.position;
+      V.reduceFlash = !!g.reduceFlash;
       if (!g.paused) for (const e of g.enemies) {
         if (!e.alive || !(e.el.burn > 0)) continue;
         const x = e.x * S, z = e.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 > 70 * 70) continue;

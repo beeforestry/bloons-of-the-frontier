@@ -13,14 +13,20 @@ function cvs(w: number, h = w) { const c = document.createElement('canvas'); c.w
 function tex(c: HTMLCanvasElement) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; }
 function rng(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 /** Tileable value noise (periodic lattice) so flipbook frames loop smoothly in time. */
+// Each lattice is deterministic and identical for every pixel: generate it only once.
+const noiseCache = new Map<number, (x: number, y: number) => number>();
 function noiseField(seed: number, period: number) {
+  const key = seed * 1024 + period, cached = noiseCache.get(key);
+  if (cached) return cached;
   const r = rng(seed), g = new Float32Array(period * period); for (let i = 0; i < g.length; i++) g[i] = r();
   const sm = (t: number) => t * t * (3 - 2 * t);
-  return (x: number, y: number) => {
+  const field = (x: number, y: number) => {
     const xi = Math.floor(x), yi = Math.floor(y), fx = sm(x - xi), fy = sm(y - yi);
     const at = (a: number, b: number) => g[((b % period + period) % period) * period + ((a % period + period) % period)];
     return (at(xi, yi) * (1 - fx) + at(xi + 1, yi) * fx) * (1 - fy) + (at(xi, yi + 1) * (1 - fx) + at(xi + 1, yi + 1) * fx) * fy;
   };
+  noiseCache.set(key, field);
+  return field;
 }
 function fbm(seed: number, x: number, y: number, tphase: number, oct = 4) {
   // time scrolls through a third noise axis by blending two slices
@@ -173,7 +179,7 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = `
-uniform sampler2D uMap; uniform float uAtlas; uniform float uSoft; uniform float uBoost;
+uniform sampler2D uMap; uniform float uAtlas; uniform float uSoft; uniform float uBoost; uniform float uDim;
 varying vec2 vUv; varying vec4 vCol; varying vec4 vTile; varying float vDist;
 vec4 tile(float f) {
   float fx = mod(f, 4.0), fy = floor(f / 4.0);
@@ -184,7 +190,7 @@ void main() {
   vec4 t;
   if (uAtlas > 0.5) { float f0 = floor(vTile.x), fr = vTile.x - f0; t = mix(tile(f0), tile(min(15.0, f0 + 1.0)), fr); }
   else t = texture2D(uMap, vUv);
-  float a = t.a * vCol.a;
+  float a = t.a * vCol.a * uDim;
   // near-camera fade so a particle crossing the lens never fills the screen
   a *= smoothstep(0.25, 1.1, vDist);
   if (a < 0.004) discard;
@@ -204,12 +210,12 @@ class Batch {
     for (const [nm, arr, s] of [['iPos', this.pos, 3], ['iSize', this.size, 4], ['iCol', this.col, 4], ['iTile', this.tile, 4], ['iVel', this.vel, 3]] as const) g.setAttribute(nm, new THREE.InstancedBufferAttribute(arr, s).setUsage(THREE.DynamicDrawUsage));
     g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: map }, uAtlas: { value: atlas ? 1 : 0 }, uSoft: { value: 0 }, uBoost: { value: boost } },
+      uniforms: { uMap: { value: map }, uAtlas: { value: atlas ? 1 : 0 }, uSoft: { value: 0 }, uBoost: { value: boost }, uDim: { value: 1 } },
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: additive === 'fire' ? THREE.CustomBlending : additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     });
-    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 8 : 7;
+    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = additive ? 8 : 7;
   }
   add(x: number, y: number, z: number, sx: number, sy: number, rot: number, streak: boolean, r: number, g: number, b: number, a: number, frame: number, vx: number, vy: number, vz: number) {
     if (this.n >= this.pos.length / 3) return; const i = this.n++;
@@ -217,7 +223,8 @@ class Batch {
     this.size.set([sx, sy, rot, streak ? 1 : 0], i * 4); this.col.set([r, g, b, a], i * 4); this.tile[i * 4] = frame;
     this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
   }
-  flush() {
+  flush(dim = 1) {
+    (this.mesh.material as THREE.ShaderMaterial).uniforms.uDim.value = dim;
     this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0;
     if (!this.n) return;
     for (const nm of ['iPos', 'iSize', 'iCol', 'iTile', 'iVel']) { const at = this.geo.attributes[nm] as THREE.InstancedBufferAttribute; at.clearUpdateRanges(); at.addUpdateRange(0, this.n * at.itemSize); at.needsUpdate = true; }
@@ -228,9 +235,12 @@ interface Decal { m: THREE.Mesh; t: number; life: number; r0: number; r1: number
 
 export class Vfx3D {
   readonly group = new THREE.Group();
+  private decalGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private fire: Batch; private glowB: Batch; private tongueB: Batch; private streakB: Batch; private smoke: Batch;
   private ps: P[] = []; private pool: P[] = []; private decals: Decal[] = []; private decalPool: Decal[] = [];
   private cap: number; private lowK: number;
+  /** Follows the Reduce flashing setting, including changes made while effects are alive. */
+  reduceFlash = false;
   private flames = new Map<number, { x: number; y: number; z: number; s: number; acc: number; smoke: number }>();
   /** Counters for tests. */
   stats = { explosions: 0, sparks: 0, arcs: 0, flames: 0, spawned: 0 };
@@ -268,12 +278,13 @@ export class Vfx3D {
     if (!d) {
       if (this.decals.length >= max) { d = this.decals.shift(); }
       else {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        const m = new THREE.Mesh(this.decalGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
         m.renderOrder = 2; this.group.add(m); d = { m, t: 0, life: 1, r0: 1, r1: 1, kind, a: 1 };
       }
     }
     const dd = d!; const mat = dd.m.material as THREE.MeshBasicMaterial;
-    mat.map = kind === 'ring' ? ring() : scorch(); mat.blending = kind === 'ring' ? THREE.AdditiveBlending : THREE.NormalBlending; mat.needsUpdate = true;
+    const map = kind === 'ring' ? ring() : scorch();
+    if (mat.map !== map) { mat.map = map; mat.blending = kind === 'ring' ? THREE.AdditiveBlending : THREE.NormalBlending; mat.needsUpdate = true; }
     dd.m.position.set(x, y + (kind === 'ring' ? 0.06 : 0.03), z); dd.m.rotation.y = Math.random() * 6.28; dd.m.visible = true;
     dd.t = 0; dd.life = life; dd.r0 = r0; dd.r1 = r1; dd.kind = kind; dd.a = a; this.decals.push(dd);
   }
@@ -316,8 +327,8 @@ export class Vfx3D {
       this.spawn({ k: K.Glow, x, y: yc, z, vx: Math.cos(a) * sp, vy: R * (1 + q() * 1.5), vz: Math.sin(a) * sp, life: 1.0 + q() * 0.9, s0: 0.08 + R * 0.03, s1: 0.03, grav: 3.5, drag: 0.6, r: 1, g: 0.55, b: 0.15, er: 0.6, eg: 0.1, eb: 0.02 });
     }
     // ground shockwave + scorch
-    this.decal('ring', x, gy, z, R * 0.4, R * 1.9, 0.42, 0.7 * dim);
-    if (R >= 0.9) this.decal('scorch', x, gy, z, R * 1.5, R * 1.6, 9, 0.8);
+    if (y - gy < Math.max(3, R * 2)) this.decal('ring', x, gy, z, R * 0.4, R * 1.9, 0.42, 0.7 * dim);
+    if (R >= 0.9 && y - gy < Math.max(3, R * 2)) this.decal('scorch', x, gy, z, R * 1.5, R * 1.6, 9, 0.8);
   }
 
   /** Bullet / metal hit: hot impact flash, ricochet sparks as streaks, a little dust. */
@@ -411,7 +422,7 @@ export class Vfx3D {
         case K.Glow: {
           if (p.f0 <= -2) { // oriented electric segment: project its direction onto the screen
             const sx = p.vx * crx + p.vy * cry + p.vz * crz, sy = p.vx * cux + p.vy * cuy + p.vz * cuz;
-            const rot = Math.atan2(sy, sx), flick = 0.75 + 0.25 * Math.sin(this.clock * 90 + p.x * 7);
+            const rot = Math.atan2(sy, sx), flick = this.reduceFlash ? 0.85 : 0.75 + 0.25 * Math.sin(this.clock * 90 + p.x * 7);
             const wide = p.f0 === -2;
             G.add(p.x, p.y, p.z, s, wide ? 0.22 : 0.06, rot, false, r, g, b, p.a * (1 - u) * flick, 0, 0, 0, 0);
           } else G.add(p.x, p.y, p.z, s, s, 0, false, r, g, b, p.a * (1 - u), 0, 0, 0, 0);
@@ -419,14 +430,15 @@ export class Vfx3D {
         }
       }
     }
-    F.flush(); G.flush(); T.flush(); S.flush(); M.flush();
+    const dim = this.reduceFlash ? 0.55 : 1;
+    F.flush(dim); G.flush(dim); T.flush(dim); S.flush(dim); M.flush();
     // decals
     for (let i = this.decals.length - 1; i >= 0; i--) {
       const d = this.decals[i]; d.t += dt; const u = d.t / d.life;
       if (u >= 1) { d.m.visible = false; this.decalPool.push(d); this.decals.splice(i, 1); continue; }
       const s = d.r0 + (d.r1 - d.r0) * (d.kind === 'ring' ? 1 - (1 - u) ** 2 : Math.min(1, u * 8));
       d.m.scale.set(s, 1, s);
-      (d.m.material as THREE.MeshBasicMaterial).opacity = d.a * (d.kind === 'ring' ? (1 - u) ** 1.5 : u < 0.7 ? 1 : (1 - u) / 0.3);
+      (d.m.material as THREE.MeshBasicMaterial).opacity = d.a * (d.kind === 'ring' && this.reduceFlash ? 0.55 : 1) * (d.kind === 'ring' ? (1 - u) ** 1.5 : u < 0.7 ? 1 : (1 - u) / 0.3);
     }
   }
 }

@@ -1,14 +1,20 @@
 // Procedural effect textures for the 2D map view (project-authored, generated once on a canvas).
 function cvs(w: number, h = w) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function rng(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+// Each lattice is deterministic and identical for every pixel: generate it only once.
+const noiseCache = new Map<number, (x: number, y: number) => number>();
 function noiseField(seed: number, period: number) {
+  const key = seed * 1024 + period, cached = noiseCache.get(key);
+  if (cached) return cached;
   const r = rng(seed), g = new Float32Array(period * period); for (let i = 0; i < g.length; i++) g[i] = r();
   const sm = (t: number) => t * t * (3 - 2 * t);
-  return (x: number, y: number) => {
+  const field = (x: number, y: number) => {
     const xi = Math.floor(x), yi = Math.floor(y), fx = sm(x - xi), fy = sm(y - yi);
     const at = (a: number, b: number) => g[((b % period + period) % period) * period + ((a % period + period) % period)];
     return (at(xi, yi) * (1 - fx) + at(xi + 1, yi) * fx) * (1 - fy) + (at(xi, yi + 1) * (1 - fx) + at(xi + 1, yi + 1) * fx) * fy;
   };
+  noiseCache.set(key, field);
+  return field;
 }
 function fbm(seed: number, x: number, y: number, tphase: number, oct = 4) {
   let v = 0, amp = 0.5, f = 1, norm = 0;
