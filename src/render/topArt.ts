@@ -19,15 +19,18 @@ export const TOP_KEEP = { px: LEAN ? 20e6 : 60e6, idle: 12000, near: 4000, far: 
 /** The sheet of a unit's look: undefined = on its way (or there is none by that name: ask `TOP` first), null = it can't be had. */
 export function topArt(key: string): TopArt | undefined | null {
   const got = ready.get(key); if (got) { got.used = performance.now(); return got; } const s = TOP[key]; if (!s) return null; const im = lazyImg('top/' + key); if (!im) return im;
-  const now = performance.now(), t: TopArt = { key, im, k: 1, s, used: now, near: LEAN ? now - TOP_KEEP.near + 500 : now }; ready.set(key, t); return t;
+  const now = performance.now(), t: TopArt = { key, im, k: 1, s, used: now, near: -1e9 }; ready.set(key, t); return t;
 }
 const ready = new Map<string, TopArt>();
 const px = (im: Img) => im.width * im.height, size = (t: TopArt): number => px(t.im) + (t.half && t.half !== t.im ? px(t.half) : 0) + [...(t.tints?.values() ?? [])].reduce((n, q) => n + px(q.im), 0);
+/** What is kept, for tests. */
+export const topKept = () => [...ready].map(([k, t]) => `${k} ${t.k} ${(size(t) / 1e6).toFixed(2)}`);
 /** Pixels held now. */
 export const topHeld = () => { let n = 0; for (const t of ready.values()) n += size(t); return n; };
+function lean(t: TopArt, now: number) { if (t.k === 1 && now - t.near > TOP_KEEP.near) { t.im = halfOf(t); t.k = 0.5; dropImg('top/' + t.key); } }
 /** Now and then: let big pictures go that nobody looks at up close, and sheets of units that are gone. */
 export function tidyTop() {
-  const now = performance.now(); if (LEAN) for (const t of ready.values()) if (t.k === 1 && now - t.near > TOP_KEEP.near) { t.im = halfOf(t); t.k = 0.5; dropImg('top/' + t.key); }
+  const now = performance.now(); if (LEAN) for (const t of ready.values()) lean(t, now);
   let n = topHeld(); if (n <= TOP_KEEP.px) return;
   for (const [k, t] of [...ready].sort((a, b) => a[1].used - b[1].used)) { if (n <= TOP_KEEP.px || now - t.used < TOP_KEEP.idle) break; n -= size(t); ready.delete(k); dropImg('top/' + k); }
 }
@@ -37,7 +40,7 @@ export function halfOf(t: TopArt): Img {
 }
 /** The picture to draw from and its scale. `size` = screen px per picture px. */
 export function pick(t: TopArt, size: number): [Img, number] {
-  if (size < TOP_KEEP.far) return [halfOf(t), 0.5]; t.near = performance.now();
+  if (size < TOP_KEEP.far) { if (LEAN && t.k === 1 && ready.get(t.key) === t) lean(t, performance.now()); return [halfOf(t), 0.5]; } t.near = performance.now();
   if (t.k < 1 && ready.get(t.key) === t) { const im = lazyImg('top/' + t.key); if (im) { t.im = im; t.k = 1; } } return [t.im, t.k]; // (zoomed in: the big one comes back, the small one serves until then)
 }
 /** The same unit in another colour (hypnotized), made from the small copy. */

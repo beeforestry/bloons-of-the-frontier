@@ -937,7 +937,7 @@ export class Renderer {
   }
   /** A unit from above: soft dark where it touches the ground, its shadow down the sun's way, then itself. `up` = px it flies above the ground. Lit up when it is hit. */
   private drawTop(t: TopArt, pose: number, heading: number, x: number, y: number, k: number, wide: number, up = 0, flash = 0, col?: string, feet = true) {
-    const c = this.ctx, ga = c.globalAlpha, plain = !feet && this.quality >= 2; if (!feet && this.quality) heading = Math.round(heading / (TAU / t.s.n)) * (TAU / t.s.n); // (a slow device: bugs turn in steps, then their shadow is a plain spot)
+    const c = this.ctx, ga = c.globalAlpha, plain = !feet && this.quality >= 2; if (!feet && (this.quality || this.g.enemies.length > 60)) heading = Math.round(heading / (TAU / t.s.n)) * (TAU / t.s.n); // (a crowd or a slow device: bugs turn in steps; a very slow one: their shadow is a plain spot)
     if (plain || (!up && feet)) this.shadowAt(x + SUN.x * up, y + SUN.y * up, wide * 0.42, wide * 0.34, 0.34);
     if (!plain) { c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; } y -= up * LIFT; if (col) t = tinted(t, col); this.putTop(c, t, pose, heading, x, y, k);
     if (flash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * Math.min(1, flash); this.putTop(c, t, pose, heading, x, y, k); c.globalCompositeOperation = 'source-over'; c.globalAlpha = ga; }
