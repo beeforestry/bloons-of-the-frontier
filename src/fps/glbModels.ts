@@ -44,7 +44,7 @@ function loadScene(name: string): Promise<THREE.Group> {
     p = hasSkin(id) && !name.endsWith('@sc') ? loadSkin(id, name !== id).catch((err) => { console.warn('skin', id, err); return sculpt(); }).then((g) => { skinReady.add(id); return shade(g); }) : Promise.resolve(shade(sculpt()));
     sceneCache.set(name, p);
   }
-  if (!p && !OLD_CREATURES && isBloonModel(name)) sceneCache.set(name, p = Promise.resolve(bloonModel(name))); // t249
+  if (!p && !OLD_CREATURES && isBloonModel(name)) { const m = bloonModel(name); if (name === 'bloon_moab') groundBounce((m.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial); sceneCache.set(name, p = Promise.resolve(m)); } // t249, t251
   if (!p && name === 'bramble') sceneCache.set(name, p = brambleTemplate());
   if (!p && name === 'weaver') sceneCache.set(name, p = weaverTemplate());
   if (!p) {

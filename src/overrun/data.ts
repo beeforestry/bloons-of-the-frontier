@@ -108,7 +108,7 @@ export const HIVE_AI = { max: 7, first: 10, gap: 15, wait: 7, safe: 3, /** share
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_WILD.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { bramble: 90, rift_lancer: 40, rift_carrier: 150, vine_wall: 10, vine_bomb: 12, scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, gargoyle: 25, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
+export const OV_POINTS: Record<string, number> = { bramble: 90, rift_lancer: 40, rift_carrier: 150, hive_nest: 200, vine_wall: 10, vine_bomb: 12, scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, gargoyle: 25, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
 /** t230: balloons in survival: health of each layer, metres per second, and what it does to whoever it bursts on (the Sky Colossus rams). */
 export const OV_BLOONS: Record<string, { hp: number; mps: number; burst: number }> = {
   red: { hp: 40, mps: 3.2, burst: 7 }, blue: { hp: 45, mps: 3.8, burst: 8 }, green: { hp: 50, mps: 4.4, burst: 9 }, yellow: { hp: 55, mps: 5.4, burst: 10 }, pink: { hp: 60, mps: 6, burst: 11 },

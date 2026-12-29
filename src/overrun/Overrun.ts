@@ -4,6 +4,7 @@ import { RIFT } from '../game/rift';
 import { callOf } from '../net/names';
 import { Balloons, flock, isBalloon } from './balloons';
 import { Wasps, isWasp } from './wasps';
+import { Nests } from './nests';
 import { standH, floorH, hasFine, roofOf, inRoof } from '../data/terrain';
 /** t176: hunting monsters in Overrun / Survival / Hive Rounds move 30% slower, so they are easier to track and kite on touch. */
 export const FP_MOB_SPEED = 0.7;
@@ -176,14 +177,14 @@ export class Overrun {
   guarded(u: Unit) { const p = this.player(u.squad.owner); return !!p && this.safeLeft(p) > 0; }
   survivors() { return this.players.filter((p) => p.role === 'survivor'); }
   /** t240: how many the hive sizes itself for (never 0). */
-  private crew() { return Math.max(1, this.survivors().length); }
+  crew() { return Math.max(1, this.survivors().length); }
   downed() { return this.players.filter((p) => p.role === 'down'); }
   nameOf(p: OvPlayer): string { return p.hive ? HIVE_AI.names[(p.pid - 20) % HIVE_AI.names.length] : p.bot ? ovUnit(p.cls).name : callOf(p.pid); }
   /** px from metres on this map. */
   px(m: number) { return m / this.S; }
   /** A line in everyone's event feed. */
   tell(text: string) { this.say(text); }
-  private say(text: string, hive = false) { this.feed.push(hive ? [++this.feedN, text, 1] : [++this.feedN, text]); if (this.feed.length > 6) this.feed.shift(); if (!hive || this.onHive) this.onFeed(text); }
+  say(text: string, hive = false) { this.feed.push(hive ? [++this.feedN, text, 1] : [++this.feedN, text]); if (this.feed.length > 6) this.feed.shift(); if (!hive || this.onHive) this.onFeed(text); }
   /** t237: seconds of spawn protection a player has left. */
   safeLeft(p: OvPlayer) { if (!this.host) return Math.max(0, p.safe ?? 0); const o = p.role === 'turned' ? p.enemy : p.unit; return o?.alive ? Math.max(0, o.safeUntil - this.g.time) : 0; }
   /** t237: the hive's own news (who rose as what) is not for survivors: a player among the bugs stays hidden until they fall. */
@@ -624,7 +625,7 @@ export class Overrun {
     return this.landNear({ x: c.x + 500, y: c.y });
   }
   /** t230: balloons (see balloons.ts). */
-  balloons = new Balloons(this); readonly wasps = new Wasps(this); raid = false; private colossusCame = false;
+  balloons = new Balloons(this); readonly wasps = new Wasps(this); /** t251 */ readonly nests = new Nests(this); raid = false; private colossusCame = false;
   private spawnFlock(at: Vec, prog: number, biteK: number, pay: number, max: number): number {
     const ids = flock(prog).slice(0, max); ids.forEach((id, i) => this.balloons.spawn(id, { x: at.x + Math.cos(i * 2.1) * this.px(1.6 * Math.sqrt(i)), y: at.y + Math.sin(i * 2.1) * this.px(1.6 * Math.sqrt(i)) }, 1, undefined, biteK, pay)); return ids.length;
   }
@@ -686,7 +687,7 @@ export class Overrun {
   private get wildN() { let n = this.g.rifts.aboard; // t246: whoever is still in the air, too
     for (const e of this.mobs) if (e.ov.mother == null) n++; return n; }
   /** t190: whatever of the hive a Charmcap may turn; t235: Brutes, bosses, worms and balloons too, only never another player. */
-  charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0 && !e.data.vine; }
+  charmable(e: Enemy) { return this.mobs.has(e) && !e.manual && e.turnedBy < 0 && !e.data.vine && !e.data.nest; }
   /** t190: a charmed bug leaves the hive: it stops counting towards the round and pays like a kill. */
   onCharmed(e: Enemy) {
     if (!this.mobs.delete(e)) return; e.ov.windup = undefined; this.powers.release(e); const pts = Math.max(1, Math.round(((OV_POINTS[e.data.id] ?? 10) + (this.hiveRounds ? RND.killPts : 0)) * (e.ov.pay ?? 1)));
@@ -766,6 +767,7 @@ export class Overrun {
     for (const e of [...this.mobs]) if (!e.alive) {
       this.mobs.delete(e);
       if (e.data.id === 'boss_worms') this.shed(e, KING.death);
+      if (e.data.nest) this.nests.blown(e); // t251
       if (e.data.id === 'moab') { this.balloons.spill(e); this.say('💥 The Sky Colossus is down!'); this.g.shake(12); }
       if (e === this.brute) { this.brute = null; this.say('💀 The Hive Brute is down!'); this.g.shake(10); }
       if (e.splitDone && !e.isSplitChild) continue; // split parent hands its kill points to its two children
@@ -829,6 +831,7 @@ export class Overrun {
     if (this.endless) { if (!this.noSpawn && (this.weaverCame ? (this.weaverT -= dt) <= 0 : this.elapsed >= ENDLESS.bossFirst)) { this.weaverCame = true; this.weaverT = ENDLESS.bossEvery; this.spawnBosses(1 + Math.floor(this.elapsed / ENDLESS.bossMore), prog); } }
     else if (!this.noSpawn) { let n = 0; while (this.bossStep < SURV.bossAt.length && prog >= SURV.bossAt[this.bossStep][0]) n = SURV.bossAt[this.bossStep++][1]; if (n) this.spawnBosses(n, prog); }
     if (!this.colossusCame && !this.noSpawn && prog >= RAID.bossAt) { this.colossusCame = true; this.spawnColossus((1 + 0.25 * (this.crew() - 1)) * this.late); }
+    if (!this.noSpawn) this.nests.step(dt, this.left, this.final); // t251
     // supply drops
     if (this.drop) { this.drop.t -= dt; if (this.drop.t <= 0) { this.clearDrop(); this.say('📦 The hive took the supply drop'); } }
     else if ((this.dropT -= dt) <= 0) { this.dropT = SURV.dropEvery; if (this.left > 25) this.landDrop(prog); }
@@ -883,16 +886,21 @@ export class Overrun {
     e.ov.brute = true; this.brute = e;
     this.say('🪲 A HIVE BRUTE leads the surge!');
   }
+  /** t251: the horde holds back for `s` seconds (a surge goes on). */
+  calm(s: number) { if (!this.surging) this.spawnT = Math.max(this.spawnT, s); }
+  /** On the map, dry, open ground that somebody at `from` can walk to. */
+  reachable(from: Vec, q: Vec): boolean {
+    const g = this.g; if (q.x < 40 || q.y < 40 || q.x > g.map.width - 40 || q.y > g.map.height - 40) return false;
+    if (!g.walkable(q.x, q.y) || !g.grid.isLandAt(q.x, q.y) || this.gateBlocks(from.x, from.y, q.x, q.y)) return false;
+    return !(this.flow?.ready && !this.flow.clear(from.x, from.y, q.x, q.y) && this.flow.dir(q.x, q.y) == null);
+  }
   /** Drop a supply crate 18-40 m from a survivor, on open walkable ground, with a few bugs already on it. */
   private landDrop(prog: number) {
     const g = this.g, sv = this.survivors().filter((p) => p.unit?.alive), who = (sv.filter((p) => !p.bot)[0] ?? sv[0])?.unit; if (!who) return;
     let at: Vec | null = null;
     for (let i = 0; i < 60 && !at; i++) {
       const a = Math.random() * Math.PI * 2, r = this.px(SURV.dropMinM + Math.random() * (SURV.dropMaxM - SURV.dropMinM)), q = { x: who.x + Math.cos(a) * r, y: who.y + Math.sin(a) * r };
-      if (q.x < 40 || q.y < 40 || q.x > g.map.width - 40 || q.y > g.map.height - 40) continue;
-      if (!g.walkable(q.x, q.y) || !g.grid.isLandAt(q.x, q.y) || this.gateBlocks(who.x, who.y, q.x, q.y)) continue;
-      if (this.flow?.ready && !this.flow.clear(who.x, who.y, q.x, q.y) && this.flow.dir(q.x, q.y) == null) continue; // somewhere a survivor can walk to
-      at = q;
+      if (this.reachable(who, q)) at = q; // somewhere a survivor can walk to
     }
     if (!at) at = this.landNear({ x: who.x + this.px(20), y: who.y });
     this.drop = { x: at.x, y: at.y, t: SURV.dropLife }; this.stations = [...this.stations.filter((s) => s.id !== OV_DROP.id), { id: OV_DROP.id, x: at.x, y: at.y }];
@@ -1075,7 +1083,8 @@ export class Overrun {
     if (n > 0) g.sfx('splat', e.x, e.y);
   }
   private stepHunt(g: Game, e: Enemy, dt: number) {
-    const ov = e.ov, d = e.data; if (d.vine === 'wall') { if (this.host) g.vines.tend(e, dt); return; } if (d.id === 'bramble') g.vines.think(e, dt); // t244
+    const ov = e.ov, d = e.data; if (d.vine === 'wall') { if (this.host) g.vines.tend(e, dt); return; } if (d.nest) { if (this.host) this.nests.tend(e, dt); return; } // t251
+     if (d.id === 'bramble') g.vines.think(e, dt); // t244
     ov.biteCd -= dt; ov.abilCd -= dt; ov.dashT -= dt; if (ov.abil2Cd != null) ov.abil2Cd -= dt; if (ov.abil3Cd != null) ov.abil3Cd -= dt;
     if (this.host && d.boss && !e.manual && !e.ally && (d.webber || ovMonster(d.id).fly) && (ov.abil3Cd ??= 11) <= 0) { const o = this.nearest(e); if (o && dist(o, e) < this.px(d.webber ? 25 : 9)) this.monsterAbility(g, e, 3); } // t237: the two that do not stop to gather
     const wild = !!d.boss && e.turnedBy < 0 && d.id !== 'moab'; // t237: the hive's own bosses play by the same rules as a player's

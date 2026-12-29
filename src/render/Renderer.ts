@@ -1271,6 +1271,7 @@ export class Renderer {
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
     if (d.id === 'worm_swarm' || d.id === 'boss_worms') { this.drawWormSwarm(e, time); return; }
     if (d.vine === 'wall') { this.vineWall(e); return; }
+    if (d.nest) { this.nest(e, time); return; } // t251
     if (d.ship) { this.riftShip(e, time); return; }
     const bug = d.family === 'bug';
     if (!im) { c.fillStyle = d.color; c.beginPath(); c.arc(e.x, e.y, d.radius, 0, 7); c.fill(); return; }
@@ -1432,6 +1433,14 @@ export class Renderer {
     c.stroke();
   }
 
+  /** t251: a hive nest: it swells out of the ground, breathes, and its throat flares when a brood is about to crawl out. */
+  private nest(e: Enemy, time: number) {
+    const c = this.ctx, im = IMG.hive_nest; if (!im) return; const m = this.g.map.mpp ?? 0.05, [w, h] = this.fitWH(im, 6.2 / m), k = e.hp / e.maxHp, beat = 0.5 + 0.5 * Math.sin(time * (2.2 + 3 * (1 - k)));
+    this.shadowAt(e.x, e.y + h * 0.06, w * 0.52, h * 0.36, 0.45);
+    c.save(); c.translate(e.x, e.y + h * 0.42); c.scale(1 + 0.015 * beat, 0.9 + 0.1 * k + 0.02 * beat); c.drawImage(im, -w / 2, -h, w, h); if (e.hitFlash > 0) { c.globalAlpha = Math.min(1, e.hitFlash * 8) * 0.6; c.drawImage(this.fl(im), -w / 2, -h, w, h); } c.restore(); c.globalAlpha = 1;
+    this.riftGlow(e.x, e.y - h * 0.2, w * (0.24 + 0.06 * beat), 0.35 + 0.3 * beat, '255,150,50');
+    this.bar(e.x, e.y - h * 0.68, 44, k, '#ff9a2e', e.uid);
+  }
   /** t244: a vine barrier: the painted wall growing out of the ground, holed once it is half gone, its green net flashing when hit. */
   private vineWall(e: Enemy) {
     const c = this.ctx, k = e.hp / e.maxHp, im = IMG[k < 0.5 ? 'vine_wall_hurt' : 'vine_wall'] ?? IMG.vine_wall; if (!im) return;
