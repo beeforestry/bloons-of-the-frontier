@@ -61,7 +61,7 @@ type Place = {
   pitch?: number;
 };
 
-const MORRO: Place[] = [
+export const MORRO: Place[] = [
   // Santa Barbara battery (upper north-west terreplein, ~42.5 m), guns pointing out to the ocean
   { name: 'ph_cannon_01', x: 2290, y: 1175, ry: Math.PI + 0.1, s: 1.6 },
   { name: 'ph_cannon_01', x: 2350, y: 1176, ry: Math.PI + 0.3, s: 1.6 },
@@ -114,7 +114,7 @@ const MORRO: Place[] = [
   { name: 'gp_royal_palm', x: 2058, y: 1722, ry: 1.1, s: 9.0 },
 ];
 
-const CABRAS: Place[] = [
+export const CABRAS: Place[] = [
   // south shore by El Canuelo: rowboat moored in the shallows
   { name: 'oad_rowboat', x: 640, y: 1560, ry: 1.2, s: 1.25, mode: 'water', draft: 0.25 },
   // shore supplies

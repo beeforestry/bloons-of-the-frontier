@@ -55,6 +55,10 @@ body.ov-mode #wave-info, body.ov-mode #wave-preview, body.ov-mode #powers, body.
 body.ov-mode #credits, body.ov-mode #scrap-stat, body.ov-mode #lives, body.ov-mode #pop, body.ov-mode #tech-stat, body.ov-mode #energy, body.ov-mode #orbs-stat, body.ov-mode #wave, body.ov-mode #mode-hint { display: none !important; }
 body.ov-mode.possess-on .ps-top { display: none !important; }
 body.ov-mode #layout { grid-template-columns: 1fr !important; }
+/* Landscape phones lay the TD screen out as powers | map | drawer. With the columns forced to one, the map's named area
+   fell into an implicit column of width 0 and the survival tactical map was never shown (nor tappable). */
+body.ov-mode #layout { grid-template-areas: none !important; grid-template-rows: minmax(0, 1fr) !important; }
+body.ov-mode #stage { grid-area: auto !important; grid-column: 1 !important; grid-row: 1 !important; width: 100%; height: 100%; }
 body.ov-mode #topbar > * { visibility: hidden; }
 @media (max-width: 700px) { .ov-pick img { width: 72px; height: 72px; } .ov-pick p { display: none; } .ov-chip { font-size: 12px; padding: 3px 8px; } }
 
