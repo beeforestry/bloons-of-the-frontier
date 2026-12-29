@@ -35,6 +35,14 @@ await part('posts', () => {
   }
 });
 
+await part('air', () => {
+  for (const id of MAPS) { // an aircraft over a squad moves nobody, and nobody moves it; two aircraft at one post fly side by side
+    const g = fresh(id), at = { x: g.hq.x + 160, y: g.hq.y + 120 }, foot = g.spawnSquad(unitById('marine'), at, false); run(g, 4); const was = foot.units.map((u) => [u.x, u.y]);
+    const a = g.spawnSquad(unitById('skyranger'), { ...foot.rally }, false); run(g, 4); assert.deepEqual(foot.units.map((u) => [u.x, u.y]), was, 'the troops under it stay'); assert.deepEqual([foot.off, a.off], [{ x: 0, y: 0 }, { x: 0, y: 0 }]);
+    const b = g.spawnSquad(unitById('skyranger'), { ...foot.rally }, false); run(g, 8); const [p, q] = [a.units[0], b.units[0]], d = Math.hypot(p.x - q.x, p.y - q.y); assert(d > 2 * 1.9 / (g.map.mpp ?? 0.05) * 0.9, `${id}: ${d.toFixed(0)} px between two gunships`); assert.deepEqual(foot.units.map((u) => [u.x, u.y]), was);
+  }
+});
+
 await part('lanes', () => {
   for (const id of MAPS) { let deep = 0, n = 0; const g = fresh(id), h = fresh(id); (h.crowds as unknown as { step: () => void }).step = () => {}; // h: without
     const mk = (q: Game) => { sd = 77; for (let i = 0; i < 46; i++) q.spawnEnemy(['red', 'scavenger', 'blue', 'hunter'][i % 4], 200 + i * 14, ((i * 37) % 9) - 4, 0); }; mk(g); mk(h); const half = g.map.pathWidth / 2;

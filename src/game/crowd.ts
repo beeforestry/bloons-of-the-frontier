@@ -3,6 +3,7 @@
 //  - The hive's hunters and the troops: once a navmesh is there (first person open), Detour Crowd from recast-navigation steers each one
 //    round the others (src/fps/detourCrowd.ts). A light spacing pass here then takes out whatever overlap is left. Without a navmesh
 //    (the 2D game, or before it is built) the spacing pass does it alone.
+//  - Aircraft keep apart from each other only: people on the ground stay where they are under one.
 //  - Squads sent to the same post form up side by side (Squad.off).
 //  - Lane enemies spread over the width of their road. Only sideways: how fast they come never changes.
 import type { Game } from './Game';
@@ -31,14 +32,14 @@ export class Crowds {
     const g = this.g; if (g.isClient || dt <= 0) return; const ov = g.overrun, S = this.S;
     if (ov) { const L: Body[] = []; for (const e of g.enemies) if (e.alive && e.hunt && e.ov.alt == null) L.push(this.body(e, (ov.bodyM(e) * CROWD.hive) / S, !!e.manual || e.data.vine === 'wall' || !!e.data.nest)); this.stats.hive = L.length; this.solve('hive', L, dt); }
     else this.lanes(dt);
-    { const L: Body[] = []; for (const u of g.units) if (u.alive && u.dropT <= 0 && !u.garrison && !u.isWorker) L.push(this.body(u, (u.data.vehicle ? CROWD.vehicle : CROWD.troop) / S, !!u.manual && !ov?.botUnit?.(u))); this.stats.troops = L.length; this.solve('troops', L, dt); }
+    for (const air of [false, true]) { const L: Body[] = []; for (const u of g.units) if (u.alive && u.dropT <= 0 && !u.garrison && !u.isWorker && !!u.data.flies === air) L.push(this.body(u, (u.data.vehicle ? CROWD.vehicle : CROWD.troop) / S, !!u.manual && !ov?.botUnit?.(u))); if (!air) this.stats.troops = L.length; this.solve(air ? 'air' : 'troops', L, dt); }
     if (!ov && (this.postT -= dt) <= 0) { this.postT = 0.25; this.stand(); }
   }
   private body(o: Unit | Enemy, r: number, fixed: boolean): Body { const w = this.was.get(o); return { o, x: o.x, y: o.y, x0: w ? w[0] : o.x, y0: w ? w[1] : o.y, nx: o.x, ny: o.y, r, fixed }; }
 
-  private solve(group: 'hive' | 'troops', L: Body[], dt: number) {
+  private solve(group: 'hive' | 'troops' | 'air', L: Body[], dt: number) {
     if (L.length > 1) {
-      this.engine?.solve(group, L, dt); space(L, CROWD.passes);
+      if (group !== 'air') this.engine?.solve(group, L, dt); space(L, CROWD.passes);
       const most = (CROWD.slide * dt) / this.S, climb = (b: Body) => 'hunt' in b.o && b.o.data.id === 'worm_swarm';
       for (const b of L) { if (b.fixed) continue; let dx = b.nx - b.x, dy = b.ny - b.y; const d = Math.hypot(dx, dy); if (d < 0.02) continue; const cap = Math.max(most, d * CROWD.ease); if (d > cap) { dx *= cap / d; dy *= cap / d; }
         for (const [ax, ay] of [[dx, dy], [dx, 0], [0, dy]]) if ((ax || ay) && this.may(b.o, b.x + ax, b.y + ay, climb(b))) { b.o.x = b.x + ax; b.o.y = b.y + ay; this.stats.moved++; break; } }
@@ -47,20 +48,20 @@ export class Crowds {
   }
   /** Nobody is pushed into a wall, the water, or up and down a ledge. */
   private may(o: Unit | Enemy, x: number, y: number, climb: boolean) {
-    const g = this.g; if (!g.walkable(x, y, o.x, o.y, climb)) return false; if (!g.overrun?.rounds || climb) return true;
+    const g = this.g; if (!('hunt' in o) && o.data.flies) return g.inAir(x, y); if (!g.walkable(x, y, o.x, o.y, climb)) return false; if (!g.overrun?.rounds || climb) return true;
     return g.overrun.levelStep?.(o.x, o.y, x, y) ?? true;
   }
 
   /** Squads whose posts lie on top of each other stand side by side: the first one there keeps its place, the next takes the closest free one. */
   private stand() {
-    const g = this.g, done: { x: number; y: number; r: number }[] = [];
+    const g = this.g, done: { x: number; y: number; r: number; air: boolean }[] = [];
     for (const s of g.squads) {
       const n = s.units.filter((u) => u.alive && !u.garrison).length; if (!n || s.units.some((u) => u.manual || u.isWorker)) continue;
-      const big = !!s.data.vehicle, r = (n === 1 ? 0 : s.formation === 'circle' ? 16 : Math.min(34, ((n - 1) / 2) * 18)) + (big ? 14 : 5) + CROWD.gap / 2, k = s.rally.x.toFixed(0) + ',' + s.rally.y.toFixed(0);
-      const free = (x: number, y: number) => done.every((q) => (q.x - x) ** 2 + (q.y - y) ** 2 >= (q.r + r) ** 2);
+      const big = !!s.data.vehicle, air = !!s.data.flies, r = (n === 1 ? 0 : s.formation === 'circle' ? 16 : Math.min(34, ((n - 1) / 2) * 18)) + (big ? 14 : 5) + CROWD.gap / 2, k = s.rally.x.toFixed(0) + ',' + s.rally.y.toFixed(0);
+      const free = (x: number, y: number) => done.every((q) => q.air !== air || (q.x - x) ** 2 + (q.y - y) ** 2 >= (q.r + r) ** 2);
       if (this.posts.get(s) !== k) { this.posts.set(s, k); if (s.off.x || s.off.y) s.off = { x: 0, y: 0 }; }
-      if (!free(s.rally.x + s.off.x, s.rally.y + s.off.y)) { for (let i = 0; i < 600; i++) { const a = i * 2.39996, d = 7 * Math.sqrt(i), x = s.rally.x + Math.cos(a) * d, y = s.rally.y + Math.sin(a) * d; if (free(x, y) && g.walkable(x, y)) { s.off = { x: Math.round(Math.cos(a) * d), y: Math.round(Math.sin(a) * d) }; this.stats.posts++; break; } } }
-      done.push({ x: s.rally.x + s.off.x, y: s.rally.y + s.off.y, r });
+      if (!free(s.rally.x + s.off.x, s.rally.y + s.off.y)) { for (let i = 0; i < 600; i++) { const a = i * 2.39996, d = 7 * Math.sqrt(i), x = s.rally.x + Math.cos(a) * d, y = s.rally.y + Math.sin(a) * d; if (free(x, y) && (air ? g.inAir(x, y) : g.walkable(x, y))) { s.off = { x: Math.round(Math.cos(a) * d), y: Math.round(Math.sin(a) * d) }; this.stats.posts++; break; } } }
+      done.push({ x: s.rally.x + s.off.x, y: s.rally.y + s.off.y, r, air });
     }
   }
 
