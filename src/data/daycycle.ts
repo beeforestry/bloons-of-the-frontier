@@ -23,11 +23,11 @@ export function clockAt(g: Clock): number {
 
 const sm = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** How far into the night it is: 0 = full day, 1 = full night. Rises through the sunset, falls through the dawn.
- *  Driven by the sun's height (sin of the clock angle): morning (0.07) is already light, sunset (0.5) is warm but not dark yet. */
+/** How far into the night it is: 0 = full day, 1 = full night. The sunset (0.5) is still warm and only a little dim; it gets dark
+ *  just after it, and the dawn brightens before sunrise. */
 export function nightness(u: number): number {
-  const e = Math.sin(u * Math.PI * 2);
-  return 1 - sm(-0.42, 0.1, e);
+  if (u < 0.5) return 1 - sm(0.0, 0.1, u);
+  return sm(0.47, 0.6, u) * (1 - sm(0.9, 1.0, u));
 }
 /** 0..1 weight of the warm low-sun colours: peaks at sunrise and at sunset. */
 export function goldenness(u: number): number {

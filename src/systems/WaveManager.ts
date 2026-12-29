@@ -90,6 +90,9 @@ export class WaveManager {
     this.queue = out;
   }
 
+  /** GMMG-48 test hook: the spawn queue of the wave under way. */
+  testQueue() { return this.queue.map((q) => ({ id: q.id, boss: !!(ENEMIES[q.id]?.boss || ENEMIES[q.id]?.bossKit) })); }
+
   start(g: Game): boolean {
     // Calling early: close out the wave in progress (normal clear bonus + an early bonus),
     // then send the next one while the last enemies are still on the road.
