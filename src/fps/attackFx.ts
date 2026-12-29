@@ -52,7 +52,7 @@ export class AttackFx {
     for (let i = this.v.many(n); i > 0; i--) { const k = 0.7 + R() * 0.6, q = 0.8 + R() * 0.5; this.v.emit('drop', { x: x + (R() - 0.5) * 0.15, y: y + (R() - 0.5) * 0.15, z: z + (R() - 0.5) * 0.15, vx: vx * q + (R() - 0.5) * spread, vy: vy * q + (R() - 0.35) * spread, vz: vz * q + (R() - 0.5) * spread, life: life * k, s0: size * (0.6 + R()), s1: size * 0.5, grav, drag: 0.5, r: c[0] * k, g: c[1] * k, b: c[2] * k, a: 0.95, delay: delay * R() }); }
   }
   private puff(x: number, y: number, z: number, c: C3, s0: number, s1: number, life: number, a: number, vx = 0, vy = 0.5, vz = 0, delay = 0, drag = 2) {
-    const k = 0.85 + R() * 0.3; this.v.emit('dust', { x, y, z, vx, vy, vz, life: life * (0.8 + R() * 0.4), s0: s0 * 1.35, s1: s1 * 1.15, rot: R() * TAU, spin: (R() - 0.5) * 0.9, drag, /* the smoke picture is thin */ a: a * 4.2, f0: 5, f1: 11, r: c[0] * k, g: c[1] * k, b: c[2] * k, delay });
+    const k = 0.85 + R() * 0.3; this.v.emit('dust', { x, y, z, vx, vy, vz, life: life * (0.8 + R() * 0.4), s0: s0 * 1.5, s1: s1 * 1.35, rot: R() * TAU, spin: (R() - 0.5) * 0.9, drag, /* the smoke picture is thin */ a: a * 3.4, f0: 2, f1: 5.5 /* later pictures reach the edge of their tile */, r: c[0] * k, g: c[1] * k, b: c[2] * k, delay });
   }
   private glow(x: number, y: number, z: number, c: C3, s0: number, s1: number, life: number, a = 0.7, vx = 0, vy = 0, vz = 0, delay = 0) { this.v.emit('glow', { x, y, z, vx, vy, vz, life, s0, s1, r: c[0], g: c[1], b: c[2], a, delay }); }
   /** Dust driven outward along the ground. */
