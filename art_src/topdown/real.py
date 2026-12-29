@@ -54,7 +54,8 @@ class NT:
         o = s.nd('ShaderNodeOutputMaterial'); s.l.new(b.outputs[0], o.inputs[0]); return s.m
 dk = lambda c, f: tuple(v * f for v in c[:3]) + (1.0,)
 def cached(f):
-    def g(name, *a, **k):
+    d = (f.__defaults__ or ('',))[0]
+    def g(name=d, *a, **k):
         if name not in parts._MATS: parts._MATS[name] = f(name, *a, **k)
         return parts._MATS[name]
     return g
@@ -89,7 +90,8 @@ def _steel(name, col, rough=0.35, ham=0.35):
 @cached
 def steel(name, col='#8f969c', rough=0.35, ham=0.35): return _steel(name, col, rough, ham)
 @cached
-def gold(name, col='#b98a3a', rough=0.32): return _steel(name, col, rough, 0.2)
+def gold(name, col='#b98a3a', rough=0.32):
+    t = NT(name); b = lin(col); b = (min(1, b[0] * 1.35), b[1] * 1.02, b[2] * 0.42, 1.0); c = t.mix(t.ramp(t.noise(4.0, 6, 0.65), 0.3, 0.7), dk(b, 0.62), dk(b, 1.1)); c = t.mix(t.math('MULTIPLY', t.math('SUBTRACT', 1.0, t.ramp(t.ao(0.25), 0.2, 0.95)), 0.85), c, lin('#1c0e04')); return t.done(c, t.math('ADD', t.math('MULTIPLY', t.ramp(t.noise(9.0, 5, 0.7), 0.3, 0.75), 0.25), rough), 0.85, [(t.noise(6.0, 3), 0.15, 0.04)])
 @cached
 def leather(name, col, quilt=0.0, fold=0.5):
     t = NT(name); b = lin(col); c = t.mix(t.ramp(t.noise(2.0, 6, 0.6), 0.32, 0.7), dk(b, 0.62), dk(b, 1.12)); c = t.mix(t.math('MULTIPLY', t.edge(0.05), 0.5), c, dk(b, 2.4)); c = t.mix(t.math('MULTIPLY', t.ramp(t.noise(13, 4, 0.7), 0.58, 0.72), 0.45), c, dk(b, 2.0))
@@ -114,7 +116,7 @@ def chitin(name, col, dark, light, gloss=0.32, scale=1.0, bump=0.7):
     c = t.mix(t.math('MULTIPLY', t.math('SUBTRACT', 1.0, t.ramp(t.ao(0.28), 0.15, 0.92)), 0.85), c, dk(d, 0.18)); r = t.math('ADD', t.math('MULTIPLY', t.ramp(t.noise(7 * scale, 5, 0.65), 0.3, 0.7), 0.30), gloss)
     return t.done(c, r, 0, [(t.noise(6 * scale, 6, 0.65, None, 0.4), bump, 0.07), (t.voro(30 * scale), 0.25, 0.012)], coat=0.35, sss=0.06)
 @cached
-def wood(name, col='#8a6338'): t = NT(name); b = lin(col); c = t.mix(t.ramp(t.noise(9, 5, 0.6), 0.35, 0.7), dk(b, 0.55), dk(b, 1.15)); return t.done(c, 0.7, 0, [(t.noise(30, 3), 0.2, 0.01)])
+def wood(name, col='#8a6338'): t = NT(name); b = lin(col); g_ = t.noise(5, 7, 0.65, (4.5, 0.45, 4.5), 0.4); c = t.mix(t.ramp(g_, 0.32, 0.68), dk(b, 0.50), dk(b, 1.15)); c = t.mix(t.math('MULTIPLY', t.math('SUBTRACT', 1.0, t.ramp(t.ao(0.3), 0.2, 0.95)), 0.7), c, dk(b, 0.12)); return t.done(c, 0.62, 0, [(g_, 0.3, 0.03)], coat=0.1)
 @cached
 def plain(name, col, rough=0.5, metal=0.0, coat=0.0): t = NT(name); b = lin(col); c = t.mix(t.math('MULTIPLY', t.ramp(t.noise(8, 5), 0.35, 0.7), 0.5), b, dk(b, 0.5)); return t.done(c, rough, metal, (), coat=coat)
 @cached

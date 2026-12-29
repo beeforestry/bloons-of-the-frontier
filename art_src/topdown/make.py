@@ -1,11 +1,18 @@
 """python make.py out_dir key [part/parts]  -> renders every picture of a unit look. python make.py pack out_dir webp_dir json key...  -> its sheet."""
 import sys, os, json, importlib
-UNITS = { # key: module, look, poses, units across the frame + height of its middle, map px per unit, glow
+T3 = lambda name, mod, poses, ppu, st=0.5, looks=3: {f'{name}_{l}': (mod, f'{name}_{l}', poses, ppu, st) for l in range(looks)}
+UNITS = { # key: module, look, poses, map px per unit, glow  (a module's SIZE or W, MID = units across the frame, height of its middle; NH = headings, 1 = never turns)
     **{f'dart_monkey_{l}': ('scout', l, 3, 20, 0.6) for l in range(3)}, **{f'marine_{l}': ('trooper', l, 7, 18, 0.5) for l in range(3)},
-    'bug_scavenger': ('bugs', 0, 6, 11.5, 0.5), 'bug_gargoyle': ('bugs', 1, 4, 16, 0.4), **{f'bulwark_{l}': ('tank_top', l, 2, 13.5, 0.3 + 0.18 * (l and (l - 1) % 3 + 1)) for l in range(10)}}
+    'bug_scavenger': ('bugs', 0, 6, 11.5, 0.5), 'bug_gargoyle': ('bugs', 1, 4, 16, 0.4), **{f'bulwark_{l}': ('tank_top', l, 2, 13.5, 0.3 + 0.18 * (l and (l - 1) % 3 + 1)) for l in range(10)},
+    **T3('odst', 'troops', 7, 18), **T3('spartan', 'troops', 7, 19), **T3('paladin', 'troops', 8, 18.5), **T3('ranger', 'troops', 8, 18), **{f'line_watch_{l}': ('troops', f'line_watch_{l}', 8 if l < 2 else 7, 18, 0.4) for l in range(4)}, **T3('farmhand', 'troops', 7, 18, looks=2), 'bug_apiarist': ('troops', 'apiarist', 7, 19, 0.5),
+    **{f'{n}_{l}': ('monkeys', f'{n}_{l}', p[l] if isinstance(p, tuple) else p, ppu, st) for n, p, ppu, st in (('ninja_monkey', 3, 20, .5), ('boomerang_monkey', 3, 20, .6), ('wizard_monkey', 3, 20, .8), ('super_monkey', 3, 20, .7), ('sniper_monkey', 1, 20, .6), ('glue_slinger', (3, 1, 1), 20, .6), ('monkey_soldier', 8, 14, .4), ('money_monkey', 1, 20, .5)) for l in range(3)},
+    **{f'{n}_{l}{h}': ('plants', f'{n}_{l}{h}', (p if h or (n, l) == ('chomper', 2) else 1), 20, .6) for n, p in (('solar_pea_fusion', 1), ('gatling_cherry_bomber', 1), ('flame_melon_mortar', 2), ('repeater_gatling', 1), ('chomper', 2)) for l in range(3) for h in ('', '_head') if (n, l, h) != ('chomper', 2, '_head')},
+    **{f'{n}_{l}': ('plants', f'{n}_{l}', 1, 20, .6) for n in ('star_emperor', 'frost_wallnut_bastion', 'sunflower', 'hypno_shroom') for l in range(3)}, 'wallnut_barrier_0': ('plants', 'wallnut_barrier_0', 1, 17, .3), 'cherry_pod_0': ('plants', 'cherry_pod_0', 1, 17, .5),
+}
 SHARP = 2.1  # picture px per map px
 def frame(key, pose):
-    mod, look, n, ppu, st = UNITS[key]; m = importlib.import_module(mod); W, MID = getattr(m, 'SIZE', {}).get(pose if mod == 'tank_top' else look, (m.W, m.MID)); return m, W, MID
+    mod, look, n, ppu, st = UNITS[key]; m = importlib.import_module(mod); S = getattr(m, 'SIZE', {}); W, MID = S.get(pose if mod == 'tank_top' else look, S.get(str(look).rsplit('_', 1)[0], (m.W, m.MID))); return m, W, MID
+def heads(m, look): return getattr(m, 'NH', {}).get(look, getattr(m, 'NH', {}).get(str(look).rsplit('_', 1)[0])) # degrees, or None = all 16
 if __name__ == '__main__' and sys.argv[1] != 'pack':
     from topcam import *
     out, key = sys.argv[1:3]; i, n = map(int, (sys.argv[3] if len(sys.argv) > 3 else '0/1').split('/')); os.makedirs(out, exist_ok=True); mod, look, poses, ppu, st = UNITS[key]
@@ -13,7 +20,7 @@ if __name__ == '__main__' and sys.argv[1] != 'pack':
         m, W, MID = frame(key, p); m.build(look, p); px = int(round(W * ppu * SHARP)); ob = m.objs(p) if hasattr(m, 'objs') else None
         if key.startswith('bulwark') and p: # the turret's shadow on the hull's deck
             bpy.context.view_layer.update()
-        shoot(f'{out}/{key}_{p}', int(px * 1.5) // 2 * 2, 40 if key == 'bug_gargoyle' else 18, W, MID, ob, real=True)
+        shoot(f'{out}/{key}_{p}', int(px * 1.5) // 2 * 2, 40 if key == 'bug_gargoyle' else 18, W, MID, ob, real=True, heads=heads(m, look))
         if key.startswith('bulwark') and p:
             T = tris([o for o in ob if o['part'] != 'gun'])
             for h in range(N): shadow(T, h * math.tau / N, px, W, MID, floor=m.DECK).save(f'{out}/{key}_{p}_{h:02d}_deck.png')
@@ -23,7 +30,7 @@ elif __name__ == '__main__':
     out, web, js = sys.argv[2:5]; D = json.load(open(js)) if os.path.exists(js) else {}
     for key in sys.argv[5:]:
         mod, look, poses, ppu, st = UNITS[key]
-        def one(name, ps, under=None): m, W, MID = frame(key, ps[0]); post.WU[name] = W; D[name] = post.sheet(web, name, [f'{out}/{key}_{p}' for p in ps], int(round(W * ppu * SHARP)), MID, round(ppu * SHARP, 3), 74, st, under=under, thin=False)
+        def one(name, ps, under=None): m, W, MID = frame(key, ps[0]); post.WU[name] = W; D[name] = post.sheet(web, name, [f'{out}/{key}_{p}' for p in ps], int(round(W * ppu * SHARP)), MID, round(ppu * SHARP, 3), 74, st, under=under, thin=False, n=len(heads(m, look) or range(16)))
         if mod == 'tank_top': one(key, [0]); one(key.replace('bulwark', 'bulwarkgun'), [1], 'deck')
         else: one(key, range(poses))
     json.dump(D, open(js, 'w'), separators=(',', ':'))
