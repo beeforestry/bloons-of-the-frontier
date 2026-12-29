@@ -1,44 +1,24 @@
-# Runs the Playwright tests of pull requests 93, 94 and 95 (and of main, to compare). Only a push to this branch starts it; the file is not meant for main.
-name: Browser tests
+name: Browser diag
 on:
   push:
-    branches: [ci/browser-tests]
+    branches: [ci/browser-diag]
 permissions:
   contents: read
 jobs:
   test:
-    name: ${{ matrix.ref }} ${{ matrix.t }}
+    name: ${{ matrix.ref }} ${{ matrix.n }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: [feat/craters, feat/crowds]
-        t: [craters3d, blocks3d, crowd3d, phys, los, hunt, nav, pads3d, survival, walls, walls_mp, graphics, coop_shots, horde, hiveai, mp]
-        exclude:
-          - { ref: feat/craters, t: crowd3d }
+    timeout-minutes: 35
+    strategy: { fail-fast: false, matrix: { ref: [main, feat/craters], n: [1, 2] } }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ matrix.ref }}' }
+        with: { path: ci }
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}', path: game }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci --no-audit --no-fund
-      - run: npm run build
-      - name: Test browser
+        with: { node-version: 22 }
+      - working-directory: game
         run: |
-          npm i --no-save --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium
-          case "${{ matrix.t }}" in walls_mp|coop_shots|mp) pip install playwright==1.56.0;; esac
-      - name: Test
-        env: { CHROME: /usr/bin/google-chrome }
-        run: |
-          case "${{ matrix.t }}" in
-            pads3d|survival) node tests/e2e_${{ matrix.t }}.mjs --no-shots;;
-            phys|los|hunt|nav|blocks3d|craters3d|crowd3d) npm run test:${{ matrix.t }} -- --no-shots;; # a picture takes over 30 s without a graphics card
-            graphics|horde|hiveai) node tests/e2e_${{ matrix.t }}.mjs;;
-            walls_mp|coop_shots|mp) python3 tests/e2e_${{ matrix.t }}.py;;
-            *) npm run test:${{ matrix.t }};;
-          esac
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'shots-${{ strategy.job-index }}', path: screenshots, if-no-files-found: ignore, retention-days: 5 }
+          npm ci --no-audit --no-fund && npm run build
+          npm i --no-save --no-audit --no-fund playwright@1.56.1 && npx playwright install --with-deps chromium
+          cp ../ci/diag_phys.mjs tests/ && node tests/diag_phys.mjs --no-shots || true
