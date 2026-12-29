@@ -24,6 +24,33 @@ export const WET = {
   sun: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(0xffe6c4) }, sky: { value: new THREE.Color(0xdde4df) }, gloss: { value: 1 },
 };
 
+/** t251 after the rain: puddles on level ground that mirror the photographed sky (`rain` 0..1 = how much is left standing), damp earth round them.
+ *  `sky` is the sky photo, `rot` how far the dome is turned, `cover` how much of it shows over the plain gradient `hor` -> `zen`. */
+export const PUD = {
+  on: false, rain: { value: 0 }, sky: { value: null as THREE.Texture | null }, rot: { value: 0 }, crop: { value: 0.5 }, cover: { value: 0 },
+  tint: { value: new THREE.Color(1, 1, 1) }, hor: { value: new THREE.Color(0xdde4df) }, zen: { value: new THREE.Color(0x5f97cf) },
+};
+const PUD_GLSL = `
+#ifdef GPUD
+{
+  float hP = vGW.y - uSea, flatK = smoothstep(0.955, 0.988, vGNy) * smoothstep(0.5, 1.0, hP) * smoothstep(0.72, 0.9, uRain + 0.62);
+  if (flatK > 0.002) {
+    vec2 pq = vGW.xz; float n = ntN(pq / 3.7) * 0.62 + ntN(pq / 1.25 + 7.3) * 0.27 + ntN(pq / 0.34) * 0.11, lvl = mix(0.86, 0.6, uRain);
+    float lp = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), lawn = smoothstep(0.0, 0.03, diffuseColor.g - diffuseColor.r);   // turf drinks it
+    n -= lawn * 0.12; float p = smoothstep(lvl, lvl + 0.035, n) * flatK, damp = smoothstep(lvl - 0.2, lvl + 0.01, n) * flatK * (0.35 + 0.65 * uRain);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(lp), diffuseColor.rgb, 1.25) * 0.55, damp);
+    if (p > 0.002) {
+      vec2 rw = (texture2D(t_wn, pq / 1.9 + uTime * vec2(0.021, 0.014)).xy - 0.5) * 0.035; vec3 V = normalize(cameraPosition - vGW), N = normalize(vec3(rw.x, 1.0, rw.y)), R = reflect(-V, N); R.y = abs(R.y);
+      float c = cos(uSkyRot), s = sin(uSkyRot); vec2 h = vec2(c * R.x - s * R.z, s * R.x + c * R.z);   // into the dome's own frame
+      vec2 suv = vec2(atan(h.y, -h.x) / 6.2831853, 1.0 - acos(clamp(R.y, 0.0, 1.0)) / (3.14159265 * uSkyCrop)); suv.x = fract(suv.x + 1.0);
+      vec3 sky = mix(uSkyHor, uSkyZen, pow(R.y, 0.55)); sky = mix(sky, textureLod(tSkyP, suv, 1.0).rgb * uSkyTint, uSkyCover * step(0.0, suv.y));
+      float F = 0.025 + 0.975 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+      diffuseColor.rgb *= mix(1.0, 0.5, p); totalEmissiveRadiance += sky * F * p; ntDH *= 1.0 - p;
+    }
+  }
+}
+#endif`;
+
 function load(war = false): Record<string, THREE.Texture> {
   if (cache && (!war || cache.burned)) return cache;
   const L = new THREE.TextureLoader(), out: Record<string, THREE.Texture> = cache ?? {};
@@ -67,7 +94,8 @@ export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: num
     Object.assign(sh.uniforms, ntUniforms()); sh.uniforms.t_wn = { value: tx.water_n }; sh.uniforms.uTime = groundTime; sh.uniforms.uStone = { value: opts.stone ?? 0.6 };
     if (opts.wet) {
       Object.assign(sh.uniforms, { uWetOn: WET.on, uSea: WET.sea, uWetT: WET.time, uWetReach: WET.reach, uWetBand: WET.bandH, uWetSpray: WET.sprayH, uWetAlgae: WET.algae, uWetSun: WET.sun, uWetSunCol: WET.sunCol, uWetSky: WET.sky, uWetGloss: WET.gloss });
-      sh.defines = { ...(sh.defines ?? {}), GWET: 1 };
+      sh.defines = { ...(sh.defines ?? {}), GWET: 1, ...(PUD.on ? { GPUD: 1 } : {}) };
+      if (PUD.on) Object.assign(sh.uniforms, { uRain: PUD.rain, tSkyP: PUD.sky, uSkyRot: PUD.rot, uSkyCrop: PUD.crop, uSkyCover: PUD.cover, uSkyTint: PUD.tint, uSkyHor: PUD.hor, uSkyZen: PUD.zen });
     }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying float vGNy; varying vec3 vGN;' + (opts.wet ? '\nattribute vec2 aWet; varying vec2 vWet;' : ''))
@@ -77,6 +105,9 @@ export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: num
       .replace('#include <common>', `#include <common>\nvarying vec3 vGW; varying float vGNy; varying vec3 vGN; ${decl}${tier ? `\n#define GRICH ${tier}` : ''}${NT_GLSL}${tier ? GROUND_GLSL : ''}\nuniform sampler2D t_wn; uniform float uTime; uniform float uStone;
 #ifdef GWET
 varying vec2 vWet; uniform float uWetOn, uSea, uWetT, uWetReach, uWetBand, uWetSpray, uWetAlgae, uWetGloss; uniform vec3 uWetSun, uWetSunCol, uWetSky;
+#endif
+#ifdef GPUD
+uniform sampler2D tSkyP; uniform float uRain, uSkyRot, uSkyCrop, uSkyCover; uniform vec3 uSkyTint, uSkyHor, uSkyZen;
 #endif
 // t130: dull yellow-brown pixels of the aerial = dry grass (0..1)
 float dryLawn(vec3 a) { float l = dot(a, vec3(0.2126, 0.7152, 0.0722)); return smoothstep(0.015, 0.07, a.r - a.b) * smoothstep(0.5, 0.25, l) * smoothstep(0.02, 0.05, l) * smoothstep(0.08, 0.02, a.r - a.g * 1.15); }
@@ -119,6 +150,7 @@ ${tier ? '  gdA = diffuseColor.rgb; gdBegin(vGW.xz);\n' : ''}  vec3 s = sqrt(max
 }
 // fixed anchor (own line, nothing after it): morro3d.ts fortMaterial inserts the fort / Cabras floor + wall shading here
 //#gdet_end
+${PUD_GLSL}
 #ifdef GWET
 {
   // 2026-11-25 wet shore: the swash band above the waterline and the cliff faces the spray soaks are darker,
@@ -150,7 +182,7 @@ ${tier ? '  gdA = diffuseColor.rgb; gdBegin(vGW.xz);\n' : ''}  vec3 s = sqrt(max
       .replace('//#gdet_end', '{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, lawnGreen(l) * (0.9 + 0.25 * ntN(vGW.xz / 5.0)), dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy) * 0.75); }');
     sh.fragmentShader = ntBumpChunk(sh.fragmentShader);
   };
-  mat.customProgramCacheKey = () => 'gdetntb' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.lawn ? 'L' : '') + (opts.stone ?? 0.6) + 'g' + groundTier(mat.userData.land);
+  mat.customProgramCacheKey = () => 'gdetntb' + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.wet && PUD.on ? 'P' : '') + (opts.lawn ? 'L' : '') + (opts.stone ?? 0.6) + 'g' + groundTier(mat.userData.land);
   mat.needsUpdate = true;
   return mat;
 }
