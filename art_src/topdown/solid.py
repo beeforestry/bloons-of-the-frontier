@@ -56,7 +56,7 @@ L = [(l, P) for l, P in L if len(l.data.polygons)]
 co = np.concatenate([np.array([v.co for v in h.data.vertices]) for h, o in H if o is not None]); lo_, hi_ = co.min(0), co.max(0)
 if key.startswith('dart'): SC, OFF = 1.62 / (hi_[2] - lo_[2]), V((0, 0, lo_[2]))
 elif key.startswith('marine'): SC, OFF = 1.86 / (max(v for v in co[np.abs(co[:, 1]) < 0.12][:, 2]) - lo_[2]), V((-0.06, 0, lo_[2]))
-elif 'scav' in key: SC, OFF = 0.46, V((0, 0, lo_[2]))
+elif 'scav' in key: SC, OFF = 0.55, V((0, 0, lo_[2]))
 else: SC, OFF = 0.50, V((0, 0, 0))
 G = lambda p: V(((p[0] - OFF.x) * SC, (p[2] - OFF.z) * SC, -(p[1] - OFF.y) * SC))
 rig = None
@@ -118,7 +118,7 @@ hs = [h for h, _ in H]; bald_ = [h for h, o in H if o is not None and h.data.nam
 lit(True); C = bake('EMIT', 'col', hs, 'sRGB', EX); lit(False); sc.world.light_settings.distance = 0.6; sc.cycles.samples = max(8, SPP); A = bake('AO', 'ao', hs, 'Non-Color', EX); N = bake('NORMAL', 'nrm', hs if key.startswith('dart') else bald_, 'Non-Color', EX)
 from scipy import ndimage as nd
 from PIL import Image
-A = nd.gaussian_filter(A[..., :1], (0.8, 0.8, 0)); g = lambda a, s: np.stack([nd.gaussian_filter(a[..., j], s) for j in range(3)], -1); C = np.clip(C * (0.42 + 0.62 * A), 0, 1); C = np.clip(C + 0.30 * (C - g(C, 1.2)), 0, 1); gr = C.mean(-1, keepdims=True); C = np.clip(gr + (C - gr) * 1.06, 0, 1)
+A = nd.gaussian_filter(A[..., :1], (0.8, 0.8, 0)); g = lambda a, s: np.stack([nd.gaussian_filter(a[..., j], s) for j in range(3)], -1); C = np.clip(C * ((0.80 + 0.22 * A) if wing else (0.42 + 0.62 * A)), 0, 1); C = np.clip(C + 0.30 * (C - g(C, 1.2)), 0, 1); gr = C.mean(-1, keepdims=True); C = np.clip(gr + (C - gr) * 1.06, 0, 1)
 Image.fromarray((C[::-1] * 255 + .5).astype(np.uint8)).save(f'{out}/{key}_col.png'); Image.fromarray((N[::-1] * 255 + .5).astype(np.uint8)).save(f'{out}/{key}_nrm.png')
 # 5. a few hundred tufts that stand off the fur, coloured like the hair under them
 if key.startswith('dart') and hair:
@@ -126,7 +126,8 @@ if key.startswith('dart') and hair:
 def write(ob, name): 
     me = ob.data; me.transform(Matrix.Translation(-OFF)); me.transform(Matrix.Scale(SC, 4)); return ob
 write(low, 'near'); obs = [low]
-if rig:
-    lo = low.copy(); lo.data = low.data.copy(); lo.name = 'lo'; bpy.context.collection.objects.link(lo); q = lo.modifiers.new('d', 'DECIMATE'); q.ratio = 0.33; sel(lo); bpy.ops.object.modifier_apply(modifier='d'); obs.append(lo); low['rig'] = json.loads(json.dumps(rig, default=float))
+if not key.startswith('dart'):
+    lo = low.copy(); lo.data = low.data.copy(); lo.name = 'lo'; bpy.context.collection.objects.link(lo); q = lo.modifiers.new('d', 'DECIMATE'); q.ratio = 0.33; sel(lo); bpy.ops.object.modifier_apply(modifier='d'); obs.append(lo)
+if rig: low['rig'] = json.loads(json.dumps(rig, default=float))
 nt = pm.node_tree; b = nt.nodes['Principled BSDF']; c = bpy.data.images.load(f'{out}/{key}_col.png'); t.image = c; nt.links.new(t.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = 0.7; ni = bpy.data.images.load(f'{out}/{key}_nrm.png'); ni.colorspace_settings.name = 'Non-Color'; tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = ni; nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(tn.outputs[0], nm.inputs['Color']); nt.links.new(nm.outputs[0], b.inputs['Normal'])
 sel(*obs[::-1]); f = f'{out}/raw_{key}.glb'; bpy.ops.export_scene.gltf(filepath=f, export_format='GLB', use_selection=True, export_yup=True, export_attributes=True, export_extras=True, export_image_format='WEBP', export_image_quality=78); print('GLB', key, tris_, os.path.getsize(f) // 1024, 'KB', flush=True)
