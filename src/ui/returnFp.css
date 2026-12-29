@@ -23,3 +23,7 @@
 @media (max-height: 450px) {
   #return-fp { min-height: 36px; padding: 3px 12px; }
 }
+/* Landscape phones: the survival button sits at the right edge, kept as a compact pill. */
+@media (max-height: 520px) and (orientation: landscape) {
+  #ov-fp.return-fp { max-width: 190px; font-size: 13px; padding: 5px 10px; min-height: 40px; }
+}

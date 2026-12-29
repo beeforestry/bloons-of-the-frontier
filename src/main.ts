@@ -1,4 +1,5 @@
 // Entry point: boot assets, map select, input handling, main loop, test hooks.
+import { OV_PLACE_RANGE } from './overrun/data';
 import { fusionFee } from './data/fusion';
 import { openComboGuide } from './ui/ComboGuide';
 import { rankPlate } from './ui/record';
@@ -510,7 +511,16 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   // t78 Overrun screens + actions (solo / host run them directly, a client asks the host)
   const ovAct = (a: string, d: Record<string, unknown>) => !ov ? 'no match' : sync && !sync.isHost ? (sync.ovAct(a, d), '') : ov.action(g.localPid, a, d);
   if (ov) ov.actLocal = ovAct; // Hive Rounds buy stations (F / Y in first person)
-  const ovUI: OverrunUI | null = ov ? new OverrunUI({ g, ov, view, mp: !!mp, act: ovAct, enterFP, inFP: () => possessing, focus: (x, y) => r.focus(x, y, Math.max(r.minZoom, 0.9)), menu: () => { sync?.dispose(); location.href = location.pathname; } }) : null;
+  const ovUI: OverrunUI | null = ov ? new OverrunUI({ g, ov, view, mp: !!mp, act: ovAct, enterFP, inFP: () => possessing, focus: (x, y) => {
+        // Frame the placement ring (OV_PLACE_RANGE) so it is on screen: on a phone the 0.9 zoom left it far outside the view.
+        const shop = document.getElementById('ov-shop'), sr = shop && !shop.hidden ? shop.getBoundingClientRect() : null;
+        const band = sr ? Math.max(80, sr.top) : r.vh;
+        const fit = (r.vw * 0.72) / (2 * OV_PLACE_RANGE);
+        const z = Math.max(r.minZoom, Math.min(0.9, fit));
+        r.focus(x, y, z);
+        // centre the unit in the strip of map left above the shop
+        if (sr && band < r.vh) r.pan(0, (r.vh - band) / 2);
+      }, menu: () => { sync?.dispose(); location.href = location.pathname; } }) : null;
   if (ov) {
     setTimeout(() => { void import('./fps/Possess').then((m) => m.prefetch(g)).catch(() => {}); }, 600); // t237: 3D loads while you pick
     r.focus(g.map.rally?.[0] ?? g.hq.x, g.map.rally?.[1] ?? g.hq.y, Math.max(r.minZoom, 0.7));

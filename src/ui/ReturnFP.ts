@@ -140,20 +140,65 @@ export class ReturnFP {
   }
 
   private positionSurvival() {
-    // Keep the existing survival button below the wrapped HUD on narrow screens.
+    // Sit below every survival HUD strip at the top (pills, objective banner, supply drop / nest chips, feed...),
+    // and above the tower shop, so the way back never covers a readout.
     const root = document.getElementById('ov-ui');
     if (!root) return;
     const rb = root.getBoundingClientRect();
+    const b = this.button.getBoundingClientRect();
+    const h = b.height || 44, w = b.width || 200;
     let top = 52;
-    for (const sel of ['#ov-hud', '#ov-safe', '#ov-round']) {
-      const el = document.querySelector<HTMLElement>(sel);
-      if (!el || !shown(el)) continue;
+    const sels = ['#ov-hud', '#ov-safe', '#ov-round', '#ov-banner', '#ov-event', '#ov-down', '#ov-boss', '#ov-feed', '#ov-scent', '#ov-perks', '#ov-leave'];
+    const boxes: DOMRect[] = [];
+    for (const sel of sels) for (const el of Array.from(document.querySelectorAll<HTMLElement>(sel))) {
+      if (!shown(el)) continue;
       const r = el.getBoundingClientRect();
-      const b = this.button.getBoundingClientRect();
-      if (r.right > b.left && r.left < b.right && r.bottom - rb.top < rb.height * 0.4) top = Math.max(top, r.bottom - rb.top + 8);
+      if (r.top - rb.top > rb.height * 0.45) continue; // only things in the top part of the screen
+      boxes.push(r);
+    }
+    const shop = document.getElementById('ov-shop');
+    const shopTop = shop && shown(shop) ? shop.getBoundingClientRect().top - rb.top : rb.height;
+    const hits = (x: number, y: number) => boxes.some((r) => x < r.right + 4 && x + w + 4 > r.left && y < r.bottom + 4 && y + h + 4 > r.top);
+    const cx = rb.left + (rb.width - w) / 2;
+    // push down past anything the centred button would touch
+    for (let pass = 0; pass < 6; pass++) {
+      let moved = false;
+      for (const r of boxes) {
+        const y = rb.top + top;
+        if (cx < r.right + 4 && cx + w + 4 > r.left && y < r.bottom + 4 && y + h + 4 > r.top) { top = Math.max(top, r.bottom - rb.top + 8); moved = true; }
+      }
+      if (!moved) break;
+    }
+    let left = '';
+    // Landscape phones: the strip of map above the shop is short and the unit sits in its middle, right under a centred
+    // button, so a tap next to your unit landed on the button and went back to first person. Put it at the right edge.
+    if (rb.width > rb.height && rb.height < 520) {
+      const x = rb.right - w - 8;
+      let y = top;
+      for (let pass = 0; pass < 6; pass++) {
+        let moved = false;
+        for (const r of boxes) if (x < r.right + 4 && x + w + 4 > r.left && rb.top + y < r.bottom + 4 && rb.top + y + h + 4 > r.top) { y = Math.max(y, r.bottom - rb.top + 6); moved = true; }
+        if (!moved) break;
+      }
+      if (y + h + 4 <= shopTop) { top = y; left = `right:${Math.round(rb.right - (x + w))}px`; }
+    }
+    if (!left && top + h + 6 > shopTop) {
+      // No room in the middle: try the sides, level with the lowest free band above the shop.
+      const cands = [rb.left + 8, rb.right - w - 8];
+      let placed = false;
+      for (let y = Math.max(8, shopTop - h - 8); y >= 8 && !placed; y -= 8) {
+        for (const x of cands) if (!hits(x, rb.top + y) && y + h <= shopTop - 4) { top = y; left = `right:${Math.round(rb.right - (x + w))}px`; placed = true; break; }
+      }
+      if (!placed) top = Math.max(8, shopTop - h - 6);
     }
     const v = `${Math.round(top)}px`;
     if (this.button.style.top !== v) this.button.style.top = v;
+    // anchored by its right edge on the side, so the label keeps its natural width instead of wrapping
+    const side = left.startsWith('right:'), lv = side ? 'auto' : left || '50%', rv = side ? left.slice(6) : '';
+    if (this.button.style.left !== lv) this.button.style.left = lv;
+    if (this.button.style.right !== rv) this.button.style.right = rv;
+    const tf = side ? 'none' : '';
+    if (this.button.style.transform !== tf) this.button.style.transform = tf;
   }
 
   private positionMap() {

@@ -5,6 +5,7 @@
 // =============================================================================
 import { askLeave } from '../ui/phone';
 import { activeModal } from '../ui/Gamepad';
+import { inputDevice, backGlyph } from '../ui/ReturnFP';
 import { SIDE_PREY } from './Overrun';
 import type { Game } from '../game/Game';
 import type { ViewState } from '../render/Renderer';
@@ -287,7 +288,13 @@ export class OverrunUI {
       });
     }
     root.querySelector('.ov-shop-h')!.innerHTML = `<b>Tactical map</b> · ★ ${p.points} pts · towers ${p.towers}`;
-    root.querySelector('.ov-shop-hint')!.textContent = this.h.view.placing ? 'Click near your unit to place · right-click / Esc cancels' : 'Kills earn points. Spend them on towers near your unit (they guard you, bugs can chew them down).';
+    const dev = inputDevice();
+    root.querySelector('.ov-shop-hint')!.textContent = this.h.view.placing
+      ? dev === 'touch' ? 'Tap the map inside the ring around your unit to place · tap the tower again to cancel'
+        : dev === 'pad' ? `Move with the left stick, Ⓐ places inside the ring around your unit · ${backGlyph()} cancels`
+        : 'Click near your unit to place · right-click / Esc cancels'
+      : dev === 'touch' ? 'Kills earn points. Pick a tower, then tap the map near your unit (they guard you, bugs can chew them down).'
+      : 'Kills earn points. Spend them on towers near your unit (they guard you, bugs can chew them down).';
     root.querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b, i) => {
       const it = OV_SHOP[i], cost = this.h.ov.shopCost(it);
       b.disabled = p.points < cost; b.classList.toggle('on', this.h.view.placing === it.id); b.querySelector('em')!.textContent = `★ ${cost}`;
