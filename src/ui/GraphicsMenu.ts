@@ -24,6 +24,7 @@ const ROWS: [group: string, rows: [GfxKey, string, string, 1 | 2 | 3][]][] = [
   ]],
   ['Water and effects', [
     ['water', 'Sea waves and reflections', 'Swell, foam and the sky in the water', 2],
+    ['puddles', 'Puddles and damp stone', 'After the rain: standing water that mirrors the sky', 1],
     ['particles', 'Full particles', 'Smoke, sparks, sea spray and debris', 2],
   ]],
   ['Camera', [
