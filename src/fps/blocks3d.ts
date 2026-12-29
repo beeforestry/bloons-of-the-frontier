@@ -147,14 +147,14 @@ export class Blocks3d {
 
   // ------------------------------------------------------------------ what falls
   private stoneGeo(look: BlockLook, n: number) { const key = look + n; let g = this.stones.get(key); if (!g) { const k = new Kit(n + 3), r = rng(n * 17 + 3); k.skin = SKIN[look]; k.stone([0, 0, 0], 1, 1, 1, 0, r); this.stones.set(key, (g = k.geometry())); } return g; }
-  private launch(v: View, list: number[], from: THREE.Vector3, reach: number, most: number) {
+  private launch(v: View, list: number[], from: THREE.Vector3, reach: number, most: number, core = true) {
     const lay = v.s.layout, step = Math.max(1, list.length / most);
     for (let n = 0; n < list.length; n += step) {
       if (this.chunks.length >= this.most) { let k = 0; for (let i = 1; i < this.chunks.length; i++) if (this.chunks[i].t > this.chunks[k].t) k = i; this.end(k); }
       const i = list[n | 0], b = lay.blocks[i], o = new THREE.Group(); _m.copy(v.m).multiply(new THREE.Matrix4().makeRotationY(b.a).setPosition(b.x, b.y, b.z)); _m.decompose(o.position, o.quaternion, _s); const sx = _s.x, sy = _s.y, sz = _s.z, inv = new THREE.Matrix4().compose(o.position, o.quaternion, _a.set(1, 1, 1)).invert();
       for (const p of v.parts!) { const g = this.pick(p, (q) => q === i); if (!g) continue; const m = new THREE.Mesh(g, p.mesh.material); m.matrixAutoUpdate = false; m.matrix.multiplyMatrices(inv, p.mesh.matrixWorld); m.frustumCulled = false; m.castShadow = !this.light; o.add(m); }
-      if (!CORE.has(b.look) && !o.children.length) continue; // nothing is drawn there
-      if (CORE.has(b.look)) { const m = new THREE.Mesh(this.stoneGeo(b.look, (i % 5) + 1), this.material()); m.scale.set(b.hx * 1.9 * sx, b.hy * 1.9 * sy, b.hz * 1.76 * sz); m.castShadow = !this.light; o.add(m); }
+      const full = core && CORE.has(b.look); if (!full && !o.children.length) continue; // nothing is drawn there
+      if (full) { const m = new THREE.Mesh(this.stoneGeo(b.look, (i % 5) + 1), this.material()); m.scale.set(b.hx * 1.9 * sx, b.hy * 1.9 * sy, b.hz * 1.76 * sz); m.castShadow = !this.light; o.add(m); }
       const near = Math.max(0, 1 - o.position.distanceTo(from) / Math.max(1.5, reach)), d = _b.copy(o.position).sub(from); d.y = Math.max(0.2, d.y * 0.4); d.normalize(); const V = new THREE.Vector3(d.x * (0.6 + 7 * near) + (Math.random() - 0.5) * 1.6, 0.4 + 5.2 * near * Math.random(), d.z * (0.6 + 7 * near) + (Math.random() - 0.5) * 1.6), W = new THREE.Vector3().randomDirection().multiplyScalar(1 + 6 * near);
       const half = new THREE.Vector3(Math.min(1, b.hx * 0.86 * sx), Math.min(1, b.hy * 0.86 * sy), Math.min(1, b.hz * 0.86 * sz)), body = this.w.phys()?.spawnBox(o.position, o.quaternion, half, V, W) ?? null; if (body) this.stats.bodies++;
       this.group.add(o); this.chunks.push({ o, body, v: V, w: W, half: Math.min(half.x, half.y, half.z), t: 0, life: (this.light ? 2.6 : 5.5) + Math.random() * 2.5 }); this.stats.chunks++; if (n % (step * 3) < step) this.puff(o.position, V, b.look);
@@ -170,10 +170,10 @@ export class Blocks3d {
   }
   /** A base building that was just destroyed: its model breaks up where it stood. */
   shatter(root: THREE.Object3D, look: BlockLook = 'concrete') {
-    root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(root), sz = bb.getSize(new THREE.Vector3()); if (bb.isEmpty() || sz.x > 40) return; const n = [sz.x, sz.y, sz.z].map((v) => Math.max(1, Math.min(this.light ? 2 : 4, Math.round(v / 1.5)))), blocks: Blk[] = [];
+    root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(root), sz = bb.getSize(new THREE.Vector3()); if (bb.isEmpty() || sz.x > 40) return; const n = [sz.x, sz.y, sz.z].map((v) => Math.max(1, Math.min(this.light ? 2 : 5, Math.round(v / 1.3)))), blocks: Blk[] = [];
     for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) blocks.push({ x: ((i + 0.5) / n[0] - 0.5) * sz.x, y: ((j + 0.5) / n[1]) * sz.y, z: ((k + 0.5) / n[2] - 0.5) * sz.z, hx: sz.x / n[0] / 2, hy: sz.y / n[1] / 2, hz: sz.z / n[2] / 2, a: 0, hp: 1, look });
     const m = new THREE.Matrix4().makeTranslation((bb.min.x + bb.max.x) / 2, bb.min.y, (bb.min.z + bb.max.z) / 2), s = { i: 7, layout: { blocks, below: [], side: [], span: 0, rx: sz.x, rz: sz.z, h: sz.y }, up: new Uint8Array(blocks.length), n: 0 } as unknown as Struct;
-    const v: View = { s, root, m, inv: m.clone().invert(), solid: '', parts: null, inst: [], ver: 0, core: null, box: null }; this.open(v); const used = blocks.map((_, i) => i).filter((i) => v.parts!.some((p) => p.tri.includes(i))); this.launch(v, used, _c.set(m.elements[12], bb.min.y + 0.5, m.elements[14]).clone(), sz.x, this.light ? 10 : 34); this.heap(v);
+    const v: View = { s, root, m, inv: m.clone().invert(), solid: '', parts: null, inst: [], ver: 0, core: null, box: null }; this.open(v); const used = blocks.map((_, i) => i).filter((i) => v.parts!.some((p) => p.tri.includes(i))); this.launch(v, used, _c.set(m.elements[12], bb.min.y + 0.5, m.elements[14]).clone(), sz.x, this.light ? 10 : 34, false); this.heap(v);
     const h = this.rubble.get(s); if (h) { this.rubble.delete(s); this.fades.push({ o: h, t: 45 }); }
   }
 
