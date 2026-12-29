@@ -4,7 +4,7 @@ export interface Crater { id: number; /** map px */ x: number; y: number; /** th
 export const CRATER = {
   /** a blast this wide (px) and this strong digs one */ minR: 66, minDmg: 45,
   /** bowl radius (m) = base + blast radius (m) * k */ base: 0.6, k: 0.24, small: 1.9, big: 5.2,
-  /** depth = this share of the radius */ deep: 0.26, maxDeep: 1.35,
+  /** depth = this share of the radius */ deep: 0.26, maxDeep: 1.35, /** no hole shallower than this, and its floor stays this far above the water */ shallow: 0.3, dry: 0.2,
   /** how many the ground keeps: the oldest is filled in first */ cap: 24,
   /** seconds between two new holes from ordinary shells */ every: 0.5,
   /** the rim's height (share of the depth), and where the ground is level again (bowl radii) */ rim: 0.17, edge: 1.5,

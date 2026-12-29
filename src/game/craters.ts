@@ -3,6 +3,7 @@
 import type { Game } from './Game';
 import { CRATER, craterR, type Crater } from '../data/craters';
 import { softGround } from '../data/softGround';
+import { groundH } from '../data/terrain';
 
 /** id, x, y (px), radius and depth (cm) */
 export type CraterState = [number, number, number, number, number][];
@@ -19,20 +20,25 @@ export class Craters {
     let near: Crater | null = null, bd = Infinity; for (const c of this.list) { const d = Math.hypot(c.x - x, c.y - y) * S - 1.15 * c.r; if (d < bd) { bd = d; near = c; } }
     if (near && bd < 1.15 * R) { if (bd > 0 || g.time - this.last < CRATER.every) return;
       const r2 = Math.min(CRATER.big, Math.sqrt(near.r * near.r + 0.3 * R * R)); if (r2 < near.r + 0.12 || !this.free(near.x, near.y, r2, near)) return;
-      near.r = r2; near.d = this.deep(r2); this.last = g.time; this.changed(); return; }
+      near.d = Math.max(near.d, this.deep(r2, near.x, near.y)); near.r = r2; this.last = g.time; this.changed(); return; }
     if (dmg < 900 && g.time - this.last < CRATER.every) return;
     const spot = this.room(x, y, R); if (!spot) return;
-    this.last = g.time; this.list.push({ id: this.next++, x: Math.round(spot.x), y: Math.round(spot.y), r: spot.r, d: this.deep(spot.r) }); if (this.list.length > CRATER.cap) this.list.shift(); this.changed();
+    this.last = g.time; this.list.push({ id: this.next++, x: Math.round(spot.x), y: Math.round(spot.y), r: spot.r, d: this.deep(spot.r, spot.x, spot.y) }); if (this.list.length > CRATER.cap) this.list.shift(); this.changed();
   }
   /** The biggest hole up to R metres that fits where the blast was or a step beside it. */
   private room(x: number, y: number, R: number) {
     for (; R >= CRATER.small; R -= 0.45) for (let i = 0; i < 9; i++) { const a = (i * Math.PI) / 4, o = i ? (R * 0.45) / this.S : 0, px = x + Math.cos(a) * o, py = y + Math.sin(a) * o; if (this.free(px, py, R)) return { x: px, y: py, r: R }; }
     return null;
   }
-  private deep(r: number) { return Math.min(CRATER.maxDeep, r * CRATER.deep); }
+  /** How deep a hole of r metres gets here: never down to the water, where feet would stand higher than the ground one sees. 0 = too low for one. */
+  private deep(r: number, x: number, y: number) {
+    const m = this.g.map; let d: number = Math.min(CRATER.maxDeep, r * CRATER.deep); if (!m.terrain) return d;
+    for (let i = 0; i < 17; i++) { const q = i ? (i < 9 ? 0.4 : 0.75) : 0, a = (i * Math.PI) / 4; d = Math.min(d, (groundH(m, x + (Math.cos(a) * q * r) / this.S, y + (Math.sin(a) * q * r) / this.S) - m.terrain.water - CRATER.dry) / (1 - Math.pow(q, 2.4))); }
+    return d < CRATER.shallow ? 0 : d;
+  }
   /** Room for a hole of R metres: soft level ground, and nothing standing on it that would be left hanging. */
   free(x: number, y: number, R: number, but?: Crater): boolean {
-    const g = this.g, S = this.S, p = (R * 1.12) / S; if (!softGround(g.map, x, y, p)) return false;
+    const g = this.g, S = this.S, p = (R * 1.12) / S; if (!softGround(g.map, x, y, p) || !this.deep(R, x, y)) return false;
     for (const o of this.standing()) if (Math.hypot(o.x - x, o.y - y) < o.r + p) return false;
     for (const t of g.towers) if (t.alive && Math.hypot(t.x - x, t.y - y) < p + 14) return false;
     for (const o of g.obstacles) if (o.alive && Math.hypot(o.x - x, o.y - y) < p + 20) return false;

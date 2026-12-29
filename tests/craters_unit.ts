@@ -7,7 +7,7 @@ import { applySave, snapshot, type SaveData } from '../src/game/Save';
 import { resolveMap } from '../src/data/maps';
 import { CRATER, bowl, craterR, dentAt } from '../src/data/craters';
 import { softGround } from '../src/data/softGround';
-import { CLIMB, setDents, standH } from '../src/data/terrain';
+import { CLIMB, groundH, setDents, standH } from '../src/data/terrain';
 import { blockDepth } from '../src/data/osmBlocks';
 import { Sync, DEFAULT_SETTINGS, type MpSettings } from '../src/net/Sync';
 
@@ -27,7 +27,7 @@ part('rules', () => {
   for (const id of MAPS) {
     const g = fresh(id), S = g.map.mpp!; for (let i = 0; i < 2500; i++) { g.time += 1; const x = rnd() * g.map.width, y = rnd() * g.map.height; g.splash(x, y, 70 + rnd() * 60, 200, 'explosive'); }
     const L = g.craters.list; assert(L.length > CRATER.cap * 0.8 && L.length <= CRATER.cap, `${id}: ${L.length} holes`);
-    for (const c of L) { assert(softGround(g.map, c.x, c.y, c.r / S) && !g.isWaterAt(c.x, c.y) && c.r >= CRATER.small && c.r <= CRATER.big && c.d <= CRATER.maxDeep); assert(blockDepth(g.map, c.x, c.y) <= 0);
+    for (const c of L) { assert(softGround(g.map, c.x, c.y, c.r / S) && !g.isWaterAt(c.x, c.y) && c.r >= CRATER.small && c.r <= CRATER.big && c.d <= CRATER.maxDeep && c.d >= CRATER.shallow); if (g.map.terrain) assert(groundH(g.map, c.x, c.y) - c.d > g.map.terrain.water + 0.1, 'its floor stays above the water'); assert(blockDepth(g.map, c.x, c.y) <= 0);
       for (const p of [g.hq, ...g.pads, ...g.props]) assert(Math.hypot(p.x - c.x, p.y - c.y) * S > c.r); for (const o of L) assert(o === c || Math.hypot(o.x - c.x, o.y - c.y) * S > o.r + c.r, 'holes never overlap'); }
     // the fort, the sea and a small shell: no hole
     const n = g.craters.ver; g.time += 9; g.splash(g.hq.x, g.hq.y, 90, 200, 'explosive'); g.splash(L[0].x + 3000 * S, 20, 90, 200, 'explosive'); const o = open(g, 3); g.splash(o.x, o.y, 50, 900, 'explosive'); assert.equal(g.craters.ver, n);
@@ -40,7 +40,7 @@ part('rules', () => {
 
 part('ground', () => {
   const g = fresh('tropical'), p = open(g, 4), S = g.map.mpp!, h0 = standH(g.map, p.x, p.y); g.splash(p.x, p.y, 110, 300, 'explosive'); const c = g.craters.list[0]; assert.equal(standH(g.map, p.x, p.y), h0, 'the rules never feel it');
-  setDents(g.map.id, (x, y) => dentAt(g.craters.list, x, y, S)); assert(standH(g.map, c.x, c.y) < h0 - 0.2 || h0 - c.d < g.map.terrain!.water + 0.1, 'in first person you stand in it'); assert(standH(g.map, c.x + (c.r * 1.7) / S, c.y) === standH(g.map, c.x + (c.r * 1.7) / S, c.y)); setDents(null); assert.equal(standH(g.map, p.x, p.y), h0);
+  setDents(g.map.id, (x, y) => dentAt(g.craters.list, x, y, S)); assert(Math.abs(standH(g.map, c.x, c.y) - (h0 - c.d)) < 0.02, 'in first person you stand on its floor'); assert(standH(g.map, c.x + (c.r * 1.7) / S, c.y) === standH(g.map, c.x + (c.r * 1.7) / S, c.y)); setDents(null); assert.equal(standH(g.map, p.x, p.y), h0);
 });
 
 part('building', () => {
