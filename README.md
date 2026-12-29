@@ -262,6 +262,15 @@ predicted point. Troop rifles lead too. Hitscan and beam weapons, boomerangs and
 person, a shot with the crosshair on an enemy leads it; a free crosshair shot goes exactly where you aim.
 Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9% → 94.4%, Isla de Cabras 83.1% → 90.5%.
 
+## Skyranger Gunship (t257): a troop that flies
+The gunship is no longer a tower. In Tower Defense (alone or together) it is in the troop bar: 900 credits, three ranks, orders like any squad (move, points in a
+row, patrol, Hold, Auto Army, first person). `flies: true` in `src/data/units.ts` is what makes an aircraft: straight over water, walls, towers and the HQ
+(`Unit.fly`, `Game.inAir`), nothing on the ground blocks, bites or steps on it; shots, acid and webs reach it, and it can't hold a road. It comes in over the edge
+of the map, not in a pod. It hunts within `FLIGHT.hunt` of its post. Survival has vehicles of its own on the map, so it is not offered there.
+- Pictures: `art_src/topdown/vehicles.py` `heli` (map sheets `heli_0..2`); cards `skyranger_*.webp`; first person `public/assets/military/skyranger_*.glb`, baked
+  from the same model (the old plain helicopter stands in where a browser can't open AVIF). Haze grey, white and red bands, one chevron per rank.
+- A save from when it was a tower brings it back as a troop at the same spot; its best upgrades decide the rank. Test: `npm run test:skyranger`.
+
 ## Upgrade paths, hidden fusions, neighbour effects
 **Paths.** Every tower (farms, cover, support and the two road objects too) has three paths of three upgrades. One path can go to its
 end, a second one up to its 2nd upgrade, the third stays shut: six finished builds per tower, five upgrades at most. The last step of a path
@@ -597,7 +606,7 @@ The survivor build menu grows from 16 to 21 base-tier towers (still 8 at once). 
 | Gatling Berry Bomber | 380 ★ | 6.5 / 7.5, splash | 854 / 936 |
 | Apex Laser Scout | 700 ★ | 12.2 / 12.2 | 593 / 507 |
 
-- **Left out:** Flak (cannot hit ground bugs, and survival has no aircraft), Destroyer (needs open water), Skyranger (an aircraft), Battle Tank (a 3x3 vehicle with few spots that fit on El Morro).
+- **Left out:** Flak (cannot hit ground bugs, and survival has no aircraft), Destroyer (needs open water), Battle Tank (a 3x3 vehicle with few spots that fit on El Morro).
 - **Keys:** `1`-`9`, `0`, `Shift`+`1`-`9`, `Shift`+`0` pick towers 1-20. The 21st has no key: use the mouse wheel, LB / RB or a tap.
 - **Phone:** the build bar is always one row that you swipe, so it stays above the crosshair.
 

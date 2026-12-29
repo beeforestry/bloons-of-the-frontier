@@ -203,8 +203,8 @@ export const TOWERS: TowerData[] = [
         combat: { damage: 2, fireRate: 2.2, range: 210, pierce: 1, splash: 34, projectileSpeed: 900 } },
     ],
   },
-  // ------------------------------------------------- UNSC heavy vehicles (t42)
-  // Real-size vehicles on a 3x3-cell pad (7.2 m): ~8 m tank, ~11 m gunship. Balanced to the DPS/100c curve (balance/static.md).
+  // ------------------------------------------------- UNSC heavy vehicle (t42)
+  // A real-size vehicle on a 3x3-cell pad (7.2 m): the ~8 m tank (the gunship is a unit since t257: units.ts). Balanced to the DPS/100c curve (balance/static.md).
   {
     id: 'unsc_tank', name: 'Bulwark Battle Tank', faction: Faction.UNSC, kind: 'combat', sprite: 'proc:unsc_tank', footprint: 3,
     placeOn: 'land', movable: true, moveSpeed: 55,
@@ -215,17 +215,6 @@ export const TOWERS: TowerData[] = [
         combat: { knockback: 12, damage: 7, fireRate: 0.5, range: 230, pierce: 3, projectileSpeed: 620 } },
     ],
   },
-  {
-    id: 'unsc_heli', name: 'Skyranger Gunship', faction: Faction.UNSC, kind: 'combat', sprite: 'proc:unsc_heli', footprint: 3, airborne: true,
-    placeOn: 'air', movable: true, moveSpeed: 110,
-    desc: 'Hovering attack helicopter. Places over land or water. Click ground/water while selected to fly there. Chin gun hits ground AND air.', damageType: 'ballistic', projectile: 'bullet',
-    antiAir: true,
-    tiers: [
-      { name: 'Scout Gunship', cost: 900, blurb: 'Chin cannon. Relocatable over land or water.', visual: { level: 0, scale: 1 }, maxHp: 380,
-        combat: { damage: 2, fireRate: 5, range: 200, pierce: 1, projectileSpeed: 1000 } },
-    ],
-  },
-
   // ------------------------------------------------- Vanguard naval / coastal (t57)
   {
     id: 'unsc_destroyer', name: 'Tidebreaker Destroyer', faction: Faction.UNSC, kind: 'combat', sprite: 'proc:unsc_destroyer', footprint: 3,
