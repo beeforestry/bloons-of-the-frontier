@@ -460,3 +460,30 @@ No GLB was generated, so this run went to the fallback.
 - `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS.
 - `tests/e2e_depot1228.py`: PASS on El Morro and Isla de Cabras, tiers 0/1/2; correct GLB, seated on the ground, accents on their mounting pads, 0 console errors.
 - Core `e2e_t53` and `e2e_t97`: PASS (t53 passed on retry after a timeout clicking the possess button).
+
+
+## 2026-12-29 — (a) Effects, first deploy: pooled fire, smoke, sparks and lightning (shipped)
+
+**What shipped.** Merged the saved work from `feat/effects-a` onto current main, keeping Claude's graphics settings. Explosions in first person and on the map now have animated fireballs, rising smoke, embers, ground shock rings and fading scorch marks. Lightning is branched, wall hits and critical hits throw sparks, and burning enemies carry animated flames. Claude had not shipped an equivalent unified effects system.
+- Cached the deterministic noise fields used to generate the procedural textures. Previously every pixel regenerated its noise lattices, causing a long stall.
+- Particle caps: first person 1,400 / 800 / 380 (high / medium / low); phones use at most medium, and disabling full particles uses low. Map: 700, or 260 on mobile, low quality or heavy waves.
+- Reduce flashing dims bright effects and stops electric-arc flicker.
+- Strictly cosmetic; gameplay unchanged. Procedural textures only, no new third-party assets.
+
+**TRELLIS.2 / HF_TOKEN.** Not checked and not used; HF_TOKEN was not used because the effects queue takes priority.
+
+**Claude since 2026-12-25.** Many survival, enemy, tower and art updates, including Bramblehead vine barriers, Worm King, Rift Lancers, new balloons, nine tower upgrade paths, the Bulwark tank and the Tidebreaker battleship. Recent graphics work (#89–#92): graphics menu, adaptive resolution, displaced cliffs and dunes, instanced rocks, morning and sunset lighting, and puddles. Claude's open work includes crowd navigation (PR #95), craters (#94), Jolt destruction (#93), camera post-processing (`feat/graphics-5`) and light unit models (`feat/units-from-above`, `feat/units-3d-trial`).
+
+**Instagram reel tech systems.**
+- (a) Effects — first deploy shipped; **not DONE** until the remaining effects below are covered.
+- (b) Recast Navigation — done/in progress by Claude (existing first-person navmesh; Detour Crowd in PR #95).
+- (c) Terrain and vegetation — done/in progress by Claude (#90 relief, rocks; #91–#92 lighting and puddles).
+- (d) Destructible terrain — done/in progress by Claude (PR #94 craters).
+- (e) Jolt Physics — done/in progress by Claude (existing Jolt debris; PR #93 collapsing walls and structures).
+
+### (a) Effects — continue
+Remaining effects to bring onto the same pooled system: muzzle flashes, tracers, any remaining bullet impacts, balloon pops of every type, bomb balloons, bee drones/stings, glue/goo, frost/ice, poison/acid/bile, healing/buffs, shields and vine barriers, webs, worm swarm bursts, boss deaths/abilities, tower place/upgrade, coin pickup, EMP, stim, reactor/orbital plasma, water splashes, dust (other than explosion dust), death effects, and dragon fire breath if dragons exist.
+
+**Tests.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/e2e_effects1229.py`: desktop El Morro and mobile Isla de Cabras PASS. Core `e2e_t53` and `e2e_t97`: PASS.
+
+**Ideas for next time.** Continue (a) with balloon pops, bomb balloons and muzzle flashes, while avoiding overlap with Claude's active branches.

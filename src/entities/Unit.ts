@@ -96,6 +96,8 @@ export class Unit implements Buffable {
   specialT: number;
   attackAnim = 0;
   facing = 1;
+  /** Which way its last target was and when (game time), for the map picture. */
+  aimed = 0; aimedT = -9;
   /** Veterancy. */
   xp = 0; stars = 0;
   stimT = 0;
@@ -291,7 +293,7 @@ export class Unit implements Buffable {
     // troops grab scrap they walk over
     if (!this.garrison) for (const p of g.pickups) if (p.alive && p.kind === 'scrap' && (p.x - this.x) ** 2 + (p.y - this.y) ** 2 < 18 * 18) p.collect(g, 1, 'troops');
     if (target) {
-      this.facing = target.x >= this.x ? 1 : -1;
+      this.facing = target.x >= this.x ? 1 : -1; this.aimed = Math.atan2(target.y - this.y, target.x - this.x); this.aimedT = g.time;
       if (t.weapon.beam) this.beamTo = target;
       if (this.cooldown <= 0) {
         this.cooldown = 1 / (t.stats.attackRate * this.rateMul);

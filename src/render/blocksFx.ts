@@ -5,6 +5,9 @@ import { turn, type Blk, type BlockLook } from '../data/blocks';
 import type { Fall, Struct } from '../game/blocks';
 import type { Tower } from '../entities/Tower';
 import type { Game } from '../game/Game';
+import { LIFT, SUN, TIDE } from './tidebreakerArt';
+import { SMALL, pick, topFrame, type TopArt } from './topArt';
+import type { Img } from './sprites';
 
 type Src = HTMLImageElement | HTMLCanvasElement;
 type RGB = [number, number, number];
@@ -12,8 +15,9 @@ const TONE: Record<BlockLook, RGB[]> = {
   lime: [[226, 215, 192], [205, 190, 160], [176, 120, 88]], stone: [[205, 189, 156], [181, 165, 134], [222, 208, 180]], concrete: [[178, 173, 163], [152, 147, 138], [120, 115, 107]],
   wood: [[139, 104, 66], [112, 82, 52], [163, 128, 86]], sand: [[205, 180, 128], [186, 160, 108], [219, 198, 150]], metal: [[98, 106, 78], [78, 84, 62], [122, 74, 52]], tile: [[92, 128, 96], [74, 106, 80], [198, 188, 170]], canvas: [[132, 126, 84], [112, 107, 70], [150, 144, 102]],
 };
-/** Low sun from the lower left: a thing z px up throws its shadow this far (same as the units seen from above). */
-const SUN = { x: 0.62, y: -0.42 };
+/** How a picture was taken: a point y up lies this far to the side and up the screen, and the ground is squashed this much. `down` = seen nearly from above. */
+interface View { side: number; squash: number; up: number; down: boolean; /** alpha that counts as painted */ solid: number }
+const SLANT: View = { side: 0, squash: 0.5, up: 0.85, down: false, solid: 205 }, ABOVE: View = { side: 0, squash: TIDE.squash, up: LIFT, down: true, solid: 205 }, SHADE: View = { side: SUN.x, squash: TIDE.squash, up: -SUN.y, down: true, solid: 90 };
 const css = (c: RGB, k: number, a = 1) => `rgba(${Math.min(255, c[0] * k) | 0},${Math.min(255, c[1] * k) | 0},${Math.min(255, c[2] * k) | 0},${a})`;
 const hash = (n: number) => { let t = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); t = Math.imul(t ^ (t >>> 12), 0x297a2d39); return ((t ^ (t >>> 15)) >>> 0) / 4294967296; };
 /** A series of numbers 0..1 that is the same on every screen for the same block. */
@@ -38,11 +42,11 @@ export class BlocksFx {
   /** fewer stones on phones / low quality */ light = false;
   private stones: Stone[] = []; private puffs: Puff[] = []; private g: Game | null = null;
   private ground = new Map<Struct, { ver: number; cv: HTMLCanvasElement; x: number; y: number; k: number }>();
-  private worn = new Map<Struct, { ver: number; src: Src; cv: HTMLCanvasElement }>(); private opaque = new WeakMap<object, [number, number, number, number]>();
+  private worn = new Map<Struct, { ver: number; src: Src; cv: HTMLCanvasElement }>(); private wornTop = new Map<Struct, { ver: number; src: Img; i: number; art: TopArt }>(); private opaque = new WeakMap<object, [number, number, number, number]>();
   stats = { falls: 0, stones: 0, redraws: 0 };
   private listen = (f: Fall) => this.burst(f);
   attach(g: Game) { if (this.g === g) return; this.detach(); this.g = g; g.blocks.on.add(this.listen); }
-  detach() { this.g?.blocks.on.delete(this.listen); this.g = null; this.stones = []; this.puffs = []; this.ground.clear(); this.worn.clear(); }
+  detach() { this.g?.blocks.on.delete(this.listen); this.g = null; this.stones = []; this.puffs = []; this.ground.clear(); this.worn.clear(); this.wornTop.clear(); }
   private get S() { return this.g!.map.mpp ?? 0.05; }
   /** Metres → map px as this structure is drawn. */
   private px(s: Struct) { return s.spread / this.S; }
@@ -53,8 +57,8 @@ export class BlocksFx {
     const [a, c, , d] = o.rect, X = s.x + x - a[0], Y = s.y + y - a[1], ux = c[0] - a[0], uy = c[1] - a[1], vx = d[0] - a[0], vy = d[1] - a[1], u = Math.max(0, Math.min(1, (X * ux + Y * uy) / (ux * ux + uy * uy))), v = Math.max(0, Math.min(1, (X * vx + Y * vy) / (vx * vx + vy * vy)));
     const m = (i: 0 | 1) => (L[0][i] * (1 - u) + L[1][i] * u) * (1 - v) + (L[3][i] * (1 - u) + L[2][i] * u) * v; return [x + m(0), y + m(1)];
   }
-  /** The watchtower is a stone one on the map (a wooden one in first person). */
-  private tone(s: Struct, b: Blk) { return TONE[s.kind === 'watchtower' ? 'stone' : b.look]; }
+  /** The watchtower is a stone one on the map (a wooden one in first person), the barrier a wooden fence. */
+  private tone(s: Struct, b: Blk) { return TONE[s.kind === 'watchtower' ? 'stone' : s.kind === 'barrier' ? 'wood' : b.look]; }
   /** What just came down flies off, away from the blast. */
   private burst(f: Fall) {
     if (!f.lost.length || f.s.group === 'field') return; const { s } = f, k = this.px(s), cap = this.light ? 26 : 90, r = dice(s.i * 131 + f.lost[0]); this.stats.falls++;
@@ -85,12 +89,12 @@ export class BlocksFx {
       for (const { b, i } of lost) { if (roof ? b.look !== 'tile' : s.layout.blocks.some((q, j) => s.up[j] && Math.hypot(q.x - b.x, q.z - b.z) < 0.1)) continue; const key = `${b.x.toFixed(1)},${b.z.toFixed(1)}`; if (done.has(key)) continue; done.add(key);
         const [x, y] = at(b), r = dice(i + 5); c.save(); c.translate(x, y); c.rotate(-(b.a + s.a)); const ex = (roof ? 0.16 : 0.35) * k, u = b.hx * k + ex, v = b.hz * k + ex; if (roof) { c.fillStyle = css([176, 168, 150], 0.95 + 0.07 * r()); c.fillRect(-u, -v, u * 2, v * 2); c.restore(); continue; }
         c.fillStyle = css([206, 190, 158], 0.9 + 0.14 * r(), 0.92); c.beginPath(); for (let q = 0; q < 10; q++) { const t = (q / 10) * 6.2832, m = 0.9 + 0.22 * r(), cx = Math.max(-1, Math.min(1, Math.cos(t) * 1.35)), cy = Math.max(-1, Math.min(1, Math.sin(t) * 1.35)); c.lineTo(cx * u * m, cy * v * m); } c.closePath(); c.fill(); c.restore(); }
-      if (roof) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(24,26,20,0.34)'; for (const [i, b] of s.layout.blocks.entries()) if (s.up[i] && b.look === 'tile') { const [x, y] = at(b); c.save(); c.translate(x + 7, y - 6); c.rotate(-(b.a + s.a)); c.fillRect(-b.hx * k - 3, -b.hz * k - 3, b.hx * k * 2 + 6, b.hz * k * 2 + 6); c.restore(); } c.globalCompositeOperation = 'source-over'; } // what is left of the roof throws its shadow on the floor
+      if (roof) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(24,26,20,0.34)'; for (const [i, b] of s.layout.blocks.entries()) if (s.up[i] && b.look === 'tile') { const [x, y] = at(b); c.save(); c.translate(x + 3, y + 9); c.rotate(-(b.a + s.a)); c.fillRect(-b.hx * k - 3, -b.hz * k - 3, b.hx * k * 2 + 6, b.hz * k * 2 + 6); c.restore(); } c.globalCompositeOperation = 'source-over'; } // what is left of the roof throws its shadow on the floor
     } else { c.fillStyle = 'rgba(96,82,58,0.16)'; for (const { b, i } of lost) { const [x, y] = at(b), r = dice(i + 9); c.beginPath(); c.ellipse(x, y, (b.hx + 0.5) * k * (0.7 + 0.4 * r()), (b.hx + 0.4) * k * 0.6, 0, 0, 6.2832); c.fill(); } }
     // stones: shadows first, then the stones from the far side to the near one
     const L: { x: number; y: number; r: number; a: number; tone: RGB; long: number }[] = [], most = this.light ? 90 : 320, full = Math.min(1, most / Math.max(1, lost.length * 3));
     for (const { b, i } of lost) { const r = dice(s.i * 977 + i), [x, y] = at(b), T = this.tone(s, b); for (let n = 0, N = b.look === 'tile' ? 7 : 3; n < N; n++) { if (r() > full) continue; const a = r() * 6.28, d = (0.15 + (b.look === 'tile' ? b.hx : 0.95) * (b.look === 'tile' ? r() : r() * r()) + b.y * 0.12) * k, z = Math.min(10, Math.min(b.hx, b.hz, 0.42) * k) * (n ? 0.32 + 0.3 * r() : 0.55 + 0.25 * r()); L.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.85, r: Math.max(1.3, z), a: r() * 3.14, tone: T[(r() * T.length) | 0], long: T === TONE.wood ? 1.7 + 0.6 * r() : 1 + 0.45 * r() }); } }
-    L.sort((p, q) => p.y - q.y); c.fillStyle = 'rgba(26,20,10,0.34)'; for (const q of L) { c.beginPath(); c.ellipse(q.x + q.r * SUN.x, q.y + q.r * SUN.y * 0.5 + q.r * 0.25, q.r * q.long * 1.05, q.r * 0.85, q.a * 0.3, 0, 6.2832); c.fill(); }
+    L.sort((p, q) => p.y - q.y); c.fillStyle = 'rgba(26,20,10,0.34)'; for (const q of L) { c.beginPath(); c.ellipse(q.x + q.r * SUN.x, q.y + q.r * SUN.y * 0.7, q.r * q.long * 1.05, q.r * 0.85, q.a * 0.3, 0, 6.2832); c.fill(); }
     for (const q of L) stone(c, q.x, q.y, q.r, q.a, q.tone, q.long);
     return { cv, x: s.x - R, y: s.y - R, k: sc };
   }
@@ -99,35 +103,54 @@ export class BlocksFx {
   sprite(g: Game, group: 'env' | 'prop', ref: number, im: Src, flip = false): Src | null {
     const s = g.blocks.ver ? g.blocks.of(group, ref) : undefined; return s ? this.cut(s, im, flip) : im;
   }
-  /** The same for the Stone Wall a player built. */
+  /** The structure behind a map prop / garrison building, once anything broke. */
+  struct(g: Game, group: 'env' | 'prop', ref: number): Struct | undefined { return g.blocks.ver ? g.blocks.of(group, ref) : undefined; }
+  /** The Stone Wall a player built. */
+  wallOf(g: Game, t: Tower): Struct { this.attach(g); return g.blocks.wall(t); }
+  /** Its sheet seen from above (topArt.ts) without the blocks that are gone, and the shadow of what is left: the sheet itself while it is whole, null when nothing stands.
+   *  A cut sheet has one picture (heading 0) at twice the numbers, so `s.u` says its scale. `size` = screen px per picture px. */
+  above(s: Struct, t: TopArt, heading: number, size: number): TopArt | null {
+    if (s.n === s.layout.blocks.length) return t; if (!s.n) return null;
+    const [im, z] = pick(t, size), i = topFrame(t.s, 0, heading).i, old = this.wornTop.get(s); if (old && old.ver === s.ver && old.i === i && (old.src === im || z === SMALL)) return old.art;
+    const r = t.s.r, o = i * 6, q = (t.s.c * t.s.n + i) * 6, cut = (src: Img, k: number, at: number, v: View) => { const w = r[at + 2], h = r[at + 3], cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d')!.drawImage(src, r[at] * k, r[at + 1] * k, w * k, h * k, 0, 0, w, h); return this.carve(s, cv, v); };
+    const a = cut(im, z, o, ABOVE), b = cut(t.im, SMALL, q, SHADE), cv = document.createElement('canvas'); cv.width = Math.max(a.width, b.width); cv.height = a.height + 2 + b.height; const c = cv.getContext('2d')!; c.drawImage(a, 0, 0); c.drawImage(b, 0, a.height + 2);
+    const art: TopArt = { key: t.key + '#' + s.i, im: cv, s: { c: 1, n: 1, u: t.s.u * 2, r: [0, 0, a.width * 2, a.height * 2, r[o + 4] * 2, r[o + 5] * 2, 0, (a.height + 2) * 2, b.width * 2, b.height * 2, r[q + 4] * 2, r[q + 5] * 2] }, used: 0, near: 0 };
+    this.wornTop.set(s, { ver: s.ver, src: im, i, art }); this.stats.redraws++; return art;
+  }
+  /** The painting of the Stone Wall, where the sheet from above can't be had. */
   wall(g: Game, t: Tower, im: Src): Src { this.attach(g); return this.cut(g.blocks.wall(t), im) ?? im; }
   private cut(s: Struct, im: Src, flip = false): Src | null {
     if (s.n === s.layout.blocks.length) return im; if (!s.n) return null;
     const old = this.worn.get(s); if (old && old.ver === s.ver && old.src === im) return old.cv;
-    const W = im.width, H = im.height, cv = old?.cv ?? document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d')!, o = this.solid(im); c.drawImage(im, 0, 0);
+    const cv = this.carve(s, im, SLANT, flip, old?.cv); this.worn.set(s, { ver: s.ver, src: im, cv }); this.stats.redraws++; return cv;
+  }
+  private carve(s: Struct, im: Src, V: View, flip = false, cv = document.createElement('canvas')): HTMLCanvasElement {
+    const W = im.width, H = im.height; cv.width = W; cv.height = H; const c = cv.getContext('2d')!, o = this.solid(im, V.solid); c.drawImage(im, 0, 0);
     // every block as it looks from the map's viewpoint, fitted into the drawn part of the sprite
-    const hull = s.layout.blocks.map((b) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const u of [-1, 1]) for (const w of [-1, 1]) { const [bx, bz] = turn(u * b.hx, w * b.hz, b.a), [x, z] = turn(b.x + bx, b.z + bz, s.a); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, z * 0.5 - (b.y + b.hy) * 0.85); y1 = Math.max(y1, z * 0.5 - (b.y - b.hy) * 0.85); } return [x0, x1, y0, y1]; });
+    const hull = s.layout.blocks.map((b) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const u of [-1, 1]) for (const w of [-1, 1]) for (const e of [-1, 1]) { const [bx, bz] = turn(u * b.hx, w * b.hz, b.a), [x, z] = turn(b.x + bx, b.z + bz, s.a), h = b.y + e * b.hy, X0 = x + h * V.side, Y0 = z * V.squash - h * V.up; x0 = Math.min(x0, X0); x1 = Math.max(x1, X0); y0 = Math.min(y0, Y0); y1 = Math.max(y1, Y0); } return [x0, x1, y0, y1]; });
     const lo = [Math.min(...hull.map((q) => q[0])), Math.min(...hull.map((q) => q[2]))], hi = [Math.max(...hull.map((q) => q[1])), Math.max(...hull.map((q) => q[3]))];
     const X = (x: number) => { const t = (x - lo[0]) / (hi[0] - lo[0]); return o[0] + (flip ? 1 - t : t) * (o[2] - o[0]); }, Y = (y: number) => o[1] + ((y - lo[1]) / (hi[1] - lo[1])) * (o[3] - o[1]);
     const m = document.createElement('canvas'); m.width = W; m.height = H; const pen = m.getContext('2d')!, q = pen;
     const rough = (h: number[], i: number, grow: number, q = pen) => { const a = X(h[0]), b = X(h[1]), t = Y(h[2]), d = Y(h[3]), r = dice(i * 13 + 3), cx = (a + b) / 2, cy = (t + d) / 2, u = Math.abs(b - a) / 2 + grow, v = (d - t) / 2 + grow; q.beginPath(); for (let n = 0; n < 12; n++) { const g2 = (n / 12) * 6.2832, k = 0.86 + 0.24 * r(); q.lineTo(cx + Math.max(-1, Math.min(1, Math.cos(g2) * 1.4)) * u * k, cy + Math.max(-1, Math.min(1, Math.sin(g2) * 1.4)) * v * k); } q.closePath(); q.fill(); };
     q.fillStyle = '#000'; q.fillRect(0, 0, W, H); q.globalCompositeOperation = 'destination-out'; const g1 = W * 0.022;
-    const back = hull.map((_, i) => i).sort((i, j) => { const f = (n: number) => { const b = s.layout.blocks[n]; return turn(b.x, b.z, s.a)[1] * 2 + b.y * 0.2; }; return f(i) - f(j); }); // from the far side to the near one: a gap in front shows none of what stood there
-    for (const i of back) { q.globalCompositeOperation = s.up[i] ? 'source-over' : 'destination-out'; rough(hull[i], i, s.up[i] ? g1 * 0.6 : g1 * 1.3); } q.globalCompositeOperation = 'source-over';
+    const back = hull.map((_, i) => i).sort((i, j) => { const f = (n: number) => { const b = s.layout.blocks[n]; return V.down ? b.y : turn(b.x, b.z, s.a)[1] * 2 + b.y * 0.2; }; return f(i) - f(j); }); // from the far side to the near one: a gap in front shows none of what stood there (from above: from the ground up)
+    // from above: first the ground where nothing is left, then what stands, then the tops missing off a stump
+    const B = s.layout.blocks, stump = (i: number) => B.some((b, j) => s.up[j] && b.y < B[i].y - 0.05 && Math.hypot(b.x - B[i].x, b.z - B[i].z) < Math.max(b.hx, b.hz) * 0.9), rank = V.down ? B.map((_, i) => (s.up[i] ? 1 : stump(i) ? 2 : 0)) : null;
+    if (rank) back.sort((i, j) => rank[i] - rank[j] || B[i].y - B[j].y);
+    for (const i of back) { q.globalCompositeOperation = s.up[i] ? 'source-over' : 'destination-out'; rough(hull[i], i, s.up[i] ? g1 * 0.6 : g1 * (rank?.[i] === 0 ? 2.6 : 1.3)); } q.globalCompositeOperation = 'source-over';
     if (s.n < s.layout.blocks.length * 0.5) { q.globalCompositeOperation = 'destination-in'; const keep = document.createElement('canvas'); keep.width = W; keep.height = H; const kq = keep.getContext('2d')!; kq.fillStyle = '#000'; hull.forEach((h, i) => { if (s.up[i]) { const a = X(h[0]), b = X(h[1]); kq.fillRect(Math.min(a, b) - g1 * 3, Y(h[2]) - g1 * 2, Math.abs(b - a) + g1 * 6, Y(h[3]) - Y(h[2]) + g1 * 4); } }); q.drawImage(keep, 0, 0); } // little left: no scraps of it hanging in the air
-    c.globalCompositeOperation = 'destination-in'; c.drawImage(m, 0, 0);
+    c.globalCompositeOperation = 'destination-in'; c.drawImage(m, 0, 0); if (V === SHADE) { c.globalCompositeOperation = 'source-over'; return cv; }
     // broken edges: the inside of the wall shows darker along the cut
     c.globalCompositeOperation = 'source-atop'; c.shadowColor = 'rgba(30,22,12,0.75)'; c.shadowBlur = W * 0.03; const inv = document.createElement('canvas'); inv.width = W; inv.height = H; const iq = inv.getContext('2d')!; iq.fillStyle = '#1e160c'; iq.fillRect(0, 0, W, H); iq.globalCompositeOperation = 'destination-out'; iq.drawImage(m, 0, 0); c.drawImage(inv, 0, 0); c.shadowColor = 'transparent'; c.shadowBlur = 0; c.globalCompositeOperation = 'source-over';
-    // through a gap in front one sees the inside of what still stands behind it, in the shade
-    const deep = document.createElement('canvas'); deep.width = W; deep.height = H; const dq = deep.getContext('2d')!; dq.drawImage(im, 0, 0); dq.globalCompositeOperation = 'source-atop'; dq.fillStyle = 'rgba(22,17,10,0.58)'; dq.fillRect(0, 0, W, H);
+    // through a gap in front one sees the inside of what still stands behind it, in the shade (from above: the stump of a wall that lost its top)
+    const deep = document.createElement('canvas'); deep.width = W; deep.height = H; const dq = deep.getContext('2d')!; dq.drawImage(im, 0, 0); dq.globalCompositeOperation = 'source-atop'; dq.fillStyle = V.down ? 'rgba(22,17,10,0.42)' : 'rgba(22,17,10,0.58)'; dq.fillRect(0, 0, W, H);
     const hold = document.createElement('canvas'); hold.width = W; hold.height = H; const hq = hold.getContext('2d')!; hq.fillStyle = '#000'; for (const i of back) if (s.up[i]) rough(hull[i], i, g1 * 0.4, hq); dq.globalCompositeOperation = 'destination-in'; dq.drawImage(hold, 0, 0);
-    c.globalCompositeOperation = 'destination-over'; c.drawImage(deep, 0, 0); c.globalCompositeOperation = 'source-over';
-    this.worn.set(s, { ver: s.ver, src: im, cv }); this.stats.redraws++; return cv;
+    c.globalCompositeOperation = 'destination-over'; c.drawImage(deep, 0, 0); c.globalCompositeOperation = 'source-over'; return cv;
   }
   /** The part of a sprite that is really painted (its soft baked shadow left out). */
-  private solid(im: Src): [number, number, number, number] {
+  private solid(im: Src, lo: number): [number, number, number, number] {
     let o = this.opaque.get(im); if (o) return o; const W = im.width, H = im.height; o = [0, 0, W, H];
-    try { const n = 96, t = document.createElement('canvas'); t.width = t.height = n; const c = t.getContext('2d', { willReadFrequently: true })!; c.drawImage(im, 0, 0, n, n); const d = c.getImageData(0, 0, n, n).data; let x0 = n, y0 = n, x1 = 0, y1 = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (d[(y * n + x) * 4 + 3] > 205) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); } if (x1 > x0) o = [(x0 / n) * W, (y0 / n) * H, (x1 / n) * W, (y1 / n) * H]; } catch { /* unreadable: the whole picture */ }
+    try { const n = 96, t = document.createElement('canvas'); t.width = t.height = n; const c = t.getContext('2d', { willReadFrequently: true })!; c.drawImage(im, 0, 0, n, n); const d = c.getImageData(0, 0, n, n).data; let x0 = n, y0 = n, x1 = 0, y1 = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (d[(y * n + x) * 4 + 3] > lo) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); } if (x1 > x0) o = [(x0 / n) * W, (y0 / n) * H, (x1 / n) * W, (y1 / n) * H]; } catch { /* unreadable: the whole picture */ }
     this.opaque.set(im, o); return o;
   }
 
@@ -139,9 +162,9 @@ export class BlocksFx {
   /** Over the units: what is still flying, and the dust. */
   drawAir(c: CanvasRenderingContext2D) {
     if (!this.stones.length && !this.puffs.length) return; c.save();
-    for (const s of this.stones) { const f = Math.min(1, (s.life - s.t) / 0.4); c.fillStyle = `rgba(26,20,10,${0.3 * f})`; c.beginPath(); c.ellipse(s.x + s.z * SUN.x, s.y + s.z * SUN.y * 0.6 + 2, s.r * s.long, s.r * 0.75, 0, 0, 6.2832); c.fill(); }
+    for (const s of this.stones) { const f = Math.min(1, (s.life - s.t) / 0.4); c.fillStyle = `rgba(26,20,10,${0.3 * f})`; c.beginPath(); c.ellipse(s.x + s.z * SUN.x, s.y + s.z * SUN.y + 2, s.r * s.long, s.r * 0.75, 0, 0, 6.2832); c.fill(); }
     for (const p of this.puffs) { const t = p.t / p.life, R = p.r * (0.7 + 1.5 * t), a = 0.42 * (1 - t) * Math.min(1, p.t * 9), g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, R); g.addColorStop(0, css(p.tone, 1, a)); g.addColorStop(0.6, css(p.tone, 0.96, a * 0.6)); g.addColorStop(1, css(p.tone, 0.9, 0)); c.fillStyle = g; c.fillRect(p.x - R, p.y - R, R * 2, R * 2); }
-    for (const s of this.stones) { const f = Math.min(1, (s.life - s.t) / 0.4); stone(c, s.x, s.y - s.z * 0.55, s.r * (1 + s.z / 160), s.a, s.tone, s.long, 1, f); }
+    for (const s of this.stones) { const f = Math.min(1, (s.life - s.t) / 0.4); stone(c, s.x, s.y - s.z * LIFT, s.r * (1 + s.z / 160), s.a, s.tone, s.long, 1, f); }
     c.restore();
   }
 }

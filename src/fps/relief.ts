@@ -6,7 +6,7 @@
 //    person only (the match runs on the flat map), so players with different settings still play the same match.
 //  - Rocks: thousands of boulders and stones along cliff feet, the waterline and riprap, instanced in two levels of detail.
 import * as THREE from 'three';
-import { groundTex } from './groundTex';
+import { MS, msUniforms } from './mapsynth';
 import type { FineWin } from './morro3d';
 
 const hash = (x: number, y: number, z: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -92,14 +92,15 @@ export function rocks(pos: Float32Array, ok: (k: number) => boolean, rip: (k: nu
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const q = 0.78 + 0.42 * noise3(v.x * 1.3 + 9, v.y * 1.3 + 9, v.z * 1.3 + 9) + (det > 1 ? 0.12 * (ridge(v.x * 3 + 5, v.y * 3 + 5, v.z * 3 + 5) - 0.5) : 0); // split flat along a few planes, as limestone breaks
       v.multiplyScalar(q); for (const [a, b, c, e] of [[0.8, 0.5, 0.33, 0.72], [-0.7, 0.1, 0.7, 0.75], [0.1, 0.98, -0.1, 0.62], [-0.2, 0.3, -0.93, 0.78]]) { const o = v.x * a + v.y * b + v.z * c - e; if (o > 0) { v.x -= a * o; v.y -= b * o; v.z -= c * o; } }
       p.setXYZ(i, v.x, v.y * 0.74, v.z); } g.computeVertexNormals(); return g; };
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, envMapIntensity: 0.55 }), tex = { value: groundTex('rock') }, S0 = { value: sea };
-  mat.onBeforeCompile = (sh) => { sh.uniforms.tRock = tex; sh.uniforms.uSea = S0;
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, envMapIntensity: 0.55 }), S0 = { value: sea };
+  mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { tMsC: MS.col, tMsS: MS.surf, msGain: msUniforms().msGain }); sh.uniforms.uSea = S0;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRk, vRn; varying float vRy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 rkS = vec3(length(instanceMatrix[0].xyz)); vRk = position * rkS + instanceMatrix[3].xyz * 0.37; vRn = normal; vRy = (instanceMatrix * vec4(position, 1.0)).y;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRk, vRn; varying float vRy; uniform sampler2D tRock; uniform float uSea; float rkWet;')
-      .replace('#include <map_fragment>', `vec3 rw = pow(abs(vRn), vec3(4.0)); rw /= rw.x + rw.y + rw.z; vec3 rc = texture2D(tRock, vRk.zy * 0.9).rgb * rw.x + texture2D(tRock, vRk.xz * 0.9).rgb * rw.y + texture2D(tRock, vRk.xy * 0.9).rgb * rw.z;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRk, vRn; varying float vRy; uniform highp sampler2DArray tMsC, tMsS; uniform vec3 msGain[8]; uniform float uSea; float rkWet, rkR;')
+      .replace('#include <map_fragment>', `vec3 rw = pow(abs(vRn), vec3(4.0)); rw /= rw.x + rw.y + rw.z; vec3 rc = (texture(tMsC, vec3(vRk.zy * 0.9, 4.0)).rgb * rw.x + texture(tMsC, vec3(vRk.xz * 0.9, 4.0)).rgb * rw.y + texture(tMsC, vec3(vRk.xy * 0.9, 4.0)).rgb * rw.z) * msGain[4];
+  rkR = rw.y > 0.5 ? texture(tMsS, vec3(vRk.xz * 0.9, 4.0)).b : texture(tMsS, vec3((rw.x > rw.z ? vRk.zy : vRk.xy) * 0.9, 4.0)).b;
   float rl = dot(rc, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(vec3(rl), rc, 0.4) * 0.66; rkWet = 1.0 - smoothstep(0.15, 0.75, vRy - uSea + (rl - 0.13) * 2.0); diffuseColor.rgb *= 1.0 - 0.58 * rkWet;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, rkWet);'); };
-  mat.customProgramCacheKey = () => 'relief-rock';
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(rkR, 0.22, rkWet);'); };
+  mat.customProgramCacheKey = () => 'relief-rock-ms';
   const caps = rich ? [420, 3200] : [160, 1100], D = rich ? [32, 210] : [18, 110], mk = (det: number, cap: number, name: string) => { const m = new THREE.InstancedMesh(geo(det), mat, cap); m.name = name; m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.raycast = () => {}; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); grp.add(m); return m; };
   const near = mk(rich ? 3 : 2, caps[0], 'rocks_near'), far = mk(1, caps[1], 'rocks_far'), o = new THREE.Object3D(), col = new THREE.Color(), eye = new THREE.Vector3(1e9, 0, 0); far.castShadow = false;
   far.onBeforeRender = (_r, _s, cam) => { if ((cam as THREE.PerspectiveCamera).fov <= 1) return; const e = cam.matrixWorld.elements; if (Math.hypot(e[12] - eye.x, e[14] - eye.z) < 3) return; eye.set(e[12], e[13], e[14]);
