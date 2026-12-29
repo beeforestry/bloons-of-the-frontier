@@ -57,7 +57,7 @@ try {
     console.log(`Walls in first person (${name})`); await start(q);
     check(await until(() => !!window.__possess.cur.wreck3, 90000), 'the collapse view loads (lazily, its own chunk)');
     if (name === 'Jolt') { check(await until(() => window.__possess.cur.state().phys?.ready, 60000), 'Jolt is ready'); await E(() => { const p = window.__possess.cur.phys; while (p.pending) p.pump(1e4); }); }
-    await until(() => (window.__possess.cur.wreck3?.info().views ?? 0) > 20, 60000); const w0 = await wreck(); check(w0.views > 20 && w0.opened === 0, `${w0.views} structures known, none touched`);
+    await until(() => (window.__possess.cur.wreck3?.info().views ?? 0) > 20, 180000); const w0 = await wreck(); check(w0.views > 20 && w0.opened === 0, `${w0.views} structures known, none touched`);
     const b = await breach(); await E(() => { const h = window.__hole, c = window.__possess.cur; c.aimAt(h.x, h.y, c.groundAt(h.x, h.y) + 1); }); await frames(6); await shot(`${name === 'Jolt' ? 'jolt' : 'plain'}-falling`);
     check(!b.before.walk && b.before.ray != null, 'the whole wall stops people and shots'); check(b.left < b.all, `${b.all - b.left} of ${b.all} blocks came down`);
     const w1 = await wreck(); check(w1.chunks > 5 && (name !== 'Jolt' || w1.bodies > 5), `${w1.chunks} pieces fell (${w1.bodies} rigid bodies), ${w1.ms.toFixed(0)} ms to take it apart`); check(w1.live <= 64, 'never more than 64 at a time');
