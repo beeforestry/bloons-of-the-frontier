@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { NT_GLSL, ntBumpChunk, ntUniforms } from './antiTile';
 import { groundTier } from './groundDetail';
+import { msGlsl, msUniforms } from './mapsynth';
 import { assetUrl } from '../assetUrl';
 
 /** t212: the walls are laid in rough courses of sandstone blocks, not poured rubble: x = this block's shade, y = mortar joint (fades out
@@ -21,7 +22,7 @@ vec2 ashlarA(vec2 p, float w, float aa) {
 vec2 ashlar(vec2 p, float w) { return ashlarA(p, w, max(fwidth(p.x), fwidth(p.y))); }
 `;
 
-/** Needs NT_GLSL, ASHLAR_GLSL, `t_st` (mr_coral) and `t_pl` (mr_ochre). Leaves the relief in ntWS (height slope per pixel). */
+/** Needs NT_GLSL, msGlsl(true) for `t_st` (MapSynth's stone face), ASHLAR_GLSL and `t_pl` (mr_ochre). Leaves the relief in ntWS (height slope per pixel). */
 export const MASONRY_GLSL = `
 #ifndef MS_INC
 #define MS_INC
@@ -30,7 +31,7 @@ vec2 ntWS = vec2(0.0);   // height slope of the last masonry() / wallCol()
 vec3 masonry(vec2 p, vec2 dx, vec2 dy, float up, float dn) {
   float aa = max(abs(dx.x) + abs(dy.x), abs(dx.y) + abs(dy.y));
   float n1 = ntN(p / vec2(7.0, 5.0) + 1.3), n2 = ntN(p / vec2(1.9, 1.5) + 5.1), n3 = ntN(p * 5.3 + 2.2), n4 = ntN(p * 21.0);
-  vec3 st = ntTexG(t_st, p / 3.4, dx / 3.4, dy / 3.4, NT_UPRIGHT).rgb; ntWS = ntSlope(t_st) * 0.6;
+  vec3 st = ntTexG(t_st, p / 3.4, dx / 3.4, dy / 3.4, NT_UPRIGHT).rgb; ntWS = ntSlope(t_st) * 0.9;
   float wv = n2 * 0.6 + n3 * 0.4; vec2 bl = ashlarA(p, wv, aa); float hb = ashH(ashCell + 11.0), hc = ashH(ashCell + 57.0), sl = ntLum(st);
   // grey-brown weathered sandstone; every block keeps a little of its own colour, some are clearly buffer
   vec3 c = mix(vec3(sl), st, 0.42) * 0.62 + vec3(0.126, 0.115, 0.093);
@@ -64,10 +65,13 @@ vec3 masonry(vec2 p, vec2 dx, vec2 dy, float up, float dn) {
  *  projections drew every diagonal wall double). n = the wall's direction, wdx / wdy = screen steps of the world position. */
 vec3 masonryAt(vec3 wp, vec3 wdx, vec3 wdy, vec2 n, float up, float dn) {
   float a = atan(n.x, n.y) * 2.5464791, k = floor(a + 0.5), f = a - k, w = smoothstep(0.40, 0.5, abs(f)) * 0.5;
-  float t = k / 2.5464791; vec2 u = vec2(cos(t), -sin(t));
-  vec3 c = masonry(vec2(dot(wp.xz, u) + mod(k, 16.0) * 3.7, wp.y), vec2(dot(wdx.xz, u), wdx.y), vec2(dot(wdy.xz, u), wdy.y), up, dn);
-  if (w > 0.02) { vec2 s0 = ntWS; float k2 = k + sign(f); t = k2 / 2.5464791; u = vec2(cos(t), -sin(t));
-    c = mix(c, masonry(vec2(dot(wp.xz, u) + mod(k2, 16.0) * 3.7, wp.y), vec2(dot(wdx.xz, u), wdx.y), vec2(dot(wdy.xz, u), wdy.y), up, dn), w); ntWS = mix(s0, ntWS, w); }
+  vec3 c = vec3(0.0), V = normalize(cameraPosition - wp); vec2 s0 = vec2(0.0);
+  for (int i = 0; i < 2; i++) {   // (a loop, so the wall is in the program once: it is the longest part of it)
+    float kk = i == 0 ? k : k + sign(f), wi = i == 0 ? 1.0 - w : w; if (i == 1 && w <= 0.02) { c /= 1.0 - w; s0 /= 1.0 - w; break; }
+    float t = kk / 2.5464791; vec2 u = vec2(cos(t), -sin(t)); msPar = vec2(dot(V.xz, u), V.y) / max(abs(dot(V.xz, vec2(u.y, -u.x))), 0.4);   // depth in the stone (mapsynth.ts)
+    c += masonry(vec2(dot(wp.xz, u) + mod(kk, 16.0) * 3.7, wp.y), vec2(dot(wdx.xz, u), wdx.y), vec2(dot(wdy.xz, u), wdy.y), up, dn) * wi; s0 += ntWS * wi;
+  }
+  ntWS = s0;
   return c;
 }
 #endif
@@ -91,11 +95,11 @@ export function masonrySkin<M extends THREE.MeshStandardMaterial>(m: M, o: { gai
   const prev = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m), gain = (o.gain ?? 1).toFixed(3);
   m.onBeforeCompile = (sh, r) => {
     const tier = groundTier(); if (!tier) { prev.call(m, sh, r); return; }
-    Object.assign(sh.uniforms, ntUniforms()); sh.uniforms.t_st = { value: skinTex('mr_coral') }; sh.uniforms.t_pl = { value: skinTex('mr_ochre') };
+    Object.assign(sh.uniforms, ntUniforms(), msUniforms()); sh.uniforms.t_pl = { value: skinTex('mr_ochre') };
     const io = o.world ? 'varying vec3 vMsN; varying vec3 vMsW;' : 'varying vec3 vMsW; varying vec2 vUD;';
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + io + (o.world ? '' : ' attribute vec2 aUD;'))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMsW = (modelMatrix * vec4(transformed, 1.0)).xyz; ' + (o.world ? 'vMsN = mat3(modelMatrix) * objectNormal;' : 'vUD = aUD;'));
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n#define GRICH ${tier}\n${io}\nuniform sampler2D t_st, t_pl;` + NT_GLSL + ASHLAR_GLSL + MASONRY_GLSL)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n#define GRICH ${tier}\n${io}\nuniform sampler2D t_pl;` + NT_GLSL + msGlsl(true) + ASHLAR_GLSL + MASONRY_GLSL)
       .replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${wallLight('1.0')} reflectedLight.directSpecular *= 0.0;`)
       .replace('#include <map_fragment>', `ntBegin(vMsW);\n{\n vec3 wx = dFdx(vMsW), wy = dFdy(vMsW);` + (o.world ? `
   vec3 n = normalize(vMsN); float ld = 2.5 + 5.0 * ntN(vMsW.xz / 2.7);

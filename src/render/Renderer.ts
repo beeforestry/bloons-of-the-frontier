@@ -2,6 +2,8 @@
 // RENDERER: draws the world onto a 2D canvas. Read-only view of Game.
 // Tier visuals: a distinct painted sprite per tier + scale + glow ring + tier pips.
 // =============================================================================
+import { GroundDetail2D } from './groundDetail2d';
+import { resolveGfx } from '../ui/gfx';
 import { MAP_TINT } from '../data/daytime';
 import { NightLight } from './nightLight';
 import { Fx2D, drawLightning2D } from './fx2d';
@@ -212,6 +214,13 @@ export class Renderer {
   pan(dxScreen: number, dyScreen: number) { this.cam.x += dxScreen / this.cam.zoom; this.cam.y += dyScreen / this.cam.zoom; this.clamp(); }
 
   private nightL: NightLight | null = null;
+  /** The ground's grain when zoomed in (groundDetail2d.ts). Texture quality Low, or a device already struggling, keeps the plain map. */
+  private gd: GroundDetail2D | null | undefined;
+  private closeUp(c: CanvasRenderingContext2D, bg: CanvasImageSource, z: number, dt: number) {
+    if (!this.g.map.terrain || this.quality >= 2) return;
+    if (this.gd === undefined) this.gd = resolveGfx(this.coarse).tex === 256 ? null : new GroundDetail2D(this.coarse ? 36 : 72);
+    this.gd?.draw(c, bg, this.g.map.width, this.g.map.height, z, this.vx0, this.vy0, this.vx1, this.vy1, dt < 0.03);
+  }
   draw(v: ViewState) {
     const { ctx: c, g } = this;
     const now = performance.now(), rdt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0.016; this.lastT = now;
@@ -224,7 +233,7 @@ export class Renderer {
     c.setTransform(z, 0, 0, z, (-this.cam.x + sx) * z, (-this.cam.y + sy) * z);
     this.vx0 = this.cam.x; this.vy0 = this.cam.y; this.vx1 = this.cam.x + this.vw / this.cam.zoom; this.vy1 = this.cam.y + this.vh / this.cam.zoom;
     const bg = IMG['map:' + g.map.image];
-    if (bg) { this.edgeFill(c, bg as never); c.drawImage(bg, 0, 0, g.map.width, g.map.height); } else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
+    if (bg) { this.edgeFill(c, bg as never); c.drawImage(bg, 0, 0, g.map.width, g.map.height); this.closeUp(c, bg as CanvasImageSource, z, rdt); } else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
     const night = g.light === 'night' ? (this.nightL ??= new NightLight()) : null, nx = 40; // t215 (nx: the screen shake must not uncover an edge)
     if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 1); }
     const tint = MAP_TINT[g.light]; if (tint) { c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(this.vx0 - nx, this.vy0 - nx, this.vx1 - this.vx0 + nx * 2, this.vy1 - this.vy0 + nx * 2); c.globalCompositeOperation = 'source-over'; } // t250
