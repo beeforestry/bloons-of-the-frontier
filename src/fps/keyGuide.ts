@@ -31,7 +31,7 @@ export function keyRows(c: KeyCtx): [string, Row[]][] {
   if (foot && c.survival) more.push(['V', 'Buy perks'], ['T', 'Streak reward']);
   if (c.night && !bug) more.push(['L', c.who === 'tower' ? 'Searchlight' : 'Flashlight']);
   if (c.breakwater) more.push(['G', 'Start the round']);
-  more.push(c.survival ? ['E / Tab', 'Tactical map'] : ['E / Esc', 'Back to the 2D map'], ['P', 'Pause']); out.push(['More', more]);
+  more.push(c.survival ? ['E / Tab', 'Tactical map'] : ['E / Esc', 'Tactical map'], ['P', 'Pause']); out.push(['More', more]);
   return out;
 }
 export const keyHtml = (c: KeyCtx, hint = true): string => keyRows(c).map(([t, rows]) => `<section><h4>${t}</h4>${rows.map(([k, w]) => `<div><span>${k.split(' ').map((p) => (p === '/' ? '<i>/</i>' : `<kbd>${p}</kbd>`)).join('')}</span><em>${w}</em></div>`).join('')}</section>`).join('') + (hint ? '<p><kbd>H</kbd> hide this</p>' : '');

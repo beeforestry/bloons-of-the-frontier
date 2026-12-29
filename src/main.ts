@@ -47,6 +47,7 @@ import { installConsoleCapture, watchForCrash, setReportHooks, last as reportLas
 import { PauseMenu, phone } from './ui/PauseMenu';
 import { pad, BTN, startGamepad, activeModal, padFocus } from './ui/Gamepad';
 import { Overrun } from './overrun/Overrun';
+import { ReturnFP } from './ui/ReturnFP';
 import { OverrunUI } from './overrun/OverrunUI';
 import { OV_DEFAULT_MIN } from './overrun/data';
 import type { Unit } from './entities/Unit';
@@ -496,11 +497,13 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   formBtn?.addEventListener('click', () => { g.formation = g.formation === 'line' ? 'column' : 'line'; syncForm(); hud.refresh(true); });
   // 👁 Possess / First-Person (t37): three.js lives in its own lazy chunk, loaded on first use.
   let possessing = false;
-  const enterFP = (o: Parameters<NonNullable<typeof hud.onPossess>>[0] | Unit | Enemy) => {
+  type FPTarget = Parameters<NonNullable<typeof hud.onPossess>>[0] | Unit | Enemy;
+  let lastFP: FPTarget | null = null;
+  const enterFP = (o: FPTarget) => {
     if (possessing) return; possessing = true;
     sync?.net.busy(); // building the 3D world can freeze a slow phone for many seconds
     g.toast(ov ? '🎯 Deploying…' : `👁 ${g.briefStatus()}`, '#7fe8ff');
-    import('./fps/Possess').then((m) => { const p = m.possess({ g, onExit: () => { possessing = false; keys.clear(); hud.refresh(true); ovUI?.onExitFP(); }, again: () => { if (ovUI) ovUI.backToFP(); else if (o.alive) enterFP(o); } }, o, { overrun: !!ov }); if (!p) possessing = false; })
+    import('./fps/Possess').then((m) => { const p = m.possess({ g, onExit: (left) => { possessing = false; lastFP = left ?? o; keys.clear(); hud.refresh(true); ovUI?.onExitFP(); returnUI.update(true); }, again: () => { if (ovUI) ovUI.backToFP(); else if (o.alive) enterFP(o); } }, o, { overrun: !!ov }); if (!p) possessing = false; })
       .catch((e) => { possessing = false; console.error('possess load failed', e); g.toast('Could not load the 3D view', '#ff8a6a'); });
   };
   hud.onPossess = (o) => { if (!ov) enterFP(o); };
@@ -523,6 +526,54 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
       screen: () => (document.getElementById('ov-screen')?.hidden ? '' : document.getElementById('ov-screen')!.className.replace('ov-screen', '').trim()),
     };
   }
+  // Returning to first person from the tactical map.
+  const returnTarget = (): FPTarget | null => {
+    if (possessing || !lastFP || g.state !== 'playing') return null;
+    let o = lastFP;
+    if ('squad' in o && (!o.alive || o.garrison)) {
+      const other = o.squad.units.find((u) => u.alive && !u.garrison);
+      if (!other) return null;
+      o = other;
+    }
+    if (!o.alive) return null;
+    if (o.possessedBy >= 0 && o.possessedBy !== g.localPid && g.net !== 'solo') return null;
+    return o;
+  };
+  const canReturnFP = (): boolean => {
+    if (possessing) return false;
+    if (ovUI) {
+      const b = document.getElementById('ov-fp');
+      if (!b || b.hidden) return false;
+      const p = ov?.me;
+      return !!p && (p.role === 'survivor' ? !!p.unit?.alive : p.role === 'turned' ? !!p.enemy?.alive : p.role === 'down' && !!ov?.survivors().some((q) => q.unit?.alive));
+    }
+    return !!returnTarget();
+  };
+  const returnFP = () => {
+    if (!canReturnFP() || activeModal()) return;
+    if (ovUI) { ovUI.backToFP(); return; }
+    const o = returnTarget();
+    if (!o) return;
+    view.placing = view.deploying = null; view.power = null; view.rallyFor = null;
+    enterFP(o);
+  };
+  const padCancelsFirst = (): boolean => busy() || pad.hud || !!hud.selShortcut || !!(
+    view.selTower || view.selSquad || view.selSquads.length || view.selBuilding || view.selPad || view.selBarrier || view.patrolMode || view.queueMode
+  );
+  const selectedOtherFP = (): boolean => {
+    if (ov) return false;
+    const o = returnTarget();
+    if (!o) return false;
+    if (view.selTower) return view.selTower !== o;
+    if (view.selSquad) return !('squad' in o) || o.squad !== view.selSquad;
+    return false;
+  };
+  const returnUI = new ReturnFP({
+    survival: !!ov,
+    available: canReturnFP,
+    state: () => ({ cancelFirst: padCancelsFirst(), otherSelected: selectedOtherFP() }),
+    back: returnFP,
+  });
   window.addEventListener('keydown', (ev) => {
     const k = ev.key.toLowerCase();
     if ((ev.target as HTMLElement)?.tagName === 'INPUT') return;
@@ -537,7 +588,10 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     else if (k === 'u' && view.selBuilding) { view.selBuilding.upgrade(g); hud.refresh(true); }
     else if ((ev.key === 'Delete' || ev.key === 'Backspace') && view.selTower) { g.sellTower(view.selTower); hud.select(null, null); }
     else if (k === 't' && view.selTower) { g.cycleTargeting(view.selTower); hud.refresh(true); }
-    else if (k === 'e' && (view.selTower || view.selSquad)) hud.possessSelected();
+    else if (k === 'e' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && canReturnFP() && !selectedOtherFP()) {
+      if (!ev.repeat && !(ev.target as HTMLElement)?.closest?.('textarea,select,[contenteditable=true]')) returnFP();
+    }
+    else if (k === 'e' && (view.selTower || view.selSquad)) { if (!ev.repeat || !lastFP) hud.possessSelected(); }
     else if (k === 'f') { view.showFps = !view.showFps; if (fpsEl) fpsEl.hidden = !view.showFps; }
     else if (k === 'q') { view.boxMode = !view.boxMode; hud.refresh(true); }
     else if (k === 'v') { g.formation = g.formation === 'line' ? 'column' : 'line'; syncForm(); g.toast(`Formation: ${g.formation}`); hud.refresh(true); }
@@ -629,7 +683,9 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     const i = bs.findIndex((b) => +b.dataset.speed! === g.speed);
     bs[Math.max(0, Math.min(bs.length - 1, (i < 0 ? 0 : i) + dir))].click();
   };
+  let backHold = 0;
   pad.game = (s, dt) => {
+    if (!s.down(BTN.B)) backHold = 0;
     if (possessing || g.state !== 'playing' && !ov) { padEl.hidden = true; return; }
     const b = canvas.getBoundingClientRect(), st = padEl.parentElement!.getBoundingClientRect();
     if (!padCur.placed || padCur.x > b.width || padCur.y > b.height) { padCur.x = b.width / 2; padCur.y = b.height / 2; padCur.placed = true; }
@@ -659,8 +715,17 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
       else if (view.selBuilding) { view.selBuilding.upgrade(g); hud.refresh(true); }
     }
     if (s.pressed(BTN.B)) {
+      const cancel = padCancelsFirst();
       if (busy()) command(p);
       else { view.patrolMode = false; view.queueMode = false; view.patrolPts = []; hud.select(null, null); }
+      if (canReturnFP()) {
+        if (!cancel) { padEl.hidden = true; returnFP(); return ''; }
+        // Holding the same button returns directly after cancelling; a short press keeps its old meaning.
+        backHold = performance.now();
+      }
+    } else if (backHold && s.down(BTN.B) && performance.now() - backHold >= 550) {
+      backHold = 0;
+      if (canReturnFP()) { padEl.hidden = true; returnFP(); return ''; }
     }
     if (!ov) {
       if (s.pressed(BTN.Y)) { if (g.waves.start(g)) pad.rumble(0.4, 0.2, 90); }
@@ -770,6 +835,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     tickSim(0.25);
     padFrame();
     pauseMenu.update();
+    returnUI.update();
     netHud?.update(dt);
     hud.update(dt);
     tut?.update(dt);
