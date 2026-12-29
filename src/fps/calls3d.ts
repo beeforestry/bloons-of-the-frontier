@@ -7,6 +7,7 @@ import { MAC } from '../data/buildings';
 import { NUKE } from '../data/abilities';
 import { SCALE } from '../core/scale';
 import { assetUrl } from '../assetUrl';
+import { solidPart } from './glbModels';
 
 const PODS = 24, BEAMS = 24, FALL_M = 46, POD_S = 0.7, HEAL_S = 0.7;
 const paint = (g: THREE.BufferGeometry, c: number) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, col = new THREE.Color(c), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.toArray(a, i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
@@ -41,7 +42,7 @@ export class Calls3d {
   private silk = new THREE.MeshLambertMaterial({ color: 0xf0ede2, side: THREE.DoubleSide });
   constructor(private scene: THREE.Scene) {
     const glow = (c: number, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-    this.pods = new THREE.InstancedMesh(podGeo(), this.body, PODS); this.pods.castShadow = true;
+    this.pods = new THREE.InstancedMesh(podGeo(), this.body, PODS); this.pods.castShadow = true; void solidPart('drop_pod').then((q) => { if (q) { this.pods.geometry = q.geometry; this.pods.material = q.material; } }); // t253
     this.jets = new THREE.InstancedMesh(new THREE.ConeGeometry(0.45, 1, 10, 1, true).rotateX(Math.PI).translate(0, -0.5, 0), glow(0xffa040, 0.8), PODS);
     this.beams = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 12, 1, true).translate(0, 0.5, 0), glow(0xffd08a, 0.75), BEAMS);
     for (const m of [this.pods, this.jets, this.beams]) { m.count = 0; m.frustumCulled = false; m.name = 'call'; m.userData.arcade = true; scene.add(m); }

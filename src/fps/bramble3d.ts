@@ -5,6 +5,7 @@
 // clone its own on first use; until then a clone simply stands in its rest pose. Faces +x, tail tip 0.25 over y = 0.
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
+import { solidPart } from './glbModels';
 
 type V3 = THREE.Vector3; type UV = [number, number];
 type Bind = (p: V3, t: number) => [number, number, number]; // bone a, bone b, share of b
@@ -287,7 +288,7 @@ export class Vines3d {
     const net = new THREE.MeshBasicMaterial({ map: this.T.shield, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), sg = shieldGeo(); this.fade = new THREE.InstancedBufferAttribute(new Float32Array(MAXW * 3), 3); sg.setAttribute('aFade', this.fade); // opacity, share of the picture used, where it starts
     net.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFade; varying float vFade;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvFade = aFade.x; vMapUv.x = vMapUv.x * aFade.y + aFade.z;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFade; diffuseColor.rgb *= vec3(1.0, 1.35, 0.85);'); };
     this.glow = inst(sg, net, MAXW, false, false); this.glow.renderOrder = 3;
-    void bombSkin().then(() => { if (this.dead) return; this.ball = inst(bombGeo(), bombMat!, MAXB, true); this.fire = inst(fireGeo(), fireMat!, MAXB, false, false); });
+    void bombSkin().then(() => { if (this.dead) return; this.ball = inst(bombGeo(), bombMat!, MAXB, true); void solidPart('vine_bomb').then((q) => { if (!q || this.dead) return; const old = this.ball!; this.ball = inst(q.geometry, q.material, MAXB, true); this.scene.remove(old); old.dispose(); }); this.fire = inst(fireGeo(), fireMat!, MAXB, false, false); });
   }
   sync(walls: VWall[], bombs: VBomb[], roads: VRoad[], S: number, time: number, h: (x: number, y: number) => number): void {
     this.syncWalls(walls, S, time, h); this.syncBombs(bombs, S, time); this.syncRoads(roads, S, time, h);

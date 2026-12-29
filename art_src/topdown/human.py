@@ -6,10 +6,11 @@ from parts import _add
 def rot(p, a): return V((p[0] * math.cos(a) - p[1] * math.sin(a), p[0] * math.sin(a) + p[1] * math.cos(a), p[2]))
 def ik(a, b, l1, l2, hint):
     d = b - a; L = min(d.length, (l1 + l2) * 0.995); u = d.normalized(); x = (l1 * l1 - l2 * l2 + L * L) / (2 * L); h = math.sqrt(max(0.0, l1 * l1 - x * x)); n = V(hint); n = n - u * n.dot(u); return a + u * x + n.normalized() * h
+FPW = 1.0 # first person sees a body from the side: a little narrower than from above (solid.py)
 class Man:
     """pose 0-5 = one stride, 6 = standing ready, 7 = the blow. tw = turn of the chest; wide = how broad."""
     def __init__(s, pose, tw=-0.5, lean=0.24, wide=1.0, stride=0.62, swing=0.06):
-        s.pose = pose; s.walk = pose < 6; s.ph = pose / 6 * math.tau; s.s_ = math.sin(s.ph) if s.walk else 0; s.bob = 0.035 * math.cos(2 * s.ph) if s.walk else -0.06; s.tw = tw + (swing * s.s_ if s.walk else 0); s.lean = lean + (0 if s.walk else 0.06); s.w = wide
+        s.pose = pose; s.walk = pose < 6; s.ph = pose / 6 * math.tau; s.s_ = math.sin(s.ph) if s.walk else 0; s.bob = 0.035 * math.cos(2 * s.ph) if s.walk else -0.06; s.tw = tw + (swing * s.s_ if s.walk else 0); s.lean = lean + (0 if s.walk else 0.06); s.w = wide * FPW
         s.hip = V((-0.08, 0, 1.62 + s.bob)); s.C = lambda x, y, z: s.hip + V((s.lean + 0.02, 0, 0.72)) + rot((x * s.w, y * s.w, z), s.tw); s.neck = s.C(0.08, 0, 0.44); s.hd = s.neck + V((0.10, 0.02, 0.26)); s.hz = lambda x, y, z: s.hd + V((x, y, z)); s.b = Body(); s.leg = {}; s.arm = {}
         b = s.b; q = s.w; b.ball(s.hip, (0.27 * q, 0.34 * q, 0.25)); b.chain([s.hip, s.C(0, 0, -0.30), s.C(0, 0, 0.10)], [0.28 * q, 0.30 * q, 0.33 * q]); b.ball(s.C(0, 0, 0.12), (0.30 * q, 0.44 * q, 0.33), rot=(0, 0, s.tw)); b.bone(s.C(0, 0, 0.30), s.neck, 0.17, 0.13)
         for k in (1, -1):

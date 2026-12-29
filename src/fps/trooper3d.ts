@@ -85,10 +85,10 @@ ${r.arm ? `  if (abs(side) > 1.5) {
 const keys = new WeakMap<TrooperRig, string>(); let nk = 0;
 const keyOf = (r: TrooperRig) => { let k = keys.get(r); if (!k) keys.set(r, k = `trooper${nk++}`); return k; };
 
-export interface TrooperSkin { map: THREE.Texture; rig: TrooperRig; /** t252: folds, straps and buckles as a relief picture */ relief?: THREE.Texture }
+export interface TrooperSkin { map: THREE.Texture; rig: TrooperRig; /** t252: folds, straps and buckles as a relief picture */ relief?: THREE.Texture; /** t253: roughness + metal and glow pictures: then nothing is guessed from the colours */ orm?: THREE.Texture; shine?: THREE.Texture; both?: boolean }
 /** Lit, textured, walking. Saturated bright texels (visors, muzzles) glow a little. */
 export function trooperMaterial(s: TrooperSkin, corpse = false, loose = false): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map: s.map, roughness: 0.74, metalness: 0.08 }), u = { value: 0 }, cr = { value: 0 }; m.name = 'creature'; if (s.relief) m.normalMap = s.relief; m.envMapIntensity = 0.8; if (loose) m.side = THREE.DoubleSide; // a torn-off piece is a shell: show its dark lining
+  const m = new THREE.MeshStandardMaterial({ map: s.map, roughness: 0.74, metalness: 0.08 }), u = { value: 0 }, cr = { value: 0 }; m.name = 'creature'; if (s.relief) m.normalMap = s.relief; if (s.orm) { m.roughness = m.metalness = 1; m.roughnessMap = m.metalnessMap = s.orm; } if (s.shine && !corpse) { m.emissiveMap = s.shine; m.emissive.set(0xffffff); m.emissiveIntensity = 1.5; } m.envMapIntensity = 0.8; if (loose || s.both) m.side = THREE.DoubleSide; // a torn-off piece is a shell: show its dark lining
   Object.assign(m.userData, { creature: { skin: s, corpse }, walkU: u, crippleU: cr }); const glsl = rigGLSL(s.rig);
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uWalkU: u, uCripple: cr, uCreT: creatureTime });
@@ -101,9 +101,9 @@ export function trooperMaterial(s: TrooperSkin, corpse = false, loose = false): 
   ${loose ? 'if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.13, 0.085, 0.07);' : ''}
   ${corpse ? `{ float L = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, L * vec3(0.92, 1.0, 0.78), 0.72); float rot = smoothstep(0.55, 0.72, tN(vObj * 7.0 + 11.0)), bl = smoothstep(0.64, 0.76, tN(vObj * vec3(17.0, 7.0, 17.0) + 50.0) * 0.72 + tN(vObj * 43.0) * 0.28);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.05, 0.025), rot * 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.009, 0.007), bl * 0.85); }` : ''}`)
-      .replace('#include <emissivemap_fragment>', corpse ? '' : '#include <emissivemap_fragment>\n  { vec3 q = diffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)); totalEmissiveRadiance += q * smoothstep(0.86, 0.96, (hi - lo) / (hi + 1e-3)) * smoothstep(0.22, 0.5, hi) * 0.9; }');
+      .replace('#include <emissivemap_fragment>', corpse ? '' : s.orm ? '#include <emissivemap_fragment>' : '#include <emissivemap_fragment>\n  { vec3 q = diffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)); totalEmissiveRadiance += q * smoothstep(0.86, 0.96, (hi - lo) / (hi + 1e-3)) * smoothstep(0.22, 0.5, hi) * 0.9; }');
   };
-  m.customProgramCacheKey = () => keyOf(s.rig) + (s.relief ? 'r' : '') + (corpse ? 'c' : '') + (loose ? 'l' : ''); return m;
+  m.customProgramCacheKey = () => keyOf(s.rig) + (s.relief ? 'r' : '') + (s.orm ? 'o' : '') + (s.shine ? 's' : '') + (corpse ? 'c' : '') + (loose ? 'l' : ''); return m;
 }
 /** Any walking material again (own uniforms), optionally as a corpse. `u` = material.userData.creature */
 export const remakeCreature = (u: CreatureOpts & { skin?: TrooperSkin }, corpse?: boolean, loose = false): THREE.MeshStandardMaterial => (u.skin ? trooperMaterial(u.skin, corpse ?? u.corpse, loose) : creatureMaterial({ ...u, corpse: corpse ?? u.corpse }));
@@ -116,14 +116,15 @@ export function trooperDepth(rig: TrooperRig): THREE.MeshDepthMaterial {
   m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWalkU: z, uCripple: z, uCreT: creatureTime }); sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${glsl}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvCripple = 0.0; transformed = bofRig(transformed, 1.0);'); };
   m.customProgramCacheKey = () => k + '-depth'; depths.set(k, m); return m;
 }
+const pictures = (m: THREE.MeshStandardMaterial) => ({ relief: m.normalMap ?? undefined, orm: m.roughnessMap ?? undefined, shine: m.emissiveMap ?? undefined, both: m.side === THREE.DoubleSide });
 /** Turn a loaded trooper GLB (meshes `near` and `lo`, rig in the extras) into the group the game instances. */
 export function buildTrooper(scene: THREE.Object3D, lo: boolean): THREE.Group {
-  const g = new THREE.Group(); let pick: THREE.Mesh | null = null, first: THREE.Mesh | null = null, rig: TrooperRig | undefined, map: THREE.Texture | null = null, relief: THREE.Texture | null = null;
-  scene.updateMatrixWorld(true); scene.traverse((o) => { rig ??= o.userData.rig as TrooperRig | undefined; const m = o as THREE.Mesh; if (!m.isMesh) return; first ??= m; map ??= (m.material as THREE.MeshStandardMaterial).map; relief ??= (m.material as THREE.MeshStandardMaterial).normalMap; if ((m.name.startsWith('lo') || m.parent?.name.startsWith('lo')) === lo) pick ??= m; });
+  const g = new THREE.Group(); let pick: THREE.Mesh | null = null, first: THREE.Mesh | null = null, rig: TrooperRig | undefined, map: THREE.Texture | null = null, mat: THREE.MeshStandardMaterial | null = null;
+  scene.updateMatrixWorld(true); scene.traverse((o) => { rig ??= o.userData.rig as TrooperRig | undefined; const m = o as THREE.Mesh; if (!m.isMesh) return; first ??= m; mat ??= m.material as THREE.MeshStandardMaterial; map ??= mat.map; if ((m.name.startsWith('lo') || m.parent?.name.startsWith('lo')) === lo) pick ??= m; });
   const src = (pick ?? first) as THREE.Mesh | null; if (!src || !rig || !map) throw new Error('trooper GLB without mesh, rig or texture');
   (map as THREE.Texture).anisotropy = 4; const q = src.geometry, geo = new THREE.BufferGeometry(), n = q.getAttribute('position').count, F = THREE.Float32BufferAttribute;
   const plain = (name: string, size: number) => { const a = q.getAttribute(name), out = new Float32Array(n * size); for (let i = 0; i < n; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(i, k); return new F(out, size); }; // quantised in the file
   geo.setAttribute('position', plain('position', 3)); geo.setAttribute('normal', plain('normal', 3)); geo.setAttribute('uv', plain('uv', 2)); geo.setAttribute('aSk', plain('_ask', 4)); geo.setIndex(q.index); geo.applyMatrix4(src.matrixWorld);
   const w = geo.getAttribute('aSk'); for (let i = 0; i < n; i++) w.setW(i, Math.round(w.getW(i) * 2)); // stored halved: -1..1
-  geo.userData.rig = rig; geo.computeBoundingBox(); geo.computeBoundingSphere(); const mesh = new THREE.Mesh(geo, trooperMaterial({ map, rig, relief: relief ?? undefined })); mesh.name = 'creature'; g.add(mesh); g.userData.tris = (geo.index?.count ?? n) / 3; return g;
+  geo.userData.rig = rig; geo.computeBoundingBox(); geo.computeBoundingSphere(); const mesh = new THREE.Mesh(geo, trooperMaterial({ map, rig, ...(mat ? pictures(mat) : {}) })); mesh.name = 'creature'; g.add(mesh); g.userData.tris = (geo.index?.count ?? n) / 3; return g;
 }

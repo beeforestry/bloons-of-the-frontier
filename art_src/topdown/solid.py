@@ -38,6 +38,7 @@ def hook(M):
             walk.tagged = 1; q.walk = walk
 for n_ in ('human', 'monkey'): importlib.import_module(n_)
 import human, monkey
+human.FPW = 0.84
 _i = human.Man.__init__
 def _init(s, *a, **k): _i(s, *a, **k); LAST['man'] = s
 human.Man.__init__ = _init; _r = monkey.Rig.__init__
@@ -45,19 +46,23 @@ def _rinit(s, *a, **k): _r(s, *a, **k); LAST['rig'] = s
 monkey.Rig.__init__ = _rinit
 H, HAIRS = [], [] # (detailed mesh, what is known of it), hair
 keep_ = bpy.data.collections
-def grab(group, mod, look, pose):
+def grab(group, mod, look, pose, at=None):
     """Build one group and keep it as plain meshes, high and light."""
-    M = importlib.import_module(mod); hook(M); got = []
+    M = importlib.import_module(mod); M.FP = True; hook(M); got = []
     if H: # a second group: fresh() would wipe the first one, so it is stored on disk between
         store()
     M.build(look, pose); extra = SP.get('extra'); extra and extra(globals()); bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
     for o in list(parts.OBJ):
-        if o.name.split('.')[0] in SP.get('drop', ()): continue
+        if o.name.split('.')[0] in SP.get('drop', ()) or o.data.materials and o.data.materials[0].name.split('.')[0] in SP.get('dropmat', ()): continue
         me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); me.transform(o.matrix_world); off = [m for m in o.modifiers if m.type in ('BEVEL', 'SUBSURF')]; bare = me
         if off and len(o.data.polygons) < 400:
             vis = [(m, m.show_viewport) for m in off]; [setattr(m, 'show_viewport', False) for m in off]; bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); bare = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); bare.transform(o.matrix_world); [setattr(m, 'show_viewport', v) for m, v in vis]; bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
         if o['mirror'] if 'mirror' in o else False:
             for q in {id(me): me, id(bare): bare}.values(): bm = bmesh.new(); bm.from_mesh(q); g = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])['geom']; [setattr(v.co, 'y', -v.co.y) for v in g if isinstance(v, bmesh.types.BMVert)]; bmesh.ops.reverse_faces(bm, faces=[f for f in g if isinstance(f, bmesh.types.BMFace)]); bm.to_mesh(q); bm.free()
+        if at:
+            for q in {id(me): me, id(bare): bare}.values(): q.transform(Matrix.Translation(at))
+        if SP.get('flip'):
+            for q in {id(me): me, id(bare): bare}.values(): q.transform(Matrix.Scale(-1, 4, (0, 1, 0))); q.flip_normals()
         for p in me.polygons: p.use_smooth = True
         o['smooth'] and me.set_sharp_from_angle(angle=math.radians(50)); o['smooth'] or name_smooth(o, me)
         h = bpy.data.objects.new('h', me); bpy.context.collection.objects.link(h); got.append(dict(h=h, bare=bare, name=o.name.split('.')[0], leg=TAG.get(o.name), grid=tuple(o['grid']) if 'grid' in o else None, group=group, mat=o.data.materials[0].name if o.data.materials else ''))
@@ -73,6 +78,14 @@ def store():
     for q in list(sys.modules.values()):
         if getattr(q, 'fresh', None) and getattr(q, '__file__', None): q.fresh = soft
 for g_ in SP['groups']: grab(*g_)
+NAMES = [g_[0] for g_ in SP['groups']]
+def middle(q): v = q['h'].data.vertices; return sum((p.co for p in v), V()) / max(1, len(v))
+if SP.get('split'): # rotors, wheels, arms: what turns on its own gets a mesh of its own
+    for q in H: q['group'] = SP['split'](q['name'], middle(q), q) or q['group']; q['group'] in NAMES or NAMES.append(q['group'])
+if SP.get('legs'): # legs built without foes.leg: hip, knee, foot
+    for q in H:
+        c = middle(q); P = min(SP['legs'], key=lambda P: (P[2] - c).length + (P[1] - c).length)
+        if q['name'] == 'leg' or c.z < 0.3 and (P[2] - c).length < 0.8: q['leg'] = P
 for o in parts.OBJ: o.hide_render = True
 say('objects', len(H), 'hair', len(HAIRS), 'faces', sum(len(q['h'].data.polygons) for q in H))
 # ------------------------------------------------------------------ 2. the light copy
@@ -111,6 +124,7 @@ for q in OT:
     l = q['l']; bm = bmesh.new(); bm.from_mesh(l.data); bad = []
     for f in bm.faces:
         c = f.calc_center_median(); n = f.normal; seen = False
+        if SP['kind'] == 'tower' and max(v.co.z for v in f.verts) < -0.02: bad.append(f); continue # under the ground
         for p in [c] + [c.lerp(v.co, 0.85) for v in f.verts]:
             for d in D:
                 if d.dot(n) > 0.05 and T.ray_cast(p + n * 0.006, d, 14)[0] is None: seen = True; break
@@ -125,7 +139,16 @@ if KIND == 'walker': # legs with a hip, a knee and an ankle (trooper3d.ts)
     rig.update(fd=[[1, 0, 0]] * 2, fu=[[0, 1, 0]] * 2, ha=round((JOINT[1][2].z - OFF.z) * SC, 4), ball=round(0.38 * SC, 4), heel=round(0.14 * SC, 4), twist=0.05, lean=SP.get('lean', 0.05), eye=g(SP.get('eye', (0.62, 0, 2.95))))
     ln = min((JOINT[k][1] - JOINT[k][0]).length + (JOINT[k][2] - JOINT[k][1]).length for k in (1, -1)) * SC; rig['drop'] = round(min(0.09, max(-0.04, rig['H'][0][1] - (math.sqrt(max(0.01, ln * ln - 0.16)) + rig['ha'] + 0.056))), 4); HZ = JOINT[1][0].z
 def seg(p, a, b): d = b - a; t = max(0, min(1, (p - a).dot(d) / d.length_squared)); return (p - a - d * t).length, t
-STAY = ('pack', 'packbag', 'roll', 'cape', 'shield', 'strand', 'hat', 'tail', 'glove', 'hand', 'helm', 'helmet', 'head', 'hood', 'blason', 'quiver'); LEGS = {}
+STAY = ('pack', 'packbag', 'roll', 'cape', 'shield', 'strand', 'hat', 'tail', 'glove', 'hand', 'helm', 'helmet', 'head', 'hood', 'blason', 'quiver'); LEGS = {}; ARMS = LAST['man'].arm if SP.get('arms') else None
+if ARMS: # shoulder, elbow, hand and what it holds: bent by the game (giant.ts)
+    if SP.get('flip'): ARMS = {-k: tuple(V((p.x, -p.y, p.z)) for p in P) for k, P in ARMS.items()}
+    rig['arm'] = dict(S=[g(ARMS[-1][0]), g(ARMS[1][0])], E=[g(ARMS[-1][1]), g(ARMS[1][1])], W=[g(ARMS[-1][2]), g(ARMS[1][2])], a=[0, 0])
+def arm(p, q):
+    nm = q['name']; k = 1 if p.y > 0 else -1; S_, E_, W_ = ARMS[k]; d1, t1 = seg(p, S_, E_); d2, t2 = seg(p, E_, W_)
+    if q.get('held') is None: c = middle(q); q['held'] = c.x > max(ARMS[1][2].x, ARMS[-1][2].x) - 0.05 and c.z > HZ - 0.2 or nm in ('glove', 'hand')
+    if q['held']: return (1, 1, 0, -1.0 * k)
+    if nm in ('suit', 'limb', 'blob') and min(d1, d2) < SP.get('armr', 0.34) and abs(p.y) > abs(S_.y) - 0.22: return (min(1, max(0, (t1 - 0.05) / 0.4)) if d1 <= d2 else 1.0, 0.0 if d1 < d2 else min(1, max(0, (t2 + 0.02) / 0.2)), 0, -1.0 * k)
+    return None
 for q in LOW:
     if q['leg'] and id(q['leg']) not in LEGS: LEGS[id(q['leg'])] = q['leg']
 ph_ = {}
@@ -134,6 +157,9 @@ def mark(p, q):
     """One corner: (_ASK) or (_RIG, _RIGB)."""
     if rig:
         nm = q['name']
+        if ARMS:
+            r = arm(p, q)
+            if r: return r, (0, 0, 0, 0)
         if nm in STAY or p.z > HZ + 0.06: return (0, 0, 0, 0), (0, 0, 0, 0)
         k = min((1, -1), key=lambda s: min(seg(p, JOINT[s][0], JOINT[s][1])[0], seg(p, JOINT[s][1], JOINT[s][2])[0])); h_, kn, an = JOINT[k]; dt, tt = seg(p, h_, kn); ds, ts = seg(p, kn, an)
         if nm == 'leaf' and q['mat'] not in ('boot',): u = min(1, max(0, (HZ - p.z) / 0.5)); return (0.55 * u, 0, 0, -0.5 * (1 if p.y > 0 else -1)) if u > 0.02 else (0, 0, 0, 0), (0, 0, 0, 0) # coat tails swing half as far
@@ -152,8 +178,8 @@ for q in LOW:
     me = q['l'].data
     if RIGGED: Z = [mark(v.co, q) for v in me.vertices]; put(me, [z[0] for z in Z], [z[1] for z in Z])
     for p in me.polygons: p.use_smooth = True
-    a = me.attributes.new('grp', 'INT', 'FACE'); a.data.foreach_set('value', [[g_[0] for g_ in SP['groups']].index(q['group'])] * len(me.polygons)); a = me.attributes.new('hard', 'INT', 'FACE'); a.data.foreach_set('value', [int(bool(q['grid']))] * len(me.polygons))
-names = [g_[0] for g_ in SP['groups']]; sel(*[q['l'] for q in LOW]); bpy.ops.object.join(); low = bpy.context.view_layer.objects.active; me = low.data
+    a = me.attributes.new('grp', 'INT', 'FACE'); a.data.foreach_set('value', [NAMES.index(q['group'])] * len(me.polygons)); a = me.attributes.new('hard', 'INT', 'FACE'); a.data.foreach_set('value', [int(bool(q['grid']))] * len(me.polygons))
+names = NAMES; sel(*[q['l'] for q in LOW]); bpy.ops.object.join(); low = bpy.context.view_layer.objects.active; me = low.data
 while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
 me.set_sharp_from_angle(angle=math.radians(SP.get('sharp', 62))); me.uv_layers.new(name='UVMap'); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0015, area_weight=0.3)
 bpy.ops.uv.pack_islands(rotate=True, margin=0.0025, shape_method='AABB'); bpy.ops.object.mode_set(mode='OBJECT'); say('light copy', tris_of(me), 'faces; buried', cut)
@@ -221,7 +247,7 @@ for g, c in zip(names, LG):
     if not len(c.data.polygons): continue
     for n in ('grp', 'hard'):
         if n in c.data.attributes: c.data.attributes.remove(c.data.attributes[n])
-    c.data.transform(Matrix.Translation(-OFF)); c.data.transform(Matrix.Scale(SC, 4)); c.name = g; total += tris_of(c.data); l = c.copy(); l.data = c.data.copy(); l.name = 'lo_' + g; bpy.context.collection.objects.link(l); d = l.modifiers.new('d', 'DECIMATE'); d.ratio = SP.get('far', 0.34); sel(l); bpy.ops.object.modifier_apply(modifier='d'); obs += [c, l]
+    pv = V(SP['pivot'][g]) if g in SP.get('pivot', {}) else OFF; c.data.transform(Matrix.Translation(-pv)); c.data.transform(Matrix.Scale(SC, 4)); c.location = (pv - OFF) * SC; c.name = g; total += tris_of(c.data); l = c.copy(); l.data = c.data.copy(); l.name = 'lo_' + g; bpy.context.collection.objects.link(l); d = l.modifiers.new('d', 'DECIMATE'); d.ratio = SP.get('far', 0.34); sel(l); bpy.ops.object.modifier_apply(modifier='d'); obs += [c, l]
 if rig: obs[0]['rig'] = json.loads(json.dumps(rig, default=float))
 nodes = SP.get('nodes') and SP['nodes'](G, SC, OFF); 
 for n, p in (nodes or {}).items(): e = bpy.data.objects.new(n, None); e.location = ((V(p) - OFF) * SC); bpy.context.collection.objects.link(e); obs.append(e)

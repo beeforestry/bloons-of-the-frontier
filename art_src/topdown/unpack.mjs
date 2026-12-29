@@ -1,0 +1,3 @@
+// node unpack.mjs in.glb out.glb : a game file without its compression, so that Blender can open it.
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { dequantize, textureCompress } from '@gltf-transform/functions'; import { MeshoptDecoder } from 'meshoptimizer'; import sharp from 'sharp';
+await MeshoptDecoder.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }), d = await io.read(process.argv[2]); await d.transform(dequantize(), textureCompress({ encoder: sharp, targetFormat: 'png' })); for (const e of d.getRoot().listExtensionsUsed()) if (/meshopt|quant|webp/i.test(e.extensionName)) e.dispose(); await io.write(process.argv[3], d);
