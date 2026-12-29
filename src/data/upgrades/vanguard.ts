@@ -86,20 +86,6 @@ export const VANGUARD_PATHS: Record<string, PathSet> = {
       { name: 'Plate Cracker', cost: 715, blurb: 'Shells tear off armour and hit 50% harder.', c: 'armorShred+0.5 damage*1.5' },
       { name: 'Mobile Command', cost: 2155, blurb: 'Carries 2 troops and shields everyone around it wherever it drives.', c: 'damage*2.2 fireRate*1.4', v: 'auraRadius=170 bonusMaxHp=45 bonusRangePct=0.12 garrisonSlots=2 garrisonProtect=0.65 garrisonRangePct=0.25 regen=4 dmgPct=0.08', hp: 1.3 } ] },
   ],
-  unsc_heli: [
-    { key: 'rockets', name: 'Rocket Rails', icon: '🚀', color: '#ff8a5a', steps: [
-      { name: 'Rocket Pods', cost: 335, blurb: 'Every 4th shot is an exploding rocket.', c: 'rockets=0.25 damage*1.15' },
-      { name: 'Hot Warheads', cost: 620, blurb: 'Everything hits 40% harder.', c: 'damage*1.4' },
-      { name: 'Rocket Storm', cost: 1855, blurb: 'Every 2nd shot is a rocket, fired two at a time.', c: 'rockets=0.5 shots+1 damage*1.1' } ] },
-    { key: 'chain', name: 'Chain Guns', icon: '🔫', color: '#ffd84a', steps: [
-      { name: 'Second Gun', cost: 340, blurb: 'Two guns at once.', c: 'shots+1' },
-      { name: 'Hard Points', cost: 620, blurb: 'Bullets go through 1 more and hit 25% harder.', c: 'pierce+1 damage*1.25' },
-      { name: 'Buzzsaw', cost: 1860, blurb: 'The guns speed up by 80% while they fire.', c: 'ramp=0.8 damage*1.35' } ] },
-    { key: 'patrol', name: 'Night Patrol', icon: '🌙', color: '#8fb8ff', steps: [
-      { name: 'Turbines', cost: 335, blurb: 'Flies 50% faster, 10% more reach, +15% damage.', c: 'drive=0.5 range*1.1 damage*1.15' },
-      { name: 'Searchlight', cost: 620, blurb: 'Whatever it hits takes 10% more damage from everyone.', c: 'mark=0.1 damage*1.2' },
-      { name: 'Hunter Patrol', cost: 1855, blurb: 'Hunts across the map by itself and finishes off anything under 12% health.', c: 'chase=1 execute=0.12 damage*3 drive+0.3' } ] },
-  ],
   unsc_destroyer: [
     { key: 'tidal', name: 'Tidal Barrage', icon: '🌊', color: '#4ab8ff', steps: [
       { name: 'Wet Warheads', cost: 330, blurb: 'Blasts 25% wider; Soaked lasts 60% longer.', c: 'splash*1.25 status*1.6 damage*1.1' },

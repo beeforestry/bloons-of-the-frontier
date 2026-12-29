@@ -294,7 +294,6 @@ const FIRE_VOICE: Record<string, { family: number; base: number }> = {
   unsc_rail: { family: 3, base: 200 },
   unsc_flak: { family: 3, base: 300 },
   unsc_tank: { family: 3, base: 140 },
-  unsc_heli: { family: 1, base: 320 },
   unsc_destroyer: { family: 3, base: 110 },
   unsc_beacon: { family: 2, base: 720 },
 };

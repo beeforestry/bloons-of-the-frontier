@@ -45,7 +45,7 @@ const SIDE = new Int32Array(13); for (let y = 0, n = 0; y <= 1; y++) for (let z 
 // Solid boxes / cylinders / domes near a swarm (metres): x, z, cos, sin, half x, half z, base, top
 const OB_MAX = 14, OB = 9, OB_R = 4.6;
 /** Drawn heights (m) of the towers a swarm crawls over; the rest are about a monkey's height. */
-const TOWER_TOP: Record<string, number> = { unsc_depot: 1.5, unsc_firebase: 1.3, unsc_tank: 2.2, unsc_destroyer: 2.4, unsc_heli: 0, frost_wallnut_bastion: 1.9, tesla_coil: 2.2, arcane_obelisk: 2.4, langstrom_beebox: 1.3, banana_drop: 1.2, unsc_beacon: 0.5, hypno_shroom: 1.9 };
+const TOWER_TOP: Record<string, number> = { unsc_depot: 1.5, unsc_firebase: 1.3, unsc_tank: 2.2, unsc_destroyer: 2.4, frost_wallnut_bastion: 1.9, tesla_coil: 2.2, arcane_obelisk: 2.4, langstrom_beebox: 1.3, banana_drop: 1.2, unsc_beacon: 0.5, hypno_shroom: 1.9 };
 const WALL_H = [0.9, 1.4, 1.65]; // stone wall tiers, with the merlons
 
 class Slot {

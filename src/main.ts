@@ -1,4 +1,6 @@
 // Entry point: boot assets, map select, input handling, main loop, test hooks.
+import { SCALE } from './core/scale';
+import { FLIGHT } from './data/units';
 import { fusionFee } from './data/fusion';
 import { openComboGuide } from './ui/ComboGuide';
 import { rankPlate } from './ui/record';
@@ -443,8 +445,9 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (pk) { pk.collect(g, 1, 'click'); return; }
     const sqs = view.selSquads.filter((q) => q.alive);
     if (sqs.length && view.patrolMode) { view.patrolPts.push(p); g.sfx('command'); hud.refresh(true); return; }
-    const u = g.units.filter((u) => !u.garrison && u.dropT <= 0).sort((a, b) => dist(a, p) - dist(b, p))[0];
-    if (u && dist(u, p) < 26) {
+    const hit = g.units.filter((u) => !u.garrison && u.dropT <= 0).map((u) => ({ u, d: u.data.flies ? Math.min(dist(u, p), Math.max(0, dist({ x: u.x, y: u.y - FLIGHT.px * 0.34 * SCALE.sprite }, p) - 40)) : dist(u, p) })).sort((a, b) => a.d - b.d)[0]; // (an aircraft is drawn above the spot it is over)
+    if (hit && hit.d < 26) {
+      const u = hit.u;
       if (keep && sqs.length) { const l = sqs.includes(u.squad) ? sqs.filter((q) => q !== u.squad) : [...sqs, u.squad]; hud.select(null, l[0] ?? null, l); }
       else hud.select(null, u.squad);
       return;

@@ -4,7 +4,7 @@
 // A save that fails the version / map-size check is ignored (and cleared).
 // =============================================================================
 import { fusionFee } from '../data/fusion';
-import { cleanUp, mainPath, upFromTier, upKey } from '../data/paths';
+import { cleanUp, mainPath, upCount, upFromTier, upKey } from '../data/paths';
 import type { Game } from './Game';
 import type { TargetingMode } from '../core/types';
 import type { DifficultyId } from '../data/difficulty';
@@ -66,9 +66,14 @@ export function readSave(): SaveData | null {
 export function applySave(g: Game, s: SaveData) {
   const actor = g.actingPid;
   g.res.load({ credits: 1e9, scrap: 1e9 }, true); // pay for the rebuild, then restore the real wallet
+  const air: SaveData['squads'] = []; let airTier = 0;
   for (const t of s.towers) {
     try {
       g.actingPid = t.o ?? actor;
+      if (t.id === 'unsc_heli') { // t257: the gunship used to be a tower: the same aircraft flies there as a troop now, as good as its best upgrades were
+        const at = t.x != null && t.y != null ? { x: t.x, y: t.y } : g.grid.cellCenter(t.c, t.r), up = t.up != null ? upCount(cleanUp(t.up)) : t.tier; airTier = Math.max(airTier, up >= 4 ? 2 : up >= 2 ? 1 : 0);
+        air.push({ id: 'skyranger', x: at.x, y: at.y, n: 1, auto: false, tg: t.tg, ...(t.o ? { o: t.o } : {}) }); continue;
+      }
       // exact spot first; fall back to the saved cell (legacy cell-centre placements can fail the stricter free-spot check)
       const tw = (t.x !== undefined && !g.gridKind(t.id) ? g.placeTower(t.id, { c: t.c, r: t.r, x: t.x, y: t.y }) : null) ?? g.placeTower(t.id, { c: t.c, r: t.r }); if (!tw) continue;
       // before the paths a tower had tiers and a branch: tier 2 = two steps, the last tier = that path finished (nothing is lost)
@@ -88,7 +93,7 @@ export function applySave(g: Game, s: SaveData) {
       bb.tier = Math.min(b.tier, bb.data.tiers.length - 1); bb.build = null; bb.health.setBase(bb.t.stats.maxHp, 0); bb.health.hp = bb.health.max;
     } catch { /* building id gone */ }
   }
-  for (const q of s.squads) {
+  for (const q of [...s.squads, ...air]) {
     try {
       g.actingPid = q.o ?? actor;
       const sq = g.spawnSquad(unitById(q.id), { x: q.x, y: q.y }, false);
@@ -98,6 +103,7 @@ export function applySave(g: Game, s: SaveData) {
   }
   g.actingPid = actor;
   for (const [id, t] of Object.entries(s.unitTiers ?? {})) g.unitTiers[id] = t;
+  if (air.length) g.unitTiers.skyranger = Math.max(airTier, g.unitTiers.skyranger ?? 0);
   for (const a of s.armory ?? []) g.armory.add(a as never);
   g.waves.freeplay = !!s.freeplay; g.waves.skipTo(s.wave + 1);
   g.overload = Math.max(0, s.ov ?? 0) | 0;
