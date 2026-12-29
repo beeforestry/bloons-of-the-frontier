@@ -31,7 +31,7 @@ vec2 ntWS = vec2(0.0);   // height slope of the last masonry() / wallCol()
 vec3 masonry(vec2 p, vec2 dx, vec2 dy, float up, float dn) {
   float aa = max(abs(dx.x) + abs(dy.x), abs(dx.y) + abs(dy.y));
   float n1 = ntN(p / vec2(7.0, 5.0) + 1.3), n2 = ntN(p / vec2(1.9, 1.5) + 5.1), n3 = ntN(p * 5.3 + 2.2), n4 = ntN(p * 21.0);
-  vec3 st = ntTexG(t_st, p / 3.4, dx / 3.4, dy / 3.4, NT_UPRIGHT).rgb; ntWS = ntSlope(t_st) * 0.9;
+  vec3 st = ntTexG(t_st, p / 3.4, dx / 3.4, dy / 3.4, NT_UPRIGHT).rgb; ntWS = ntSlope(t_st) * 0.75;
   float wv = n2 * 0.6 + n3 * 0.4; vec2 bl = ashlarA(p, wv, aa); float hb = ashH(ashCell + 11.0), hc = ashH(ashCell + 57.0), sl = ntLum(st);
   // grey-brown weathered sandstone; every block keeps a little of its own colour, some are clearly buffer
   vec3 c = mix(vec3(sl), st, 0.42) * 0.62 + vec3(0.126, 0.115, 0.093);

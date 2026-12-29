@@ -106,7 +106,7 @@ vec4 ntTexG(int l, vec2 uv, vec2 dx, vec2 dy, vec2 rc) {
   } else { float k = ntN(uv * 0.45) * 7.0; k0 = floor(k); float m = smoothstep(0.25, 0.75, k - k0); w = vec3(1.0 - m, m, 0.0); }
   vec2 par = hex ? msPar * (msDim[l].y / msDim[l].x * uMsPar * smoothstep(11.0, 5.0, ntDist)) : vec2(0.0); bool deep = dot(par, par) > 1e-9; float best = -1.0, tw = 0.0;
   for (int i = 0; i < 3; i++) {
-    float wi = i == 0 ? w.x : i == 1 ? w.y : w.z; if (wi < 0.04) continue;   // cells that hardly show are not read
+    float wi = i == 0 ? w.x : i == 1 ? w.y : w.z; if (wi < (hex ? 0.04 : 0.12)) continue;   // cells that hardly show are not read
     vec2 u, ux = dx, uy = dy, p = par;
     if (hex) { vec2 cell = b + (i == 0 ? vec2(s) : i == 1 ? vec2(s, 1.0 - s) : vec2(1.0 - s, s)); float h = ntH(cell), h2 = ntH(cell + 19.19), a = (h - 0.5) * 6.2831853 * rc.x, k = 0.9 + 0.2 * ntH(cell + 47.7);
       mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)) * k; u = R * uv + vec2(h2, fract(h2 * 7.13 + h)); ux = R * dx; uy = R * dy; p = R * par; }
@@ -116,15 +116,15 @@ vec4 ntTexG(int l, vec2 uv, vec2 dx, vec2 dy, vec2 rc) {
   }
   c /= max(tw, 1e-3); if (hex) c = clamp(mu + (c - mu) * mix(1.0, inversesqrt(max(dot(w, w), 1e-3)), 0.8), 0.0, 1.0);
   float far = smoothstep(uNtFar * 0.5, uNtFar, ntDist);
-  if (far > 0.001) c = mix(c, textureGrad(tMsC, vec3(uv * 0.43 + 0.29, z), dx * 0.43, dy * 0.43).rgb, far * 0.3);
+  if (far > 0.001 && hex) c = mix(c, textureGrad(tMsC, vec3(uv * 0.43 + 0.29, z), dx * 0.43, dy * 0.43).rgb, far * 0.3);
   return vec4(c * msGain[l], 1.0);
 }
 vec4 ntTex(int l, vec2 uv, vec2 rc) { return ntTexG(l, uv, dFdx(uv), dFdy(uv), rc); }
-/** Real slopes where the photos had to guess them from brightness; plus the same relief five times finer close to the eye. */
+/** Real slopes where the photos had to guess them from brightness; plus, on high, the same relief five times finer close to the eye. */
 vec2 ntSlope(int l) {
   vec4 s = textureGrad(tMsS, vec3(ntCu, float(l)), ntCx, ntCy); msLR = s.b; msLH = s.a; if (uNtBump <= 0.0) return vec2(0.0);
   vec2 g = (s.xy - 0.50196) * 2.008; g *= msDim[l].x / sqrt(max(1.0 - dot(g, g), 0.05)); float n = smoothstep(6.0, 1.5, ntDist);
-  if (n > 0.0) { vec4 f = textureGrad(tMsS, vec3(ntCu * 5.3 + 0.37, float(l)), ntCx * 5.3, ntCy * 5.3); g += (f.xy - 0.50196) * 2.008 * msDim[l].x * 0.4 * n; msLR = clamp(msLR + (0.5 - f.a) * 0.16 * n, 0.05, 1.0); }
+  if (n > 0.0 && uNtQ > 1.5) { vec4 f = textureGrad(tMsS, vec3(ntCu * 5.3 + 0.37, float(l)), ntCx * 5.3, ntCy * 5.3); g += (f.xy - 0.50196) * 2.008 * msDim[l].x * 0.4 * n; msLR = clamp(msLR + (0.5 - f.a) * 0.16 * n, 0.05, 1.0); }
   return vec2(dot(g, ntCx), dot(g, ntCy)) / uNtBump;
 }
 vec3 ntTri(int l, vec3 p, vec3 n, float sc, vec2 rc) {
@@ -145,7 +145,7 @@ vec3 msOwn(int l, vec2 p, vec2 gx, vec2 gy) { float t = msDim[l].x; return ntTex
 /** The photo's grass, sand, earth and paving: only the two strongest are looked up (weights and `gx`, `gy` from groundTex.ts). */
 export const MS_DET = `
   { vec4 w4 = vec4(wG, wSa, wD, wS), used = vec4(0.0);
-    for (int i = 0; i < 2; i++) { float m = max(max(w4.x, w4.y), max(w4.z, w4.w)); if (m < 0.03) break; int l = m == w4.x ? 0 : m == w4.y ? 1 : m == w4.z ? 2 : 3; vec4 pick = vec4(l == 0, l == 1, l == 2, l == 3); float sc = dot(pick, vec4(2.6, 3.2, 2.8, 2.4));
+    for (int i = 0; i < 2; i++) { float m = max(max(w4.x, w4.y), max(w4.z, w4.w)); if (m < (uNtQ > 1.5 ? 0.03 : 0.2)) break; int l = m == w4.x ? 0 : m == w4.y ? 1 : m == w4.z ? 2 : 3; vec4 pick = vec4(l == 0, l == 1, l == 2, l == 3); float sc = dot(pick, vec4(2.6, 3.2, 2.8, 2.4));
       det += gdet(l, m_grass * pick.x + m_sand * pick.y + m_dirt * pick.z + m_cobble * pick.w, uv / sc, gx / sc, gy / sc, l == 3 ? NT_STONES : NT_ORGANIC, m) * m; used += pick * m; w4 *= 1.0 - pick; }
     wG = used.x; wSa = used.y; wD = used.z; wS = used.w; }`;
 /** What the two maps' ground gains on top of the photo's grass, sand, earth and paving (medium and up; goes in at the end of the ground block).
@@ -166,7 +166,7 @@ export const MS_LAND = `
   k = max(sa, lf);
   if (k > 0.02) { bool sand = sa >= lf; int l = sand ? t_sand : t_dirt; c = msOwn(l, q, gx, gy); dh = ntSlope(l);
     k = sand ? smoothstep(0.1, 0.45, k * 1.2 - (1.0 - msLH) * 0.2) : smoothstep(0.25, 0.42, k * 1.1 - (1.0 - msLH) * 0.45) * 0.95;
-    diffuseColor.rgb = mix(diffuseColor.rgb, c * (sand ? 0.80 * clamp(0.7 + lA, 0.75, 1.15) * ntMacro(q) : clamp(0.75 + lA * 1.5, 0.75, 1.2)), k); ntDH = mix(ntDH, dh, k); msRo = mix(msRo, msLR, k); }
+    diffuseColor.rgb = mix(diffuseColor.rgb, c * (sand ? vec3(0.80 * clamp(0.7 + lA, 0.75, 1.15) * ntMacro(q)) : vec3(0.80, 0.92, 0.95) * clamp(0.75 + lA * 1.5, 0.75, 1.2)), k); ntDH = mix(ntDH, dh, k); msRo = mix(msRo, msLR, k); }
 }`;
 /** After the puddles: how much mud lies round them. `damp`, `p` and `lawn` are theirs. */
 export const MS_MUD = ' msMud = smoothstep(0.3, 0.7, damp * (1.0 - lawn) * (1.0 - gdSkip) * (1.0 - gdEdge)); msRo = mix(msRo, 0.42, damp * 0.7);';
