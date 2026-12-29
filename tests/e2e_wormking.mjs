@@ -31,7 +31,7 @@ const r = await E(() => {
   delete a.unit.takeDamage; delete b.unit.takeDamage; const w = ov.spawnWild('boss_worms', 0.3); w.x = a.unit.x + 7 * m; w.y = a.unit.y; a.unit.safeUntil = b.unit.safeUntil = -1; w.ov.abilCd = 0; let warned = false; for (let i = 0; i < 240; i++) { g.update(1 / 60); if (ov.powers.warns.some((q) => q.e === w)) warned = true; } r.wild = [warned, a.role, w.alive]; w.takeDamage(g, w.maxHp * 0.3, 'energy', { x: w.x + 9, y: w.y }); g.update(1 / 60); r.wildKids = [...ov.mobs].filter((o) => o.ov.mother === w.uid).length; return r;
 });
 console.log(JSON.stringify(r)); await pg.waitForTimeout(800); await shot(map + '-wild');
-check(r.hp === 21000 && r.third && r.kings === 1 && r.lobes >= 5, `you are the Worm King: ${r.hp} health, seen from behind, ${r.lobes} lobes of worms`);
+check(r.hp === 15750 && r.third && r.kings === 1 && r.lobes >= 5, `you are the Worm King: ${r.hp} health, seen from behind, ${r.lobes} lobes of worms`);
 check(r.scratch === 0 && r.wound >= 1, `a scratch tears nothing off, a real wound does (${r.wound})`); check(r.more >= 8 && r.more <= 14, `torn to ${Math.round(r.left * 100)} % it has shed ${r.more} pieces`);
 check(r.chase[1] < 3 && r.pieceHits > 0 && !r.others[0] && r.others[1] === -1, `a piece hunts the closest by itself: ${r.chase[0]} m to ${r.chase[1]} m, ${r.pieceHits} bites`); check(r.split === 2, 'and splits in two again when it is nearly dead');
 check(r.lash[0] >= 100 && r.lash[1] === 0, `the lash kills at 9 m, not at 20 (${r.lash})`); check(r.erupt > 0, `the ground erupts where you point, 20 m off (${r.erupt} hits)`); check(r.shed === 2, 'it sheds two swarms at will');

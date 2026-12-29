@@ -32,7 +32,7 @@ import { Tower } from '../entities/Tower';
 import { unitById } from '../data/units';
 import { towerById } from '../data/towers';
 import { ownedSteps, stepAt, upFromTier, upKey } from '../data/paths';
-import { ENEMIES } from '../data/enemies';
+import { BOSS_HP_FACTOR, ENEMIES } from '../data/enemies';
 import { dist } from '../core/math';
 import { MAX_TEAM } from '../core/players';
 import type { Vec } from '../core/types';
@@ -882,7 +882,8 @@ export class Overrun {
   private spawnBrute(prog: number) {
     if (this.noSpawn || this.brute?.alive) return;
     const n = this.crew(), hpMul = (1 + 0.5 * prog + 0.25 * (n - 1)) * SURV.bruteHp * this.late;
-    const e = this.spawnMob(prog > 0.55 ? 'ironback' : 'charger', this.spawnPoint(), hpMul);
+    const e = this.spawnMob(prog > 0.55 ? 'ironback' : 'charger', this.spawnPoint(), hpMul, hpMul);
+    e.maxHp = e.hp = Math.round(e.maxHp * BOSS_HP_FACTOR); // health only: its bite stays as it was
     e.ov.brute = true; this.brute = e;
     this.say('🪲 A HIVE BRUTE leads the surge!');
   }

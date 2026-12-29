@@ -123,6 +123,8 @@ import { N8AOPass } from 'n8ao';
 import { resolveGfx, readGfx } from '../ui/gfx';
 import { openGraphics } from '../ui/GraphicsMenu';
 import { Perf } from './perf';
+import { dunes } from './relief';
+import { sunLook, tintEnv } from './sunLook';
 import { gfxChunks, freeChunks } from './gfxChunks';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
@@ -159,7 +161,7 @@ const at = <T extends THREE.Object3D>(o: T, x: number, y: number, z: number): T 
 const pistol = (k: string) => k === 'pistol';
 const lam = (c: number) => new THREE.MeshLambertMaterial({ color: c });
 
-export interface PossessHost { g: Game; onExit(): void; /** t233: come straight back in, with a fresh renderer */ again?(): void }
+export interface PossessHost { g: Game; onExit(o?: Target): void; /** t233: come straight back in, with a fresh renderer */ again?(): void }
 /** t78: Overrun mode — spawn straight into first person; Esc/E/Tab opens the tactical map instead of 'leaving'. */
 export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
@@ -499,7 +501,7 @@ export class Possess {
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld();
     // AAA look (src/fps/grade.ts): film grade + aerial perspective (high/medium), lens pass (high). ?grade=0 off
-    this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.light === 'dusk' ? 'dusk' : 'day', this.post ? 'high' : this.vm.quality === 'low' ? 'low' : 'medium', this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root, grade: this.gfx.on.grade, lens: this.gfx.on.lens });
+    this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.light, this.post ? 'high' : this.vm.quality === 'low' ? 'low' : 'medium', this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root, grade: this.gfx.on.grade, lens: this.gfx.on.lens });
     this.stageEls = new Set(this.root.children); this.kitMelee(); this.buildPost(); this.buildGun(); this.buildPools(); this.kitHud();
     if (this.g.overrun?.rounds) {
       this.rescue = new RescueVisual();
@@ -593,12 +595,7 @@ export class Possess {
     const war = this.isWar; // t50: Tropical = warzone (smoky, dimmer, orange sun through haze)
     const hemi = war ? new THREE.HemisphereLight(0xd8cfc0, 0x3a342c, 1.05) : new THREE.HemisphereLight(0xe9eef4, 0x5d6440, 1.0); hemi.layers.enableAll(); scene.add(hemi);
     const sun = new THREE.DirectionalLight(war ? 0xffb878 : 0xfff0dc, war ? 2.2 : 3.0);
-    if (g.light === 'dusk') {
-      this.sunDir.set(-.72, .25, -.55).normalize();
-      sun.color.setHex(0xffbb7b);
-      hemi.color.setHex(0xc0d8e7);
-      hemi.groundColor.setHex(0x596659);
-    }
+    const lk = this.lowSun; if (lk) { this.sunDir.set(...lk.dir).normalize(); sun.color.setHex(lk.sun); sun.intensity = lk.power; hemi.color.setHex(lk.hemi); hemi.groundColor.setHex(lk.ground); hemi.intensity = lk.fill; }
     sun.position.copy(this.sunDir).multiplyScalar(80); scene.add(sun, sun.target); this.sun = sun; sun.layers.enableAll();
     if (this.gfx.on.shadows) {
       const size = this.gfx.preset === 'ultra' ? 4096 : 2048;
@@ -612,8 +609,8 @@ export class Possess {
     if (this.gfx.on.env) {
       new RGBELoader().load(assetUrl('assets/tex/sky_env.hdr'), (hdr) => {
         if (!this.alive) { hdr.dispose(); return; }
-        const pm = new THREE.PMREMGenerator(this.renderer), rt = pm.fromEquirectangular(hdr); hdr.dispose(); pm.dispose();
-        scene.environment = rt.texture; scene.environmentIntensity = war ? 0.45 : 0.6; this.envRT = rt; this.night?.envLoaded();
+        tintEnv(hdr, lk); const pm = new THREE.PMREMGenerator(this.renderer), rt = pm.fromEquirectangular(hdr); hdr.dispose(); pm.dispose();
+        scene.environment = rt.texture; scene.environmentIntensity = war ? 0.45 : lk?.env ?? 0.6; this.envRT = rt; this.night?.envLoaded();
       }, undefined, (e) => console.warn('hdri', e));
     }
     const T = g.map.terrain, flora: FloraItem[] = [];
@@ -638,7 +635,7 @@ export class Possess {
     }
     }
     this.buildSky(W, D);
-    CITY_LIGHTS.value = g.light === 'night' ? 1 : 0;
+    CITY_LIGHTS.value = g.light === 'night' ? 1 : lk?.city ?? 0;
     if (g.light === 'night') { // t215: the player's choice (Hive Rounds on El Morro by default); only those keep the thick fog
       const morroN = g.map.id === 'morro', B = this.isCabras ? BAY_LIGHT : null;
       this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', clear: !(morroN && g.overrun?.hiveRounds),
@@ -748,14 +745,14 @@ export class Possess {
   /** Gradient sky dome + sun glow + horizon fog + a ring of distant hazy hills (cheap: ~3 draw calls). */
   private buildSky(W: number, D: number) {
     const war = this.isWar, photo = !war;
-    const dusk = this.g.light === 'dusk';
-    if (photo && !dusk) { // t130: the photo sky's sun is 48° up: keep the old compass direction, raise the light to match (shadows agree with the sky)
+    const lk = this.lowSun; // t250: the sun is low (morning, sunset, Breakwater's evening)
+    if (photo && !lk) { // t130: the photo sky's sun is 48° up: keep the old compass direction, raise the light to match (shadows agree with the sky)
       const az = Math.atan2(this.sunDir.z, this.sunDir.x), e = SKY_PHOTO.elev;
       this.sunDir.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)).normalize();
       this.sun?.position.copy(this.sunDir).multiplyScalar(80);
     }
     const { scene } = this, HOR = new THREE.Color(war ? 0x9b9387 : photo ? SKY_PHOTO.horizon : 0xdde4df), ZEN = new THREE.Color(war ? 0x5e646c : 0x5f97cf), WARM = new THREE.Color(war ? 0xe0a060 : 0xffe2b8), LOW = new THREE.Color(war ? 0x6a645a : 0xa9b5a6);
-    if (dusk) { HOR.setHex(0xe0bfa1); ZEN.setHex(0x365b77); WARM.setHex(0xffb466); LOW.setHex(0x819795); }
+    if (lk) { HOR.setHex(lk.hor); ZEN.setHex(lk.zen); WARM.setHex(lk.warm); LOW.setHex(lk.low); }
     scene.background = HOR.clone(); scene.fog = this.isCabras ? new THREE.Fog(HOR.getHex(), 260, 3200) : this.real ? new THREE.Fog(HOR.getHex(), 180, 1000) : new THREE.Fog(HOR.getHex(), war ? 28 : 40, war ? 150 : 185);
     const sky = new THREE.Group(); sky.name = 'sky';
     const geo = new THREE.SphereGeometry(360, 32, 16), pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color(), n = new THREE.Vector3();
@@ -772,7 +769,7 @@ export class Possess {
       // t130: photographed sky (Poly Haven CC0 pure-sky HDRI, upper hemisphere) over the gradient; the gradient stays as the
       // below-horizon fill and as the fallback until the texture arrives. Rotated so the photo's sun sits where the light comes from.
       const pg = new THREE.SphereGeometry(355, 64, 24, 0, Math.PI * 2, 0, Math.PI * SKY_PHOTO.crop);
-      if (dusk) {
+      if (lk) {
         // Lower the photographed sun to the mission light while keeping the horizon and zenith fixed.
         const pos = pg.getAttribute('position'), v = new THREE.Vector3();
         const ratio = Math.tan(Math.asin(this.sunDir.y)) / Math.tan(SKY_PHOTO.elev);
@@ -782,13 +779,13 @@ export class Possess {
         }
       }
       const pm = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, transparent: true, opacity: 0 });
-      if (dusk) pm.color.setHex(0xffc49e);
+      if (lk) pm.color.setHex(lk.photo);
       const pd = new THREE.Mesh(pg, pm); pd.renderOrder = -1; pd.name = 'skyphoto';
       const phi = SKY_PHOTO.u * Math.PI * 2, azLocal = Math.atan2(Math.sin(phi), -Math.cos(phi));
       pd.rotation.y = azLocal - Math.atan2(this.sunDir.z, this.sunDir.x);
       new THREE.TextureLoader().load(assetUrl('assets/tex/sky_photo.webp'), (t) => {
         if (!this.alive) { t.dispose(); return; }
-        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; pm.map = t; pm.opacity = dusk ? .84 : 1; pm.transparent = dusk; pm.needsUpdate = true; this.vm.skyPhoto = true;
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; pm.map = t; pm.opacity = lk?.cover ?? 1; pm.transparent = !!lk; pm.needsUpdate = true; this.vm.skyPhoto = true;
       }, undefined, (e) => console.warn('sky photo', e));
       sky.add(pd);
     }
@@ -797,7 +794,7 @@ export class Possess {
     x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
     const sg = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
     sg.position.copy(this.sunDir).multiplyScalar(330); sg.scale.setScalar(150); sg.name = 'sunglow'; sky.add(sg);
-    if (this.g.map.id === 'morro' || this.isCabras) { this.clouds = cloudDome(this.sunDir, this.vm.quality, dusk); sky.add(this.clouds); }
+    if (this.g.map.id === 'morro' || this.isCabras) { this.clouds = cloudDome(this.sunDir, this.vm.quality, lk); sky.add(this.clouds); }
     scene.add(sky); this.sky = sky;
     // two rings of low-poly hills beyond the map edge, pre-hazed toward the horizon colour (fog-free so they stay visible)
     const hills = new THREE.Group(); hills.name = 'hills';
@@ -818,7 +815,7 @@ export class Possess {
   }
   /** Tropical Island: heightfield mesh (shared groundH), sea plane, prop billboards at the 2D decor spots. */
   private buildTerrain(W: number, D: number, flora: FloraItem[]) {
-    const { scene, g } = this, T = g.map.terrain!, h = heights(T);
+    const { scene, g } = this, T = g.map.terrain!, h = heights(T), lk = this.lowSun;
     scene.background = new THREE.Color(0x8fd0f2); scene.fog = new THREE.Fog(0x8fd0f2, 70, 200);
     const geo = new THREE.PlaneGeometry(W, D, T.cols - 1, T.rows - 1).rotateX(-Math.PI / 2).translate(W / 2, 0, D / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute; // PlaneGeometry rows run top (z=0) -> bottom after rotateX
@@ -831,13 +828,14 @@ export class Possess {
     const SEA = this.real ? 3200 : 900; // sea plane at sea level (El Morro: out to the horizon)
     // 2026-11-19 living ocean: animated Gerstner swell, fresnel sky reflection + sun glint, shore foam / surf from the terrain heights
     const ocean = new Ocean(g.map.id === 'morro' ? 'morro' : 'cabras', !this.gfx.on.water ? 'low' : this.vm.quality === 'high' ? 'full' : 'medium', SEA, W, D, T.water, waterNormal(), this.sunDir, this.isWar);
+    if (lk) { const u = ocean.mat.uniforms; u.uHor.value.setHex(lk.hor); u.uZen.value.setHex(lk.zen); u.uWarm.value.setHex(lk.warm); u.uSunCol.value.setHex(lk.glint); u.uFoamCol.value.setHex(lk.foam); } // the water mirrors this sky
     ocean.setShore((xm, zm) => groundH(g.map, xm / S, zm / S)); scene.add(ocean.mesh); this.ocean = ocean; this.vm.ocean = ocean.info;
     // 2026-11-25 wet shore: per-map wet band / spray-soak heights (El Morro: tall Atlantic spray + algae film; Cabras: wet sand)
     const mo = ocean.kind === 'morro';
     WET.on.value = 1; WET.sea.value = T.water; WET.time.value = 0; WET.reach.value = mo ? 7 : 9; WET.bandH.value = mo ? 1.2 : 0.75; WET.sprayH.value = mo ? 5.5 : 1.5; WET.algae.value = mo ? 1 : 0.25;
-    WET.sun.value.copy(this.sunDir).normalize(); WET.sunCol.value.set(this.isWar ? 0xffb878 : 0xffe6c4); WET.sky.value.set(this.isWar ? 0x9b9387 : 0xdde4df); WET.gloss.value = this.isWar ? 0.7 : 1;
+    WET.sun.value.copy(this.sunDir).normalize(); WET.sunCol.value.set(this.isWar ? 0xffb878 : lk?.glint ?? 0xffe6c4); WET.sky.value.set(this.isWar ? 0x9b9387 : lk?.hor ?? 0xdde4df); WET.gloss.value = this.isWar ? 0.7 : 1;
     this.vm.wet = { on: 1, meshes: 0, verts: 0, band: 0, soaked: 0, tall: 0, bakes: 0, ms: 0 }; this.bakeWet(floor);
-    const spray = new Spray(ocean, ocean.kind, this.isWar); scene.add(spray.points); this.spray = spray; this.vm.spray = spray.info;
+    const spray = new Spray(ocean, ocean.kind, this.isWar); scene.add(spray.points); this.spray = spray; if (lk) { const u = (spray.points.material as THREE.ShaderMaterial).uniforms; u.uCol.value.setHex(lk.foam); u.uShade.value.setHex(lk.mist); } this.vm.spray = spray.info;
     const sea2 = new THREE.Mesh(new THREE.PlaneGeometry(SEA, SEA).rotateX(-Math.PI / 2), lam(0x1c2c2e)); sea2.position.set(W / 2, this.real ? T.off - 0.3 : -1.7, D / 2); scene.add(sea2);
     // t50 warzone: plants/rocks -> 3D flora (burnt palms, dead trees), wrecks/bunkers/wire/sandbags -> models; flag stays a billboard
     const gy = (x: number, y: number) => groundH(g.map, x, y);
@@ -879,14 +877,21 @@ export class Possess {
     });
   }
   private cabras: CabrasSet | null = null;
+  /** t250: a low sun's look, null at noon, at night and in the warzone */
+  private get lowSun() { return this.isWar ? null : sunLook(this.g.light); }
+  private get landOpts() { return { displace: this.gfx.on.displace, rocks: (this.gfx.on.rocks ? (this.touch || this.vm.quality !== 'high' ? 1 : 2) : 0) as 0 | 1 | 2 }; }
   /** t99: Isla de Cabras — the 0.5 m lidar + El Canuelo fine grid replaces the 3 m terrain in first person; El Morro across the bay. */
   private addCabras(f: CabrasGrid) {
     if (!this.alive) return;
     const g = this.g, W = g.map.width, H = g.map.height;
     setFineHeights(g.map.id, this.land.fine = (x, y) => cabrasH(f, x, y)); this.fort = f;
+    { // t249 dunes: in the heights, drawn and walked on; the grid is kept between visits, so what they add is taken off first
+      const fd = f as CabrasGrid & { dune?: Float32Array }, was = fd.dune, hs = new Set([f.h, f.walk ?? f.h]); if (was) for (const h of hs) for (let k = 0; k < h.length; k++) h[k] -= was[k]; fd.dune = undefined;
+      if (this.gfx.on.displace) { const spots = [g.hq, ...g.pads].map((p) => [p.x, p.y]), add = fd.dune = dunes(f.h, (k) => f.fl[k] === 3, CABRAS, S, 0.35, (x, y) => { let n = 1e9; for (const [a, b] of spots) n = Math.min(n, Math.hypot(a - x, b - y) * S); return Math.max(0, Math.min(1, (n - 9) / 8)); }); for (const h of hs) for (let k = 0; k < h.length; k++) h[k] += add[k]; }
+    }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
-    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, f.fl, { win: CABRAS, ext: true, skipBelow: -3.2, quadBelow: -1.5 }); mesh.name = 'cabras3d'; this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh;
+    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, f.fl, { win: CABRAS, ext: true, skipBelow: -3.2, quadBelow: -1.5, ...this.landOpts }); mesh.name = 'cabras3d'; this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh;
     const geo = this.floorGeo, T = g.map.terrain!;
     if (geo) { // sink the 3 m lidar floor under the fine window (its border ring keeps the seam closed)
       const pos = geo.attributes.position as THREE.BufferAttribute, x0 = CABRAS.x0 * S, z0 = CABRAS.y0 * S, x1 = (CABRAS.x0 + (CABRAS.cols - 1) * CABRAS.step) * S, z1 = (CABRAS.y0 + (CABRAS.rows - 1) * CABRAS.step) * S;
@@ -918,7 +923,7 @@ export class Possess {
     { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
-    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
+    const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis, ...this.landOpts }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
     // sink the coarse lidar floor under the fort window (keep its border ring so the seam stays closed)
     const geo = this.floorGeo, T = g.map.terrain!;
     if (geo) {
@@ -1670,11 +1675,11 @@ export class Possess {
       order.forEach((b, i) => { if (s.pressed(b) && ab[i] && !(tm && (b === BTN.UP || b === BTN.DOWN || b === BTN.RIGHT))) this.ability(ab[i]); });
       const dn = order.indexOf(BTN.DOWN), light = this.lamps && !(dn >= 0 && ab[dn]) ? ' · ▼ Light' : ''; if (light && !tm && s.pressed(BTN.DOWN)) this.lampToggle(); // t216
       const missionKeys = light + (wv ? ' · ◀ Start wave' : '') + (this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '');
-      if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''}${light} · Ⓑ Exit`;
-      return `${this.old?.arm === 'bow' ? 'RT Hold: draw, let go: shoot' : 'RT Fire'}${this.melee.bayonet ? ' · RB Bayonet' : ''} · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Exit`;
+      if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''}${light} · Ⓑ Tactical map`;
+      return `${this.old?.arm === 'bow' ? 'RT Hold: draw, let go: shoot' : 'RT Fire'}${this.melee.bayonet ? ' · RB Bayonet' : ''} · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Tactical map`;
     }
     if (this.lamps && s.pressed(BTN.DOWN) && (!tm || tm.focus === tm.self)) this.lampToggle();
-    return `RT Fire${wv ? ' · ◀ Start wave' : ''}${this.build ? ' · ⧉ Build' : ''}${near ? ' · Ⓨ Upgrade' : ''}${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Exit · ☰ Pause`;
+    return `RT Fire${wv ? ' · ◀ Start wave' : ''}${this.build ? ' · ⧉ Build' : ''}${near ? ' · Ⓨ Upgrade' : ''}${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Tactical map · ☰ Pause`;
   }
   private onUp = (e?: MouseEvent) => { if (e && e.button === 2) { this.setAds(false); return; } this.firing = false; };
   // t74: Marksman Scout aim-down-scope (hold RMB or Shift): FOV zoom, slower look, scope sight picture
@@ -2361,7 +2366,7 @@ export class Possess {
     this.vm.fineOk = this.fineOk;
   }
   /** t248 test hook: settings, frame times, GPU time per pass, resolution scale. */
-  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
+  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
   /** t108 test hook: most texture samplers any linked program uses vs the GPU limit. */
   samplerAudit() {
     const gl = this.renderer.getContext(); let max = 0, name = '';
@@ -3633,7 +3638,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     void import('./fpai').then((m) => { if (!cur) m.stopFpAi(this.g); }).catch(() => {});
     logEvent('possess: exit' + (msg ? ' (' + msg + ')' : ''));
     if (msg) this.g.toast(msg, '#ffd84a');
-    this.host.onExit();
+    this.host.onExit(this.obj);
   }
 }
 

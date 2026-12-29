@@ -227,6 +227,12 @@ export function tick(dt: number) {
   if (!pad.active) {
     if (!anyInput(s)) return;
     pad.active = true; document.body.classList.add('pad-on');
+    dispatchEvent(new CustomEvent('bof-pad-input', { detail: s.id }));
+  } else if (anyInput(s)) {
+    const edge = s.lx !== 0 || s.ly !== 0 || s.rx !== 0 || s.ry !== 0 || s.lt > 0.35 || s.rt > 0.35;
+    let pressed = edge;
+    if (!pressed) for (let i = 0; i <= 16; i++) if (s.pressed(i)) { pressed = true; break; }
+    if (pressed) dispatchEvent(new CustomEvent('bof-pad-input', { detail: s.id }));
   }
   const modal = activeModal();
   if (pad.fp && document.body.classList.contains('possess-on') && !document.querySelector('#ps-pause-ov:not([hidden])') && !document.getElementById('bug-report')) {
@@ -240,5 +246,5 @@ export function tick(dt: number) {
 }
 const modalHint = 'Ⓐ Select · Ⓑ Back · ✚/Ⓛ Move';
 const hudHint = 'HUD · Ⓐ Press · Ⓑ / ⧉ Back to map';
-const fpHint = 'RT Fire · LT Scope · Ⓐ Ability · Ⓨ Vehicle · Ⓑ Exit · ☰ Pause';
+const fpHint = 'RT Fire · LT Scope · Ⓐ Ability · Ⓨ Vehicle · Ⓑ Tactical map · ☰ Pause';
 const gameHint = 'Ⓐ Select/Place · Ⓧ Order/Upgrade · Ⓑ Cancel · Ⓨ Wave · LB/RB Towers · LT/RT Zoom · ⧉ HUD · ☰ Pause';

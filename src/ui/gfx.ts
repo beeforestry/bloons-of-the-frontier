@@ -2,6 +2,8 @@
 // resolved set when it builds its world. `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored (tests, comparisons).
 export type Preset = 'low' | 'medium' | 'high' | 'ultra';
 export interface Gfx {
+  /** cliffs broken up and dunes raised by layered noise */ displace: boolean;
+  /** thousands of instanced boulders and stones, two levels of detail */ rocks: boolean;
   /** ground relief from the texture, and textures that never visibly repeat */ relief: boolean;
   /** 3D grass and close-up plants */ props: boolean;
   /** normal maps */ normals: boolean;
@@ -20,7 +22,7 @@ export type GfxKey = keyof Gfx;
 export interface GfxStore { preset: Preset | 'auto'; set: Partial<Gfx>; perf?: boolean }
 
 const KEY = 'bof.gfx', PRESETS: readonly Preset[] = ['low', 'medium', 'high', 'ultra'];
-const ALL: Gfx = { relief: true, props: true, normals: true, rough: true, ao: true, env: true, shadows: true, water: true, particles: true, bloom: true, grade: true, lens: true, dynres: true };
+const ALL: Gfx = { displace: true, rocks: true, relief: true, props: true, normals: true, rough: true, ao: true, env: true, shadows: true, water: true, particles: true, bloom: true, grade: true, lens: true, dynres: true };
 const NONE = Object.fromEntries(Object.keys(ALL).map((k) => [k, false])) as unknown as Gfx;
 
 /** What a preset switches on. Phones keep sun shadows off on Medium: the wide shadow pass is the first thing they can't afford. */
