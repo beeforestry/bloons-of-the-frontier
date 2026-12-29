@@ -43,9 +43,12 @@ export class Craters {
     for (const t of g.towers) if (t.alive && Math.hypot(t.x - x, t.y - y) < p + 14) return false;
     for (const o of g.obstacles) if (o.alive && Math.hypot(o.x - x, o.y - y) < p + 20) return false;
     const ov = g.overrun; if (ov) for (const s of [...(ov.stations ?? []), ...(ov.rounds?.racks ?? [])]) if (Math.hypot(s.x - x, s.y - y) < p + 14) return false;
+    if (this.landing(x, y, R)) return false;
     for (const c of this.list) if (c !== but && Math.hypot(c.x - x, c.y - y) * S < 1.15 * (c.r + R)) return false;
     return true;
   }
+  /** Where the rescue flight sets down at the end of a survival match (uplink.ts) the ground stays level. */
+  private landing(x: number, y: number, R: number) { const at = this.g.overrun?.uplink?.at; return !!at && Math.hypot(at.x - x, at.y - y) * this.S < R * CRATER.edge + 4; }
   /** What never moves: the base, walls and structures (broken ones have their rubble there), trees. */
   private standing() {
     if (this.busy) return this.busy; const g = this.g, m = g.map, S = this.S, out: { x: number; y: number; r: number }[] = [{ x: g.hq.x, y: g.hq.y, r: 6.5 / S }];
@@ -55,10 +58,10 @@ export class Craters {
     return (this.busy = out);
   }
   private changed() { this.ver++; this.news = true; }
-  /** Somebody built on a hole: it is filled in first. Host only, twice a second. */
+  /** Somebody built on a hole, or the rescue flight is to land there: it is filled in first. Host only, twice a second. */
   step(dt: number) {
     if (this.g.isClient || !this.list.length || (this.look -= dt) > 0) return; this.look = 0.5; const S = this.S;
-    const keep = this.list.filter((c) => !this.g.towers.some((t) => t.alive && Math.hypot(t.x - c.x, t.y - c.y) * S < c.r * 1.2 + 1)); if (keep.length !== this.list.length) { this.list = keep; this.changed(); }
+    const keep = this.list.filter((c) => !this.landing(c.x, c.y, c.r) && !this.g.towers.some((t) => t.alive && Math.hypot(t.x - c.x, t.y - c.y) * S < c.r * 1.2 + 1)); if (keep.length !== this.list.length) { this.list = keep; this.changed(); }
   }
   state(): CraterState { return this.list.map((c) => [c.id, c.x, c.y, Math.round(c.r * 100), Math.round(c.d * 100)]); }
   /** For the snapshot: the list when it changed since last time. */

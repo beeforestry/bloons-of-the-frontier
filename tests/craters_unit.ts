@@ -47,6 +47,11 @@ part('building', () => {
   const g = fresh('morro'); let ok = false; for (let i = 0; i < 60 && !ok; i++) { const p = open(g, 3.4); g.time += 1; g.splash(p.x, p.y, 90, 200, 'explosive'); const n = g.craters.list.length, spot = g.placementSpot('dart_monkey', p); if (!spot) continue; const t = g.placeTower('dart_monkey', { ...spot }); if (!t) continue; g.craters.step(1); assert(g.craters.list.length < n || Math.hypot(t.x - p.x, t.y - p.y) > 20); ok = g.craters.list.length < n; } assert(ok, 'a tower goes on a hole, and it is filled in');
 });
 
+part('landing', () => {
+  const g = fresh('tropical'), p = open(g, 4); g.splash(p.x, p.y, 110, 300, 'explosive'); assert.equal(g.craters.list.length, 1); g.overrun = { uplink: { at: p } } as never;
+  g.craters.step(1); assert.equal(g.craters.list.length, 0, 'filled in where the rescue flight sets down'); g.time += 9; g.splash(p.x, p.y, 110, 300, 'explosive'); assert.equal(g.craters.list.length, 0, 'and none is dug there');
+});
+
 part('saves', () => {
   const g = fresh('morro'); assert.equal(snapshot(g, 'normal' as never).cr, undefined); for (let i = 0; i < 5; i++) { const p = open(g, 3.6); g.time += 1; g.splash(p.x, p.y, 100, 200, 'explosive'); } assert.equal(g.craters.list.length, 5);
   const save = JSON.parse(JSON.stringify(snapshot(g, 'normal' as never))) as SaveData, h = fresh('morro'); applySave(h, save); assert.deepEqual(h.craters.state(), g.craters.state()); const p = open(h, 3.6); h.time += 1; h.splash(p.x, p.y, 100, 200, 'explosive'); assert.equal(new Set(h.craters.list.map((c) => c.id)).size, 6, 'new ones get their own number');
