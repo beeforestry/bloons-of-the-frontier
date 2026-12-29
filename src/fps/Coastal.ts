@@ -19,7 +19,7 @@ export function upgrade(proxy: T.Group, name: string, alive: () => boolean, onRe
 /** `skip(px, py)` (game px): true where no blades may grow (t172: paved / sand / deck floor classes of the fine grid). */
 /** Grass blades around the player, coloured from the ground photo and lit like the lawn. t208: the same look on every tier (0 phones / low,
  *  1 medium, 2 high), with fewer and simpler blades and a shorter radius lower down. */
-export function meadow(map: MapDef, photo: T.Texture, tier: 0 | 1 | 2, skip?: (px: number, py: number) => boolean) {
+export function meadow(map: MapDef, photo: T.Texture, tier: 0 | 1 | 2, skip?: (px: number, py: number) => boolean, bare?: (px: number, py: number) => boolean) {
   const scale = map.mpp!, step = [.4, .3, .235][tier], radius = [15, 20, 26][tier], blades = [8, 9, 11][tier];
   const pos: number[] = [], rgb: number[] = [];
   for (let i=0; i<blades; i++) { // t200: curved two-segment blades, dark at the root and sunlit at the tip (phones: one triangle each)
@@ -90,7 +90,7 @@ export function meadow(map: MapDef, photo: T.Texture, tier: 0 | 1 | 2, skip?: (p
       // green pixels, or the dull yellow-brown ones the terrain shader greens (dryLawn in morro3d.ts)
       if (!(g>=45 && g+4>=r && g-b>=21 && r-b>=10 && g<=159) && !(l>.04 && l<.36 && tint.r-tint.b>.035 && tint.r-tint.g*1.15<.02)) continue;
       const px=x/scale, py=z/scale;
-      if (skip?.(px,py)) continue;
+      if (skip?.(px,py) || bare?.(px,py)) continue;
       const y=standH(map,px,py);
       if(y<map.terrain!.water+.4 || Math.abs(standH(map,px+2,py)-y)>.18 || Math.abs(standH(map,px,py+2)-y)>.18) continue;
       dummy.position.set(x,y,z); dummy.rotation.y=random()*6.283; dummy.scale.set(1.25,.6+random()*.75,1.25); dummy.updateMatrix();
@@ -99,7 +99,8 @@ export function meadow(map: MapDef, photo: T.Texture, tier: 0 | 1 | 2, skip?: (p
       tint.setRGB(l*(.9+.7*dry)*vary*1.25,l*1.24*vary*1.25,l*.42*vary*1.25); dummy.matrix.toArray(mats,made*16); tint.toArray(cols,made*3); made++;
     }
   }
-  return {mesh,tick};
+  /** The ground changed (a crater): plant this patch again. */
+  return {mesh,tick,redo(){ if (row>span) tx=Infinity; else row=-span, made=0; }};
 }
 
 // The kites are decorative and confined to the open esplanade.

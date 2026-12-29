@@ -37,9 +37,9 @@ const eq = (a: number, b: number, m: string) => assert(Math.abs(a - b) < 0.011, 
 const buy = (g: Game, t: { up: Up; canUp(p: number): boolean; upgrade(g: Game, p?: number): boolean }, up: Up) => { for (let n = 1; n <= 3; n++) for (let p = 0; p < 3; p++) if (up[p] >= n) assert(t.upgrade(g, p), `path ${p} step ${n}`); assert.equal(upKey(t.up), upKey(up)); };
 
 part('rule', () => {
-  assert.equal(REAL.length, 33); let names = new Set<string>(), n = 0;
+  assert.equal(REAL.length, 32); let names = new Set<string>(), n = 0;
   for (const d of REAL) { const ps = PATHS[d.id]; assert.equal(ps?.length, 3, d.id); for (const p of ps) { assert.equal(p.steps.length, 3, d.id); for (const s of p.steps) { n++; assert(s.cost > 0 && s.blurb.length > 8); names.add(d.id + s.name); } } }
-  assert.equal(n, 33 * 9); assert.equal(names.size, n, 'nine different names per tower');
+  assert.equal(n, 32 * 9); assert.equal(names.size, n, 'nine different names per tower');
   const all = allBuilds(), full = all.filter((u) => !openPaths(u).length).map(upKey).sort();
   assert.deepEqual(full, ['023', '032', '203', '230', '302', '320']); assert(all.every((u) => u.filter((x) => x > 0).length <= 2 && u.filter((x) => x === 3).length <= 1 && upCount(u) <= 5));
   assert.equal(shut([2, 1, 0], 2), 'third'); assert.equal(shut([3, 2, 0], 1), 'side'); assert.equal(shut([3, 2, 0], 0), 'done'); assert.equal(shut([2, 2, 0], 0), '');
@@ -121,8 +121,7 @@ part('support', () => { // farms, auras, cover, abilities, moving, discounts: wh
     const g = fresh(), t = place(g, 'super_monkey'), nl = g.nearestLane(t), q = g.paths[nl.lane].at(nl.d), max = t.abilityMax; t.setUp(g, [0, 0, 3]); assert(t.abilityMax < max * 0.55, `${max} -> ${t.abilityMax}`);
     const e = g.spawnEnemy('charger', nl.d, 0, nl.lane, 1); e.maxHp = e.hp = 1e6; const n = g.stats.abilities; t.abilityCd = 0; run(g, 3, () => pin(e, q.x, q.y)); assert(g.stats.abilities > n, 'goes off by itself');
   }
-  { // the gunship hunts, the Gatling turns
-    const g = fresh(), t = place(g, 'unsc_heli'); t.setUp(g, [0, 0, 3]); const lane = g.paths[g.nearestLane(t).lane], e = g.spawnEnemy('charger', 0, 0, 0, 1); e.maxHp = e.hp = 1e6; const ok = Array.from({ length: 60 }, (_, k) => lane.at(lane.length * (k + 1) / 62)).filter((q) => { const d = Math.hypot(q.x - t.x, q.y - t.y); return d < 850 && q.x > 200 && q.y > 200 && q.x < g.map.width - 200 && q.y < g.map.height - 200; }).sort((a, b) => Math.hypot(b.x - t.x, b.y - t.y) - Math.hypot(a.x - t.x, a.y - t.y)); const at = ok[0], d0 = Math.hypot(at.x - t.x, at.y - t.y); run(g, 8, () => pin(e, at.x, at.y)); assert(Math.hypot(at.x - t.x, at.y - t.y) < d0 - 60, `Hunter Patrol goes to them (${d0 | 0} -> ${Math.hypot(at.x - t.x, at.y - t.y) | 0}) `);
+  { // the Gatling turns (the gunship is a troop since t257: skyranger_unit.ts)
     const h = fresh(), r = place(h, 'repeater_gatling'); const nl = h.nearestLane(r), foes = [-90, 90].map((k) => h.paths[nl.lane].at(nl.d + k)); const aims = (up: Up) => { r.setUp(h, up); const s = new Set<number>(); for (const f of foes) { h.enemies.length = 0; const x = h.spawnEnemy('charger', nl.d, 0, nl.lane, 1); x.maxHp = x.hp = 1e6; run(h, 1.5, () => pin(x, f.x, f.y)); if (r.engaged) s.add(Math.round(r.aim * 10)); } return s.size; };
     assert(aims([0, 0, 0]) <= 1); assert.equal(aims([0, 0, 3]), 2, 'Free Turner follows both ways');
   }

@@ -19,8 +19,8 @@ export const FUSION = {
 const MUL: Record<string, number> = {
   damage: 1.4, fireRate: 1.1, range: 1.08, splash: 1.2, projectileSpeed: 1.1, specialDamage: 1.4, specialRate: 1, shots: 1,
   shieldBreak: 1.25, devour: 1.5, lockRamp: 1.2, lockRampMax: 1.2, status: 1.25, armorShred: 1.25, slow: 1.15,
-  /* upgrade paths */ critAdd: 1.15, execute: 1.1, bossDmg: 1.15, mark: 1.15, stun: 1.1, ramp: 1.1, blast: 1.15, poolDps: 1.4, poolR: 1.1, dps: 1.4, hot: 1, air: 1, ground: 1, homing: 1, swivel: 1, chase: 1, abilAuto: 1, abilCut: 1, global: 1, nuke: 1.4, frag: 1, nova: 1, arc: 1,
-  rockets: 1, drive: 1, bounty: 1.15, swarm: 1.25, dmgPct: 1.2, auto: 1, interest: 1.3, interestCap: 2, hqHeal: 2, scrapWave: 2, steady: 1, disc: 1.1, discR: 1.1, lucky: 1.1, grow: 1.02, boom: 1.4,
+  /* upgrade paths */ critAdd: 1.15, execute: 1.1, bossDmg: 1.15, mark: 1.15, stun: 1.1, ramp: 1.1, blast: 1.15, poolDps: 1.4, poolR: 1.1, dps: 1.4, hot: 1, air: 1, ground: 1, homing: 1, swivel: 1, abilAuto: 1, abilCut: 1, global: 1, nuke: 1.4, frag: 1, nova: 1, arc: 1,
+  drive: 1, bounty: 1.15, swarm: 1.25, dmgPct: 1.2, auto: 1, interest: 1.3, interestCap: 2, hqHeal: 2, scrapWave: 2, steady: 1, disc: 1.1, discR: 1.1, lucky: 1.1, grow: 1.02, boom: 1.4,
   auraRadius: 1.15, bonusMaxHp: 1.5, bonusRangePct: 1.25, regen: 1.5, garrisonProtect: 1.1, garrisonRangePct: 1.2,
   income: 2.1, payoutsPerMin: 1, waveBonus: 2.1,
   radius: 1.15, ratePct: 1.3, incomePct: 1.3, energy: 2, perMin: 1.3, maxConverted: 1, maxHp: 1.6, power: 1.3,

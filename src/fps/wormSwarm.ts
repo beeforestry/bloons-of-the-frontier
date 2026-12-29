@@ -45,7 +45,7 @@ const SIDE = new Int32Array(13); for (let y = 0, n = 0; y <= 1; y++) for (let z 
 // Solid boxes / cylinders / domes near a swarm (metres): x, z, cos, sin, half x, half z, base, top
 const OB_MAX = 14, OB = 9, OB_R = 4.6;
 /** Drawn heights (m) of the towers a swarm crawls over; the rest are about a monkey's height. */
-const TOWER_TOP: Record<string, number> = { unsc_depot: 1.5, unsc_firebase: 1.3, unsc_tank: 2.2, unsc_destroyer: 2.4, unsc_heli: 0, frost_wallnut_bastion: 1.9, tesla_coil: 2.2, arcane_obelisk: 2.4, langstrom_beebox: 1.3, banana_drop: 1.2, unsc_beacon: 0.5, hypno_shroom: 1.9 };
+const TOWER_TOP: Record<string, number> = { unsc_depot: 1.5, unsc_firebase: 1.3, unsc_tank: 2.2, unsc_destroyer: 2.4, frost_wallnut_bastion: 1.9, tesla_coil: 2.2, arcane_obelisk: 2.4, langstrom_beebox: 1.3, banana_drop: 1.2, unsc_beacon: 0.5, hypno_shroom: 1.9 };
 const WALL_H = [0.9, 1.4, 1.65]; // stone wall tiers, with the merlons
 
 class Slot {
@@ -263,7 +263,7 @@ export class WormSwarm3D {
     const bl = g.buildings; if (bl) for (let i = 0; i < bl.length; i++) { const b = bl[i]; if (b.alive && near(b.x, b.y)) { const post = b.isHQ && !!g.overrun, h = post ? SOLID_M.hqHalf : b.isHQ ? 3.35 : 2.6; this.put(s, g, S, 0, b.x, b.y, 0, h, h, post ? 4 : b.isHQ ? 3.5 : 3.25); } } // the block itself (buildings3d.ts), not the slab it stands on
     const ro = g.obstacles; if (ro) for (let i = 0; i < ro.length; i++) { const o = ro[i]; if (!o.alive || !near(o.x, o.y)) continue; if (o.kind === 'rock') this.put(s, g, S, 2, o.x, o.y, 0, SOLID_M.rock, SOLID_M.rock, 1.4); else this.put(s, g, S, 0, o.x, o.y, o.ang, 0.24, 1.1, 0.5); }
     const pr = g.props; if (pr) for (let i = 0; i < pr.length; i++) {
-      const p = pr[i]; if (!near(p.x, p.y)) continue; const a = -(0.25 + (p.flip ? Math.PI : 0));
+      const p = pr[i]; if (p.gone || !near(p.x, p.y)) continue; const a = -(0.25 + (p.flip ? Math.PI : 0));
       if (p.kind === 'supply') { this.put(s, g, S, 0, p.x, p.y, a, 1.16, 0.55, 0.72, -0.05, -0.34); this.put(s, g, S, 1, p.x, p.y, a, 0.3, 0.3, 0.9, 1.45, 0.55); this.put(s, g, S, 1, p.x, p.y, a, 0.3, 0.3, 0.9, -1.35, 0.8); }
       else if (p.kind === 'barrier') this.put(s, g, S, 0, p.x, p.y, a, 2.05, 0.3, 0.85);
       else if (p.kind === 'fuel') this.put(s, g, S, 0, p.x, p.y, a, 0.92, 0.92, 0.9);
