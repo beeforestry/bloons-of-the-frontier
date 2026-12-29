@@ -12,6 +12,7 @@ import type { DayTime } from '../data/daytime';
 import { unitById } from '../data/units';
 import { buildingById } from '../data/buildings';
 import { MAPS, isAvailableMap } from '../data/maps';
+import type { BlockState } from './blocks';
 
 export const SAVE_KEY = 'bof.save', SAVE_V = 2; // v2 (t56): towers carry exact x, y (v1 cell saves migrate to cell centres)
 export interface SaveData {
@@ -29,6 +30,8 @@ export interface SaveData {
   road?: { id: string; x: number; y: number; hp: number; up?: string; o?: number }[];
   buildings: { pad: number; id: string; tier: number; o?: number }[];
   squads: { id: string; x: number; y: number; n: number; auto: boolean; tg: TargetingMode; o?: number }[];
+  /** damaged walls and structures: which blocks still stand (missing in older saves: all of them) */
+  bk?: BlockState;
 }
 const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* quota/private */ } }, del: (k: string) => { try { localStorage.removeItem(k); } catch { /* */ } } };
 
@@ -42,6 +45,7 @@ export function snapshot(g: Game, diff: DifficultyId): SaveData {
     road: g.barriers.filter((b) => b.alive).map((b) => ({ id: b.data.id, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), up: upKey(b.up), ...(b.owner ? { o: b.owner } : {}) })),
     buildings: g.buildings.filter((b) => b.alive && b.built && b.pad).map((b) => ({ pad: g.pads.indexOf(b.pad!), id: b.data.id, tier: b.tier, ...(b.owner ? { o: b.owner } : {}) })).filter((b) => b.pad >= 0),
     squads: g.squads.filter((s) => s.alive).map((s) => { const c = s.center; return { id: s.data.id, x: Math.round(c.x), y: Math.round(c.y), n: s.units.filter((u) => u.alive).length, auto: s.auto, tg: s.targeting, ...(s.owner ? { o: s.owner } : {}) }; }),
+    ...(g.blocks.state()?.length ? { bk: g.blocks.state()! } : {}),
   };
 }
 export function writeSave(g: Game, diff: DifficultyId) {
@@ -64,7 +68,7 @@ export function readSave(): SaveData | null {
 }
 /** Rebuild a fresh Game (same map + difficulty) to the saved state. Unknown ids are skipped. */
 export function applySave(g: Game, s: SaveData) {
-  const actor = g.actingPid;
+  const actor = g.actingPid; g.blocks.load(s.bk); // before the towers: some may stand where a structure used to be
   g.res.load({ credits: 1e9, scrap: 1e9 }, true); // pay for the rebuild, then restore the real wallet
   for (const t of s.towers) {
     try {

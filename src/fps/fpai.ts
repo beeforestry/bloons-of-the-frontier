@@ -27,7 +27,14 @@ export class FpAi {
   leader = new Vehicle();
   stats = { frames: 0, squadFollow: 0, reroutes: 0, coverMoves: 0, monsterPaths: 0, flanks: 0, monsterCover: 0, buildMs: 0 };
   debug = new Map<number, { mode: string; pts: [number, number][] }>();
+  /** Openings blown into walls: the navmesh is built anew a moment after the last one. */
+  private walls: number; private navT = 0;
+  private watchWalls(dt: number) {
+    const g = this.g; if (g.blocks.walls !== this.walls) { this.walls = g.blocks.walls; this.navT = 2.5; }
+    if (this.navT > 0 && (this.navT -= dt) <= 0) void getNav(g, true).then((n) => { if (n) this.nav = n; });
+  }
   constructor(readonly g: Game) {
+    this.walls = g.blocks.walls;
     void getNav(g).then((n) => { this.nav = n; this.ready = !!n; this.failed = !n; if (n) this.stats.buildMs = n.stats.buildMs; });
   }
   get mpp() { return this.g.map.mpp ?? 0.05; }
@@ -106,7 +113,7 @@ export class FpAi {
 
   /** Called after the units moved this sim step. */
   afterUnits(dt: number) {
-    const g = this.g; if (g.isClient) return;
+    const g = this.g; if (g.isClient) return; this.watchWalls(dt);
     this.stats.frames++;
     const mpp = this.mpp, k05 = Math.min(1, 0.05 / mpp);
     const possessed = g.units.filter((u) => u.alive && u.manual);
@@ -132,7 +139,7 @@ export class FpAi {
       const dHome = Math.hypot(home.x - u.x, home.y - u.y);
       if (dHome < 4) {
         if (!u.moving && !g.inCover(u)) {
-          const pr = g.props.find((p) => PROP_DEFS[p.kind].cover && Math.hypot(p.x - home.x, p.y - home.y) < 4.5 / mpp);
+          const pr = g.props.find((p) => !p.gone && PROP_DEFS[p.kind].cover && Math.hypot(p.x - home.x, p.y - home.y) < 4.5 / mpp);
           if (pr) {
             const dx = home.x - pr.x, dy = home.y - pr.y, L = Math.hypot(dx, dy) || 1, pad = PROP_DEFS[pr.kind].radius + COVER.pad * 0.5;
             const tx = pr.x + (dx / L) * pad * 0.5, ty = pr.y + (dy / L) * pad * 0.5;

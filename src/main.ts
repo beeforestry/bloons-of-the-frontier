@@ -404,7 +404,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   function garrisonableAt(p: Vec): Garrisonable | null {
     const tw = g.towerAt(p);
     if (tw && tw.gSlots() > 0) return tw;
-    return g.envs.find((e) => dist(e, p) < 70) ?? null;
+    return g.envs.find((e) => !e.broken && dist(e, p) < 70) ?? null;
   }
   /** Right-click / command: garrison the structure under the cursor, else move (Shift queues). */
   function command(p: Vec, queue = false) {
@@ -451,7 +451,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
       return;
     }
     if (sqs.length && (keep || view.queueMode)) { g.moveGroup(sqs, p, true); g.sfx('command'); return; }
-    const env = g.envs.find((e) => dist(e, p) < 70);
+    const env = g.envs.find((e) => !e.broken && dist(e, p) < 70);
     if (env && sqs.length) { for (const q of sqs) g.garrisonSquad(q, env); return; }
     const tw = g.towerAt(p);
     if (tw) { hud.select(tw, null); return; }

@@ -722,6 +722,14 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
+### Walls and structures that come apart (t252)
+Cannons, bombs, barrages and boss blows break walls and structures block by block, and what they carried comes down with them: El Morro's ruined guard houses and the wall round the powder magazine, Isla de Cabras' park shelters (no posts, no roof), sentry boxes, bunkers, watchtowers, ruins, sandbag nests, crates, tents, drums, barricades, the field defences you see in first person, and the Stone Walls you build (they crumble with their health). El Morro's great walls, the magazine itself, the HQ and Hive Rounds' gates stay whole.
+- **It matters.** An opening can be walked and shot through, by bugs too. Cover that is gone protects nobody, a bunker that is down turns its garrison out and can't be held again, and its ground can be built on. Damage stays for the match and is kept in saves and survival rooms.
+- **Same for everybody.** `src/data/blocks.ts` lays every structure out in blocks (pure data, in metres). Only the host decides what breaks (`src/game/blocks.ts`: `blast()` from `blastTerrain`, `hurtFriendlies` and the survival bosses' powers); guests are sent which blocks still stand (`BK` when something breaks, `BF` = all damage every couple of seconds for late joiners) and work out the rest with the same code.
+- **On the map** (`src/render/blocksFx.ts`) sprites are cut block by block and rubble with shadows lies where it fell. **In first person** (`src/fps/blocks3d.ts`, its own chunk) each triangle of a model belongs to a block: gone ones are left out, rough stone shows where it broke, and falling pieces are Jolt rigid bodies, at most 64 at a time (12 with simple bounces on phones, low quality or `?phys=0`).
+- Tuning: `BLOCK_HP`, `BLAST` and `DOWN_AT` in `src/data/blocks.ts`. The field defences in `src/data/fieldworks.ts` must match `src/fps/openProps.ts` (tested).
+- Tests: `npm run test:blocks` (no browser: layouts, blasts, openings, saves, host + guest + late joiner) and `npm run test:blocks3d` (browser).
+
 ### Puddles after the rain (t251)
 - Standing water on level paving and earth (little on lawns), with damp ground round it: `PUD` in `src/fps/groundTex.ts`, part of the ground shader, so no extra pass. It mirrors the photographed sky with the hour's colours, not the walls or units around it.
 - How much is left depends on the time of day: most in the morning, some at sunset and at night, a few by day. Switch: "Puddles and damp stone" (Medium and up on computers, High and up on phones).
