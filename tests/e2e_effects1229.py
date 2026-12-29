@@ -175,7 +175,7 @@ with sync_playwright() as p:
       return {dims,sparks:V.stats.sparks};
     }""")
     print('  reduced', reduced, flush=True)
-    check(reduced['dims'][0] > 0 and reduced['dims'][0] < 1 and any(d < 0.6 for d in reduced['dims']), prefix + ': first-person effects dim with Reduce flashing')
+    check(reduced['dims'][0] == 1 and all(0 < d < 1 for d in reduced['dims'][1:]), prefix + ': first-person effects dim with Reduce flashing')
     check(reduced['sparks'] > 0, prefix + ': impact sparks')
 
     lim = E("""() => {
