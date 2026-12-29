@@ -12,7 +12,8 @@ import { SCALE, setMapScale } from '../core/scale';
 import { EventBus } from '../core/events';
 import { dist, dist2, rand } from '../core/math';
 import { toVec, type MapDef, resolveMap, DEFAULT_MAP } from '../data/maps';
-import { blockDepth, footprintNear } from '../data/osmBlocks';
+import { footprintNear } from '../data/osmBlocks';
+import { Blocks } from './blocks';
 import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
 import { PROX, updateProximity } from '../systems/Proximity';
@@ -214,6 +215,8 @@ export class Game {
   obstacles: Obstacle[] = [];
   /** t42 military prop clusters (block building, sandbags/barricades give troops cover). */
   props: MapProp[] = [];
+  /** Which blocks of every wall and structure still stand. */
+  readonly blocks: Blocks;
   /** t80: parked world vehicles (enter / exit with F in first person). */
   parked: ParkedVeh[] = []; private parkN = 0;
   /** Bumped whenever towers are placed / sold so cached sniper line-of-sight tables rebuild. */
@@ -349,6 +352,7 @@ export class Game {
     this.buildings.push(this.hq);
     this.pads = (map.pads ?? []).map((p, i) => new BuildPad(i, p[0], p[1]));
     this.setupMapObjects();
+    this.blocks = new Blocks(this);
   }
 
   // ------------------------------------------------------------------ map objects
@@ -409,7 +413,7 @@ export class Game {
     });
   }
   /** Troop cover: standing next to sandbags / a barricade cuts incoming damage. */
-  inCover(p: Vec) { for (const pr of this.props) if (PROP_DEFS[pr.kind].cover && dist(pr, p) < PROP_DEFS[pr.kind].radius + COVER.pad) return true; return false; }
+  inCover(p: Vec) { for (const pr of this.props) if (!pr.gone && PROP_DEFS[pr.kind].cover && dist(pr, p) < PROP_DEFS[pr.kind].radius + COVER.pad) return true; return false; }
   /** Reserve the trail's cells (never buildable) and choke it with a rockslide blocker. */
   private setupShortcuts() {
     const defs = ((this.map as { shortcuts?: ShortcutDef[] }).shortcuts ?? []);
@@ -488,11 +492,12 @@ export class Game {
     this.shake(5);
     this.sfx('explosion', o.x, o.y);
   }
-  /** Explosive damage chips terrain. */
+  /** Explosive damage chips terrain and breaks walls and structures. */
   private blastTerrain(x: number, y: number, r: number, dmg: number) {
+    this.blocks.blast(x, y, r, dmg);
     for (const o of [...this.obstacles]) if (dist(o, { x, y }) < r + 40) o.blast(this, dmg);
   }
-  garrisonables(): Garrisonable[] { return [...this.towers.filter((t) => t.alive && t.gSlots() > 0 && !t.disabled), ...this.envs]; }
+  garrisonables(): Garrisonable[] { return [...this.towers.filter((t) => t.alive && t.gSlots() > 0 && !t.disabled), ...this.envs.filter((e) => e.gOpen())]; }
 
   // ------------------------------------------------------------------ base layer
   /** Debug/test-only tech + pop override (never set by gameplay). */
@@ -730,6 +735,7 @@ export class Game {
     for (const u of this.units) if (u.alive && u.dropT <= 0 && !u.isWorker && dist2(u, p) <= r2) u.takeDamage(this, dmg, { x: p.x, y: p.y, k: 'blast' });
     for (const b of this.barriers) if (b.alive && dist2(b, p) <= r2) b.takeDamage(this, dmg);
     for (const b of this.buildings) if (b.alive && dist2(b, p) <= (r + 40) ** 2) b.takeDamage(this, dmg * 0.5);
+    this.blocks.blast(x, y, r, dmg);
   }
   /** Phase-2 boss attack on the player's defenses. Returns false if nothing in reach. */
   bossAttack(e: Enemy): boolean {
@@ -1061,7 +1067,7 @@ export class Game {
     // t101b: parked Raider Buggies / Bulwark Scorpions are solid. A body already overlapping one (spawned / just stepped out) may only move outward.
     if (this.parked.length) { const d = this.parkedDepth(x, y); if (d > 0 && (fx == null || fy == null || d >= this.parkedDepth(fx, fy) - 1e-6)) return false; }
     // t123: OSM buildings first person draws (ruin walls, magazine, battery, park hall, pavilion posts) — same "only outward" rule
-    if (this.map.blocks?.length) { const d = blockDepth(this.map, x, y); if (d > 0 && (fx == null || fy == null || d >= blockDepth(this.map, fx, fy) - 1e-6)) return false; }
+    if (this.map.blocks?.length) { const d = this.blocks.depth(x, y); if (d > 0 && (fx == null || fy == null || d >= this.blocks.depth(fx, fy) - 1e-6)) return false; }
     return true;
   }
   /** t101b: how deep (metres) a point sits inside the nearest parked vehicle's footprint (oriented box grown by a body radius); <= 0 = outside. */
@@ -1144,6 +1150,7 @@ export class Game {
     p.startAt(by.x + Math.cos(p.angle) * 14, by.y + Math.sin(p.angle) * 14);
     if (o.kind === 'bee') { o.homing = null; o.seek = 0; p.angle = m.aim; p.vx = Math.cos(m.aim) * o.speed; p.vy = Math.sin(m.aim) * o.speed; } // nobody to chase: it flies where you point
     const end = Math.min(range, m.skim[2]); if (end - o.live[1] > 16) o.burst = false; // ended up in the air or high on a wall
+    if (m.reach != null && end >= m.reach - 8 && !o.burst && o.splash && (o.type === 'explosive' || o.type === 'fire')) o.wall = true; // it still goes off against that wall
     p.life = Math.min(p.life, Math.max(20, end) / Math.max(1, o.speed));
   }
   /** t211: a shot at the bug under the crosshair is for that bug: the ones beside the line are only hit if it touches them as drawn. */

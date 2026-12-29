@@ -36,6 +36,7 @@ import { Faction } from '../core/types';
 import { Particles, PK, QUALITY_CAPS } from './Particles';
 import { Debris, type DebrisSource } from './Debris';
 import { PopFx } from './popfx';
+import { BlocksFx } from './blocksFx';
 import { DEATH_TUNE } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
 import type { Barrier, EnvStructure, Obstacle } from '../entities/Garrison';
@@ -205,7 +206,7 @@ export class Renderer {
   }
   pan(dxScreen: number, dyScreen: number) { this.cam.x += dxScreen / this.cam.zoom; this.cam.y += dyScreen / this.cam.zoom; this.clamp(); }
 
-  private nightL: NightLight | null = null;
+  private nightL: NightLight | null = null; readonly wreck = new BlocksFx(); private wallT: Tower | null = null;
   draw(v: ViewState) {
     const { ctx: c, g } = this;
     const now = performance.now(), rdt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0.016; this.lastT = now;
@@ -223,6 +224,7 @@ export class Renderer {
     if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 1); }
     for (const sc of g.shortcuts) this.shortcutTrail(sc);
     for (const d of g.decals) if (this.inView(d.x, d.y)) this.decal(d.x, d.y, d.r, d.ang, d.t);
+    this.wreck.light = this.coarse || this.vw < 800 || this.quality >= 2; this.wreck.update(gdt); this.wreck.drawGround(c, g, (x, y, m) => this.inView(x, y, m)); // walls and structures blown apart
     if ((v.placing && towerById(v.placing).kind === 'farm') || v.selTower?.isFarm) this.gridOverlay(v);
     this.auras(v);
     for (const p of g.pads) if (!p.building) this.pad(p, p === v.selPad);
@@ -256,6 +258,7 @@ export class Renderer {
     for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
+    this.wreck.drawAir(c);
     this.webs(g);
     for (const s of g.smokeClouds) if (this.inView(s.x, s.y, s.r)) this.smokeCloud(s);
     night?.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 0.3);
@@ -435,9 +438,10 @@ export class Renderer {
     this.ctx.globalAlpha = 0.7; const im = body(d.sprite, 0); if (im) { const [w, h] = this.fitWH(im, 58); this.feet(im, p.x, p.y + 16, w, h); } this.ctx.globalAlpha = 1;
   }
   private env(e: EnvStructure, v: ViewState) {
-    const im = IMG[e.sprite] ?? body(e.sprite), sz = e.kind === 'watchtower' ? 150 : e.kind === 'garita' ? 120 : 130, footY = e.y + 36;
-    this.shadowAt(e.x + 8, footY - 6, sz * 0.46, sz * 0.15, 0.42);
+    const whole = IMG[e.sprite] ?? body(e.sprite), im = whole && this.wreck.sprite(this.g, 'env', this.g.envs.indexOf(e), whole), sz = e.kind === 'watchtower' ? 150 : e.kind === 'garita' ? 120 : 130, footY = e.y + 36;
+    if (!e.broken) this.shadowAt(e.x + 8, footY - 6, sz * 0.46, sz * 0.15, 0.42);
     if (im) { const [w, h] = this.fitWH(im, sz); this.feet(im, e.x, footY, w, h); }
+    if (e.broken) return;
     const n = e.garrisoned.length, slots = e.gSlots();
     const hot = v.selSquads.length > 0 && v.mouse && Math.hypot(v.mouse.x - e.x, v.mouse.y - e.y) < 70;
     if (hot) { this.ctx.setLineDash([6, 5]); this.ringAt(e.x, e.y + 10, 66, '#ffd84a', 2.5); this.ctx.setLineDash([]); }
@@ -839,7 +843,7 @@ export class Renderer {
     if (key === 'proc:unsc_destroyer' && this.tidebreaker(tier, x, y, vis, aim, recoil, phase)) return;
     if (key === 'proc:unsc_destroyer' || key === 'proc:unsc_beacon') { this.naval(key.slice(10), tier, x, y, vis, aim, recoil, phase); return; }
     const c = this.ctx, sz = TOWER_PX * (vis.scale ?? 1), footY = y + 20;
-    const im = body(key, tier), hd = head(key, tier), time = this.g.time + phase;
+    const im0 = body(key, tier), im = im0 && this.wallT ? this.wreck.wall(this.g, this.wallT, im0) : im0, hd = head(key, tier), time = this.g.time + phase;
     if (vis.glow) {
       const gr = c.createRadialGradient(x, footY - 2, 4, x, footY - 2, sz * 0.55);
       gr.addColorStop(0, vis.glow + '99'); gr.addColorStop(1, vis.glow + '00');
@@ -1070,7 +1074,7 @@ export class Renderer {
   }
   /** Military prop cluster (sprite rendered off the 3D model, baked shadow). */
   private prop(pr: MapProp) {
-    const c = this.ctx, im = IMG['mil:prop_' + pr.kind], m = MIL['prop_' + pr.kind]; if (!im || !m) return;
+    const c = this.ctx, whole = IMG['mil:prop_' + pr.kind], m = MIL['prop_' + pr.kind], im = whole && this.wreck.sprite(this.g, 'prop', this.g.props.indexOf(pr), whole, pr.flip); if (!im || !m) return;
     const w = m.fw * MIL_K, h = m.fh * MIL_K;
     c.save(); c.translate(pr.x, pr.y); if (pr.flip) c.scale(-1, 1); c.drawImage(im, -w / 2, -m.ay * MIL_K, w, h); c.restore();
   }
@@ -1128,7 +1132,7 @@ export class Renderer {
     if (t.fused) this.fusedAura(t, pw, big ? 6 : 18); else if (bm) this.specAura(t, pw, big ? 6 : 18, bm.color, !!t.data.hidden);
     if (sel && !t.fused && t.main != null) { const fp = this.g.fusionPartner(t); if (fp) this.fusionLink(t, fp); const rp = this.g.recipePartner(t); if (rp) this.fusionLink(t, rp.o, isDiscovered(rp.r.id) ? towerById(rp.r.id).mark?.color ?? '#c9a6ff' : '#c9a6ff'); }
     if (t.disabled) c.globalAlpha = 0.55;
-    this.topY = t.y - top; this.towerImg(t.data.sprite, t.look, t.x, t.y, t.t.visual, t.data.sprite === 'proc:unsc_destroyer' ? this.hull(t) : t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged });
+    this.topY = t.y - top; this.wallT = t.data.id === 'stone_wall' ? t : null; this.towerImg(t.data.sprite, t.look, t.x, t.y, t.t.visual, t.data.sprite === 'proc:unsc_destroyer' ? this.hull(t) : t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged }); this.wallT = null;
     if (t.hypno) { const n = t.hypno.mine.filter((e) => e.alive).length; if (n) this.label(t.x, t.y - 44, '🌀'.repeat(n), '#ff7ae6', 11); }
     c.globalAlpha = 1;
     this.stepPips(t.x, t.y + (tank ? 54 : afloat ? 52 + 38 * bow : big ? 74 : 26), t.data.id, t.up);

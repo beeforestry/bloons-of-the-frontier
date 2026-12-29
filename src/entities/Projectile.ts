@@ -8,7 +8,7 @@ import type { Tower } from './Tower';
 
 export interface ProjectileOpts {
   kind: ProjectileKind; x: number; y: number; angle: number; speed: number; damage: number; type: DamageType;
-  /** t209: a player's shot with nobody under the crosshair: it can only hit bodies as drawn, between these distances flown (map px) */ live?: [number, number]; tight?: number; /** t211: the bug the player had under the crosshair: the shot is for that one, it doesn't stop on others the crosshair passes over */ mark?: Enemy | null; /** t211: how far (map px) a bee looks for a new target; default 220 */ seek?: number;
+  /** t209: a player's shot with nobody under the crosshair: it can only hit bodies as drawn, between these distances flown (map px) */ live?: [number, number]; /** ends against a wall above body height: it breaks the wall there, nobody is hurt */ wall?: boolean; tight?: number; /** t211: the bug the player had under the crosshair: the shot is for that one, it doesn't stop on others the crosshair passes over */ mark?: Enemy | null; /** t211: how far (map px) a bee looks for a new target; default 220 */ seek?: number;
   pierce: number; splash?: number; slow?: number; homing?: Enemy | null; lob?: { tx: number; ty: number; dur: number; arc?: number; /** t247 missile: rises and comes down nearly straight, crossing over at the top */ up?: boolean; /** a guided missile's place in its volley: how far from the target it aims (px) */ off?: { x: number; y: number } };
   /** t45 acid: lingering corrosive puddle left where it bursts. */
   pool?: { r: number; dur: number; dps: number; look?: PoolLook; by?: Tower };
@@ -66,7 +66,7 @@ export class Projectile {
       if (this.boomT > 1.05) { this.alive = false; return; }
     }
     this.spin += dt * 14;
-    if (this.life <= 0) { this.alive = false; if (this.o.burst && this.o.splash) g.splash(this.x, this.y, this.o.splash, this.o.damage, this.o.type, this.origin, 'boom', this.o.hit); return; }
+    if (this.life <= 0) { this.alive = false; if (this.o.burst && this.o.splash) g.splash(this.x, this.y, this.o.splash, this.o.damage, this.o.type, this.origin, 'boom', this.o.hit); else if (this.o.wall && this.o.splash) { g.blocks.blast(this.x, this.y, this.o.splash, this.o.damage); g.fx({ kind: 'boom', x: this.x, y: this.y, r: this.o.splash * 0.6, dur: 0.4 }); g.sfx('explosion', this.x, this.y); } return; }
     const o = this.o;
     if (o.lob) {
       this.lobT += dt / o.lob.dur;

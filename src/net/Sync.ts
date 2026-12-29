@@ -521,6 +521,7 @@ export class Sync {
       ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}), ...(g.rifts.tracks.length ? { RT: g.rifts.snapTracks() } : {}),
       ...(g.webs.shots.length || g.webs.ties.length ? { WB: g.webs.snap() } : {}),
       AL: [...this.allowAlly].filter(([, v]) => v).map(([k]) => k),
+      ...this.blockSnap(),
       PV: g.parked.map((p) => [p.id, p.kind, Math.round(p.x), Math.round(p.y), r1(p.ang), r1(p.hp)]),
     };
     this.deSent = g.deathSeq;
@@ -559,6 +560,7 @@ export class Sync {
       this.allowAlly.clear(); for (const p of s.AL as number[]) this.allowAlly.set(p, true);
       if (s.V) this.vs = s.V as Versus['s'];
       if (Array.isArray(s.DE)) this.replayDeaths(s.DE as unknown[][]); // t107 (before the vanished enemies are dropped)
+      if (s.BK) g.blocks.apply(s.BK); if (s.BF) g.blocks.load(s.BF); // before the towers: one may stand where a structure used to be
       this.syncEnemies(s.E as unknown[][]);
       this.syncTowers(s.T as unknown[][]);
       this.syncSquads(s.S as unknown[][]);
@@ -756,6 +758,12 @@ export class Sync {
     for (const p of g.pickups) { const u = this.l2h.get(p); if (u === undefined || !seen.has(u)) p.alive = false; }
     g.pickups = g.pickups.filter((p) => p.alive);
   }
+  /** Walls and structures: what just broke (BK), and every couple of seconds all that is damaged (BF), for whoever joined late. */
+  private blockSnap(): { BK?: unknown; BF?: unknown } {
+    const b = this.g.blocks, ev = b.drain(), all = this.blockN++ % 24 === 0 ? b.state() : null;
+    return { ...(ev.length ? { BK: ev } : {}), ...(all ? { BF: all } : {}) };
+  }
+  private blockN = 0;
   private syncObstacles(O: number[]) {
     const g = this.g;
     O.forEach((hp, i) => { const o = g.obstacles[i]; if (!o) return; if (hp < 0 && o.alive) g.clearObstacle(o); else if (hp >= 0) o.hp = hp; });
