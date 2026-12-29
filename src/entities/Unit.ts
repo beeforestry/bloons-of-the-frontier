@@ -57,6 +57,8 @@ export class Squad {
   autoTask = '';
   /** Auto AI: lane on duty, retreat-to-heal flag, next think time, no-enemy timer while garrisoned. */
   autoLane = -1; autoHeal = false; autoT = 0; autoIdle = 0; autoOrgN = 0;
+  /** Where the squad really stands when another one already has this post (px beside the rally point; src/game/crowd.ts). */
+  off: Vec = { x: 0, y: 0 };
   constructor(readonly data: UnitData, public rally: Vec) {}
   get alive() { return this.units.some((u) => u.alive); }
   get center(): Vec {
@@ -65,15 +67,15 @@ export class Squad {
   }
   /** Formation offsets around the rally point. */
   slot(i: number): Vec {
-    const n = this.units.length || 1;
-    if (n === 1) return { ...this.rally };
+    const n = this.units.length || 1, at = { x: this.rally.x + this.off.x, y: this.rally.y + this.off.y };
+    if (n === 1) return at;
     if (this.formation === 'line' || this.formation === 'column') {
       const k = i - (n - 1) / 2, sp = 18;
       const a = this.formation === 'line' ? this.face + Math.PI / 2 : this.face;
-      return { x: this.rally.x + Math.cos(a) * k * sp, y: this.rally.y + Math.sin(a) * k * sp };
+      return { x: at.x + Math.cos(a) * k * sp, y: at.y + Math.sin(a) * k * sp };
     }
     const a = (i / n) * Math.PI * 2 + 0.6, r = 16;
-    return { x: this.rally.x + Math.cos(a) * r, y: this.rally.y + Math.sin(a) * r };
+    return { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r };
   }
   /** Every unit is at its slot (drives waypoint / patrol advancement). */
   arrived(): boolean { return this.units.every((u, i) => !u.alive || !!u.garrison || dist(u, this.slot(i)) < 14); }

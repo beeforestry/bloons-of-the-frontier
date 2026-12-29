@@ -44,6 +44,7 @@ import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import type { BlockState } from '../game/blocks';
 import type { CraterState } from '../game/craters';
+import { CROWD } from '../game/crowd';
 import { rawH } from '../data/terrain';
 import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
@@ -1125,7 +1126,7 @@ export class Overrun {
     if (d.boss && turned && !d.webber && this.gather(g, e, prey, pd, me, dt)) return;
     const reach = towerFirst ? td : pd - this.px(this.unitBody(tgt as Unit));
     let ang = Math.atan2(tgt.y - e.y, tgt.x - e.x);
-    if (reach > this.px(me + 0.9)) {
+    if (reach > this.px(me + CROWD.bite)) {
       // t137 pack flanking (boids-style, after Reynolds' steering behaviours): each bug keeps its own approach slot, a bend
       // of up to ~50 deg off the straight line within ~3-45 m of the prey, so a pack fans out and closes from
       // several sides instead of queueing single file down one lane. Leaps, charges and tower chewing stay straight.
@@ -1343,8 +1344,13 @@ export class Overrun {
     const bugs = g.enemies.filter((e) => e.alive && e.hunt && !e.manual).map((e) => ({ key: e, x: e.x, y: e.y, speedM: e.data.speed * this.K * this.S }));
     p.update(dt, g.units.filter((u) => u.alive && u.dropT <= 0), bugs);
   }
-  /** Keep monsters from stacking into one blob. */
+  /** Is this survivor led by the computer? (then others may nudge it aside) */
+  botUnit(u: Unit) { return this.players.some((p) => p.bot && p.unit === u); }
+  /** Is a step sideways level enough for a walking monster (the rule of moveMonster)? */
+  levelStep(x0: number, y0: number, x: number, y: number) { const m = this.g.map; return Math.abs(standH(m, x, y) - standH(m, x0, y0)) <= Math.max(0.26, Math.hypot(x - x0, y - y0) * this.S * 1.35); }
+  /** Keep the flyers from stacking into one blob (whoever walks: src/game/crowd.ts). */
   private separate(g: Game, e: Enemy, me: number) {
+    if (e.ov.alt == null) return;
     for (const o of g.enemies) {
       if (o === e || !o.alive || !o.hunt || (o.ov.alt != null) !== (e.ov.alt != null) || (e.manual && o.ov.mother === e.uid)) continue; // t240: a blimp overhead shoves nobody; your own brood makes way
       const dx = e.x - o.x, dy = e.y - o.y, dd = Math.hypot(dx, dy), want = this.px((me + this.bodyM(o)) * 0.9);
