@@ -916,11 +916,11 @@ body.dragging-tower #tower-cards .card.on { opacity: .55; }
 #menu .diff-pick { min-width: 0; min-height: 58px; border-radius: 9px; background: #14242f; border: 1px solid #547380; font-family: system-ui,sans-serif; }
 #menu .diff-pick.on { border: 2px solid #ffd24a; background: #333020; }
 #menu .diff-pick small { max-width: none; margin-top: 3px; }
-#menu #times { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+#menu #times { display: grid; grid-template-columns: repeat(auto-fit,minmax(118px,1fr)); gap: 8px; }
 #menu .time-pick { min-height: 48px; border-radius: 9px; cursor: pointer; background: #14242f; color: #fff; border: 1px solid #547380; font: 650 16px system-ui,sans-serif; }
 #menu .time-pick:hover { border-color: #9ad0dd; }
 #menu .time-pick.on { border: 2px solid #ffd24a; background: #333020; } #menu .time-pick[data-time=night].on { border-color: #9db8ff; background: #1d2744; }
-#menu .map-pick img { transition: filter .35s; } #menu .at-night .map-pick img { filter: brightness(.6) sepia(.5) hue-rotate(178deg) saturate(1.25); }
+#menu .map-pick img { transition: filter .35s; } #menu .at-night .map-pick img { filter: brightness(.6) sepia(.5) hue-rotate(178deg) saturate(1.25); } #menu .at-morning .map-pick img { filter: brightness(1.04) sepia(.18); } #menu .at-sunset .map-pick img { filter: brightness(.88) sepia(.45) hue-rotate(-14deg) saturate(1.4); }
 #menu #maps { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 0 0 12px; }
 #menu .map-pick { min-width: 0; padding: 6px; background: #14232e; border: 1px solid #5c7a87; font-family: system-ui,sans-serif; font-weight: 650; }
 #menu .map-pick img { width: 100%; aspect-ratio: 2.2; object-fit: cover; }
