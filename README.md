@@ -88,13 +88,16 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   ground, brass casings flying out of the gun, bullet holes that fade on the ground with a puff of dust (a splash on water),
   and an ichor spray in the bug's colour when you hit one.
 - **Damage feedback:** the screen edges flash red when you're hit and pulse red at low health, and a red arc points toward the attacker.
-- **Hands and gun:** rounded gloves with fingers curled around the grip, a knuckle guard, a padded cuff and a tapered, wrinkled sleeve with
-  a rolled edge. The held gun's materials get a texture-driven lift, so the gun no longer reads as a black silhouette.
+- **Hands and gun:** jointed gloves (`src/fps/fpHands.ts`) with a palm, stitched seams, finger pads, a knuckle guard, a strapped cuff and a creased sleeve.
+  Every finger is closed onto the real shape of that weapon (`src/fps/handPoses.ts`, made by `art_src/fp_hands/fit.py`), the trigger finger pulls, and in a reload
+  the left hand takes the magazine out, brings the next one and slaps the bolt catch (`src/fps/gripHands.ts`). Soldiers wear the tactical pair; Rangers, musketeers and
+  the scanned guns plain leather. Phones and low quality load `fp_hand_lite` (2.9k instead of 10k triangles a hand). `?hands=old` shows the hands made of tubes,
+  `?hands=full` the big ones on any device. Test: `npm run test:hands`. The held gun's materials get a texture-driven lift, so the gun no longer reads as a black silhouette.
 - Tuning: `WEAPON_FEEL`, `recoilProfile`, `ENEMY_FEEL` in `src/fps/weaponFeel.ts`. Test: `npm run test:feel`.
 
 ### Combat feel polish (AAA pass)
-- **Reload motion:** on R / RB / ↻ the gun rolls onto its side and dips, jerks down as the magazine comes out, jolts up
-  as the new one goes in, racks back, then settles (driven by the magazine timer, so Fast Hands speeds it up).
+- **Reload motion:** on R / RB / ↻ the gun comes up and leans over (without jointed hands: rolls onto its side and dips), jerks down as the left hand pulls the
+  magazine out, jolts up as the new one goes in, racks back, then settles (driven by the magazine timer, so Fast Hands speeds it up).
 - **Kill confirm:** when the enemy you hit dies, a ~40 ms hitstop freezes the gun and local effects, the view
   punches in ~2° of FOV (more for bosses and Brutes), and the camera gets a light thump.
 - **Drops and landing:** stepping off a ledge or wall top no longer snaps the eye down. You fall with gravity and the
@@ -700,7 +703,7 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 **Send** in the 🐞 form (F8) used to open a GitHub page, so testers without a GitHub account could not report. It now delivers the report itself, with the picture, and says so. If there is no connection the report is kept and sent the next time the game opens. GitHub is still there as its own button. The turn-your-phone card in first person has its own report button.
 
 ### First-person graphics pass (t200)
-- `src/fps/fpGuns.ts`: carbine, marksman rifle and heavy rifle with gloved hands, modelled in code (about 25k triangles, 9 draws). Aiming puts the red dot on the crosshair. `?vm=tripo` shows the old models.
+- `src/fps/fpGuns.ts`: carbine, marksman rifle and heavy rifle modelled in code (6k triangles) in jointed gloves (`fpHands.ts`). Aiming puts the red dot on the crosshair. `?vm=tripo` shows the old models.
 - `src/fps/farShadow.ts`: a second, wide sun shadow map for the fort, houses and palms on desktop (`?farsh=0` turns it off).
 - High quality: thick grass lit and shadowed like the lawn. El Morro: the glacis is lawn instead of stair-stepped brick.
 - Test: `node tests/e2e_graphics.mjs --map morro|tropical --q high|medium|low [--phone]`.

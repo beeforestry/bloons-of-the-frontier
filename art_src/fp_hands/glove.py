@@ -134,7 +134,7 @@ def surface(p, n, w, tac, grain=1.0):
     wv = np.where(fin > 0.5, np.sin(along * 2 * np.pi / (1.05 * mm)) * np.sin(ph * rr * 2 * np.pi / (1.05 * mm)), np.sin((u + z) * 2 * np.pi / (1.5 * mm)) * np.sin((u - z) * 2 * np.pi / (1.5 * mm)))
     if tac:
         leather = np.maximum.reduce([(1 - dorsal), fin * (s > end), fin * (aph > np.radians(112))]); four = fin * (aph > np.radians(68)) * (aph < np.radians(112)) * (s < end) * (s > 0.16); leather = leather * (1 - four)
-        col = mix(C(0x55574a), C(0x7d6748), leather[:, None]); col = mix(col, C(0x45473c), four[:, None]); rough = mix(0.95, 0.74, leather); h += (1 - leather) * 0.06 * mm * wv + leather * 0.12 * mm * grain; shade = 1 - leather * (1 - grain) * 0.22 + (1 - leather) * 0.06 * wv
+        cap = fin * sm(end - 0.02, end + 0.02, s); col = mix(C(0x5b5d4f), mix(C(0x5d5844), C(0x2f302d), cap[:, None]), leather[:, None]); col = mix(col, C(0x45473c), four[:, None]); rough = mix(0.95, 0.74, leather); h += (1 - leather) * 0.06 * mm * wv + leather * 0.12 * mm * grain; shade = 1 - leather * (1 - grain) * 0.22 + (1 - leather) * 0.06 * wv
         # hard guard over the four knuckles, with a line pressed into it
         g = np.full(len(p), 9.0); rid = np.zeros(len(p))
         for i in range(1, 5):
@@ -150,10 +150,10 @@ def surface(p, n, w, tac, grain=1.0):
         zone = body * sm(0.35, 0.6, n[:, 1]) * sm(-0.0735, -0.0705, z) * (1 - sm(-0.017, -0.014, z)) * (np.abs(u - 0.006) < 0.0305); lx = (u - 0.006) * (1 + 3.2 * (z + 0.07) * 0) ; vv = z * 0.9 - np.abs(lx) * 0.55; r = np.abs((vv / 0.0092) % 1 - 0.5) * 2; pad = zone * sm(0.0, 0.42, r); h += pad * 1.5 * mm - zone * (1 - pad) * 0.2 * mm; edge = body * np.exp(-((np.maximum(np.abs(u - 0.006) - 0.0305, np.maximum(-0.0725 - z, z + 0.0155))) / (0.6 * mm)) ** 2) * sm(0.35, 0.6, n[:, 1]); crease = np.maximum(crease, edge * 0.8)
         col = mix(col, C(0x3d3f36), (zone * (1 - hard))[:, None]); col = mix(col, C(0x1b1c1e), hard[:, None]); rough = mix(rough, 0.5, hard); thread = thread * (1 - hard); crease = crease * (1 - hard); tcol = C(0x9a8f74); shade = mix(shade, 1 + 0.04 * vnoise(p, 400, 9), hard)
     else: # a leather glove: three raised points on the back; its colour comes from whoever wears it
-        col = np.tile(C(0xe6e6e6), (len(p), 1)); rough = np.full(len(p), 0.72); h += 0.10 * mm * grain; shade = 1 - (1 - grain) * 0.10
+        cap = fin * sm(end - 0.02, end + 0.02, s); col = np.tile(C(0xd2d2d2), (len(p), 1)) * (1 - 0.22 * cap[:, None]); rough = np.full(len(p), 0.66); h += 0.10 * mm * grain; shade = 1 - (1 - grain) * 0.10
         for i in (1.5, 2.5, 3.5):
             a_ = J[CH[int(i)][0]] * 0.5 + J[CH[int(i) + 1][0]] * 0.5; b_ = np.array([a_[0] * 0.35 + 0.004, 0, -0.022]); d2 = np.array([b_[0] - a_[0], b_[2] - a_[2]]); L_ = np.hypot(*d2); d2 /= L_; x = u - a_[0]; y = z - a_[2]; al = x * d2[0] + y * d2[1]; dd = x * -d2[1] + y * d2[0]; zone = body * sm(0.35, 0.6, n[:, 1]) * sm(0.006, 0.010, al) * (1 - sm(L_ - 0.002, L_, al)); h += zone * 1.0 * mm * np.exp(-(dd / (1.1 * mm)) ** 2); sew(dd, al, zone)
-        tcol = C(0xb8b0a0); four = 0; hard = 0
+        tcol = C(0xe8e0cc); four = 0; hard = 0
     h += -0.75 * mm * crease + 0.3 * mm * thread + 0.25 * mm * puff
     wear = np.clip(vnoise(p, 45, 5) * 0.5 + vnoise(p, 120, 6) * 0.4, -1, 1); shade = shade * (1 + 0.10 * wear) * (1 - 0.5 * crease); col = mix(col, tcol, (thread * 0.85)[:, None]); return h, np.clip(col * shade[:, None], 0, 1), np.clip(rough + 0.06 * wear, 0.05, 1)
 
@@ -179,7 +179,7 @@ def cuffsurface(tac):
     for yy in (0.0035, 0.0545): h -= 0.4 * mm * np.exp(-((Y - yy) / (0.5 * mm)) ** 2)
     r = np.abs((A / (3.1 * mm)) % 1 - 0.5) * 2; th = np.zeros_like(X)
     for yy in (0.0024, 0.0532, 0.0195): th = np.maximum(th, (1 - sm(0.3, 0.5, np.abs(Y - yy) / mm)) * (1 - sm(0.62, 0.8, r)))
-    base_ = C(0x55574a) if tac else C(0xe6e6e6); col = np.tile(base_, (H, N, 1)); rough = np.full(X.shape, 0.92 if tac else 0.74)
+    base_ = C(0x5b5d4f) if tac else C(0xc6c6c6); col = np.tile(base_, (H, N, 1)); rough = np.full(X.shape, 0.92 if tac else 0.74)
     s0, s1 = 0.0235, 0.0455; strap = sm(s0 - 0.0004, s0 + 0.0004, Y) * (1 - sm(s1 - 0.0004, s1 + 0.0004, Y))
     if tac:
         web = 0.12 * mm * np.sin(A * 2 * np.pi / 0.0016) * np.sin(Y * 2 * np.pi / 0.0011); h = h * (1 - strap) + strap * (1.5 * mm + web); col = mix(col, C(0x24262a), strap[..., None]); q = np.maximum(np.abs(((X - 0.56) % 1 - 0.5) * per) - 0.021, np.abs(Y - 0.0345) - 0.0095); tab = 1 - sm(-0.0004, 0.0004, np.hypot(np.maximum(np.abs(((X - 0.56) % 1 - 0.5) * per) - 0.018, 0), np.maximum(np.abs(Y - 0.0345) - 0.0065, 0)) - 0.003)

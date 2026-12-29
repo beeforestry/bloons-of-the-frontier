@@ -271,7 +271,7 @@ export function fpGun(kind: FpGunKind, o: GunLook = {}, bare = handsReady()): Fp
 
 /** Anatomical right and left hands for the scanned / Kenney guns and the Aegis Beam. */
 export function fittedGunHands(kind: string, L: number, sleeve: number, beam = false): THREE.Group[] {
-  if (!beam && fitted(kind)) { const g = new THREE.Group(); g.name = 'fp_hands'; g.userData.hands = new GunHands(kind, { glove: 'plain', tint: 0x8d7355, sleeve }, g); return [g]; }
+  if (!beam && fitted(kind)) { const g = new THREE.Group(); g.name = 'fp_hands'; g.userData.hands = new GunHands(kind, { glove: 'plain', tint: 0x7a5c40, sleeve }, g); return [g]; }
   const pistol = kind === 'pistol', rocket = kind === 'rocket';
   const scale = L / 0.86;
   let right: V3, left: V3 | null = null, rr = 0.02, lr = 0.022;

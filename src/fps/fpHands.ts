@@ -21,7 +21,7 @@ function tex(n: string, srgb = false) {
 }
 /** Fetches the hand (`lite`: a third of the triangles and half-size textures, for phones). False: not to be had, use the hands made of code. */
 export function loadHands(lite = false): Promise<boolean> {
-  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('hands') === 'old') return Promise.resolve(false);
+  const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('hands'); if (q === 'old') return Promise.resolve(false); if (q === 'full') lite = false; // comparison pictures
   if (loading && wantLite === lite) return loading; wantLite = lite;
   return (loading = loadGlbClone(lite ? 'fp_hand_lite' : 'fp_hand').then((g) => {
     const part = (n: string) => { let r: THREE.BufferGeometry | null = null; g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.name === n) r = m.geometry; }); if (!r) throw new Error('no ' + n); return r as THREE.BufferGeometry; };
