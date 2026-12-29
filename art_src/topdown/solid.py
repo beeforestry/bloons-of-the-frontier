@@ -125,7 +125,8 @@ for q in OT:
     for f in bm.faces:
         c = f.calc_center_median(); n = f.normal; seen = False
         if SP['kind'] == 'tower' and max(v.co.z for v in f.verts) < -0.02: bad.append(f); continue # under the ground
-        for p in [c] + [c.lerp(v.co, 0.85) for v in f.verts]:
+        m = max(e.calc_length() for e in f.edges); W3 = [v.co for v in f.verts]; k_ = min(7, int(m / 0.16)); more = [W3[0] * (i / k_) + W3[t] * (j / k_) + W3[t + 1] * (1 - (i + j) / k_) for t in range(1, len(W3) - 1) for i in range(1, k_) for j in range(1, k_ - i)] if k_ > 2 else [] # a long face can show between the things in front of it
+        for p in [c] + [c.lerp(v.co, 0.85) for v in f.verts] + more:
             for d in D:
                 if d.dot(n) > 0.05 and T.ray_cast(p + n * 0.006, d, 14)[0] is None: seen = True; break
             if seen: break

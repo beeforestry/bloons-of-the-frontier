@@ -47,6 +47,7 @@ def spec(key):
     if base in ('wallnut_barrier', 'cherry_pod'): return one('plants', key, group='foot', kind='still', fit=scale(0.70, 0), tris=3000)
     if base[5:] in GUNS and base.startswith('unsc_'): D.update(groups=[('foot', 'bases', f'turret_base_{l}', 0), ('head', 'bases', f'{key}_head', 0)], fit=scale(1.05, 0), tris=6000, soft=0.52, sharp=34); return D
     if base == 'arcane_obelisk' and l: D.update(split=lambda n, c, q: ('float' if math.hypot(c.x, c.y) < 0.3 else 'float_ring') if q['mat'].startswith('crys') or q['mat'].startswith('rune') and c.z > 1.5 and math.hypot(c.x, c.y) < 0.05 else None, pivot={'float': V((0, 0, 2.4)), 'float_ring': V((0, 0, 1.7))})
+    if base == 'langstrom_beebox': D.update(split=lambda n, c, q: 'spin_bees' if q['mat'].startswith('bee') else None)
     if base in WIDE: return one('bases', key, group='foot', fit=wide(WIDE[base]) if WIDE[base] else high((8.6, 9.8, 11.0)[l]) if base == 'unsc_beacon' else scale(0.62), tris=6500, soft=0.52, sharp=34, both=True)
     if base in ('hq', 'supply', 'reactor', 'barracks'): return one('bases', key, group='foot', kind='still', fit=wide(2.3 if base == 'hq' else 1.65), tris=8000, soft=0.52, sharp=34, both=True)
     if base == 'marine': return one('trooper', l, 6, kind='walker', fit=scale(MAN, None, (-0.06, 0)), joints=marine_joints, tris=5200)

@@ -54,6 +54,10 @@ function loadSolid(id: string, lo: boolean): Promise<THREE.Group> {
   let p = skins.get(id); if (!p) skins.set(id, p = solidFile(solidKey(id)));
   return p.then((sc) => { const g = isTrooper(sc) ? buildTrooper(sc, lo) : buildSolid(sc, lo); if (id === 'unit_spartan_1') g.add(spartanShield(lo ? 0.5 : 0.86)); return g; });
 }
+/** Things seen from below get the light the ground throws back. */
+function bounced(g: THREE.Group): THREE.Group { g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) groundBounce(m); }); return g; }
+/** t253: a look's own scene, shared: clone it. Undefined when it has no twin. */
+export const solidScene = (look: string): Promise<THREE.Group> | undefined => { const n = solidGlb(look); return n ? loadScene(n) : undefined; };
 function loadScene(name: string): Promise<THREE.Group> {
   let p = sceneCache.get(name);
   if (!p && isCreature(name)) {
@@ -62,10 +66,11 @@ function loadScene(name: string): Promise<THREE.Group> {
     p = (hasSkin(id) || hasSolid(id)) && !name.endsWith('@sc') ? (hasSolid(id) ? loadSolid : loadSkin)(id, name !== id).catch((err) => { console.warn('skin', id, err); return sculpt(); }).then((g) => { skinReady.add(id); return shade(g); }) : Promise.resolve(shade(sculpt()));
     sceneCache.set(name, p);
   }
+  if (!p && isBloonModel(name) && hasSolid(name)) sceneCache.set(name, p = solidFile(name).then(still).then((g) => (name === 'bloon_moab' ? bounced(g) : g)).catch(() => bloonModel(name))); // t253: riveted lead, cracked glaze and the blimp's painted plates
   if (!p && !OLD_CREATURES && isBloonModel(name)) { const m = bloonModel(name); if (name === 'bloon_moab') groundBounce((m.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial); sceneCache.set(name, p = Promise.resolve(m)); } // t249, t251
   if (!p && name === 'bramble') sceneCache.set(name, p = brambleTemplate());
   if (!p && name === 'weaver') sceneCache.set(name, p = weaverTemplate());
-  if (!p && isSolid(name)) sceneCache.set(name, p = solidFile(name.slice(6)).then(still));
+  if (!p && isSolid(name)) sceneCache.set(name, p = solidFile(name.slice(6)).then(still).then((g) => (/zeppelin/.test(name) ? bounced(g) : g)));
   if (!p) {
     p = loader.loadAsync(assetUrl(`assets/glb/${name}.glb`)).then((g) => {
       const root = g.scene;
@@ -201,8 +206,10 @@ export const UNIT_GLB_IDS = ['marine', 'odst', 'spartan', 'warthog', 'scorpion',
 /** t108: the free Sprout Farmhand collector (farmhand_0 Farmhand / farmhand_1 Foreman sprites) has 2 tiers. */
 const UNIT_GLB_TIERS: Record<string, number> = { farmhand: 2, line_watch: 4 };
 export const UNIT_GLB_VEHICLES = new Set<string>(['warthog', 'scorpion']);
+/** The Scorpion is the tank's own model, a size smaller, as on the map (Renderer's SCORPION). */
+const SCORPION_LOOK = [0, 4, 6];
 export function unitGlb(id: string, tier: number): string | undefined {
-  const twin = UNIT_GLB_VEHICLES.has(id) ? solidGlb(`${id}_${Math.max(0, Math.min(2, tier))}`) : undefined; if (twin) return twin; // t253
+  const t3 = Math.max(0, Math.min(2, tier)), twin = id === 'scorpion' ? solidGlb('bulwark_' + SCORPION_LOOK[t3]) : UNIT_GLB_VEHICLES.has(id) ? solidGlb(`${id}_${t3}`) : undefined; if (twin) return twin; // t253
   return (UNIT_GLB_IDS as readonly string[]).includes(id) ? `unit_${id}_${Math.max(0, Math.min((UNIT_GLB_TIERS[id] ?? 3) - 1, tier))}` : undefined;
 }
 

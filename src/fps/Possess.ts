@@ -382,7 +382,7 @@ export class Possess {
   private bossModels = new Map<Enemy, THREE.Group>(); private towerModels = new Map<Tower, { root: THREE.Group; head: THREE.Group; veh?: 'tank' | 'heli' | 'destroyer' | 'beacon'; tier?: number; model?: THREE.Group; base?: number; fx?: TierFx }>();
   /** t169: pad buildings (Supply / Reactor / Barracks) drawn per building and tier, rebuilt when one is built or upgraded. */
   private padModels = new Map<Building, { root: THREE.Group; body: THREE.Group; key: string; gy: number; h: number; model?: THREE.Object3D; fx?: BaseFx; scaffold?: THREE.Object3D; solid?: boolean }>();
-  private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string; rig?: Rig }>();
+  private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string; rig?: Rig; /** the part that aims */ head?: THREE.Object3D | null; look?: number }>();
   /** t147: suspension rigs for parked vehicles and the one you drive (wheel rays on the Jolt world, else the terrain). */
   private parkedRig = new Map<number, Rig>(); private myRig: (Rig & { hd: number; ux: number; uy: number }) | null = null;
   private wheelGround: GroundFn = (x, z) => {
@@ -1202,7 +1202,7 @@ export class Possess {
       try {
         if (isBossType(id)) {
           if (isSolid(glb)) await this.firstMet(id);
-          const tpl = await loadGlbClone(glb); if (!this.alive) return; seat(tpl); if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
+          let tpl: THREE.Group = await loadGlbClone(glb); if (!this.alive) return; if (glb.startsWith('solid/bulwark')) { tpl.scale.setScalar(0.87); tpl = new THREE.Group().add(tpl); } // the Scorpion is a smaller tank seat(tpl); if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
           this.bossTpl.set(id, tpl); tpl.updateMatrixWorld(true); { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
         } else {
           const sk = this.undead ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
@@ -3203,7 +3203,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     if (want && v.glb !== want) {
       const tpl = this.vehTpl.get(want);
-      if (tpl) { v.g.clear(); v.g.add(tpl.clone(true)); v.glb = want; v.g.userData.textured = true; this.vm.vehicles++; }
+      if (tpl) { v.g.clear(); v.g.add(tpl.clone(true)); v.glb = want; v.head = v.g.getObjectByName('turret') ?? v.g.getObjectByName('head') ?? null; v.g.userData.textured = true; this.vm.vehicles++; }
       else this.requestUnitGlb(want, true);
     }
     if (!v.glb && !v.g.userData.ph) {
@@ -3224,6 +3224,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     const dx = u.x - v.x, dy = u.y - v.y; if (dx * dx + dy * dy > 0.2) { const na = Math.atan2(dy, dx); v.ang += Math.atan2(Math.sin(na - v.ang), Math.cos(na - v.ang)) * Math.min(1, dt * 5); }
     v.x = u.x; v.y = u.y; v.g.visible = true;
+    if (v.head) { // t253: the gun turns on its own, as on the map
+      const to = u.manual?.aim ?? u.netAim ?? (this.g.time - u.aimedT < 1.2 ? u.aimed : null) ?? v.ang, off = to - (v.look ??= v.ang); v.look += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * 9); v.head.rotation.y = v.ang - v.look;
+    }
     const r = (v.rig ??= newRig()), base = standH(this.g.map, u.x, u.y);
     stepRig(r, suspSpec(id), u.x * S, u.y * S, v.ang, base, dt, this.wheelGround); poseRig(v.g, r, u.x * S, u.y * S, v.ang);
   }

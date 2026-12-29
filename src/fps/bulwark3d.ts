@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { assetUrl } from '../assetUrl';
+import { solidScene } from './glbModels';
 import { SIZE } from './military';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), files = new Map<number, Promise<THREE.Group>>();
@@ -14,7 +15,7 @@ export interface BulwarkRig { turret: THREE.Object3D; gun: THREE.Object3D; mg: T
 
 /** Look 0..9 (paths.ts artLook). FRONT = +X, base on y = 0. */
 export async function bulwark(look: number): Promise<THREE.Group> {
-  const load = () => loader.loadAsync(assetUrl(`assets/glb/bulwark_${look}.glb`)).then((g): THREE.Group => {
+  const load = () => solidScene('bulwark_' + look) ?? loader.loadAsync(assetUrl(`assets/glb/bulwark_${look}.glb`)).then((g): THREE.Group => {
     g.scene.traverse((o: THREE.Object3D) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; const q = m.material as THREE.MeshStandardMaterial; q.envMapIntensity = 0.85; if (q.map) q.map.anisotropy = 4; });
     return g.scene;
   });

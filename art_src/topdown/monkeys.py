@@ -7,6 +7,7 @@ from scout import dart, POSE
 from trooper import rifle
 from parts import _add
 REAL = True; W, MID = 7.0, -0.35; SIZE = {'super_monkey': (7.4, 0.3), 'money_monkey': (7.8, 0.0), 'monkey_soldier': (6.2, -0.35), 'wizard_monkey': (7.4, -0.2)}; NOD = -0.30; NH = {'money_monkey': [108]}
+FP = False # True for the first-person models (solid.py)
 def Q(r): return lambda p: rz(p - r.C(0, 0, 0), -r.tw)
 def suit(b, m, tags=('back', 'arm', 'chest', 'leg'), grow=0.075, z0=0.62, elbows=0.24, neck=0.34, disp=0.03, r=None, thick=0.03, cut=None):
     return melt(b.pieces(grow, tags), m, 0.035, 5, 'coat', lambda p: p.z > z0 and (p - r.neck).length > neck and all((p - r.elbow[k]).length > elbows for k in (1, -1)) and (cut is None or cut(p)), thick, disp)
@@ -30,6 +31,18 @@ def robe(r, m, L=1.75, R=0.85, wave=0.0, trim=None, front=None):
         t = i / 14; z = 1.95 - t * L * 1.08; q = 0.52 + (R + 0.10 - 0.52) * t ** 0.75; ring = []
         for j in range(n): a = j / n * math.tau; f = 1 + 0.10 * t * math.sin(a * 11 + 1.5 * math.sin(a * 2)) + 0.05 * t * math.sin(a * 5 + 2); c = r.hip.lerp(r.C(0, 0, 0), max(0, 1 - t * 2.2)); ring.append(bm.verts.new((c.x + math.cos(a) * q * f - 0.10 * t, c.y + math.sin(a) * q * f * 1.04, max(0.03, z))))
         G.append(ring)
+    if FP: # first person: the cloth lies over the knees and hangs from them; from above they hide under the sleeves
+        S = [r.hipj[k].lerp(r.knee[k], t) for k in (1, -1) for t in np.linspace(0.2, 1, 9)] + [r.knee[k].lerp(r.foot[k] + V((-0.10, 0, 0.12)), t) for k in (1, -1) for t in np.linspace(0.1, 0.85, 7)]
+        for i, ring in enumerate(G):
+            t = i / 14; c = r.hip.lerp(r.C(0, 0, 0), max(0, 1 - t * 2.2)); add = np.zeros(n)
+            for j, v in enumerate(ring):
+                u = V((v.co.x - c.x, v.co.y - c.y, 0)); d = u.length; u /= d; need = d
+                for P_ in S:
+                    dz = max(0.0, v.co.z - P_.z); e = V((P_.x - c.x, P_.y - c.y, 0)); al = e.dot(u); w = 0.36 ** 2 - (e - u * al).length_squared - dz * dz
+                    if w > 0 and al > 0: need = max(need, al + math.sqrt(w))
+                add[j] = need - d
+            add = np.maximum(add, np.convolve(np.r_[add[-6:], add, add[:6]], np.hanning(13) / np.hanning(13).sum(), 'same')[6:-6] * 1.15)
+            for j, v in enumerate(ring): u = V((v.co.x - c.x, v.co.y - c.y, 0)).normalized(); v.co += u * float(add[j])
     for A, B in zip(G, G[1:]):
         for j in range(n): bm.faces.new((A[j], A[(j + 1) % n], B[(j + 1) % n], B[j]))
     o = _add(bm, 'robe', m, smooth=True); o['smooth'] = False; s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = 0.03
