@@ -16,6 +16,7 @@
 .ov-fp { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); box-shadow: 0 4px 18px #000a; }
 .ov-shop { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(920px, 96vw); background: rgba(14, 18, 14, 0.9); border: 1px solid #ffd84a66; border-radius: 12px; padding: 8px 10px; box-shadow: 0 6px 24px #000c; }
 .ov-shop-h { font-size: 15px; margin-bottom: 2px; }
+.ov-shop-auto { font-size: 13px; font-weight: 700; color: #9ff7b0; margin-bottom: 2px; } .ov-shop-auto.bad { color: #ff8a7a; } /* the autopilot: what your survivor is doing while you look at the map */
 .ov-shop-hint { font-size: 12px; opacity: 0.8; margin-bottom: 6px; }
 .ov-shop-row { display: flex; gap: 6px; overflow-x: auto; }
 .ov-shop-row, .ov-shop-row .ov-buy { touch-action: pan-x; } /* t196: a sideways swipe scrolls the strip */
