@@ -35,7 +35,7 @@ function layer(): Layer | null {
   if (!document.body.classList.contains('possess-on') && armed()) return { go: esc, label: 'Cancel', field: true };
   for (const s of INLINE) { const c = q(s); if (c) return { go: () => c.click() }; }
   const more = q('#hud-more'), btn = q('#btn-more'); if (more && btn) return { go: () => btn.click() };
-  const fp = q('#ov-fp'); return fp ? { go: () => fp.click() } : null;
+  const fp = q('#ov-fp, #return-fp'); return fp ? { go: () => fp.click() } : null;
 }
 /** Close the topmost thing. False when nothing is open. */
 export function goBack(): boolean { const l = layer(); if (!l) return false; l.go(); tick(); return true; }

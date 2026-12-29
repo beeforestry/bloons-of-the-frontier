@@ -75,6 +75,10 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
   ].map((e) => [e.id, e]),
 );
 
+/** Boss health in every mode: three quarters of the previously tuned values. Applied once, before difficulty, wave and player scaling. */
+export const BOSS_HP_FACTOR = 0.75;
+for (const e of Object.values(ENEMIES)) if (e.boss) e.hp *= BOSS_HP_FACTOR;
+
 /** Total HP including every child layer (used for Strong targeting + leak math). */
 export function totalStrength(id: string): number {
   const e = ENEMIES[id];

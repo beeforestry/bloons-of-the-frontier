@@ -7,6 +7,8 @@
 // =============================================================================
 
 /** Playable survivor units (internal unit ids; display names are the in-game ones). */
+import { BOSS_HP_FACTOR, ENEMIES } from '../data/enemies';
+
 export interface OvUnit { id: string; name: string; role: string; hp: number; /** armour cap + damage multiplier in Overrun */ armor: number; dmg: number; vehicle?: boolean; blurb: string; portrait: string; body: number; /** t214: perks this class starts with (ids of fps/perks.ts): the less health, the more */ perks?: string[]; /** share of the shield bar on its card */ shield?: number }
 export const OV_UNITS: OvUnit[] = [
   { id: 'marine', name: 'Frontier Marines', role: 'Rifleman', hp: 1500, armor: 1, dmg: 1.3, blurb: 'Assault rifle, hits air + ground. The least armour and the most training: three perks from the start.', portrait: 'assets/v3/marine_0.webp', body: 0.45, perks: ['fasthands', 'extmag', 'hollowpoint'] },
@@ -25,6 +27,7 @@ export const OV_BITE: Record<string, { dmg: number; every: number }> = {
 };
 
 /** Monster classes a turned player can pick (own enemy GLB + bite + one or two abilities). */
+
 export interface OvMonster { id: string; name: string; /** health in the wild */ hp: number; /** t237: health as a player's body (a boss: hp x RISEN.bossHp) */ risen?: number;
   /** t210: metres per second walking and running (Shift). A survivor walks 3.5-4.5 and sprints 5-6.5. */ mps: number; run: number;
   bite: number; every: number; ability: string; abilCd: number; /** second ability (R / 2) */ /** what its click does, if not a bite */ hit?: string; ability2?: string; abil2Cd?: number; /** t237: a boss's third attack (F / 3) */ ability3?: string; abil3Cd?: number; icons: [string, string?, string?];
@@ -105,6 +108,13 @@ export const DOWN = {
 /** t242: AI players on the hive's side: they start as monsters and stay monsters. Seconds until the first rises, between the first ones,
  *  added to every later wait, and how long nothing hurts one that just rose (a person's ten seconds would last it all the way to your throat). */
 export const HIVE_AI = { max: 7, first: 10, gap: 15, wait: 7, safe: 3, /** share of a player monster's health and damage at the start; full after `ramp` s; no boss before `boss` s */ weak: 0.25, ramp: 300, boss: 150, names: ['Gnash', 'Venom', 'Mandible', 'Rot', 'Stinger', 'Ichor', 'Husk'] } as const;
+// Bosses in survival (wild and player-controlled), including the Sky Colossus, use the same boss health factor as Tower Defense.
+for (const m of [...OV_MONSTERS, ...OV_WILD]) {
+  if (ENEMIES[m.id]?.boss || m.boss) {
+    m.hp *= BOSS_HP_FACTOR;
+    if (m.risen != null) m.risen *= BOSS_HP_FACTOR;
+  }
+}
 export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ?? OV_WILD.find((m) => m.id === id) ?? OV_MONSTERS[0];
 
 /** Points per kill (AI monster by type; a turned player is worth the most). */
@@ -115,6 +125,7 @@ export const OV_BLOONS: Record<string, { hp: number; mps: number; burst: number 
   vine_bomb: { hp: 45, mps: 4.4, burst: 0 }, // t244: bursts by itself (game/vines.ts)
   lead: { hp: 190, mps: 2.7, burst: 18 }, ceramic: { hp: 260, mps: 3.5, burst: 16 }, moab: { hp: 1900, mps: 2.8, burst: 26 },
 };
+for (const [id, b] of Object.entries(OV_BLOONS)) if (ENEMIES[id]?.boss) b.hp *= BOSS_HP_FACTOR;
 /** Every Nth round of Hive Rounds (after `from`) is a balloon raid; a Sky Colossus leads it from `boss` on. Timed: it comes once, at `bossAt` of the match. */
 export const RAID = { every: 5, from: 3, boss: 8, bossAt: 0.62, weight: 0.42 } as const;
 /** t235: a boss (or Hive Brute) a Charmcap turned fights for you this long (s); the least time between two such spores. */

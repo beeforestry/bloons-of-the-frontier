@@ -6,6 +6,10 @@ import { onEscape } from './modalKeys';
 const phone = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 /** [switch, name, what you see, how heavy: 1 light .. 3 heavy] */
 const ROWS: [group: string, rows: [GfxKey, string, string, 1 | 2 | 3][]][] = [
+  ['Land', [
+    ['displace', 'Displaced terrain', 'Broken cliffs and wind-blown dunes instead of flat slopes', 1],
+    ['rocks', 'Rocks and debris', 'Thousands of boulders along cliffs and shore', 2],
+  ]],
   ['Surfaces', [
     ['normals', 'Normal maps', 'Planks, stone joints and scales catch the light', 2],
     ['rough', 'Roughness and metal maps', 'Wet and polished surfaces shine, cloth and rubber stay dull', 1],
@@ -20,6 +24,7 @@ const ROWS: [group: string, rows: [GfxKey, string, string, 1 | 2 | 3][]][] = [
   ]],
   ['Water and effects', [
     ['water', 'Sea waves and reflections', 'Swell, foam and the sky in the water', 2],
+    ['puddles', 'Puddles and damp stone', 'After the rain: standing water that mirrors the sky', 1],
     ['particles', 'Full particles', 'Smoke, sparks, sea spray and debris', 2],
   ]],
   ['Camera', [
