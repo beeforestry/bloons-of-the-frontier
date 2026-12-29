@@ -967,9 +967,9 @@ export class Renderer {
   }
   /** A unit from above: soft dark where it touches the ground, its shadow down the sun's way, then itself. `up` = px it flies above the ground. Lit up when it is hit. */
   private drawTop(t: TopArt, pose: number, heading: number, x: number, y: number, k: number, wide: number, up = 0, flash = 0, col?: string, feet = true) {
-    const c = this.ctx, ga = c.globalAlpha, plain = !feet && this.quality >= 2; if (!feet && (this.quality || this.g.enemies.length > 60)) heading = Math.round(heading / (TAU / t.s.n)) * (TAU / t.s.n); // (a crowd or a slow device: bugs turn in steps; a very slow one: their shadow is a plain spot)
-    if (plain || (!up && feet)) this.shadowAt(x + SUN.x * up, y + SUN.y * up, wide * 0.42, wide * 0.34, 0.34);
-    if (!plain) { c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; } y -= up * LIFT; if (col) t = tinted(t, col); this.putTop(c, t, pose, heading, x, y, k);
+    const c = this.ctx, ga = c.globalAlpha; if (!feet && (this.quality || this.g.enemies.length > 60)) heading = Math.round(heading / (TAU / t.s.n)) * (TAU / t.s.n); // (a crowd or a slow device: bugs turn in steps, but everybody keeps a shadow of their own shape: it costs no more than a plain spot, which hides under the body)
+    if (!up && feet) this.shadowAt(x, y, wide * 0.42, wide * 0.34, 0.34);
+    c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; y -= up * LIFT; if (col) t = tinted(t, col); this.putTop(c, t, pose, heading, x, y, k);
     if (flash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * Math.min(1, flash); this.putTop(c, t, pose, heading, x, y, k); c.globalCompositeOperation = 'source-over'; c.globalAlpha = ga; }
   }
   /** One picture cut out of its sheet (the bits a dead bug breaks into). */
@@ -1700,9 +1700,10 @@ export class Renderer {
       if (big || now - m.t > (m.big ? 1.2 : 0.12)) { m.t = now; m.big = big; m.dx = L > 1 ? dx / L : 0; m.dy = L > 1 ? dy / L : 0; } // rapid fire keeps them stirred instead of freezing them at the first frame of every burst
     }
     const since = now - m.t, back = m.big ? 1.5 : 0.75;
-    this.shadowAt(e.x, e.y + R * 0.5, R * 1.3, R * 0.6, 0.42);
-    c.save(); c.lineCap = c.lineJoin = 'round';
+    this.shadowAt(e.x, e.y + R * 0.3, R * 1.2, R * 0.7, 0.3);
+    c.save(); c.lineCap = c.lineJoin = 'round'; const shade = new Path2D();
     const cols = ['#5c080e', '#7a0c13', '#94131b', '#690a13', '#ab1c24', '#820f17'];
+    for (const dark of [true, false]) { if (!dark) { c.globalAlpha = TOP_SHADE; c.strokeStyle = '#000'; c.lineWidth = 6 * sc; c.stroke(shade); c.globalAlpha = 1; } // the heap's shadow first, all of it in one stroke, then the worms
     for (let i = 0; i < count; i++) { // outer worms first, the ones on top of the heap last
       const u = 1 - (i + 0.5) / count, seed = (e.uid * 1.73 + i * 2.39996) % 6.28318, k = (i * 37 % 100) / 100, turn = i % 2 ? 1 : -1;
       const orbit = seed + time * (0.7 + k * 0.8) * turn + Math.sin(time * 1.7 + seed * 3) * 0.35, ring = R * (0.05 + 0.78 * Math.sqrt(u)) * (1 + 0.08 * Math.sin(time * 3 + seed));
@@ -1723,11 +1724,12 @@ export class Renderer {
       const p = this.wormP, curl = (i % 5 === 4 ? turn : -turn) * (1.7 + (i * 53 % 100) / 100 * 1.6), wag = fly > 0.1 ? 0.75 : 0.45; let x = 0, y = 0, mx = 0, my = 0;
       for (let j = 0; j < 6; j++) { p[j * 2] = x; p[j * 2 + 1] = y; mx += x / 6; my += y / 6; const q = dir + Math.PI + curl * (j / 5 - 0.5) + wag * Math.sin(wave - j * 1.3); x += Math.cos(q) * len / 5; y += Math.sin(q) * len / 5 * 0.8; }
       for (let j = 0; j < 6; j++) { p[j * 2] += wx - mx; p[j * 2 + 1] += wy - my; }
+      if (dark) { const H = (up + R * 0.45) / LIFT * 0.5, X = SUN.x * H, Y = up + SUN.y * H; shade.moveTo(p[0] + X, p[1] + Y); for (let j = 1; j < 6; j++) shade.lineTo(p[j * 2] + X, p[j * 2 + 1] + Y); continue; }
       const lw = (3.3 + k * 1.1) * sc, base = e.ally ? '#c934c4' : e.hitFlash > 0 && (m.big || fly > 0.3) ? '#e23b44' : cols[(i * 5 + e.uid) % cols.length];
       this.wormStroke(0, 5, '#22030a', lw * 0.72 + 2 * sc); this.wormStroke(0.7, 3.7, '#22030a', lw + 2 * sc); // thin head and tail, thick middle
       this.wormStroke(0, 5, base, lw * 0.72); this.wormStroke(0.7, 3.7, base, lw);
       c.translate(-0.2 * lw, -0.24 * lw); this.wormStroke(0.9, 3, 'rgba(255,190,190,0.55)', Math.max(0.9, lw * 0.2)); c.translate(0.2 * lw, 0.24 * lw); // wet shine
-    }
+    } }
     c.restore();
     if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.28)'; c.beginPath(); c.ellipse(e.x, e.y, w * 0.48, h * 0.42, 0, 0, 7); c.fill(); }
     this.elemFx(e, w, h, time);
@@ -1749,7 +1751,7 @@ export class Renderer {
   /** t251: a hive nest: it swells out of the ground, breathes, and its throat flares when a brood is about to crawl out. */
   private nest(e: Enemy, time: number) {
     const c = this.ctx, im = IMG.hive_nest; if (!im) return; const m = this.g.map.mpp ?? 0.05, [w, h] = this.fitWH(im, 6.2 / m), k = e.hp / e.maxHp, beat = 0.5 + 0.5 * Math.sin(time * (2.2 + 3 * (1 - k)));
-    const nt = topArt('hive_nest'); if (nt) { this.drawTop(nt, 0, 0, e.x, e.y, 1.127 / m / nt.s.u * (1 + 0.012 * beat) * (0.92 + 0.08 * k), 0, 0, e.hitFlash * 5, undefined, false); this.riftGlow(e.x, e.y - 0.62 * LIFT * 1.127 / m, w * (0.2 + 0.06 * beat), 0.3 + 0.3 * beat, '255,150,50'); this.bar(e.x, e.y - w * 0.56, 44, k, '#ff9a2e', e.uid); return; }
+    const nt = topArt('hive_nest'); if (nt) { const z = 1.127 / m / nt.s.u * (1 + 0.012 * beat) * (0.92 + 0.08 * k), far = 0.9 / m; c.globalAlpha = TOP_SHADE; this.putTop(c, nt, 0, 0, e.x + SUN.x * far, e.y + SUN.y * far, z, true); c.globalAlpha = 1; /* (a low mound hides its own shadow: throw it a little further) */ this.drawTop(nt, 0, 0, e.x, e.y, z, 0, 0, e.hitFlash * 5, undefined, false); this.riftGlow(e.x, e.y - 0.62 * LIFT * 1.127 / m, w * (0.2 + 0.06 * beat), 0.3 + 0.3 * beat, '255,150,50'); this.bar(e.x, e.y - w * 0.56, 44, k, '#ff9a2e', e.uid); return; }
     this.shadowAt(e.x, e.y + h * 0.06, w * 0.52, h * 0.36, 0.45);
     c.save(); c.translate(e.x, e.y + h * 0.42); c.scale(1 + 0.015 * beat, 0.9 + 0.1 * k + 0.02 * beat); c.drawImage(im, -w / 2, -h, w, h); if (e.hitFlash > 0) { c.globalAlpha = Math.min(1, e.hitFlash * 8) * 0.6; c.drawImage(this.fl(im), -w / 2, -h, w, h); } c.restore(); c.globalAlpha = 1;
     this.riftGlow(e.x, e.y - h * 0.2, w * (0.24 + 0.06 * beat), 0.35 + 0.3 * beat, '255,150,50');
