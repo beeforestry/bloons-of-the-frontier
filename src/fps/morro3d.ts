@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { NT_GLSL, antiTile } from './antiTile';
 import { groundTier, PAVING_GLSL } from './groundDetail';
 import { groundScatter } from './groundScatter';
+import { displaceCliffs, rocks } from './relief';
 import { ASHLAR_GLSL, MASONRY_GLSL, wallLight } from './masonry';
 import { assetUrl } from '../assetUrl';
 
@@ -17,7 +18,7 @@ export const FORT = { x0: 1682, y0: 642, step: 4, cols: 540, rows: 500, off: -5 
 /** t99: a fine first-person heightfield window (El Morro's FORT, Isla de Cabras' CABRAS). */
 export type FineWin = { x0: number; y0: number; step: number; cols: number; rows: number; off: number };
 /** t99 fortMesh options: `ext` = the extra Isla de Cabras floor classes (3 sand .. 7 brick); `skipBelow` = drop chunks lying wholly under this height (open sea). */
-export interface FortMeshOpts { win?: FineWin; ext?: boolean; skipBelow?: number; quadBelow?: number; /** t212: heights to draw, when they differ from the ones you walk on (behind the rebuilt walls) */ heights?: Float32Array }
+export interface FortMeshOpts { win?: FineWin; ext?: boolean; skipBelow?: number; quadBelow?: number; /** t212: heights to draw, when they differ from the ones you walk on (behind the rebuilt walls) */ heights?: Float32Array; /** t249: broken cliffs / instanced rocks (0 none, 1 few, 2 many) */ displace?: boolean; rocks?: 0 | 1 | 2 }
 export interface FortGrid { h: Float32Array; cls: Uint8Array }
 /** Plaza de Armas outline (game px) — the long sunken court with the well, traced on the aerial. */
 export const PLAZA: [number, number][] = [[2477, 1305], [2520, 1300], [2560, 1420], [2655, 1560], [2560, 1915], [2477, 1905]];
@@ -183,6 +184,8 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     shade[i] = 255 - Math.min(91,Math.round(cover*42));
   }
   const near = shadeMasks(FORT, f.h, f.cls, fl, S), gn = groundTier() ? groundNormals(pos, cls, nrm, cols, rows, d) : null;   // t213
+  const wild = (k: number) => cls[k] < 0.5 && (fl ? fl[Math.min(FORT.rows - 1, ((k / cols) | 0) * step) * FORT.cols + Math.min(FORT.cols - 1, (k % cols) * step)] : 0) === 0, rip = (k: number) => !!o.ext && !!fl && fl[Math.min(FORT.rows - 1, ((k / cols) | 0) * step) * FORT.cols + Math.min(FORT.cols - 1, (k % cols) * step)] === 4;
+  const moved = o.displace ? displaceCliffs(pos, nrm, gn, (k) => wild(k) || rip(k), cols, rows, d) : 0;   // t249
   const mat = fortMaterial(base, ground, !!o.ext);
   mat.vertexColors = true;
   // 64-vertex chunks: frustum culling (camera AND the tight sun-shadow box) skips most of the fort every frame
@@ -220,6 +223,8 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
   }
   grp.userData.verts = cols * rows; grp.userData.tris = tris; grp.userData.chunks = grp.children.length;
   if (fl) grp.add(groundScatter(f.h, hts, f.cls, fl, FORT, S, 0.35, !!o.ext));   // t213: instanced, so neither the physics nor the line-of-sight list takes it in; 0.35 m = the sea on both maps
+  if (o.rocks) { const rk = rocks(pos, wild, rip, cols, rows, d, 0.35, o.rocks > 1); grp.add(rk); grp.userData.rocks = (rk.userData.stats as { rocks: number }).rocks; }   // t249
+  grp.userData.moved = moved;
   return grp;
 }
 /** t213: per grid cell, 0..255: how close the foot of a wall is (full at the wall, gone 2.5 m out) and whether the cell is the rim of a drop. Read
