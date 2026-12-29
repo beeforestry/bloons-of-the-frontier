@@ -47,7 +47,7 @@
     "test:economy": "node tests/e2e_economy.mjs",
     "test:coast": "tsx tests/coast_unit.ts",
     "test:tank": "tsx tests/tank_looks_unit.ts",
-    "test:destroyer": "tsx tests/tidebreaker_unit.ts",
+    "test:destroyer": "esbuild tests/tidebreaker_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=warning --outfile=node_modules/.cache/tidebreaker_unit.mjs && node node_modules/.cache/tidebreaker_unit.mjs",
     "test:lanes": "node tests/e2e_lane_place.mjs",
     "test:rift": "npx tsx tests/rift_unit.ts",
     "test:bloons3d": "npx tsx tests/bloon_mesh_unit.ts",
