@@ -1038,7 +1038,8 @@ export class Game {
       if (!o.manual && o instanceof Enemy) this.overrun?.handOver?.(o);
       if (!o.manual && o instanceof Enemy) Object.assign(o.ov, { ab: ctl.ab, ab2: ctl.ab2, ab3: ctl.ab3 }); // t211: back from the map: the presses start counting anew, none goes off by itself
       if (o instanceof Unit) o.holdFire = false;
-      if (!o.manual) { this.stats.possessions++; this.bus.emit('possess', { on: true, pid }); }
+      if (o instanceof Unit && o.manual?.auto) this.melee.rest(o); // you take over from the autopilot: no blow of its own is still on the way
+      if (!o.manual || o.manual.auto) { this.stats.possessions++; this.bus.emit('possess', { on: true, pid }); }
       o.manual = { ...ctl, pid }; o.possessedBy = pid;
       if (o instanceof Unit) o.squad.manual = true;
       if (o instanceof Unit || (o instanceof Enemy && o.stunT <= 0)) { // t240: a guest's monster too: its bites landed where the host thought it was, metres off
@@ -1047,9 +1048,10 @@ export class Game {
         if (at && !this.isClient && pid !== 0 && Number.isFinite(at[0]) && Number.isFinite(at[1]) && Math.hypot(at[0] - o.x, at[1] - o.y) < 60 && (o instanceof Unit && o.data.flies ? this.inAir(at[0], at[1]) : this.walkable(at[0], at[1], o.x, o.y))) { o.x = at[0]; o.y = at[1]; }
       }
     } else {
+      if (o instanceof Unit && o.manual) { o.aimed = o.manual.aim; o.aimedT = this.time; o.lampOff = o.manual.lamp === false; } // it keeps facing that way, flashlight as it was
       o.manual = null; o.possessedBy = -1;
       if (o instanceof Enemy) this.overrun?.handOver?.(o);
-      if (o instanceof Unit) { o.squad.manual = false; o.squad.rally = { x: o.x, y: o.y }; o.holdFire = !!this.overrun && pid < 10; } // t211: your survivor doesn't shoot by itself while you look at the map
+      if (o instanceof Unit) { o.squad.manual = false; o.squad.rally = { x: o.x, y: o.y }; o.holdFire = !!this.overrun && pid < 10; } // t211: no free auto-aim while you look at the map; the autopilot (overrun/autopilot.ts) takes it from here
     }
     return true;
   }
