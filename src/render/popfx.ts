@@ -7,7 +7,6 @@ import Matter from 'matter-js';
 import type { Game } from '../game/Game';
 import type { DeathEvent } from '../systems/Deaths';
 import type { Projectile } from '../entities/Projectile';
-import { blockDepth } from '../data/osmBlocks';
 
 interface Shard { b: Matter.Body; t: number; life: number; r: number; color: string; spin: number }
 interface Mark { x: number; y: number; r: number; a: number; t: number; life: number; seed: number; kind: 'chip' | 'scorch' }
@@ -28,7 +27,7 @@ export class PopFx {
   }
 
   private rebuildSolids(g: Game) {
-    const key = `${g.map.id}:${g.obstacles.length}:${g.buildings.length}:${g.barriers?.length ?? 0}:${g.props.length}`;
+    const key = `${g.map.id}:${g.obstacles.length}:${g.buildings.length}:${g.barriers?.length ?? 0}:${g.blocks.ver}`;
     if (key === this.solidKey || !this.engine) return;
     this.solidKey = key;
     const w = this.engine.world;
@@ -37,8 +36,9 @@ export class PopFx {
     for (const o of g.obstacles) if (o.alive) S.push({ kind: 'circle', x: o.x, y: o.y, r: o.kind === 'rock' ? 30 : 16 });
     for (const b of g.buildings) if (b.alive) { const h = b.isHQ ? 70 : 40; S.push({ kind: 'box', x: b.x, y: b.y, hw: h, hh: h }); }
     for (const b of g.barriers ?? []) S.push({ kind: 'circle', x: b.x, y: b.y, r: 22 });
-    for (const p of g.props) S.push({ kind: 'circle', x: p.x, y: p.y, r: 18 });
-    for (const b of g.map.blocks ?? []) {
+    for (const p of g.props) if (!p.gone) S.push({ kind: 'circle', x: p.x, y: p.y, r: 18 });
+    for (const [i, b] of (g.map.blocks ?? []).entries()) {
+      if (g.blocks.of('osm', i)?.down) continue; // rubble by now
       const P = (b.kind === 'pavilion' ? b.rect : b.poly) as [number, number][];
       if (b.kind === 'ruin' || b.kind === 'magazine') { // wall ring: one thin box per edge
         for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; const len = Math.hypot(c[0] - a[0], c[1] - a[1]); const body = Matter.Bodies.rectangle((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, len, 8, { isStatic: true, angle: Math.atan2(c[1] - a[1], c[0] - a[0]) }); Matter.Composite.add(w, body); }
@@ -58,7 +58,7 @@ export class PopFx {
     for (const o of g.obstacles) if (o.alive && Math.hypot(o.x - x, o.y - y) < (o.kind === 'rock' ? 34 : 20) + pad) return true;
     for (const b of g.buildings) if (b.alive) { const h = b.isHQ ? 72 : 42; if (Math.abs(b.x - x) < h + pad && Math.abs(b.y - y) < h + pad) return true; }
     for (const b of g.barriers ?? []) if (Math.hypot(b.x - x, b.y - y) < 24 + pad) return true;
-    if (g.map.blocks?.length && blockDepth(g.map, x, y) > -pad * (g.map.mpp ?? 0.05)) return true;
+    if (g.map.blocks?.length && g.blocks.depth(x, y) > -pad * (g.map.mpp ?? 0.05)) return true;
     return false;
   }
 

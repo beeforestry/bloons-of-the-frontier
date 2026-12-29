@@ -34,7 +34,7 @@ for (const t of TOWERS) for (let i = 0; i < 3; i++) {
 }
 for (const k of Object.keys(GUNS)) assert(TOWERS.some((t) => t.sprite === k), k); for (let i = 0; i < 10; i++) assert.equal(TOP['ship_' + i]?.n, 16, `ship look ${i}`);
 for (const u of UNITS) for (let i = 0; i < u.tiers.length; i++) {
-  if (u.id === 'scorpion') { assert(TOP['bulwark_' + SCORPION[Math.min(2, i)]]); continue; } const s = TOP[`${u.sprite}_${i}`]; assert(s, `${u.id} look ${i}`); if (u.id === 'warthog') { assert(TOP[`warthog_${i}_gun`] && BUGGY.gun[i] > 1); continue; }
+  if (u.id === 'scorpion') { assert(TOP['bulwark_' + SCORPION[Math.min(2, i)]]); continue; } if (u.flies) { assert.equal(TOP['heli_' + i]?.n, 16, `${u.id} look ${i}`); assert(existsSync(`public/assets/military/${u.id}_${i}.glb`)); continue; } const s = TOP[`${u.sprite}_${i}`]; assert(s, `${u.id} look ${i}`); if (u.id === 'warthog') { assert(TOP[`warthog_${i}_gun`] && BUGGY.gun[i] > 1); continue; }
   assert(s.c === TROOP.aim + 1 || s.c === TROOP.aim + 2, `${u.id}: a stride, ready, and the blow where there is one`); assert.equal(s.n, 16);
 }
 for (const [k, b] of Object.entries(BUGS)) { assert(TOP[k] && TOP[k].c >= b.poses, k); assert(Object.values(ENEMIES).some((e) => e.sprite === k), k); assert.equal(TOP[k].n === 1, !!b.round, k); }

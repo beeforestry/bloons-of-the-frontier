@@ -262,6 +262,15 @@ predicted point. Troop rifles lead too. Hitscan and beam weapons, boomerangs and
 person, a shot with the crosshair on an enemy leads it; a free crosshair shot goes exactly where you aim.
 Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9% → 94.4%, Isla de Cabras 83.1% → 90.5%.
 
+## Skyranger Gunship (t257): a troop that flies
+The gunship is no longer a tower. In Tower Defense (alone or together) it is in the troop bar: 900 credits, three ranks, orders like any squad (move, points in a
+row, patrol, Hold, Auto Army, first person). `flies: true` in `src/data/units.ts` is what makes an aircraft: straight over water, walls, towers and the HQ
+(`Unit.fly`, `Game.inAir`), nothing on the ground blocks, bites or steps on it; shots, acid and webs reach it, and it can't hold a road. It comes in over the edge
+of the map, not in a pod. It hunts within `FLIGHT.hunt` of its post. Survival has vehicles of its own on the map, so it is not offered there.
+- Pictures: `art_src/topdown/vehicles.py` `heli` (map sheets `heli_0..2`); cards `skyranger_*.webp`; first person `public/assets/military/skyranger_*.glb`, baked
+  from the same model (the old plain helicopter stands in where a browser can't open AVIF). Haze grey, white and red bands, one chevron per rank.
+- A save from when it was a tower brings it back as a troop at the same spot; its best upgrades decide the rank. Test: `npm run test:skyranger`.
+
 ## Upgrade paths, hidden fusions, neighbour effects
 **Paths.** Every tower (farms, cover, support and the two road objects too) has three paths of three upgrades. One path can go to its
 end, a second one up to its 2nd upgrade, the third stays shut: six finished builds per tower, five upgrades at most. The last step of a path
@@ -597,7 +606,7 @@ The survivor build menu grows from 16 to 21 base-tier towers (still 8 at once). 
 | Gatling Berry Bomber | 380 ★ | 6.5 / 7.5, splash | 854 / 936 |
 | Apex Laser Scout | 700 ★ | 12.2 / 12.2 | 593 / 507 |
 
-- **Left out:** Flak (cannot hit ground bugs, and survival has no aircraft), Destroyer (needs open water), Skyranger (an aircraft), Battle Tank (a 3x3 vehicle with few spots that fit on El Morro).
+- **Left out:** Flak (cannot hit ground bugs, and survival has no aircraft), Destroyer (needs open water), Battle Tank (a 3x3 vehicle with few spots that fit on El Morro).
 - **Keys:** `1`-`9`, `0`, `Shift`+`1`-`9`, `Shift`+`0` pick towers 1-20. The 21st has no key: use the mouse wheel, LB / RB or a tap.
 - **Phone:** the build bar is always one row that you swipe, so it stays above the crosshair.
 
@@ -721,6 +730,22 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Adaptive resolution**: 10 % steps down, 6 % steps back up after a steady while, waiting longer after a step up that didn't hold. Remembered per preset for day and for night.
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
+
+### Craters (t253)
+Heavy explosions (a blast of 66 px or wider with 45 damage or more: big shells, bombs, barrages, the MAC strike, the Sunfall Nuke) leave a real hole in soft ground. In first person you see it, walk down into it, and shots, debris and grass follow it. On the map it is drawn from above with light and shadow.
+- **Where.** Lawn, earth, sand and road on El Morro and Isla de Cabras. Never in the fort, on paving, near the water's edge, or under the base, pads, structures, towers, buy stations or trees. `src/data/softGround.ts` holds that as one bit per 2 m, so the host needs no 3D files.
+- **What it changes.** The ground's look and height in first person only. Lanes, walking, line of sight and building stay as they were; a tower built on a hole fills it in. Holes are never steeper than a player can walk (tested). A second blast in the same place widens the hole up to a limit; the ground keeps 24, then the oldest is filled in.
+- **Same for everybody.** The host digs (`src/game/craters.ts`), guests get the list (`CR`, about 500 bytes at most, when it changes and every couple of seconds). Kept in saves and survival rooms.
+- **How it is drawn.** `src/fps/craters3d.ts` (its own chunk) cuts the triangles under a crater out of whichever ground mesh is there and puts back a finer patch of the same material, pushed down, with loose earth on top; `standH` gets the same dent through `setDents`. Phones and low quality get coarser patches and smaller pictures of the same holes. The map art is `src/render/cratersFx.ts`.
+- Tuning: `CRATER` in `src/data/craters.ts`. Tests: `npm run test:craters` (no browser) and `npm run test:craters3d` (browser).
+
+### Walls and structures that come apart (t252)
+Cannons, bombs, barrages and boss blows break walls and structures block by block, and what they carried comes down with them: El Morro's ruined guard houses and the wall round the powder magazine, Isla de Cabras' park shelters (no posts, no roof), sentry boxes, bunkers, watchtowers, ruins, sandbag nests, crates, tents, drums, barricades, the field defences you see in first person, and the Stone Walls you build (they crumble with their health). El Morro's great walls, the magazine itself, the HQ and Hive Rounds' gates stay whole.
+- **It matters.** An opening can be walked and shot through, by bugs too. Cover that is gone protects nobody, a bunker that is down turns its garrison out and can't be held again, and its ground can be built on. Damage stays for the match and is kept in saves and survival rooms.
+- **Same for everybody.** `src/data/blocks.ts` lays every structure out in blocks (pure data, in metres). Only the host decides what breaks (`src/game/blocks.ts`: `blast()` from `blastTerrain`, `hurtFriendlies` and the survival bosses' powers); guests are sent which blocks still stand (`BK` when something breaks, `BF` = all damage every couple of seconds for late joiners) and work out the rest with the same code.
+- **On the map** (`src/render/blocksFx.ts`) sprites are cut block by block and rubble with shadows lies where it fell. **In first person** (`src/fps/blocks3d.ts`, its own chunk) each triangle of a model belongs to a block: gone ones are left out, rough stone shows where it broke, and falling pieces are Jolt rigid bodies, at most 64 at a time (12 with simple bounces on phones, low quality or `?phys=0`).
+- Tuning: `BLOCK_HP`, `BLAST` and `DOWN_AT` in `src/data/blocks.ts`. The field defences in `src/data/fieldworks.ts` must match `src/fps/openProps.ts` (tested).
+- Tests: `npm run test:blocks` (no browser: layouts, blasts, openings, saves, host + guest + late joiner) and `npm run test:blocks3d` (browser).
 
 ### Puddles after the rain (t251)
 - Standing water on level paving and earth (little on lawns), with damp ground round it: `PUD` in `src/fps/groundTex.ts`, part of the ground shader, so no extra pass. It mirrors the photographed sky with the hour's colours, not the walls or units around it.

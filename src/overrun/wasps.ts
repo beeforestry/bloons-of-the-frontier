@@ -3,7 +3,6 @@
 import type { Enemy } from '../entities/Enemy';
 import type { Unit } from '../entities/Unit';
 import { standH } from '../data/terrain';
-import { blockDepth } from '../data/osmBlocks';
 import { dist } from '../core/math';
 import { FLY, WASP } from './data';
 import type { Overrun } from './Overrun';
@@ -17,7 +16,7 @@ export class Wasps {
   private st = new WeakMap<Enemy, St>();
   constructor(private ov: Overrun) {}
   mode(e: Enemy) { return this.st.get(e)?.mode ?? 'circle'; }
-  private floor(x: number, y: number) { const m = this.ov.g.map; return standH(m, x, y) + (blockDepth(m, x, y) > 0.35 ? FLY.roofM : 0); }
+  private floor(x: number, y: number) { const m = this.ov.g.map; return standH(m, x, y) + (this.ov.g.blocks.depth(x, y) > 0.35 ? FLY.roofM : 0); }
   /** One step of flight (host). */
   step(e: Enemy, dt: number) {
     const ov = this.ov, g = ov.g, m = g.map, S = ov.S, v = e.ov; let u: Unit | null = null, bd = Infinity;
