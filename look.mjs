@@ -1,0 +1,21 @@
+// first person pictures of the mobs' shadows. node look.mjs <dist> <map> <phone|desk> <out>
+import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import path from 'node:path';
+const { chromium, devices } = createRequire(path.resolve(process.argv[2]) + '/')('playwright'), [, , dist, map, kind, out] = process.argv, port = 4700 + Math.floor(Math.random() * 300), phone = kind === 'phone';
+const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', dist], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 900));
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), ctx = await b.newContext(phone ? { ...devices['Pixel 7 landscape'], deviceScaleFactor: 1 } : { viewport: { width: 900, height: 440 } }), pg = await ctx.newPage(); pg.setDefaultTimeout(240000);
+pg.on('console', (m) => { if (m.type() === 'error' || /THREE|slow frames/i.test(m.text())) console.log('LOG', m.text().slice(0, 300)); }); pg.on('pageerror', (e) => console.log('ERR', e.message));
+await pg.addInitScript(() => localStorage.setItem('bof.tutorialDone', '1')); await pg.goto(`http://127.0.0.1:${port}/index.html?map=${map}&diff=medium&fpq=${phone ? 'medium' : 'high'}&phys=0`); await pg.waitForFunction(() => window.__game);
+await pg.evaluate(() => { const H = window.__game, g = H.g; H.sandbox(3, 400); g.res.load({ credits: 1e7, scrap: 1e5 }, true); g.deployCd = {}; H.deploy('marine', g.hq.x - 120, g.hq.y + 60); H.selectSquad(g.squads.length - 1); });
+await pg.waitForTimeout(1500); await pg.evaluate(() => document.querySelector('#sp-possess').click()); await pg.waitForFunction(() => window.__possess?.cur); await pg.waitForTimeout(8000);
+await pg.addStyleTag({ content: '#possess-hud,[id^=ps-],[class*=ps-],.pk{opacity:0!important}' });
+const stage = (en, fwd, gap, pitch) => pg.evaluate(([en, fwd, gap, pitch]) => {
+  const P = window.__possess.cur, g = window.__game.g, me = P.obj, S = g.map.mpp ?? 0.125; P.pitch = pitch;
+  if (window.__yaw === undefined) { let best = 0, bd = -1; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, h = P.occl.hit(new P.v2.constructor(me.x * S, P.standAt(me.x, me.y) + 1.2, me.y * S), new P.v2.constructor(Math.cos(a), 0, Math.sin(a)), 40), d = h ? h.dist : 40; if (d > bd) { bd = d; best = a; } } window.__yaw = Math.atan2(-Math.cos(best), -Math.sin(best)); } P.yaw = window.__yaw;
+  const f = [-Math.sin(P.yaw), -Math.cos(P.yaw)], r = [-f[1], f[0]]; for (const e of g.enemies) e.alive = false; g.enemies.length = 0; for (const s of g.squads) for (const u of s.units) if (u !== me) u.alive = false; g.units = g.units.filter((u) => u.alive); me.health && (me.health.hp = me.health.max);
+  en.forEach((id, i) => { const e = g.spawnEnemy(id, 5); e.maxHp = e.hp = 1e7; e.shield = 0; e.update = () => {}; e.takeDamage = () => 0; e.stun = 1; e.x = me.x + (f[0] * fwd + r[0] * (i - (en.length - 1) / 2) * gap) / S; e.y = me.y + (f[1] * fwd + r[1] * (i - (en.length - 1) / 2) * gap) / S; e.ang = Math.atan2(-f[1], -f[0]) + 0.6; const [x, y, a] = [e.x, e.y, e.ang]; Object.defineProperty(e, 'x', { get: () => x, set() {} }); Object.defineProperty(e, 'y', { get: () => y, set() {} }); Object.defineProperty(e, 'ang', { get: () => a, set() {} }); });
+}, [en, fwd, gap, pitch]);
+const info = () => pg.evaluate(() => { const P = window.__possess.cur, G = P.gfxState(); return { shadows: G.shadows, quality: P.vm.quality, shade: P.shade ? [P.shade.mesh.visible, P.shade.mesh.count] : null, cast: Object.fromEntries([...P.enemySets].map(([k, v]) => [k, v.parts[0].castShadow])) }; });
+for (const [n, en, fwd, gap, pitch] of [['bugs', ['scavenger', 'hunter', 'charger', 'ironback'], 5, 2.1, -0.2], ['balloons', ['red', 'blue', 'ceramic', 'gargoyle'], 6, 2.1, -0.12], ['big', ['worm_swarm', 'boss_worms', 'boss_weaver'], 13, 7, -0.12], ['more', ['brood', 'warden', 'apiarist', 'bile_titan'], 8, 3.6, -0.16]]) {
+  try { await stage(en, fwd, gap, pitch); await pg.waitForTimeout(6000); await pg.screenshot({ path: `${out}/${map}-${kind}-${n}.png`, timeout: 200000 }); console.log(n, JSON.stringify(await info())); } catch (e) { console.log('x', n, e.message.slice(0, 300)); }
+}
+await b.close(); srv.kill(); process.exit(0);

@@ -1,0 +1,27 @@
+name: Mob shadows look
+on:
+  push:
+    branches: [ci/mob-shadows]
+permissions:
+  contents: read
+jobs:
+  look:
+    name: ${{ matrix.ref }} ${{ matrix.map }} ${{ matrix.kind }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { ref: [main, feat/mob-shadows], map: [morro, tropical], kind: [phone, desk], exclude: [{ ref: main, map: tropical }] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}', path: game }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - working-directory: game
+        run: |
+          npm ci --no-audit --no-fund && npx vite build
+          npm i --no-save --no-audit --no-fund playwright@1.56.1 && npx playwright install --with-deps chromium
+          mkdir -p ../shots && timeout 1000 node ../ci/look.mjs dist ${{ matrix.map }} ${{ matrix.kind }} ../shots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-${{ strategy.job-index }}', path: shots, if-no-files-found: ignore, retention-days: 3 }
