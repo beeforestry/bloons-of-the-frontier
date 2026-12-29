@@ -30,7 +30,7 @@ import { applyControls, controls, moveZone, place, saveControls, tapButton, thum
 import './perks.css'; // survival perks UI (kept out of perks.ts so the sim can load in node tests)
 import './hud.css'; // HUD polish layer (glass panels, health number, prompts)
 import type { FpSfxName, Game, Listener3d } from '../game/Game';
-import { MANUAL_BONUS } from '../game/Game';
+import { MANUAL_BONUS, MANUAL_KIT } from '../game/Game';
 import { unitById } from '../data/units';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
@@ -99,6 +99,8 @@ import { TowerMenu, type TowerMenuOv } from './towerMenu';
 import { TdBuild, waveCall } from './tdBuild';
 import { Calls3d } from './calls3d';
 import { FpPhysics } from './physics';
+import type { Blocks3d } from './blocks3d';
+import { WORK_OF } from '../data/fieldworks';
 import { newRig, poseRig, stepRig, suspSpec, type GroundFn, type Rig } from './suspension';
 import { buildMorroNav, morroNav } from '../overrun/nav';
 import { Occluders, type WallHit } from './occlusion';
@@ -288,6 +290,9 @@ export class Possess {
   /** a static world object: indexed for line of sight and (when physics is on) built as colliders */
   private farSh: FarShadow | null = null;
   private solid(o: THREE.Object3D | null | undefined) { this.occl.add(o); this.phys?.add(o); this.farSh?.add(o); }
+  /** Walls and structures that come apart (blocks3d.ts, its own chunk): `f` runs once it is loaded. */
+  private wreck3: Blocks3d | null = null; private wreckQ: ((b: Blocks3d) => void)[] = [];
+  private breakable(f: (b: Blocks3d) => void) { if (this.wreck3) f(this.wreck3); else this.wreckQ.push(f); }
   private unsolid(o: THREE.Object3D) { this.occl.drop(o); this.phys?.drop(o); this.farSh?.drop(o); }
   worldReady = false; private curtainT0 = performance.now(); private curtainDone = false; // t171 deploy curtain
   joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 }; lookId = -1; lookX = 0; lookY = 0; fireId = -1; fireX = 0; fireY = 0;
@@ -650,6 +655,10 @@ export class Possess {
       if (!this.alive) return; const o = (buildingHalf({ isHQ: true }, !!g.overrun) + 0.9) / S, p = (buildingHalf({ isHQ: false }, !!g.overrun) + 0.7) / S;
       this.night?.addLamps([[g.hq.x + o, g.hq.y + o], [g.hq.x - o, g.hq.y - o], [g.hq.x - o, g.hq.y + o], [g.hq.x + o, g.hq.y - o], ...g.pads.map((q): [number, number] => [q.x - p, q.y - p])]);
     });
+    void fortP.then(() => import('./blocks3d')).then((m) => {
+      if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y) }, this.touch || this.vm.quality === 'low');
+      for (const f of this.wreckQ.splice(0)) f(this.wreck3);
+    }).catch((e) => console.warn('blocks', e));
     void fortP.finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
     void fortP.then(() => import('./fpai')).then((m) => {
       if (this.alive) m.startFpAi(this.g);
@@ -659,7 +668,7 @@ export class Possess {
       const m = await import('./openProps');
       if (!this.alive) return;
       const rig = await m.placeOpenProps(g.map.id, this.scene, { stand: (x, y) => standH(g.map, x, y), raw: (x, y) => rawH(g.map, x, y), water: g.map.terrain!.water, S }, () => this.alive);
-      if (this.alive) { this.openProps = rig; if (rig) { this.land.lofts = watchTowers(rig.group, S); if (parked !== this) setLofts(g.map.id, this.land.lofts); this.bump.add(rig.group); } } else rig?.dispose();
+      if (this.alive) { this.openProps = rig; if (rig) { this.land.lofts = watchTowers(rig.group, S); if (parked !== this) setLofts(g.map.id, this.land.lofts); this.bump.add(rig.group); this.fieldworks(rig.group); } } else rig?.dispose();
     }).catch((e) => console.warn('open props', e));
     if (morro || cabras) void fortP.then(() => {
       if (!this.alive || !this.groundPhoto) return;
@@ -677,6 +686,7 @@ export class Possess {
       if (!this.alive) return;
       o.position.set(pr.x * S, gy(pr.x, pr.y), pr.y * S); o.rotation.y = (pr.kind === 'tent' ? 0.5 : 0.25) + (pr.flip ? Math.PI : 0);
       o.userData.mil = pr.kind; o.traverse((m) => { m.castShadow = true; m.receiveShadow = true; }); scene.add(o); this.farSh?.add(o); this.bump.add(o); this.vm.props++;
+      this.breakable((b) => b.adopt(g.blocks.of('prop', g.props.indexOf(pr)), o, { base: o.position.y, solid: 'bump' }));
     }).catch((e) => console.warn('prop load', e));
     // t50: the painted 2D plants/rocks become real 3D models on the same spots (+ obstacle rocks/logs)
     let fs = 11; const fr = () => ((fs = (fs * 16807) % 2147483647) / 2147483647);
@@ -697,12 +707,13 @@ export class Possess {
       if (!this.alive) return;
       const ob = osmBuildings(g.map.blocks!, S, g.map.width, g.map.height, (x, y) => rawH(g.map, x, y), this.groundPhoto);
       scene.add(ob.group); this.vm.osm = ob.stats; this.solid(ob.group);
+      this.breakable((b) => { for (const o of ob.group.children) if (o.userData.osm != null) b.adopt(g.blocks.of('osm', o.userData.osm as number), o, { base: o.position.y, solid: 'wall' }); });
     }).catch((e) => console.warn('osm buildings', e));
     // t51: garrisonable bunkers/watchtowers/ruins/garitas as real shapes (was a stray placeholder box)
     // t80: on El Morro the garitas are real domed sentry boxes on the bastion salients (morro3d), seated once the fort loads
     for (const e of g.envs) {
       if (morro && e.kind === 'garita') { void fortP.then(() => { if (!this.fortFailed || !this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); scene.add(b); }); continue; }
-      void fortP.then(() => { if (!this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); b.rotation.y = ((e.x * 13 + e.y * 7) % 628) / 100; scene.add(b); this.bump.add(b); });
+      void fortP.then(() => { if (!this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); b.rotation.y = ((e.x * 13 + e.y * 7) % 628) / 100; scene.add(b); this.bump.add(b); this.breakable((q) => q.adopt(g.blocks.of('env', g.envs.indexOf(e)), b, { base: b.position.y, solid: 'bump' })); });
     }
     // buildings: in survival the watch house stands for the HQ; the base (HQ + pads) is drawn per tier by syncPads() (t169, t213)
     const stone = lam(g.map.id === 'morro' ? 0xc9a462 : 0x8b8f99), roof = lam(g.map.id === 'morro' ? 0x8a4a2e : 0x3a6fd0); // t80: El Morro HQ in ochre plaster + terracotta
@@ -727,6 +738,13 @@ export class Possess {
     this.ring.position.y = 0.04; scene.add(this.ring);
   }
 
+  /** The sandbag walls, palisades, lookouts, kegs, crates and wells of the open props: each to the structure it is (data/fieldworks.ts). */
+  private fieldworks(rig: THREE.Object3D) {
+    const g = this.g; for (const o of rig.children) { const kind = WORK_OF[o.name.replace('openprop_', '')]; if (!kind) continue;
+      const s = g.blocks.list.find((q) => q.group === 'field' && q.kind === kind && Math.hypot(q.x * S - o.position.x, q.y * S - o.position.z) < 0.6); if (!s) continue;
+      this.breakable((b) => b.adopt(s, o, { base: kind === 'lookout' ? o.position.y : standH(g.map, s.x, s.y), solid: 'bump', fit: kind !== 'lookout', down: () => { if (kind !== 'lookout' || !this.land.lofts) return; // nobody stands on a deck that is gone
+        this.land.lofts = this.land.lofts.filter((l) => Math.hypot(l.x - s.x, l.y - s.y) > 1 / S); if (parked !== this) setLofts(g.map.id, this.land.lofts); } })); }
+  }
   /** Gradient sky dome + sun glow + horizon fog + a ring of distant hazy hills (cheap: ~3 draw calls). */
   private buildSky(W: number, D: number) {
     const war = this.isWar, photo = !war;
@@ -936,6 +954,10 @@ export class Possess {
     installGaritas(t93.group, fortPlaster('mr_plaster'), () => this.alive, model => {
       this.compressFortTextures(model);
       this.occl.add(model);
+      this.breakable((b) => { // the sentry box on this corner
+        const p = model.getWorldPosition(new THREE.Vector3()), s = this.g.blocks.list.find((q) => (q.kind === 'garita' || q.kind === 'sentry') && Math.hypot((q.seat?.[0] ?? q.x) * S - p.x, (q.seat?.[1] ?? q.y) * S - p.z) < 4);
+        b.adopt(s, model, { base: p.y, at: [p.x, p.z], solid: 'wall' });
+      });
     });
     let mas = 0; for (let i = 0; i < f.cls.length; i++) if (f.cls[i]) mas++;
     this.vm.fort = { verts: mesh.userData.verts as number, tris: mesh.userData.tris as number, garitas: set.garitas, arcades: set.arcades, lighthouse: 1, masonry: +(mas / f.cls.length).toFixed(3) };
@@ -1418,7 +1440,7 @@ export class Possess {
       if (b.build && !m.scaffold) { m.scaffold = scaffold(buildingHalf(b, false), Math.min(5.7, m.h)); m.root.add(m.scaffold); } else if (!b.build && m.scaffold) { m.root.remove(m.scaffold); m.scaffold = undefined; }
       if (m.fx) { m.fx.group.visible = b.tier >= 0; m.fx.gun?.(b.aim, b.recoil); m.fx.update(g.paused || b.tier < 0 ? 0 : dt); }
     }
-    for (const [b, m] of this.padModels) if (!seen.has(b)) { this.scene.remove(m.root); if (m.solid) this.unsolid(m.body); this.padModels.delete(b); }
+    for (const [b, m] of this.padModels) if (!seen.has(b)) { if (!b.alive && b.health.hp <= (g.isClient ? b.health.max * 0.2 : 0)) this.wreck3?.shatter(m.body); this.scene.remove(m.root); if (m.solid) this.unsolid(m.body); this.padModels.delete(b); }
   }
   private padModel(b: Building, tier: number, key: string) {
     const root = new THREE.Group(); root.name = 'pad_' + key; root.userData.building3d = key;
@@ -2467,7 +2489,9 @@ export class Possess {
     // t137: the first wall along the crosshair: a bug behind it can't be picked, and the sim's hitscan stops there too
     this.occl.pump(this.locked || pad.active ? 4 : 8); if (!this.occl.pending) this.bump.pump(3);
     if (this.phys?.ready) this.phys.pump(this.occl.pending ? 2 : 4);
-    const wall = this.isBug ? null : this.occl.hit(this.ray.ray.origin, d, range + 3); this.wall = wall;
+    let wall = this.isBug ? null : this.occl.hit(this.ray.ray.origin, d, range + 3);
+    if (o instanceof Tower ? o.t.combat?.splash : o instanceof Unit && MANUAL_KIT[o.data.id]?.burst) wall = this.bump.hit(this.ray.ray.origin, d, Math.min(range + 3, wall?.dist ?? Infinity), 1.5) ?? wall; // a shell goes off against sandbags, crates and bunkers too
+    this.wall = wall;
     if (best && wall && wall.dist < bt - enemyR(best) * 0.6 - 0.3) { best = null; this.wallBlocks++; }
     else if (best && !this.inSight(best)) { best = null; this.wallBlocks++; } // the crosshair grazes over the wall, but the bug itself is hidden
     // Breakwater rifles follow the reticle. Do not acquire through lidar ridges.
@@ -3001,7 +3025,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // towers
     const tl = new Set<Tower>();
     for (const t of g.towers) {
-      if (!t.alive) continue; tl.add(t); const m = this.towerModel(t);
+      if (!t.alive) continue; tl.add(t); const m = this.towerModel(t); if (t.data.id === 'stone_wall') this.wreck3?.wall(t, m.root);
       m.root.visible = t === me ? !this.hideMe : !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
       if (t.data.id !== 'langstrom_beebox' && (t.data.lookId ?? t.data.id) !== 'unsc_depot') { // t216: a shot rocks it back a little
         const a = t === me ? this.ctl.aim : t.aim, k = Math.min(1, Math.max(0, t.recoil)) ** 2, hp = (m.head.userData.at ??= m.head.position.clone()) as THREE.Vector3, d = k * (m.veh === 'tank' ? 0.16 : m.veh ? 0 : 0.07);
@@ -3101,7 +3125,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.bitMesh.setMatrixAt(nbits, D.matrix); this.bitMesh.setColorAt(nbits++, b.c);
     }
     if (this.bits.length > 400) this.bits = this.bits.filter((b) => b.life > 0);
-    this.phys?.step(dt); this.deathParts.update(dt);
+    this.wreck3?.update(this.g.paused ? 0 : dt); this.phys?.step(dt); this.deathParts.update(dt);
     this.bitMesh.count = nbits; this.bitMesh.instanceMatrix.needsUpdate = true; if (this.bitMesh.instanceColor) this.bitMesh.instanceColor.needsUpdate = true;
     // range ring
     const r = this.rangePx() * S; this.ring.visible = r < 15 && !this.spec; // t55/t171: a wide ring floats over lower ground and reads as a cyan line across the horizon -> only short ranges
@@ -3583,7 +3607,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    freeChunks(); this.perf.dispose(); this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    freeChunks(); this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();

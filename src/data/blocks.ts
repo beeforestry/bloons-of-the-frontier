@@ -144,12 +144,12 @@ function workBlocks(k: WorkKind, s: number): Blk[] {
   const H = BLOCK_HP; if (k === 'sentry') return garitaBlocks();
   if (k === 'bagwall') return wall(0, 0, 0, s, 0.32 * s, 0.48 * s, 4, 3, H.sandbags, 'sand');
   if (k === 'palisade') return wall(0, 0, 0, 5.2, 2.6, 0.5, 8, 3, H.palisade, 'wood');
-  if (k === 'lookout') { const out: Blk[] = [], w = 0.56 * s, d = 0.88 * s, u = s / 6.5;
-    for (const x of [-1, 1]) for (const z of [-1, 1]) for (let r = 0; r < 3; r++) out.push(box(x * (w / 2 - 0.3), r * 1.3 * u, z * (d / 2 - 0.3), 0.6, 1.3 * u, 0.6, 0, H.watchtower, 'wood'));
-    for (const x of [-1, 1]) for (const z of [-1, 0, 1]) out.push(box((x * w) / 4, 3.9 * u, (z * d) / 3, w / 2, 1.1 * u, d / 3, 0, H.watchtower, 'wood'), box((x * w) / 4, 5 * u, (z * d) / 3, w / 2, 1.5 * u, d / 3, 0, H.watchtower, 'wood'));
-    return out; }
+  if (k === 'lookout') { const out: Blk[] = [], hp = H.watchtower; // measured in src/fps/towers.ts: a cabin on four legs (its floor at 3.5 m) and the stairs up to its door
+    for (const x of [-1.25, 1.25]) for (const z of [-2.3, 0.1]) for (let r = 0; r < 3; r++) out.push(box(x, r * 1.14, z, 0.4, 1.14, 0.4, 0, hp, 'wood'));
+    for (const x of [-0.72, 0.72]) for (const z of [-1.8, -0.4]) out.push(box(x, 3.42, z, 1.44, 1.28, 1.4, 0, hp, 'wood'), box(x, 4.7, z, 1.44, 1.8, 1.4, 0, hp, 'wood'));
+    for (let r = 0; r < 3; r++) out.push(box(0.73, 0, 2.42 - r * 0.87, 1.44, [1.15, 2.3, 3.4][r], 0.87, 0, hp, 'wood')); return out; }
   if (k === 'keg') return [box(0, 0, 0, 0.74 * s, 0.87 * s, 0.74 * s, 0, H.barrel, 'wood')];
-  if (k === 'kegs') return [-1, 0, 1].map((i) => box(0.265 * s + i * 1.05 * s, 0, -1.56 * s, 1.05 * s, 0.91 * s, 0.76 * s, 0, H.barrel, 'wood'));
+  if (k === 'kegs') return [-1, 1].map((i) => box(0.265 * s + i * 1.05 * s, 0, -1.56 * s, 1.05 * s, 0.91 * s, 0.76 * s, 0, H.barrel, 'wood'));
   if (k === 'crate') return [box(0, 0, 0, 0.54 * s, 0.46 * s, 1.16 * s, 0, H.crate, 'wood')];
   const out: Blk[] = []; for (let i = 0; i < 6; i++) { const t = (i * Math.PI) / 3; out.push(box(Math.sin(t) * 0.24 * s, 0, Math.cos(t) * 0.24 * s, 0.3 * s, 0.32 * s, 0.13 * s, t, H.well, 'stone')); } // well: stone ring, two posts, a little roof
   for (const x of [-1, 1]) out.push(box(x * 0.24 * s, 0.32 * s, 0, 0.08 * s, 0.33 * s, 0.1 * s, 0, H.palisade, 'wood'), box(x * 0.15 * s, 0.65 * s, 0, 0.3 * s, 0.34 * s, 0.6 * s, 0, H.palisade, 'wood')); return out;
