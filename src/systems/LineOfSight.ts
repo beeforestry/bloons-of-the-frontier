@@ -19,14 +19,14 @@ export interface Blocker { x: number; y: number; r: number; h: number }
 interface LosTower { x: number; y: number; data: { id: string; footprint?: number }; alive: boolean; los?: LosCache }
 /** need[b*NS+s]: lowest visible target height (decimetres above ground, 255 = never) per angle bin / distance step. */
 export interface LosCache { ver: number; x: number; y: number; need: Uint8Array; firstBlock: Float32Array }
-interface LosGame { map: MapDef; props: MapProp[]; towers: LosTower[]; envs: { x: number; y: number }[]; losVer: number }
+interface LosGame { map: MapDef; props: MapProp[]; towers: LosTower[]; envs: { x: number; y: number; broken?: boolean }[]; losVer: number }
 
 export function blockers(g: LosGame, self?: LosTower): Blocker[] {
   const out: Blocker[] = [];
-  for (const p of g.props) out.push({ x: p.x, y: p.y, r: 30, h: PROP_H[p.kind] });
+  for (const p of g.props) if (!p.gone) out.push({ x: p.x, y: p.y, r: 30, h: PROP_H[p.kind] });
   for (const [k, x, y, s] of g.map.terrain?.props ?? []) { const d = MAP_PROP[k]; if (d) out.push({ x, y, r: Math.max(14, s * d[1]), h: d[0] }); }
   for (const t of g.towers) if (t.alive && t !== self) out.push({ x: t.x, y: t.y, r: (t.data.footprint ?? 1) * 48 * 0.4, h: TOWER_H[t.data.id] ?? 2.4 });
-  if (g.map.flavor === 'morro') for (const e of g.envs) out.push({ x: e.x, y: e.y, r: 34, h: 4.5 });
+  if (g.map.flavor === 'morro') for (const e of g.envs) if (!e.broken) out.push({ x: e.x, y: e.y, r: 34, h: 4.5 });
   for (const [x, y, r, h] of g.map.walls ?? []) out.push({ x, y, r, h }); // t53: real fort wall faces
   return out;
 }

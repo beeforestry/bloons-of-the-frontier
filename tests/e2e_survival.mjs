@@ -38,7 +38,9 @@ const st = () => E(() => window.__possess.cur.state());
 const ev = () => E(() => window.__overrun.events());
 const me = () => E(() => window.__overrun.state().players.find((p) => !p.bot));
 const feedHas = (re) => E((src) => window.__overrun.ov.feed.some(([, t]) => new RegExp(src).test(t)), re.source); // the last six lines said (on screen they fade after a few seconds, sooner than a slow machine looks)
-const bannerHas = (re) => until((src) => { const b = document.getElementById('ov-banner'); return !b.hidden && new RegExp(src).test(b.textContent); }, 4000, re.source);
+// every banner since the last look: on a slow machine one can come and go, or give way to the next, between two looks
+const watchBanners = () => E(() => { const b = document.getElementById('ov-banner'), L = (window.__banners = []), add = () => { if (!b.hidden && L.at(-1) !== b.textContent) L.push(b.textContent); }; add(); new MutationObserver(add).observe(b, { childList: true, subtree: true, characterData: true, attributes: true }); });
+const bannerHas = (re) => until((src) => { const L = window.__banners, i = L.findIndex((t) => new RegExp(src).test(t)); if (i >= 0) L.splice(0, i + 1); return i >= 0; }, 12000, re.source);
 /** open the drop with Math.random pinned so the boon is `b` (fury / strike / medic / turret) */
 const openWith = (b) => E((b) => { const k = ['fury', 'strike', 'medic', 'turret'].indexOf(b), r0 = Math.random; Math.random = () => (k + 0.5) / 4; try { return window.__overrun.buy('drop'); } finally { Math.random = r0; } }, b);
 const toDrop = async () => { const d = (await ev()).drop; await E((d) => window.__overrun.teleport(d.x + 12, d.y), d); await frames(3); return d; };
@@ -51,7 +53,7 @@ try {
   await pg.click('#ov-solo'); await pg.waitForSelector('.ov-pick[data-cls="marine"]');
   check(/supply drops/.test(await E(() => document.getElementById('ov-screen').textContent)), 'the class screen mentions supply drops and surges');
   await pg.click('.ov-pick[data-cls="marine"]');
-  check(await until(() => !!window.__possess?.cur, 40000), 'in first person');
+  check(await until(() => !!window.__possess?.cur, 40000), 'in first person'); await watchBanners();
   await E(() => { window.__overrun.noEvents(true); window.__overrun.killMobs(); });
   const e0 = await ev();
   check(!e0.drop && !e0.surging && e0.dropT > 30 && e0.surgeT > 60, `a calm start: first drop in ${Math.round(e0.dropT)}s, first surge in ${Math.round(e0.surgeT)}s`);

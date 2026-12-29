@@ -9,6 +9,7 @@ import { NightLight } from './nightLight';
 import { Fx2D, drawLightning2D } from './fx2d';
 import { scaledRange, SCALE } from '../core/scale';
 import { SIGNAL } from '../overrun/Rounds';
+import { OV_PLACE_RANGE } from '../overrun/data';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
@@ -44,6 +45,9 @@ import { Faction } from '../core/types';
 import { Particles, PK, QUALITY_CAPS } from './Particles';
 import { Debris, type DebrisSource } from './Debris';
 import { PopFx } from './popfx';
+import { BlocksFx } from './blocksFx';
+import { CratersFx } from './cratersFx';
+import type { Struct } from '../game/blocks';
 import { DEATH_TUNE } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
 import type { Barrier, EnvStructure, Obstacle } from '../entities/Garrison';
@@ -218,7 +222,7 @@ export class Renderer {
   }
   pan(dxScreen: number, dyScreen: number) { this.cam.x += dxScreen / this.cam.zoom; this.cam.y += dyScreen / this.cam.zoom; this.clamp(); }
 
-  private nightL: NightLight | null = null;
+  private nightL: NightLight | null = null; readonly wreck = new BlocksFx(); private holes = new CratersFx(); private wallT: Tower | null = null;
   private tidyT = 0;
   /** The ground's grain when zoomed in (groundDetail2d.ts). Texture quality Low, or a device already struggling, keeps the plain map. */
   private gd: GroundDetail2D | null | undefined;
@@ -240,11 +244,13 @@ export class Renderer {
     this.vx0 = this.cam.x; this.vy0 = this.cam.y; this.vx1 = this.cam.x + this.vw / this.cam.zoom; this.vy1 = this.cam.y + this.vh / this.cam.zoom;
     const bg = IMG['map:' + g.map.image];
     if (bg) { this.edgeFill(c, bg as never); c.drawImage(bg, 0, 0, g.map.width, g.map.height); this.closeUp(c, bg as CanvasImageSource, z, rdt); } else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
+    this.holes.light = this.coarse || this.vw < 800 || this.quality >= 2; this.holes.draw(c, g, gdt, (x, y, m) => this.inView(x, y, m)); // craters, under the light of the hour
     const night = g.light === 'night' ? (this.nightL ??= new NightLight()) : null, nx = 40; // t215 (nx: the screen shake must not uncover an edge)
     if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 1); }
     const tint = MAP_TINT[g.light]; if (tint) { c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(this.vx0 - nx, this.vy0 - nx, this.vx1 - this.vx0 + nx * 2, this.vy1 - this.vy0 + nx * 2); c.globalCompositeOperation = 'source-over'; } // t250
     for (const sc of g.shortcuts) this.shortcutTrail(sc);
     for (const d of g.decals) if (this.inView(d.x, d.y)) this.decal(d.x, d.y, d.r, d.ang, d.t);
+    this.wreck.light = this.coarse || this.vw < 800 || this.quality >= 2; this.wreck.update(gdt); this.wreck.drawGround(c, g, (x, y, m) => this.inView(x, y, m)); // walls and structures blown apart
     if ((v.placing && towerById(v.placing).kind === 'farm') || v.selTower?.isFarm) this.gridOverlay(v);
     this.auras(v);
     for (const p of g.pads) if (!p.building) this.pad(p, p === v.selPad);
@@ -279,6 +285,7 @@ export class Renderer {
     for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
+    this.wreck.drawAir(c);
     this.webs(g);
     for (const s of g.smokeClouds) if (this.inView(s.x, s.y, s.r)) this.smokeCloud(s);
     night?.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 0.3);
@@ -348,6 +355,11 @@ export class Renderer {
     if (v.power === 'mac' && v.mouse) this.macPreview(v.mouse.x, v.mouse.y);
     if (v.power === 'heal' && v.mouse) { c.setLineDash([8, 6]); this.ringAt(v.mouse.x, v.mouse.y, HEAL.radius, '#9ff7b0', 3); c.setLineDash([]); }
     if (v.rallyFor && v.mouse) { c.globalAlpha = 0.7; this.ringAt(v.mouse.x, v.mouse.y, 22, '#ffd84a', 3); c.globalAlpha = 1; }
+    { // survival: show how far from your unit a tower may go while one is picked
+      const ov = g.overrun as unknown as { me?: { role: string; unit?: { x: number; y: number; alive: boolean } | null } | null } | null;
+      const u = v.placing && ov?.me?.role === 'survivor' ? ov.me.unit : null;
+      if (u?.alive) { const c2 = this.ctx; c2.save(); c2.setLineDash([14, 10]); c2.globalAlpha = 0.85; this.ringAt(u.x, u.y, OV_PLACE_RANGE, '#b6ffc4', Math.max(3, 3 / this.cam.zoom)); c2.restore(); }
+    }
     if (v.placing && v.mouse && towerById(v.placing).kind === 'path') this.roadGhost(v.placing, v.mouse);
     else if (v.placing && v.hoverCell) { this.waterZones(v.placing); this.ghost(v.placing, v.hoverCell); }
     if (v.deploying && v.mouse) { c.globalAlpha = 0.7; this.ringAt(v.mouse.x, v.mouse.y, 24, '#7fd3ff', 3); c.globalAlpha = 1; }
@@ -464,9 +476,9 @@ export class Renderer {
     this.ctx.globalAlpha = 0.7; const bt = topArt(d.sprite + '_0'), im = body(d.sprite, 0); if (bt) this.putTop(this.ctx, bt, 0, 0, p.x, p.y + 6, 1 / TOP_SHARP); else if (im) { const [w, h] = this.fitWH(im, 58); this.feet(im, p.x, p.y + 16, w, h); } this.ctx.globalAlpha = 1;
   }
   private env(e: EnvStructure, v: ViewState) {
-    const im = IMG[e.sprite] ?? body(e.sprite), sz = e.kind === 'watchtower' ? 150 : e.kind === 'garita' ? 120 : 130, footY = e.y + 36;
-    const et = this.builtTop(e.sprite, e.sprite, e.x, e.y + 8); if (!et) this.shadowAt(e.x + 8, footY - 6, sz * 0.46, sz * 0.15, 0.42);
-    if (im && !et) { const [w, h] = this.fitWH(im, sz); this.feet(im, e.x, footY, w, h); }
+    const w = this.wreck.struct(this.g, 'env', this.g.envs.indexOf(e)), sz = e.kind === 'watchtower' ? 150 : e.kind === 'garita' ? 120 : 130, footY = e.y + 36;
+    const et = w && !w.n ? null : this.builtTop(e.sprite, e.sprite, e.x, e.y + 8, 0, 0, 1, true, w); if (!et) { if (!e.broken) this.shadowAt(e.x + 8, footY - 6, sz * 0.46, sz * 0.15, 0.42); const whole = IMG[e.sprite] ?? body(e.sprite), im = whole && this.wreck.sprite(this.g, 'env', this.g.envs.indexOf(e), whole); if (im) { const [iw, ih] = this.fitWH(im, sz); this.feet(im, e.x, footY, iw, ih); } }
+    if (e.broken) return;
     const n = e.garrisoned.length, slots = e.gSlots();
     const hot = v.selSquads.length > 0 && v.mouse && Math.hypot(v.mouse.x - e.x, v.mouse.y - e.y) < 70;
     if (hot) { this.ctx.setLineDash([6, 5]); this.ringAt(e.x, e.y + 10, 66, '#ffd84a', 2.5); this.ctx.setLineDash([]); }
@@ -892,7 +904,7 @@ export class Renderer {
     if (key === 'proc:unsc_destroyer' && this.tidebreaker(tier, x, y, vis, aim, recoil, phase)) return;
     if (key === 'proc:unsc_destroyer' || key === 'proc:unsc_beacon') { this.naval(key.slice(10), tier, x, y, vis, aim, recoil, phase); return; }
     const c = this.ctx, sz = TOWER_PX * (vis.scale ?? 1), footY = y + 20;
-    const im = body(key, tier), hd = head(key, tier), time = this.g.time + phase;
+    const im0 = body(key, tier), im = im0 && this.wallT ? this.wreck.wall(this.g, this.wallT, im0) : im0, hd = head(key, tier), time = this.g.time + phase;
     if (vis.glow) {
       const gr = c.createRadialGradient(x, footY - 2, 4, x, footY - 2, sz * 0.55);
       gr.addColorStop(0, vis.glow + '99'); gr.addColorStop(1, vis.glow + '00');
@@ -961,9 +973,9 @@ export class Renderer {
   }
   /** A unit from above: soft dark where it touches the ground, its shadow down the sun's way, then itself. `up` = px it flies above the ground. Lit up when it is hit. */
   private drawTop(t: TopArt, pose: number, heading: number, x: number, y: number, k: number, wide: number, up = 0, flash = 0, col?: string, feet = true) {
-    const c = this.ctx, ga = c.globalAlpha, plain = !feet && this.quality >= 2; if (!feet && (this.quality || this.g.enemies.length > 60)) heading = Math.round(heading / (TAU / t.s.n)) * (TAU / t.s.n); // (a crowd or a slow device: bugs turn in steps; a very slow one: their shadow is a plain spot)
-    if (plain || (!up && feet)) this.shadowAt(x + SUN.x * up, y + SUN.y * up, wide * 0.42, wide * 0.34, 0.34);
-    if (!plain) { c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; } y -= up * LIFT; if (col) t = tinted(t, col); this.putTop(c, t, pose, heading, x, y, k);
+    const c = this.ctx, ga = c.globalAlpha; if (!feet && (this.quality || this.g.enemies.length > 60)) heading = Math.round(heading / (TAU / t.s.n)) * (TAU / t.s.n); // (a crowd or a slow device: bugs turn in steps, but everybody keeps a shadow of their own shape: it costs no more than a plain spot, which hides under the body)
+    if (!up && feet) this.shadowAt(x, y, wide * 0.42, wide * 0.34, 0.34);
+    c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; y -= up * LIFT; if (col) t = tinted(t, col); this.putTop(c, t, pose, heading, x, y, k);
     if (flash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * Math.min(1, flash); this.putTop(c, t, pose, heading, x, y, k); c.globalCompositeOperation = 'source-over'; c.globalAlpha = ga; }
   }
   /** One picture cut out of its sheet (the bits a dead bug breaks into). */
@@ -987,8 +999,9 @@ export class Renderer {
   }
   /** What never turns: walls, coils, flowers, bee boxes. False = no pictures. */
   private stillTop(id: string, key: string, tier: number, x: number, y: number, vis: TierVisual, recoil: number, phase: number, an?: TowerAnim): boolean {
-    const t = topArt(id); if (t === null) return false; const z = vis.scale ?? 1, gy = y + 8, W = 70 * z, tm = this.g.time + phase; if (vis.glow) this.groundGlow(x, gy, W * 0.72, vis.glow); if (!t) { this.topY = gy - 60 * z; this.shadowAt(x, gy, W * 0.42, W * 0.34, 0.4); return true; }
-    const k = z / TOP_SHARP, plant = FLORA_TOWERS.has(key) && key !== 'langstrom_beebox', q = k * (1 + recoil * 0.03 + (plant ? Math.sin(tm * 1.7) * 0.008 : 0)), top = (this.topY = gy + t.s.r[5] * k), ch = an?.charge ?? 0, hot = Math.max(ch * ch, an && an.since < 0.28 ? 1 - an.since / 0.28 : 0); this.drawTop(t, 0, plant ? Math.sin(tm * 0.9) * 0.025 : 0, x, gy, q, W);
+    let t = topArt(id); if (t === null) return false; const z = vis.scale ?? 1, gy = y + 8, W = 70 * z, tm = this.g.time + phase; if (vis.glow) this.groundGlow(x, gy, W * 0.72, vis.glow); if (!t) { this.topY = gy - 60 * z; this.shadowAt(x, gy, W * 0.42, W * 0.34, 0.4); return true; }
+    let k = z / TOP_SHARP; if (this.wallT) { const w = this.wreck.above(this.wreck.wallOf(this.g, this.wallT), t, 0, k * this.sk * this.cam.zoom * this.dpr); if (w && w !== t) { k *= t.s.u / w.s.u; t = w; } }
+    const plant = FLORA_TOWERS.has(key) && key !== 'langstrom_beebox', q = k * (1 + recoil * 0.03 + (plant ? Math.sin(tm * 1.7) * 0.008 : 0)), top = (this.topY = gy + t.s.r[5] * k), ch = an?.charge ?? 0, hot = Math.max(ch * ch, an && an.since < 0.28 ? 1 - an.since / 0.28 : 0); this.drawTop(t, 0, plant ? Math.sin(tm * 0.9) * 0.025 : 0, x, gy, q, W);
     if (key === 'hypno_shroom') this.additive(IMG.fx_magic, x, top + 24 * z, 26 + tier * 9 + Math.sin(tm * 4) * 4, tm * 1.5, 0.3 + hot * 0.5); else if (key === 'tesla_coil') { if (hot > 0.15) this.additive(IMG.fx_spark, x, top + 13 * z, 28 + tier * 9, tm * 9, 0.4 + hot * 0.6); }
     else if (key === 'star_emperor') this.additive(IMG.fx_star, x, top + 16 * z, 16 + tier * 6, tm, 0.3 + 0.25 * Math.sin(tm * 3) + hot * 0.4); else if (key === 'arcane_obelisk' && tier) this.additive(IMG.fx_magic, x, top + 12 * z, 18 + tier * 6, tm, 0.3 + hot * 0.6);
     else if (key === 'proc:unsc_beacon') { const L = 60 + tier * 14, ly = top + 14 * z, c = this.ctx, gr = c.createRadialGradient(x, ly, 2, x, ly, L); gr.addColorStop(0, `rgba(255,232,150,${0.42 + tier * 0.08})`); gr.addColorStop(1, 'rgba(255,220,100,0)'); const a = tm * 0.8; c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = gr; c.beginPath(); c.moveTo(x, ly); c.arc(x, ly, L, a - 0.16, a + 0.16); c.closePath(); c.fill(); c.beginPath(); c.moveTo(x, ly); c.arc(x, ly, L, a + Math.PI - 0.16, a + Math.PI + 0.16); c.closePath(); c.fill(); c.restore(); } return true;
@@ -1023,8 +1036,8 @@ export class Renderer {
     if (recoil > 0.35) { const [mx, my] = this.spot(aim, BUGGY.gun[look] + 0.3, 0, BUGGY.high, u); this.additive(IMG.fx_muzzle, gx + mx, gz + my, 18 + look * 4, aim, recoil); } return true;
   }
   /** What is built on the base, and the old stones: one picture, k map px to a picture px. undefined = none, or not here yet. */
-  private builtTop(id: string, kind: string, x: number, y: number, heading = 0, flash = 0, grow = 1, shade = true): TopArt | undefined | null {
-    if (!TOP[id]) return null; const t = topArt(id); if (!t) return t; const k = (BUILT[kind] ?? 24) / t.s.u * grow; if (shade) this.drawTop(t, 0, heading, x, y, k, 0, 0, flash, undefined, false); else this.putTop(this.ctx, t, 0, heading, x, y, k); return t;
+  private builtTop(id: string, kind: string, x: number, y: number, heading = 0, flash = 0, grow = 1, shade = true, s?: Struct): TopArt | undefined | null {
+    if (!TOP[id]) return null; let t = topArt(id); if (!t) return t; let k = (BUILT[kind] ?? 24) / t.s.u * grow; if (s) { const w = this.wreck.above(s, t, heading, k * this.sk * this.cam.zoom * this.dpr); if (!w) return t; if (w !== t) { k *= t.s.u / w.s.u; t = w; heading = 0; } } if (shade) this.drawTop(t, 0, heading, x, y, k, 0, 0, flash, undefined, false); else this.putTop(this.ctx, t, 0, heading, x, y, k); return t;
   }
   /** The Bulwark Battle Tank from above: the hull comes about slowly, the turret turns to the target on its own. Their two shadows are one. False = no pictures. */
   private bulwarkTop(look: number, x: number, y: number, vis: TierVisual, aim: number, recoil: number, hull: number): boolean {
@@ -1205,8 +1218,8 @@ export class Renderer {
   }
   /** Military prop cluster (sprite rendered off the 3D model, baked shadow). */
   private prop(pr: MapProp) {
-    if (this.builtTop('prop_' + pr.kind, 'prop', pr.x, pr.y, pr.flip ? Math.PI : 0)) return;
-    const c = this.ctx, im = IMG['mil:prop_' + pr.kind], m = MIL['prop_' + pr.kind]; if (!im || !m) return;
+    const s = this.wreck.struct(this.g, 'prop', this.g.props.indexOf(pr)); if (s && !s.n) return; if (this.builtTop('prop_' + pr.kind, 'prop', pr.x, pr.y, pr.flip ? Math.PI : 0, 0, 1, true, s)) return;
+    const c = this.ctx, whole = IMG['mil:prop_' + pr.kind], m = MIL['prop_' + pr.kind], im = whole && this.wreck.sprite(this.g, 'prop', this.g.props.indexOf(pr), whole, pr.flip); if (!im || !m) return;
     const w = m.fw * MIL_K, h = m.fh * MIL_K;
     c.save(); c.translate(pr.x, pr.y); if (pr.flip) c.scale(-1, 1); c.drawImage(im, -w / 2, -m.ay * MIL_K, w, h); c.restore();
   }
@@ -1264,7 +1277,7 @@ export class Renderer {
     if (t.fused) this.fusedAura(t, pw, dy); else if (bm) this.specAura(t, pw, dy, bm.color, !!t.data.hidden);
     if (sel && !t.fused && t.main != null) { const fp = this.g.fusionPartner(t); if (fp) this.fusionLink(t, fp); const rp = this.g.recipePartner(t); if (rp) this.fusionLink(t, rp.o, isDiscovered(rp.r.id) ? towerById(rp.r.id).mark?.color ?? '#c9a6ff' : '#c9a6ff'); }
     if (t.disabled) c.globalAlpha = 0.55;
-    this.topY = t.y - top; this.towerImg(t.data.sprite, t.look, t.x, t.y, t.t.visual, afloat ? this.hull(t) : above ? this.face(t, t.engaged || t.possessedBy >= 0 || t.sinceFire < 1 ? t.aimVis : null, 14, tank ? 0.4 : 1.2) : t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged, ...(tank ? { hull: this.hull(t) } : {}) });
+    this.topY = t.y - top; this.wallT = t.data.id === 'stone_wall' ? t : null; this.towerImg(t.data.sprite, t.look, t.x, t.y, t.t.visual, afloat ? this.hull(t) : above ? this.face(t, t.engaged || t.possessedBy >= 0 || t.sinceFire < 1 ? t.aimVis : null, 14, tank ? 0.4 : 1.2) : t.aimVis, false, t.recoil, (t.uid % 7) * 0.9, { charge: t.charge, since: t.sinceFire, engaged: t.engaged, ...(tank ? { hull: this.hull(t) } : {}) }); this.wallT = null;
     if (t.hypno) { const n = t.hypno.mine.filter((e) => e.alive).length; if (n) this.label(t.x, t.y - 44, '🌀'.repeat(n), '#ff7ae6', 11); }
     c.globalAlpha = 1;
     this.stepPips(t.x, t.y + (tank ? (above ? 60 : 54) : above ? 42 : afloat ? 52 + 38 * bow : big ? 74 : 26), t.data.id, t.up);
@@ -1693,9 +1706,10 @@ export class Renderer {
       if (big || now - m.t > (m.big ? 1.2 : 0.12)) { m.t = now; m.big = big; m.dx = L > 1 ? dx / L : 0; m.dy = L > 1 ? dy / L : 0; } // rapid fire keeps them stirred instead of freezing them at the first frame of every burst
     }
     const since = now - m.t, back = m.big ? 1.5 : 0.75;
-    this.shadowAt(e.x, e.y + R * 0.5, R * 1.3, R * 0.6, 0.42);
-    c.save(); c.lineCap = c.lineJoin = 'round';
+    this.shadowAt(e.x, e.y + R * 0.3, R * 1.2, R * 0.7, 0.3);
+    c.save(); c.lineCap = c.lineJoin = 'round'; const shade = new Path2D();
     const cols = ['#5c080e', '#7a0c13', '#94131b', '#690a13', '#ab1c24', '#820f17'];
+    for (const dark of [true, false]) { if (!dark) { c.globalAlpha = TOP_SHADE; c.strokeStyle = '#000'; c.lineWidth = 6 * sc; c.stroke(shade); c.globalAlpha = 1; } // the heap's shadow first, all of it in one stroke, then the worms
     for (let i = 0; i < count; i++) { // outer worms first, the ones on top of the heap last
       const u = 1 - (i + 0.5) / count, seed = (e.uid * 1.73 + i * 2.39996) % 6.28318, k = (i * 37 % 100) / 100, turn = i % 2 ? 1 : -1;
       const orbit = seed + time * (0.7 + k * 0.8) * turn + Math.sin(time * 1.7 + seed * 3) * 0.35, ring = R * (0.05 + 0.78 * Math.sqrt(u)) * (1 + 0.08 * Math.sin(time * 3 + seed));
@@ -1716,11 +1730,12 @@ export class Renderer {
       const p = this.wormP, curl = (i % 5 === 4 ? turn : -turn) * (1.7 + (i * 53 % 100) / 100 * 1.6), wag = fly > 0.1 ? 0.75 : 0.45; let x = 0, y = 0, mx = 0, my = 0;
       for (let j = 0; j < 6; j++) { p[j * 2] = x; p[j * 2 + 1] = y; mx += x / 6; my += y / 6; const q = dir + Math.PI + curl * (j / 5 - 0.5) + wag * Math.sin(wave - j * 1.3); x += Math.cos(q) * len / 5; y += Math.sin(q) * len / 5 * 0.8; }
       for (let j = 0; j < 6; j++) { p[j * 2] += wx - mx; p[j * 2 + 1] += wy - my; }
+      if (dark) { const H = (up + R * 0.45) / LIFT * 0.5, X = SUN.x * H, Y = up + SUN.y * H; shade.moveTo(p[0] + X, p[1] + Y); for (let j = 1; j < 6; j++) shade.lineTo(p[j * 2] + X, p[j * 2 + 1] + Y); continue; }
       const lw = (3.3 + k * 1.1) * sc, base = e.ally ? '#c934c4' : e.hitFlash > 0 && (m.big || fly > 0.3) ? '#e23b44' : cols[(i * 5 + e.uid) % cols.length];
       this.wormStroke(0, 5, '#22030a', lw * 0.72 + 2 * sc); this.wormStroke(0.7, 3.7, '#22030a', lw + 2 * sc); // thin head and tail, thick middle
       this.wormStroke(0, 5, base, lw * 0.72); this.wormStroke(0.7, 3.7, base, lw);
       c.translate(-0.2 * lw, -0.24 * lw); this.wormStroke(0.9, 3, 'rgba(255,190,190,0.55)', Math.max(0.9, lw * 0.2)); c.translate(0.2 * lw, 0.24 * lw); // wet shine
-    }
+    } }
     c.restore();
     if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.28)'; c.beginPath(); c.ellipse(e.x, e.y, w * 0.48, h * 0.42, 0, 0, 7); c.fill(); }
     this.elemFx(e, w, h, time);
@@ -1742,7 +1757,7 @@ export class Renderer {
   /** t251: a hive nest: it swells out of the ground, breathes, and its throat flares when a brood is about to crawl out. */
   private nest(e: Enemy, time: number) {
     const c = this.ctx, im = IMG.hive_nest; if (!im) return; const m = this.g.map.mpp ?? 0.05, [w, h] = this.fitWH(im, 6.2 / m), k = e.hp / e.maxHp, beat = 0.5 + 0.5 * Math.sin(time * (2.2 + 3 * (1 - k)));
-    const nt = topArt('hive_nest'); if (nt) { this.drawTop(nt, 0, 0, e.x, e.y, 1.127 / m / nt.s.u * (1 + 0.012 * beat) * (0.92 + 0.08 * k), 0, 0, e.hitFlash * 5, undefined, false); this.riftGlow(e.x, e.y - 0.62 * LIFT * 1.127 / m, w * (0.2 + 0.06 * beat), 0.3 + 0.3 * beat, '255,150,50'); this.bar(e.x, e.y - w * 0.56, 44, k, '#ff9a2e', e.uid); return; }
+    const nt = topArt('hive_nest'); if (nt) { const z = 1.127 / m / nt.s.u * (1 + 0.012 * beat) * (0.92 + 0.08 * k), far = 0.9 / m; c.globalAlpha = TOP_SHADE; this.putTop(c, nt, 0, 0, e.x + SUN.x * far, e.y + SUN.y * far, z, true); c.globalAlpha = 1; /* (a low mound hides its own shadow: throw it a little further) */ this.drawTop(nt, 0, 0, e.x, e.y, z, 0, 0, e.hitFlash * 5, undefined, false); this.riftGlow(e.x, e.y - 0.62 * LIFT * 1.127 / m, w * (0.2 + 0.06 * beat), 0.3 + 0.3 * beat, '255,150,50'); this.bar(e.x, e.y - w * 0.56, 44, k, '#ff9a2e', e.uid); return; }
     this.shadowAt(e.x, e.y + h * 0.06, w * 0.52, h * 0.36, 0.45);
     c.save(); c.translate(e.x, e.y + h * 0.42); c.scale(1 + 0.015 * beat, 0.9 + 0.1 * k + 0.02 * beat); c.drawImage(im, -w / 2, -h, w, h); if (e.hitFlash > 0) { c.globalAlpha = Math.min(1, e.hitFlash * 8) * 0.6; c.drawImage(this.fl(im), -w / 2, -h, w, h); } c.restore(); c.globalAlpha = 1;
     this.riftGlow(e.x, e.y - h * 0.2, w * (0.24 + 0.06 * beat), 0.35 + 0.3 * beat, '255,150,50');
