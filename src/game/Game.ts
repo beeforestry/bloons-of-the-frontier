@@ -59,7 +59,7 @@ import { ABILITIES, EMP, HIJACK, NUKE, RALLY, STIM, VET_AURA } from '../data/abi
 /** Anything bugs / acid can hurt. */
 export type Damageable = (Tower | Unit | Building | Barrier) & { takeDamage(g: Game, n: number): void };
 /** t101: first-person (Possess) weapon + foley cues, played only for the local player's possessed tower/troop/monster. */
-export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw' | 'musket' | 'bowdraw' | 'ramrod';
+export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw' | 'slam' | 'thump' | 'musket' | 'bowdraw' | 'ramrod';
 export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: boolean, speed: number, heavy: boolean): void;
   volume?(): number;
   cycleVolume?(): number;

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { SWINGS, bladeAt, type MeleeState, type SwingKind } from '../data/melee';
 import { footPath, stepLen } from './trooper3d';
-import { B, BONES, BIND, J, SHIELD_GRIP, SHIELD_ARM, BLADE_TIP, knightGeometry, knightMats, bladeEnds } from './knightMesh';
+import { B, BONES, BIND, J, SHIELD_GRIP, SHIELD_ARM, BLADE_TIP, HAMMER3D, knightGeometry, paladinGeometry, knightMats, bladeEnds } from './knightMesh';
 export { longswordMesh, heaterShieldMesh } from './knightMesh';
 
 export interface KnightPose { /** ground speed, m/s */ v: number; /** direction of travel relative to facing, rad, 0 = forward, + = right */ dir: number; dt: number; m: MeleeState; /** look up / down, rad */ pitch?: number; /** lies fallen */ down?: boolean | number }
@@ -135,11 +135,11 @@ export class Knight3D {
   private heel = [[0, 0, 0], [0, 0, 0]]; // of a planted foot behind him: pitch, forward and up at the ankle
   private sway = new Float64Array(8); // tassets R, L, skirt front, back: angle, speed
   private qp = new Q(); private qb = new Q(); private qc = new Q(); private qh = new Q(); private S = new V(); private E = new V(); private W = new V(); private G = new V(); private dU = new V(); private dF = new V(); private bd = new V(); private ed = new V(); private pl = new V(); private H = new V(); private hipP = new V(); private off = new V();
-  constructor(readonly lod: 0 | 1 = 0) {
+  constructor(readonly lod: 0 | 1 = 0, readonly kind: 'knight' | 'paladin' = 'knight') {
     for (let i = 0; i < BONES; i++) { const b = new THREE.Bone(); b.position.set(...BIND[i]); this.bones.push(b); this.root.add(b); }
     this.skel = new THREE.Skeleton(this.bones, BIND.map(([x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z)));
-    this.mesh = new THREE.SkinnedMesh(knightGeometry(lod), knightMats()); this.mesh.name = 'knight'; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.boundingSphere = new THREE.Sphere(new V(0.2, 0.95, 0), 2.2); // the sword at full stretch included
-    this.root.add(this.mesh); this.mesh.bind(this.skel, new THREE.Matrix4()); this.root.name = 'knight'; this.sword = this.bones[B.sword]; this.sword.name = 'sword'; this.sword.add(...bladeEnds()); this.bones[B.shield].name = 'shield';
+    this.mesh = new THREE.SkinnedMesh(kind === 'paladin' ? paladinGeometry(lod) : knightGeometry(lod), knightMats()); this.mesh.name = 'knight'; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.boundingSphere = new THREE.Sphere(new V(0.2, 0.95, 0), 2.2); // the sword at full stretch included
+    this.root.add(this.mesh); this.mesh.bind(this.skel, new THREE.Matrix4()); this.root.name = 'knight'; this.sword = this.bones[B.sword]; this.sword.name = 'sword'; this.sword.add(...(kind === 'paladin' ? bladeEnds(HAMMER3D.tip, HAMMER3D.base) : bladeEnds())); this.bones[B.shield].name = 'shield';
     this.update({ v: 0, dir: 0, dt: 0, m: { swing: null, phase: 0, k: 0, block: 0, shield: 1, jolt: 0, parry: 0 } });
   }
   dispose() { this.root.removeFromParent(); this.skel.dispose(); }
