@@ -1804,6 +1804,7 @@ export class Renderer {
         }
         if (k < 0.22) this.additive(this.parts.glow(0xffd890), e.x, e.y, R * 5 * (1 - k * 2), 0, (1 - k / 0.22) * rf);
         if (k < 0.45) { const q = k / 0.45; c.globalAlpha = (1 - q) * 0.8; c.strokeStyle = '#ffe9c0'; c.lineWidth = 5 * (1 - q) + 1; c.beginPath(); c.ellipse(e.x, e.y, R * (0.35 + 0.8 * q), R * (0.35 + 0.8 * q) * 0.94, 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
+        if (!this.fx2dSeen.has(e)) { this.fx2dSeen.add(e); this.fx2d.explosion(e.x, e.y, R * 0.9, true, rf, this.quality >= 2 ? 0.5 : 1); } // reel (a) Effects: missile blasts get the flipbook fireball, smoke plume, embers and scorch too
         { const w = k ** 0.85, dusk = Math.max(0, Math.min(1, (k - 0.12) * 6)); c.globalAlpha = 0.6 * dusk; this.frame(IMG.fx_blast_sh, 4, 4, w, e.x, e.y, R * 3.1 * 1.7); c.globalAlpha = 1; this.frame(IMG.fx_blast, 4, 4, w, e.x, e.y, R * 3.1, 0.56); } break; // (its own light drowns the shadow at first)
       }
       case 'acid': c.globalAlpha = 1; this.additive(IMG.fx_acid, e.x, e.y, (e.r ?? 24) * 2 * (0.6 + k * 0.6), 0, 1 - k); break;

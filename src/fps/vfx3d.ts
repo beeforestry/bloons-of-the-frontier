@@ -33,7 +33,7 @@ function fbm(seed: number, x: number, y: number, tphase: number, oct = 4) {
   return v / norm;
 }
 
-const ATLAS = 4, TILE = 64;
+const ATLAS = 4, TILE = 96;
 let fireTex: THREE.Texture | null = null, smokeTex: THREE.Texture | null = null, glowTex: THREE.Texture | null = null, tongueTex: THREE.Texture | null = null, streakTex: THREE.Texture | null = null, ringTex: THREE.Texture | null = null, scorchTex: THREE.Texture | null = null;
 
 /** 16-frame rolling fireball: hot white core -> yellow -> orange -> deep red -> dark smoke, torn by noise. */
@@ -44,13 +44,16 @@ function fireAtlas() {
     const ox = (f % ATLAS) * TILE, oy = ((f / ATLAS) | 0) * TILE, age = f / 15;
     for (let py = 0; py < TILE; py++) for (let px = 0; px < TILE; px++) {
       const u = (px + 0.5) / TILE * 2 - 1, v = (py + 0.5) / TILE * 2 - 1, d = Math.hypot(u, v);
-      const n = fbm(11, u * 1.6 + 4, v * 1.6 + 4 - age * 0.8, age * 3.2, 4);
-      const edge = d + (n - 0.5) * (0.55 + age * 0.5);
-      const rad = 0.62 + age * 0.34;
-      let a = Math.max(0, Math.min(1, (rad - edge) / 0.28));
+      // domain-warped turbulence so the fireball has torn, licking edges instead of a smooth ball
+      const wx = fbm(5, u * 1.5 + 2, v * 1.5 + 2, age * 2, 3), wy = fbm(9, u * 1.5 + 6, v * 1.5 + 1, age * 2, 3);
+      const n = fbm(11, u * 3.2 + 4 + (wx - 0.5) * 1.6, v * 3.2 + 4 - age * 1.3 + (wy - 0.5) * 1.6, age * 3.2, 5);
+      const n2 = fbm(29, u * 5 + 1, v * 5 + 2 - age * 1.6, age * 4.5, 3);
+      const edge = d + (n - 0.5) * (1.25 + age * 0.7) + (n2 - 0.5) * 0.45;
+      const rad = 0.58 + age * 0.36;
+      let a = Math.max(0, Math.min(1, (rad - edge) / 0.10)); a = a * a * (3 - 2 * a);
       a *= 1 - age * age * 0.75;
       // heat: centre hottest, cools with age
-      let heat = Math.max(0, 1 - edge / rad) * (1 - age * 0.85) + (n - 0.5) * 0.35;
+      let heat = Math.max(0, 1 - edge / rad) * (1 - age * 0.75) + (n - 0.5) * 0.55 + (n2 - 0.5) * 0.25;
       heat = Math.max(0, Math.min(1, heat));
       let r: number, g: number, b: number;
       if (heat > 0.78) { const k = (heat - 0.78) / 0.22; r = 255; g = 225 + 30 * k; b = 140 + 110 * k; }
