@@ -10,28 +10,43 @@ export const TOP = DATA as Record<string, TopSheet>;
 export const TOP_SHARP = 2.1;
 /** How dark a shadow is (the same as the battleship's). */
 export const TOP_SHADE = 0.5;
-export interface TopArt { im: Img; s: TopSheet; half?: Img; used?: number }
+/** A sheet that is here. im = its picture (k = 1: full size, 0.5: only the small copy is kept), half = the small copy, near = when it was last drawn at full size. */
+export interface TopArt { key: string; im: Img; k: number; s: TopSheet; half?: Img; used: number; near: number; tints?: Map<string, TopArt> }
+/** A phone or tablet: from the usual height the small copies are sharp enough, so the big ones are let go until you zoom in. */
+const LEAN = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 /** How many million pixels of sheets are kept at once (4 bytes each): past that, those not drawn for a while go and come back when they are needed. */
-export const TOP_KEEP = { px: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 24e6 : 60e6, idle: 12000 };
+export const TOP_KEEP = { px: LEAN ? 20e6 : 60e6, idle: 12000, near: 4000, far: LEAN ? 0.85 : 0.6 };
 /** The sheet of a unit's look: undefined = on its way (or there is none by that name: ask `TOP` first), null = it can't be had. */
 export function topArt(key: string): TopArt | undefined | null {
   const got = ready.get(key); if (got) { got.used = performance.now(); return got; } const s = TOP[key]; if (!s) return null; const im = lazyImg('top/' + key); if (!im) return im;
-  const t: TopArt = { im, s, used: performance.now() }; ready.set(key, t); tidy(); return t;
+  const now = performance.now(), t: TopArt = { key, im, k: 1, s, used: now, near: LEAN ? now - TOP_KEEP.near + 500 : now }; ready.set(key, t); return t;
 }
 const ready = new Map<string, TopArt>();
-const size = (t: TopArt) => t.im.width * t.im.height * (t.half ? 1.25 : 1);
+const px = (im: Img) => im.width * im.height, size = (t: TopArt): number => px(t.im) + (t.half && t.half !== t.im ? px(t.half) : 0) + [...(t.tints?.values() ?? [])].reduce((n, q) => n + px(q.im), 0);
 /** Pixels held now. */
 export const topHeld = () => { let n = 0; for (const t of ready.values()) n += size(t); return n; };
-function tidy() {
-  let n = topHeld(); if (n <= TOP_KEEP.px) return; const now = performance.now();
-  for (const [k, t] of [...ready].sort((a, b) => a[1].used! - b[1].used!)) { if (n <= TOP_KEEP.px || now - t.used! < TOP_KEEP.idle) break; n -= size(t); ready.delete(k); dropImg('top/' + k); }
+/** Now and then: let big pictures go that nobody looks at up close, and sheets of units that are gone. */
+export function tidyTop() {
+  const now = performance.now(); if (LEAN) for (const t of ready.values()) if (t.k === 1 && now - t.near > TOP_KEEP.near) { t.im = halfOf(t); t.k = 0.5; dropImg('top/' + t.key); }
+  let n = topHeld(); if (n <= TOP_KEEP.px) return;
+  for (const [k, t] of [...ready].sort((a, b) => a[1].used - b[1].used)) { if (n <= TOP_KEEP.px || now - t.used < TOP_KEEP.idle) break; n -= size(t); ready.delete(k); dropImg('top/' + k); }
 }
 /** The sheet at half size, for when the map is seen from far: calmer edges and less to draw (made once). */
 export function halfOf(t: TopArt): Img {
-  if (t.half) return t.half; const b = document.createElement('canvas'); b.width = Math.ceil(t.im.width / 2); b.height = Math.ceil(t.im.height / 2); const x = b.getContext('2d')!; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(t.im, 0, 0, t.im.width / 2, t.im.height / 2); return (t.half = b);
+  if (t.half) return t.half; if (t.k < 1) return (t.half = t.im); const b = document.createElement('canvas'); b.width = Math.ceil(t.im.width / 2); b.height = Math.ceil(t.im.height / 2); const x = b.getContext('2d')!; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(t.im, 0, 0, t.im.width / 2, t.im.height / 2); return (t.half = b);
 }
-/** After a GPU reset the half size copies come back blank. */
-export function clearTopCache() { for (const t of ready.values()) t.half = undefined; }
+/** The picture to draw from and its scale. `size` = screen px per picture px. */
+export function pick(t: TopArt, size: number): [Img, number] {
+  if (size < TOP_KEEP.far) return [halfOf(t), 0.5]; t.near = performance.now();
+  if (t.k < 1 && ready.get(t.key) === t) { const im = lazyImg('top/' + t.key); if (im) { t.im = im; t.k = 1; } } return [t.im, t.k]; // (zoomed in: the big one comes back, the small one serves until then)
+}
+/** The same unit in another colour (hypnotized), made from the small copy. */
+export function tinted(t: TopArt, col: string, a = 0.55): TopArt {
+  const m = (t.tints ??= new Map()), got = m.get(col); if (got) return got; const im = halfOf(t), b = document.createElement('canvas'); b.width = im.width; b.height = im.height; const x = b.getContext('2d')!;
+  x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = a; x.fillStyle = col; x.fillRect(0, 0, b.width, b.height); const q: TopArt = { key: t.key + col, im: b, half: b, k: 0.5, s: t.s, used: 0, near: 0 }; m.set(col, q); return q;
+}
+/** After a GPU reset the copies come back blank. */
+export function clearTopCache() { for (const [k, t] of ready) { t.half = undefined; t.tints = undefined; if (t.k < 1) ready.delete(k); } }
 /** The picture for a pose and a heading, and how far it still has to be turned (rad). */
 export function topFrame(s: TopSheet, pose: number, heading: number): { i: number; turn: number } {
   const st = (Math.PI * 2) / s.n, q = heading / st, k = Math.round(q); return { i: Math.max(0, Math.min(s.c - 1, pose)) * s.n + (((k % s.n) + s.n) % s.n), turn: (q - k) * st };

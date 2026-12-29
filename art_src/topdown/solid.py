@@ -72,7 +72,7 @@ rig = None
 if key.startswith('marine'):
     hip = V((-0.08, 0, 1.56)); leg_ = {}
     for k in (1, -1): q = 0.62 if k > 0 else -0.75; ft = V((q * 0.75 - 0.02, k * 0.36, 0.16)); hj = hip + V((0, k * 0.17, -0.10)); leg_[k] = (hj, M.ik(hj, ft + V((-0.05, 0, 0.06)), 0.78, 0.80, (1, k * 0.25, 0)), ft + V((-0.05, 0, 0.06)))
-    g = lambda p: [round(float(c), 4) for c in G(p)]; rig = {n: [g(leg_[-1][i]), g(leg_[1][i])] for i, n in enumerate('HKA')}; rig.update(fd=[[1, 0, 0]] * 2, fu=[[0, 1, 0]] * 2, ha=round((leg_[1][2].z - OFF.z) * SC, 4), ball=round(0.24 * SC, 4), heel=round(0.12 * SC, 4), twist=0.05, lean=0.05, eye=g((0.62, 0, 2.95)))
+    g = lambda p: [round(float(c), 4) for c in G(p)]; rig = {n: [g(leg_[-1][i]), g(leg_[1][i])] for i, n in enumerate('HKA')}; rig.update(fd=[[1, 0, 0]] * 2, fu=[[0, 1, 0]] * 2, ha=round((leg_[1][2].z - OFF.z) * SC, 4), ball=round(0.38 * SC, 4), heel=round(0.14 * SC, 4), twist=0.05, lean=0.05, eye=g((0.62, 0, 2.95)))
     ln = min((leg_[k][1] - leg_[k][0]).length + (leg_[k][2] - leg_[k][1]).length for k in (1, -1)) * SC; rig['drop'] = round(min(0.09, max(-0.04, rig['H'][0][1] - (math.sqrt(ln * ln - 0.16) + rig['ha'] + 0.056))), 4)
 def seg(p, a, b): d = b - a; t = max(0, min(1, (p - a).dot(d) / d.length_squared)); return (p - a - d * t).length, t
 def marks(l, P, name):

@@ -10,7 +10,7 @@ import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
 import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
-import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, clearTopCache, fromAbove, halfOf, topArt, topFrame, towerTop, type TopArt } from './topArt';
+import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, clearTopCache, fromAbove, pick, tidyTop, tinted, topArt, topFrame, towerTop, type TopArt } from './topArt';
 import { NUKE } from '../data/abilities';
 import { buildMark, PATHS, upCount, type Up } from '../data/paths';
 import { isDiscovered } from '../data/recipes';
@@ -209,11 +209,12 @@ export class Renderer {
   pan(dxScreen: number, dyScreen: number) { this.cam.x += dxScreen / this.cam.zoom; this.cam.y += dyScreen / this.cam.zoom; this.clamp(); }
 
   private nightL: NightLight | null = null;
+  private tidyT = 0;
   draw(v: ViewState) {
     const { ctx: c, g } = this;
     const now = performance.now(), rdt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0.016; this.lastT = now;
     const gdt = g.paused ? 0 : rdt * g.speed * (g.slowT > 0 ? DEATH_TUNE.bossSlow.k : 1);
-    if (this.lost) return;
+    if (this.lost) return; if (now - this.tidyT > 1000) { this.tidyT = now; tidyTop(); }
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.filter = 'none';
     c.fillStyle = '#141a14'; c.fillRect(0, 0, this.canvas.width, this.canvas.height);
     const z = this.cam.zoom * this.dpr;
@@ -932,17 +933,17 @@ export class Renderer {
   private putTop(c: CanvasRenderingContext2D, t: TopArt, pose: number, heading: number, x: number, y: number, k: number, sh = false) { this.putCell(c, t, topFrame(t.s, pose, heading), x, y, k, sh); }
   private putCell(c: CanvasRenderingContext2D, t: TopArt, f: { i: number; turn: number }, x: number, y: number, k: number, sh = false) {
     const o = ((sh ? t.s.c * t.s.n : 0) + f.i) * 6, r = t.s.r, w = r[o + 2], h = r[o + 3], q = sh ? 2 * k : k; if (!(w > 0)) return;
-    c.save(); c.translate(x, y); if (Math.abs(f.turn) > 0.004) c.rotate(f.turn); const far = c === this.ctx && k * this.sk * this.cam.zoom * this.dpr < 0.6, z = far ? 0.5 : 1; c.drawImage(far ? halfOf(t) : t.im, r[o] * z, r[o + 1] * z, w * z, h * z, r[o + 4] * k, r[o + 5] * k, w * q, h * q); c.restore();
+    c.save(); c.translate(x, y); if (Math.abs(f.turn) > 0.004) c.rotate(f.turn); const [im, z] = c === this.ctx ? pick(t, k * this.sk * this.cam.zoom * this.dpr) : [t.im, t.k] as const; c.drawImage(im, r[o] * z, r[o + 1] * z, w * z, h * z, r[o + 4] * k, r[o + 5] * k, w * q, h * q); c.restore();
   }
   /** A unit from above: soft dark where it touches the ground, its shadow down the sun's way, then itself. `up` = px it flies above the ground. Lit up when it is hit. */
   private drawTop(t: TopArt, pose: number, heading: number, x: number, y: number, k: number, wide: number, up = 0, flash = 0, col?: string, feet = true) {
     const c = this.ctx, ga = c.globalAlpha, plain = !feet && this.quality >= 2; if (!feet && this.quality) heading = Math.round(heading / (TAU / t.s.n)) * (TAU / t.s.n); // (a slow device: bugs turn in steps, then their shadow is a plain spot)
     if (plain || (!up && feet)) this.shadowAt(x + SUN.x * up, y + SUN.y * up, wide * 0.42, wide * 0.34, 0.34);
-    if (!plain) { c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; } y -= up * LIFT; if (col) t = { im: tintOf(t.im, col), s: t.s }; this.putTop(c, t, pose, heading, x, y, k);
+    if (!plain) { c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; } y -= up * LIFT; if (col) t = tinted(t, col); this.putTop(c, t, pose, heading, x, y, k);
     if (flash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * Math.min(1, flash); this.putTop(c, t, pose, heading, x, y, k); c.globalCompositeOperation = 'source-over'; c.globalAlpha = ga; }
   }
   /** One picture cut out of its sheet (the bits a dead bug breaks into). */
-  private cutTop(t: TopArt): HTMLCanvasElement { const [x, y, w, h] = t.s.r, b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d')!.drawImage(t.im, x, y, w, h, 0, 0, w, h); return Object.assign(b, { src: 'cut:' + (t.im as HTMLImageElement).src }); }
+  private cutTop(t: TopArt): HTMLCanvasElement { const [x, y, w, h] = t.s.r, b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d')!.drawImage(t.im, x * t.k, y * t.k, w * t.k, h * t.k, 0, 0, w, h); return Object.assign(b, { src: 'cut:' + t.key }); }
   /** A round glow on the ground under a tower seen from above. */
   private groundGlow(x: number, y: number, r: number, col: string, a = '66') { const c = this.ctx, gr = c.createRadialGradient(x, y, 4, x, y, r); gr.addColorStop(0, col + a); gr.addColorStop(1, col + '00'); c.fillStyle = gr; c.beginPath(); c.ellipse(x, y, r, r * TIDE.squash, 0, 0, 7); c.fill(); }
   /** Which way somebody on the map faces: a new tower looks towards you, turns to its target and stays that way. */
@@ -1623,7 +1624,7 @@ export class Renderer {
   private riftWreck(w: Wreck, dt: number) {
     const im0 = body('rift_carrier'); if (!im0) return; const c = this.ctx, gh = standH(this.g.map, w.x, w.y), up = Math.max(0, w.alt - gh), k = Math.min(1, w.t / w.dur), lift = w.down ? 0 : this.riftLift(up) * Math.min(1, up / 3), [W, H] = this.fitWH(im0, 190), flip = Math.cos(w.ang) < -0.05, s = flip ? -1 : 1, y = w.y - lift;
     const age = w.t - w.dur, gone = Math.max(0, Math.min(1, (age - RIFT.wreckS + 1.4) / 1.4)), im = w.down ? tintOf(im0, '#120c14', 0.62) : im0;
-    const tw = topArt('rift_carrier'); if (tw) { const q = RIFTTOP.ppu / tw.s.u, a = w.ang + (w.down ? 0.5 : k * 1.1 + Math.sin(w.t * 9) * 0.08), far = lift / LIFT * FLY; c.save(); c.globalAlpha = (1 - gone) * TOP_SHADE; this.putTop(c, tw, 0, a, w.x + SUN.x * far, w.y + SUN.y * far * 0.6, q, true); c.globalAlpha = 1 - gone; this.putTop(c, w.down ? { im: tintOf(tw.im, '#120c14', 0.62), s: tw.s } : tw, 0, a, w.x, y, q); c.restore(); }
+    const tw = topArt('rift_carrier'); if (tw) { const q = RIFTTOP.ppu / tw.s.u, a = w.ang + (w.down ? 0.5 : k * 1.1 + Math.sin(w.t * 9) * 0.08), far = lift / LIFT * FLY; c.save(); c.globalAlpha = (1 - gone) * TOP_SHADE; this.putTop(c, tw, 0, a, w.x + SUN.x * far, w.y + SUN.y * far * 0.6, q, true); c.globalAlpha = 1 - gone; this.putTop(c, w.down ? tinted(tw, '#120c14', 0.62) : tw, 0, a, w.x, y, q); c.restore(); }
     if (!w.down && !tw) this.shadowAt(w.x, w.y + 6, W * (0.22 + 0.16 * k), W * (0.08 + 0.06 * k), 0.2 + 0.25 * k);
     if (!tw) { c.save(); c.globalAlpha = 1 - gone; c.translate(w.x, y - (w.down ? H * 0.16 : 0)); c.rotate(s * (w.down ? 0.3 : k * 0.62 + Math.sin(w.t * 9) * 0.05)); if (flip) c.scale(-1, 1); if (w.down) c.scale(1, 0.86); c.drawImage(im, -W / 2, -H / 2, W, H); c.restore(); }
     const burn = w.down ? Math.max(0, 1 - age / 3.2) : 1, rnd = () => Math.random() - 0.5;
