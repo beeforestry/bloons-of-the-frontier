@@ -2719,7 +2719,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
       if (c === '#ff5a3a') { // t257: the walker's laser leaves the muzzle of the gun on its back and burns where it ends
         const w = g.enemies.find((q) => q.alive && q.data.id === 'boss_scarab' && Math.hypot(q.x - e.x, q.y - e.y) < 3), m = w && this.bossModels.get(w), B = m?.userData.size as { x: number; h: number } | undefined, dx = (e.x2 - e.x) / L, dz = (e.y2 - e.y) / L;
-        if (w && m && B) { const k = m.scale.x; a.set(w.x * S + dx * B.x * 0.86 * k, m.position.y + B.h * 0.8 * k, w.y * S + dz * B.x * 0.86 * k); }
+        if (w && m && B) { const k = m.scale.x; a.set(w.x * S + dx * B.x * 0.86 * k, m.position.y + B.h * 0.745 * k, w.y * S + dz * B.x * 0.86 * k); }
         const y1 = gh(e.x2, e.y2); b.set(e.x2 * S, y1 + 0.3, e.y2 * S); F.beam(a, b, 0xffe0c8, 0.1, 0.16, 'beam'); if ((b.x - this.camera.position.x) ** 2 + (b.z - this.camera.position.z) ** 2 < 90 * 90) this.atk.fxs.burn(b.x, y1, b.z, dx, dz, (this.atk.at(w ?? (this.obj as Enemy))?.k === 'sweep' ? 0.8 : 1.4));
       }
       const round = /^#(ffe08a|fff6d0|ffb35a)$/.test(c), col = /^#(c8f0ff|9adfff|7ec8ff)$/.test(c) ? 0x4ab0ff : /^#(ff4040|ff3355|ff5040)$/.test(c) ? 0xff1c24 : jag ? 0x5cc4ff : /^#[0-9a-f]{6}$/.test(c) ? parseInt(c.slice(1), 16) : 0xffe08a;
@@ -3029,7 +3029,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
         const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh, bx = (m.userData.size ?? BOX1) as { x: number; h: number }, BL = bx.x * k, BH = bx.h * k;
         if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, id === 'bramble' ? this.hover(e, gh, g.paused ? 0 : dt) : gh, z, k, null, dt, BL); // walkers: smooth turn + flinch (no step bob on giants)
-        else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); if (tk) this.atk.rigid(m, tk.pose, BL, k * 0.45); }
+        else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); if (tk) this.atk.rigid(m, tk.pose, BL, k * 0.9); }
         this.atk.bend(m.userData.bends as Bend[] | undefined, tk && tk.pose, !!m.userData.arm); if (tk) this.atk.fx(e, x, CENTRED_GLB.has(glb ?? '') ? yy : gh, z, e === me ? this.bodyAng : e.ang, BL, BH, cam, e === me); // t257
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (m.userData.arm) this.giant(e, m, k, dt);
