@@ -91,8 +91,6 @@ export class Tower implements Buffable, Garrisonable {
   possessedBy = -1;
   /** t57 relocatable vehicles: destination while driving / flying. */
   moveTo: { x: number; y: number } | null = null;
-  /** Player cancelled auto-chase with a manual move until arrival. */
-  chaseHold = false;
   /** t104: fused super-tower (two towers with the same finished path merged). */
   fused = false;
   /** t105 proximity bonus from adjacent towers (src/systems/Proximity.ts). */
@@ -163,7 +161,7 @@ export class Tower implements Buffable, Garrisonable {
     this.attachModules(); this.cover?.aura.refresh(); this.flora?.aura.refresh();
   }
 
-  orderMove(x: number, y: number) { this.moveTo = { x, y }; this.chaseHold = true; this.slide = null; }
+  orderMove(x: number, y: number) { this.moveTo = { x, y }; this.slide = null; }
   /** Buy the next step of path `p` (none given = the plan). */
   upgrade(g: Game, p?: number): boolean {
     const path = p ?? this.plan; if (path == null || !this.canUp(path) || this.disabled || !this.alive) return false;
@@ -280,40 +278,21 @@ export class Tower implements Buffable, Garrisonable {
     this.hypno?.update(this, g, dt);
     this.zone?.update(this, g, dt);
   }
-  /** Drive / fly toward moveTo; gunships with Hunter Patrol auto-chase when idle. */
+  /** Drive toward moveTo. */
   private updateMove(g: Game, dt: number) {
     const d = this.data;
     if (!d.movable) return;
-    // Hunter Patrol auto-chase: pick the furthest-along enemy in a wide bubble when no manual order.
-    if (!this.moveTo && this.t.combat?.chase && d.airborne && !this.chaseHold && !this.disabled && !this.manual) {
-      let best: { x: number; y: number; score: number } | null = null;
-      for (const e of g.enemies) {
-        if (!e.alive) continue;
-        const dist = Math.hypot(e.x - this.x, e.y - this.y);
-        if (dist > 900) continue;
-        const score = e.progress * 1e6 - dist;
-        if (!best || score > best.score) best = { x: e.x, y: e.y, score };
-      }
-      if (best && Math.hypot(best.x - this.x, best.y - this.y) > 40) {
-        // hover slightly offset so we don't sit on the lane centre
-        const nl = g.nearestLane(best);
-        const ang = nl.dist > 1 ? Math.atan2(best.y - this.y, best.x - this.x) : (best.x > this.x ? 0 : Math.PI);
-        // the nearest place beside them where it may stop (not over the road itself); nearer than where it is now, or it stays
-        const far = Math.hypot(best.x - this.x, best.y - this.y);
-        search: for (const off of [50, 80, 110, 150]) { if (off > far - 20) break; for (const da of [0, 0.8, -0.8, 1.6, -1.6]) { const tx = best.x - Math.cos(ang + da) * off, ty = best.y - Math.sin(ang + da) * off; if (g.spotOk(d.id, tx, ty, this)) { this.moveTo = { x: tx, y: ty }; break search; } } }
-      }
-    }
-    if (!this.moveTo) { this.chaseHold = false; return; }
+    if (!this.moveTo) return;
     const spd = (d.moveSpeed ?? 60) * (1 + (this.t.combat?.drive ?? 0));
     const dx = this.moveTo.x - this.x, dy = this.moveTo.y - this.y, dist = Math.hypot(dx, dy);
     if (dist < 6) {
-      this.x = this.moveTo.x; this.y = this.moveTo.y; this.moveTo = null; this.chaseHold = false;
+      this.x = this.moveTo.x; this.y = this.moveTo.y; this.moveTo = null;
       g.grid.releaseOwner(this); this.cell = g.grid.worldToCell(this); g.occupyTower(this); g.losVer++;
       return;
     }
     const step = Math.min(dist, spd * dt), nx = this.x + (dx / dist) * step, ny = this.y + (dy / dist) * step;
-    // refuse to drive into an illegal cell mid-path (tank into water, etc.); what flies only needs a legal place to stop at
-    if (!d.airborne && !g.spotOk(d.id, nx, ny, this) && dist > 40) {
+    // refuse to drive into an illegal cell mid-path (tank into water, etc.)
+    if (!g.spotOk(d.id, nx, ny, this) && dist > 40) {
       // try a slight lateral nudge
       const px = -dy / dist, py = dx / dist;
       let ok = false;
@@ -321,13 +300,13 @@ export class Tower implements Buffable, Garrisonable {
         const qx = nx + px * s, qy = ny + py * s;
         if (g.spotOk(d.id, qx, qy, this)) { this.x = qx; this.y = qy; ok = true; break; }
       }
-      if (!ok) { this.moveTo = null; this.chaseHold = false; return; }
+      if (!ok) { this.moveTo = null; return; }
     } else { this.x = nx; this.y = ny; }
-    if (!d.airborne) this.aim = Math.atan2(dy, dx);
-    if (Math.random() < dt * (d.airborne ? 8 : 14)) g.fx({ kind: 'dust', x: this.x + (Math.random() - 0.5) * 20, y: this.y + 14, r: d.airborne ? 8 : 12, color: d.airborne ? '#cfe6ff' : '#cdb58a', dur: 0.35 });
+    this.aim = Math.atan2(dy, dx);
+    if (Math.random() < dt * 14) g.fx({ kind: 'dust', x: this.x + (Math.random() - 0.5) * 20, y: this.y + 14, r: 12, color: '#cdb58a', dur: 0.35 });
     // refresh occupancy every ~0.25s of travel
     if (((this.uid + (g.time * 4) | 0) % 1) === 0) { /* noop keep lint quiet */ }
-    const cell = g.grid.worldToCell(this); if (d.airborne) return; // (in the air it takes no ground: its old place is given up when it arrives)
+    const cell = g.grid.worldToCell(this);
     if (cell.c !== this.cell.c || cell.r !== this.cell.r) {
       g.grid.releaseOwner(this); this.cell = cell; g.occupyTower(this); g.losVer++;
     }
