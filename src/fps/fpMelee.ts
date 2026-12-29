@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { SWINGS, bladeAt, type MeleeState, type SwingKind } from '../data/melee';
 import { matQuality } from './mats';
+import { HandMats, handsReady, type Hand } from './fpHands';
+import { gripHand, mirrored, relaxed } from './gripHands';
 import { ARM, BONE, Forge, LONGSWORD, N_BONES, SHIELD, SHORTSWORD, cuff, gauntlet, glove, gloveCuff, heater, longsword, newLook, offHand, rerebrace, shortsword, sleeve, vambrace, type V3 } from './blades';
 
 export type BladeOwner = 'knight' | 'soldier';
@@ -84,16 +86,18 @@ export class FpMelee {
   private knight: boolean; private len: { base: number; tip: number };
   private t = 0; private key = ''; private lastK = 0; private k0 = 0; private run = 0; private walk = 0; private jolt = 0; private parry = 0; private guard = 0; /** the guard as the arms manage it: never faster than an arm */ private lift = 0; private brk = 0; private hold = 0; private brace = 0;
   private sword = pose(); private board = pose(); private hand2 = pose(); private cs = new Carry(); private cb = new Carry();
+  private fist: Hand | null = null; private off: Hand | null = null;
   private wrist = new THREE.Vector3(); private elbow = new THREE.Vector3(); private qF = new THREE.Quaternion();
 
   constructor(readonly owner: BladeOwner, o: { sleeve?: number } = {}) {
     const f = new Forge(); this.knight = owner === 'knight'; this.group.name = 'fpmelee_' + owner;
     if (this.knight) { longsword(f); gauntlet(f, BONE.hand, false); cuff(f, BONE.cuff); vambrace(f, BONE.fore); rerebrace(f, BONE.upper); heater(f); rerebrace(f, BONE.upperL); this.len = LONGSWORD; }
-    else { shortsword(f); glove(f, BONE.hand, false); gloveCuff(f, BONE.cuff); sleeve(f, BONE.fore, BONE.upper, o.sleeve ?? 0x474b34); offHand(f, BONE.left); gloveCuff(f, BONE.cuffL); sleeve(f, BONE.foreL, BONE.upperL, o.sleeve ?? 0x474b34, 20); this.len = SHORTSWORD; }
+    else { shortsword(f); if (!handsReady()) { glove(f, BONE.hand, false); gloveCuff(f, BONE.cuff); offHand(f, BONE.left); gloveCuff(f, BONE.cuffL); } sleeve(f, BONE.fore, BONE.upper, o.sleeve ?? 0x474b34); sleeve(f, BONE.foreL, BONE.upperL, o.sleeve ?? 0x474b34, 20); this.len = SHORTSWORD; }
     // sleeves are modelled on a straight arm, so the upper arm's bone starts at the elbow of that; armour is modelled on each bone
     const inv = this.bones.map((_, i) => !this.knight && (i === BONE.upper || i === BONE.upperL) ? new THREE.Matrix4().makeTranslation(0, -ARM.fore, 0) : new THREE.Matrix4());
     this.skeleton = new THREE.Skeleton(this.bones, inv); this.tris = f.tris; for (const m of f.build(this.skeleton, this.look)) this.group.add(m); this.group.add(this.tip, this.base);
     for (const b of this.bones) b.matrixAutoUpdate = false;
+    if (!this.knight && handsReady()) { const m = new HandMats({ glove: 'tac', sleeve: 0xffffff }); this.fist = gripHand('sword.grip', 'R', m); this.off = gripHand('sword.grip', 'L', m); for (const h of [this.fist, this.off]) if (h) { const g = new THREE.Group(); g.matrixAutoUpdate = false; h.bare(); g.add(h.group); this.group.add(g); } } // the arm's own sleeve bends at the elbow
   }
 
   /** The blade in the release of a blow (k 0..1; a little beyond 1 it carries on): grip, direction, leading edge. */
@@ -168,7 +172,7 @@ export class FpMelee {
     wob(vp, (c * 0.010 * wk + c * 0.030 * rn) * nar + b2 * 0.0015 * still, br * 0.0035 * still - up * 0.012 * wk - (up * 0.022 + s * 0.018) * rn, (s * 0.008 * wk + s * 0.055 * rn) * nar + (jl * 0.075 - pr * 0.13) * g, br * 0.010 * still + s * 0.018 * wk + s * 0.16 * rn + jl * 0.16 * g - pr * 0.10 * g, c * 0.014 * wk + b2 * 0.008 * still + c * 0.05 * rn, c * 0.022 * wk + b2 * 0.010 * still + (jl * 0.10 + pr * 0.16) * g);
     if (this.knight) wob(vp, 0, -0.02 * jl, 0.03 * jl - 0.035 * pr, 0.05 * jl - 0.12 * pr, 0, 0.06 * pr);
     const hand = this.bones[BONE.hand].matrixWorld.compose(vp.p, vp.q, A.set(1, 1, 1)); this.tip.position.set(0, this.len.tip, 0).applyMatrix4(hand); this.base.position.set(0, this.len.base, 0).applyMatrix4(hand); this.tip.quaternion.copy(vp.q); this.base.quaternion.copy(vp.q);
-    this.arm(this.wrist.set(...ARM.wrist).applyMatrix4(hand), vp.q, 1, P ? 0.16 : 0.20, [BONE.cuff, BONE.fore, BONE.upper]);
+    this.arm(this.wrist.set(...ARM.wrist).applyMatrix4(hand), vp.q, 1, P ? 0.16 : 0.20, [BONE.cuff, BONE.fore, BONE.upper]); this.glove(this.fist, hand, 0);
     if (this.knight) {
       const o = pose(); o.p.copy(bd.p); o.q.copy(bd.q); const G = this.guard, sag = this.brk;
       wob(o, (-c * 0.008 * wk - c * 0.02 * rn) * nar, br * 0.004 * still * (1 - G * 0.5) - (1 - up) * 0.012 * wk - (1 - up) * 0.02 * rn - jl * 0.022, jl * 0.105 - pr * 0.16 * G - s * 0.05 * rn, br * 0.008 + jl * 0.17 - pr * 0.10 * G, -c * 0.015 * wk + jl * 0.10, -c * 0.014 * wk + b2 * 0.006 + jl * 0.045 + sag * 0.05 * Math.sin(t * 2.3) + pr * 0.05);
@@ -184,7 +188,12 @@ export class FpMelee {
     const o = this.hand2, a = AWAY[P]; o.p.copy(a.p); o.q.copy(a.q);
     if (this.brace > 0.001) { const w = pose(); w.p.set(-0.004, P ? 0.30 : 0.47, -0.004).applyMatrix4(hand); w.q.setFromRotationMatrix(hand).multiply(QB.setFromEuler(EU.set(Math.PI, 0, 0.22))); blend(o, w, this.brace, o); }
     if (this.hold > 0.001) { const w = pose(); QA.setFromRotationMatrix(hand); this.look.uCurl.value = sm(0.2, 0.95, this.hold); w.p.set(-0.002, -0.088, 0).applyMatrix4(hand); w.q.copy(QA).multiply(QB.setFromEuler(EU.set(0.06, 0.35, 0.05))); blend(o, w, this.hold, o); }
-    const lm = this.bones[BONE.left].matrixWorld.compose(o.p, o.q, A.set(1, 1, 1)); this.arm(this.wrist.set(ARM.wrist[0], ARM.wrist[1], -ARM.wrist[2]).applyMatrix4(lm), o.q, -1, P ? 0.16 : 0.20, [BONE.cuffL, BONE.foreL, BONE.upperL]);
+    const lm = this.bones[BONE.left].matrixWorld.compose(o.p, o.q, A.set(1, 1, 1)); this.arm(this.wrist.set(ARM.wrist[0], ARM.wrist[1], -ARM.wrist[2]).applyMatrix4(lm), o.q, -1, P ? 0.16 : 0.20, [BONE.cuffL, BONE.foreL, BONE.upperL]); this.glove(this.off, lm, this.look.uCurl.value);
+  }
+  /** The jointed hand goes where the fist is; `shut`: how far the left one is closed. */
+  private glove(h: Hand | null, at: THREE.Matrix4, shut: number) {
+    if (!h) return; const g = h.group.parent!; g.matrix.copy(at); g.matrixWorldNeedsUpdate = true; M4.copy(at).invert(); A.copy(this.elbow).applyMatrix4(M4); const e: V3 = [A.x, A.y, A.z];
+    if (h.side === 'R') { const p = h.pose; p.e = e; h.set(p); } else { const c = mirrored('sword.grip'); h.set({ ...relaxed(c), e }, { ...c, e }, shut); }
   }
   dispose(): void { this.group.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); this.skeleton.dispose(); this.group.removeFromParent(); }
 }

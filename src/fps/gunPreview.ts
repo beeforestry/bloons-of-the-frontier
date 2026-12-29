@@ -17,7 +17,7 @@ export function gunPreview(cv: HTMLCanvasElement): { show(l: GunLook, kind?: FpG
   };
   raf = requestAnimationFrame(frame);
   return {
-    show(l, kind = 'carbine') { drop(); const g = fpGun(kind, l).group; for (const n of ['glove', 'cloth', 'pad']) { const o = g.getObjectByName('fpgun_' + n); if (o) o.visible = false; } const holder = new THREE.Group(); g.position.set(0, 0.02, 0.1); holder.add(g); holder.rotation.y = Math.PI / 2; turn.add(holder); },
+    show(l, kind = 'carbine') { drop(); const g = fpGun(kind, l, true).group; for (const o of [...g.children]) if (o.userData.glove) g.remove(o); for (const n of ['glove', 'cloth', 'pad']) { const o = g.getObjectByName('fpgun_' + n); if (o) o.visible = false; } const holder = new THREE.Group(); g.position.set(0, 0.02, 0.1); holder.add(g); holder.rotation.y = Math.PI / 2; turn.add(holder); },
     dispose() { cancelAnimationFrame(raf); drop(); env.dispose(); r.dispose(); r.forceContextLoss(); },
   };
 }

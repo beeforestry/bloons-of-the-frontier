@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assetUrl } from '../assetUrl';
+import { handsReady } from './fpHands';
+import { fitted, GunHands } from './gripHands';
 import { CAMOS, RETICLES, type CamoId, type ReticleId } from '../data/looks';
 
 export type FpGunKind = 'carbine' | 'marksman' | 'heavy';
@@ -197,10 +199,11 @@ export function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; swe
   lathe('cloth', sl, 0.06);
 }
 
-export interface FpGun { group: THREE.Group; muzzle: THREE.Vector3; /** height of the sight line above the origin */ sight: number; base: V3; phoneBase: V3; /** where it sits while aiming, if not with a sight at the eye */ aim?: V3 }
+export interface FpGun { group: THREE.Group; mag?: THREE.Group; /** jointed hands, when they could be loaded */ hands?: GunHands; muzzle: THREE.Vector3; /** height of the sight line above the origin */ sight: number; base: V3; phoneBase: V3; /** where it sits while aiming, if not with a sight at the eye */ aim?: V3 }
 
-export function fpGun(kind: FpGunKind, o: GunLook = {}): FpGun {
-  const k = new Kit(), hv = kind === 'heavy', mk = kind === 'marksman', body: Mat = mk ? 'tan' : 'poly', W = hv ? 0.046 : 0.036, B = 0.03; // B = bore height
+/** `bare`: without the hands modelled here (fpHands.ts puts its own on). The magazine is a group of its own, so a hand can take it out. */
+export function fpGun(kind: FpGunKind, o: GunLook = {}, bare = handsReady()): FpGun {
+  const k = new Kit(), mz = new Kit(), hv = kind === 'heavy', mk = kind === 'marksman', body: Mat = mk ? 'tan' : 'poly', W = hv ? 0.046 : 0.036, B = 0.03; // B = bore height
   const front = hv ? -0.33 : mk ? -0.42 : -0.34, muzzle = hv ? -0.47 : mk ? -0.66 : -0.475;
   // receivers
   k.side('steel', [[0.085, 0.012], [-0.115, 0.012], [-0.115, 0.05], [-0.1, 0.054], [0.078, 0.054], [0.085, 0.048]], W);
@@ -220,13 +223,13 @@ export function fpGun(kind: FpGunKind, o: GunLook = {}): FpGun {
   const gx = 0.03; k.side(body === 'tan' ? 'tan' : 'poly', [[gx - 0.006, -0.008], [gx + 0.032, -0.006], [gx + 0.04, -0.016], [gx + 0.042, -0.05], [gx + 0.058, -0.104], [gx + 0.052, -0.112], [gx + 0.02, -0.114], [gx + 0.014, -0.106], [gx + 0.006, -0.06], [gx - 0.004, -0.03]], 0.031, { bevel: 0.0075, wear: 1.15 });
   // magazine
   if (hv) { // drum with an energy window
-    k.side('poly', [[-0.03, -0.045], [-0.09, -0.05], [-0.094, -0.08], [-0.03, -0.075]], 0.028, { bevel: 0.003 });
-    k.add('steel', new THREE.CylinderGeometry(0.052, 0.052, 0.05, 32).rotateZ(Math.PI / 2).translate(0, -0.118, -0.062), 1); for (const s of [-1, 1]) { k.add('poly', new THREE.CylinderGeometry(0.043, 0.047, 0.006, 32).rotateZ(s * -Math.PI / 2).translate(s * 0.027, -0.118, -0.062), 1.3); k.add('glow', new THREE.TorusGeometry(0.029, 0.0022, 6, 32).rotateY(Math.PI / 2).translate(s * 0.0305, -0.118, -0.062)); k.pin('bright', 0.007, s > 0 ? 0.028 : -0.033, s > 0 ? 0.033 : -0.028, -0.118, -0.062); }
+    mz.side('poly', [[-0.03, -0.045], [-0.09, -0.05], [-0.094, -0.08], [-0.03, -0.075]], 0.028, { bevel: 0.003 });
+    mz.add('steel', new THREE.CylinderGeometry(0.052, 0.052, 0.05, 32).rotateZ(Math.PI / 2).translate(0, -0.118, -0.062), 1); for (const s of [-1, 1]) { mz.add('poly', new THREE.CylinderGeometry(0.043, 0.047, 0.006, 32).rotateZ(s * -Math.PI / 2).translate(s * 0.027, -0.118, -0.062), 1.3); mz.add('glow', new THREE.TorusGeometry(0.029, 0.0022, 6, 32).rotateY(Math.PI / 2).translate(s * 0.0305, -0.118, -0.062)); mz.pin('bright', 0.007, s > 0 ? 0.028 : -0.033, s > 0 ? 0.033 : -0.028, -0.118, -0.062); }
   } else { const n = 9, F: V2[] = [], R: V2[] = [], len = mk ? 0.1 : 0.15;
     for (let i = 0; i <= n; i++) { const t = i / n, y = -0.045 - t * len, c = -0.018 * t * t * (mk ? 0.3 : 1.3); R.push([-0.03 + c, y]); F.push([-0.091 + c * 1.12, y - t * 0.006]); }
-    k.side(body, [...R, ...F.reverse()], 0.0235, { bevel: 0.003, wear: 1.3 });
-    for (let i = 2; i < n; i += 1) { const t = i / n, y = -0.045 - t * len, c = -0.018 * t * t * (mk ? 0.3 : 1.3); k.box(body, 0.0252, 0.003, 0.048, 0, y, -0.061 + c * 1.06, { rx: -0.05 - t * 0.12, wear: 1.3, shade: 0.85 }); }
-    k.box(body, 0.028, 0.009, 0.07, 0, -0.045 - len - 0.004, -0.0815 + (mk ? 0.014 : 0), { rx: -0.1, wear: 1.3 }); }
+    mz.side(body, [...R, ...F.reverse()], 0.0235, { bevel: 0.003, wear: 1.3 });
+    for (let i = 2; i < n; i += 1) { const t = i / n, y = -0.045 - t * len, c = -0.018 * t * t * (mk ? 0.3 : 1.3); mz.box(body, 0.0252, 0.003, 0.048, 0, y, -0.061 + c * 1.06, { rx: -0.05 - t * 0.12, wear: 1.3, shade: 0.85 }); }
+    mz.box(body, 0.028, 0.009, 0.07, 0, -0.045 - len - 0.004, -0.0815 + (mk ? 0.014 : 0), { rx: -0.1, wear: 1.3 }); }
   // barrel, gas block, muzzle device
   handguard(k, body, -0.116, front, B + 0.002, hv ? 0.06 : 0.05, hv ? 0.056 : 0.045);
   const br = hv ? 0.0135 : 0.0088; k.tube('steel', br * 1.12, br, front + 0.02, muzzle + 0.03, B); k.tube('steel', br * 1.5, br * 1.5, front - 0.002, front - 0.014, B);
@@ -258,15 +261,17 @@ export function fpGun(kind: FpGunKind, o: GunLook = {}): FpGun {
       k.add('holo', q); k.parts.get('holo')![0].setAttribute('color', new THREE.BufferAttribute(new Float32Array(frac), 3)); }
   }
   // hands: right on the grip, left under the handguard (fingers curl up its right side, thumb forward along its left side)
-  wrapHand(k, { at: [0, -0.056, 0.055], axis: [0, 1, -0.34], from: [1, 0, 0.1], r: 0.0175, sweep: 2.75, flip: 1, wrist: [0.022, -0.075, 0.125], elbow: [0.13, -0.27, 0.36], trigger: [0.012, -0.018, 0.0], thumb: [-2.3, -3.2] });
+  if (!bare) wrapHand(k, { at: [0, -0.056, 0.055], axis: [0, 1, -0.34], from: [1, 0, 0.1], r: 0.0175, sweep: 2.75, flip: 1, wrist: [0.022, -0.075, 0.125], elbow: [0.13, -0.27, 0.36], trigger: [0.012, -0.018, 0.0], thumb: [-2.3, -3.2] });
   const lz = front + (hv ? 0.085 : mk ? 0.12 : 0.085), lr = hv ? 0.032 : 0.0265;
-  wrapHand(k, { at: [0, B, lz], axis: [0, 0, -1], from: [-0.35, -1, 0], r: lr, sweep: 2.0, gap: 0.021, flip: -1, wrist: [-0.05, -0.045, lz + 0.075], elbow: [-0.2, -0.27, lz + 0.31], thumb: [-1.25, -1.3], forwardThumb: true });
-  const group = k.build(o.sleeve ?? 0x474b34, o.glow ?? (hv ? 0x55e0ff : 0xff3b28), Math.max(0, RETICLES.indexOf(o.reticle ?? 'ring'))); paint(group, o.camo); group.name = 'fpgun_' + kind;
-  return { group, muzzle: new THREE.Vector3(0, B, muzzle - 0.01), sight, base: hv ? [0.15, -0.15, -0.27] : [0.135, -0.137, -0.255], phoneBase: hv ? [0.1, -0.18, -0.4] : [0.09, -0.165, -0.39] };
+  if (!bare) wrapHand(k, { at: [0, B, lz], axis: [0, 0, -1], from: [-0.35, -1, 0], r: lr, sweep: 2.0, gap: 0.021, flip: -1, wrist: [-0.05, -0.045, lz + 0.075], elbow: [-0.2, -0.27, lz + 0.31], thumb: [-1.25, -1.3], forwardThumb: true });
+  const glow = o.glow ?? (hv ? 0x55e0ff : 0xff3b28), group = k.build(o.sleeve ?? 0x474b34, glow, Math.max(0, RETICLES.indexOf(o.reticle ?? 'ring'))), mag = mz.build(0, glow); paint(group, o.camo); paint(mag, o.camo); group.name = 'fpgun_' + kind; mag.name = 'fpgun_mag'; group.add(mag);
+  const hands = bare && handsReady() ? new GunHands(kind, { glove: 'tac', sleeve: o.sleeve ?? 0x6d7355, camo: true }, group, mag) : undefined;
+  return { group, mag, hands, muzzle: new THREE.Vector3(0, B, muzzle - 0.01), sight, base: hv ? [0.15, -0.15, -0.27] : [0.135, -0.137, -0.255], phoneBase: hv ? [0.1, -0.18, -0.4] : [0.09, -0.165, -0.39] };
 }
 
 /** Anatomical right and left hands for the scanned / Kenney guns and the Aegis Beam. */
 export function fittedGunHands(kind: string, L: number, sleeve: number, beam = false): THREE.Group[] {
+  if (!beam && fitted(kind)) { const g = new THREE.Group(); g.name = 'fp_hands'; g.userData.hands = new GunHands(kind, { glove: 'plain', tint: 0x8d7355, sleeve }, g); return [g]; }
   const pistol = kind === 'pistol', rocket = kind === 'rocket';
   const scale = L / 0.86;
   let right: V3, left: V3 | null = null, rr = 0.02, lr = 0.022;
