@@ -4,7 +4,7 @@ from flora import *
 from parts import _add
 from human import strands
 REAL = True; W, MID = 5.6, 0.3
-SIZE = {**{n + f'_{l}_head': (7.4, -0.25) for n in ('solar_pea_fusion', 'gatling_cherry_bomber', 'flame_melon_mortar', 'repeater_gatling', 'chomper') for l in (0, 1)}, **{n + '_2_head': (7.4, -0.25) for n in ('solar_pea_fusion', 'gatling_cherry_bomber', 'flame_melon_mortar', 'repeater_gatling')}, 'star_emperor': (8.2, -0.45), 'sunflower': (6.8, -0.2), 'frost_wallnut_bastion': (7.4, -0.35), 'hypno_shroom': (6.4, -0.2), 'cherry_pod': (4.4, 0.0), 'wallnut_barrier': (5.4, 0.0), 'chomper_2': (6.6, 0.0)}
+SIZE = {**{n + f'_{l}_head': (7.4, -0.25) for n in ('solar_pea_fusion', 'gatling_cherry_bomber', 'flame_melon_mortar', 'repeater_gatling', 'chomper') for l in (0, 1)}, **{n + '_2_head': (7.4, -0.25) for n in ('solar_pea_fusion', 'gatling_cherry_bomber', 'flame_melon_mortar', 'repeater_gatling')}, 'star_emperor': (8.2, -0.45), 'sunflower': (6.8, -0.2), 'frost_wallnut_bastion': (7.4, -0.35), 'hypno_shroom': (6.4, -0.2), 'cherry_pod': (4.4, 0.0), 'wallnut_barrier': (5.4, 0.0), 'chomper_2': (8.8, -0.55)}
 STILL = ('solar_pea_fusion', 'gatling_cherry_bomber', 'flame_melon_mortar', 'star_emperor', 'frost_wallnut_bastion', 'sunflower', 'repeater_gatling', 'hypno_shroom', 'wallnut_barrier', 'cherry_pod', 'chomper')
 class _NH(dict): # the feet stand still; heads (and the armoured Snapjaw, which walks its ground) turn
     def get(s, k, d=None): k = str(k); return None if k.endswith('_head') or k.rsplit('_', 1)[-1] == 'head' or k in ('head', 'chomper_2') else ([90] if k.rsplit('_', 1)[0] in STILL or k in STILL else d)

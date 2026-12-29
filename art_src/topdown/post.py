@@ -15,7 +15,7 @@ def finish(p, W, st=0.6, lift=0.0):
         gl = np.asarray(Image.open(p + '_glow.png').convert('RGB').resize((W, W), Image.LANCZOS), np.float32) / 255; hot = gl * (gl.max(-1) > 0.25)[..., None]; halo = np.clip(0.45 * blur(hot, 1.6) + 0.55 * blur(hot, 5.0), 0, 1) * st
         C = 1 - (1 - C) * (1 - halo * 0.6); ha = np.clip(halo.max(-1) * 0.55, 0, 0.5); NA = OA + ha * (1 - OA); hc = halo / np.maximum(halo.max(-1, keepdims=True), 1e-3); C = (C * OA[..., None] + hc * (ha * (1 - OA))[..., None]) / np.maximum(NA, 1e-3)[..., None]; OA = NA
     OA[OA < 0.02] = 0; col = Image.fromarray((np.clip(np.dstack([C, OA]), 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA')
-    sh = nd.gaussian_filter(np.asarray(Image.open(p + '_sh.png').convert('L').resize((W // 2, W // 2), Image.LANCZOS), np.float32), 1.0); return col, Image.fromarray(np.clip(sh, 0, 255).astype(np.uint8), 'L')
+    sh = nd.gaussian_filter(np.asarray(Image.open(p + '_sh.png').convert('L').resize((W // 2, W // 2), Image.LANCZOS), np.float32), 1.0); e = np.minimum(np.arange(len(sh)), np.arange(len(sh))[::-1]) / (0.07 * len(sh)); e = np.clip(e, 0, 1) ** 0.8; sh = sh * np.minimum(e[None], 1) * e[:, None]; return col, Image.fromarray(np.clip(sh, 0, 255).astype(np.uint8), 'L')
 SHADE = (4, 12, 18)
 def show(p, W, st=0.6, bg=None):
     """One picture on the ground as the game puts it together."""

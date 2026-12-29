@@ -4,7 +4,7 @@ from bases import *
 from parts import _add
 import real
 REAL = True; W, MID = 6.4, -0.1; NH = {'drop_pod': [0]}
-SIZE = {'heli': (11.6, -0.6), 'bee_drone': (3.4, 0.0), 'drop_pod': (4.6, 0.1), 'ship': (22.0, -0.75)}; SHIP_X = 0.6
+SIZE = {'heli': (11.6, -0.6), 'bee_drone': (3.4, 0.0), 'drop_pod': (6.6, -0.6), 'ship': (22.0, -0.75)}; SHIP_X = 0.6
 def tyre(x, y, r=0.52, w=0.36, hub=None):
     T = parts._MATS.get('tyre') or _tyre(); lathe((x, y - w / 2, r), [(0, r * 0.45), (0.0, r * 0.88), (0.06, r), (w - 0.06, r), (w, r * 0.88), (w, r * 0.45)], T, 'Y', 34); s = 1 if y > 0 else -1; lathe((x, y - w / 2 + (w * 0.86 if s > 0 else 0.03), r), [(0, 0.0), (0.0, r * 0.52), (0.03, r * 0.52), (0.03, 0.0)], hub or GM(), 'Y', 22)
     for i in range(22): a = i / 22 * math.tau; [box((x + (r + 0.012) * math.cos(a), y + k * w * 0.24, r + (r + 0.012) * math.sin(a)), (0.05, w * 0.40, 0.09), T, 0.0, (k * 0.35 * 0, -a, k * 0.3)) for k in (1, -1)]
