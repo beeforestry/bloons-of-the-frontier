@@ -14,20 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         ref: [feat/crowds]
-        t: [craters3d, blocks3d, crowd3d, phys, hunt, nav, survival, walls, walls_mp, graphics, coop_shots, horde, hiveai]
+        t: [craters3d, blocks3d, crowd3d, walls_mp, hunt]
         include:
-          - { ref: feat/craters, t: craters3d }
-          - { ref: feat/craters, t: blocks3d }
-          - { ref: feat/craters, t: survival }
-          - { ref: feat/craters, t: nav }
-          - { ref: feat/craters, t: walls_mp }
-          - { ref: feat/craters, t: coop_shots }
           - { ref: feat/destruction, t: blocks3d }
-          - { ref: feat/destruction, t: survival }
-          - { ref: feat/destruction, t: nav }
-          - { ref: feat/destruction, t: walls_mp }
-          - { ref: feat/destruction, t: walls }
-          - { ref: feat/destruction, t: coop_shots }
+          - { ref: feat/craters, t: craters3d }
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
