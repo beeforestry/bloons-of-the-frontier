@@ -9,7 +9,7 @@ const esc = () => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(n
 
 /** Topmost first: the window, its own close button, and whether the floating button goes with it (their own can scroll out of sight). */
 const PANELS: [win: string, close: string, float: boolean][] = [
-  ['#leave-ask', '#leave-no', false], ['#touch-editor', '', false],
+  ['#leave-ask', '#leave-no', false], ['#touch-editor', '', false], ['#gfx-menu', '#gm-close', false],
   ['#bug-report', '#br-cancel', true], ['#friends-box', '#fr-close', true], ['#service-record', '#sr-close', true], ['#combo-guide', '#cg-close', true],
   ['#ps-pause-ov:not([hidden])', '#ps-resume', false], ['#pause-menu:not([hidden])', '#pm-resume', false],
   ['#ov-screen:not([hidden])', '[data-back]', true],

@@ -118,6 +118,10 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Look } from './grade';
 import { N8AOPass } from 'n8ao';
+import { resolveGfx, readGfx } from '../ui/gfx';
+import { openGraphics } from '../ui/GraphicsMenu';
+import { Perf } from './perf';
+import { gfxChunks, freeChunks } from './gfxChunks';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
 import { MuzzleFlash, Casings, Impacts } from './fx';
@@ -468,17 +472,17 @@ export class Possess {
       this.root.appendChild(rot);
     }
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    this.pr = Math.min(devicePixelRatio, this.touch ? 1.25 : 1.75); this.renderer.setPixelRatio(this.pr);
+    this.perf = new Perf(this.renderer); gfxChunks(this.gfx.on);
+    this.pr = this.prMax = Math.min(devicePixelRatio, this.gfx.preset === 'ultra' ? 2 : this.touch ? 1.25 : 1.75);
+    if (this.gfx.on.dynres && !new URLSearchParams(location.search).get('fpq')) { let k = 1; try { k = +(localStorage.getItem(this.scaleKey) ?? 1); } catch { /* private browsing */ } if (k > 0.2 && k < 1) this.pr = Math.max(0.6, this.prMax * k); } this.renderer.setPixelRatio(this.pr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.domElement.className = 'p3d';
     // t51 lighting: filmic ACES tone mapping everywhere; quality tiers — high (desktop): HDRI env + 2k sun shadows
     // + light bloom; medium (touch): HDRI env, no shadows/bloom; low (?fpq=low or slow frames): no env/bloom/shadows.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.15;
-    const fq = new URLSearchParams(location.search).get('fpq');
-    this.vm.quality = fq === 'low' || fq === 'medium' || fq === 'high' ? fq : this.touch ? 'medium' : 'high';
-    this.pinQ = !!fq; // an explicit ?fpq= disables the automatic downgrade
+    this.vm.quality = this.gfx.tier; this.pinQ = this.gfx.pinned; // t248: a preset chosen by hand (or ?fpq=) is never lowered by the game
     // t139 debris physics (Jolt): desktop medium/high (the world colliders are ~650k triangles: too much memory for phones). ?phys=0: off
     if (this.vm.quality !== 'low' && !this.touch && new URLSearchParams(location.search).get('phys') !== '0') this.phys = new FpPhysics();
-    setMatQuality({ high: 2, medium: 1, low: 0 }[this.vm.quality]); setAntiTileQuality({ high: 2, medium: 1, low: 0 }[this.vm.quality]);
+    { const low = this.vm.quality === 'low', on = this.gfx.on; setMatQuality(low ? 0 : on.normals ? 2 : 1); setAntiTileQuality(on.relief ? 2 : low ? 0 : 1); }
     this.root.appendChild(this.renderer.domElement);
     // t108: a shader that fails to link on the player's GPU (e.g. more samplers than MAX_TEXTURE_IMAGE_UNITS) used to make the
     // Isla de Cabras fine ground silently vanish ("no floor"). Count failures; the fine-ground material falls back to plain Lambert.
@@ -490,7 +494,7 @@ export class Possess {
     this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld();
     // AAA look (src/fps/grade.ts): film grade + aerial perspective (high/medium), lens pass (high). ?grade=0 off
-    this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.light === 'dusk' ? 'dusk' : 'day', this.vm.quality, this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root });
+    this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.light === 'dusk' ? 'dusk' : 'day', this.post ? 'high' : this.vm.quality === 'low' ? 'low' : 'medium', this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root, grade: this.gfx.on.grade, lens: this.gfx.on.lens });
     this.stageEls = new Set(this.root.children); this.kitMelee(); this.buildPost(); this.buildGun(); this.buildPools(); this.kitHud();
     if (this.g.overrun?.rounds) {
       this.rescue = new RescueVisual();
@@ -591,14 +595,16 @@ export class Possess {
       hemi.groundColor.setHex(0x596659);
     }
     sun.position.copy(this.sunDir).multiplyScalar(80); scene.add(sun, sun.target); this.sun = sun; sun.layers.enableAll();
-    if (!this.touch && this.vm.quality !== 'low') {
+    if (this.gfx.on.shadows) {
+      const size = this.gfx.preset === 'ultra' ? 4096 : 2048;
       // t51: 2k map over a tighter box that follows the possessed view (see placeSun) -> ~2.7 cm texels near you
       this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2;
+      sun.castShadow = true; sun.shadow.mapSize.set(size, size); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2;
       Object.assign(sun.shadow.camera, { left: -SH_R, right: SH_R, top: SH_R, bottom: -SH_R, near: 1, far: 200 });
       this.farSh = new FarShadow(scene, sun); // t200: long shadows of the fort, houses and palms
     }
-    if (this.vm.quality !== 'low') {
+    if (!this.gfx.on.env && this.vm.quality !== 'low') hemi.intensity *= 1.4; // no sky light: the plain fill takes over
+    if (this.gfx.on.env) {
       new RGBELoader().load(assetUrl('assets/tex/sky_env.hdr'), (hdr) => {
         if (!this.alive) { hdr.dispose(); return; }
         const pm = new THREE.PMREMGenerator(this.renderer), rt = pm.fromEquirectangular(hdr); hdr.dispose(); pm.dispose();
@@ -661,7 +667,7 @@ export class Possess {
       const fw = cabras ? CABRAS : FORT, ffl = cabras ? (this.fort as CabrasGrid | null)?.fl : (this.fort as (FortGrid & { t93?: { fl: Uint8Array } }) | null)?.t93?.fl;
       const paved = ffl ? (px: number, py: number) => { const i = Math.round((px - fw.x0) / fw.step), j = Math.round((py - fw.y0) / fw.step);
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
-      this.grass = meadow(g.map, this.groundPhoto, this.touch || this.vm.quality === 'low' ? 0 : this.vm.quality === 'medium' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved);
+      this.grass = meadow(g.map, this.groundPhoto, this.touch || !this.gfx.on.props ? 0 : this.vm.quality !== 'high' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved);
       scene.add(this.grass.mesh);
       if (morro && !this.night) this.kites = chiringas(scene,g.map); // nobody flies one after dark
     });
@@ -806,7 +812,7 @@ export class Possess {
     this.floorGeo = geo; this.groundPhoto = tex;
     const SEA = this.real ? 3200 : 900; // sea plane at sea level (El Morro: out to the horizon)
     // 2026-11-19 living ocean: animated Gerstner swell, fresnel sky reflection + sun glint, shore foam / surf from the terrain heights
-    const ocean = new Ocean(g.map.id === 'morro' ? 'morro' : 'cabras', ({ high: 'full', medium: 'medium', low: 'low' } as const)[this.vm.quality], SEA, W, D, T.water, waterNormal(), this.sunDir, this.isWar);
+    const ocean = new Ocean(g.map.id === 'morro' ? 'morro' : 'cabras', !this.gfx.on.water ? 'low' : this.vm.quality === 'high' ? 'full' : 'medium', SEA, W, D, T.water, waterNormal(), this.sunDir, this.isWar);
     ocean.setShore((xm, zm) => groundH(g.map, xm / S, zm / S)); scene.add(ocean.mesh); this.ocean = ocean; this.vm.ocean = ocean.info;
     // 2026-11-25 wet shore: per-map wet band / spray-soak heights (El Morro: tall Atlantic spray + algae film; Cabras: wet sand)
     const mo = ocean.kind === 'morro';
@@ -1145,7 +1151,7 @@ export class Possess {
     const shoulder = new THREE.BoxGeometry(0.7, 0.18, 0.35).translate(0, 1.25, 0);
     const um = (matOf('cloth') as THREE.MeshStandardMaterial).clone(); // t219: no vertexColors: this body has none, so it came out black (instance colours need no flag)
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
-    this.shotFx = new ShotFx(this.scene, this.touch || this.vm.quality === 'low');
+    this.shotFx = new ShotFx(this.scene, this.fewFx);
     this.bitMesh = new THREE.InstancedMesh(chipGeo(), new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, flatShading: true }), 500);
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
@@ -1164,7 +1170,7 @@ export class Possess {
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
     // t71: swap procedural bloon/bug geos for Blender GLBs when ready (keep pools usable immediately)
     void this.upgradeEnemyGlbs();
-    this.deathParts = new FpDeaths(this.scene, this.touch || this.vm.quality === 'low' ? DEATH_TUNE.caps3d[1] : DEATH_TUNE.caps3d[0]);
+    this.deathParts = new FpDeaths(this.scene, this.fewFx ? DEATH_TUNE.caps3d[1] : DEATH_TUNE.caps3d[0]);
     this.deathParts.phys = this.phys;
   }
   /** t76: load each enemy's own Blender GLB. Common bloons/bugs -> instanced multi-material sets; bosses/blimps/flyer -> clone templates. */
@@ -1461,7 +1467,7 @@ export class Possess {
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
       <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}${this.g.light === 'night' ? `<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp">🔦</button>` : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
-      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div>${this.touch ? '' : '<div class="ps-keys"></div>'}</div></div>`);
+      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div><div class="row"><button class="btn" id="ps-gfx">Graphics</button></div>${this.touch ? '' : '<div class="ps-keys"></div>'}</div></div>`);
     this.keyPanel(); if (keysHidden()) this.root.querySelector('.ps-help')!.classList.add('gone'); // t237
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
     this.root.insertAdjacentHTML('beforeend', `<div class="ps-curtain" id="ps-curtain" aria-hidden="true"><div><small>${this.g.overrun?.rounds ? 'Breakwater' : (this.g.overrun as unknown as { hiveRounds?: boolean } | null)?.hiveRounds ? 'Hive Rounds' : this.ovr ? 'Overrun' : 'Deploying'} · ${esc(this.g.map.name)}</small><b>${esc(name)}</b><i><em></em></i></div></div>`);
@@ -1513,6 +1519,7 @@ export class Possess {
       const leave = () => { const g = this.g, solo = !g.roomCode, was = g.paused; if (solo && !was) this.setPause(true); askLeave(solo ? 'This match ends here.' : 'Your team plays on without you.', () => { if (solo && !was) this.setPause(false); }); };
       $('leave').onclick = $('pleave').onclick = leave; $('leave').onpointerdown = (e) => e.stopPropagation();
     }
+    $('gfx').onclick = this.graphics;
     $('resume').onclick = () => { this.setPause(false); if (!this.touch) void cv.requestPointerLock?.(); };
     { // t228: your own controls
       const row = $('ctl'), add = (label: () => string, fn: () => void) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = label(); b.onclick = () => { fn(); b.textContent = label(); }; row.append(b); return b; };
@@ -2192,7 +2199,7 @@ export class Possess {
   private envRT: THREE.WebGLRenderTarget | null = null; private floraGrp: THREE.Group | null = null; private lodT = 0;
   /** t51 post: two render passes (world, then viewmodel over cleared depth) + half-res bloom + ACES output. High quality only. */
   private buildPost() {
-    if (this.vm.quality !== 'high') return;
+    if (!this.post) return; const on = this.gfx.on, ultra = this.gfx.preset === 'ultra';
     const c = this.camera, scene = this.scene;
     const world = new RenderPass(scene, c);
     const vm = new RenderPass(scene, c); vm.clear = false; vm.clearDepth = true;
@@ -2204,10 +2211,10 @@ export class Possess {
     // t138: ambient occlusion (n8ao, CC0, N8python) replaces the world render pass: contact shadows where walls meet the
     // deck, inside embrasures and arcades, under cannons and tombs. Half-res with depth-aware upsampling keeps it ~1-2 ms.
     // ?ao=0 turns it off (A/B); the viewmodel pass stays un-occluded on top.
-    if (new URLSearchParams(location.search).get('ao') !== '0') {
+    if (on.ao && new URLSearchParams(location.search).get('ao') !== '0') {
       try {
         const ao = new N8AOPass(scene, c, innerWidth, innerHeight), cf = ao.configuration;
-        ao.setQualityMode('Medium'); cf.halfRes = true; cf.gammaCorrection = false;
+        ao.setQualityMode(ultra ? 'High' : 'Medium'); cf.halfRes = !ultra; cf.gammaCorrection = false;
         cf.aoRadius = 2.0; cf.distanceFalloff = 1.0; cf.intensity = 2.2;
         ao.beautyRenderTarget.samples = this.touch ? 0 : 4;
         const ar = ao.render.bind(ao);
@@ -2215,9 +2222,16 @@ export class Possess {
         this.ao = ao; comp.addPass(ao);
       } catch { comp.addPass(world); }
     } else comp.addPass(world);
-    comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook?.info.on ? this.fpLook.pass() : new OutputPass());
+    comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook?.info.on || this.fpLook?.info.lens ? this.fpLook.pass() : new OutputPass());
+    for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
     this.composer = comp;
   }
+  readonly gfx = resolveGfx(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); private perf!: Perf; private prMax = 1; private showPerf = !!readGfx().perf;
+  /** t248: anything that needs the picture after it is drawn (ambient occlusion, bloom, lens). */
+  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens); }
+  private get fewFx() { return this.touch || !this.gfx.on.particles; }
+  /** t248 the Graphics menu; what changed there needs a fresh world. */
+  private graphics = () => openGraphics(() => { this.showPerf = !!readGfx().perf; if (JSON.stringify(resolveGfx(this.touch)) === JSON.stringify(this.gfx)) return; const again = this.host.again; if (this.g.paused) this.setPause(false); this.exit(undefined, true); again?.(); });
   private pinQ = false; fpLook: Look | null = null;
   /** Slow frames even without bloom: no HDRI env, no sun shadows, Lambert plants. */
   private dropToLow() {
@@ -2280,20 +2294,20 @@ export class Possess {
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
     groundTime.value += dt; this.war?.update(dt, this.camera); this.ocean?.update(dt); if (this.ocean) WET.time.value = this.ocean.mat.uniforms.uTime.value as number;
     if (this.spray) { const cr = this.g.fpAudio?.crashes?.(); this.spray.update(this.g.paused ? 0 : dt, this.camera, this.renderer.domElement.height, this.g.paused ? -1 : (cr ?? -1)); }
-    this.fpsAcc += Math.min(1, (now - this.last0) / 1000); this.last0 = now; this.fpsN++; if (this.fpsAcc >= 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; this.governor(); }
+    this.fpsAcc += Math.min(1, (now - this.last0) / 1000); if (this.curtainDone && !document.hidden) this.perf.frame(now - this.last0); this.last0 = now; this.fpsN++; if (this.fpsAcc >= 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; this.governor(); }
     if (!this.tick(dt)) return;
     if (!this.warmed && !this.warm()) return;
     if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
     this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); }
     if (this.g.net !== 'solo') { this.camera.updateMatrixWorld(); (this.tags ??= new NameTags(this.root, S, { top: (o) => this.headTop(o), blocked: (x, y, z) => !!this.space.blocked(this.occl, this.camera.position, x, y, z) })).sync(this.g, this.ov2 ?? null, this.camera, this.obj); }
-    const r = this.renderer, c = this.camera;
+    const r = this.renderer, c = this.camera; this.perf.show(this.root, this.showPerf, () => `${Math.round(this.renderer.domElement.width)}x${this.renderer.domElement.height}`);
     this.farSh?.draw(r);
     if (this.composer && this.bloom) {
       // high quality: world + viewmodel render passes -> light bloom (off with '⚡ Reduce flashing') -> ACES/sRGB output
-      this.bloom.enabled = !this.g.reduceFlash; this.composer.render(dt);
+      this.bloom.enabled = this.gfx.on.bloom && !this.g.reduceFlash; this.composer.render(dt);
     } else {
-      c.layers.set(0); r.autoClear = true; r.render(this.scene, c);
+      c.layers.set(0); r.autoClear = true; this.perf.pass('world', () => r.render(this.scene, c));
       const bg = this.scene.background; this.scene.background = null;
       c.layers.set(1); r.autoClear = false; r.clearDepth(); r.render(this.scene, c); c.layers.set(0); this.scene.background = bg;
     }
@@ -2324,6 +2338,8 @@ export class Possess {
     }
     this.vm.fineOk = this.fineOk;
   }
+  /** t248 test hook: settings, frame times, GPU time per pass, resolution scale. */
+  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
   /** t108 test hook: most texture samplers any linked program uses vs the GPU limit. */
   samplerAudit() {
     const gl = this.renderer.getContext(); let max = 0, name = '';
@@ -2334,10 +2350,18 @@ export class Possess {
     }
     return { max, name, limit: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number, fineOk: this.fineOk, errors: this.vm.shaderErrors ?? 0 };
   }
+  private upAt = -1e9; private upWait = 12; private fast = 0;
+  /** Day and night cost differently, so each remembers its own scale (per preset). */
+  private get scaleKey() { return `bof.scale.${this.gfx.preset}.${this.g.light === 'night' ? 'night' : 'day'}`; }
+  private setScale(pr: number) { this.pr = pr; this.renderer.setPixelRatio(pr); this.resize(); try { localStorage.setItem(this.scaleKey, (pr / this.prMax).toFixed(3)); } catch { /* private browsing */ } }
   private governor() {
     if (this.fps < 45) this.slow++; else this.slow = Math.max(0, this.slow - 1);
     if (!this.pinQ && this.slow >= 3 && this.fps < 24 && this.vm.quality !== 'low') { if (this.composer) this.dropPost(); else this.dropToLow(); this.slow = 0; return; }
-    if (this.slow >= 3 && this.pr > 0.6) { this.pr = Math.max(0.6, this.pr - 0.25); this.renderer.setPixelRatio(this.pr); this.resize(); this.slow = 0; }
+    // t248 dynamic resolution: 10 % steps down when slow, 6 % back up after a steady while; a step up that didn't hold makes the next try wait longer
+    if (!this.gfx.on.dynres) return; const lo = Math.min(0.6, this.prMax);
+    if (this.slow >= 3 && this.pr > lo) { if (performance.now() - this.upAt < 6000) this.upWait = Math.min(240, this.upWait * 2); this.setScale(Math.max(lo, this.pr * 0.9)); this.slow = this.fast = 0; }
+    else if (this.fps < 56 || this.slow) this.fast = 0;
+    else if (++this.fast >= this.upWait && this.pr < this.prMax) { this.fast = 0; this.upAt = performance.now(); this.setScale(Math.min(this.prMax, this.pr * 1.06)); }
   }
   /** Eye point (metres) of the possessed entity. */
   private eye(): THREE.Vector3 {
@@ -3559,7 +3583,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    freeChunks(); this.perf.dispose(); this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
@@ -3616,7 +3640,7 @@ export function prefetch(g: Game) {
 export function possess(host: PossessHost, obj: Target, opts: PossessOpts = {}): Possess | null {
   cur?.exit();
   const p = parked;
-  if (p) { if (p.g === host.g && p.ovr === !!opts.overrun) { cur = p; try { p.wake(host, obj); return p; } catch (e) { console.error('possess wake', e); cur = null; p.free(); } } else p.free(); }
+  if (p) { if (p.g === host.g && p.ovr === !!opts.overrun && JSON.stringify(p.gfx) === JSON.stringify(resolveGfx(p.touch))) { cur = p; try { p.wake(host, obj); return p; } catch (e) { console.error('possess wake', e); cur = null; p.free(); } } else p.free(); }
   try { cur = new Possess(host, obj, opts); } catch (e) { console.error('possess failed', e); document.getElementById('possess-root')?.remove(); document.body.classList.remove('possess-on', 'ps-touch-on'); host.g.possessCtl(obj, null); host.g.toast('3D view unavailable on this device', '#ff8a6a'); cur = null; }
   (window as unknown as { __possess?: unknown }).__possess = { get cur() { return cur; }, get parked() { return parked; }, exit: () => cur?.exit() };
   return cur;

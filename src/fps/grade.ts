@@ -144,17 +144,17 @@ export interface LookInfo { on: boolean; mode: LookMode; grade: boolean; aerial:
 export class Look {
   info: LookInfo;
   private css: HTMLDivElement | null = null;
-  constructor(private renderer: THREE.WebGLRenderer, mode: LookMode, quality: 'high' | 'medium' | 'low', sun: THREE.Vector3, opts: { haze: number; root: HTMLElement }) {
-    const p = q(), off = p.get('grade') === '0' || quality === 'low';
-    this.info = { on: !off, mode, grade: !off, aerial: !off && p.get('aerial') !== '0', lens: !off && quality === 'high' && p.get('lens') !== '0', vignette: 'none' };
-    if (off) return;
+  constructor(private renderer: THREE.WebGLRenderer, mode: LookMode, quality: 'high' | 'medium' | 'low', sun: THREE.Vector3, opts: { haze: number; root: HTMLElement; grade?: boolean; lens?: boolean }) {
+    const p = q(), off = p.get('grade') === '0' || quality === 'low' || opts.grade === false, lens = opts.lens !== false && p.get('lens') !== '0';
+    this.info = { on: !off, mode, grade: !off, aerial: !off && p.get('aerial') !== '0', lens: quality === 'high' && lens, vignette: 'none' };
+    if (off) { if (quality === 'medium' && opts.grade === false && lens) this.cssVignette(opts.root); return; }
     if (owner) uninstallChunks(); // a previous session never exited cleanly
     saved = Object.fromEntries(KEYS.map((k) => [k, chunks[k]])) as Record<Key, string>; owner = this;
     chunks.tonemapping_pars_fragment = saved.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\( vec3 color \) \{ return color; \}/, gradeGlsl(GRADES[mode]));
     if (this.info.aerial) Object.assign(chunks, aerialChunks(AERIALS[mode], sun, opts.haze));
     renderer.toneMapping = THREE.CustomToneMapping;
     if (quality === 'high') this.info.vignette = this.info.lens ? 'pass' : 'none';
-    else if (p.get('lens') !== '0') this.cssVignette(opts.root);
+    else if (opts.lens !== false && p.get('lens') !== '0') this.cssVignette(opts.root);
   }
   /** The composer's final pass on high (tone mapping, grade, lens). */
   pass() { return new LookPass(this.info.lens, this.info.grade); }

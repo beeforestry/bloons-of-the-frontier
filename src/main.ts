@@ -102,6 +102,7 @@ async function boot() {
   }
   paintT();
   document.getElementById('btn-menu-bug')!.onclick = () => openBugReport();
+  document.getElementById('btn-gfx')!.onclick = () => void import('./ui/GraphicsMenu').then((m) => m.openGraphics());
   document.getElementById('btn-combos')!.onclick = () => openComboGuide();
   { const b = document.getElementById('btn-layout')!; b.hidden = !phone(); b.onclick = () => void import('./ui/touchEditor').then((m) => m.openTouchEditor()); } // t228
   // t55: Continue the autosaved single-player match (co-op / versus are not saved)
