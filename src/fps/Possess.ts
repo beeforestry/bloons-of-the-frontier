@@ -33,7 +33,9 @@ import './perks.css'; // survival perks UI (kept out of perks.ts so the sim can 
 import './hud.css'; // HUD polish layer (glass panels, health number, prompts)
 import type { FpSfxName, Game, Listener3d } from '../game/Game';
 import { MANUAL_BONUS, MANUAL_KIT } from '../game/Game';
-import { unitById } from '../data/units';
+import { FLIGHT, unitById } from '../data/units';
+import { SCALE } from '../core/scale';
+import { blockDepth } from '../data/osmBlocks';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { Enemy } from '../entities/Enemy';
@@ -351,7 +353,7 @@ export class Possess {
       const id = o.data.id, pk = o.data.projectile ?? 'bullet';
       if (id === 'sniper_monkey') return 'marksman';
       if (id === 'unsc_tank' || pk === 'shell' || pk === 'missile') return 'cannon';
-      if (id === 'unsc_heli' || id === 'unsc_autoturret' || id === 'unsc_flak' || pk === 'flak') return 'chaingun';
+      if (id === 'unsc_autoturret' || id === 'unsc_flak' || pk === 'flak') return 'chaingun';
       if (pk === 'rail' || id === 'unsc_rail') return 'rail';
       if (pk === 'laser' || pk === 'tesla' || pk === 'magic') return 'beam';
       if (pk === 'bullet') return 'rifle';
@@ -389,7 +391,7 @@ export class Possess {
     if (this.walkPh.size > 1500) for (const q of this.walkPh.keys()) if (!q.alive) this.walkPh.delete(q);
     return w.ph;
   } private bossTpl = new Map<string, THREE.Group>();
-  private bossModels = new Map<Enemy, THREE.Group>(); private towerModels = new Map<Tower, { root: THREE.Group; head: THREE.Group; veh?: 'tank' | 'heli' | 'destroyer' | 'beacon'; tier?: number; model?: THREE.Group; base?: number; fx?: TierFx }>();
+  private bossModels = new Map<Enemy, THREE.Group>(); private towerModels = new Map<Tower, { root: THREE.Group; head: THREE.Group; veh?: 'tank' | 'destroyer' | 'beacon'; tier?: number; model?: THREE.Group; base?: number; fx?: TierFx }>();
   /** t169: pad buildings (Supply / Reactor / Barracks) drawn per building and tier, rebuilt when one is built or upgraded. */
   private padModels = new Map<Building, { root: THREE.Group; body: THREE.Group; key: string; gy: number; h: number; model?: THREE.Object3D; fx?: BaseFx; scaffold?: THREE.Object3D; solid?: boolean }>();
   private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string; rig?: Rig }>();
@@ -1073,7 +1075,7 @@ export class Possess {
     }
     if (o instanceof Tower) { // t216: seen from behind; its shots, flash and smoke leave its own model (towerMuzzle)
       const id = o.data.id, pk = o.data.projectile ?? 'bullet';
-      swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), id === 'unsc_tank' || pk === 'shell' || pk === 'missile' ? 'tank_cannon' : id === 'unsc_heli' ? 'heli_chingun' : id === 'unsc_autoturret' || id === 'unsc_flak' ? 'mounted_mg' : id === 'sniper_monkey' ? 'tower_marksman' : 'tower_' + id);
+      swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), id === 'unsc_tank' || pk === 'shell' || pk === 'missile' ? 'tank_cannon' : id === 'unsc_autoturret' || id === 'unsc_flak' ? 'mounted_mg' : id === 'sniper_monkey' ? 'tower_marksman' : 'tower_' + id);
       this.flash.traverse((x) => x.layers.set(0)); this.flash.scale.setScalar(id === 'unsc_tank' ? 6 : 2.4); this.scene.add(this.flash, this.flashLight); return;
     }
     if (o instanceof Unit && this.melee.on) { // t214: sword (and shield) in hand
@@ -1433,11 +1435,11 @@ export class Possess {
     if (m && m.tier !== t.look) { this.scene.remove(m.root); this.towerModels.delete(t); m = undefined; }
     if (m) return m;
     const mid = t.data.lookId ?? t.data.id, mt = t.look; // t105 recipe towers borrow a parent's max-tier model
-    if (mid === 'unsc_tank' || mid === 'unsc_heli' || mid === 'unsc_destroyer' || mid === 'unsc_beacon') {
+    if (mid === 'unsc_tank' || mid === 'unsc_destroyer' || mid === 'unsc_beacon') {
       const root = new THREE.Group(), head = new THREE.Group(); root.add(head);
-      const veh = (mid === 'unsc_tank' ? 'tank' : mid === 'unsc_heli' ? 'heli' : mid === 'unsc_destroyer' ? 'destroyer' : 'beacon') as 'tank' | 'heli' | 'destroyer' | 'beacon';
+      const veh = (mid === 'unsc_tank' ? 'tank' : mid === 'unsc_destroyer' ? 'destroyer' : 'beacon') as 'tank' | 'destroyer' | 'beacon';
       const mm: { root: THREE.Group; head: THREE.Group; veh: typeof veh; tier: number; model: THREE.Group | undefined; base?: number; fx?: TierFx } = { root, head, veh, tier: t.look, model: undefined };
-      const load = veh === 'tank' ? bulwark(mt) : veh === 'heli' ? heli(mt) : veh === 'destroyer' ? tidebreaker(mt) : Promise.resolve(beacon(mt));
+      const load = veh === 'tank' ? bulwark(mt) : veh === 'destroyer' ? tidebreaker(mt) : Promise.resolve(beacon(mt));
       void load.then((model) => { if (!this.alive) return; model.traverse((x) => { x.castShadow = true; }); head.add(model); mm.model = model; this.vm.vehicles++; const z = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()); this.vm.size[veh] = [z.x, z.y, z.z].map((n) => +n.toFixed(2)); });
       root.userData.veh = veh; this.scene.add(root); this.towerModels.set(t, mm); return mm;
     }
@@ -2392,6 +2394,7 @@ export class Possess {
     };
     if (o instanceof Tower) { const m = this.towerModels.get(o); return gh + (of(m && (m.model ?? m.head), gh) || 3) + 0.35; }
     if (o instanceof Enemy) { const y = this.ey(o); return y + (of(this.bossModels.get(o), y) || enemyR(o) * 1.2) + 0.35; }
+    if (o.data.flies) return this.airOf(o) + 4.4;
     return gh + (o.data.vehicle ? of(this.unitVeh.get(o)?.g, gh) || 2.6 : 1.9) + 0.12;
   }
   /** t108: the fine El Morro / Isla de Cabras ground mesh + whether its custom shader linked (null = not drawn yet). */
@@ -2441,6 +2444,7 @@ export class Possess {
     const gh = standH(this.g.map, o.x, o.y);
     if (o instanceof Enemy) return this.v.set(o.x * S, (o.ov.alt ?? (o.data.id === 'bramble' ? this.hoverAt.get(o) ?? gh + VINE.hoverM : gh)) + this.bugEye, o.y * S);
     if (o instanceof Tower) return this.v.set(o.x * S, gh + this.body.h + 0.3 + this.body.h * 0.1, o.y * S);
+    if (o.data.flies) return this.v.set(o.x * S, this.airOf(o) + 1.5, o.y * S);
     return this.v.set(o.x * S, gh + (o.data.id === 'scorpion' ? 3.3 : o.data.vehicle ? 2.4 : 1.65), o.y * S);
   }
   // ------------------------------------------------------------------ t197: watching the team while you're down
@@ -2485,9 +2489,9 @@ export class Possess {
   /** One frame of watching: a camera over the ally's shoulder that you can turn freely. */
   private specTick(dt: number): boolean {
     this.level(this.obj.x, this.obj.y);
-    const g = this.g, o = this.obj as Unit, S0 = S, h = standH(g.map, o.x, o.y), pivot = new THREE.Vector3(o.x * S0, h + (o.data.vehicle ? 2.8 : 1.9), o.y * S0);
+    const g = this.g, o = this.obj as Unit, S0 = S, h = o.data.flies ? this.airOf(o) : standH(g.map, o.x, o.y), pivot = new THREE.Vector3(o.x * S0, h + (o.data.vehicle ? 2.8 : 1.9), o.y * S0);
     this.camera.rotation.set(this.pitch, this.yaw, 0); const back = new THREE.Vector3(0, 0, 1).applyEuler(this.camera.rotation);
-    const far = o.data.vehicle ? 7.5 : 4.2, w = this.occl.hit(pivot, back, far + 0.3), want = Math.max(0.6, w ? w.dist - 0.3 : far);
+    const far = o.data.flies ? 15 : o.data.vehicle ? 7.5 : 4.2, w = this.occl.hit(pivot, back, far + 0.3), want = Math.max(0.6, w ? w.dist - 0.3 : far);
     this.specD = want < this.specD ? want : this.specD + (want - this.specD) * Math.min(1, dt * 4);
     const eye = pivot.clone().addScaledVector(back, this.specD); eye.y = Math.max(eye.y, standH(g.map, eye.x / S0, eye.z / S0) + 0.35);
     this.camera.position.copy(eye); this.gun.visible = false; this.wall = null; leafClear.value = this.specD > 2 ? this.specD : 0;
@@ -2524,7 +2528,7 @@ export class Possess {
     if (g.speed !== 1) g.speed = 1;
     // camera
     if (o instanceof Tower) this.sizeUp(o);
-    const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.isFly, g.shakeScale, eye.x, eye.z, !this.inVehicle); if (this.isBug && !this.isFly) eye.y = Math.max(eye.y, standH(g.map, o.x, o.y) + 0.35); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
+    const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.isFly && !this.aloft, g.shakeScale, eye.x, eye.z, !this.inVehicle); if (this.isBug && !this.isFly) eye.y = Math.max(eye.y, standH(g.map, o.x, o.y) + 0.35); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
     if (!this.isTower && !this.inVehicle && !this.third) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
     this.rideCamera(dt); this.night?.eyes(this.isBug); if (this.third) this.follow(dt, eye);
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
@@ -2633,7 +2637,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const inVeh = (o instanceof Unit && !!o.data.vehicle) || (o instanceof Tower && o.data.id === 'unsc_tank');
     const sn = Math.floor(this.bob / Math.PI);
     if (sn !== this.stepN) { this.stepN = sn; if (moving && !inVeh && !this.isFly && !(o instanceof Enemy && o.data.id === 'bramble') && !g.paused) { this.steps++; g.fpAudio?.shot('step', this.isBug ? 0.7 : 1); } }
-    if (inVeh) { this.engOn = true; g.fpAudio?.engine(!g.paused, moving ? 1 : 0, (o instanceof Unit && o.data.id === 'scorpion') || o instanceof Tower); }
+    if (inVeh) { this.engOn = true; g.fpAudio?.engine(!g.paused, moving ? 1 : 0, (o instanceof Unit && (o.data.id === 'scorpion' || !!o.data.flies)) || o instanceof Tower); }
     else if (this.engOn) { this.engOn = false; g.fpAudio?.engine(false, 0, false); }
     // ambience (2026-11-18): sea / wind / gull ambience bed for the coastal maps (stronger wind up on the walls)
     g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, this.camera.position.y, this.seaNear(), !!this.night);
@@ -2663,7 +2667,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private ownEnd: { p: THREE.Vector3; t: number } | null = null;
   private muzzles = new Map<Tower, { key: unknown; up: number; out: number }>(); private shotEnds: THREE.Vector3[] = [];
   /** How high on its model each tower fires from (fraction of its height), and how far out from its axis (of its half width). */
-  private static MUZZLE: Record<string, [number, number]> = { flame_melon_mortar: [0.92, 0.1], tesla_coil: [0.94, 0], arcane_obelisk: [0.86, 0], star_emperor: [0.72, 0.4], langstrom_beebox: [0.6, 0.6], unsc_beacon: [0.88, 0.1], unsc_heli: [0.2, 0.3], sniper_monkey: [0.62, 0.8], super_monkey: [0.86, 0.3] };
+  private static MUZZLE: Record<string, [number, number]> = { flame_melon_mortar: [0.92, 0.1], tesla_coil: [0.94, 0], arcane_obelisk: [0.86, 0], star_emperor: [0.72, 0.4], langstrom_beebox: [0.6, 0.6], unsc_beacon: [0.88, 0.1], sniper_monkey: [0.62, 0.8], super_monkey: [0.86, 0.3] };
   private towerMuzzle(t: Tower): THREE.Vector3 {
     const m = this.towerModels.get(t), gh = standH(this.g.map, t.x, t.y), out = new THREE.Vector3(t.x * S, gh + 1.8, t.y * S);
     if (!m) return out;
@@ -2680,10 +2684,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   /** Who fired from this sim position: the player's own gun, a soldier's rifle, or a tower's muzzle. */
   private shotFrom(x: number, y: number): { p: THREE.Vector3; own: boolean } | null {
     const o = this.obj; let u: Unit | null = null, bu = 11, t: Tower | null = null, bt = 74;
-    for (const q of this.g.units) { if (!q.alive) continue; const d = Math.hypot(q.x - x, q.y - 11 - y); if (d < bu) { bu = d; u = q; } }
+    for (const q of this.g.units) { if (!q.alive) continue; if (q.data.flies) { const k = SCALE.sprite, r = Math.hypot(q.x - x, (q.y - FLIGHT.px * 0.33 * k - y) / 0.93); if (Math.abs(r - FLIGHT.nose * k) < 2.5) { u = q; break; } continue; } const d = Math.hypot(q.x - x, q.y - 11 - y); if (d < bu) { bu = d; u = q; } }
     if (!u) for (const q of this.g.towers) { if (!q.alive) continue; const d = Math.hypot(q.x - x, q.y - 14 - y); if (d < bt) { bt = d; t = q; } }
     if (t && t === o) return { p: this.towerMuzzle(t), own: true };
     if (u && u === o) return { p: this.flash.getWorldPosition(new THREE.Vector3()), own: true };
+    if (u?.data.flies) { const a = Math.atan2((y - u.y + FLIGHT.px * 0.33 * SCALE.sprite) / 0.93, x - u.x); return { p: new THREE.Vector3(u.x * S + Math.cos(a) * 5, this.airOf(u) - 0.4, u.y * S + Math.sin(a) * 5), own: false }; }
     if (u) return { p: new THREE.Vector3(u.x * S, standH(this.g.map, u.x, u.y) + 1.3, u.y * S), own: false };
     return t ? { p: this.towerMuzzle(t), own: false } : null;
   }
@@ -3122,10 +3127,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const rig = m.model?.userData.rig as BulwarkRig | undefined;
         if (rig && m.veh === 'destroyer') driveTidebreaker(m.head, rig, !!m.model!.userData.radar, { aim: a, recoil: t.recoil }, g.paused ? 0 : dt, g.time + t.uid);
         else if (rig) driveBulwark(m.head, rig, { x: t.x, y: t.y, aim: a, recoil: t.recoil, engaged: t.engaged, moving: !!t.moveTo }, g.paused ? 0 : dt, g.time + t.uid);
-        else m.head.rotation.set(0, -a, m.veh === 'heli' ? 0 : k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
+        else m.head.rotation.set(0, -a, k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
       } else m.head.rotation.y = 0;
-      if (m.veh === 'heli') { m.root.position.y += 6 + Math.sin(performance.now() / 640 + t.uid) * 0.3; const md = m.model?.userData; if (md) { (md.rotor as THREE.Object3D).rotation.y += dt * 24; (md.tail as THREE.Object3D).rotation.z += dt * 40; } }
-      else if (!m.veh) m.root.scale.setScalar((m.base ?? 1) * (t.t.visual.scale ?? 1));
+      if (!m.veh) m.root.scale.setScalar((m.base ?? 1) * (t.t.visual.scale ?? 1));
       m.fx?.update(g.paused ? 0 : dt); // t169: tier accents freeze while paused
     }
     for (const [t, m] of this.towerModels) if (!tl.has(t)) { this.scene.remove(m.root); this.towerModels.delete(t); }
@@ -3238,7 +3242,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const u of this.g.units) {
       if (!u.alive || u.garrison || u.possessedBy < 0 || (u === me && !this.spec) || (u.manual ? u.manual.lamp === false : u.lampOff)) continue;
       const veh = !!u.data.vehicle, a = veh ? this.unitVeh.get(u)?.ang ?? 0 : this.yaws.get(u)?.a ?? u.manual?.aim ?? 0, f = veh ? 2 : 0.72, x = u.x * S, z = u.y * S;
-      L.push({ x: x + Math.cos(a) * f, y: standH(this.g.map, u.x, u.y) + (veh ? 1 : 1.36), z: z + Math.sin(a) * f, yaw: a, big: veh });
+      L.push({ x: x + Math.cos(a) * f, y: (u.data.flies ? this.airOf(u) : standH(this.g.map, u.x, u.y)) + (veh ? 1 : 1.36), z: z + Math.sin(a) * f, yaw: a, big: veh });
     }
     const d = this.ray.ray.direction, ground = d.y < -0.03 ? 1.7 / -d.y : 99;
     this.lamps.update(this.g.paused ? 0 : dt, this.spec || !me.alive || this.isBug ? 0 : this.isTower ? LAMP.tower : 1, Math.min(this.wall?.dist ?? 99, ground), L.length ? L : Possess.noLamps);
@@ -3276,9 +3280,29 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (aim != null) { r.x = u.x; r.y = u.y; }
     r.a += Math.atan2(Math.sin(want - r.a), Math.cos(want - r.a)) * Math.min(1, dt * 12); return r.a;
   }
+  /** t257: how high (m) an aircraft flies here: over the ground and the roofs under it, gently up and down with them. */
+  private airY = new Map<Unit, { y: number; at: number }>(); private bank = 0; private dive = 0;
+  private get aloft() { const o = this.obj; return o instanceof Unit && !!o.data.flies; }
+  private airOf(u: Unit): number {
+    const m = this.g.map, now = performance.now(), roof = (x: number, y: number) => standH(m, x, y) + (blockDepth(m, x, y) > 0.35 ? 5 : 0), h = roof(u.x, u.y), want = Math.max(h, roof(u.x + u.vx * 0.6, u.y + u.vy * 0.6)) + FLIGHT.m;
+    let a = this.airY.get(u); if (!a) { this.airY.set(u, a = { y: want, at: now }); if (this.airY.size > 40) for (const q of this.airY.keys()) if (!q.alive) this.airY.delete(q); }
+    const dt = this.g.paused ? 0 : Math.min(0.1, (now - a.at) / 1000); a.at = now; a.y = Math.max(a.y + (want - a.y) * (1 - Math.exp(-dt * 1.8)), h + 3); return a.y;
+  }
+  /** t257: the Skyranger Gunship: nose to what it shoots at, else to where it flies; it leans into its way, its rotors turn. */
+  private aircraft(u: Unit, dt: number) {
+    const tier = Math.max(0, Math.min(2, this.g.unitTier(u.data.id))), key = 'sky' + tier; let v = this.unitVeh.get(u);
+    if (!v) { v = { g: new THREE.Group(), ang: u.facing > 0 ? 0 : Math.PI, x: u.x, y: u.y }; v.g.rotation.order = 'YXZ'; this.unitVeh.set(u, v); this.scene.add(v.g); }
+    if (v.g.userData.sky !== key) { const g = v.g; g.userData.sky = key; void heli(tier).then((m) => { if (!this.alive || g.userData.sky !== key) return; g.clear(); m.traverse((x) => { x.castShadow = true; }); m.position.y = -1.6; g.add(m); g.userData.model = m; this.vm.vehicles++; }); }
+    const q = 1 - Math.exp(-dt * 6), sx = dt > 0 ? (u.x - v.x) / dt * S : 0, sy = dt > 0 ? (u.y - v.y) / dt * S : 0, D = v.g.userData as { vx?: number; vy?: number; model?: THREE.Group }; v.x = u.x; v.y = u.y; D.vx = (D.vx ?? 0) + (Math.max(-40, Math.min(40, sx)) - (D.vx ?? 0)) * q; D.vy = (D.vy ?? 0) + (Math.max(-40, Math.min(40, sy)) - (D.vy ?? 0)) * q;
+    const sp = Math.hypot(D.vx, D.vy), want = u.manual?.aim ?? u.netAim ?? (this.g.time - u.aimedT < 1.2 ? u.aimed : sp > 1.5 ? Math.atan2(D.vy, D.vx) : v.ang); v.ang += Math.atan2(Math.sin(want - v.ang), Math.cos(want - v.ang)) * Math.min(1, dt * 4);
+    const ca = Math.cos(v.ang), sa = Math.sin(v.ang), ahead = D.vx * ca + D.vy * sa, side = D.vy * ca - D.vx * sa, t = performance.now() / 1000 + u.uid;
+    v.g.visible = true; v.g.position.set(u.x * S, this.airOf(u) + Math.sin(t * 1.5) * 0.18, u.y * S); v.g.rotation.set(Math.max(-0.35, Math.min(0.35, side * 0.016)) + Math.sin(t * 1.1) * 0.012, -v.ang, Math.max(-0.3, Math.min(0.3, -ahead * 0.014)));
+    const md = D.model?.userData; if (md?.rotor && !this.g.paused) { (md.rotor as THREE.Object3D).rotation.y += dt * 24; (md.tail as THREE.Object3D).rotation.z += dt * 40; }
+  }
   /** Vehicle troops at real size. t77: Raider Buggy / Bulwark Scorpion = own per-tier Blender GLB (warthog_*, scorpion_* sprites);
    *  the old Bulwark tank / box jeep only stand in until the GLB has loaded. */
   private vehicleUnit(u: Unit, dt: number) {
+    if (u.data.flies) { this.aircraft(u, dt); return; }
     let v = this.unitVeh.get(u);
     const id = u.squad.data.id, want = unitGlb(id, this.g.unitTier(id));
     if (!v) {
@@ -3670,6 +3694,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private rideCamera(dt: number) {
     const o = this.obj;
     if (!(o instanceof Unit) || !o.data.vehicle) { this.myRig = null; return; }
+    if (o.data.flies) { this.myRig = null; const k = Math.min(1, dt * 3); this.camera.rotation.z += (this.bank += ((this.ctl.my * Math.sin(this.yaw) - this.ctl.mx * Math.cos(this.yaw)) * 0.05 - this.bank) * k); this.camera.rotation.x -= (this.dive += (Math.min(1, Math.hypot(this.ctl.mx, this.ctl.my)) * 0.04 - this.dive) * k); this.camera.position.y += Math.sin(performance.now() / 700) * 0.08; return; } // t257: it leans into its way and hangs a little unsteady
     const r = this.myRig ??= Object.assign(newRig(), { hd: o.facing > 0 ? 0 : Math.PI, ux: o.x, uy: o.y });
     const dx = o.x - r.ux, dy = o.y - r.uy;
     if (dx * dx + dy * dy > 0.04) { const na = Math.atan2(dy, dx); r.hd += Math.atan2(Math.sin(na - r.hd), Math.cos(na - r.hd)) * Math.min(1, dt * 6); }
