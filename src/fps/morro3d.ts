@@ -6,6 +6,7 @@
 // Look references (HABS PR-48 drawings/photos, Wikimedia ground photos): garitas (round domed sentry boxes on corbels at the
 // bastion salients), the yellow Plaza de Armas with white arches, the grey/black lighthouse, the three flags over the plaza.
 import * as THREE from 'three';
+import { msGlsl } from './mapsynth';
 import { NT_GLSL, antiTile } from './antiTile';
 import { groundTier, PAVING_GLSL } from './groundDetail';
 import { groundScatter } from './groundScatter';
@@ -272,10 +273,10 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     prev(sh, r); const rich = tierOf() > 0;
     if (ext) { sh.uniforms.t_br = { value: extTex('mr_brick') }; sh.uniforms.t_as = { value: extTex('concrete') }; }
     else sh.uniforms.t_bk = { value: extTex('mr_brick') }; // t130: El Morro gun decks are worn red brick (reference photos) // t108: sand / rock / cobble re-use detailGround's t_sand / t_rock / t_cobble (same textures) -> 15 samplers, under the 16 most GPUs allow
-    sh.uniforms.t_pl = { value: pl }; sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
+    sh.uniforms.t_pl = { value: pl }; if (!rich) sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec2 vTop; varying float vEa;' + (rich ? ' attribute vec4 aGn; varying vec4 vGn;' : '') + (ext ? '\nattribute vec4 aM1; attribute vec2 aM2; varying vec4 vM1; varying vec2 vM2;' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa;' + (rich ? ' vGn = aGn;' : '') + (ext ? ' vM1 = aM1; vM2 = aM2;' : ''));
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n#define vFN vGN\nfloat fortWall = 0.0; varying float vCls; varying float vFl; varying vec2 vTop; varying float vEa;' + (rich ? `\n#ifndef GRICH\n#define GRICH ${tierOf()}\n#endif\nvarying vec4 vGn; vec3 gdN = vec3(0.0, 1.0, 0.0); float gdDk = 0.0, gdEw = 0.0;` : '') + (ext ? ' varying vec4 vM1; varying vec2 vM2;' : '') + ' uniform sampler2D t_pl; uniform sampler2D t_st; uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + (rich ? ASHLAR_GLSL + MASONRY_GLSL : WALL_GLSL))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n#define vFN vGN\nfloat fortWall = 0.0; varying float vCls; varying float vFl; varying vec2 vTop; varying float vEa;' + (rich ? `\n#ifndef GRICH\n#define GRICH ${tierOf()}\n#endif\nvarying vec4 vGn; vec3 gdN = vec3(0.0, 1.0, 0.0); float gdDk = 0.0, gdEw = 0.0;` : '') + (ext ? ' varying vec4 vM1; varying vec2 vM2;' : '') + ' uniform sampler2D t_pl;' + (rich ? '' : ' uniform sampler2D t_st;') + ' uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + (mat.userData.ms ? msGlsl(rich) : '') + (rich ? ASHLAR_GLSL + MASONRY_GLSL : WALL_GLSL))
       .replace('//#gdet_fn', rich ? PAVING_GLSL : '')
       .replace('//#gdet_lawn', `  lawnK = dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy) * (1.0 - smoothstep(0.4, 0.6, vEa))${ext ? ' * (1.0 - smoothstep(0.3, 0.6, vM1.y + vM1.z + vM1.w + vM2.x + vM2.y))' : ''} * (1.0 - smoothstep(0.44, 0.56, ${ext ? 'vM1.x' : 'vFl'}));${rich ? richMasks(ext) : ''}`)
       .replace('//#gdet_end', rich ? richFort(ext) : `{
@@ -371,21 +372,22 @@ const richFort = (ext: boolean) => `{
   vec2 wd = vGn.zw / max(length(vGn.zw), 1e-3); gdN = normalize(vec3(vGn.x, sqrt(max(1.0 - dot(vGn.xy, vGn.xy), 0.01)), vGn.y));
   float up = max(vTop.y - vTop.x, 0.0), wall = max(smoothstep(0.78, 0.62, nY), smoothstep(0.7, 1.2, min(up, vTop.x)) * smoothstep(0.86, 0.72, vFN.y)) * smoothstep(0.2, 0.8, vCls),   // (a stray level facet half-way up a wall is still wall)
     sy = clamp(nY, 0.06, 0.8); vec3 wN = normalize(vec3(wd.x, sy / sqrt(1.0 - sy * sy), wd.y));
+  // the cliff below, worked out here so that the masonry is in the program once
+  float cliff = smoothstep(0.78, 0.5, max(nY, vFN.y)) * (1.0 - smoothstep(0.2, 0.8, vCls)) * (1.0 - wall), bgc = 0.0, mas = 0.0; vec3 wc = vec3(0.0); vec2 wsl = vec2(0.0); float wro = 0.85;
+  if (cliff > 0.001) { bgc = ntN(vec2(vGW.x + vGW.z, vGW.y) / 2.3); mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0) * (1.0 - smoothstep(0.02, 0.3, -vCls)); }   // t249: displaced cliff (class below 0) is bare rock to the top
+  if (wall > 0.001 || cliff * mas > 0.001) { wc = masonryAt(vGW, wx, wy, wd, up, vTop.x); wsl = ntWS; wro = msLR; }
   if (wall > 0.001) {   // t80: wall faces
-    vec3 c = masonryAt(vGW, wx, wy, wd, up, vTop.x); vec2 wsl = ntWS;
+    vec3 c = wc;
     float tall = smoothstep(4.5, 7.0, vTop.y), dTop = vTop.x;   // t130: the cordon and the parapet above it
     float cord = smoothstep(1.72, 1.82, dTop) * smoothstep(2.25, 2.15, dTop), sh = clamp((dTop - 1.8) / 0.42, 0.0, 1.0);
     c = mix(c, c * mix(1.3, 0.6, sh) * vec3(1.03, 1.0, 0.95), cord * tall); c *= 1.0 - 0.38 * smoothstep(2.2, 2.28, dTop) * smoothstep(2.75, 2.35, dTop) * tall;
-    diffuseColor.rgb = mix(diffuseColor.rgb, c, wall); ntDH = mix(ntDH, wsl, wall); fortWall = wall; gdN = mix(gdN, wN, wall);
+    diffuseColor.rgb = mix(diffuseColor.rgb, c, wall); ntDH = mix(ntDH, wsl, wall); msRo = mix(msRo, wro, wall); fortWall = wall; gdN = mix(gdN, wN, wall);
   }
-  float cliff = smoothstep(0.78, 0.5, max(nY, vFN.y)) * (1.0 - smoothstep(0.2, 0.8, vCls)) * (1.0 - wall);
   if (cliff > 0.001) {   // t134: natural rock by the water, masonry above it
-    float bgc = ntN(vec2(vGW.x + vGW.z, vGW.y) / 2.3), mas = smoothstep(2.5, 5.5, vGW.y + (bgc - 0.5) * 3.0) * (1.0 - smoothstep(0.02, 0.3, -vCls));   // t249: displaced cliff (class below 0) is bare rock to the top
-     vec3 rock = vec3(0.0), m = vec3(0.0); vec2 rs = vec2(0.0), ms = vec2(0.0);
-    if (mas < 0.99) { vec3 rk = ntTri(t_rock, vGW, normalize(vFN), 2.4, NT_ORGANIC); rs = ntTS * 1.4;
-      rock = vec3(0.34, 0.32, 0.28) * clamp(ntLum(rk) / 0.13, 0.35, 1.9) * (0.7 + 0.5 * bgc) * ntMacro(vGW.xz + vGW.y) * mix(0.55, 1.0, smoothstep(0.3, 2.2, vGW.y)); rock = mix(rock, rock * vec3(1.62, 1.5, 1.3), smoothstep(0.02, 0.3, -vCls) * smoothstep(1.0, 4.0, vGW.y)); }
-    if (mas > 0.01) { m = masonryAt(vGW, wx, wy, wd, up, vTop.x); ms = ntWS; }
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(rock, m, mas), cliff); ntDH = mix(ntDH, mix(rs, ms, mas), cliff); fortWall = max(fortWall, cliff * mas); gdN = mix(gdN, mix(normalize(vFN), wN, mas), cliff);
+    vec3 rock = vec3(0.0); vec2 rs = vec2(0.0);
+    if (mas < 0.99) { vec3 rk = ntTri(t_rock, vGW, normalize(vFN), 2.8, NT_UPRIGHT); rs = ntTS * 1.2; msRo = mix(msRo, msLR, cliff);
+      rock = mix(vec3(0.34, 0.32, 0.28), vec3(0.40, 0.33, 0.24) * clamp(rk / max(ntLum(rk), 0.01) * vec3(0.85, 1.0, 1.6), 0.7, 1.3), 0.6) * clamp(ntLum(rk) / 0.13, 0.35, 1.9) * (0.7 + 0.5 * bgc) * ntMacro(vGW.xz + vGW.y) * mix(0.55, 1.0, smoothstep(0.3, 2.2, vGW.y)); rock = mix(rock, rock * vec3(1.62, 1.5, 1.3), smoothstep(0.02, 0.3, -vCls) * smoothstep(1.0, 4.0, vGW.y)); }
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(rock, wc, mas), cliff); ntDH = mix(ntDH, mix(rs, wsl, mas), cliff); fortWall = max(fortWall, cliff * mas); gdN = mix(gdN, mix(normalize(vFN), wN, mas), cliff);
   }
   // t93: floors (level facets only)
   float flt93 = smoothstep(0.70, 0.84, nY) * (1.0 - fortWall), al0 = ntLum(gdA), rim = vColor.b * step(0.2, vCls); vec2 fs = vec2(0.0);
@@ -419,14 +421,19 @@ const EXT_GLSL = `
     float fr = (texture2D(t_gr, q / 1.7 + 0.2).g - 0.3) * 0.14;
     vec3 a = diffuseColor.rgb; float al = dot(a, vec3(0.2126, 0.7152, 0.0722));
     float w3 = smoothstep(0.4, 0.6, vM1.y + fr), w4 = smoothstep(0.4, 0.6, vM1.z + fr), w5 = smoothstep(0.47, 0.53, vM1.w + fr * 0.4), w6 = smoothstep(0.46, 0.54, vM2.x + fr * 0.6), w7 = smoothstep(0.47, 0.53, vM2.y + fr * 0.4);   // paved: crisp kerb-like edge
-    if (w3 > 0.002) { vec3 t = ntTex(t_sand, q / 2.6, NT_ORGANIC).rgb / vec3(0.2268, 0.1742, 0.1096); diffuseColor.rgb = mix(diffuseColor.rgb, a * clamp(mix(vec3(dot(t, vec3(0.33))), t, 0.3), 0.55, 1.6) * vec3(1.04, 1.0, 0.94), fx * 0.92 * w3); }
-    if (w4 > 0.002) { vec3 t = ntTex(t_rock, q / 1.9, NT_STONES).rgb / vec3(0.1719, 0.1232, 0.0515); float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
-      vec3 c = vec3(0.30, 0.29, 0.27) * clamp(tl, 0.35, 1.9) * (0.75 + al * 1.1); diffuseColor.rgb = mix(diffuseColor.rgb, c, 0.8 * smoothstep(0.15, 0.5, nY) * (1.0 - wall) * w4); }
+    float w346 = max(w3, max(w4, w6 * (1.0 - wall)));
+    if (w346 > 0.002) {   // sand, riprap or worn stone (mapsynth.ts): one lookup for whichever it is
+      bool isS = w346 == w3, isR = !isS && w346 == w4; int l = isS ? t_sand : isR ? t_rock : t_cobble; vec2 u = q / (isS ? 2.4 : 1.9);
+      vec3 t = ntTex(l, u, isS ? NT_ORGANIC : NT_STONES).rgb, so = t / msGain[l]; vec2 sd = ntSlope(l); float k = isS ? fx * 0.92 * w3 : isR ? 0.8 * smoothstep(0.15, 0.5, nY) * (1.0 - wall) * w4 : (1.0 - wall) * w6;
+      vec3 c;
+      if (isS) { t /= vec3(0.2268, 0.1742, 0.1096); c = mix(a * clamp(mix(vec3(dot(t, vec3(0.33))), t, 0.3), 0.55, 1.6) * vec3(1.04, 1.0, 0.94), so * clamp(0.5 + al, 0.6, 1.05), 0.5); }
+      else if (isR) c = vec3(0.30, 0.29, 0.27) * clamp(ntLum(t) / 0.128, 0.35, 1.9) * (0.75 + al * 1.1);
+      else c = vec3(0.36, 0.33, 0.28) * clamp(t / vec3(0.3016, 0.276, 0.2305), 0.4, 1.7);
+      diffuseColor.rgb = mix(diffuseColor.rgb, c, k); ntDH = mix(ntDH, sd, k); msRo = mix(msRo, msLR, k); }
     if (w5 > 0.002) { vec3 t = ntTex(t_as, q / 3.0, NT_ORGANIC).rgb; float tl = dot(t, vec3(0.2126, 0.7152, 0.0722));
       float wn = texture2D(t_gr, q / 14.0 + 0.4).b, ag = ntH(floor(q * 90.0));   // t208: sun-bleached park asphalt: grey, trodden paler patches, light stone chips up close
       vec3 c = vec3(0.168, 0.164, 0.156) * (0.55 + tl * 1.7) * (0.8 + 0.45 * wn) * (0.85 + al * 0.8) * (1.0 + (ag - 0.45) * 0.55 * smoothstep(16.0, 5.0, ntDist));
       diffuseColor.rgb = mix(diffuseColor.rgb, c, fx * 0.92 * w5); }
-    if (w6 > 0.002) { vec3 t = ntTex(t_cobble, q / 1.8, NT_STONES).rgb / vec3(0.3016, 0.276, 0.2305); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.28) * clamp(t, 0.4, 1.7), (1.0 - wall) * w6); }
     if (w7 > 0.002) { vec3 t = texture2D(t_br, q / 1.6).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, t * vec3(1.05, 0.95, 0.9) * (0.75 + al * 1.2), fx * 0.85 * w7); }
   }`;
 const WALL_GLSL = ASHLAR_GLSL + `

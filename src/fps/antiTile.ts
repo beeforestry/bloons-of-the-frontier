@@ -107,7 +107,7 @@ vec4 ntTex(sampler2D t, vec2 uv, vec2 rc) { return ntTexG(t, uv, dFdx(uv), dFdy(
 /** Height slope of the last ntTexG / ntTex lookup of t, relative to the texture's mean luminance (2 taps + the mean mip).
  *  Call it right after that lookup; returns 0 when relief is off (quality < 2). */
 vec2 ntSlope(sampler2D t) {
-  if (uNtBump <= 0.0) return vec2(0.0);
+  if (uNtBump <= 0.0 || uNtQ < 1.5) return vec2(0.0);
   float h0 = ntLum(textureGrad(t, ntCu, ntCx, ntCy).rgb), m = max(ntLum(textureLod(t, ntCu, 12.0).rgb), 0.02);
   return vec2(ntLum(textureGrad(t, ntCu + ntCx, ntCx, ntCy).rgb) - h0, ntLum(textureGrad(t, ntCu + ntCy, ntCx, ntCy).rgb) - h0) / m;
 }

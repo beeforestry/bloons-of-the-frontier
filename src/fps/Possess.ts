@@ -116,6 +116,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShotFx, type ShotWorld } from './shots';
+import { Vfx3D } from './vfx3d';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Look } from './grade';
@@ -126,6 +127,7 @@ import { Perf } from './perf';
 import { dunes } from './relief';
 import { sunLook, tintEnv } from './sunLook';
 import { gfxChunks, freeChunks } from './gfxChunks';
+import { startMapSynth, stopMapSynth, msTurn, msInfo } from './mapsynth';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
 import { MuzzleFlash, Casings, Impacts } from './fx';
@@ -431,7 +433,7 @@ export class Possess {
   /** Jolt physics summary (death chunks are rigid bodies when it is up). */
   physInfo() { return this.phys ? { ready: this.phys.ready, engine: 'jolt', statics: this.phys.statics, bodies: this.phys.count, ragdolls: this.deathParts?.stats.physical ?? 0, debris: this.deathParts?.stats.physical ?? 0 } : null; }
   /** t206: projectiles, beams, tracers and blasts (src/fps/shots.ts) */
-  shotFx!: ShotFx; private ring!: THREE.Mesh;
+  shotFx!: ShotFx; /** reel (a) Effects: instanced fire / smoke / sparks / arcs / shockwaves */ vfx!: Vfx3D; private ring!: THREE.Mesh;
   private dummy = new THREE.Object3D(); private tmpC = new THREE.Color(); private raf = 0; private last = 0; private alive = true;
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
   /** t203: this frame's weak spot (world) of every ground mob, on one of its limbs */
@@ -490,6 +492,7 @@ export class Possess {
     // t139 debris physics (Jolt): desktop medium/high (the world colliders are ~650k triangles: too much memory for phones). ?phys=0: off
     if (this.vm.quality !== 'low' && !this.touch && new URLSearchParams(location.search).get('phys') !== '0') this.phys = new FpPhysics();
     { const low = this.vm.quality === 'low', on = this.gfx.on; setMatQuality(low ? 0 : on.normals ? 2 : 1); setAntiTileQuality(on.relief ? 2 : low ? 0 : 1); }
+    this.msReady = startMapSynth(this.gfx.tex, this.gfx.on.parallax && this.vm.quality !== 'low'); this.msMine = msTurn();   // the ground's own textures (mapsynth.ts)
     this.root.appendChild(this.renderer.domElement);
     // t108: a shader that fails to link on the player's GPU (e.g. more samplers than MAX_TEXTURE_IMAGE_UNITS) used to make the
     // Isla de Cabras fine ground silently vanish ("no floor"). Count failures; the fine-ground material falls back to plain Lambert.
@@ -661,7 +664,7 @@ export class Possess {
       if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y) }, this.touch || this.vm.quality === 'low');
       for (const f of this.wreckQ.splice(0)) f(this.wreck3);
     }).catch((e) => console.warn('blocks', e));
-    void fortP.finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
+    void fortP.finally(() => Promise.race([this.msReady, new Promise((r) => setTimeout(r, 4000))])).finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
     void fortP.then(() => import('./fpai')).then((m) => {
       if (this.alive) m.startFpAi(this.g);
     }).catch((e) => console.warn('fp ai', e));
@@ -1185,6 +1188,7 @@ export class Possess {
     const um = (matOf('cloth') as THREE.MeshStandardMaterial).clone(); // t219: no vertexColors: this body has none, so it came out black (instance colours need no flag)
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
     this.shotFx = new ShotFx(this.scene, this.fewFx);
+    this.vfx = new Vfx3D(this.scene, !this.gfx.on.particles ? 'low' : this.vm.quality, this.touch);
     this.bitMesh = new THREE.InstancedMesh(chipGeo(), new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, flatShading: true }), 500);
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
@@ -2372,7 +2376,7 @@ export class Possess {
     this.vm.fineOk = this.fineOk;
   }
   /** t248 test hook: settings, frame times, GPU time per pass, resolution scale. */
-  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, puddles: PUD.on ? { rain: PUD.rain.value, sky: !!PUD.sky.value } : null, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
+  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, tex: { ...msInfo }, puddles: PUD.on ? { rain: PUD.rain.value, sky: !!PUD.sky.value } : null, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
   /** t108 test hook: most texture samplers any linked program uses vs the GPU limit. */
   samplerAudit() {
     const gl = this.renderer.getContext(); let max = 0, name = '';
@@ -2383,6 +2387,7 @@ export class Possess {
     }
     return { max, name, limit: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number, fineOk: this.fineOk, errors: this.vm.shaderErrors ?? 0 };
   }
+  private msReady: Promise<unknown> = Promise.resolve(); private msMine = -1;
   private upAt = -1e9; private upWait = 12; private fast = 0;
   /** Day and night cost differently, so each remembers its own scale (per preset). */
   private get scaleKey() { return `bof.scale.${this.gfx.preset}.${this.g.light === 'night' ? 'night' : 'day'}`; }
@@ -2572,7 +2577,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       // t101: hit tick from the enemy the sim actually resolved this shot against (crosshair target or hitscan ray)
       const hitE = best ?? g.manualTgt; g.manualTgt = null;
       if (hitE) { this.hits++; this.hitT = 0.15; g.fpAudio?.shot('hit'); this.killE = hitE; this.killT = 0.9; this.hitSplat(hitE); this.perkKit?.onHit(hitE); }
-      else if (!railish) { const w = this.wall; if (this.old?.arm === 'bow') this.stickArrow(from, d, Math.min(range, 60)); if (w && w.dist < Math.min(range, 60) && w.normal.y < 0.7) { this.impacts.ground(w.point, 0xc9bca2, 0.14, w.normal); this.sparks.burst(w.point, w.normal, d, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality, g.reduceFlash); } else this.missImpact(from, d, Math.min(range, 60, w ? w.dist + 0.3 : Infinity)); }
+      else if (!railish) { const w = this.wall; if (this.old?.arm === 'bow') this.stickArrow(from, d, Math.min(range, 60)); if (w && w.dist < Math.min(range, 60) && w.normal.y < 0.7) { this.impacts.ground(w.point, 0xc9bca2, 0.14, w.normal); this.sparks.burst(w.point, w.normal, d, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality, g.reduceFlash); this.vfx.sparks(w.point, w.normal, d, g.reduceFlash ? 0.5 : 1); } else this.missImpact(from, d, Math.min(range, 60, w ? w.dist + 0.3 : Infinity)); }
       }
     }
     this.melee.events();
@@ -2681,6 +2686,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const round = /^#(ffe08a|fff6d0|ffb35a)$/.test(c), col = /^#(c8f0ff|9adfff|7ec8ff)$/.test(c) ? 0x4ab0ff : /^#(ff4040|ff3355|ff5040)$/.test(c) ? 0xff1c24 : jag ? 0x5cc4ff : /^#[0-9a-f]{6}$/.test(c) ? parseInt(c.slice(1), 16) : 0xffe08a;
       if (round) F.beam(a, b, 0xffb84a, c === '#fff6d0' ? 0.11 : 0.06, c === '#fff6d0' ? 0.16 : 0.11, 'streak');
       else F.beam(a, b, col, Math.min(0.3, Math.max(0.13, (e.width ?? 3) * 0.028)), Math.max(0.14, e.dur ?? 0.1), jag ? 'bolt' : 'beam', !!from?.own && !this.isTower);
+      if (jag) this.vfx.arc(a, b, g.reduceFlash ? 0.5 : 1);
     }
     this.shotEnds.length = 0;
     F.update(g.paused ? 0 : dt, g.projectiles, this.shotWorld, (k, x, y, z) => {
@@ -2696,7 +2702,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         for (let i = 0; i < n; i++) { const a = i * 2.4 + e.x, d = r * 0.85 * Math.sqrt((i + 0.4) / n), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = gh(px / S, pz / S) + 0.3 + (acid ? (i % 4) * 1.1 : 0); this.impacts.puff(new THREE.Vector3(px, py, pz), acid ? 0xa6f23c : col, Math.min(2.6, 0.6 + r * 0.2), 0.9 + (i % 3) * 0.25, acid ? 2.4 : 1.1); if (acid) this.burst(px, py + 0.4, pz, 0xb4ff3a, 9, 1.1); }
         continue;
       }
-      F.blast(x, this.shotEnds.find((q) => Math.hypot(q.x - x, q.z - z) < 1.6)?.y ?? gh(e.x, e.y) + 0.2, z, (e.r ?? 30) * S, e.kind !== 'boom', g.reduceFlash ? 0.35 : 1, e.kind === 'blast');
+      const by = this.shotEnds.find((q) => Math.hypot(q.x - x, q.z - z) < 1.6)?.y ?? gh(e.x, e.y) + 0.2;
+      this.vfx.explosion(x, by, z, (e.r ?? 30) * S * 0.8, e.kind !== 'boom', g.reduceFlash ? 0.45 : 1, gh(e.x, e.y));
     }
   }
   /** Height of a chain-lightning joint: the body standing there, else chest height. */
@@ -3084,6 +3091,16 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.vm.unitGlb = ug;
     // projectiles (t67: visible in FP, colored/scaled to match shooter kind)
     this.syncShots(dt);
+    { // reel (a) Effects: burning enemies carry animated flames and smoke
+      const V = this.vfx, c = this.camera.position;
+      V.reduceFlash = !!g.reduceFlash;
+      if (!g.paused) for (const e of g.enemies) {
+        if (!e.alive || !(e.el.burn > 0)) continue;
+        const x = e.x * S, z = e.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 > 70 * 70) continue;
+        V.burning(e.uid, x, this.ey(e) - 0.2, z, Math.max(0.5, Math.min(2.2, e.data.radius * S * 1.6)));
+      }
+      V.update(g.paused ? 0 : dt, this.camera);
+    }
     let na = 0;
     for (const p of g.projectiles) { const k = p.o.kind; if (!p.alive || k !== 'acid_spray' || na >= 200) continue;
       const at = this.shotFx.at(p); if (!at) continue; D.position.set(at.x, at.y, at.z);
@@ -3271,6 +3288,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           const at = this.weakAt.get(e) ?? new THREE.Vector3(x, this.ey(e), z);
           this.burst(at.x, at.y, at.z, 0xffd23a, 12, 0.7);
           this.sparks.burst(at.clone(), new THREE.Vector3(0, 1, 0), this.ray.ray.direction, this.vm.quality === 'low' ? 'low' : 'medium', this.g.reduceFlash);
+          this.vfx.sparks(at, new THREE.Vector3(0, 1, 0), this.ray.ray.direction, this.g.reduceFlash ? 0.5 : 1);
           this.weakMark('crit'); this.weakCall('CRITICAL!', '#ffd23a');
         } else if (e.wsKind === 'break') {
           this.weakStats.breaks++;
@@ -3618,7 +3636,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    freeChunks(); this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    freeChunks(); stopMapSynth(this.msMine); this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
