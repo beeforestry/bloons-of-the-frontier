@@ -1202,7 +1202,7 @@ export class Possess {
       try {
         if (isBossType(id)) {
           if (isSolid(glb)) await this.firstMet(id);
-          let tpl: THREE.Group = await loadGlbClone(glb); if (!this.alive) return; if (glb.startsWith('solid/bulwark')) { tpl.scale.setScalar(0.87); tpl = new THREE.Group().add(tpl); } // the Scorpion is a smaller tank seat(tpl); if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
+          const tpl = await loadGlbClone(glb); if (!this.alive) return; seat(tpl); if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
           this.bossTpl.set(id, tpl); tpl.updateMatrixWorld(true); { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
         } else {
           const sk = this.undead ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
@@ -1260,7 +1260,8 @@ export class Possess {
     void (async () => {
       try {
         if (vehicle) {
-          const tpl = await loadGlbClone(glb); if (!this.alive) return;
+          let tpl: THREE.Group = await loadGlbClone(glb); if (!this.alive) return;
+          if (glb.startsWith('solid/bulwark')) { tpl.scale.setScalar(0.87); tpl = new THREE.Group().add(tpl); } // the Scorpion is a smaller tank
           tpl.traverse((x) => { x.castShadow = true; }); this.vehTpl.set(glb, tpl);
         } else {
           const made = isCreature(glb), cap = 300, mk = async (name: string): Promise<TroopLod | null> => {

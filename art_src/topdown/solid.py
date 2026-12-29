@@ -9,7 +9,7 @@ import parts, real, importlib, topcam
 from mathutils.bvhtree import BVHTree
 from scipy import ndimage as nd
 from solidset import spec
-key, out = sys.argv[1:3]; SP = spec(key); BUD, TEX, SPP = [int(v) for v in sys.argv[3:6]] + [SP['tris'], SP['tex'], 4][len(sys.argv) - 3:]; os.makedirs(out, exist_ok=True); say = lambda *a: print(*a, flush=True)
+key, out = sys.argv[1:3]; SP = spec(key); BUD, TEX, SPP = [int(v) for v in sys.argv[3:6]] + [SP['tris'], SP['tex'], 4][len(sys.argv) - 3:]; os.makedirs(out, exist_ok=True); import time; T0_ = time.time(); say = lambda *a: print('%4d s' % (time.time() - T0_), *a, flush=True)
 def sel(*obs):
     bpy.ops.object.select_all(action='DESELECT')
     for o in obs: o.select_set(True)
