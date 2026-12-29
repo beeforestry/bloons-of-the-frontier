@@ -17,7 +17,7 @@ const LOOKS: Partial<Record<Light, SunLook>> = {
   // an hour after sunrise: sun over the harbour side, pale gold on cool blue, haze low on the water
   morning: { dir: [0.8, 0.36, -0.42], sun: 0xffdcae, power: 2.9, hemi: 0xcfe2f4, ground: 0x5b6650, fill: 0.95, env: 0.55, hor: 0xf0dcc4, zen: 0x4f8cc6, warm: 0xffd9a0, low: 0xa3b4b6, photo: 0xffe6cf, cover: 0.86, cloud: 0xfff0d8, shade: 0x93a9c0, glint: 0xffe2b4, city: 0, foam: 0xfff2de, mist: 0xb4c4d2, envLow: [1.12, 0.98, 0.82], envHigh: [0.86, 0.94, 1.04] },
   // the last quarter hour: sun on the sea, orange light, long shadows, violet overhead, first lights in the city
-  sunset: { dir: [-0.86, 0.17, -0.44], sun: 0xff9550, power: 3.1, hemi: 0xa9b4dc, ground: 0x5a4f4c, fill: 0.9, env: 0.42, hor: 0xf2a56c, zen: 0x37406f, warm: 0xff7a32, low: 0x74708a, photo: 0xffa06e, cover: 0.7, cloud: 0xffa266, shade: 0x5e5376, glint: 0xffa25a, city: 0.55, foam: 0xf6c6a2, mist: 0x8c7f96, envLow: [1.3, 0.72, 0.44], envHigh: [0.6, 0.55, 0.82] },
+  sunset: { dir: [-0.86, 0.17, -0.44], sun: 0xff9550, power: 3.1, hemi: 0xa9b4dc, ground: 0x5a4f4c, fill: 1.35, env: 0.5, hor: 0xf2a56c, zen: 0x37406f, warm: 0xff7a32, low: 0x74708a, photo: 0xffa06e, cover: 0.7, cloud: 0xffa266, shade: 0x5e5376, glint: 0xffa25a, city: 0.55, foam: 0xf6c6a2, mist: 0x8c7f96, envLow: [1.22, 0.78, 0.52], envHigh: [0.6, 0.55, 0.82] },
 };
 export const sunLook = (l: Light): SunLook | null => LOOKS[l] ?? null;
 
