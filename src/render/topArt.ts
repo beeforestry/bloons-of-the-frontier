@@ -29,9 +29,39 @@ export const SCOUT = { ppu: 20, draw: 0.35, throw: 0.2 } as const;
 /** Troopers: poses 0-5 = one stride (px of map walked per stride), 6 = standing and aiming; where the muzzle is (units ahead, to the side, up);
  * room = how much further apart a squad is drawn than it stands, so each of them reads from far (only the picture: the game goes by where they stand). */
 export const TROOP = { ppu: 18, stride: 48, aim: 6, room: 0.6, muzzle: [1.94, -0.3, 2.5] as [number, number, number] } as const;
-/** Bugs: poses, px walked per stride (0 = wings: beats per second), how high it flies (px), how wide it is (map px). */
-export const BUGS: Record<string, { poses: number; stride: number; beat?: number; fly: number; wide: number }> = {
+/** Enemies: poses of a stride or a wing beat, px walked per stride (0 = none; beat = wing beats a second), how high it flies (px), how wide it is (map px), map px per unit of
+ * the model where its sheet is painted at another size. round = a balloon: it has one picture and only sways. */
+export interface Foe { poses: number; stride: number; beat?: number; fly: number; wide: number; ppu?: number; round?: boolean }
+const ball = (wide = 40): Foe => ({ poses: 1, stride: 0, fly: 0, wide, round: true });
+export const BUGS: Record<string, Foe> = {
   bug_scavenger: { poses: 6, stride: 14, fly: 0, wide: 35 }, bug_gargoyle: { poses: 4, stride: 0, beat: 7, fly: 46, wide: 62 },
+  bloon_red: ball(), bloon_blue: ball(), bloon_green: ball(), bloon_yellow: ball(), bloon_pink: ball(), bloon_lead: ball(46), bloon_ceramic: ball(46), vine_bomb: ball(40),
+  bloon_moab: { poses: 1, stride: 0, fly: 0, wide: 118, ppu: 21 }, boss_zeppelin: { poses: 1, stride: 0, fly: 20, wide: 220, ppu: 34 },
+  bug_hunter: { poses: 6, stride: 16, fly: 0, wide: 50 }, bug_charger: { poses: 6, stride: 17, fly: 0, wide: 72, ppu: 19.5 }, bug_brood: { poses: 6, stride: 14, fly: 0, wide: 64, ppu: 19 }, bug_ironback: { poses: 6, stride: 18, fly: 0, wide: 70, ppu: 20 }, bug_warden: { poses: 6, stride: 16, fly: 0, wide: 64 },
+  bug_titan: { poses: 4, stride: 31, fly: 0, wide: 140, ppu: 30 }, bug_apiarist: { poses: 6, stride: 47, fly: 0, wide: 46 }, bug_bramble: { poses: 1, stride: 0, fly: 0, wide: 84, ppu: 27 }, bug_lancer: { poses: 6, stride: 55, fly: 0, wide: 58, ppu: 22 },
+  boss_scarab: { poses: 4, stride: 52, fly: 0, wide: 230, ppu: 50 }, boss_dreadnought: { poses: 4, stride: 140, fly: 0, wide: 210, ppu: 50 }, boss_weaver: { poses: 4, stride: 92, fly: 0, wide: 170, ppu: 42 }, boss_leviathan: { poses: 3, stride: 90, fly: 0, wide: 380, ppu: 80 },
 };
+/** The Rift Carrier: map px per unit; its four engines and the middle of its bay (units ahead, aside, up). */
+export const RIFTTOP = { ppu: 24, engines: [[-2.75, 1.15, 1.4], [-2.75, -1.15, 1.4], [0.38, 1.05, 1.4], [0.38, -1.05, 1.4]] as [number, number, number][], bay: -1.1 } as const;
 /** The tank: hull and turret are pictures of their own. Where the turret turns (units ahead of the middle), the end of the gun from there per look, its height. */
 export const TANK = { ppu: 13.5, axis: -0.35, gun: [3.75, 4.43, 4.39, 4.05, 4.33, 4.73, 4.83, 3.75, 3.88, 3.88], high: 2.32 } as const;
+/** Towers whose gun or head turns on a foot that stands still: where a shot leaves it (units ahead, up), and whether it flashes. */
+export const HEADS: Record<string, [ahead: number, up: number, flash: boolean]> = {
+  unsc_autoturret: [2.4, 1.15, true], unsc_rail: [2.6, 1.1, false], unsc_flak: [2.6, 1.15, true],
+  solar_pea_fusion: [1.05, 1.95, true], gatling_cherry_bomber: [1.15, 1.9, true], repeater_gatling: [1.3, 1.9, true], flame_melon_mortar: [0.9, 2.2, false], chomper: [1.1, 1.9, false],
+};
+/** Scouts with a gun: the end of it (units ahead, to the left, up). */
+export const GUNS: Record<string, [number, number, number]> = { sniper_monkey: [3.24, -0.36, 2.08], glue_slinger: [1.9, -0.36, 1.9], super_monkey: [1.0, 0, 2.6] };
+/** The gunship: how high it hovers (px), its mast (units ahead, up), its rotor (units). The buggy: where the gun stands on it, the end of the gun. */
+export const HELI = { fly: 96, mast: [-0.1, 2.85], rotor: 4.1, nose: [4.2, 0.85] } as const;
+export const BUGGY = { axis: -1.05, gun: [2.05, 1.9, 1.9], high: 2.22 } as const;
+/** The Scorpion troop is the Bulwark tank in three of its looks. */
+export const SCORPION = [0, 4, 6] as const;
+/** Buildings and old stones: map px per unit. */
+export const BUILT: Record<string, number> = { hq: 48, supply: 35, reactor: 35, barracks: 35, pad: 31, env_bunker: 24, env_garita: 26, env_ruins: 24, env_watchtower: 26, obs_log: 24, obs_rock: 20, prop: 28 };
+/** The sheets a tower is drawn from: a foot and a head, or one of all. null = no pictures from above. */
+export function towerTop(sprite: string, look: number): { foot: string; head?: string } | null {
+  const k = sprite.replace('proc:', ''), id = `${k}_${look}`, head = id + '_head'; if (TOP[head]) return { foot: TOP[id] ? id : 'turret_base_' + look, head }; return TOP[id] ? { foot: id } : null;
+}
+/** Is the tower in this look seen from above (the tank, the gunship and the ship have pictures of their own)? */
+export const fromAbove = (sprite: string, look: number): boolean => !!(towerTop(sprite, look) || (sprite === 'proc:unsc_tank' && TOP['bulwark_' + look]) || (sprite === 'proc:unsc_heli' && TOP['heli_' + look]));

@@ -123,7 +123,7 @@ def weaver(k, n):
     for i in range(4): # eight spider limbs out of the back
         for s in (1, -1): ph = k / n * math.tau + i * 1.3 + (s > 0) * 1.6; fx = (1.25, 0.35, -0.65, -1.55)[i]; ry = (1.75, 2.45, 2.35, 1.60)[i]; o = m.C(-0.25, s * 0.16, 0.25 - 0.08 * i); kn = V((fx * 0.45 - 0.2, s * ry * 0.55, 3.35 - 0.15 * i + 0.08 * math.sin(ph))); el = V((fx * 0.85 - 0.1, s * ry * 0.92, 2.75 - 0.2 * i + 0.10 * math.sin(ph))); tp = V((fx * 1.15 + 0.10 * math.cos(ph), s * ry * 1.05, 1.75 - 0.1 * i + 0.12 * math.sin(ph))); leg([o, kn, el, tp], [0.085, 0.066, 0.046, 0.004], BL_, BL_, bris=26)
 def bramble(k):
-    """0, 1 = floating, 2 = a bomb held up to throw."""
+    """0 = floating, 2 = a bomb held up to throw (pose 1)."""
     SA = cloth('sack', '#7d6a3e', (('#5e4e2c', 1.3), ('#8c7a4c', 2.2)), 0.7, 3.0); VN = bark('bvine', '#4f5c26', '#1c220e', 0.35, 3.0); sw = 0.10 * (1 if k == 0 else -1); c = V((0.05, 0, 2.55)); b = Body(); b.ball(c, (0.98, 0.94, 0.95)); b.ball(c + V((0.10, 0, -0.55)), (0.70, 0.66, 0.60)); b.ball(c + V((-0.48, 0, 0.70)), (0.44, 0.44, 0.24), rot=(0, -0.55, 0)); melt(b.pieces(), SA, 0.042, 3, 'sack', disp=0.12); u_ = V((-0.56, 0, 0.83)); lathe(c + u_ * 0.94, [(0, 0.44), (0.10, 0.48), (0.16, 0.42), (0.12, 0.28), (0.04, 0.0)], SA, rot=u_.to_track_quat('Z', 'Y').to_euler(), n=28); ring_d(c + u_ * 0.96, u_, 0.46, 0.05, leather('rope', '#6b4a2a'))
     d = V((0.66, 0, 0.75)).normalized(); up = V((-0.75, 0, 0.66)); at = lambda y, u: c + (d * 0.93 + V((0, y, 0)) * 0.95 + up * u * 0.95).normalized() * 0.97
     blob(at(0.36, 0.20), 0.20, plain('eyew', '#d8d2bc', 0.2, coat=1.0), n=20); blob(at(0.36, 0.20) + d * 0.16, 0.075, BK(), n=12); blob(at(-0.38, 0.20), (0.17, 0.19, 0.17), BK(), n=16); [blob(at(q, -0.10), (0.05, 0.045, 0.06), BK(), n=8) for q in (0.05, -0.05)]; b = Body(); [b.ball(at(q, -0.34), (0.12, 0.10, 0.12)) for q in np.linspace(-0.30, 0.30, 6)]; melt(b.pieces(), BK(), 0.03, 1, 'mouth'); [box(at(q, -0.27) + d * 0.09, (0.05, 0.085, 0.13), chitin('btooth', '#c8bc94', '#7a6a48', '#e8e0c0', 0.4), 0.01, (0, 0.45, 0)) for q in (-0.24, -0.04, 0.17)]
@@ -160,5 +160,5 @@ def build(key, pose):
     fresh(); c = key.split('_', 1)[1]
     if key in WALK: WALK[key](pose, STEPS[key])
     elif c in COL: balloon(COL[c])
-    else: {'bloon_lead': lead, 'bloon_ceramic': ceramic, 'vine_bomb': bomb, 'bloon_moab': moab, 'boss_zeppelin': zeppelin, 'bug_bramble': lambda: bramble(pose), 'bug_lancer': lambda: lancer(pose), 'rift_carrier': lambda: carrier(pose)}[key]()
+    else: {'bloon_lead': lead, 'bloon_ceramic': ceramic, 'vine_bomb': bomb, 'bloon_moab': moab, 'boss_zeppelin': zeppelin, 'bug_bramble': lambda: bramble(pose * 2), 'bug_lancer': lambda: lancer(pose), 'rift_carrier': lambda: carrier(pose)}[key]()
     return parts.OBJ

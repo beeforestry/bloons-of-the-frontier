@@ -3,8 +3,8 @@ Original work, no third-party meshes, textures or photos."""
 from bases import *
 from parts import _add
 from foes import horn
-REAL = True; W, MID = 6.0, -0.2; NH = {k: [0] for k in ('hive_nest', 'env_bunker', 'env_garita', 'env_ruins', 'env_watchtower')}
-SIZE = {'vine_wall': (6.8, -0.3), 'hive_nest': (6.4, 0.0), 'env_garita': (6.6, 0.1), 'env_watchtower': (9.0, 0.0), 'env_ruins': (7.0, -0.1), 'obs_log': (6.6, -0.1), 'obs_rock': (5.6, -0.1)}
+REAL = True; W, MID = 6.0, -0.2; NH = {k: [0] for k in ('hive_nest', 'env_bunker', 'env_garita', 'env_ruins', 'env_watchtower')}; NH.update({f'prop_{k}': [0, 180] for k in ('barrier', 'fuel', 'sandbags', 'supply', 'tent')})
+SIZE = {'prop_tent': (7.0, -0.2), 'vine_wall': (6.8, -0.3), 'hive_nest': (6.4, 0.0), 'env_garita': (6.6, 0.1), 'env_watchtower': (9.0, 0.0), 'env_ruins': (7.0, -0.1), 'obs_log': (6.6, -0.1), 'obs_rock': (5.6, -0.1)}
 MOSS = lambda: plain('mossy', '#5a6a24', 0.95)
 def tufts(P, seed=0, s=1.0, cols=('#5a6e26', '#6c7c30', '#46591e')):
     R = np.random.default_rng(seed); Q = []
@@ -84,5 +84,22 @@ def log(k):
     tufts([(x, y, 0.88 - 0.8 * y * y) for x, y in zip(R.uniform(-2.0, 1.5, 34), R.normal(0, 0.16, 34))], 3, 0.7); ivy([(-1.9, -0.2, 0.86), (-1.2, 0.15, 0.94), (-0.4, -0.15, 0.90), (0.3, 0.10, 0.90), (0.75, 0.75, 0.95)], 2, 0.025, 4, 0.18); tufts([(R.uniform(-2.2, 1.8), R.choice([-0.62, 0.62]) + R.normal(0, 0.1), 0.02) for _ in range(20)], 8)
 def boulders(k):
     SN = rock('bould', '#7c7a74', 0.55, 0.75, light=1.35); ground(2.15, 1.95, 9, 60); [boulder(c, r, SN, i, 16) for i, (c, r) in enumerate((((-0.15, 0.15, 0.85), (1.25, 1.10, 1.25)), ((0.95, -0.55, 0.50), (0.78, 0.70, 0.72)), ((-1.15, -0.85, 0.30), (0.55, 0.48, 0.42)), ((0.05, -1.25, 0.24), (0.42, 0.38, 0.34)), ((1.45, 0.55, 0.28), (0.45, 0.42, 0.40)), ((-1.55, 0.45, 0.22), (0.36, 0.34, 0.30)), ((0.75, -1.45, 0.15), (0.26, 0.22, 0.2))))]; R = np.random.default_rng(3); tufts([(R.uniform(-1.2, 0.9), R.uniform(-0.9, 1.0), 1.6) for _ in range(0)], 4)
+def prop(k):
+    """What the army left about: a picket fence, drums, a sandbag wall, crates, a tent."""
+    R = np.random.default_rng(4); DR = lambda c: paint('drum' + c, {'g': '#4c5a34', 'r': '#7a2418'}[c], '#2a3020', '#9a9a80', grime=0.8, wear=1.2)
+    if k == 'barrier':
+        WD = wood('fence', '#6e4a30'); [box((x, 0, 0.55), (0.17, 0.17, 1.25), WD, 0.02) for x in (-2.4, 0.0, 2.4)]; [box((0, 0.07, z), (4.9, 0.07, 0.12), WD, 0.01) for z in (0.35, 0.85)]; [box((x, -0.03, 0.55 + 0.05 * R.normal()), (0.17, 0.06, 1.15 + 0.12 * R.normal()), WD, 0.01, (0.05 * R.normal(), 0.04 * R.normal(), 0)) for x in np.linspace(-2.18, 2.18, 19) if abs(x) > 0.12]; tufts([(x, R.normal(0, 0.12), 0) for x in np.linspace(-2.4, 2.4, 15)], 2)
+    elif k == 'fuel': [barrel_((x, y, 0), 0.40, 1.15, DR(c)) for x, y, c in ((-0.95, 0.55, 'g'), (-0.05, 0.65, 'g'), (0.90, 0.60, 'r'), (-0.60, -0.28, 'g'), (0.32, -0.25, 'g'))]; lathe((0.95, -0.72, 0.40), [(0, 0.0), (0, 0.40), (0.38, 0.40), (0.40, 0.43), (0.44, 0.40), (0.76, 0.40), (0.78, 0.43), (0.82, 0.40), (1.15, 0.40), (1.15, 0.0)], DR('g'), rot=(0, math.pi / 2, -0.5), n=26)
+    elif k == 'sandbags': sandbags([(-1.65 + 0.66 * i + 0.33 * (r % 2), 0.05 * R.normal(), 0.17 + 0.31 * r, math.pi / 2 + 0.05 * R.normal()) for r in range(4) for i in range(6 - r % 2 - (r > 2))] + [(-1.65 + 0.66 * i, 0.42, 0.17, math.pi / 2 + 0.05 * R.normal()) for i in range(6)] + [(-1.3 + 0.66 * i, 0.38, 0.48, math.pi / 2) for i in range(5)], '#8f7a54', 1.15)
+    elif k == 'supply': woodbox((-0.75, 0.70, 0.40), (0.85, 0.80, 0.75), 0.25, wood('crwood', '#8a6338')); woodbox((-0.90, -0.20, 0.36), (0.80, 0.70, 0.68), -0.3); woodbox((0.20, 0.45, 0.42), (0.90, 0.80, 0.80), 0.1); [box((x, y, z), (w, d, 0.05), wood('crwood', '#8a6338'), 0.01, (0, 0, a)) for x, y, z, w, d, a in ((-0.75, 0.70, 0.79, 0.88, 0.82, 0.25), (0.20, 0.45, 0.84, 0.92, 0.82, 0.1))]; crate((0.25, -0.55, 0.30), (0.95, 0.62, 0.56), 0.15); barrel_((1.25, 0.35, 0), 0.38, 1.1, DR('g')); barrel_((-1.55, -0.85, 0), 0.38, 1.1, DR('g')); crate((0.25, 0.45, 1.02), (0.55, 0.42, 0.30), 0.5)
+    else: # tent
+        CV = cloth('canvas', '#6b6c45', (('#585a38', 1.0),), 0.9, 3.0); WD = wood('pole', '#6a4c30'); bm = bmesh.new(); nu, nv = 25, 21; G = []
+        for i in range(nu):
+            x = -2.1 + 4.2 * i / (nu - 1); row = []
+            for j in range(nv): t = j / (nv - 1) * 2 - 1; y = 1.75 * t; z = 2.15 * (1 - abs(t)) ** 1.04; sag = 0.10 * math.sin(math.pi * i / (nu - 1)) * (1 - abs(t)) + 0.07 * math.sin(math.pi * abs(t)) * (1 - abs(x) / 3); row.append(bm.verts.new((x, y * (1 - 0.05 * math.sin(abs(t) * 3.14)), max(0.02, z - sag))))
+            G.append(row)
+        for A, B in zip(G, G[1:]): [bm.faces.new((A[j], A[j + 1], B[j + 1], B[j])) for j in range(nv - 1)]
+        o = _add(bm, 'tent', CV, smooth=True); q = o.modifiers.new('s', 'SOLIDIFY'); q.thickness = 0.03; o['smooth'] = False; box((0, 0, 2.12), (4.6, 0.09, 0.09), WD, 0.02); [limb([(x, 0, 2.3), (x, 0, 0)], [0.05, 0.05], WD, 8, 1) for x in (-2.15, 2.15)]; [tube([(x, y * 0.8, 0.55), (x * 1.04, y * 1.35, 0.02)], 0.012, cloth('rope', '#b8a888'), 4) for x in (-1.9, 0, 1.9) for y in (1.7, -1.7)]; [spike((x * 1.04, y * 1.35, 0.14), (x * 1.04, y * 1.33, -0.02), 0.05, WD) for x in (-1.9, 0, 1.9) for y in (1.7, -1.7)]; box((2.5, -0.2, 0.05), (0.7, 1.3, 0.05), leather('mat', '#4a4030'), 0.02); crate((2.55, 1.0, 0.24), (0.55, 0.42, 0.42), 0.2); [plate([(2.12, 0, 2.05), (2.12, s * 1.6, 0.1), (2.35, s * 1.75, 0.1), (2.28, s * 0.3, 1.7)][::s], 0.02, CV, 0) for s in (1, -1)]
 def build(key, pose):
+    if key.startswith('prop_'): fresh(); prop(key[5:]); return parts.OBJ
     fresh(); {'vine_wall': vwall, 'hive_nest': nest, 'env_bunker': bunker_, 'env_garita': garita, 'env_ruins': ruins, 'env_watchtower': tower, 'obs_log': log, 'obs_rock': boulders}[key](pose); return parts.OBJ
