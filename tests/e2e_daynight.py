@@ -35,11 +35,12 @@ with sync_playwright() as p:
         b, pg = launch(); lum = {}
         menu(pg, 'defense')
         check(pg.get_attribute('#times [data-time=day]', 'aria-pressed') == 'true', 'tower defense starts on Day')
-        for t in ('day', 'night'):
-            if t == 'night': menu(pg, 'defense')
+        for t in ('morning', 'day', 'sunset', 'night'):   # t250: morning and sunset
+            if t != 'morning': menu(pg, 'defense')
             pg.click(f'#times [data-time={t}]'); pg.click('#maps [data-map=morro]')
             check(until(pg, "window.__game?.g.light") == t, f'tower defense, {t}: the match is played by {t}')
             pg.evaluate("() => __game.camFocus(2000, 1500, 0.6)"); time.sleep(1.2); lum[t] = light(pg, {'x': 40, 'y': 120, 'width': 500, 'height': 330})
+        check(lum['night'] < lum['sunset'] < lum['day'], f"sunset sits between day and night ({lum['sunset']:.0f})")
         check(lum['night'] < lum['day'] * 0.62, f"the map is darker at night ({lum['day']:.0f} -> {lum['night']:.0f})")
         check(lum['night'] > 14, 'and can still be read')
         fps = pg.evaluate("() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n >= 40) r(40000 / (performance.now() - t)); else requestAnimationFrame(f); }; f(); })")
@@ -48,7 +49,7 @@ with sync_playwright() as p:
         menu(pg, 'defense'); check(pg.get_attribute('#times [data-time=night]', 'aria-pressed') == 'true', 'the menu remembers the last pick')
         pg.click('#menu-back'); pg.click('#btn-continue'); check(until(pg, "window.__game?.g.light") == 'night', 'a continued match is still at night')
         # survival: every game's own light, and the pick over it
-        for btn, t, want in (('#ov-solo', '', 'day'), ('#ov-hive', '', 'night'), ('#ov-rounds', '', 'dusk'), ('#ov-hive', 'day', 'day'), ('#ov-solo', 'night', 'night'), ('#ov-rounds', 'night', 'night')):
+        for btn, t, want in (('#ov-solo', '', 'day'), ('#ov-hive', '', 'night'), ('#ov-rounds', '', 'dusk'), ('#ov-hive', 'day', 'day'), ('#ov-solo', 'sunset', 'sunset'), ('#ov-rounds', 'morning', 'morning'), ('#ov-solo', 'night', 'night'), ('#ov-rounds', 'night', 'night')):
             menu(pg, 'survival'); pg.select_option('#ov-map', 'morro'); pg.select_option('#ov-time', t); pg.click(btn)
             check(until(pg, "window.__game?.g.light") == want, f"survival {btn} with '{t or 'mode default'}' on El Morro: {want}")
         menu(pg, 'survival'); check(pg.input_value('#ov-time') == 'night', 'survival remembers its own pick')
@@ -56,12 +57,15 @@ with sync_playwright() as p:
 
     if 'fp' in PARTS:
         b, pg = launch(640, 400)
-        for m, t in (('tropical', 'night'), ('tropical', 'day')):
+        for m, t in (('tropical', 'sunset'), ('tropical', 'morning'), ('tropical', 'night'), ('tropical', 'day')):
             menu(pg, 'survival', '?fpq=low'); pg.select_option('#ov-map', m); pg.select_option('#ov-bots', '0'); pg.select_option('#ov-time', t); pg.click('#ov-solo'); pg.click('.ov-pick[data-cls=marine]')
             until(pg, "window.__possess?.cur?.worldReady", 60000); pg.evaluate("() => { __overrun.noSpawn(true); __overrun.killMobs(); }"); time.sleep(3)
             n = pg.evaluate("() => { const c = __possess.cur, s = c.scene; return { night: !!c.night, stars: !!s.getObjectByName('stars'), lamps: !!s.getObjectByName('lamps'), sun: c.sun.color.getHexString(), undead: c.vm.undead ?? 0, amb: 1 }; }"); L = light(pg)
+            warm = pg.evaluate("() => { const s = __possess.cur.sun, d = __possess.cur.sunDir; return { warm: s.color.r / Math.max(0.01, s.color.b), high: d.y, east: d.x > 0 }; }")
+            if t in ('sunset', 'morning'): check(warm['warm'] > 1.3 and warm['high'] < 0.45 and warm['east'] == (t == 'morning'), f'{t}: a low warm sun, {"east" if warm["east"] else "west"} ({warm})')
             check(n['night'] == (t == 'night') and n['stars'] == n['night'] and n['lamps'] == n['night'], f'first person on {m}, {t}: {n} brightness {L:.0f}')
             lum = {**locals().get('lum', {}), t + 'fp': L}
+        check(all(lum[k] > lum['nightfp'] for k in ('sunsetfp', 'morningfp')), f"morning {lum['morningfp']:.0f} and sunset {lum['sunsetfp']:.0f} are daylight")
         check(lum['nightfp'] < lum['dayfp'] * 0.55 and lum['nightfp'] > 12, f"night is dark but playable ({lum['dayfp']:.0f} -> {lum['nightfp']:.0f})")
         b.close()
 

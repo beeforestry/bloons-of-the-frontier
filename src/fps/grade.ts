@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
-export type LookMode = 'day' | 'dusk' | 'night' | 'war';
+export type LookMode = 'day' | 'dusk' | 'night' | 'war' | 'morning' | 'sunset';
 type V3 = [number, number, number];
 interface Grade { shadow: V3; high: V3; contrast: number; sat: number; lift: number }
 interface Aerial { toward: V3; away: V3; lobe: number; hLow: number; hHigh: number; hScale: number }
@@ -24,12 +24,16 @@ interface Aerial { toward: V3; away: V3; lobe: number; hLow: number; hHigh: numb
 const GRADES: Record<LookMode, Grade> = {
   day: { shadow: [-0.016, 0.0, 0.02], high: [0.026, 0.012, -0.018], contrast: 0.2, sat: 1.06, lift: 0.0 },
   dusk: { shadow: [-0.02, 0.004, 0.028], high: [0.036, 0.012, -0.028], contrast: 0.2, sat: 1.06, lift: 0.0 },
+  morning: { shadow: [-0.018, 0.002, 0.026], high: [0.028, 0.014, -0.016], contrast: 0.16, sat: 1.05, lift: 0.004 },
+  sunset: { shadow: [-0.006, -0.004, 0.03], high: [0.042, 0.01, -0.034], contrast: 0.24, sat: 1.1, lift: 0.0 },
   night: { shadow: [-0.006, 0.0, 0.018], high: [0.004, 0.004, 0.012], contrast: 0.1, sat: 0.92, lift: 0.006 },
   war: { shadow: [-0.006, 0.0, 0.01], high: [0.024, 0.01, -0.02], contrast: 0.2, sat: 0.94, lift: 0.0 },
 };
 const AERIALS: Record<LookMode, Aerial> = {
   day: { toward: [1.14, 1.04, 0.88], away: [0.95, 0.99, 1.05], lobe: 5, hLow: 1.12, hHigh: 0.78, hScale: 45 },
   dusk: { toward: [1.24, 1.03, 0.8], away: [0.9, 0.97, 1.08], lobe: 4, hLow: 1.15, hHigh: 0.76, hScale: 45 },
+  morning: { toward: [1.2, 1.06, 0.88], away: [0.9, 0.98, 1.1], lobe: 4, hLow: 1.25, hHigh: 0.7, hScale: 32 },
+  sunset: { toward: [1.34, 0.98, 0.7], away: [0.84, 0.9, 1.12], lobe: 3.5, hLow: 1.2, hHigh: 0.72, hScale: 45 },
   night: { toward: [1.1, 1.12, 1.2], away: [0.92, 0.95, 1.0], lobe: 8, hLow: 1.18, hHigh: 0.8, hScale: 30 },
   war: { toward: [1.16, 1.02, 0.84], away: [0.94, 0.97, 1.02], lobe: 4, hLow: 1.1, hHigh: 0.85, hScale: 30 },
 };

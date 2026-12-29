@@ -722,6 +722,11 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
+### Morning, day, sunset, night (t250)
+- Time of day has four choices in tower defense, survival and online rooms (`src/data/daytime.ts`; `?time=morning|day|sunset|night`). Breakwater keeps its own evening when left on "Mode default".
+- First person: one table per time (`src/fps/sunLook.ts`) sets the sun, the photo sky, clouds, sea reflections, wet shore, HDRI strength, haze and grade together. The sun rises in the east and sets in the west. The tactical map gets a matching tint.
+- Test: `python tests/e2e_daynight.py [solo] [fp] [room]`.
+
 ### Displaced terrain and instanced rocks (t249)
 - `src/fps/relief.ts`. **Cliffs**: the triangles of steep natural ground are split down to about 40 cm (95 cm on Medium) and pushed along the surface by layered noise: rock beds, buttresses, chips. Walls and paving are left alone and nothing cracks at the seams. Drawn only; collision keeps the lidar heights.
 - **Dunes** on Isla de Cabras' sand, up to about 45 cm, in the heights themselves, so feet and props follow. Flat around the base and pads.

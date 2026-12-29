@@ -94,7 +94,7 @@ async function boot() {
   // t215: day or night (remembered; ?time=night on a link wins)
   soloTime = asTime(qs.get('time')) || lastTime('defense') || 'day';
   const tEl = document.getElementById('times')!;
-  const paintT = () => { for (const b of Array.from(tEl.children) as HTMLElement[]) { const on = b.dataset.time === soloTime; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } menu.classList.toggle('at-night', soloTime === 'night'); };
+  const paintT = () => { for (const b of Array.from(tEl.children) as HTMLElement[]) { const on = b.dataset.time === soloTime; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } for (const t of ['morning', 'sunset', 'night']) menu.classList.toggle('at-' + t, soloTime === t); };
   for (const [id, label] of DAY_NIGHT) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'time-pick'; b.dataset.time = id; b.textContent = label;
     b.onclick = () => { soloTime = id; keepTime('defense', id); paintT(); };
