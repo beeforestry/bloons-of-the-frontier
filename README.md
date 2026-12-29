@@ -736,6 +736,15 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
 - Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
 
+### Hive nests, and the airship's new model (t251)
+- **Hive nests** (`src/overrun/nests.ts`, numbers in `NEST`): in survival against the clock and without a limit, a nest breaks out of the ground 20 to 38 m from a survivor, the first after 55 s and then every 75 s, two at most and none in the final surge. Two or three bugs crawl out of it every 8 s (5.5 s late in a match), on top of the horde, until it is destroyed.
+- **Blow it up**: every gun, blade and tower can hurt it, explosives do 2.5 times as much. It pays 200 ★, its blast kills the bugs beside it and the horde holds back for 9 s.
+- **Finding it**: a shaft of amber light and smoke in first person, a triangle on the small map, the distance on top of the screen and a line in the feed that says which way.
+- It is an ordinary enemy (`hive_nest`, `nest: true`) that stands still, so guests in co-op need nothing extra. Hive Rounds, Breakwater and Last Signal count their bugs and have no nests.
+- `src/fps/nestMesh.ts` has the shape, `nests3d.ts` puts it in first person, `art_src/nest/` paints the map picture from the same triangles.
+- **Sky Colossus**: `src/fps/blimpMesh.ts` follows its map art (riveted blue plates, brass bands, plated fins; one draw call, 10,000 triangles). Below half its health it trails smoke. `?creatures=old` shows the old file.
+- Tests, no browser needed: `npm run test:nests` (both maps; `SEED=2` for other dice) and `npm run test:bloons3d`.
+
 ### New balloons in first person (t249)
 - `src/fps/bloonMesh.ts` (plain triangles; `bloons3d.ts` for three.js): red, blue, green, yellow, pink, lead and ceramic follow their map art. One draw call each, 1,200 to 3,700 triangles. `?creatures=old` shows the old files.
 - Test, no browser needed: `npm run test:bloons3d`.

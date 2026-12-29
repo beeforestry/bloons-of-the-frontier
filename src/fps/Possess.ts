@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { compressedFortTextures, createFortTextureLoader } from './fortTextures';
 import { ArrivalVisual } from './arrival';
 import { RIFT } from '../game/rift';
+import { Nests3d } from './nests3d';
 import { CORE, Rift3d, TROOPER, poseTrooper, riftTrooper, trooperParts, type RiftFx, type Trooper } from './rift3d';
 import { RescueVisual } from './rescue';
 import { MissionHud } from './missionHud';
@@ -140,7 +141,7 @@ const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
@@ -158,10 +159,10 @@ export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
 
 /** Enemy -> 3D centre height (m). Aircraft fly high, bloons float, bugs crawl. */
-function enemyY(e: Enemy) { if (e.data.vine === 'wall') return 1.15; if (e.data.id === 'bramble') return 1.5 + VINE.hoverM; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
+function enemyY(e: Enemy) { if (e.data.vine === 'wall') return 1.15; if (e.data.nest) return 0.85; if (e.data.id === 'bramble') return 1.5 + VINE.hoverM; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
 /** t209: aim assist in radians off the body's edge, and its cap in metres. */
 const AIM_ASSIST = { mouse: 0.004, pad: 0.022, touch: 0.026, maxM: 0.45 } as const;
-function enemyR(e: Enemy) { if (e.data.vine === 'wall') return 1.2; if (e.data.ship) return 3.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
+function enemyR(e: Enemy) { if (e.data.vine === 'wall') return 1.2; if (e.data.nest) return 1.35; if (e.data.ship) return 3.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
 
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
@@ -178,7 +179,7 @@ const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35], /** t
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
-const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
 function elemTint(e: Enemy): number | null {
   if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
@@ -571,7 +572,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.vines3d?.dispose(); this.vines3d = null; this.rift3d?.dispose(); this.rift3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.vines3d?.dispose(); this.vines3d = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -1261,6 +1262,7 @@ export class Possess {
     let at = this.weakAt.get(e); if (!at) this.weakAt.set(e, at = new THREE.Vector3()); const knee = n[`shin${e.uid % 2}`]; if (knee) knee.getWorldPosition(at);
   }
   // ------------------------------------------------------------------ t244 Bramblehead
+  private nests3d: Nests3d | null = null; private nestList: Enemy[] = []; /** t251: seconds to the next puff from a blimp that is badly hurt */ private smokeT = 0;
   private rift3d: Rift3d | null = null; private riftFx: RiftFx = { puff: (x, y, z, c, size, life, rise) => this.impacts.puff(new THREE.Vector3(x, y, z), c, size, life, rise), burst: (x, y, z, c, n, sz) => this.burst(x, y, z, c, n, sz) }; // t246
   private vines3d: Vines3d | null = null; private vWalls: VWall[] = []; private vBombs: VBomb[] = []; private vHit = new WeakMap<Enemy, { hp: number; at: number }>();
   /** Seconds since a barrier last lost health. */
@@ -2763,7 +2765,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   private deathFx3d(d: DeathEvent, x: number, z: number) {
     const data = ENEMIES[d.id]; if (!data) return;
-    if (data.ship) return; // t246: it falls in one piece (rift3d.ts)
+    if (data.ship || data.nest) return; // t246: it falls in one piece (rift3d.ts); t251: nests3d.ts blows it up
     const fake = { data } as unknown as Enemy, gh = standH(this.g.map, d.x, d.y), D = this.dummy, bloon = data.family === 'bloon';
     const y = enemyY(fake) + gh, col = enemyCol(fake);
     let parts: PartSrc[] = [];
@@ -2860,6 +2862,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
       const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id;
       if (e.data.ship) { this.seen.set(e, { x, y, z, c: 0x8a5ad0 }); continue; } // t246: drawn by rift3d.ts
+      if (e.data.nest) { this.nestList.push(e); this.seen.set(e, { x, y, z, c: 0xffa53a }); continue; } // t251: drawn together after the loop
       if (e.ov.reinforcement || id === RIFT.troop) {
         const warden = e.ov.reinforcement === 'warden'; let model = this.bossModels.get(e);
         if (!model) { model = riftTrooper(warden); this.bossModels.set(e, model); this.scene.add(model); }
@@ -2894,6 +2897,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); }
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (m.userData.arm) this.giant(e, m, k, dt);
+        if (glb === 'bloon_moab' && e.hp < e.maxHp * 0.5 && !g.paused && (this.smokeT -= dt) <= 0) { this.smokeT = 0.1 + 0.2 * (e.hp / e.maxHp); const a = Math.random() * 6.28; this.riftFx.puff(x - Math.cos(e.ang) * k * 0.6 + Math.cos(a) * 0.4, yy + 0.6 * k, z - Math.sin(e.ang) * k * 0.6 + Math.sin(a) * 0.4, e.hp < e.maxHp * 0.25 ? 0x2a2622 : 0x5a5650, 1.6, 1.4, 1.5); } // t251: a holed airship smokes
         if (glb === 'weaver') this.weaver(e, m, k, dt);
         if (glb === 'bramble') this.bramble(e, m, dt);
         if (glb) eg[id] = glb; if (glb && glb !== 'weaver' && glb !== 'bramble' && !CENTRED_GLB.has(glb)) { m.updateMatrix(); this.markLimb(e, this.bossLimbs.get(id), m.matrix, 0); }
@@ -2949,6 +2953,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     if (this.vines3d || this.vWalls.length || this.vBombs.length || g.vines.busy) (this.vines3d ??= new Vines3d(this.scene)).sync(this.vWalls, this.vBombs, g.vines.shown(), S, g.time, (x, y) => standH(g.map, x, y));
     this.vWalls.length = this.vBombs.length = 0;
+    if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
     this.charmRings(g);
     this.syncWeakspots(dt, live);
     // popped / killed since last frame -> burst of bits
@@ -3370,6 +3375,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // t143: the supply drop (pulsing) and the Hive Brute
     const ovx = g.overrun as unknown as { drop?: { x: number; y: number } | null; brute?: Enemy | null } | null;
     if (ovx?.drop) { const r = 4 + 2 * Math.sin(performance.now() / 150); c.fillStyle = '#46e0c4'; c.strokeStyle = '#000'; c.beginPath(); c.rect(ovx.drop.x * k - r, ovx.drop.y * k - r, r * 2, r * 2); c.fill(); c.stroke(); }
+    for (const e of g.enemies) if (e.alive && e.data.nest) { const r = 5 + 1.5 * Math.sin(performance.now() / 180); c.fillStyle = '#ff9a2e'; c.strokeStyle = '#000'; c.lineWidth = 1; c.beginPath(); c.moveTo(e.x * k, e.y * k - r); c.lineTo(e.x * k + r, e.y * k + r * 0.8); c.lineTo(e.x * k - r, e.y * k + r * 0.8); c.closePath(); c.fill(); c.stroke(); } // t251
     if (ovx?.brute?.alive) { c.fillStyle = '#ff6a4a'; c.beginPath(); c.arc(ovx.brute.x * k, ovx.brute.y * k, 5, 0, 6.283); c.fill(); c.stroke(); }
     // t197: fallen squadmates: a blinking rose cross
     for (const p of this.ov2?.downed?.() ?? []) { const x = p.bodyX * k, y = p.bodyY * k, r = 4 + Math.sin(performance.now() / 200); c.fillStyle = '#ff5a78'; c.strokeStyle = '#000'; c.lineWidth = 1; for (const [a, b] of [[r, 1.6], [1.6, r]]) { c.beginPath(); c.rect(x - a, y - b, a * 2, b * 2); c.stroke(); c.fill(); } }
@@ -3438,7 +3444,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private ey(e: Enemy) { return e.ov.alt ?? enemyY(e) + standH(this.g.map, e.x, e.y); }
   /** t177: vertical body column of a ground mob (metres): ground, feet, top of the drawn model, drawn height. Null for bloons / flyers. */
   weakColumn(e: Enemy): { gy: number; y0: number; y1: number; h: number } | null {
-    if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.data.id === 'boss_worms' || e.data.vine || e.ov.reinforcement) return null;
+    if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.data.id === 'boss_worms' || e.data.vine || e.data.nest || e.ov.reinforcement) return null;
     const gy = e.data.id === 'bramble' ? this.hoverAt.get(e) ?? standH(this.g.map, e.x, e.y) + VINE.hoverM : standH(this.g.map, e.x, e.y);
     let h: number;
     if (e.data.boss || e.data.id === 'bramble') { const k = Math.max(1, e.data.radius * SZ * 0.9); h = (BUG_TOP[e.data.id] ?? 2.2) * k; }

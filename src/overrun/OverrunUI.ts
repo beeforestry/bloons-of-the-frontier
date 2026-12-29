@@ -201,7 +201,7 @@ export class OverrunUI {
     } else if (live && ov.round > 0 && ov.restT > 0 && this.clearedRound !== ov.round) { this.clearedRound = ov.round; this.banner(`ROUND ${ov.round} CLEARED<small>Spend your ★ at the stations · next round in ${Math.ceil(ov.restT)}s</small>`, 'clear'); }
   }
   // ---------------------------------------------------------------- t143 timed Overrun: surges, supply drops, the Brute
-  private seenSurge = 0; private seenFinal = false; private heldSeen = 0; private dropSeen = false;
+  private seenSurge = 0; private seenFinal = false; private heldSeen = 0; private dropSeen = false; private nestsSeen = 0;
   private timedHud(p: OvPlayer) {
     const { ov } = this.h, live = ov.phase === 'live', hive = p.role === 'turned' || p.role === 'turning'; // t240: the same news, told to the side you are on
     if (!live) { this.el['ov-event'].hidden = this.el['ov-boss'].hidden = true; return; }
@@ -210,12 +210,14 @@ export class OverrunUI {
     else if (ov.surgesHeld > this.heldSeen) { this.heldSeen = ov.surgesHeld; if (!hive) this.banner(`SURGE HELD<small>+${SURV.surgePts} ★ each</small>`, 'clear'); }
     if (ov.drop && !this.dropSeen && !ov.surging && !hive) this.banner(`📦 SUPPLY DROP<small>Follow the beam — first one there opens it</small>`, 'drop');
     this.dropSeen = !!ov.drop;
+    const nests = ov.nests.open.length; if (nests > this.nestsSeen && !ov.surging && !hive) this.banner(`HIVE NEST<small>Bugs keep coming out of it. Blow it up!</small>`, 'nest'); this.nestsSeen = nests; // t251
     // event chip: the surge (or the calm before it) and the drop's distance + time left
     const u = p.role === 'survivor' ? p.unit : null, parts: string[] = [];
     if (ov.final) parts.push(`<b class="surge">⚠ FINAL SURGE</b>`);
     else if (ov.surgeLeft > 0) parts.push(`<b class="surge">⚠ SURGE ${Math.ceil(ov.surgeLeft)}s</b>`);
     else if (ov.surgeT <= SURV.surgeWarn + 4 && ov.left - SURV.surgeLen > SURV.finalLen + 15) parts.push(`<b class="warn">Surge in ${Math.ceil(ov.surgeT)}s</b>`);
     if (ov.drop && !hive) parts.push(`<b class="drop">📦 ${u ? Math.round(Math.hypot(ov.drop.x - u.x, ov.drop.y - u.y) * ov.S) + ' m · ' : ''}${Math.ceil(ov.drop.t)}s</b>`);
+    const near = nests && !hive ? ov.nests.nearest(u ?? { x: 0, y: 0 }) : null; if (near) parts.push(`<b class="nest">🕳 ${nests > 1 ? `${nests} nests` : 'Nest'}${u ? ` · ${Math.round(near.m)} m` : ''}</b>`); // t251
     const html = parts.join(''), ev = this.el['ov-event']; ev.hidden = !html; if (ev.innerHTML !== html) ev.innerHTML = html;
     // boss bar
     const b = ov.brute?.alive ? ov.brute : null; this.el['ov-boss'].hidden = !b;

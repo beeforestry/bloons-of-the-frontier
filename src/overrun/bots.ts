@@ -225,7 +225,7 @@ class Brain {
     const threats = this.threats(u, this.px(18));
     if ((this.thinkT -= dt) <= 0) { this.thinkT = BOT.think * (0.8 + Math.random() * 0.4); this.goal = this.think(u, threats); this.act(u, threats); }
     if (this.g.melee.armed(u)) this.duel(u, m, dt, threats); else { this.foe = null; this.fight(u, m, dt); }
-    this.walk(u, m, dt, threats.filter((q) => !q.e.data.vine || q.e.data.vine === 'bomb')); // t244: nobody runs from a fence
+    this.walk(u, m, dt, threats.filter((q) => (!q.e.data.vine || q.e.data.vine === 'bomb') && !q.e.data.nest)); // t244: nobody runs from a fence or a nest
   }
 
   // ------------------------------------------------------------------ what it can see
@@ -249,7 +249,7 @@ class Brain {
       for (const { e, d } of near) {
         if (e.data.flying && !air) continue;
         let s = d; if (e === this.target) s -= this.px(3); if (e.hp < e.maxHp * 0.35) s -= this.px(2);
-        if (fallen) s += D(e, fallen) * 0.5; if (e.data.flying) s += this.px(2); if (e.data.vine === 'wall' && d > this.px(2)) s += this.px(9); // t244: a barrier only when it is in the way
+        if (fallen) s += D(e, fallen) * 0.5; if (e.data.flying) s += this.px(2); if ((e.data.vine === 'wall' || e.data.nest) && d > this.px(2)) s += this.px(9); // t244: a barrier only when it is in the way; t251: a nest when nothing closer bites
         if (s >= bs) continue; if (++looked > 8) break;
         if (!this.ov.canSee(u, e, 1.6, e.ov.alt != null ? Math.max(0.8, e.ov.alt - standH(this.g.map, e.x, e.y)) : 0.8)) continue;
         bs = s; best = e;
@@ -298,7 +298,7 @@ class Brain {
   // ------------------------------------------------------------------ what to do
   private skip(key: string) { return (this.avoid.get(key) ?? 0) > 0; }
   private think(u: Unit, thr: { e: Enemy; d: number }[]): Goal {
-    const ov = this.ov, p = this.p, hurt = u.health.frac < BOT.hurt, close = thr.length ? thr[0].d : Infinity;
+    const ov = this.ov, p = this.p, hurt = u.health.frac < BOT.hurt, close = thr.find((q) => !q.e.data.nest)?.d ?? Infinity;
     // someone is down: the closest free squadmate goes
     let fallen: OvPlayer | null = null, fd = Infinity;
     for (const q of ov.downed()) {

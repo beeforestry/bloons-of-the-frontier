@@ -51,6 +51,7 @@
     "test:lanes": "node tests/e2e_lane_place.mjs",
     "test:rift": "npx tsx tests/rift_unit.ts",
     "test:bloons3d": "npx tsx tests/bloon_mesh_unit.ts",
+    "test:nests": "npx tsx tests/nests_unit.ts",
     "test:boss": "npx tsx tests/boss_places_unit.ts",
     "test:paths": "esbuild tests/paths_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=warning --outfile=node_modules/.cache/paths_unit.mjs && node node_modules/.cache/paths_unit.mjs",
     "test:susp": "npx tsx tests/susp_unit.ts && node tests/e2e_susp.mjs"
