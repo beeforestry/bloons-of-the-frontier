@@ -1,7 +1,8 @@
 // Units seen from above: every sheet is there, its pictures lie on it, every heading and pose has one, the shadow falls down the sun's way: npm run test:top
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { BUGS, SCOUT, TANK, TOP, TOP_SHARP, TROOP, topFrame } from '../src/render/topArt';
+import { BUGGY, BUGS, BUILT, GUNS, HEADS, SCORPION, SCOUT, TANK, TOP, TOP_SHARP, TROOP, fromAbove, topFrame, towerTop } from '../src/render/topArt';
+import { BUILDINGS } from '../src/data/buildings';
 import { SUN } from '../src/render/tidebreakerArt';
 import { TOWERS } from '../src/data/towers';
 import { UNITS } from '../src/data/units';
@@ -21,10 +22,21 @@ assert(SUN.y > SUN.x && SUN.x > 0); console.log(`✓ ${files.length} sheets, ${(
 
 for (let a = -9; a < 9; a += 0.017) for (const s of Object.values(TOP).slice(0, 3)) { const f = topFrame(s, 0, a), d = (f.i % s.n) * (Math.PI * 2 / s.n) + f.turn - a; assert(Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 1e-9 && Math.abs(f.turn) <= Math.PI / s.n + 1e-9 && f.i >= 0 && f.i < s.n); } console.log('✓ headings');
 
-// a unit is drawn from above in all its looks or in none
-for (const t of TOWERS) { const has = [0, 1, 2].map((i) => !!TOP[`${t.sprite}_${i}`]); assert(has.every((v) => v === has[0]), t.id); if (has[0]) for (let i = 0; i < 3; i++) assert(TOP[`${t.sprite}_${i}`].c === 3 && Math.abs(TOP[`${t.sprite}_${i}`].u - SCOUT.ppu * TOP_SHARP) < 0.01, `${t.id}: ready, drawn back, let go`); }
-for (const u of UNITS) { const has = u.tiers.map((_, i) => !!TOP[`${u.sprite}_${i}`]); assert(has.every((v) => v === has[0]), u.id); if (has[0]) for (let i = 0; i < u.tiers.length; i++) assert.equal(TOP[`${u.sprite}_${i}`].c, TROOP.aim + 1, u.id); }
-for (const [k, b] of Object.entries(BUGS)) { assert(TOP[k] && TOP[k].c === b.poses, k); assert(Object.values(ENEMIES).some((e) => e.sprite === k)); }
+// every unit on the map is drawn from above, in all its looks
+for (const t of TOWERS) for (let i = 0; i < 3; i++) {
+  if (t.kind === 'path') { if (!i) assert.equal(TOP[t.sprite + '_0']?.n, 1, t.id); continue; } if (t.id === 'unsc_destroyer') continue; // (ten looks, below)
+  assert(fromAbove(t.sprite, i), `${t.id} look ${i}`); const k = towerTop(t.sprite, i); if (!k) continue; const s = TOP[k.head ?? k.foot];
+  if (k.head) { assert(HEADS[t.sprite.replace('proc:', '')], `${t.id}: where its shots leave it`); assert.equal(TOP[k.foot].n, 1, `${t.id}: its foot stands still`); assert.equal(s.n, 16); }
+  if (s.n === 16 && !k.head) { assert([1, 2, 3].includes(s.c), `${t.id}: a gun, a blow, or a throw`); assert(Math.abs(s.u - SCOUT.ppu * TOP_SHARP) < 0.02, `${t.id}: as large as the other scouts`); }
+}
+for (const k of Object.keys(GUNS)) assert(TOWERS.some((t) => t.sprite === k), k); for (let i = 0; i < 10; i++) assert.equal(TOP['ship_' + i]?.n, 16, `ship look ${i}`);
+for (const u of UNITS) for (let i = 0; i < u.tiers.length; i++) {
+  if (u.id === 'scorpion') { assert(TOP['bulwark_' + SCORPION[Math.min(2, i)]]); continue; } const s = TOP[`${u.sprite}_${i}`]; assert(s, `${u.id} look ${i}`); if (u.id === 'warthog') { assert(TOP[`warthog_${i}_gun`] && BUGGY.gun[i] > 1); continue; }
+  assert(s.c === TROOP.aim + 1 || s.c === TROOP.aim + 2, `${u.id}: a stride, ready, and the blow where there is one`); assert.equal(s.n, 16);
+}
+for (const [k, b] of Object.entries(BUGS)) { assert(TOP[k] && TOP[k].c >= b.poses, k); assert(Object.values(ENEMIES).some((e) => e.sprite === k), k); assert.equal(TOP[k].n === 1, !!b.round, k); }
+for (const e of Object.values(ENEMIES)) if (!['worm_swarm', 'vine_wall', 'hive_nest', 'rift_carrier'].includes(e.sprite)) assert(BUGS[e.sprite], `${e.id} is seen from above`); for (const k of ['vine_wall', 'hive_nest', 'rift_carrier', 'bee_drone', 'drop_pod', 'pad_0', 'pad_1', 'obs_log', 'obs_rock', 'env_bunker', 'env_garita', 'env_ruins', 'env_watchtower']) assert(TOP[k], k);
+for (const b of Object.values(BUILDINGS)) for (let i = 0; i < 3; i++) assert(TOP[`${b.sprite}_${i}`]?.n === 1 && BUILT[b.sprite], `${b.id} ${i}`);
 for (let i = 0; i < 10; i++) assert(TOP[`bulwark_${i}`] && TOP[`bulwarkgun_${i}`] && TANK.gun[i] > 3, `tank look ${i}`); console.log('✓ every look');
 
 { // the 3/4 paintings are still there: buttons, cards and the stand-in

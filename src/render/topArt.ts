@@ -2,7 +2,7 @@
 // what is on it, and the shadow in the unit's own shape beside it. One sheet per look, public/assets/v3/top/<key>.webp, made by art_src/topdown and asked for when that
 // look is first on the map. top.json says where the pictures lie on it. The 3/4 paintings stay for the buttons and cards, and stand in if a sheet can't be had.
 import DATA from './top.json';
-import { lazyImg, type Img } from './sprites';
+import { dropImg, lazyImg, type Img } from './sprites';
 /** c = poses, n = headings, u = picture px per unit of the model, r = x, y, w, h, ox, oy of every picture, then of every shadow (half size; ox, oy = from the unit's spot on the ground). */
 export interface TopSheet { c: number; n: number; u: number; r: number[] }
 export const TOP = DATA as Record<string, TopSheet>;
@@ -10,10 +10,22 @@ export const TOP = DATA as Record<string, TopSheet>;
 export const TOP_SHARP = 2.1;
 /** How dark a shadow is (the same as the battleship's). */
 export const TOP_SHADE = 0.5;
-export interface TopArt { im: Img; s: TopSheet; half?: Img }
+export interface TopArt { im: Img; s: TopSheet; half?: Img; used?: number }
+/** How many million pixels of sheets are kept at once (4 bytes each): past that, those not drawn for a while go and come back when they are needed. */
+export const TOP_KEEP = { px: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 24e6 : 60e6, idle: 12000 };
 /** The sheet of a unit's look: undefined = on its way (or there is none by that name: ask `TOP` first), null = it can't be had. */
-export function topArt(key: string): TopArt | undefined | null { const got = ready.get(key); if (got) return got; const s = TOP[key]; if (!s) return null; const im = lazyImg('top/' + key); if (!im) return im; const t: TopArt = { im, s }; ready.set(key, t); return t; }
+export function topArt(key: string): TopArt | undefined | null {
+  const got = ready.get(key); if (got) { got.used = performance.now(); return got; } const s = TOP[key]; if (!s) return null; const im = lazyImg('top/' + key); if (!im) return im;
+  const t: TopArt = { im, s, used: performance.now() }; ready.set(key, t); tidy(); return t;
+}
 const ready = new Map<string, TopArt>();
+const size = (t: TopArt) => t.im.width * t.im.height * (t.half ? 1.25 : 1);
+/** Pixels held now. */
+export const topHeld = () => { let n = 0; for (const t of ready.values()) n += size(t); return n; };
+function tidy() {
+  let n = topHeld(); if (n <= TOP_KEEP.px) return; const now = performance.now();
+  for (const [k, t] of [...ready].sort((a, b) => a[1].used! - b[1].used!)) { if (n <= TOP_KEEP.px || now - t.used! < TOP_KEEP.idle) break; n -= size(t); ready.delete(k); dropImg('top/' + k); }
+}
 /** The sheet at half size, for when the map is seen from far: calmer edges and less to draw (made once). */
 export function halfOf(t: TopArt): Img {
   if (t.half) return t.half; const b = document.createElement('canvas'); b.width = Math.ceil(t.im.width / 2); b.height = Math.ceil(t.im.height / 2); const x = b.getContext('2d')!; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(t.im, 0, 0, t.im.width / 2, t.im.height / 2); return (t.half = b);

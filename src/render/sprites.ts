@@ -35,6 +35,8 @@ export function lazyImg(key: string): Img | undefined | null {
   if (IMG[key]) return IMG[key]; const done = lazy.get(key); if (done) return null;
   if (done === undefined) { lazy.set(key, false); void load(key, `assets/v3/${key}.webp`).then(() => lazy.set(key, true)); } return undefined;
 }
+/** Let a big sheet go; it is asked for again when next drawn. */
+export function dropImg(key: string) { delete IMG[key]; lazy.delete(key); }
 /** Full-size map art loads on its own (not awaited by the menu): the renderer and minimap draw a plain field until it lands. */
 const mapLoads = new Map<string, Promise<void>>();
 export function loadMapImage(src: string): Promise<void> {
