@@ -113,7 +113,8 @@ export class Unit implements Buffable {
   beamTo: Enemy | null = null;
   /** First-person possession (t37): WASD move + manual fire; the rest of the squad follows. */
   manual: ManualCtl | null = null;
-  /** t211: a player's own survivor while they are on the tactical map: it stands its ground but only the player pulls the trigger. */
+  /** t211: a player's own survivor while they are on the tactical map: the troop AI (auto-aim through walls, chasing, scrap) keeps its hands off it.
+   *  The host's autopilot steers it instead (overrun/autopilot.ts). */
   holdFire = false;
   possessedBy = -1;
   /** t216: a co-op guest's copy of somebody else's flashlight switch (`manual.lamp` on the host). */
@@ -248,7 +249,7 @@ export class Unit implements Buffable {
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
     this.bowT = 0; this.stab = null;
     if (this.mel) { if (g.isClient) g.melee.glide(this, dt); else g.melee.rest(this); }
-    if (this.holdFire) { if (!this.garrison) this.moveTo(sq.slot(this.index), speed, dt); return; }
+    if (this.holdFire) { if (!this.garrison && !g.isClient) this.moveTo(sq.slot(this.index), speed, dt); return; }
     const melee = t.stats.range < 60;
     const home = sq.slot(this.index);
     const stance = sq.stance;

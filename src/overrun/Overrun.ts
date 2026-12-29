@@ -41,6 +41,7 @@ import type { Vec } from '../core/types';
 import { FlowField } from './flow';
 import { PackSteer } from './pack';
 import { BotBrains } from './bots';
+import { Guards } from './autopilot';
 import { Powers } from './powers';
 import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
@@ -115,6 +116,8 @@ export class Overrun {
   private spawnT = 4; private pickT = 45;
   /** t197: the AI squadmates' heads (bots.ts) */
   brains: BotBrains | null = null;
+  /** who looks after a player's survivor while they are on the tactical map (autopilot.ts) */
+  readonly guards = new Guards(this);
   /** metres per map px (positions) and the walk-speed scale (same rule as possessed troops). */
   readonly S: number; readonly K: number;
   readonly localPid: number;
@@ -763,7 +766,7 @@ export class Overrun {
       return;
     }
     if (this.phase !== 'live') return;
-    for (const p of this.players) if (!p.bot && this.safeLeft(p) > 0) { const o = p.role === 'turned' ? p.enemy! : p.unit!; if (o.manual && !o.manual.load) p.seenU = o.uid; else if (p.seenU !== o.uid && (p.waitT = (p.waitT ?? 0) + dt) < 20) o.safeUntil = g.time + SAFE_S; } else p.waitT = 0; // the ten seconds start once they can see
+    for (const p of this.players) if (!p.bot && this.safeLeft(p) > 0) { const o = p.role === 'turned' ? p.enemy! : p.unit!; if (o.manual && !o.manual.load && !o.manual.auto) p.seenU = o.uid; else if (p.seenU !== o.uid && (p.waitT = (p.waitT ?? 0) + dt) < 20) o.safeUntil = g.time + SAFE_S; } else p.waitT = 0; // the ten seconds start once they can see
     this.stepFlow(g, dt); this.stepZones();
     this.stepPack(g, dt);
     if (this.hiveRounds || this.endless) this.elapsed += dt; else if (!this.rounds) { this.timeLeft = Math.max(0, this.timeLeft - dt * this.uplink.rate()); this.uplink.step(dt); } // t256: an empty landing spot all but stops the clock
@@ -800,7 +803,7 @@ export class Overrun {
       if (p.hurtT > 4) u.health.heal(u.health.max * 0.04 * dt);
       if (u.manual) u.squad.rally = { x: u.x, y: u.y }; // released later -> hold where the player left it
     }
-    (this.brains ??= new BotBrains(this)).step(dt);
+    (this.brains ??= new BotBrains(this)).step(dt); this.guards.step(dt);
     // ---- broken towers are gone for good in Overrun (no Farmhand to revive them)
     for (const t of [...g.towers]) if (t.alive && t.disabled) { g.grid.releaseOwner(t); t.remove(); g.towers = g.towers.filter((x) => x !== t); g.losVer++; const o = this.player(t.owner); if (o) o.towers = Math.max(0, o.towers - 1); g.fx({ kind: 'boom', x: t.x, y: t.y, r: 30, dur: 0.5 }); }
     // ---- win / lose
