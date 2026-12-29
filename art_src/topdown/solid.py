@@ -57,6 +57,7 @@ def grab(group, mod, look, pose, at=None):
         me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); me.transform(o.matrix_world); off = [m for m in o.modifiers if m.type in ('BEVEL', 'SUBSURF')]; bare = me
         if off and len(o.data.polygons) < 400:
             vis = [(m, m.show_viewport) for m in off]; [setattr(m, 'show_viewport', False) for m in off]; bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); bare = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); bare.transform(o.matrix_world); [setattr(m, 'show_viewport', v) for m, v in vis]; bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+        if SP.get('tall', 1) != 1: [q.transform(Matrix.Diagonal((1, 1, SP['tall'], 1))) for q in {id(me): me, id(bare): bare}.values()] # drawn flat for the map, as tall here as it always stood in first person
         if o['mirror'] if 'mirror' in o else False:
             for q in {id(me): me, id(bare): bare}.values(): bm = bmesh.new(); bm.from_mesh(q); g = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])['geom']; [setattr(v.co, 'y', -v.co.y) for v in g if isinstance(v, bmesh.types.BMVert)]; bmesh.ops.reverse_faces(bm, faces=[f for f in g if isinstance(f, bmesh.types.BMFace)]); bm.to_mesh(q); bm.free()
         if at:
