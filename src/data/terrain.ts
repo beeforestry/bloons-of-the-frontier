@@ -22,6 +22,9 @@ export function groundH(map: MapDef, x: number, y: number): number {
  *  the 2D sim / LOS keep using groundH so co-op peers stay deterministic. */
 let fine: { id: string; at: (x: number, y: number) => number | null } | null = null;
 export function setFineHeights(id: string | null, at?: (x: number, y: number) => number | null) { fine = id && at ? { id, at } : null; }
+/** Craters (src/data/craters.ts): how far (m) the ground in first person lies lower than it was. The 2D rules never see it, like the fine heights. */
+let dents: { id: string; at: (x: number, y: number) => number } | null = null;
+export function setDents(id: string | null, at?: (x: number, y: number) => number) { dents = id && at ? { id, at } : null; }
 /** El Morro's slope rule for survivors in first person (and their AI squadmates): look this far ahead (m), steepest climb / drop (m per m). */
 export const CLIMB = { ahead: 0.45, maxSlope: 1.3, maxDrop: 1.3, /** t209: a trooper on foot hops up onto anything this low (m), if it is level on top */ vault: 1.15 };
 /** t209: a roof you can walk on over a passage you can walk through (El Morro's sally port). The heights hold one level per spot, so
@@ -55,7 +58,7 @@ export const hasFine = (map: MapDef) => !!fine && fine.id === map.id;
 export function rawH(map: MapDef, x: number, y: number): number { return loftAt(map, x, y) ?? (onRoof(map, x, y) ? roof!.h : floorH(map, x, y)); }
 /** The same without the roof: the lowest level you can stand on. */
 export function floorH(map: MapDef, x: number, y: number): number {
-  const f = fine && fine.id === map.id ? fine.at(x, y) : null, g = f ?? groundH(map, x, y), s = lofts ? stairAt(map, x, y) : null; return s != null && s > g ? s : g;
+  const f = fine && fine.id === map.id ? fine.at(x, y) : null, g = (f ?? groundH(map, x, y)) - (dents && dents.id === map.id ? dents.at(x, y) : 0), s = lofts ? stairAt(map, x, y) : null; return s != null && s > g ? s : g;
 }
 /** Standing height: never below the water surface (docks / shallows). */
 export function standH(map: MapDef, x: number, y: number): number {

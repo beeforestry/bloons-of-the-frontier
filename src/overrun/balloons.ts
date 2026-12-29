@@ -7,7 +7,6 @@ import { VINE } from '../game/vines';
 import type { Vec } from '../core/types';
 import { ENEMIES } from '../data/enemies';
 import { standH } from '../data/terrain';
-import { blockDepth } from '../data/osmBlocks';
 import { dist } from '../core/math';
 import { FLY, OV_BLOONS } from './data';
 import type { Overrun } from './Overrun';
@@ -26,7 +25,7 @@ export class Balloons {
   constructor(private ov: Overrun) {}
   /** Survival's own health for a layer (the lanes' 1-5 would vanish at the first bullet). */
   dress(e: Enemy) { const b = OV_BLOONS[e.data.id]; if (b) e.maxHp = e.hp = Math.round(b.hp * (e.ov.hpK ?? 1)); }
-  private floor(x: number, y: number) { const m = this.ov.g.map; return standH(m, x, y) + (blockDepth(m, x, y) > 0.35 ? FLY.roofM : 0); }
+  private floor(x: number, y: number) { const m = this.ov.g.map; return standH(m, x, y) + (this.ov.g.blocks.depth(x, y) > 0.35 ? FLY.roofM : 0); }
   spawn(id: string, at: Vec, hpMul: number, alt?: number, biteK = hpMul, pay = 1): Enemy {
     const e = this.ov.spawnMob(id, at, hpMul, biteK, pay); this.dress(e); e.ov.alt = alt ?? this.floor(at.x, at.y) + 5 + Math.random() * 3; return e;
   }

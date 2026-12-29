@@ -7,7 +7,6 @@ import { Unit } from '../entities/Unit';
 import type { Tower } from '../entities/Tower';
 import { dist } from '../core/math';
 import { standH } from '../data/terrain';
-import { blockDepth } from '../data/osmBlocks';
 
 export type WebPrey = Unit | Tower;
 export const WEB = {
@@ -122,7 +121,7 @@ export class Webs {
     const n = Math.max(1, Math.ceil((v * dt * S) / 0.6)), h = dt / n; // small steps: it must not skip over a thin wall or a person
     for (let i = 0; i < n && s.left > 0; i++) {
       s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h; s.left -= v * h;
-      if (s.src.hunt) { const gh = standH(g.map, s.x, s.y); if (gh > s.z + 0.15 || (blockDepth(g.map, s.x, s.y) > 0.35 && s.z < gh + 6)) { s.left = 0; g.fx({ kind: 'splat', x: s.x, y: s.y, r: 8, color: '#eef2ff', dur: 0.3 }); return; } }
+      if (s.src.hunt) { const gh = standH(g.map, s.x, s.y); if (gh > s.z + 0.15 || (g.blocks.depth(s.x, s.y) > 0.35 && s.z < gh + 6)) { s.left = 0; g.fx({ kind: 'splat', x: s.x, y: s.y, r: 8, color: '#eef2ff', dur: 0.3 }); return; } }
       if (!host) continue;
       if (s.home) { if (!s.tgt?.alive) s.left = 0; else if (dist(s, s.tgt) < 14) { s.left = 0; if (this.free(s.tgt)) this.hook(s.src, s.tgt); } continue; }
       for (const o of [...g.units, ...g.towers]) {

@@ -246,6 +246,8 @@ export class Sync {
       const a0 = args[0];
       if (name === 'possessCtl') return (a0 instanceof Unit && a0.squad.owner === pid) || (a0 instanceof Enemy && a0.turnedBy === pid) ? null : 'You can only control your own survivor or monster';
       if (['useAbility', 'setTargeting', 'setStance'].includes(name)) return a0 instanceof Squad && a0.owner === pid ? null : 'Not your unit';
+      // Parked Raider Buggies / Bulwark Scorpions: climb into / out of your own survivor only (the host decides, one driver per vehicle)
+      if (name === 'toggleVehicle') return a0 instanceof Unit && a0.squad.owner === pid ? null : 'You can only use your own vehicle';
       return 'Not available in Overrun';
     }
     if (!this.coop) {
@@ -522,6 +524,7 @@ export class Sync {
       ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}), ...(g.rifts.tracks.length ? { RT: g.rifts.snapTracks() } : {}),
       ...(g.webs.shots.length || g.webs.ties.length ? { WB: g.webs.snap() } : {}),
       AL: [...this.allowAlly].filter(([, v]) => v).map(([k]) => k),
+      ...this.blockSnap(),
       PV: g.parked.map((p) => [p.id, p.kind, Math.round(p.x), Math.round(p.y), r1(p.ang), r1(p.hp)]),
     };
     this.deSent = g.deathSeq;
@@ -560,6 +563,7 @@ export class Sync {
       this.allowAlly.clear(); for (const p of s.AL as number[]) this.allowAlly.set(p, true);
       if (s.V) this.vs = s.V as Versus['s'];
       if (Array.isArray(s.DE)) this.replayDeaths(s.DE as unknown[][]); // t107 (before the vanished enemies are dropped)
+      if (s.BK) g.blocks.apply(s.BK); if (s.BF) g.blocks.load(s.BF); if (s.CR) g.craters.load(s.CR); // before the towers: one may stand where a structure used to be
       this.syncEnemies(s.E as unknown[][]);
       this.syncTowers(s.T as unknown[][]);
       this.syncSquads(s.S as unknown[][]);
@@ -759,6 +763,12 @@ export class Sync {
     for (const p of g.pickups) { const u = this.l2h.get(p); if (u === undefined || !seen.has(u)) p.alive = false; }
     g.pickups = g.pickups.filter((p) => p.alive);
   }
+  /** Walls and structures: what just broke (BK), and every couple of seconds all that is damaged (BF), for whoever joined late. Craters (CR) go whole, when they change and with BF. */
+  private blockSnap(): { BK?: unknown; BF?: unknown; CR?: unknown } {
+    const b = this.g.blocks, ev = b.drain(), full = this.blockN++ % 24 === 0, all = full ? b.state() : null, dug = this.g.craters.drain() ?? (full ? this.g.craters.state() : null);
+    return { ...(ev.length ? { BK: ev } : {}), ...(all ? { BF: all } : {}), ...(dug ? { CR: dug } : {}) };
+  }
+  private blockN = 0;
   private syncObstacles(O: number[]) {
     const g = this.g;
     O.forEach((hp, i) => { const o = g.obstacles[i]; if (!o) return; if (hp < 0 && o.alive) g.clearObstacle(o); else if (hp >= 0) o.hp = hp; });

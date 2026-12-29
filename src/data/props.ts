@@ -19,4 +19,4 @@ export const PROP_PLAN: [PropKind, number, number][] = [
   ['sandbags', 0.14, 1], ['supply', 0.26, -1], ['tent', 0.38, 1], ['barrier', 0.5, -1], ['fuel', 0.6, 1],
   ['sandbags', 0.7, -1], ['supply', 0.8, 1], ['tent', 0.9, -1], ['barrier', 0.22, 1], ['sandbags', 0.46, 1], ['fuel', 0.32, -1],
 ];
-export interface MapProp { kind: PropKind; x: number; y: number; flip: boolean; cells: { c: number; r: number }[] }
+export interface MapProp { kind: PropKind; x: number; y: number; flip: boolean; cells: { c: number; r: number }[]; /** blown to pieces (src/game/blocks.ts) */ gone?: boolean }

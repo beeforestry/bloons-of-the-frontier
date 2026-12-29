@@ -43,7 +43,7 @@ export function pavilionPosts(b: OsmBlock, mpp: number): P[] {
 export function blockDepthOf(b: OsmBlock, x: number, y: number, mpp: number): number {
   switch (b.kind) {
     case 'ruin': return RUIN_T / 2 + BODY - Math.abs(sdist(x, y, b.poly, mpp) - RUIN_T / 2);
-    case 'magazine': return Math.max(RUIN_T / 2 + BODY - Math.abs(sdist(x, y, b.poly, mpp) - RUIN_T / 2), b.core ? sdist(x, y, b.core, mpp) + BODY : -1);
+    case 'magazine': return Math.max(RUIN_T / 2 + BODY - Math.abs(sdist(x, y, b.poly, mpp) - RUIN_T / 2), coreDepth(b, x, y, mpp));
     case 'hall': return sdist(x, y, b.core ?? b.poly, mpp) + BODY;
     case 'battery': return sdist(x, y, b.poly, mpp) + BODY;
     case 'pavilion': { let d = -1; for (const [px, py] of pavilionPosts(b, mpp)) d = Math.max(d, POST_R + BODY - Math.hypot(x - px, y - py) * mpp); return d; }
@@ -51,16 +51,19 @@ export function blockDepthOf(b: OsmBlock, x: number, y: number, mpp: number): nu
   return -1;
 }
 
+/** The magazine's own building inside its wall (it never breaks). */
+export const coreDepth = (b: OsmBlock, x: number, y: number, mpp: number) => (b.kind === 'magazine' && b.core ? sdist(x, y, b.core, mpp) + BODY : -1);
+
 const BOX = new WeakMap<OsmBlock, number[]>();
-/** Deepest overlap (m) with any of the map's OSM blocks; cheap bbox reject first. */
-export function blockDepth(map: MapDef, x: number, y: number): number {
+/** Deepest overlap (m) with any of the map's OSM blocks; cheap bbox reject first. `left` = what still stands of a damaged one (null = whole). */
+export function blockDepth(map: MapDef, x: number, y: number, left?: (i: number, x: number, y: number) => number | null): number {
   const bl = map.blocks; if (!bl) return 0;
   const mpp = map.mpp ?? 0.05, pad = 1.5 / mpp; let best = 0;
-  for (const b of bl) {
-    let bb = BOX.get(b);
+  for (let i = 0; i < bl.length; i++) {
+    const b = bl[i]; let bb = BOX.get(b);
     if (!bb) { bb = [Infinity, Infinity, -Infinity, -Infinity]; for (const [px, py] of b.poly) { bb[0] = Math.min(bb[0], px); bb[1] = Math.min(bb[1], py); bb[2] = Math.max(bb[2], px); bb[3] = Math.max(bb[3], py); } BOX.set(b, bb); }
     if (x < bb[0] - pad || x > bb[2] + pad || y < bb[1] - pad || y > bb[3] + pad) continue;
-    const d = blockDepthOf(b, x, y, mpp); if (d > best) best = d;
+    const d = left?.(i, x, y) ?? blockDepthOf(b, x, y, mpp); if (d > best) best = d;
   }
   return best;
 }
