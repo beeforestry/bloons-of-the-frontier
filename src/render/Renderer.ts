@@ -25,6 +25,9 @@ import { PCOLORS } from '../core/players';
 import { callOf } from '../net/names';
 import { playersOnField } from '../fps/nameTags';
 import type { Overrun } from '../overrun/Overrun';
+import { UPLINK, type Uplink } from '../overrun/uplink';
+import { shellStage } from '../fps/shellMesh';
+import { SHELL_HALF, shellArt } from './shellArt';
 import type { Building, BuildPad } from '../entities/Building';
 import { MAC, HEAL } from '../data/buildings';
 import type { Tower } from '../entities/Tower';
@@ -250,6 +253,7 @@ export class Renderer {
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
     if (g.vines.busy) this.vineRoads(g);
     for (const f of g.rifts.flights) this.riftRing(f);
+    const up = (g.overrun as unknown as Overrun | null)?.uplink; if (up?.at && this.inView(up.at.x, up.at.y, 260)) this.landing(up); // t256
     // t107: death debris — new events, physics, scorch marks under the world
     const mob = this.coarse || this.vw < 800;
     this.debris.cap = mob ? DEATH_TUNE.capMobile : DEATH_TUNE.caps2d[this.quality];
@@ -292,6 +296,7 @@ export class Renderer {
     this.popfx.drawShards(c);
     for (const e of g.enemies) if (e.data.flying && this.inView(e.x, e.y)) this.scaled(e.x, e.y, () => this.enemy(e));
     for (const w of g.rifts.wrecks) if (this.inView(w.x, w.y, 200)) this.riftWreck(w, gdt);
+    if (up?.at && up.flight > 0) this.rescueFlight(up);
     this.emitAmbient(gdt);
     // Harbor Beacon: constant lighthouse shaft (not a blink) while locked
     for (const tw of g.towers) {
@@ -326,6 +331,7 @@ export class Renderer {
       const nm = (g.overrun as unknown as { nameOf(p: unknown): string }).nameOf(p); this.ringAt(p.bodyX, p.bodyY, 16, '#ff5a78', 4);
       this.label(p.bodyX, p.bodyY - 26, p.reviver >= 0 ? `${nm} · reviving ${Math.round(p.reviveK * 100)}%` : `${nm} is down`, '#ffb3c1', 13);
     }
+    if (up?.at) this.label(up.at.x, up.at.y - up.ov.px(UPLINK.radiusM) * TIDE.squash - 16, up.held ? 'Landing spot' : 'Landing spot: get in the circle', up.held ? '#81ffe1' : '#ffb3a6', 15);
     const mission = g.overrun?.rounds, post = mission?.signal;
     if (mission && post) {
       const rescue = post.kind === 'rescue', color = rescue ? '#81ffe1' : '#ffd085';
@@ -999,11 +1005,15 @@ export class Renderer {
     const sway = plant ? Math.sin((this.g.time + phase) * 1.7) * 0.05 : an?.engaged ? 0 : Math.sin((this.g.time + phase) * 0.5) * 0.06, kick = g.s.c > 1 ? 0 : recoil * (plant ? 4 : 5), a = aim + sway; this.shadowAt(x, gy, W * 0.46, W * 0.38, 0.3); this.twoTop(b, g, x, gy, 0, a, x - Math.cos(aim) * kick, gy - Math.sin(aim) * kick, k, k, an && an.since < SCOUT.throw ? 1 : 0, 170 * z);
     if (flash && recoil > 0.55) { const [mx, my] = this.spot(aim, ahead + 0.25, 0, up, SCOUT.ppu * z); this.additive(IMG.fx_muzzle, x + mx, gy + my, 30, aim, (recoil - 0.55) / 0.45); } return true;
   }
+  /** The aircraft itself `up` px above (x, gy): picture, spinning rotor, and the shadows of both. */
+  private heliAt(t: TopArt, look: number, x: number, gy: number, aim: number, z: number, up: number, tm: number) {
+    const c = this.ctx, u = 15 * z, R = HELI.rotor * u, [mx, my] = this.spot(aim, HELI.mast[0], 0, HELI.mast[1], u), hx = x + mx, hy = gy - up * LIFT + my, disc = (dx: number, dy: number, a: number) => { c.save(); c.translate(dx, dy); c.scale(1, TIDE.squash); c.fillStyle = `rgba(14,16,12,${a})`; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill(); c.lineCap = 'round'; c.strokeStyle = `rgba(16,18,14,${a * 2.2})`; const n = look >= 2 ? 5 : 4; for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { c.globalAlpha *= 0.75; c.lineWidth = (4.2 - j) * z; const q = tm * 26 + i * TAU / n - j * 0.09; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(q) * R, Math.sin(q) * R); c.stroke(); if (j === 2) c.globalAlpha /= 0.75 ** 3; } c.restore(); };
+    const H = up + HELI.mast[1] * u; disc(x + mx + SUN.x * H, gy + SUN.y * H, 0.1); this.drawTop(t, 0, aim, x, gy, z / TOP_SHARP, 60, up); disc(hx, hy, 0.16); c.fillStyle = '#23271f'; c.beginPath(); c.arc(hx, hy, 4 * z, 0, 7); c.fill();
+  }
   /** The gunship: it hovers over its shadow, the rotor a blur with a shadow of its own. False = no pictures. */
   private heliTop(look: number, x: number, y: number, vis: TierVisual, aim: number, recoil: number, phase: number): boolean {
-    const t = topArt('heli_' + look); if (t === null) return false; const c = this.ctx, z = vis.scale ?? 1, tm = this.g.time + phase, up = (HELI.fly + Math.sin(tm * 1.6) * 7) * z, u = 15 * z, gy = y + 8, R = HELI.rotor * u; c.strokeStyle = 'rgba(240,240,220,0.35)'; c.lineWidth = 3; c.beginPath(); c.ellipse(x, gy, 52, 52 * TIDE.squash, 0, 0, 7); c.stroke(); c.font = 'bold 30px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(240,240,220,0.3)'; c.fillText('H', x, gy); c.textBaseline = 'alphabetic';
-    if (vis.glow) this.groundGlow(x, gy, 70 * z, vis.glow); this.topY = gy - up * LIFT - 66 * z; if (!t) return true; const [mx, my] = this.spot(aim, HELI.mast[0], 0, HELI.mast[1], u), hx = x + mx, hy = gy - up * LIFT + my, disc = (dx: number, dy: number, a: number) => { c.save(); c.translate(dx, dy); c.scale(1, TIDE.squash); c.fillStyle = `rgba(14,16,12,${a})`; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill(); c.lineCap = 'round'; c.strokeStyle = `rgba(16,18,14,${a * 2.2})`; const n = look >= 2 ? 5 : 4; for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { c.globalAlpha *= 0.75; c.lineWidth = (4.2 - j) * z; const q = tm * 26 + i * TAU / n - j * 0.09; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(q) * R, Math.sin(q) * R); c.stroke(); if (j === 2) c.globalAlpha /= 0.75 ** 3; } c.restore(); };
-    const H = up + HELI.mast[1] * u; disc(x + mx + SUN.x * H, gy + SUN.y * H, 0.1); this.drawTop(t, 0, aim, x, gy, z / TOP_SHARP, 60, up); disc(hx, hy, 0.16); c.fillStyle = '#23271f'; c.beginPath(); c.arc(hx, hy, 4 * z, 0, 7); c.fill();
+    const t = topArt('heli_' + look); if (t === null) return false; const c = this.ctx, z = vis.scale ?? 1, tm = this.g.time + phase, up = (HELI.fly + Math.sin(tm * 1.6) * 7) * z, u = 15 * z, gy = y + 8; c.strokeStyle = 'rgba(240,240,220,0.35)'; c.lineWidth = 3; c.beginPath(); c.ellipse(x, gy, 52, 52 * TIDE.squash, 0, 0, 7); c.stroke(); c.font = 'bold 30px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(240,240,220,0.3)'; c.fillText('H', x, gy); c.textBaseline = 'alphabetic';
+    if (vis.glow) this.groundGlow(x, gy, 70 * z, vis.glow); this.topY = gy - up * LIFT - 66 * z; if (!t) return true; this.heliAt(t, look, x, gy, aim, z, up, tm);
     if (recoil > 0.55) { const [nx, ny] = this.spot(aim, HELI.nose[0], 0, HELI.nose[1], u); this.additive(IMG.fx_muzzle, x + nx, gy - up * LIFT + ny, 26 + look * 4, aim, (recoil - 0.55) / 0.45); } return true;
   }
   /** The Raider Buggy: the body goes where it drives, the gun turns on its own. False = no pictures. */
@@ -1566,7 +1576,10 @@ export class Renderer {
     }
     if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.3)'; c.beginPath(); c.ellipse(e.x, ey, w * 0.5, h * 0.45, 0, 0, 7); c.fill(); }
     this.elemFx(e, w, h, time);
-    if (e.shield > 0) { // energy dome
+    if (e.shield > 0 && d.id === 'warden') { // t255: a shell of plates that cracks
+      const im = shellArt(shellStage(e.shield / Math.max(1, e.maxShield))), R = SHELL_HALF * w * 0.6; c.save(); c.translate(e.x, ey - 2); c.rotate(this.faces.get(e)?.a ?? e.ang); c.drawImage(im, -R, -R, R * 2, R * 2);
+      if (e.hitFlash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, e.hitFlash * 8) * 0.7; c.drawImage(im, -R, -R, R * 2, R * 2); } c.restore();
+    } else if (e.shield > 0) { // energy dome
       const k = e.shield / e.maxShield, R = Math.max(w, h) * 0.62, gr = c.createRadialGradient(e.x, ey - 4, R * 0.5, e.x, ey - 4, R);
       gr.addColorStop(0, 'rgba(120,230,255,0)'); gr.addColorStop(0.85, `rgba(120,230,255,${0.18 + 0.2 * k})`); gr.addColorStop(1, `rgba(200,250,255,${0.5 + 0.3 * k})`);
       c.fillStyle = gr; c.beginPath(); c.arc(e.x, ey - 4, R, 0, 7); c.fill();
@@ -1596,6 +1609,20 @@ export class Renderer {
     c.save(); c.translate(f.x, f.y); c.scale(1, 0.62); c.globalAlpha = 0.16 + 0.05 * Math.sin(t * 7); c.fillStyle = '#b46bff'; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
     c.globalAlpha = 0.9; c.strokeStyle = '#c79aff'; c.lineWidth = 3; c.setLineDash([12, 9]); c.lineDashOffset = -t * 26; c.beginPath(); c.arc(0, 0, R, 0, 7); c.stroke(); c.setLineDash([]);
     c.strokeStyle = left < 0.3 ? '#ff6b8a' : '#f0dcff'; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, R + 8, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); c.stroke(); c.restore();
+  }
+  /** t256: the landing spot: a circle on the ground whose rim fills as the flight gets closer, pale red while nobody holds it. */
+  private landing(up: Uplink) {
+    const c = this.ctx, { x, y } = up.at!, R = up.ov.px(UPLINK.radiusM), t = this.g.time, col = up.held ? '#81ffe1' : '#ff9a8a', q = TIDE.squash;
+    c.save(); c.translate(x, y); c.scale(1, q); const gr = c.createRadialGradient(0, 0, R * 0.2, 0, 0, R); gr.addColorStop(0, col + '14'); gr.addColorStop(1, col + '4a'); c.fillStyle = gr; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
+    c.strokeStyle = col + '66'; c.lineWidth = 7; c.stroke(); c.strokeStyle = col; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + up.done * TAU); c.stroke();
+    c.lineWidth = 3; c.setLineDash([14, 12]); c.lineDashOffset = up.held ? -t * 22 : 0; c.beginPath(); c.arc(0, 0, R - 11, 0, 7); c.stroke(); c.setLineDash([]);
+    c.lineWidth = Math.max(4, R * 0.06); c.globalAlpha = 0.75; const h = R * 0.26; c.beginPath(); c.moveTo(-h * 0.8, -h); c.lineTo(-h * 0.8, h); c.moveTo(h * 0.8, -h); c.lineTo(h * 0.8, h); c.moveTo(-h * 0.8, 0); c.lineTo(h * 0.8, 0); c.stroke(); c.globalAlpha = 1;
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, on = up.held && Math.floor(t * 3) % 4 === i; c.fillStyle = on ? '#ffffff' : col; c.beginPath(); c.arc(Math.cos(a) * R, Math.sin(a) * R, on ? 8 : 6, 0, 7); c.fill(); } c.restore();
+  }
+  /** Its flight: in from the sea in a wide turn, lower and lower, down into the circle as the clock runs out. */
+  private rescueFlight(up: Uplink) {
+    const t = topArt('heli_1') ?? topArt('heli_0'); if (!t) return; const k = up.flight, far = (1 - k) ** 1.4, a = 2.2 + far * 3.1, R = up.ov.px(46) * far, x = up.at!.x + Math.cos(a) * R, y = up.at!.y + Math.sin(a) * R * TIDE.squash, z = 1.15, high = HELI.fly * z * (0.12 + 0.88 * Math.min(1, (1 - k) * 4)); // it flies anticlockwise, so its nose is a quarter turn back
+    this.heliAt(t, 1, x, y, a - Math.PI / 2 + 0.3 * far, z, high, this.g.time);
   }
   private riftGlow(x: number, y: number, r: number, a: number, col = '180,107,255') {
     const c = this.ctx, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(245,230,255,${a})`); g.addColorStop(0.35, `rgba(${col},${a * 0.7})`); g.addColorStop(1, `rgba(${col},0)`);

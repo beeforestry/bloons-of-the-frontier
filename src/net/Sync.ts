@@ -601,7 +601,7 @@ export class Sync {
       }
       if (hunt && e.data.id !== id && ENEMIES[id]) { e.setType(ENEMIES[id]); e.hitFlash = 0.12; } // t230: a balloon lost a layer
       if (hunt) { // t78 Overrun monster: free-roaming, glide to the host position (your own turned monster is predicted)
-        e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow; if ((fl & 1) && !e.ally) { e.ally = true; e.allyPower = ap; g.allies.push(e); } // t236: guests see who was charmed
+        e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; if (sh > e.maxShield) e.maxShield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow; if ((fl & 1) && !e.ally) { e.ally = true; e.allyPower = ap; g.allies.push(e); } // t236: guests see who was charmed
         const mine = e.turnedBy === this.localPid && !!e.manual, off = Math.hypot(hx - e.x, hy - e.y), t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
         if (alt != null) { if (e.ov.alt == null || Math.abs(alt - e.ov.alt) > 7) e.ov.alt = alt; t.ta = alt; }
         if (e.turnedBy >= 0) { e.legsBroken = !!(fl & 512); if (slowK != null) e.slowAmt = slowK; } // or its own player would run ahead of the host's copy
@@ -611,7 +611,7 @@ export class Sync {
       }
       const ally = !!(fl & 1);
       if (ally && !e.ally) { e.ally = true; g.allies.push(e); g.fx({ kind: 'ring', x: e.x, y: e.y, r: 34, color: '#d86bff', dur: 0.6 }); }
-      e.maxHp = maxHp; e.hp = hp; e.shield = sh; e.atBase = !!(fl & 2); e.shieldDown = !!(fl & 4);
+      e.maxHp = maxHp; e.hp = hp; e.shield = sh; if (sh > e.maxShield) e.maxShield = sh; e.atBase = !!(fl & 2); e.shieldDown = !!(fl & 4);
       { const el = e.el; el.wet = fl & 8 ? 1 : 0; el.burn = fl & 16 ? 1 : 0; el.chill = fl & 32 ? 1 : 0; el.shock = fl & 64 ? 1 : 0; el.frozenT = fl & 128 ? 1 : 0; el.steamT = fl & 256 ? 1 : 0; }
       e.stunT = stun; if (slow > 0) e.slowT = Math.max(e.slowT, slow);
       e.smokeT = smoke; e.surgeT = surge; e.targetable = smoke <= 0; e.bossPhase = phase; e.allyPower = ap;
