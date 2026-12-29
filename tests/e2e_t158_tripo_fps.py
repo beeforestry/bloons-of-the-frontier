@@ -1,5 +1,5 @@
 """t158 e2e: Tripo3D H2.5 FPS viewmodels (Marine/ODST rifle, Spartan/Apex heavy) + Frontier Dart Scout tower
-(tower_dart_tripo.glb) + the Marksman tower, played from behind with its own model in view (t216: towers hold no gun of their own).
+(tower_dart_solid.glb) + the Marksman tower, played from behind with its own model in view (t216: towers hold no gun of their own).
 Captures desktop (1280x720) + phone (390x844) screenshots in screenshots/t158/.
 Usage: /workspace/.venv-pw/bin/python tests/e2e_t158_tripo_fps.py [--dist DIR | --url URL] [--prefix ""]"""
 import argparse, functools, http.server, json, os, socketserver, threading
@@ -133,7 +133,7 @@ with sync_playwright() as p:
         check(until(f'(() => {{ const P = window.__possess.cur; const m1 = P.towerModels.get(H.g.towers[{di}]); const m2 = P.towerModels.get(H.g.towers[{si}]); return m1 && m1.model && m2 && m2.model; }})()', 60000), 'desktop: both Dart + Marksman tower models loaded')
         d_info = P(f'({TOWER_TRIS})({di})')
         print('  dart tower info:', d_info, flush=True)
-        check(d_info and 'glb_tower_dart_tripo' in d_info['keys'], f'desktop: tower_dart_tripo used ({d_info})')
+        check(d_info and 'glb_tower_dart_solid' in d_info['keys'], f'desktop: tower_dart_solid used ({d_info})')
         check(d_info and 15000 <= d_info['tris'] <= 25000, f"desktop: dart tower tris {d_info and d_info['tris']}")
         # Aim both towers toward our camera spot
         cx, cy = (dx + sx) / 2, (dy + sy) / 2
@@ -218,7 +218,7 @@ with sync_playwright() as p:
     run_desktop()
     run_phone()
 
-    for req in ('tower_dart_tripo.glb',):
+    for req in ('tower_dart_solid.glb',):
         check(glb_status.get(req) == 200, f'HTTP 200 for {req} (got {glb_status.get(req)})')
     check(not errors, f'no console/page errors ({errors[:5]})')
 

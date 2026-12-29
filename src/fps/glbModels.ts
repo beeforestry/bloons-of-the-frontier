@@ -16,6 +16,7 @@ import { BUG_BUILD } from './bugs3d';
 import { bloonModel, isBloonModel } from './bloons3d';
 import { TROOP_BUILD, spartanShield } from './troops3d';
 import { buildTrooper } from './trooper3d';
+import { buildSolid } from './solid3d';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // t150: Tripo Marksman is meshopt + WebP
 const sceneCache = new Map<string, Promise<THREE.Group>>();
@@ -27,8 +28,10 @@ const LOOKS = typeof location !== 'undefined' ? new URLSearchParams(location.sea
 const base = (name: string) => name.replace(/@.*/, '');
 export const isCreature = (name: string) => !OLD_CREATURES && (base(name) in BUG_BUILD || base(name) in TROOP_BUILD);
 /** t207: this creature's look is a file still on its way: draw `<name>@sc` (the sculpted model, there at once) until it arrives. */
-export const skinPending = (name: string) => isCreature(name) && hasSkin(base(name)) && !skinReady.has(base(name));
+export const skinPending = (name: string) => isCreature(name) && (hasSkin(base(name)) || hasSolid(base(name))) && !skinReady.has(base(name));
 const hasSkin = (id: string) => glbShipped(id + '_skin') && !SCULPTED, skinReady = new Set<string>();
+/** t252: a bug painted from its own map picture's model (`<id>_solid.glb`, art_src/topdown/solid.py), both detail levels in one file. */
+const hasSolid = (id: string) => glbShipped(id + '_solid') && !SCULPTED;
 /** t207: soldiers and the Beekeeper wear their own 2D art on a TRELLIS body (`<id>_skin.glb`, both detail levels in one file).
  *  If the file is missing or fails to load, the sculpted model stands in. */
 const skins = new Map<string, Promise<THREE.Object3D>>();
@@ -36,12 +39,16 @@ function loadSkin(id: string, lo: boolean): Promise<THREE.Group> {
   let p = skins.get(id); if (!p) skins.set(id, p = loader.loadAsync(assetUrl(`assets/glb/${id}_skin.glb`)).then((g) => g.scene));
   return p.then((sc) => { const g = buildTrooper(sc, lo); if (id === 'unit_spartan_1') g.add(spartanShield(lo ? 0.5 : 0.86)); return g; });
 }
+function loadSolid(id: string, lo: boolean): Promise<THREE.Group> {
+  let p = skins.get(id); if (!p) skins.set(id, p = loader.loadAsync(assetUrl(`assets/glb/${id}_solid.glb`)).then((g) => g.scene));
+  return p.then((sc) => buildSolid(sc, lo));
+}
 function loadScene(name: string): Promise<THREE.Group> {
   let p = sceneCache.get(name);
   if (!p && isCreature(name)) {
     const id = base(name), sculpt = () => (BUG_BUILD[id] ?? TROOP_BUILD[id])(name === id ? 0.86 : 0.5);
     const shade = (g: THREE.Group) => { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = (m.material as THREE.Material).name === 'creature'; m.receiveShadow = m.castShadow; } }); return g; };
-    p = hasSkin(id) && !name.endsWith('@sc') ? loadSkin(id, name !== id).catch((err) => { console.warn('skin', id, err); return sculpt(); }).then((g) => { skinReady.add(id); return shade(g); }) : Promise.resolve(shade(sculpt()));
+    p = (hasSkin(id) || hasSolid(id)) && !name.endsWith('@sc') ? (hasSkin(id) ? loadSkin : loadSolid)(id, name !== id).catch((err) => { console.warn('skin', id, err); return sculpt(); }).then((g) => { skinReady.add(id); return shade(g); }) : Promise.resolve(shade(sculpt()));
     sceneCache.set(name, p);
   }
   if (!p && !OLD_CREATURES && isBloonModel(name)) { const m = bloonModel(name); if (name === 'bloon_moab') groundBounce((m.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial); sceneCache.set(name, p = Promise.resolve(m)); } // t249, t251
@@ -162,7 +169,7 @@ export const glbShipped = (name: string) => SHIPPED.has(name);
 
 /** Tower id → Blender hero GLB (max-tier silhouette / sprite-projected). */
 export const TOWER_GLB: Record<string, string> = {
-  dart_monkey: 'tower_dart_tripo', // t158: Tripo3D H2.5 Frontier Dart Scout Monkey, 20k tris, 1024 WebP, meshopt
+  dart_monkey: 'tower_dart_solid', // t252: our own Dart Scout, the map picture's model made light (art_src/topdown/solid.py); 'tower_dart_tripo' was the one before
   sniper_monkey: 'tower_sniper_tripo', // t150: Tripo3D Marksman (Sebastian's account), decimated 502k -> 20k tris, 1024 WebP, meshopt
   glue_slinger: 'tower_glue_slinger_trellis', // t187: Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS) from our own sprite glue_slinger_2.webp; replaces the old tower_glue.glb
   arcane_obelisk: 'tower_arcane_obelisk_trellis',
