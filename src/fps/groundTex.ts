@@ -132,7 +132,7 @@ ${tier ? '  gdA = diffuseColor.rgb; gdBegin(vGW.xz);\n' : ''}  vec3 s = sqrt(max
   wG = max(wG, lawnK * (1.0 - wW)); wS *= 1.0 - lawnK;   // t208: lawns the fort shader greens later get grass grain, not dirt
   float warm = (1.0 - wG) * (1.0 - wW) * (1.0 - wS);
   float bright = smoothstep(0.55, 0.72, mx);
-  float wSa = warm * bright, wD = warm * (1.0 - bright);
+  float wSa = warm * bright, wD = warm * (1.0 - bright);${ms && tier ? ' { float g = smoothstep(-0.46, -0.24, (s.g - s.r) / (mx - mn + 0.02)) * smoothstep(0.08, 0.2, sat); wG += wD * g; wD *= 1.0 - g; }' : ''}   // MapSynth: a parched lawn still is lawn, not a bed of leaves
   float wR = ${opts.slope && !(ms && tier && opts.wet) ? 'smoothstep(0.86, 0.62, vGNy) * (1.0 - wW)' : '0.0'};
   vec2 uv = vGW.xz, gx = dFdx(uv), gy = dFdy(uv);
   ntBegin(vGW);${ms ? ' { vec3 V = normalize(cameraPosition - vGW); msLook(V.xzy, V.y); }' : ''}

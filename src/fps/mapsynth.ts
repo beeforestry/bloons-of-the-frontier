@@ -162,7 +162,7 @@ export const MS_LAND = `
     diffuseColor.rgb = mix(diffuseColor.rgb, c * mix(vec3(1.0), clamp(gdA / max(lA, 0.03), 0.6, 1.5), 0.45) * clamp(0.62 + lA * 1.7, 0.6, 1.25) * ntMacro(q + vGW.y), k); ntDH = mix(ntDH, ntTS, k); msRo = mix(msRo, msLR, k); gdAmb *= 1.0 - k; }
   // shore sand, or leaves inland: whichever is stronger here (one lookup)
   float shore = 1.0 - smoothstep(5.0, 13.0, vWet.x + (n - 0.5) * 8.0), sa = shore * smoothstep(3.4, 1.8, hS) * smoothstep(-0.9, -0.1, hS) * level * (1.0 - 0.75 * grn),
-    lf = level * smoothstep(1.6, 3.2, hS) * (1.0 - shore) * smoothstep(0.50, 0.66, n + 0.34 * smoothstep(0.075, 0.03, lA) + 0.10 * (1.0 - abs(grn * 2.0 - 1.0)) - 0.13 * smoothstep(0.7, 1.0, grn) * smoothstep(0.05, 0.10, lA)) * (1.0 - smoothstep(0.03, 0.14, (gdA.g - gdA.r) / max(lA, 0.01)) * smoothstep(0.015, 0.03, lA));   // (a mown lawn has none)
+    lf = level * smoothstep(1.6, 3.2, hS) * (1.0 - shore) * smoothstep(0.50, 0.66, n + 0.34 * smoothstep(0.075, 0.03, lA) + 0.10 * (1.0 - abs(grn * 2.0 - 1.0)) - 0.13 * smoothstep(0.7, 1.0, grn) * smoothstep(0.05, 0.10, lA)) * (1.0 - smoothstep(0.03, 0.14, (gdA.g - gdA.r) / max(lA, 0.01)) * smoothstep(0.015, 0.03, lA)) * (1.0 - dryLawn(gdA));   // (a mown lawn has none, a parched one neither)
   k = max(sa, lf);
   if (k > 0.02) { bool sand = sa >= lf; int l = sand ? t_sand : t_dirt; c = msOwn(l, q, gx, gy); dh = ntSlope(l);
     k = sand ? smoothstep(0.1, 0.45, k * 1.2 - (1.0 - msLH) * 0.2) : smoothstep(0.25, 0.42, k * 1.1 - (1.0 - msLH) * 0.45) * 0.95;
