@@ -88,6 +88,8 @@ import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
 import { FP_GUN, fittedGunHands, fpGun } from './fpGuns';
+import { loadHands } from './fpHands';
+import { handReloadPose, type GunHands } from './gripHands';
 import { oldArm, type OldArm } from './fpOld';
 import { armCycle, armPace, fpArm } from '../data/arms';
 import { FarShadow } from './farShadow';
@@ -1050,14 +1052,14 @@ export class Possess {
   /** t42 viewmodels: real CC0 gun (Kenney Weapon Pack) in gloved hands for troops, the main gun for the
    *  Tank, the chin gun + cockpit for the Gunship, a mounted MG for Vanguard gun turrets. Box gun stays as fallback. */
   private async loadViewmodel() {
-    const request = ++this.modelRequest;
+    const request = ++this.modelRequest; let held: GunHands | null = null;
     const o = this.obj, swap = (grp: THREE.Group, muzzle: THREE.Vector3, base: THREE.Vector3, kind: string, flashK = 1) => {
       if (!this.alive || request !== this.modelRequest) return;
       this.emptyHands();
       if (this.lamps && o instanceof Unit && !o.data.vehicle && !this.melee.on) this.lamps.mount(grp, muzzle); // t216
       this.gun.add(grp); grp.add(this.flash); this.flash.position.copy(muzzle); this.flash.scale.setScalar(flashK);
       this.gun.position.copy(base); this.gunBase.copy(base); this.vm.kind = kind; this.gun.traverse((x) => x.layers.set(1));
-      this.liftViewmodel(grp); this.sightLine = 0; this.sightGrp = null; this.sightAim = null;
+      this.liftViewmodel(grp); this.sightLine = 0; this.sightGrp = null; this.sightAim = null; this.hands = held;
       if (!kind.startsWith('bug_') && this.vmSwaps++ > 0) this.raiseK = 1; // weapon comes up into view (the first model just continues the spawn raise)
     };
     if (o instanceof Enemy) {
@@ -1085,6 +1087,7 @@ export class Possess {
       swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), id === 'unsc_tank' || pk === 'shell' || pk === 'missile' ? 'tank_cannon' : id === 'unsc_autoturret' || id === 'unsc_flak' ? 'mounted_mg' : id === 'sniper_monkey' ? 'tower_marksman' : 'tower_' + id);
       this.flash.traverse((x) => x.layers.set(0)); this.flash.scale.setScalar(id === 'unsc_tank' ? 6 : 2.4); this.scene.add(this.flash, this.flashLight); return;
     }
+    if (o instanceof Unit) { await loadHands(this.touch || this.vm.quality === 'low'); if (!this.alive || request !== this.modelRequest) return; } // jointed gloves; without them, the hands made of code
     if (o instanceof Unit && this.melee.on) { // t214: sword (and shield) in hand
       const arms = this.melee.arms(); this.old = null; if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (this.melee.hammer ? 'paladin' : this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
     }
@@ -1099,7 +1102,7 @@ export class Possess {
       const fg = fpGun(own, gunLook()), g = new THREE.Group(); g.add(fg.group); this.gun.scale.setScalar(1); this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
       const b = innerWidth < innerHeight ? fg.phoneBase : fg.base;
       swap(g, fg.muzzle.clone(), new THREE.Vector3(b[0], b[1], b[2]), 'own_' + (own === 'marksman' ? 'marksman' : own), own === 'heavy' ? 1.25 : own === 'marksman' ? 1.1 : 0.75);
-      this.sightLine = fg.sight; this.sightGrp = fg.group; return;
+      this.sightLine = fg.sight; this.sightGrp = fg.group; this.hands = fg.hands ?? null; return;
     }
     // t158: Tripo3D H2.5 hands+weapon FPS viewmodels (marine/odst, sniper_monkey, spartan/super_monkey) — no procedural blocky hands
     const tripoSpec = !(o instanceof Enemy) && !(o instanceof Unit && o.data.vehicle) ? TRIPO_VM[this.kit?.weapon ?? o.data.id] : undefined;
@@ -1161,7 +1164,7 @@ export class Possess {
         const sleeve = new THREE.Color(factionInfo(o.data.faction).color).lerp(new THREE.Color(0x4a5236), 0.7).getHex();
         const pistol = kind === 'pistol';
         const hands = fittedGunHands(kind, L, sleeve, !!(vg && vgName === 'gun_aegis_beam'));
-        for (const h of hands) g.add(h);
+        for (const h of hands) { g.add(h); held = (h.userData.hands as GunHands) ?? held; }
         this.vm.tex.glove++; this.vm.hands = pistol ? 1 : 2;
         g.rotation.set(0.02, 0.07, 0.03);
       }
@@ -1779,6 +1782,7 @@ export class Possess {
   private get inVehicle() { const o = this.obj; return (o instanceof Unit && !!o.data.vehicle) || (o instanceof Tower && o.data.id === 'unsc_tank'); }
   /** Per-frame viewmodel + camera motion: look sway (the gun lags your aim), figure-8 walk bob, spring recoil
    *  with camera punch, sprint pose, iron-sight ADS pose, weapon raise, perk drink, flinch when hurt. */
+  /** jointed hands on the gun, if it has them */ private hands: GunHands | null = null;
   private weaponFeel(dt: number, bobA: number) {
     dt = Math.max(0, dt);
     const F = WEAPON_FEEL, st = Math.min(dt, 0.1) * this.cfeel.timeScale;
@@ -1805,7 +1809,7 @@ export class Possess {
     }
     // poses
     const a = ease(this.adsK), sp = this.sprintK * (1 - a), b = this.gunBase;
-    const mg = this.perkKit?.mag, rl = this.cfeel.reload(mg?.reloadT ?? 0, mg?.dur ?? 0), dip = this.cfeel.dip.x * 0.6;
+    const mg = this.perkKit?.mag, rlp = mg && mg.reloadT > 0 && mg.dur > 0 ? 1 - mg.reloadT / mg.dur : 0, rl0 = this.cfeel.reload(mg?.reloadT ?? 0, mg?.dur ?? 0), rl = this.hands && this.sightGrp ? handReloadPose(rlp, rl0) : rl0, dip = this.cfeel.dip.x * 0.6;
     const sa = this.sightAim, ax = b.x * (1 - a) + (sa ? sa[0] : 0) * a, ay = b.y * (1 - a) + (sa ? sa[1] : this.sightLine ? -this.sightLine : b.y * F.adsY) * a, // t200: own weapons bring the red dot exactly to the crosshair
       az = b.z * (1 - a) + (sa ? sa[2] : this.sightLine ? -0.195 : b.z * F.adsZ) * a;
     const fig = this.bob, bx = Math.cos(fig) * bobA * (1 - 0.75 * a), by = Math.abs(Math.sin(fig)) * bobA * 1.3 * (1 - 0.75 * a);
@@ -1817,6 +1821,7 @@ export class Possess {
       this.rcP.x + this.swayY.x * 2 - sp * 0.32 - down * 0.9 + rl.rx + dip * 1.5,
       this.rcY.x - this.swayX.x * 2.5 + sp * 0.55 + rl.ry,
       this.gunRoll * this.kick + this.swayX.x * 3 - sp * 0.25 + rl.rz);
+    this.hands?.update(st, this.kick, rlp);
     if (this.old) this.oldArms(st, a);
     if (this.sightGrp) { const lean = 1 - a; this.sightGrp.rotation.set(0.015 * lean, 0.055 * lean, 0.02 * lean); }
     if (this.bottle) {

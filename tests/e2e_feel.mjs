@@ -106,7 +106,7 @@ try {
   check(await until(() => window.__possess.cur.state().feel.sparksLive === 0, 15000), 'sparks burn out');
   // reload motion: the gun rolls onto its side and dips, then settles back
   await E(() => window.__possess.cur.perkKit.reload());
-  const roll = await peak(() => window.__possess.cur.state().feel.gunRz, 4000);
+  const roll = await peak(() => Math.abs(window.__possess.cur.state().feel.gunRz), 4000);
   await shot('h_reload');
   check(roll > 0.2, `reloading rolls the gun onto its side (roll ${roll.toFixed(2)} rad)`);
   check(await until(() => { const f = window.__possess.cur.state(); return f.perk.reloadT === 0 && Math.abs(f.feel.gunRz) < 0.08; }, 30000), 'the gun settles after the reload');
