@@ -99,23 +99,6 @@ export class DayCycle3D {
     if (u < 0.27) return lerpLook(this.day, this.morn, g);
     return lerpLook(this.day, evening(u) ? this.set : this.duskLook, g);
   }
-  private nightLit = true; private nightSeen = false; private dimmed = new Map<THREE.Light, number>();
-  /** Show or hide the night props without hiding the lights under them (groups stay visible, their meshes / sprites don't). */
-  private showNight(on: boolean) {
-    const g = this.c.nightGroup; if (!g) return;
-    g.visible = true;
-    g.traverse((o) => { if (o === g || (o as THREE.Light).isLight) return; if ((o as THREE.Group).isGroup && !(o as THREE.Sprite).isSprite) { o.visible = true; return; } o.visible = on; });
-  }
-  /** Every frame: by day the night lights give no light (intensity 0) but still count, so the programs stay the same. */
-  tick() {
-    const g = this.c.nightGroup; if (!g || !this.nightSeen) return;
-    g.traverse((o) => {
-      const l = o as THREE.Light; if (!l.isLight) return;
-      l.visible = true;
-      if (this.nightLit) { const was = this.dimmed.get(l); if (was !== undefined) { l.intensity = was; this.dimmed.delete(l); } }
-      else if (l.intensity !== 0) { this.dimmed.set(l, l.intensity); l.intensity = 0; }
-    });
-  }
   update(dt: number, m: Mix) {
     this.acc += dt;
     if (this.acc < 0.2 && this.lastU >= 0) return;
@@ -166,11 +149,8 @@ export class DayCycle3D {
     if (this.glow) { this.glow.position.copy(dir).multiplyScalar(330); (this.glow.material as THREE.SpriteMaterial).opacity = 1 - n; this.glow.visible = n < 0.98; }
     if (this.stars) { (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, (n - 0.35) / 0.65); this.stars.visible = n > 0.36; }
     if (this.moon) { this.moon.position.copy(dir).multiplyScalar(330); (this.moon.material as THREE.SpriteMaterial).opacity = Math.max(0, (n - 0.45) / 0.55); this.moon.visible = n > 0.46; }
-    // GMMG-49: the night props still come and go at n = 0.3, but their lights stay in the scene (a hidden light changes the light
-    // count, and three then rebuilds every lit material's program mid-match). By day the lights are only dimmed to 0, in tick().
-    const lit = n > 0.3;
-    if (lit !== this.nightLit || !this.nightSeen || !lit) { this.nightLit = lit; this.nightSeen = true; this.showNight(lit); } // (props added later by day are hidden too)
-    for (const l of c.lamps) l.visible = lit;
+    if (c.nightGroup) c.nightGroup.visible = n > 0.3;
+    for (const l of c.lamps) l.visible = n > 0.3;
     // sea, spray, clouds, wet shore
     const o = c.ocean?.mat.uniforms;
     if (o && this.sea0.uHor) {

@@ -2361,33 +2361,45 @@ export class Possess {
   private warm(): boolean {
     if (this.curtainDone) return (this.warmed = true);
     if (this.warming || !this.worldReady || this.vm.kind === 'box') return false;
-    this.warming = true; const r = this.renderer, rt = r.getRenderTarget(); if (this.composer) r.setRenderTarget(this.composer.readBuffer);
-    let left: THREE.Material[] = []; try { left = [...(r.compile(this.scene, this.camera) as unknown as Iterable<THREE.Material>)]; } catch (e) { console.warn('[possess] warm', e); } r.setRenderTarget(rt);
+    this.warming = true; const r = this.renderer, rt = r.getRenderTarget(), cube = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+    type Prog = { isReady(): boolean; program?: unknown };
+    type Props = { currentProgram?: Prog; programs?: Map<string, Prog> };
+    let left: [THREE.Material, Prog][] = [];
+    const compiled = new Set<Prog>();
+    const compile = () => {
+      for (const m of r.compile(this.scene, this.camera) as unknown as Iterable<THREE.Material>) {
+        const p = (r.properties.get(m) as Props).currentProgram;
+        if (p && !compiled.has(p)) { compiled.add(p); left.push([m, p]); }
+      }
+    };
+    try {
+      if (this.composer) r.setRenderTarget(this.composer.readBuffer);
+      // GMMG-49: night lights remain hidden by day, so daytime materials pay no extra per-pixel cost.
+      // Prepare the alternate day/night light setup behind the curtain; three keeps both programs on each material.
+      const g = this.cycle3d ? this.night?.group : undefined;
+      if (g && !this.ctxLost) {
+        const tops: THREE.Object3D[] = [g, ...this.cycleBaseLamps], was = tops.map((o) => o.visible), lit = this.g.dayMix.n > 0.3;
+        try {
+          for (const o of tops) o.visible = !lit;
+          try { compile(); } catch (e) { console.warn('[possess] warm day/night', e); }
+        } finally { tops.forEach((o, i) => { o.visible = was[i]!; }); }
+      }
+      compile();
+    } catch (e) { console.warn('[possess] warm', e); }
+    finally { r.setRenderTarget(rt, cube, mip); compiled.clear(); }
     // three's own compileAsync throws from a timer when a material goes away while it waits (you left, a placeholder model was swapped)
-    const wait = () => { if (!this.alive) { this.warming = false; return; } left = left.filter((m) => { const p = (r.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram; return !!p && !p.isReady(); }); if (left.length) setTimeout(wait, 15); else this.warmed = true; };
+    const wait = () => {
+      if (!this.alive) { this.warming = false; return; }
+      if (this.ctxLost) { left = []; }
+      else left = left.filter(([m, p]) => {
+        const props = r.properties.get(m) as Props;
+        let kept = false; if (props.programs) for (const q of props.programs.values()) if (q === p) { kept = true; break; }
+        return kept && !p.isReady();
+      });
+      if (left.length) setTimeout(wait, 15); else this.warmed = true;
+    };
     setTimeout(wait, 15);
     return false;
-  }
-  private warmDrew = false;
-  /** GMMG-49: compile() links programs, but the driver only finishes them on first draw, and a material hidden now (stars, moon,
-   *  night props, the sky photo by night) is first drawn when the day/night cycle shows it, freezing that frame. So behind the
-   *  curtain, once the compiled programs are ready, draw every hidden mesh / sprite / points / line once into a small target. */
-  private warmDraw(): boolean {
-    if (this.warmDrew) return true;
-    this.warmDrew = true;
-    if (this.ctxLost) return true;
-    const r = this.renderer, hid: THREE.Object3D[] = [];
-    const walk = (o: THREE.Object3D, up: boolean) => { const m = o as THREE.Mesh, shown = up && o.visible; if (!shown && (m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite)) hid.push(o); for (const c of o.children) walk(c, shown); };
-    walk(this.scene, true);
-    if (!hid.length) return true;
-    const rt = r.getRenderTarget(), cube = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
-    const small = new THREE.WebGLRenderTarget(8, 8), was = new Map<THREE.Object3D, boolean>();
-    try {
-      for (const o of hid) for (let q: THREE.Object3D | null = o; q && q !== this.scene; q = q.parent) { if (!was.has(q)) was.set(q, q.visible); q.visible = true; }
-      r.setRenderTarget(small); r.render(this.scene, this.camera);
-    } catch (e) { console.warn('[possess] warm draw', e); }
-    finally { for (const [q, v] of was) q.visible = v; r.setRenderTarget(rt, cube, mip); small.dispose(); }
-    return true;
   }
   /** t237: metres from the body to the ground under the crosshair (a very long way if it points at the sky). */
   private crossGround(d: THREE.Vector3): number {
@@ -2402,7 +2414,6 @@ export class Possess {
     this.fpsAcc += Math.min(1, (now - this.last0) / 1000); if (this.curtainDone && !document.hidden) this.perf.frame(now - this.last0); this.last0 = now; this.fpsN++; if (this.fpsAcc >= 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; this.governor(); }
     if (!this.tick(dt)) return;
     if (!this.warmed && !this.warm()) return;
-    if (!this.curtainDone && !this.warmDraw()) return;
     if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
     this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); }
@@ -3287,7 +3298,6 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.night) {
       this.night.update(dt);
     }
-    this.cycle3d?.tick(); // GMMG-49: after the torches flicker, so by day their lights stay at 0
     if (this.lamps) { this.syncLamps(dt);
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
       if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night?.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
