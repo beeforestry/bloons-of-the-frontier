@@ -2368,6 +2368,27 @@ export class Possess {
     setTimeout(wait, 15);
     return false;
   }
+  private warmDrew = false;
+  /** GMMG-49: compile() links programs, but the driver only finishes them on first draw, and a material hidden now (stars, moon,
+   *  night props, the sky photo by night) is first drawn when the day/night cycle shows it, freezing that frame. So behind the
+   *  curtain, once the compiled programs are ready, draw every hidden mesh / sprite / points / line once into a small target. */
+  private warmDraw(): boolean {
+    if (this.warmDrew) return true;
+    this.warmDrew = true;
+    if (this.ctxLost) return true;
+    const r = this.renderer, hid: THREE.Object3D[] = [];
+    const walk = (o: THREE.Object3D, up: boolean) => { const m = o as THREE.Mesh, shown = up && o.visible; if (!shown && (m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite)) hid.push(o); for (const c of o.children) walk(c, shown); };
+    walk(this.scene, true);
+    if (!hid.length) return true;
+    const rt = r.getRenderTarget(), cube = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+    const small = new THREE.WebGLRenderTarget(8, 8), was = new Map<THREE.Object3D, boolean>();
+    try {
+      for (const o of hid) for (let q: THREE.Object3D | null = o; q && q !== this.scene; q = q.parent) { if (!was.has(q)) was.set(q, q.visible); q.visible = true; }
+      r.setRenderTarget(small); r.render(this.scene, this.camera);
+    } catch (e) { console.warn('[possess] warm draw', e); }
+    finally { for (const [q, v] of was) q.visible = v; r.setRenderTarget(rt, cube, mip); small.dispose(); }
+    return true;
+  }
   /** t237: metres from the body to the ground under the crosshair (a very long way if it points at the sky). */
   private crossGround(d: THREE.Vector3): number {
     const c = this.ray.ray.origin, o = this.obj, m = this.g.map, L = Math.max(0.05, Math.hypot(d.x, d.z));
@@ -2381,6 +2402,7 @@ export class Possess {
     this.fpsAcc += Math.min(1, (now - this.last0) / 1000); if (this.curtainDone && !document.hidden) this.perf.frame(now - this.last0); this.last0 = now; this.fpsN++; if (this.fpsAcc >= 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; this.governor(); }
     if (!this.tick(dt)) return;
     if (!this.warmed && !this.warm()) return;
+    if (!this.curtainDone && !this.warmDraw()) return;
     if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
     this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); }
