@@ -21,7 +21,7 @@ export const FP_MOB_SPEED = 0.7;
 //    survivor falling ends the match (turned win). AI squadmates follow the same rules
 //    and play through the same controls and shop as a person (bots.ts).
 //  * kills pay points to the survivor who tagged the bug (or 50% to the tower's
-//    owner); points buy base-tier towers placed near your survivor.
+//    owner); points buy base-tier towers placed anywhere on the map.
 // =============================================================================
 import { WEB } from '../game/webs';
 import { Rounds } from './Rounds';
@@ -49,7 +49,7 @@ import { morroNav, type MorroNav, type PathPt } from './nav';
 import type { BlockState } from '../game/blocks';
 import type { CraterState } from '../game/craters';
 import { rawH } from '../data/terrain';
-import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -451,7 +451,7 @@ export class Overrun {
   /** Can the local survivor afford / reach a tower spot (placement ghost colour). */
   placeOk(id: string, at: Vec): boolean {
     const p = this.me, it = OV_SHOP.find((s) => s.id === id), u = p?.unit;
-    return !!p && !!it && p.role === 'survivor' && p.points >= this.shopCost(it) && !!u && u.alive && dist(u, at) <= OV_PLACE_RANGE;
+    return !!p && !!it && p.role === 'survivor' && p.points >= this.shopCost(it) && !!u && u.alive;
   }
   /** Why `p` can't build `id` at `at` ('' = it can), and the snapped spot. No side effects: the first-person build
    *  preview and the real placement share it, so the ghost's colour never disagrees with the result. */
@@ -461,7 +461,6 @@ export class Overrun {
     if (this.phase !== 'live') return no('Wait for the match to start');
     if (p.role !== 'survivor' || !p.unit?.alive) return no('Only survivors can place towers');
     if (p.points < cost) return no(`Need ${cost} ★ (have ${p.points})`);
-    if (dist(p.unit, at) > OV_PLACE_RANGE) return no('Too far from your unit — place towers near you');
     const g = this.g, spot = g.placementSpot(id, at);
     return spot ? { why: '', spot, cost } : no((!g.gridKind(id) && g.spotWhy(id, Math.round(at.x), Math.round(at.y))) || "Can't build there");
   }

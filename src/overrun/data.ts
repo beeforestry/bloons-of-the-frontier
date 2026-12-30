@@ -178,10 +178,9 @@ export const OV_SHOP: OvShopItem[] = [
   { id: 'langstrom_beebox', cost: 520, label: 'Homing bee swarm', icon: 'assets/v3/langstrom_beebox_0.webp' }, // t195
   { id: 'unsc_beacon', cost: 550, label: 'Lighthouse beam, heats up', icon: 'assets/v3/unsc_beacon_0.webp' }, // t247
 ];
-/** t236: players build as many towers as they can pay for; an AI squadmate stops here, so the ground stays yours. */
-export const BOT_TOWERS = 8;
-/** Towers must go down within this many px of your survivor (protection, not a remote fortress). */
-export const OV_PLACE_RANGE = 1200;
+/** Players build as many towers as they can pay for, anywhere on the map (t236, t258). An AI squadmate slows down here: past this many it
+ *  only builds with points to spare, so the ground stays yours. */
+export const BOT_TOWERS = 8, BOT_RICH = 1500;
 
 /** Must stay a subset of AVAILABLE_MAPS (El Morro + Isla de Cabras). */
 export const OV_MAPS = ['tropical', 'morro'];

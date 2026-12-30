@@ -1431,10 +1431,14 @@ export class Possess {
   private towerDetail() { return this.vm.quality === 'high' ? 1 : this.vm.quality === 'medium' ? 0.85 : 0.6; }
   /** t236: there is no cap on towers any more, so only the nearest few throw shadows (a shadow draws the whole tower again). */
   private towerShT = 0;
+  /** t258: towers drawn in first person, nearest first; the rest of a huge base stays out of the picture until you walk up. */
+  private get towerDraw() { return this.vm.quality === 'high' ? 600 : this.vm.quality === 'medium' ? 350 : 200; }
   private towerShadows(dt: number) {
     if ((this.towerShT -= dt) > 0) return; this.towerShT = 0.4; const c = this.camera.position, max = this.vm.quality === 'high' ? 24 : 12;
     const near = [...this.towerModels.values()].map((m) => ({ m, d: (m.root.position.x - c.x) ** 2 + (m.root.position.z - c.z) ** 2 })).sort((a, b) => a.d - b.d);
+    const draw = this.towerDraw;
     near.forEach(({ m }, i) => {
+      m.root.userData.far = i >= draw;
       const on = i < max; if (on && m.root.userData.shOff !== true) return; // never touched: as its model was made
       m.root.traverse((o) => { const u = o.userData; if (u.sh === undefined) u.sh = o.castShadow; o.castShadow = on && !!u.sh; }); m.root.userData.shOff = !on; // (every time while off: its model may load later)
     });
@@ -3202,7 +3206,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const tl = new Set<Tower>();
     for (const t of g.towers) {
       if (!t.alive) continue; tl.add(t); const m = this.towerModel(t); if (t.data.id === 'stone_wall') this.wreck3?.wall(t, m.root);
-      m.root.visible = t === me ? !this.hideMe : !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
+      m.root.visible = t === me ? !this.hideMe : !m.root.userData.far && !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
       if (t.data.id !== 'langstrom_beebox' && (t.data.lookId ?? t.data.id) !== 'unsc_depot') { // t216: a shot rocks it back a little
         const a = t === me ? this.ctl.aim : t.aim, k = Math.min(1, Math.max(0, t.recoil)) ** 2, hp = (m.head.userData.at ??= m.head.position.clone()) as THREE.Vector3, d = k * (m.veh === 'tank' ? 0.16 : m.veh ? 0 : 0.07);
         const rig = m.model?.userData.rig as BulwarkRig | undefined;

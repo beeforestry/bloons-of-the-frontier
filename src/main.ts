@@ -1,7 +1,6 @@
 // Entry point: boot assets, map select, input handling, main loop, test hooks.
 import { SCALE } from './core/scale';
 import { FLIGHT } from './data/units';
-import { OV_PLACE_RANGE } from './overrun/data';
 import { fusionFee } from './data/fusion';
 import { openComboGuide } from './ui/ComboGuide';
 import { rankPlate } from './ui/record';
@@ -13,7 +12,7 @@ import './ui/polish.css';
 import { steadyPage, guardMatch } from './ui/phone';
 import { startBack, backArmed } from './ui/back';
 import { showLoading } from './ui/loading';
-import { Game } from './game/Game';
+import { Game, TOWER_MAX } from './game/Game';
 import { Renderer, dmgTextPx, type ViewState } from './render/Renderer';
 import { Hud } from './ui/Hud';
 import { loadSprites, loadMapImage, mapThumb, IMG } from './render/sprites';
@@ -434,7 +433,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
       if (towerById(view.placing).kind === 'path') { if (g.placeBarrier(view.placing, p) && !keep) view.placing = null; hud.refresh(true); return; }
       const cell = g.placementSpot(view.placing, p);
       if (cell && g.placeTower(view.placing, cell)) { if (!keep) view.placing = null; view.hoverCell = hover(p); }
-      else if (!cell) { g.toast("Can't build there"); g.sfx('error'); }
+      else if (!cell) { g.toast(g.towersFull ? `${TOWER_MAX} towers is all the game can carry` : "Can't build there"); g.sfx('error'); }
       hud.refresh(true); return;
     }
     if (view.deploying) {
@@ -515,10 +514,10 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   const ovAct = (a: string, d: Record<string, unknown>) => !ov ? 'no match' : sync && !sync.isHost ? (sync.ovAct(a, d), '') : ov.action(g.localPid, a, d);
   if (ov) ov.actLocal = ovAct; // Hive Rounds buy stations (F / Y in first person)
   const ovUI: OverrunUI | null = ov ? new OverrunUI({ g, ov, view, mp: !!mp, act: ovAct, enterFP, inFP: () => possessing, focus: (x, y) => {
-        // Frame the placement ring (OV_PLACE_RANGE) so it is on screen: on a phone the 0.9 zoom left it far outside the view.
+        // Towers go anywhere (t258): show a good 300 m around the unit to begin with, also on a phone.
         const shop = document.getElementById('ov-shop'), sr = shop && !shop.hidden ? shop.getBoundingClientRect() : null;
         const band = sr ? Math.max(80, sr.top) : r.vh;
-        const fit = (r.vw * 0.72) / (2 * OV_PLACE_RANGE);
+        const fit = (r.vw * 0.72) / 2400;
         const z = Math.max(r.minZoom, Math.min(0.9, fit));
         r.focus(x, y, z);
         // centre the unit in the strip of map left above the shop

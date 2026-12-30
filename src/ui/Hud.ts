@@ -605,7 +605,7 @@ export class Hud {
     ob.classList.toggle('ready', farms >= 2 && workers > 0);
     ob.title = `Farms: ${farms} · Farmhands: ${workers}. A Farmhand walks over and packs the farms into a tight grid near their centre, freeing build space.`;
     $('#mode-hint').textContent = this.view.placing ? `Placing ${towerById(this.view.placing).name}: click open ground — green = OK, red = blocked (Shift = keep placing, Esc/right-click = cancel)`
-      : this.view.deploying ? `Deploy ${unitById(this.view.deploying).name}: click where the drop pod should land`
+      : this.view.deploying ? `Deploy ${unitById(this.view.deploying).name}: click where ${unitById(this.view.deploying).flies ? 'it should fly' : 'the drop pod should land'}`
       : this.view.power === 'mac' ? 'Orbital Barrage: click a lane — the strike runs along the road (Esc cancels)'
       : this.view.power === 'heal' ? 'Heal Drop: click to drop a medical canister on your troops / towers / base'
       : this.view.rallyFor ? 'Click to set the Barracks rally point'

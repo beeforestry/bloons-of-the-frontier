@@ -14,7 +14,7 @@ import { FlowField } from './flow';
 import { standH, floorH, hasFine, CLIMB, roofOf, inRoof, type Roof } from '../data/terrain';
 import { FP_PERKS, Mag, perkCost, perkWhy } from '../fps/perks';
 import { SWINGS } from '../data/melee';
-import { BOT_TOWERS, DOWN, OV_GATES, OV_SHOP, ovStation, gateMid, ovUnit } from './data';
+import { BOT_RICH, BOT_TOWERS, DOWN, OV_GATES, OV_SHOP, ovStation, gateMid, ovUnit } from './data';
 
 export const BOT = {
   /** seconds between decisions; seconds to notice a new target (min, extra); aim swing (rad/s) */
@@ -383,7 +383,7 @@ export class Brain {
     }
     const own = Math.max(0, p.fp.length - (ovUnit(p.cls).perks?.length ?? 0)) + p.perks.length + p.forge, rich = ov.hiveRounds ? this.built >= own : p.towers >= BOT.line && ov.left > BOT.spendT;
     const keep = rich && this.saving < BOT.saveT ? cost : 0;
-    if ((this.buildT -= BOT.think) <= 0 && p.towers < BOT_TOWERS && (!thr.length || thr[0].d > this.px(7))) this.build(u, keep);
+    if ((this.buildT -= BOT.think) <= 0 && (p.towers < BOT_TOWERS || p.points > BOT_RICH) && (!thr.length || thr[0].d > this.px(7))) this.build(u, keep);
   }
   private build(u: Unit, keep: number) {
     const ov = this.ov, p = this.p, can = TOWER_ORDER.map((id) => OV_SHOP.find((s) => s.id === id)!).filter((s) => s && ov.shopCost(s) <= p.points - keep);

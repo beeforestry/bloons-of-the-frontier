@@ -166,6 +166,10 @@ function kitTier(t: UnitTier, k: (typeof MANUAL_KIT)[string]): UnitTier {
 export const MISSILE = { climb: 0.7, arc: 150, arcPerPx: 0.35, apart: 18, gap: 0.12, max: 1.9, maxFar: 3.4, arcMax: 620 } as const;
 const SHAKE_CAP = 14, SHAKE_DECAY = 8, SHAKE_MAX_RUN = 1.2;
 
+/** t258: players build as many towers as they can pay for. This is only the guard against a crash: 1200 towers still step in about 6 ms
+ *  on a desktop and come to 5 million triangles in one first-person view (drawing keeps to the nearest, see Possess.TOWER_DRAW). */
+export const TOWER_MAX = 1200;
+
 export class Game {
   /** t135: first-person AI hooks, set only while first person is open (src/fps/fpai.ts); null otherwise. */
   /** t135: co-op host — asks for the FP AI module when a (remote) player is in first person. */
@@ -1595,10 +1599,13 @@ export class Game {
     if (place === 'amphibious') return water || land || this.isShoreAt(x, y); // t247: the lighthouse stands anywhere
     return land;
   }
+  /** t258: no limit on towers, except where the game itself would give out (see TOWER_MAX). */
+  get towersFull() { return this.towers.length >= TOWER_MAX; }
   /** Is a tower of `id` allowed with its centre at (x, y)? */
   spotOk(id: string, x: number, y: number, ignore?: Tower): boolean { return this.spotWhy(id, x, y, ignore) === ''; }
   /** Why a free-placed tower can't stand at (x, y): '' = it can (t136: the first-person build preview shows the reason). */
   spotWhy(id: string, x: number, y: number, ignore?: Tower): string {
+    if (!ignore && this.towersFull) return `${TOWER_MAX} towers is all the game can carry`;
     const R = this.towerRadius(id), m = this.map;
     if (x < R || y < R || x > m.width - R || y > m.height - R) return 'Off the edge of the map';
     if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.3) return "That's the bugs' path — keep it clear";
@@ -1627,6 +1634,7 @@ export class Game {
   }
   /** Spot for the placement ghost / click: farms snap to the grid; others are free (nudged up to ~12px if just off). */
   placementSpot(id: string, p: Vec): Spot | null {
+    if (this.towersFull) return null;
     const fp = towerById(id).footprint ?? 1;
     if (this.gridKind(id)) {
       const c = this.grid.snap(p, fp); if (!c) return null;
@@ -1649,6 +1657,7 @@ export class Game {
   }
   /** Validity of a spot (spot.x set = free placement; bare cell = legacy cell-centre). */
   private spotValid(id: string, s: Spot) {
+    if (this.towersFull) return false;
     const fp = towerById(id).footprint ?? 1;
     if (this.gridKind(id)) { const c = this.grid.cellCenter(s.c, s.r); return this.grid.fits(s.c, s.r, fp) && !this.nearOsm(id, c.x, c.y); }
     const q = s.x !== undefined ? { x: s.x, y: s.y! } : this.grid.cellCenter(s.c, s.r);
