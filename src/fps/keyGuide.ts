@@ -1,7 +1,7 @@
 // t237: the keyboard and mouse controls of first person as keycaps, for whoever you play right now. It stays on screen until you press H
 // (remembered), then a small "H Controls" chip stays in its place; the pause menu always lists everything.
 export interface KeyCtx {
-  who: 'trooper' | 'tower' | 'bug' | 'flyer'; survival: boolean; sword: boolean; knight: boolean; canSword: boolean; arm: 'gun' | 'bow' | 'musket'; scope: boolean; night: boolean; breakwater: boolean;
+  who: 'trooper' | 'tower' | 'bug' | 'flyer'; survival: boolean; sword: boolean; knight: boolean; /** t257: a warhammer, not a sword */ hammer?: boolean; canSword: boolean; arm: 'gun' | 'bow' | 'musket' | 'dart'; scope: boolean; night: boolean; breakwater: boolean;
   /** a monster's click, if not a bite */ hit?: string;
   /** names of the powers, in key order */ powers: string[];
 }
@@ -13,11 +13,11 @@ export function keyRows(c: KeyCtx): [string, Row[]][] {
   const fight: Row[] = [];
   if (c.who === 'bug') fight.push(['Click', c.hit ?? 'Bite']);
   else if (c.who === 'flyer') fight.push(['Click', 'Drop a bomb']);
-  else if (c.sword) fight.push(['Click', 'Slash (hold: keep swinging)'], ['Wheel↑', 'Overhead blow'], ['Wheel↓', 'Stab'], ['Right-click', c.knight ? 'Shield, throws shots back' : 'Parry'], ['C', c.knight ? 'Shield bash' : 'Back to your gun']);
+  else if (c.sword) fight.push(['Click', c.hammer ? 'Swing (hold: keep swinging)' : 'Slash (hold: keep swinging)'], ['Wheel↑', c.hammer ? 'Slam the ground' : 'Overhead blow'], ['Wheel↓', 'Stab'], ['Right-click', c.knight ? 'Shield, throws shots back' : 'Parry'], ['C', c.knight ? 'Shield bash' : 'Back to your gun']);
   else {
-    fight.push(c.arm === 'bow' ? ['Click', 'Hold to draw, let go to shoot'] : ['Click', 'Fire']);
+    fight.push(c.arm === 'bow' ? ['Click', 'Hold to draw, let go to shoot'] : c.arm === 'dart' ? ['Click', 'Throw (hold: keep throwing)'] : ['Click', 'Fire']);
     if (c.scope) fight.push(['Right-click / Shift', 'Scope (hold)']); else if (foot) fight.push(['Right-click', 'Aim (hold)']);
-    if (foot) fight.push(['R', c.breakwater ? 'Reload / swap at a rack' : 'Reload']); if (c.arm === 'musket') fight.push(['C', 'Bayonet']); else if (c.canSword) fight.push(['C', 'Draw your sword']);
+    if (foot && c.arm === 'gun') fight.push(['R', c.breakwater ? 'Reload / swap at a rack' : 'Reload']); if (c.arm === 'musket') fight.push(['C', 'Bayonet']); else if (c.canSword) fight.push(['C', 'Draw your sword']);
   }
   c.powers.forEach((p, i) => fight.push([bug ? (['Q / 1', 'R / 2', 'F / 3'][i]) : i ? String(i + 1) : 'Q / 1', p]));
   if (move.length) out.push(['Move', move]); out.push([bug ? 'Attack' : 'Fight', fight]);

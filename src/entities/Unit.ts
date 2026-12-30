@@ -12,7 +12,7 @@ import { scaledRange } from '../core/scale';
 //   and runs OrganizeFarms().
 // Tiers are researched per troop type (g.unitTier) and apply to living units.
 // =============================================================================
-import { LEECH, OV_FOE, SMOKE } from '../overrun/data';
+import { HELPER, LEECH, OV_FOE, OV_REACH, SMOKE } from '../overrun/data';
 import { ARMORY_FX } from '../data/armory';
 import { TargetingMode, type ManualCtl, type AbilityId, type Formation, type Stance, type DamageType, type UnitData, type UnitTier, type Vec } from '../core/types';
 import { nextId, dist, rand } from '../core/math';
@@ -26,7 +26,7 @@ import type { Pickup } from './Pickup';
 import type { Enemy } from './Enemy';
 import { gLeave, type Garrisonable } from './Garrison';
 import type { Fighter, HurtBy, Thrust } from '../systems/Melee';
-import { BOW, MUSKET, armPace, bowDamage, fpArm, type FpArm } from '../data/arms';
+import { BOW, DART, MUSKET, armPace, bowDamage, fpArm, type FpArm } from '../data/arms';
 /** First-person sprint speed multiplier (Shift / gamepad L3). */
 export const SPRINT_MUL = 1.45;
 
@@ -128,7 +128,7 @@ export class Unit implements Buffable {
   /** Hive Rounds perks / forge: damage, fire-rate and move-speed multipliers (1 = none). */
   pkDmg = 1; pkRate = 1; pkSpeed = 1;
   /** survival perks: Hollow Point armour-piercing + extra crit chance */
-  pkAp = false; pkCrit = 0;
+  pkAp = false; pkCrit = 0; /** t257: bodies an arrow, ball or dart goes through besides the first */ pkPierce = 0;
   /** t80: driving a parked world vehicle — what to restore on stepping out (infantry data, hp fraction, Overrun stats). */
   onFoot: { data: UnitData; frac: number; hpMul: number; armorMax: number; ovDmg: number } | null = null;
   /** t214: sword drawn instead of the gun (survivors), what the sword arm and shield are doing, swing-speed multiplier */
@@ -151,7 +151,7 @@ export class Unit implements Buffable {
     const t = this.data.tiers[this.tier(g)], mode = g.overrun?.rounds;
     return this.manual && mode?.active(this) ? mode.tier(t) : t;
   }
-  range(g: Game) { return scaledRange(this.t(g).stats.range) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
+  range(g: Game) { return scaledRange(this.t(g).stats.range) * (g.overrun ? OV_REACH[this.data.id] ?? 1 : 1) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
   get isWorker() { return this.data.role === 'worker'; }
   get blockCap() { return this.data.blockCap ?? 2; }
   get dmgMul() { return this.ovDmg * this.pkDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1) * (1 + this.buffs.totals.dmgPct); }
@@ -342,13 +342,14 @@ export class Unit implements Buffable {
   }
   /** t221: a bow is drawn and let go, a musket is one heavy shot and a ramrod, with a bayonet for what's close (data/arms.ts). */
   private oldArm(g: Game, dt: number, t: UnitTier, arm: FpArm) {
-    const m = this.manual!, pace = armPace(arm, t, this.rateMul), loose = (k: number, cd: number) => { this.cooldown = cd / pace; this.attackAnim = 0.18; g.manualUnitAttack(this, { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }); };
+    const m = this.manual!, pace = armPace(arm, t, this.rateMul * this.pkSwing), loose = (k: number, cd: number) => { this.cooldown = cd / pace; this.attackAnim = 0.18; g.manualUnitAttack(this, { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }); };
     if (arm === 'bow') {
       if (this.cooldown > 0) this.bowT = 0;
       else if (m.fire || (this.bowT > 0 && this.bowT < BOW.min)) this.bowT += dt * pace;
       else if (this.bowT > 0) { const k = bowDamage(this.bowT); this.bowT = 0; loose(k, BOW.nock); }
       return;
     }
+    if (arm === 'dart') { if (m.fire && this.cooldown <= 0) loose(1, DART.period); return; } // t257
     if (g.melee.thrust(this, dt)) return;
     if (m.fire && this.cooldown <= 0) loose(MUSKET.dmg, MUSKET.period);
   }
@@ -405,7 +406,7 @@ export class WorkerUnit extends Unit {
       if (!tw.alive || tw.health.frac >= 0.999) { this.task = null; return; }
       if (dist(this, tw) > 34) this.moveTo(tw, s.speed, dt);
       else {
-        tw.repair(g, (s.repair ?? 5) * dt);
+        tw.repair(g, (s.repair ?? 5) * (g.overrun ? HELPER.mend : 1) * dt);
         this.attackAnim = 0.1;
         if (Math.random() < dt * 3) g.healNumber(tw.x + rand(-10, 10), tw.y - 30, (s.repair ?? 5) / 3);
       }

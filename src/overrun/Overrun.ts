@@ -7,6 +7,8 @@ import { Wasps, isWasp } from './wasps';
 import { Nests } from './nests';
 import { Uplink } from './uplink';
 import { SHIELD_OV } from './data';
+import { fpArm } from '../data/arms';
+import type { WorkerUnit } from '../entities/Unit';
 import { standH, floorH, hasFine, roofOf, inRoof } from '../data/terrain';
 /** t176: hunting monsters in Overrun / Survival / Hive Rounds move 30% slower, so they are easier to track and kite on touch. */
 export const FP_MOB_SPEED = 0.7;
@@ -50,7 +52,7 @@ import type { BlockState } from '../game/blocks';
 import type { CraterState } from '../game/craters';
 import { CROWD } from '../game/crowd';
 import { rawH } from '../data/terrain';
-import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_PLACE_RANGE, HELPER, ovShield, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -91,7 +93,7 @@ const crowd = (n: number) => (n <= 4 ? n : 4 + (n - 4) * 0.35);
 const BODY_M: Record<string, number> = {}; // monster body radius in metres (visual size)
 
 /** AI squadmates' classes, in order (t197: on foot, so they can buy perks and take the fort's stairs). */
-const BOT_CLS = ['odst', 'knight', 'spartan', 'marine'];
+const BOT_CLS = ['odst', 'knight', 'ranger', 'paladin', 'musketeer', 'monkey_soldier', 'spartan', 'marine']; // t257: every troop on foot takes a turn
 /** t246: fewest AI survivors when every person plays for the hive. */
 export const SIDE_PREY = 3;
 
@@ -206,7 +208,6 @@ export class Overrun {
     if (a === 'pick') {
       const id = String(d.id ?? '');
       if (d.side === 'hive') return this.pickHive(p, id);
-      if (this.rounds && id !== 'marine' && id !== 'knight') return 'Deploy as a rifleman or a knight';
       if (!OV_UNITS.some((u) => u.id === id)) return 'unknown unit';
       if (ovUnit(id).vehicle) return 'Survivors deploy on foot'; // t214: the parked vehicles wait on the map
       if (this.phase === 'done' || p.role !== 'pick') return 'already deployed';
@@ -434,11 +435,11 @@ export class Overrun {
     const ou = OV_UNITS.find((x) => x.id === u.data.id);
     if (ou) u.hpMul = (ou.hp / u.data.tiers[0].stats.maxHp) * (p.perks.includes('ironhide') ? PERK_FX.ironhide : 1);
     u.pkRate = p.perks.includes('quickhand') ? PERK_FX.quickhand : 1;
-    u.pkSpeed = p.perks.includes('fleetfoot') ? PERK_FX.fleetfoot : 1;
+    u.pkSpeed = (p.perks.includes('fleetfoot') ? PERK_FX.fleetfoot : 1) * (ou?.pace ?? 1);
     u.pkDmg = (FORGE.mul[p.forge] ?? 1) * (p.furyT > 0 ? PERK_FX.fury : 1) * (this.medals.reconT > 0 ? STREAK.recon.dmg : 1);
     // survival perks (src/fps/perks.ts) stack on top
     const fx = perkFx(p.fp); u.hpMul *= fx.hp; u.pkDmg *= fx.dmg; u.pkSpeed *= fx.speed; u.pkAp = fx.ap; u.pkCrit = fx.crit;
-    u.pkSwing = fx.swing; if (u.data.id === 'knight') this.g.melee.setShield(u, fx.shield);
+    u.pkSwing = fx.swing; u.pkPierce = fx.pierce && fpArm(u.data.tiers[0]) ? 1 : 0; if (ovShield(u.data.id)) this.g.melee.setShield(u, fx.shield);
   }
   /** Hive Rounds: points for every hit a survivor lands (rate-limited per bug). */
   onHit(e: Enemy, src: unknown, hit?: HitOpts) {
@@ -524,6 +525,7 @@ export class Overrun {
       const at = this.landNear({ x: base[0] + (dx as number), y: base[1] + (dy as number) });
       if (!g.parked.some((p) => dist(p, at) < 60)) g.park(k as string, at.x, at.y, i * 1.7);
     });
+    if (this.host) this.spawnHelper(from[0], from[1]);
     this.phase = 'live'; this.spawnT = 5;
     for (const p of this.players) if (p.side === 'hive') { this.joinHive(p); if (p.bot && this.host) this.botTurn(p); }
     this.players.filter((p) => p.hive).forEach((p, i) => { p.role = 'turning'; p.mon = ''; p.bossWait = false; p.respawnT = HIVE_AI.first + i * HIVE_AI.gap; if (this.host) this.botTurn(p); });
@@ -546,7 +548,7 @@ export class Overrun {
     p.fp = p.fp.filter((k) => !p.kit?.includes(k)); p.kit = (ovUnit(p.cls).perks ?? []).filter((k) => !p.fp.includes(k)); p.fp.push(...p.kit);
   }
   /** t224: the characters you can change into here. */
-  gearChoices() { return OV_UNITS.filter((u) => !u.vehicle && (!this.rounds || u.id === 'marine' || u.id === 'knight')); }
+  gearChoices() { return OV_UNITS.filter((u) => !u.vehicle); }
   /** t224: opens the character menu in first person (set by the first-person view). */
   onGear: (() => void) | null = null;
   /** Why the character menu is shut for this player right now ('' = open). */
@@ -562,11 +564,11 @@ export class Overrun {
     if (!this.gearChoices().some((x) => x.id === id)) return 'unknown unit';
     if (p.cls === id) return `You already are the ${ovUnit(id).name}`;
     const g = this.g, u = p.unit!, frac = u.health.frac, ou = ovUnit(id);
-    if (u.data.id === 'knight' && u.mel?.max) p.shieldK = u.mel.hp / u.mel.max;
+    if (ovShield(u.data.id) && u.mel?.max) p.shieldK = u.mel.hp / u.mel.max;
     u.sword = false; u.mel = null;
     p.cls = id; if (!this.rounds) this.giveKit(p);
     g.swapData(u, { ...unitById(id), squadSize: 1 }); u.armorMax = ou.armor; u.ovDmg = ou.dmg;
-    this.applyPerks(p); if (id === 'knight') g.melee.setLeft(u, p.shieldK ?? 1);
+    this.applyPerks(p); if (ovShield(id)) g.melee.setLeft(u, p.shieldK ?? 1);
     u.resyncTier(g); u.health.hp = Math.max(1, u.health.max * frac); u.cooldown = Math.max(u.cooldown, 0.5);
     this.say(`🧰 ${this.nameOf(p)} is now the ${ou.name}`); g.fx({ kind: 'ring', x: u.x, y: u.y, r: 40, color: OV_GEAR.color, dur: 0.5 }); g.sfx('ability', u.x, u.y);
     return '';
@@ -597,6 +599,24 @@ export class Overrun {
     sq.stance = 'aggressive';
     const u = sq.units[0], ou = ovUnit(p.cls); u.armorMax = ou.armor; u.ovDmg = ou.dmg; u.hpMul = ou.hp / d.tiers[0].stats.maxHp;
     p.unit = u; p.unitUid = u.uid; p.role = 'survivor'; if (!this.noSpawn) u.safeUntil = g.time + SAFE_S;
+  }
+  /** t257: the team's Farmhand: unhurt and unhunted, it stays close behind and mends the towers around you. */
+  helper: Unit | null = null; private helperT = 0;
+  private spawnHelper(x: number, y: number) {
+    const at = this.landNear({ x: x - this.px(HELPER.followM), y: y + this.px(1.5) }), sq = this.g.spawnSquad(unitById('farmhand'), at, false);
+    this.helper = sq.units[0]; sq.owner = this.humans()[0]?.pid ?? 0;
+  }
+  private stepHelper(dt: number) {
+    const u = this.helper; if (!u?.alive || (this.helperT -= dt) > 0) return; this.helperT = 0.4;
+    const team = this.survivors().filter((p) => p.unit?.alive), lead = team.find((p) => !p.bot)?.unit ?? team[0]?.unit; if (!lead) return;
+    const w = u as WorkerUnit, far = (q: Vec) => dist(q, lead) > this.px(HELPER.workM);
+    if (w.task?.kind === 'repair' && far(w.task.tower)) w.task = null;
+    const hurt = this.g.towers.filter((t) => t.alive && !t.disabled && t.health.frac < 0.98 && !far(t)).sort((a, b) => dist(a, u) - dist(b, u)), to = hurt.find((t) => this.clearWalk(u, t)) ?? hurt[0] ?? null;
+    if (to && w.task?.kind !== 'repair') w.task = { kind: 'repair', tower: to }; else if (!to) w.task = null;
+    // it walks where it can and is simply there again when a wall or a long run left it behind
+    const back = (lead.manual?.aim ?? 0) + Math.PI * 0.8, spot = to ?? { x: lead.x + Math.cos(back) * this.px(HELPER.followM), y: lead.y + Math.sin(back) * this.px(HELPER.followM) };
+    const d = dist(u, spot); if (d > this.px(HELPER.hopM) || (d > this.px(2.5) && !this.clearWalk(u, spot))) { const at = this.landNear(to ? { x: to.x + this.px(1.4), y: to.y + this.px(1.4) } : spot); if (dist(at, u) > this.px(2)) { u.x = at.x; u.y = at.y; this.g.fx({ kind: 'dust', x: at.x, y: at.y, r: 14, color: '#b8d88a', dur: 0.35 }); } }
+    u.squad.rally = { x: to ? u.x : spot.x, y: to ? u.y : spot.y };
   }
   /** t80: a survivor climbed into (on) a parked vehicle — use that vehicle's Overrun armour / damage / HP (restored on exit). */
   vehicleSwap(u: Unit, on: boolean) {
@@ -709,7 +729,7 @@ export class Overrun {
     let to: { x: number; y: number } | null = null, bd = this.px(30);
     for (const o of g.enemies) if (o.alive && (flies || !o.data.air)) { const dd = dist(o, e); if (dd < bd) { bd = dd; to = o; } }
     if (!to) {
-      bd = Infinity; for (const u of g.units) if (u.alive && u.dropT <= 0) { const dd = dist(u, e); if (dd < bd) { bd = dd; to = u; } }
+      bd = Infinity; for (const u of g.prey) if (u.alive && u.dropT <= 0) { const dd = dist(u, e); if (dd < bd) { bd = dd; to = u; } }
       if (bd < this.px(4)) return;
     }
     if (!to) return;
@@ -759,7 +779,7 @@ export class Overrun {
     // survivor HP scaling also on client mirrors (snapshot carries hp, not max)
     for (const u of g.units) if (u.alive && u.hpMul === 1) { const ou = OV_UNITS.find((x) => x.id === u.data.id); if (ou) { u.armorMax = ou.armor; u.ovDmg = ou.dmg; u.hpMul = ou.hp / u.data.tiers[0].stats.maxHp; } }
     if (this.host && this.phase === 'live') perkStep(this, dt);
-    for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive && (this.hiveRounds || p.furyT > 0 || p.unit.pkDmg !== 1 || p.fp.length || p.cls === 'knight' || this.medals.reconT > 0)) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); } // t143: Fury from a supply drop in timed Overrun too
+    for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive && (this.hiveRounds || p.furyT > 0 || p.unit.pkDmg !== 1 || p.fp.length || ovShield(p.cls) || ovUnit(p.cls).pace || this.medals.reconT > 0)) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); } // t143: Fury from a supply drop in timed Overrun too
     if (this.phase === 'live') { this.powers.step(dt); this.medals.step(dt); }
     if (!this.host) return;
     if (this.phase === 'pick') {
@@ -769,7 +789,7 @@ export class Overrun {
     if (this.phase !== 'live') return;
     for (const p of this.players) if (!p.bot && this.safeLeft(p) > 0) { const o = p.role === 'turned' ? p.enemy! : p.unit!; if (o.manual && !o.manual.load && !o.manual.auto) p.seenU = o.uid; else if (p.seenU !== o.uid && (p.waitT = (p.waitT ?? 0) + dt) < 20) o.safeUntil = g.time + SAFE_S; } else p.waitT = 0; // the ten seconds start once they can see
     this.stepFlow(g, dt); this.stepZones();
-    this.stepPack(g, dt);
+    this.stepPack(g, dt); this.stepHelper(dt);
     if (this.hiveRounds || this.endless) this.elapsed += dt; else if (!this.rounds) { this.timeLeft = Math.max(0, this.timeLeft - dt * this.uplink.rate()); this.uplink.step(dt); } // t256: an empty landing spot all but stops the clock
     const prog = this.prog;
     // ---- deaths & kills
@@ -1116,7 +1136,7 @@ export class Overrun {
     if (turned?.fly) { this.powers.drive(e, dt, FP_MOB_SPEED); if (e.pathLen < this.px(9)) this.monsterAbility(g, e); if (e.pathLen < this.px(20)) this.monsterAbility(g, e, 2); return; }
     // prey: nearest survivor (a split flanker targets a second survivor when present); a tower in the way gets chewed first
     let prey: Unit | null = null, pd = Infinity, prey2: Unit | null = null, pd2 = Infinity;
-    for (const u of g.units) if (u.alive && u.dropT <= 0) {
+    for (const u of g.prey) if (u.alive && u.dropT <= 0) {
       const dd = dist(u, e);
       if (dd < pd) { prey2 = prey; pd2 = pd; prey = u; pd = dd; }
       else if (dd < pd2) { prey2 = u; pd2 = dd; }
@@ -1260,7 +1280,7 @@ export class Overrun {
     if (this.host && !cls.fly) this.separate(g, e, this.bodyM(e));
   }
   /** t217: the survivor nearest to a monster. */
-  nearest(e: Enemy): Unit | null { let b: Unit | null = null, bd = Infinity; for (const u of this.g.units) if (u.alive && u.dropT <= 0) { const d = dist(u, e); if (d < bd) { bd = d; b = u; } } return b; }
+  nearest(e: Enemy): Unit | null { let b: Unit | null = null, bd = Infinity; for (const u of this.g.prey) if (u.alive && u.dropT <= 0) { const d = dist(u, e); if (d < bd) { bd = d; b = u; } } return b; }
   private dashMul(e: Enemy) { return e.ov.dashT > 0 ? (e.data.webber ? 2.3 : e.data.id === 'hunter' ? 2.9 : e.data.id === 'charger' ? 2.2 : 1.7) : 1; }
   /** Survivor / tower in front of a turned monster within bite reach. */
   /** First-person crosshair feedback: would a bite now land? */
@@ -1276,7 +1296,7 @@ export class Overrun {
       if (da > 1.0 && dd > this.px(me + body + 0.2)) return;
       if ((all || dd < bd) && Math.abs(standH(g.map, o.x, o.y) - h) < 1.8 + me && this.canSee(e, o, Math.max(1.6, me * 1.4), 1.4)) { all?.push(o); if (dd < bd) { bd = dd; best = o; } } // t240: not through a wall, nor up a cliff
     };
-    for (const u of g.units) if (u.alive && u.dropT <= 0) consider(u, this.unitBody(u));
+    for (const u of g.prey) if (u.alive && u.dropT <= 0) consider(u, this.unitBody(u));
     for (const t of g.towers) if (t.alive && !t.disabled) consider(t, g.towerRadius(t.data.id) * this.S);
     if (e.turnedBy >= 0) for (const a of g.allies) if (a.alive && a.hunt) consider(a, this.bodyM(a)); // t240: charmed ones fight you: bite back
     return best;
@@ -1327,7 +1347,7 @@ export class Overrun {
     f.classify((x, y) => g.walkable(x, y), 4);
     if (!f.ready || (this.flowT -= dt) > 0) return;
     this.flowT = 0.3;
-    const src = g.units.filter((u) => u.alive && u.dropT <= 0);
+    const src = g.prey.filter((u) => u.alive && u.dropT <= 0);
     f.flood(src, this.layout ? (ax, ay, bx, by) => this.gateBlocks(ax, ay, bx, by) : undefined);
   }
   /** t141: per-bug navmesh routes (re-planned every ~0.7 s or when the prey moves 3 m). */
@@ -1351,7 +1371,7 @@ export class Overrun {
   private stepPack(g: Game, dt: number) {
     const p = (this.pack ??= new PackSteer(this.S));
     const bugs = g.enemies.filter((e) => e.alive && e.hunt && !e.manual).map((e) => ({ key: e, x: e.x, y: e.y, speedM: e.data.speed * this.K * this.S }));
-    p.update(dt, g.units.filter((u) => u.alive && u.dropT <= 0), bugs);
+    p.update(dt, g.prey.filter((u) => u.alive && u.dropT <= 0), bugs);
   }
   /** Is this survivor led by the computer? (then others may nudge it aside) */
   botUnit(u: Unit) { return this.players.some((p) => p.bot && p.unit === u); }
