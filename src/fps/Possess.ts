@@ -1085,7 +1085,7 @@ export class Possess {
       this.flash.traverse((x) => x.layers.set(0)); this.flash.scale.setScalar(id === 'unsc_tank' ? 6 : 2.4); this.scene.add(this.flash, this.flashLight); return;
     }
     if (o instanceof Unit && this.melee.on) { // t214: sword (and shield) in hand
-      const arms = this.melee.arms(); this.old = null; if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
+      const arms = this.melee.arms(); this.old = null; if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (o instanceof Unit && o.data.id === 'paladin' ? 'paladin' : this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
     }
     this.old = null; const arm = o instanceof Unit && !o.data.vehicle && !this.kit ? (o.data.id === 'monkey_soldier' ? 'dart' as const : fpArm(o.t(this.g))) : null; // t254: monkeys throw darts
     if (arm) { // t221: bow or bayonet musket, after this tier's own art

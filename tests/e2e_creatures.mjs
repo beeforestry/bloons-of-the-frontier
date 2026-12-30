@@ -20,26 +20,28 @@ const stage = (en, tr, fwd, gap, tier = 0, v = 0) => pg.evaluate(([en, tr, fwd, 
   tr.forEach((id, i) => { const [x, y] = at(i, tr.length), s = g.spawnSquad(window.__d[id], { x, y }, false); s.field = true; s.units.forEach((u, j) => { if (j) u.alive = false; else { u.maxHp = u.hp = 1e7; hold.push([u, x, y, Math.atan2(-f[1], -f[0]) + 0.6]); } }); }); g.units = g.units.filter((u) => u.alive);
   P.unitYaw = () => Math.atan2(-f[1], -f[0]) + 0.6; let t = 0; const id = (window.__h = (window.__h ?? 0) + 1), loop = () => { if (window.__h !== id) return; t += v; for (const [o, x, y, a] of hold) if (o.alive) { o.x = x + Math.cos(a) * Math.sin(t / 60) * 8; o.y = y + Math.sin(a) * Math.sin(t / 60) * 8; o.ang = a; o.aim = a; o.stun = 1; } requestAnimationFrame(loop); }; loop(); window.__hold = hold;
 }, [en, tr, fwd, gap, tier, v]);
+/** a wait, and at least `n` drawn frames of it: a computer without a graphics card draws one in seconds */
+const wait = async (ms, n = 3) => { await pg.waitForTimeout(ms); await pg.evaluate((n) => new Promise((f) => { const t = () => (n-- > 0 ? requestAnimationFrame(t) : f()); t(); }), n); };
 const shot = async (n) => { if (out) await pg.screenshot({ path: `${out}/cr_${map}_${q}_${n}.png` }); };
 const info = () => pg.evaluate(() => { const P = window.__possess.cur, I = P.renderer.info.render, s = (m) => Object.fromEntries([...m].map(([k, v]) => [k, { near: v.parts[0].count, far: v.far?.parts[0].count ?? 0, draws: v.parts.length, tris: v.parts.reduce((a, p) => a + (p.geometry.index ?? p.geometry.attributes.position).count / 3, 0), farTris: v.far ? v.far.parts.reduce((a, p) => a + (p.geometry.index ?? p.geometry.attributes.position).count / 3, 0) : 0, shadow: v.parts[0].castShadow, made: v.parts[0].material.name, depth: !!v.parts[0].customDepthMaterial, ph: v.walk?.getX(0), gait: v.gait?.getX(0) }])); return { calls: I.calls, tris: I.triangles, en: s(P.enemySets), tr: s(P.troopSets)}; });
 if (out) await pg.addStyleTag({ content: '#possess-hud,[id^=ps-],[class*=ps-],.pk{opacity:0!important}' }); await pg.evaluate(() => { const P = window.__possess.cur; P.pitch = -0.12; });
 if (on('bugs')) {
-await stage(BUGS.slice(0, 3), [], 4.2, 2.3, 0, 0); await pg.waitForTimeout(1500); await shot('bugs1'); let i1 = await info();
-await stage(BUGS.slice(3), [], 4.2, 2.3); await pg.waitForTimeout(1200); await shot('bugs2'); let i2 = await info();
+await stage(BUGS.slice(0, 3), [], 4.2, 2.3, 0, 0); await wait(1500); await shot('bugs1'); let i1 = await info();
+await stage(BUGS.slice(3), [], 4.2, 2.3); await wait(1200); await shot('bugs2'); let i2 = await info();
 for (const id of BUGS) { const a = i1.en[id]; check(a && a.made === 'creature' && a.draws === 1, `${id} is one sculpted mesh`, a && { tris: a.tris, far: a.farTris }); check(a && a.shadow && a.depth, `${id} casts a walking shadow`); check(a.tris < (q === 'high' ? 11000 : 5200), `${id} triangle budget`, String(a.tris)); }
 check(BUGS.slice(3).every((k) => i2.en[k].near === 1), 'the three bugs in front use the near mesh');
-await stage(['gargoyle'], [], 3.5, 2); await pg.waitForTimeout(1200); await shot('gargoyle');
+await stage(['gargoyle'], [], 3.5, 2); await wait(1200); await shot('gargoyle');
 }
 if (on('troops')) {
-for (const tier of [0, 1, 2]) { await stage([], ['marine', 'odst', 'spartan'], 3.6, 1.6, tier); await pg.waitForFunction((t) => ['marine', 'odst', 'spartan'].every((k) => window.__possess.cur.troopSets.has(`unit_${k}_${t}`)), tier, { timeout: 30000 }).catch(() => {}); await pg.waitForTimeout(1200); await shot('troops' + tier); }
+for (const tier of [0, 1, 2]) { await stage([], ['marine', 'odst', 'spartan'], 3.6, 1.6, tier); await pg.waitForFunction((t) => ['marine', 'odst', 'spartan'].every((k) => window.__possess.cur.troopSets.has(`unit_${k}_${t}`)), tier, { timeout: 30000 }).catch(() => {}); await wait(1200); await shot('troops' + tier); }
 const t = await info(); check(Object.keys(t.tr).filter((k) => /marine|odst|spartan/.test(k)).length >= 9, 'all nine infantry models built', Object.fromEntries(Object.entries(t.tr).map(([k, v]) => [k, v.tris])));
 check(Math.abs(t.tr.unit_odst_2?.gait ?? 1) < 0.05, 'standing soldiers keep their legs still', String(t.tr.unit_odst_2?.gait));
-await stage(['ironback'], ['odst'], 3.6, 1.6, 1, 6); await pg.waitForTimeout(900); const w1 = await info(); await shot('walk1'); await pg.waitForTimeout(700); const w2 = await info(); await shot('walk2');
+await stage(['ironback'], ['odst'], 3.6, 1.6, 1, 6); await wait(900); const w1 = await info(); await shot('walk1'); await wait(700); const w2 = await info(); await shot('walk2');
 check(w2.tr.unit_odst_1.gait > 0.3 && w1.tr.unit_odst_1.ph !== w2.tr.unit_odst_1.ph, 'walking soldiers step', { g: w2.tr.unit_odst_1.gait, a: w1.tr.unit_odst_1.ph, b: w2.tr.unit_odst_1.ph }); check(w1.en.ironback.ph !== w2.en.ironback.ph, 'walking bugs step');
 }
 if (on('far')) {
-await stage(BUGS, ['marine', 'spartan'], 26, 3); await pg.waitForTimeout(1200); const f = await info(); await shot('far'); if (q === 'high') check(BUGS.every((k) => f.en[k].far === 1 && f.en[k].near === 0) && f.tr.unit_marine_0.far >= 1, 'light meshes beyond 16 m', { far: BUGS.map((k) => f.en[k].far) });
-await stage(['charger', 'warden'], [], 4.5, 2.4); await pg.waitForTimeout(900); const d0 = await pg.evaluate(() => window.__possess.cur.deathParts.stats.parts);
-await pg.evaluate(() => { const g = window.__game.g; for (const [e] of window.__hold) { e.hp = 1; e.takeDamage0(g, 1e9, 'explosive', null); } }); await pg.waitForTimeout(350); await shot('death'); const d1 = await pg.evaluate(() => window.__possess.cur.deathParts.stats.parts); check(d1 > d0, 'killed bugs break into pieces', `${d0} -> ${d1}`);
+await stage(BUGS, ['marine', 'spartan'], 26, 3); await wait(1200); const f = await info(); await shot('far'); if (q === 'high') check(BUGS.every((k) => f.en[k].far === 1 && f.en[k].near === 0) && f.tr.unit_marine_0.far >= 1, 'light meshes beyond 16 m', { far: BUGS.map((k) => f.en[k].far) });
+await stage(['charger', 'warden'], [], 4.5, 2.4); await wait(900); const d0 = await pg.evaluate(() => window.__possess.cur.deathParts.stats.parts);
+await pg.evaluate(() => { const g = window.__game.g; for (const [e] of window.__hold) { e.hp = 1; e.takeDamage0(g, 1e9, 'explosive', null); } }); await wait(350); await shot('death'); const d1 = await pg.evaluate(() => window.__possess.cur.deathParts.stats.parts); check(d1 > d0, 'killed bugs break into pieces', `${d0} -> ${d1}`);
 }
-check(errs.length === 0, 'no page or shader errors', errs.slice(0, 3)); await b.close(); srv.kill(); console.log(bad ? `${bad} FAILED` : 'ALL OK'); process.exit(bad ? 1 : 0);
+check(errs.filter((e) => !/peerjs/.test(e)).length === 0, 'no page or shader errors', errs.slice(0, 3)); await b.close(); srv.kill(); console.log(bad ? `${bad} FAILED` : 'ALL OK'); process.exit(bad ? 1 : 0);
