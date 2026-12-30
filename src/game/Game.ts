@@ -130,6 +130,7 @@ export interface Effect {
   x2?: number; y2?: number; width?: number; crit?: boolean; vx?: number;
   /** Aggregated damage-number total / hit count. */
   val?: number; hits?: number;
+  /** t257: what a blow throws up when it is no explosion: earth and stones, acid, or a heavy footfall */ look?: 'earth' | 'acid' | 'step';
   /** Cosmetic metadata: balloon whose pop / blast uses the pooled system; weapon shot and its actual hit point. */
   balloon?: string; shot?: boolean; ix?: number; iy?: number;
 }
@@ -837,7 +838,7 @@ export class Game {
   fx(e: Effect) { e.t = 0;
     if (this.combatFx && e.kind === 'beam' && e.shot && e.x2 != null && e.y2 != null && !(e as Effect & { jag?: number }).jag)
       this.combatFx.push({ type: 'beam', x: e.x, y: e.y, x2: e.x2, y2: e.y2, kind: '', color: hexColor(e.color), dur: e.dur, width: e.width ?? 2, hit: e.ix != null && e.iy != null, hitX: e.ix, hitY: e.iy }, this.time);
-    if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
+    if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || e.kind === 'acid' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
   sfx(n: SfxName, x?: number, y?: number) { this.sfxHook(n, x, y); }
   /** Camera shake (screen px). Max-combined (never additive), hard-capped, and rate-limited for
    *  routine splash shakes; a run longer than SHAKE_MAX_RUN forces a quiet cooldown. */

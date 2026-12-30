@@ -56,6 +56,7 @@
     "test:bloons3d": "npx tsx tests/bloon_mesh_unit.ts",
     "test:shade": "npx tsx tests/mob_shade_unit.ts",
     "test:nests": "npx tsx tests/nests_unit.ts",
+    "test:acts": "npx tsx tests/acts_unit.ts",
     "test:uplink": "npx tsx tests/uplink_unit.ts",
     "test:hands": "esbuild tests/hands_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --define:import.meta.url=__u --banner:js=\"const __u=new URL('../../tests/x',import.meta.url).href;\" --log-level=warning --outfile=node_modules/.cache/hands_unit.mjs && node node_modules/.cache/hands_unit.mjs",
     "test:autopilot": "npx tsx tests/autopilot_unit.ts",

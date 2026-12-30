@@ -8,6 +8,7 @@ import { MAP_TINT } from '../data/daytime';
 import { goldenness } from '../data/daycycle';
 import { NightLight } from './nightLight';
 import { Fx2D, drawLightning2D } from './fx2d';
+import { AttackTrack, type Track } from '../fps/attackTrack'; // t257 (numbers only, no 3D)
 import { CombatQueue, TRACER_SHOTS } from '../core/combatFx';
 import { scaledRange, SCALE } from '../core/scale';
 import { SIGNAL } from '../overrun/Rounds';
@@ -130,7 +131,7 @@ export class Renderer {
   setQuality(q: number) { this.quality = Math.max(0, Math.min(2, q)); this.parts.cap = QUALITY_CAPS[this.quality]; this.g.dmgNumbers = this.quality < 2; }
   private lastT = 0;
   /** reel (a) Effects: flipbook fire / smoke / embers / shock rings / scorch on the 2D map */
-  readonly fx2d = new Fx2D();
+  readonly fx2d = new Fx2D(); /** t257 */ private atk = new AttackTrack();
   private fx2dSeen = new WeakSet<Effect>();
   private fx2dDt = 0.016;
   private fxDeathCur = -1; private fxCombatCur = -1;
@@ -1522,6 +1523,15 @@ export class Renderer {
     if (e.surgeT > 0) { const c = this.ctx; c.globalAlpha = 0.5; c.fillStyle = '#ff9a2a'; c.beginPath(); c.ellipse(e.x - Math.cos(e.ang) * 14, e.y - Math.sin(e.ang) * 14 + 6, e.data.radius * 1.4, e.data.radius * 0.6, e.ang, 0, 7); c.fill(); c.globalAlpha = 1; }
     this.enemyBody(e);
   }
+  /** t257: the stroke of a claw in the air and the dust of a rush, on the map. */
+  private blowFx(e: Enemy, s: Track, a: number, L: number) {
+    const p = s.p, c = this.ctx, low = this.quality >= 2, k = s.k; if (p < 0) return;
+    const two = k === 'claws' || k === 'arms' || k === 'stab' || k === 'feed', hit = two || k === 'bite' || k === 'gore' || k === 'maul' || k === 'club' || k === 'punch' || k === 'fangs' || k === 'lash';
+    if (hit && !low) for (let i = 0; i < (two ? 2 : 1); i++) { const t = (p - i * 0.2) / 0.2; if (t <= 0 || t >= 1) continue; const q = (i ? -1 : 1) * s.side, R = L * (k === 'club' || k === 'lash' ? 2.4 : 1.55), a0 = a - q * 1.1, a1 = a0 + q * 2.2 * Math.min(1, t * 1.6), a2 = a0 + q * 2.2 * Math.max(0, t * 1.6 - 0.6);
+      c.save(); c.globalAlpha = (1 - t) * 0.75; c.strokeStyle = k === 'arms' ? '#b8e07a' : k === 'maul' ? '#dff5b0' : k === 'lash' || k === 'fangs' ? '#f0b0a8' : '#fff4e4'; c.lineCap = 'round'; for (let n = 0; n < (k === 'claws' ? 3 : 1); n++) { c.lineWidth = Math.max(1.5, L * (k === 'claws' ? 0.07 : 0.14)) * (1 - t * 0.6); c.beginPath(); c.arc(e.x, e.y, R - n * L * 0.2, a2, a1, q < 0); c.stroke(); } c.restore(); }
+    const D = k === 'skitter' ? 1.05 : k === 'charge' ? 1.4 : k === 'pounce' ? 0.36 : 0; if (D && p > 0.06 && p < D && Math.random() < this.fx2dDt * (low ? 8 : 26)) this.fx2d.dust(e.x - Math.cos(a) * L, e.y - Math.sin(a) * L, L * 0.6, -Math.cos(a) * 40, -Math.sin(a) * 40);
+    if ((k === 'pounce' && s.p0 < 0.4 && p >= 0.4) || (k === 'charge' && s.p0 < 1.5 && p >= 1.5)) for (let i = 0; i < (low ? 4 : 9); i++) { const q = i * 0.7; this.fx2d.dust(e.x, e.y, L * 0.7, Math.cos(q) * 70, Math.sin(q) * 70); }
+  }
   /** Map px to a picture px of an enemy's sheet. */
   /** t258: where a foot of the Leviathan is about to come down: a red patch that fills up until it does. */
   private stepMark(m: { x: number; y: number; r: number; k: number }) {
@@ -1545,7 +1555,8 @@ export class Renderer {
       const B = BUGS[d.sprite]; w = h = B.wide; footY = e.y; const ws = this.ewalk.get(e.uid) ?? { x: e.x, y: e.y, d: 0 }; ws.d += Math.min(40, Math.hypot(e.x - ws.x, e.y - ws.y)); ws.x = e.x; ws.y = e.y; this.ewalk.set(e.uid, ws); if (this.ewalk.size > 3000) this.ewalk.clear();
       const go = B.beat ? time * B.beat : isLevi(e) ? e.walked / LEVI.strideM : B.stride ? -ws.d / (B.stride * SCALE.sprite) - (e.blockedBy ? time * 2 : 0) : 0, hang = B.round || !bug || bram, pose = bram ? (e.tossT > 0 ? 1 : 0) : Math.floor((((go % 1) + 1) % 1) * B.poses), a = B.round ? Math.sin(time * 2.3) * 0.08 : this.face(e, e.ang, d.boss ? 5 : 12) + (e.blockedBy ? Math.sin(time * 14) * 0.1 : 0), up = B.fly || hang ? B.fly + (hang ? 5 : 0) + Math.sin(time * 3.1) * (d.boss ? 3 : 4) : 0;
       if (above) { const q = above.s.r, k = this.foeK(d.sprite, above); ey += (q[5] + q[3] / 2) * k - up * LIFT; h = (w + Math.min(w, q[3] * k)) / 2; } // the middle of what you see: bars and domes go round that
-      if (above) this.drawTop(above, pose, a, e.x, e.y, (e.scaleMul || 1) * this.foeK(d.sprite, above), w, up, e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined, false); else this.shadowAt(e.x, e.y, w * 0.4, w * 0.3, 0.4);
+      const tk = e.act ? this.atk.step(e, this.g.time, this.fx2dDt) : null, q = tk?.pose, L = w * 0.4, go2 = q ? (q.fwd + q.lean * 0.55 + (q.sx - 1)) * L : 0, X = e.x + Math.cos(a) * go2, Y = e.y + Math.sin(a) * go2; if (tk) this.blowFx(e, tk, a, L); // t257
+      if (above) this.drawTop(above, pose, q ? a + q.yaw : a, X, Y, (e.scaleMul || 1) * this.foeK(d.sprite, above) * (q ? Math.sqrt(q.sx / q.sy) * (1 + q.up * 0.07) : 1), w, up + (q ? Math.max(0, q.up) * 12 : 0), e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined, false); else this.shadowAt(e.x, e.y, w * 0.4, w * 0.3, 0.4);
     } else if (bug) {
       [w, h] = this.fitWH(im, d.size * 1.15);
       footY = e.y + h * 0.42;
@@ -2012,6 +2023,7 @@ export class Renderer {
 
   private effect(e: Effect) {
     const c = this.ctx, k = Math.min(1, e.t! / e.dur);
+    if (e.look && !this.fx2dSeen.has(e)) { this.fx2dSeen.add(e); this.fx2d.blow(e.x, e.y, e.r ?? 30, e.look, this.fx2d.cap <= 260 ? 0.5 : 1); } if (e.look) { c.globalAlpha = 1; return; } // t257: no fireball where nothing burns
     c.globalAlpha = 1 - k;
     switch (e.kind) {
       case 'text': this.label(e.x, e.y - k * 22, e.text ?? '', e.color ?? '#fff', 14); break;
