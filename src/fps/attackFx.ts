@@ -30,7 +30,7 @@ function arc() {
 }
 interface Stroke { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; t: number; life: number; a: number; wait: number }
 class Strokes {
-  private list: Stroke[] = []; constructor(private scene: THREE.Object3D, private max: number) {}
+  private list: Stroke[] = []; /** One is made at once, unseen, so its shader is ready behind the loading curtain and not at the first blow. */ constructor(private scene: THREE.Object3D, private max: number) { this.add(0, 0, 0, 0, 1, 0, false, [1, 1, 1], 1, 0); }
   /** At x, y, z heading `a`; tilt = lean of the stroke (0 flat, 1.57 upright); back = right to left. */
   add(x: number, y: number, z: number, a: number, r: number, tilt: number, back: boolean, col: C3, n = 1, life = 0.2, al = 0.8, wait = 0) {
     let s = this.list.find((q) => q.t >= q.life);

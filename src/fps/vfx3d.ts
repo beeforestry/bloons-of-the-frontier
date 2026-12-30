@@ -337,6 +337,7 @@ export class Vfx3D {
     this.tongueB = new Batch(this.cap, tongue(), false, true, 1.15);
     this.streakB = new Batch(this.cap, streak(), false, true, 1.6);
     this.smoke = new Batch(this.cap, smokeAtlas(), true, false);
+    crack(); splash(); // painted while loading, not at the first blow
     this.dropB = new Batch(Math.min(this.cap, 420), drop(), false, false);
     this.pieceB = new Batch(this.cap, pieces(), true, false);
     (this.pieceB.mesh.material as THREE.ShaderMaterial).uniforms.uAtlas.value = 2;
