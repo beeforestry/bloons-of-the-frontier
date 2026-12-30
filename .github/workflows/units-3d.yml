@@ -14,14 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         ref: [feat/units-3d]
-        t: [creatures.mjs, turrets.mjs, towers.mjs, apiarist.mjs, bramble.mjs, craters.mjs, walls.mjs, build.mjs]
-        include:
-          - { ref: main, t: turrets.mjs }
-          - { ref: main, t: towers.mjs }
-          - { ref: main, t: apiarist.mjs }
-          - { ref: main, t: bramble.mjs }
-          - { ref: main, t: walls.mjs }
-          - { ref: main, t: build.mjs }
+        t: [creatures.mjs, survival.mjs, crowd.mjs, hiveside.mjs, bow_musket.mjs, monster.mjs, phone.mjs]
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
