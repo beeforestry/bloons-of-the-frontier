@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [feat/crowds]
-        t: [crowd3d, blocks3d, horde]
+        ref: [main]
+        t: [crowd3d, blocks3d, craters3d]
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
