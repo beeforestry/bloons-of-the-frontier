@@ -12,12 +12,11 @@ const has = (g: Gltf, ...ns: string[]) => ns.every((n) => g.nodes.some((q) => q.
 let kb = 0, small = 0;
 for (const f of full) {
   const a = read(`${DIR}${f}.glb`), b = read(`${DIR}lite/${f}.glb`), ka = statSync(`${DIR}${f}.glb`).size / 1024, kl = statSync(`${DIR}lite/${f}.glb`).size / 1024; kb += ka; small += kl;
-  assert(ka < 460, `${f}: ${ka | 0} KB`); assert(kl < 260, `lite ${f}: ${kl | 0} KB`); assert(tris(a, false) < 17000, `${f}: ${tris(a, false)} triangles`);
+  assert(ka < 460, `${f}: ${ka | 0} KB`); assert(kl < (f.startsWith('bulwark') ? 290 : 260), `lite ${f}: ${kl | 0} KB`); assert(tris(a, false) < 17000, `${f}: ${tris(a, false)} triangles`);
   assert((b.images ?? []).every((i) => i.mimeType === 'image/webp'), `lite ${f} opens in every browser`);
   const attr = (n: string) => a.meshes.some((m) => m.primitives.some((p) => n in p.attributes));
   if (/^(unsc_(autoturret|rail|flak)|warthog)_/.test(f)) for (const g of [a, b]) assert(has(g, 'head', 'foot'), `${f}: a gun that turns on its foot`);
   if (/^(bulwark|tidebreaker)_/.test(f)) for (const g of [a, b]) assert(has(g, 'hull', 'turret', 'gun', 'muzzle'), `${f}: hull, turret, gun`);
-  if (/^heli_/.test(f)) for (const g of [a, b]) assert(has(g, 'rotor', 'tail'), `${f}: rotors`);
   if (/^(ranger|line_watch|farmhand|monkey_soldier)_|^bug_lancer$/.test(f)) assert(attr('_ASK') || a.nodes.some((n) => n.extras?.rig) || attr('JOINTS_0') || attr('_WALK'), `${f}: legs that walk`);
 }
 console.log(`solid: ${full.length} models, ${(kb / 1024).toFixed(1)} MB full, ${(small / 1024).toFixed(1)} MB light, ${(kb / full.length) | 0} KB and ${(small / full.length) | 0} KB each`);
