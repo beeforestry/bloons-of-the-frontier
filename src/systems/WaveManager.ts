@@ -2,6 +2,7 @@
 // wave clear (pays wave + farm bonuses) and victory after the last wave.
 // Runs a difficulty-sized wave list (hand-authored 1-20, procedural after, boss
 // finale) and, after victory, endless FREEPLAY with ever-scaling procedural waves.
+import { LEVI, leviK, weaken } from '../game/leviathan';
 import type { WaveData } from '../core/types';
 import type { Game } from '../game/Game';
 import { procWave } from '../data/waves';
@@ -71,7 +72,7 @@ export class WaveManager {
   private dayMix(g: Game) {
     const m = g.dayMix, lanes = Math.max(1, g.paths.length), isBoss = (id: string) => !!(ENEMIES[id]?.boss || ENEMIES[id]?.bossKit);
     const out: { t: number; id: string; lane: number }[] = [];
-    const mobs = this.queue.filter((q) => !isBoss(q.id)), bosses = this.queue.filter((q) => isBoss(q.id));
+    const mobs = this.queue.filter((q) => !isBoss(q.id)), bosses = this.queue.filter((q) => isBoss(q.id) && q.id !== LEVI.id), last = this.queue.filter((q) => q.id === LEVI.id); // t258: the giant comes exactly when it is planned
     if (mobs.length) {
       const want = Math.max(1, carryRound(mobs.length * m.mob, this.mobCarry));
       for (let i = 0; i < want; i++) { const src = mobs[Math.floor((i * mobs.length) / want) % mobs.length]; const t = want > mobs.length ? src.t + ((i % 2) ? 0.35 : 0) : src.t; out.push({ t, id: src.id, lane: want > mobs.length ? (src.lane + (i >= mobs.length ? 1 : 0)) % lanes : src.lane }); }
@@ -81,12 +82,12 @@ export class WaveManager {
       if (m.boss < 1 && bosses.length === 1 && want === 0) { want = 0; } // a lone boss sits this one out by day
       want = Math.min(want, bosses.length * 2 + 1);
       for (let i = 0; i < want; i++) { const src = bosses[i % bosses.length]; out.push({ t: src.t + (i >= bosses.length ? 6 : 0), id: src.id, lane: (src.lane + (i >= bosses.length ? 1 : 0)) % lanes }); }
-    } else if (m.boss > 1.5 && this.index >= 9 && ++this.bossTurn % 2 === 0) {
+    } else if (!last.length && m.boss > 1.5 && this.index >= 9 && ++this.bossTurn % 2 === 0) {
       // deep night, later waves: now and then a boss walks in with the wave
       const rota = ['boss_scarab', 'boss_zeppelin', 'boss_dreadnought'];
       out.push({ t: 8, id: rota[this.index % rota.length], lane: 0 });
     }
-    out.sort((a, b) => a.t - b.t);
+    out.push(...last); out.sort((a, b) => a.t - b.t);
     this.queue = out;
   }
 
@@ -124,7 +125,7 @@ export class WaveManager {
       return;
     }
     this.t += dt;
-    while (this.queue.length && this.queue[0].t <= this.t) { const q = this.queue.shift()!; g.spawnEnemy(q.id, 0, 0, q.lane, this.hpMul); }
+    while (this.queue.length && this.queue[0].t <= this.t) { const q = this.queue.shift()!; const e = g.spawnEnemy(q.id, 0, 0, q.lane, this.hpMul); if (q.id === LEVI.id && !this.freeplay) weaken(e, leviK(this.total)); }
     if (!this.queue.length && !g.enemies.some((e) => e.alive)) this.finish(g);
   }
   /** Close out the active wave: clear bonus, wave-end income, contract reset, events. */

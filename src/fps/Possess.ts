@@ -1,4 +1,5 @@
 import { keyHtml, keysHidden, hideKeys, type KeyCtx } from './keyGuide';
+import { LEVI, feet, isLevi } from '../game/leviathan';
 import { askLeave } from '../ui/phone';
 import { towerById } from '../data/towers';
 // Possess / First-Person (t37). Select one of YOUR towers or troops and press 👁 (or E) to
@@ -152,6 +153,8 @@ const SH_R = 22; // t51: half-size (m) of the sun's shadow box
  * terrain), set in the constructor from map.mpp. Object SIZES keep the game scale SZ so units/bloons look the same. */
 export let S = 0.05;
 const SZ = 0.05;
+/** How big a boss's model is drawn (metres per unit of it). */
+const bossK = (d: { id: string; radius: number }) => (d.id === LEVI.id ? LEVI.k : Math.max(1, d.radius * SZ * 0.9));
 /** Marksman sight picture: fine crosshair to the middle, heavy posts, a mil dot scale and a lit centre dot. */
 const SCOPE = (() => {
   const mil = [1, 2, 3, 4].flatMap((n) => [[n, 0], [-n, 0], [0, n], [0, -n]]).map(([x, y]) => `<circle cx="${x * 7}" cy="${y * 7}" r=".62"/>`).join('');
@@ -180,10 +183,10 @@ export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
 
 /** Enemy -> 3D centre height (m). Aircraft fly high, bloons float, bugs crawl. */
-function enemyY(e: Enemy) { if (e.data.vine === 'wall') return 1.15; if (e.data.nest) return 0.85; if (e.data.id === 'bramble') return 1.5 + VINE.hoverM; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
+function enemyY(e: Enemy) { if (isLevi(e)) return LEVI.midM; if (e.data.vine === 'wall') return 1.15; if (e.data.nest) return 0.85; if (e.data.id === 'bramble') return 1.5 + VINE.hoverM; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
 /** t209: aim assist in radians off the body's edge, and its cap in metres. */
 const AIM_ASSIST = { mouse: 0.004, pad: 0.022, touch: 0.026, maxM: 0.45 } as const;
-function enemyR(e: Enemy) { if (e.data.vine === 'wall') return 1.2; if (e.data.nest) return 1.35; if (e.data.ship) return 3.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
+function enemyR(e: Enemy) { if (isLevi(e)) return 9.5; if (e.data.vine === 'wall') return 1.2; if (e.data.nest) return 1.35; if (e.data.ship) return 3.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
 
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
@@ -385,6 +388,7 @@ export class Possess {
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number; /** t207: smoothed speed (m/s), 0..1 walking, metres per cycle */ v?: number; g?: number; D?: number }>();
   private frameDt = 1 / 60;
   private walkPhase(e: Enemy, k: number, biped: boolean, skel = false) {
+    if (isLevi(e)) return (e.walked / LEVI.strideM) * Math.PI * 2; // t258: in step with the feet that crush
     let w = this.walkPh.get(e); if (!w) { w = { x: e.x, y: e.y, ph: (e.uid * 1.37) % 6.283 }; this.walkPh.set(e, w); }
     if (this.g.paused) { w.x = e.x; w.y = e.y; return w.ph; }
     const d = Math.min(2, Math.hypot(e.x - w.x, e.y - w.y) * S), v = d / Math.max(1e-3, this.frameDt); w.x = e.x; w.y = e.y; let len = strideM(k, biped);
@@ -1063,7 +1067,7 @@ export class Possess {
       if (o.data.id === 'boss_worms') { this.body = { h: KING_TOP, len: 4.4 }; this.bugEye = KING_TOP; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_worms', 0.01); return; }
       const glb = ENEMY_GLB[o.data.id]; if (!glb) return;
       const model = await loadGlbClone(glb); if (!this.alive) return;
-      const k = o.data.boss ? Math.max(1, o.data.radius * SZ * 0.9) : Math.max(0.6, o.data.radius * SZ * 1.6); // t197: bosses at the size others see them
+      const k = o.data.boss ? bossK(o.data) : Math.max(0.6, o.data.radius * SZ * 1.6); // t197: bosses at the size others see them
       model.scale.setScalar(k); model.rotation.y = Math.PI / 2; model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model), h = box.max.y - box.min.y, len = box.max.z - box.min.z;
       this.bugEye = Math.max(0.55, h * 0.95);
@@ -1348,7 +1352,7 @@ export class Possess {
       if (!e.alive || (e === me && (!this.third || this.hideMe)) || e.data.ship) continue; const d = e.data, x = e.x * S, z = e.y * S, gh = standH(g.map, e.x, e.y), bloon = d.family === 'bloon', m = this.bossModels.get(e), big = !!(d.boss || d.id === 'moab' || d.id === 'bramble' || d.air);
       if (d.nest) { sh.put({ x, z, up: 0, ang: 0, hl: 3, hw: 3 }, h); continue; }
       if (d.vine === 'wall') { sh.put({ x, z, up: 0, ang: e.ang + Math.PI / 2, hl: e.hunt ? 1.2 : 3, hw: 0.8 }, h); continue; }
-      const k = m ? m.scale.x : bloon ? (enemyR(e) / 0.62) * 0.95 : big ? Math.max(1, d.radius * SZ * 0.9) : Math.max(0.6, d.radius * SZ * 1.6) * (e.ov.brute ? SURV.bruteScale : 1), [hl, hw] = this.shapeOf(e, k);
+      const k = m ? m.scale.x : bloon ? (enemyR(e) / 0.62) * 0.95 : big ? bossK(d) : Math.max(0.6, d.radius * SZ * 1.6) * (e.ov.brute ? SURV.bruteScale : 1), [hl, hw] = this.shapeOf(e, k);
       const air = bloon || d.air || !!d.vine, y = m ? m.position.y : air ? this.ey(e) : gh; sh.put({ x, z, up: Math.max(0, y - gh - (air ? hw * 0.8 : 0)), ang: e.ang, hl, hw }, h);
     }
     sh.end();
@@ -1434,10 +1438,14 @@ export class Possess {
   private towerDetail() { return this.vm.quality === 'high' ? 1 : this.vm.quality === 'medium' ? 0.85 : 0.6; }
   /** t236: there is no cap on towers any more, so only the nearest few throw shadows (a shadow draws the whole tower again). */
   private towerShT = 0;
+  /** t258: towers drawn in first person, nearest first; the rest of a huge base stays out of the picture until you walk up. */
+  private get towerDraw() { return this.vm.quality === 'high' ? 600 : this.vm.quality === 'medium' ? 350 : 200; }
   private towerShadows(dt: number) {
     if ((this.towerShT -= dt) > 0) return; this.towerShT = 0.4; const c = this.camera.position, max = this.vm.quality === 'high' ? 24 : 12;
     const near = [...this.towerModels.values()].map((m) => ({ m, d: (m.root.position.x - c.x) ** 2 + (m.root.position.z - c.z) ** 2 })).sort((a, b) => a.d - b.d);
+    const draw = this.towerDraw;
     near.forEach(({ m }, i) => {
+      m.root.userData.far = i >= draw;
       const on = i < max; if (on && m.root.userData.shOff !== true) return; // never touched: as its model was made
       m.root.traverse((o) => { const u = o.userData; if (u.sh === undefined) u.sh = o.castShadow; o.castShadow = on && !!u.sh; }); m.root.userData.shOff = !on; // (every time while off: its model may load later)
     });
@@ -2979,7 +2987,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     let parts: PartSrc[] = [];
     if (!d.layer) {
       if (data.boss || d.id === 'moab' || data.air) {
-        const tpl = this.bossTpl.get(d.id), k = Math.max(1, data.radius * SZ * 0.9), glb = ENEMY_GLB[d.id];
+        const tpl = this.bossTpl.get(d.id), k = bossK(data), glb = ENEMY_GLB[d.id];
         if (tpl) {
           let ps = this.bossParts.get(d.id);
           if (!ps) { ps = []; tpl.updateMatrixWorld(true); tpl.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry) ps!.push({ geometry: m.geometry, material: Array.isArray(m.material) ? m.material[0] : m.material, local: m.matrixWorld.clone() }); }); this.bossParts.set(d.id, ps); }
@@ -3079,7 +3087,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (!this.ovr && (this.calls3d || g.strikes.length || g.units.some((u) => u.dropT > 0))) (this.calls3d ??= new Calls3d(this.scene)).sync(g, S, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y)); // t219
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.held.length ? [...this.ov2.powers.lobs, ...this.held] : this.ov2.powers.lobs, S, g.time); this.held.length = 0;
     const sight = this.isFly && this.obj.alive ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
-    if (this.ov2?.powers && (sight || this.danger || this.ov2.powers.warns.length || this.ov2.powers.lobs.some((l) => l.k === 'rock'))) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(this.ov2.powers, sight);
+    const steps = g.levi.marks(), pw = this.ov2?.powers; if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, this.camera, g.paused);
     this.syncFpMarks(dt);
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
@@ -3118,10 +3126,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         this.seen.set(e, { x, y: e.data.vine === 'wall' ? gh + 1 : y, z, c: enemyCol(e) }); continue;
       }
       if (e.data.boss || id === 'moab' || id === 'bramble' || e.data.air) {
-        const m = this.bossModel(e), k = Math.max(1, e.data.radius * SZ * 0.9), glb = m.userData.glb as string | undefined; if (e === me) m.visible = true;
+        const m = this.bossModel(e), k = bossK(e.data), glb = m.userData.glb as string | undefined; if (e === me) m.visible = true;
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
         const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh;
-        if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, id === 'bramble' ? this.hover(e, gh, g.paused ? 0 : dt) : gh, z, k, null, dt); // walkers: smooth turn + flinch (no step bob on giants)
+        if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, id === 'bramble' ? this.hover(e, gh, g.paused ? 0 : dt)  : isLevi(e) ? this.leviFloor(e, dt) : gh, z, k, null, dt); // walkers: smooth turn + flinch (no step bob on giants)
         else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); }
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (m.userData.arm) this.giant(e, m, k, dt);
@@ -3207,7 +3215,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const tl = new Set<Tower>();
     for (const t of g.towers) {
       if (!t.alive) continue; tl.add(t); const m = this.towerModel(t); if (t.data.id === 'stone_wall') this.wreck3?.wall(t, m.root);
-      m.root.visible = t === me ? !this.hideMe : !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
+      m.root.visible = t === me ? !this.hideMe : !m.root.userData.far && !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
       if (t.data.id !== 'langstrom_beebox' && (t.data.lookId ?? t.data.id) !== 'unsc_depot') { // t216: a shot rocks it back a little
         const a = t === me ? this.ctl.aim : t.aim, k = Math.min(1, Math.max(0, t.recoil)) ** 2, hp = (m.head.userData.at ??= m.head.position.clone()) as THREE.Vector3, d = k * (m.veh === 'tank' ? 0.16 : m.veh ? 0 : 0.07);
         const rig = m.model?.userData.rig as BulwarkRig | undefined;
@@ -3467,7 +3475,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const col = this.weakColumn(e);
       if (col && n < 300) {
         const set = this.enemySets.get(e.data.id);
-        const k = e.data.boss || e.data.id === 'bramble' ? Math.max(1, e.data.radius * SZ * 0.9) : (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
+        const k = e.data.boss || e.data.id === 'bramble' ? bossK(e.data) : (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
         const at = this.weakAt.get(e);
         if (at) pos.copy(at); else pos.set(e.x * S - Math.sin(e.ang) * 0.35 * k, col.gy + col.h * 0.3, e.y * S + Math.cos(e.ang) * 0.35 * k); // model still loading
         const sz = Math.max(1.5, k * (e.scaleMul || 1)) * pulse * (e.data.boss ? 1.8 : 1);
@@ -3707,6 +3715,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     return { best, core, bt, bestHy } as { best: Enemy | null; core: Enemy | null; bt: number; bestHy: number };
   }
+  /** t258: the ground the Leviathan stands on: what is under its feet, evened out. */
+  private leviAt = new WeakMap<Enemy, number>();
+  private leviFloor(e: Enemy, dt: number) {
+    const m = this.g.map, F = feet(e.x, e.y, e.ang, e.walked, S), h = F.reduce((q, f) => q + standH(m, f.x, f.y), 0) / F.length, was = this.leviAt.get(e) ?? h, now = was + (h - was) * (1 - Math.exp(-dt * 0.9)); this.leviAt.set(e, now); return now;
+  }
   /** Enemy centre height including the ground under it. */
   private ey(e: Enemy) { return e.ov.alt ?? enemyY(e) + standH(this.g.map, e.x, e.y); }
   /** t177: vertical body column of a ground mob (metres): ground, feet, top of the drawn model, drawn height. Null for bloons / flyers. */
@@ -3714,7 +3727,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.data.id === 'boss_worms' || e.data.vine || e.data.nest || e.ov.reinforcement) return null;
     const gy = e.data.id === 'bramble' ? this.hoverAt.get(e) ?? standH(this.g.map, e.x, e.y) + VINE.hoverM : standH(this.g.map, e.x, e.y);
     let h: number;
-    if (e.data.boss || e.data.id === 'bramble') { const k = Math.max(1, e.data.radius * SZ * 0.9); h = (BUG_TOP[e.data.id] ?? 2.2) * k; }
+    if (e.data.boss || e.data.id === 'bramble') { const k = bossK(e.data); h = (BUG_TOP[e.data.id] ?? 2.2) * k; }
     else {
       const set = this.enemySets.get(e.data.id);
       const k = (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);

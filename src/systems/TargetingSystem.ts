@@ -22,7 +22,9 @@ export function inRange(enemies: Enemy[], origin: Vec, range: number, f: TargetF
 
 export function pickTarget(enemies: Enemy[], origin: Vec, range: number, mode: TargetingMode, f: TargetFilter): Enemy | null {
   let best: Enemy | null = null, score = -Infinity;
-  for (const e of inRange(enemies, origin, range, f)) {
+  for (const e of enemies) { // t258: the same test as inRange, distance first and without a list for every shot of every tower
+    const dx = e.x - origin.x, dy = e.y - origin.y, R = range + e.data.radius;
+    if (!(dx * dx + dy * dy <= R * R) || !e.alive || !e.targetable || !canHit(e, f) || f.exclude?.has(e)) continue;
     let s: number;
     switch (mode) {
       case TargetingMode.First: s = -e.remaining; break;
@@ -33,7 +35,7 @@ export function pickTarget(enemies: Enemy[], origin: Vec, range: number, mode: T
       case TargetingMode.HQ: s = -dist2(e, HQ_POS); break;
       default: s = -e.remaining;
     }
-    if (s > score) { score = s; best = e; }
+    if (s > score && (!f.see || f.see(e))) { score = s; best = e; }
   }
   return best;
 }
