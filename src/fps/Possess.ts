@@ -490,6 +490,9 @@ export class Possess {
       this.root.appendChild(rot);
     }
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    // GMMG-49: in production don't ask the driver for every program's info log on its first use (it waits for the compile and froze
+    // frames for seconds when the day/night change brought new programs). Kept in dev, or with ?shaderlog.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('shaderlog');
     this.perf = new Perf(this.renderer); gfxChunks(this.gfx.on);
     this.pr = this.prMax = Math.min(devicePixelRatio, this.gfx.preset === 'ultra' ? 2 : this.touch ? 1.25 : 1.75);
     if (this.gfx.on.dynres && !new URLSearchParams(location.search).get('fpq')) { let k = 1; try { k = +(localStorage.getItem(this.scaleKey) ?? 1); } catch { /* private browsing */ } if (k > 0.2 && k < 1) this.pr = Math.max(0.6, this.prMax * k); } this.renderer.setPixelRatio(this.pr);
@@ -3262,6 +3265,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.night) {
       this.night.update(dt);
     }
+    this.cycle3d?.tick(); // GMMG-49: after the torches flicker, so by day their lights stay at 0
     if (this.lamps) { this.syncLamps(dt);
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
       if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night?.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
