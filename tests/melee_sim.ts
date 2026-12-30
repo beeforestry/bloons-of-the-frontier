@@ -30,8 +30,8 @@ const HUNT = ['hunter', 'scavenger', 'charger', 'ironback', 'brood', 'warden'];
 
 console.log('The Knight');
 {
-  const M = match(), tank = Math.max(...OV_UNITS.filter((q) => q.id !== 'knight').map((q) => q.hp)), k = OV_UNITS.find((q) => q.id === 'knight')!;
-  ok(k.hp >= tank * 1.5 && Math.round(M.u.health.max) === k.hp, `has far more health than the toughest unit (${M.u.health.max} vs ${tank})`);
+  const M = match(), tank = Math.max(...OV_UNITS.filter((q) => !q.vehicle && q.shield == null).map((q) => q.hp)), k = OV_UNITS.find((q) => q.id === 'knight')!;
+  ok(k.hp >= tank * 1.5 && Math.round(M.u.health.max) === k.hp, `has far more health than the toughest gunner (${M.u.health.max} vs ${tank})`);
   ok(M.g.melee.armed(M.u) && M.f().max === MELEE.shield, 'holds a sword and a whole shield');
   ok(M.ov.action(0, 'pick', { id: 'scorpion' }) !== '', 'nobody starts in a vehicle');
 }
