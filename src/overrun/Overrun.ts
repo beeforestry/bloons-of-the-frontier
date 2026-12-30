@@ -35,12 +35,14 @@ import { unitById } from '../data/units';
 import { towerById } from '../data/towers';
 import { ownedSteps, stepAt, upFromTier, upKey } from '../data/paths';
 import { BOSS_HP_FACTOR, ENEMIES } from '../data/enemies';
+import { carryRound } from '../data/daycycle';
 import { dist } from '../core/math';
 import { MAX_TEAM } from '../core/players';
 import type { Vec } from '../core/types';
 import { FlowField } from './flow';
 import { PackSteer } from './pack';
 import { BotBrains } from './bots';
+import { Guards } from './autopilot';
 import { Powers } from './powers';
 import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
@@ -114,6 +116,8 @@ export class Overrun {
   private spawnT = 4; private pickT = 45;
   /** t197: the AI squadmates' heads (bots.ts) */
   brains: BotBrains | null = null;
+  /** who looks after a player's survivor while they are on the tactical map (autopilot.ts) */
+  readonly guards = new Guards(this);
   /** metres per map px (positions) and the walk-speed scale (same rule as possessed troops). */
   readonly S: number; readonly K: number;
   readonly localPid: number;
@@ -762,7 +766,7 @@ export class Overrun {
       return;
     }
     if (this.phase !== 'live') return;
-    for (const p of this.players) if (!p.bot && this.safeLeft(p) > 0) { const o = p.role === 'turned' ? p.enemy! : p.unit!; if (o.manual && !o.manual.load) p.seenU = o.uid; else if (p.seenU !== o.uid && (p.waitT = (p.waitT ?? 0) + dt) < 20) o.safeUntil = g.time + SAFE_S; } else p.waitT = 0; // the ten seconds start once they can see
+    for (const p of this.players) if (!p.bot && this.safeLeft(p) > 0) { const o = p.role === 'turned' ? p.enemy! : p.unit!; if (o.manual && !o.manual.load && !o.manual.auto) p.seenU = o.uid; else if (p.seenU !== o.uid && (p.waitT = (p.waitT ?? 0) + dt) < 20) o.safeUntil = g.time + SAFE_S; } else p.waitT = 0; // the ten seconds start once they can see
     this.stepFlow(g, dt); this.stepZones();
     this.stepPack(g, dt);
     if (this.hiveRounds || this.endless) this.elapsed += dt; else if (!this.rounds) { this.timeLeft = Math.max(0, this.timeLeft - dt * this.uplink.rate()); this.uplink.step(dt); } // t256: an empty landing spot all but stops the clock
@@ -799,7 +803,7 @@ export class Overrun {
       if (p.hurtT > 4) u.health.heal(u.health.max * 0.04 * dt);
       if (u.manual) u.squad.rally = { x: u.x, y: u.y }; // released later -> hold where the player left it
     }
-    (this.brains ??= new BotBrains(this)).step(dt);
+    (this.brains ??= new BotBrains(this)).step(dt); this.guards.step(dt);
     // ---- broken towers are gone for good in Overrun (no Farmhand to revive them)
     for (const t of [...g.towers]) if (t.alive && t.disabled) { g.grid.releaseOwner(t); t.remove(); g.towers = g.towers.filter((x) => x !== t); g.losVer++; const o = this.player(t.owner); if (o) o.towers = Math.max(0, o.towers - 1); g.fx({ kind: 'boom', x: t.x, y: t.y, r: 30, dur: 0.5 }); }
     // ---- win / lose
@@ -814,9 +818,9 @@ export class Overrun {
     this.events(dt, prog);
     if (this.noSpawn) return;
     this.spawnT -= dt;
-    const n = this.crew(), grow = this.grow() * (1 + 0.25 * (n - 1)), cap = Math.min(this.horde, Math.round((6 + 13 * prog) * (1 + 0.35 * (crowd(n) - 1)) * this.grow() * (this.surging ? SURV.surgeCap : 1)));
+    const n = this.crew(), grow = this.grow() * (1 + 0.25 * (n - 1)), cap = Math.min(this.horde, Math.round((6 + 13 * prog) * (1 + 0.35 * (crowd(n) - 1)) * this.grow() * (this.surging ? SURV.surgeCap : 1) * this.g.dayMix.mob)); // GMMG-48: more bugs by day, fewer at night
     if (this.spawnT <= 0) {
-      this.spawnT = (3.0 - 1.8 * prog) / Math.sqrt(n) / grow * (this.surging ? SURV.surgeGap : 1);
+      this.spawnT = (3.0 - 1.8 * prog) / Math.sqrt(n) / grow * (this.surging ? SURV.surgeGap : 1) / this.g.dayMix.mob;
       if (this.wildN < cap) {
         const at = this.spawnPoint(), pay = 1 / grow;
         const ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
@@ -832,8 +836,8 @@ export class Overrun {
   private events(dt: number, prog: number) {
     if (this.noEvents) return;
     // t237: bosses all through a match: every couple of minutes without a time limit, at set moments with one
-    if (this.endless) { if (!this.noSpawn && (this.weaverCame ? (this.weaverT -= dt) <= 0 : this.elapsed >= ENDLESS.bossFirst)) { this.weaverCame = true; this.weaverT = ENDLESS.bossEvery; this.spawnBosses(1 + Math.floor(this.elapsed / ENDLESS.bossMore), prog); } }
-    else if (!this.noSpawn) { let n = 0; while (this.bossStep < SURV.bossAt.length && prog >= SURV.bossAt[this.bossStep][0]) n = SURV.bossAt[this.bossStep++][1]; if (n) this.spawnBosses(n, prog); }
+    if (this.endless) { if (!this.noSpawn && (this.weaverCame ? (this.weaverT -= dt) <= 0 : this.elapsed >= ENDLESS.bossFirst)) { this.weaverCame = true; this.weaverT = ENDLESS.bossEvery; const k = this.dayBosses(1 + Math.floor(this.elapsed / ENDLESS.bossMore)); if (k) this.spawnBosses(k, prog); else this.weaverT = ENDLESS.bossEvery * 0.5; } }
+    else if (!this.noSpawn) { let n = 0; while (this.bossStep < SURV.bossAt.length && prog >= SURV.bossAt[this.bossStep][0]) n = SURV.bossAt[this.bossStep++][1]; if (n) { const k = this.dayBosses(n); if (k) this.spawnBosses(k, prog); } }
     if (!this.colossusCame && !this.noSpawn && prog >= RAID.bossAt) { this.colossusCame = true; this.spawnColossus((1 + 0.25 * (this.crew() - 1)) * this.late); }
     if (!this.noSpawn) this.nests.step(dt, this.left, this.final); // t251
     // supply drops
@@ -863,7 +867,9 @@ export class Overrun {
   }
   /** t217: the Weaver comes hunting by itself, once a match (Hive Rounds: every few rounds). */
   private weaverCame = false; private weaverT = 0;
-  private bossStep = 0; private rota = -1;
+  private bossStep = 0; private rota = -1; private bossCarry = { v: 0 };
+  /** GMMG-48: bosses by the hour: ~0.6x by day (one sits out now and then), ~2x at night. Their health is untouched. */
+  private dayBosses(n: number) { return Math.min(n * 2 + 1, carryRound(n * this.g.dayMix.boss, this.bossCarry)); }
   /** t237: whose turn it is among the hive's bosses. */
   spawnBoss(prog: number): Enemy {
     if (this.rota < 0) this.rota = this.hiveRounds || this.endless ? 0 : Math.floor(Math.random() * (BOSS_ROTA.length - 1));
@@ -957,10 +963,10 @@ export class Overrun {
     } else this.lostT = 0;
     if (this.noSpawn || !this.toSpawn) return;
     const n = this.crew(), r = this.round;
-    const cap = Math.min(this.horde, Math.round((RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (crowd(n) - 1))));
+    const cap = Math.min(this.horde, Math.round((RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (crowd(n) - 1)) * this.g.dayMix.mob)); // GMMG-48
     this.spawnT -= dt;
     if (this.spawnT > 0 || this.wildN >= cap) return;
-    this.spawnT = Math.max(RND.gapMin, RND.gap0 * Math.pow(0.9, r - 1)) / Math.sqrt(n) / Math.sqrt(this.grow()) * (this.swarm ? 0.5 : 1);
+    this.spawnT = Math.max(RND.gapMin, RND.gap0 * Math.pow(0.9, r - 1)) / Math.sqrt(n) / Math.sqrt(this.grow()) * (this.swarm ? 0.5 : 1) / this.g.dayMix.mob;
     const grow = this.grow() * (1 + 0.25 * (n - 1)), hpMul = this.swarm ? 0.6 : 1, biteK = grow * hpMul, pay = 1 / grow;
     let id = 'scavenger', pack = 2;
     if (!this.swarm && this.wormQuota > 0 && (this.toSpawn <= this.wormQuota + 2 || Math.random() < 0.35)) {
@@ -980,8 +986,8 @@ export class Overrun {
     const n = this.crew();
     this.round++; this.swarm = this.round % RND.swarmEvery === 0; this.raid = this.round >= RAID.from && this.round % RAID.every === RAID.from;
     if (this.raid && this.round >= RAID.boss) this.spawnColossus(Math.min(RND.growMax, 1 + 0.1 * (this.round - RAID.boss)) * (1 + 0.25 * (n - 1)));
-    { const n = bossesIn(this.round); if (n) this.spawnBosses(n, Math.min(1, this.round / 15)); }
-    let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)) * this.grow() * (1 + 0.25 * (n - 1)));
+    { const n = bossesIn(this.round); if (n) { const k = this.dayBosses(n); if (k) this.spawnBosses(k, Math.min(1, this.round / 15)); } }
+    let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)) * this.grow() * (1 + 0.25 * (n - 1)) * this.g.dayMix.mob); // GMMG-48
     if (this.swarm) count = Math.round(count * 1.3);
     this.toSpawn = this.roundTotal = Math.min(RND.maxCount, count); this.roundLeft = this.toSpawn;
     this.wormQuota = !this.swarm && !this.raid && this.round >= 2 && (this.round % 2 === 0 || this.round >= 6) ? Math.min(3, 1 + Math.floor(this.round / 4)) : 0;

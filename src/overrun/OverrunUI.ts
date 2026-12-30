@@ -1,8 +1,10 @@
+import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
 // =============================================================================
 // t78 OVERRUN screens: class select (before spawn), monster picker (after you fall),
 // match HUD (timer / survivors / monsters / points), the tactical tower shop and
 // the end screen. Lives in #ov-ui above the first-person view (z 40).
 // =============================================================================
+import { guardLine } from './autopilot';
 import { askLeave } from '../ui/phone';
 import { activeModal } from '../ui/Gamepad';
 import { inputDevice, backGlyph } from '../ui/ReturnFP';
@@ -74,6 +76,7 @@ export class OverrunUI {
     this.root.innerHTML = `
       <div class="ov-hud" id="ov-hud">
         <span class="ov-chip ov-time" id="ov-time-chip" title="Time left; without a limit, how long you have held out">⏱ <b id="ov-time">0:00</b></span>
+        <span class="ov-chip" id="ov-clock" title="Time of day: it moves on by itself">☀ Day</span>
         <span class="ov-chip" title="Survivors still standing">🧍 <b id="ov-surv">0</b></span>
         <span class="ov-chip" title="Monsters on the island">🪲 <b id="ov-mon">0</b></span>
         <span class="ov-chip ov-pts" id="ov-pts-chip" title="Points: the team shares what kills earn, you spend your own">★ <b id="ov-pts">0</b> pts</span>
@@ -139,6 +142,7 @@ export class OverrunUI {
       if (el.hidden !== !t) el.hidden = !t; el.classList.toggle('smoke', choke); if (t && el.textContent !== t) el.textContent = t; this.el['ov-vig'].classList.toggle('smoke', choke);
     }
     this.el['ov-surv'].textContent = String(ov.survivors().length);
+    { const ph = this.h.g.dayMix.phase, el = document.getElementById('ov-clock'); if (el && el.dataset.ph !== ph) { el.dataset.ph = ph; el.textContent = `${PHASE_ICON[ph]} ${PHASE_NAME[ph]}`; } } // GMMG-48
     this.el['ov-mon'].textContent = String(g.enemies.filter((e) => e.alive && e.hunt && !e.ally).length);
     bump(this.el['ov-pts'], String(p.points));
     const hive = p.role === 'turned' || p.role === 'turning'; bump(this.el['ov-kills'], String(hive ? p.hunts : p.kills)); this.hiveHud(p, hive);
@@ -172,7 +176,7 @@ export class OverrunUI {
     this.el['ov-fp'].dataset.down = p.role === 'down' ? '1' : '0';
     if (!this.el['ov-fp'].classList.contains('return-fp')) this.el['ov-fp'].textContent = p.role === 'down' ? '👁 Watch the team (E)' : '🎯 Back to first person (E)';
     this.el['ov-shop'].hidden = !tac || p.role !== 'survivor';
-    if (!this.el['ov-shop'].hidden) this.renderShop(p);
+    if (!this.el['ov-shop'].hidden) { this.renderShop(p); const a = guardLine(ov, p), d = this.el['ov-shop'].querySelector<HTMLElement>('.ov-shop-auto')!; d.hidden = !a; d.classList.toggle('bad', !!a?.bad); if (a && d.textContent !== a.text) d.textContent = a.text; }
   }
   private hunts = -1; private hiveSeen: boolean | null = null;
   /** t240: what counts on the enemy's side: survivors you brought down, where the next one is, and word of it when one falls to you. */
@@ -279,7 +283,7 @@ export class OverrunUI {
     // t196: built once, then updated in place: a rebuild on every kill reset the strip's scroll and cut off a swipe
     const root = this.el['ov-shop'];
     if (!root.querySelector('.ov-shop-row')) {
-      root.innerHTML = `<div class="ov-shop-h"></div><div class="ov-shop-hint"></div><div class="ov-shop-row">${OV_SHOP.map((it) =>
+      root.innerHTML = `<div class="ov-shop-h"></div><div class="ov-shop-auto"></div><div class="ov-shop-hint"></div><div class="ov-shop-row">${OV_SHOP.map((it) =>
         `<button class="ov-buy" data-id="${it.id}" title="${esc(towerById(it.id).name)} — ${esc(it.label)}"><img src="${assetUrl(it.icon)}" alt=""><b>${esc(towerById(it.id).name)}</b><small>${esc(it.label)}</small><em></em></button>`).join('')}</div>`;
       root.querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b) => b.onclick = () => {
         const id = b.dataset.id!; this.h.view.placing = this.h.view.placing === id ? null : id; this.shopSig = '';
