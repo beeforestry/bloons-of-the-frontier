@@ -31,7 +31,8 @@ jobs:
         env: { CHROME: /usr/bin/google-chrome }
         run: |
           case "${{ matrix.t }}" in
-            powers_mp|effects1230) python3 tests/e2e_${{ matrix.t }}.py;;
+            powers_mp) python3 tests/e2e_powers_mp.py;;
+            effects1230) npx vite preview --port 4173 & sleep 4; python3 tests/e2e_effects1230.py --url http://localhost:4173/ --out screenshots;;
             monster|survival|horde) node tests/e2e_${{ matrix.t }}.mjs --no-shots;;
             *) node tests/e2e_${{ matrix.t }}.mjs;;
           esac
