@@ -249,7 +249,7 @@ export class Renderer {
     if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 1); }
     const tint = MAP_TINT[g.light]; if (tint) { c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(this.vx0 - nx, this.vy0 - nx, this.vx1 - this.vx0 + nx * 2, this.vy1 - this.vy0 + nx * 2); c.globalCompositeOperation = 'source-over'; } // t250
     for (const sc of g.shortcuts) this.shortcutTrail(sc);
-    for (const d of g.decals) if (this.inView(d.x, d.y)) this.decal(d.x, d.y, d.r, d.ang, d.t);
+    for (const d of g.decals) if (this.inView(d.x, d.y) && !g.craters.at(d.x, d.y)) this.decal(d.x, d.y, d.r, d.ang, d.t); // (where a hole opened, one sees the hole)
     this.wreck.light = this.coarse || this.vw < 800 || this.quality >= 2; this.wreck.update(gdt); this.wreck.drawGround(c, g, (x, y, m) => this.inView(x, y, m)); // walls and structures blown apart
     if ((v.placing && towerById(v.placing).kind === 'farm') || v.selTower?.isFarm) this.gridOverlay(v);
     this.auras(v);
