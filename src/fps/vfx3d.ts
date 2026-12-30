@@ -312,8 +312,8 @@ class Batch {
 /** t257: ring = a wave of light, scorch = burnt ground, crack = broken ground, splash = something wet, wave = dust driven outward */
 export type DecalKind = 'ring' | 'scorch' | 'crack' | 'splash';
 interface Decal { m: THREE.Mesh; t: number; life: number; r0: number; r1: number; kind: DecalKind; a: number }
-export type VfxKind = 'fire' | 'glow' | 'tongue' | 'streak' | 'smoke' | 'drop' | 'dust';
-const KIND: Record<VfxKind, K> = { fire: K.Fire, glow: K.Glow, tongue: K.Tongue, streak: K.Streak, smoke: K.Smoke, drop: K.Drop, /** the smoke picture, thick at once: thrown up by a blow */ dust: K.Dust };
+export type VfxKind = 'fire' | 'glow' | 'tongue' | 'streak' | 'smoke' | 'drop' | 'dust' | 'stone';
+const KIND: Record<VfxKind, K> = { fire: K.Fire, glow: K.Glow, tongue: K.Tongue, streak: K.Streak, smoke: K.Smoke, drop: K.Drop, /** the smoke picture, thick at once: thrown up by a blow */ dust: K.Dust, /** a tumbling stone (give f0: 2) */ stone: K.Piece };
 export type VfxPart = { x: number; y: number; z: number; life: number } & Partial<Omit<P, 'k' | 't'>>;
 
 export class Vfx3D {

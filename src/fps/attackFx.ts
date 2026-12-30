@@ -72,6 +72,11 @@ export class AttackFx {
     this.stats.earth++; const v = this.v, q = Math.min(9, r); v.mark('crack', x, y, z, q * 0.9, Math.min(7, q * 1.45), 7, 0.62, 0x3a2a1a); this.ringDust(x, y, z, q, 13, 0.5);
     for (let i = v.many(6 + q); i > 0; i--) { const a = R() * TAU, d = R() * q * 0.6, c = Math.cos(a), s = Math.sin(a); this.puff(x + c * d, y + 0.2, z + s * d, SOIL, q * 0.22, q * 0.6, 1, 0.6, c * 1.2, 2 + R() * q * 0.7, s * 1.2, R() * 0.05, 1.8); }
     for (let i = v.many(10 + q * 2); i > 0; i--) { const a = R() * TAU, d = R() * q * 0.5, c = Math.cos(a), s = Math.sin(a), h = 3 + R() * 5; v.emit('drop', { x: x + c * d, y: y + 0.2, z: z + s * d, vx: c * (1 + R() * 3.5), vy: h, vz: s * (1 + R() * 3.5), life: h / 6.5 + 0.1, s0: 0.1 + R() * 0.16, s1: 0.09, grav: 13, r: EARTH[0], g: EARTH[1], b: EARTH[2] }); }
+    if (q > 2) { // a big blow: the ground stands up in a ring round it, with clods as big as a head, and the dust hangs
+      const N = v.many(12), up = 3.2 + q * 0.95; for (let i = 0; i < N; i++) { const a = (i / N) * TAU + R() * 0.4, d = q * (0.35 + R() * 0.35), c = Math.cos(a), s = Math.sin(a), w = R() * 0.06;
+        this.puff(x + c * d, y + 0.3, z + s * d, SOIL, q * 0.16, q * 0.5, 0.95, 0.85, c * q * 0.35, up * (0.8 + R() * 0.5), s * q * 0.35, w, 2.1); this.puff(x + c * d, y + q * 0.1, z + s * d, DUST, q * 0.26, q * 0.72, 1.7, 0.4, c * q * 0.55, up * 0.45, s * q * 0.55, 0.08 + w, 1.9); }
+      for (let i = v.many(12 + q * 2); i > 0; i--) { const a = R() * TAU, d = q * (0.2 + R() * 0.5), c = Math.cos(a), s = Math.sin(a), h = 4.5 + R() * (2.5 + q * 0.7), k = 0.6 + R() * 0.7, o = 1.5 + R() * q * 0.7; v.emit('stone', { x: x + c * d, y: y + 0.3, z: z + s * d, vx: c * o, vy: h, vz: s * o, life: h / 6.5 + 0.15, s0: q * (0.05 + R() * 0.08), s1: q * 0.05, rot: R() * TAU, spin: (R() - 0.5) * 12, f0: 2, grav: 13, r: EARTH[0] * k, g: EARTH[1] * k, b: EARTH[2] * k }); }
+    }
     this.chips(x, y + 0.3, z, 0x6a5a44, Math.round(4 + q), 1.1);
   }
   step(x: number, y: number, z: number, r: number) { this.ringDust(x, y, z, Math.min(3.4, r * 0.8), 7, 0.36); if (r > 2) this.v.mark('crack', x, y, z, r * 0.4, r * 0.6, 4, 0.5, 0x3a2a1a); }
@@ -79,6 +84,10 @@ export class AttackFx {
   acid(x: number, y: number, z: number, r: number) {
     this.stats.acid++; const v = this.v, q = Math.min(8, r), big = q > 2.5; v.mark('splash', x, y, z, q * 0.7, q * 1.75, big ? 6 : 3, 0.9, 0x7fc81c);
     const N = v.many(big ? 26 : 9); for (let i = 0; i < N; i++) { const a = R() * TAU, d = Math.sqrt(R()) * q * 0.8, c = Math.cos(a), s = Math.sin(a), k = 0.7 + R() * 0.5; v.emit('drop', { x: x + c * d, y: y + 0.1, z: z + s * d, vx: c * (0.6 + R() * 2.2), vy: 2.2 + R() * (big ? 5 : 2.4), vz: s * (0.6 + R() * 2.2), life: 0.75, s0: 0.07 + R() * 0.1, s1: 0.05, grav: 12, r: ACID[0] * k, g: ACID[1] * k, b: ACID[2] }); }
+    if (big) { // a crown: ropes of it thrown up and out, and a green burst
+      const M = v.many(24); for (let i = 0; i < M; i++) { const a = (i / M) * TAU + R() * 0.3, c = Math.cos(a), s = Math.sin(a), o = q * (0.55 + R() * 0.5), k = 0.75 + R() * 0.45, d = q * (0.1 + R() * 0.4); v.emit('drop', { x: x + c * d, y: y + 0.2, z: z + s * d, vx: c * o, vy: 4.5 + R() * 4.5, vz: s * o, life: 1.05, s0: 0.2 + R() * 0.26, s1: 0.12, grav: 12, r: ACID[0] * k, g: ACID[1] * k, b: ACID[2], delay: R() * 0.05 }); }
+      for (let i = v.many(10); i > 0; i--) { const a = R() * TAU, d = Math.sqrt(R()) * q * 0.6, c = Math.cos(a), s = Math.sin(a); this.puff(x + c * d, y + 0.4, z + s * d, [0.36, 0.66, 0.08], q * 0.16, q * 0.42, 0.7, 0.62, c * 1.5, 3 + R() * 2.5, s * 1.5, R() * 0.05, 2); }
+    }
     for (let i = v.many(big ? 15 : 3); i > 0; i--) { const a = R() * TAU, d = Math.sqrt(R()) * q * 0.85; this.puff(x + Math.cos(a) * d, y + 0.25, z + Math.sin(a) * d, i % 3 ? [0.42, 0.6, 0.2] : [0.62, 0.72, 0.5], 0.3, big ? 2 : 0.8, big ? 1.7 : 0.7, 0.3, 0, 0.7 + R() * 0.8, 0, big ? R() * 1.6 : 0, 0.6); }
     this.glow(x, y + 0.4, z, [0.4, 0.9, 0.1], q * 0.7, q * 1.4, 0.35, 0.3);
   }
