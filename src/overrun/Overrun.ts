@@ -1,6 +1,7 @@
 import { FOG, charmDash } from '../game/charmPowers';
 import { VINE } from '../game/vines';
 import { RIFT } from '../game/rift';
+import { act, actHit, POWER } from '../game/acts';
 import { callOf } from '../net/names';
 import { Balloons, flock, isBalloon } from './balloons';
 import { Wasps, isWasp } from './wasps';
@@ -1207,14 +1208,14 @@ export class Overrun {
         }
       }
       if (!nav && g.fpHooks && !towerFirst && prey && ov.dashT <= 0) { const h = g.fpHooks.monsterHeading(e, prey.x, prey.y, dt); if (h != null) ang = h; }
-      if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; }
+      if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; act(e, 'pounce', g.time); }
       const run = !!turned && pd > this.px(10); // an AI squadmate's monster runs until it is close
       let sp = FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * (turned ? this.px(run ? turned.run : turned.mps) * this.dashMul(e) : d.speed * e.speedK * this.K * (ov.dashT > 0 ? 3.6 : 1)) * g.vines.pace(e);
       if ((d.id === 'charger' && !turned || ov.reinforcement === 'lancer' || d.id === RIFT.troop) && pd < this.px(22)) sp *= 1.7;
       const x0 = e.x, y0 = e.y; this.moveMonster(g, e, ang, sp * dt, false, isWorm); if (turned) this.powers.stomp(e, Math.hypot(e.x - x0, e.y - y0) * this.S, run);
     } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
       const cls = turned, b = cls ? { dmg: cls.bite, every: cls.every } : OV_BITE[d.id] ?? { dmg: (d.meleeDps ?? 4) * 0.8, every: 0.8 };
-      ov.biteCd = b.every; this.bite(g, e, tgt, b.dmg * (e.ov.brute ? SURV.bruteBite : !(tgt instanceof Unit) ? 1 : (e.ov.biteK ?? 1) * (turned ? 1 : HORDE.bite))); // t231: towers are bitten at early-game strength all match
+      ov.biteCd = b.every; actHit(e, g.time); this.bite(g, e, tgt, b.dmg * (e.ov.brute ? SURV.bruteBite : !(tgt instanceof Unit) ? 1 : (e.ov.biteK ?? 1) * (turned ? 1 : HORDE.bite))); // t231: towers are bitten at early-game strength all match
     }
     e.ang = ang;
     if (d.webber) { // t217: hook them from afar when nothing stands between, then skitter in for the meal
@@ -1239,7 +1240,7 @@ export class Overrun {
     const m = pd * this.S, near = id === 'boss_worms' ? KING.lashM - 2 : id === 'bile_titan' ? A.acidAheadM + 4 : id === 'boss_scarab' ? A.laserM - 6 : (big ? A.bigSmashM : A.smashM) - 2, n = v.abilCd <= 0 && m < near ? 1 : (v.abil2Cd ?? 0) <= 0 && m < (giant ? THROW.reachM * 0.8 : 26) ? 2 : (v.abil3Cd ?? 0) <= 0 && m < 20 ? 3 : 0;
     if (!n || (id === 'boss_scarab' && n === 1) && !this.canSee(e, prey, 2.4, 1.2)) return false;
     if (n === 3) { if (!big) e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); this.monsterAbility(g, e, 3); v.windN = undefined; v.windup = THIRD.tell + 0.8; return true; } // it tells by itself (Powers.third)
-    if (!big) e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); v.windN = n; const tell = n === 1 ? BOSS_TELL[id] : undefined; v.windup = tell ?? (giant ? 0.05 : BOSS_WINDUP); if (tell) { this.warnOf(e, tell); return true; }
+    if (!big) e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); v.windN = n; const tell = n === 1 ? BOSS_TELL[id] : undefined; v.windup = tell ?? (giant ? 0.05 : BOSS_WINDUP); if (tell) { this.warnOf(e, tell); return true; } if (!giant) act(e, POWER[id + n], g.time, BOSS_WINDUP);
     g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(3), color: '#e8c35a', dur: BOSS_WINDUP });
     g.sfx('smash', e.x, e.y); return true;
   }
@@ -1291,7 +1292,7 @@ export class Overrun {
       this.moveMonster(g, e, Math.atan2(m.my, m.mx), sp * Math.min(1, L) * dt, true); this.powers.stomp(e, Math.hypot(e.x - x0, e.y - y0) * this.S, !!m.sprint);
     }
     if (m.fire && ov.biteCd <= 0) {
-      ov.biteCd = risenCd(cls.every); ov.bites++; ov.bit = '';
+      ov.biteCd = risenCd(cls.every); ov.bites++; ov.bit = ''; actHit(e, g.time);
       if (!cls.fly) { const t = this.biteTarget(g, e, m.aim), o = t ? null : this.nearest(e); ov.bit = t ? (t instanceof Unit && this.guarded(t) ? 'safe' : 'hit') : o && dist(o, e) < this.px(this.bodyM(e) + 7) ? 'far' : ''; }
       if (cls.fly) { if (this.host) this.powers.bomb(e); }
       else if (this.host) {
@@ -1335,6 +1336,7 @@ export class Overrun {
     if (n === 3) { if (!cls.ability3 || (ov.abil3Cd ?? 0) > 0) return false; ov.abil3Cd = cd(cls.abil3Cd ?? 14); }
     else if (n === 2) { if (!cls.ability2 || (ov.abil2Cd ?? 0) > 0) return false; ov.abil2Cd = cd(cls.abil2Cd ?? 12); if (e.data.webber) ov.dashT = 0.9; }
     else { if (ov.abilCd > 0) return false; ov.abilCd = cd(cls.abilCd); if (e.data.id === 'hunter' || e.data.id === 'charger' || e.data.id === 'scavenger') ov.dashT = e.data.id === 'hunter' ? 0.4 : e.data.id === 'charger' ? 1.6 : 1.2; }
+    if (n < 3) act(e, POWER[e.data.id + n], g.time); // t257: your own monster moves at once, also as a guest
     if (this.host) { this.powers.use(e, n); g.netHook.onPower?.(e, n === 3 ? 4 : n); }
     g.sfx('ability', e.x, e.y);
     return true;

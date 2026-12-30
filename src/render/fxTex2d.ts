@@ -119,3 +119,18 @@ export function scorchSprite() {
   }
   x.putImageData(img, 0, 0); scorch = c; return c;
 }
+
+let crackC: HTMLCanvasElement | null = null; const splashC = new Map<string, HTMLCanvasElement>();
+const seeded = (seed: number) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
+/** t257: ground broken by a blow, seen from above. */
+export function crackSprite(): HTMLCanvasElement {
+  if (crackC) return crackC; const c = document.createElement('canvas'); c.width = c.height = 192; const x = c.getContext('2d')!, r = seeded(41), g = x.createRadialGradient(96, 96, 4, 96, 96, 56); g.addColorStop(0, 'rgba(46,33,20,0.75)'); g.addColorStop(1, 'rgba(46,33,20,0)'); x.fillStyle = g; x.fillRect(0, 0, 192, 192);
+  x.strokeStyle = '#2e2114'; x.lineCap = 'round'; for (let k = 0; k < 15; k++) { let a = (k / 15) * 6.283 + r() * 0.4, px = 96 + Math.cos(a) * 10, py = 96 + Math.sin(a) * 10, w = 3.4 + r() * 1.6; while (Math.hypot(px - 96, py - 96) < 88 && w > 0.5) { a += (r() - 0.5) * 0.9; const L = 6 + r() * 8; x.lineWidth = w; x.beginPath(); x.moveTo(px, py); px += Math.cos(a) * L; py += Math.sin(a) * L; x.lineTo(px, py); x.stroke(); w *= 0.86; } }
+  return (crackC = c);
+}
+/** t257: something wet on the ground, in its own colour. */
+export function splashSprite(col: string): HTMLCanvasElement {
+  let c = splashC.get(col); if (c) return c; c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!, r = seeded(77); x.fillStyle = col;
+  x.beginPath(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * 6.283, d = 34 + 9 * Math.sin(a * 3 + 1) + 6 * Math.sin(a * 7 + 2); x.lineTo(64 + Math.cos(a) * d, 64 + Math.sin(a) * d); } x.fill(); for (let i = 0; i < 22; i++) { const a = r() * 6.283, d = 42 + r() * 18; x.beginPath(); x.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 1.5 + r() * 4, 0, 7); x.fill(); }
+  x.globalCompositeOperation = 'source-atop'; const g = x.createRadialGradient(56, 54, 4, 64, 64, 50); g.addColorStop(0, 'rgba(255,255,255,0.4)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.35)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); splashC.set(col, c); return c;
+}

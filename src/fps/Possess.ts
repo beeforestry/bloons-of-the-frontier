@@ -6,9 +6,9 @@ import { towerById } from '../data/towers';
 // see the LIVE match through its eyes. The 2D sim keeps running underneath (host authoritative,
 // co-op safe): this module only renders a lazy three.js view of the current entities and feeds
 // aim / fire / move input into the possessed entity's ManualCtl (Game.possessCtl).
-import { poseWeaver } from './weaver3d';
+import { poseWeaver, weaverStrike } from './weaver3d';
 import { VINE } from '../game/vines';
-import { poseBramble, Vines3d, type VBomb, type VWall } from './bramble3d';
+import { brambleWhip, poseBramble, Vines3d, type VBomb, type VWall } from './bramble3d';
 import { Webs3d } from './webs3d';
 import * as THREE from 'three';
 import { compressedFortTextures, createFortTextureLoader } from './fortTextures';
@@ -44,7 +44,7 @@ import { gearLocker } from './gear';
 import { OV_UNITS, OV_GEAR, ovMonster, ovUnit, ovStation, SURV, BOSS_REGEN, THROW, RISEN, risenCd } from '../overrun/data';
 import { Lobs3d, ROCK_K } from './lobs3d';
 import type { Lob } from '../overrun/powers';
-import { giantArms, giantBend, giantCut, giantHand, giantPose } from './giant';
+import { clubPose, giantArms, giantBend, giantCut, giantHand, giantPose } from './giant';
 import { Danger3D } from './danger3d';
 import { fanfare } from '../ui/service';
 import { StreakHud } from './streakHud';
@@ -130,6 +130,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShotFx, type ShotWorld } from './shots';
 import { Vfx3D } from './vfx3d';
+import { AttackFx, type Prey } from './attackFx'; import { Attacks3d } from './attacks3d'; import { setBend, type Bend, type BodyKind } from './attackBend'; // t257
 import { CombatQueue } from '../core/combatFx';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -155,6 +156,8 @@ const SH_R = 22; // t51: half-size (m) of the sun's shadow box
  * terrain), set in the constructor from map.mpp. Object SIZES keep the game scale SZ so units/bloons look the same. */
 export let S = 0.05;
 const SZ = 0.05;
+/** t257: half length and height of a model, for bodies that aren't warped. */
+const ATKM = new THREE.Matrix4(), BOX1 = { x: 1, h: 1 }, boxOf = (o: THREE.Object3D) => { o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); return b.isEmpty() ? BOX1 : { x: Math.max(0.05, b.max.x, -b.min.x), h: Math.max(0.1, b.max.y - Math.min(0, b.min.y)) }; };
 /** How big a boss's model is drawn (metres per unit of it). */
 const bossK = (d: { id: string; radius: number }) => (d.id === LEVI.id ? LEVI.k : Math.max(1, d.radius * SZ * 0.9));
 /** Marksman sight picture: fine crosshair to the middle, heavy posts, a mil dot scale and a lit centre dot. */
@@ -384,7 +387,7 @@ export class Possess {
   perkKit: FpPerkKit | null = null;
   /** t212: medals, kill streak and its rewards on screen / in the world */
   streak: StreakHud | null = null; air: AirSupport | null = null;
-  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; limbs?: Limb[]; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh; /** t201: light meshes for enemies far from the camera */ skel?: boolean; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; far?: { parts: THREE.InstancedMesh[]; n: number; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } }>();
+  private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; atk?: THREE.InstancedBufferAttribute; box?: { x: number; h: number }; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; limbs?: Limb[]; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh; /** t201: light meshes for enemies far from the camera */ skel?: boolean; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; far?: { parts: THREE.InstancedMesh[]; n: number; atk?: THREE.InstancedBufferAttribute; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } }>();
   /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null;
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number; /** t207: smoothed speed (m/s), 0..1 walking, metres per cycle */ v?: number; g?: number; D?: number }>();
@@ -1215,6 +1218,7 @@ export class Possess {
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
     this.shotFx = new ShotFx(this.scene, this.fewFx);
     this.vfx = new Vfx3D(this.scene, !this.gfx.on.particles ? 'low' : this.vm.quality, this.touch);
+    this.atk = new Attacks3d(new AttackFx(this.vfx, (x, y, z, c, n, s) => this.burst(x, y, z, c, n, s), (x, z) => standH(this.g.map, x / S, z / S), S), (e, L) => this.preyOf(e, L)); // t257
     this.g.combatFx ??= new CombatQueue();
     this.fxCombatCur = this.g.combatFx.seq;
     this.shotFx.vfx = this.vfx;
@@ -1257,7 +1261,7 @@ export class Possess {
       try {
         if (isBossType(id)) {
           if (isSolid(glb)) await this.firstMet(id, 12000 + 2500 * bosses++); if (!this.alive) return;
-          const tpl = await loadGlbClone(glb); if (!this.alive) return; seat(tpl); if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
+          const tpl = await loadGlbClone(glb); if (!this.alive) return; if (id !== 'boss_weaver') seat(tpl); /* t257: the Weaver is built of joints; seated, her arms, legs and head stayed behind when she moved */ if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
           this.bossTpl.set(id, tpl); tpl.updateMatrixWorld(true); { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
         } else {
           const sk = this.undead ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
@@ -1268,17 +1272,17 @@ export class Possess {
           const ud = sk ? undeadParts(raw, sk) : null, parts = ud ? ud.parts : raw;
           const cap = glb.startsWith('bloon_') ? 200 : 300;
           const gait = sk ? 'biped' : WALK_GLB[glb];
-          const near = this.enemyParts(parts, cap, gait, made && gait === 'biped');
+          const near = this.enemyParts(parts, cap, gait, made && gait === 'biped', id === 'hunter' && !sk ? 2 : undefined);
           let eyes: THREE.InstancedMesh | undefined;
           if (ud) { eyes = new THREE.InstancedMesh(ud.eyes, eyeMaterial(), cap); eyes.count = 0; eyes.frustumCulled = false; this.scene.add(eyes); }
           let top = 0.1; for (const p of parts) { p.geometry.computeBoundingBox(); top = Math.max(top, p.geometry.boundingBox!.max.y); }
-          let far: { parts: THREE.InstancedMesh[]; n: number; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } | undefined;
+          let far: { parts: THREE.InstancedMesh[]; n: number; atk?: THREE.InstancedBufferAttribute; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } | undefined;
           if (made && !weak && gait && !early) {
             const lo = await loadGlbParts(src + '@lo'); if (!this.alive) return;
-            const f = this.enemyParts(sk ? undeadParts(lo, sk).parts : lo, cap, gait, gait === 'biped'); far = { parts: f.meshes, n: 0, walk: f.walk!, cripple: f.cripple!, gait: f.on, step: f.step };
+            const f = this.enemyParts(sk ? undeadParts(lo, sk).parts : lo, cap, gait, gait === 'biped', id === 'hunter' && !sk ? 2 : undefined); far = { parts: f.meshes, n: 0, atk: f.atk, walk: f.walk!, cripple: f.cripple!, gait: f.on, step: f.step };
           }
           { const old = this.enemySets.get(id); if (old) { this.dropMeshes(old.parts); if (old.eyes) this.dropMeshes([old.eyes]); if (old.far) this.dropMeshes(old.far.parts); } }
-          this.enemySets.set(id, { parts: near.meshes, n: 0, cap, glb: src, walk: near.walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes, top, limbs: findLimbs(parts), cripple: near.cripple, far, skel: parts.some((q) => !!q.geometry.userData.rig), gait: near.on, step: near.step });
+          this.enemySets.set(id, { parts: near.meshes, n: 0, cap, glb: src, atk: near.atk, box: near.box, walk: near.walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes, top, limbs: findLimbs(parts), cripple: near.cripple, far, skel: parts.some((q) => !!q.geometry.userData.rig), gait: near.on, step: near.step });
           if (early) continue;
           if (sk) this.vm.undead = (this.vm.undead ?? 0) + 1;
           if (gait) this.vm.walk.sets++;
@@ -1290,16 +1294,17 @@ export class Possess {
   }
   private dropMeshes(ms: THREE.InstancedMesh[]) { for (const m of ms) { this.scene.remove(m); m.geometry.dispose(); m.dispose(); } }
   /** One InstancedMesh per part, with the per-enemy walk phase / broken-legs attributes. */
-  private enemyParts(parts: GlbPart[], cap: number, gait: 'many' | 'biped' | undefined, soldier: boolean) {
+  private enemyParts(parts: GlbPart[], cap: number, gait: 'many' | 'biped' | undefined, soldier: boolean, kind?: BodyKind) {
     const box = gait ? walkBox(parts.map((p) => p.geometry)) : null; // t108: legged bugs walk
     const at1 = (v: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(v), 1), walk = gait ? at1(0) : undefined, cripple = gait ? at1(0) : undefined, on = soldier ? at1(1) : undefined, step = soldier ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2) : undefined;
+    const atk = gait ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4) : undefined; if (atk) for (let i = 0; i < cap; i++) setBend(atk, i, null); // t257
     const meshes = parts.map((p) => {
-      if (walk) p.geometry.setAttribute('aWalk', walk); if (cripple) p.geometry.setAttribute('aCripple', cripple); if (on) p.geometry.setAttribute('aGait', on); if (step) p.geometry.setAttribute('aStep', step);
-      const im = new THREE.InstancedMesh(p.geometry, gait ? walkMaterial(p.material, box!, gait === 'biped') : p.material, cap); im.count = 0; im.frustumCulled = false; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
-      if (p.material.userData.creature) { im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = depthFor(p.geometry); } else if (!gait && !p.material.transparent) im.castShadow = true; // the balloons
+      if (atk) p.geometry.setAttribute('aAtk', atk); if (walk) p.geometry.setAttribute('aWalk', walk); if (cripple) p.geometry.setAttribute('aCripple', cripple); if (on) p.geometry.setAttribute('aGait', on); if (step) p.geometry.setAttribute('aStep', step);
+      const im = new THREE.InstancedMesh(p.geometry, gait ? walkMaterial(p.material, box!, gait === 'biped', kind) : p.material, cap); im.count = 0; im.frustumCulled = false; im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+      if (p.material.userData.creature) { im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = depthFor(p.geometry, (im.material as THREE.Material).userData.bend as Bend | undefined); } else if (!gait && !p.material.transparent) im.castShadow = true; // the balloons
       this.scene.add(im); return im;
     });
-    return { meshes, walk, cripple, on, step };
+    return { meshes, walk, cripple, on, step, atk, box: box ?? undefined };
   }
   /** t207: the model for a soldier of this type and tier. While a new tier downloads they keep wearing the one they had; the next tier is fetched ahead. */
   private troopSet(id: string, glb: string): TroopSet | null {
@@ -1343,7 +1348,7 @@ export class Possess {
     let w = this.weaverV.get(e); if (!w) this.weaverV.set(e, w = { x: e.x, y: e.y, ph: 0, v: 0 });
     const d = Math.min(2, Math.hypot(e.x - w.x, e.y - w.y) * S), v = d / Math.max(1e-3, dt); w.x = e.x; w.y = e.y; if (!this.g.paused && dt > 0) { w.v += (v - w.v) * Math.min(1, dt * 6); w.ph += (d / (k * (1.5 + Math.min(1, w.v / 7) * 0.9))) * Math.PI * 2; }
     const lg = this.eAnim.get(e)?.lunge ?? 0, c = Math.max(0, e.castT) / 0.55;
-    poseWeaver(m, { ph: w.ph, g: Math.min(1, w.v / 0.8), run: Math.min(1, Math.max(0, w.v - 4.5) / 3), t: this.g.time + e.uid, cast: Math.sin(Math.min(1, c * 1.6) * Math.PI * 0.5), bite: Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI) });
+    poseWeaver(m, { ph: w.ph, g: Math.min(1, w.v / 0.8), run: Math.min(1, Math.max(0, w.v - 4.5) / 3), t: this.g.time + e.uid, cast: Math.sin(Math.min(1, c * 1.6) * Math.PI * 0.5), bite: e.act ? 0 : Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI) }); { const tk = this.atk.now; if (tk) weaverStrike(m, tk.k, tk.p, tk.side, tk.coil); } // t257
     m.updateMatrixWorld(true); const n = m.userData.nodes as Record<string, THREE.Object3D> | undefined; if (!n) return;
     let at = this.weakAt.get(e); if (!at) this.weakAt.set(e, at = new THREE.Vector3()); const knee = n[`shin${e.uid % 2}`]; if (knee) knee.getWorldPosition(at);
   }
@@ -1382,7 +1387,7 @@ export class Possess {
   private bramble(e: Enemy, m: THREE.Group, dt: number) {
     let w = this.weaverV.get(e); if (!w) this.weaverV.set(e, w = { x: e.x, y: e.y, ph: 0, v: 0 });
     const v = Math.min(12, (Math.hypot(e.x - w.x, e.y - w.y) * S) / Math.max(1e-3, dt)); w.x = e.x; w.y = e.y; if (!this.g.paused && dt > 0) w.v += (v - w.v) * Math.min(1, dt * 6);
-    const lg = this.eAnim.get(e)?.lunge ?? 0; poseBramble(m, { t: this.g.time + e.uid, go: Math.min(1, w.v / 5), bite: Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI), toss: Math.sin(Math.min(1, Math.max(0, e.tossT) / 0.7) * Math.PI), cast: Math.sin(Math.min(1, Math.max(0, e.castT) / 0.55) * Math.PI) });
+    const lg = this.eAnim.get(e)?.lunge ?? 0; poseBramble(m, { t: this.g.time + e.uid, go: Math.min(1, w.v / 5), bite: e.act ? 0 : Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI), whip: this.atk.now?.k === 'arms' ? brambleWhip(this.atk.now.p, this.atk.now.side, this.atk.now.coil) : undefined, toss: Math.sin(Math.min(1, Math.max(0, e.tossT) / 0.7) * Math.PI), cast: Math.sin(Math.min(1, Math.max(0, e.castT) / 0.55) * Math.PI) });
     m.updateMatrixWorld(true); const hand = m.getObjectByName('hand0'); if (!hand) return; let at = this.weakAt.get(e); if (!at) this.weakAt.set(e, at = new THREE.Vector3()); hand.getWorldPosition(at);
   }
   /** Where the silk leaves it: the left hand of its model, or chest height when that isn't drawn. */
@@ -1405,7 +1410,7 @@ export class Possess {
   private giant(e: Enemy, m: THREE.Group, k: number, dt: number) {
     const pw = this.ov2?.powers, thr = pw ? pw.throwing(e) : -1, w = pw?.warns.find((q) => q.e === e); let b = this.blows.get(e) ?? -1;
     if (w && w.t > 0) b = 1 - w.t / w.dur; else if (b >= 0) { b = Math.max(b, 1) + (this.g.paused ? 0 : dt); if (b > 1.75) b = -1; } this.blows.set(e, b);
-    const lg = this.eAnim.get(e)?.lunge ?? 0, p = giantPose(thr, b, Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI)); (m.userData.arm as THREE.Vector4).set(p.sh, p.el, p.csh, p.cel); m.rotation.z += p.lean;
+    const lg = this.eAnim.get(e)?.lunge ?? 0, tk = this.atk.now, p = tk?.k === 'club' && thr < 0 && b < 0 ? clubPose(tk.p, tk.coil) : giantPose(thr, b, e.act ? 0 : Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI)); (m.userData.arm as THREE.Vector4).set(p.sh, p.el, p.csh, p.cel); m.rotation.z += p.lean;
     if (thr < 0.16 || thr >= THROW.at) return;
     const h = giantHand(p, ROCK_K * 0.85 / k), up = Math.min(1, (thr - 0.16) / 0.24), a = -m.rotation.y, ca = Math.cos(a), sa = Math.sin(a), y = h[1] * k;
     this.held.push({ id: -e.uid, k: 'rock', x: (m.position.x + (ca * h[0] - sa * h[2]) * k) / S, y: (m.position.z + (sa * h[0] + ca * h[2]) * k) / S, z: m.position.y + (-1.2 + (y + 1.2) * up * up), vx: ca, vy: sa, vz: 0, t: 0 });
@@ -1416,12 +1421,12 @@ export class Possess {
     if (m && (m.userData.glb || !tpl)) return m;
     if (m) { this.scene.remove(m); this.bossModels.delete(e); } // procedural placeholder -> GLB now loaded
     if (tpl) {
-      m = new THREE.Group(); const c = tpl.clone(true); m.add(c); m.userData.glb = ENEMY_GLB[e.data.id];
+      m = new THREE.Group(); const c = tpl.clone(true); m.add(c); m.userData.glb = ENEMY_GLB[e.data.id]; { const q = (tpl.userData.size ??= boxOf(tpl)) as { x: number; h: number }; m.userData.size = q; }
       const gait = WALK_GLB[m.userData.glb as string];
       if (gait) { // t108: own leg-warp materials per boss (phase uniform)
         const ms: THREE.Mesh[] = []; c.updateMatrixWorld(true); c.traverse((o) => { if ((o as THREE.Mesh).isMesh) ms.push(o as THREE.Mesh); });
-        const box = walkBox(ms.map((x) => x.geometry.clone().applyMatrix4(x.matrixWorld))), us: { value: number }[] = [];
-        for (const x of ms) { const wm = walkMaterial(Array.isArray(x.material) ? x.material[0] : x.material, box, gait === 'biped'); x.material = wm; us.push(wm.userData.walkU); if (e.data.id === 'boss_dreadnought') giantArms(wm, (m.userData.arm ??= new THREE.Vector4()) as THREE.Vector4); }
+        const box = walkBox(ms.map((x) => x.geometry.clone().applyMatrix4(x.matrixWorld))), us: { value: number }[] = [], bends: Bend[] = (m.userData.bends = []);
+        for (const x of ms) { const wm = walkMaterial(Array.isArray(x.material) ? x.material[0] : x.material, box, gait === 'biped'); x.material = wm; us.push(wm.userData.walkU); if (wm.userData.bend) bends.push(wm.userData.bend as Bend); if (e.data.id === 'boss_dreadnought') giantArms(wm, (m.userData.arm ??= new THREE.Vector4()) as THREE.Vector4); }
         m.userData.walkU = us; m.userData.biped = gait === 'biped'; this.vm.walk.bosses++;
       }
       this.scene.add(m); this.bossModels.set(e, m); return m;
@@ -2794,6 +2799,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const tg = this.shotTarget(e, Math.atan2(e.y2 - e.y, e.x2 - e.x)), k = tg && tg.dist > 0.5 ? L * S / tg.dist : 0;
         b = new THREE.Vector3(e.x2 * S, k ? a.y + (tg!.y - a.y) * Math.min(k, 3) : gh(e.x2, e.y2) + 1.2, e.y2 * S); 
       }
+      if (c === '#ff5a3a') { // t257: the walker's laser leaves the muzzle of the gun on its back and burns where it ends
+        const w = g.enemies.find((q) => q.alive && q.data.id === 'boss_scarab' && Math.hypot(q.x - e.x, q.y - e.y) < 3), m = w && this.bossModels.get(w), B = m?.userData.size as { x: number; h: number } | undefined, dx = (e.x2 - e.x) / L, dz = (e.y2 - e.y) / L;
+        if (w && m && B) { const k = m.scale.x; a.set(w.x * S + dx * B.x * 0.86 * k, m.position.y + B.h * 0.745 * k, w.y * S + dz * B.x * 0.86 * k); }
+        const y1 = gh(e.x2, e.y2); b.set(e.x2 * S, y1 + 0.3, e.y2 * S); F.beam(a, b, 0xffe0c8, 0.1, 0.16, 'beam'); if ((b.x - this.camera.position.x) ** 2 + (b.z - this.camera.position.z) ** 2 < 90 * 90) this.atk.fxs.burn(b.x, y1, b.z, dx, dz, (this.atk.at(w ?? (this.obj as Enemy))?.k === 'sweep' ? 0.8 : 1.4));
+      }
       const round = /^#(ffe08a|fff6d0|ffb35a)$/.test(c), col = /^#(c8f0ff|9adfff|7ec8ff)$/.test(c) ? 0x4ab0ff : /^#(ff4040|ff3355|ff5040)$/.test(c) ? 0xff1c24 : jag ? 0x5cc4ff : /^#[0-9a-f]{6}$/.test(c) ? parseInt(c.slice(1), 16) : 0xffe08a;
       if (round) F.beam(a, b, 0xffb84a, c === '#fff6d0' ? 0.11 : 0.06, c === '#fff6d0' ? 0.16 : 0.11, 'streak');
       else F.beam(a, b, col, Math.min(0.3, Math.max(0.13, (e.width ?? 3) * 0.028)), Math.max(0.14, e.dur ?? 0.1), jag ? 'bolt' : 'beam', !!from?.own && !this.isTower);
@@ -2823,7 +2833,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     });
     for (const e of born) if (e.kind !== 'beam') {
       const x = e.x * S, z = e.y * S, c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 > 140 * 140) continue;
-      if (e.kind === 'splat') { this.burst(x, gh(e.x, e.y) + 1.2, z, e.color === '#ff9ce8' ? 0xb8e05a : 0xb01818, 8, 0.45); continue; } // t240: a bite
+      if (e.kind === 'splat') { if (e.color === '#ff9ce8') this.burst(x, gh(e.x, e.y) + 1.2, z, 0xb8e05a, 8, 0.45); continue; } // t240: a bite (t257: a survivor's wound is drawn by attackFx.ts)
+      if (e.look || e.kind === 'acid') { // t257: blows that are no explosion: broken ground, acid, a giant's foot
+        const r = Math.max(0.6, (e.r ?? 20) * S), y = gh(e.x, e.y), A = this.atk.fxs; if (e.kind === 'acid' || e.look === 'acid') A.acid(x, y, z, r); else if (e.look === 'step') A.step(x, y, z, r); else A.earth(x, y, z, r); continue;
+      }
       if (e.kind === 'dust') { // t240: acid, a giant's step or a boulder throws up what it hits, all over the ground it covers
         const r = (e.r ?? 30) * S; if (r < 1) continue; const col = parseInt((e.color ?? '#a89478').slice(1), 16), acid = e.color === '#8fe03a', n = Math.min(acid ? 18 : 12, (acid ? 12 : 4) + Math.round(r));
         for (let i = 0; i < n; i++) { const a = i * 2.4 + e.x, d = r * 0.85 * Math.sqrt((i + 0.4) / n), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = gh(px / S, pz / S) + 0.3 + (acid ? (i % 4) * 1.1 : 0); this.impacts.puff(new THREE.Vector3(px, py, pz), acid ? 0xa6f23c : col, Math.min(2.6, 0.6 + r * 0.2), 0.9 + (i % 3) * 0.25, acid ? 2.4 : 1.1); if (acid) this.burst(px, py + 0.4, pz, 0xb4ff3a, 9, 1.1); }
@@ -3036,10 +3049,20 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
   }
   // ---- enemy reactions (ENEMY_FEEL): smooth turning, hit flinch + red flash, bite lunge, rising out of the ground, step bob
+  /** t257: movement and effects of the monsters' attacks */ private atk!: Attacks3d;
+  /** Who a blow of `e` meets: the nearest soldier, vehicle or tower ahead of it within reach. Only for the drawing. */
+  private preyOf(e: Enemy, L: number): Prey | null {
+    const g = this.g, ca = Math.cos(e.ang), sa = Math.sin(e.ang); let best: Unit | Tower | null = null, bd = L + 2.6, metal = false, h = 1.2, br = 0.4;
+    const see = (o: Unit | Tower, r: number, m: boolean, y: number) => { const dx = (o.x - e.x) * S, dz = (o.y - e.y) * S, d = Math.hypot(dx, dz), q = d - r; if (q < bd && (d < L * 0.7 + r || (dx * ca + dz * sa) / d > 0.2)) { bd = q; best = o; metal = m; h = y; br = r; } };
+    for (const u of g.units) if (u.alive && !u.garrison && u.dropT <= 0) see(u, u.data.vehicle ? 1.5 : 0.4, !!u.data.vehicle, u.data.vehicle ? 1.1 : 1.25);
+    for (const t of g.towers) if (t.alive) see(t, g.towerRadius(t.data.id) * S, true, 1.3);
+    const o = best as Unit | Tower | null; if (!o) return null; const dx = (o.x - e.x) * S, dz = (o.y - e.y) * S, d = Math.hypot(dx, dz) || 1, gy = standH(g.map, o.x, o.y), self = o === this.obj && !this.third, k = self ? Math.max(0.35, d - 1.1) / d : Math.max(0.2, d - br) / d; // on its near side; your own not in your eyes
+    return { x: e.x * S + dx * k, y: gy + (self ? 0.95 : h), z: e.y * S + dz * k, metal, gy, self };
+  }
   private eAnim = new Map<Enemy, { yaw: number; fl: number; hf: number; hp: number; bite: number; lunge: number; born: number }>();
   private fpStart = performance.now() / 1000;
   /** Pose a walking enemy into `o` (position / rotation / scale); returns the hit-flash amount 0..1 for tinting. */
-  private enemyPose(o: THREE.Object3D, e: Enemy, x: number, gh: number, z: number, k: number, ph: number | null, dt: number): number {
+  private enemyPose(o: THREE.Object3D, e: Enemy, x: number, gh: number, z: number, k: number, ph: number | null, dt: number, /** half length, m */ L = k): number {
     const A = ENEMY_FEEL, now = performance.now() / 1000, want = -(e === this.obj ? this.bodyAng : e.ang);
     let a = this.eAnim.get(e);
     if (!a) {
@@ -3051,13 +3074,14 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     a.fl = Math.max(0, a.fl - dt * A.flinchDecay);
     if ((e.hitFlash > 0 && a.hf <= 0) || e.hp < a.hp - 0.01) a.fl = 1; a.hf = e.hitFlash; a.hp = e.hp;
     const bc = e.ov?.biteCd ?? 0; if (bc > a.bite + 0.05) a.lunge = A.lungeDur; a.bite = bc; a.lunge = Math.max(0, a.lunge - dt);
-    const lt = a.lunge > 0 ? Math.sin((1 - a.lunge / A.lungeDur) * Math.PI) : 0;
+    const act = this.atk.now, lt = !e.act && a.lunge > 0 ? Math.sin((1 - a.lunge / A.lungeDur) * Math.PI) : 0;
     const em = a.born > 0 ? Math.max(0, 1 - (now - a.born) / A.emergeDur) : 0;
     const fx = Math.cos(a.yaw), fz = -Math.sin(a.yaw), push = (lt * A.lungeReach - a.fl * A.flinchPush) * k;
     const bob = ph != null ? Math.abs(Math.sin(ph)) * A.stepBob * k : 0, rock = ph != null ? Math.sin(ph) * A.stepRock : 0;
     o.position.set(x + fx * push, gh + bob - em * em * A.emergeDepth * k, z + fz * push);
     o.rotation.order = 'YXZ'; o.rotation.set(rock, a.yaw, a.fl * A.flinchLean - lt * A.lungeDip);
     o.scale.setScalar(k * (1 + a.fl * A.flinchSwell));
+    if (act) this.atk.rigid(o, act.pose, L, e.data.boss || e.data.id === 'bramble' || e.data.id === 'bile_titan' ? k * 0.6 : 1); // t257
     return a.fl;
   }
   /** Bloon hit: a quick squash + flash. */
@@ -3101,6 +3125,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.rift3d || g.rifts.busy) (this.rift3d ??= new Rift3d(this.scene)).sync(g.rifts, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); // t246
     if (!this.ovr && (this.calls3d || g.strikes.length || g.units.some((u) => u.dropT > 0))) (this.calls3d ??= new Calls3d(this.scene)).sync(g, S, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y)); // t219
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.held.length ? [...this.ov2.powers.lobs, ...this.held] : this.ov2.powers.lobs, S, g.time); this.held.length = 0;
+    if (this.ov2?.powers && !g.paused) for (const l of this.ov2.powers.lobs) { const c = this.camera.position, x = l.x * S, z = l.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 70 * 70) this.atk.fxs.trail(l.k, x, l.z, z, dt); } // t257
     const sight = this.isFly && this.obj.alive ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
     const steps = g.levi.marks(), pw = this.ov2?.powers; if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, this.camera, g.paused);
@@ -3109,7 +3134,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
-      if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); }
+      if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
       if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
       const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id;
       if (e.data.ship) { this.seen.set(e, { x, y, z, c: 0x8a5ad0 }); continue; } // t246: drawn by rift3d.ts
@@ -3132,7 +3157,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (id === 'boss_worms') { // t243: a heap of several lobes, the first ones drawn whatever else crawls about, and the giants that rear up out of it
         const max = this.touch ? 5 : 7, L = this.lobes.get(e) ?? []; this.lobes.set(e, L); L.length = Math.min(L.length, lobesOf(e, max)); while (L.length < lobesOf(e, max)) L.push(lobe(e, L.length + 7 * Math.floor(g.time)));
         L.forEach((l, i) => placeLobe(l, e, i, g.time, S)); liveWorms.unshift(...L);
-        const w = this.ov2?.powers.warns.find((q) => q.e === e); this.wormKings.pose(e, x, gh, z, e === me ? this.bodyAng : e.ang, g.time + e.uid, g.paused ? 0 : dt, w && w.t > 0 ? 1 - w.t / w.dur * 0.6 : 0, elemTint(e));
+        const w = this.ov2?.powers.warns.find((q) => q.e === e); this.wormKings.pose(e, x, gh, z, e === me ? this.bodyAng : e.ang, g.time + e.uid, g.paused ? 0 : dt, w && w.t > 0 ? 1 - w.t / w.dur * 0.6 : 0, elemTint(e), tk); if (tk) this.atk.fx(e, x, gh, z, e === me ? this.bodyAng : e.ang, 1.6, 3.4, cam, e === me); // t257
         this.seen.set(e, { x, y: gh + 1.4, z, c: 0x8e141b }); continue;
       }
       if (e.data.vine) { // t244: drawn together after the loop
@@ -3143,9 +3168,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (e.data.boss || id === 'moab' || id === 'bramble' || e.data.air) {
         const m = this.bossModel(e), k = bossK(e.data), glb = m.userData.glb as string | undefined; if (e === me) m.visible = true;
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
-        const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh;
-        if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, id === 'bramble' ? this.hover(e, gh, g.paused ? 0 : dt)  : isLevi(e) ? this.leviFloor(e, dt) : gh, z, k, null, dt); // walkers: smooth turn + flinch (no step bob on giants)
-        else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); }
+        const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh, bx = (m.userData.size ?? BOX1) as { x: number; h: number }, BL = bx.x * k, BH = bx.h * k;
+        if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, id === 'bramble' ? this.hover(e, gh, g.paused ? 0 : dt) : isLevi(e) ? this.leviFloor(e, dt) : gh, z, k, null, dt, BL); // walkers: smooth turn + flinch (no step bob on giants)
+        else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); if (tk) this.atk.rigid(m, tk.pose, BL, k * 0.9); }
+        this.atk.bend(m.userData.bends as Bend[] | undefined, tk && tk.pose, !!m.userData.arm); if (tk) this.atk.fx(e, x, CENTRED_GLB.has(glb ?? '') ? yy : gh, z, e === me ? this.bodyAng : e.ang, BL, BH, cam, e === me); // t257
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (m.userData.arm) this.giant(e, m, k, dt);
         if (glb === 'bloon_moab' && e.hp < e.maxHp * 0.5 && !g.paused && (this.smokeT -= dt) <= 0) { this.smokeT = 0.1 + 0.2 * (e.hp / e.maxHp); const a = Math.random() * 6.28; this.riftFx.puff(x - Math.cos(e.ang) * k * 0.6 + Math.cos(a) * 0.4, yy + 0.6 * k, z - Math.sin(e.ang) * k * 0.6 + Math.sin(a) * 0.4, e.hp < e.maxHp * 0.25 ? 0x2a2622 : 0x5a5650, 1.6, 1.4, 1.5); } // t251: a holed airship smokes
@@ -3168,10 +3194,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           this.seen.set(e, { x, y, z, c: enemyCol(e) }); nb++;
         } else {
           const k = (set.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1), ph = this.limbPh = this.walkPhase(e, k, !!set.biped, !!set.skel), wk = set.skel ? this.walkPh.get(e) : undefined;
-          hf = this.enemyPose(D, e, x, gh, z, k, set.walk && !set.skel ? ph : null, dt); // a skeleton does its own bobbing
+          hf = this.enemyPose(D, e, x, gh, z, k, set.walk && !set.skel ? ph : null, dt, (set.box?.x ?? 1) * k); // a skeleton does its own bobbing
           if (set.skin) { D.rotation.z -= (set.skel ? 0 : set.skin.lean) + Math.sin(ph * 0.5 + e.uid) * (set.skel ? 0.02 : 0.05); D.scale.x *= set.skin.wide; D.scale.z *= set.skin.wide; } // hunched, swaying stagger
           const lod = set.far && (x - this.camera.position.x) ** 2 + (z - this.camera.position.z) ** 2 > CREATURE_FAR ** 2 ? set.far : set;
           if (lod.walk) lod.walk.setX(lod.n, ph);
+          if (lod.atk) setBend(lod.atk, lod.n, tk && tk.pose); if (tk) this.atk.fx(e, x, gh, z, e === me ? this.bodyAng : e.ang, (set.box?.x ?? 1) * k, (set.box?.h ?? 1) * k, cam, e === me); // t257
           if (wk) { lod.gait?.setX(lod.n, wk.g ?? 1); lod.step?.setXY(lod.n, 0, wk.D ?? 0); }
           if (lod.cripple) lod.cripple.setX(lod.n, e.legsBroken ? 1 : 0);
           far = lod === set ? null : set.far!;
@@ -3181,7 +3208,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         D.updateMatrix(); if (id === 'warden' && (e.shield > 0 || this.shells3d)) { if (!this.shells3d) { this.shells3d = new Shells3d(this.scene); this.shells3d.begin(); } this.shells3d.put(e, D.matrix, D.scale.x, gh); } // t255
         const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
         if (e.data.family === 'bug') { const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g); }
-        set.eyes?.setMatrixAt(set.n + (set.far?.n ?? 0), D.matrix);
+        if (set.eyes) { const p = tk?.pose, B = set.box; if (p && B) { const c = Math.cos(p.front), s = Math.sin(p.front), y = 0.5 * B.h; D.matrix.multiply(ATKM.set(c, -s, 0, s * y + p.lean * B.x, s, c, 0, y - c * y, 0, 0, 1, 0, 0, 0, 0, 1)); } set.eyes.setMatrixAt(set.n + (set.far?.n ?? 0), D.matrix); } // t257: the eyes go with the head
         dst.n++; eg[id] = set.glb; continue;
       }
       if (e.data.family === 'bloon') {
@@ -3198,7 +3225,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       } else {
         if (ng >= 300) continue;
         const k = Math.max(0.6, e.data.radius * SZ * 1.6) * (e.ov.brute ? SURV.bruteScale : 1);
-        hf = this.enemyPose(D, e, x, gh, z, k, null, dt); D.updateMatrix();
+        hf = this.enemyPose(D, e, x, gh, z, k, null, dt); if (tk) this.atk.fx(e, x, gh, z, e.ang, k, k, cam, e === me); D.updateMatrix();
         this.bugMesh.setMatrixAt(ng, D.matrix); { const tn = elemTint(e); this.tmpC.setHex(enemyCol(e)); if (tn != null) this.tmpC.lerp(TINT_C.setHex(tn), 0.6); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); } this.bugMesh.setColorAt(ng++, this.tmpC);
         this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
       }
@@ -3220,7 +3247,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.bloonMesh.count = (this.bloonMesh.userData._n as number) || 0; this.bloonMesh.userData._n = 0;
     this.bloonMesh.instanceMatrix.needsUpdate = true; if (this.bloonMesh.instanceColor) this.bloonMesh.instanceColor.needsUpdate = true;
     this.bugMesh.count = ng;
-    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } const all = set.n + (set.far?.n ?? 0); if (set.eyes) { set.eyes.count = all; set.eyes.visible = all > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; for (const q of [set, set.far]) if (q?.step) { q.step.needsUpdate = true; if (q.gait) q.gait.needsUpdate = true; } if (set.cripple) set.cripple.needsUpdate = true; set.n = 0; const f = set.far; if (f) { for (const im of f.parts) { im.count = f.n; im.visible = f.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } f.walk.needsUpdate = true; f.cripple.needsUpdate = true; f.n = 0; } }
+    for (const set of this.enemySets.values()) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } const all = set.n + (set.far?.n ?? 0); if (set.eyes) { set.eyes.count = all; set.eyes.visible = all > 0; set.eyes.instanceMatrix.needsUpdate = true; } if (set.walk) set.walk.needsUpdate = true; if (set.n && set.atk) set.atk.needsUpdate = true; if (set.far?.n && set.far.atk) set.far.atk.needsUpdate = true; for (const q of [set, set.far]) if (q?.step) { q.step.needsUpdate = true; if (q.gait) q.gait.needsUpdate = true; } if (set.cripple) set.cripple.needsUpdate = true; set.n = 0; const f = set.far; if (f) { for (const im of f.parts) { im.count = f.n; im.visible = f.n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } f.walk.needsUpdate = true; f.cripple.needsUpdate = true; f.n = 0; } }
     if (!g.paused) creatureTime.value = (creatureTime.value + dt) % 600; // hornet wings
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
@@ -3284,7 +3311,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const x = e.x * S, z = e.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 > 70 * 70) continue;
         V.burning(e.uid, x, this.ey(e) - 0.2, z, Math.max(0.5, Math.min(2.2, e.data.radius * S * 1.6)));
       }
-      V.update(g.paused ? 0 : dt, this.camera);
+      this.atk.fxs.update(g.paused ? 0 : dt); V.update(g.paused ? 0 : dt, this.camera);
     }
     let na = 0;
     for (const p of g.projectiles) { const k = p.o.kind; if (!p.alive || k !== 'acid_spray' || na >= 200) continue;

@@ -5,6 +5,7 @@
 //   aRig  = hip pivot xyz + limb code (0 body, 1..2 leg with phase (code-1)*2pi, 3..4 soldier leg, -1/-2 beating wing)
 //   aRig2 = knee pivot xyz + knee weight (0 above the knee, 1 below)
 import * as THREE from 'three';
+import { BEND_GLSL, bendUniforms, newBend, type Bend } from './attackBend';
 
 export type V3 = [number, number, number];
 export interface Surf { c: number; c2?: number; rough?: number; metal?: number; glow?: number; camo?: number }
@@ -150,13 +151,13 @@ export interface CreatureOpts { corpse?: boolean; /** surface detail size (1 / m
 /** The shared material (clone-free: call it again for another instance; `userData.creature` keeps the options). */
 export function creatureMaterial(o: CreatureOpts = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), u = { value: 0 }, cr = { value: 0 }; m.name = 'creature'; if (o.map) m.map = o.map; if (o.relief) m.normalMap = o.relief; if (o.orm) m.roughnessMap = m.metalnessMap = o.orm; if (o.shine && !o.corpse) { m.emissiveMap = o.shine; m.emissive.set(0xffffff); m.emissiveIntensity = 1.5; } if (o.both) m.side = THREE.DoubleSide;
-  m.envMapIntensity = 0.85; Object.assign(m.userData, { creature: o, walkU: u, crippleU: cr });
+  m.envMapIntensity = 0.85; const bend = newBend(); Object.assign(m.userData, { creature: o, walkU: u, crippleU: cr, bend });
   const g = (o.grain ?? 26).toFixed(1);
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uWalkU: u, uCripple: cr, uCreT: creatureTime });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}\nattribute vec4 aMat; varying vec3 vObj; varying vec4 vMatr;`)
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = bofRig(objectNormal, 0.0);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMatr = aMat; vCripple = max(aCripple, uCripple) * step(0.5, aRig.w);\ntransformed = bofRig(transformed, 1.0);');
+    Object.assign(sh.uniforms, { uWalkU: u, uCripple: cr, uCreT: creatureTime, ...bendUniforms(bend) });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}\n${BEND_GLSL}\nattribute vec4 aMat; varying vec3 vObj; varying vec4 vMatr;`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = bofAtk(bofRig(objectNormal, 0.0), position, 0.0);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMatr = aMat; vCripple = max(aCripple, uCripple) * step(0.5, aRig.w);\ntransformed = bofAtk(bofRig(transformed, 1.0), position, 1.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vCripple;\n${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   float bofA = bofN(vObj * ${g} * 0.45), bofB = bofN(vObj * ${g} * 1.7 + 7.0), bofD = bofA * 0.6 + bofB * 0.4;
@@ -178,10 +179,10 @@ export function creatureMaterial(o: CreatureOpts = {}): THREE.MeshStandardMateri
   return m;
 }
 /** Shadow-pass twin: same leg motion, so shadows walk too. */
-export function creatureDepth(): THREE.MeshDepthMaterial {
+export function creatureDepth(bend: Bend = newBend()): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), z = { value: 0 };
-  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWalkU: z, uCripple: z, uCreT: creatureTime });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvCripple = 0.0; transformed = bofRig(transformed, 1.0);'); };
+  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWalkU: z, uCripple: z, uCreT: creatureTime, ...bendUniforms(bend) });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}\n${BEND_GLSL}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvCripple = 0.0; transformed = bofAtk(bofRig(transformed, 1.0), position, 1.0);'); };
   m.customProgramCacheKey = () => 'creature-depth'; return m;
 }
 /** Thin see-through parts: insect wings, energy shields. */

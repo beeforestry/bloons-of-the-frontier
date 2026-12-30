@@ -4,6 +4,8 @@
 // teeth and four hooked fangs that open when it strikes.
 import * as THREE from 'three';
 import type { Enemy } from '../entities/Enemy';
+import { curve } from './attackMoves';
+import type { Track } from './attackTrack';
 
 const RINGS = 25, SIDES = 12, MOUTH = 4, ROWS = RINGS + MOUTH; // rings of the body, then the lip rolled inwards
 /** reach (m), thickness, foot: ahead / aside (m), phase */
@@ -22,6 +24,9 @@ export function placeLobe(l: Enemy, e: Enemy, i: number, t: number, S: number) {
   l.x = e.x + (Math.cos(a) * r) / S; l.y = e.y + (Math.sin(a) * r) / S; l.ang = e.ang; l.alive = e.alive;
 }
 
+/** t257: how far a neck is whipped down (1 = flat ahead), by seconds after the blow. The giants take turns to bite; all three come down for the lash and, one after the other, to open the ground. */
+const FANGS = [[0, 0], [0.04, -0.12], [0.1, 1.05, 1], [0.2, 0.95], [0.5, 0]] as const, LASH = [[0, -0.1], [0.07, 1.3, 1], [0.24, 1.2], [0.6, 0]] as const, PLUNGE = [[0, -0.1], [0.09, 1.45, 1], [0.35, 1.35], [0.75, 0]] as const, SHED = [[0, 0], [0.08, 1], [0.35, 0.8], [0.7, 0]] as const;
+function blow(k: Track, i: number): number { if (k.p < 0) return 0; if (k.k === 'fangs') { const o = (i + k.act.n) % 3; return curve(FANGS, k.p - o * 0.07) * (o ? 0.8 : 1); } return k.k === 'lash' ? curve(LASH, k.p - i * 0.03) : k.k === 'erupt' ? curve(PLUNGE, k.p - i * 0.14) : 0; }
 const tmp = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), M4 = new THREE.Matrix4();
 
 export class WormKings {
@@ -50,23 +55,24 @@ export class WormKings {
     this.scene.add(root); return { root, necks, strike: 0, rear: 0, size: 1, yaw: 0, bite: 0 };
   }
   /** Pose the giants of `e` standing at x, y, z (m). wind: 0..1 while it rears back for a blow. */
-  pose(e: Enemy, x: number, y: number, z: number, yaw: number, t: number, dt: number, wind: number, tint: number | null) {
+  pose(e: Enemy, x: number, y: number, z: number, yaw: number, t: number, dt: number, wind: number, tint: number | null, tk: Track | null = null) {
     let k = this.kings.get(e); if (!k) { this.kings.set(e, k = this.make()); k.yaw = yaw; k.size = 0.1; k.bite = e.ov.biteCd ?? 0; }
     let d = yaw - k.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); k.yaw += d * Math.min(1, dt * 7);
     const bc = e.ov.biteCd ?? 0; if (bc > k.bite + 0.05 || (k.rear > 0.6 && wind <= 0)) k.strike = 1; k.bite = bc; k.strike = Math.max(0, k.strike - dt * 2.4); k.rear += (wind - k.rear) * Math.min(1, dt * 9);
     const hp = Math.max(0, e.hp / Math.max(1, e.maxHp)), still = e.el?.frozenT > 0 || e.stunT > 0 ? 0.1 : 1; k.size += (0.72 + 0.28 * hp - k.size) * Math.min(1, dt * 3);
     k.root.visible = true; k.root.position.set(x, y, z); k.root.rotation.y = -k.yaw; this.skin.color.setHex(tint ?? 0xffffff);
+    if (tk) { k.strike = 0; if (tk.coil > 0) k.rear = Math.max(k.rear, tk.coil * 0.75); } // t257: its attacks are followed blow by blow
     const hit = Math.sin(Math.min(1, (1 - k.strike) * 1.6) * Math.PI) * (k.strike > 0 ? 1 : 0);
     k.necks.forEach((n, i) => {
-      const c = NECKS[i], lag = Math.max(0, hit - i * 0.12), tt = t * (0.9 + i * 0.13) * still + c.p, H = c.h * k!.size, R = c.r * (0.7 + 0.3 * k!.size), L = H / (RINGS - 1), open = Math.min(1, 0.28 + 0.12 * Math.sin(tt * 2.3) + lag + k!.rear * 0.8);
+      const c = NECKS[i], lag = tk ? blow(tk, i) : Math.max(0, hit - i * 0.12), wild = tk?.k === 'shed' ? curve(SHED, tk.p) : 0, tt = t * (0.9 + i * 0.13) * still + c.p, H = c.h * k!.size, R = c.r * (0.7 + 0.3 * k!.size), L = H / (RINGS - 1), open = Math.min(1, 0.28 + 0.12 * Math.sin(tt * 2.3) + lag + k!.rear * 0.8);
       let px = c.a * 1.2, py = -0.35, pz = c.b * 1.1; const pos = n.pos, nor = n.nor;
       const ring = (row: number, r: number, inside: number) => { for (let j = 0; j < SIDES; j++) { const q = (j / SIDES) * 6.2832, cx = Math.cos(q), sy = Math.sin(q), o = (row * SIDES + j) * 3, nx = N.x * cx + B.x * sy, ny = N.y * cx + B.y * sy, nz = N.z * cx + B.z * sy; pos[o] = px + nx * r; pos[o + 1] = py + ny * r; pos[o + 2] = pz + nz * r; nor[o] = nx * inside; nor[o + 1] = ny * inside; nor[o + 2] = nz * inside; } };
       for (let j = 0; j < RINGS; j++) {
         // it climbs out nearly straight, arches over and looks ahead; it draws itself up before a blow and whips down with it
-        const s = j / (RINGS - 1), up = 1.72 - 1.95 * Math.pow(s, 1.9) + k!.rear * (0.75 * s) - lag * (1.15 * s + 0.35 * s * s) + 0.13 * Math.sin(tt * 1.7 - s * 3.4), side = (0.34 * Math.sin(tt * 1.1 - s * 3) + c.b * 0.3 * (1 - s)) * (1 - lag * 0.7);
+        const s = j / (RINGS - 1), up = 1.72 - 1.95 * Math.pow(s, 1.9) + k!.rear * (0.75 * s) - lag * (1.15 * s + 0.35 * s * s) + 0.13 * Math.sin(tt * 1.7 - s * 3.4), side = (0.34 * Math.sin(tt * 1.1 - s * 3) + c.b * 0.3 * (1 - s)) * Math.max(0, 1 - lag * 0.7) + wild * (c.b * 0.7 + 0.5 * Math.sin(t * 26 + i * 2 - s * 4) * s);
         T.set(Math.cos(up) * Math.cos(side), Math.sin(up), Math.cos(up) * Math.sin(side) + side * 0.5).normalize(); if (j) { px += T.x * L * (1 + lag * 0.35); py += T.y * L; pz += T.z * L; }
         N.set(-Math.sin(up), Math.cos(up), 0); N.addScaledVector(T, -N.dot(T)).normalize().negate(); B.crossVectors(T, N);
-        const swell = 1 + 0.1 * Math.sin(tt * 3 - s * 9), taper = 1.18 - 0.42 * s + (s > 0.86 ? (s - 0.86) * (1.6 + open * 1.4) : 0);
+        const swell = 1 + (0.1 + 0.28 * wild) * Math.sin(tt * 3 - s * 9 + wild * t * 18), taper = 1.18 - 0.42 * s + (s > 0.86 ? (s - 0.86) * (1.6 + open * 1.4) : 0);
         ring(j, R * taper * swell * (j % 2 ? 1.05 : 0.95), 1);
       }
       const lip = R * (0.98 + open * 0.2), hx = px, hy = py, hz = pz, step = (m: number) => { px = hx + T.x * R * m; py = hy + T.y * R * m; pz = hz + T.z * R * m; };

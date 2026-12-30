@@ -1,6 +1,7 @@
 // t217: The Weaver in 3D: a jointed figure cut out of its own painting (art_src/weaver_skin.py): a ragged coat over bone legs, long bandaged
 // arms with claws, a cracked porcelain mask under a crown of thorns, and six limbs on its back, two or three joints each, that never stop
 // feeling around. Built once as named groups (loadGlbClone copies them), posed every frame by `poseWeaver`. Faces +x, feet at y = 0.
+import { curve } from './attackMoves';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assetUrl } from '../assetUrl';
@@ -136,4 +137,20 @@ export function poseWeaver(m: THREE.Object3D, p: WeaverPose) {
     const q = i < 3 ? 1 : -1, row = i % 3, f = p.t * (0.9 + row * 0.17) + i * 1.9, w = p.ph * 1 + row * 2.1 + (q > 0 ? 0 : Math.PI), st = Math.max(p.bite, p.cast * 0.6), a = Math.sin(f) * 0.07 + Math.sin(w) * 0.13 * p.g, b = Math.cos(f * 1.3) * 0.08 + Math.cos(w) * 0.16 * p.g;
     n[`s${i}_0`].rotation.set(q * (a * 0.7 - st * 0.12), q * (0.12 * p.run * p.g - 0.35 * st + b * 0.3), 0); n[`s${i}_1`].rotation.set(q * (b - 0.1 * st), q * -0.4 * st, 0); n[`s${i}_2`].rotation.set(q * (a * 1.2 + 0.1 * st), q * (b * 0.6 - 0.35 * st), 0); n[`s${i}_3`].rotation.set(q * (b * 1.3 - 0.25 * st), q * a, 0);
   }
+}
+
+// ------------------------------------------------------------------ t257 its blows
+/** Arms raised, slashed down, back: the leading claw first, the other a tenth of a second later. */
+const SLASH = [[0, 0], [0.045, 2.3], [0.115, 0.85, 1], [0.24, 0.95], [0.5, 0]] as const, FLING = [[0, 0], [0.05, -0.8], [0.12, 1.1, 1], [0.3, 0.5], [0.55, 0]] as const, LOOM = [[-0.45, 0], [-0.05, 2.3], [0, 2.5], [0.42, 2.4], [0.6, 0.5, 1], [0.9, 0]] as const, BACK = [[0, 0], [0.06, 1], [0.26, 0.8], [0.5, 0]] as const, RUSH = [[0, 0], [0.12, 1], [1, 1], [1.35, 0]] as const, OPEN = [[-0.45, 0], [0, 1], [0.45, 1], [0.8, 0]] as const;
+/** Adds an attack on top of `poseWeaver`. p = seconds after the blow began to land, coil = drawn back for the next one. */
+export function weaverStrike(m: THREE.Object3D, k: string, p: number, side: number, coil: number) {
+  const n = m.userData.nodes as Nodes | undefined; if (!n?.body) return; const lead = side > 0 ? 0 : 1; let back = 0;
+  for (const i of [0, 1]) {
+    const q = i ? -1 : 1, late = i === lead ? 0 : 0.1; let z = 0, x = 0;
+    if (k === 'feed') { z = curve(SLASH, p - late); x = -0.25 * z; if (coil > 0) z = z * (1 - coil) + (i === lead ? 1 : 1.7) * coil; } else if (k === 'web') { z = i ? curve(FLING, p) * 0.5 : 0; } else if (k === 'storm') { z = curve(LOOM, p); x = -0.28 * z; }
+    if (!z && !x) continue; n[`arm${i}`].rotation.z += z; n[`arm${i}`].rotation.x += q * x * 0.6; n[`fore${i}`].rotation.z += 0.32 * z; n[`hand${i}`].rotation.z -= 0.22 * z;
+  }
+  if (k === 'skitter') { const g = curve(RUSH, p); n.body.rotation.z -= 0.42 * g; n.head.rotation.z += 0.34 * g; for (const i of [0, 1]) { n[`arm${i}`].rotation.z -= 0.7 * g; n[`arm${i}`].rotation.x += (i ? -1 : 1) * -0.3 * g; } for (let i = 0; i < 6; i++) { const q = i < 3 ? 1 : -1, w = Math.sin(p * 34 + (i % 3) * 2.1 + (q > 0 ? 0 : Math.PI)) * g; n[`s${i}_0`].rotation.y += q * (0.55 * g + 0.35 * w); n[`s${i}_1`].rotation.x += q * 0.4 * w; n[`s${i}_2`].rotation.y += q * 0.3 * g; } } // down low, her back limbs scuttling
+  if (k === 'feed') { back = curve(BACK, p); n.body.rotation.z -= 0.26 * back; n.body.rotation.y += side * 0.3 * back; n.head.rotation.z += 0.24 * back; } else if (k === 'web') { back = curve(BACK, p) * 0.7; n.body.rotation.y -= 0.24 * back; } else if (k === 'storm') { back = curve(OPEN, p); n.body.rotation.z += 0.16 * back; }
+  if (back) for (let i = 0; i < 6; i++) { const q = i < 3 ? 1 : -1, o = k === 'storm' ? -1.1 : 1; n[`s${i}_0`].rotation.y -= q * 0.35 * back * o; n[`s${i}_1`].rotation.x -= q * 0.3 * back; n[`s${i}_2`].rotation.y -= q * 0.4 * back * o; n[`s${i}_3`].rotation.x -= q * 0.3 * back; }
 }

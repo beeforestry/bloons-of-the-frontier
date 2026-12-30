@@ -132,6 +132,33 @@ function streak() {
   }
   x.putImageData(img, 0, 0); streakTex = tex(c); return streakTex;
 }
+/** t257: a drop of something wet: round head, thin tail, a glint on it. Not a light: blood, acid and ichor cover what is behind them. */
+let dropTex: THREE.Texture | null = null, crackTex: THREE.Texture | null = null, splashTex: THREE.Texture | null = null;
+function drop() {
+  if (dropTex) return dropTex;
+  const W = 32, H = 64, c = cvs(W, H), x = c.getContext('2d')!, img = x.createImageData(W, H);
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+    const u = (px + 0.5) / W * 2 - 1, t = (py + 0.5) / H, w = t < 0.3 ? Math.sqrt(Math.max(0, 1 - ((0.3 - t) / 0.3) ** 2)) * 0.8 : 0.8 * (1 - (t - 0.3) / 0.7) ** 0.8;
+    const a = Math.max(0, Math.min(1, (w - Math.abs(u)) / 0.22)), gl = Math.max(0, 1 - Math.hypot((u + 0.25) * 2.6, (t - 0.22) * 9)), sh = 0.62 + 0.38 * (1 - Math.abs(u) / Math.max(0.05, w)) , i = (py * W + px) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.min(255, 255 * (sh + gl * 0.6)); img.data[i + 3] = a * 255;
+  }
+  x.putImageData(img, 0, 0); dropTex = tex(c); return dropTex;
+}
+/** Ground broken by a blow: a crushed middle and cracks that fork as they run out. White = coloured by whoever lays it. */
+function crack() {
+  if (crackTex) return crackTex;
+  const N = 256, c = cvs(N), x = c.getContext('2d')!, r = rng(41), g = x.createRadialGradient(128, 128, 4, 128, 128, 70); g.addColorStop(0, 'rgba(255,255,255,0.8)'); g.addColorStop(0.5, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, N, N);
+  x.strokeStyle = '#fff'; x.lineCap = 'round'; const run = (px: number, py: number, a: number, w: number, left: number) => { while (left > 0 && w > 0.35) { const L = 5 + r() * 8; a += (r() - 0.5) * 0.9; const qx = px + Math.cos(a) * L, qy = py + Math.sin(a) * L; if (Math.hypot(qx - 128, qy - 128) > 122) return; x.globalAlpha = Math.min(1, 0.3 + w * 0.2); x.lineWidth = w; x.beginPath(); x.moveTo(px, py); x.lineTo(qx, qy); x.stroke(); px = qx; py = qy; left--; w *= 0.88; if (r() < 0.28) run(px, py, a + (r() < 0.5 ? 0.8 : -0.8), w * 0.7, left * 0.6); } };
+  for (let k = 0; k < 17; k++) { const a = (k / 17) * 6.28 + r() * 0.4; run(128 + Math.cos(a) * 14, 128 + Math.sin(a) * 14, a, 2.6 + r() * 1.8, 16); }
+  crackTex = tex(c); return crackTex;
+}
+/** A splash on the ground: a ragged pool with drops thrown out around it. */
+function splash() {
+  if (splashTex) return splashTex;
+  const N = 128, c = cvs(N), x = c.getContext('2d')!, img = x.createImageData(N, N), r = rng(77), D = Array.from({ length: 26 }, () => { const a = r() * 6.28, d = 0.5 + r() * 0.42; return [Math.cos(a) * d, Math.sin(a) * d, 0.03 + r() * 0.06]; });
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) { const u = (px + 0.5) / 64 - 1, v = (py + 0.5) / 64 - 1, d = Math.hypot(u, v), n = fbm(401, u * 2.4 + 5, v * 2.4 + 5, 0.3, 4); let a = Math.max(0, Math.min(1, (0.6 - d - (n - 0.5) * 0.7) / 0.07)); for (const q of D) a = Math.max(a, Math.min(1, (q[2] - Math.hypot(u - q[0], v - q[1])) / 0.02)); const i = (py * N + px) * 4, l = 0.42 + 0.58 * Math.min(1, Math.max(0, (n - 0.3) * 2.2)) ** 1.4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255 * l * (0.55 + 0.45 * Math.min(1, a * 0.6 + Math.max(0, 0.62 - d))); img.data[i + 3] = Math.max(0, a) * 225; }
+  x.putImageData(img, 0, 0); splashTex = tex(c); return splashTex;
+}
 function ring() {
   if (ringTex) return ringTex;
   const c = cvs(128), x = c.getContext('2d')!;
@@ -183,7 +210,7 @@ function tracerTexture() {
 }
 
 // ------------------------------------------------------------------ particle kinds
-const enum K { Fire = 0, Glow = 1, Tongue = 2, Streak = 3, Smoke = 4, Piece = 10, Pop = 11, Muzzle = 12, Tracer = 13 }
+const enum K { Fire = 0, Glow = 1, Tongue = 2, Streak = 3, Smoke = 4, Drop = 5, Dust = 6, Piece = 10, Pop = 11, Muzzle = 12, Tracer = 13 }
 interface P {
   k: K; x: number; y: number; z: number; vx: number; vy: number; vz: number;
   t: number; life: number; s0: number; s1: number; rot: number; spin: number;
@@ -282,12 +309,17 @@ class Batch {
   }
 }
 
-interface Decal { m: THREE.Mesh; t: number; life: number; r0: number; r1: number; kind: 'ring' | 'scorch'; a: number }
+/** t257: ring = a wave of light, scorch = burnt ground, crack = broken ground, splash = something wet, wave = dust driven outward */
+export type DecalKind = 'ring' | 'scorch' | 'crack' | 'splash';
+interface Decal { m: THREE.Mesh; t: number; life: number; r0: number; r1: number; kind: DecalKind; a: number }
+export type VfxKind = 'fire' | 'glow' | 'tongue' | 'streak' | 'smoke' | 'drop' | 'dust' | 'stone';
+const KIND: Record<VfxKind, K> = { fire: K.Fire, glow: K.Glow, tongue: K.Tongue, streak: K.Streak, smoke: K.Smoke, drop: K.Drop, /** the smoke picture, thick at once: thrown up by a blow */ dust: K.Dust, /** a tumbling stone (give f0: 2) */ stone: K.Piece };
+export type VfxPart = { x: number; y: number; z: number; life: number } & Partial<Omit<P, 'k' | 't'>>;
 
 export class Vfx3D {
   readonly group = new THREE.Group();
   private decalGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  private fire: Batch; private glowB: Batch; private tongueB: Batch; private streakB: Batch; private smoke: Batch;
+  private fire: Batch; private glowB: Batch; private tongueB: Batch; private streakB: Batch; private smoke: Batch; private dropB: Batch;
   private pieceB: Batch; private popB: Batch; private muzzleB: Batch; private tracerB: Batch;
   private ps: P[] = []; private pool: P[] = []; private decals: Decal[] = []; private decalPool: Decal[] = [];
   private cap: number; private lowK: number;
@@ -305,6 +337,8 @@ export class Vfx3D {
     this.tongueB = new Batch(this.cap, tongue(), false, true, 1.15);
     this.streakB = new Batch(this.cap, streak(), false, true, 1.6);
     this.smoke = new Batch(this.cap, smokeAtlas(), true, false);
+    crack(); splash(); // painted while loading, not at the first blow
+    this.dropB = new Batch(Math.min(this.cap, 420), drop(), false, false);
     this.pieceB = new Batch(this.cap, pieces(), true, false);
     (this.pieceB.mesh.material as THREE.ShaderMaterial).uniforms.uAtlas.value = 2;
     this.pieceB.mesh.renderOrder = 8;
@@ -314,7 +348,7 @@ export class Vfx3D {
     this.muzzleB = new Batch(this.cap, starTex3, false, true, 1.2);
     this.tracerB = new Batch(this.cap, tracerTexture(), false, true, 1.4);
     this.group.name = 'vfx3d';
-    this.group.add(this.smoke.mesh, this.pieceB.mesh, this.popB.mesh, this.fire.mesh, this.glowB.mesh, this.tongueB.mesh, this.streakB.mesh, this.muzzleB.mesh, this.tracerB.mesh);
+    this.group.add(this.smoke.mesh, this.dropB.mesh, this.pieceB.mesh, this.popB.mesh, this.fire.mesh, this.glowB.mesh, this.tongueB.mesh, this.streakB.mesh, this.muzzleB.mesh, this.tracerB.mesh);
     scene.add(this.group);
   }
   get live() { return this.ps.length; }
@@ -334,7 +368,11 @@ export class Vfx3D {
     this.ps.push(q);
     return q;
   }
-  private decal(kind: Decal['kind'], x: number, y: number, z: number, r0: number, r1: number, life: number, a: number) {
+  /** t257: for effects put together elsewhere (attackFx.ts). `many` = how many this device draws of `n`. */
+  many(n: number) { return Math.max(1, Math.round(n * this.lowK)); }
+  emit(kind: VfxKind, p: VfxPart) { this.spawn({ ...p, k: KIND[kind] }); }
+  mark(kind: DecalKind, x: number, y: number, z: number, r0: number, r1: number, life: number, a: number, color = 0xffffff) { this.decal(kind, x, y, z, r0, r1, life, a, color); }
+  private decal(kind: Decal['kind'], x: number, y: number, z: number, r0: number, r1: number, life: number, a: number, color = 0xffffff) {
     const max = this.tier === 'low' ? 8 : 20;
     let d = this.decalPool.pop();
     if (!d) {
@@ -345,7 +383,7 @@ export class Vfx3D {
       }
     }
     const dd = d!; const mat = dd.m.material as THREE.MeshBasicMaterial;
-    const map = kind === 'ring' ? ring() : scorch();
+    const map = kind === 'ring' ? ring() : kind === 'crack' ? crack() : kind === 'splash' ? splash() : scorch(); mat.color.setHex(color);
     if (mat.map !== map) { mat.map = map; mat.blending = kind === 'ring' ? THREE.AdditiveBlending : THREE.NormalBlending; mat.needsUpdate = true; }
     dd.m.position.set(x, y + (kind === 'ring' ? 0.06 : 0.03), z); dd.m.rotation.y = Math.random() * 6.28; dd.m.visible = true;
     dd.t = 0; dd.life = life; dd.r0 = r0; dd.r1 = r1; dd.kind = kind; dd.a = a; this.decals.push(dd);
@@ -569,7 +607,7 @@ export class Vfx3D {
     this.ps.length = w;
     // build batches
     const F = this.fire, G = this.glowB, T = this.tongueB, S = this.streakB, M = this.smoke;
-    F.n = G.n = T.n = S.n = M.n = 0;
+    F.n = G.n = T.n = S.n = M.n = this.dropB.n = 0;
     this.pieceB.n = this.popB.n = this.muzzleB.n = this.tracerB.n = 0;
     const e = cam.matrixWorld.elements, crx = e[0], cry = e[1], crz = e[2], cux = e[4], cuy = e[5], cuz = e[6];
     for (const p of this.ps) {
@@ -579,8 +617,10 @@ export class Vfx3D {
       switch (p.k) {
         case K.Fire: F.add(p.x, p.y, p.z, s, s, p.rot, false, r, g * 0.82, b * 0.62, p.a * (u < 0.08 ? u / 0.08 : 1), p.f0 + (p.f1 - p.f0) * u, 0, 0, 0); break;
         case K.Smoke: { const fi = u < 0.15 ? u / 0.15 : 1; M.add(p.x, p.y, p.z, s, s, p.rot, false, r, g, b, p.a * fi * (1 - u) ** 1.2, p.f0 + (p.f1 - p.f0) * u, 0, 0, 0); break; }
+        case K.Dust: M.add(p.x, p.y, p.z, s, s, p.rot, false, r, g, b, p.a * Math.min(1, u * 14) * (1 - u), p.f0 + (p.f1 - p.f0) * u, 0, 0, 0); break;
         case K.Tongue: T.add(p.x, p.y + s * 0.5, p.z, s * 0.7, s * 1.4, Math.sin(p.t * 20 + p.rot) * 0.15, false, r, g, b, p.a * (1 - u * u), 0, 0, 0, 0); break;
         case K.Streak: S.add(p.x, p.y, p.z, s * 1.6, Math.max(s * 3, Math.min(1.2, Math.hypot(p.vx, p.vy, p.vz) * 0.06)), 0, true, r, g, b, p.a * (1 - u), 0, p.vx, p.vy, p.vz); break;
+        case K.Drop: this.dropB.add(p.x, p.y, p.z, s, Math.max(s * 1.25, Math.min(s * 5, s + Math.hypot(p.vx, p.vy, p.vz) * 0.045)), 0, true, r, g, b, p.a * (u < 0.75 ? 1 : (1 - u) * 4), 0, p.vx, p.vy, p.vz); break;
         case K.Piece: {
           const flutter = 0.3 + 0.7 * Math.abs(Math.cos(p.t * 11 + p.rot * 0.3));
           this.pieceB.add(p.x, p.y, p.z, s, s * flutter, p.rot, false, r, g, b, p.a * (u < 0.65 ? 1 : (1 - u) / 0.35), p.f0, 0, 0, 0);
@@ -619,7 +659,7 @@ export class Vfx3D {
       }
     }
     const dim = this.reduceFlash ? 0.55 : 1;
-    F.flush(dim); G.flush(dim); T.flush(dim); S.flush(dim); M.flush();
+    F.flush(dim); G.flush(dim); T.flush(dim); S.flush(dim); M.flush(); this.dropB.flush();
     this.pieceB.flush(); this.popB.flush(dim); this.muzzleB.flush(dim); this.tracerB.flush(dim);
     // decals
     for (let i = this.decals.length - 1; i >= 0; i--) {

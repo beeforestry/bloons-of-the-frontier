@@ -823,6 +823,24 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
 - Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
 
+### The hive strikes with its whole body (t257)
+
+Every attack of every monster a player can be (39 of them, on 12 bodies) has its own movement and its own mess, seen by whoever plays the
+monster and by whoever stands in front of it, co-op guests included. Before, nearly all of them shared one third-of-a-second lunge.
+
+- `src/game/acts.ts` notes which attack a monster is doing and since when. It is written beside the rules and never read by them: damage, reach,
+  cooldowns and the frame a blow lands on are what they were. Guests learn of other monsters' bites through one more bit of the snapshot.
+- `src/fps/attackMoves.ts` holds the movements as short tracks of poses. The rules hurt at the press, so the strike is there within four frames;
+  the wind-up is the last fifth of a second of the cooldown while it keeps hitting, or the warning time of the abilities that have one.
+- `src/fps/attackBend.ts` bends the body in the vertex shader (thrust over planted feet, fore body, abdomen, forelegs or scythes), so it works on any
+  model. The Beekeeper lifts the arms of its own skeleton, and the Dreadnought, the Weaver, the Bramblehead and the Worm King move their joints.
+- `src/fps/attackFx.ts` throws the pieces: blood on soldiers, sparks on steel, claw strokes, dust, earth, acid, ichor, silk, furnace smoke. It draws from the
+  pools of `vfx3d.ts`, so weak devices get fewer pieces and Reduce flashing dims the light. `Effect.look` marks blows that are no explosion: a giant's
+  smash breaks the ground instead of bursting into flames, on the map too.
+- Fixed on the way: the Weaver's arms, legs and head had stopped following her body in 3D, and the Scarab's laser started inside it, not at the gun.
+
+`npm run test:acts` checks the movements.
+
 ### A landing spot at the end, and a shield that cracks (t255, t256)
 - **Landing spot** (`src/overrun/uplink.ts`, numbers in `UPLINK`): survival against the clock no longer ends by waiting. With 90 s left (40 % of a very short match) a circle of 10 m opens on level ground 16 to 50 m from the team. The clock runs at full speed while a survivor stands in it and at a quarter of that while it is empty.
 - **The rescue flight** is in sight for the last 24 s, shoots what comes near the circle for the last 14 s, and lands when the clock is out: that wins the match. The Final Surge comes as before. Players on the hive's side win time by clearing the circle.
