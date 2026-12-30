@@ -50,6 +50,12 @@ console.log("The Paladin's hammer");
   const S = match('knight'), T = match('paladin'), time = (Q: typeof S) => { let n = 0, w = 0; Q.m.fire = true; Q.run(6, () => { const f = Q.u.mel!; if (f.phase === 1 && f.swing && !w) { n++; w = 1; } if (f.phase !== 1) w = 0; }); return n; }, a = time(S), b = time(T); ok(b < a && b > a * 0.6, `slower than the sword (${b} blows to ${a} in 6 s)`);
   const boss = (id: string) => { const Q = match(id), e = Q.bug('boss_scarab', 3.4, 0, 1e7); Q.m.fire = true; Q.run(8); return 1e7 - e.hp; }, sk = boss('knight'), sp = boss('paladin'); ok(sp > sk && sp < sk * 1.4, `harder on a boss than the sword, by ${Math.round((sp / sk - 1) * 100)}%`);
 }
+{
+  const g = new Game(resolveMap('tropical')), sq = g.spawnSquad(unitById('paladin'), { x: g.map.hq[0] - 300, y: g.map.hq[1] }, false), u = sq.units[0]; u.dropT = 0; for (const e of g.enemies) e.alive = false;
+  const m: ManualCtl = { aim: 0, fire: false, target: null, mx: 0, my: 0, pid: 0, atk: 0, atkK: 0 }; u.manual = m; u.possessedBy = 0; sq.manual = true; const M = 1 / (g.map.mpp ?? 0.05);
+  const es = [0, 1, 2].map((i) => { const e = g.spawnEnemy('hunter', 0, 0, 1)!; e.hp = e.maxHp = 1e5; e.x = u.x + (2.2 + i * 0.4) * M; e.y = u.y + (i - 1) * 0.9 * M; return e; });
+  u.update(g, DT); m.atk = 1; m.atkK = 1; for (let t = 0; t < 1.2; t += DT) { g.time += DT; u.update(g, DT); } ok(es.every((e) => e.hp < 1e5), 'Tower Defense: a possessed paladin slams too, and hits all around the spot');
+}
 console.log('Bow, musket and darts');
 {
   for (const [id, arm] of [['ranger', 'bow'], ['musketeer', 'musket'], ['monkey_soldier', 'dart']] as const) {
