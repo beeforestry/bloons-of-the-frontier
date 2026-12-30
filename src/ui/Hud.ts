@@ -1,3 +1,4 @@
+import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
 // =============================================================================
 // HUD: DOM-based UI (top bar, faction-tabbed tower bar, troop deployment bar,
 // selection panel with upgrade/sell/targeting/garrison, Organize Farms button).
@@ -560,6 +561,7 @@ export class Hud {
     }
     $('#wave').textContent = g.waves.freeplay ? `Freeplay ${g.waves.current}` : `${g.waves.current}/${g.waves.total}`;
     $('#wave').parentElement!.classList.toggle('freeplay', g.waves.freeplay);
+    { const ph = g.dayMix.phase, el = document.getElementById('clock-stat'); if (el && el.dataset.ph !== ph) { el.dataset.ph = ph; el.innerHTML = `${PHASE_ICON[ph]} <b>${PHASE_NAME[ph]}</b>`; } } // GMMG-48
     const next = g.waves.next;
     const planned = !g.waves.active ? g.waves.plan(g) : null;
     $('#wave-info').textContent = g.waves.active ? `${g.waves.remainingToSpawn} incoming · ${g.enemies.length} on field${g.allies.length ? ` · 🌀${g.allies.length} hypnotized` : ''}` : planned ? `Next: ${describePlan(planned)}` : next ? `Next: ${describeWave(next)}` : 'All waves cleared';

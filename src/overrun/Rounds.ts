@@ -179,6 +179,14 @@ export class Rounds {
       if (this.wait) return;
       const w = waves[this.round++], more = w.filter((id) => id !== 'bile_titan'); // t231: more bugs each round, as healthy as the first ones
       this.queue = [...more.slice(0, 3 * (this.round - 1)), ...w];
+      { // GMMG-48: more bugs by day, fewer at night; the Bile Titan comes more often toward night
+        const m = this.ov.g.dayMix, titans = this.queue.filter((id) => id === 'bile_titan').length, rest = this.queue.filter((id) => id !== 'bile_titan');
+        const want = Math.max(1, Math.round(rest.length * m.mob)), out: string[] = [];
+        for (let i = 0; i < want; i++) out.push(rest[Math.floor((i * rest.length) / want) % rest.length]);
+        const bt = titans ? Math.max(m.boss >= 1.5 ? 2 : 0, Math.round(titans * m.boss)) : m.boss > 1.5 && this.round >= 3 ? 1 : 0;
+        for (let i = 0; i < bt; i++) out.push('bile_titan');
+        this.queue = out;
+      }
       this.group = 0;
       this.delay = 0;
     }
