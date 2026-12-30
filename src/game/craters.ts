@@ -13,6 +13,9 @@ export class Craters {
   constructor(private g: Game) {}
   private get S() { return this.g.map.mpp ?? 0.05; }
 
+  /** The crater whose ground (x, y) is on. */
+  at(x: number, y: number) { return this.list.find((c) => Math.hypot(c.x - x, c.y - y) * this.S < c.r * CRATER.edge); }
+
   /** An explosion of radius r (px). Host only. */
   hit(x: number, y: number, r: number, dmg: number) {
     const g = this.g, S = this.S; let R = craterR(r, dmg, S); if (g.isClient || !R) return;

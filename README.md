@@ -761,6 +761,15 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
+### Big groups keep apart (t254)
+Troops, hordes and waves no longer stand in each other.
+- **Troops.** Squads sent to the same post form up side by side: the first one has the post, the next takes the closest free place (`Squad.off`). On the move they step round each other.
+- **Hordes** in survival. With a navmesh (first person open) Detour Crowd from recast-navigation, already in the game, steers every monster round the others and along walls (`src/fps/detourCrowd.ts`, loaded with the first-person AI; about 0.2 ms a step for 40, fewer tries per body on phones). A light spacing pass (`src/game/crowd.ts`) takes out what is left, and does it alone until the navmesh is in.
+- **Waves** in tower defense spread over the width of their road, only sideways: nobody gets faster or slower.
+- **As hard as before.** With nobody inside anybody fewer monsters fit around you, so they bite from half a metre further out (`CROWD.bite`); damage over 20 s sieges came out within 6 % of what it was with Detour, and about 10 % higher in the moments before the navmesh is in. How many a splash on the leader of a wave hits changed by less than 6 %.
+- **Same for everybody.** The host places everyone, guests are sent the places as before (a squad's place beside its post too). A player's own body is never pushed.
+- Tuning: `CROWD` in `src/game/crowd.ts`. Tests: `npm run test:crowd` (no browser: posts, lanes, hordes with and without Detour, host + guest) and `npm run test:crowd3d` (browser).
+
 ### Craters (t253)
 Heavy explosions (a blast of 66 px or wider with 45 damage or more: big shells, bombs, barrages, the MAC strike, the Sunfall Nuke) leave a real hole in soft ground. In first person you see it, walk down into it, and shots, debris and grass follow it. On the map it is drawn from above with light and shadow.
 - **Where.** Lawn, earth, sand and road on El Morro and Isla de Cabras. Never in the fort, on paving, near the water's edge, or under the base, pads, structures, towers, buy stations or trees. `src/data/softGround.ts` holds that as one bit per 2 m, so the host needs no 3D files.
