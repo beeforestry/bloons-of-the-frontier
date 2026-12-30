@@ -13,9 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [feat/hive-attacks, main]
-        t: [bramble, effects1230, powers_mp]
-        n: [1, 2, 3]
+        ref: [feat/hive-attacks]
+        t: [giant, risen, monster, hiveside, wormking, survival, powers_mp, horde]
+        n: [1]
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
