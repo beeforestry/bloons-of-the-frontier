@@ -482,7 +482,7 @@ No GLB was generated, so this run went to the fallback.
 - (e) Jolt Physics — done/in progress by Claude (existing Jolt debris; PR #93 collapsing walls and structures).
 
 ### (a) Effects — continue
-Remaining effects to bring onto the same pooled system: muzzle flashes, tracers, any remaining bullet impacts, balloon pops of every type, bomb balloons, bee drones/stings, glue/goo, frost/ice, poison/acid/bile, healing/buffs, shields and vine barriers, webs, worm swarm bursts, boss deaths/abilities, tower place/upgrade, coin pickup, EMP, stim, reactor/orbital plasma, water splashes, dust (other than explosion dust), death effects, and dragon fire breath if dragons exist.
+Remaining effects to bring onto the same pooled system: bee drones/stings, glue/goo, frost/ice, poison/acid/bile, healing/buffs, shields and vine barriers, webs, worm swarm bursts, boss deaths/abilities, tower place/upgrade, coin pickup, EMP, stim, reactor/orbital plasma, water splashes, dust (other than explosion dust), death effects, and dragon fire breath if dragons exist.
 
 **Tests.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/e2e_effects1229.py`: desktop El Morro and mobile Isla de Cabras PASS. Core `e2e_t53` and `e2e_t97`: PASS.
 
