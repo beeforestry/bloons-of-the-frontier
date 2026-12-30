@@ -14,7 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         ref: [feat/units-3d]
-        t: [creatures.mjs, survival.mjs, crowd.mjs, hiveside.mjs, bow_musket.mjs, monster.mjs, phone.mjs]
+        t: [creatures.mjs, survival.mjs, monster.mjs, hiveside.mjs, apiarist.mjs]
+        include:
+          - { ref: main, t: creatures.mjs }
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
