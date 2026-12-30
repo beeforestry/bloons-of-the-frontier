@@ -34,6 +34,7 @@ await stage(['gargoyle'], [], 3.5, 2); await wait(1200); await shot('gargoyle');
 }
 if (on('troops')) {
 for (const tier of [0, 1, 2]) { await stage([], ['marine', 'odst', 'spartan'], 3.6, 1.6, tier); await pg.waitForFunction((t) => ['marine', 'odst', 'spartan'].every((k) => window.__possess.cur.troopSets.has(`unit_${k}_${t}`)), tier, { timeout: 30000 }).catch(() => {}); await wait(1200); await shot('troops' + tier); }
+await pg.waitForFunction(() => Math.abs(window.__possess.cur.troopSets.get('unit_odst_2')?.gait?.getX(0) ?? 0) < 0.05, null, { timeout: 15000 }).catch(() => {}); // they stood somewhere else a moment ago
 const t = await info(); check(Object.keys(t.tr).filter((k) => /marine|odst|spartan/.test(k)).length >= 9, 'all nine infantry models built', Object.fromEntries(Object.entries(t.tr).map(([k, v]) => [k, v.tris])));
 check(Math.abs(t.tr.unit_odst_2?.gait ?? 1) < 0.05, 'standing soldiers keep their legs still', String(t.tr.unit_odst_2?.gait));
 await stage(['ironback'], ['odst'], 3.6, 1.6, 1, 6); await wait(900); const w1 = await info(); await shot('walk1'); await wait(700); const w2 = await info(); await shot('walk2');
