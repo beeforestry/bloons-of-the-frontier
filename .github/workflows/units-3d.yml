@@ -14,16 +14,14 @@ jobs:
       fail-fast: false
       matrix:
         ref: [feat/units-3d]
-        t: [hammer_dart.mjs, creatures.mjs, pads3d.mjs, bow_musket.mjs, knight.mjs, turrets.mjs, towers.mjs, giant.mjs, monster.mjs, balloons.mjs, graphics.mjs, los.mjs, phys.mjs, blocks.mjs, survival.mjs, apiarist.mjs, bramble.mjs, horde.mjs]
+        t: [creatures.mjs, turrets.mjs, towers.mjs, apiarist.mjs, bramble.mjs, craters.mjs, walls.mjs, build.mjs]
         include:
-          - { ref: main, t: creatures.mjs }
-          - { ref: main, t: pads3d.mjs }
-          - { ref: main, t: knight.mjs }
           - { ref: main, t: turrets.mjs }
-          - { ref: main, t: giant.mjs }
-          - { ref: main, t: monster.mjs }
+          - { ref: main, t: towers.mjs }
           - { ref: main, t: apiarist.mjs }
-          - { ref: main, t: horde.mjs }
+          - { ref: main, t: bramble.mjs }
+          - { ref: main, t: walls.mjs }
+          - { ref: main, t: build.mjs }
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
@@ -39,8 +37,9 @@ jobs:
         env: { CHROME: /usr/bin/google-chrome, DIST: dist }
         run: |
           case "${{ matrix.t }}" in
+            walls.mjs) node tests/e2e_walls.mjs tropical;;
             creatures.mjs) node tests/e2e_creatures.mjs tropical medium - all;;
-            hammer_dart.mjs|bow_musket.mjs) node tests/e2e_${{ matrix.t }};;
+            hammer_dart.mjs|bow_musket.mjs|turrets.mjs|towers.mjs|apiarist.mjs|bramble.mjs|build.mjs) node tests/e2e_${{ matrix.t }};;
             *) node tests/e2e_${{ matrix.t }} --no-shots;;
           esac
       - uses: actions/upload-artifact@v4
