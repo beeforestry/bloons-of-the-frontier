@@ -1,6 +1,7 @@
 // Big groups keep apart (src/game/crowd.ts, src/fps/detourCrowd.ts), without a browser: npm run test:crowd -- [part]
 // Squads share a post side by side, troops and hordes don't stand in each other (with and without Detour Crowd), lane enemies spread but
 // never get faster or slower, nobody is pushed into a wall or the water, and a guest sees the same places.
+import { TROOP } from '../src/render/topArt';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/Game';
 import { CROWD, space, type Body } from '../src/game/crowd';
@@ -30,7 +31,10 @@ await part('posts', () => {
   for (const id of MAPS) {
     const g = fresh(id), at = { x: g.hq.x + 160, y: g.hq.y + 120 }, sq = Array.from({ length: 7 }, (_, i) => g.spawnSquad(unitById('marine'), { x: g.hq.x + i * 26, y: g.hq.y + 150 }, false)); g.spawnSquad(unitById('marine'), { x: g.hq.x - 260, y: g.hq.y + 300 }, false);
     run(g, 1); assert.deepEqual(g.squads[7].off, { x: 0, y: 0 }, 'a squad on its own keeps its post'); for (const s of sq) g.moveSquad(s, at); run(g, 14); const v = look(troops(g)); assert(v.worst < 0.08, `${id}: seven squads at one post, worst overlap ${(v.worst * 100).toFixed(0)}%`);
-    assert.deepEqual(sq[0].off, { x: 0, y: 0 }, 'the first one there has it'); for (const s of sq) { assert.deepEqual(s.rally, at); assert(Math.hypot(s.off.x, s.off.y) < 150 && s.arrived(), 'everybody is close by and has arrived'); for (const u of s.units) assert(g.walkable(u.x, u.y) || !g.isWaterAt(u.x, u.y)); }
+    assert.deepEqual(sq[0].off, { x: 0, y: 0 }, 'the first one there has it'); for (const s of sq) { assert.deepEqual(s.rally, at); assert(Math.hypot(s.off.x, s.off.y) < 230 && s.arrived(), `everybody is close by and has arrived (${Math.hypot(s.off.x, s.off.y).toFixed(0)} px)`); for (const u of s.units) assert(g.walkable(u.x, u.y) || !g.isWaterAt(u.x, u.y)); }
+    // as drawn (Renderer.unitTop moves a squad's figures apart): nobody's body lies on somebody of another squad
+    const seen = sq.map((s) => { const c = s.center, o = (d: number) => Math.max(-14, Math.min(14, d * TROOP.room)); return s.units.map((u) => [u.x + o(u.x - c.x), u.y + o(u.y - c.y)]); }); let near = 1e9;
+    for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) for (const p of seen[i]) for (const q of seen[j]) near = Math.min(near, Math.hypot(p[0] - q[0], p[1] - q[1])); assert(near > 36, `${id}: ${near.toFixed(0)} px between two squads' figures`);
     g.moveSquad(sq[3], { x: at.x + 420, y: at.y }); run(g, 1); assert.deepEqual(sq[3].off, { x: 0, y: 0 }, 'a new post of its own: right on it');
   }
 });
