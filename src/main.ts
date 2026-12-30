@@ -1,4 +1,6 @@
 // Entry point: boot assets, map select, input handling, main loop, test hooks.
+import { SCALE } from './core/scale';
+import { FLIGHT } from './data/units';
 import { OV_PLACE_RANGE } from './overrun/data';
 import { fusionFee } from './data/fusion';
 import { openComboGuide } from './ui/ComboGuide';
@@ -404,7 +406,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   function garrisonableAt(p: Vec): Garrisonable | null {
     const tw = g.towerAt(p);
     if (tw && tw.gSlots() > 0) return tw;
-    return g.envs.find((e) => dist(e, p) < 70) ?? null;
+    return g.envs.find((e) => !e.broken && dist(e, p) < 70) ?? null;
   }
   /** Right-click / command: garrison the structure under the cursor, else move (Shift queues). */
   function command(p: Vec, queue = false) {
@@ -444,14 +446,15 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (pk) { pk.collect(g, 1, 'click'); return; }
     const sqs = view.selSquads.filter((q) => q.alive);
     if (sqs.length && view.patrolMode) { view.patrolPts.push(p); g.sfx('command'); hud.refresh(true); return; }
-    const u = g.units.filter((u) => !u.garrison && u.dropT <= 0).sort((a, b) => dist(a, p) - dist(b, p))[0];
-    if (u && dist(u, p) < 26) {
+    const hit = g.units.filter((u) => !u.garrison && u.dropT <= 0).map((u) => ({ u, d: u.data.flies ? Math.min(dist(u, p), Math.max(0, dist({ x: u.x, y: u.y - FLIGHT.px * 0.34 * SCALE.sprite }, p) - 40)) : dist(u, p) })).sort((a, b) => a.d - b.d)[0]; // (an aircraft is drawn above the spot it is over)
+    if (hit && hit.d < 26) {
+      const u = hit.u;
       if (keep && sqs.length) { const l = sqs.includes(u.squad) ? sqs.filter((q) => q !== u.squad) : [...sqs, u.squad]; hud.select(null, l[0] ?? null, l); }
       else hud.select(null, u.squad);
       return;
     }
     if (sqs.length && (keep || view.queueMode)) { g.moveGroup(sqs, p, true); g.sfx('command'); return; }
-    const env = g.envs.find((e) => dist(e, p) < 70);
+    const env = g.envs.find((e) => !e.broken && dist(e, p) < 70);
     if (env && sqs.length) { for (const q of sqs) g.garrisonSquad(q, env); return; }
     const tw = g.towerAt(p);
     if (tw) { hud.select(tw, null); return; }
@@ -921,7 +924,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     proxNow: () => updateProximity(g),
     tune: { PROX, RAGE, CRIT, OVERLOAD, KNOCK },
     // t107 hooks
-    fx2d: () => ({ live: r.fx2d.live, particles: r.fx2d.particleCount, cap: r.fx2d.cap, spawned: r.fx2d.spawned, explosions: r.fx2d.explosions, reduceFlash: r.fx2d.reduceFlash }),
+    fx2d: () => ({ live: r.fx2d.live, particles: r.fx2d.particleCount, cap: r.fx2d.cap, spawned: r.fx2d.spawned, explosions: r.fx2d.explosions, reduceFlash: r.fx2d.reduceFlash, combat: { ...r.fx2d.combat }, attachedMuzzles: r.fx2d.attachedMuzzles, kinds: r.fx2d.kindCounts() }),
     popfx: () => ({ ...r.popfx.stats, live: r.popfx.shards.length, marks: r.popfx.marks.length, solids: r.popfx.solids.length, engine: !!r.popfx.engine }),
     deathFx: () => ({ seq: g.deathSeq, last: g.deaths.slice(-6).map((d) => ({ id: d.id, cause: d.cause, layer: d.layer, boss: d.boss, shatter: d.shatter, dx: +d.dx.toFixed(2), dy: +d.dy.toFixed(2) })), debris: r.debris.live.length, ground: r.debris.ground.length, cap: r.debris.cap, stats: r.debris.stats, byCause: g.stats.deathFx, slowT: g.slowT, kinds: r.debris.live.reduce((m, f) => { m[f.k] = (m[f.k] ?? 0) + 1; return m; }, {} as Record<number, number>), maxZ: Math.max(0, ...r.debris.live.map((f) => f.z)) }),
     debrisBias: () => { const fl = r.debris.live.filter((f) => f.k !== 3 && f.k !== 4 && Math.abs(f.vx) > 10); return fl.length ? fl.filter((f) => f.vx > 0).length / fl.length : null; },

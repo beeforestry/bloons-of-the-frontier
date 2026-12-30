@@ -51,13 +51,15 @@ export class EnvStructure implements Garrisonable {
   alive = true;
   garrisoned: Unit[] = [];
   cells: Cell[] = [];
+  /** Blown to pieces (src/game/blocks.ts): nobody can hold it any more. */
+  broken = false;
   constructor(readonly kind: EnvKind, public x: number, public y: number) {}
   get sprite() { return ENV_INFO[this.kind].sprite; }
   gName() { return ENV_INFO[this.kind].name; }
-  gSlots() { return ENV_INFO[this.kind].slots; }
+  gSlots() { return this.broken ? 0 : ENV_INFO[this.kind].slots; }
   gProtect() { return 0.5; }
   gRange() { return 0.35; }
-  gOpen() { return true; }
+  gOpen() { return !this.broken; }
   update() { this.garrisoned = this.garrisoned.filter((u) => u.alive); }
 }
 

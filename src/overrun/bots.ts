@@ -50,7 +50,7 @@ const TOWER_ORDER = ['super_monkey', 'gatling_cherry_bomber', 'unsc_rail', 'repe
 /** Gates in the order they pay off: the plaza first, then the ramp (the short way to the forge). */
 const GATE_ORDER = ['g_stair', 'g_ramp', 'g_sally'];
 
-type Goal = { kind: 'revive' | 'back' | 'drop' | 'station' | 'upgrade' | 'follow'; at: Vec; id?: string; pid?: number; tower?: Tower };
+export type Goal = { kind: 'revive' | 'back' | 'drop' | 'station' | 'upgrade' | 'follow'; at: Vec; id?: string; pid?: number; tower?: Tower };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const D = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -191,10 +191,13 @@ class Field {
   }
 }
 
-class Brain {
+/** `autopilot.ts` builds a person's stand-in on it. */
+export class Brain {
+  /** m: how far it lets the team get, how far past that it follows a bug with a sword, and the room it keeps from bugs */
+  protected leash: number = BOT.leash; protected stray: number = BOT.stray; protected keep: number = BOT.keep; protected keepHurt: number = BOT.keepHurt;
   unit: Unit | null = null; goal: Goal | null = null; target: Enemy | null = null;
   mag = new Mag(); lead: Vec | null = null;
-  private thinkT = 0; private lookT = 0; private reactT = 0; private aim = 0; private lastCd = 0; private hit = true; private head = false;
+  private thinkT = 0; private lookT = 0; private reactT = 0; protected aim = 0; private lastCd = 0; private hit = true; private head = false;
   private flow: FlowField | null = null; private flowAt: Vec | null = null; private flowT = 0;
   private field: Field | null = null; private draft: Field | null = null; private wayT = 0; private way: number | null = null; private lost = 0; private adrift = 0;
   /** t237: it sees most of them coming, not all */
@@ -204,9 +207,9 @@ class Brain {
   /** places it couldn't get to: skipped for a while */
   private avoid = new Map<string, number>();
   bought: string[] = []; shots = 0; private guardT = 0; private foe: Enemy | null = null;
-  constructor(private ov: Overrun, readonly p: OvPlayer, private ground: () => Ground | null) {}
-  private get g() { return this.ov.g; }
-  private px(m: number) { return this.ov.px(m); }
+  constructor(protected ov: Overrun, readonly p: OvPlayer, protected ground: () => Ground | null) {}
+  protected get g() { return this.ov.g; }
+  protected px(m: number) { return this.ov.px(m); }
 
   take(u: Unit) {
     this.unit = u; this.goal = null; this.target = null; this.way = null; this.wayT = 0; this.flowAt = null; this.aim = 0; this.was = { x: u.x, y: u.y }; this.mag = new Mag();
@@ -229,7 +232,7 @@ class Brain {
   }
 
   // ------------------------------------------------------------------ what it can see
-  private threats(u: Unit, r: number) {
+  protected threats(u: Unit, r: number) {
     const out: { e: Enemy; d: number }[] = [];
     for (const e of this.g.enemies) if (e.alive && e.hunt && !e.ally) { const d = D(e, u) - this.px(this.ov.bodyM(e)); if (d < r) out.push({ e, d }); }
     return out.sort((a, b) => a.d - b.d);
@@ -274,7 +277,7 @@ class Brain {
       this.lookT = 0.2; const was = this.foe; this.foe = null; let bs = Infinity;
       for (const { e, d } of thr.slice(0, 10)) {
         const s = d - (e === was ? px(1.5) : 0) + (e.data.flying || e.ov.alt != null ? px(6) : 0) + (e.data.vine === 'wall' && d > px(1.5) ? px(6) : 0); if (s >= bs || d > px(BOT.charge) || !ov.canSee(u, e, 1.6, 0.9)) continue;
-        if (this.lead && D(e, this.lead) > px(BOT.leash + BOT.stray) && d > px(4)) continue; bs = s; this.foe = e;
+        if (this.lead && D(e, this.lead) > px(this.leash + this.stray) && d > px(4)) continue; bs = s; this.foe = e;
       }
       if (this.foe !== was) this.reactT = BOT.react * 0.5 + Math.random() * BOT.reactVar;
     }
@@ -297,7 +300,7 @@ class Brain {
 
   // ------------------------------------------------------------------ what to do
   private skip(key: string) { return (this.avoid.get(key) ?? 0) > 0; }
-  private think(u: Unit, thr: { e: Enemy; d: number }[]): Goal {
+  protected think(u: Unit, thr: { e: Enemy; d: number }[]): Goal {
     const ov = this.ov, p = this.p, hurt = u.health.frac < BOT.hurt, close = thr.find((q) => !q.e.data.nest)?.d ?? Infinity;
     // someone is down: the closest free squadmate goes
     let fallen: OvPlayer | null = null, fd = Infinity;
@@ -360,7 +363,7 @@ class Brain {
   }
   private note(what: string) { this.bought.push(what); if (this.bought.length > 60) this.bought.shift(); }
   /** What it can do from where it stands: revive, open, buy, build. */
-  private act(u: Unit, thr: { e: Enemy; d: number }[]) {
+  protected act(u: Unit, thr: { e: Enemy; d: number }[]) {
     const ov = this.ov, p = this.p, G = this.goal!;
     if (G.kind === 'revive') { if (ov.downedNear(u)?.pid === G.pid && ov.player(G.pid!)!.reviver !== p.pid) ov.startRevive(p, G.pid!); return; }
     if (G.kind === 'drop' || G.kind === 'station') {
@@ -405,7 +408,7 @@ class Brain {
   // ------------------------------------------------------------------ getting around
   /** Can it step that way (walls, gates, El Morro's slope rule: the same checks as a first-person player)? It only jumps down when
    *  its route says so (`leap`), never while dodging. */
-  private free(u: Unit, a: number, m: number = CLIMB.ahead, leap = false) {
+  protected free(u: Unit, a: number, m: number = CLIMB.ahead, leap = false) {
     const g = this.g, L = this.px(m), x = u.x + Math.cos(a) * L, y = u.y + Math.sin(a) * L;
     if (!g.walkable(x, y, u.x, u.y) || g.vines.blocks(x, y, u.x, u.y) || this.ov.gateBlocks(u.x, u.y, x, y)) return false;
     const G = this.ground(); if (G && !leap && (!G.safe(G.at({ x, y })) || !G.safe(G.at({ x: (x + u.x) / 2, y: (y + u.y) / 2 }))) && G.safe(G.at(u))) return false;
@@ -460,7 +463,7 @@ class Brain {
   }
   /** on a long walk to a shop */
   get trip() { const g = this.ground(), f = this.field, u = this.unit; return !!g && !!f && !!u && this.goal?.kind === 'station' && f.d[g.stood(u)] / 2 > BOT.walkM; }
-  private walk(u: Unit, m: ManualCtl, dt: number, thr: { e: Enemy; d: number }[]) {
+  protected walk(u: Unit, m: ManualCtl, dt: number, thr: { e: Enemy; d: number }[]) {
     const g0 = this.g, G = this.goal, hurt = u.health.frac < BOT.hurt, stop = () => { m.mx = m.my = 0; m.sprint = false; this.stuckT = 0; this.was = { x: u.x, y: u.y }; };
     const near = thr.length ? thr[0].d : Infinity, gd = G ? D(u, G.at) : 0;
     const reach = this.px(!G ? 1 : G.kind === 'revive' ? 1.2 : G.kind === 'drop' ? 2 : G.kind === 'station' ? 1.6 : G.kind === 'upgrade' ? 7 : 3);
@@ -472,7 +475,7 @@ class Brain {
     let head: number | null = null, route: number | null = null; const G0 = this.ground(), out = !!G0 && !!G && !G0.safe(G0.at(G.at)); // t209: `out`: whoever it follows jumped down somewhere with no way back yet
     const foe = this.foe, gap = foe ? D(foe, u) - this.px(this.ov.bodyM(foe)) : Infinity, knight = this.g.melee.armed(u), charge = knight && !!foe?.alive && !errand && u.health.frac > BOT.spent; // t214
     if (charge) { route = null; if (gap > this.px(1.1)) head = Math.atan2(foe!.y - u.y, foe!.x - u.x); }
-    else if (G && gd > reach && (errand || gd > this.px(BOT.leash) || near > this.px(BOT.keep))) {
+    else if (G && gd > reach && (errand || gd > this.px(this.leash) || near > this.px(this.keep))) {
       head = this.heading(u, G.at, dt);
       if (head != null && isNaN(head)) head = null; // hasn't found the way yet
       else if (head == null || this.tooFar(u, G)) { head = null; if ((this.lost += dt) > 1.5) { this.lost = 0; const k = G.kind === 'revive' ? 'r' + G.pid : G.tower ? 't' + G.tower.uid : G.id; if (k) this.avoid.set(k, 20); this.thinkT = 0; } } else this.lost = 0;
@@ -481,7 +484,7 @@ class Brain {
       if (this.adrift > 4 && this.lead) { this.adrift = 0; const L = this.lead, r = this.px(1.5); for (let k = 0; k < 8; k++) { const q = { x: L.x + Math.cos(k * 0.785) * r, y: L.y + Math.sin(k * 0.785) * r }; if (g0.walkable(q.x, q.y) && !g0.isWaterAt(q.x, q.y) && Math.abs(G0!.heightAt(q.x, q.y) - G0!.heightAt(L.x, L.y)) < 1) { u.x = q.x; u.y = q.y; break; } } } // in a pit with no way out: climbs up to its leader
     }
     // bugs near: score a ring of directions by the room they leave, and by the way it wants to go
-    const keep = this.px(hurt ? BOT.keepHurt : G?.kind === 'revive' ? 2.5 : errand ? 4 : BOT.keep);
+    const keep = this.px(hurt ? this.keepHurt : G?.kind === 'revive' ? 2.5 : errand ? 4 : this.keep);
     if (near < keep && !charge && !(knight && errand && u.health.frac > BOT.spent)) {
       const step = this.px(3), G1 = this.ground(); let bs = -Infinity, ba: number | null = null;
       for (let k = 0; k < 12; k++) {
@@ -489,7 +492,7 @@ class Brain {
         const x = u.x + Math.cos(a) * step, y = u.y + Math.sin(a) * step; let room = Infinity, sum = 0;
         for (const t of thr.slice(0, 8)) { const d = Math.hypot(t.e.x - x, t.e.y - y) / this.px(1); room = Math.min(room, d); sum += 1 / Math.max(1, d); }
         let s = Math.min(room, 14) - sum * 2.5; if (head != null) s += Math.cos(a - head) * (errand ? 4 : 1.5);
-        else if (this.lead) s -= Math.max(0, Math.hypot(this.lead.x - x, this.lead.y - y) / this.px(1) - BOT.leash) * 0.4;
+        else if (this.lead) s -= Math.max(0, Math.hypot(this.lead.x - x, this.lead.y - y) / this.px(1) - this.leash) * 0.4;
         if (G1?.lip(G1.at({ x: u.x + Math.cos(a) * this.px(0.45), y: u.y + Math.sin(a) * this.px(0.45) }))) s -= 5; // the edge of a drop
         if (!this.free(u, a, 2.7)) s -= 3; // a dead end two steps on
         if (s > bs) { bs = s; ba = a; }
@@ -525,14 +528,14 @@ export class BotBrains {
   off = false; private heads = new Map<number, Brain>();
   private foot: Ground | null = null;
   /** El Morro's walking grid, once its real heights are in (elsewhere, and before that, the hive's flow field does) */
-  private ground = () => this.foot;
+  readonly ground = () => this.foot;
   /** ms spent per step, smoothed (tests) */
   ms = 0;
   constructor(private ov: Overrun) {}
   of(p: OvPlayer) { return this.heads.get(p.pid); }
   step(dt: number) {
     const t0 = performance.now(), map = this.ov.g.map;
-    if (!this.off && map.id === 'morro' && hasFine(map) && this.ov.players.some((p) => p.bot && !p.hive)) (this.foot ??= new Ground(this.ov)).update();
+    if (!this.off && map.id === 'morro' && hasFine(map) && (this.ov.guards.busy || this.ov.players.some((p) => p.bot && !p.hive))) (this.foot ??= new Ground(this.ov)).update();
     for (const p of this.ov.players) {
       if (!p.bot || p.hive) continue;
       let b = this.heads.get(p.pid); if (!b) { b = new Brain(this.ov, p, this.ground); this.heads.set(p.pid, b); }

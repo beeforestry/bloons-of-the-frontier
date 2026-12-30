@@ -3,6 +3,7 @@
 // that look is first on the map and is all that is needed from the usual height; top/big/<key>.avif (the pictures alone, full size) when somebody zooms in. A browser too old for
 // AVIF (before 2023 on an iPhone, 2020 elsewhere) keeps the small one. top.json says where the pictures lie on it. The 3/4 paintings stay for the buttons and cards, and stand in if a sheet can't be had.
 import DATA from './top.json';
+import { FLIGHT } from '../data/units';
 import { IMG, dropImg, lazyImg, type Img } from './sprites';
 /** c = poses, n = headings, u = picture px per unit of the model, r = x, y, w, h, ox, oy of every picture, then of every shadow (half size; ox, oy = from the unit's spot on the ground). */
 export interface TopSheet { c: number; n: number; u: number; r: number[] }
@@ -80,7 +81,7 @@ export const HEADS: Record<string, [ahead: number, up: number, flash: boolean]> 
 /** Scouts with a gun: the end of it (units ahead, to the left, up). */
 export const GUNS: Record<string, [number, number, number]> = { sniper_monkey: [3.24, -0.36, 2.08], glue_slinger: [1.9, -0.36, 1.9], super_monkey: [1.0, 0, 2.6] };
 /** The gunship: how high it hovers (px), its mast (units ahead, up), its rotor (units). The buggy: where the gun stands on it, the end of the gun. */
-export const HELI = { fly: 96, mast: [-0.1, 2.85], rotor: 4.1, nose: [4.2, 0.85] } as const;
+export const HELI = { ppu: 15, fly: FLIGHT.px, mast: [-0.1, 3.05], rotor: 4.75, nose: [5.2, 0.6] } as const;
 export const BUGGY = { axis: -1.05, gun: [2.05, 1.9, 1.9], high: 2.22 } as const;
 /** The Scorpion troop is the Bulwark tank in three of its looks. */
 export const SCORPION = [0, 4, 6] as const;
@@ -90,5 +91,5 @@ export const BUILT: Record<string, number> = { hq: 48, supply: 35, reactor: 35, 
 export function towerTop(sprite: string, look: number): { foot: string; head?: string } | null {
   const k = sprite.replace('proc:', ''), id = `${k}_${look}`, head = id + '_head'; if (TOP[head]) return { foot: TOP[id] ? id : 'turret_base_' + look, head }; return TOP[id] ? { foot: id } : null;
 }
-/** Is the tower in this look seen from above (the tank, the gunship and the ship have pictures of their own)? */
-export const fromAbove = (sprite: string, look: number): boolean => !!(towerTop(sprite, look) || (sprite === 'proc:unsc_tank' && TOP['bulwark_' + look]) || (sprite === 'proc:unsc_heli' && TOP['heli_' + look]));
+/** Is the tower in this look seen from above (the tank and the ship have pictures of their own)? */
+export const fromAbove = (sprite: string, look: number): boolean => !!(towerTop(sprite, look) || (sprite === 'proc:unsc_tank' && TOP['bulwark_' + look]));

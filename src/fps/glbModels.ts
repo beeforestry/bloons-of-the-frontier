@@ -227,6 +227,7 @@ export function unitVmGlb(id: string, tier: number): string | undefined {
     case 'marine': return t ? 'gun_vg_rifle_scope' : 'gun_vg_rifle';
     case 'odst': return t ? 'gun_vg_br' : 'gun_vg_smg';
     case 'spartan': return t === 2 ? 'gun_aegis_beam' : 'gun_vg_rifle_scope';
+    case 'skyranger': return ['gun_raider_rotary', 'gun_raider_rotary', 'gun_raider_rotary_cyan'][t];
     case 'warthog': return ['gun_raider_mg', 'gun_raider_rotary', 'gun_raider_rotary_cyan'][t];
     case 'scorpion': return t === 2 ? 'gun_scorpion_cannon_blue' : 'gun_scorpion_cannon';
     default: return undefined;

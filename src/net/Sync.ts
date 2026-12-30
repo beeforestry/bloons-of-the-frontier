@@ -523,6 +523,7 @@ export class Sync {
       ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}), ...(g.rifts.tracks.length ? { RT: g.rifts.snapTracks() } : {}),
       ...(g.webs.shots.length || g.webs.ties.length ? { WB: g.webs.snap() } : {}),
       AL: [...this.allowAlly].filter(([, v]) => v).map(([k]) => k),
+      ...this.blockSnap(),
       PV: g.parked.map((p) => [p.id, p.kind, Math.round(p.x), Math.round(p.y), r1(p.ang), r1(p.hp)]),
     };
     this.deSent = g.deathSeq;
@@ -540,7 +541,8 @@ export class Sync {
     this.last = s; this.snaps++;
     g.syncing = true;
     try {
-      g.speed = s.sp as number; g.paused = !!s.pa; // host pause freezes every mirror
+      g.speed = s.sp as number; g.paused = !!s.pa;
+      if (typeof s.tm === 'number') g.time = s.tm; // GMMG-48: the host's clock drives the day/night cycle everywhere // host pause freezes every mirror
       const [wi, wa, wf, cd, wLeft] = s.w as number[];
       g.waves.index = wi; g.waves.active = !!wa; g.waves.freeplay = !!wf; this.waveCountdown = cd;
       g.waves.remoteLeft = wLeft ?? 1; // older hosts: never offer the early call
@@ -561,6 +563,7 @@ export class Sync {
       this.allowAlly.clear(); for (const p of s.AL as number[]) this.allowAlly.set(p, true);
       if (s.V) this.vs = s.V as Versus['s'];
       if (Array.isArray(s.DE)) this.replayDeaths(s.DE as unknown[][]); // t107 (before the vanished enemies are dropped)
+      if (s.BK) g.blocks.apply(s.BK); if (s.BF) g.blocks.load(s.BF); if (s.CR) g.craters.load(s.CR); // before the towers: one may stand where a structure used to be
       this.syncEnemies(s.E as unknown[][]);
       this.syncTowers(s.T as unknown[][]);
       this.syncSquads(s.S as unknown[][]);
@@ -586,7 +589,7 @@ export class Sync {
     for (const row of DE) {
       const [uid, id, ci, dx, dy, fl, x, y, ang] = row as [number, string, number, number, number, number, number, number, number];
       const e = this.h2l.get(uid) as Enemy | undefined;
-      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4) });
+      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4), time: g.time, ...(e?.ov.alt != null ? { alt: e.ov.alt } : {}) });
     }
   }
   private syncEnemies(E: unknown[][]) {
@@ -624,7 +627,7 @@ export class Sync {
     }
     for (const list of [g.enemies, g.allies]) for (const e of list) {
       const u = this.l2h.get(e);
-      if (e.alive && (u === undefined || !seen.has(u))) { e.alive = false; g.fx({ kind: 'pop', x: e.x, y: e.y, r: e.data.radius, color: e.data.color, dur: 0.3 } as never); if (u !== undefined) this.h2l.delete(u); }
+      if (e.alive && (u === undefined || !seen.has(u))) { e.alive = false; g.fx({ kind: 'pop', x: e.x, y: e.y, r: e.data.radius, color: e.data.color, dur: 0.3, ...(e.data.family === 'bloon' ? { balloon: e.data.id } : {}) } as never); if (u !== undefined) this.h2l.delete(u); }
     }
     g.enemies = g.enemies.filter((e) => e.alive && !e.ally);
     g.allies = g.allies.filter((e) => e.alive);
@@ -758,6 +761,12 @@ export class Sync {
     for (const p of g.pickups) { const u = this.l2h.get(p); if (u === undefined || !seen.has(u)) p.alive = false; }
     g.pickups = g.pickups.filter((p) => p.alive);
   }
+  /** Walls and structures: what just broke (BK), and every couple of seconds all that is damaged (BF), for whoever joined late. Craters (CR) go whole, when they change and with BF. */
+  private blockSnap(): { BK?: unknown; BF?: unknown; CR?: unknown } {
+    const b = this.g.blocks, ev = b.drain(), full = this.blockN++ % 24 === 0, all = full ? b.state() : null, dug = this.g.craters.drain() ?? (full ? this.g.craters.state() : null);
+    return { ...(ev.length ? { BK: ev } : {}), ...(all ? { BF: all } : {}), ...(dug ? { CR: dug } : {}) };
+  }
+  private blockN = 0;
   private syncObstacles(O: number[]) {
     const g = this.g;
     O.forEach((hp, i) => { const o = g.obstacles[i]; if (!o) return; if (hp < 0 && o.alive) g.clearObstacle(o); else if (hp >= 0) o.hp = hp; });
