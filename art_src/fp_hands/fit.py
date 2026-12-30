@@ -90,7 +90,7 @@ def byhand(side, a, thumb, arm, elbow, what, at):
 def free():
     hook = lambda D: (D[1, :3].mean(0) + D[2, :3].mean(0)) / 2 # inside the crook of first and second finger, the arrow between them
     return {'bow.draw': byhand('R', [0.55, -0.35, 0, 0.5, 0.5, 0.05, 0.12, 1.45, 0.75, 0.02, 0.10, 1.5, 0.8, -0.03, 0.12, 1.5, 0.8, 0, 0.7, 1.5, 0.9], [0, 1, 0.05], [0.42, -0.10, 0.9], [0.24, -0.10, 0.36], hook, [0.0, 0.0, 0.001]),
-            'musket.rod': byhand('R', [0.55, -0.15, 0, 0.55, 0.6, 0, 0.95, 1.35, 0.7, 0, 1.0, 1.4, 0.7, 0, 1.05, 1.4, 0.7, 0, 1.1, 1.4, 0.7], [0, 0.1, -1], [0.72, -0.55, 0.42], [0.80, -0.80, 0.85], lambda D: D[2, :4].mean(0), [-0.012, -0.030, 0.03])}
+            'musket.rod': byhand('R', [0.55, -0.15, 0, 0.55, 0.6, 0, 0.95, 1.35, 0.7, 0, 1.0, 1.4, 0.7, 0, 1.05, 1.4, 0.7, 0, 1.1, 1.4, 0.7], [0, 0.1, -1], [0.72, -0.55, 0.42], [1.05, -1.75, 1.25], lambda D: D[2, :4].mean(0), [-0.012, -0.030, 0.03])}
 if __name__ == '__main__':
     js = jobs(sys.argv[1]); want = sys.argv[2:]; js = [j for j in js if not want or any(j[0].startswith(w) for w in want)]; res = {}; C = HERE + '/poses.json'
     if os.path.exists(C): res = json.load(open(C))
