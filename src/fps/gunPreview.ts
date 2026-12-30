@@ -5,6 +5,7 @@ import { fpGun, type FpGunKind, type GunLook } from './fpGuns';
 
 export function gunPreview(cv: HTMLCanvasElement): { show(l: GunLook, kind?: FpGunKind): void; dispose(): void } | null {
   let r: THREE.WebGLRenderer; try { r = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true }); } catch { return null; }
+  r.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('shaderlog'); // GMMG-49
   r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
   const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 2, 0.05, 10), pm = new THREE.PMREMGenerator(r), env = pm.fromScene(new RoomEnvironment(), 0.03); s.environment = env.texture; s.environmentIntensity = 1.15; pm.dispose();
   const key = new THREE.DirectionalLight(0xfff0d8, 4.2), rim = new THREE.DirectionalLight(0x9fd8ff, 3); key.position.set(-1.4, 1.6, 1.2); rim.position.set(1.6, 0.8, -1.6); s.add(key, rim);

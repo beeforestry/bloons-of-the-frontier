@@ -546,4 +546,6 @@ export interface ManualCtl { /** t237: still behind the loading curtain */ load?
   /** t214 sword fighting: blows asked for so far and what the last one was (index into BLOWS), guard held up, sword in hand (soldiers) */
   atk?: number; atkK?: number; guard?: boolean; sword?: boolean;
   /** Player id controlling it. */
-  pid?: number; }
+  pid?: number;
+  /** The autopilot is steering while that player is on the tactical map (overrun/autopilot.ts). */
+  auto?: boolean; }

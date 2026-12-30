@@ -70,6 +70,8 @@ import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93';
 import { CITY_LIGHTS, oldSanJuan } from './oldsj';
+import { DayCycle3D } from './daycycle3d';
+import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
 import { osmBuildings, type OsmSet } from './osmBuildings';
 import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
 import { BOARD_M, TOWER_SOLID_M, buildingHalf } from '../game/Game';
@@ -125,6 +127,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShotFx, type ShotWorld } from './shots';
 import { Vfx3D } from './vfx3d';
+import { CombatQueue } from '../core/combatFx';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Look } from './grade';
@@ -489,6 +492,9 @@ export class Possess {
       this.root.appendChild(rot);
     }
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    // GMMG-49: in production don't ask the driver for every program's info log on its first use (it waits for the compile and froze
+    // frames for seconds when the day/night change brought new programs). Kept in dev, or with ?shaderlog.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('shaderlog');
     this.perf = new Perf(this.renderer); gfxChunks(this.gfx.on);
     this.pr = this.prMax = Math.min(devicePixelRatio, this.gfx.preset === 'ultra' ? 2 : this.touch ? 1.25 : 1.75);
     if (this.gfx.on.dynres && !new URLSearchParams(location.search).get('fpq')) { let k = 1; try { k = +(localStorage.getItem(this.scaleKey) ?? 1); } catch { /* private browsing */ } if (k > 0.2 && k < 1) this.pr = Math.max(0.6, this.prMax * k); } this.renderer.setPixelRatio(this.pr);
@@ -659,14 +665,14 @@ export class Possess {
       this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', clear: !(morroN && g.overrun?.hiveRounds),
         lighthouse: morroN ? [LIGHTHOUSE[0] * S, null, LIGHTHOUSE[1] * S] : B, far: !!B, clouds: this.clouds, ocean: this.ocean, spray: this.spray });
     }
-    if (this.night) { const q = this.vm.quality; this.lamps = new Lamps(scene, this.camera, q === 'low' ? 0 : q === 'high' && !this.touch ? 2 : 1, this.undead); } // t216
+    { const q = this.vm.quality; this.lamps = new Lamps(scene, this.camera, q === 'low' ? 0 : q === 'high' && !this.touch ? 2 : 1, this.undead); } // t216
     const fl = scene.getObjectByName('floor'); if (fl) fl.receiveShadow = true;
     // t80: El Morro's real walls (fine lidar fort mesh, garitas, lighthouse, plaza) — everything seated on it waits for it
     const morro = g.map.id === 'morro' && !!T;
     const cabras = this.isCabras;
     const fortP: Promise<unknown> = morro ? loadFort().then((f) => this.addFort(f)).catch((e) => { console.warn('fort3d', e); this.fortFailed = true; })
       : cabras ? loadCabras().then((f) => this.addCabras(f)).catch((e) => { console.warn('cabras3d', e); this.fortFailed = true; }) : Promise.resolve();
-    if (g.light === 'night' && !this.undead) void fortP.finally(() => { // t215: lamps round the base
+    if (!this.undead) void fortP.finally(() => { // t215: lamps round the base (GMMG-48: always built, shown once it gets dark)
       if (!this.alive) return; const o = (buildingHalf({ isHQ: true }, !!g.overrun) + 0.9) / S, p = (buildingHalf({ isHQ: false }, !!g.overrun) + 0.7) / S;
       this.night?.addLamps([[g.hq.x + o, g.hq.y + o], [g.hq.x - o, g.hq.y - o], [g.hq.x - o, g.hq.y + o], [g.hq.x + o, g.hq.y - o], ...g.pads.map((q): [number, number] => [q.x - p, q.y - p])]);
     });
@@ -1203,6 +1209,14 @@ export class Possess {
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
     this.shotFx = new ShotFx(this.scene, this.fewFx);
     this.vfx = new Vfx3D(this.scene, !this.gfx.on.particles ? 'low' : this.vm.quality, this.touch);
+    this.g.combatFx ??= new CombatQueue();
+    this.fxCombatCur = this.g.combatFx.seq;
+    this.shotFx.vfx = this.vfx;
+    this.shotFx.onStart = (p, at, toward) => {
+      const from = this.shotFrom(p.origin.x, p.origin.y);
+      if (from?.own || at.distanceToSquared(this.camera.position) > 140 * 140) return; // own gun: the existing viewmodel star flash
+      this.vfx.muzzle(at, toward, p.o.kind === 'laser' ? '#ff4545' : p.o.kind === 'rail' ? '#7ec8ff' : p.o.kind === 'tesla' ? '#9fe7ff' : '#ffd784', p.o.kind === 'shell' || p.o.kind === 'missile');
+    };
     this.bitMesh = new THREE.InstancedMesh(chipGeo(), new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, flatShading: true }), 500);
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
@@ -1527,7 +1541,7 @@ export class Possess {
       <div class="ps-hud">
         <div class="ps-blood" id="ps-blood"></div><div class="ps-ddir" id="ps-ddir"></div><div class="ps-cross" id="ps-cross"><s class="t"></s><s class="b"></s><s class="l"></s><s class="r"></s><em class="hm"><u></u><u></u><u></u><u></u></em></div>
         <div class="ps-top"><span class="ps-tag">${this.ovr ? '🪲 OVERRUN' : '👁 POSSESSED'}</span><span class="ps-chip">🌊 Wave <b id="ps-wave"></b></span>
-          <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span>${!this.ovr && !mon ? '<button class="ps-chip ps-go" id="ps-go" hidden></button><span class="ps-chip ps-next" id="ps-next" hidden></span>' : ''}${this.g.light === 'night' && !mon && !this.touch ? `<span class="ps-chip${Lamps.on ? '' : ' off'}" id="ps-lamp">🔦 <b>L</b></span>` : ''}</div>
+          <span class="ps-chip">🏰 HQ <b id="ps-hq"></b><span class="ps-bar"><b id="ps-hqb"></b></span></span><span class="ps-chip">💰 <b id="ps-cash"></b></span><span class="ps-chip">🎯 <b id="ps-hits">0</b> hits</span><span class="ps-chip ps-clock" id="ps-clock" title="Time of day"></span>${!this.ovr && !mon ? '<button class="ps-chip ps-go" id="ps-go" hidden></button><span class="ps-chip ps-next" id="ps-next" hidden></span>' : ''}${!mon && !this.touch ? `<span class="ps-chip${Lamps.on ? '' : ' off'}" id="ps-lamp" hidden>🔦 <b>L</b></span>` : ''}</div>
         <div class="ps-btns"><button id="ps-bug" title="Report a bug (F8) · Reportar un error">🐞</button><button id="ps-pause" title="Pause">⏸</button><button class="ps-exit" id="ps-exit">${this.ovr ? (this.touch ? '🗺 Map' : '🗺 Tactical map (E/Tab)') : '⏏ Exit (Esc/E)'}</button>${this.ovr ? '<button id="ps-leave" title="Leave the match" aria-label="Leave the match">✕<span> Exit</span></button>' : ''}</div>
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} ${mon.fly ? '' : ` · ${mon.hit ? 'club' : 'bite'} ${RISEN.bite}`}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : this.ovr && !this.isTower ? 'H controls · P pause' : `${this.isTower ? 'Stationary turret' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞ · H controls`}</small></div>
@@ -1537,7 +1551,7 @@ export class Possess {
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
-      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}${this.g.light === 'night' ? `<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp">🔦</button>` : ''}<button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
+      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp" hidden>🔦</button><button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div><div class="row"><button class="btn" id="ps-gfx">Graphics</button></div>${this.touch ? '' : '<div class="ps-keys"></div>'}</div></div>`);
     this.keyPanel(); if (keysHidden()) this.root.querySelector('.ps-help')!.classList.add('gone'); // t237
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
@@ -2062,6 +2076,7 @@ export class Possess {
     const x = e.x * S, z = e.y * S, y = this.ey(e), bloon = e.data.family === 'bloon';
     const col = bloon ? enemyCol(e) : ICHOR[e.data.id] ?? 0x9bd34a;
     this.burst(x, y, z, col, bloon ? 3 : 6, 0.3);
+    if (e.alive) this.vfx?.impact(x, y, z, '#' + col.toString(16).padStart(6, '0'));
     if (!bloon) this.impacts.puff(new THREE.Vector3(x, y, z), col, 0.35, 0.35, 0.3);
   }
   /** t137: true line of sight from the eye to a bug's body (its middle or its top), through the BVH-indexed world. */
@@ -2116,7 +2131,8 @@ export class Possess {
         if (this.g.isWaterAt(p.x / S, p.z / S)) { this.impacts.puff(p, 0xdff3ff, 0.3, 0.5, 1.4); return; } // splash
         const gh2 = (x: number, z: number) => standH(this.g.map, x / S, z / S), e = 0.3;
         const nrm = new THREE.Vector3(gh2(p.x - e, p.z) - gh2(p.x + e, p.z), 2 * e, gh2(p.x, p.z - e) - gh2(p.x, p.z + e)).normalize();
-        this.impacts.ground(p, 0xb9a37e, 0.16, nrm); return;
+        this.impacts.ground(p, 0xb9a37e, 0.16, nrm);
+        this.vfx?.impact(p.x, p.y + 0.1, p.z, '#d8c4a0', true); return;
       }
     }
   }
@@ -2350,10 +2366,43 @@ export class Possess {
   private warm(): boolean {
     if (this.curtainDone) return (this.warmed = true);
     if (this.warming || !this.worldReady || this.vm.kind === 'box') return false;
-    this.warming = true; const r = this.renderer, rt = r.getRenderTarget(); if (this.composer) r.setRenderTarget(this.composer.readBuffer);
-    let left: THREE.Material[] = []; try { left = [...(r.compile(this.scene, this.camera) as unknown as Iterable<THREE.Material>)]; } catch (e) { console.warn('[possess] warm', e); } r.setRenderTarget(rt);
+    this.warming = true; const r = this.renderer, rt = r.getRenderTarget(), cube = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+    type Prog = { isReady(): boolean; program?: unknown };
+    type Props = { currentProgram?: Prog; programs?: Map<string, Prog> };
+    let left: [THREE.Material, Prog][] = [];
+    const compiled = new Set<Prog>();
+    const compile = () => {
+      for (const m of r.compile(this.scene, this.camera) as unknown as Iterable<THREE.Material>) {
+        const p = (r.properties.get(m) as Props).currentProgram;
+        if (p && !compiled.has(p)) { compiled.add(p); left.push([m, p]); }
+      }
+    };
+    try {
+      if (this.composer) r.setRenderTarget(this.composer.readBuffer);
+      // GMMG-49: night lights remain hidden by day, so daytime materials pay no extra per-pixel cost.
+      // Prepare the alternate day/night light setup behind the curtain; three keeps both programs on each material.
+      const g = this.cycle3d ? this.night?.group : undefined;
+      if (g && !this.ctxLost) {
+        const tops: THREE.Object3D[] = [g, ...this.cycleBaseLamps], was = tops.map((o) => o.visible), lit = this.g.dayMix.n > 0.3;
+        try {
+          for (const o of tops) o.visible = !lit;
+          try { compile(); } catch (e) { console.warn('[possess] warm day/night', e); }
+        } finally { tops.forEach((o, i) => { o.visible = was[i]!; }); }
+      }
+      compile();
+    } catch (e) { console.warn('[possess] warm', e); }
+    finally { r.setRenderTarget(rt, cube, mip); compiled.clear(); }
     // three's own compileAsync throws from a timer when a material goes away while it waits (you left, a placeholder model was swapped)
-    const wait = () => { if (!this.alive) { this.warming = false; return; } left = left.filter((m) => { const p = (r.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram; return !!p && !p.isReady(); }); if (left.length) setTimeout(wait, 15); else this.warmed = true; };
+    const wait = () => {
+      if (!this.alive) { this.warming = false; return; }
+      if (this.ctxLost) { left = []; }
+      else left = left.filter(([m, p]) => {
+        const props = r.properties.get(m) as Props;
+        let kept = false; if (props.programs) for (const q of props.programs.values()) if (q === p) { kept = true; break; }
+        return kept && !p.isReady();
+      });
+      if (left.length) setTimeout(wait, 15); else this.warmed = true;
+    };
     setTimeout(wait, 15);
     return false;
   }
@@ -2726,7 +2775,23 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (round) F.beam(a, b, 0xffb84a, c === '#fff6d0' ? 0.11 : 0.06, c === '#fff6d0' ? 0.16 : 0.11, 'streak');
       else F.beam(a, b, col, Math.min(0.3, Math.max(0.13, (e.width ?? 3) * 0.028)), Math.max(0.14, e.dur ?? 0.1), jag ? 'bolt' : 'beam', !!from?.own && !this.isTower);
       if (jag) this.vfx.arc(a, b, g.reduceFlash ? 0.5 : 1);
+      else if (e.shot) {
+        this.vfx.reduceFlash = !!g.reduceFlash;
+        if (!round) {
+          // Replace the legacy beam just added for this shot; render energy shots in the pooled system.
+          F.dropLastBeam();
+          this.vfx.tracer(a, b, col, Math.min(0.3, Math.max(0.1, (e.width ?? 3) * 0.028)), Math.max(0.14, e.dur ?? 0.1), false);
+        }
+        if (from && !from.own && a.distanceToSquared(this.camera.position) < 140 * 140)
+          this.vfx.muzzle(a, b, round ? '#ffd784' : '#' + col.toString(16).padStart(6, '0'), (e.width ?? 2) >= 3 && c === '#ffb35a');
+        if (e.ix != null && e.iy != null && !from?.own) {
+          const L = Math.hypot(e.x2 - e.x, e.y2 - e.y), f = L > 0 ? Math.min(1, Math.hypot(e.ix - e.x, e.iy - e.y) / L) : 1;
+          const hit = a.clone().lerp(b, f);
+          if (hit.distanceToSquared(this.camera.position) < 140 * 140) this.vfx.impact(hit.x, hit.y, hit.z, round ? '#ffe0a0' : c.startsWith('#') ? c : '#ffe0a0');
+        }
+      }
     }
+    this.syncCombatFx();
     this.shotEnds.length = 0;
     F.update(g.paused ? 0 : dt, g.projectiles, this.shotWorld, (k, x, y, z) => {
       this.shotEnds.push(new THREE.Vector3(x, y, z));
@@ -2745,6 +2810,44 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.vfx.explosion(x, by, z, (e.r ?? 30) * S * 0.8, e.kind !== 'boom', g.reduceFlash ? 0.45 : 1, gh(e.x, e.y));
     }
   }
+  private fxCombatCur = -1;
+  /** Cosmetic impacts and balloon bursts that are not ordinary death events. */
+  private syncCombatFx() {
+    const g = this.g, Q = g.combatFx, c = this.camera.position;
+    if (!Q) return;
+    if (this.fxCombatCur < 0 || this.fxCombatCur > Q.seq) this.fxCombatCur = Q.seq;
+    for (const e of Q.items) {
+      if (e.seq <= this.fxCombatCur) continue;
+      if (g.time - e.time > 0.75) continue;
+      const x = e.x * S, z = e.y * S;
+      if ((x - c.x) ** 2 + (z - c.z) ** 2 > 140 * 140) continue;
+      const gh = standH(g.map, e.x, e.y);
+      if (e.type === 'pop') {
+        const burst = e.kind.endsWith(':burst'), data = ENEMIES[burst ? e.kind.slice(0, -6) : e.kind];
+        if (!data) continue;
+        const y = e.alt ?? gh + enemyY({ data } as unknown as Enemy);
+        this.vfx.balloonPop(x, y, z, data, false, 'normal', gh, burst);
+      } else if (e.type === 'start' && e.projectile && !e.projectile.alive) {
+        // The shot was fired and ended between two rendered frames.
+        const from = this.shotFrom(e.x, e.y);
+        if (from && !from.own) {
+          const to = new THREE.Vector3(e.x2 * S, from.p.y, e.y2 * S);
+          this.vfx.muzzle(from.p, to, e.color, e.kind === 'shell' || e.kind === 'missile');
+          if (e.kind === 'bullet' || e.kind === 'flak') this.vfx.tracer(from.p, to, 0xffc45a, 0.1, 0.1, true);
+        }
+      } else if (e.type === 'impact') {
+        let y = e.alt ?? gh + 1.3;
+        // Match the height of the projectile drawn by ShotFx when it is still available.
+        for (const pr of g.projectiles) {
+          if (pr.o.kind !== e.kind || Math.abs(pr.x - e.x) > 0.01 || Math.abs(pr.y - pr.height - e.y) > 0.01) continue;
+          const at = this.shotFx.at(pr); if (at) { y = at.y; break; }
+        }
+        this.vfx.impact(x, y, z, e.color);
+      }
+    }
+    this.fxCombatCur = Q.seq;
+  }
+
   /** Height of a chain-lightning joint: the body standing there, else chest height. */
   private shotEndY(x: number, y: number) { let b: Enemy | null = null, bd = 26; for (const e of this.g.enemies) { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; b = e; } } return b ? this.ey(b) : standH(this.g.map, x, y) + 1.4; }
   /** t103: floating status badges (drop / flame / snowflake / bolt / ice / steam) over the nearest enemies that carry one. */
@@ -2893,6 +2996,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
       D.updateMatrix();
       this.deathParts.spawn(parts, D.matrix, d.dx, d.dy, d.cause, d.boss, gh + 0.05);
+    }
+    if (bloon) {
+      this.vfx.reduceFlash = !!this.g.reduceFlash;
+      this.vfx.balloonPop(x, d.alt ?? y, z, data, d.layer, d.cause, gh);
+      return;
     }
     // t135 Part 2: ragdoll-style death for bugs / monsters (Rapier), plus physical debris on explosions
     const n = d.layer ? 5 : d.boss ? 30 : 8, py = bloon ? y : gh + 0.6;
@@ -3191,10 +3299,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.beeStripeMesh.count = nbBee; this.beeStripeMesh.instanceMatrix.needsUpdate = true;
     this.beeWingMesh.count = nwBee; this.beeWingMesh.instanceMatrix.needsUpdate = true;
     this.syncStations(dt); this.syncGates(dt); this.esplanade?.update(dt);
+    this.tickCycle(dt);
     if (this.night) {
-      this.night.update(dt); this.syncLamps(dt);
+      this.night.update(dt);
+    }
+    if (this.lamps) { this.syncLamps(dt);
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
-      if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
+      if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night?.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
     }
     { const fdt = dt * this.cfeel.timeScale; this.casings.update(fdt); this.impacts.update(fdt, this.camera); this.sparks.update(fdt);
       this.smoke.update(fdt, this.camera, this.isBug ? null : this.flash.getWorldPosition(this.v3s), (this.firing || this.padFire) && !this.g.paused, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality); }
@@ -3214,7 +3325,20 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.ring.position.set(me.x * S, standH(g.map, me.x, me.y) + 0.06, me.y * S); this.ring.scale.set(r, 1, r);
   }
   /** t216: flashlights at night: yours on your gun, and the ones of the other players and AI squadmates. */
-  private lamps: Lamps | null = null; private static readonly noLamps: MateLamp[] = [];
+  private lamps: Lamps | null = null; private cycle3d: DayCycle3D | null = null; private cycleBaseLamps: THREE.Object3D[] = []; private lampShown = false;
+  /** GMMG-48: follow the match clock through the day. */
+  private tickCycle(dt: number) {
+    if (this.isWar) return;
+    if (!this.cycle3d) {
+      const g = this.g, startedNight = !!this.night;
+      this.cycle3d = new DayCycle3D({ scene: this.scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, ocean: this.ocean, spray: this.spray, clouds: this.clouds,
+        env: () => this.envRT, nightGroup: this.night?.group ?? null, startedNight, low: this.touch || this.vm.quality === 'low', clearNight: !(g.map.id === 'morro' && !!g.overrun?.hiveRounds), lamps: this.cycleBaseLamps, hemiBoost: !this.gfx.on.env && this.vm.quality !== 'low' ? 1.4 : 1 });
+    }
+    const m = this.g.dayMix; this.cycle3d.update(dt, m);
+    const dark = m.n > 0.45;
+    if (dark !== this.lampShown) { this.lampShown = dark; for (const id of ['ps-lamp', 'ps-tlamp']) { const el = this.root.querySelector<HTMLElement>('#' + id); if (el) el.hidden = !dark; } }
+    const chip = this.root.querySelector<HTMLElement>('#ps-clock'); if (chip) { const txt = `${PHASE_ICON[m.phase]} ${PHASE_NAME[m.phase]}`; if (chip.textContent !== txt) chip.textContent = txt; }
+  } private static readonly noLamps: MateLamp[] = [];
   private syncLamps(dt: number) {
     if (!this.lamps) return; const me = this.obj, L: MateLamp[] = [];
     for (const u of this.g.units) {
@@ -3223,7 +3347,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       L.push({ x: x + Math.cos(a) * f, y: (u.data.flies ? this.airOf(u) : standH(this.g.map, u.x, u.y)) + (veh ? 1 : 1.36), z: z + Math.sin(a) * f, yaw: a, big: veh });
     }
     const d = this.ray.ray.direction, ground = d.y < -0.03 ? 1.7 / -d.y : 99;
-    this.lamps.update(this.g.paused ? 0 : dt, this.spec || !me.alive || this.isBug ? 0 : this.isTower ? LAMP.tower : 1, Math.min(this.wall?.dist ?? 99, ground), L.length ? L : Possess.noLamps);
+    this.lamps.update(this.g.paused ? 0 : dt, this.spec || !me.alive || this.isBug || (!this.isWar && this.g.dayMix.n < 0.45) ? 0 : this.isTower ? LAMP.tower : 1, Math.min(this.wall?.dist ?? 99, ground), L.length ? L : Possess.noLamps);
   }
   private lampToggle() {
     if (!this.lamps || this.isBug || this.spec) return; const on = this.lamps.toggle(); this.g.sfx('select');

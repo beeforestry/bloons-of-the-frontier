@@ -33,6 +33,8 @@ export const BOOM_TURN = 3.1;
 export class Projectile {
   x: number; y: number; vx: number; vy: number; angle: number;
   alive = true; life = 2.2; spin = 0;
+  /** Cosmetic bookkeeping only. */
+  fxStarted = false; fxSplinter = false;
   private hit = new Set<Enemy>();
   private pierce: number;
   private lobT = 0; private sx: number; private sy: number;
@@ -130,6 +132,8 @@ export class Projectile {
       if (o.track && this.hit.size === 0) { g.stats.projHits++; if (o.aimed) g.stats.projAimHits++; }
       this.hit.add(e); if (o.frag && this.hit.size === 1 && !this.burstDone) { this.burstDone = true; g.splinter(o, this.x, this.y, o.splash ? null : e); }
       if (o.splash) { this.alive = false; g.splash(this.x, this.y, o.splash, o.damage, o.type, this.origin, o.kind === 'flak' ? 'boom_fire' : o.kind.startsWith('acid') ? 'acid' : 'boom', o.hit, o.slow); if (o.pool) g.acidPool(this.x, this.y, o.pool, o.slow, o.type, o.hit); return; }
+      if (g.combatFx && (o.kind === 'bullet' || o.kind === 'dart' || o.kind === 'arrow' || o.kind === 'shuriken' || o.kind === 'laser' || o.kind === 'rail'))
+        g.recordCombat({ type: 'impact', x: this.x, y: this.y - this.height, kind: o.kind, color: e.data.family === 'bloon' ? e.data.color : '#ffe0a0', alt: e.ov.alt });
       e.takeDamage(g, o.damage, o.type, this.origin, o.hit);
       if (o.slow) { e.slowAmt = Math.max(e.slowAmt, o.slow); e.slowT = 1.6; e.markSlow(g); }
       if (o.pool) g.acidPool(e.x, e.y, o.pool, o.slow, o.type, o.hit);

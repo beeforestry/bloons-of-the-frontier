@@ -682,8 +682,18 @@ In first person a shot only hits what the crosshair is on. Aim assist (`AIM_ASSI
 - A shot at the bug under the crosshair is for that bug (`mark`); the ones beside the line are only hit if it touches them as drawn (`tight`, `Game.slim`). A miss flies on to where the crosshair meets the ground (`skim`) and hits only who it passes through on the way.
 - Blades, the Tesla Coil and the Snapjaw reach what is within 40° of where you look, never behind you. Bees fly where you point and only chase what you aimed at. Mortar and glue lobs land where you point; a glaive's curve crosses the crosshair.
 - Shots leave on your line of sight, not from the 2D sprite's muzzle.
-- Losing the window or the pad lets go of the trigger, and your survivor holds fire while you are on the tactical map.
+- Losing the window or the pad lets go of the trigger. On the tactical map the troop AI's free auto-aim stays off; the autopilot below defends your survivor instead.
 - Tests: `npm run test:aim`, `npx tsx tests/manual_weapons.ts`.
+
+## Autopilot on the tactical map
+In survival your character goes on defending itself while you look at the tactical map (`src/overrun/autopilot.ts`). It is the AI squadmates' head (`bots.ts`) on your own survivor, so it aims, reloads and is stopped by walls like a person.
+
+- It shoots at what comes within 20 m, what is about to shoot, and whatever hurt it in the last 6 seconds, with the weapon you left in its hands. Kills and ★ are yours.
+- It steps back from bugs and out of a boss's red zone or a falling bomb, stays within about 6 m of the spot where you left it and goes back there. A vehicle stays parked. On El Morro it only moves while the host is in first person: the fort's real walls are not loaded otherwise.
+- It never spends ★, builds, starts a revive (one you began goes on), opens a drop or uses an ability.
+- Back in first person it is yours at once: `Game.possessCtl` drops whatever the autopilot was doing. The shop panel on the map says how it is doing.
+- Online the host runs it for every player on their map. A player who is a monster is played by the hive's AI meanwhile, as before.
+- The numbers are in `GUARD`. Test: `npm run test:autopilot`.
 
 ## Playable monsters (t209, t211)
 Survivors run at about 5 m/s, so every monster now keeps up when it runs (Shift, L3 or RUN on touch).
