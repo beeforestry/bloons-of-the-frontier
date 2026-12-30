@@ -77,7 +77,7 @@ export class Powers {
     for (const w of this.warns) { if (!w.e.alive || w.dur - w.t < 0.3) continue; const z = this.zone(w), dx = u.x - z.x, dy = u.y - z.y, r = z.r + this.px(extraM);
       if (!z.len) { if (Math.hypot(dx, dy) < r) return Math.hypot(dx, dy) < 1 ? z.ang : Math.atan2(dy, dx); continue; }
       const along = dx * Math.cos(z.ang) + dy * Math.sin(z.ang), off = dy * Math.cos(z.ang) - dx * Math.sin(z.ang); if (along > 0 && along < z.len && Math.abs(off) < r) return z.ang + (off >= 0 ? 1 : -1) * Math.PI / 2; }
-    for (const f of this.falls()) { const dx = u.x - f.x, dy = u.y - f.y; if (Math.hypot(dx, dy) < f.r + this.px(extraM)) return Math.atan2(dy, dx || 0.01); }
+    for (const f of [...this.falls(), ...this.g.levi.marks()]) { const dx = u.x - f.x, dy = u.y - f.y; if (Math.hypot(dx, dy) < f.r + this.px(extraM)) return Math.atan2(dy, dx || 0.01); }
     return null;
   }
   /** Shake the view of whoever is near (x, y): full strength up close, nothing from `far` metres. */

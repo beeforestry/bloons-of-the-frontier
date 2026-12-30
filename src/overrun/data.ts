@@ -48,14 +48,14 @@ export const OV_MONSTERS: OvMonster[] = [
 ];
 /** t237: hunts only on the hive's own side (nobody turns into it): the last of the bosses. */
 export const OV_WILD: OvMonster[] = [
-  { id: 'boss_leviathan', name: 'Hive Leviathan', hp: 18000, mps: 3.9, run: 6.4, bite: 60, every: 1.5, icons: ['💥', '🥚'], ability: 'Ground smash', abilCd: 8, ability2: 'Hatch chargers', abil2Cd: 20, ability3: 'Shockwaves', abil3Cd: 13, blurb: '', portrait: 'assets/v3/boss_leviathan.webp', boss: true },
+  { id: 'boss_leviathan', name: 'Hive Leviathan', hp: 18000, mps: 2.1, run: 3.2, bite: 60, every: 1.5, icons: ['💥', '🥚'], ability: 'Ground smash', abilCd: 13, ability2: 'Hatch chargers', abil2Cd: 24, ability3: 'Shockwaves', abil3Cd: 19, blurb: '', portrait: 'assets/v3/boss_leviathan.webp', boss: true },
 ];
-/** t237: the hive's bosses take turns, in this order (a timed match starts anywhere but at the last). */
-export const BOSS_ROTA = ['boss_weaver', 'bile_titan', 'boss_worms', 'boss_scarab', 'boss_zeppelin', 'boss_dreadnought', 'boss_leviathan'] as const;
+/** t237: the hive's bosses take turns, in this order (a timed match starts anywhere). t258: the Leviathan is not among them: it only comes at the end. */
+export const BOSS_ROTA = ['boss_weaver', 'bile_titan', 'boss_worms', 'boss_scarab', 'boss_zeppelin', 'boss_dreadnought'] as const;
 export const BOSS_CALL: Record<string, string> = {
   boss_worms: '🪱 THE WORM KING crawls out of the ground! Every piece you tear off hunts on its own',
   bile_titan: '🧪 A BILE TITAN is coming. Stay out of its acid!', boss_scarab: '🔴 HEAVY SCARAB WALKER! Step off its aiming line or get behind a wall',
-  boss_zeppelin: '🎈 BALLOON ZEPPELIN overhead! It bombs and rams', boss_dreadnought: '🪨 ZOMBIE DREADNOUGHT! Keep away from its fists', boss_leviathan: '👁 THE HIVE LEVIATHAN HAS COME FOR YOU',
+  boss_zeppelin: '🎈 BALLOON ZEPPELIN overhead! It bombs and rams', boss_dreadnought: '🪨 ZOMBIE DREADNOUGHT! Keep away from its fists', boss_leviathan: '👁 THE HIVE LEVIATHAN! Watch the red marks: its feet crush everything',
 };
 /** t237: a boss's big blow kills a survivor or wrecks a tower outright. Seconds its red danger zone lies on the ground before it lands (other powers: BOSS_WINDUP),
  *  and for a boss a player controls. */
@@ -82,9 +82,9 @@ export const SAFE_S = 10;
 /** t211: bosses (yours, the AI's and the Hive Brute) heal by themselves once nobody has hurt them for `wait` s: `rate` of their health a second. */
 export const BOSS_REGEN = { wait: 5, rate: 0.02 };
 /** t197: boss abilities (metres / damage): acid patch ahead, laser line, smash around. */
-export const BOSS_ABIL = { acidAheadM: 9, acidM: 6, acidDmg: 38, laserM: 30, laserWideM: 1.6, laserDmg: 50, smashM: 8, bigSmashM: 12, smashDmg: 48 } as const;
+export const BOSS_ABIL = { acidAheadM: 9, acidM: 6, acidDmg: 38, laserM: 30, laserWideM: 1.6, laserDmg: 50, smashM: 8, bigSmashM: 14, smashDmg: 48 } as const;
 /** t210: the giants' steps: damage per footfall walking / running, a foot every `strideM`, reaching `reachM` past the body. */
-export const STOMP: { strideM: number; reachM: number } & Record<string, { walk: number; run: number } | undefined> = { strideM: 3.1, reachM: 1.5, bile_titan: { walk: 5, run: 9 }, boss_leviathan: { walk: 8, run: 12 }, boss_dreadnought: { walk: 7, run: 11 } } as never;
+export const STOMP: { strideM: number; reachM: number } & Record<string, { walk: number; run: number } | undefined> = { strideM: 3.1, reachM: 1.5, bile_titan: { walk: 5, run: 9 }, boss_dreadnought: { walk: 7, run: 11 } } as never;
 /** t210: the blimp: hull clearance, ceiling over the highest ground, ram damage (base + per m/s), carpet of bombs. */
 export const FLY = { clearM: 2.3, riseM: 9, roofM: 6, ceilM: 24, drag: 1.7, ramMin: 3, ramDmg: 18, ramPerMps: 5, ramEvery: 1.1, /** t237: a hit at this share of its full speed kills */ slayK: 0.75, /** s an AI blimp stays away after a ram */ awayS: 7, carpet: 6, carpetGap: 0.24 } as const;
 /** t210: things monsters drop, throw and send. */
@@ -315,7 +315,7 @@ export const SURV = {
   /** Hive Brute: HP ×, size ×, bite ×, bounty, from which surge on (the Final Surge always has one) */
   bruteHp: 9, bruteScale: 1.7, bruteBite: 1.8, brutePts: 400, bruteFrom: 2,
   /** t217: the Weaver hunts on its own: how far into the match it comes, Hive Rounds: every so many rounds, its health × */
-/** t237: a timed match's bosses: [share of the match gone, how many] */ bossAt: [[0.18, 1], [0.36, 1], [0.52, 1], [0.68, 2], [0.84, 2]] as [number, number][], /** t237: a boss's health: x this at the start, + this over a match, + this per extra survivor */ bossHp: 0.6, bossHpProg: 1, bossHpMate: 0.3, /** most bosses that come together */ bossMax: 5,
+/** t237: a timed match's bosses: [share of the match gone, how many] */ bossAt: [[0.18, 1], [0.36, 1], [0.52, 1], [0.68, 2], [0.84, 1]] as [number, number][], /** t237: a boss's health: x this at the start, + this over a match, + this per extra survivor */ bossHp: 0.6, bossHpProg: 1, bossHpMate: 0.3, /** most bosses that come together */ bossMax: 5,
   /** boons: Fury length (s), airstrike radius (m) and damage */
   furyDur: 30, strikeM: 22, strikeDmg: 900,
 } as const;

@@ -11,6 +11,7 @@
 //    meant for one player) are sent immediately as reliable messages.
 // Single player never constructs this class, so it is completely unaffected.
 // =============================================================================
+import { isLevi } from '../game/leviathan';
 import { charmFx, type CharmFx } from '../game/charmPowers';
 import { ENEMIES } from '../data/enemies';
 import type { DayTime } from '../data/daytime';
@@ -507,7 +508,7 @@ export class Sync {
   }
   private broadcastSnap() {
     const g = this.g, r1 = this.r1;
-    const en = (e: Enemy) => [e.uid, e.data.id, e.lane, r1(e.progress), r1(e.lateral), r1(e.hp), Math.round(e.maxHp), r1(e.shield), (e.ally ? 1 : 0) | (e.atBase ? 2 : 0) | (e.shieldDown ? 4 : 0) | elemBits(e) | (e.hunt && e.legsBroken ? 512 : 0), r1(e.stunT), r1(e.slowT), r1(e.smokeT), r1(e.surgeT), e.bossPhase, r1(e.allyPower), Math.round(e.x), Math.round(e.y), e.hunt ? e.turnedBy + 2 : 0, r1(e.ang), e.possessedBy, ...(e.hunt && (e.turnedBy >= 0 || e.ov.alt != null) ? [e.ov.alt != null ? r1(e.ov.alt) : null, r2(e.slowAmt)] : [])];
+    const en = (e: Enemy) => [e.uid, e.data.id, e.lane, r1(e.progress), r1(e.lateral), r1(e.hp), Math.round(e.maxHp), r1(e.shield), (e.ally ? 1 : 0) | (e.atBase ? 2 : 0) | (e.shieldDown ? 4 : 0) | elemBits(e) | (e.hunt && e.legsBroken ? 512 : 0), r1(e.stunT), r1(e.slowT), r1(e.smokeT), r1(e.surgeT), e.bossPhase, r1(e.allyPower), Math.round(e.x), Math.round(e.y), e.hunt ? e.turnedBy + 2 : 0, isLevi(e) ? Math.round(e.ang * 1000) / 1000 : r1(e.ang), e.possessedBy, ...(isLevi(e) ? [null, r2(e.slowAmt), r1(e.walked)] : e.hunt && (e.turnedBy >= 0 || e.ov.alt != null) ? [e.ov.alt != null ? r1(e.ov.alt) : null, r2(e.slowAmt)] : [])];
     const garCode = (u: Unit) => { const ga = u.garrison; if (!ga) return 0; if (ga instanceof Tower) return 't' + ga.uid; const i = g.envs.indexOf(ga as EnvStructure); return i >= 0 ? 'e' + i : 0; };
     const base = {
       t: 's', tm: r1(g.time), st: g.state, sp: g.speed, pa: g.paused ? 1 : 0,
@@ -605,7 +606,7 @@ export class Sync {
   private syncEnemies(E: unknown[][]) {
     const g = this.g, seen = new Set<number>();
     for (const row of E) {
-      const [uid, id, lane, prog, lat, hp, maxHp, sh, fl, stun, slow, smoke, surge, phase, ap, hx, hy, hunt, ang, pby, alt, slowK] = row as [number, string, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?, number?, (number | null)?, number?];
+      const [uid, id, lane, prog, lat, hp, maxHp, sh, fl, stun, slow, smoke, surge, phase, ap, hx, hy, hunt, ang, pby, alt, slowK, walked] = row as [number, string, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?, number?, (number | null)?, number?, number?];
       seen.add(uid);
       let e = this.h2l.get(uid) as Enemy | undefined;
       if (!e || !e.alive) {
@@ -615,6 +616,7 @@ export class Sync {
         if (e.data.vine === 'bomb') for (const o of g.enemies) if (o.data.id === 'bramble' && Math.hypot(o.x - hx, o.y - hy) < 60) o.tossT = 0.7; // t244
       }
       if (hunt && e.data.id !== id && ENEMIES[id]) { e.setType(ENEMIES[id]); e.hitFlash = 0.12; } // t230: a balloon lost a layer
+      if (walked != null) e.walked += (walked - e.walked) * (Math.abs(walked - e.walked) > 2 ? 1 : 0.25); // t258
       if (hunt) { // t78 Overrun monster: free-roaming, glide to the host position (your own turned monster is predicted)
         e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; if (sh > e.maxShield) e.maxShield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow; if ((fl & 1) && !e.ally) { e.ally = true; e.allyPower = ap; g.allies.push(e); } // t236: guests see who was charmed
         const mine = e.turnedBy === this.localPid && !!e.manual, off = Math.hypot(hx - e.x, hy - e.y), t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
