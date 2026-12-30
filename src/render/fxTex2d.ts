@@ -122,15 +122,42 @@ export function scorchSprite() {
 
 let crackC: HTMLCanvasElement | null = null; const splashC = new Map<string, HTMLCanvasElement>();
 const seeded = (seed: number) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
-/** t257: ground broken by a blow, seen from above. */
+/** t257: ground broken by a blow, seen from above: a churned middle, and jagged cracks that fork and thin out, each with a lit edge. */
 export function crackSprite(): HTMLCanvasElement {
-  if (crackC) return crackC; const c = document.createElement('canvas'); c.width = c.height = 192; const x = c.getContext('2d')!, r = seeded(41), g = x.createRadialGradient(96, 96, 4, 96, 96, 56); g.addColorStop(0, 'rgba(46,33,20,0.75)'); g.addColorStop(1, 'rgba(46,33,20,0)'); x.fillStyle = g; x.fillRect(0, 0, 192, 192);
-  x.strokeStyle = '#2e2114'; x.lineCap = 'round'; for (let k = 0; k < 15; k++) { let a = (k / 15) * 6.283 + r() * 0.4, px = 96 + Math.cos(a) * 10, py = 96 + Math.sin(a) * 10, w = 3.4 + r() * 1.6; while (Math.hypot(px - 96, py - 96) < 88 && w > 0.5) { a += (r() - 0.5) * 0.9; const L = 6 + r() * 8; x.lineWidth = w; x.beginPath(); x.moveTo(px, py); px += Math.cos(a) * L; py += Math.sin(a) * L; x.lineTo(px, py); x.stroke(); w *= 0.86; } }
+  if (crackC) return crackC; const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d')!, img = x.createImageData(N, N), r = seeded(41);
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) { const u = (px + 0.5) / 128 - 1, v = (py + 0.5) / 128 - 1, d = Math.hypot(u, v), n = fbm(301, u * 3 + 4, v * 3 + 4, 0.3, 5), n2 = fbm(307, u * 9 + 4, v * 9 + 4, 0.6, 3), a = Math.max(0, Math.min(1, (0.6 - d - (n - 0.5) * 1.1) / 0.45)), k = 0.55 + n2 * 0.9, i = (py * N + px) * 4; img.data[i] = 84 * k; img.data[i + 1] = 63 * k; img.data[i + 2] = 42 * k; img.data[i + 3] = a * 190; }
+  x.putImageData(img, 0, 0); x.lineCap = 'round'; x.lineJoin = 'bevel';
+  const run = (px: number, py: number, a: number, w: number, deep: number) => {
+    const P: [number, number, number][] = [[px, py, w]]; while (w > 0.35 && Math.hypot(px - 128, py - 128) < 122) { const t = a + (r() - 0.5) * 1.5, L = 5 + r() * 11; px += Math.cos(t) * L; py += Math.sin(t) * L; w *= 0.84 + r() * 0.08; P.push([px, py, w]); if (deep < 2 && r() < 0.26) run(px, py, a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.6), w * 0.6, deep + 1); }
+    for (const [o, col, m] of [[0.9, 'rgba(214,186,146,0.4)', 1.1], [0, 'rgba(30,20,12,0.82)', 1]] as const) { x.strokeStyle = col; for (let i = 1; i < P.length; i++) { x.lineWidth = P[i][2] * m; x.beginPath(); x.moveTo(P[i - 1][0] + o, P[i - 1][1] + o); x.lineTo(P[i][0] + o, P[i][1] + o); x.stroke(); } }
+  };
+  for (let k = 0; k < 11; k++) { const a = (k / 11) * 6.283 + (r() - 0.5) * 0.7, d = 12 + r() * 26; run(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, a, 1.7 + r() * 1.7, 0); }
   return (crackC = c);
 }
-/** t257: something wet on the ground, in its own colour. */
+/** t257: something wet on the ground, in its own colour: an uneven pool with drops flung out round it, swollen at the rim, with the light on it from the upper left. */
 export function splashSprite(col: string): HTMLCanvasElement {
-  let c = splashC.get(col); if (c) return c; c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!, r = seeded(77); x.fillStyle = col;
-  x.beginPath(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * 6.283, d = 34 + 9 * Math.sin(a * 3 + 1) + 6 * Math.sin(a * 7 + 2); x.lineTo(64 + Math.cos(a) * d, 64 + Math.sin(a) * d); } x.fill(); for (let i = 0; i < 22; i++) { const a = r() * 6.283, d = 42 + r() * 18; x.beginPath(); x.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 1.5 + r() * 4, 0, 7); x.fill(); }
-  x.globalCompositeOperation = 'source-atop'; const g = x.createRadialGradient(56, 54, 4, 64, 64, 50); g.addColorStop(0, 'rgba(255,255,255,0.4)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.35)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); splashC.set(col, c); return c;
+  const have = splashC.get(col); if (have) return have;
+  const N = 160, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d')!, img = x.createImageData(N, N), r = seeded(77), H = new Float32Array(N * N), hex = parseInt(col.slice(1), 16), cr = hex >> 16, cg = (hex >> 8) & 255, cb = hex & 255;
+  const D = Array.from({ length: 34 }, () => { const a = r() * 6.283, d = 0.5 + r() * 0.42, q = 0.012 + r() * r() * 0.055; return [Math.cos(a), Math.sin(a), d, q, 1 + r() * 1.6]; });
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const u = (px + 0.5) / (N / 2) - 1, v = (py + 0.5) / (N / 2) - 1, d = Math.hypot(u, v), n = fbm(203, u * 2.6 + 5, v * 2.6 + 5, 0.4, 4), n2 = fbm(211, u * 7 + 3, v * 7 + 3, 0.2, 3);
+    let h = (0.54 - d - (n - 0.5) * 0.95 - (n2 - 0.5) * 0.12) / 0.16;
+    for (const q of D) { const al = u * q[0] + v * q[1] - q[2], ac = v * q[0] - u * q[1]; h = Math.max(h, (q[3] - Math.hypot(al / q[4], ac)) / 0.035); } // drops, drawn out the way they flew
+    H[py * N + px] = h;
+  }
+  const lift = (h: number) => { const k = Math.max(0, Math.min(1, h)); return k * k * (3 - 2 * k) + 0.0; };
+  for (let py = 1; py < N - 1; py++) for (let px = 1; px < N - 1; px++) {
+    const i = py * N + px, h = H[i]; if (h <= 0) continue; const b = fbm(219, px * 0.06, py * 0.06, 0.7, 3) * 0.5, gx = (lift(H[i + 1]) - lift(H[i - 1])) * 1.6 + (H[i + 1] - H[i - 1]) * 0.05, gy = (lift(H[i + N]) - lift(H[i - N])) * 1.6 + (H[i + N] - H[i - N]) * 0.05, L = 1 / Math.hypot(gx, gy, 1), nl = (gx * 0.5 + gy * 0.6 + 0.62) * L, sp = Math.max(0, nl) ** 14 * 1.5, deep = Math.min(1, h / 2.2);
+    const k = 0.42 + 0.5 * Math.max(0, Math.min(1.3, nl * 1.15)) - deep * 0.16 + (b - 0.25) * 0.5; const o = i * 4; img.data[o] = Math.min(255, cr * k + 255 * sp * 0.5); img.data[o + 1] = Math.min(255, cg * k + 255 * sp * 0.5); img.data[o + 2] = Math.min(255, cb * k + 235 * sp * 0.5); img.data[o + 3] = 255 * Math.min(1, h * 3) * (0.74 + 0.22 * deep);
+  }
+  x.putImageData(img, 0, 0); splashC.set(col, c); return c;
+}
+
+const clodC = new Map<string, HTMLCanvasElement>();
+/** t257: a clod of earth with broken faces, or (wet) a round drop with a glint. */
+export function clodSprite(col: string, wet: boolean): HTMLCanvasElement {
+  let c = clodC.get(col); if (c) return c; c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d')!, r = seeded(col.length * 31 + parseInt(col.slice(1, 5), 16));
+  x.fillStyle = col; x.beginPath(); if (wet) { x.moveTo(3, 24); x.quadraticCurveTo(20, 12, 34, 13); x.arc(34, 24, 11, -1.57, 1.57); x.quadraticCurveTo(20, 36, 3, 24); } /* a tail behind it */ else for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, d = 14 + r() * 8; x.lineTo(24 + Math.cos(a) * d, 24 + Math.sin(a) * d); } x.closePath(); x.fill(); x.globalCompositeOperation = 'source-atop';
+  if (!wet) for (let i = 0; i < 5; i++) { x.fillStyle = i % 2 ? 'rgba(0,0,0,0.22)' : 'rgba(255,235,200,0.16)'; x.beginPath(); for (let k = 0; k < 3; k++) x.lineTo(r() * 48, r() * 48); x.fill(); }
+  const g = wet ? x.createRadialGradient(33, 19, 1, 32, 24, 17) : x.createRadialGradient(17, 15, 1, 24, 24, 24); g.addColorStop(0, wet ? 'rgba(255,255,255,0.85)' : 'rgba(255,240,215,0.45)'); g.addColorStop(wet ? 0.28 : 0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.5)'); x.fillStyle = g; x.fillRect(0, 0, 48, 48); clodC.set(col, c); return c;
 }
