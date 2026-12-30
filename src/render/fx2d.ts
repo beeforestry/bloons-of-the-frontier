@@ -1,7 +1,7 @@
 // Instagram reel tech systems (a) Effects, 2D map view: richer explosions (flipbook fireball, rising smoke plume,
 // ember streaks, shock ring, lingering scorch), animated flames + smoke on burning enemies, glowing branched lightning,
 // and spark bursts. Procedural canvas textures only (project-authored). Pooled and capped by quality / mobile.
-import { fireAtlas2D, smokeAtlas2D, glowSprite, tongueSprite, streakSprite, scorchSprite, ringSprite, crackSprite, splashSprite } from './fxTex2d';
+import { fireAtlas2D, smokeAtlas2D, glowSprite, tongueSprite, streakSprite, scorchSprite, ringSprite, crackSprite, splashSprite, clodSprite } from './fxTex2d';
 import { cosmeticRandom, hexColor, mixColor, muzzleStarCanvas, paintPiece, popStyle } from '../core/combatFx';
 import type { EnemyData } from '../core/types';
 
@@ -71,9 +71,9 @@ export class Fx2D {
   /** t257: a blow that is no explosion: broken ground and earth, acid, or a giant's foot. */
   blow(x: number, y: number, R: number, look: 'earth' | 'acid' | 'step', k = 1) {
     const q = Math.random, n = (m: number) => Math.max(2, Math.round(m * k)), acid = look === 'acid', small = look === 'step'; while (this.ds.length > (this.cap <= 260 ? 14 : 38)) this.ds.shift();
-    this.ds.push({ kind: acid ? 'splash' : 'crack', x, y, t: 0, life: acid ? 5 : small ? 2.5 : 7, r0: R * 0.7, r1: R * (small ? 0.75 : 1.15), a: acid ? 0.75 : small ? 0.45 : 0.8, rot: q() * 6.28, col: '#86d42a' });
+    this.ds.push({ kind: acid ? 'splash' : 'crack', x, y, t: 0, life: acid ? 5 : small ? 2.5 : 7, r0: R * 0.7, r1: R * (small ? 0.75 : 1.15), a: acid ? 0.92 : small ? 0.45 : 0.8, rot: acid ? (q() - 0.5) * 0.7 /* its light comes from one side */ : q() * 6.28, col: '#86d42a' });
     for (let i = 0, N = n(small ? 6 : 12); i < N; i++) { const a = (i / N) * 6.28 + q() * 0.5, v = R * (acid ? 0.5 : 2.1); this.spawn({ k: 'smoke', x: x + Math.cos(a) * R * 0.35, y: y + Math.sin(a) * R * 0.3, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.85 - (acid ? R * 0.25 : 0), life: acid ? 1.1 + q() * 0.9 : 0.7 + q() * 0.4, s0: R * 0.3, s1: R * 0.8, rot: q() * 6.28, spin: q() - 0.5, drag: 2.8, a: small ? 0.5 : 0.8, col: acid ? '#b4e070' : i % 2 ? '#c4ab84' : '#8f7a5c', delay: acid ? q() * 0.6 : 0 }); }
-    if (!small) for (let i = 0; i < n(16); i++) { const a = q() * 6.28, v = R * (1 + q() * 2.6); this.spawn({ k: 'bit', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.9, life: 0.35 + q() * 0.4, s0: Math.max(2, R * (0.05 + q() * 0.05)), s1: 1.5, drag: 1.8, col: acid ? '#a4f040' : i % 2 ? '#5a4630' : '#7a6448' }); }
+    if (!small) for (let i = 0; i < n(acid ? 26 : 22); i++) { const a = q() * 6.28, v = R * (1 + q() * 2.6); this.spawn({ k: 'bit', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.9, life: 0.35 + q() * 0.4, s0: Math.max(2, R * (acid ? 0.02 + q() * q() * 0.05 : 0.025 + q() * q() * 0.06)), s1: 1.5, drag: 1.8, rot: acid ? a : q() * 6.28, spin: acid ? 0 : (q() - 0.5) * 14, col: acid ? '#8fd42c' : i % 2 ? '#5a4630' : '#7a6448' }); }
   }
   /** t257: dust kicked up behind something fast. */
   dust(x: number, y: number, r: number, vx: number, vy: number) { const q = Math.random; this.spawn({ k: 'smoke', x, y, vx: vx + (q() - 0.5) * 16, vy: vy + (q() - 0.5) * 16, life: 0.5 + q() * 0.35, s0: r * 0.5, s1: r * 1.3, rot: q() * 6.28, drag: 2.4, a: 0.65, col: '#c9b18c' }); }
@@ -232,15 +232,21 @@ export class Fx2D {
     for (let i = this.ds.length - 1; i >= 0; i--) { this.ds[i].t += dt; if (this.ds[i].t >= this.ds[i].life) this.ds.splice(i, 1); }
   }
 
-  /** Ground layer: scorch marks and shock rings, drawn under units. */
+  /** t257: broken ground and wet pools, laid before anything that stands on them. */
+  drawMarks(c: CanvasRenderingContext2D) {
+    for (const d of this.ds) if (d.kind === 'crack' || d.kind === 'splash') {
+      const u = d.t / d.life, s = d.r0 + (d.r1 - d.r0) * Math.min(1, u * 14); c.globalAlpha = d.a * (u < 0.6 ? 1 : (1 - u) / 0.4); c.save(); c.translate(d.x, d.y); c.rotate(d.rot); c.drawImage(d.kind === 'crack' ? crackSprite() : splashSprite(d.col ?? '#86d42a'), -s, -s, s * 2, s * 2); c.restore();
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** Ground layer: scorch marks and shock rings. */
   drawGround(c: CanvasRenderingContext2D) {
-    for (const d of this.ds) {
+    for (const d of this.ds) { if (d.kind === 'crack' || d.kind === 'splash') continue;
       const u = d.t / d.life;
       if (d.kind === 'scorch') {
         c.globalAlpha = d.a * (u < 0.7 ? 1 : (1 - u) / 0.3); const s = d.r0 + (d.r1 - d.r0) * Math.min(1, u * 8);
         c.save(); c.translate(d.x, d.y); c.rotate(d.rot); c.scale(1, 0.8); c.drawImage(scorchSprite(), -s, -s, s * 2, s * 2); c.restore();
-      } else if (d.kind === 'crack' || d.kind === 'splash') {
-        c.globalAlpha = d.a * (u < 0.6 ? 1 : (1 - u) / 0.4); const s = d.r0 + (d.r1 - d.r0) * Math.min(1, u * 14); c.save(); c.translate(d.x, d.y); c.rotate(d.rot); c.drawImage(d.kind === 'crack' ? crackSprite() : splashSprite(d.col ?? '#86d42a'), -s, -s, s * 2, s * 2); c.restore();
       } else {
         const s = d.r0 + (d.r1 - d.r0) * (1 - (1 - u) ** 2);
         c.globalAlpha = d.a * (1 - u) ** 1.5; c.save(); c.globalCompositeOperation = 'lighter'; c.translate(d.x, d.y); c.scale(1, 0.8); c.drawImage(ringSprite(), -s, -s, s * 2, s * 2); c.restore();
@@ -251,7 +257,7 @@ export class Fx2D {
 
   draw(c: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
     const dim = this.reduceFlash ? 0.55 : 1;
-    for (const p of this.ps) if (p.k === 'bit' && p.delay <= 0 && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) { const u = p.t / p.life; c.globalAlpha = p.a * Math.min(1, (1 - u) * 3); c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, (p.s0 + (p.s1 - p.s0) * u) * (1 + Math.sin(u * Math.PI) * 0.7), 0, 7); c.fill(); } // t257: bigger in mid air
+    for (const p of this.ps) if (p.k === 'bit' && p.delay <= 0 && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) { const u = p.t / p.life; c.globalAlpha = p.a * Math.min(1, (1 - u) * 3); const q = (p.s0 + (p.s1 - p.s0) * u) * (1 + Math.sin(u * Math.PI) * 0.7) * 1.25; c.save(); c.translate(p.x, p.y); c.rotate(p.rot); const wet = p.col === '#8fd42c'; if (wet) c.scale(1.5, 1); c.drawImage(clodSprite(p.col, wet), -q, -q, q * 2, q * 2); c.restore(); } // t257: bigger in mid air
     // smoke first (normal blend), then additive light
     for (const p of this.ps) {
       if (p.k !== 'smoke' || p.delay > 0 || p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;

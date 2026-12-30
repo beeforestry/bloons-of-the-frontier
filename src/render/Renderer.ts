@@ -262,6 +262,7 @@ export class Renderer {
     for (const p of g.pads) if (!p.building) this.pad(p, p === v.selPad);
     for (const p of g.pickups) if (this.inView(p.x, p.y)) this.pickup(p);
     // y-sorted world objects (culled)
+    this.fx2d.drawMarks(c); // t257
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
     if (g.vines.busy) this.vineRoads(g);
     for (const f of g.rifts.flights) this.riftRing(f);
