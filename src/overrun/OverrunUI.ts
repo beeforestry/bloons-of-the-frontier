@@ -251,8 +251,10 @@ export class OverrunUI {
       <h2 id="mission-title">${title}</h2><p class="mission-intro">${description}</p>${metrics}
       ${brief ? `<p class="mission-radio">Field relay <span>After wave two, link for ${SIGNAL.supplyPoints} points and a full heal.</span></p>` : ''}
       <div class="mission-actions"><button type="button" class="mission-primary${brief ? ' ov-pick' : ''}" ${brief ? 'data-cls="marine"' : 'id="ov-retry"'}>${brief ? 'Deploy as rifleman' : 'Replay mission'} <span aria-hidden="true">→</span></button>
-      <button type="button" id="ov-again">Main menu</button></div></div></section>`;
+      ${brief ? '<button type="button" id="ov-skyguard"><img src="' + assetUrl('assets/campaign/skyguard.webp') + '" alt="" style="position:static;width:38px;height:46px;object-fit:cover;vertical-align:middle"> Deploy as Skyguard</button>' : ''}<button type="button" id="ov-again">Main menu</button></div></div></section>`;
     const primary = sc.querySelector<HTMLButtonElement>('.mission-primary')!;
+    const skyguard = sc.querySelector<HTMLButtonElement>('#ov-skyguard');
+    if (skyguard) skyguard.onclick = () => { run.skyguard = true; run.launcher = true; primary.click(); };
     primary.onclick = () => {
       if (brief) {
         const why = this.h.act('pick', { id: 'marine' });

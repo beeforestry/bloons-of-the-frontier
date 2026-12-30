@@ -26,6 +26,18 @@ const waves = [
 ];
 
 export class Rounds {
+  skyguard = false;
+  launcher = false;
+  rocketReady = 0;
+  destroyCarrier() {
+    if (this.arrival?.kind !== 'carrier') return false;
+    this.manifest = [];
+    this.arrival = null;
+    this.delay = 1.3;
+    this.ov.onFeed('Enemy dropship destroyed');
+    this.ov.g.sfx('ability');
+    return true;
+  }
   weapon: Gun = 'marine';
   racks: Rack[] = [];
   round = 0;
@@ -125,7 +137,7 @@ export class Rounds {
   active(u: Unit) { return this.ov.me?.unit === u && !u.data.vehicle && u.alive; }
   near(u: Unit) {
     const map = this.ov.g.map;
-    return this.active(u) && this.racks.find(b => dist(b,u) <= this.ov.px(2.5) &&
+    return !this.skyguard && this.active(u) && this.racks.find(b => dist(b,u) <= this.ov.px(2.5) &&
       Math.abs(standH(map,b.x,b.y) - standH(map,u.x,u.y)) < 1.8 && this.clearRoute(u,b)) || undefined;
   }
   swap(u: Unit) {
@@ -137,7 +149,7 @@ export class Rounds {
   tier(t: UnitTier): UnitTier {
     const w = guns[this.weapon];
     return { ...t, stats: { ...t.stats, attackRate: w.rate, damage: w.damage, range: w.range },
-      weapon: { name: w.name, type: 'ballistic', hitscan: true, hitsAir: true, antiAir: true, armorPiercing: this.weapon !== 'marine', pierce: RACK_PIERCE[this.weapon] } };
+      weapon: { name: this.skyguard ? 'AK-47' : w.name, type: 'ballistic', hitscan: true, hitsAir: true, antiAir: true, armorPiercing: this.weapon !== 'marine', pierce: RACK_PIERCE[this.weapon] } };
   }
   private planArrival(u: Unit) {
     const desired = Math.min(this.round < 3 ? 2 : 3, this.queue.length, 8 - this.ov.mobs.size);

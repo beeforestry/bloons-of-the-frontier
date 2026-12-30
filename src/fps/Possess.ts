@@ -1,3 +1,4 @@
+import { Skyguard } from './skyguard';
 import { towerById } from '../data/towers';
 // Possess / First-Person (t37). Select one of YOUR towers or troops and press 👁 (or E) to
 // see the LIVE match through its eyes. The 2D sim keeps running underneath (host authoritative,
@@ -229,6 +230,7 @@ export class Possess {
   private grass?: ReturnType<typeof meadow>;
   private kites?: ReturnType<typeof chiringas>;
   private stations: ReturnType<typeof station>[] = [];
+  private skyguard?: Skyguard;
   private missionHud?: MissionHud;
   private rescue?: RescueVisual;
   private modelRequest = 0;
@@ -402,6 +404,7 @@ export class Possess {
     // AAA look (src/fps/grade.ts): film grade + aerial perspective (high/medium), lens pass (high). ?grade=0 off
     this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.overrun?.rounds ? 'dusk' : 'day', this.vm.quality, this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root });
     this.buildPost(); this.buildGun(); this.buildPools(); this.buildHud(); this.bindInput();
+    if (this.kit?.skyguard) this.skyguard = new Skyguard(this.kit,this.scene,this.camera,this.root);
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.perkKit = new FpPerkKit({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, touch: this.touch, ov: this.g.overrun as unknown as Overrun, g: this.g,
       weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
       project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
@@ -1334,7 +1337,7 @@ export class Possess {
     if (s.pressed(BTN.B)) { this.exit(); return ''; }
     if (s.pressed(BTN.START)) { this.setPause(true); return ''; }
     if (this.g.overrun?.rounds?.exploring && s.pressed(BTN.LEFT)) { this.g.overrun.rounds.begin(); return 'Round starting'; }
-    if (this.kit && s.pressed(BTN.R3)) this.trade();
+    if (this.kit && s.pressed(BTN.R3)) { if (this.skyguard) this.skyguard.switchWeapon(); else this.trade(); }
     if (s.pressed(BTN.Y) && !this.interact()) this.toggleVehicle();
     if (this.isBug) { if (s.pressed(BTN.A) || s.pressed(BTN.X)) this.bugAbility(); return 'RT Bite · Ⓐ Ability · Ⓑ Tactical map · ☰ Pause'; }
     if (!this.isTower) {
@@ -1455,6 +1458,7 @@ export class Possess {
   private onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.closest?.('input,textarea,#bug-report,.br-overlay')) return;
     const k = e.key.toLowerCase();
+    if (k === 'x' && this.skyguard && !e.repeat) { this.skyguard.switchWeapon(); e.stopImmediatePropagation(); return; }
     if (k === 'shift' && this.canScope) this.setAds(true);
     else if (k === 'shift' && this.canIron) { this.sprint = true; this.setAds(false); }
     e.stopImmediatePropagation(); // the 2D game's hotkeys (WASD pan, Space, Q...) don't apply while possessed
@@ -1872,7 +1876,8 @@ export class Possess {
     const sprinting = this.sprint && this.canIron && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     if (sprinting && (this.firing || this.padFire)) this.sprint = false;
-    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && this.sprintK < 0.35 && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    this.skyguard?.update(g.paused ? 0 : dt, !!this.kit && (this.firing || this.padFire) && !this.build?.active, this.arrivalVisual?.ship,this.gun);
+    const ctl: ManualCtl = { ...(zone ? { zone } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isBug ? {} : { assist: this.assistReach(d, range) }), aim, fire: !this.kit?.launcher && (this.firing || this.padFire) && !g.paused && !this.build?.active && this.sprintK < 0.35 && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
@@ -2522,7 +2527,7 @@ export class Possess {
       this.el.zoom.hidden = !this.touch || !this.canScope || g.paused;
       if (kit) {
         const label = this.root.querySelector<HTMLElement>('.ps-me .nm')!;
-        const name = guns[kit.weapon].name + (this.canScope && !this.touch ? ' · Shift ×5' : '');
+        const name = (kit.skyguard ? (kit.launcher ? "Skyguard · Launcher" : "Skyguard · AK-47") : guns[kit.weapon].name) + (this.canScope && !this.touch ? ' · Shift ×5' : '');
         if (label.textContent !== name) { label.textContent = name; label.style.color = guns[kit.weapon].color; }
       }
     }
