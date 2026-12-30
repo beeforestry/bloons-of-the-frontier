@@ -30,7 +30,7 @@ export const ovShield = (id: string) => ovUnit(id).shield != null;
 export const OV_REACH: Record<string, number> = { monkey_soldier: 1.4 };
 /** t257: the Farmhand can't fight and nothing can hurt it, so in survival it isn't somebody to play: one follows the team and mends its towers.
  *  followM: how far behind it stays; workM: how far from the team it goes for a damaged tower; hopM: left further behind than this, it catches up at once; mend: x its tower defense repair (towers have more health here). */
-export const HELPER = { followM: 3.2, workM: 22, hopM: 34, mend: 3 } as const;
+export const HELPER = { followM: 3.2, workM: 22, hopM: 34, mend: 5 } as const;
 
 /** AI-monster bite stats (per bite; discrete hits so armour reads like it does in the main game). */
 export const OV_BITE: Record<string, { dmg: number; every: number }> = {
