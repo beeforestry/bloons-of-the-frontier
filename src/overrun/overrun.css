@@ -143,6 +143,11 @@ body.possess-on #ov-ui.breakwater .ov-hud { display: none; }
 .mission-actions button { min-height: 44px; border: 1px solid #cadbd277; border-radius: 6px; padding: 9px 15px; background: #102324e6; color: #e8efe8; cursor: pointer; font: 700 14px/1.3 system-ui; }
 .mission-actions .mission-primary { display: inline-flex; flex-direction: row; gap: 16px; background: #9ce6cc; border-color: #9ce6cc; color: #0b2420; }
 .mission-actions button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+.mission-as { margin: 18px 0 8px; font: 650 13px/1.4 system-ui, sans-serif; color: #cfe2d8; }
+.mission-troops { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.mission-troops .ov-pick { padding: 6px 6px 8px; border-width: 1px; border-color: #cadbd255; border-radius: 6px; background: #102324d9; min-height: 44px; }
+.mission-troops .ov-pick img { width: 54px; height: 54px; } .mission-troops .ov-pick b { font-size: 13px; line-height: 1.2; } .mission-troops .ov-pick small { font-size: 11.5px; line-height: 1.2; color: #ffd292; }
+.mission-troops button:focus-visible { outline: 3px solid white; outline-offset: 2px; }
 .mission-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin: 20px 0 0; }
 .mission-stats div { border-top: 1px solid #c0ddc742; padding-top: 7px; }
 .mission-stats dt { font-size: 12px; color: #bad0c5; }

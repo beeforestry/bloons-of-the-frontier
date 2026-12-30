@@ -1,3 +1,4 @@
+import { isLevi } from '../game/leviathan';
 import { isBalloon } from './balloons';
 import { RACK_PIERCE } from '../game/Game';
 import type { Overrun } from './Overrun';
@@ -7,6 +8,7 @@ import type { UnitTier, Vec } from '../core/types';
 import { dist } from '../core/math';
 import { standH } from '../data/terrain';
 import { RIFT } from '../game/rift';
+import { ovUnit } from './data';
 
 export const guns = {
   marine: { name: 'M4', color: '#68ffbe', damage: 21, rate: 8, range: 260 },
@@ -48,7 +50,9 @@ export class Rounds {
   private group = 0;
   private tracking = new WeakMap<Enemy, { at: Vec; time: number }>();
   constructor(readonly ov: Overrun) {}
-  get remaining() { return this.queue.length + this.manifest.length + this.ov.mobs.size; }
+  /** t258: whoever has to be beaten: not the Leviathan of the last round, that one is there to run from. */
+  private get hive() { let n = 0; for (const e of this.ov.mobs) if (!isLevi(e)) n++; return n; }
+  get remaining() { return this.queue.length + this.manifest.length + this.hive; }
   get status() {
     if (this.pickup !== null) return 'Rescue inbound';
     if (this.signal?.kind === 'rescue') return 'Extraction · ' + Math.floor(100 * this.signal.seconds / this.signal.required) + '%';
@@ -114,7 +118,7 @@ export class Rounds {
     this.ov.onFeed('Supplies received · health restored · +' + SIGNAL.supplyPoints + ' points');
     this.ov.g.sfx('upgrade', post.x, post.y);
   }
-  active(u: Unit) { return this.ov.me?.unit === u && !u.data.vehicle && u.alive && u.data.id !== 'knight'; } // t214: a knight keeps his sword
+  active(u: Unit) { return this.ov.me?.unit === u && !u.data.vehicle && u.alive && !ovUnit(u.data.id).own; } // t214: a knight keeps his sword, t257: a ranger the bow, and so on
   near(u: Unit) {
     const map = this.ov.g.map;
     return this.active(u) && this.racks.find(b => dist(b,u) <= this.ov.px(2.5) &&
@@ -133,7 +137,7 @@ export class Rounds {
   }
   private get most() { return 6 + 2 * this.round; }
   private planArrival(u: Unit) {
-    const desired = Math.min(this.round < 3 ? 2 : 3, this.queue.length, this.most - this.ov.mobs.size);
+    const desired = Math.min(this.round < 3 ? 2 : 3, this.queue.length, this.most - this.hive);
     const angle = Math.random() * Math.PI * 2;
     const center = this.spot(u, angle, 33) ?? this.spot(u, angle, 23);
     if (!center || dist(center, u) < this.ov.px(7)) return false;
@@ -188,6 +192,7 @@ export class Rounds {
       }
       this.group = 0;
       this.delay = 0;
+      if (this.round === waves.length) { const e = this.ov.spawnLeviathan(.3); if (e) { e.ov.abil2Cd = 1e6; this.ov.onFeed('The Leviathan cannot be stopped in time · stay off the red marks and reach the rescue'); } } // t258
     }
     if (this.arrival) {
       this.arrival.elapsed += dt;
@@ -218,7 +223,7 @@ export class Rounds {
         this.arrival = null;
         this.delay = 1.3;
       }
-    } else if (this.queue.length && this.ov.mobs.size < this.most && (this.delay -= dt) <= 0) {
+    } else if (this.queue.length && this.hive < this.most && (this.delay -= dt) <= 0) {
       if (!this.planArrival(u)) {
         // A player on an isolated ledge still gets a wave at a valid ground entrance.
         const point = this.ov.spawnPoint(), g = this.ov.g;
@@ -232,6 +237,7 @@ export class Rounds {
       }
     }
     for (const e of this.ov.mobs) {
+      if (isLevi(e)) continue;
       const tracked = this.tracking.get(e);
       // Ranged units are allowed to hold their position while they have a clear shot.
       const holding = e.ov.reinforcement === 'warden' && dist(e, u) < this.ov.px(22) && this.clearFire(e, u);
@@ -250,7 +256,7 @@ export class Rounds {
         }
       }
     }
-    if (this.queue.length || this.arrival || this.ov.mobs.size || this.signal?.kind === 'rescue') return;
+    if (this.queue.length || this.arrival || this.hive || this.signal?.kind === 'rescue') return;
     if (this.round === waves.length) {
       this.deploySignal(u, 'rescue');
       return;

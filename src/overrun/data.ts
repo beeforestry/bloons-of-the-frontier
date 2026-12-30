@@ -9,16 +9,28 @@
 /** Playable survivor units (internal unit ids; display names are the in-game ones). */
 import { BOSS_HP_FACTOR, ENEMIES } from '../data/enemies';
 
-export interface OvUnit { id: string; name: string; role: string; hp: number; /** armour cap + damage multiplier in Overrun */ armor: number; dmg: number; vehicle?: boolean; blurb: string; portrait: string; body: number; /** t214: perks this class starts with (ids of fps/perks.ts): the less health, the more */ perks?: string[]; /** share of the shield bar on its card */ shield?: number }
+export interface OvUnit { id: string; name: string; role: string; hp: number; /** armour cap + damage multiplier in Overrun */ armor: number; dmg: number; vehicle?: boolean; blurb: string; portrait: string; body: number; /** t214: perks this class starts with (ids of fps/perks.ts): the less health, the more */ perks?: string[]; /** share of the shield bar on its card; t257: also = fights with a shield and a blade or hammer */ shield?: number; /** t257: keeps its own weapon in Breakwater instead of the rack rifles */ own?: true; /** t257: walking speed x its tower defense one */ pace?: number }
 export const OV_UNITS: OvUnit[] = [
   { id: 'marine', name: 'Frontier Marines', role: 'Rifleman', hp: 1500, armor: 1, dmg: 1.3, blurb: 'Assault rifle, hits air + ground. The least armour and the most training: three perks from the start.', portrait: 'assets/v3/marine_0.webp', body: 0.45, perks: ['fasthands', 'extmag', 'hollowpoint'] },
   { id: 'odst', name: 'Orbital Drop Troopers', role: 'Shock trooper', hp: 1600, armor: 1, dmg: 1.2, blurb: 'Fast SMG trooper. Q: Stim (+fire rate, +speed) · 2: EMP.', portrait: 'assets/v3/odst_0.webp', body: 0.45, perks: ['fasthands', 'sprintboost'] },
   { id: 'spartan', name: 'Aegis Operative', role: 'Heavy hero', hp: 1800, armor: 3, dmg: 1, blurb: 'Piercing Aegis Beam melts lines of bugs. Slow to turn a crowd.', portrait: 'assets/v3/spartan_0.webp', body: 0.5, perks: ['extmag'] },
-  { id: 'knight', name: 'Knight', role: 'Swordsman', hp: 3600, armor: 3, dmg: 1, blurb: 'His longsword fells every normal bug it touches, whole packs at a time. The shield throws projectiles back and mends with every kill. No gun.', portrait: 'assets/v3/line_watch_1.webp', body: 0.5, shield: 1920 },
+  { id: 'knight', name: 'Knight', role: 'Swordsman', hp: 3600, armor: 3, dmg: 1, blurb: 'His longsword fells every normal bug it touches, whole packs at a time. The shield throws projectiles back and mends with every kill. No gun.', portrait: 'assets/v3/line_watch_1.webp', body: 0.5, shield: 1920, own: true },
+  // t257: the rest of the troops on foot, each with the weapon it carries in tower defense
+  { id: 'paladin', name: 'Paladin Captain', role: 'Hammer', hp: 4000, armor: 3, dmg: 1, blurb: 'A warhammer that shakes the ground: each blow also hurts and shoves whatever stands around it, and the overhead slam floors a whole pack. Slower than the Knight, harder on bosses. Shield, no gun.', portrait: 'assets/v3/paladin_0.webp', body: 0.5, shield: 1920, own: true, pace: 1.24 },
+  { id: 'ranger', name: 'Frontier Ranger', role: 'Archer', hp: 1400, armor: 1, dmg: 1.35, blurb: 'Longbow: hold to draw, let go to shoot. A full draw hits hardest and reaches farther than any rifle, aircraft too. Never reloads.', portrait: 'assets/v3/ranger_0.webp', body: 0.45, perks: ['hollowpoint'], own: true },
+  { id: 'musketeer', name: 'Musketeer', role: 'Musket + bayonet', hp: 1700, armor: 2, dmg: 1.2, blurb: 'One heavy ball drops a Hunter, then the ramrod. C thrusts the bayonet through whatever got too close.', portrait: 'assets/v3/line_watch_2.webp', body: 0.45, perks: ['fasthands'], own: true },
+  { id: 'monkey_soldier', name: 'Monkey Soldier', role: 'Dart thrower', hp: 1300, armor: 1, dmg: 1.3, blurb: 'The quickest on their feet. Hold to keep throwing darts. Never reloads.', portrait: 'assets/v3/monkey_soldier_0.webp', body: 0.4, perks: ['sprintboost', 'fasthands'], own: true },
   { id: 'warthog', name: 'Raider Buggy', role: 'Fast vehicle', hp: 2400, armor: 2, dmg: 1.1, vehicle: true, blurb: 'Fastest unit. Chaingun fires on the move — kite the swarm.', portrait: 'assets/v3/warthog_0.webp', body: 1.9 },
   { id: 'scorpion', name: 'Bulwark Scorpion', role: 'Heavy vehicle', hp: 3200, armor: 3, dmg: 0.7, vehicle: true, blurb: 'Slow tank. 90mm HE hits hardest of all and blasts whole packs; reloads slowly.', portrait: 'assets/v3/scorpion_0.webp', body: 2.5 },
 ];
 export const ovUnit = (id: string) => OV_UNITS.find((u) => u.id === id) ?? OV_UNITS[0];
+/** t257: the classes that hold a shield and a blade or hammer (Knight, Paladin). */
+export const ovShield = (id: string) => ovUnit(id).shield != null;
+/** t257: survival's guns reach farther than a thrown dart does in tower defense: x its own range here. */
+export const OV_REACH: Record<string, number> = { monkey_soldier: 1.4 };
+/** t257: the Farmhand can't fight and nothing can hurt it, so in survival it isn't somebody to play: one follows the team and mends its towers.
+ *  followM: how far behind it stays; workM: how far from the team it goes for a damaged tower; hopM: left further behind than this, it catches up at once; mend: x its tower defense repair (towers have more health here). */
+export const HELPER = { followM: 3.2, workM: 22, hopM: 34, mend: 5 } as const;
 
 /** AI-monster bite stats (per bite; discrete hits so armour reads like it does in the main game). */
 export const OV_BITE: Record<string, { dmg: number; every: number }> = {
@@ -48,14 +60,14 @@ export const OV_MONSTERS: OvMonster[] = [
 ];
 /** t237: hunts only on the hive's own side (nobody turns into it): the last of the bosses. */
 export const OV_WILD: OvMonster[] = [
-  { id: 'boss_leviathan', name: 'Hive Leviathan', hp: 18000, mps: 3.9, run: 6.4, bite: 60, every: 1.5, icons: ['💥', '🥚'], ability: 'Ground smash', abilCd: 8, ability2: 'Hatch chargers', abil2Cd: 20, ability3: 'Shockwaves', abil3Cd: 13, blurb: '', portrait: 'assets/v3/boss_leviathan.webp', boss: true },
+  { id: 'boss_leviathan', name: 'Hive Leviathan', hp: 18000, mps: 2.1, run: 3.2, bite: 60, every: 1.5, icons: ['💥', '🥚'], ability: 'Ground smash', abilCd: 13, ability2: 'Hatch chargers', abil2Cd: 24, ability3: 'Shockwaves', abil3Cd: 19, blurb: '', portrait: 'assets/v3/boss_leviathan.webp', boss: true },
 ];
-/** t237: the hive's bosses take turns, in this order (a timed match starts anywhere but at the last). */
-export const BOSS_ROTA = ['boss_weaver', 'bile_titan', 'boss_worms', 'boss_scarab', 'boss_zeppelin', 'boss_dreadnought', 'boss_leviathan'] as const;
+/** t237: the hive's bosses take turns, in this order (a timed match starts anywhere). t258: the Leviathan is not among them: it only comes at the end. */
+export const BOSS_ROTA = ['boss_weaver', 'bile_titan', 'boss_worms', 'boss_scarab', 'boss_zeppelin', 'boss_dreadnought'] as const;
 export const BOSS_CALL: Record<string, string> = {
   boss_worms: '🪱 THE WORM KING crawls out of the ground! Every piece you tear off hunts on its own',
   bile_titan: '🧪 A BILE TITAN is coming. Stay out of its acid!', boss_scarab: '🔴 HEAVY SCARAB WALKER! Step off its aiming line or get behind a wall',
-  boss_zeppelin: '🎈 BALLOON ZEPPELIN overhead! It bombs and rams', boss_dreadnought: '🪨 ZOMBIE DREADNOUGHT! Keep away from its fists', boss_leviathan: '👁 THE HIVE LEVIATHAN HAS COME FOR YOU',
+  boss_zeppelin: '🎈 BALLOON ZEPPELIN overhead! It bombs and rams', boss_dreadnought: '🪨 ZOMBIE DREADNOUGHT! Keep away from its fists', boss_leviathan: '👁 THE HIVE LEVIATHAN! Watch the red marks: its feet crush everything',
 };
 /** t237: a boss's big blow kills a survivor or wrecks a tower outright. Seconds its red danger zone lies on the ground before it lands (other powers: BOSS_WINDUP),
  *  and for a boss a player controls. */
@@ -82,9 +94,9 @@ export const SAFE_S = 10;
 /** t211: bosses (yours, the AI's and the Hive Brute) heal by themselves once nobody has hurt them for `wait` s: `rate` of their health a second. */
 export const BOSS_REGEN = { wait: 5, rate: 0.02 };
 /** t197: boss abilities (metres / damage): acid patch ahead, laser line, smash around. */
-export const BOSS_ABIL = { acidAheadM: 9, acidM: 6, acidDmg: 38, laserM: 30, laserWideM: 1.6, laserDmg: 50, smashM: 8, bigSmashM: 12, smashDmg: 48 } as const;
+export const BOSS_ABIL = { acidAheadM: 9, acidM: 6, acidDmg: 38, laserM: 30, laserWideM: 1.6, laserDmg: 50, smashM: 8, bigSmashM: 14, smashDmg: 48 } as const;
 /** t210: the giants' steps: damage per footfall walking / running, a foot every `strideM`, reaching `reachM` past the body. */
-export const STOMP: { strideM: number; reachM: number } & Record<string, { walk: number; run: number } | undefined> = { strideM: 3.1, reachM: 1.5, bile_titan: { walk: 5, run: 9 }, boss_leviathan: { walk: 8, run: 12 }, boss_dreadnought: { walk: 7, run: 11 } } as never;
+export const STOMP: { strideM: number; reachM: number } & Record<string, { walk: number; run: number } | undefined> = { strideM: 3.1, reachM: 1.5, bile_titan: { walk: 5, run: 9 }, boss_dreadnought: { walk: 7, run: 11 } } as never;
 /** t210: the blimp: hull clearance, ceiling over the highest ground, ram damage (base + per m/s), carpet of bombs. */
 export const FLY = { clearM: 2.3, riseM: 9, roofM: 6, ceilM: 24, drag: 1.7, ramMin: 3, ramDmg: 18, ramPerMps: 5, ramEvery: 1.1, /** t237: a hit at this share of its full speed kills */ slayK: 0.75, /** s an AI blimp stays away after a ram */ awayS: 7, carpet: 6, carpetGap: 0.24 } as const;
 /** t210: things monsters drop, throw and send. */
@@ -178,10 +190,9 @@ export const OV_SHOP: OvShopItem[] = [
   { id: 'langstrom_beebox', cost: 520, label: 'Homing bee swarm', icon: 'assets/v3/langstrom_beebox_0.webp' }, // t195
   { id: 'unsc_beacon', cost: 550, label: 'Lighthouse beam, heats up', icon: 'assets/v3/unsc_beacon_0.webp' }, // t247
 ];
-/** t236: players build as many towers as they can pay for; an AI squadmate stops here, so the ground stays yours. */
-export const BOT_TOWERS = 8;
-/** Towers must go down within this many px of your survivor (protection, not a remote fortress). */
-export const OV_PLACE_RANGE = 1200;
+/** Players build as many towers as they can pay for, anywhere on the map (t236, t258). An AI squadmate slows down here: past this many it
+ *  only builds with points to spare, so the ground stays yours. */
+export const BOT_TOWERS = 8, BOT_RICH = 1500;
 
 /** Must stay a subset of AVAILABLE_MAPS (El Morro + Isla de Cabras). */
 export const OV_MAPS = ['tropical', 'morro'];
@@ -316,7 +327,7 @@ export const SURV = {
   /** Hive Brute: HP ×, size ×, bite ×, bounty, from which surge on (the Final Surge always has one) */
   bruteHp: 9, bruteScale: 1.7, bruteBite: 1.8, brutePts: 400, bruteFrom: 2,
   /** t217: the Weaver hunts on its own: how far into the match it comes, Hive Rounds: every so many rounds, its health × */
-/** t237: a timed match's bosses: [share of the match gone, how many] */ bossAt: [[0.18, 1], [0.36, 1], [0.52, 1], [0.68, 2], [0.84, 2]] as [number, number][], /** t237: a boss's health: x this at the start, + this over a match, + this per extra survivor */ bossHp: 0.6, bossHpProg: 1, bossHpMate: 0.3, /** most bosses that come together */ bossMax: 5,
+/** t237: a timed match's bosses: [share of the match gone, how many] */ bossAt: [[0.18, 1], [0.36, 1], [0.52, 1], [0.68, 2], [0.84, 1]] as [number, number][], /** t237: a boss's health: x this at the start, + this over a match, + this per extra survivor */ bossHp: 0.6, bossHpProg: 1, bossHpMate: 0.3, /** most bosses that come together */ bossMax: 5,
   /** boons: Fury length (s), airstrike radius (m) and damage */
   furyDur: 30, strikeM: 22, strikeDmg: 900,
 } as const;

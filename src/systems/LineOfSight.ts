@@ -2,6 +2,7 @@
 // Cheap 2.5D test: a polar visibility table per sniper (angle bins x distance steps),
 // built once by marching rays over terrain height + blocker cylinders (props, palms,
 // rocks, towers, vehicles, garitas) and cached until a tower is placed or sold.
+import { LEVI } from '../game/leviathan';
 import type { Vec } from '../core/types';
 import type { MapDef } from '../data/maps';
 import type { MapProp, PropKind } from '../data/props';
@@ -53,7 +54,7 @@ export function losTable(g: LosGame, t: LosTower): LosCache {
 
 /** Target centre height (m) as drawn in first person: bloons float ~1.3 m (MOAB-class 2.6), bugs/troops ~0.5-1 m; aircraft fly over everything. */
 export function targetH(e: { data: { air?: boolean; family?: string; boss?: unknown; id: string; radius: number } }): number {
-  return e.data.air ? Infinity : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.5, e.data.radius * LOS.mPerPx * 0.8);
+  return e.data.air ? Infinity : e.data.id === LEVI.id ? LEVI.midM : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.5, e.data.radius * LOS.mPerPx * 0.8);
 }
 /** Can tower t see a target of height h (m) at point p? */
 export function canSee(g: LosGame, t: LosTower, p: Vec, h = LOS.target): boolean {

@@ -26,6 +26,7 @@ export const WEAK = { crit: 1.9, legDmg: 1.15, leg: 0.3, legHeavy: 0.36, legBoss
 export const PVP_PUSH = { k: 0.4, capMps: 3.5 } as const;
 import { setMark, upPost, upPre } from '../game/pathFx';
 import { NEST } from '../overrun/nests';
+import { LEVI, isLevi, turnTo } from '../game/leviathan';
 import { newElemState, onHit as elemOnHit, preHit as elemPreHit, tick as elemTick, type ElemState } from '../systems/Elements';
 /** Anything that can physically hold a ground enemy (troops, Wall-Nut barriers). */
 export interface Blocker { x: number; y: number; alive: boolean; garrison: unknown; takeDamage(g: Game, n: number): unknown; /** t214: a troop can catch the jaws on its shield */ bitten?(g: Game, n: number, e: Enemy): void }
@@ -94,7 +95,7 @@ export class Enemy {
   /** t202 Beekeeper: seconds to the next smoke cloud. */
   fumeT = 2.5;
   /** t217 The Weaver: seconds to the next web and the next mouthful, how far it leans out of its lane (px), arm still out from a throw (s, for the models). */
-  webT = 2; webChew = 0; castT = 0; /** t244: Bramblehead's arm still up from letting a balloon go */ tossT = 0;
+  webT = 2; /** t258: metres the Hive Leviathan has walked: its feet go by it (src/game/leviathan.ts), and the way it is turning */ walked = 0; faceTo: number | null = null; webChew = 0; castT = 0; /** t244: Bramblehead's arm still up from letting a balloon go */ tossT = 0;
   /** t257: the attack it is in the middle of, for the drawings (game/acts.ts), and how many plain hits it has made. */
   act: import('../game/acts').Act | null = null; biteN = 0;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
@@ -106,7 +107,7 @@ export class Enemy {
   manual: import('../core/types').ManualCtl | null = null;
   possessedBy = -1;
   /** t78 Overrun per-monster AI / attack state (owned by the Overrun controller). */
-  ov: { /** t244: seconds until a vine barrier or a balloon bomb is gone */ life?: number; /** t245: Bramblehead's drift, px/s */ glide?: [number, number]; /** t242: strength of an AI player's monster (1 = full) */ hiveK?: number; /** t243: the Worm King's health when it last lost a piece */ shedHp?: number; /** t240: what the last bite of a player's monster met */ bit?: 'hit' | 'kill' | 'safe' | 'far' | ''; biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; /** t231: bite x (its health stays), and the share of its bounty it pays */ biteK?: number; pay?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; /** t237: which power a boss is gathering */ windN?: 1 | 2; /** t237: the Brood Sac that laid this one */ mother?: number; brute?: boolean;
+  ov: { /** t244: seconds until a vine barrier or a balloon bomb is gone */ life?: number; /** t245: Bramblehead's drift, px/s */ glide?: [number, number]; /** t242: strength of an AI player's monster (1 = full) */ hiveK?: number; /** t243: the Worm King's health when it last lost a piece */ shedHp?: number; /** t240: what the last bite of a player's monster met */ bit?: 'hit' | 'kill' | 'safe' | 'far' | ''; biteCd: number; abilCd: number; dashT: number; spawnT: number; bites: number; stuckT: number; side: number; hpK?: number; /** t231: bite x (its health stays), and the share of its bounty it pays */ biteK?: number; pay?: number; reinforcement?: 'warden' | 'lancer'; windup?: number; /** t237: which power a boss is gathering */ windN?: 1 | 2; /** t258 the Leviathan went by its prey: next time under its other side */ passed?: boolean; /** t237: the Brood Sac that laid this one */ mother?: number; brute?: boolean;
     /** t210: second ability cooldown; height of a flying blimp (m, absolute) and its velocity (m/s); stride of a giant */ abil2Cd?: number; abil3Cd?: number; alt?: number; vel?: [number, number, number]; stride?: number; foot?: number; /** t211: health last step, seconds since it was last hurt, time to the next healing glow */ hpWas?: number; calm?: number; glowT?: number } = { biteCd: 0, abilCd: 0, dashT: 0, spawnT: 0, bites: 0, stuckT: 0, side: 1 };
   /** SAS 4-style near-death split state (Worm Swarm). */
   isSplitChild = false; splitDone = false; scaleMul = 1; flankSign = 0;
@@ -161,7 +162,7 @@ export class Enemy {
   get legMax() { return this.maxHp * (this.data.boss ? WEAK.legBoss : this.data.heavy ? WEAK.legHeavy : WEAK.leg); }
   /** t176: a player bullet shoves a hunting monster away from the shooter along the shot's horizontal direction. */
   private bulletPush(g: Game, from: Vec | undefined, hit: HitOpts) {
-    if (this.data.nest) return; // t251: it is part of the ground
+    if (this.data.nest || isLevi(this)) return; // t251: it is part of the ground; t258: 35 m tall
     let dx = from ? this.x - from.x : Math.cos(this.ang), dy = from ? this.y - from.y : Math.sin(this.ang);
     let L = Math.hypot(dx, dy);
     if (L < 1) { dx = Math.cos(this.ang); dy = Math.sin(this.ang); L = 1; }
@@ -283,7 +284,7 @@ export class Enemy {
       if (Math.random() < dt * 1.5) g.fx({ kind: 'text', x: this.x, y: this.y - 20, text: '⚔', color: '#ff8a7a', dur: 0.3 });
     } else if (!eating) {
       this.progress += d.speed * this.speedK * speedMul * dt;
-      if (d.boss && d.family === 'bug' && d.meleeDps) g.stompUnits(this, d.meleeDps * dt);
+      if (d.boss && d.family === 'bug' && d.meleeDps && !isLevi(this)) g.stompUnits(this, d.meleeDps * dt);
     }
     // swarm free-roam: scavengers veer toward nearby troops, then rejoin the path
     if (d.swarm && d.swarm > 10 && !this.blockedBy) {
@@ -302,7 +303,7 @@ export class Enemy {
     this.x = p.x - Math.sin(p.ang) * off;
     this.y = p.y + Math.cos(p.ang) * off;
     if (this.leapAnim) this.y -= Math.sin(Math.min(1, this.leapAnim.t) * Math.PI) * 30;
-    this.ang = p.ang;
+    if (isLevi(this)) { this.ang = this.faceTo == null ? p.ang : turnTo(this.ang, p.ang, LEVI.turn * d.speed * this.speedK * speedMul * (g.map.mpp ?? 0.05) * dt); this.faceTo = p.ang; } else this.ang = p.ang;
     if (this.progress >= path.length - (d.family === 'bug' && d.meleeDps ? 6 + (this.uid % 5) * 8 : 0)) {
       if (d.family === 'bug' && d.meleeDps) { this.atBase = true; this.progress = Math.min(this.progress, path.length - 6); }
       else if (g.isClient) this.progress = path.length; // the host decides leaks; the mirror just waits
