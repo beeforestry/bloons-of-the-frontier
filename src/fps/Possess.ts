@@ -94,7 +94,9 @@ import { oldArm, type OldArm } from './fpOld';
 import { armCycle, armPace, fpArm } from '../data/arms';
 import { FarShadow } from './farShadow';
 import { facesYou } from './bloons3d';
-import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, skinPending, type GlbPart } from './glbModels';
+import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, solidGlb, isCreature, isSolid, setSolidLite, skinPending, type GlbPart } from './glbModels';
+import { solidParts, twinFx } from './solid3d';
+import { beaconSolid } from './vehicles3d';
 import { creatureTime } from './creature';
 import { depthFor, stepLen } from './trooper3d';
 import { SmokeFx } from './smokeFx';
@@ -403,7 +405,7 @@ export class Possess {
   private bossModels = new Map<Enemy, THREE.Group>(); private towerModels = new Map<Tower, { root: THREE.Group; head: THREE.Group; veh?: 'tank' | 'destroyer' | 'beacon'; tier?: number; model?: THREE.Group; base?: number; fx?: TierFx }>();
   /** t169: pad buildings (Supply / Reactor / Barracks) drawn per building and tier, rebuilt when one is built or upgraded. */
   private padModels = new Map<Building, { root: THREE.Group; body: THREE.Group; key: string; gy: number; h: number; model?: THREE.Object3D; fx?: BaseFx; scaffold?: THREE.Object3D; solid?: boolean }>();
-  private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string; rig?: Rig }>();
+  private unitVeh = new Map<Unit, { g: THREE.Group; ang: number; x: number; y: number; glb?: string; rig?: Rig; /** the part that aims */ head?: THREE.Object3D | null; look?: number }>();
   /** t147: suspension rigs for parked vehicles and the one you drive (wheel rays on the Jolt world, else the terrain). */
   private parkedRig = new Map<number, Rig>(); private myRig: (Rig & { hd: number; ux: number; uy: number }) | null = null;
   private wheelGround: GroundFn = (x, z) => {
@@ -512,7 +514,7 @@ export class Possess {
     this.vm.quality = this.gfx.tier; this.pinQ = this.gfx.pinned; // t248: a preset chosen by hand (or ?fpq=) is never lowered by the game
     // t139 debris physics (Jolt): desktop medium/high (the world colliders are ~650k triangles: too much memory for phones). ?phys=0: off
     if (this.vm.quality !== 'low' && !this.touch && new URLSearchParams(location.search).get('phys') !== '0') this.phys = new FpPhysics();
-    { const low = this.vm.quality === 'low', on = this.gfx.on; setMatQuality(low ? 0 : on.normals ? 2 : 1); setAntiTileQuality(on.relief ? 2 : low ? 0 : 1); }
+    { const low = this.vm.quality === 'low', on = this.gfx.on; setMatQuality(low ? 0 : on.normals ? 2 : 1); setAntiTileQuality(on.relief ? 2 : low ? 0 : 1); setSolidLite(low || this.touch); }
     this.msReady = startMapSynth(this.gfx.tex, this.gfx.on.parallax && this.vm.quality !== 'low'); this.msMine = msTurn();   // the ground's own textures (mapsynth.ts)
     this.root.appendChild(this.renderer.domElement);
     // t108: a shader that fails to link on the player's GPU (e.g. more samplers than MAX_TEXTURE_IMAGE_UNITS) used to make the
@@ -743,8 +745,8 @@ export class Possess {
     // t51: garrisonable bunkers/watchtowers/ruins/garitas as real shapes (was a stray placeholder box)
     // t80: on El Morro the garitas are real domed sentry boxes on the bastion salients (morro3d), seated once the fort loads
     for (const e of g.envs) {
-      if (morro && e.kind === 'garita') { void fortP.then(() => { if (!this.fortFailed || !this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); scene.add(b); }); continue; }
-      void fortP.then(() => { if (!this.alive) return; const b = envStructure(e.kind, groundTex('cobble')); at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); b.rotation.y = ((e.x * 13 + e.y * 7) % 628) / 100; scene.add(b); this.bump.add(b); this.breakable((q) => q.adopt(g.blocks.of('env', g.envs.indexOf(e)), b, { base: b.position.y, solid: 'bump' })); });
+      if (morro && e.kind === 'garita') { void fortP.then(() => { if (!this.fortFailed || !this.alive) return; void envModel(e.kind).then((b) => { if (!this.alive) return; at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); scene.add(b); }); }); continue; }
+      void fortP.then(() => { if (!this.alive) return; void envModel(e.kind).then((b) => { if (!this.alive) return; at(b, e.x * S, gy(e.x, e.y) - 0.05, e.y * S); b.rotation.y = ((e.x * 13 + e.y * 7) % 628) / 100; scene.add(b); this.bump.add(b); this.breakable((q) => q.adopt(g.blocks.of('env', g.envs.indexOf(e)), b, { base: b.position.y, solid: 'bump' })); }); });
     }
     // buildings: in survival the watch house stands for the HQ; the base (HQ + pads) is drawn per tier by syncPads() (t169, t213)
     const stone = lam(g.map.id === 'morro' ? 0xc9a462 : 0x8b8f99), roof = lam(g.map.id === 'morro' ? 0x8a4a2e : 0x3a6fd0); // t80: El Morro HQ in ochre plaster + terracotta
@@ -1239,6 +1241,7 @@ export class Possess {
     this.beeStripeMesh = new THREE.InstancedMesh(mergeGeometries([s1.toNonIndexed(), s2.toNonIndexed(), hd.toNonIndexed()])!, new THREE.MeshLambertMaterial({ color: 0x181410 }), 200);
     const wGeo = new THREE.PlaneGeometry(0.20, 0.28); wGeo.rotateX(-Math.PI / 2);
     this.beeWingMesh = new THREE.InstancedMesh(wGeo, new THREE.MeshBasicMaterial({ color: 0xf0f8ff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 400);
+    if (solidGlb('bug_bee')) void loadGlbParts('bug_bee').then(([q]) => { if (!q || !this.alive) return; const old = this.beeBodyMesh; this.beeBodyMesh = new THREE.InstancedMesh(q.geometry, q.material, 200); this.beeBodyMesh.count = 0; this.beeBodyMesh.frustumCulled = false; this.scene.remove(old); this.scene.add(this.beeBodyMesh); this.beeTwin = true; }).catch(() => {}); // t253: a real bee, its wings beat in the shader
     for (const m of [this.acidMesh, this.poolMesh, this.beeBodyMesh, this.beeStripeMesh, this.beeWingMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) { m.count = 0; m.frustumCulled = false; this.scene.add(m); }
     // t71: swap procedural bloon/bug geos for Blender GLBs when ready (keep pools usable immediately)
@@ -1247,17 +1250,24 @@ export class Possess {
     this.deathParts.phys = this.phys;
   }
   /** t76: load each enemy's own Blender GLB. Common bloons/bugs -> instanced multi-material sets; bosses/blimps/flyer -> clone templates. */
+  private beeTwin = false;
+  private met = new Set<string>(); private meet = new Map<string, () => void>();
+  /** t253: an enemy's painted model is fetched when the first of its kind shows up (until then, and while it downloads, the sculpted one stands in).
+   *  Bosses have only a rough stand-in, so theirs come by themselves, one after the other, once the player has settled in. */
+  private firstMet(id: string, by = 0) { return this.met.has(id) ? Promise.resolve() : new Promise<void>((f) => { this.meet.set(id, f); if (by) setTimeout(f, by); }); }
   private async upgradeEnemyGlbs() {
-    const isBossType = (id: string) => id === 'moab' || id === 'gargoyle' || id === 'bile_titan' || id === 'bramble' || id.startsWith('boss_');
+    let bosses = 0; const isBossType = (id: string) => id === 'moab' || id === 'gargoyle' || id === 'bile_titan' || id === 'bramble' || id.startsWith('boss_');
     await Promise.all(Object.entries(ENEMY_GLB).map(async ([id, glb]) => {
       try {
         if (isBossType(id)) {
+          if (isSolid(glb)) await this.firstMet(id, 12000 + 2500 * bosses++); if (!this.alive) return;
           const tpl = await loadGlbClone(glb); if (!this.alive) return; if (id !== 'boss_weaver') seat(tpl); /* t257: the Weaver is built of joints; seated, her arms, legs and head stayed behind when she moved */ if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
           this.bossTpl.set(id, tpl); tpl.updateMatrixWorld(true); { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
         } else {
           const sk = this.undead ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
           const src = sk ? sk.glb : glb, made = isCreature(src), weak = made && this.vm.quality !== 'high'; // weak devices: the light meshes everywhere
           for (const early of skinPending(src) ? [true, false] : [false]) { // t207: the sculpted stand-in first, then the skin
+          if (!early && skinPending(src)) await this.firstMet(id);
           const raw = await loadGlbParts(early ? src + '@sc' : weak ? src + '@lo' : src); if (!this.alive || !raw.length) return;
           const ud = sk ? undeadParts(raw, sk) : null, parts = ud ? ud.parts : raw;
           const cap = glb.startsWith('bloon_') ? 200 : 300;
@@ -1310,7 +1320,8 @@ export class Possess {
     void (async () => {
       try {
         if (vehicle) {
-          const tpl = await loadGlbClone(glb); if (!this.alive) return;
+          let tpl: THREE.Group = await loadGlbClone(glb); if (!this.alive) return;
+          if (glb.startsWith('solid/bulwark')) { tpl.scale.setScalar(0.87); tpl = new THREE.Group().add(tpl); } // the Scorpion is a smaller tank
           tpl.traverse((x) => { x.castShadow = true; }); this.vehTpl.set(glb, tpl);
         } else {
           const made = isCreature(glb), cap = 300, mk = async (name: string): Promise<TroopLod | null> => {
@@ -1436,7 +1447,7 @@ export class Possess {
   private protoModel(id: string): THREE.Object3D {
     const root = new THREE.Group(), glb = towerGlb(id, 0);
     root.scale.setScalar(towerById(id).tiers[0].visual?.scale ?? 1);
-    if (glb) void loadGlbClone(glb).then((m) => { if (!this.alive) return; m.scale.setScalar(1.15); root.add(m); });
+    if (glb) void loadGlbClone(glb).then((m) => { if (!this.alive) return; m.scale.setScalar(isSolid(glb) ? 1 : 1.15); root.add(m); });
     else { const tm = towerMesh(id, 0, this.towerDetail()); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
     return root;
   }
@@ -1464,7 +1475,7 @@ export class Possess {
       const root = new THREE.Group(), head = new THREE.Group(); root.add(head);
       const veh = (mid === 'unsc_tank' ? 'tank' : mid === 'unsc_destroyer' ? 'destroyer' : 'beacon') as 'tank' | 'destroyer' | 'beacon';
       const mm: { root: THREE.Group; head: THREE.Group; veh: typeof veh; tier: number; model: THREE.Group | undefined; base?: number; fx?: TierFx } = { root, head, veh, tier: t.look, model: undefined };
-      const load = veh === 'tank' ? bulwark(mt) : veh === 'destroyer' ? tidebreaker(mt) : Promise.resolve(beacon(mt));
+      const load = veh === 'tank' ? bulwark(mt) : veh === 'destroyer' ? tidebreaker(mt) : beaconSolid(mt).then((q) => q ?? beacon(mt));
       void load.then((model) => { if (!this.alive) return; model.traverse((x) => { x.castShadow = true; }); head.add(model); mm.model = model; this.vm.vehicles++; const z = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()); this.vm.size[veh] = [z.x, z.y, z.z].map((n) => +n.toFixed(2)); });
       root.userData.veh = veh; this.scene.add(root); this.towerModels.set(t, mm); return mm;
     }
@@ -1475,12 +1486,17 @@ export class Possess {
       const mm: { root: THREE.Group; head: THREE.Group; veh?: undefined; tier: number; model?: THREE.Group; base?: number; fx?: TierFx } = { root, head, tier: t.look, base: 1, model: undefined };
       void loadTowerGlb(glbName).then((model) => {
         if (!this.alive || this.towerModels.get(t) !== mm) return;
-        // Model stands on y=0 facing +X; put in head so aim yaw rotates the whole hero
-        model.scale.setScalar(1.15);
+        const twin = isSolid(glbName);
+        // Model stands on y=0 facing +X; put in head so aim yaw rotates the whole hero (t253: the map's own models say what turns: `head` aims, everything else stands)
+        model.scale.setScalar(twin ? 1 : 1.15);
         // t168/t169: one GLB per tower + procedural accents that grow with the tier (tierFx.ts: obelisk crystals, tesla rings, …)
         if (mid === 'unsc_depot') model.userData.depotGlb = glbName;
-        const fx = mid === 'unsc_depot' ? depotTierFx(mt) : tierFx(mid, mt, localBox(model)); if (fx) { model.add(fx.group); mm.fx = fx; }
-        head.add(model); mm.model = model; this.vm.towers3d['glb_' + glbName] = (this.vm.towers3d['glb_' + glbName] ?? 0) + 1;
+        const fx = mid === 'unsc_depot' && !twin ? depotTierFx(mt) : tierFx(mid, mt, localBox(model), twin); if (fx) { model.add(fx.group); mm.fx = fx; }
+        if (twin) {
+          const own = solidParts(model); if (own) { const was = mm.fx; mm.fx = { group: was?.group ?? new THREE.Group(), update: (d) => { was?.update(d); own(d); } }; }
+          root.add(model); for (const c of [...model.children]) if (c.name.startsWith('head')) head.add(c);
+        } else head.add(model);
+        mm.model = model; this.vm.towers3d['glb_' + glbName] = (this.vm.towers3d['glb_' + glbName] ?? 0) + 1;
         const z = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
         this.vm.size[glbName] = [z.x, z.y, z.z].map((n) => +n.toFixed(2));
       });
@@ -1526,12 +1542,11 @@ export class Possess {
     const body = new THREE.Group(); root.add(body);
     const m: { root: THREE.Group; body: THREE.Group; key: string; gy: number; h: number; model?: THREE.Object3D; fx?: BaseFx; scaffold?: THREE.Object3D; solid?: boolean } = { root, body, key, gy, h: 3 };
     if (gy - low > 0.08) root.add(foundation(H, Math.min(12, gy - low) + 0.1));
-    const use = (model: THREE.Object3D, src: string) => {
-      const fx = BASE_FX[b.data.id]?.(tier, src === 'glb'); if (fx) { model.add(fx.group); m.fx = fx; }
+    const glb = buildingGlb(b.data.id, tier), use = (model: THREE.Object3D, src: string) => {
+      const own = src === 'glb' && isSolid(glb ?? '') ? solidParts(model) : null, fx = own || isSolid(glb ?? '') && src === 'glb' ? twinFx(model, own) : BASE_FX[b.data.id]?.(tier, src === 'glb'); if (fx) { model.add(fx.group); m.fx = fx; }
       m.body.add(model); m.model = model; const k = src + ':' + key; this.vm.pads3d[k] = (this.vm.pads3d[k] ?? 0) + 1;
     };
     const proc = () => { const bm = buildingMesh3d(b.data.id, tier); if (bm) { m.h = bm.height; use(bm.root, 'proc'); } };
-    const glb = buildingGlb(b.data.id);
     if (glb) void loadGlbClone(glb).then((model) => { if (this.alive && this.padModels.get(b) === m) use(model, 'glb'); }).catch(() => { if (this.alive && this.padModels.get(b) === m && !m.model) proc(); });
     else proc();
     this.scene.add(root); this.padModels.set(b, m); return m;
@@ -3119,7 +3134,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
-      if (!e.alive) continue; live.add(e); const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
+      if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
       if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
       const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id;
       if (e.data.ship) { this.seen.set(e, { x, y, z, c: 0x8a5ad0 }); continue; } // t246: drawn by rift3d.ts
@@ -3262,7 +3277,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (!u.alive || u.garrison || (u === me && !this.spec) || nu >= 300 || (!this.ovr && u.dropT > 0)) continue; // t219: still inside its drop pod
       if (!this.isBug && !this.isTower && !this.spec && (u.x - me.x) ** 2 + (u.y - me.y) ** 2 < (1.3 / S) ** 2) continue; // don't block the camera (t108: metres, was 26 px = 3.25 m on the 0.125 m/px maps)
       const uid = u.squad.data.id, [look, lookT] = unitLook(u.squad.data, g.unitTier(uid)), glb = unitGlb(look, lookT);
-      if (uid === 'knight' || (uid === 'line_watch' && lookT === 1) || (uid === 'paladin' && (this.ovr || lookT === 0))) { if (this.melee.body(u, dt, this.unitYaw(u, dt), me.x, me.y)) continue; } // t214
+      if (uid === 'knight' || (uid === 'line_watch' && lookT === 1) || (uid === 'paladin' && (this.ovr || (lookT === 0 && !solidGlb('paladin_0'))))) { if (this.melee.body(u, dt, this.unitYaw(u, dt), me.x, me.y)) continue; } // t214
       else if (u.sword) this.melee.sword(u, dt, this.unitYaw(u, dt));
       if (u.squad.data.vehicle) { this.vehicleUnit(u, dt); const vg = this.unitVeh.get(u)?.glb; if (vg) (ug[uid] ??= []).includes(vg) || ug[uid].push(vg); continue; }
       D.position.set(u.x * S, standH(g.map, u.x, u.y), u.y * S); D.rotation.set(0, -this.unitYaw(u, dt), 0); D.scale.setScalar(1); D.updateMatrix();
@@ -3317,7 +3332,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.rotation.set(0, -ang, Math.sin(p.spin * 1.2) * 0.14);
       D.scale.setScalar(sc); D.updateMatrix();
       this.beeBodyMesh.setMatrixAt(nbBee, D.matrix);
-      this.beeStripeMesh.setMatrixAt(nbBee++, D.matrix);
+      this.beeStripeMesh.setMatrixAt(nbBee++, D.matrix); if (this.beeTwin) continue;
       // Left & right rapidly fluttering wings
       const flap = Math.sin(p.spin * 5.2) * 0.65;
       for (const side of [-1, 1]) {
@@ -3331,7 +3346,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
     }
     this.beeBodyMesh.count = nbBee; this.beeBodyMesh.instanceMatrix.needsUpdate = true;
-    this.beeStripeMesh.count = nbBee; this.beeStripeMesh.instanceMatrix.needsUpdate = true;
+    this.beeStripeMesh.count = this.beeTwin ? 0 : nbBee; this.beeStripeMesh.instanceMatrix.needsUpdate = true;
     this.beeWingMesh.count = nwBee; this.beeWingMesh.instanceMatrix.needsUpdate = true;
     this.syncStations(dt); this.syncGates(dt); this.esplanade?.update(dt);
     this.tickCycle(dt);
@@ -3447,7 +3462,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     if (want && v.glb !== want) {
       const tpl = this.vehTpl.get(want);
-      if (tpl) { v.g.clear(); v.g.add(tpl.clone(true)); v.glb = want; v.g.userData.textured = true; this.vm.vehicles++; }
+      if (tpl) { v.g.clear(); v.g.add(tpl.clone(true)); v.glb = want; v.head = v.g.getObjectByName('turret') ?? v.g.getObjectByName('head') ?? null; v.g.userData.textured = true; this.vm.vehicles++; }
       else this.requestUnitGlb(want, true);
     }
     if (!v.glb && !v.g.userData.ph) {
@@ -3468,6 +3483,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     const dx = u.x - v.x, dy = u.y - v.y; if (dx * dx + dy * dy > 0.2) { const na = Math.atan2(dy, dx); v.ang += Math.atan2(Math.sin(na - v.ang), Math.cos(na - v.ang)) * Math.min(1, dt * 5); }
     v.x = u.x; v.y = u.y; v.g.visible = true;
+    if (v.head) { // t253: the gun turns on its own, as on the map
+      const to = u.manual?.aim ?? u.netAim ?? (this.g.time - u.aimedT < 1.2 ? u.aimed : null) ?? v.ang, off = to - (v.look ??= v.ang); v.look += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * 9); v.head.rotation.y = v.ang - v.look;
+    }
     const r = (v.rig ??= newRig()), base = standH(this.g.map, u.x, u.y);
     stepRig(r, suspSpec(id), u.x * S, u.y * S, v.ang, base, dt, this.wheelGround); poseRig(v.g, r, u.x * S, u.y * S, v.ang);
   }
@@ -3915,11 +3933,13 @@ function seat(tpl: THREE.Object3D) {
     g.boundingBox = g.boundingSphere = null; m.geometry = g; tpl.add(m); m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.updateMatrix();
   }
 }
+/** t253: a lookout from its map picture's own model, or the plain one. */
+async function envModel(kind: string): Promise<THREE.Group> { const n = solidGlb('env_' + kind), b = n ? await loadGlbClone(n).catch(() => null) : null; if (!b) return envStructure(kind, groundTex('cobble')); b.userData.env = kind; return b; }
 /** t237: the map's shape and the bugs' models are fetched while the player still reads the start screen. */
 export function prefetch(g: Game) {
   if (g.map.id === 'morro') void loadFort().catch(() => {}); else if (g.map.id === 'tropical') void loadCabras().catch(() => {});
   const weak = matchMedia('(pointer: coarse)').matches;
-  void (async () => { for (const glb of new Set(Object.values(ENEMY_GLB))) await loadGlbParts(weak && isCreature(glb) ? glb + '@lo' : glb).catch(() => {}); })();
+  void (async () => { for (const glb of new Set(Object.values(ENEMY_GLB))) if (!skinPending(glb) && !isSolid(glb)) await loadGlbParts(weak && isCreature(glb) ? glb + '@lo' : glb).catch(() => {}); })();
 }
 export function possess(host: PossessHost, obj: Target, opts: PossessOpts = {}): Possess | null {
   cur?.exit();

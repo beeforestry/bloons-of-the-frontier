@@ -16,6 +16,7 @@ import { BUG_BUILD } from './bugs3d';
 import { bloonModel, isBloonModel } from './bloons3d';
 import { TROOP_BUILD, spartanShield } from './troops3d';
 import { buildTrooper } from './trooper3d';
+import { buildSolid, isTrooper, still } from './solid3d';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // t150: Tripo Marksman is meshopt + WebP
 const sceneCache = new Map<string, Promise<THREE.Group>>();
@@ -25,10 +26,23 @@ const geoCache = new Map<string, Promise<THREE.BufferGeometry>>();
  *  away and weak devices. `?creatures=old` brings the Blender GLBs back. */
 const LOOKS = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('creatures') : null, OLD_CREATURES = LOOKS === 'old', SCULPTED = LOOKS === 'sculpt';
 const base = (name: string) => name.replace(/@.*/, '');
-export const isCreature = (name: string) => !OLD_CREATURES && (base(name) in BUG_BUILD || base(name) in TROOP_BUILD);
+export const isCreature = (name: string) => !OLD_CREATURES && (base(name) in BUG_BUILD || base(name) in TROOP_BUILD || (hasSolid(base(name)) && /^(unit|bug)_/.test(name) && base(name) !== 'bug_titan'));
 /** t207: this creature's look is a file still on its way: draw `<name>@sc` (the sculpted model, there at once) until it arrives. */
-export const skinPending = (name: string) => isCreature(name) && hasSkin(base(name)) && !skinReady.has(base(name));
+export const skinPending = (name: string) => isCreature(name) && (base(name) in BUG_BUILD || base(name) in TROOP_BUILD) && (hasSkin(base(name)) || hasSolid(base(name))) && !skinReady.has(base(name));
 const hasSkin = (id: string) => glbShipped(id + '_skin') && !SCULPTED, skinReady = new Set<string>();
+/** t253: the first-person twins of the map pictures (art_src/topdown/solid.py): assets/solid/<look>.glb, and a light one in assets/solid/lite/
+ *  for phones, weak computers and browsers that can't open AVIF. Units that walk hold both detail levels in one file. */
+declare const __SOLID_FILES__: string[] | undefined;
+const SOLIDS = new Set<string>(typeof __SOLID_FILES__ !== 'undefined' ? __SOLID_FILES__ : []);
+const solidKey = (id: string) => id.replace(/^unit_/, '');
+function hasSolid(id: string) { return !SCULPTED && !OLD_CREATURES && SOLIDS.has(solidKey(id)); }
+/** The name that loads a look's twin, or undefined when it has none. */
+export const solidGlb = (look: string): string | undefined => (hasSolid(look) ? 'solid/' + look : undefined);
+export const isSolid = (name: string) => name.startsWith('solid/');
+let lite = false;
+/** Set once, when first person starts: light files only. */
+export function setSolidLite(on: boolean) { lite = on; }
+const solidFile = (key: string): Promise<THREE.Group> => { const get = (dir: string) => loader.loadAsync(assetUrl(`assets/solid/${dir}${key}.glb`)).then((g) => g.scene); return lite ? get('lite/') : get('').catch(() => get('lite/')); };
 /** t207: soldiers and the Beekeeper wear their own 2D art on a TRELLIS body (`<id>_skin.glb`, both detail levels in one file).
  *  If the file is missing or fails to load, the sculpted model stands in. */
 const skins = new Map<string, Promise<THREE.Object3D>>();
@@ -36,17 +50,27 @@ function loadSkin(id: string, lo: boolean): Promise<THREE.Group> {
   let p = skins.get(id); if (!p) skins.set(id, p = loader.loadAsync(assetUrl(`assets/glb/${id}_skin.glb`)).then((g) => g.scene));
   return p.then((sc) => { const g = buildTrooper(sc, lo); if (id === 'unit_spartan_1') g.add(spartanShield(lo ? 0.5 : 0.86)); return g; });
 }
+function loadSolid(id: string, lo: boolean): Promise<THREE.Group> {
+  let p = skins.get(id); if (!p) skins.set(id, p = solidFile(solidKey(id)));
+  return p.then((sc) => { const g = isTrooper(sc) ? buildTrooper(sc, lo) : buildSolid(sc, lo); if (id === 'unit_spartan_1') g.add(spartanShield(lo ? 0.5 : 0.86)); return g; });
+}
+/** Things seen from below get the light the ground throws back. */
+function bounced(g: THREE.Group): THREE.Group { g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) groundBounce(m); }); return g; }
+/** t253: a look's own scene, shared: clone it. Undefined when it has no twin. */
+export const solidScene = (look: string): Promise<THREE.Group> | undefined => { const n = solidGlb(look); return n ? loadScene(n) : undefined; };
 function loadScene(name: string): Promise<THREE.Group> {
   let p = sceneCache.get(name);
   if (!p && isCreature(name)) {
-    const id = base(name), sculpt = () => (BUG_BUILD[id] ?? TROOP_BUILD[id])(name === id ? 0.86 : 0.5);
+    const id = base(name), sculpt = () => { const f = BUG_BUILD[id] ?? TROOP_BUILD[id]; if (!f) throw new Error('no stand-in for ' + id); return f(name === id ? 0.86 : 0.5); };
     const shade = (g: THREE.Group) => { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = (m.material as THREE.Material).name === 'creature'; m.receiveShadow = m.castShadow; } }); return g; };
-    p = hasSkin(id) && !name.endsWith('@sc') ? loadSkin(id, name !== id).catch((err) => { console.warn('skin', id, err); return sculpt(); }).then((g) => { skinReady.add(id); return shade(g); }) : Promise.resolve(shade(sculpt()));
+    p = (hasSkin(id) || hasSolid(id)) && !name.endsWith('@sc') ? (hasSolid(id) ? loadSolid : loadSkin)(id, name !== id).catch((err) => { console.warn('skin', id, err); return sculpt(); }).then((g) => { skinReady.add(id); return shade(g); }) : Promise.resolve(shade(sculpt()));
     sceneCache.set(name, p);
   }
+  if (!p && isBloonModel(name) && hasSolid(name)) sceneCache.set(name, p = solidFile(name).then(still).then((g) => (name === 'bloon_moab' ? bounced(g) : g)).catch(() => bloonModel(name))); // t253: riveted lead, cracked glaze and the blimp's painted plates
   if (!p && !OLD_CREATURES && isBloonModel(name)) { const m = bloonModel(name); if (name === 'bloon_moab') groundBounce((m.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial); sceneCache.set(name, p = Promise.resolve(m)); } // t249, t251
   if (!p && name === 'bramble') sceneCache.set(name, p = brambleTemplate());
   if (!p && name === 'weaver') sceneCache.set(name, p = weaverTemplate());
+  if (!p && isSolid(name)) sceneCache.set(name, p = solidFile(name.slice(6)).then(still).then((g) => (/zeppelin/.test(name) ? bounced(g) : g)));
   if (!p) {
     p = loader.loadAsync(assetUrl(`assets/glb/${name}.glb`)).then((g) => {
       const root = g.scene;
@@ -67,6 +91,10 @@ function loadScene(name: string): Promise<THREE.Group> {
   return p;
 }
 
+/** t253: a one-piece twin as geometry + material, for things drawn by the dozen; null when there is none (or it can't be had). */
+export async function solidPart(look: string): Promise<GlbPart | null> {
+  const n = solidGlb(look); if (!n) return null; const p = await loadGlbParts(n).catch(() => [] as GlbPart[]); return p[0] ?? null;
+}
 /** First mesh geometry from a GLB (merged world-baked), suitable for InstancedMesh. */
 export function loadGlbGeometry(name: string): Promise<THREE.BufferGeometry> {
   let p = geoCache.get(name);
@@ -162,7 +190,7 @@ export const glbShipped = (name: string) => SHIPPED.has(name);
 
 /** Tower id → Blender hero GLB (max-tier silhouette / sprite-projected). */
 export const TOWER_GLB: Record<string, string> = {
-  dart_monkey: 'tower_dart_tripo', // t158: Tripo3D H2.5 Frontier Dart Scout Monkey, 20k tris, 1024 WebP, meshopt
+  dart_monkey: 'tower_dart_tripo',
   sniper_monkey: 'tower_sniper_tripo', // t150: Tripo3D Marksman (Sebastian's account), decimated 502k -> 20k tris, 1024 WebP, meshopt
   glue_slinger: 'tower_glue_slinger_trellis', // t187: Microsoft TRELLIS image-to-3D (trellis-community/TRELLIS) from our own sprite glue_slinger_2.webp; replaces the old tower_glue.glb
   arcane_obelisk: 'tower_arcane_obelisk_trellis',
@@ -178,7 +206,10 @@ export const UNIT_GLB_IDS = ['marine', 'odst', 'spartan', 'warthog', 'scorpion',
 /** t108: the free Sprout Farmhand collector (farmhand_0 Farmhand / farmhand_1 Foreman sprites) has 2 tiers. */
 const UNIT_GLB_TIERS: Record<string, number> = { farmhand: 2, line_watch: 4 };
 export const UNIT_GLB_VEHICLES = new Set<string>(['warthog', 'scorpion']);
+/** The Scorpion is the tank's own model, a size smaller, as on the map (Renderer's SCORPION). */
+const SCORPION_LOOK = [0, 4, 6];
 export function unitGlb(id: string, tier: number): string | undefined {
+  const t3 = Math.max(0, Math.min(2, tier)), twin = id === 'scorpion' ? solidGlb('bulwark_' + SCORPION_LOOK[t3]) : UNIT_GLB_VEHICLES.has(id) ? solidGlb(`${id}_${t3}`) : undefined; if (twin) return twin; // t253
   return (UNIT_GLB_IDS as readonly string[]).includes(id) ? `unit_${id}_${Math.max(0, Math.min((UNIT_GLB_TIERS[id] ?? 3) - 1, tier))}` : undefined;
 }
 
@@ -286,6 +317,7 @@ export const TOWER_TIER_GLB: Record<string, readonly string[]> = {
 };
 /** Tower id (+ optional tier) → GLB to load, or undefined for the procedural model. */
 export function towerGlb(id: string, tier = 0): string | undefined {
+  const twin = solidGlb(`${id}_${Math.max(0, Math.min(2, tier))}`) ?? (solidGlb(id + '_1') ? undefined : solidGlb(id + '_0')); if (twin) return twin; // t253: a single look serves every step; a step left out on purpose keeps its older, better model
   const tiered = TOWER_TIER_GLB[id];
   if (tiered) return tiered[Math.max(0, Math.min(tier, tiered.length - 1))];
   const n = TOWER_GLB[id] ?? TOWER_GLB_NEXT[id];
@@ -300,6 +332,7 @@ export const BUILDING_GLB: Record<string, string> = {
   supply: 'bldg_supply_trellis',
   barracks: 'bldg_barracks_trellis',
 };
-export function buildingGlb(id: string): string | undefined {
+export function buildingGlb(id: string, tier = 0): string | undefined {
+  const twin = solidGlb(`${id}_${Math.max(0, Math.min(2, tier))}`); if (twin) return twin; // t253
   const n = BUILDING_GLB[id]; return n && glbShipped(n) ? n : undefined;
 }

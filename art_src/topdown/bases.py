@@ -20,6 +20,7 @@ BL = lambda: paint('blue', '#35538a', '#22375c', '#7088b0', grime=0.6, wear=0.9)
 LAMP = lambda n='lampw', a='#ffd890', b='#fffbe8', s=2.6: glow(n, a, b, s * 0.6, True)
 CY = lambda s=2.8: glow('cyan', '#1ec8ff', '#e8fcff', s)
 RD = lambda: glow('redl', '#ff2a14', '#ffd0b0', 2.6)
+FP = False # True for the first-person models (solid.py)
 def octo(r, ch=0.4142, wy=None): wy = wy or r; k = 1 - ch * 2 / 2 * 1.4142; return [(r, -wy * ch), (r, wy * ch), (r * ch, wy), (-r * ch, wy), (-r, wy * ch), (-r, -wy * ch), (-r * ch, -wy), (r * ch, -wy)]
 def chamf(w, d, c): return [(w, -d + c), (w, d - c), (w - c, d), (-w + c, d), (-w, d - c), (-w, -d + c), (-w + c, -d), (w - c, -d)]
 def hazard(c, s, n=6, axis='X', rot=(0, 0, 0)):
@@ -125,6 +126,14 @@ def foot(look):
         if look == 2 and i % 2: hazard(u * r * 0.72 + V((0, 0, 0.64)), (0.17, 0.56, 0.04), 5, 'Y', (0, 0, a))
     lathe((0, 0, 0.58), [(0, 0.0), (0, 0.70), (0.10, 0.68), (0.14, 0.62), (0.14, 0.50), (0.02, 0.48), (0.02, 0.0)], YL() if look == 2 else GM(), 'Z', 40); lathe((0, 0, 0.60), [(0.0, 0.0), (0.06, 0.47), (0.0, 0.0)], BK(), 'Z', 30); bolts([(0.58 * math.cos(a), 0.58 * math.sin(a), 0.735) for a in np.linspace(0, math.tau, 13)[:-1]], ST(), 0.032, 0.035, 'Z')
     look == 0 and box((0, -r * 0.62, 0.64), (0.62, 0.36, 0.04), BL(), 0.02)
+    if FP: # what somebody beside it sees and the map never shows: the skirt's grilles, corner blocks, feet and bolts
+        for i in range(8):
+            a = (i + 0.5) / 8 * math.tau; u = V((math.cos(a), math.sin(a), 0)); b = i / 8 * math.tau; q = V((math.cos(b), math.sin(b), 0)); R = Matrix.Rotation(b, 3, 'Z')
+            box(u * (r * 1.09) + V((0, 0, 0.05)), (0.42, 0.36, 0.09), GM(), 0.03, (0, 0, a)); bolts([u * (r * 1.20) + Matrix.Rotation(a, 3, 'Z') @ V((0, y, 0.10)) for y in (-0.10, 0.10)], ST(), 0.028, 0.03, 'Z')
+            box(u * r * 1.035 + V((0, 0, 0.30)), (0.13, 0.20, 0.44), A, 0.03, (0, -0.34, a)); [box(u * (r * 1.035 + 0.062 - 0.35 * (z - 0.30)) + V((0, 0, z + 0.02)), (0.02, 0.205, 0.085), YL() if j % 2 == 0 else BK(), 0, (0, -0.34, a)) for j, z in enumerate((0.16, 0.25, 0.34, 0.43))]
+            if not look and i % 2:
+                box(q * r * 0.962 + V((0, 0, 0.30)), (0.07, 0.62, 0.34), G, 0.03, (0, -0.36, b)); [box(q * (r * 0.962 + 0.038 - 0.36 * z) + R @ V((0, 0, 0)) + V((0, 0, 0.30 + z)), (0.03, 0.46, 0.026), BK(), 0, (0, -0.36, b)) for z in (-0.10, -0.05, 0.0, 0.05, 0.10)]; bolts([q * r * 0.962 + R @ V((0.03 - 0.36 * z, y, 0)) + V((0, 0, 0.30 + z)) for y in (-0.27, 0.27) for z in (-0.13, 0.13)], ST(), 0.022, 0.05, 'Z')
+            elif not look: box(q * r * 0.955 + V((0, 0, 0.30)), (0.05, 0.58, 0.30), A, 0.02, (0, -0.36, b)); [box(q * (r * 0.962 + 0.06) + R @ V((-0.03, y, 0)) + V((0, 0, 0.32)), (0.05, 0.035, 0.12), ST(), 0.012, (0, -0.36, b)) for y in (-0.16, 0.16)]
 def gunbarrel(y, z, x0, L, r, m, brake=True, sleeve=True): lathe((x0, y, z), [(0, 0.0), (0, r * 2.0), (0.16, r * 2.0), (0.18, r * 1.5), (0.42, r * 1.45), (0.46, r), (L - 0.26, r * 0.92), (L - 0.25, r * (1.6 if brake else 1.2)), (L, r * (1.6 if brake else 1.2)), (L, r * 0.6), (L - 0.12, r * 0.55), (L - 0.12, 0.0)], m, 'X', 20); brake and [box((x0 + L - 0.13, y, z), (0.05, r * 3.3, r * 0.9), BK(), 0), box((x0 + L - 0.06, y, z), (0.03, r * 3.3, r * 0.9), BK(), 0)]
 def head(kind, look, pose):
     z = 1.12; G = GM()
@@ -229,6 +238,9 @@ def table(w, d, h, m, legs=True): n = max(3, int(d * 2 / 0.24)); [box((0, -d + (
 def beebox(l):
     WD = wood('tab', '#96683a'); WH = paint('hivew', '#d2cdbd', '#a8a290', '#8a7a5a', grime=0.5, wear=0.8); table((1.05, 1.30, 1.55)[l], 0.72, 0.72, WD); leaves([((sx, sy, 0.02), (math.cos(a), math.sin(a), 0.5), (0, 0, 1), 0.34, 0.12, 0.9, '#5a7a2c', 0.3) for sx, sy in ((-1.1, -0.85), (1.2, 0.75)) for a in np.linspace(0, math.tau, 7)[:-1]])
     T = [hive(*h, WH, s, l == 2, a) for h, s, a in (([((0, 0.02, 0.76, 2), 1.25, 0.0)], [((-0.62, 0.05, 0.76, 2), 1.05, 0.06), ((0.60, 0.0, 0.76, 1), 1.05, -0.05)], [((-1.02, 0.05, 0.76, 2), 0.95, 0.05), ((0.0, 0.10, 0.76, 3), 0.95, 0.0), ((1.02, 0.0, 0.76, 2), 0.95, -0.06)])[l])]
+    if FP: # first person: they circle the hives (the game turns them), all the same way round
+        for i in range((6, 8, 11)[l]): t = i * 2.4; r = (0.75, 1.05, 1.35)[l] + 0.28 * math.sin(i * 2.1); bee((r * math.cos(t), r * 0.72 * math.sin(t), 1.45 + 0.42 * l * 0.6 + 0.30 * math.sin(i * 1.7)), t + math.pi / 2, 1.1)
+        return
     R = np.random.default_rng(l + 2); [bee((R.uniform(-1, 1) * (1.0, 1.2, 1.4)[l], R.uniform(-1.1, 0.4), R.uniform(1.5, 2.1)), R.random() * 6.3, 1.35) for _ in range((4, 6, 9)[l])]
 def bananadrop(l):
     WD = wood('crwood', '#7d5a34'); 

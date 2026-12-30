@@ -88,7 +88,7 @@ with sync_playwright() as p:
       return {ok:true, third: cur.third, shown: !!m && !!m.model && m.root.visible, gun, back: +((cam.position.x - o.x*S) * Math.sin(cur.yaw) + (cam.position.z - o.y*S) * Math.cos(cur.yaw)).toFixed(1), towers3d: cur.vm.towers3d, size: cur.vm.size}; }""")
     print('dart fp', info, flush=True)
     check(info.get('ok'), 'possess dart')
-    check(info.get('third') and info.get('shown') and any(n.startswith('glb_tower_dart') for n in info['towers3d']), f"your own Dart Scout's hero GLB is in view ({[n for n in info.get('towers3d', {}) if 'dart' in n]})")
+    check(info.get('third') and info.get('shown') and any('dart' in n for n in info['towers3d']), f"your own Dart Scout's hero GLB is in view ({[n for n in info.get('towers3d', {}) if 'dart' in n]})")
     check(info.get('back', 0) > 2 and info.get('gun') == 0, f"the camera stands {info.get('back')} m behind it, no dart gun in the view ({info.get('gun')} meshes)")
     pg.evaluate("""() => { const cur=window.__possess.cur; const g=window.__game.g; const e=g.enemies.find(x=>x.alive&&x.data.family==='bloon'); if(e&&cur) cur.aimAt(e.x,e.y,1.5); }""")
     pg.wait_for_timeout(600)

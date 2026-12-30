@@ -62,10 +62,10 @@ with sync_playwright() as p:
         pg.wait_for_timeout(3000)
         check(until(f'(() => {{ const t = H.g.towers[{i}]; const P = window.__possess.cur; const m = P.towerModels.get(t); return m && m.model; }})()', 60000), f'{tag}: tower model loaded')
         info = P(INFO % i); print('  info', json.dumps(info))
-        check(info and 'glb_tower_sniper_tripo' in info['keys'], f'{tag}: Tripo GLB used for Marksman Scout')
+        check(info and any(k.startswith('glb_solid/sniper_monkey') for k in info['keys']), f'{tag}: the map art\'s own model used for Marksman Scout')
         check(info and info['tris'] >= 15000 and info['tris'] <= 25000, f"{tag}: triangle count {info and info['tris']}")
         check(info and info['tex'] and info['tex'][0][0] and info['tex'][0][1] == 1024, f"{tag}: PBR base colour texture 1024 ({info and info['tex']})")
-        check(any(n == 'tower_sniper_tripo.glb' and s == 200 for n, s in glb_status), f'{tag}: tower_sniper_tripo.glb fetched 200 {glb_status}')
+        check(any(n.startswith('sniper_monkey_') and s == 200 for n, s in glb_status), f'{tag}: sniper_monkey fetched 200 {glb_status}')
         # stand a few metres from the tower, look at it; aim the tower away from us and toward us
         views = {'front': (34, 0), 'side': (0, 34), 'back': (-34, 0), 'otherside': (0, -34)}
         for vn, (ox, oy) in views.items():

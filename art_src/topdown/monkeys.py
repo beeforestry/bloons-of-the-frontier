@@ -7,6 +7,7 @@ from scout import dart, POSE
 from trooper import rifle
 from parts import _add
 REAL = True; W, MID = 7.0, -0.35; SIZE = {'super_monkey': (7.4, 0.3), 'money_monkey': (7.8, 0.0), 'monkey_soldier': (6.2, -0.35), 'wizard_monkey': (7.4, -0.2)}; NOD = -0.30; NH = {'money_monkey': [108]}
+FP = False # True for the first-person models (solid.py)
 def Q(r): return lambda p: rz(p - r.C(0, 0, 0), -r.tw)
 def suit(b, m, tags=('back', 'arm', 'chest', 'leg'), grow=0.075, z0=0.62, elbows=0.24, neck=0.34, disp=0.03, r=None, thick=0.03, cut=None):
     return melt(b.pieces(grow, tags), m, 0.035, 5, 'coat', lambda p: p.z > z0 and (p - r.neck).length > neck and all((p - r.elbow[k]).length > elbows for k in (1, -1)) and (cut is None or cut(p)), thick, disp)
@@ -30,6 +31,18 @@ def robe(r, m, L=1.75, R=0.85, wave=0.0, trim=None, front=None):
         t = i / 14; z = 1.95 - t * L * 1.08; q = 0.52 + (R + 0.10 - 0.52) * t ** 0.75; ring = []
         for j in range(n): a = j / n * math.tau; f = 1 + 0.10 * t * math.sin(a * 11 + 1.5 * math.sin(a * 2)) + 0.05 * t * math.sin(a * 5 + 2); c = r.hip.lerp(r.C(0, 0, 0), max(0, 1 - t * 2.2)); ring.append(bm.verts.new((c.x + math.cos(a) * q * f - 0.10 * t, c.y + math.sin(a) * q * f * 1.04, max(0.03, z))))
         G.append(ring)
+    if FP: # first person: the cloth lies over the knees and hangs from them; from above they hide under the sleeves
+        S = [r.hipj[k].lerp(r.knee[k], t) for k in (1, -1) for t in np.linspace(0.2, 1, 9)] + [r.knee[k].lerp(r.foot[k] + V((-0.10, 0, 0.12)), t) for k in (1, -1) for t in np.linspace(0.1, 0.85, 7)]
+        for i, ring in enumerate(G):
+            t = i / 14; c = r.hip.lerp(r.C(0, 0, 0), max(0, 1 - t * 2.2)); add = np.zeros(n)
+            for j, v in enumerate(ring):
+                u = V((v.co.x - c.x, v.co.y - c.y, 0)); d = u.length; u /= d; need = d
+                for P_ in S:
+                    dz = max(0.0, v.co.z - P_.z); e = V((P_.x - c.x, P_.y - c.y, 0)); al = e.dot(u); w = 0.36 ** 2 - (e - u * al).length_squared - dz * dz
+                    if w > 0 and al > 0: need = max(need, al + math.sqrt(w))
+                add[j] = need - d
+            add = np.maximum(add, np.convolve(np.r_[add[-6:], add, add[:6]], np.hanning(13) / np.hanning(13).sum(), 'same')[6:-6] * 1.15)
+            for j, v in enumerate(ring): u = V((v.co.x - c.x, v.co.y - c.y, 0)).normalized(); v.co += u * float(add[j])
     for A, B in zip(G, G[1:]):
         for j in range(n): bm.faces.new((A[j], A[(j + 1) % n], B[(j + 1) % n], B[j]))
     o = _add(bm, 'robe', m, smooth=True); o['smooth'] = False; s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = 0.03
@@ -124,7 +137,7 @@ def wizard(look, pose):
 FLY = [dict(tw=-0.10, lean=0.16, rh=(0.85, -0.95, 1.65), lh=(0.90, 0.95, 1.60)), dict(tw=-0.35, lean=0.10, rh=(0.35, -1.05, 1.95), lh=(1.45, 0.55, 1.95)), dict(tw=0.10, lean=0.26, rh=(1.85, -0.40, 2.05), lh=(1.75, 0.55, 2.0))]
 def super_(look, pose):
     """Flies: legs trail behind, the cape streams back."""
-    r = Rig(**{**FLY[pose], 'rf': (-1.55, -0.36, 1.35), 'lf': (-1.20, 0.42, 0.85), 'nod': NOD, 'tail': [(-0.78, 0, 1.12), (-1.15, -0.10, 0.92), (-1.65, -0.35, 0.85), (-2.05, -0.72, 0.92), (-2.0, -1.10, 1.0), (-1.70, -1.18, 1.05)]}); G = glow('glow', *(('#ff4a20', '#ffd0a0'), ('#30b4ff', '#d8f4ff'), ('#ffb020', '#fff2c0'))[look], 2.2); GD = gold('brass', '#c99a3c'); RD = cloth('red', '#8e2826', None, 0.6, 5.0)
+    r = Rig(**{**FLY[pose], 'rf': (-1.72, -0.30, 1.30) if FP else (-1.55, -0.36, 1.35), 'lf': (-1.58, 0.34, 0.86) if FP else (-1.20, 0.42, 0.85), 'nod': NOD, 'tail': [(-0.78, 0, 1.12), (-1.15, -0.10, 0.92), (-1.65, -0.35, 0.85), (-2.05, -0.72, 0.92), (-2.0, -1.10, 1.0), (-1.70, -1.18, 1.05)]}); G = glow('glow', *(('#ff4a20', '#ffd0a0'), ('#30b4ff', '#d8f4ff'), ('#ffb020', '#fff2c0'))[look], 2.2); GD = gold('brass', '#c99a3c'); RD = cloth('red', '#8e2826', None, 0.6, 5.0)
     M = (cloth('blue', '#2e4064', None, 0.35, 6.0), paint('tech', '#1c2c4c', '#0c1424', '#90a8d0', rough=0.3, grime=0.25, wear=0.5), steel('plate', '#a8a69c', 0.34))[look]; CP = cloth('capecloth', ('#8e2826', '#26406e', '#b08838')[look], None, 0.9, 3.0)
     def dress(b, body):
         out = [suit(b, M, ('back', 'arm', 'chest', 'leg'), 0.06, 0.2, 0.0, 0.32, 0.015 if look == 0 else 0.0, r), *sleeves(r, RD if not look else M, 0.0, 0.88), *shins(r, RD if not look else M, 0.0, 0.9), cape(r, CP, 1.85, 0.50, 0.92, ph=pose * 2.0, drop=0.42)]
@@ -134,7 +147,7 @@ def super_(look, pose):
             for k in (1, -1): limb([r.C(-0.05, k * 0.58, 0.40), r.C(-0.45, k * 0.30, 0.36), r.C(-0.62, k * 0.16, -0.05)], [0.022] * 3, G if look == 1 else GD, 6, 4); limb([r.sh[k].lerp(r.elbow[k], 0.35) + V((0, 0, 0.23)), r.sh[k].lerp(r.elbow[k], 0.9) + V((0, 0, 0.19))], [0.024, 0.02], G if look == 1 else GD, 6, 1)
             out.append(cap_(r, M, 0.05, lambda p: not (L(p).x > 0.12 and abs(L(p).y) < 0.25 and L(p).z < 0.16))); limb([r.H(0.40, 0, 0.24), r.H(0.0, 0, 0.47), r.H(-0.40, 0, 0.30)], [0.03, 0.045, 0.03], G if look == 1 else GD, 8, 4)
         return out
-    monkey(r, seed=14 + pose, dress=dress, bald=('back', 'arm', 'leg', 'chest', 'fore'), dens=0.65); HD = flesh('skindark', '#4a362a')
+    monkey(r, seed=14 + pose, dress=dress, bald=('back', 'arm', 'leg', 'chest', 'fore'), dens=0.65, fat=0.80 if FP else 1.0); HD = flesh('skindark', '#4a362a')
     for k in (1, -1):
         blob(r.H(0.385, k * 0.10, 0.05), 0.046, G)
         if look == 2: d = (r.hand[k] - r.elbow[k]).normalized(); w = r.hand[k]; limb([w - d * 0.36, w + d * 0.10, w + d * 0.22], [0.235, 0.265, 0.235], M, 20, 1, round_=False); [limb([w + d * t, w + d * (t + 0.05)], [0.28, 0.28], GD, 20, 1, round_=False) for t in (-0.30, 0.12)]; blob(w + d * 0.23, 0.15, G, n=16)

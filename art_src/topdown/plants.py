@@ -9,6 +9,7 @@ STILL = ('solar_pea_fusion', 'gatling_cherry_bomber', 'flame_melon_mortar', 'sta
 class _NH(dict): # the feet stand still; heads (and the armoured Snapjaw, which walks its ground) turn
     def get(s, k, d=None): k = str(k); return None if k.endswith('_head') or k.rsplit('_', 1)[-1] == 'head' or k in ('head', 'chomper_2') else ([90] if k.rsplit('_', 1)[0] in STILL or k in STILL else d)
 NH = _NH(); GRN = '#4f7a2a'
+FP = False # True for the first-person models (solid.py)
 def petals(c, n, r0, L, wd, col, tilt=0.15, axis=(1, 0, 0), rows=2, seed=0, bend=0.35, mat=None):
     """Rays round a disc that looks along axis."""
     ax = V(axis).normalized(); s = ax.orthogonal().normalized(); t = ax.cross(s); R = np.random.default_rng(seed); Q = []
@@ -69,10 +70,11 @@ def star(look, head, pose):
         for j in range(n): a = (j + 0.5 * (i % 2) + R.uniform(-.1, .1)) / n * math.tau; d = V((math.cos(a), math.sin(a), 0)); Q.append((d * rr * 0.35 + V((0, 0, z + 0.22)), d * 0.80 + V((0, 0, -0.42)), d * 0.42 + V((0, 0, 0.8)), 0.86 * (1 - i * 0.055), 0.52 * (1 - i * 0.045), 0.35, cols[(i + j) % 3], 0.30))
     leaves(Q, m); limb([(0, 0, 0.1), (0, 0, 2.7)], [0.34, 0.12], bark('bark', '#5a452c', sc=1.6), 14, 1)
     if look: S = glow('spark', '#8fd0ff' if look == 1 else '#e8b0ff', '#ffffff', 2.4); [blob(q[0] + V(q[1]).normalized() * q[3] * R.uniform(0.3, 0.9) + V((0, 0, 0.07)), R.uniform(0.012, 0.028), S, n=6) for q in Q for _ in range(look * 2)]
-    G = gold('star', '#e0a828', 0.24); c = V((0, 0, 2.95)); f = V((0, 0.0, 1.0)); f = V((0.0, 0.0, 1.0)); u = V((0, 1, 0)); u = V((-1, 0, 0)); s = f.cross(u); bm = bmesh.new(); fr, bk = bm.verts.new(c + f * 0.22), bm.verts.new(c - f * 0.22); P = [bm.verts.new(c + (u * math.cos(a) + s * math.sin(a)) * (0.78 if i % 2 == 0 else 0.36)) for i, a in enumerate(np.linspace(0, math.tau, 11)[:-1])]
+    G = gold('star', '#e0a828', 0.24); c = V((0, 0, 3.42 if FP else 2.95)); f = V((1.0, 0, 0)) if FP else V((0.0, 0.0, 1.0)); u = V((0, 0, 1)) if FP else V((-1, 0, 0)); s = f.cross(u); bm = bmesh.new(); fr, bk = bm.verts.new(c + f * 0.22), bm.verts.new(c - f * 0.22); P = [bm.verts.new(c + (u * math.cos(a) + s * math.sin(a)) * (0.78 if i % 2 == 0 else 0.36)) for i, a in enumerate(np.linspace(0, math.tau, 11)[:-1])]
     for i in range(10): bm.faces.new((P[i], P[(i + 1) % 10], fr)); bm.faces.new((P[(i + 1) % 10], P[i], bk))
     _add(bm, 'star', G, 0.03, 2); blob(c + f * 0.17, (0.13, 0.13, 0.07), glow('glow', '#ffc030', '#fff8d8', 2.6))
-    if look == 2: lathe(c + V((0, 0, 0.10)), [(0, 0.44), (0.16, 0.47), (0.17, 0.42), (0.0, 0.38), (0, 0.44)], gold('brass'), 'Z', 28); [limb([c + V((0.45 * math.cos(a), 0.45 * math.sin(a), 0.22)), c + V((0.50 * math.cos(a), 0.50 * math.sin(a), 0.52))], [0.07, 0.0], gold('brass'), 7, 1, round_=False) for a in np.linspace(0, math.tau, 9)[:-1]]; [blob(V((1.0 * math.cos(a), 1.0 * math.sin(a), 1.6 + 0.4 * math.sin(a * 3))), 0.055, glow('glow', '#ffc030', '#fff8d8', 2.6), n=8) for a in (0.4, 1.7, 2.9, 4.2, 5.4)]
+    k = 0.62 if FP else 1.0; c = c + V((0, 0, 0.52)) if FP else c
+    if look == 2: lathe(c + V((0, 0, 0.10 * k)), [(0, 0.44 * k), (0.16 * k, 0.47 * k), (0.17 * k, 0.42 * k), (0.0, 0.38 * k), (0, 0.44 * k)], gold('brass'), 'Z', 28); [limb([c + V((0.45 * math.cos(a), 0.45 * math.sin(a), 0.22)) * k, c + V((0.50 * math.cos(a), 0.50 * math.sin(a), 0.52)) * k], [0.07 * k, 0.0], gold('brass'), 7, 1, round_=False) for a in np.linspace(0, math.tau, 9)[:-1]]; [blob(V((1.0 * math.cos(a), 1.0 * math.sin(a), 1.6 + 0.4 * math.sin(a * 3))), 0.055, glow('glow', '#ffc030', '#fff8d8', 2.6), n=8) for a in (0.4, 1.7, 2.9, 4.2, 5.4)]
 def crystal(p, d, L, r, m, seed=0): d = V(d).normalized(); lathe(V(p), [(-0.1 * L, 0.0), (0, r * 0.8), (0.55 * L, r), (0.80 * L, r * 0.62), (L, 0.0)], m, n=6, rot=(d.to_track_quat('Z', 'Y') @ __import__('mathutils').Quaternion((0, 0, 1), seed)).to_euler())
 def bastion(look, head, pose):
     from mathutils import noise as mn; IC = ice(); NU = bark('shell', '#8a6540', '#3f2614', sc=0.9); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1.0)

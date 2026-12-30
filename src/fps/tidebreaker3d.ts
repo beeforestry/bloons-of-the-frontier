@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { assetUrl } from '../assetUrl';
+import { solidScene } from './glbModels';
 import type { BulwarkRig } from './bulwark3d';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), files = new Map<number, Promise<THREE.Group>>();
@@ -13,7 +14,7 @@ const SCALE = [0.9, 0.94, 0.98, 1.03];
 
 /** Look 0..9 (paths.ts artLook). Bow = +X, the waterline on y = 0. */
 export async function tidebreaker(look: number): Promise<THREE.Group> {
-  const load = () => loader.loadAsync(assetUrl(`assets/glb/tidebreaker_${look}.glb`)).then((g): THREE.Group => {
+  const load = () => solidScene('tidebreaker_' + look) ?? loader.loadAsync(assetUrl(`assets/glb/tidebreaker_${look}.glb`)).then((g): THREE.Group => {
     g.scene.traverse((o: THREE.Object3D) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; const q = m.material as THREE.MeshStandardMaterial; q.envMapIntensity = 0.85; if (q.map) q.map.anisotropy = 4; });
     return g.scene;
   });
