@@ -12,7 +12,7 @@ import { scaledRange } from '../core/scale';
 //   and runs OrganizeFarms().
 // Tiers are researched per troop type (g.unitTier) and apply to living units.
 // =============================================================================
-import { HELPER, LEECH, OV_FOE, SMOKE } from '../overrun/data';
+import { HELPER, LEECH, OV_FOE, OV_REACH, SMOKE } from '../overrun/data';
 import { ARMORY_FX } from '../data/armory';
 import { TargetingMode, type ManualCtl, type AbilityId, type Formation, type Stance, type DamageType, type UnitData, type UnitTier, type Vec } from '../core/types';
 import { nextId, dist, rand } from '../core/math';
@@ -148,7 +148,7 @@ export class Unit implements Buffable {
     const t = this.data.tiers[this.tier(g)], mode = g.overrun?.rounds;
     return this.manual && mode?.active(this) ? mode.tier(t) : t;
   }
-  range(g: Game) { return scaledRange(this.t(g).stats.range) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
+  range(g: Game) { return scaledRange(this.t(g).stats.range) * (g.overrun ? OV_REACH[this.data.id] ?? 1 : 1) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
   get isWorker() { return this.data.role === 'worker'; }
   get blockCap() { return this.data.blockCap ?? 2; }
   get dmgMul() { return this.ovDmg * this.pkDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1) * (1 + this.buffs.totals.dmgPct); }

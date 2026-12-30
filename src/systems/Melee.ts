@@ -8,7 +8,7 @@ import type { Enemy } from '../entities/Enemy';
 import type { Unit } from '../entities/Unit';
 import type { Vec } from '../core/types';
 import { SWINGS, SWING_IDS, bladeAt, idleMelee, type MeleeState, type SwingKind } from '../data/melee';
-import { STAB } from '../data/arms';
+import { STAB, fpArm } from '../data/arms';
 import { standH } from '../data/terrain';
 
 /** What a player asks for: 0 slash (the side alternates), 1 overhead, 2 stab, 3 bash. */
@@ -107,6 +107,8 @@ export class Melee {
   }
   /** Nobody is steering (tactical map, sword put away): the arms come down, the shield keeps its wear. */
   rest(u: Unit) { const f = u.mel; if (!f) return; if (!f.knight) { u.mel = null; return; } f.swing = null; f.k = 0; f.next = -1; f.block = f.jolt = f.parry = 0; f.guardT = 1e4; f.n = -1; }
+  /** Does this one carry a bayonet? */
+  canStab(u: Unit) { return fpArm(u.t(this.g)) === 'musket'; }
   /** t221: a musketeer's bayonet: every press is one thrust that runs through whatever stands in line. True while it's under way. */
   thrust(u: Unit, dt: number): boolean {
     const m = u.manual!, n = m.atk ?? -1, s = (u.stab ??= { n, t: -1, f: null }); if (n !== s.n) { if (s.n >= 0 && s.t < 0) s.t = 0; s.n = n; }

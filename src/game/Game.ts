@@ -142,7 +142,7 @@ export const FP_DMG_DEFAULT = 7;
 /** t176: Hive Rounds / Last Signal rack guns (M4 21, DMR 80, Marksman 240) are already calibre-tuned: a lighter boost. */
 export const FP_DMG_ROUNDS = 2;
 /** t257: Breakwater's rack rifles hit far harder than survival's guns; who keeps a weapon of their own there (Ranger, Musketeer, Monkey Soldier) gets this on top of FP_DMG. */
-export const FP_DMG_OWN = 4;
+export const FP_DMG_OWN = 5;
 /** Player-aimed (possessed / first-person) weapon profiles, so heavy calibres hit like they should when YOU pull the trigger
  *  (the automatic tower-defense balance is untouched). dmg multiplies per-shot damage on top of MANUAL_BONUS; splash is a
  *  minimum blast radius (px); pierce adds targets per round; ap = armour-piercing; burst = HE shells detonate where they
