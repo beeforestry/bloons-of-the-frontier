@@ -7,14 +7,15 @@ permissions:
   contents: read
 jobs:
   test:
-    name: ${{ matrix.ref }} ${{ matrix.t }}
+    name: ${{ matrix.ref }} ${{ matrix.t }} ${{ matrix.n }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         ref: [feat/hive-attacks, main]
-        t: [giant, risen, monster, hiveside, wormking, bramble, weaklimb, survival, powers_mp, horde, effects1230]
+        t: [bramble, effects1230, powers_mp]
+        n: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
