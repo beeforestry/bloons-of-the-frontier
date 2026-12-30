@@ -125,6 +125,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShotFx, type ShotWorld } from './shots';
 import { Vfx3D } from './vfx3d';
+import { CombatQueue } from '../core/combatFx';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Look } from './grade';
@@ -1202,6 +1203,14 @@ export class Possess {
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
     this.shotFx = new ShotFx(this.scene, this.fewFx);
     this.vfx = new Vfx3D(this.scene, !this.gfx.on.particles ? 'low' : this.vm.quality, this.touch);
+    this.g.combatFx ??= new CombatQueue();
+    this.fxCombatCur = this.g.combatFx.seq;
+    this.shotFx.vfx = this.vfx;
+    this.shotFx.onStart = (p, at, toward) => {
+      const from = this.shotFrom(p.origin.x, p.origin.y);
+      if (from?.own || at.distanceToSquared(this.camera.position) > 140 * 140) return; // own gun: the existing viewmodel star flash
+      this.vfx.muzzle(at, toward, p.o.kind === 'laser' ? '#ff4545' : p.o.kind === 'rail' ? '#7ec8ff' : p.o.kind === 'tesla' ? '#9fe7ff' : '#ffd784', p.o.kind === 'shell' || p.o.kind === 'missile');
+    };
     this.bitMesh = new THREE.InstancedMesh(chipGeo(), new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, flatShading: true }), 500);
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
     // t45 acid: glowing green vial / jet / canister bodies + flat corrosive puddles
@@ -2059,6 +2068,7 @@ export class Possess {
     const x = e.x * S, z = e.y * S, y = this.ey(e), bloon = e.data.family === 'bloon';
     const col = bloon ? enemyCol(e) : ICHOR[e.data.id] ?? 0x9bd34a;
     this.burst(x, y, z, col, bloon ? 3 : 6, 0.3);
+    if (e.alive) this.vfx?.impact(x, y, z, '#' + col.toString(16).padStart(6, '0'));
     if (!bloon) this.impacts.puff(new THREE.Vector3(x, y, z), col, 0.35, 0.35, 0.3);
   }
   /** t137: true line of sight from the eye to a bug's body (its middle or its top), through the BVH-indexed world. */
@@ -2113,7 +2123,8 @@ export class Possess {
         if (this.g.isWaterAt(p.x / S, p.z / S)) { this.impacts.puff(p, 0xdff3ff, 0.3, 0.5, 1.4); return; } // splash
         const gh2 = (x: number, z: number) => standH(this.g.map, x / S, z / S), e = 0.3;
         const nrm = new THREE.Vector3(gh2(p.x - e, p.z) - gh2(p.x + e, p.z), 2 * e, gh2(p.x, p.z - e) - gh2(p.x, p.z + e)).normalize();
-        this.impacts.ground(p, 0xb9a37e, 0.16, nrm); return;
+        this.impacts.ground(p, 0xb9a37e, 0.16, nrm);
+        this.vfx?.impact(p.x, p.y + 0.1, p.z, '#d8c4a0', true); return;
       }
     }
   }
@@ -2723,7 +2734,23 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (round) F.beam(a, b, 0xffb84a, c === '#fff6d0' ? 0.11 : 0.06, c === '#fff6d0' ? 0.16 : 0.11, 'streak');
       else F.beam(a, b, col, Math.min(0.3, Math.max(0.13, (e.width ?? 3) * 0.028)), Math.max(0.14, e.dur ?? 0.1), jag ? 'bolt' : 'beam', !!from?.own && !this.isTower);
       if (jag) this.vfx.arc(a, b, g.reduceFlash ? 0.5 : 1);
+      else if (e.shot) {
+        this.vfx.reduceFlash = !!g.reduceFlash;
+        if (!round) {
+          // Replace the legacy beam just added for this shot; render energy shots in the pooled system.
+          F.dropLastBeam();
+          this.vfx.tracer(a, b, col, Math.min(0.3, Math.max(0.1, (e.width ?? 3) * 0.028)), Math.max(0.14, e.dur ?? 0.1), false);
+        }
+        if (from && !from.own && a.distanceToSquared(this.camera.position) < 140 * 140)
+          this.vfx.muzzle(a, b, round ? '#ffd784' : '#' + col.toString(16).padStart(6, '0'), (e.width ?? 2) >= 3 && c === '#ffb35a');
+        if (e.ix != null && e.iy != null && !from?.own) {
+          const L = Math.hypot(e.x2 - e.x, e.y2 - e.y), f = L > 0 ? Math.min(1, Math.hypot(e.ix - e.x, e.iy - e.y) / L) : 1;
+          const hit = a.clone().lerp(b, f);
+          if (hit.distanceToSquared(this.camera.position) < 140 * 140) this.vfx.impact(hit.x, hit.y, hit.z, round ? '#ffe0a0' : c.startsWith('#') ? c : '#ffe0a0');
+        }
+      }
     }
+    this.syncCombatFx();
     this.shotEnds.length = 0;
     F.update(g.paused ? 0 : dt, g.projectiles, this.shotWorld, (k, x, y, z) => {
       this.shotEnds.push(new THREE.Vector3(x, y, z));
@@ -2742,6 +2769,44 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.vfx.explosion(x, by, z, (e.r ?? 30) * S * 0.8, e.kind !== 'boom', g.reduceFlash ? 0.45 : 1, gh(e.x, e.y));
     }
   }
+  private fxCombatCur = -1;
+  /** Cosmetic impacts and balloon bursts that are not ordinary death events. */
+  private syncCombatFx() {
+    const g = this.g, Q = g.combatFx, c = this.camera.position;
+    if (!Q) return;
+    if (this.fxCombatCur < 0 || this.fxCombatCur > Q.seq) this.fxCombatCur = Q.seq;
+    for (const e of Q.items) {
+      if (e.seq <= this.fxCombatCur) continue;
+      if (g.time - e.time > 0.75) continue;
+      const x = e.x * S, z = e.y * S;
+      if ((x - c.x) ** 2 + (z - c.z) ** 2 > 140 * 140) continue;
+      const gh = standH(g.map, e.x, e.y);
+      if (e.type === 'pop') {
+        const burst = e.kind.endsWith(':burst'), data = ENEMIES[burst ? e.kind.slice(0, -6) : e.kind];
+        if (!data) continue;
+        const y = e.alt ?? gh + enemyY({ data } as unknown as Enemy);
+        this.vfx.balloonPop(x, y, z, data, false, 'normal', gh, burst);
+      } else if (e.type === 'start' && e.projectile && !e.projectile.alive) {
+        // The shot was fired and ended between two rendered frames.
+        const from = this.shotFrom(e.x, e.y);
+        if (from && !from.own) {
+          const to = new THREE.Vector3(e.x2 * S, from.p.y, e.y2 * S);
+          this.vfx.muzzle(from.p, to, e.color, e.kind === 'shell' || e.kind === 'missile');
+          if (e.kind === 'bullet' || e.kind === 'flak') this.vfx.tracer(from.p, to, 0xffc45a, 0.1, 0.1, true);
+        }
+      } else if (e.type === 'impact') {
+        let y = e.alt ?? gh + 1.3;
+        // Match the height of the projectile drawn by ShotFx when it is still available.
+        for (const pr of g.projectiles) {
+          if (pr.o.kind !== e.kind || Math.abs(pr.x - e.x) > 0.01 || Math.abs(pr.y - pr.height - e.y) > 0.01) continue;
+          const at = this.shotFx.at(pr); if (at) { y = at.y; break; }
+        }
+        this.vfx.impact(x, y, z, e.color);
+      }
+    }
+    this.fxCombatCur = Q.seq;
+  }
+
   /** Height of a chain-lightning joint: the body standing there, else chest height. */
   private shotEndY(x: number, y: number) { let b: Enemy | null = null, bd = 26; for (const e of this.g.enemies) { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; b = e; } } return b ? this.ey(b) : standH(this.g.map, x, y) + 1.4; }
   /** t103: floating status badges (drop / flame / snowflake / bolt / ice / steam) over the nearest enemies that carry one. */
@@ -2890,6 +2955,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
       D.updateMatrix();
       this.deathParts.spawn(parts, D.matrix, d.dx, d.dy, d.cause, d.boss, gh + 0.05);
+    }
+    if (bloon) {
+      this.vfx.reduceFlash = !!this.g.reduceFlash;
+      this.vfx.balloonPop(x, d.alt ?? y, z, data, d.layer, d.cause, gh);
+      return;
     }
     // t135 Part 2: ragdoll-style death for bugs / monsters (Rapier), plus physical debris on explosions
     const n = d.layer ? 5 : d.boss ? 30 : 8, py = bloon ? y : gh + 0.6;

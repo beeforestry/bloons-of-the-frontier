@@ -20,6 +20,7 @@ import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
 import { PROX, updateProximity } from '../systems/Proximity';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
+import { CombatQueue, GUN_SHOTS, hexColor } from '../core/combatFx';
 import { PAY_SECONDS, earlyWaveMul, farmShareAt, killTaper } from '../data/economy';
 import { BOOST_HP, CRIT, OVERLOAD, RAGE, critChance, overloadCost, overloadMul, overloadRouteMul, routingUnlocked, type OverloadRoute } from '../systems/Boosts';
 import { CONTRACT_BY_ID, SUPPLY_FARM, SUPPLY_WAVE_BONUS, briefUnlocked, contractTowerMul, contractsUnlocked, threatClass, type ContractId } from '../systems/Contracts';
@@ -127,6 +128,8 @@ export interface Effect {
   x2?: number; y2?: number; width?: number; crit?: boolean; vx?: number;
   /** Aggregated damage-number total / hit count. */
   val?: number; hits?: number;
+  /** Cosmetic metadata: balloon whose pop / blast uses the pooled system; weapon shot and its actual hit point. */
+  balloon?: string; shot?: boolean; ix?: number; iy?: number;
 }
 /** Seconds during which repeated hits on one enemy merge into a single number. */
 /** t103: towers whose hits count as heavy impacts (shatter chilled enemies). */
@@ -814,9 +817,15 @@ export class Game {
     if (d.boss) { this.shake(16); if (this.net === 'solo') this.slowT = DEATH_TUNE.bossSlow.dur; }
     else if (d.cause === 'boom') this.shake(2.5, true);
   }
+  /** Cosmetic queue for muzzle flashes, tracers and impacts. Only created by a visual renderer. */
+  combatFx: CombatQueue | null = null;
+  recordCombat(e: Parameters<CombatQueue['push']>[0]) { this.combatFx?.push(e, this.time); }
   /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
   fxTap: Effect[] | null = null;
-  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
+  fx(e: Effect) { e.t = 0;
+    if (this.combatFx && e.kind === 'beam' && e.shot && e.x2 != null && e.y2 != null && !(e as Effect & { jag?: number }).jag)
+      this.combatFx.push({ type: 'beam', x: e.x, y: e.y, x2: e.x2, y2: e.y2, kind: '', color: hexColor(e.color), dur: e.dur, width: e.width ?? 2, hit: e.ix != null && e.iy != null, hitX: e.ix, hitY: e.iy }, this.time);
+    if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
   sfx(n: SfxName, x?: number, y?: number) { this.sfxHook(n, x, y); }
   /** Camera shake (screen px). Max-combined (never additive), hard-capped, and rate-limited for
    *  routine splash shakes; a run longer than SHAKE_MAX_RUN forces a quiet cooldown. */
@@ -874,7 +883,7 @@ export class Game {
   sweepBeam(from: Vec, ang: number, len: number, dmg: number, tw: Tower) {
     const ex = from.x + Math.cos(ang) * len, ey = from.y + Math.sin(ang) * len;
     for (const e of this.enemies) if (e.alive && segDist(e, from, { x: ex, y: ey }) < e.data.radius + 10) e.takeDamage(this, dmg, 'energy', from, { antiAir: true, ap: true });
-    this.fx({ kind: 'beam', x: from.x, y: from.y, x2: ex, y2: ey, color: '#ff3355', width: 9, dur: 0.07 });
+    this.fx({ kind: 'beam', x: from.x, y: from.y, x2: ex, y2: ey, color: '#ff3355', width: 9, dur: 0.07, shot: true });
     void tw;
   }
   toast(text: string, color?: string) { this.bus.emit('toast', { text, color }); }
@@ -1003,7 +1012,7 @@ export class Game {
   /** Upgrade path: the first body a shot hits sends splinters flying. `not` = that body (it was hit already). */
   splinter(o: ProjectileOpts, x: number, y: number, not: Enemy | null) {
     const n = o.frag!, a0 = Math.random() * Math.PI * 2, kind = o.kind === 'melon' || o.kind === 'flak' || o.lob ? 'seed' : o.kind, { stun: _s, arc: _a, ...up } = o.hit?.up ?? {};
-    for (let i = 0; i < n; i++) { const p = new Projectile({ kind, x, y, angle: a0 + (i * Math.PI * 2) / n + (Math.random() - 0.5) * 0.3, speed: FRAG.speed, damage: o.damage * FRAG.k, type: o.type, pierce: 1, scale: 0.7, hit: { ...o.hit, kb: 0, up }, hitsAir: o.hitsAir, hitsGround: o.hitsGround, not }); p.life = FRAG.life; p.owner = this.curOwner; this.projectiles.push(p); }
+    for (let i = 0; i < n; i++) { const p = new Projectile({ kind, x, y, angle: a0 + (i * Math.PI * 2) / n + (Math.random() - 0.5) * 0.3, speed: FRAG.speed, damage: o.damage * FRAG.k, type: o.type, pierce: 1, scale: 0.7, hit: { ...o.hit, kb: 0, up }, hitsAir: o.hitsAir, hitsGround: o.hitsGround, not }); p.life = FRAG.life; p.owner = this.curOwner; p.fxSplinter = true; this.projectiles.push(p); }
   }
   /** Upgrade path (Quartermaster): the best discount one of the owner's depots gives a tower standing here. */
   discountAt(t: { x: number; y: number; owner: number }): number {
@@ -1185,7 +1194,7 @@ export class Game {
     if (!tgt) {
       const lobs = tw.data.projectile === 'melon' || tw.data.projectile === 'glue' || tw.data.projectile === 'missile', far = lobs && m.skim ? Math.max(3 / (this.map.mpp ?? 0.05), Math.min(range, m.skim[2])) : Math.min(range, tw.range(c.range)); // t211: a lob lands where you point
       const ex = tw.x + Math.cos(m.aim) * far, ey = tw.y + Math.sin(m.aim) * far;
-      if (tw.data.hitscan || c.chain || c.devour != null) { this.fx({ kind: 'beam', x: tw.x, y: tw.y - 14, x2: ex, y2: ey, color: '#ffe08a', width: 2, dur: 0.08 }); this.towerShotSfx(tw); return; }
+      if (tw.data.hitscan || c.chain || c.devour != null) { this.fx({ kind: 'beam', x: tw.x, y: tw.y - 14, x2: ex, y2: ey, color: '#ffe08a', width: 2, dur: 0.08, shot: true }); this.towerShotSfx(tw); return; }
       // a free shot down the crosshair: fake 'target' at the aim point (projectiles fly on and can still hit)
       tgt = { x: ex, y: ey, ang: m.aim, alive: false, data: { speed: 0, boss: false, radius: 0 }, maxHp: Infinity } as unknown as Enemy;
     }
@@ -1216,7 +1225,7 @@ export class Game {
     if (t.stats.range < 60) { this.fx({ kind: 'text', x: u.x + Math.cos(m.aim) * 20, y: u.y - 12, text: '⚔', color: '#fff', dur: 0.2 }); return; }
     const from = u.data.flies ? this.noseOf(u, m.aim) : { x: u.x + u.facing * 8, y: u.y - 12 };
     this.unitShotSfx(u, w, true); // a teammate's free shot down their crosshair is heard too
-    if (w.hitscan) { this.fx({ kind: 'beam', x: from.x, y: from.y, x2: u.x + Math.cos(m.aim) * range, y2: u.y + Math.sin(m.aim) * range, color: '#ffe08a', width: 1.5, dur: 0.08 }); return; }
+    if (w.hitscan) { this.fx({ kind: 'beam', x: from.x, y: from.y, x2: u.x + Math.cos(m.aim) * range, y2: u.y + Math.sin(m.aim) * range, color: '#ffe08a', width: 1.5, dur: 0.08, shot: true }); return; }
     const crit = Math.random() < 0.08, dmg = t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
     const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: m.skim ? u.y : u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir,
       hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit, fp: true }, burst: kit?.burst });
@@ -1250,7 +1259,7 @@ export class Game {
       .sort((a, b) => dist2(a, from) - dist2(b, from)).slice(0, pierce);
     if (!hits.includes(tgt) && tgt.alive) hits.unshift(tgt);
     for (const e of hits) e.takeDamage(this, dmg, type, from, hit);
-    if (!opts?.silent && width > 0) this.fx({ kind: 'beam', x: from.x, y: from.y, x2: ex, y2: ey, color, width, dur: opts?.dur ?? 0.1 });
+    if (!opts?.silent && width > 0) { const struck = hits[0] ?? tgt; this.fx({ kind: 'beam', x: from.x, y: from.y, x2: ex, y2: ey, color, width, dur: opts?.dur ?? 0.1, shot: true, ix: struck.x, iy: struck.y }); }
   }
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
@@ -1381,7 +1390,7 @@ export class Game {
     }
     const from = u.data.flies ? this.noseOf(u, Math.atan2(tgt.y - u.y, tgt.x - u.x)) : { x: u.x + u.facing * 8, y: u.y - 12 };
     if (w.hitscan) {
-      if (w.splash) { this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, from, 'boom', hit); this.fx({ kind: 'beam', x: from.x, y: from.y, x2: tgt.x, y2: tgt.y, color: '#ffb35a', width: 3, dur: 0.1 }); return; }
+      if (w.splash) { this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, from, 'boom', hit); this.fx({ kind: 'beam', x: from.x, y: from.y, x2: tgt.x, y2: tgt.y, color: '#ffb35a', width: 3, dur: 0.1, shot: true }); return; }
       if (w.beam) this.beam(from, tgt, dmg, w.type, 6, '#ff5040', 3, hit);
       else this.beam(from, tgt, dmg, w.type, w.pierce ?? 1, '#ffe08a', 1.5, hit, w.pierce ? { reach: Math.max(dist(from, tgt) + 60, t.stats.range) } : undefined);
       return;
@@ -2117,7 +2126,14 @@ export class Game {
     for (const e of this.enemies) if (e.alive && e.blockedBy) this.blockLoad.set(e.blockedBy, (this.blockLoad.get(e.blockedBy) ?? 0) + 1);
     for (const e of this.enemies) if (e.alive) e.update(this, dt);
     for (const a of this.allies) if (a.alive) a.updateAlly(this, dt);
-    for (const p of this.projectiles) { this.curOwner = p.owner; p.update(this, dt); }
+    for (const p of this.projectiles) {
+      this.curOwner = p.owner;
+      if (this.combatFx && !p.fxStarted && p.alive) {
+        p.fxStarted = true;
+        if (!p.fxSplinter && GUN_SHOTS.has(p.o.kind)) this.combatFx.push({ type: 'start', x: p.origin.x, y: p.origin.y, x2: p.origin.x + Math.cos(p.angle) * 100, y2: p.origin.y + Math.sin(p.angle) * 100, kind: p.o.kind, color: p.o.kind === 'laser' ? '#ff4545' : p.o.kind === 'rail' ? '#7ec8ff' : p.o.kind === 'tesla' ? '#9fe7ff' : '#ffd784', projectile: p }, this.time);
+      }
+      p.update(this, dt);
+    }
     this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.craters.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);

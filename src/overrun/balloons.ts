@@ -68,7 +68,8 @@ export class Balloons {
     if (back || bd * S > R + ov.unitBody(u) + 0.35 || alt - R > uh + 2.1 || alt + R < uh) return;
     ov.struck(e, u, b.burst * (e.data.boss ? 1 : 3) * Math.min(2.2, v.biteK ?? 1)); this.stats.bursts++;
     if (e.data.boss) { v.biteCd = 1.6; g.sfx('smash', e.x, e.y); return; }
-    g.fx({ kind: 'pop', x: e.x, y: e.y, r: 26, color: e.data.color, dur: 0.3 }); if (!g.sfx3d('pop', e.x, e.y, alt - uh)) g.sfx('pop', e.x, e.y);
+    g.fx({ kind: 'pop', x: e.x, y: e.y, r: 26, color: e.data.color, dur: 0.3, balloon: e.data.id });
+    g.recordCombat({ type: 'pop', x: e.x, y: e.y, kind: e.data.id, color: e.data.color, alt }); if (!g.sfx3d('pop', e.x, e.y, alt - uh)) g.sfx('pop', e.x, e.y);
     ov.recycleMob(e);
   }
 }
