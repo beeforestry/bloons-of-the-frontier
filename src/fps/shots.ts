@@ -24,6 +24,8 @@ function plate(pts: [number, number][], depth: number, col: Paint) { // a flat b
 }
 const starPts = (n: number, R: number, r: number): [number, number][] => Array.from({ length: n * 2 }, (_, i) => { const a = (i / (n * 2)) * Math.PI * 2, q = i % 2 ? r : R; return [Math.cos(a) * q, Math.sin(a) * q]; });
 
+/** t257: the dart a Monkey Soldier throws, as it is in his hand (fpOld.ts): wood and green feathers, a leaf of steel. */
+const HAND_DART = () => merge(rod(0.014, 0.014, 0.42, 0, 0x8a6236, 6), rod(0.017, 0.017, 0.04, -0.1, 0x39471c, 6), rod(0.017, 0.017, 0.04, 0.12, 0x39471c, 6), rod(0.032, 0.0, 0.16, 0.29, 0xcfd6de, 6), ...[0, 1, 2].map((i) => part(plate([[-0.3, 0.014], [-0.33, 0.1], [-0.24, 0.1], [-0.12, 0.014]], 0.008, 0x55702a).rotateX(i * Math.PI * 2 / 3), i ? 0x6a8a36 : 0x4a6224)));
 /** Models in metres, nose along +X. */
 const MODEL: Partial<Record<ProjectileKind, () => THREE.BufferGeometry>> = {
   // striped watermelon with a stem and a glowing crack of embers
@@ -119,7 +121,7 @@ export interface ShotWorld {
 }
 
 export class ShotFx {
-  private glow: Glow; private meshes = new Map<ProjectileKind, THREE.InstancedMesh>(); private flying = new Map<Projectile, Fly>();
+  private glow: Glow; private meshes = new Map<ProjectileKind | 'hand_dart', THREE.InstancedMesh>(); private flying = new Map<Projectile, Fly>();
   private beams: Beam[] = []; private puffs: Puff[] = []; private frame = 0; private t = 0;
   /** Shown this frame / so far, by kind (tests). */
   shown: Record<string, number> = {}; seen: Record<string, number> = {}; bursts = 0; blasts = 0;
@@ -138,8 +140,8 @@ export class ShotFx {
     D.position.copy(p).addScaledVector(d, -0.42); D.rotation.set(0, -Math.atan2(d.z, d.x), Math.asin(Math.max(-1, Math.min(1, d.y))), 'YZX'); D.scale.setScalar(0.72); D.updateMatrix();
     this.stuck.setMatrixAt(this.stuckN++ % N, D.matrix); this.stuck.count = Math.min(N, this.stuckN); this.stuck.instanceMatrix.needsUpdate = true;
   }
-  private mesh(k: ProjectileKind) {
-    let m = this.meshes.get(k); const make = MODEL[k]; if (m || !make) return m;
+  private mesh(k: ProjectileKind | 'hand_dart') {
+    let m = this.meshes.get(k); const make = k === 'hand_dart' ? HAND_DART : MODEL[k]; if (m || !make) return m;
     m = new THREE.InstancedMesh(make(), k === 'magic' || k === 'star' ? new THREE.MeshBasicMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0.06 }), 90);
     m.name = 'shot_' + k; m.count = 0; m.frustumCulled = false; this.scene.add(m); this.meshes.set(k, m); return m;
   }
@@ -190,7 +192,7 @@ export class ShotFx {
       const x = px + s.ox * off, z = pz + s.oz * off, mx = x - s.x, my = y - s.y, mz = z - s.z, ml = Math.hypot(mx, my, mz);
       if (ml > 0.02) { s.dx = mx / ml; s.dy = my / ml; s.dz = mz / ml; }
       s.x = x; s.y = y; s.z = z; s.seen = f; this.shown[k] = (this.shown[k] ?? 0) + 1;
-      const mesh = k === 'bee' ? undefined : this.mesh(k);
+      const mesh = k === 'bee' ? undefined : this.mesh(k === 'dart' && p.o.hit?.src && 'squad' in p.o.hit.src ? 'hand_dart' : k);
       if (mesh && mesh.count < 90) {
         D.position.set(x, y, z); const yaw = -Math.atan2(s.dz, s.dx), pitch = Math.asin(Math.max(-1, Math.min(1, s.dy)));
         if (L.spin === 'flat') D.rotation.set(0.7, p.spin * 1.4, 0, 'YXZ'); else if (L.spin === 'tumble') D.rotation.set(p.spin * 0.25, yaw, -p.spin * 0.55, 'YZX'); else D.rotation.set(L.spin === 'roll' ? p.spin * 0.6 : 0, yaw, pitch, 'YZX');

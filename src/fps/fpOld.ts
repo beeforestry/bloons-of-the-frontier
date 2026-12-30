@@ -2,7 +2,7 @@
 // kit as fpGuns.ts. They have moving parts: limbs that bend as the string comes back, an arrow that is fetched from the quiver, a cock that
 // falls, a ramrod that goes down the barrel, a bayonet that is thrust. Barrel / arrow along -Z, top +Y, metres.
 import * as THREE from 'three';
-import { BOW, MUSKET, STAB, drawn, type FpArm } from '../data/arms';
+import { BOW, DART, MUSKET, STAB, drawn, type FpArm } from '../data/arms';
 import { Kit, wrapHand, type FpGun, type Mat, type V2, type V3 } from './fpGuns';
 import { ease } from './weaponFeel';
 import { Hand, HandMats, handsReady } from './fpHands';
@@ -19,7 +19,7 @@ export interface ArmIn { /** trigger held, and it can shoot right now */ pull: b
 
 /** A weapon with moving parts. `fg` is what Possess mounts like any gun. */
 export interface OldArm { readonly arm: FpArm; readonly fg: FpGun; shot(): void; thrust(): void; update(dt: number, o: ArmIn): void; /** string back 0..1 (crosshair) */ readonly draw: number; readonly busy: number; state(): Record<string, unknown> }
-export const oldArm = (arm: FpArm, tier: number): OldArm => (arm === 'bow' ? new FpBow(tier) : new FpMusket(tier));
+export const oldArm = (arm: FpArm, tier: number): OldArm => (arm === 'bow' ? new FpBow(tier) : arm === 'dart' ? new FpDart(tier) : new FpMusket(tier));
 
 /** Tube with an oval section that follows points; same vertex count whatever the points, so two of them can be morphed. */
 function sweep(at: (t: number) => { p: V3; w: number; h: number }, n: number, m = 8): THREE.BufferGeometry {
@@ -197,4 +197,62 @@ class FpMusket implements OldArm {
     const fell = (p < 0.02 ? p / 0.02 : 1) * (1 - ramp(p, 0.9, 0.95)); this.cock.rotation.x = p >= 1 ? 0.42 : 0.42 - 1.12 * fell; this.frizzen.rotation.x = p >= 1 ? 0 : -1.15 * fell;
   }
   state() { return { arm: 'musket', load: +this.t.toFixed(2), stab: +this.st.toFixed(2), rod: +this.ram.position.z.toFixed(3), hand: this.hand.position.toArray().map((v) => +v.toFixed(3)), pace: +this.pace.toFixed(2) }; }
+}
+
+// ------------------------------------------------------------------ t257: darts, thrown
+interface DartLook { over: Over; fur: number; shaft: Mat; fletch: number; bomb: boolean; brace: boolean }
+/** Monkey Soldiers: bare furry hands and feathered darts; Monkey Rangers: leather wraps; Commandos: armoured gloves and dark bomb darts. */
+const DARTS: DartLook[] = [
+  { over: { glove: { color: 0x442c1e, roughness: 0.92 }, pad: { color: 0x4f3424, roughness: 0.9 }, tan: { color: 0x55702a, roughness: 0.8 }, dark: { color: 0x39471c, roughness: 0.85 } }, fur: 0x4a2f1c, shaft: 'wood', fletch: 0.045, bomb: false, brace: false },
+  { over: { glove: { color: 0x442c1e, roughness: 0.92 }, pad: { color: 0x3a2416, roughness: 0.75 }, tan: { color: 0x4c6626, roughness: 0.8 }, dark: { color: 0x3f4f1e, roughness: 0.85 } }, fur: 0x4a2f1c, shaft: 'wood', fletch: 0.048, bomb: false, brace: true },
+  { over: { glove: { color: 0x25262a, roughness: 0.7 }, pad: { color: 0x6a5a34, roughness: 0.45, metalness: 0.6 }, tan: { color: 0x8a6a34, roughness: 0.4, metalness: 0.7 }, dark: { color: 0x2a2620, roughness: 0.45, metalness: 0.5 } }, fur: 0x2b2c30, shaft: 'steel', fletch: 0.04, bomb: true, brace: true },
+];
+/** A dart along -Z, held at its middle. */
+function dart(k: Kit, L: DartLook) {
+  rod(k, L.shaft, [0, 0, 0.13], [0, 0, -0.13], 0.0062, 0.0074, 8); rod(k, 'dark', [0, 0, 0.142], [0, 0, 0.126], 0.0072); for (const z of [0.045, -0.07]) rod(k, L.bomb ? 'tan' : 'dark', [0, 0, z], [0, 0, z - 0.016], 0.0084, 0.0084, 8);
+  for (let i = 0; i < 3; i++) { const w = L.fletch, g = new THREE.BufferGeometry(), F = [[0, 0.006, 0.05], [0, w * 0.8, 0.085], [0, w, 0.15], [0, w * 0.55, 0.142], [0, 0.006, 0.12]], P: number[] = []; for (const t of [[0, 1, 2], [0, 2, 3], [0, 3, 4]]) { for (const j of t) P.push(...F[j]); for (const j of [...t].reverse()) P.push(...F[j]); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); k.add('tan', g.rotateZ((i * Math.PI * 2) / 3 + 0.4), 1, i ? 1 : 0.8); }
+  if (L.bomb) { rod(k, 'dark', [0, 0, -0.105], [0, 0, -0.165], 0.0125, 0.0125, 10); rod(k, 'tan', [0, 0, -0.125], [0, 0, -0.14], 0.0136, 0.0136, 10); }
+  leaf(k, 'bright', L.bomb ? -0.162 : -0.126, L.bomb ? 0.075 : 0.082, 0.0125, 0.0045, 0, 0.3);
+}
+class FpDart implements OldArm {
+  readonly arm = 'dart'; readonly fg: FpGun; readonly draw = 0; get busy() { return this.t < 1 ? 1 : 0; }
+  private body = new THREE.Group(); private hand = new THREE.Group(); private flying: THREE.Group; private left: THREE.Group;
+  /** 0 = just thrown, 1 = the next one is up */ private t = 1; private cock = 0; private clock = 0;
+  constructor(tier: number) {
+    const L = DARTS[clamp(tier, 0, 2)], over: Over = { wood: { color: grain(0x8a6236), roughness: 0.6 }, ...L.over }, make = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.build(L.fur, 0xffffff, 0, over); };
+    const wraps = (k: Kit, a: V3, b: V3) => { if (L.brace) for (let i = 0; i < 7; i++) { const t = 0.16 + i * 0.075, p = a.map((v, j) => mix(v, b[j], t)) as V3, q = a.map((v, j) => mix(v, b[j], t + 0.062)) as V3; rod(k, 'pad', p, q, 0.041 + i * 0.0018, 0.042 + i * 0.0018, 14, i % 2 ? 1 : 0.78); } };
+    // fur: tufts that lie towards the hand, over the forearm and the back of the wrist (not under the commandos' plates)
+    const fur = (k: Kit, a: V3, b: V3, seed: number) => {
+      if (L.bomb) return; let r0 = seed; const rnd = () => ((r0 = (r0 * 16807) % 2147483647) / 2147483647), A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), X = new THREE.Vector3(1, 0, 0).cross(D).normalize(), Y = D.clone().normalize().cross(X), P: number[] = [], sh: number[] = [];
+      for (let i = 0; i < 620; i++) { const t = (L.brace ? 0.66 : -0.02) + rnd() * (L.brace ? 0.4 : 1.02), an = rnd() * 6.283, R = mix(0.025, 0.0545, Math.min(1, Math.max(0, t * 1.4))) * 0.985, n = X.clone().multiplyScalar(Math.cos(an)).addScaledVector(Y, Math.sin(an)), c = A.clone().addScaledVector(D, t).addScaledVector(n, R), s = n.clone().cross(D).normalize().multiplyScalar(0.0022 + rnd() * 0.002), tip = c.clone().addScaledVector(D, -(0.045 + rnd() * 0.05)).addScaledVector(n, 0.003 + rnd() * 0.006).addScaledVector(s, (rnd() - 0.5) * 3), q = 0.6 + rnd() * 0.75;
+        for (const v of [c.clone().add(s), tip, c.clone().sub(s), c.clone().sub(s), tip, c.clone().add(s)]) P.push(v.x, v.y, v.z); for (let j = 0; j < 6; j++) sh.push(q); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); k.add('cloth', g); const col = k.parts.get('cloth')!.slice(-1)[0].attributes.color as THREE.BufferAttribute; for (let i = 0; i < col.count; i++) { const v = sh[i]; col.setXYZ(i, v, v, v); }
+    };
+    // right hand: the dart lies along the fist, its point ahead
+    const w: V3 = [0.028, -0.052, 0.078], e: V3 = [0.17, -0.34, 0.36]; this.hand.add(make((k) => { wrapHand(k, { plain: true, at: [0, 0, 0.012], axis: [0, 0.10, -1], from: [1, 0.25, 0], r: 0.0085, sweep: 2.7, gap: 0.0178, flip: 1, wrist: w, elbow: e, thumb: [-1.2, -2.0] }); wraps(k, w, e); fur(k, w, e, 71); }));
+    this.flying = make((k) => dart(k, L)); this.hand.add(this.flying); this.body.add(this.hand);
+    // left hand: a fistful of spares, points down and out
+    const lw: V3 = [-0.03, -0.05, 0.075], le: V3 = [-0.2, -0.3, 0.33]; this.left = make((k) => { wrapHand(k, { plain: true, at: [0, 0, 0], axis: [0.15, 0.75, -0.6], from: [-1, 0, 0.2], r: 0.017, sweep: 2.5, gap: 0.0185, flip: -1, wrist: lw, elbow: le, thumb: [-1.9, -2.7] }); wraps(k, lw, le); fur(k, lw, le, 137); });
+    for (const [x, z, a, b] of [[0, 0, 0, 0], [0.013, 0.006, 0.12, -0.1], [-0.012, 0.004, -0.1, 0.12]]) { const d = make((k) => dart(k, L)); d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0.15 + a, 0.75, -0.6 + b).normalize()); d.position.set(x, 0.02, z); this.left.add(d); }
+    this.body.add(this.left);
+    const group = new THREE.Group(); group.name = 'fpold_dart'; group.add(this.body);
+    this.fg = { group, muzzle: new THREE.Vector3(-0.04, 0.06, -0.35), sight: 0, base: [0.19, -0.135, -0.48], phoneBase: [0.105, -0.17, -0.58], aim: [0.15, -0.12, -0.50] }; this.pose(0);
+  }
+  shot() { this.t = 0; }
+  thrust() { /* no blade on a dart */ }
+  update(dt: number, o: ArmIn) {
+    this.clock += dt; if (this.t < 1) this.t = Math.min(1, this.t + (dt * o.pace) / DART.period); if (o.sim && (o.sim.load < 1 || this.t > 0.6)) this.t = o.sim.load;
+    this.cock += ((o.pull ? 1 : 0) - this.cock) * (1 - Math.exp(-14 * dt)); this.pose(o.sprint);
+  }
+  private pose(sprint: number) {
+    const p = this.t, H = this.hand, br = Math.sin(this.clock * 1.7) * 0.0025;
+    // the arm goes out along the crosshair and turns over, drops to the spares in the other hand, pulls one out, comes back up beside the ear
+    const go = p < 1 ? 1 - Math.pow(1 - clamp(p / 0.12), 2) : 0, sink = ramp(p, 0.14, 0.40), up = ramp(p, 0.48, 0.90), out = go * (1 - sink), low = p < 1 ? sink * (1 - up) : 0, back = (p < 1 ? up * ramp(p, 0.82, 1) : 1) * this.cock;
+    H.position.set(-0.10 * out - 0.24 * low + 0.02 * back, 0.055 * out - 0.135 * low + 0.055 * back + br, -0.235 * out + 0.0 * low + 0.075 * back);
+    H.rotation.set(-0.95 * out - 0.75 * low + 0.42 * back + 0.10, 0.10 * out + 0.55 * low - 0.10 * back + 0.10, 0.35 * out + 0.25 * low);
+    this.flying.visible = p >= 0.46; const pullOut = p < 1 ? 1 - ramp(p, 0.44, 0.60) : 0; this.flying.position.set(0, 0, 0.05 * pullOut);
+    const give = p < 1 ? ramp(p, 0.26, 0.42) * (1 - ramp(p, 0.52, 0.8)) : 0; this.left.position.set(-0.36 + 0.055 * give, -0.085 + 0.03 * give - br, 0.02 - 0.02 * give); this.left.rotation.set(0.05 - 0.2 * give, -0.15, 0.10 * give);
+    this.body.position.set(0, -0.09 * sprint, 0.02 * sprint); this.body.rotation.set(-0.22 * sprint, 0, 0);
+  }
+  state() { return { arm: 'dart', load: +this.t.toFixed(2), dart: this.flying.visible, hand: this.hand.position.toArray().map((v) => +v.toFixed(3)) }; }
 }

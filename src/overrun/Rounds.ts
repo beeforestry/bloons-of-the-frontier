@@ -7,6 +7,7 @@ import type { UnitTier, Vec } from '../core/types';
 import { dist } from '../core/math';
 import { standH } from '../data/terrain';
 import { RIFT } from '../game/rift';
+import { ovUnit } from './data';
 
 export const guns = {
   marine: { name: 'M4', color: '#68ffbe', damage: 21, rate: 8, range: 260 },
@@ -114,7 +115,7 @@ export class Rounds {
     this.ov.onFeed('Supplies received · health restored · +' + SIGNAL.supplyPoints + ' points');
     this.ov.g.sfx('upgrade', post.x, post.y);
   }
-  active(u: Unit) { return this.ov.me?.unit === u && !u.data.vehicle && u.alive && u.data.id !== 'knight'; } // t214: a knight keeps his sword
+  active(u: Unit) { return this.ov.me?.unit === u && !u.data.vehicle && u.alive && !ovUnit(u.data.id).own; } // t214: a knight keeps his sword, t257: a ranger the bow, and so on
   near(u: Unit) {
     const map = this.ov.g.map;
     return this.active(u) && this.racks.find(b => dist(b,u) <= this.ov.px(2.5) &&

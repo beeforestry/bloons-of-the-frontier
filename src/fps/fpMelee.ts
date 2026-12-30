@@ -7,9 +7,10 @@ import { SWINGS, bladeAt, type MeleeState, type SwingKind } from '../data/melee'
 import { matQuality } from './mats';
 import { HandMats, handsReady, type Hand } from './fpHands';
 import { gripHand, mirrored, relaxed } from './gripHands';
-import { ARM, BONE, Forge, LONGSWORD, N_BONES, SHIELD, SHORTSWORD, cuff, gauntlet, glove, gloveCuff, heater, longsword, newLook, offHand, rerebrace, shortsword, sleeve, vambrace, type V3 } from './blades';
+import { ARM, BONE, Forge, HAMMER, LONGSWORD, N_BONES, SHIELD, SHORTSWORD, cuff, gauntlet, glove, gloveCuff, heater, longsword, newLook, offHand, paladinShield, warhammer, rerebrace, shortsword, sleeve, vambrace, type V3 } from './blades';
 
-export type BladeOwner = 'knight' | 'soldier';
+/** t257: the paladin fights like the knight, with a warhammer and his own shield. */
+export type BladeOwner = 'knight' | 'soldier' | 'paladin';
 /** `sprint`: yes or no, or how much of it (0..1) */
 interface Env { portrait: boolean; v: number; sprint: boolean | number; bob: number }
 type Q = THREE.Quaternion; type V = THREE.Vector3;
@@ -52,7 +53,8 @@ class Carry {
 
 // ------------------------------------------------------------------ poses [landscape, portrait]: grip, blade direction, leading edge
 type Two<T> = [T, T];
-const REST: Record<BladeOwner, Two<Pose>> = {
+const REST: Record<'knight' | 'soldier' | 'paladin', Two<Pose>> = {
+  paladin: [pl([0.250, -0.300, -0.50], [-0.10, 0.74, -0.67], [-0.93, -0.10, 0.03]), pl([0.135, -0.330, -0.60], [-0.10, 0.76, -0.64], [-0.93, -0.10, 0.03])],
   knight: [pl([0.235, -0.235, -0.50], [0.02, 0.80, -0.62], [-0.86, -0.10, -0.42]), pl([0.128, -0.265, -0.60], [-0.06, 0.82, -0.58], [-0.86, -0.10, -0.42])],
   soldier: [pl([0.225, -0.215, -0.47], [-0.10, 0.78, -0.62], [-0.84, -0.12, -0.44]), pl([0.125, -0.25, -0.57], [-0.14, 0.80, -0.58], [-0.84, -0.12, -0.44])],
 };
@@ -89,9 +91,9 @@ export class FpMelee {
   private fist: Hand | null = null; private off: Hand | null = null;
   private wrist = new THREE.Vector3(); private elbow = new THREE.Vector3(); private qF = new THREE.Quaternion();
 
-  constructor(readonly owner: BladeOwner, o: { sleeve?: number } = {}) {
-    const f = new Forge(); this.knight = owner === 'knight'; this.group.name = 'fpmelee_' + owner;
-    if (this.knight) { longsword(f); gauntlet(f, BONE.hand, false); cuff(f, BONE.cuff); vambrace(f, BONE.fore); rerebrace(f, BONE.upper); heater(f); rerebrace(f, BONE.upperL); this.len = LONGSWORD; }
+  constructor(readonly owner: BladeOwner, o: { sleeve?: number; rank?: number } = {}) {
+    const f = new Forge(), pal = owner === 'paladin', rank = o.rank ?? 0; this.knight = owner !== 'soldier'; this.group.name = 'fpmelee_' + owner;
+    if (this.knight) { if (pal) warhammer(f, rank); else longsword(f); gauntlet(f, BONE.hand, false); cuff(f, BONE.cuff); vambrace(f, BONE.fore); rerebrace(f, BONE.upper); if (pal) paladinShield(f, rank); else heater(f); rerebrace(f, BONE.upperL); this.len = pal ? HAMMER : LONGSWORD; }
     else { shortsword(f); if (!handsReady()) { glove(f, BONE.hand, false); gloveCuff(f, BONE.cuff); offHand(f, BONE.left); gloveCuff(f, BONE.cuffL); } sleeve(f, BONE.fore, BONE.upper, o.sleeve ?? 0x474b34); sleeve(f, BONE.foreL, BONE.upperL, o.sleeve ?? 0x474b34, 20); this.len = SHORTSWORD; }
     // sleeves are modelled on a straight arm, so the upper arm's bone starts at the elbow of that; armour is modelled on each bone
     const inv = this.bones.map((_, i) => !this.knight && (i === BONE.upper || i === BONE.upperL) ? new THREE.Matrix4().makeTranslation(0, -ARM.fore, 0) : new THREE.Matrix4());
@@ -127,7 +129,7 @@ export class FpMelee {
 
   /** Where the blade belongs right now, before the pose we're leaving is added. */
   private want(m: MeleeState, P: number, out: Pose): Pose {
-    const own = this.knight ? 'knight' : 'soldier', idle = pose(); blend(REST[own][P], RUN[P], this.run, idle); if (!this.knight && this.guard > 0) blend(idle, WARD[P], this.guard, idle);
+    const own = this.owner, idle = pose(); blend(REST[own][P], RUN[P], this.run, idle); if (!this.knight && this.guard > 0) blend(idle, WARD[P], this.guard, idle);
     const k = m.swing; if (!k || (this.knight && k === 'bash')) { if (this.knight) { const e = k === 'bash' ? (m.phase < 2 ? 1 : 1 - sm(0.2, 1, m.k)) : 0; blend(idle, TUCK[P], Math.max(this.guard, e), idle); idle.p.z += 0.045 * e; idle.p.y -= 0.02 * e; } out.p.copy(idle.p); out.q.copy(idle.q); return out; }
     if (m.phase === 0) { // held back a touch further just before it goes
       this.blow(k, 0, P, out); const e = Math.sin(clamp((m.k - 0.5) * 2) * Math.PI) * 0.05; out.p.z += e * 0.35; out.p.y += e * 0.25; return out;
