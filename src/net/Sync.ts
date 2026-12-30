@@ -520,7 +520,7 @@ export class Sync {
       // t107: death events since the last snapshot (cosmetic: clients replay the break-apart locally)
       DE: g.deaths.filter((d) => d.seq > this.deSent).slice(-30).map((d) => [d.uid, d.id, DEATH_CAUSES.indexOf(d.cause), r2(d.dx), r2(d.dy), (d.layer ? 1 : 0) | (d.shatter ? 2 : 0) | (d.boss ? 4 : 0), Math.round(d.x), Math.round(d.y), r2(d.ang)]),
       ...this.towerRows(g.towers.filter((t) => t.alive).map((t) => [t.uid, t.data.id, t.cell.c, t.cell.r, t.tier, t.owner, t.targeting, r1(t.health.hp), r1(t.disabledT), r1(t.abilityCd), t.sweep ? 1 : t.nukeT > NUKE.fall / 2 ? 2 : 0, t.farm?.crates ?? 0, t.possessedBy, t.possessedBy >= 0 ? r1(t.aim) : 0, Math.round(t.x), Math.round(t.y), t.fused ? 1 : 0, upKey(t.up), t.invested])),
-      S: g.squads.filter((s) => s.alive).map((s) => [s.uid, s.data.id, s.owner, s.stance, s.targeting, Math.round(s.rally.x), Math.round(s.rally.y), s.units.filter((u) => u.alive).map((u) => [u.uid, u.index, Math.round(u.x), Math.round(u.y), r1(u.health.hp), u.stars, garCode(u), u.dropT > 0 ? 1 : 0, u.possessedBy, ...(u.manual ? [r2(u.manual.aim), u.manual.lamp === false ? 1 : 0] : [])]), (s.auto ? 1 : 0) | (s.manual ? 2 : 0), s.autoTask]),
+      S: g.squads.filter((s) => s.alive).map((s) => [s.uid, s.data.id, s.owner, s.stance, s.targeting, Math.round(s.rally.x), Math.round(s.rally.y), s.units.filter((u) => u.alive).map((u) => [u.uid, u.index, Math.round(u.x), Math.round(u.y), r1(u.health.hp), u.stars, garCode(u), u.dropT > 0 ? 1 : 0, u.possessedBy, ...(u.manual ? [r2(u.manual.aim), u.manual.lamp === false ? 1 : 0] : [])]), (s.auto ? 1 : 0) | (s.manual ? 2 : 0), s.autoTask, ...(s.off.x || s.off.y ? [s.off.x, s.off.y] : [])]),
       B: g.buildings.filter((b) => b.alive).map((b) => [b.isHQ ? -1 : b.pad!.index, b.data.id, b.tier, r1(b.health.hp), b.build ? [r1(b.build.t), b.build.dur, b.build.to] : 0, b.queue.map((q) => [q.unitId, r1(q.t), q.dur, q.held]), Math.round(b.rally.x), Math.round(b.rally.y), b.owner]),
       X: g.barriers.filter((b) => b.alive).map((b) => [b.uid, b.data.id, Math.round(b.x), Math.round(b.y), b.lane, r1(b.hp), b.owner, upKey(b.up)]),
       P: g.pickups.filter((p) => p.alive).map((p) => [p.uid, Math.round(p.x), Math.round(p.y), p.value, p.kind]),
@@ -687,7 +687,7 @@ export class Sync {
     const g = this.g, seen = new Set<number>();
     const allU = new Set<number>(); for (const row of S) for (const ur of (row[7] as unknown[][])) allU.add(ur[0] as number);
     for (const row of S) {
-      const [uid, id, owner, stance, targeting, rx, ry, units, af, atask] = row as [number, string, number, Squad['stance'], Squad['targeting'], number, number, unknown[][], number, string];
+      const [uid, id, owner, stance, targeting, rx, ry, units, af, atask, ox, oy] = row as [number, string, number, Squad['stance'], Squad['targeting'], number, number, unknown[][], number, string, number?, number?];
       seen.add(uid);
       let sq = this.h2l.get(uid) as Squad | undefined;
       const d = unitById(id);
@@ -698,6 +698,7 @@ export class Sync {
       sq.owner = owner; sq.targeting = targeting;
       sq.auto = !!(af & 1); sq.manual = !!(af & 2); sq.autoTask = atask ?? '';
       if (sq.stance !== stance) sq.stance = stance;
+      sq.off.x = ox ?? 0; sq.off.y = oy ?? 0; // beside another squad at the same post
       const moved = Math.hypot(sq.rally.x - rx, sq.rally.y - ry) > 4;
       if (moved && (sq.owner !== this.localPid || (sq.auto && !sq.manual))) { sq.rally = { x: rx, y: ry }; sq.waypoints = []; }
       const useen = new Set<number>();

@@ -17,6 +17,7 @@ import { toVec, type MapDef, resolveMap, DEFAULT_MAP } from '../data/maps';
 import { footprintNear } from '../data/osmBlocks';
 import { Blocks } from './blocks';
 import { Craters } from './craters';
+import { Crowds } from './crowd';
 import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
 import { PROX, updateProximity } from '../systems/Proximity';
@@ -232,6 +233,8 @@ export class Game {
   readonly blocks: Blocks;
   /** Holes that heavy explosions left in the ground. */
   readonly craters = new Craters(this);
+  /** Keeps big groups from standing in each other. */
+  readonly crowds = new Crowds(this);
   /** t80: parked world vehicles (enter / exit with F in first person). */
   parked: ParkedVeh[] = []; private parkN = 0;
   /** Bumped whenever towers are placed / sold so cached sniper line-of-sight tables rebuild. */
@@ -1274,7 +1277,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { me?: { unit?: Unit | null; enemy?: Enemy | null } | null; unitBody?(u: Unit): number; /** t258: the turrets woke it: false = not now */ callLeviathan?(): boolean; rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { me?: { unit?: Unit | null; enemy?: Enemy | null } | null; unitBody?(u: Unit): number; /** t258: the turrets woke it: false = not now */ callLeviathan?(): boolean; rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; botUnit?(u: Unit): boolean; levelStep?(x0: number, y0: number, x: number, y: number): boolean; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number; bot?: boolean } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: import("../overrun/balloons").Balloons; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
@@ -2149,6 +2152,7 @@ export class Game {
     for (const e of this.enemies) if (e.alive && e.blockedBy) this.blockLoad.set(e.blockedBy, (this.blockLoad.get(e.blockedBy) ?? 0) + 1);
     for (const e of this.enemies) if (e.alive) e.update(this, dt);
     for (const a of this.allies) if (a.alive) a.updateAlly(this, dt);
+    this.crowds.step(dt);
     for (const p of this.projectiles) {
       this.curOwner = p.owner;
       if (this.combatFx && !p.fxStarted && p.alive) {
