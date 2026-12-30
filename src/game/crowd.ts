@@ -14,9 +14,9 @@ import type { Squad, Unit } from '../entities/Unit';
 export interface Body { o: Unit | Enemy; x0: number; y0: number; x: number; y: number; nx: number; ny: number; /** radius */ r: number; /** never moved by others (a player's own body, a wall) */ fixed: boolean }
 export interface CrowdEngine { solve(group: 'hive' | 'troops', L: Body[], dt: number): void; dispose(): void }
 export const CROWD = {
-  /** a trooper's and a vehicle's radius (m) */ troop: 0.62, vehicle: 1.9, /** share of a monster's drawn body that others keep out of */ hive: 1, /** a horde monster stops and bites this far (m) from the gap to its prey. It was 0.9: with nobody inside anybody fewer fit around you, and 1.4 keeps survival as hard as it was (measured over 20 s sieges) */ bite: 1.4,
+  /** a trooper's and a vehicle's radius (m) */ troop: 0.62, vehicle: 1.9, /** the same on the map, where they are drawn bigger than life, while nobody is in first person */ mapTroop: 1.5, mapVehicle: 3.6, /** share of a monster's drawn body that others keep out of */ hive: 1, /** a horde monster stops and bites this far (m) from the gap to its prey. It was 0.9: with nobody inside anybody fewer fit around you, and 1.4 keeps survival as hard as it was (measured over 20 s sieges) */ bite: 1.4,
   /** how fast somebody may be moved aside (m/s), and at least this share of an overlap per step */ slide: 3.2, ease: 0.3, passes: 3,
-  /** gap (px) between two squads at one post */ gap: 20,
+  /** half of what a trooper and a vehicle take up on the map (px), how far a squad's figures are drawn apart (Renderer.unitTop), and the gap between two squads at one post */ foot: 18, hull: 40, room: 14, gap: 12,
   /** lanes: wanted distance as a share of the two radii, sideways speed (px/s), and how much of the road they use */ lane: 1.3, drift: 34, road: 0.46,
 };
 type Cell = Map<number, number[]>;
@@ -32,7 +32,7 @@ export class Crowds {
     const g = this.g; if (g.isClient || dt <= 0) return; const ov = g.overrun, S = this.S;
     if (ov) { const L: Body[] = []; for (const e of g.enemies) if (e.alive && e.hunt && e.ov.alt == null) L.push(this.body(e, (ov.bodyM(e) * CROWD.hive) / S, !!e.manual || e.data.vine === 'wall' || !!e.data.nest)); this.stats.hive = L.length; this.solve('hive', L, dt); }
     else this.lanes(dt);
-    for (const air of [false, true]) { const L: Body[] = []; for (const u of g.units) if (u.alive && u.dropT <= 0 && !u.garrison && !u.isWorker && !!u.data.flies === air) L.push(this.body(u, (u.data.vehicle ? CROWD.vehicle : CROWD.troop) / S, !!u.manual && !ov?.botUnit?.(u))); if (!air) this.stats.troops = L.length; this.solve(air ? 'air' : 'troops', L, dt); }
+    const map = !ov && !this.engine; for (const air of [false, true]) { const L: Body[] = []; for (const u of g.units) if (u.alive && u.dropT <= 0 && !u.garrison && !u.isWorker && !!u.data.flies === air) L.push(this.body(u, (u.data.vehicle ? (map ? CROWD.mapVehicle : CROWD.vehicle) : map ? CROWD.mapTroop : CROWD.troop) / S, !!u.manual && !ov?.botUnit?.(u))); if (!air) this.stats.troops = L.length; this.solve(air ? 'air' : 'troops', L, dt); }
     if (!ov && (this.postT -= dt) <= 0) { this.postT = 0.25; this.stand(); }
   }
   private body(o: Unit | Enemy, r: number, fixed: boolean): Body { const w = this.was.get(o); return { o, x: o.x, y: o.y, x0: w ? w[0] : o.x, y0: w ? w[1] : o.y, nx: o.x, ny: o.y, r, fixed }; }
@@ -57,7 +57,7 @@ export class Crowds {
     const g = this.g, done: { x: number; y: number; r: number; air: boolean }[] = [];
     for (const s of g.squads) {
       const n = s.units.filter((u) => u.alive && !u.garrison).length; if (!n || s.units.some((u) => u.manual || u.isWorker)) continue;
-      const big = !!s.data.vehicle, air = !!s.data.flies, r = (n === 1 ? 0 : s.formation === 'circle' ? 16 : Math.min(34, ((n - 1) / 2) * 18)) + (big ? 14 : 5) + CROWD.gap / 2, k = s.rally.x.toFixed(0) + ',' + s.rally.y.toFixed(0);
+      const big = !!s.data.vehicle, air = !!s.data.flies, r = (n === 1 ? 0 : (s.formation === 'circle' ? 16 : Math.min(34, ((n - 1) / 2) * 18)) + CROWD.room) + (big ? CROWD.hull : CROWD.foot) + CROWD.gap / 2, k = s.rally.x.toFixed(0) + ',' + s.rally.y.toFixed(0);
       const free = (x: number, y: number) => done.every((q) => q.air !== air || (q.x - x) ** 2 + (q.y - y) ** 2 >= (q.r + r) ** 2);
       if (this.posts.get(s) !== k) { this.posts.set(s, k); if (s.off.x || s.off.y) s.off = { x: 0, y: 0 }; }
       if (!free(s.rally.x + s.off.x, s.rally.y + s.off.y)) { for (let i = 0; i < 600; i++) { const a = i * 2.39996, d = 7 * Math.sqrt(i), x = s.rally.x + Math.cos(a) * d, y = s.rally.y + Math.sin(a) * d; if (free(x, y) && (air ? g.inAir(x, y) : g.walkable(x, y))) { s.off = { x: Math.round(Math.cos(a) * d), y: Math.round(Math.sin(a) * d) }; this.stats.posts++; break; } } }
