@@ -60,6 +60,8 @@
     "test:autopilot": "npx tsx tests/autopilot_unit.ts",
     "test:troops": "npx tsx tests/troops_unit.ts",
     "test:skyranger": "npx tsx tests/skyranger_unit.ts",
+    "test:leviathan": "esbuild tests/leviathan_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/leviathan_unit.mjs && node node_modules/.cache/leviathan_unit.mjs",
+    "test:towers": "esbuild tests/towers_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/towers_unit.mjs && node node_modules/.cache/towers_unit.mjs",
     "test:boss": "npx tsx tests/boss_places_unit.ts",
     "test:blocks3d": "node tests/e2e_blocks.mjs",
     "test:craters3d": "node tests/e2e_craters.mjs",

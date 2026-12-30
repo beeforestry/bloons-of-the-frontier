@@ -421,7 +421,7 @@ export class Hud {
         <div class="sp-sub">🎯 Targeting</div>${tgtButtons(s.targeting)}`}
         <div class="row"><button class="btn${this.view.queueMode ? ' on' : ''}" id="sp-queue-m" title="Shift-click also queues">➕ Queue</button><button class="btn${this.view.patrolMode ? ' on' : ''}" id="sp-patrol" title="Tap points then Done; or press P">🔁 Patrol</button></div>
         ${!worker && this.mine(s) && s.units.some((u) => u.alive && !u.garrison) ? '<button class="btn possess" id="sp-possess" title="Take direct control of this troop in first person (E); the squad follows">👁 Possess / First-Person <small>(E)</small></button>' : ''}
-        <div class="row">${worker ? '<button class="btn" id="sp-org">🧹 Organize Farms</button>' : '<button class="btn" id="sp-gar">🏰 Garrison</button><button class="btn" id="sp-ungar">Leave cover</button>'}
+        <div class="row">${worker ? '<button class="btn" id="sp-org">🧹 Organize Farms</button>' : s.data.flies ? '' : '<button class="btn" id="sp-gar">🏰 Garrison</button><button class="btn" id="sp-ungar">Leave cover</button>'}
         <button class="btn" id="sp-desel">Done</button></div>`;
       for (const el of Array.from(p.querySelectorAll<HTMLElement>('[data-stance]'))) el.onclick = () => { g.setStance(s, el.dataset.stance as Stance); this.lastSel = ''; };
       const ps = $('#sp-possess', p); if (ps) ps.onclick = () => this.possessSelected();
@@ -605,7 +605,7 @@ export class Hud {
     ob.classList.toggle('ready', farms >= 2 && workers > 0);
     ob.title = `Farms: ${farms} · Farmhands: ${workers}. A Farmhand walks over and packs the farms into a tight grid near their centre, freeing build space.`;
     $('#mode-hint').textContent = this.view.placing ? `Placing ${towerById(this.view.placing).name}: click open ground — green = OK, red = blocked (Shift = keep placing, Esc/right-click = cancel)`
-      : this.view.deploying ? `Deploy ${unitById(this.view.deploying).name}: click where the drop pod should land`
+      : this.view.deploying ? `Deploy ${unitById(this.view.deploying).name}: click where ${unitById(this.view.deploying).flies ? 'it should fly' : 'the drop pod should land'}`
       : this.view.power === 'mac' ? 'Orbital Barrage: click a lane — the strike runs along the road (Esc cancels)'
       : this.view.power === 'heal' ? 'Heal Drop: click to drop a medical canister on your troops / towers / base'
       : this.view.rallyFor ? 'Click to set the Barracks rally point'

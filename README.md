@@ -262,6 +262,14 @@ predicted point. Troop rifles lead too. Hitscan and beam weapons, boomerangs and
 person, a shot with the crosshair on an enemy leads it; a free crosshair shot goes exactly where you aim.
 Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9% → 94.4%, Isla de Cabras 83.1% → 90.5%.
 
+## The Hive Leviathan and its feet, and towers without a limit (t258)
+- **The giant.** 35 m tall, slow (1 m/s on the lanes, 2 to 3 in survival), over walls and water. Whatever is under the tip of a leg when it comes down is gone for good, nothing paid back: troops, survivors, vehicles, towers, barriers, base buildings (not the HQ), rocks; walls break. Under its belly nothing happens. Flyers and garrisoned troops are safe.
+- **You can see it coming.** A mark on the ground, on the map and in first person, fills up until the foot lands (`Leviathans.marks`). AI squadmates and your autopilot step off it.
+- **One gait for everything.** `src/game/leviathan.ts` (`feet`) knows where the six feet are after `Enemy.walked` metres; the first person model (`walk3d.ts`) and the map sheet (`tread` in `art_src/topdown/foes.py`) use the same places and phases. Change one, change all three. The host sends `walked` with its row.
+- **When.** The last wave of every difficulty (40 % of its health on the 40 waves of Easy, 60 % on Medium: `leviK`), the last minute of a timed match, from round 12 of Hive Rounds every fourth, after ten minutes without a limit and then every five, the last round of Last Signal (it need not die there). The hour of the day never moves it. And once a match when the turrets reach `Leviathans.crowd`: 40 and one more for every 2,500 m2 of dry land (51 on Isla de Cabras, 73 on El Morro).
+- **Towers.** No distance limit any more: survivors build anywhere on the map from the tactical view, 120 m ahead in first person. The only number is `TOWER_MAX` (1,200), where a match would become too heavy. A step with 500 towers takes about 3 ms (it took 21), 1,200 about 5: `Proximity` looks through columns, `pickTarget` makes one pass, guests get only the towers that changed, and first person draws the nearest 200 to 600.
+- Tests: `npm run test:leviathan`, `npm run test:towers`. Not tried on a real phone.
+
 ## Skyranger Gunship (t257): a troop that flies
 The gunship is no longer a tower. In Tower Defense (alone or together) it is in the troop bar: 900 credits, three ranks, orders like any squad (move, points in a
 row, patrol, Hold, Auto Army, first person). `flies: true` in `src/data/units.ts` is what makes an aircraft: straight over water, walls, towers and the HQ
@@ -883,7 +891,7 @@ A patched balloon skull on vines that floats down the lane. All of its rules are
 - Tests: `tests/e2e_return.mjs [desk|touch]`, `tests/e2e_hiveside.mjs`.
 
 ### More bosses, and monsters worth playing (t237)
-- Bosses: one from round 3 of Hive Rounds, every round from 5, two at once from 8, up to five (`bossesIn` in `src/overrun/data.ts`); a timed match brings them at set moments (`SURV.bossAt`), an endless one every 110 s. Six take turns, the Hive Leviathan is new, and each has about three times its old health.
+- Bosses: one from round 3 of Hive Rounds, every round from 5, two at once from 8, up to five (`bossesIn` in `src/overrun/data.ts`); a timed match brings them at set moments (`SURV.bossAt`), an endless one every 110 s. Six take turns; the Hive Leviathan comes only at the end (t258), and each has about three times its old health.
 - Their big blow kills outright, towers too, after a red zone on the ground (`src/fps/danger3d.ts`). Each has a third attack (`Powers.third`): acid rain, laser sweep, split ground, web storm, bomb storm, shockwaves.
 - A player's monster (`RISEN`, `risen` in `OV_MONSTERS`): its own, much higher health, 9999 for a bite, at most a second between attacks. Ordinary bugs keep their early-game health. A Brood Sac lays twins of itself (ten at a time). What a monster hatches holds up neither a round nor the next spawns.
 - The Zombie Dreadnought scoops up a boulder, lifts it and throws it as far as you point (120 m); its landing spot is marked. The arms bend in the shader (`src/fps/giant.ts`).
@@ -897,7 +905,7 @@ A patched balloon skull on vines that floats down the lane. All of its rules are
 - Survival has no tower limit for players any more (it was 8). AI squadmates stop at `BOT_TOWERS` (8) each. Everything here is in `Game.ts` (`towerGap`, `openGround`, `spotWhy`) and holds for tower defense too.
 - Two towers may stand about 2.2 m apart (it was 4.4 m); wide ones as close as their 3D bodies allow. Someone standing where a tower goes up can walk out of it.
 - Any dry ground that is not the bugs' path, a wall, a building, a tree trunk or a steep face takes a tower: inside the fort of El Morro, the shores and breakwaters of Isla de Cabras. Share of the dry ground: 47 to 81 % on El Morro, 39 to 76 % on Isla de Cabras.
-- In survival you can build up to 40 m ahead in first person, and 150 m from your unit on the tactical map.
+- How far you can build: see t258.
 - Drawing: a tower made of many plain-coloured pieces is packed into one mesh (`loadTowerGlb`), and only the nearest 12 towers (24 on high) throw shadows. Sixty mixed towers cost 192 draw calls instead of 491.
 - Test: `tests/e2e_tower_freedom.mjs`.
 

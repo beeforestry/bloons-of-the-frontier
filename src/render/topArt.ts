@@ -67,7 +67,7 @@ export const BUGS: Record<string, Foe> = {
   bloon_moab: { poses: 1, stride: 0, fly: 0, wide: 118, ppu: 21 }, boss_zeppelin: { poses: 1, stride: 0, fly: 20, wide: 220, ppu: 34 },
   bug_hunter: { poses: 6, stride: 16, fly: 0, wide: 50 }, bug_charger: { poses: 6, stride: 17, fly: 0, wide: 72, ppu: 19.5 }, bug_brood: { poses: 6, stride: 14, fly: 0, wide: 64, ppu: 19 }, bug_ironback: { poses: 6, stride: 18, fly: 0, wide: 70, ppu: 20 }, bug_warden: { poses: 6, stride: 16, fly: 0, wide: 64 },
   bug_titan: { poses: 4, stride: 31, fly: 0, wide: 140, ppu: 30 }, bug_apiarist: { poses: 6, stride: 47, fly: 0, wide: 46 }, bug_bramble: { poses: 1, stride: 0, fly: 0, wide: 84, ppu: 27 }, bug_lancer: { poses: 6, stride: 55, fly: 0, wide: 58, ppu: 22 },
-  boss_scarab: { poses: 4, stride: 52, fly: 0, wide: 230, ppu: 50 }, boss_dreadnought: { poses: 4, stride: 140, fly: 0, wide: 210, ppu: 50 }, boss_weaver: { poses: 4, stride: 92, fly: 0, wide: 170, ppu: 42 }, boss_leviathan: { poses: 3, stride: 90, fly: 0, wide: 380, ppu: 80 },
+  boss_scarab: { poses: 4, stride: 52, fly: 0, wide: 230, ppu: 50 }, boss_dreadnought: { poses: 4, stride: 140, fly: 0, wide: 210, ppu: 50 }, boss_weaver: { poses: 4, stride: 92, fly: 0, wide: 170, ppu: 42 }, /** t258: its poses go by Enemy.walked; ppu = LEVI.k x 8 px a metre / 2 units here for one of that / SCALE.sprite: its feet stand where the game has them */ boss_leviathan: { poses: 6, stride: 52, fly: 0, wide: 210, ppu: 37.5 },
 };
 /** The Rift Carrier: map px per unit; its four engines and the middle of its bay (units ahead, aside, up). */
 export const RIFTTOP = { ppu: 24, engines: [[-2.75, 1.15, 1.4], [-2.75, -1.15, 1.4], [0.38, 1.05, 1.4], [0.38, -1.05, 1.4]] as [number, number, number][], bay: -1.1 } as const;

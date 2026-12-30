@@ -5,6 +5,7 @@
 // =============================================================================
 import { Webs } from './webs';
 import { Vines } from './vines';
+import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { mixOf, type Mix } from '../data/daycycle';
@@ -168,6 +169,10 @@ function kitTier(t: UnitTier, k: (typeof MANUAL_KIT)[string]): UnitTier {
 /** t247 the destroyer's missiles: seconds spent going up and down on top of the flight across, height of the curve (px, plus a share of the distance), px between two of one volley and seconds between their hits; longest flight, and longest across the whole map (s), and the highest curve. */
 export const MISSILE = { climb: 0.7, arc: 150, arcPerPx: 0.35, apart: 18, gap: 0.12, max: 1.9, maxFar: 3.4, arcMax: 620 } as const;
 const SHAKE_CAP = 14, SHAKE_DECAY = 8, SHAKE_MAX_RUN = 1.2;
+
+/** t258: players build as many towers as they can pay for. This is only the guard against a crash: 1200 towers still step in about 6 ms
+ *  on a desktop and come to 5 million triangles in one first-person view (drawing keeps to the nearest, see Possess.TOWER_DRAW). */
+export const TOWER_MAX = 1200;
 
 export class Game {
   /** t135: first-person AI hooks, set only while first person is open (src/fps/fpai.ts); null otherwise. */
@@ -1271,7 +1276,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; botUnit?(u: Unit): boolean; levelStep?(x0: number, y0: number, x: number, y: number): boolean; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { me?: { unit?: Unit | null; enemy?: Enemy | null } | null; unitBody?(u: Unit): number; /** t258: the turrets woke it: false = not now */ callLeviathan?(): boolean; rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; botUnit?(u: Unit): boolean; levelStep?(x0: number, y0: number, x: number, y: number): boolean; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number; bot?: boolean } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: import("../overrun/balloons").Balloons; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
@@ -1317,6 +1322,8 @@ export class Game {
   vines = new Vines(this);
   /** t246: dropships and what is left of them. */
   rifts = new Rifts(this);
+  /** t258: the feet of the Hive Leviathan, and the turrets that wake it. */
+  levi = new Leviathans(this);
   /** What one of these pays right now. */
   troopBounty(id: string) { return ENEMIES[id].bounty * this.bountyMul; }
   private chokeT = 0;
@@ -1602,10 +1609,13 @@ export class Game {
     if (place === 'amphibious') return water || land || this.isShoreAt(x, y); // t247: the lighthouse stands anywhere
     return land;
   }
+  /** t258: no limit on towers, except where the game itself would give out (see TOWER_MAX). */
+  get towersFull() { return this.towers.length >= TOWER_MAX; }
   /** Is a tower of `id` allowed with its centre at (x, y)? */
   spotOk(id: string, x: number, y: number, ignore?: Tower): boolean { return this.spotWhy(id, x, y, ignore) === ''; }
   /** Why a free-placed tower can't stand at (x, y): '' = it can (t136: the first-person build preview shows the reason). */
   spotWhy(id: string, x: number, y: number, ignore?: Tower): string {
+    if (!ignore && this.towersFull) return `${TOWER_MAX} towers is all the game can carry`;
     const R = this.towerRadius(id), m = this.map;
     if (x < R || y < R || x > m.width - R || y > m.height - R) return 'Off the edge of the map';
     if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.3) return "That's the bugs' path — keep it clear";
@@ -1634,6 +1644,7 @@ export class Game {
   }
   /** Spot for the placement ghost / click: farms snap to the grid; others are free (nudged up to ~12px if just off). */
   placementSpot(id: string, p: Vec): Spot | null {
+    if (this.towersFull) return null;
     const fp = towerById(id).footprint ?? 1;
     if (this.gridKind(id)) {
       const c = this.grid.snap(p, fp); if (!c) return null;
@@ -1656,6 +1667,7 @@ export class Game {
   }
   /** Validity of a spot (spot.x set = free placement; bare cell = legacy cell-centre). */
   private spotValid(id: string, s: Spot) {
+    if (this.towersFull) return false;
     const fp = towerById(id).footprint ?? 1;
     if (this.gridKind(id)) { const c = this.grid.cellCenter(s.c, s.r); return this.grid.fits(s.c, s.r, fp) && !this.nearOsm(id, c.x, c.y); }
     const q = s.x !== undefined ? { x: s.x, y: s.y! } : this.grid.cellCenter(s.c, s.r);
@@ -1710,6 +1722,12 @@ export class Game {
     const fp = t.data.footprint ?? 1;
     if (this.gridKind(t.data.id)) { for (const q of this.grid.area(t.cell.c, t.cell.r, fp)) if (this.grid.isFree(q.c, q.r)) this.grid.occupy(t, q.c, q.r); }
     else this.grid.occupyCircle(t, t.x, t.y, this.towerRadius(t.data.id) * 0.9);
+  }
+  /** t258: flattened: gone for good, nothing paid back. */
+  crushTower(t: Tower) {
+    if (!t.alive || this.isClient) return;
+    this.grid.releaseOwner(t); t.remove(); this.towers = this.towers.filter((x) => x !== t); this.losVer++;
+    this.fx({ kind: 'boom_fire', x: t.x, y: t.y, r: 46, dur: 0.5 }); this.decals.push({ x: t.x, y: t.y, r: 40, ang: Math.random() * 6, t: 0 });
   }
   sellTower(t: Tower) {
     if (!t.alive) return;
@@ -2142,7 +2160,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.craters.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.craters.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {
