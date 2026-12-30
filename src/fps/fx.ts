@@ -1,6 +1,7 @@
 // First-person combat FX (procedural, no new art): a layered muzzle flash with a light pop,
 // ejected brass casings, bullet holes that fade on the ground and dust kicked up where a miss lands.
 import * as THREE from 'three';
+import { muzzleStarCanvas } from '../core/combatFx';
 
 // ---------------------------------------------------------------- textures (canvas, built once)
 let starTex: THREE.CanvasTexture | null = null, coreTex: THREE.CanvasTexture | null = null, holeTex: THREE.CanvasTexture | null = null, puffTex: THREE.CanvasTexture | null = null;
@@ -8,19 +9,10 @@ function canvasTex(size: number, draw: (c: CanvasRenderingContext2D, s: number) 
   const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d')!, size);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-/** 4–6 point flame star with a hot centre. */
+/** 4–6 point flame star with a hot centre, shared with the pooled tower and troop muzzle flashes. */
 function star() {
-  return starTex ??= canvasTex(128, (c, s) => {
-    const m = s / 2; c.translate(m, m);
-    for (let k = 0; k < 6; k++) {
-      c.save(); c.rotate((k / 6) * Math.PI * 2 + (k % 2) * 0.2);
-      const L = m * (k % 2 ? 0.62 : 0.95), gr = c.createLinearGradient(0, 0, L, 0);
-      gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.35, 'rgba(255,190,80,0.9)'); gr.addColorStop(1, 'rgba(255,90,10,0)');
-      c.fillStyle = gr; c.beginPath(); c.moveTo(0, -m * 0.09); c.quadraticCurveTo(L * 0.55, -m * 0.05, L, 0); c.quadraticCurveTo(L * 0.55, m * 0.05, 0, m * 0.09); c.fill(); c.restore();
-    }
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, m * 0.45); g.addColorStop(0, 'rgba(255,255,240,1)'); g.addColorStop(0.4, 'rgba(255,210,120,0.8)'); g.addColorStop(1, 'rgba(255,120,30,0)');
-    c.fillStyle = g; c.beginPath(); c.arc(0, 0, m * 0.45, 0, 7); c.fill();
-  });
+  if (!starTex) { starTex = new THREE.CanvasTexture(muzzleStarCanvas()); starTex.colorSpace = THREE.SRGBColorSpace; }
+  return starTex;
 }
 /** Soft round glow. */
 function core() {
