@@ -1248,14 +1248,15 @@ export class Possess {
   /** t76: load each enemy's own Blender GLB. Common bloons/bugs -> instanced multi-material sets; bosses/blimps/flyer -> clone templates. */
   private beeTwin = false;
   private met = new Set<string>(); private meet = new Map<string, () => void>();
-  /** t253: an enemy's painted model is fetched when the first of its kind shows up (until then, and while it downloads, the sculpted one stands in). */
-  private firstMet(id: string) { return this.met.has(id) ? Promise.resolve() : new Promise<void>((f) => this.meet.set(id, f)); }
+  /** t253: an enemy's painted model is fetched when the first of its kind shows up (until then, and while it downloads, the sculpted one stands in).
+   *  Bosses have only a rough stand-in, so theirs come by themselves, one after the other, once the player has settled in. */
+  private firstMet(id: string, by = 0) { return this.met.has(id) ? Promise.resolve() : new Promise<void>((f) => { this.meet.set(id, f); if (by) setTimeout(f, by); }); }
   private async upgradeEnemyGlbs() {
-    const isBossType = (id: string) => id === 'moab' || id === 'gargoyle' || id === 'bile_titan' || id === 'bramble' || id.startsWith('boss_');
+    let bosses = 0; const isBossType = (id: string) => id === 'moab' || id === 'gargoyle' || id === 'bile_titan' || id === 'bramble' || id.startsWith('boss_');
     await Promise.all(Object.entries(ENEMY_GLB).map(async ([id, glb]) => {
       try {
         if (isBossType(id)) {
-          if (isSolid(glb)) await this.firstMet(id);
+          if (isSolid(glb)) await this.firstMet(id, 12000 + 2500 * bosses++); if (!this.alive) return;
           const tpl = await loadGlbClone(glb); if (!this.alive) return; seat(tpl); if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
           this.bossTpl.set(id, tpl); tpl.updateMatrixWorld(true); { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
         } else {
