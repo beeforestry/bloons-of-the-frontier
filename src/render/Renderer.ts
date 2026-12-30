@@ -11,11 +11,11 @@ import { Fx2D, drawLightning2D } from './fx2d';
 import { CombatQueue, TRACER_SHOTS } from '../core/combatFx';
 import { scaledRange, SCALE } from '../core/scale';
 import { SIGNAL } from '../overrun/Rounds';
-import { OV_PLACE_RANGE } from '../overrun/data';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
 import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
+import { LEVI, isLevi } from '../game/leviathan';
 import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, SMALL, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, clearTopCache, fromAbove, pick, tidyTop, tinted, topArt, topFrame, towerTop, type TopArt } from './topArt';
 import { NUKE } from '../data/abilities';
 import { buildMark, PATHS, upCount, type Up } from '../data/paths';
@@ -287,7 +287,8 @@ export class Renderer {
     for (const p of g.parked) if (this.inView(p.x, p.y, 120)) objs.push({ y: p.y, f: () => this.parkedVeh(p) });
     const mp = g.net !== 'solo';
     for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y, u.data.flies ? 220 : undefined)) objs.push({ y: u.y + (u.data.flies ? 400 : 0), f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0 && !mp) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
-    for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
+    for (const m of g.levi.marks()) if (this.inView(m.x, m.y, 60)) objs.push({ y: 9e3, f: () => this.stepMark(m) }); // t258: over the towers, under its body
+    for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y, isLevi(e) ? 260 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
     this.wreck.drawAir(c);
@@ -361,11 +362,6 @@ export class Renderer {
     if (v.power === 'mac' && v.mouse) this.macPreview(v.mouse.x, v.mouse.y);
     if (v.power === 'heal' && v.mouse) { c.setLineDash([8, 6]); this.ringAt(v.mouse.x, v.mouse.y, HEAL.radius, '#9ff7b0', 3); c.setLineDash([]); }
     if (v.rallyFor && v.mouse) { c.globalAlpha = 0.7; this.ringAt(v.mouse.x, v.mouse.y, 22, '#ffd84a', 3); c.globalAlpha = 1; }
-    { // survival: show how far from your unit a tower may go while one is picked
-      const ov = g.overrun as unknown as { me?: { role: string; unit?: { x: number; y: number; alive: boolean } | null } | null } | null;
-      const u = v.placing && ov?.me?.role === 'survivor' ? ov.me.unit : null;
-      if (u?.alive) { const c2 = this.ctx; c2.save(); c2.setLineDash([14, 10]); c2.globalAlpha = 0.85; this.ringAt(u.x, u.y, OV_PLACE_RANGE, '#b6ffc4', Math.max(3, 3 / this.cam.zoom)); c2.restore(); }
-    }
     if (v.placing && v.mouse && towerById(v.placing).kind === 'path') this.roadGhost(v.placing, v.mouse);
     else if (v.placing && v.hoverCell) { this.waterZones(v.placing); this.ghost(v.placing, v.hoverCell); }
     if (v.deploying && v.mouse) { c.globalAlpha = 0.7; this.ringAt(v.mouse.x, v.mouse.y, 24, '#7fd3ff', 3); c.globalAlpha = 1; }
@@ -1527,6 +1523,11 @@ export class Renderer {
     this.enemyBody(e);
   }
   /** Map px to a picture px of an enemy's sheet. */
+  /** t258: where a foot of the Leviathan is about to come down: a red patch that fills up until it does. */
+  private stepMark(m: { x: number; y: number; r: number; k: number }) {
+    const c = this.ctx; c.save(); c.translate(m.x, m.y); c.fillStyle = 'rgba(255,40,20,0.22)'; c.beginPath(); c.arc(0, 0, m.r * 1.25, 0, 7); c.fill();
+    c.fillStyle = 'rgba(255,60,25,0.42)'; c.beginPath(); c.arc(0, 0, m.r * 1.25 * m.k, 0, 7); c.fill(); c.lineWidth = 3.5; c.strokeStyle = '#ffb347'; c.beginPath(); c.arc(0, 0, m.r * 1.25, 0, 7); c.stroke(); c.restore();
+  }
   private foeK(sprite: string, t: TopArt): number { const p = BUGS[sprite]?.ppu; return p ? p / t.s.u : 1 / TOP_SHARP; }
   private enemyBody(e: Enemy) {
     const c = this.ctx, d = e.data, im0 = body(d.sprite), time = this.g.time + (e.uid % 13) * 0.7;
@@ -1542,7 +1543,7 @@ export class Renderer {
     let w: number, h: number, footY: number, ey = e.y; const above = TOP[d.sprite] && BUGS[d.sprite] ? topArt(d.sprite) : null;
     if (above !== null) { // seen from above: it turns the way it goes, on its own legs or wings
       const B = BUGS[d.sprite]; w = h = B.wide; footY = e.y; const ws = this.ewalk.get(e.uid) ?? { x: e.x, y: e.y, d: 0 }; ws.d += Math.min(40, Math.hypot(e.x - ws.x, e.y - ws.y)); ws.x = e.x; ws.y = e.y; this.ewalk.set(e.uid, ws); if (this.ewalk.size > 3000) this.ewalk.clear();
-      const go = B.beat ? time * B.beat : B.stride ? -ws.d / (B.stride * SCALE.sprite) - (e.blockedBy ? time * 2 : 0) : 0, hang = B.round || !bug || bram, pose = bram ? (e.tossT > 0 ? 1 : 0) : Math.floor((((go % 1) + 1) % 1) * B.poses), a = B.round ? Math.sin(time * 2.3) * 0.08 : this.face(e, e.ang, d.boss ? 5 : 12) + (e.blockedBy ? Math.sin(time * 14) * 0.1 : 0), up = B.fly || hang ? B.fly + (hang ? 5 : 0) + Math.sin(time * 3.1) * (d.boss ? 3 : 4) : 0;
+      const go = B.beat ? time * B.beat : isLevi(e) ? e.walked / LEVI.strideM : B.stride ? -ws.d / (B.stride * SCALE.sprite) - (e.blockedBy ? time * 2 : 0) : 0, hang = B.round || !bug || bram, pose = bram ? (e.tossT > 0 ? 1 : 0) : Math.floor((((go % 1) + 1) % 1) * B.poses), a = B.round ? Math.sin(time * 2.3) * 0.08 : this.face(e, e.ang, d.boss ? 5 : 12) + (e.blockedBy ? Math.sin(time * 14) * 0.1 : 0), up = B.fly || hang ? B.fly + (hang ? 5 : 0) + Math.sin(time * 3.1) * (d.boss ? 3 : 4) : 0;
       if (above) { const q = above.s.r, k = this.foeK(d.sprite, above); ey += (q[5] + q[3] / 2) * k - up * LIFT; h = (w + Math.min(w, q[3] * k)) / 2; } // the middle of what you see: bars and domes go round that
       if (above) this.drawTop(above, pose, a, e.x, e.y, (e.scaleMul || 1) * this.foeK(d.sprite, above), w, up, e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined, false); else this.shadowAt(e.x, e.y, w * 0.4, w * 0.3, 0.4);
     } else if (bug) {

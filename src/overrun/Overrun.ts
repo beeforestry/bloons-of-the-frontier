@@ -7,6 +7,8 @@ import { Wasps, isWasp } from './wasps';
 import { Nests } from './nests';
 import { Uplink } from './uplink';
 import { SHIELD_OV } from './data';
+import { fpArm } from '../data/arms';
+import type { WorkerUnit } from '../entities/Unit';
 import { standH, floorH, hasFine, roofOf, inRoof } from '../data/terrain';
 /** t176: hunting monsters in Overrun / Survival / Hive Rounds move 30% slower, so they are easier to track and kite on touch. */
 export const FP_MOB_SPEED = 0.7;
@@ -21,7 +23,7 @@ export const FP_MOB_SPEED = 0.7;
 //    survivor falling ends the match (turned win). AI squadmates follow the same rules
 //    and play through the same controls and shop as a person (bots.ts).
 //  * kills pay points to the survivor who tagged the bug (or 50% to the tower's
-//    owner); points buy base-tier towers placed near your survivor.
+//    owner); points buy base-tier towers placed anywhere on the map.
 // =============================================================================
 import { WEB } from '../game/webs';
 import { Rounds } from './Rounds';
@@ -49,7 +51,8 @@ import { morroNav, type MorroNav, type PathPt } from './nav';
 import type { BlockState } from '../game/blocks';
 import type { CraterState } from '../game/craters';
 import { rawH } from '../data/terrain';
-import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, OV_PLACE_RANGE, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { LEVI, isLevi, turnTo } from '../game/leviathan';
+import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, HELPER, ovShield, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -70,7 +73,7 @@ export interface OvPlayer {
 }
 export interface OvOpts { rounds?: boolean; hiveRounds?: boolean; minutes: number; bots: number; /** t242: AI players on the hive's side */ hive?: number; humans: number[]; localPid: number }
 /** t226: what brings a survival match back after the host's page was gone. The round (or minute) under way starts over, everyone on their feet. */
-export interface OvSave { round: number; el: number; tl: number; gates: string[]; sn: number; /** t237: whose turn among the bosses */ bo?: number; dop: number; sh: number; pl: Partial<OvPlayer>[]; /** id, x, y, look tier, branch (rooms from before the upgrade paths; now -1), owner, steps owned per path ("320") */ tw: [string, number, number, number, number, number, string?][]; /** damaged walls and structures */ bk?: BlockState; /** craters */ cr?: CraterState }
+export interface OvSave { round: number; el: number; tl: number; gates: string[]; sn: number; /** t237: whose turn among the bosses */ bo?: number; /** t258: the turrets have woken the Leviathan */ lv?: number; dop: number; sh: number; pl: Partial<OvPlayer>[]; /** id, x, y, look tier, branch (rooms from before the upgrade paths; now -1), owner, steps owned per path ("320") */ tw: [string, number, number, number, number, number, string?][]; /** damaged walls and structures */ bk?: BlockState; /** craters */ cr?: CraterState }
 const KEEP = ['pid', 'bot', 'hive', 'side', 'cls', 'points', 'earned', 'kills', 'deaths', 'perks', 'forge', 'fp', 'kit', 'kitted', 'downs', 'revives', 'owed', 'shieldK'] as const;
 type Snap = { ph: string; /** t223: seconds played, without a limit */ el?: number; tl: number; tt: number; res: string; pl: unknown[][]; fd: [n: number, text: string, hive?: number][]; lb?: (string | number)[][]; ml?: number[][]; md?: ReturnType<Medals['snap']>; rd?: number[]; st?: [string, number, number][]; og?: string; ev?: number[] };
 
@@ -87,10 +90,10 @@ const AI_MIX: [string, (p: number) => number, number][] = [
 ];
 /** Team size for the number of bugs alive at once: past four it grows slower (their health still follows the whole team), so phones keep up. */
 const crowd = (n: number) => (n <= 4 ? n : 4 + (n - 4) * 0.35);
-const BODY_M: Record<string, number> = {}; // monster body radius in metres (visual size)
+const BODY_M: Record<string, number> = { boss_leviathan: 8 }; // monster body radius in metres (visual size)
 
 /** AI squadmates' classes, in order (t197: on foot, so they can buy perks and take the fort's stairs). */
-const BOT_CLS = ['odst', 'knight', 'spartan', 'marine'];
+const BOT_CLS = ['odst', 'knight', 'ranger', 'paladin', 'musketeer', 'monkey_soldier', 'spartan', 'marine']; // t257: every troop on foot takes a turn
 /** t246: fewest AI survivors when every person plays for the hive. */
 export const SIDE_PREY = 3;
 
@@ -205,7 +208,6 @@ export class Overrun {
     if (a === 'pick') {
       const id = String(d.id ?? '');
       if (d.side === 'hive') return this.pickHive(p, id);
-      if (this.rounds && id !== 'marine' && id !== 'knight') return 'Deploy as a rifleman or a knight';
       if (!OV_UNITS.some((u) => u.id === id)) return 'unknown unit';
       if (ovUnit(id).vehicle) return 'Survivors deploy on foot'; // t214: the parked vehicles wait on the map
       if (this.phase === 'done' || p.role !== 'pick') return 'already deployed';
@@ -433,11 +435,11 @@ export class Overrun {
     const ou = OV_UNITS.find((x) => x.id === u.data.id);
     if (ou) u.hpMul = (ou.hp / u.data.tiers[0].stats.maxHp) * (p.perks.includes('ironhide') ? PERK_FX.ironhide : 1);
     u.pkRate = p.perks.includes('quickhand') ? PERK_FX.quickhand : 1;
-    u.pkSpeed = p.perks.includes('fleetfoot') ? PERK_FX.fleetfoot : 1;
+    u.pkSpeed = (p.perks.includes('fleetfoot') ? PERK_FX.fleetfoot : 1) * (ou?.pace ?? 1);
     u.pkDmg = (FORGE.mul[p.forge] ?? 1) * (p.furyT > 0 ? PERK_FX.fury : 1) * (this.medals.reconT > 0 ? STREAK.recon.dmg : 1);
     // survival perks (src/fps/perks.ts) stack on top
     const fx = perkFx(p.fp); u.hpMul *= fx.hp; u.pkDmg *= fx.dmg; u.pkSpeed *= fx.speed; u.pkAp = fx.ap; u.pkCrit = fx.crit;
-    u.pkSwing = fx.swing; if (u.data.id === 'knight') this.g.melee.setShield(u, fx.shield);
+    u.pkSwing = fx.swing; u.pkPierce = fx.pierce && fpArm(u.data.tiers[0]) ? 1 : 0; if (ovShield(u.data.id)) this.g.melee.setShield(u, fx.shield);
   }
   /** Hive Rounds: points for every hit a survivor lands (rate-limited per bug). */
   onHit(e: Enemy, src: unknown, hit?: HitOpts) {
@@ -451,7 +453,7 @@ export class Overrun {
   /** Can the local survivor afford / reach a tower spot (placement ghost colour). */
   placeOk(id: string, at: Vec): boolean {
     const p = this.me, it = OV_SHOP.find((s) => s.id === id), u = p?.unit;
-    return !!p && !!it && p.role === 'survivor' && p.points >= this.shopCost(it) && !!u && u.alive && dist(u, at) <= OV_PLACE_RANGE;
+    return !!p && !!it && p.role === 'survivor' && p.points >= this.shopCost(it) && !!u && u.alive;
   }
   /** Why `p` can't build `id` at `at` ('' = it can), and the snapped spot. No side effects: the first-person build
    *  preview and the real placement share it, so the ghost's colour never disagrees with the result. */
@@ -461,7 +463,6 @@ export class Overrun {
     if (this.phase !== 'live') return no('Wait for the match to start');
     if (p.role !== 'survivor' || !p.unit?.alive) return no('Only survivors can place towers');
     if (p.points < cost) return no(`Need ${cost} ★ (have ${p.points})`);
-    if (dist(p.unit, at) > OV_PLACE_RANGE) return no('Too far from your unit — place towers near you');
     const g = this.g, spot = g.placementSpot(id, at);
     return spot ? { why: '', spot, cost } : no((!g.gridKind(id) && g.spotWhy(id, Math.round(at.x), Math.round(at.y))) || "Can't build there");
   }
@@ -523,6 +524,7 @@ export class Overrun {
       const at = this.landNear({ x: base[0] + (dx as number), y: base[1] + (dy as number) });
       if (!g.parked.some((p) => dist(p, at) < 60)) g.park(k as string, at.x, at.y, i * 1.7);
     });
+    if (this.host) this.spawnHelper(from[0], from[1]);
     this.phase = 'live'; this.spawnT = 5;
     for (const p of this.players) if (p.side === 'hive') { this.joinHive(p); if (p.bot && this.host) this.botTurn(p); }
     this.players.filter((p) => p.hive).forEach((p, i) => { p.role = 'turning'; p.mon = ''; p.bossWait = false; p.respawnT = HIVE_AI.first + i * HIVE_AI.gap; if (this.host) this.botTurn(p); });
@@ -545,7 +547,7 @@ export class Overrun {
     p.fp = p.fp.filter((k) => !p.kit?.includes(k)); p.kit = (ovUnit(p.cls).perks ?? []).filter((k) => !p.fp.includes(k)); p.fp.push(...p.kit);
   }
   /** t224: the characters you can change into here. */
-  gearChoices() { return OV_UNITS.filter((u) => !u.vehicle && (!this.rounds || u.id === 'marine' || u.id === 'knight')); }
+  gearChoices() { return OV_UNITS.filter((u) => !u.vehicle); }
   /** t224: opens the character menu in first person (set by the first-person view). */
   onGear: (() => void) | null = null;
   /** Why the character menu is shut for this player right now ('' = open). */
@@ -561,11 +563,11 @@ export class Overrun {
     if (!this.gearChoices().some((x) => x.id === id)) return 'unknown unit';
     if (p.cls === id) return `You already are the ${ovUnit(id).name}`;
     const g = this.g, u = p.unit!, frac = u.health.frac, ou = ovUnit(id);
-    if (u.data.id === 'knight' && u.mel?.max) p.shieldK = u.mel.hp / u.mel.max;
+    if (ovShield(u.data.id) && u.mel?.max) p.shieldK = u.mel.hp / u.mel.max;
     u.sword = false; u.mel = null;
     p.cls = id; if (!this.rounds) this.giveKit(p);
     g.swapData(u, { ...unitById(id), squadSize: 1 }); u.armorMax = ou.armor; u.ovDmg = ou.dmg;
-    this.applyPerks(p); if (id === 'knight') g.melee.setLeft(u, p.shieldK ?? 1);
+    this.applyPerks(p); if (ovShield(id)) g.melee.setLeft(u, p.shieldK ?? 1);
     u.resyncTier(g); u.health.hp = Math.max(1, u.health.max * frac); u.cooldown = Math.max(u.cooldown, 0.5);
     this.say(`🧰 ${this.nameOf(p)} is now the ${ou.name}`); g.fx({ kind: 'ring', x: u.x, y: u.y, r: 40, color: OV_GEAR.color, dur: 0.5 }); g.sfx('ability', u.x, u.y);
     return '';
@@ -596,6 +598,24 @@ export class Overrun {
     sq.stance = 'aggressive';
     const u = sq.units[0], ou = ovUnit(p.cls); u.armorMax = ou.armor; u.ovDmg = ou.dmg; u.hpMul = ou.hp / d.tiers[0].stats.maxHp;
     p.unit = u; p.unitUid = u.uid; p.role = 'survivor'; if (!this.noSpawn) u.safeUntil = g.time + SAFE_S;
+  }
+  /** t257: the team's Farmhand: unhurt and unhunted, it stays close behind and mends the towers around you. */
+  helper: Unit | null = null; private helperT = 0;
+  private spawnHelper(x: number, y: number) {
+    const at = this.landNear({ x: x - this.px(HELPER.followM), y: y + this.px(1.5) }), sq = this.g.spawnSquad(unitById('farmhand'), at, false);
+    this.helper = sq.units[0]; sq.owner = this.humans()[0]?.pid ?? 0;
+  }
+  private stepHelper(dt: number) {
+    const u = this.helper; if (!u?.alive || (this.helperT -= dt) > 0) return; this.helperT = 0.4;
+    const team = this.survivors().filter((p) => p.unit?.alive), lead = team.find((p) => !p.bot)?.unit ?? team[0]?.unit; if (!lead) return;
+    const w = u as WorkerUnit, far = (q: Vec) => dist(q, lead) > this.px(HELPER.workM);
+    if (w.task?.kind === 'repair' && far(w.task.tower)) w.task = null;
+    const hurt = this.g.towers.filter((t) => t.alive && !t.disabled && t.health.frac < 0.98 && !far(t)).sort((a, b) => dist(a, u) - dist(b, u)), to = hurt.find((t) => this.clearWalk(u, t)) ?? hurt[0] ?? null;
+    if (to && w.task?.kind !== 'repair') w.task = { kind: 'repair', tower: to }; else if (!to) w.task = null;
+    // it walks where it can and is simply there again when a wall or a long run left it behind
+    const back = (lead.manual?.aim ?? 0) + Math.PI * 0.8, spot = to ?? { x: lead.x + Math.cos(back) * this.px(HELPER.followM), y: lead.y + Math.sin(back) * this.px(HELPER.followM) };
+    const d = dist(u, spot); if (d > this.px(HELPER.hopM) || (d > this.px(2.5) && !this.clearWalk(u, spot))) { const at = this.landNear(to ? { x: to.x + this.px(1.4), y: to.y + this.px(1.4) } : spot); if (dist(at, u) > this.px(2)) { u.x = at.x; u.y = at.y; this.g.fx({ kind: 'dust', x: at.x, y: at.y, r: 14, color: '#b8d88a', dur: 0.35 }); } }
+    u.squad.rally = { x: to ? u.x : spot.x, y: to ? u.y : spot.y };
   }
   /** t80: a survivor climbed into (on) a parked vehicle — use that vehicle's Overrun armour / damage / HP (restored on exit). */
   vehicleSwap(u: Unit, on: boolean) {
@@ -708,7 +728,7 @@ export class Overrun {
     let to: { x: number; y: number } | null = null, bd = this.px(30);
     for (const o of g.enemies) if (o.alive && (flies || !o.data.air)) { const dd = dist(o, e); if (dd < bd) { bd = dd; to = o; } }
     if (!to) {
-      bd = Infinity; for (const u of g.units) if (u.alive && u.dropT <= 0) { const dd = dist(u, e); if (dd < bd) { bd = dd; to = u; } }
+      bd = Infinity; for (const u of g.prey) if (u.alive && u.dropT <= 0) { const dd = dist(u, e); if (dd < bd) { bd = dd; to = u; } }
       if (bd < this.px(4)) return;
     }
     if (!to) return;
@@ -758,7 +778,7 @@ export class Overrun {
     // survivor HP scaling also on client mirrors (snapshot carries hp, not max)
     for (const u of g.units) if (u.alive && u.hpMul === 1) { const ou = OV_UNITS.find((x) => x.id === u.data.id); if (ou) { u.armorMax = ou.armor; u.ovDmg = ou.dmg; u.hpMul = ou.hp / u.data.tiers[0].stats.maxHp; } }
     if (this.host && this.phase === 'live') perkStep(this, dt);
-    for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive && (this.hiveRounds || p.furyT > 0 || p.unit.pkDmg !== 1 || p.fp.length || p.cls === 'knight' || this.medals.reconT > 0)) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); } // t143: Fury from a supply drop in timed Overrun too
+    for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive && (this.hiveRounds || p.furyT > 0 || p.unit.pkDmg !== 1 || p.fp.length || ovShield(p.cls) || ovUnit(p.cls).pace || this.medals.reconT > 0)) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); } // t143: Fury from a supply drop in timed Overrun too
     if (this.phase === 'live') { this.powers.step(dt); this.medals.step(dt); }
     if (!this.host) return;
     if (this.phase === 'pick') {
@@ -768,7 +788,7 @@ export class Overrun {
     if (this.phase !== 'live') return;
     for (const p of this.players) if (!p.bot && this.safeLeft(p) > 0) { const o = p.role === 'turned' ? p.enemy! : p.unit!; if (o.manual && !o.manual.load && !o.manual.auto) p.seenU = o.uid; else if (p.seenU !== o.uid && (p.waitT = (p.waitT ?? 0) + dt) < 20) o.safeUntil = g.time + SAFE_S; } else p.waitT = 0; // the ten seconds start once they can see
     this.stepFlow(g, dt); this.stepZones();
-    this.stepPack(g, dt);
+    this.stepPack(g, dt); this.stepHelper(dt);
     if (this.hiveRounds || this.endless) this.elapsed += dt; else if (!this.rounds) { this.timeLeft = Math.max(0, this.timeLeft - dt * this.uplink.rate()); this.uplink.step(dt); } // t256: an empty landing spot all but stops the clock
     const prog = this.prog;
     // ---- deaths & kills
@@ -838,6 +858,7 @@ export class Overrun {
     // t237: bosses all through a match: every couple of minutes without a time limit, at set moments with one
     if (this.endless) { if (!this.noSpawn && (this.weaverCame ? (this.weaverT -= dt) <= 0 : this.elapsed >= ENDLESS.bossFirst)) { this.weaverCame = true; this.weaverT = ENDLESS.bossEvery; const k = this.dayBosses(1 + Math.floor(this.elapsed / ENDLESS.bossMore)); if (k) this.spawnBosses(k, prog); else this.weaverT = ENDLESS.bossEvery * 0.5; } }
     else if (!this.noSpawn) { let n = 0; while (this.bossStep < SURV.bossAt.length && prog >= SURV.bossAt[this.bossStep][0]) n = SURV.bossAt[this.bossStep++][1]; if (n) { const k = this.dayBosses(n); if (k) this.spawnBosses(k, prog); } }
+    if (this.endless && !this.noSpawn && this.elapsed >= this.leviAt) { this.leviAt = this.elapsed + LEVI.every; this.spawnLeviathan(prog); } // t258
     if (!this.colossusCame && !this.noSpawn && prog >= RAID.bossAt) { this.colossusCame = true; this.spawnColossus((1 + 0.25 * (this.crew() - 1)) * this.late); }
     if (!this.noSpawn) this.nests.step(dt, this.left, this.final); // t251
     // supply drops
@@ -846,7 +867,7 @@ export class Overrun {
     // surges
     if (!this.final && this.left <= SURV.finalLen) {
       this.final = true; this.surgeLeft = 0; this.surgeN++;
-      this.say('⚠ FINAL SURGE — hold on to the end!'); this.g.sfx('boss'); this.spawnBrute(prog);
+      this.say('⚠ FINAL SURGE — hold on to the end!'); this.g.sfx('boss'); if (!this.noSpawn) this.spawnLeviathan(prog); // t258: it leads the last minute
     } else if (this.final) return;
     else if (this.surgeLeft > 0) {
       this.surgeLeft -= dt;
@@ -865,6 +886,30 @@ export class Overrun {
       }
     }
   }
+  /** t258: seconds into a match without a limit at which the next Leviathan rises. */
+  private leviAt: number = LEVI.first;
+  /** t258: the Hive Leviathan, one at a time: out of the ground or the sea, some way off. Null when one is about, or nobody is left to hunt. */
+  spawnLeviathan(prog: number): Enemy | null {
+    const g = this.g, m = g.map, sv = this.survivors().map((p) => p.unit).filter((u): u is Unit => !!u?.alive); if (!sv.length || g.levi.all.length) return null;
+    const c = sv[Math.floor(Math.random() * sv.length)], edge = this.px(LEVI.edgeM); let at: Vec | null = null, best = -Infinity;
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, r = this.px(LEVI.comeM), x = Math.max(edge, Math.min(m.width - edge, c.x + Math.cos(a) * r)), y = Math.max(edge, Math.min(m.height - edge, c.y + Math.sin(a) * r)), near = Math.min(...sv.map((u) => Math.hypot(u.x - x, u.y - y))) * this.S, q = Math.min(near, LEVI.comeM) + Math.random() * 12; if (q > best) { best = q; at = { x, y }; } }
+    const e = this.spawnWild(LEVI.id, prog, at!); e.ang = Math.atan2(c.y - e.y, c.x - e.x); e.ov.side = Math.random() < 0.5 ? 1 : -1; e.ov.abilCd = 9; e.ov.abil2Cd = 14; e.ov.abil3Cd = 18;
+    g.shake(10); g.shock(e.x, e.y, this.px(16), 0.8); g.fx({ kind: 'dust', x: e.x, y: e.y, r: this.px(14), color: '#a89478', dur: 1.6 }); return e;
+  }
+  /** t258: too many turrets on the map (Leviathans.watch). */
+  callLeviathan() { if (!this.host || this.phase !== 'live' || this.noSpawn || this.rounds) return false; return !!this.spawnLeviathan(Math.min(1, this.hiveRounds ? this.round / 15 : this.endless ? this.elapsed / ENDLESS.ramp : this.elapsed / Math.max(1, this.elapsed + this.left))); }
+  /** t258: it walks slowly and straight, over walls and water, so that its prey passes under the legs of one side; once by, it comes round again. */
+  private stalk(g: Game, e: Enemy, dt: number) {
+    let prey: Unit | null = null, pd = Infinity, goal: Vec | null = null, gd = Infinity; const v = e.ov, S = this.S;
+    for (const u of g.units) if (u.alive && u.dropT <= 0) { const d = dist(u, e); if (d < pd) { pd = d; prey = u; } }
+    e.progress = 0; e.pathLen = prey ? pd : 99999; goal = prey; gd = pd;
+    for (const t of g.towers) if (t.alive) { const d = dist(t, e) * 1.6; if (d < gd) { gd = d; goal = t; } } // a turret well closer than anybody
+    if (this.gather(g, e, prey, pd, this.bodyM(e), dt) || !goal) return;
+    const d = dist(goal, e) * S, to = Math.atan2(goal.y - e.y, goal.x - e.x);
+    const sp = this.px(d > LEVI.farM ? LEVI.farMps : LEVI.mps) * (1 - e.slowAmt) * e.crippleK * dt, m = g.map, q = this.px(6);
+    if (d > LEVI.trackM + 4) { if (v.passed) { v.passed = false; v.side = -v.side; } e.faceTo = to - v.side * Math.asin(Math.min(0.95, LEVI.trackM / d)); e.ang = turnTo(e.ang, e.faceTo, LEVI.turn * sp * S); } else { v.passed = true; e.faceTo = e.ang; }
+    e.x = Math.max(q, Math.min(m.width - q, e.x + Math.cos(e.ang) * sp)); e.y = Math.max(q, Math.min(m.height - q, e.y + Math.sin(e.ang) * sp));
+  }
   /** t217: the Weaver comes hunting by itself, once a match (Hive Rounds: every few rounds). */
   private weaverCame = false; private weaverT = 0;
   private bossStep = 0; private rota = -1; private bossCarry = { v: 0 };
@@ -872,14 +917,14 @@ export class Overrun {
   private dayBosses(n: number) { return Math.min(n * 2 + 1, carryRound(n * this.g.dayMix.boss, this.bossCarry)); }
   /** t237: whose turn it is among the hive's bosses. */
   spawnBoss(prog: number): Enemy {
-    if (this.rota < 0) this.rota = this.hiveRounds || this.endless ? 0 : Math.floor(Math.random() * (BOSS_ROTA.length - 1));
+    if (this.rota < 0) this.rota = this.hiveRounds || this.endless ? 0 : Math.floor(Math.random() * BOSS_ROTA.length);
     const id = BOSS_ROTA[this.rota++ % BOSS_ROTA.length]; return id === 'boss_weaver' ? this.spawnWeaver(prog) : this.spawnWild(id, prog);
   }
   /** t237: several at once, each a different one, later in a match. */
   spawnBosses(n: number, prog: number) { let on = 0; for (const e of this.mobs) if (e.alive && e.data.boss && e.data.id !== 'moab') on++; n = Math.min(SURV.bossMax - on, Math.max(1, n)); const L: Enemy[] = []; for (let i = 0; i < n; i++) L.push(this.spawnBoss(prog)); if (n > 1) this.say(`⚠ ${n} BOSSES AT ONCE: ${L.map((e) => e.data.name).join(' + ')}`); return L; }
   /** t237: any other boss of the lanes, hunting by itself: a big health pool instead of plating, and it winds up before its powers. */
-  spawnWild(id: string, prog: number): Enemy {
-    const n = this.crew(), at = this.spawnPoint(), e = this.spawnMob(id, at, (SURV.bossHp + SURV.bossHpProg * prog) * (1 + SURV.bossHpMate * (n - 1)) * this.late);
+  spawnWild(id: string, prog: number, at: Vec = this.spawnPoint()): Enemy {
+    const n = this.crew(), e = this.spawnMob(id, at, (SURV.bossHp + SURV.bossHpProg * prog) * (1 + SURV.bossHpMate * (n - 1)) * this.late);
     e.ov.hpK = e.ov.biteK = 1 + 0.25 * prog; e.shield = 0; e.shieldDown = true; e.armor = 0.15; e.ov.abilCd = 4; e.ov.abil2Cd = 8; e.ov.abil3Cd = 11;
     if (ovMonster(id).fly) { e.ov.alt = standH(this.g.map, at.x, at.y) + 9; e.ov.vel = [0, 0, 0]; }
     this.say(BOSS_CALL[id] ?? `⚠ ${e.data.name}!`); this.g.sfx('boss'); return e;
@@ -959,7 +1004,7 @@ export class Overrun {
     if (!this.toSpawn && !this.wildN) { this.endRound(); return; }
     // t231: the last few of a big round come back to the team if they got lost or stuck somewhere: a round can't hang on one bug
     if (!this.toSpawn && this.wildN <= 4) {
-      if ((this.lostT += dt) > 35) { this.lostT = 0; for (const e of this.mobs) if (e.alive && !e.ov.brute && e.turnedBy < 0 && e.pathLen > this.px(e.data.boss ? 35 : 4)) { const q = this.spawnPoint(); e.x = q.x; e.y = q.y; e.ov.stuckT = 0; if (e.ov.alt != null) e.ov.alt = standH(this.g.map, q.x, q.y) + 5; } }
+      if ((this.lostT += dt) > 35) { this.lostT = 0; for (const e of this.mobs) if (e.alive && !e.ov.brute && !isLevi(e) && e.turnedBy < 0 && e.pathLen > this.px(e.data.boss ? 35 : 4)) { const q = this.spawnPoint(); e.x = q.x; e.y = q.y; e.ov.stuckT = 0; if (e.ov.alt != null) e.ov.alt = standH(this.g.map, q.x, q.y) + 5; } }
     } else this.lostT = 0;
     if (this.noSpawn || !this.toSpawn) return;
     const n = this.crew(), r = this.round;
@@ -987,6 +1032,7 @@ export class Overrun {
     this.round++; this.swarm = this.round % RND.swarmEvery === 0; this.raid = this.round >= RAID.from && this.round % RAID.every === RAID.from;
     if (this.raid && this.round >= RAID.boss) this.spawnColossus(Math.min(RND.growMax, 1 + 0.1 * (this.round - RAID.boss)) * (1 + 0.25 * (n - 1)));
     { const n = bossesIn(this.round); if (n) { const k = this.dayBosses(n); if (k) this.spawnBosses(k, Math.min(1, this.round / 15)); } }
+    if (this.round >= LEVI.round && (this.round - LEVI.round) % LEVI.rounds === 0) this.spawnLeviathan(Math.min(1, this.round / 15)); // t258
     let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)) * this.grow() * (1 + 0.25 * (n - 1)) * this.g.dayMix.mob); // GMMG-48
     if (this.swarm) count = Math.round(count * 1.3);
     this.toSpawn = this.roundTotal = Math.min(RND.maxCount, count); this.roundLeft = this.toSpawn;
@@ -1109,13 +1155,14 @@ export class Overrun {
       if (t.tx != null) { const k = 1 - Math.exp(-12 * dt), x0 = e.x, y0 = e.y; e.x += (t.tx - e.x) * k; e.y += (t.ty! - e.y) * k; if (e.turnedBy >= 0 && dt > 0) { const m = Math.hypot(e.x - x0, e.y - y0) * this.S; if (m < 3) this.powers.stomp(e, m, m / dt > 6.2); } if (ov.alt != null && t.ta != null) ov.alt += (t.ta - ov.alt) * k; }
       return;
     }
+    if (isLevi(e)) { this.stalk(g, e, dt); return; } // t258
     const me = this.bodyM(e), turned = e.turnedBy >= 0 || wild ? ovMonster(d.id) : null;
     if (isBalloon(d.id)) { this.balloons.step(e, dt); return; }
     if (isWasp(d.id)) { this.wasps.step(e, dt); return; }
     if (turned?.fly) { this.powers.drive(e, dt, FP_MOB_SPEED); if (e.pathLen < this.px(9)) this.monsterAbility(g, e); if (e.pathLen < this.px(20)) this.monsterAbility(g, e, 2); return; }
     // prey: nearest survivor (a split flanker targets a second survivor when present); a tower in the way gets chewed first
     let prey: Unit | null = null, pd = Infinity, prey2: Unit | null = null, pd2 = Infinity;
-    for (const u of g.units) if (u.alive && u.dropT <= 0) {
+    for (const u of g.prey) if (u.alive && u.dropT <= 0) {
       const dd = dist(u, e);
       if (dd < pd) { prey2 = prey; pd2 = pd; prey = u; pd = dd; }
       else if (dd < pd2) { prey2 = u; pd2 = dd; }
@@ -1190,8 +1237,8 @@ export class Overrun {
     if (!prey) return false;
     const m = pd * this.S, near = id === 'boss_worms' ? KING.lashM - 2 : id === 'bile_titan' ? A.acidAheadM + 4 : id === 'boss_scarab' ? A.laserM - 6 : (big ? A.bigSmashM : A.smashM) - 2, n = v.abilCd <= 0 && m < near ? 1 : (v.abil2Cd ?? 0) <= 0 && m < (giant ? THROW.reachM * 0.8 : 26) ? 2 : (v.abil3Cd ?? 0) <= 0 && m < 20 ? 3 : 0;
     if (!n || (id === 'boss_scarab' && n === 1) && !this.canSee(e, prey, 2.4, 1.2)) return false;
-    if (n === 3) { e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); this.monsterAbility(g, e, 3); v.windN = undefined; v.windup = THIRD.tell + 0.8; return true; } // it tells by itself (Powers.third)
-    e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); v.windN = n; const tell = n === 1 ? BOSS_TELL[id] : undefined; v.windup = tell ?? (giant ? 0.05 : BOSS_WINDUP); if (tell) { this.warnOf(e, tell); return true; }
+    if (n === 3) { if (!big) e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); this.monsterAbility(g, e, 3); v.windN = undefined; v.windup = THIRD.tell + 0.8; return true; } // it tells by itself (Powers.third)
+    if (!big) e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); v.windN = n; const tell = n === 1 ? BOSS_TELL[id] : undefined; v.windup = tell ?? (giant ? 0.05 : BOSS_WINDUP); if (tell) { this.warnOf(e, tell); return true; }
     g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(3), color: '#e8c35a', dur: BOSS_WINDUP });
     g.sfx('smash', e.x, e.y); return true;
   }
@@ -1259,7 +1306,7 @@ export class Overrun {
     if (this.host && !cls.fly) this.separate(g, e, this.bodyM(e));
   }
   /** t217: the survivor nearest to a monster. */
-  nearest(e: Enemy): Unit | null { let b: Unit | null = null, bd = Infinity; for (const u of this.g.units) if (u.alive && u.dropT <= 0) { const d = dist(u, e); if (d < bd) { bd = d; b = u; } } return b; }
+  nearest(e: Enemy): Unit | null { let b: Unit | null = null, bd = Infinity; for (const u of this.g.prey) if (u.alive && u.dropT <= 0) { const d = dist(u, e); if (d < bd) { bd = d; b = u; } } return b; }
   private dashMul(e: Enemy) { return e.ov.dashT > 0 ? (e.data.webber ? 2.3 : e.data.id === 'hunter' ? 2.9 : e.data.id === 'charger' ? 2.2 : 1.7) : 1; }
   /** Survivor / tower in front of a turned monster within bite reach. */
   /** First-person crosshair feedback: would a bite now land? */
@@ -1275,7 +1322,7 @@ export class Overrun {
       if (da > 1.0 && dd > this.px(me + body + 0.2)) return;
       if ((all || dd < bd) && Math.abs(standH(g.map, o.x, o.y) - h) < 1.8 + me && this.canSee(e, o, Math.max(1.6, me * 1.4), 1.4)) { all?.push(o); if (dd < bd) { bd = dd; best = o; } } // t240: not through a wall, nor up a cliff
     };
-    for (const u of g.units) if (u.alive && u.dropT <= 0) consider(u, this.unitBody(u));
+    for (const u of g.prey) if (u.alive && u.dropT <= 0) consider(u, this.unitBody(u));
     for (const t of g.towers) if (t.alive && !t.disabled) consider(t, g.towerRadius(t.data.id) * this.S);
     if (e.turnedBy >= 0) for (const a of g.allies) if (a.alive && a.hunt) consider(a, this.bodyM(a)); // t240: charmed ones fight you: bite back
     return best;
@@ -1326,7 +1373,7 @@ export class Overrun {
     f.classify((x, y) => g.walkable(x, y), 4);
     if (!f.ready || (this.flowT -= dt) > 0) return;
     this.flowT = 0.3;
-    const src = g.units.filter((u) => u.alive && u.dropT <= 0);
+    const src = g.prey.filter((u) => u.alive && u.dropT <= 0);
     f.flood(src, this.layout ? (ax, ay, bx, by) => this.gateBlocks(ax, ay, bx, by) : undefined);
   }
   /** t141: per-bug navmesh routes (re-planned every ~0.7 s or when the prey moves 3 m). */
@@ -1350,7 +1397,7 @@ export class Overrun {
   private stepPack(g: Game, dt: number) {
     const p = (this.pack ??= new PackSteer(this.S));
     const bugs = g.enemies.filter((e) => e.alive && e.hunt && !e.manual).map((e) => ({ key: e, x: e.x, y: e.y, speedM: e.data.speed * this.K * this.S }));
-    p.update(dt, g.units.filter((u) => u.alive && u.dropT <= 0), bugs);
+    p.update(dt, g.prey.filter((u) => u.alive && u.dropT <= 0), bugs);
   }
   /** Keep monsters from stacking into one blob. */
   private separate(g: Game, e: Enemy, me: number) {
@@ -1400,7 +1447,7 @@ export class Overrun {
 
   checkpoint(): OvSave | null {
     if (this.phase !== 'live' || this.rounds || !this.host) return null;
-    return { round: this.hiveRounds && this.restT <= 0 ? Math.max(0, this.round - 1) : this.round, el: Math.round(this.elapsed), tl: Math.round(this.timeLeft), gates: [...this.gatesOpen], sn: this.surgeN, bo: this.rota, dop: this.dropsOpened, sh: this.surgesHeld,
+    return { round: this.hiveRounds && this.restT <= 0 ? Math.max(0, this.round - 1) : this.round, el: Math.round(this.elapsed), tl: Math.round(this.timeLeft), gates: [...this.gatesOpen], sn: this.surgeN, bo: this.rota, ...(this.g.levi.woke ? { lv: 1 } : {}), dop: this.dropsOpened, sh: this.surgesHeld,
       pl: this.players.map((p) => ({ ...Object.fromEntries(KEEP.map((k) => [k, p[k]])), ...(!p.hive && (p.role === 'turned' || p.role === 'turning') ? { side: 'hive' } : {}) }) as Partial<OvPlayer>),
       tw: this.g.towers.filter((t) => t.alive).map((t) => [t.data.id, Math.round(t.x), Math.round(t.y), t.tier, -1, t.owner, upKey(t.up)]), ...(this.g.blocks.state()?.length ? { bk: this.g.blocks.state()! } : {}), ...(this.g.craters.list.length ? { cr: this.g.craters.state() } : {}) };
   }
@@ -1418,7 +1465,7 @@ export class Overrun {
         t.loadUp(g, up ?? upFromTier(tier, br));
       } catch { /* tower id gone */ }
     }
-    this.round = c.round; this.elapsed = c.el; this.timeLeft = c.tl; this.weaverCame = this.endless && this.elapsed >= ENDLESS.bossFirst; this.weaverT = ENDLESS.bossEvery; while (this.bossStep < SURV.bossAt.length && this.prog >= SURV.bossAt[this.bossStep][0]) this.bossStep++; this.surgeN = c.sn; this.dropsOpened = c.dop; this.surgesHeld = c.sh;
+    this.round = c.round; this.elapsed = c.el; this.timeLeft = c.tl; if (c.lv) this.g.levi.woke = true; while (this.leviAt <= this.elapsed) this.leviAt += LEVI.every; this.weaverCame = this.endless && this.elapsed >= ENDLESS.bossFirst; this.weaverT = ENDLESS.bossEvery; while (this.bossStep < SURV.bossAt.length && this.prog >= SURV.bossAt[this.bossStep][0]) this.bossStep++; this.surgeN = c.sn; this.dropsOpened = c.dop; this.surgesHeld = c.sh;
     this.restT = this.spawnT = 12; // time for the others to get back in
   }
 

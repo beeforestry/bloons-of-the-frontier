@@ -14,7 +14,9 @@ import { FlowField } from './flow';
 import { standH, floorH, hasFine, CLIMB, roofOf, inRoof, type Roof } from '../data/terrain';
 import { FP_PERKS, Mag, perkCost, perkWhy } from '../fps/perks';
 import { SWINGS } from '../data/melee';
-import { BOT_TOWERS, DOWN, OV_GATES, OV_SHOP, ovStation, gateMid, ovUnit } from './data';
+import { BOW } from '../data/arms';
+const STAB_M = SWINGS.stab.reach - 0.8;
+import { BOT_RICH, BOT_TOWERS, DOWN, OV_GATES, OV_SHOP, ovStation, gateMid, ovUnit } from './data';
 
 export const BOT = {
   /** seconds between decisions; seconds to notice a new target (min, extra); aim swing (rad/s) */
@@ -201,7 +203,7 @@ export class Brain {
   private flow: FlowField | null = null; private flowAt: Vec | null = null; private flowT = 0;
   private field: Field | null = null; private draft: Field | null = null; private wayT = 0; private way: number | null = null; private lost = 0; private adrift = 0;
   /** t237: it sees most of them coming, not all */
-  private dodges(u: Unit) { const w = this.ov.powers.warns[this.ov.powers.warns.length - 1]; const l = w ? null : this.ov.powers.lobs.find((q) => q.k === 'rock' && !q.back); return (!!w && (u.uid * 7 + w.e.uid + w.e.ov.bites) % 5 > 0) || (!!l && (u.uid * 7 + l.id) % 5 > 0); }
+  private dodges(u: Unit) { const w = this.ov.powers.warns[this.ov.powers.warns.length - 1]; const l = w ? null : this.ov.powers.lobs.find((q) => q.k === 'rock' && !q.back); return (!!w && (u.uid * 7 + w.e.uid + w.e.ov.bites) % 5 > 0) || (!!l && (u.uid * 7 + l.id) % 5 > 0) || (!!this.ov.g.levi.marks().length && (u.uid * 7 + Math.floor(this.ov.g.time / 3)) % 6 > 0); }
   private built = 0; private cramped = 0; private saving = 0;
   private early = 20; private stuckT = 0; private was: Vec = { x: 0, y: 0 }; private jink = 0; private jinkT = 0; private buildT = 0;
   /** places it couldn't get to: skipped for a while */
@@ -264,7 +266,9 @@ export class Brain {
     this.aim = wrap(this.aim + Math.sign(off) * Math.min(Math.abs(off), BOT.swing * dt));
     if (!t && this.mag.on && this.mag.left < this.mag.size * 0.5) this.mag.reload(); // tops up when nothing is around
     const on = !!t && Math.abs(wrap(want - this.aim)) < 0.12 && this.reactT <= 0 && this.mag.canFire();
-    m.fire = on; m.aim = this.aim + (on && !this.hit ? (this.head ? 0.09 : -0.09) : 0);
+    m.fire = on && !(u.bowT >= BOW.full); // t257: a bow at full draw is let go
+    if (this.g.melee.canStab(u)) { m.atk ??= 0; m.atkK = 2; if (t && !(u.stab && u.stab.t >= 0) && this.reactT <= 0 && u.cooldown > 0.2 && D(t, u) - this.px(this.ov.bodyM(t)) < this.px(STAB_M) && Math.abs(wrap(want - this.aim)) < 0.3) m.atk++; } // t257: the bayonet for whatever got close while the ball goes down the barrel
+    m.aim = this.aim + (on && !this.hit ? (this.head ? 0.09 : -0.09) : 0);
     m.target = on && this.hit ? t : null; m.zone = this.head ? 'head' : 'body';
     m.reach = t ? D(t, u) + this.px(3) : undefined; m.assist = 0; // no free auto-aim on a miss
   }
@@ -383,7 +387,7 @@ export class Brain {
     }
     const own = Math.max(0, p.fp.length - (ovUnit(p.cls).perks?.length ?? 0)) + p.perks.length + p.forge, rich = ov.hiveRounds ? this.built >= own : p.towers >= BOT.line && ov.left > BOT.spendT;
     const keep = rich && this.saving < BOT.saveT ? cost : 0;
-    if ((this.buildT -= BOT.think) <= 0 && p.towers < BOT_TOWERS && (!thr.length || thr[0].d > this.px(7))) this.build(u, keep);
+    if ((this.buildT -= BOT.think) <= 0 && (p.towers < BOT_TOWERS || p.points > BOT_RICH) && (!thr.length || thr[0].d > this.px(7))) this.build(u, keep);
   }
   private build(u: Unit, keep: number) {
     const ov = this.ov, p = this.p, can = TOWER_ORDER.map((id) => OV_SHOP.find((s) => s.id === id)!).filter((s) => s && ov.shopCost(s) <= p.points - keep);

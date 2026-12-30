@@ -3,7 +3,7 @@
 // ring drapes over the terrain, green markers show every buildable spot around you (a magnet snaps onto them), and click / RT / Ⓐ builds it through the same host action as the tactical map.
 import * as THREE from 'three';
 import { towerById } from '../data/towers';
-import { OV_SHOP, OV_PLACE_RANGE } from '../overrun/data';
+import { OV_SHOP } from '../overrun/data';
 import { assetUrl } from '../assetUrl';
 import type { Game } from '../game/Game';
 import type { Vec } from '../core/types';
@@ -17,7 +17,7 @@ export interface BuildItem {
 }
 export interface BuildOv {
   /** t218 tower defense: its own list (the current faction's), limits and currency; survival leaves these out. */
-  shop?: BuildItem[]; range?: number; cur?: string;
+  shop?: BuildItem[]; cur?: string;
   tabs?: { label: string; icon: string; color: string }[]; tab?: number;
   spotOk?(id: string, x: number, y: number): boolean;
   /** changes whenever a card would read differently for a reason other than your points (cooldowns, energy…) */
@@ -37,8 +37,9 @@ export interface BuildHost {
   touch?: boolean;
 }
 
-const CALL_M = 70;         // you can call things down farther than you can build
-const REACH_M = 40;        // the crosshair ray looks this far for ground (m); placement range still applies on top
+const CALL_M = 120;        // how far you can call things down
+const REACH_M = 120; // t258: you build as far as you can point (m); the crosshair ray looks this far for ground
+const HOLD_M = 24;         // looking at the sky: the ghost waits this far ahead (m)
 const MIN_M = 3;         // never closer than this (horizontal m): a tower dropped at your feet would wall you in and fill the view
 const RING_N = 72;
 const SPOT_M = 1.6;        // build-marker spacing (m)
@@ -99,7 +100,6 @@ export class FpBuild {
     const why = this.ov.actLocal?.('research', { id: it.id }) ?? 'no match'; this.sig = '';
     if (why) { this.host.g.toast(why, '#ff8a7a'); this.host.g.sfx('error'); } return true;
   }
-  private get range() { return this.ov.range ?? OV_PLACE_RANGE; }
   /** A price in this mode's currency: "120 ★" in survival, "¢120" in tower defense. */
   private money(n: number) { return this.ov.cur ? this.ov.cur + n.toLocaleString() : `${n} ★`; }
   /** t218: show another faction's towers (tower defense only). True when there are tabs to turn. */
@@ -134,7 +134,7 @@ export class FpBuild {
     // march the crosshair ray against the walkable ground (heightfield: the same surface towers stand on)
     let hit: THREE.Vector3 | null = null; const o = ray.origin, d = ray.direction;
     const far = this.list[this.sel].call ? CALL_M : REACH_M, lim = Math.min(far, wallDist ?? Infinity);
-    for (let t = 0.6, prev = 0.6; t <= lim; prev = t, t += t < 8 ? 0.25 : 0.5) {
+    for (let t = 0.6, prev = 0.6; t <= lim; prev = t, t += t < 8 ? 0.25 : t < 40 ? 0.5 : 1) {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
       if (y <= h(x / S, z / S)) { // bisect the crossing for a steady point on slopes
         let a = prev, b = t; for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (o.y + d.y * m <= h((o.x + d.x * m) / S, (o.z + d.z * m) / S)) b = m; else a = m; }
@@ -144,7 +144,7 @@ export class FpBuild {
     // looking at a wall before any ground: the ghost goes to the wall's foot on your side
     if (!hit && wallDist != null && wallDist <= far) { const b = Math.max(0.6, wallDist - 0.6); hit = this.v.set(o.x + d.x * b, 0, o.z + d.z * b); }
     // looking at the sky / too far: hold the ghost at the reach limit along your view so it stays in sight
-    if (!hit) { const L = Math.hypot(d.x, d.z) || 1, r = Math.min(REACH_M, this.range * S) * 0.6; hit = this.v.set(o.x + (d.x / L) * r, 0, o.z + (d.z / L) * r); }
+    if (!hit) { const L = Math.hypot(d.x, d.z) || 1, r = HOLD_M; hit = this.v.set(o.x + (d.x / L) * r, 0, o.z + (d.z / L) * r); }
     { const ex = hit.x - o.x, ez = hit.z - o.z, L = Math.hypot(ex, ez), hx = Math.hypot(d.x, d.z) || 1;
       if (L < MIN_M) { const ux = L > 0.3 ? ex / L : d.x / hx, uz = L > 0.3 ? ez / L : d.z / hx; hit.set(o.x + ux * MIN_M, 0, o.z + uz * MIN_M); } }
     this.refreshSpots(p, dt);
@@ -195,7 +195,7 @@ export class FpBuild {
     const key = `${id}|${Math.round(u.x / (3 / S))}|${Math.round(u.y / (3 / S))}|${g.towers.length}|${p.points >= this.ov.shopCost(this.list[this.sel]) ? 1 : 0}`;
     this.spotT -= dt; if (key === this.spotKey && this.spotT > 0) return;
     this.spotKey = key; this.spotT = 2; const t0 = performance.now();
-    const R = Math.min(SPOT_R / S, this.range), grid = g.gridKind(id), out: Vec[] = [];
+    const R = SPOT_R / S, grid = g.gridKind(id), out: Vec[] = [];
     const ox = Math.round(u.x / step) * step, oy = Math.round(u.y / step) * step; // world-anchored lattice: markers don't swim as you walk
     for (let y = oy - R; y <= oy + R && out.length < SPOT_MAX; y += step) for (let x = ox - R; x <= ox + R && out.length < SPOT_MAX; x += step) {
       const dx = x - u.x, dy = y - u.y; if (dx * dx + dy * dy > R * R || dx * dx + dy * dy < (MIN_M / S) ** 2) continue;

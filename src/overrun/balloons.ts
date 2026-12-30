@@ -49,7 +49,7 @@ export class Balloons {
   /** One step of flight (host). */
   step(e: Enemy, dt: number) {
     const ov = this.ov, g = ov.g, m = g.map, b = OV_BLOONS[e.data.id], v = e.ov, S = ov.S; if (!b) return;
-    let u: Unit | null = null, bd = Infinity; for (const q of g.units) if (q.alive && q.dropT <= 0) { const d = dist(q, e); if (d < bd) { bd = d; u = q; } }
+    let u: Unit | null = null, bd = Infinity; for (const q of g.prey) if (q.alive && q.dropT <= 0) { const d = dist(q, e); if (d < bd) { bd = d; u = q; } }
     if (e.data.vine && !g.isClient) { if ((v.life = (v.life ?? VINE.life) - dt) <= 0) { g.vines.burst(e); return; } const o = g.vines.prey(e); u = o as Unit | null; bd = o ? dist(o, e) : Infinity; } // t244: a balloon bomb takes towers too
     e.progress = 0; e.pathLen = u ? bd : 99999; let alt = (v.alt ??= this.floor(e.x, e.y) + 5);
     if (!u) return;

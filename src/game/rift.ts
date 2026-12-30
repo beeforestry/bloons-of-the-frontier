@@ -61,7 +61,7 @@ export class Rifts {
   }
   private put(f: Flight) {
     const e = f.ship, p = this.pose(f), g = this.g; e.x = p.x; e.y = p.y; e.ang = p.ang; e.ov.alt = standH(g.map, f.x, f.y) + p.up;
-    if (g.overrun) { let bd = Infinity; for (const u of g.units) if (u.alive) bd = Math.min(bd, dist(u, e)); e.progress = 0; e.pathLen = Number.isFinite(bd) ? bd : 99999; } else if (f.track) { e.progress = 0; e.pathLen = f.track.path.length; }
+    if (g.overrun) { let bd = Infinity; for (const u of g.prey) if (u.alive) bd = Math.min(bd, dist(u, e)); e.progress = 0; e.pathLen = Number.isFinite(bd) ? bd : 99999; } else if (f.track) { e.progress = 0; e.pathLen = f.track.path.length; }
   }
   // t248: on the lanes a ship comes down anywhere on dry land its lancers can walk from, but never on the base or on somebody's tower
   /** Clear ground for a landing: on the map, no water, off the base, no tower in the way. */

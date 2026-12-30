@@ -5,6 +5,7 @@
 // =============================================================================
 import { Webs } from './webs';
 import { Vines } from './vines';
+import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { mixOf, type Mix } from '../data/daycycle';
@@ -61,7 +62,7 @@ import { ABILITIES, EMP, HIJACK, NUKE, RALLY, STIM, VET_AURA } from '../data/abi
 /** Anything bugs / acid can hurt. */
 export type Damageable = (Tower | Unit | Building | Barrier) & { takeDamage(g: Game, n: number): void };
 /** t101: first-person (Possess) weapon + foley cues, played only for the local player's possessed tower/troop/monster. */
-export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw' | 'musket' | 'bowdraw' | 'ramrod';
+export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw' | 'slam' | 'thump' | 'musket' | 'bowdraw' | 'ramrod';
 export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: boolean, speed: number, heavy: boolean): void;
   volume?(): number;
   cycleVolume?(): number;
@@ -141,10 +142,12 @@ const fmtDmg = (n: number) => (n >= 10 ? `${Math.round(n)}` : `${Math.round(n * 
 /** First-person possession: direct (crosshair) hits deal +15% damage. */
 export const MANUAL_BONUS = 1.15;
 /** t176: Overrun / Survival / Hive Rounds — player-aimed gun damage multiplier per class (touch-friendly time-to-kill). */
-export const FP_DMG: Record<string, number> = { marine: 10, odst: 9, spartan: 8, warthog: 7, scorpion: 2.2, monkey_soldier: 4, line_watch: 3, ranger: 3, paladin: 2.5 };
+export const FP_DMG: Record<string, number> = { marine: 10, odst: 9, spartan: 8, warthog: 7, scorpion: 2.2, monkey_soldier: 19, line_watch: 3, musketeer: 5.5, ranger: 12, paladin: 2.5 };
 export const FP_DMG_DEFAULT = 7;
 /** t176: Hive Rounds / Last Signal rack guns (M4 21, DMR 80, Marksman 240) are already calibre-tuned: a lighter boost. */
 export const FP_DMG_ROUNDS = 2;
+/** t257: Breakwater's rack rifles hit far harder than survival's guns; who keeps a weapon of their own there (Ranger, Musketeer, Monkey Soldier) gets this on top of FP_DMG. */
+export const FP_DMG_OWN = 5;
 /** Player-aimed (possessed / first-person) weapon profiles, so heavy calibres hit like they should when YOU pull the trigger
  *  (the automatic tower-defense balance is untouched). dmg multiplies per-shot damage on top of MANUAL_BONUS; splash is a
  *  minimum blast radius (px); pierce adds targets per round; ap = armour-piercing; burst = HE shells detonate where they
@@ -165,6 +168,10 @@ function kitTier(t: UnitTier, k: (typeof MANUAL_KIT)[string]): UnitTier {
 /** t247 the destroyer's missiles: seconds spent going up and down on top of the flight across, height of the curve (px, plus a share of the distance), px between two of one volley and seconds between their hits; longest flight, and longest across the whole map (s), and the highest curve. */
 export const MISSILE = { climb: 0.7, arc: 150, arcPerPx: 0.35, apart: 18, gap: 0.12, max: 1.9, maxFar: 3.4, arcMax: 620 } as const;
 const SHAKE_CAP = 14, SHAKE_DECAY = 8, SHAKE_MAX_RUN = 1.2;
+
+/** t258: players build as many towers as they can pay for. This is only the guard against a crash: 1200 towers still step in about 6 ms
+ *  on a desktop and come to 5 million triangles in one first-person view (drawing keeps to the nearest, see Possess.TOWER_DRAW). */
+export const TOWER_MAX = 1200;
 
 export class Game {
   /** t135: first-person AI hooks, set only while first person is open (src/fps/fpai.ts); null otherwise. */
@@ -679,6 +686,8 @@ export class Game {
   unitTier(id: string) { return this.unitTiers[id] ?? 0; }
   *buffables(): Iterable<Buffable> { yield* this.towers; yield* this.units; }
   troops() { return this.units.filter((u) => u.alive && !u.isWorker); }
+  /** t257: everybody the hive can hunt or hurt: all units but the Farmhands (the list itself when there are none). */
+  get prey(): Unit[] { return this.units.some((u) => u.isWorker) ? this.units.filter((u) => !u.isWorker) : this.units; }
   workers() { return this.units.filter((u): u is WorkerUnit => u.alive && u instanceof WorkerUnit); }
   farms() { return this.towers.filter((t) => t.alive && t.isFarm); }
   nearestTroop(p: Vec, r: number): Unit | null {
@@ -1209,7 +1218,7 @@ export class Game {
     const kit = MANUAL_KIT[u.data.id];
     if (kit) t = kitTier(t, kit);
     // t176: in Overrun / Survival / Hive Rounds the survivor's own gun hits much harder (TD balance untouched)
-    if (this.overrun) { const k = this.overrun.rounds ? FP_DMG_ROUNDS : FP_DMG[u.data.id] ?? FP_DMG_DEFAULT; t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
+    if (this.overrun) { const r = this.overrun.rounds, k = r?.active(u) ? FP_DMG_ROUNDS : (FP_DMG[u.data.id] ?? FP_DMG_DEFAULT) * (r ? FP_DMG_OWN : 1); t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
     const m = u.manual!, own = !(m.pid! >= 10), w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
@@ -1227,7 +1236,7 @@ export class Game {
     this.unitShotSfx(u, w, true); // a teammate's free shot down their crosshair is heard too
     if (w.hitscan) { this.fx({ kind: 'beam', x: from.x, y: from.y, x2: u.x + Math.cos(m.aim) * range, y2: u.y + Math.sin(m.aim) * range, color: '#ffe08a', width: 1.5, dur: 0.08, shot: true }); return; }
     const crit = Math.random() < 0.08, dmg = t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
-    const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: m.skim ? u.y : u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir,
+    const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: m.skim ? u.y : u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1 + u.pkPierce, splash: w.splash, hitsAir: w.hitsAir,
       hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit, fp: true }, burst: kit?.burst });
     if (kit?.burst) pr.life = Math.max(40, Math.min(range, reach)) / 800; // the shell lands where the crosshair meets the ground / wall
     this.freeShot(pr, m, Math.min(range, reach), u);
@@ -1264,7 +1273,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { me?: { unit?: Unit | null; enemy?: Enemy | null } | null; unitBody?(u: Unit): number; /** t258: the turrets woke it: false = not now */ callLeviathan?(): boolean; rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number; bot?: boolean } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: import("../overrun/balloons").Balloons; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
@@ -1310,6 +1319,8 @@ export class Game {
   vines = new Vines(this);
   /** t246: dropships and what is left of them. */
   rifts = new Rifts(this);
+  /** t258: the feet of the Hive Leviathan, and the turrets that wake it. */
+  levi = new Leviathans(this);
   /** What one of these pays right now. */
   troopBounty(id: string) { return ENEMIES[id].bounty * this.bountyMul; }
   private chokeT = 0;
@@ -1398,7 +1409,7 @@ export class Game {
     // a player-aimed shot flies at the bug under the crosshair; path-based lead is for the AI (Overrun bugs roam off the lanes,
     // so leading them along the path threw shells sideways)
     const ulp = u.manual && this.overrun ? { x: tgt.x, y: tgt.y } : this.leadPoint({ x: u.x, y: u.y - 10 }, tgt, 800), ang = Math.atan2(ulp.y - (u.y - 10), ulp.x - u.x);
-    this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: ang, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir, hit }));
+    this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: ang, speed: 800, damage: dmg, type: w.type, pierce: 1 + u.pkPierce, splash: w.splash, hitsAir: w.hitsAir, hit }));
   }
   lobAcid(from: Enemy, target: Damageable, dmg: number) {
     this.acids.push({ x: from.x, y: from.y - 30, tx: target.x, ty: target.y, t: 0, target, dmg });
@@ -1595,10 +1606,13 @@ export class Game {
     if (place === 'amphibious') return water || land || this.isShoreAt(x, y); // t247: the lighthouse stands anywhere
     return land;
   }
+  /** t258: no limit on towers, except where the game itself would give out (see TOWER_MAX). */
+  get towersFull() { return this.towers.length >= TOWER_MAX; }
   /** Is a tower of `id` allowed with its centre at (x, y)? */
   spotOk(id: string, x: number, y: number, ignore?: Tower): boolean { return this.spotWhy(id, x, y, ignore) === ''; }
   /** Why a free-placed tower can't stand at (x, y): '' = it can (t136: the first-person build preview shows the reason). */
   spotWhy(id: string, x: number, y: number, ignore?: Tower): string {
+    if (!ignore && this.towersFull) return `${TOWER_MAX} towers is all the game can carry`;
     const R = this.towerRadius(id), m = this.map;
     if (x < R || y < R || x > m.width - R || y > m.height - R) return 'Off the edge of the map';
     if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.3) return "That's the bugs' path — keep it clear";
@@ -1627,6 +1641,7 @@ export class Game {
   }
   /** Spot for the placement ghost / click: farms snap to the grid; others are free (nudged up to ~12px if just off). */
   placementSpot(id: string, p: Vec): Spot | null {
+    if (this.towersFull) return null;
     const fp = towerById(id).footprint ?? 1;
     if (this.gridKind(id)) {
       const c = this.grid.snap(p, fp); if (!c) return null;
@@ -1649,6 +1664,7 @@ export class Game {
   }
   /** Validity of a spot (spot.x set = free placement; bare cell = legacy cell-centre). */
   private spotValid(id: string, s: Spot) {
+    if (this.towersFull) return false;
     const fp = towerById(id).footprint ?? 1;
     if (this.gridKind(id)) { const c = this.grid.cellCenter(s.c, s.r); return this.grid.fits(s.c, s.r, fp) && !this.nearOsm(id, c.x, c.y); }
     const q = s.x !== undefined ? { x: s.x, y: s.y! } : this.grid.cellCenter(s.c, s.r);
@@ -1703,6 +1719,12 @@ export class Game {
     const fp = t.data.footprint ?? 1;
     if (this.gridKind(t.data.id)) { for (const q of this.grid.area(t.cell.c, t.cell.r, fp)) if (this.grid.isFree(q.c, q.r)) this.grid.occupy(t, q.c, q.r); }
     else this.grid.occupyCircle(t, t.x, t.y, this.towerRadius(t.data.id) * 0.9);
+  }
+  /** t258: flattened: gone for good, nothing paid back. */
+  crushTower(t: Tower) {
+    if (!t.alive || this.isClient) return;
+    this.grid.releaseOwner(t); t.remove(); this.towers = this.towers.filter((x) => x !== t); this.losVer++;
+    this.fx({ kind: 'boom_fire', x: t.x, y: t.y, r: 46, dur: 0.5 }); this.decals.push({ x: t.x, y: t.y, r: 40, ang: Math.random() * 6, t: 0 });
   }
   sellTower(t: Tower) {
     if (!t.alive) return;
@@ -2134,7 +2156,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.craters.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.craters.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

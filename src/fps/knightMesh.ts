@@ -103,7 +103,7 @@ export function knightMats(): THREE.Material[] {
 }
 const lin = (h: number) => { const c = new THREE.Color(h); return [c.r, c.g, c.b] as V3; };
 /** Steel as reflectance (linear), slightly warm like the painting; the rest as colours. */
-const C = { steel: [0.52, 0.462, 0.385] as V3, blade: [0.62, 0.61, 0.59] as V3, rim: [0.54, 0.485, 0.4] as V3, dark: [0.1, 0.09, 0.08] as V3, mail: [0.13, 0.115, 0.098] as V3, leather: lin(0x4a2f1e), belt: lin(0x4d3222), blue: lin(0x3b4555), hose: lin(0x3a2f26), wood: lin(0x94734c), skin: lin(0x9c6a48), sole: lin(0x33261c), white: [1, 1, 1] as V3, iron: [0.3, 0.28, 0.25] as V3 };
+const C = { steel: [0.52, 0.462, 0.385] as V3, blade: [0.62, 0.61, 0.59] as V3, rim: [0.54, 0.485, 0.4] as V3, dark: [0.1, 0.09, 0.08] as V3, mail: [0.13, 0.115, 0.098] as V3, leather: lin(0x4a2f1e), belt: lin(0x4d3222), blue: lin(0x3b4555), hose: lin(0x3a2f26), wood: lin(0x94734c), skin: lin(0x9c6a48), sole: lin(0x33261c), white: [1, 1, 1] as V3, iron: [0.3, 0.28, 0.25] as V3, gold: [0.68, 0.47, 0.16] as V3 };
 
 // ---------------------------------------------------------------------------------------------- the forge
 type S2 = (u: number, v: number) => V3;
@@ -304,6 +304,36 @@ function sword(k: Forge) {
   const gr = k.lo ? 3 : 11; k.tube(Array.from({ length: gr }, (_, i): V3 => [0, mix(BLADE_BASE - 0.014, -0.128, i / (gr - 1)), 0]), Array.from({ length: gr }, (_, i) => 0.0128 + 0.0022 * Math.sin(i / (gr - 1) * Math.PI) + (i % 2 ? 0.0012 : 0)), 7, { m: SOFT, c: lin(0x4a2c1b), shade: (_, v) => (Math.round(v * (gr - 1)) % 2 ? 1.25 : 0.6) }, 0.85, [1, 0, 0]);
   k.tube([[0, -0.126, 0], [0, -0.138, 0], [0, -0.155, 0], [0, -0.172, 0], [0, -0.187, 0]], [0.0125, 0.018, 0.0235, 0.021, 0.009], 9, { c: C.steel }, 0.72, [1, 0, 0]);
 }
+/** t257: the Paladin's warhammer in the sword's frame: haft along +Y, a striking face on either side along X. */
+export const HAMMER3D = { head: 0.72, base: 0.5, tip: 0.82 };
+function hammer(k: Forge) {
+  const y = HAMMER3D.head, D = 0.062, N = k.lo ? 1 : 2; k.tube([[0, -0.26, 0], [0, -0.1, 0], [0, 0.2, 0], [0, y - 0.05, 0]], [0.013, 0.0135, 0.0135, 0.0135], 7, { c: C.iron }, 0.9, [1, 0, 0]);
+  const gr = k.lo ? 3 : 13; k.tube(Array.from({ length: gr }, (_, i): V3 => [0, mix(-0.225, 0.12, i / (gr - 1)), 0]), Array.from({ length: gr }, (_, i) => 0.0155 + (i % 2 ? 0.0012 : 0)), 7, { m: SOFT, c: lin(0x3a2416), shade: (_, v) => (Math.round(v * (gr - 1)) % 2 ? 1.25 : 0.6) }, 0.9, [1, 0, 0]);
+  k.tube([[0, -0.285, 0], [0, -0.272, 0], [0, -0.252, 0], [0, -0.235, 0]], [0.012, 0.022, 0.023, 0.013], 8, { c: C.steel }, 1, [1, 0, 0]); k.tube([[0, y - 0.15, 0], [0, y - 0.13, 0], [0, y - 0.085, 0], [0, y - 0.06, 0]], [0.018, 0.022, 0.026, 0.036], 8, { c: C.steel }, 1, [1, 0, 0]);
+  // the head: a waisted block with eight flats
+  const rows = k.lo ? [[0, 0.8], [0.62, 0.8], [0.68, 1], [1, 1]] : [[0, 0.84], [0.3, 0.84], [0.33, 0.95], [0.44, 0.95], [0.49, 0.78], [0.62, 0.78], [0.68, 1], [0.95, 1], [1, 0.9]], oct = (i: number): [number, number] => { const a = (i + 0.5) * Math.PI / 4, q = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); return [Math.cos(a) * Math.min(q, 1.12), Math.sin(a) * Math.min(q, 1.12)]; }, L = 0.17, H = 0.086;
+  for (const s of [1, -1]) { for (let i = 0; i < 8; i++) { const a = oct(i), b = oct(i + 1); k.plate((u, v) => { const n = rows.length - 1, j = Math.min(n - 1, v * n | 0), f = v * n - j, x = mix(rows[j][0], rows[j + 1][0], f) * L, r = mix(rows[j][1], rows[j + 1][1], f) * H; return [s * x, y + mix(a[0], b[0], u) * r, mix(a[1], b[1], u) * r * (D / 0.07)]; }, [0, 1], rows.map((_, j) => j / (rows.length - 1)), { c: C.steel, exact: true, mid: [s * L * 0.5, y, 0], shade: (_, v) => (i % 2 ? 0.86 : 0.98) * (v > 0.95 ? 1.25 : v > 0.42 && v < 0.6 ? 0.7 : 1) }); }
+    k.plate((u, v) => { const i = Math.round(u * 8), a = oct(i % 8), r = H * 0.9 * v; return [s * L, y + a[0] * r, a[1] * r * (D / 0.07)]; }, Array.from({ length: 9 }, (_, i) => i / 8), N, { c: C.steel, exact: true, mid: [0, y, 0], shade: () => 1.12 });
+    k.bowl([0, y, s * 0.058], [0, 0, s], [1, 0, 0], [0.016, 0.042, 0.042], 90, 10, 2, { c: C.gold }); }
+  k.tube([[0, y + 0.06, 0], [0, y + 0.082, 0], [0, y + 0.1, 0]], [0.036, 0.032, 0.012], 8, { c: C.steel }, 1, [1, 0, 0]);
+}
+/** ...his round shield, in the shield's frame (+X = away from him), as wide as an arm is long. */
+function roundShield(k: Forge) {
+  const R = 0.335, y0 = -0.02, nu = k.lo ? 12 : 28, S = (u: number, r: number, off = 0): V3 => { const a = u * Math.PI * 2; return [0.045 - 0.05 * r * r + off, y0 + Math.cos(a) * r * R, Math.sin(a) * r * R]; };
+  k.plate((u, v) => S(u, v), nu, k.lo ? [0, 0.6, 1] : [0, 0.3, 0.6, 0.85, 1], { m: SOFT, c: lin(0x8a5a34), c2: lin(0x5c3a20), mixC: (u, v) => { const z = Math.sin(u * Math.PI * 2) * v; return 0.5 + 0.5 * Math.sin(Math.floor(z * 4.5 + 9) * 2.4); }, closed: true, exact: true, mid: [-1, y0, 0], shade: (_, v) => 1 - 0.3 * sst(0.8, 1, v) });
+  k.plate((u, v) => S(u, 1 - v, -0.016), nu, 2, { m: SOFT, c: C.wood, closed: true, exact: true, mid: [1, y0, 0], shade: () => 0.6 });
+  k.plate((u, v) => { const t = v * 4 | 0, f = v * 4 - t, P = [[0.885, 0.004], [0.89, 0.009], [1.0, 0.009], [1.012, 0], [1.0, -0.02]], a = P[t], b = P[Math.min(4, t + 1)]; return S(u, mix(a[0], b[0], f), mix(a[1], b[1], f)); }, nu, [0, 0.25, 0.5, 0.75, 1], { c: C.rim, closed: true, exact: true, mid: [-0.2, y0, 0] });
+  k.bowl([0.05, y0, 0], [1, 0, 0], [0, 1, 0], [0.075, 0.105, 0.105], 90, k.lo ? 8 : 18, k.lo ? 2 : 5, { c: C.steel, rim: roll(0.004) });
+  if (!k.lo) for (let i = 0; i < 18; i++) { const p = S(i / 18, 0.945, 0.0095); k.rivet(p, [1, 0, 0], 0.007, C.rim); }
+}
+/** ...and the blue tabard over his breastplate, with the sun of the order. */
+function tabard(k: Forge) {
+  k.side = 1; k.on(B.chest, B.belly, (p) => sst(1.2, 1.1, p[1])); const w = (v: number) => mix(33, 40, v), y = (v: number) => mix(1.44, 1.105, v), at = (d: number, h: number, off: number): V3 => torso(h, d, off + 0.01 * Math.max(0, 1 - Math.abs(d) / 20) * sst(1.09, 1.18, h) * (1 - sst(1.36, 1.44, h)));
+  k.plate((u, v) => at(mix(-1, 1, u) * w(v), y(v) + 0.012 * (Math.abs(u - 0.5) * 2) ** 2 * (1 - v), 0.0195 + 0.002 * Math.sin(u * 9) * v), k.lo ? 5 : 12, k.lo ? 3 : 7, { m: SOFT, c: C.blue, mid: [0, 1.25, 0], rim: cut(0.004), on: 'a', shade: (u, v) => mix(1.12, 0.8, v) * (1 - 0.18 * Math.abs(Math.sin(u * 9))) });
+  const cy = 1.285, ray = (a: number, r: number, off: number): V3 => at(Math.sin(a) * r / 0.165 / rad, cy + Math.cos(a) * r, off);
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, R = 0.092 * (i % 4 === 0 ? 1 : i % 2 ? 0.55 : 0.76); k.plate((u, v) => ray(a + (u - 0.5) * 0.36 * (1 - v), mix(0.022, R, v), 0.023 + 0.003 * (1 - Math.abs(u - 0.5) * 2) * (1 - v)), [0, 0.5, 1], [0, 0.98], { c: C.gold, exact: true, mid: [-1, cy, 0], shade: () => 1.1 }); }
+  k.plate((u, v) => ray(u * Math.PI * 2, 0.029 * v, 0.024 + 0.008 * Math.sqrt(1 - v * v * 0.98)), k.lo ? 8 : 14, k.lo ? 1 : 3, { c: C.gold, closed: true, exact: true, mid: [-1, cy, 0] });
+}
 const shieldAt = (z: number, v: number, off = 0): V3 => { const w = v < 0.26 ? 0.3 : 0.3 * (1 - ((v - 0.26) / 0.74) ** 2.15), x = z * w, n = norm([1, 0, x * 1.9]); return [0.045 - 0.95 * x * x - 0.05 * (v - 0.35) ** 2 + n[0] * off, 0.375 - 0.85 * v, x + n[2] * off]; };
 function shield(k: Forge) {
   const nu = k.lo ? 4 : 8, vs = k.lo ? [0, 0.26, 0.55, 0.8, 1] : [0, 0.26, 0.4, 0.54, 0.67, 0.78, 0.87, 0.94, 0.98, 1], S: S2 = (u, v) => shieldAt(u * 2 - 1, v);
@@ -323,6 +353,8 @@ const GEO = new Map<string, THREE.BufferGeometry>();
 const cached = (key: string, skin: boolean, lo: boolean, f: (k: Forge) => void) => { let g = GEO.get(key); if (!g) { const k = new Forge(lo); f(k); GEO.set(key, g = k.geometry(skin)); g.name = key; } return g; };
 /** The whole man with sword and shield, one geometry (groups = knightMats()). Sword and shield vertices are in their own frames: their bones' bind is the origin. */
 export const knightGeometry = (lod: 0 | 1) => cached('knight' + lod, true, lod === 1, (k) => { helmet(k); trunk(k); skirt(k); limbs(k); k.side = 1; k.on(B.sword); sword(k); k.on(B.shield); shield(k); });
+/** t257: the Paladin: the same plate in a royal blue tabard, with the hammer and the round shield. */
+export const paladinGeometry = (lod: 0 | 1) => cached('paladin' + lod, true, lod === 1, (k) => { const was = C.blue; C.blue = lin(0x2a4478); helmet(k); trunk(k); tabard(k); skirt(k); limbs(k); C.blue = was; k.side = 1; k.on(B.sword); hammer(k); k.on(B.shield); roundShield(k); });
 export function longswordMesh(): THREE.Group {
   const g = new THREE.Group(), m = new THREE.Mesh(cached('longsword', false, false, (k) => sword(k)), knightMats()); m.castShadow = m.receiveShadow = true; g.add(m, ...bladeEnds()); g.name = 'longsword'; return g;
 }
@@ -330,4 +362,4 @@ export function heaterShieldMesh(): THREE.Group {
   const g = new THREE.Group(), m = new THREE.Mesh(cached('heater', false, false, (k) => shield(k)), knightMats()); m.castShadow = m.receiveShadow = true; g.add(m); g.name = 'heater_shield'; return g;
 }
 /** Empties at the tip and the base of the blade, for a trail. */
-export const bladeEnds = () => ([['blade_tip', BLADE_TIP], ['blade_base', BLADE_BASE]] as const).map(([n, y]) => { const o = new THREE.Object3D(); o.name = n; o.position.y = y; return o; });
+export const bladeEnds = (tip = BLADE_TIP, base = BLADE_BASE) => ([['blade_tip', tip], ['blade_base', base]] as const).map(([n, y]) => { const o = new THREE.Object3D(); o.name = n; o.position.y = y; return o; });
