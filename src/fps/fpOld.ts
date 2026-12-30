@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { BOW, DART, MUSKET, STAB, drawn, type FpArm } from '../data/arms';
 import { Kit, wrapHand, type FpGun, type Mat, type V2, type V3 } from './fpGuns';
 import { ease } from './weaponFeel';
+import { Hand, HandMats, handsReady } from './fpHands';
+import { between, gripHand } from './gripHands';
 
 type Over = Partial<Record<Mat, THREE.MeshStandardMaterialParameters>>;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -36,12 +38,12 @@ function leaf(k: Kit, m: Mat, z: number, len: number, w: number, th: number, y =
 const rod = (k: Kit, m: Mat, a: V3, b: V3, r: number, r1 = r, seg = 7, shade = 1) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), L = d.length(), g = new THREE.CylinderGeometry(r1, r, L, seg).translate(0, L / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(...a); k.add(m, g, 1, shade); };
 
 // ------------------------------------------------------------------ the bow
-interface BowLook { wood: number; rough: number; len: number; recurve: number; trim: Mat; over: Over; sleeve: number; string: number; shaft: number; feather: Mat; head: 'broad' | 'bodkin' | 'leaf'; glow: number }
+interface BowLook { /** leather of the jointed gloves: greyer than the sleeve, so it never reads as a bare hand */ gloves: number; wood: number; rough: number; len: number; recurve: number; trim: Mat; over: Over; sleeve: number; string: number; shaft: number; feather: Mat; head: 'broad' | 'bodkin' | 'leaf'; glow: number }
 /** Rangers: a plain yew longbow; Wardens: dark recurve with horn tips and bodkin points; Elven Marksmen: gilded, leafed, with a string of light. */
 const BOWS: BowLook[] = [
-  { wood: 0x80522c, rough: 0.6, len: 0.66, recurve: 0.02, trim: 'pad', over: { pad: { color: 0x3a2415, roughness: 0.85 }, glove: { color: 0x5a3b22 }, tan: { color: 0xe9e3d2 } }, sleeve: 0x6a4a2e, string: 0xd9cfb4, shaft: 0xa8804e, feather: 'tan', head: 'broad', glow: 0 },
-  { wood: 0x452b1b, rough: 0.42, len: 0.64, recurve: 0.075, trim: 'tan', over: { tan: { color: 0xd8c7a0, roughness: 0.4 }, pad: { color: 0x6a4322, roughness: 0.8 }, glove: { color: 0x4a3524 } }, sleeve: 0x666a60, string: 0xe8e0cc, shaft: 0x6a4a2a, feather: 'dark', head: 'bodkin', glow: 0 },
-  { wood: 0x2f6e3c, rough: 0.35, len: 0.68, recurve: 0.095, trim: 'brass', over: { brass: { color: 0xd8b04a, roughness: 0.26 }, pad: { color: 0x1f4a2a, roughness: 0.6 }, glove: { color: 0x2f5a36, roughness: 0.6 }, tan: { color: 0x9fe08a } }, sleeve: 0x2c6238, string: 0xd8ffc0, shaft: 0xd8c48a, feather: 'tan', head: 'leaf', glow: 0xb8ff7a },
+  { gloves: 0x4b4339, wood: 0x80522c, rough: 0.6, len: 0.66, recurve: 0.02, trim: 'pad', over: { pad: { color: 0x3a2415, roughness: 0.85 }, glove: { color: 0x5a3b22 }, tan: { color: 0xe9e3d2 } }, sleeve: 0x6a4a2e, string: 0xd9cfb4, shaft: 0xa8804e, feather: 'tan', head: 'broad', glow: 0 },
+  { gloves: 0x3f3a33, wood: 0x452b1b, rough: 0.42, len: 0.64, recurve: 0.075, trim: 'tan', over: { tan: { color: 0xd8c7a0, roughness: 0.4 }, pad: { color: 0x6a4322, roughness: 0.8 }, glove: { color: 0x4a3524 } }, sleeve: 0x666a60, string: 0xe8e0cc, shaft: 0x6a4a2a, feather: 'dark', head: 'bodkin', glow: 0 },
+  { gloves: 0x3d6a45, wood: 0x2f6e3c, rough: 0.35, len: 0.68, recurve: 0.095, trim: 'brass', over: { brass: { color: 0xd8b04a, roughness: 0.26 }, pad: { color: 0x1f4a2a, roughness: 0.6 }, glove: { color: 0x2f5a36, roughness: 0.6 }, tan: { color: 0x9fe08a } }, sleeve: 0x2c6238, string: 0xd8ffc0, shaft: 0xd8c48a, feather: 'tan', head: 'leaf', glow: 0xb8ff7a },
 ];
 const NOCK0 = 0.165, PULL = 0.36, REST_Y = 0.046, REST_X = -0.021, ARROW = 0.72;
 
@@ -60,8 +62,9 @@ class FpBow implements OldArm {
     const k = new Kit(); for (let i = 0; i < 11; i++) k.add('pad', new THREE.TorusGeometry(0.0165, 0.0052, 6, 14).rotateX(Math.PI / 2).translate(0, -0.05 + i * 0.0088, 0), 1, i % 2 ? 1 : 0.8);
     k.box(L.trim, 0.012, 0.006, 0.03, -0.017, REST_Y - 0.008, 0.002, { wear: 1.4 });
     if (tier >= 1) for (const s of [-1, 1]) k.add(L.trim, new THREE.TorusGeometry(0.0185, 0.0036, 6, 18).rotateX(Math.PI / 2).translate(0, s > 0 ? 0.062 : -0.066, 0));
-    wrapHand(k, { plain: true, at: [0, -0.006, 0.002], axis: [0, 1, 0.06], from: [-1, 0, 0.1], r: 0.0215, sweep: 2.5, flip: -1, wrist: [-0.016, -0.02, 0.085], elbow: [-0.21, -0.32, 0.5], thumb: [-2.1, -3.0] });
+    if (!handsReady()) wrapHand(k, { plain: true, at: [0, -0.006, 0.002], axis: [0, 1, 0.06], from: [-1, 0, 0.1], r: 0.0215, sweep: 2.5, flip: -1, wrist: [-0.016, -0.02, 0.085], elbow: [-0.21, -0.32, 0.5], thumb: [-2.1, -3.0] });
     this.body.add(k.build(L.sleeve, 0xffffff, 0, over));
+    const own = handsReady() ? new HandMats({ glove: 'plain', tint: L.gloves, sleeve: L.sleeve }) : null; if (own) this.body.add(gripHand('bow.grip', 'L', own)!.group);
     // string: two straight runs from the tips to the fingers
     const sm = L.glow ? new THREE.MeshBasicMaterial({ color: L.string }) : new THREE.MeshStandardMaterial({ color: L.string, roughness: 0.8 });
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 1, 5).translate(0, 0.5, 0), sm); m.userData.lifted = true; m.frustumCulled = false; this.strings.push(m); this.body.add(m); }
@@ -73,8 +76,8 @@ class FpBow implements OldArm {
     else { leaf(q, 'brass', hz + 0.004, 0.08, 0.0135, 0.004); leaf(q, 'glow', hz - 0.012, 0.05, 0.005, 0.0055); rod(q, 'brass', [0, 0, hz + 0.03], [0, 0, hz - 0.01], 0.006, 0.0045); }
     this.arrow = q.build(L.sleeve, L.glow || 0xffffff, 0, { ...over, wood: { color: L.shaft, roughness: 0.6, map: null } }); this.body.add(this.arrow);
     // the drawing hand: three fingers hooked on the string, seen from the string's middle
-    const h = new Kit(); wrapHand(h, { plain: true, at: [0, -0.012, 0], axis: [0, 1, 0], from: [1, 0, 0.25], r: 0.006, sweep: 2.2, gap: 0.0185, flip: 1, wrist: [0.036, -0.018, 0.085], elbow: [0.24, -0.1, 0.33], thumb: [-1.5, -2.3] });
-    this.hand = h.build(L.sleeve, 0xffffff, 0, over); this.body.add(this.hand);
+    const h = new Kit(); if (!handsReady()) wrapHand(h, { plain: true, at: [0, -0.012, 0], axis: [0, 1, 0], from: [1, 0, 0.25], r: 0.006, sweep: 2.2, gap: 0.0185, flip: 1, wrist: [0.036, -0.018, 0.085], elbow: [0.24, -0.1, 0.33], thumb: [-1.5, -2.3] });
+    this.hand = h.build(L.sleeve, 0xffffff, 0, over); if (own) this.hand.add(gripHand('bow.draw', 'R', own)!.group); this.body.add(this.hand);
     this.body.rotation.z = -0.42; // canted: the upper limb leans out of the way of what you're aiming at
     const group = new THREE.Group(); group.name = 'fpold_bow'; group.add(this.body);
     this.fg = { group, muzzle: new THREE.Vector3(REST_X, REST_Y + 0.01, -0.62), sight: 0, base: [0.115, -0.155, -0.74], phoneBase: [0.075, -0.185, -0.86], aim: [0.046, -0.112, -0.86] };
@@ -130,17 +133,17 @@ class FpBow implements OldArm {
 }
 
 // ------------------------------------------------------------------ the musket
-interface MusketLook { wood: number; barrel: Mat; band: Mat; over: Over; sleeve: number; ornate: boolean }
+interface MusketLook { gloves: number; wood: number; barrel: Mat; band: Mat; over: Over; sleeve: number; ornate: boolean }
 /** Musketeers: walnut and dark steel, buff cuffs over a blue coat; the Elite Line Watch: a gilded, engraved barrel and a navy coat with gold. */
 const MUSKETS: MusketLook[] = [
-  { wood: 0x6b4224, barrel: 'steel', band: 'brass', over: { brass: { color: 0xa8894e, roughness: 0.4 }, glove: { color: 0x8a6238 }, pad: { color: 0xb08a52, roughness: 0.8 } }, sleeve: 0x35598f, ornate: false },
-  { wood: 0x642f1a, barrel: 'brass', band: 'bright', over: { brass: { color: 0xd9a93c, roughness: 0.26 }, glove: { color: 0x3a2a1c }, pad: { color: 0xc9a044, metalness: 0.7, roughness: 0.4 } }, sleeve: 0x2a3d70, ornate: true },
+  { gloves: 0xcdbf9c, wood: 0x6b4224, barrel: 'steel', band: 'brass', over: { brass: { color: 0xa8894e, roughness: 0.4 }, glove: { color: 0x8a6238 }, pad: { color: 0xb08a52, roughness: 0.8 } }, sleeve: 0x35598f, ornate: false },
+  { gloves: 0xe6e0d0, wood: 0x642f1a, barrel: 'brass', band: 'bright', over: { brass: { color: 0xd9a93c, roughness: 0.26 }, glove: { color: 0x3a2a1c }, pad: { color: 0xc9a044, metalness: 0.7, roughness: 0.4 } }, sleeve: 0x2a3d70, ornate: true },
 ];
 const BORE = 0.036, BREECH = -0.06, MUZZLE = -0.8;
 
 class FpMusket implements OldArm {
   readonly arm = 'musket'; readonly fg: FpGun; readonly draw = 0; get busy() { return this.t < 1 || this.st >= 0 ? 1 : 0; }
-  private body = new THREE.Group(); private hand: THREE.Group; private cock: THREE.Group; private frizzen: THREE.Group; private ram: THREE.Group;
+  private body = new THREE.Group(); private hand: THREE.Group; private grip: Hand | null = null; private cock: THREE.Group; private frizzen: THREE.Group; private ram: THREE.Group;
   /** progress of the reload (1 = loaded), seconds into a thrust (-1 = none) */ private t = 1; private st = -1; private pace = 1; /** 1 = held at the hip */ private hip = 1;
   constructor(tier: number) {
     const L = MUSKETS[tier >= 3 ? 1 : 0], over: Over = { wood: { color: grain(L.wood), roughness: 0.42 }, ...L.over }, k = new Kit(), W = 0.036;
@@ -162,14 +165,15 @@ class FpMusket implements OldArm {
     // socket bayonet: collar, elbow, three-sided blade beside the muzzle's axis
     const bx = 0.0235, by = BORE - 0.012; k.ring('bright', 0.0168, 0.0122, MUZZLE + 0.062, MUZZLE + 0.004, BORE); k.ring('bright', 0.0182, 0.0122, MUZZLE + 0.066, MUZZLE + 0.058, BORE); rod(k, 'bright', [0.013, BORE - 0.004, MUZZLE + 0.024], [bx, by, MUZZLE - 0.03], 0.006, 0.0066); rod(k, 'bright', [bx, by, MUZZLE - 0.028], [bx * 0.9, by, MUZZLE - 0.075], 0.0076, 0.021, 3); rod(k, 'bright', [bx * 0.9, by, MUZZLE - 0.075], [bx * 0.6, by + 0.003, MUZZLE - 0.56], 0.0215, 0.0008, 3, 1.4);
     // the hand under the fore-end
-    const lz = -0.33; wrapHand(k, { plain: true, at: [0, 0.016, lz], axis: [0, 0, -1], from: [-0.35, -1, 0], r: 0.0225, sweep: 2.0, gap: 0.021, flip: -1, wrist: [-0.05, -0.055, lz + 0.075], elbow: [-0.3, -0.42, lz + 0.56], thumb: [-1.25, -1.3], forwardThumb: true });
+    const lz = -0.33; if (!handsReady()) wrapHand(k, { plain: true, at: [0, 0.016, lz], axis: [0, 0, -1], from: [-0.35, -1, 0], r: 0.0225, sweep: 2.0, gap: 0.021, flip: -1, wrist: [-0.05, -0.055, lz + 0.075], elbow: [-0.3, -0.42, lz + 0.56], thumb: [-1.25, -1.3], forwardThumb: true });
     this.body.add(k.build(L.sleeve, 0xffffff, 0, over));
     // moving parts
-    const part = (f: (k: Kit) => void) => { const q = new Kit(); f(q); const g = q.build(L.sleeve, 0xffffff, 0, over); this.body.add(g); return g; }, px = X + 0.007;
+    const part = (f: (k: Kit) => unknown) => { const q = new Kit(); f(q); const g = q.build(L.sleeve, 0xffffff, 0, over); this.body.add(g); return g; }, px = X + 0.007;
     this.cock = part((q) => { q.side('steel', [[0.008, -0.004], [-0.004, -0.007], [-0.007, 0.002], [0.004, 0.016], [0.004, 0.03], [-0.008, 0.038], [-0.022, 0.038], [-0.022, 0.044], [-0.002, 0.046], [0.013, 0.036], [0.014, 0.014], [0.009, 0.004]], 0.0065, { bevel: 0.0012 }); q.side('steel', [[-0.004, 0.047], [-0.022, 0.049], [-0.022, 0.053], [-0.002, 0.052]], 0.009, { bevel: 0.001 }); q.side('dark', [[-0.012, 0.0435], [-0.031, 0.045], [-0.0285, 0.0485], [-0.012, 0.0485]], 0.0075, { bevel: 0.001, shade: 4 }); rod(q, 'bright', [0, 0.05, -0.012], [0, 0.063, -0.012], 0.0024, 0.0032); q.pin('bright', 0.0048, -0.005, 0.005, 0, 0); }); this.cock.position.set(px, 0.017, 0.004);
     this.frizzen = part((q) => { q.side('steel', [[0.0, 0.0], [-0.012, 0.0], [-0.0125, 0.006], [-0.002, 0.012], [0.004, 0.03], [0.008, 0.03], [0.006, 0.008]], 0.0105, { bevel: 0.0012 }); }); this.frizzen.position.set(px, 0.034, -0.052);
     this.ram = part((q) => { rod(q, L.ornate ? 'brass' : 'bright', [0, 0, -0.18], [0, 0, MUZZLE - 0.01], 0.0034); rod(q, L.ornate ? 'brass' : 'bright', [0, 0, MUZZLE + 0.012], [0, 0, MUZZLE - 0.012], 0.0036, 0.0064); }); this.ram.position.set(0, 0.0055, 0);
-    this.hand = part((q) => wrapHand(q, { plain: true, at: [0, -0.012, 0.062], axis: [0, 0.42, -0.9], from: [1, 0.05, 0], r: 0.0235, sweep: 2.5, flip: 1, wrist: [0.03, -0.055, 0.135], elbow: [0.27, -0.5, 0.95], trigger: [0.012, -0.026, 0.0], thumb: [-1.9, -2.7] }));
+    this.hand = part((q) => handsReady() || wrapHand(q, { plain: true, at: [0, -0.012, 0.062], axis: [0, 0.42, -0.9], from: [1, 0.05, 0], r: 0.0235, sweep: 2.5, flip: 1, wrist: [0.03, -0.055, 0.135], elbow: [0.27, -0.5, 0.95], trigger: [0.012, -0.026, 0.0], thumb: [-1.9, -2.7] }));
+    if (handsReady()) { const own = new HandMats({ glove: 'plain', tint: L.gloves, sleeve: L.sleeve }); this.grip = gripHand('musket.grip', 'R', own)!; this.hand.add(this.grip.group); this.body.add(gripHand('musket.fore', 'L', own)!.group); }
     const group = new THREE.Group(); group.name = 'fpold_musket'; group.add(this.body);
     this.fg = { group, muzzle: new THREE.Vector3(0, BORE, MUZZLE - 0.02), sight, base: [0.165, -0.165, -0.25], phoneBase: [0.1, -0.185, -0.4], aim: [0, -sight, -0.27] };
     this.pose();
@@ -188,7 +192,7 @@ class FpMusket implements OldArm {
     const pull = ramp(p, 0.25, 0.34) * (1 - ramp(p, 0.72, 0.8)), over = ramp(p, 0.33, 0.38) * (1 - ramp(p, 0.68, 0.73)), down = ramp(p, 0.38, 0.48) - 0.45 * ramp(p, 0.49, 0.53) + 0.45 * ramp(p, 0.54, 0.58) - ramp(p, 0.6, 0.69);
     const rz = -0.3 * pull * (1 - 0.93 * clamp(down) * (over > 0.5 ? 1 : 0)); this.ram.position.set(0, mix(0.0055, BORE, over), rz);
     // right hand: wrist of the stock, rod, cock (thumb), stock
-    const H = this.hand, go = ramp(p, 0.13, 0.25) * (1 - ramp(p, 0.79, 0.88)), th = ramp(p, 0.86, 0.9) * (1 - ramp(p, 0.93, 0.98)); H.position.set(0.012 * go + 0.014 * th, mix(0, this.ram.position.y + 0.03, go) + 0.03 * th, mix(0, MUZZLE + rz + 0.0, go) - 0.012 * th); H.rotation.set(0.25 * go, 0, 0.35 * th);
+    const H = this.hand, go = ramp(p, 0.13, 0.25) * (1 - ramp(p, 0.79, 0.88)), th = ramp(p, 0.86, 0.9) * (1 - ramp(p, 0.93, 0.98)); H.position.set(0.012 * go + 0.014 * th, mix(0, this.ram.position.y + 0.03, go) + 0.03 * th, mix(0, MUZZLE + rz + 0.0, go) - 0.012 * th); H.rotation.set(0.25 * go, 0, 0.35 * th); between(this.grip, 'musket.grip', 'musket.rod', go);
     // the cock snaps down with the shot and is drawn back at the end; the steel flies open, is closed again
     const fell = (p < 0.02 ? p / 0.02 : 1) * (1 - ramp(p, 0.9, 0.95)); this.cock.rotation.x = p >= 1 ? 0.42 : 0.42 - 1.12 * fell; this.frizzen.rotation.x = p >= 1 ? 0 : -1.15 * fell;
   }
