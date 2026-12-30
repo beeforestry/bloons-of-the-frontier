@@ -1,0 +1,48 @@
+# Runs browser tests of feat/units-3d (and of main, to compare). Only a push to this branch starts it; the file is not meant for main.
+name: 3D units in a browser
+on:
+  push:
+    branches: [ci/units-3d]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.ref }} ${{ matrix.t }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [feat/units-3d]
+        t: [hammer_dart.mjs, creatures.mjs, pads3d.mjs, bow_musket.mjs, knight.mjs, turrets.mjs, towers.mjs, giant.mjs, monster.mjs, balloons.mjs, graphics.mjs, los.mjs, phys.mjs, blocks.mjs, survival.mjs, apiarist.mjs, bramble.mjs, horde.mjs]
+        include:
+          - { ref: main, t: creatures.mjs }
+          - { ref: main, t: pads3d.mjs }
+          - { ref: main, t: knight.mjs }
+          - { ref: main, t: turrets.mjs }
+          - { ref: main, t: giant.mjs }
+          - { ref: main, t: monster.mjs }
+          - { ref: main, t: apiarist.mjs }
+          - { ref: main, t: horde.mjs }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Test browser
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Test
+        env: { CHROME: /usr/bin/google-chrome, DIST: dist }
+        run: |
+          case "${{ matrix.t }}" in
+            creatures.mjs) node tests/e2e_creatures.mjs tropical medium - all;;
+            hammer_dart.mjs|bow_musket.mjs) node tests/e2e_${{ matrix.t }};;
+            *) node tests/e2e_${{ matrix.t }} --no-shots;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-${{ strategy.job-index }}', path: screenshots, if-no-files-found: ignore, retention-days: 5 }
