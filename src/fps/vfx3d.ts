@@ -4,6 +4,8 @@
 // Textures are procedural (canvas, project-authored): a 4x4 flipbook atlas of rolling fire, a billowing smoke atlas,
 // a soft glow, a flame tongue and a spark streak. Particles are pooled (struct of arrays) and capped by quality.
 import * as THREE from 'three';
+import { cosmeticRandom, hexColor, mixColor, muzzleStarCanvas, paintPiece, popStyle, rgb } from '../core/combatFx';
+import type { EnemyData } from '../core/types';
 
 export type VfxTier = 'high' | 'medium' | 'low';
 const CAPS: Record<VfxTier, number> = { high: 1400, medium: 800, low: 380 };
@@ -179,20 +181,67 @@ function scorch() {
   scorchTex = tex(c); return scorchTex;
 }
 
+let pieceTex: THREE.Texture | null = null, popTex: THREE.Texture | null = null, starTex3: THREE.Texture | null = null, tracerTex: THREE.Texture | null = null;
+function pieces() {
+  if (pieceTex) return pieceTex;
+  const c = cvs(192, 64), x = c.getContext('2d')!;
+  for (const k of [0, 1, 2] as const) paintPiece(x, 64, k, k * 64);
+  return pieceTex = tex(c);
+}
+function popRing() {
+  if (popTex) return popTex;
+  const c = cvs(64), x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.62, 'rgba(255,255,255,0)');
+  g.addColorStop(0.82, 'rgba(255,255,255,0.95)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return popTex = tex(c);
+}
+function tracerTexture() {
+  if (tracerTex) return tracerTex;
+  const c = cvs(16, 128), x = c.getContext('2d')!, g = x.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, 'rgba(255,255,255,0.3)'); g.addColorStop(0.04, 'rgba(255,255,255,1)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0.65)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 16, 128);
+  x.globalCompositeOperation = 'destination-in';
+  const h = x.createLinearGradient(0, 0, 16, 0);
+  h.addColorStop(0, 'rgba(0,0,0,0)'); h.addColorStop(0.35, 'rgba(0,0,0,0.65)'); h.addColorStop(0.5, 'rgba(0,0,0,1)');
+  h.addColorStop(0.65, 'rgba(0,0,0,0.65)'); h.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = h; x.fillRect(0, 0, 16, 128);
+  return tracerTex = tex(c);
+}
+
 // ------------------------------------------------------------------ particle kinds
-const enum K { Fire = 0, Glow = 1, Tongue = 2, Streak = 3, Smoke = 4, Drop = 5, Dust = 6 }
+const enum K { Fire = 0, Glow = 1, Tongue = 2, Streak = 3, Smoke = 4, Drop = 5, Dust = 6, Piece = 10, Pop = 11, Muzzle = 12, Tracer = 13 }
 interface P {
   k: K; x: number; y: number; z: number; vx: number; vy: number; vz: number;
   t: number; life: number; s0: number; s1: number; rot: number; spin: number;
   r: number; g: number; b: number; a: number; drag: number; grav: number; f0: number; f1: number; delay: number;
   /** colour over life: end colour (lerped), -1 = keep */
   er: number; eg: number; eb: number;
+  id: number; follow: number;
 }
 
 const VERT = `
 attribute vec3 iPos; attribute vec4 iSize; attribute vec4 iCol; attribute vec4 iTile; attribute vec3 iVel;
 varying vec2 vUv; varying vec4 vCol; varying vec4 vTile; varying float vDist;
 void main() {
+  if (iSize.w > 1.5) { // tracer ribbon between its tail (iVel) and head (iPos), clipped in front of the camera
+    vec3 a = (viewMatrix * vec4(iVel, 1.0)).xyz, b = (viewMatrix * vec4(iPos, 1.0)).xyz;
+    float nearZ = -0.15;
+    vUv = uv; vCol = iCol; vTile = iTile;
+    if (a.z > nearZ && b.z > nearZ) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vDist = 0.0; return; }
+    if (a.z > nearZ) a = mix(a, b, (nearZ - a.z) / (b.z - a.z));
+    if (b.z > nearZ) b = mix(b, a, (nearZ - b.z) / (a.z - b.z));
+    vec3 at = mix(a, b, uv.y);
+    vec3 side = cross(b - a, at);
+    float sl = length(side);
+    side = sl > 1e-5 ? side / sl : vec3(1.0, 0.0, 0.0);
+    // keep distant tracers readable without making near ones enormous
+    float width = max(iSize.x, -at.z * iSize.z);
+    at += side * position.x * width;
+    vDist = max(-at.z, 1.2);
+    gl_Position = projectionMatrix * vec4(at, 1.0);
+    return;
+  }
   vec4 mv = viewMatrix * vec4(iPos, 1.0);
   vec2 q = position.xy * iSize.xy;
   float rot = iSize.z;
@@ -215,7 +264,8 @@ vec4 tile(float f) {
 }
 void main() {
   vec4 t;
-  if (uAtlas > 0.5) { float f0 = floor(vTile.x), fr = vTile.x - f0; t = mix(tile(f0), tile(min(15.0, f0 + 1.0)), fr); }
+  if (uAtlas > 1.5) { t = texture2D(uMap, vec2((clamp(vUv.x, 0.01, 0.99) + floor(vTile.x + 0.5)) / 3.0, vUv.y)); }
+  else if (uAtlas > 0.5) { float f0 = floor(vTile.x), fr = vTile.x - f0; t = mix(tile(f0), tile(min(15.0, f0 + 1.0)), fr); }
   else t = texture2D(uMap, vUv);
   float a = t.a * vCol.a * uDim;
   // near-camera fade so a particle crossing the lens never fills the screen
@@ -250,6 +300,7 @@ class Batch {
     this.size.set([sx, sy, rot, streak ? 1 : 0], i * 4); this.col.set([r, g, b, a], i * 4); this.tile[i * 4] = frame;
     this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
   }
+  modeLast(mode: number) { if (this.n > 0) this.size[(this.n - 1) * 4 + 3] = mode; }
   flush(dim = 1) {
     (this.mesh.material as THREE.ShaderMaterial).uniforms.uDim.value = dim;
     this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0;
@@ -269,13 +320,14 @@ export class Vfx3D {
   readonly group = new THREE.Group();
   private decalGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private fire: Batch; private glowB: Batch; private tongueB: Batch; private streakB: Batch; private smoke: Batch; private dropB: Batch;
+  private pieceB: Batch; private popB: Batch; private muzzleB: Batch; private tracerB: Batch;
   private ps: P[] = []; private pool: P[] = []; private decals: Decal[] = []; private decalPool: Decal[] = [];
   private cap: number; private lowK: number;
   /** Follows the Reduce flashing setting, including changes made while effects are alive. */
   reduceFlash = false;
   private flames = new Map<number, { x: number; y: number; z: number; s: number; acc: number; smoke: number }>();
   /** Counters for tests. */
-  stats = { explosions: 0, sparks: 0, arcs: 0, flames: 0, spawned: 0 };
+  stats = { explosions: 0, sparks: 0, arcs: 0, flames: 0, spawned: 0, pops: 0, bombs: 0, muzzles: 0, tracers: 0, impacts: 0 };
   tier: VfxTier;
   constructor(scene: THREE.Scene, tier: VfxTier, touch: boolean) {
     this.tier = touch && tier === 'high' ? 'medium' : tier;
@@ -286,8 +338,16 @@ export class Vfx3D {
     this.streakB = new Batch(this.cap, streak(), false, true, 1.6);
     this.smoke = new Batch(this.cap, smokeAtlas(), true, false);
     this.dropB = new Batch(Math.min(this.cap, 420), drop(), false, false);
+    this.pieceB = new Batch(this.cap, pieces(), true, false);
+    (this.pieceB.mesh.material as THREE.ShaderMaterial).uniforms.uAtlas.value = 2;
+    this.pieceB.mesh.renderOrder = 8;
+    this.popB = new Batch(this.cap, popRing(), false, false);
+    this.popB.mesh.renderOrder = 8;
+    starTex3 ??= tex(muzzleStarCanvas());
+    this.muzzleB = new Batch(this.cap, starTex3, false, true, 1.2);
+    this.tracerB = new Batch(this.cap, tracerTexture(), false, true, 1.4);
     this.group.name = 'vfx3d';
-    this.group.add(this.smoke.mesh, this.dropB.mesh, this.fire.mesh, this.glowB.mesh, this.tongueB.mesh, this.streakB.mesh);
+    this.group.add(this.smoke.mesh, this.dropB.mesh, this.pieceB.mesh, this.popB.mesh, this.fire.mesh, this.glowB.mesh, this.tongueB.mesh, this.streakB.mesh, this.muzzleB.mesh, this.tracerB.mesh);
     scene.add(this.group);
   }
   get live() { return this.ps.length; }
@@ -296,14 +356,16 @@ export class Vfx3D {
   private spawn(p: Partial<P> & { k: K; x: number; y: number; z: number; life: number }) {
     if (this.ps.length >= this.cap) { // recycle the oldest smoke first, else the oldest particle
       let idx = this.ps.findIndex((q) => q.k === K.Smoke); if (idx < 0) idx = 0;
-      this.pool.push(this.ps[idx]); this.ps.splice(idx, 1);
+      const old = this.ps[idx]; old.id = -1; old.follow = 0; this.pool.push(old); this.ps.splice(idx, 1);
     }
     const q = this.pool.pop() ?? ({} as P);
     q.k = p.k; q.x = p.x; q.y = p.y; q.z = p.z; q.vx = p.vx ?? 0; q.vy = p.vy ?? 0; q.vz = p.vz ?? 0;
     q.t = 0; q.life = p.life; q.s0 = p.s0 ?? 0.5; q.s1 = p.s1 ?? q.s0; q.rot = p.rot ?? 0; q.spin = p.spin ?? 0;
     q.r = p.r ?? 1; q.g = p.g ?? 1; q.b = p.b ?? 1; q.a = p.a ?? 1; q.drag = p.drag ?? 0; q.grav = p.grav ?? 0;
     q.f0 = p.f0 ?? 0; q.f1 = p.f1 ?? 15; q.delay = p.delay ?? 0; q.er = p.er ?? -1; q.eg = p.eg ?? 0; q.eb = p.eb ?? 0;
-    this.ps.push(q); this.stats.spawned++;
+    q.id = ++this.stats.spawned; q.follow = p.follow ?? 0;
+    this.ps.push(q);
+    return q;
   }
   /** t257: for effects put together elsewhere (attackFx.ts). `many` = how many this device draws of `n`. */
   many(n: number) { return Math.max(1, Math.round(n * this.lowK)); }
@@ -381,6 +443,100 @@ export class Vfx3D {
     for (let i = 0; i < (this.tier === 'low' ? 1 : 2); i++) this.spawn({ k: K.Smoke, x: p.x + n.x * 0.1, y: p.y + n.y * 0.1, z: p.z + n.z * 0.1, vx: n.x * 0.6 + (q() - 0.5) * 0.4, vy: n.y * 0.6 + 0.5, vz: n.z * 0.6 + (q() - 0.5) * 0.4, life: 0.6 + q() * 0.3, s0: 0.12, s1: 0.5, rot: q() * 6.28, a: 0.35, r: 0.7, g: 0.66, b: 0.58 });
   }
 
+  private followed = new WeakMap<object, { p: P; id: number }>();
+
+  /** Balloon burst at its actual 3D position. Balloon bombs reuse the existing explosion. */
+  balloonPop(x: number, y: number, z: number, d: EnemyData, layer = false, cause = 'normal', gy = y - 1.3, shredsOnly = false) {
+    const q = cosmeticRandom, style = popStyle(d);
+    const R = style === 'blimp' ? Math.min(3.2, Math.max(1.6, d.radius / 16)) : Math.max(0.55, d.radius / 14 * 0.72);
+    this.stats.pops++;
+    if (style === 'bomb' && !shredsOnly) {
+      this.stats.bombs++;
+      this.explosion(x, y, z, 1.6, true, this.reduceFlash ? 0.45 : 1, gy);
+    }
+    const col = hexColor(d.color), light = mixColor(col, '#ffffff', 0.55);
+    const [cr, cg, cb] = rgb(col), [lr, lg, lb] = rgb(light);
+    if (!shredsOnly) {
+      this.spawn({ k: K.Pop, x, y, z, life: style === 'blimp' ? 0.38 : 0.25, s0: R * 1.2, s1: R * 3.2, r: lr, g: lg, b: lb, a: 0.9 });
+      this.spawn({ k: K.Glow, x, y, z, life: 0.1, s0: R * 1.4, s1: R * 2.3, r: cr, g: cg, b: cb, a: 0.55 });
+    }
+    const load = this.ps.length / this.cap;
+    const base = style === 'blimp' ? 16 : layer ? 6 : 10;
+    const n = Math.max(2, Math.round(base * this.lowK * (load > 0.8 ? 0.35 : load > 0.55 ? 0.65 : 1)));
+    const hard = style === 'metal' || style === 'ceramic';
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + q() * 0.6, up = -0.3 + q() * 1.2, sp = R * (3 + q() * 3.5);
+      const confetti = !hard && style !== 'bomb' && i % 3 === 2;
+      let c: [number, number, number] = confetti ? [lr, lg, lb] : [cr, cg, cb];
+      if (!confetti && cause === 'ice') c = [0.75, 0.93, 1];
+      else if (!confetti && cause === 'burn' && i % 2) c = [0.28, 0.23, 0.2];
+      const size = R * (confetti ? 0.32 : 0.45) * (0.75 + q() * 0.5);
+      this.spawn({ k: K.Piece, x: x + Math.cos(a) * R * 0.2, y, z: z + Math.sin(a) * R * 0.2,
+        vx: Math.cos(a) * sp, vy: up * sp + 0.8, vz: Math.sin(a) * sp,
+        life: (hard ? 0.5 : 0.7) + q() * 0.35, s0: size, s1: size * 0.7,
+        rot: q() * 6.28, spin: (q() - 0.5) * 12, r: c[0], g: c[1], b: c[2], a: 1,
+        drag: 2.6, grav: hard ? 7 : 2.6, f0: hard ? 2 : confetti ? 1 : 0 });
+    }
+    if (!shredsOnly && load < 0.8 && (style === 'metal' || cause === 'shock' || cause === 'ice' || cause === 'burn')) {
+      const c = rgb(cause === 'ice' ? '#bfefff' : cause === 'burn' ? '#ff8a2a' : cause === 'shock' ? '#fff27a' : '#dce6f2');
+      for (let i = 0; i < Math.max(2, Math.round(4 * this.lowK)); i++)
+        this.spawn({ k: K.Streak, x, y, z, vx: (q() - 0.5) * 6, vy: q() * 4, vz: (q() - 0.5) * 6, life: 0.25 + q() * 0.2, s0: 0.035, s1: 0.012, grav: 6, r: c[0], g: c[1], b: c[2] });
+    } else if (!shredsOnly && load < 0.8 && style === 'ceramic') {
+      this.spawn({ k: K.Smoke, x, y, z, life: 0.6, s0: R * 0.5, s1: R * 1.5, a: 0.3, r: 0.8, g: 0.76, b: 0.68 });
+    }
+  }
+
+  /** Tower / troop muzzle flash in the world, using the same star as the player's own first-person flash. */
+  muzzle(a: THREE.Vector3, b: THREE.Vector3, col = '#ffd784', heavy = false) {
+    this.stats.muzzles++;
+    const energy = !/^#(ffd784|ffe08a|fff6d0|ffb35a|ffe9a0|ffc45a|ffb84a)$/i.test(col);
+    const [r, g, bl] = rgb(energy ? col : '#ffffff');
+    const size = (heavy ? 1.5 : 0.85) * (0.85 + cosmeticRandom() * 0.3);
+    this.spawn({ k: K.Muzzle, x: a.x, y: a.y, z: a.z, life: heavy ? 0.12 : 0.085, s0: size, s1: size * 0.55, rot: cosmeticRandom() * 6.28, r, g, b: bl, a: 1 });
+    const [gr, gg, gb] = rgb(col);
+    this.spawn({ k: K.Glow, x: a.x, y: a.y, z: a.z, life: 0.08, s0: size * 0.8, s1: size * 1.2, r: gr, g: gg, b: gb, a: 0.45 });
+    if (heavy && this.ps.length < this.cap * 0.75) {
+      const d = b.clone().sub(a).normalize();
+      this.spawn({ k: K.Smoke, x: a.x + d.x * 0.3, y: a.y + d.y * 0.3, z: a.z + d.z * 0.3, vx: d.x * 1.2, vy: 0.5, vz: d.z * 1.2,
+        life: 0.65, s0: 0.25, s1: 0.9, rot: cosmeticRandom() * 6.28, a: 0.38, r: 0.65, g: 0.62, b: 0.57 });
+    }
+  }
+
+  /** Hitscan tracer or energy shot between two points. Stored as a ribbon: position = head, velocity = tail (not integrated). */
+  tracer(a: THREE.Vector3, b: THREE.Vector3, col: number, width = 0.08, life = 0.12, travelling = true) {
+    this.stats.tracers++;
+    const L = a.distanceTo(b); if (L < 0.05) return;
+    const r = ((col >> 16) & 255) / 255, g = ((col >> 8) & 255) / 255, bl = (col & 255) / 255;
+    // f0 = 1: a short round racing along the line; 0: a whole energy beam.
+    this.spawn({ k: K.Tracer, x: b.x, y: b.y, z: b.z, vx: a.x, vy: a.y, vz: a.z, life, s0: width, s1: width * 0.65,
+      r, g, b: bl, a: 0.95, f0: travelling ? 1 : 0 });
+  }
+
+  /** Travelling projectile tracer, refreshed in place while the projectile flies. */
+  flightTracer(key: object, x: number, y: number, z: number, tx: number, ty: number, tz: number, col: number, width: number, alpha: number) {
+    const old = this.followed.get(key);
+    if (old && old.p.id === old.id && old.p.follow !== 0) {
+      const p = old.p; p.x = x; p.y = y; p.z = z; p.vx = tx; p.vy = ty; p.vz = tz; p.follow = 1; p.t = 0;
+      return;
+    }
+    this.stats.tracers++;
+    const p = this.spawn({ k: K.Tracer, x, y, z, vx: tx, vy: ty, vz: tz, life: 1, s0: width, s1: width,
+      r: ((col >> 16) & 255) / 255, g: ((col >> 8) & 255) / 255, b: (col & 255) / 255, a: alpha, f0: 2, follow: 1 });
+    this.followed.set(key, { p, id: p.id });
+  }
+
+  /** Light impact for towers and troops: a few sparks / chips and a small dust puff. */
+  impact(x: number, y: number, z: number, col = '#ffe0a0', dust = false) {
+    this.stats.impacts++;
+    const q = cosmeticRandom, c = rgb(col);
+    this.spawn({ k: K.Glow, x, y, z, life: 0.07, s0: 0.18, s1: 0.36, r: c[0], g: c[1], b: c[2], a: 0.75 });
+    const n = this.ps.length > this.cap * 0.75 ? 1 : this.tier === 'low' ? 2 : 4;
+    for (let i = 0; i < n; i++) this.spawn({ k: K.Streak, x, y, z, vx: (q() - 0.5) * 5, vy: 1 + q() * 3, vz: (q() - 0.5) * 5,
+      life: 0.15 + q() * 0.18, s0: 0.03, s1: 0.01, grav: 9, r: dust ? 0.8 : 1, g: dust ? 0.72 : 0.82, b: dust ? 0.58 : 0.48 });
+    if (this.ps.length < this.cap * 0.65) this.spawn({ k: K.Smoke, x, y: y + 0.08, z, vy: 0.7, life: 0.4, s0: 0.12, s1: dust ? 0.55 : 0.32,
+      rot: q() * 6.28, a: dust ? 0.4 : 0.22, r: dust ? 0.72 : c[0] * 0.6 + 0.2, g: dust ? 0.64 : c[1] * 0.6 + 0.2, b: dust ? 0.5 : c[2] * 0.6 + 0.2 });
+  }
+
   /** Electric arc from a to b: a bright flickering core with a glow sheath, side branches, and crackle sparks at the target. */
   arc(a: THREE.Vector3, b: THREE.Vector3, dim = 1) {
     this.stats.arcs++;
@@ -436,8 +592,13 @@ export class Vfx3D {
     let w = 0;
     for (let i = 0; i < this.ps.length; i++) {
       const p = this.ps[i];
+      if (p.follow) {
+        if (p.follow < 0) { p.follow = 0; p.id = -1; this.pool.push(p); continue; }
+        p.follow = -1; this.ps[w++] = p; continue;
+      }
       if (p.delay > 0) { p.delay -= dt; this.ps[w++] = p; continue; }
-      p.t += dt; if (p.t >= p.life) { this.pool.push(p); continue; }
+      p.t += dt; if (p.t >= p.life) { p.id = -1; this.pool.push(p); continue; }
+      if (p.k === K.Tracer) { this.ps[w++] = p; continue; }
       if (p.drag) { const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy *= k; p.vz *= k; }
       p.vy -= p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.spin * dt;
       this.ps[w++] = p;
@@ -446,6 +607,7 @@ export class Vfx3D {
     // build batches
     const F = this.fire, G = this.glowB, T = this.tongueB, S = this.streakB, M = this.smoke;
     F.n = G.n = T.n = S.n = M.n = this.dropB.n = 0;
+    this.pieceB.n = this.popB.n = this.muzzleB.n = this.tracerB.n = 0;
     const e = cam.matrixWorld.elements, crx = e[0], cry = e[1], crz = e[2], cux = e[4], cuy = e[5], cuz = e[6];
     for (const p of this.ps) {
       if (p.delay > 0) continue;
@@ -458,6 +620,32 @@ export class Vfx3D {
         case K.Tongue: T.add(p.x, p.y + s * 0.5, p.z, s * 0.7, s * 1.4, Math.sin(p.t * 20 + p.rot) * 0.15, false, r, g, b, p.a * (1 - u * u), 0, 0, 0, 0); break;
         case K.Streak: S.add(p.x, p.y, p.z, s * 1.6, Math.max(s * 3, Math.min(1.2, Math.hypot(p.vx, p.vy, p.vz) * 0.06)), 0, true, r, g, b, p.a * (1 - u), 0, p.vx, p.vy, p.vz); break;
         case K.Drop: this.dropB.add(p.x, p.y, p.z, s, Math.max(s * 1.25, Math.min(s * 5, s + Math.hypot(p.vx, p.vy, p.vz) * 0.045)), 0, true, r, g, b, p.a * (u < 0.75 ? 1 : (1 - u) * 4), 0, p.vx, p.vy, p.vz); break;
+        case K.Piece: {
+          const flutter = 0.3 + 0.7 * Math.abs(Math.cos(p.t * 11 + p.rot * 0.3));
+          this.pieceB.add(p.x, p.y, p.z, s, s * flutter, p.rot, false, r, g, b, p.a * (u < 0.65 ? 1 : (1 - u) / 0.35), p.f0, 0, 0, 0);
+          break;
+        }
+        case K.Pop: this.popB.add(p.x, p.y, p.z, s, s, 0, false, r, g, b, p.a * (1 - u), 0, 0, 0, 0); break;
+        case K.Muzzle: this.muzzleB.add(p.x, p.y, p.z, s, s, p.rot, false, r, g, b, p.a * (1 - u * u), 0, 0, 0, 0); break;
+        case K.Tracer: {
+          // tail -> head
+          const dx = p.x - p.vx, dy = p.y - p.vy, dz = p.z - p.vz;
+          let h = 1, t = 0;
+          if (p.f0 === 1) {
+            const L = Math.hypot(dx, dy, dz);
+            h = Math.min(1, u * 1.25 + 0.3);
+            t = Math.max(0, h - Math.min(1, Math.max(0.25, 9 / Math.max(1, L))));
+          }
+          const hx = p.vx + dx * h, hy = p.vy + dy * h, hz = p.vz + dz * h;
+          const tx = p.vx + dx * t, ty = p.vy + dy * t, tz = p.vz + dz * t;
+          const alpha = p.a * (p.follow ? 1 : 1 - u * u);
+          this.tracerB.add(hx, hy, hz, s * 2.8, s, 0.0022, false, r, g, b, alpha * 0.55, 0, tx, ty, tz);
+          // mark the two newly added instances as endpoint ribbons
+          this.tracerB.modeLast(2);
+          this.tracerB.add(hx, hy, hz, s * 0.85, s, 0.0008, false, r + (1 - r) * 0.65, g + (1 - g) * 0.65, b + (1 - b) * 0.65, alpha, 0, tx, ty, tz);
+          this.tracerB.modeLast(2);
+          break;
+        }
         case K.Glow: {
           if (p.f0 <= -2) { // oriented electric segment: project its direction onto the screen
             const sx = p.vx * crx + p.vy * cry + p.vz * crz, sy = p.vx * cux + p.vy * cuy + p.vz * cuz;
@@ -471,6 +659,7 @@ export class Vfx3D {
     }
     const dim = this.reduceFlash ? 0.55 : 1;
     F.flush(dim); G.flush(dim); T.flush(dim); S.flush(dim); M.flush(); this.dropB.flush();
+    this.pieceB.flush(); this.popB.flush(dim); this.muzzleB.flush(dim); this.tracerB.flush(dim);
     // decals
     for (let i = this.decals.length - 1; i >= 0; i--) {
       const d = this.decals[i]; d.t += dt; const u = d.t / d.life;

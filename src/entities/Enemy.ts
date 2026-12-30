@@ -514,7 +514,7 @@ export class Enemy {
     const dc = d.bossKit || d.boss ? 'boss' : this.deathCause();
     const n3 = dc === 'boss' ? 'explosion' : dc === 'shock' ? 'zap' : d.family === 'bloon' ? 'pop' : 'splat';
     if (!g.sfx3d(n3, this.x, this.y, d.boss ? 3 : d.air ? 6 : 0.9)) g.sfx2dDeath(dc);
-    g.fx({ kind: d.family === 'bloon' ? 'pop' : 'splat', x: this.x, y: this.y, r: d.size * 0.5, color: d.color, dur: d.boss ? 0.7 : 0.3 });
+    g.fx({ kind: d.family === 'bloon' ? 'pop' : 'splat', x: this.x, y: this.y, r: d.size * 0.5, color: d.color, dur: d.boss ? 0.7 : 0.3, ...(d.family === 'bloon' ? { balloon: d.id } : {}) });
     if (d.dropChance && Math.random() < d.dropChance) g.spawnPickup(this.x, this.y, d.boss ? 60 : 10 + Math.round(d.bounty));
   }
 
@@ -546,7 +546,7 @@ export class Enemy {
   private emitDeath(g: Game, layer: boolean) {
     let dx = this.x - this.lastFx, dy = this.y - this.lastFy, L = Math.hypot(dx, dy);
     if (!(L > 0.5)) { dx = -Math.cos(this.ang); dy = -Math.sin(this.ang); L = 1; } // no source: knocked back against its walk
-    g.emitDeath({ uid: this.uid, id: this.data.id, x: this.x, y: this.y, dx: dx / L, dy: dy / L, ang: this.ang, cause: this.deathCause(), boss: !!this.data.boss, layer, shatter: this.shatterT > 0 });
+    g.emitDeath({ uid: this.uid, id: this.data.id, x: this.x, y: this.y, dx: dx / L, dy: dy / L, ang: this.ang, cause: this.deathCause(), boss: !!this.data.boss, layer, ...(this.ov.alt != null ? { alt: this.ov.alt } : {}), time: g.time, shatter: this.shatterT > 0 });
   }
 
   // ---------------------------------------------------------------- boss phases

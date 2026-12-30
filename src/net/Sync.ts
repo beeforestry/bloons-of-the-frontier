@@ -542,7 +542,8 @@ export class Sync {
     this.last = s; this.snaps++;
     g.syncing = true;
     try {
-      g.speed = s.sp as number; g.paused = !!s.pa; // host pause freezes every mirror
+      g.speed = s.sp as number; g.paused = !!s.pa;
+      if (typeof s.tm === 'number') g.time = s.tm; // GMMG-48: the host's clock drives the day/night cycle everywhere // host pause freezes every mirror
       const [wi, wa, wf, cd, wLeft] = s.w as number[];
       g.waves.index = wi; g.waves.active = !!wa; g.waves.freeplay = !!wf; this.waveCountdown = cd;
       g.waves.remoteLeft = wLeft ?? 1; // older hosts: never offer the early call
@@ -589,7 +590,7 @@ export class Sync {
     for (const row of DE) {
       const [uid, id, ci, dx, dy, fl, x, y, ang] = row as [number, string, number, number, number, number, number, number, number];
       const e = this.h2l.get(uid) as Enemy | undefined;
-      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4) });
+      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4), time: g.time, ...(e?.ov.alt != null ? { alt: e.ov.alt } : {}) });
     }
   }
   private bitten = new WeakMap<Enemy, number>();
@@ -629,7 +630,7 @@ export class Sync {
     }
     for (const list of [g.enemies, g.allies]) for (const e of list) {
       const u = this.l2h.get(e);
-      if (e.alive && (u === undefined || !seen.has(u))) { e.alive = false; g.fx({ kind: 'pop', x: e.x, y: e.y, r: e.data.radius, color: e.data.color, dur: 0.3 } as never); if (u !== undefined) this.h2l.delete(u); }
+      if (e.alive && (u === undefined || !seen.has(u))) { e.alive = false; g.fx({ kind: 'pop', x: e.x, y: e.y, r: e.data.radius, color: e.data.color, dur: 0.3, ...(e.data.family === 'bloon' ? { balloon: e.data.id } : {}) } as never); if (u !== undefined) this.h2l.delete(u); }
     }
     g.enemies = g.enemies.filter((e) => e.alive && !e.ally);
     g.allies = g.allies.filter((e) => e.alive);

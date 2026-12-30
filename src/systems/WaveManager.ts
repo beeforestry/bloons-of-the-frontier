@@ -6,6 +6,8 @@ import type { WaveData } from '../core/types';
 import type { Game } from '../game/Game';
 import { procWave } from '../data/waves';
 import { planWave, waveScale, type WavePlan } from './WavePreview';
+import { ENEMIES } from '../data/enemies';
+import { carryRound } from '../data/daycycle';
 
 export class WaveManager {
   index = 0; // waves completed / index of next wave
@@ -63,6 +65,34 @@ export class WaveManager {
     return w ? Math.round(w.bonus * g.waveBonusMul() * WaveManager.EARLY_CALL) : 0;
   }
 
+  private mobCarry = { v: 0 }; private bossCarry = { v: 0 }; private bossTurn = 0;
+  /** GMMG-48: the wave as the hour wants it. Regular mobs are scaled by the day's mob multiplier (1.4x by day, 0.8x at night);
+   *  bosses by the boss multiplier (0.6x by day: a lone boss sits a wave out now and then, 2x at night: a second boss joins). Boss health is untouched. */
+  private dayMix(g: Game) {
+    const m = g.dayMix, lanes = Math.max(1, g.paths.length), isBoss = (id: string) => !!(ENEMIES[id]?.boss || ENEMIES[id]?.bossKit);
+    const out: { t: number; id: string; lane: number }[] = [];
+    const mobs = this.queue.filter((q) => !isBoss(q.id)), bosses = this.queue.filter((q) => isBoss(q.id));
+    if (mobs.length) {
+      const want = Math.max(1, carryRound(mobs.length * m.mob, this.mobCarry));
+      for (let i = 0; i < want; i++) { const src = mobs[Math.floor((i * mobs.length) / want) % mobs.length]; const t = want > mobs.length ? src.t + ((i % 2) ? 0.35 : 0) : src.t; out.push({ t, id: src.id, lane: want > mobs.length ? (src.lane + (i >= mobs.length ? 1 : 0)) % lanes : src.lane }); }
+    }
+    if (bosses.length) {
+      let want = carryRound(bosses.length * m.boss, this.bossCarry);
+      if (m.boss < 1 && bosses.length === 1 && want === 0) { want = 0; } // a lone boss sits this one out by day
+      want = Math.min(want, bosses.length * 2 + 1);
+      for (let i = 0; i < want; i++) { const src = bosses[i % bosses.length]; out.push({ t: src.t + (i >= bosses.length ? 6 : 0), id: src.id, lane: (src.lane + (i >= bosses.length ? 1 : 0)) % lanes }); }
+    } else if (m.boss > 1.5 && this.index >= 9 && ++this.bossTurn % 2 === 0) {
+      // deep night, later waves: now and then a boss walks in with the wave
+      const rota = ['boss_scarab', 'boss_zeppelin', 'boss_dreadnought'];
+      out.push({ t: 8, id: rota[this.index % rota.length], lane: 0 });
+    }
+    out.sort((a, b) => a.t - b.t);
+    this.queue = out;
+  }
+
+  /** GMMG-48 test hook: the spawn queue of the wave under way. */
+  testQueue() { return this.queue.map((q) => ({ id: q.id, boss: !!(ENEMIES[q.id]?.boss || ENEMIES[q.id]?.bossKit) })); }
+
   start(g: Game): boolean {
     // Calling early: close out the wave in progress (normal clear bonus + an early bonus),
     // then send the next one while the last enemies are still on the road.
@@ -75,6 +105,7 @@ export class WaveManager {
     const planned = this.plan(g);
     if (this.active || !planned || g.state !== 'playing') return false;
     this.queue = planned.queue.map((q) => ({ t: q.t, id: q.id, lane: q.lane }));
+    this.dayMix(g); // GMMG-48: more mobs by day, more bosses toward night
     this.hpMul = planned.hpMul;
     this.t = 0;
     this.active = true;
