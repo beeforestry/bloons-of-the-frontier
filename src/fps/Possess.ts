@@ -34,7 +34,7 @@ import './perks.css'; // survival perks UI (kept out of perks.ts so the sim can 
 import './hud.css'; // HUD polish layer (glass panels, health number, prompts)
 import type { FpSfxName, Game, Listener3d } from '../game/Game';
 import { MANUAL_BONUS, MANUAL_KIT } from '../game/Game';
-import { FLIGHT, unitById } from '../data/units';
+import { FLIGHT, unitById, unitLook } from '../data/units';
 import { SCALE } from '../core/scale';
 import { blockDepth } from '../data/osmBlocks';
 import { Tower } from '../entities/Tower';
@@ -89,7 +89,7 @@ import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
 import { FP_GUN, fittedGunHands, fpGun } from './fpGuns';
 import { oldArm, type OldArm } from './fpOld';
-import { BOW, MUSKET, armPace, fpArm } from '../data/arms';
+import { armCycle, armPace, fpArm } from '../data/arms';
 import { FarShadow } from './farShadow';
 import { facesYou } from './bloons3d';
 import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, isCreature, skinPending, type GlbPart } from './glbModels';
@@ -542,7 +542,7 @@ export class Possess {
     this.melee = new MeleeKit({ g: this.g, scene: this.scene, camera: this.camera, root: this.root, touch: this.touch, S, low: this.touch || this.vm.quality === 'low', obj: () => (this.spec ? null : this.obj),
       punch: (p, y) => { const k = 0.4 + 0.6 * this.g.shakeScale; this.punchP.v += p * k; this.punchY.v += y * k; }, stop: (big) => { this.punchP.v += this.cfeel.onKill(big, this.g.shakeScale) * 0.5; },
       hit: (e, kill) => { this.hits++; this.hitT = 0.15; this.perkKit?.onHit(e); if (kill) { this.kills++; this.g.fpAudio?.shot('kill'); this.perkKit?.onKill(); } else { this.killE = e; this.killT = 0.9; } },
-      splat: (e) => this.hitSplat(e), sparks: () => this.sparks, reload: () => { this.raiseK = 1; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); } }); // t214
+      splat: (e) => this.hitSplat(e), sparks: () => this.sparks, dust: (p, r) => { for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; this.impacts.puff(new THREE.Vector3(p.x + Math.cos(a) * r * 0.45, p.y + 0.1, p.z + Math.sin(a) * r * 0.45), 0xb9a37e, 0.7 + Math.random() * 0.5, 0.6 + Math.random() * 0.4); } }, reload: () => { this.raiseK = 1; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); } }); // t214
   }
   private kitHud() {
     this.buildHud(); this.bindInput();
@@ -1086,7 +1086,7 @@ export class Possess {
       this.flash.traverse((x) => x.layers.set(0)); this.flash.scale.setScalar(id === 'unsc_tank' ? 6 : 2.4); this.scene.add(this.flash, this.flashLight); return;
     }
     if (o instanceof Unit && this.melee.on) { // t214: sword (and shield) in hand
-      const arms = this.melee.arms(); this.old = null; if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
+      const arms = this.melee.arms(); this.old = null; if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (this.melee.hammer ? 'paladin' : this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
     }
     this.old = null; const arm = o instanceof Unit && !o.data.vehicle && !this.kit ? fpArm(o.t(this.g)) : null;
     if (arm) { // t221: bow or bayonet musket, after this tier's own art
@@ -1739,7 +1739,7 @@ export class Possess {
       const dn = order.indexOf(BTN.DOWN), light = this.lamps && !(dn >= 0 && ab[dn]) ? ' · ▼ Light' : ''; if (light && !tm && s.pressed(BTN.DOWN)) this.lampToggle(); // t216
       const missionKeys = light + (wv ? ' · ◀ Start wave' : '') + (this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '');
       if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''}${light} · Ⓑ Tactical map`;
-      return `${this.old?.arm === 'bow' ? 'RT Hold: draw, let go: shoot' : 'RT Fire'}${this.melee.bayonet ? ' · RB Bayonet' : ''} · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Tactical map`;
+      return `${this.old?.arm === 'bow' ? 'RT Hold: draw, let go: shoot' : this.old?.arm === 'dart' ? 'RT Throw (hold)' : 'RT Fire'}${this.melee.bayonet ? ' · RB Bayonet' : ''} · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Tactical map`;
     }
     if (this.lamps && s.pressed(BTN.DOWN) && (!tm || tm.focus === tm.self)) this.lampToggle();
     return `RT Fire${wv ? ' · ◀ Start wave' : ''}${this.build ? ' · ⧉ Build' : ''}${near ? ' · Ⓨ Upgrade' : ''}${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Tactical map · ☰ Pause`;
@@ -1845,9 +1845,9 @@ export class Possess {
   }
   /** t221: the hands on the bow or musket follow what the sim is doing with it. */
   private oldArms(dt: number, aim: number) {
-    const a = this.old!, u = this.obj; if (!(u instanceof Unit)) return; const t = u.t(this.g), w = this.oldWas, pull = a.arm === 'bow' && (this.firing || this.padFire || u.bowT > 0) && u.cooldown <= 0 && !this.build?.active && !this.g.paused;
-    if (pull && !w.pull) this.g.fpAudio?.shot('bowdraw'); w.pull = pull;
-    const pace = armPace(a.arm, t, u.rateMul), load = Math.min(1, Math.max(0, 1 - (u.cooldown * pace) / (a.arm === 'bow' ? BOW.nock : MUSKET.period)));
+    const a = this.old!, u = this.obj; if (!(u instanceof Unit)) return; const t = u.t(this.g), w = this.oldWas, pull = a.arm !== 'musket' && (this.firing || this.padFire || u.bowT > 0) && (u.cooldown <= 0 || a.arm === 'dart') && !this.build?.active && !this.g.paused;
+    if (pull && !w.pull && a.arm === 'bow') this.g.fpAudio?.shot('bowdraw'); w.pull = pull;
+    const pace = armPace(a.arm, t, u.rateMul * u.pkSwing), load = Math.min(1, Math.max(0, 1 - (u.cooldown * pace) / armCycle(a.arm)));
     a.update(this.g.paused ? 0 : dt, { pull, pace, sprint: this.sprintK, aim, sim: { load, back: u.bowT } });
     if (a.arm === 'musket') { const r = load < 1 ? load : 0; for (const at of [0.42, 0.56]) if (w.busy < at && r >= at) this.g.fpAudio?.shot('ramrod'); w.busy = r; }
   }
@@ -1896,7 +1896,7 @@ export class Possess {
   private keyPanel() {
     const h = this.root.querySelector('.ps-help'), k = this.root.querySelector('.ps-keys'); if (this.touch || !h) return;
     const o = this.obj, mon = o instanceof Enemy ? ovMonster(o.data.id) : null, foot = o instanceof Unit && !o.data.vehicle, a = foot ? fpArm(o.t(this.g)) : null;
-    const c: KeyCtx = { who: mon ? (mon.fly ? 'flyer' : 'bug') : this.isTower ? 'tower' : 'trooper', survival: this.ovr, sword: this.melee.on, knight: this.melee.knight, canSword: this.melee.canDraw, arm: a === 'bow' || a === 'musket' ? a : 'gun', scope: this.canScope,
+    const c: KeyCtx = { who: mon ? (mon.fly ? 'flyer' : 'bug') : this.isTower ? 'tower' : 'trooper', survival: this.ovr, sword: this.melee.on, knight: this.melee.knight, canSword: this.melee.canDraw, arm: a ?? 'gun', hammer: this.melee.hammer, scope: this.canScope,
       night: this.g.light === 'night', breakwater: !!this.g.overrun?.rounds, hit: mon?.hit, powers: mon ? [mon.ability, ...(mon.ability2 ? [mon.ability2] : []), ...(mon.ability3 ? [mon.ability3] : [])] : o instanceof Unit ? this.g.squadAbilities(o.squad).map((id) => ABILITIES[id].name) : [] };
     h.innerHTML = keyHtml(c); if (k) k.innerHTML = keyHtml(c, false);
   }
@@ -2207,7 +2207,7 @@ export class Possess {
           }
           if (lb.kind === 'gear') { // t224: the locker, its open side towards where the team starts
             const o = this.obj, had = this.locker, box = had ?? (this.locker = new THREE.Group()); one.add(box); grp.add(one); if (had) continue; // kept for the whole match: a supply drop rebuilds the other stations
-            const body = gearLocker(OV_UNITS.filter((u) => !u.vehicle && (!this.g.overrun?.rounds || u.id === 'marine' || u.id === 'knight')), col.getHex()); body.rotation.y = Math.atan2(o.x - st.x, o.y - st.y); body.name = 'gear';
+            const body = gearLocker(OV_UNITS.filter((u) => !u.vehicle), col.getHex()); body.rotation.y = Math.atan2(o.x - st.x, o.y - st.y); body.name = 'gear';
             const label = this.stationSign(lb.name, 'Change character', lb.color); label.position.y = 3.55; box.add(body, label); continue;
           }
           const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.0, 20), new THREE.MeshStandardMaterial({ color: 0x232a33, roughness: 0.6, metalness: 0.5 })); base.position.y = 0.5;
@@ -2651,7 +2651,7 @@ export class Possess {
       this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1; this.perkKit?.onShot();
       if (o instanceof Tower) { // t216: powder smoke and a flash only from what fires powder; a dart, a melon or a spell has none
         const pw = /^(bullet|shell|missile|flak|rail)$/.test(o.data.projectile ?? 'bullet') && !o.t.combat?.chain && o.t.combat?.devour == null, at = this.towerMuzzle(o); if (pw) { this.mflash.pop(1); this.smoke.shot(at, o.data.id === 'unsc_tank' ? 3 : 1); } else this.flashT = 0; this.flash.position.copy(at); this.flashLight.position.copy(at); }
-      else if (this.old?.arm === 'bow') { this.old.shot(); this.flashT = 0; } // t221: no powder in a bow
+      else if (this.old && this.old.arm !== 'musket') { this.old.shot(); this.flashT = 0; } // t221: no powder in a bow
       else if (!this.isBug) { this.old?.shot(); this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank|musket/.test(this.vm.kind) ? 3 : 1); if (!/rocket|beam|cannon|scorpion|tank|heli|musket/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
       { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
         this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
@@ -3229,13 +3229,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const u of g.units) {
       if (!u.alive || u.garrison || (u === me && !this.spec) || nu >= 300 || (!this.ovr && u.dropT > 0)) continue; // t219: still inside its drop pod
       if (!this.isBug && !this.isTower && !this.spec && (u.x - me.x) ** 2 + (u.y - me.y) ** 2 < (1.3 / S) ** 2) continue; // don't block the camera (t108: metres, was 26 px = 3.25 m on the 0.125 m/px maps)
-      const uid = u.squad.data.id, glb = unitGlb(uid, g.unitTier(uid));
-      if (uid === 'knight' || (uid === 'line_watch' && g.unitTier(uid) === 1)) { if (this.melee.body(u, dt, this.unitYaw(u, dt), me.x, me.y)) continue; } // t214
+      const uid = u.squad.data.id, [look, lookT] = unitLook(u.squad.data, g.unitTier(uid)), glb = unitGlb(look, lookT);
+      if (uid === 'knight' || (uid === 'line_watch' && lookT === 1) || (uid === 'paladin' && (this.ovr || lookT === 0))) { if (this.melee.body(u, dt, this.unitYaw(u, dt), me.x, me.y)) continue; } // t214
       else if (u.sword) this.melee.sword(u, dt, this.unitYaw(u, dt));
       if (u.squad.data.vehicle) { this.vehicleUnit(u, dt); const vg = this.unitVeh.get(u)?.glb; if (vg) (ug[uid] ??= []).includes(vg) || ug[uid].push(vg); continue; }
       D.position.set(u.x * S, standH(g.map, u.x, u.y), u.y * S); D.rotation.set(0, -this.unitYaw(u, dt), 0); D.scale.setScalar(1); D.updateMatrix();
       if (glb) {
-        const set = this.troopSet(uid, glb);
+        const set = this.troopSet(look, glb);
         if (set && this.putTroop(set, D.matrix, u.x, u.y, u, dt)) { (ug[uid] ??= []).includes(glb) || ug[uid].push(glb); continue; }
       }
       this.unitMesh.setMatrixAt(nu, D.matrix);
@@ -3243,8 +3243,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.unitMesh.setColorAt(nu++, this.tmpC.set(col));
     }
     if (this.ov2?.downed) for (const p of this.ov2.downed()) { // t197: fallen squadmates lie where they fell
-      if (p.cls === 'knight') { this.melee.down(p.pid, p.bodyX, p.bodyY, dt); continue; }
-      const cls = ovUnit(p.cls).vehicle ? 'marine' : p.cls, glb = unitGlb(cls, g.unitTier(cls)), set = glb ? this.troopSet(cls, glb) : null; if (!set) continue;
+      if (p.cls === 'knight' || p.cls === 'paladin') { this.melee.down(p.pid, p.bodyX, p.bodyY, dt, p.cls); continue; }
+      const cid = ovUnit(p.cls).vehicle ? 'marine' : p.cls, [cls, ct] = unitLook(unitById(cid), g.unitTier(cid)), glb = unitGlb(cls, ct), set = glb ? this.troopSet(cls, glb) : null; if (!set) continue;
       D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
       this.putTroop(set, D.matrix, p.bodyX, p.bodyY, null, dt);
     }
@@ -3612,7 +3612,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : st.id === 'gear' ? '🧰 Change character' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
-    const f = this.el.fire, mon = this.isBug ? ovMonster(this.obj.data.id) : null, fl = mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : building ? this.build!.verb : this.melee.on ? 'SLASH' : this.old?.arm === 'bow' ? 'DRAW' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
+    const f = this.el.fire, mon = this.isBug ? ovMonster(this.obj.data.id) : null, fl = mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : building ? this.build!.verb : this.melee.on ? (this.melee.hammer ? 'SWING' : 'SLASH') : this.old?.arm === 'bow' ? 'DRAW' : this.old?.arm === 'dart' ? 'THROW' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
   }
   private drawMini() {
     const c = this.mini.getContext('2d'); if (!c) return;

@@ -532,6 +532,15 @@ When you fire a weapon yourself (first person or possession), heavy calibres hit
   which threw them sideways at bugs that roam off the lanes in Survival.
 - Test: `node --import tsx tests/manual_weapons.ts`.
 
+## Every troop in every mode
+Tower Defense, co-op and Versus had every troop already; now survival (timed, unlimited, Hive Rounds and Breakwater) has every troop on foot too, played by you, by friends and by AI squadmates. Vehicles stay out of the class list, because survival has its own parked on the map. Numbers: `OV_UNITS`, `HELPER`, `OV_REACH` in `src/overrun/data.ts`, `FP_DMG` in `Game.ts`, `HAMMER` in `src/systems/Melee.ts`, `DART` in `src/data/arms.ts`. Test: `npm run test:troops`.
+
+- **Paladin Captain:** warhammer and round shield. Blows come at 0.8 x the Knight's pace; each also hurts and shoves what stands within 1.7 m of its victim, and the overhead ends in a ground slam (3.6 m). About 15% more damage to a boss than the Knight, who fells small bugs faster. In Tower Defense a possessed paladin swings the hammer of its tier, with that tier's splash.
+- **Frontier Ranger:** longbow, held to draw, let go to shoot. **Musketeer** (the Line Watch's third tier): one heavy ball, the ramrod, and C for the bayonet. **Monkey Soldier:** thrown darts, the quickest on foot. None of them has a magazine, so Fast Hands speeds up their hands and Extended Mag sends a shot through one more bug.
+- **Sprout Farmhand:** it has no weapon and nothing can hurt it, so it is not a class. One follows the team and mends the towers around it.
+- **Breakwater:** rifle troops take their gun from the racks; Knight, Paladin, Ranger, Musketeer and Monkey Soldier keep their own weapon.
+- The hive's side has no troops, by design.
+
 ## Going down, reviving and turning (survival)
 Applies to timed Overrun and Hive Rounds, alone with AI squadmates or online. Breakwater is a solo mission and is unchanged.
 

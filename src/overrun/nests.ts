@@ -56,7 +56,7 @@ export class Nests {
   }
   /** Host: a nest's own step: a brood now and then. */
   tend(e: Enemy, dt: number) {
-    const ov = this.ov; let bd = Infinity; for (const u of this.g.units) if (u.alive) bd = Math.min(bd, dist(u, e)); e.progress = 0; e.pathLen = Number.isFinite(bd) ? bd : 99999;
+    const ov = this.ov; let bd = Infinity; for (const u of this.g.prey) if (u.alive) bd = Math.min(bd, dist(u, e)); e.progress = 0; e.pathLen = Number.isFinite(bd) ? bd : 99999;
     if (e.stunT > 0 || (e.ov.spawnT -= dt) > 0) return; e.ov.spawnT = NEST.gap0 + (NEST.gap1 - NEST.gap0) * ov.prog; if (ov.noSpawn) return;
     let own = 0; for (const o of ov.mobs) if (o.alive && o !== e && o.ov.mother === e.uid) own++;
     const n = Math.min(NEST.brood + (ov.prog > 0.5 ? 1 : 0), (ov.phoneHost ? NEST.ownPhone : NEST.own) - own);

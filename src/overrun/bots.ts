@@ -14,6 +14,8 @@ import { FlowField } from './flow';
 import { standH, floorH, hasFine, CLIMB, roofOf, inRoof, type Roof } from '../data/terrain';
 import { FP_PERKS, Mag, perkCost, perkWhy } from '../fps/perks';
 import { SWINGS } from '../data/melee';
+import { BOW } from '../data/arms';
+const STAB_M = SWINGS.stab.reach - 0.8;
 import { BOT_RICH, BOT_TOWERS, DOWN, OV_GATES, OV_SHOP, ovStation, gateMid, ovUnit } from './data';
 
 export const BOT = {
@@ -264,7 +266,9 @@ export class Brain {
     this.aim = wrap(this.aim + Math.sign(off) * Math.min(Math.abs(off), BOT.swing * dt));
     if (!t && this.mag.on && this.mag.left < this.mag.size * 0.5) this.mag.reload(); // tops up when nothing is around
     const on = !!t && Math.abs(wrap(want - this.aim)) < 0.12 && this.reactT <= 0 && this.mag.canFire();
-    m.fire = on; m.aim = this.aim + (on && !this.hit ? (this.head ? 0.09 : -0.09) : 0);
+    m.fire = on && !(u.bowT >= BOW.full); // t257: a bow at full draw is let go
+    if (this.g.melee.canStab(u)) { m.atk ??= 0; m.atkK = 2; if (t && !(u.stab && u.stab.t >= 0) && this.reactT <= 0 && u.cooldown > 0.2 && D(t, u) - this.px(this.ov.bodyM(t)) < this.px(STAB_M) && Math.abs(wrap(want - this.aim)) < 0.3) m.atk++; } // t257: the bayonet for whatever got close while the ball goes down the barrel
+    m.aim = this.aim + (on && !this.hit ? (this.head ? 0.09 : -0.09) : 0);
     m.target = on && this.hit ? t : null; m.zone = this.head ? 'head' : 'body';
     m.reach = t ? D(t, u) + this.px(3) : undefined; m.assist = 0; // no free auto-aim on a miss
   }

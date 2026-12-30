@@ -567,7 +567,7 @@ export function hand(sleeve = 0x4f5b3c, glove = 0x5a4a3a): THREE.Group {
 }
 export function gunFor(id: string, vehicle?: boolean): GunKind {
   if (vehicle) return 'rifle';
-  return ({ odst: 'rifle', marine: 'rifle', spartan: 'rocket', line_watch: 'shotgun', paladin: 'pistol', ranger: 'sniper', monkey_soldier: 'smg' } as Record<string, GunKind>)[id] ?? 'rifle';
+  return ({ odst: 'rifle', marine: 'rifle', spartan: 'rocket', line_watch: 'shotgun', paladin: 'pistol', ranger: 'sniper' } as Record<string, GunKind>)[id] ?? 'rifle';
 }
 
 // ---------------------------------------------------------------- t50 burnt wrecks (Tropical warzone)

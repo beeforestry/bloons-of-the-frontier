@@ -205,7 +205,15 @@ export const SURVIVAL_UNITS: UnitData[] = [{
   desc: 'A lone knight of the Line Watch: longsword, plate and a shield.', squadSize: 1, maxSquads: 8, lookTier: 1, cooldown: 7, population: 1, tech: 0, trainTime: 9,
   tiers: [{ name: 'Knight', cost: 260, blurb: 'Plate armor.', visual: { level: 1, scale: 1.05, glow: G1 },
     stats: { maxHp: 60, damage: 5, attackRate: 1.25, range: 32, speed: 84, armor: 3 }, weapon: { name: 'Longsword', type: 'melee', hitsAir: false } }],
+}, {
+  // t257: the Line Watch's third tier on his own.
+  id: 'musketeer', name: 'Musketeer', faction: Faction.Frontier, blockCap: 2, role: 'troop', sprite: 'line_watch',
+  desc: 'A lone musketeer of the Line Watch: one heavy ball at a time, and a bayonet.', squadSize: 1, maxSquads: 8, lookTier: 2, cooldown: 7, population: 1, tech: 0, trainTime: 9,
+  tiers: [{ name: 'Musketeer', cost: 560, blurb: 'Musket + bayonet.', visual: { level: 2, scale: 1.1, glow: G2 },
+    stats: { maxHp: 85, damage: 7, attackRate: 1.3, range: 140, speed: 72, armor: 3 }, weapon: { name: 'Musket', type: 'ballistic', hitsAir: true, projectile: 'bullet', antiAir: true } }],
 }];
+/** Which picture / model a troop shows: its sprite and the tier drawn. */
+export const unitLook = (d: UnitData, tier: number): [string, number] => [d.sprite, d.lookTier ?? tier];
 /** t257: how high an aircraft flies: metres over the ground in first person, px over it on the map; its nose (where the gun is) this many px ahead. */
 export const FLIGHT = { m: 7, px: 96, nose: 78, hunt: 170 } as const;
 export const unitById = (id: string) => {
