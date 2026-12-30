@@ -12,6 +12,8 @@ import type { Game } from '../game/Game';
 import { Unit } from '../entities/Unit';
 import type { Enemy } from '../entities/Enemy';
 import { getNav, type Nav } from './navmesh';
+import { DetourCrowd } from './detourCrowd';
+import { standH } from '../data/terrain';
 import { COVER, PROP_DEFS } from '../data/props';
 
 type Mover = Unit | Enemy;
@@ -31,13 +33,19 @@ export class FpAi {
   private walls: number; private navT = 0;
   private watchWalls(dt: number) {
     const g = this.g; if (g.blocks.walls !== this.walls) { this.walls = g.blocks.walls; this.navT = 2.5; }
-    if (this.navT > 0 && (this.navT -= dt) <= 0) void getNav(g, true).then((n) => { if (n) this.nav = n; });
+    if (this.navT > 0 && (this.navT -= dt) <= 0) void getNav(g, true).then((n) => { if (n) { this.nav = n; this.crowd(n); } });
   }
   constructor(readonly g: Game) {
     this.walls = g.blocks.walls;
-    void getNav(g).then((n) => { this.nav = n; this.ready = !!n; this.failed = !n; if (n) this.stats.buildMs = n.stats.buildMs; });
+    void getNav(g).then((n) => { this.nav = n; if (n) this.crowd(n); this.ready = !!n; this.failed = !n; if (n) this.stats.buildMs = n.stats.buildMs; });
   }
   get mpp() { return this.g.map.mpp ?? 0.05; }
+  /** Step 3: with the navmesh in, Detour Crowd leads the big groups (lighter on phones). */
+  private crowd(n: Nav) {
+    if (!this.on) return; const g = this.g, phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; g.crowds.engine?.dispose(); g.crowds.engine = new DetourCrowd(n, (x, y) => standH(g.map, x, y), phone ? 0 : 2);
+  }
+  private on = true;
+  stop() { this.on = false; this.g.crowds.engine?.dispose(); this.g.crowds.engine = null; }
 
   private agent(uid: number): Agent {
     let a = this.agents.get(uid);
@@ -220,7 +228,7 @@ export class FpAi {
 let cur: FpAi | null = null;
 export function startFpAi(g: Game): FpAi {
   if (cur && cur.g === g) return cur;
-  cur = new FpAi(g);
+  cur?.stop(); cur = new FpAi(g);
   const ai = cur;
   g.fpHooks = {
     afterUnits: (dt) => { if (cur === ai) ai.afterUnits(dt); },
@@ -232,5 +240,5 @@ export function startFpAi(g: Game): FpAi {
 export function stopFpAi(g: Game) {
   if (!cur || cur.g !== g) return;
   if (g.possessed().length) return; // co-op host: another player is still in first person
-  cur = null; g.fpHooks = null;
+  cur.stop(); cur = null; g.fpHooks = null;
 }
