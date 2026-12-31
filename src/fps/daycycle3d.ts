@@ -49,7 +49,7 @@ export class DayCycle3D {
       hor: C(0xa3aab8), zen: C(0x5f97cf), warm: C(0xffe2b8), low: C(0xa9b5a6), photo: C(0xffffff), cover: 1,
       cloud: C(0xfff8ee), shade: C(0x9fb0c2), glint: C(0xffe6c4), city: 0, foam: C(0xeef3f2), mist: C(0xb9c8cc), exposure: 1.15,
     };
-    this.morn = fromSun(sunLook('morning')!); this.set = fromSun(sunLook('sunset')!); this.duskLook = fromSun(sunLook('dusk')!);
+    this.morn = fromSun(sunLook('morning')!); this.set = fromSun(sunLook('sunset')!, 1.35); this.set.fill *= 1.3; /* a sun this low hardly lights level ground: the sky does */ this.duskLook = fromSun(sunLook('dusk')!);
     for (const l of [this.morn, this.set, this.duskLook]) l.fill *= c.hemiBoost;
     c.scene.traverse((o) => { const h = o as THREE.HemisphereLight; if (h.isHemisphereLight && !this.hemi) this.hemi = h; });
     const sky = c.sky;
@@ -95,9 +95,9 @@ export class DayCycle3D {
   }
   /** Day look for this clock position, before the night is mixed in. */
   private dayLook(u: number): Look {
-    const g = goldenness(u);
-    if (u < 0.27) return lerpLook(this.day, this.morn, g);
-    return lerpLook(this.day, evening(u) ? this.set : this.duskLook, g);
+    const g = goldenness(u), low = u < 0.27 ? this.morn : evening(u) ? this.set : this.duskLook, L = lerpLook(this.day, low, g);
+    L.dir.copy(this.day.dir).lerp(low.dir, THREE.MathUtils.smoothstep(g, 0, 0.55)).normalize(); // t259: the sun stays low as long as the light is warm: long shadows, sun shafts
+    return L;
   }
   update(dt: number, m: Mix) {
     this.acc += dt;
@@ -109,7 +109,7 @@ export class DayCycle3D {
     // sun by day, moon by night: the moon rides opposite the sun, high in the sky
     const sunD = L.dir.clone();
     const moonD = new THREE.Vector3(-sunD.x, Math.max(0.35, Math.abs(sunD.y) + 0.25), -sunD.z).normalize();
-    const dir = sunD.clone().lerp(moonD, n).normalize();
+    const dir = sunD.clone().lerp(moonD, THREE.MathUtils.smoothstep(n, 0.55, 0.9)).normalize(); // the moon takes over once it is nearly dark, so a setting sun doesn't climb again
     if (dir.y < 0.08) dir.y = 0.08; dir.normalize();
     c.sunDir.copy(dir);
     const nightSun = C(NIGHT.moon.color), nightPow = c.clearNight ? (c.low ? 1.3 : NIGHT.clear.moon) : NIGHT.moon.intensity;
