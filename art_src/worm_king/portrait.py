@@ -1,8 +1,8 @@
 """python portrait.py worm_dir out.png : his card in the class and monster pickers (assets/v3/boss_worms.webp), from the same model."""
 from stage import *
 d, out = sys.argv[1:3]; clean(); M = load(d); mats = {k: material(d, k) for k in ('skin', 'head')}; rg = np.random.default_rng(4)
-for (H, R, b, op, cr, si, up) in ((4.7, 0.56, (0.1, 0), 0.62, 1, -0.55, 1.95), (3.3, 0.41, (-0.2, -1.35), 0.95, 0, -0.75, 1.75), (3.0, 0.37, (-0.5, 1.45), 0.22, 0, -0.2, 1.9)):
-    P, S = neck(H, R, base=b, side=si, up0=up); B = bones(frames(P, S, (-1, 0, 0)), op); obj('skin', M['skin'], B, mats['skin']); obj('head', M['head'], B, mats['head']); cr and obj('crown', M['crown'], B, mats['head'])
+for (H, R, b, op, cr, si, up) in ((4.7, 0.56, (0.1, 0), 0.60, 1, -0.55, 1.95), (3.3, 0.41, (-0.2, -1.35), 0.95, 0, -0.75, 1.75), (3.0, 0.37, (-0.5, 1.45), 0.42, 0, -0.2, 1.9)):
+    P, S = neck(H, R, base=b, side=si, up0=up); B = bones(frames(P, S, (-1, 0, 0)), op); obj('skin', M['skin'], B, mats['skin']); obj('head', M['head'], B, mats['head']); obj('spines', M['spines'], B, mats['head']); cr and obj('crown', M['crown'], B, mats['head'])
 keep = M['skin']['p'][:, 2] >= 0
 for i in range(60): # the heap: small ones in the same hide
     a, r = rg.random() * math.tau, 0.9 + 1.25 * math.sqrt(rg.random()); c = np.array([math.cos(a) * r, math.sin(a) * r, 0.08 + 0.42 * rg.random() * (1.5 - r / 2.2)]); t = rg.random() * 6; k = rg.choice([-1, 1]) * rg.uniform(1.2, 2.8); L = rg.uniform(0.75, 1.15); P = [c]

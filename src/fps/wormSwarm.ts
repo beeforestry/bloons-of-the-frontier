@@ -34,7 +34,7 @@ const W = {
   bounce: 0.42, crawlFric: 0.16, regroup: 0.75, // landing after a blast; seconds on the ground before a thrown worm belongs to the heap again
 };
 /** Deep crimson to blood red, a few with a pinker hide. */
-const PALETTE = [0x5e0d10, 0x701014, 0x7e1518, 0x8b1c1d, 0x64111a, 0x96292a, 0x73121a, 0x9a3a33, 0x4c0b0f];
+const PALETTE = [0x3a0a0b, 0x460c0e, 0x521012, 0x5a1513, 0x3f0d11, 0x601c17, 0x4a0e12, 0x5c2a1d, 0x30080a];
 
 // Heights around each swarm: a scrolling window of world-aligned cells, so moving only samples the new edge.
 const HN = 32, HC = 0.2, HI = 1 / HC;
@@ -538,7 +538,7 @@ function wormMaterial(low: boolean): THREE.MeshStandardMaterial {
         diffuseColor.rgb *= 1.0 - 0.42 * wGr * wGr * wFade;
         { // t266: the great ones' hide, small: a dark saddle on every ring of its back, a raw paler belly
           float wBk = smoothstep(0.1, 0.62, vWormO.x + 0.12 * sin(vWormO.y * 9.0 + floor(wPh / 6.2832) * 2.4)), wBe = smoothstep(0.25, 0.95, -vWormO.x);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.34, 0.30, 0.42), wBk * (1.0 - 0.75 * wGr * wFade)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15 + vec3(0.07, 0.03, 0.022), wBe); }`)
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.34, 0.30, 0.42), wBk * (1.0 - 0.75 * wGr * wFade)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.1 + vec3(0.022, 0.012, 0.006), wBe); }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + normalize(vWormT) * sin(wPh) * 0.2 * wFade);')
       .replace('#include <aomap_fragment>', /* glsl */`#include <aomap_fragment>
         { float wAo = vWorm.y; 
