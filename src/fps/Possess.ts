@@ -137,6 +137,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Look } from './grade';
 import { N8AOPass } from 'n8ao';
 import { CinePass } from './cinePass';
+import { THIN } from './subsurface';
 import { resolveGfx, readGfx } from '../ui/gfx';
 import { openGraphics } from '../ui/GraphicsMenu';
 import { Perf } from './perf';
@@ -642,6 +643,7 @@ export class Possess {
         scene.environment = rt.texture; scene.environmentIntensity = war ? 0.45 : lk?.env ?? 0.6; this.envRT = rt; this.night?.envLoaded();
       }, undefined, (e) => console.warn('hdri', e));
     }
+    THIN.value = this.gfx.on.thin ? 1 : 0; // t260
     { // t251: how much of the last shower is still standing. Before the ground's shaders are built
       PUD.on = this.gfx.on.puddles && this.vm.quality !== 'low' && !war; PUD.rain.value = { morning: 1, day: 0.3, dusk: 0.6, sunset: 0.55, night: 0.8 }[g.light];
       PUD.sky.value = null; PUD.cover.value = 0; PUD.crop.value = SKY_PHOTO.crop; PUD.tint.value.setHex(lk?.photo ?? 0xffffff); PUD.hor.value.setHex(lk?.hor ?? SKY_PHOTO.horizon); PUD.zen.value.setHex(lk?.zen ?? 0x5f97cf);
