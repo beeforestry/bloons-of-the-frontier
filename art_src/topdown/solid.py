@@ -183,14 +183,14 @@ for q in LOW:
     a = me.attributes.new('grp', 'INT', 'FACE'); a.data.foreach_set('value', [NAMES.index(q['group'])] * len(me.polygons)); a = me.attributes.new('hard', 'INT', 'FACE'); a.data.foreach_set('value', [int(bool(q['grid']))] * len(me.polygons)); a = me.attributes.new('fine', 'INT', 'FACE'); a.data.foreach_set('value', [1 if 'face' in me.uv_layers else 2 if q['name'] == 'eyeball' else 0] * len(me.polygons))
 names = NAMES; sel(*[q['l'] for q in LOW]); bpy.ops.object.join(); low = bpy.context.view_layer.objects.active; me = low.data
 FU = None
-if 'face' in me.uv_layers: FU = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['face'].data.foreach_get('uv', FU); FU = FU.reshape(-1, 2)
+if 'face' in me.uv_layers: FU = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['face'].data.foreach_get('uv', FU); FU = FU.reshape(-1, 2); FC = np.array((0.872, 0.483)); FR = FU - FC; FU = FC + FR * (1 + 1.1 * np.exp(-(FR ** 2).sum(1, keepdims=True) / 0.105 ** 2)) # the face itself twice as fine as the neck and the hair
 while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
 me.set_sharp_from_angle(angle=math.radians(SP.get('sharp', 62))); me.uv_layers.new(name='UVMap'); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0015, area_weight=0.3)
 if FU is not None: # a face keeps its own unfolding, and gets finer paint than the clothes
     bpy.ops.object.mode_set(mode='OBJECT'); me = low.data; fine = np.empty(len(me.polygons), np.int32); me.attributes['fine'].data.foreach_get('value', fine); ul = me.uv_layers['UVMap']; U = np.empty(len(me.loops) * 2, np.float32); ul.data.foreach_get('uv', U); U = U.reshape(-1, 2); lf = np.repeat(fine, [len(p.loop_indices) for p in me.polygons])
     def ua(W, on): return sum(abs(sum(W[a][0] * W[b][1] - W[b][0] * W[a][1] for a, b in zip(p.loop_indices, list(p.loop_indices)[1:] + [p.loop_indices[0]]))) / 2 for p in me.polygons if fine[p.index] == on)
-    ar = lambda on: sum(p.area for p in me.polygons if fine[p.index] == on); k = math.sqrt(ua(U, 0) / ar(0)); f1 = SP.get('finer', 2.6) * k * math.sqrt(ar(1) / ua(FU, 1)); U[lf == 1] = FU[lf == 1] * f1 + 2.0
-    for on, z in ((2, 2.6),): U[lf == on] = U[lf == on] * z + 5.0
+    ar = lambda on: sum(p.area for p in me.polygons if fine[p.index] == on); k = math.sqrt(ua(U, 0) / ar(0)); f1 = SP.get('finer', 2.7) * k * math.sqrt(ar(1) / ua(FU, 1)); U[lf == 1] = FU[lf == 1] * f1 + 2.0
+    for on, z in ((2, 5.0),): U[lf == on] = U[lf == on] * z + 5.0
     ul.data.foreach_set('uv', U.ravel()); me.update(); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
 bpy.ops.uv.pack_islands(rotate=True, margin=0.0025, shape_method='AABB'); bpy.ops.object.mode_set(mode='OBJECT'); say('light copy', tris_of(me), 'faces; buried', cut)
 # ------------------------------------------------------------------ 4. paint: colour as it is, closed-in places darker, relief, how rough and metallic, what shines
@@ -257,9 +257,11 @@ for h in HAIRS:
 obs, total = [], 0
 for g, c in zip(names, LG):
     if not len(c.data.polygons): continue
+    if FU is not None: # a face keeps most of its corners in the light version too
+        fv = np.ones(len(c.data.vertices)); [fv.__setitem__(list(p.vertices), 0.06) for p in c.data.polygons if c.data.attributes['fine'].data[p.index].value]; vg = c.vertex_groups.new(name='far'); [vg.add(np.nonzero(fv == w)[0].tolist(), float(w), 'REPLACE') for w in (1.0, 0.06)]
     for n in ('grp', 'hard', 'fine'):
         if n in c.data.attributes: c.data.attributes.remove(c.data.attributes[n])
-    pv = V(SP['pivot'][g]) if g in SP.get('pivot', {}) else OFF; c.data.transform(Matrix.Translation(-pv)); c.data.transform(Matrix.Scale(SC, 4)); c.location = (pv - OFF) * SC; c.name = g; total += tris_of(c.data); l = c.copy(); l.data = c.data.copy(); l.name = 'lo_' + g; bpy.context.collection.objects.link(l); d = l.modifiers.new('d', 'DECIMATE'); d.ratio = SP.get('far', 0.34); sel(l); bpy.ops.object.modifier_apply(modifier='d'); obs += [c, l]
+    pv = V(SP['pivot'][g]) if g in SP.get('pivot', {}) else OFF; c.data.transform(Matrix.Translation(-pv)); c.data.transform(Matrix.Scale(SC, 4)); c.location = (pv - OFF) * SC; c.name = g; total += tris_of(c.data); l = c.copy(); l.data = c.data.copy(); l.name = 'lo_' + g; bpy.context.collection.objects.link(l); d = l.modifiers.new('d', 'DECIMATE'); d.ratio = SP.get('far', 0.34 if FU is None else 0.42); d.vertex_group = 'far' if FU is not None else ''; sel(l); bpy.ops.object.modifier_apply(modifier='d'); obs += [c, l]
 if rig: obs[0]['rig'] = json.loads(json.dumps(rig, default=float))
 nodes = SP.get('nodes') and SP['nodes'](G, SC, OFF); 
 for n, p in (nodes or {}).items(): e = bpy.data.objects.new(n, None); e.location = ((V(p) - OFF) * SC); bpy.context.collection.objects.link(e); obs.append(e)
