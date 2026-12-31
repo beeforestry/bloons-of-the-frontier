@@ -114,10 +114,11 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   `node tests/shots_feel.mjs` (fires into an El Morro wall and saves screenshots).
 
 ## Music (made in code, no sound file)
-- **The tune:** "Cumbia de la Frontera", an original instrumental cumbia with the sound of a fantasy adventure, written for this game (D major,
-  100 BPM). A 4-bar intro, then an 80-bar loop of 3 min 12 s: ocarina, horn, accordion and clarinet lead over congas, maracas, bass and ukulele, with
-  harp, strings, a soft march and kettledrums. The notes are in `src/audio/music/tune.ts` as text, the instruments in `instruments.ts` (about 95
-  short clips, 14 MB of memory, made on the device after the first tap), the mix in `band.ts`.
+- **The tune:** "Palomitas de la Cordillera", an original instrumental written for this game (E minor and G major, 125 BPM): dry, bouncing
+  synthesizer pops over a huayno's gallop, with quena, two zampoñas that take turns left and right, charango, bombo and a plucked synth bass. A
+  4-bar intro, then a 96-bar loop of 3 min 4 s. The notes are in `src/audio/music/tune.ts` as text, the instruments in `instruments.ts` (about 65
+  short clips, 7 MB of memory, made on the device after the first tap), the mix in `band.ts`. No noise instruments (güiro, maracas, snare,
+  cymbals): they sounded scratchy. The two earlier tunes, a cumbia and its adventure version, are in the git history (PRs 118 and 122).
 - **When it plays:** from the first tap or key, in the menu, on the map and in first person, with an audio clock of its own (`index.ts`). It is
   scheduled about three seconds ahead, so a slow frame doesn't break it, and it stops while the tab is hidden and goes on from the same note.
 - **Under the game:** the volume button turns it down and mutes it too. It drops by up to 5 dB while a battle is loud, and is softer in first
