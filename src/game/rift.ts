@@ -94,14 +94,14 @@ export class Rifts {
   /** Lanes: over its landing spot. */
   private lane(e: Enemy): Flight {
     const g = this.g, T = RIFT.td, track = this.spot(), at = track.path.at((T.load - 1) / 2 * T.gap), hpMul = Math.max(0.2, e.maxHp / e.data.hp); e.lane = track.lane;
-    g.toast('🛸 Rift Carrier inbound. Shoot it down before it unloads!', '#c79aff'); g.sfx('boss', at.x, at.y);
+    g.toast('🛸 Rift Carrier inbound. Shoot it down before it unloads!', '#c79aff'); g.noise('horn', at.x, at.y, { lift: 12, rate: 0.8 });
     return this.fly0(e, at, { track, hpMul, sites: Array.from({ length: T.load }, (_, i) => track.path.at(i * T.gap)) });
   }
   /** Survival: room for another one? */
   get room() { return this.flights.length < (this.g.overrun?.phoneHost ? 1 : RIFT.ov.max); }
   /** A ship over a point (survival, Last Signal). `hp` = its whole health. */
   launch(at: Vec, hp: number, o: Partial<Flight>): Enemy {
-    const g = this.g, e = g.spawnEnemy(RIFT.ship, 0, 0, 0, 1); e.maxHp = e.hp = Math.round(hp); this.fly0(e, at, o); g.sfx('boss', at.x, at.y); return e;
+    const g = this.g, e = g.spawnEnemy(RIFT.ship, 0, 0, 0, 1); e.maxHp = e.hp = Math.round(hp); this.fly0(e, at, o); g.noise('horn', at.x, at.y, { lift: 12, rate: 0.8 }); return e;
   }
   /** One step of a ship (Enemy.update; an EMP holds it where it is, cold slows it). */
   fly(e: Enemy, dt: number) {
@@ -121,7 +121,7 @@ export class Rifts {
       }
       g.fx({ kind: 'ring', x: e.x, y: e.y, r: 34, color: '#c79aff', dur: 0.45 }); g.fx({ kind: 'dust', x: e.x, y: e.y, r: 24, color: '#9a8fae', dur: 0.5 });
     }
-    g.sfx('smash', f.x, f.y);
+    g.noise('pod', f.x, f.y, { lift: 0.5 });
   }
   /** Gone without a shot (Last Signal calls it off). */
   dismiss(e: Enemy | null) { if (!e) return; this.flights = this.flights.filter((f) => f.ship !== e); e.alive = false; }

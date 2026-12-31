@@ -33,6 +33,7 @@ import { applyControls, controls, moveZone, place, saveControls, tapButton, thum
 import './perks.css'; // survival perks UI (kept out of perks.ts so the sim can load in node tests)
 import './hud.css'; // HUD polish layer (glass panels, health number, prompts)
 import type { FpSfxName, Game, Listener3d } from '../game/Game';
+import { unitVoice } from '../game/voices';
 import { MANUAL_BONUS, MANUAL_KIT } from '../game/Game';
 import { FLIGHT, unitById, unitLook } from '../data/units';
 import { SCALE } from '../core/scale';
@@ -280,6 +281,8 @@ const WEAK_UP = new THREE.Vector3(0, 1, 0);
 function chipGeo() { const g = new THREE.IcosahedronGeometry(0.1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.35 * Math.sin(x * 61 + y * 43) * Math.cos(z * 57); p.setXYZ(i, x * k * 1.35, y * k * 0.8, z * k); } g.computeVertexNormals(); return g; }
 /** Colours of the pools on the ground: acid, burning ground, honey. */
 const POOL_C = { acid: new THREE.Color(0x7ee02c), fire: new THREE.Color(0xff7a22), honey: new THREE.Color(0xe8ac2a) };
+/** What the hands do with the magazine, heard when it is seen (the times of viewmodelAnim.ts): out, the next one in, the bolt. */
+const RELOAD_CUES: [number, FpSfxName][] = [[0.27, 'magout'], [0.55, 'magin'], [0.74, 'bolt']];
 export class Possess {
   readonly g: Game; obj: Target; isTower = false;
   /** t78: possessing a turned Overrun monster (bite + ability instead of a gun). */
@@ -355,30 +358,13 @@ export class Possess {
     this.g.fpAudio?.shot('scope');
     void this.loadViewmodel().catch(e => console.warn('viewmodel',e));
   }
+  /** How far the reload was on the last frame. */
+  private rlWas = 0;
   weaponSfx(): FpSfxName {
     if (this.kit) return this.kit.weapon === 'sniper_monkey' ? 'marksman' : this.kit.weapon === 'spartan' ? 'rail' : 'rifle';
-    const o = this.obj;
-    if (o instanceof Enemy) return 'bite';
-    if (o instanceof Tower) {
-      const id = o.data.id, pk = o.data.projectile ?? 'bullet';
-      if (id === 'sniper_monkey') return 'marksman';
-      if (id === 'unsc_tank' || pk === 'shell' || pk === 'missile') return 'cannon';
-      if (id === 'unsc_autoturret' || id === 'unsc_flak' || pk === 'flak') return 'chaingun';
-      if (pk === 'rail' || id === 'unsc_rail') return 'rail';
-      if (pk === 'laser' || pk === 'tesla' || pk === 'magic') return 'beam';
-      if (pk === 'bullet') return 'rifle';
-      return 'dart';
-    }
-    const w = o.t(this.g).weapon;
-    if (o.data.vehicle) return w.projectile === 'shell' ? 'cannon' : 'chaingun';
-    if (w.type === 'melee') return 'melee';
-    if (w.beam || w.type === 'energy') return 'beam';
-    if (w.projectile === 'arrow') return 'arrow';
-    if (/musket/i.test(w.name)) return 'musket';
-    if (w.projectile === 'shell') return 'cannon';
-    if (w.projectile === 'dart') return 'dart';
-    if (/smg/i.test(w.name)) return 'smg';
-    return 'rifle';
+    const o = this.obj; if (o instanceof Enemy) return 'bite';
+    if (o instanceof Tower) return this.g.towerVoice(o);
+    const t = o.t(this.g); return unitVoice(o, t.weapon, t.stats.range >= 60);
   }
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
   private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private wormKings!: WormKings; private lobes = new WeakMap<Enemy, Enemy[]>(); private unitMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
@@ -1830,6 +1816,7 @@ export class Possess {
     // poses
     const a = ease(this.adsK), sp = this.sprintK * (1 - a), b = this.gunBase;
     const mg = this.perkKit?.mag, rlp = mg && mg.reloadT > 0 && mg.dur > 0 ? 1 - mg.reloadT / mg.dur : 0, rl0 = this.cfeel.reload(mg?.reloadT ?? 0, mg?.dur ?? 0), rl = this.hands && this.sightGrp ? handReloadPose(rlp, rl0) : rl0, dip = this.cfeel.dip.x * 0.6;
+    for (const [at, n] of RELOAD_CUES) if (rlp >= at && this.rlWas < at) this.g.fpAudio?.shot(n); this.rlWas = rlp;
     const sa = this.sightAim, ax = b.x * (1 - a) + (sa ? sa[0] : 0) * a, ay = b.y * (1 - a) + (sa ? sa[1] : this.sightLine ? -this.sightLine : b.y * F.adsY) * a, // t200: own weapons bring the red dot exactly to the crosshair
       az = b.z * (1 - a) + (sa ? sa[2] : this.sightLine ? -0.195 : b.z * F.adsZ) * a;
     const fig = this.bob, bx = Math.cos(fig) * bobA * (1 - 0.75 * a), by = Math.abs(Math.sin(fig)) * bobA * 1.3 * (1 - 0.75 * a);
@@ -2681,7 +2668,8 @@ export class Possess {
       { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
         this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
         this.punchP.v += rp.cam * a * 30; this.punchY.v += r() * rp.cam * a * 18; }
-      const bit = o instanceof Enemy && !this.isFly ? o.ov.bit ?? '' : null, ws = bit != null && (!bit || bit === 'far') ? 'swing' as FpSfxName : this.weaponSfx(); this.lastSfx = ws; // t240: a miss sounds like one g.fpAudio?.shot(ws);
+      const bit = o instanceof Enemy && !this.isFly ? o.ov.bit ?? '' : null, ws = bit != null && (!bit || bit === 'far') ? 'swing' as FpSfxName : this.weaponSfx(); this.lastSfx = ws; // t240: a miss sounds like one
+      if (!(o instanceof Enemy) || ws === 'swing') g.fpAudio?.shot(ws); // (what your monster does with its body is heard through audio/scout.ts)
       if (o instanceof Enemy) { if (bit === 'hit' || bit === 'kill') { this.hits++; this.hitT = 0.15; g.fpAudio?.shot(bit); if (bit === 'kill') this.kills++; } this.biteCue(bit === 'safe' ? '🛡 Protected' : bit === 'far' ? 'Too far' : ''); }
       else {
       const end = best ? new THREE.Vector3(best.x * S, this.ey(best), best.y * S) : from.clone().addScaledVector(d, Math.min(range, 40, this.wall ? this.wall.dist : Infinity));

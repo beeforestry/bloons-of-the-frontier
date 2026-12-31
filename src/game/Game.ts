@@ -28,6 +28,8 @@ import { BOOST_HP, CRIT, OVERLOAD, RAGE, critChance, overloadCost, overloadMul, 
 import { CONTRACT_BY_ID, SUPPLY_FARM, SUPPLY_WAVE_BONUS, briefUnlocked, contractTowerMul, contractsUnlocked, threatClass, type ContractId } from '../systems/Contracts';
 import { recipeFor, recipeFee, discover, type Recipe } from '../data/recipes';
 import { FLIGHT, UNITS, unitById } from '../data/units';
+import type { Voice } from '../audio/bank';
+import { towerVoice, unitVoice } from './voices';
 import { Melee } from '../systems/Melee';
 import { ENEMIES } from '../data/enemies';
 import { buildWaves } from '../data/waves';
@@ -63,7 +65,7 @@ import { ABILITIES, EMP, HIJACK, NUKE, RALLY, STIM, VET_AURA } from '../data/abi
 /** Anything bugs / acid can hurt. */
 export type Damageable = (Tower | Unit | Building | Barrier) & { takeDamage(g: Game, n: number): void };
 /** t101: first-person (Possess) weapon + foley cues, played only for the local player's possessed tower/troop/monster. */
-export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw' | 'slam' | 'thump' | 'musket' | 'bowdraw' | 'ramrod';
+export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw' | 'slam' | 'thump' | 'musket' | 'bowdraw' | 'ramrod' | Voice;
 export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: boolean, speed: number, heavy: boolean): void;
   volume?(): number;
   cycleVolume?(): number;
@@ -84,6 +86,8 @@ export interface Listener3d { x: number; y: number; z: number; yaw: number; S: n
   hp?: number; walls?: number; roof?: number; touch?: boolean; los?(x: number, y: number, z: number): boolean }
 /** Sounds that can play positionally in first person: weapon reports + world pops / blasts. */
 export type Sfx3dName = FpSfxName | 'creak' | 'lap' | 'pop' | 'splat' | 'explosion' | 'smash' | 'zap' | 'boss' | 'mac' | 'laser' | 'hypno' | 'emp' | 'fuse';
+/** lift = metres over the ground, own = your own weapon (first person plays that by itself), k = louder or softer, rate = higher or lower. */
+export interface NoiseOpts { lift?: number; own?: boolean; k?: number; rate?: number }
 export type AmbientKind = 'morro' | 'cabras';
 export type SfxName = 'select' | 'command' | 'fire' | 'laser' | 'rail' | 'pop' | 'splat' | 'explosion' | 'ability' | 'mac' | 'coin' | 'orb' | 'upgrade' | 'error' | 'fuse' | 'emp' | 'hypno' | 'boss' | 'smash' | 'zap' | 'wave' | 'victory' | 'defeat' | 'radioCall' | 'radioPulse' | 'radioLock';
 export interface Strike { kind: 'mac' | 'heal' | 'nuke'; x: number; y: number; ang: number; t: number; hit: Set<number>; segs: number; owner?: number; /** nuke: the ship, where it stood, who it is meant for, its damage and how far the blast has got (px) */ nuke?: { tw: Tower; x: number; y: number; at: Enemy; dmg: number; r: number }; /** MAC: the exact aimed point (clears terrain there even when the sweep snaps to a lane). */ aim?: Vec }
@@ -261,35 +265,27 @@ export class Game {
   /** WebAudio hook (main.ts wires Sfx); no-op headless. */
   sfxHook: (n: SfxName, x?: number, y?: number) => void = () => {};
   /** Procedural 2D SFX (main.ts wires sfx2d.ts); no-op until wired. */
-  sfx2dFire: (type: string, tier?: number) => void = () => {};
+  sfx2dFire: (type: string, tier?: number, voice?: FpSfxName, x?: number, y?: number) => void = () => {};
   sfx2dDeath: (kind: string) => void = () => {};
   sfx2dCue: (kind: string) => void = () => {};
   /** 2026-11-24: positional first-person sound at map px (lift m above ground). Returns true when first person handled it
    *  (then the flat 2D sound is skipped); false outside first person. own = the local player's possessed shooter. */
   sfx3d: (n: Sfx3dName, x: number, y: number, lift?: number, own?: boolean) => boolean = () => false;
-  /** Which report a tower's shot makes in first person (same mapping as your own gun when possessed). */
-  towerVoice(tw: Tower): FpSfxName {
-    const id = tw.data.id, pk = tw.data.projectile ?? 'bullet';
-    if (id === 'sniper_monkey') return 'marksman';
-    if (id === 'unsc_tank' || pk === 'shell' || pk === 'missile') return 'cannon';
-    if (id === 'unsc_autoturret' || id === 'unsc_flak' || pk === 'flak') return 'chaingun';
-    if (pk === 'rail' || id === 'unsc_rail') return 'rail';
-    if (pk === 'laser' || pk === 'tesla' || pk === 'magic') return 'beam';
-    if (pk === 'bullet') return 'rifle';
-    return 'dart';
-  }
-  /** Tower shot sound: positional in first person (skipped for your own possessed tower), else the 2D tick. */
-  private towerShotSfx(tw: Tower) {
-    const own = !!tw.manual && tw.manual.pid === this.localPid;
+  /** Any sound of the game world, on the map and in first person alike (main.ts wires it). Without a place it is heard everywhere. */
+  noiseHook: (n: Sfx3dName, x?: number, y?: number, o?: NoiseOpts) => void = () => {};
+  noise(n: Sfx3dName, x?: number, y?: number, o?: NoiseOpts) { this.noiseHook(n, x, y, o); }
+  /** Which report a tower's shot makes (the same when you play it yourself). */
+  towerVoice(tw: Tower): FpSfxName { return towerVoice(tw); }
+  /** Tower shot sound: positional in first person (skipped for your own possessed tower), else on the map. */
+  private towerShotSfx(tw: Tower, second = false) {
+    const own = !!tw.manual && tw.manual.pid === this.localPid, n = towerVoice(tw, second);
     const lift = tw.data.id === 'unsc_beacon' ? 9.5 : 2.7;
-    if (!this.sfx3d(this.towerVoice(tw), tw.x, tw.y, lift, own)) this.sfx2dFire(tw.data.id, tw.tier);
+    if (!this.sfx3d(n, tw.x, tw.y, lift, own && !second)) this.sfx2dFire(tw.data.id, tw.tier, n, tw.x, tw.y);
+    if (tw.t.combat?.global && n === 'missile') this.noise('satlink', tw.x, tw.y, { lift: 6 }); // the shot across the whole map: the link comes first
   }
-  /** Troop shot (AI or a teammate possessing it): first person only — troops have no 2D shot sound. */
+  /** Troop shot (AI, yours on the map, or a teammate possessing it). */
   private unitShotSfx(u: Unit, w: UnitTier['weapon'], ranged: boolean) {
-    const own = !!u.manual && u.manual.pid === this.localPid;
-    const n: FpSfxName = !ranged || w.type === 'melee' ? 'melee' : u.data.vehicle ? (w.projectile === 'shell' ? 'cannon' : 'chaingun') : w.beam || w.type === 'energy' ? 'beam'
-      : w.projectile === 'arrow' ? 'arrow' : w.projectile === 'shell' ? 'cannon' : w.projectile === 'dart' ? 'dart' : /smg/i.test(w.name) ? 'smg' : /musket/i.test(w.name) ? 'musket' : 'rifle';
-    this.sfx3d(n, u.x, u.y, u.data.flies ? FLIGHT.m : u.data.vehicle ? 2.2 : 1.4, own);
+    this.noise(unitVoice(u, w, ranged), u.x, u.y, { lift: u.data.flies ? FLIGHT.m : u.data.vehicle ? 2.2 : 1.4, own: !!u.manual && u.manual.pid === this.localPid });
   }
   /** t101: first-person audio (set by main.ts; null in headless tools). */
   fpAudio: FpAudio | null = null;
@@ -614,14 +610,14 @@ export class Game {
   launchNuke(tw: Tower): boolean {
     const at = pickTarget(this.enemies, tw, 1e6, TargetingMode.Strong, { hitsAir: true, hitsGround: true, antiAir: true }) ?? this.enemies.find((e) => e.alive), c = tw.t.combat; if (!at || !c?.nuke) return false;
     this.strikes.push({ kind: 'nuke', x: at.x, y: at.y, ang: 0, t: 0, hit: new Set(), segs: 0, owner: tw.owner, nuke: { tw, x: tw.x, y: tw.y, at, dmg: c.nuke * overloadMul(this.overload) * (1 + tw.buffs.totals.dmgPct), r: 0 } });
-    this.towerShotSfx(tw); this.shake(6); this.toast('☢ Nuke launched!', '#ffb35a'); return true;
+    this.noise('nukeup', tw.x, tw.y, { lift: 6 }); this.shake(6); this.toast('☢ Nuke launched!', '#ffb35a'); return true;
   }
   private stepNuke(s: Strike, dt: number) {
     const n = s.nuke!;
     if (s.t < NUKE.fall) { if (n.at.alive && s.t < NUKE.fall - 0.35) { const k = Math.min(1, dt * 6); s.x += (n.at.x - s.x) * k; s.y += (n.at.y - s.y) * k; } return; } // it follows its target almost to the end
     if (!s.segs) {
       s.segs = 1; const R = NUKE.core * SCALE.range; this.curOwner = s.owner ?? 0;
-      this.shake(SHAKE_CAP); this.shock(s.x, s.y, R * 3.2, 1.1); this.sfx('mac', s.x, s.y); this.sfx('explosion', s.x, s.y);
+      this.shake(SHAKE_CAP); this.shock(s.x, s.y, R * 3.2, 1.1); this.noise('nuke', s.x, s.y); this.sfx('explosion', s.x, s.y);
       this.blastTerrain(s.x, s.y, R * 0.6, 999);
       if (!this.isWaterAt(s.x, s.y)) this.decals.push({ x: s.x, y: s.y, r: R * 0.55, ang: Math.random() * 6, t: 0 });
     }
@@ -776,7 +772,7 @@ export class Game {
       for (let i = 0; i <= 8; i++) { const f = i / 8; this.hurtFriendlies(e.x + (x2 - e.x) * f, e.y + (y2 - e.y) * f, 26, k.attackDamage / 4); }
       this.fx({ kind: 'beam', x: e.x, y: e.y - e.data.radius * 0.4, x2, y2, color: '#ff3355', width: 14, dur: 0.35 });
       this.fx({ kind: 'boom_fire', x: tgt.x, y: tgt.y, r: 40, dur: 0.4 });
-      this.sfx('laser', e.x, e.y);
+      this.noise('h_laser', e.x, e.y, { lift: 3 });
     } else if (style === 'bombs') {
       for (let i = 0; i < 3; i++) {
         const bx = tgt.x + rand(-50, 50), by = tgt.y + rand(-50, 50);
@@ -789,7 +785,7 @@ export class Game {
       this.hurtFriendlies(e.x, e.y, r, k.attackDamage);
       this.fx({ kind: 'ring', x: e.x, y: e.y, r, color: '#c9b48a', dur: 0.6 });
       this.fx({ kind: 'dust', x: e.x, y: e.y + 10, r: r * 0.8, color: '#a8926a', dur: 0.7 });
-      this.shake(12); this.shock(e.x, e.y, r * 1.5, 0.6); this.sfx('smash', e.x, e.y);
+      this.shake(12); this.shock(e.x, e.y, r * 1.5, 0.6); this.noise('h_smash', e.x, e.y, { lift: 0.5 });
     }
     if (this.stats.bossAttacks % 3 === 1) this.voice('Under attack!');
     return true;
@@ -909,7 +905,7 @@ export class Game {
   }
   private quietBee = false;
   towerFire(tw: Tower, targets: Enemy[], c: CombatStats, shotNo: number, weak?: { zone: HitOpts['zone']; zoneUid: number }) {
-    if (!this.quietBee) this.towerShotSfx(tw);
+    if (!this.quietBee) this.towerShotSfx(tw, shotNo >= 900 && !!c.secondary);
     const type = tw.data.damageType ?? 'sharp';
     const kind = tw.data.projectile ?? 'dart';
     const muzzle = { x: tw.x + Math.cos(tw.aim) * 18, y: tw.y - 14 + Math.sin(tw.aim) * 12 };
@@ -942,7 +938,6 @@ export class Game {
         this.fx({ kind: 'text', x: tgt.x, y: tgt.y - 26, text: 'CHOMP!', color: '#c6ff6a', dur: 0.8 });
       } else tgt.takeDamage(this, dmg0, 'melee', tw, hit);
       for (const tgt of targets) this.fx({ kind: 'splat', x: tgt.x, y: tgt.y, r: 20, color: '#8fdc5a', dur: 0.3 });
-      this.sfx('splat', tw.x, tw.y);
       return;
     }
     if (tw.data.hitscan) {
@@ -1384,7 +1379,7 @@ export class Game {
     if (type === 'explosive' || type === 'fire') {
       this.blastTerrain(x, y, r, dmg);
       if (r >= 70) { this.shake(r / 14, true); this.shock(x, y, r * 1.4, 0.4); }
-      if (r >= 45) this.sfx('explosion', x, y);
+      if (r >= 45) this.sfx('explosion', x, y); else if (type === 'explosive' && r >= 14) this.noise('grenade', x, y);
     }
     if (look === 'acid') { this.fx({ kind: 'dust', x, y, r, color: '#8fe03a', dur: 0.5 }); this.fx({ kind: 'ring', x, y, r, color: '#b6ff4a', dur: 0.4 }); }
     else this.fx({ kind: look, x, y, r, dur: look === 'blast' ? 0.95 : 0.35 });
@@ -1416,7 +1411,7 @@ export class Game {
     this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: ang, speed: 800, damage: dmg, type: w.type, pierce: 1 + u.pkPierce, splash: w.splash, hitsAir: w.hitsAir, hit }));
   }
   lobAcid(from: Enemy, target: Damageable, dmg: number) {
-    this.acids.push({ x: from.x, y: from.y - 30, tx: target.x, ty: target.y, t: 0, target, dmg });
+    this.acids.push({ x: from.x, y: from.y - 30, tx: target.x, ty: target.y, t: 0, target, dmg }); this.noise('h_spit', from.x, from.y, { lift: 3, rate: 0.75 });
   }
   stompUnits(e: Enemy, dmg: number) {
     for (const u of this.units) if (u.alive && !u.garrison && !u.isWorker && !u.data.flies && dist2(u, e) < (e.data.radius + 18) ** 2) u.takeDamage(this, dmg, { x: e.x, y: e.y, k: 'blast', e });

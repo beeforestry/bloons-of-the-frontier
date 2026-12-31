@@ -15,6 +15,7 @@ import type { DamageType, EnemyData, HitOpts, Vec } from '../core/types';
 import { nextId, rand, dist, dist2 } from '../core/math';
 import { ENEMIES, totalLeak, totalStrength } from '../data/enemies';
 import { SMOKE } from '../overrun/data';
+import { deathVoice, pitchOf, roarVoice } from '../game/voices';
 import type { Game } from '../game/Game';
 import { KNOCK } from '../systems/Boosts';
 
@@ -362,7 +363,7 @@ export class Enemy {
       const sb = hit?.shieldBreak ?? 1, take = Math.min(this.shield, amount * sb);
       this.shield -= take; amount -= take / sb; this.hitFlash = 0.08;
       g.dmgNumber(this.x, this.y - d.size * 0.4, take, '#7fe8ff', false, this.uid);
-      if (this.shield <= 0) { this.shieldDown = true; g.fx({ kind: 'pop', x: this.x, y: this.y, r: d.size * 0.6, color: '#7fe8ff', dur: 0.35 }); g.sfx('pop'); }
+      if (this.shield <= 0) { this.shieldDown = true; g.fx({ kind: 'pop', x: this.x, y: this.y, r: d.size * 0.6, color: '#7fe8ff', dur: 0.35 }); }
       if (amount <= 0.001) { elemOnHit(g, this, raw, type, hit); if (hit?.up && this.alive) upPost(g, this, raw, hit); return take; }
     }
     if (this.armor > 0 && this.empT <= 0 && this.el.steamT <= 0) {
@@ -514,7 +515,9 @@ export class Enemy {
     // 2026-11-24: in first person the pop / splat plays from where the enemy died
     const dc = d.bossKit || d.boss ? 'boss' : this.deathCause();
     const n3 = dc === 'boss' ? 'explosion' : dc === 'shock' ? 'zap' : d.family === 'bloon' ? 'pop' : 'splat';
-    if (!g.sfx3d(n3, this.x, this.y, d.boss ? 3 : d.air ? 6 : 0.9)) g.sfx2dDeath(dc);
+    const own = dc === 'normal' ? deathVoice(d) : null; if (own) g.noise(own, this.x, this.y, { lift: d.air ? 6 : 0.9, rate: pitchOf(d) });
+    else if (!g.sfx3d(n3, this.x, this.y, d.boss ? 3 : d.air ? 6 : 0.9)) g.sfx2dDeath(dc);
+    if (d.boss) g.noise(roarVoice(d.id), this.x, this.y, { lift: 3, rate: 0.82, k: 0.9 });
     g.fx({ kind: d.family === 'bloon' ? 'pop' : 'splat', x: this.x, y: this.y, r: d.size * 0.5, color: d.color, dur: d.boss ? 0.7 : 0.3, ...(d.family === 'bloon' ? { balloon: d.id } : {}) });
     if (d.dropChance && Math.random() < d.dropChance) g.spawnPickup(this.x, this.y, d.boss ? 60 : 10 + Math.round(d.bounty));
   }

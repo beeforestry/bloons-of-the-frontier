@@ -89,7 +89,7 @@ export class Leviathans {
     const g = this.g, S = this.S, r = LEVI.footM / S, ov = g.overrun; this.stats.steps++;
     g.fx({ kind: 'dust', x: f.x, y: f.y, r: r * 2.4, color: '#b59c7a', dur: 0.9 }); g.shock(f.x, f.y, r * 2.6, 0.45);
     const me = ov ? ov.me?.unit?.alive ? ov.me.unit : ov.me?.enemy : g.units.find((u) => u.alive && u.manual) ?? g.towers.find((t) => t.alive && t.manual), near = me ? dist(me, f) * S : Infinity;
-    if (near < 90) { g.shake(9 * (1 - near / 95)); g.fpAudio?.shot('step', 7 * (1 - near / 100)); } if (!g.fpAudio || !me) g.sfx('smash', f.x, f.y);
+    if (near < 90) { g.shake(9 * (1 - near / 95)); } g.noise('giantstep', f.x, f.y, { lift: 0.3 });
     if (!g.isClient && !e.ally) this.crush(e, f, r);
   }
   private crush(e: Enemy, f: Vec, r: number) {
@@ -105,6 +105,6 @@ export class Leviathans {
     for (const o of [...g.obstacles]) if (o.alive && hit(o, 30)) { g.clearObstacle(o); this.stats.other++; n++; }
     const parked = g.parked.length; g.parked = g.parked.filter((p) => !hit(p, 14)); if (g.parked.length < parked) { this.stats.other++; n++; g.fx({ kind: 'boom_fire', x: f.x, y: f.y, r: 50, dur: 0.5 }); }
     g.blocks.blast(f.x, f.y, r * 1.5, 420);
-    if (n) { g.fx({ kind: 'text', x: f.x, y: f.y - 26, text: 'CRUSHED', color: '#ffb35a', dur: 0.8 }); g.sfx('smash', f.x, f.y); }
+    if (n) { g.fx({ kind: 'text', x: f.x, y: f.y - 26, text: 'CRUSHED', color: '#ffb35a', dur: 0.8 }); g.noise('collapse', f.x, f.y, { lift: 0.8, k: 0.8 }); }
   }
 }

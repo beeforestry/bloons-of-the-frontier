@@ -4,6 +4,7 @@
  *
  * The game should call set2dSfxSettings() when its existing audio preferences change,
  * and call unlock2dSfx() from an existing user gesture (e.g. Start/Resume).
+ * Shots, hits and everything else with a place on the map live in Sfx.ts (map()); this file keeps deaths and cues.
  * Event hooks are deliberately single-call APIs.
  */
 
@@ -260,95 +261,6 @@ function burst(ctx: AudioContext, voice: ActiveVoice, start: number, opts: Noise
   };
   src.start(at);
   src.stop(at + dur + 0.002);
-}
-
-function strHash(input: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-/** Known combat towers get a hand-tuned family/pitch; unknown ids keep the hash timbre. */
-const FIRE_VOICE: Record<string, { family: number; base: number }> = {
-  dart_monkey: { family: 0, base: 420 },
-  boomerang_monkey: { family: 1, base: 360 },
-  ninja_monkey: { family: 0, base: 560 },
-  sniper_monkey: { family: 3, base: 240 },
-  wizard_monkey: { family: 4, base: 520 },
-  super_monkey: { family: 2, base: 880 },
-  glue_slinger: { family: 5, base: 280 },
-  tesla_coil: { family: 2, base: 1400 },
-  arcane_obelisk: { family: 4, base: 430 },
-  solar_pea_fusion: { family: 4, base: 640 },
-  gatling_cherry_bomber: { family: 3, base: 260 },
-  flame_melon_mortar: { family: 3, base: 180 },
-  star_emperor: { family: 4, base: 700 },
-  repeater_gatling: { family: 1, base: 480 },
-  langstrom_beebox: { family: 5, base: 340 },
-  chomper: { family: 5, base: 160 },
-  hypno_shroom: { family: 4, base: 300 },
-  unsc_autoturret: { family: 1, base: 400 },
-  unsc_rail: { family: 3, base: 200 },
-  unsc_flak: { family: 3, base: 300 },
-  unsc_tank: { family: 3, base: 140 },
-  unsc_destroyer: { family: 3, base: 110 },
-  unsc_beacon: { family: 2, base: 720 },
-};
-
-/**
- * Each tower ID gets a reproducible timbre: different pitch, waveform,
- * chirp direction, rhythmic transient, and optional noise layer.
- * Upgrade tiers add harmonics without lengthening the attack significantly.
- * Use the game's stable tower type ID, not an instance ID.
- */
-export function playTowerFire(type: string, upgradeTier = 0): void {
-  const id = type.trim().toLowerCase() || 'unknown';
-  const allocation = beginVoice(`fire:${id}`, 21, 0);
-  if (!allocation) return;
-  const { ctx, voice, start } = allocation;
-  const hash = strHash(id);
-  const curated = FIRE_VOICE[id];
-  const family = curated?.family ?? hash % 6;
-  const base = curated?.base ?? (180 + ((hash >>> 6) % 500));
-  const tier = clamp(Math.floor(upgradeTier), 0, 5);
-  const rich = tier / 5;
-  const shapes: OscillatorType[] = ['sine', 'triangle', 'square', 'sawtooth', 'triangle', 'sine'];
-  const falls = [0.42, 0.78, 1.43, 0.5, 1.75, 0.63];
-  const durations = [0.09, 0.13, 0.08, 0.18, 0.12, 0.1];
-  const hz = base * (family === 4 ? 1.3 : 1);
-  tone(ctx, voice, start, {
-    hz,
-    duration: durations[family],
-    volume: 0.105 + 0.02 * rich,
-    shape: shapes[family],
-    fall: falls[family],
-    attack: 0.004,
-  });
-  if (tier >= 1) {
-    tone(ctx, voice, start, {
-      hz: hz * (family % 2 ? 1.5 : 2),
-      duration: durations[family] * 0.7,
-      volume: 0.026 + 0.022 * rich,
-      shape: 'sine',
-      fall: falls[family] * 0.95,
-    });
-  }
-  if (tier >= 3) {
-    tone(ctx, voice, start, {
-      hz: hz * 2.7,
-      duration: 0.055,
-      delay: 0.01,
-      volume: 0.022 + 0.018 * rich,
-      shape: 'triangle',
-      fall: 0.8,
-    });
-  }
-  if (family === 2 || family === 3 || tier >= 5) {
-    burst(ctx, voice, start, { duration: 0.032 + rich * 0.012, volume: 0.018 + rich * 0.016, highpass: 900 });
-  }
 }
 
 /** One distinct short sound for each 2D enemy kill/elemental death. */
