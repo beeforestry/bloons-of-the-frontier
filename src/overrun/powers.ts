@@ -40,7 +40,7 @@ export class Powers {
   private hurt(o: Unit | Tower, dmg: number, by?: HurtBy) { if (!this.ov.host) return; if (!(o instanceof Unit)) { o.takeDamage(this.g, by?.slay ? 1e6 : dmg); return; } if (o.takeDamage(this.g, dmg, by) > 0) { const p = this.ov.player(o.squad.owner); if (p) { p.hurtT = 0; this.ov.medals.hurt(p); } } }
 
   /** t237: boss `e` is gathering its big blow: show where (told to the others by the host, Sync 'pow' 3). */
-  warn(e: Enemy, dur: number, n?: 3) { this.warns = this.warns.filter((w) => w.e !== e); this.warns.push({ e, t: dur, dur, n }); act(e, POWER[e.data.id + (n ?? 1)], this.g.time, dur); this.g.sfx('smash', e.x, e.y); }
+  warn(e: Enemy, dur: number, n?: 3) { this.warns = this.warns.filter((w) => w.e !== e); this.warns.push({ e, t: dur, dur, n }); act(e, POWER[e.data.id + (n ?? 1)], this.g.time, dur); } // (heard through audio/scout.ts, like every attack)
   /** Where that blow lands: a circle, or (len) a strip from x, y along ang, r to each side. */
   zone(w: Warn): { x: number; y: number; r: number; ang: number; len: number } {
     const e = w.e, A = BOSS_ABIL, id = e.data.id, worms = id === 'boss_worms', at = id === 'bile_titan' ? this.px(A.acidAheadM) : 0;
@@ -71,7 +71,7 @@ export class Powers {
   }
   private blow(x: number, y: number, m: number, dmg: number, by: HurtBy) {
     const g = this.g, r = this.px(m); this.strike(dmg, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b && this.step1(o, x, y) < 5, by); g.blocks.blast(x, y, r, dmg);
-    g.fx({ kind: 'boom', x, y, r, dur: 0.45, look: 'earth' }); g.shock(x, y, r * 1.2, 0.3); g.sfx('smash', x, y); this.quake(x, y, 6, 30);
+    g.fx({ kind: 'boom', x, y, r, dur: 0.45, look: 'earth' }); g.shock(x, y, r * 1.2, 0.3); this.quake(x, y, 6, 30);
   }
   /** The way out of a danger zone for someone standing in it (radians), or null. */
   wayOut(u: { x: number; y: number }, extraM: number): number | null {
@@ -113,7 +113,7 @@ export class Powers {
       }
       case 'boss_worms1': { // t243: the three giants whip down ahead of it
         const L = px(KING.lashM), w = px(KING.lashR), at0 = { x: e.x, y: e.y }; this.strike(A.smashDmg, (o, b) => { const dx = o.x - at0.x, dy = o.y - at0.y, al = dx * ca + dy * sa; return al > -b && al < L + b && Math.abs(dy * ca - dx * sa) < w + b && this.step1(o, e.x, e.y) < 5; }, { x: e.x, y: e.y, k: 'blast', e, slay: true });
-        for (const m of [5, 8.5, 12]) { const c = at(m); g.blocks.blast(c.x, c.y, px(3), A.smashDmg); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(2.4), color: '#a89478', dur: 0.6, look: 'earth' }); g.fx({ kind: 'splat', x: c.x, y: c.y, r: 20, color: '#8a0d13', dur: 0.4 }); } g.shock(at(8).x, at(8).y, px(5), 0.3); g.sfx('smash', e.x, e.y); this.quake(e.x, e.y, 7, 34); break;
+        for (const m of [5, 8.5, 12]) { const c = at(m); g.blocks.blast(c.x, c.y, px(3), A.smashDmg); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(2.4), color: '#a89478', dur: 0.6, look: 'earth' }); g.fx({ kind: 'splat', x: c.x, y: c.y, r: 20, color: '#8a0d13', dur: 0.4 }); } g.shock(at(8).x, at(8).y, px(5), 0.3); this.quake(e.x, e.y, 7, 34); break;
       }
       case 'boss_worms2': this.ov.shed(e, KING.shed); g.fx({ kind: 'splat', x: e.x, y: e.y, r: 34, color: '#8a0d13', dur: 0.5 }); break;
       case 'bile_titan2': this.hatch(e, 'scavenger', 4, 2.6); break;
@@ -145,7 +145,7 @@ export class Powers {
       for (const o of [...g.prey.filter((u) => u.alive && u.dropT <= 0), ...g.towers.filter((t) => t.alive && !t.disabled)]) { const d = dist(o, to); if (d < bd) { bd = d; to = o; } }
     } else to = this.ov.nearest(e) ?? { x: e.x + ca * this.px(30), y: e.y + sa * this.px(30) };
     const d = Math.min(THROW.reachM, Math.hypot(to.x - x, to.y - y) * S), t = THROW.base + d / THROW.v, h = standH(g.map, to.x, to.y) + 0.25;
-    this.lobs.push({ id: this.nextId++, k: 'rock', x, y, z, vx: (to.x - x) / t, vy: (to.y - y) / t, vz: (h - z) / t + LOB.rock.g * t / 2, t: 9, e }); g.sfx('smash', e.x, e.y);
+    this.lobs.push({ id: this.nextId++, k: 'rock', x, y, z, vx: (to.x - x) / t, vy: (to.y - y) / t, vz: (h - z) / t + LOB.rock.g * t / 2, t: 9, e });
   }
   private marks = new Map<number, { x: number; y: number; dur: number }>();
   /** t237: where the boulders in the air will come down, for everyone to see. */
@@ -192,7 +192,7 @@ export class Powers {
   /** t237: a wasp's gob of acid, thrown at where `u` stands (so moving dodges it). */
   spit(e: Enemy, u: Unit) {
     const m = this.g.map, z = (e.ov.alt ?? standH(m, e.x, e.y) + 4) - 0.2, d = Math.max(1, dist(e, u) * this.ov.S), t = d / WASP.spitV, a = Math.atan2(u.y - e.y, u.x - e.x), v = this.px(WASP.spitV);
-    this.lobs.push({ id: this.nextId++, k: 'spit', x: e.x, y: e.y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: (standH(m, u.x, u.y) + 0.4 - z) / t + LOB.spit.g * t / 2, t: 6, e }); this.g.sfx('ability', e.x, e.y);
+    this.lobs.push({ id: this.nextId++, k: 'spit', x: e.x, y: e.y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: (standH(m, u.x, u.y) + 0.4 - z) / t + LOB.spit.g * t / 2, t: 6, e }); this.g.noise('h_spit', e.x, e.y, { lift: 5 });
   }
   /** t236: a charmed monster throws bees, a boulder or bombs at the hive: they fly like ones a shield sent back. */
   send(k: 'bee' | 'rock' | 'bomb', e: Enemy, to: { x: number; y: number }, i: number) {
@@ -213,7 +213,7 @@ export class Powers {
     const r = this.px(this.ov.bodyM(e) + STOMP.reachM), side = this.px(this.ov.bodyM(e) * 0.4) * ov.foot, x = e.x - Math.sin(e.ang) * side, y = e.y + Math.cos(e.ang) * side;
     g.fx({ kind: 'dust', x, y, r: r * (run ? 0.8 : 0.55), color: '#b59c7a', dur: 0.5, look: 'step' }); if (run) g.shock(x, y, r * 1.1, 0.3);
     const me = this.ov.me, mine = me?.enemy === e, near = mine ? 0 : me?.unit ? dist(me.unit, e) * this.ov.S : 99;
-    if (near < 22) { g.shake((run ? 5 : 2.5) * (1 - near / 24)); g.fpAudio?.shot('step', (run ? 5 : 3) * (1 - near / 26)); }
+    if (near < 22) { g.shake((run ? 5 : 2.5) * (1 - near / 24)); } g.noise('heavystep', x, y, { lift: 0.2, k: run ? 1.7 : 1.2, rate: 0.85 });
     if (this.ov.host) this.stats.stompHits += this.strike(run ? st.run : st.walk, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b && this.step1(o, x, y) < 2.5, { x: e.x, y: e.y, k: 'blast', e }); // not through the wall they stand on
   }
 
@@ -256,7 +256,7 @@ export class Powers {
     for (const t of [...g.towers]) if (t.alive && !t.disabled) touch(t, g.towerRadius(t.data.id) * this.ov.S, 3.4);
     if (!hit) return; act(e, 'ram', g.time);
     this.stats.rams += hit; v[0] *= -0.35; v[1] *= -0.35; v[2] = Math.max(1.5, v[2] * -0.4);
-    g.sfx('smash', e.x, e.y); this.quake(e.x, e.y, 7); g.shock(e.x, e.y, this.px(R * 1.3), 0.35);
+    this.quake(e.x, e.y, 7); g.shock(e.x, e.y, this.px(R * 1.3), 0.35);
   }
   /** An AI squadmate's blimp: cruises over the walls to the nearest survivor, dives to ram, climbs away and comes round again. */
   drive(e: Enemy, dt: number, k: number) {
@@ -296,7 +296,7 @@ export class Powers {
     if (l.k === 'shell') { this.ov.medals.land(l.x, l.y, l.pid ?? -1); g.fx({ kind: 'boom', x: l.x, y: l.y, r, dur: 0.6 }); g.shock(l.x, l.y, r * 1.4, 0.4); g.sfx('explosion', l.x, l.y); this.quake(l.x, l.y, 7, 34); return; }
     if (l.k === 'spit') { // hurts at face value, like any ordinary bug's bite
       if (l.back) this.pay(l.x, l.y, r, 200, l.pid!); else this.strike(P.dmg * HORDE.bite * Math.min(2.2, l.e?.ov.biteK ?? 1), (o, b) => Math.hypot(o.x - l.x, o.y - l.y) < r + b && this.step1(o, l.x, l.y) < 3, { x: l.x - l.vx * 0.3, y: l.y - l.vy * 0.3, k: 'shot', e: l.e });
-      g.fx({ kind: 'acid', x: l.x, y: l.y, r, dur: 0.5 }); return;
+      g.fx({ kind: 'acid', x: l.x, y: l.y, r, dur: 0.5 }); g.noise('h_splash', l.x, l.y, { lift: 0.3 }); return;
     }
     this.stats.booms++; if (l.back) this.pay(l.x, l.y, this.px(MELEE.backR), MELEE.back, l.pid!); else {
       const by: HurtBy = { x: l.x - l.vx * 0.3, y: l.y - l.vy * 0.3, k: 'blast', e: l.e }, under = l.k === 'rock' ? this.px(1.2) : -99, d = (o: Unit | Tower) => Math.hypot(o.x - l.x, o.y - l.y), near = (o: Unit | Tower) => this.step1(o, l.x, l.y) < 5;
@@ -304,7 +304,7 @@ export class Powers {
       this.strike(P.dmg, (o, b) => d(o) < r + b && d(o) >= under + b && near(o), by);
     }
       g.fx({ kind: l.k === 'rock' ? 'dust' : 'boom', x: l.x, y: l.y, r, dur: 0.5, ...(l.k === 'rock' ? { color: '#a89478', look: 'earth' as const } : {}) }); if (l.k === 'rock') g.shock(l.x, l.y, r * 1.2, 0.35);
-      g.sfx(l.k === 'rock' ? 'smash' : 'explosion', l.x, l.y); this.quake(l.x, l.y, l.k === 'rock' ? 5 : 3, 18);
+      if (l.k === 'rock') g.noise('h_smash', l.x, l.y, { lift: 0.5 }); else g.sfx('explosion', l.x, l.y); this.quake(l.x, l.y, l.k === 'rock' ? 5 : 3, 18);
   }
   // ------------------------------------------------------------------ t214: thrown back
   /** A raised shield in the way of something thrown: off it flies, where its bearer looks. */

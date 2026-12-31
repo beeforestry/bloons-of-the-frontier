@@ -52,7 +52,7 @@ export class Nests {
     e.maxHp = e.hp = Math.round(NEST.hp * (1 + NEST.hpProg * ov.prog) * (1 + NEST.hpMate * (ov.crew() - 1))); e.ov.spawnT = NEST.open; e.ov.mother = e.uid; // its own mother: neither it nor its brood holds up the horde
     const m = Math.round(dist(who, at) * ov.S), dir = WAYS[Math.round(((Math.atan2(at.y - who.y, at.x - who.x) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
     ov.say(`🕳 A hive nest broke open ${m} m ${dir}. Blow it up to stop its bugs!`);
-    g.fx({ kind: 'dust', x: at.x, y: at.y, r: ov.px(3), color: '#8a6a44', dur: 0.9 }); g.shake(6); g.sfx('smash', at.x, at.y); return e;
+    g.fx({ kind: 'dust', x: at.x, y: at.y, r: ov.px(3), color: '#8a6a44', dur: 0.9 }); g.shake(6); g.noise('h_erupt', at.x, at.y, { lift: 0.5 }); return e;
   }
   /** Host: a nest's own step: a brood now and then. */
   tend(e: Enemy, dt: number) {
@@ -61,7 +61,7 @@ export class Nests {
     let own = 0; for (const o of ov.mobs) if (o.alive && o !== e && o.ov.mother === e.uid) own++;
     const n = Math.min(NEST.brood + (ov.prog > 0.5 ? 1 : 0), (ov.phoneHost ? NEST.ownPhone : NEST.own) - own);
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, r = ov.px(2.4), b = ov.spawnMob(i === 2 || (i === 1 && ov.prog > 0.25 && Math.random() < 0.5) ? 'hunter' : 'scavenger', ov.landNear({ x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r }), 1); b.ov.mother = e.uid; b.ov.pay = 0.6; b.ang = a; this.stats.hatched++; }
-    if (n > 0) { this.g.fx({ kind: 'splat', x: e.x, y: e.y, r: 30, color: '#e8a83a', dur: 0.4 }); this.g.sfx('splat', e.x, e.y); }
+    if (n > 0) { this.g.fx({ kind: 'splat', x: e.x, y: e.y, r: 30, color: '#e8a83a', dur: 0.4 }); this.g.noise('h_hatch', e.x, e.y, { lift: 0.8 }); }
   }
   /** Host: it was destroyed. */
   blown(e: Enemy) {

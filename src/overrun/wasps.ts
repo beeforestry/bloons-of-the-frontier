@@ -29,7 +29,7 @@ export class Wasps {
       // in from afar, then round and round; each at its own distance, half of them the other way about
       const R = WASP.ringM + (e.uid % 4) * 0.9, off = Math.max(-1, Math.min(1, (d - R) / 4)), a = to + (e.uid % 2 ? 1 : -1) * (Math.PI / 2) * (1 - Math.abs(off)) + (off < 0 ? Math.PI : 0); wx = Math.cos(a); wy = Math.sin(a);
       if (d < 26 && v.abilCd <= 0 && s.t > 0.6 && sees()) { v.abilCd = WASP.spitEvery * (0.8 + Math.random() * 0.5); this.stats.spits++; ov.powers.spit(e, u); }
-      if (s.t <= 0) { if (d < WASP.diveM && sees()) { s.mode = 'rear'; s.t = WASP.rearS; g.sfx('ability', e.x, e.y); } else s.t = 0.4; }
+      if (s.t <= 0) { if (d < WASP.diveM && sees()) { s.mode = 'rear'; s.t = WASP.rearS; g.noise('c_wing', e.x, e.y, { lift: 5, k: 1.6, rate: 1.3 }); } else s.t = 0.4; }
     } else if (s.mode === 'rear') { // the tell: it hangs still and leans back, then goes for where you stand now
       wx = -Math.cos(to) * 0.35; wy = -Math.sin(to) * 0.35; goal = alt + 1;
       if (s.t <= 0) { s.mode = 'dive'; s.t = 1.5; this.stats.dives++; s.ax = u.x + Math.cos(to) * ov.px(1.5); s.ay = u.y + Math.sin(to) * ov.px(1.5); s.az = chest; }

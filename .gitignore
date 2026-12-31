@@ -27,3 +27,4 @@ data/osm/cache/
 
 # open-asset pipeline download cache (re-downloadable)
 .cache-open-assets/
+.sounds/
