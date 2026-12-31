@@ -25,11 +25,15 @@ const ROWS: [group: string, rows: [GfxKey, string, string, 1 | 2 | 3][]][] = [
   ]],
   ['Water and effects', [
     ['water', 'Sea waves and reflections', 'Swell, foam and the sky in the water', 2],
+    ['thin', 'Light through leaves and wings', 'Leaves, balloons and wings glow against the sun', 1],
     ['puddles', 'Puddles and damp stone', 'After the rain: standing water that mirrors the sky', 1],
     ['particles', 'Full particles', 'Smoke, sparks, sea spray and debris', 2],
   ]],
   ['Camera', [
     ['grade', 'Cinematic colour', 'ACES tones, warm sun, cool haze in the distance', 1],
+    ['rays', 'God rays', 'Sunlight in the air, cut into shafts by towers, palms and walls', 2],
+    ['dof', 'Depth of field', 'Soft edges while you aim down the sights', 2],
+    ['motion', 'Motion blur', 'When you turn fast. Off unless you switch it on', 2],
     ['lens', 'Lens', 'Vignette and a little film grain', 1],
     ['dynres', 'Adaptive resolution', 'Fewer pixels when the frame rate drops', 1],
   ]],
