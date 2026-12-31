@@ -34,7 +34,7 @@ const W = {
   bounce: 0.42, crawlFric: 0.16, regroup: 0.75, // landing after a blast; seconds on the ground before a thrown worm belongs to the heap again
 };
 /** Deep crimson to blood red, a few with a pinker hide. */
-const PALETTE = [0x5e070d, 0x74090f, 0x8a0d13, 0x9d1218, 0x6a0b14, 0xae1a1d, 0x7f0a16, 0xa52a26, 0x500609];
+const PALETTE = [0x5e0d10, 0x701014, 0x7e1518, 0x8b1c1d, 0x64111a, 0x96292a, 0x73121a, 0x9a3a33, 0x4c0b0f];
 
 // Heights around each swarm: a scrolling window of world-aligned cells, so moving only samples the new edge.
 const HN = 32, HC = 0.2, HI = 1 / HC;
@@ -519,23 +519,26 @@ function bendVertex(m: THREE.Material, depth: boolean) {
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
     // the instance matrix is still a true capsule transform (any other shader draws a straight body); here it only carries the chord
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#undef USE_INSTANCING\n#include <common>\nattribute vec4 aT0, aT1, aS0, aS1;${depth ? '' : '\nvarying vec3 vWorm; varying vec3 vWormT;'}`);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#undef USE_INSTANCING\n#include <common>\nattribute vec4 aT0, aT1, aS0, aS1;${depth ? '' : '\nvarying vec3 vWorm; varying vec3 vWormT; varying vec2 vWormO;'}`);
     if (depth) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `${BEND}\n vec3 transformed = wP + wO * wR * wK;`);
-    else sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `${BEND}\n vec3 objectNormal = normalize(wO * max(wK, 0.02) + wT * (wCap - (r1 - r0) / wL * wK));\n vWorm = vec3(wt, mix(aS0.w, aS1.w, wt), wCap); vWormT = normalMatrix * wT;`)
+    else sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `${BEND}\n vec3 objectNormal = normalize(wO * max(wK, 0.02) + wT * (wCap - (r1 - r0) / wL * wK));\n vWorm = vec3(wt, mix(aS0.w, aS1.w, wt), wCap); vWormT = normalMatrix * wT; vWormO = position.xz;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = wP + wO * wR * wK;');
   };
 }
 
 /** Wet raw flesh: low roughness under a clear film of slime, fine rings around the body, darker where other worms lie on top. */
 function wormMaterial(low: boolean): THREE.MeshStandardMaterial {
-  const m = low ? new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0 }) : new THREE.MeshPhysicalMaterial({ roughness: 0.3, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.16, specularIntensity: 0.9 });
+  const m = low ? new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0 }) : new THREE.MeshPhysicalMaterial({ roughness: 0.38, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.2, specularIntensity: 0.8 });
   bendVertex(m, false); const bent = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     bent.call(m, sh, r);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorm; varying vec3 vWormT;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorm; varying vec3 vWormT; varying vec2 vWormO;')
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
         float wPh = vWorm.x * ${(6.2832 * 4).toFixed(4)}, wFade = clamp(1.3 - fwidth(wPh) * 0.55, 0.0, 1.0), wGr = 0.5 + 0.5 * cos(wPh);
-        diffuseColor.rgb *= 1.0 - 0.34 * wGr * wGr * wFade;`)
+        diffuseColor.rgb *= 1.0 - 0.42 * wGr * wGr * wFade;
+        { // t266: the great ones' hide, small: a dark saddle on every ring of its back, a raw paler belly
+          float wBk = smoothstep(0.1, 0.62, vWormO.x + 0.12 * sin(vWormO.y * 9.0 + floor(wPh / 6.2832) * 2.4)), wBe = smoothstep(0.25, 0.95, -vWormO.x);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.34, 0.30, 0.42), wBk * (1.0 - 0.75 * wGr * wFade)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15 + vec3(0.07, 0.03, 0.022), wBe); }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + normalize(vWormT) * sin(wPh) * 0.2 * wFade);')
       .replace('#include <aomap_fragment>', /* glsl */`#include <aomap_fragment>
         { float wAo = vWorm.y; 

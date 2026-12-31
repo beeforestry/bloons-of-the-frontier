@@ -911,7 +911,10 @@ A patched balloon skull on vines that floats down the lane. All of its rules are
 - A new survival boss, for the hive's AI and for players who turn: a heap of worms as big as a car with three giant fanged worms rearing out of it, 21,000 health when played, seen from behind.
 - Every 8 % of its health lost tears a swarm off (at most 14 alive, 8 when a phone hosts). The pieces are mobs of their own: they hunt whoever is closest, survivor or tower, and split again when nearly dead. When the King falls it bursts into five more. Its heap shrinks with every piece.
 - **Bite** (click), **Worm lash** (Q: 12 m ahead, kills), **Shed swarms** (R), **Eruption** (F: worms burst out of the ground where you point). Numbers: `KING` in `src/overrun/data.ts`; drawing: `src/fps/wormKing.ts` over the fluid heap of `wormSwarm.ts`.
-- Test: `tests/e2e_wormking.mjs [tropical|morro]`; online in `tests/e2e_hiveai_mp.py`.
+- **Looks** (t266): one body for both views. `src/game/kingPose.ts` says where three giants with heads and two bends of others are this frame: they sway, rear back and strike, break out of the ground (2 s) and, when he dies, thrash, fall and sink (4.6 s). Nothing in the rules reads it; damage, health and timing are what they were.
+  First person skins `assets/solid/worm_king.glb` (453 KB, `lite` 119 KB) along it; the map strings pictures of his rings and heads, seen from above in 16 headings, along the same line (`src/render/kingArt.ts`, `assets/v3/worm_king_top.webp`, 644 KB, loaded when the first one comes). Until a file is here the older heap is drawn.
+  Swarms wear the same hide. Making them: `art_src/worm_king` (`model.py`, then `pack.mjs` for first person, `sheet.py` and `packtop.py` for the map, `portrait.py` for the menus).
+- Test: `npm run test:wormking` (no browser needed), `tests/e2e_wormking.mjs [tropical|morro]`; online in `tests/e2e_hiveai_mp.py`.
 
 ### AI enemies (t242)
 - **AI enemies** (0 to 7) in the survival menu and in an online room put AI players on the hive's side. They rise as monsters (one of them as a boss at most), hunt with their abilities, and rise again after every fall. They take no seat on the team and never hold the boss place against a person.

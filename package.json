@@ -65,6 +65,7 @@
     "test:antitank": "tsx tests/antitank_unit.ts",
     "test:sounds": "npx tsx tests/sounds_unit.ts",
     "sounds": "npx tsx tests/sounds_unit.ts --wav",
+    "test:wormking": "npx tsx tests/worm_king_unit.ts",
     "test:troops": "npx tsx tests/troops_unit.ts",
     "test:skyranger": "npx tsx tests/skyranger_unit.ts",
     "test:leviathan": "esbuild tests/leviathan_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/leviathan_unit.mjs && node node_modules/.cache/leviathan_unit.mjs",
