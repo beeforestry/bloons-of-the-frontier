@@ -60,7 +60,7 @@ with sync_playwright() as p:
         for m, t in (('tropical', 'sunset'), ('tropical', 'morning'), ('tropical', 'night'), ('tropical', 'day')):
             menu(pg, 'survival', '?fpq=low'); pg.select_option('#ov-map', m); pg.select_option('#ov-bots', '0'); pg.select_option('#ov-time', t); pg.click('#ov-solo'); pg.click('.ov-pick[data-cls=marine]')
             until(pg, "window.__possess?.cur?.worldReady", 60000); pg.evaluate("() => { __overrun.noSpawn(true); __overrun.killMobs(); }"); time.sleep(3)
-            n = pg.evaluate("() => { const c = __possess.cur, s = c.scene; return { night: !!c.night, stars: !!s.getObjectByName('stars'), lamps: !!s.getObjectByName('lamps'), sun: c.sun.color.getHexString(), undead: c.vm.undead ?? 0, amb: 1 }; }"); L = light(pg)
+            n = pg.evaluate("() => { const c = __possess.cur, s = c.scene; return { night: !!c.night, stars: !!s.getObjectByName('stars')?.visible, lamps: !!s.getObjectByName('lamps'), sun: c.sun.color.getHexString(), undead: c.vm.undead ?? 0, amb: 1 }; }"); L = light(pg)
             warm = pg.evaluate("() => { const s = __possess.cur.sun, d = __possess.cur.sunDir; return { warm: s.color.r / Math.max(0.01, s.color.b), high: d.y, east: d.x > 0 }; }")
             if t in ('sunset', 'morning'): check(warm['warm'] > 1.3 and warm['high'] < 0.45 and warm['east'] == (t == 'morning'), f'{t}: a low warm sun, {"east" if warm["east"] else "west"} ({warm})')
             check(n['night'] == (t == 'night') and n['stars'] == n['night'] and n['lamps'] == n['night'], f'first person on {m}, {t}: {n} brightness {L:.0f}')
