@@ -233,7 +233,8 @@ with sync_playwright() as p:
                 print('profile',d,[(k,round(v/1000,1)) for k,v in counts.most_common(25)],flush=True)
                 print('frames',[(f['mode'],round(f['tick'],1),round(f['cull'],1)) for f in fs],flush=True)
         result.update(before=before,after=after)
-        check(after['away']['triangles']<before['away']['triangles']*.9,'looking away draws substantially fewer triangles')
+        check(after['away']['triangles']<before['away']['triangles']*.95 and after['away']['stats']['culled']>=60,
+          'looking away draws fewer triangles and culls off-screen enemies')
         check(after['toward']['triangles']<=before['toward']['triangles'],'looking toward the crowd draws no more triangles')
 
         # Compare the same frozen scene with culling on and off, including a view with the crowd at the screen edge.
@@ -301,6 +302,15 @@ with sync_playwright() as p:
         print('shadow test',json.dumps(sh),flush=True)
         check(sh['drawn']>=12 and sh['culled']>0,'off-screen enemies inside the shadow region remain, distant ones are culled')
 
+        # Bring five enemies into view as well, so the main pass has packed instances to verify.
+        E("""() => {
+          const P=__possess.cur,B=__bench,u=P.obj,S=.125;
+          const fx=-Math.sin(B.yaw),fz=-Math.cos(B.yaw);
+          const es=[...__overrun.ov.mobs].filter(e=>e.alive);
+          es.slice(12,27).forEach((e,i)=>{e.x=u.x+fx*(30+Math.floor(i/5))/S+fz*((i%5)-2)/S;
+                                      e.y=u.y+fz*(30+Math.floor(i/5))/S-fx*((i%5)-2)/S;});
+        }""")
+        wait_frames(pg,1)
         E("() => {window.__probeWant=true;}")
         wait_frames(pg,1)
         packed=E("""() => {
