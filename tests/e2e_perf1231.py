@@ -360,6 +360,8 @@ with sync_playwright() as p:
 
     if args.shot:
         pg.set_viewport_size({'width':1100,'height':700})
+        # Resume so the screenshot shows the game rather than the pause menu.
+        E("""() => {const b=document.getElementById('pm-resume');if(b)b.click();} """)
         wait_frames(pg,3)
         pg.wait_for_timeout(800)
         wait_frames(pg,2)

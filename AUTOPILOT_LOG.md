@@ -511,3 +511,42 @@ Remaining effects to bring onto the same pooled system: bee drones/stings, glue/
 Remaining effects to bring onto the same pooled system: bee drones/stings, glue/goo, frost/ice, poison/acid/bile, healing/buffs, shields and vine barriers, webs, worm swarm bursts, boss deaths/abilities, tower place/upgrade, coin pickup, EMP, stim, reactor/orbital plasma, water splashes, dust (other than explosion dust), death effects, and dragon fire breath if dragons exist.
 
 **Ideas for next time.** Continue (a) with frost/ice, poison/acid/bile and glue/goo, or with tower placement, upgrades and coin pickups. Avoid overlapping Claude's `feat/hive-attacks` branch when working on bees.
+
+
+## 2026-12-31 — (P1) Performance: first-person enemy culling (shipped)
+
+**What shipped.** First person now skips drawing instanced enemies that are outside both the camera view and the sun's shadow region. Previously no per-instance camera culling existed in \`Possess.ts\` or \`enemies3d.ts\` (only distance-based LODs). The view is widened and each enemy gets a bounding sphere around its whole body with room for walking and attack animation. Compact arrays, including colours and animation attributes, are used only during drawing; the original data is restored immediately afterwards. No gameplay, simulation or multiplayer changes; night lights are unchanged. \`?cull=0\` disables it for comparison. Occlusion behind El Morro's walls is deferred to P1b.
+- Main: \`494fdb7\`; gh-pages: \`373d985\`; live bundle: \`assets/index-ByLkakgT.js\`. Live site and bundle return 200. Previous hashed bundles and \`.nojekyll\` preserved.
+- Live screenshot: \`/workspace/bof_shots/2026-12-31/live_el_morro_game.png\`.
+
+**Before / after.** El Morro first person, 120 enemies (40 each of scavengers, hunters and chargers) grouped 30–37 m from the player, high quality, noon. Counts are per ordinary frame, excluding periodic wide shadow-map refreshes. Before and after alternate in the same frozen scene.
+
+| View | Draw calls before → after | Triangles before → after | Update ms before → after |
+|---|---|---|---|
+| Toward crowd | 157 → 157 | 2,163,425 → 2,163,425 | 23.8 → 32.4 |
+| Away from crowd | 231 → 231 | 4,186,467 → 3,871,735 (−314,732, −7.5%) | 21.6 → 21.1 |
+
+Small, consistent gain when looking away: 78 of 120 enemies were culled; the other 42 remained inside the sun's shadow region. Update time is the first-person tick plus culling; it varied widely on this software-rendered box, while culling itself took about 0.1–0.3 ms. These are not phone/PC FPS. An earlier run with the crowd 45–52 m away saved 6 draw calls and about 485,000 triangles looking away. A trial that switched arrays separately for the shadow and camera passes was worse and was discarded.
+
+**TRELLIS.2 / HF_TOKEN.** Quota not used; HF_TOKEN was not used because the performance queue takes priority.
+
+**Claude since 2026-12-30 07:57 UTC.** Shader/day-night performance work, foot troops in every survival mode (#102), gun hands (#103), Leviathan and free tower placement (#104, #106, #101), crowds (#95), squad spacing (#105), new 3D unit models (#107), camera effects (#108), subsurface light (#109), troop faces (#110), weapon/unit sounds (#111), Anti-Tank Trooper (#112) and sound levels (#113).
+
+**Tests.** \`npm run typecheck\`, \`npm run validate\`, \`BASE=/bloons-of-the-frontier/ npm run build\`: PASS. \`tests/e2e_perf1231.py\`: PASS locally; toward, screen-edge and away images were identical with culling on and off, shadow casters were retained, and original instance data was restored. Core \`e2e_t53\` (\`--no-shots\`) and \`e2e_t97\`: PASS locally. Live: \`e2e_perf1231.py --quick\`, \`e2e_t53 --no-shots\` and \`e2e_t97\`: PASS.
+
+### Performance queue
+- **P1** — Camera culling of first-person enemy instances, preserving shadow casters — **done (2026-12-31)**.
+- **P1b** — Cull scenery and enemies fully hidden behind El Morro's walls, accounting for destroyed walls — **next**.
+- **P2** — Lighter distance-only far LOD versions for the heaviest enemies, troops, towers and scenery lacking LODs; near models unchanged — **pending**.
+- **P3** — Proposed: extend the same instance culling to allied troops and other off-screen instanced crowds — **pending**.
+- **P4** — Proposed: reduce draw calls by merging static scenery and props that share materials — **pending**.
+- **P5** — Proposed: profile and reduce the per-frame CPU cost of synchronizing large crowds into first person — **pending**.
+
+**Instagram reel tech systems.** Unchanged.
+- (a) Effects — second deploy shipped; **not DONE** until the remaining effects listed on 2026-12-30 are covered.
+- (b) Recast Navigation — done/in progress by Claude.
+- (c) Terrain and vegetation — done/in progress by Claude.
+- (d) Destructible terrain — done/in progress by Claude.
+- (e) Jolt Physics — done/in progress by Claude.
+
+**Ideas for next time.** Do P1b with conservative wall occlusion, keeping destruction in mind. Then P2. Cache culling results if revisiting separate camera and shadow passes, to avoid repacking the arrays several times per frame.
