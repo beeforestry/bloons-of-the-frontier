@@ -70,7 +70,7 @@ async function boot() {
   startGamepad(); startBack(); steadyPage();
   // the music starts with the first tap or key, in the menu already, and follows the volume button
   music.setVolume(Number(LS.get('bof.vol') ?? '0.35')); music.listen(); musicButton(document.getElementById('btn-menu-music')!, (n) => `Music: ${n}`);
-  { const b = document.getElementById('btn-music')!; musicButton(b, () => '🎵'); music.onChange(() => { b.classList.toggle('on', music.level > 0); b.classList.toggle('hushed', music.level === 0); b.title = `Music: ${MUSIC_NAMES[music.level].toLowerCase()} (click for on, soft or off)`; b.setAttribute('aria-label', `Music: ${MUSIC_NAMES[music.level]}`); }); }
+  { const b = document.getElementById('btn-music')!; musicButton(b, () => '♫'); music.onChange(() => { const n = MUSIC_NAMES[music.level] + (music.playing ? ', playing' : ''); b.classList.toggle('on', music.level > 0); b.classList.toggle('hushed', music.level === 0); b.title = `Music: ${n.toLowerCase()} (click for on, soft or off)`; b.setAttribute('aria-label', `Music: ${n}`); }); }
   for (const id of ['topbar', 'layout', 'bottombar']) document.getElementById(id)!.inert = true;
   // Dev-time upgrade-rule validation (also enforced in `npm run build`).
   const issues = validateAll();

@@ -25,7 +25,9 @@ export class Music {
   }
   /** f runs now and at every change, until it answers false */
   onChange(f: () => boolean | void) { this.subs.push(f); f(); }
-  setLevel(v: MusicLevel) { this.level = v; try { localStorage.setItem(KEY, String(v)); } catch { /* */ } if (this.wanted) this.wake(); else this.rest(0.25); this.subs = this.subs.filter((f) => f() !== false); }
+  setLevel(v: MusicLevel) { this.level = v; try { localStorage.setItem(KEY, String(v)); } catch { /* */ } if (this.wanted) this.wake(); else this.rest(0.25); this.tell(); }
+  private said = false;
+  private tell() { this.said = this.playing; this.subs = this.subs.filter((f) => f() !== false); }
   /** the volume button: 0 = muted */
   setVolume(v: number) { this.volume = Math.max(0, v); if (!this.c) return; if (this.wanted) this.wake(); else this.rest(0.1); }
   private get wanted() { return this.level > 0 && this.volume > 0 && !document.hidden; }
@@ -43,6 +45,7 @@ export class Music {
   }
   private rest(fade: number) {
     const c = this.c; if (!c) return; clearInterval(this.timer); this.timer = 0; clearTimeout(this.stopping); this.out!.gain.cancelScheduledValues(c.currentTime); this.out!.gain.setTargetAtTime(0, c.currentTime, Math.max(0.005, fade / 4));
+    if (this.said) this.tell();
     const stop = () => { this.stopping = 0; if (!this.wanted) void c.suspend().catch(() => undefined); }; if (fade > 0) this.stopping = window.setTimeout(stop, fade * 1000); else stop();
   }
   /** Makes the instruments one note at a time while the page has nothing else to do: first what the opening needs, then the rest. */
@@ -54,6 +57,7 @@ export class Music {
     const c = this.c!; if (c.state !== 'running') return; this.out!.gain.setTargetAtTime(this.gain, c.currentTime, 0.25); if (!this.ready) return;
     if (this.next < c.currentTime + 0.02) this.next = c.currentTime + 0.12; // the first bar, or the page was stuck: start the bar cleanly instead of cramming it
     while (this.next < c.currentTime + AHEAD) this.next = this.band!.play(this.bar++, this.next);
+    if (!this.said) this.tell();
   }
   get playing() { return !!this.c && this.c.state === 'running' && this.bar > 0 && this.timer > 0; }
   /** tests */
