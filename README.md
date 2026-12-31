@@ -113,6 +113,17 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   `MuzzleSmoke`). Tests: `npx tsx tests/unit_viewmodelAnim.ts`, `npm run test:feel` (36 checks),
   `node tests/shots_feel.mjs` (fires into an El Morro wall and saves screenshots).
 
+## Music (made in code, no sound file)
+- **The tune:** "Cumbia de la Frontera", an original instrumental cumbia for this game (G major, 100 BPM). A 4-bar intro, then an 80-bar loop
+  of 3 min 12 s: marimba, accordion, clarinet and flute take turns over güiro, congas, bass and ukulele. The notes are in `src/audio/music/tune.ts`
+  as text, the instruments in `instruments.ts` (about 60 short clips, 9 MB of memory, made on the device after the first tap), the mix in `band.ts`.
+- **When it plays:** from the first tap or key, in the menu, on the map and in first person, with an audio clock of its own (`index.ts`). It is
+  scheduled about three seconds ahead, so a slow frame doesn't break it, and it stops while the tab is hidden and goes on from the same note.
+- **Under the game:** the volume button turns it down and mutes it too. It drops by up to 5 dB while a battle is loud, and is softer in first
+  person, while paused and after the match ends.
+- **On, Soft or Off:** the 🎵 button in the top bar, the pause menus and the main menu. Saved as `bof.music`.
+- **Checks:** `npm run test:music`.
+
 ## Audio mix (all procedural WebAudio, no sound files)
 - **Buses** (`src/audio/mix.ts`): your own gun and steps, world sounds (positional shots, pops and blasts), the vehicle engine,
   the ambience bed and UI ticks each get their own gain bus. Everything goes through the volume button's master gain, then a

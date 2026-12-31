@@ -754,7 +754,7 @@ export class Hud {
    *  and a landscape-phone layout when the viewport is short and narrow. */
   private compactTopbar() {
     const more = document.getElementById('hud-more')!, btn = document.getElementById('btn-more')!, sp = document.getElementById('btn-speed')!;
-    const items = ['#scrap-stat', '#pop-stat', '#tech-stat', '#energy-stat', '#orbs-stat', '#crit-stat', '#ovl-stat', '#btn-auto', '#btn-pause', '[data-speed="1"]', '[data-speed="2"]', '[data-speed="4"]', '#btn-sfx', '#btn-voice', '#btn-bug'].map((q) => document.querySelector<HTMLElement>('#topbar ' + q)).filter((e): e is HTMLElement => !!e);
+    const items = ['#scrap-stat', '#pop-stat', '#tech-stat', '#energy-stat', '#orbs-stat', '#crit-stat', '#ovl-stat', '#btn-auto', '#btn-pause', '[data-speed="1"]', '[data-speed="2"]', '[data-speed="4"]', '#btn-sfx', '#btn-music', '#btn-voice', '#btn-bug'].map((q) => document.querySelector<HTMLElement>('#topbar ' + q)).filter((e): e is HTMLElement => !!e);
     const marks = items.map((e) => { const c = document.createComment('hud-slot'); e.before(c); return c; });
     const powers = document.getElementById('powers')!, tray = document.getElementById('dock-tray')!, chrome = document.getElementById('dock-chrome')!;
     const bottom = document.getElementById('bottombar')!, side = document.getElementById('side')!, layout = document.getElementById('layout')!;

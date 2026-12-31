@@ -334,6 +334,8 @@ body.role-invader #tower-cards, body.role-invader #faction-tabs, body.role-invad
 #pause-menu { position: absolute; top: 14%; left: 50%; transform: translateX(-50%); z-index: 8; background: #10161cf0; border: 1px solid #ffffff2a; border-radius: 12px; padding: 14px 18px; display: flex; flex-direction: column; gap: 9px; min-width: 240px; box-shadow: 0 8px 30px #0008; }
 #pause-menu[hidden] { display: none; }
 #pause-menu h2 { margin: 0 0 2px; font-size: 18px; text-align: center; }
+#pause-menu { max-height: 84%; overflow-y: auto; box-sizing: border-box; }
+#btn-music.hushed { opacity: .5; filter: grayscale(1); }
 .pm-set { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .seg { display: flex; gap: 4px; }
 .seg .btn { flex: 1; }

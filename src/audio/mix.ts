@@ -141,6 +141,12 @@ export class Mix {
   }
 
   private meters: { pre: AnalyserNode; post: AnalyserNode; buf: Float32Array<ArrayBuffer> } | null = null;
+  /** How loud the game's own sounds are now (rms of the last ~43 ms, as if the volume were full): the music steps back by it. */
+  loud() {
+    const v = this.master.gain.value; if (v < 0.01) return 0; if (!this.ear) { this.ear = this.ctx.createAnalyser(); this.ear.fftSize = 2048; this.master.connect(this.ear); }
+    this.ear.getFloatTimeDomainData(this.earBuf); let e = 0; for (const x of this.earBuf) e += x * x; return Math.sqrt(e / this.earBuf.length) / v;
+  }
+  private ear: AnalyserNode | null = null; private earBuf = new Float32Array(2048);
   /** tests: peak |sample| before the limiter and after the trim over the last ~43 ms (analysers made on first call). */
   peaks() {
     if (!this.meters) { const pre = this.ctx.createAnalyser(), post = this.ctx.createAnalyser(); pre.fftSize = post.fftSize = 2048; this.master.connect(pre); this.trim.connect(post); this.meters = { pre, post, buf: new Float32Array(2048) }; }
