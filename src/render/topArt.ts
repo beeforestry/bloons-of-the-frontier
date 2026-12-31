@@ -57,6 +57,8 @@ export const SCOUT = { ppu: 20, draw: 0.35, throw: 0.2 } as const;
 /** Troopers: poses 0-5 = one stride (px of map walked per stride), 6 = standing and aiming; where the muzzle is (units ahead, to the side, up);
  * room = how much further apart a squad is drawn than it stands, so each of them reads from far (only the picture: the game goes by where they stand). */
 export const TROOP = { ppu: 18, stride: 48, aim: 6, room: 0.6, muzzle: [1.94, -0.3, 2.5] as [number, number, number] } as const;
+/** Troopers with a launcher as well as a rifle (by sprite): 6 = the rifle, 7 = rockets leaving; the end of the rifle. */
+export const TWO_GUNS: Record<string, [number, number, number]> = { antitank: [2.2, 0.61, 2.2] };
 /** Enemies: poses of a stride or a wing beat, px walked per stride (0 = none; beat = wing beats a second), how high it flies (px), how wide it is (map px), map px per unit of
  * the model where its sheet is painted at another size. round = a balloon: it has one picture and only sways. */
 export interface Foe { poses: number; stride: number; beat?: number; fly: number; wide: number; ppu?: number; round?: boolean }

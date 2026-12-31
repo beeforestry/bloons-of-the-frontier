@@ -6,7 +6,7 @@ export interface Controls { spots: Partial<Record<KeyId, Spot>>; look: number; f
 export const KEYS = [
   ['joy', '.ps-joy', 'Move stick', ''], ['fire', '.ps-fire', 'Fire', ''], ['aim', '.ps-tads', 'Aim / shield', ''], ['run', '.ps-tsprint', 'Sprint', ''],
   ['build', '.ps-tbuild', 'Build', ''], ['use', '.ps-tuse', 'Use', ''], ['lamp', '.ps-tlamp', 'Flashlight', ''], ['sword', '.ps-tsword', 'Sword / gun', ''],
-  ['reload', '.pk-treload', 'Reload', 'gun'], ['perks', '.pk-tshop', 'Perks', ''], ['over', '.ps-tover', 'Overhead', 'blade'], ['stab', '.ps-tstab', 'Stab', 'blade'], ['streak', '.sk', 'Streak rewards', ''],
+  ['swap', '.ps-tswap', 'Rockets / AK-47', 'gun'], ['reload', '.pk-treload', 'Reload', 'gun'], ['perks', '.pk-tshop', 'Perks', ''], ['over', '.ps-tover', 'Overhead', 'blade'], ['stab', '.ps-tstab', 'Stab', 'blade'], ['streak', '.sk', 'Streak rewards', ''],
 ] as const;
 export type KeyId = typeof KEYS[number][0];
 const KEY = 'bof.controls', lim = (v: unknown, a: number, b: number, d: number) => (typeof v === 'number' && isFinite(v) ? Math.min(b, Math.max(a, v)) : d);

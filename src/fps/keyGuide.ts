@@ -2,6 +2,7 @@
 // (remembered), then a small "H Controls" chip stays in its place; the pause menu always lists everything.
 export interface KeyCtx {
   who: 'trooper' | 'tower' | 'bug' | 'flyer'; survival: boolean; sword: boolean; knight: boolean; /** t257: a warhammer, not a sword */ hammer?: boolean; canSword: boolean; arm: 'gun' | 'bow' | 'musket' | 'dart'; scope: boolean; night: boolean; breakwater: boolean;
+  /** the Anti-Tank Trooper: is the launcher up? */ rockets?: boolean;
   /** a monster's click, if not a bite */ hit?: string;
   /** names of the powers, in key order */ powers: string[];
 }
@@ -15,9 +16,10 @@ export function keyRows(c: KeyCtx): [string, Row[]][] {
   else if (c.who === 'flyer') fight.push(['Click', 'Drop a bomb']);
   else if (c.sword) fight.push(['Click', c.hammer ? 'Swing (hold: keep swinging)' : 'Slash (hold: keep swinging)'], ['Wheel↑', c.hammer ? 'Slam the ground' : 'Overhead blow'], ['Wheel↓', 'Stab'], ['Right-click', c.knight ? 'Shield, throws shots back' : 'Parry'], ['C', c.knight ? 'Shield bash' : 'Back to your gun']);
   else {
-    fight.push(c.arm === 'bow' ? ['Click', 'Hold to draw, let go to shoot'] : c.arm === 'dart' ? ['Click', 'Throw (hold: keep throwing)'] : ['Click', 'Fire']);
+    fight.push(c.arm === 'bow' ? ['Click', 'Hold to draw, let go to shoot'] : c.arm === 'dart' ? ['Click', 'Throw (hold: keep throwing)'] : ['Click', c.rockets ? 'Six rockets (7 s to load)' : 'Fire']);
+    if (c.rockets != null) fight.push(['Q', c.rockets ? 'Back to the AK-47' : 'Rocket launcher']);
     if (c.scope) fight.push(['Right-click / Shift', 'Scope (hold)']); else if (foot) fight.push(['Right-click', 'Aim (hold)']);
-    if (foot && c.arm === 'gun') fight.push(['R', c.breakwater ? 'Reload / swap at a rack' : 'Reload']); if (c.arm === 'musket') fight.push(['C', 'Bayonet']); else if (c.canSword) fight.push(['C', 'Draw your sword']);
+    if (foot && c.arm === 'gun' && !c.rockets) fight.push(['R', c.breakwater ? 'Reload / swap at a rack' : 'Reload']); if (c.arm === 'musket') fight.push(['C', 'Bayonet']); else if (c.canSword) fight.push(['C', 'Draw your sword']);
   }
   c.powers.forEach((p, i) => fight.push([bug ? (['Q / 1', 'R / 2', 'F / 3'][i]) : i ? String(i + 1) : 'Q / 1', p]));
   if (move.length) out.push(['Move', move]); out.push([bug ? 'Attack' : 'Fight', fight]);

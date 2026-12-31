@@ -10,6 +10,10 @@ import { Faction, type UnitData } from '../core/types';
 const NO_WEAPON = { name: 'Tools', type: 'melee' as const, hitsAir: false };
 const G1 = '#7fd3ff', G2 = '#ffd84a', G3 = '#ff6bf0';
 
+/** The Anti-Tank Trooper's launcher: seconds to load all six tubes, tubes, seconds between two rockets of a volley, px a second a rocket flies, radians a second it bends towards its mark,
+ *  seconds to swap launcher and rifle, and what the troop AI thinks worth a volley: that much health in one target, or that many bodies inside the blast. rifle = the end of his AK on the map: px ahead, to the left, up (x SCALE.sprite). */
+export const ROCKET = { every: 7, tubes: 6, gap: 0.09, speed: 620, turn: 6, swap: 0.35, worthHp: 40, worthN: 3, rifle: [40, 11, 24] } as const;
+
 export const UNITS: UnitData[] = [
   {
     id: 'marine', name: 'Frontier Marines', faction: Faction.UNSC, role: 'troop', sprite: 'marine',
@@ -81,6 +85,25 @@ export const UNITS: UnitData[] = [
         stats: { maxHp: 125, damage: 3, attackRate: 6, range: 145, speed: 88, armor: 4 },
         weapon: { name: 'Battle Rifle', type: 'ballistic', hitsAir: true, hitscan: true, antiAir: true },
         special: { name: 'Frag Volley', every: 5, damage: 18, type: 'explosive', splash: 60 } },
+    ],
+  },
+  {
+    id: 'antitank', name: 'Anti-Tank Trooper', faction: Faction.UNSC, role: 'troop', sprite: 'antitank', blockCap: 4,
+    desc: 'One heavy soldier in thick plate, two weapons. The shoulder launcher empties six rockets into bosses, armour and packs, on the ground or in the air, then loads for 7 seconds. In between he fires his AK-47.',
+    squadSize: 1, maxSquads: 3, cooldown: 12, population: 3, tech: 1, trainTime: 12,
+    tiers: [
+      { name: 'Anti-Tank Trooper', cost: 520, blurb: 'Six rockets every 7 s, AK-47 in between.', visual: { level: 0, scale: 1 },
+        stats: { maxHp: 190, damage: 2.2, attackRate: 6.5, range: 135, speed: 60, armor: 5 },
+        weapon: { name: 'AK-47', type: 'ballistic', hitsAir: true, hitscan: true, antiAir: true },
+        launcher: { name: 'Six-tube launcher', damage: 18, splash: 46, range: 230, every: ROCKET.every, tubes: ROCKET.tubes } },
+      { name: 'Tank Hunter', cost: 560, blurb: 'Stronger warheads, thicker plate.', visual: { level: 1, scale: 1.04, glow: G1 },
+        stats: { maxHp: 260, damage: 3, attackRate: 7, range: 142, speed: 62, armor: 6 },
+        weapon: { name: 'AK-47', type: 'ballistic', hitsAir: true, hitscan: true, antiAir: true },
+        launcher: { name: 'Six-tube launcher', damage: 28, splash: 52, range: 245, every: ROCKET.every, tubes: ROCKET.tubes } },
+      { name: 'Titan Breaker', cost: 1100, blurb: 'Rockets that crack a Titan.', visual: { level: 2, scale: 1.08, glow: G2 },
+        stats: { maxHp: 350, damage: 4.2, attackRate: 7.5, range: 150, speed: 64, armor: 7 },
+        weapon: { name: 'AK-47', type: 'ballistic', hitsAir: true, hitscan: true, antiAir: true, armorPiercing: true },
+        launcher: { name: 'Six-tube launcher', damage: 44, splash: 60, range: 260, every: ROCKET.every, tubes: ROCKET.tubes } },
     ],
   },
   {

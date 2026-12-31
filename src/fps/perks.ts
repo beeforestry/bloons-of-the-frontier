@@ -117,7 +117,7 @@ export const burning = (e: Enemy) => burns.has(e);
 
 // ------------------------------------------------------------------ magazine (first person, local)
 /** Base magazine / reload (s) by survivor class or Breakwater rifle. */
-const MAGS: Record<string, [number, number]> = { marine: [30, 1.7], odst: [40, 1.5], spartan: [60, 2.2], 'bw:marine': [30, 1.7], 'bw:spartan': [12, 2.0], 'bw:sniper_monkey': [5, 2.4] };
+const MAGS: Record<string, [number, number]> = { marine: [30, 1.7], odst: [40, 1.5], spartan: [60, 2.2], antitank: [30, 1.9], 'bw:marine': [30, 1.7], 'bw:spartan': [12, 2.0], 'bw:sniper_monkey': [5, 2.4] };
 export class Mag {
   private away = false; key = ''; size = 0; left = 0; reloadT = 0; dur = 1.7; reloads = 0; dry = 0;
   get on() { return this.size > 0; }

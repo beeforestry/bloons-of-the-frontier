@@ -47,6 +47,9 @@ const MODEL: Partial<Record<ProjectileKind, () => THREE.BufferGeometry>> = {
   missile: () => merge(rod(0.13, 0.13, 1.6, -0.15, 0xe2e6e8, 16), rod(0.13, 0.095, 0.24, 0.77, 0x34383e, 16), rod(0.095, 0.01, 0.26, 1.02, 0x34383e, 16), rod(0.136, 0.136, 0.1, 0.6, 0xc83424, 16), rod(0.135, 0.135, 0.06, -0.32, 0xc83424, 16), rod(0.137, 0.137, 0.12, -0.88, 0x22262b, 16), rod(0.1, 0.065, 0.14, -1.0, 0x3a3f46, 12),
     ...[0, 1, 2, 3].map((i) => part(plate([[-0.2, 0.11], [-0.22, 0.29], [0.0, 0.29], [0.26, 0.11]], 0.008, 0x565c64).rotateX(i * Math.PI / 2), i % 2 ? 0xc83424 : 0x565c64)),
     ...[0, 1, 2, 3].map((i) => part(plate([[-0.92, 0.1], [-1.0, 0.38], [-0.8, 0.38], [-0.56, 0.1]], 0.012, 0x4a5058).rotateX(i * Math.PI / 2), 0x4a5058))),
+  // the Anti-Tank Trooper's: short and slim, olive, a yellow band behind the dark tip, four fins that folded out
+  rocket: () => merge(rod(0.055, 0.055, 0.56, -0.05, 0x5c6446, 10), rod(0.056, 0.056, 0.05, 0.14, 0xd9a92e, 10), rod(0.055, 0.02, 0.17, 0.315, 0x2c3034, 10), rod(0.02, 0.0, 0.06, 0.43, 0x8a9096, 8), rod(0.05, 0.035, 0.07, -0.365, 0x2a2d30, 10),
+    ...[0, 1, 2, 3].map((i) => part(plate([[-0.34, 0.05], [-0.4, 0.17], [-0.3, 0.17], [-0.16, 0.05]], 0.006, 0x3a4036).rotateX(i * Math.PI / 2 + 0.785), 0x3a4036))),
   flak: () => merge(rod(0.09, 0.09, 0.34, 0, 0x3d434b, 8), rod(0.09, 0.0, 0.2, 0.27, 0xc87a30, 8)),
   acid_vial: () => merge(rod(0.15, 0.15, 0.34, -0.06, 0x8dff2a, 10), rod(0.152, 0.152, 0.12, 0.17, 0xe6fff4, 10), rod(0.15, 0.07, 0.1, 0.28, 0xe6fff4, 10), rod(0.07, 0.07, 0.14, 0.4, 0x9a6432, 8)),
   acid_can: () => merge(rod(0.24, 0.24, 0.66, 0, 0x6b7376, 12), rod(0.25, 0.25, 0.2, 0, 0x9cff3a, 12), rod(0.25, 0.25, 0.05, 0.3, 0xffd23a, 12), rod(0.25, 0.25, 0.05, -0.3, 0xffd23a, 12)),
@@ -59,7 +62,7 @@ const LOOK: Record<ProjectileKind, Look> = {
   pea: { c: 0x6dff4a, w: 0.17, len: 1.6, halo: 0.5, a: 0.55, spin: 'roll' }, gpea: { c: 0xff4a4a, w: 0.2, len: 1.8, halo: 0.7, a: 0.6, spin: 'roll' }, seed: { c: 0xd8ff8a, w: 0.09, len: 1.8, halo: 0.3, a: 0.55 },
   shuriken: { c: 0xcfe0ff, w: 0.08, len: 1.6, halo: 0, a: 0.45, spin: 'flat' }, star: { c: 0xffd83a, w: 0.2, len: 2.4, halo: 0.75, a: 0.7, spin: 'flat' }, boomerang: { c: 0xffd9a0, w: 0.1, len: 1.4, halo: 0, a: 0.35, spin: 'flat' },
   ice: { c: 0x8fe0ff, w: 0.16, len: 2, halo: 0.55, a: 0.65 }, glue: { c: 0xa6ff4d, w: 0.15, len: 1.2, halo: 0.35, a: 0.5 }, magic: { c: 0xb050ff, w: 0.24, len: 2.6, halo: 0.95, a: 0.8, spin: 'tumble' },
-  shell: { c: 0xffa040, w: 0.17, len: 2.6, halo: 0.45, a: 0.8, fire: true }, missile: { c: 0xffb060, w: 0.19, len: 2.6, halo: 0.7, a: 0.85, fire: true, smoke: true }, flak: { c: 0xffa040, w: 0.12, len: 3, halo: 0.4, a: 0.8 },
+  shell: { c: 0xffa040, w: 0.17, len: 2.6, halo: 0.45, a: 0.8, fire: true }, missile: { c: 0xffb060, w: 0.19, len: 2.6, halo: 0.7, a: 0.85, fire: true, smoke: true }, rocket: { c: 0xffb060, w: 0.09, len: 1.3, halo: 0.42, a: 0.85, fire: true, smoke: true }, flak: { c: 0xffa040, w: 0.12, len: 3, halo: 0.4, a: 0.8 },
   bullet: { c: 0xffc45a, w: 0.075, len: 3.6, halo: 0.22, a: 1 }, laser: { c: 0xff2a2a, w: 0.14, len: 4, halo: 0.4, a: 1 }, rail: { c: 0x5ab8ff, w: 0.16, len: 6, halo: 0.5, a: 1 }, tesla: { c: 0x6fd0ff, w: 0.14, len: 3, halo: 0.6, a: 1 },
   acid_vial: { c: 0x9cff3a, w: 0.14, len: 1.4, halo: 0.6, a: 0.6, spin: 'tumble' }, acid_spray: { c: 0x9cff3a, w: 0.16, len: 2, halo: 0.3, a: 0.6 }, acid_can: { c: 0x9cff3a, w: 0.2, len: 1.6, halo: 0.8, a: 0.6, spin: 'tumble' }, bee: { c: 0xffd22a, w: 0.04, len: 0.8, halo: 0, a: 0.25 },
 };
@@ -175,7 +178,7 @@ export class ShotFx {
       if (!p.alive) continue; const k = p.o.kind, L = LOOK[k], sc = p.o.scale ?? 1, px = p.x * S, pz = p.y * S;
       let s = this.flying.get(p);
       if (!s) {
-        const x0 = p.origin.x * S, z0 = p.origin.y * S, m = w.muzzle(p.origin.x, p.origin.y), lob = p.o.lob, y0 = m?.y ?? w.h(p.origin.x, p.origin.y) + 1.5;
+        const x0 = p.origin.x * S, z0 = p.origin.y * S, m = w.muzzle(p.origin.x, p.origin.y), lob = p.o.lob, y0 = m?.y ?? w.h(p.origin.x, p.origin.y) + (k === 'rocket' ? 2.05 : 1.5);
         const tg = lob ? { dist: Math.hypot(lob.tx * S - x0, lob.ty * S - z0), y: w.h(lob.tx, lob.ty) + 0.3 } : w.target(p.origin, Math.atan2(p.vy, p.vx)) ?? { dist: 18, y: w.h(p.origin.x + Math.cos(p.angle) * 18 / S, p.origin.y + Math.sin(p.angle) * 18 / S) + 1.2 };
         s = { ox: m ? m.x - x0 : 0, oy: 0, oz: m ? m.z - z0 : 0, x0, z0, y0, y1: tg.y, dist: Math.max(1, tg.dist), blend: Math.min(9, Math.max(1, tg.dist * 0.7)), x: 0, y: y0, z: 0, seen: f, puff: 0, tx: m?.x ?? x0, ty: y0, tz: m?.z ?? z0, dx: lob?.up ? 0 : Math.cos(p.angle), dy: lob?.up ? 1 : 0, dz: lob?.up ? 0 : Math.sin(p.angle) };
         this.flying.set(p, s); s.x = x0 + s.ox; s.z = z0 + s.oz; this.seen[k] = (this.seen[k] ?? 0) + 1;

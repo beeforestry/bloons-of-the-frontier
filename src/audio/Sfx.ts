@@ -9,12 +9,12 @@ import { Mix } from './mix';
 /** 2026-11-24: 2D recipe names that can also play positionally in first person (pops, hits, blasts). */
 const SP_2D = new Set<string>(['pop', 'splat', 'explosion', 'smash', 'zap', 'boss', 'mac', 'laser', 'hypno', 'emp', 'fuse']);
 /** Base loudness per positional voice (before distance): heavy guns carry, darts and pops don't. */
-const SP_LOUD: Record<string, number> = { cannon: 1, explosion: 1, mac: 1, smash: 0.9, boss: 0.9, musket: 0.9, marksman: 0.85, rail: 0.8, chaingun: 0.7, rifle: 0.65, smg: 0.55, beam: 0.5, laser: 0.5,
+const SP_LOUD: Record<string, number> = { cannon: 1, explosion: 1, mac: 1, smash: 0.9, boss: 0.9, musket: 0.9, marksman: 0.85, rail: 0.8, chaingun: 0.7, rocket: 0.85, ak: 0.7, rifle: 0.65, smg: 0.55, beam: 0.5, laser: 0.5,
   zap: 0.5, emp: 0.6, creak: 0.5, lap: 0.32, dart: 0.4, arrow: 0.4, melee: 0.45, bite: 0.45, pop: 0.42, splat: 0.42, hypno: 0.4, fuse: 0.35, hit: 0.3 };
 /** Inverse-distance model reference (m): full level within REF, then REF / d. */
 const SP_REF = 5;
 /** aaa audio: own shots that briefly duck the ambience (depth, release s, optional dip of the world bus) so the report punches through. */
-const OWN_DUCK: Partial<Record<FpSfxName, [number, number, number?]>> = { cannon: [0.55, 0.9, 0.25], musket: [0.4, 0.7, 0.15], marksman: [0.4, 0.7, 0.15], rail: [0.35, 0.6], rifle: [0.12, 0.3], chaingun: [0.1, 0.25], kill: [0.18, 0.4] };
+const OWN_DUCK: Partial<Record<FpSfxName, [number, number, number?]>> = { cannon: [0.55, 0.9, 0.25], musket: [0.4, 0.7, 0.15], marksman: [0.4, 0.7, 0.15], rail: [0.35, 0.6], rifle: [0.12, 0.3], ak: [0.14, 0.3], rocket: [0.3, 0.6, 0.1], chaingun: [0.1, 0.25], kill: [0.18, 0.4] };
 /** world sounds that duck the ambience by their (distance-scaled) loudness */
 const WORLD_DUCK = new Set<string>(['explosion', 'mac', 'smash', 'boss', 'cannon', 'emp']);
 /** close-up foley / feedback that bypasses the world (no muffle, no reverb) */
@@ -161,6 +161,13 @@ export class Sfx {
       case 'marksman': // big supersonic crack, chest thump, long valley echo, then the bolt cycling
         this.burst(0.05, 0.62, 9000, 1.3); this.tone('sine', 125, 32, 0.28, 0.5); this.burst(0.5, 0.14, 1000, 0.6, 0.1); this.burst(0.7, 0.06, 600, 0.6, 0.38);
         this.tone('square', 2300, 1700, 0.025, 0.05, 0.55); this.burst(0.03, 0.08, 5000, 2, 0.56); this.tone('square', 1900, 1500, 0.025, 0.05, 0.7); this.burst(0.03, 0.08, 4200, 2, 0.71); break;
+      // the AK: a flatter, heavier bark than the rifle, with the bolt clattering behind it
+      case 'ak': this.burst(0.045, 0.5, 4300 * j, 1); this.tone('sine', 132 * j, 40, 0.15, 0.44); this.burst(0.05, 0.13, 2100, 2.5, 0.035); this.burst(0.3, 0.14, 1000, 0.7, 0.03); this.burst(0.4, 0.045, 520, 0.6, 0.18); break;
+      // a rocket out of its tube: the kick of the charge, then the motor tearing away
+      case 'rocket': this.burst(0.05, 0.4, 5200 * j, 1); this.tone('sine', 112 * j, 36, 0.2, 0.42); this.burst(0.6, 0.3, 1500 * j, 0.8, 0.02); this.burst(0.75, 0.13, 520, 0.6, 0.05); break;
+      // the launcher: the last rocket seated and the ring locked; coming up on the shoulder or going down
+      case 'tubes': this.burst(0.03, 0.14, 1700, 3); this.tone('triangle', 210, 120, 0.07, 0.16); this.burst(0.03, 0.2, 2600, 3, 0.12); this.tone('square', 1250, 1250, 0.05, 0.03, 0.2); break;
+      case 'swap': this.burst(0.1, 0.1, 900 * j, 1.5); this.burst(0.03, 0.18, 2100 * j, 3, 0.14); this.tone('triangle', 260 * j, 140, 0.06, 0.12, 0.14); break;
       case 'smg': this.burst(0.04, 0.26, 2400 * j, 1); this.tone('triangle', 320 * j, 110, 0.05, 0.12); this.burst(0.03, 0.05, 6000, 3, 0.025); break;
       case 'chaingun': this.burst(0.03, 0.34, 5200 * j, 1.1); this.tone('sine', 130 * j, 55, 0.07, 0.26); break;
       case 'cannon': this.burst(0.1, 0.7, 5000, 1); this.tone('sine', 72, 24, 0.95, 0.72); this.tone('triangle', 48, 22, 1.1, 0.3, 0.02); this.burst(1.0, 0.36, 700, 0.6, 0.05); this.burst(0.8, 0.12, 320, 0.5, 0.45);

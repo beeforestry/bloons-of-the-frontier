@@ -95,7 +95,7 @@ const crowd = (n: number) => (n <= 4 ? n : 4 + (n - 4) * 0.35);
 const BODY_M: Record<string, number> = { boss_leviathan: 8 }; // monster body radius in metres (visual size)
 
 /** AI squadmates' classes, in order (t197: on foot, so they can buy perks and take the fort's stairs). */
-const BOT_CLS = ['odst', 'knight', 'ranger', 'paladin', 'musketeer', 'monkey_soldier', 'spartan', 'marine']; // t257: every troop on foot takes a turn
+const BOT_CLS = ['odst', 'knight', 'antitank', 'ranger', 'paladin', 'musketeer', 'monkey_soldier', 'spartan', 'marine']; // t257: every troop on foot takes a turn
 /** t246: fewest AI survivors when every person plays for the hive. */
 export const SIDE_PREY = 3;
 
