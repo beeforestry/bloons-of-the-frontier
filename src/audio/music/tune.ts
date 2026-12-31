@@ -1,6 +1,7 @@
 // =============================================================================
 // The game's music: "Cumbia de la Frontera", an instrumental cumbia with the sound of a fantasy adventure, written for this game (D major,
-// 100 beats a minute). The tune is our own; only the styles are borrowed. From cumbia: güiro and congas, a bass that climbs root - third -
+// 100 beats a minute). The tune is our own; only the styles are borrowed. From cumbia: congas and maracas (no güiro, it was too scratchy: Dec
+// 31), a bass that climbs root - third -
 // fifth, a ukulele on the off-beats, accordion, clarinet and marimba. From adventure games: an ocarina and a horn with wide, rising melodies,
 // harp, strings, a march on the snare, kettledrums, and the chords that lift (C and B flat on the way home to D).
 // No sound file: instruments.ts makes the notes, band.ts plays them.
@@ -9,7 +10,7 @@
 // =============================================================================
 export const BPM = 100, STEP = 60 / BPM / 4, BAR = STEP * 16;
 export type Pitched = 'marimba' | 'accordion' | 'clarinet' | 'ocarina' | 'horn' | 'strings' | 'harp' | 'bells' | 'timpani' | 'uke' | 'bass';
-export type Drum = 'guiroL' | 'guiroS' | 'maraca' | 'heel' | 'toe' | 'slap' | 'open' | 'tumba' | 'llama' | 'kick' | 'bell' | 'timHi' | 'timLo' | 'snare' | 'crash';
+export type Drum = 'maraca' | 'heel' | 'toe' | 'slap' | 'open' | 'tumba' | 'llama' | 'kick' | 'bell' | 'timHi' | 'timLo' | 'snare' | 'crash';
 export type Inst = Pitched | Drum;
 export interface Note { i: Inst; /** sixteenths from the start of the bar */ s: number; /** midi pitch (0 = a drum) */ m: number; /** length in sixteenths */ d: number; /** how hard, 0..1.2 */ v: number }
 export interface Bar { notes: Note[]; part: string }
@@ -53,21 +54,21 @@ const RUN = '-:16 | -:16 | -:16 | -:16 | -:16 | -:16 | -:16 | -:8 A4:1 B4:1 C#5:
 const CALL = '-:16 | -:16 | D5:3 G5:1 B5:8 -:4 | C#6:3 B5:1 A5:8 -:4';
 
 // ---- the rhythm section: one character per sixteenth -------------------------------------------------------------------------------
-const HITS: Record<string, [Drum, number]> = { L: ['guiroL', 1], s: ['guiroS', 0.7], S: ['guiroS', 1], m: ['maraca', 0.6], M: ['maraca', 1], h: ['heel', 0.7], t: ['toe', 0.7], P: ['slap', 1], o: ['open', 0.8], O: ['open', 1], U: ['tumba', 1], l: ['llama', 0.9], k: ['kick', 1], j: ['kick', 0.6], b: ['bell', 0.75], B: ['bell', 1], r: ['snare', 0.45], R: ['snare', 1], T: ['timHi', 1], i: ['timHi', 0.55], W: ['timLo', 1], X: ['crash', 1] };
+const HITS: Record<string, [Drum, number]> = { m: ['maraca', 0.6], M: ['maraca', 1], h: ['heel', 0.7], t: ['toe', 0.7], P: ['slap', 1], o: ['open', 0.8], O: ['open', 1], U: ['tumba', 1], l: ['llama', 0.9], k: ['kick', 1], j: ['kick', 0.6], b: ['bell', 0.75], B: ['bell', 1], r: ['snare', 0.45], R: ['snare', 1], T: ['timHi', 1], i: ['timHi', 0.55], W: ['timLo', 1], X: ['crash', 1] };
 interface Kit { every: string[]; /** instead of the last bar's */ last?: string[] }
-const GUIRO = 'L.ssL.sSL.ssL.sS', CONGA = 'h.t.P.t.h.t.O.O.', CONGA2 = 'h.t.P.tUh.t.O.OU', LLAMA = '....l.......l...', KICK = 'k.......k.....j.', SHAKE = '..M...M...M...M.', SHAKE2 = 'm.Mmm.Mmm.Mmm.Mm';
+const CONGA = 'h.t.P.t.h.t.O.O.', CONGA2 = 'h.t.P.tUh.t.O.OU', LLAMA = '....l.......l...', KICK = 'k.......k.....j.', SHAKE = '..M...M...M...M.', SHAKE2 = 'm.Mmm.Mmm.Mmm.Mm';
 /** a march under the cumbia */
 const MARCH = 'R..rR.rrR..rR.R.', MARCH2 = 'R.rrR.rrR.rrRrRr';
-const FILL = ['L.ssL.sSL.......', 'h.t.P.t.', '........TiTiT.W.', KICK], FILL2 = [GUIRO, CONGA, 'T..T..T.TiiiTiW.', KICK];
+const FILL = ['h.t.P.t.', '........TiTiT.W.', KICK], FILL2 = [CONGA, 'T..T..T.TiiiTiW.', KICK];
 const KITS: Record<string, Kit> = {
-  soft: { every: ['L.s.L.s.L.s.L.s.', SHAKE, 'h.t...t.h.t.o.o.', 'k.......j.......'], last: ['L.s.L.s.L.......', '........r.r.rrRR', 'k.......j.......'] },
-  sly: { every: [GUIRO, CONGA, LLAMA, KICK, SHAKE], last: [...FILL, SHAKE] },
-  main: { every: [GUIRO, CONGA, LLAMA, KICK, SHAKE, MARCH], last: [...FILL, SHAKE, 'R..rR.rr........'] },
-  full: { every: [GUIRO, CONGA2, LLAMA, KICK, SHAKE2, 'b...b...b...b.b.', MARCH], last: [...FILL2, SHAKE2, MARCH2] },
+  soft: { every: [SHAKE, 'h.t...t.h.t.o.o.', 'k.......j.......'], last: ['........r.r.rrRR', 'k.......j.......'] },
+  sly: { every: [CONGA, LLAMA, KICK, SHAKE], last: [...FILL, SHAKE] },
+  main: { every: [CONGA, LLAMA, KICK, SHAKE, MARCH], last: [...FILL, SHAKE, 'R..rR.rr........'] },
+  full: { every: [CONGA2, LLAMA, KICK, SHAKE2, 'b...b...b...b.b.', MARCH], last: [...FILL2, SHAKE2, MARCH2] },
 };
 /** bar by bar, for the parts where players come in one after another */
-const INTRO: string[][] = [[GUIRO, SHAKE], [GUIRO, SHAKE, CONGA, LLAMA], [GUIRO, SHAKE, CONGA2, LLAMA, KICK], ['L.ssL.sSL.......', CONGA, 'T..T..T.TiTiT.W.', KICK]];
-const BREAK: string[][] = [[GUIRO, SHAKE2, CONGA2, KICK, 'b...b...b...b.b.', 'X...............', MARCH], [GUIRO, SHAKE2, 'h.t.P.tUP.OOU.OU', KICK, 'b...b...b...b.b.'], [GUIRO, SHAKE2, CONGA2, KICK, 'b...b...b...b.b.', '....T.i.T.....T.'], [GUIRO, SHAKE2, 'P.OOU.OUP.P.O.U.', KICK, 'b.b.b.b.b.b.b...', MARCH2, '........TiTiTTW.']];
+const INTRO: string[][] = [[SHAKE], [SHAKE, CONGA, LLAMA], [SHAKE, CONGA2, LLAMA, KICK], [CONGA, 'T..T..T.TiTiT.W.', KICK]];
+const BREAK: string[][] = [[SHAKE2, CONGA2, KICK, 'b...b...b...b.b.', 'X...............', MARCH], [SHAKE2, 'h.t.P.tUP.OOU.OU', KICK, 'b...b...b...b.b.'], [SHAKE2, CONGA2, KICK, 'b...b...b...b.b.', '....T.i.T.....T.'], [SHAKE2, 'P.OOU.OUP.P.O.U.', KICK, 'b.b.b.b.b.b.b...', MARCH2, '........TiTiTTW.']];
 
 // ---- who plays what in each part ----------------------------------------------------------------------------------------------------
 interface Voice { i: Pitched; tune: string; v: number; /** a second voice below, from the chord */ under?: Pitched; uv?: number }

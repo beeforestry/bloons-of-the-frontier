@@ -5,7 +5,7 @@ import { barAt, BAR, STEP, type Inst, type Note, type Pitched } from './tune';
 /** level, pan (-1 left .. 1 right), room */
 export const LEVEL: Record<Inst, [number, number, number]> = {
   marimba: [0.66, 0.12, 0.3], accordion: [0.48, -0.08, 0.28], clarinet: [0.31, 0.05, 0.36], ocarina: [0.38, -0.06, 0.5], horn: [0.3, 0.2, 0.5], strings: [0.235, 0, 0.45], harp: [0.33, -0.3, 0.4], bells: [0.28, 0.3, 0.5], timpani: [0.24, 0.08, 0.35], uke: [0.3, -0.38, 0.2], bass: [0.54, 0, 0.03],
-  guiroL: [0.27, 0.34, 0.12], guiroS: [0.21, 0.34, 0.12], maraca: [0.17, -0.45, 0.1], heel: [0.18, 0.22, 0.12], toe: [0.14, 0.22, 0.12], slap: [0.28, 0.22, 0.2], open: [0.42, 0.22, 0.2], tumba: [0.44, 0.3, 0.2], llama: [0.32, -0.24, 0.18],
+  maraca: [0.17, -0.45, 0.1], heel: [0.18, 0.22, 0.12], toe: [0.14, 0.22, 0.12], slap: [0.28, 0.22, 0.2], open: [0.42, 0.22, 0.2], tumba: [0.44, 0.3, 0.2], llama: [0.32, -0.24, 0.18],
   kick: [0.42, 0, 0.05], bell: [0.19, -0.3, 0.12], timHi: [0.27, 0.28, 0.25], timLo: [0.29, 0.36, 0.25], snare: [0.18, 0.06, 0.25], crash: [0.14, -0.2, 0.2],
 };
 const HELD = new Set<Inst>(['accordion', 'clarinet', 'ocarina', 'horn', 'strings']), RING = new Set<Inst>(['marimba', 'harp', 'bells', 'timpani']);
