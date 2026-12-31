@@ -8,8 +8,8 @@ export type Recipe = readonly [sec: number, level: number, make: (c: Clip) => Cl
 // ---- shared pieces -----------------------------------------------------------
 const STEEL = [[1, 1, 0.35], [2.76, 0.7, 0.28], [5.4, 0.45, 0.2], [8.93, 0.3, 0.12]] as const, PLATE = [[1, 1, 0.5], [1.58, 0.8, 0.42], [2.24, 0.7, 0.35], [2.92, 0.5, 0.3], [4.1, 0.4, 0.2], [5.6, 0.25, 0.14]] as const,
   GLASS = [[1, 1, 0.4], [2.32, 0.8, 0.3], [4.25, 0.6, 0.22], [6.63, 0.4, 0.15]] as const, WOOD = [[1, 1, 0.09], [2.57, 0.5, 0.06], [4.9, 0.25, 0.035]] as const, BELL = [[0.5, 0.5, 1], [1, 1, 0.9], [1.19, 0.5, 0.7], [1.56, 0.4, 0.5], [2, 0.6, 0.5], [2.66, 0.3, 0.3]] as const;
-/** A blow you feel: a falling low note under a dull slap. */
-const thud = (c: Clip, at: number, vol: number, f: number, dur = 0.22) => c.tone(at, dur, vol, { f, to: f * 0.38, bend: 2 }).hiss(at, dur * 0.5, vol * 0.7, { f: f * 9, to: f * 2 });
+/** A blow you feel: a falling low note under a dull slap, with a part of it high enough for a phone's speaker. */
+const thud = (c: Clip, at: number, vol: number, f: number, dur = 0.22) => c.tone(at, dur, vol * 0.85, { f, to: f * 0.38, bend: 2 }).tone(at, dur * 0.6, vol * 0.4, { f: f * 2.6, to: f * 1.1, w: 'tri', bend: 2 }).hiss(at, dur * 0.5, vol * 0.7, { f: f * 9, to: f * 2 });
 /** Wet flesh or acid: a run of little bubbles. */
 const wet = (c: Clip, at: number, dur: number, n: number, vol: number, f = 700) => c.grains(at, dur, n, (t) => { const q = f * c.r(0.6, 1.9); c.tone(t, c.r(0.02, 0.055), vol * c.r(0.4, 1), { f: q, to: q * c.r(1.3, 2.2), up: 0.004 }); });
 /** Hard little legs or claws on stone. */
