@@ -86,7 +86,7 @@ export class Leviathans {
   }
   /** A foot comes down. */
   private land(e: Enemy, f: Vec) {
-    const g = this.g, S = this.S, r = LEVI.footM / S, ov = g.overrun; this.stats.steps++;
+    const g = this.g, S = this.S, r = LEVI.footM / S, ov = g.overrun; this.stats.steps++; g.tracks.stomp(e, f.x, f.y);
     g.fx({ kind: 'dust', x: f.x, y: f.y, r: r * 2.4, color: '#b59c7a', dur: 0.9 }); g.shock(f.x, f.y, r * 2.6, 0.45);
     const me = ov ? ov.me?.unit?.alive ? ov.me.unit : ov.me?.enemy : g.units.find((u) => u.alive && u.manual) ?? g.towers.find((t) => t.alive && t.manual), near = me ? dist(me, f) * S : Infinity;
     if (near < 90) { g.shake(9 * (1 - near / 95)); } g.noise('giantstep', f.x, f.y, { lift: 0.3 });
