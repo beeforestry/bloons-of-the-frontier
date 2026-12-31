@@ -18,6 +18,7 @@ import { toVec, type MapDef, resolveMap, DEFAULT_MAP } from '../data/maps';
 import { footprintNear } from '../data/osmBlocks';
 import { Blocks } from './blocks';
 import { Craters } from './craters';
+import { Tracks } from './tracks';
 import { Crowds } from './crowd';
 import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
@@ -237,7 +238,7 @@ export class Game {
   /** Which blocks of every wall and structure still stand. */
   readonly blocks: Blocks;
   /** Holes that heavy explosions left in the ground. */
-  readonly craters = new Craters(this);
+  readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this);
   /** Keeps big groups from standing in each other. */
   readonly crowds = new Crowds(this);
   /** t80: parked world vehicles (enter / exit with F in first person). */
@@ -2184,7 +2185,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.craters.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.craters.step(dt); this.tracks.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

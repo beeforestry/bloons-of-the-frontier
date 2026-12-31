@@ -265,6 +265,13 @@ predicted point. Troop rifles lead too. Hitscan and beam weapons, boomerangs and
 person, a shot with the crosshair on an enemy leads it; a free crosshair shot goes exactly where you aim.
 Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9% → 94.4%, Isla de Cabras 83.1% → 90.5%.
 
+## Tracks in sand and grass
+- **What leaves them.** Tanks (treads), the buggy (tyres), troops and survivors (boots, bare feet for the monkeys) and the big ones of the hive: claws, the holes of pointed legs, the Worm King's furrow, the Leviathan's stomps. Small bugs, flyers and what floats leave nothing. They stay 40 to 110 s and fade slowly; a crater wipes them.
+- **Where.** Grass, sand and bare earth (`src/data/trackGround.ts`, made from the map photos by `art_src/tools/track_ground.py`), and faintly a few steps onto the paving next to it.
+- **Only to look at.** `src/game/tracks.ts` watches where everybody walks, on each screen by itself: nothing is sent, saved or asked by a rule. The map (`src/render/tracksFx.ts`) and first person (`src/fps/tracks3d.ts`) draw the same list with the same shapes (`src/render/trackArt.ts`, made in code, no download). For a new walker add a line to `UNIT` or `FOE`.
+- **Cost.** At most 3,000 marks (1,000 on phones); one draw call in first person; on the map a budget by screen area that shrinks when the game slows down, never to none.
+- Test: `npm run test:tracks`. Not tried on a real phone.
+
 ## The Hive Leviathan and its feet, and towers without a limit (t258)
 - **The giant.** 35 m tall, slow (1 m/s on the lanes, 2 to 3 in survival), over walls and water. Whatever is under the tip of a leg when it comes down is gone for good, nothing paid back: troops, survivors, vehicles, towers, barriers, base buildings (not the HQ), rocks; walls break. Under its belly nothing happens. Flyers and garrisoned troops are safe.
 - **You can see it coming.** A mark on the ground, on the map and in first person, fills up until the foot lands (`Leviathans.marks`). AI squadmates and your autopilot step off it.
