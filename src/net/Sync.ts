@@ -630,6 +630,7 @@ export class Sync {
         if (alt != null) { if (e.ov.alt == null || Math.abs(alt - e.ov.alt) > 7) e.ov.alt = alt; t.ta = alt; }
         if (e.turnedBy >= 0) { e.legsBroken = !!(fl & 512); if (slowK != null) e.slowAmt = slowK; } // or its own player would run ahead of the host's copy
         if (mine) { delete t.tx; const c = e.manual!; if (off > Math.max(60, 5 / (g.map.mpp ?? 0.05))) { e.x = hx; e.y = hy; } else if (Math.hypot(c.mx, c.my, c.mz ?? 0) < 0.05) { e.x += (hx - e.x) * 0.12; e.y += (hy - e.y) * 0.12; if (alt != null && e.ov.alt != null) e.ov.alt += (alt - e.ov.alt) * 0.12; } }
+        else if (e.data.mirror) { if (off > 1.5) g.mirrors.jump(e, hx, hy); e.ang = ang ?? e.ang; } // t270: it is never seen on its way
         else { t.tx = hx; t.ty = hy; if (off > 200) { e.x = hx; e.y = hy; } e.ang = ang ?? e.ang; e.possessedBy = pby ?? -1; }
         continue;
       }

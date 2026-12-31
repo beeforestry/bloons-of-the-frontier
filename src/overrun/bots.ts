@@ -237,7 +237,7 @@ export class Brain {
   // ------------------------------------------------------------------ what it can see
   protected threats(u: Unit, r: number) {
     const out: { e: Enemy; d: number }[] = [];
-    for (const e of this.g.enemies) if (e.alive && e.hunt && !e.ally) { const d = D(e, u) - this.px(this.ov.bodyM(e)); if (d < r) out.push({ e, d }); }
+    for (const e of this.g.enemies) if (e.alive && e.hunt && !e.ally && (!e.mir || this.g.mirrors.fair(e))) { const d = D(e, u) - this.px(this.ov.bodyM(e)); if (d < r) out.push({ e, d }); }
     return out.sort((a, b) => a.d - b.d);
   }
   private roll(u: Unit) {

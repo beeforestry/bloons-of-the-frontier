@@ -9,6 +9,7 @@ import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
 import { Menders } from './mender';
 import { Rollers } from './roller';
+import { Mirrors } from './mirror';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { mixOf, type Mix } from '../data/daycycle';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Launcher, type Stance, type UnitTier, type Vec } from '../core/types';
@@ -722,7 +723,7 @@ export class Game {
   // ------------------------------------------------------------------ t28: hypnosis, bosses, vet aura
   /** Charmcap: the enemy switches sides and marches back down the road, with `share` of its health back (what it may turn: Tower.ts charmShare). */
   hypnotize(e: Enemy, tw: Tower | null, power: number, share = 1): boolean {
-    if (!e.alive || e.ally || e.manual || e.turnedBy >= 0 || e.possessedBy >= 0 || this.isClient) return false;
+    if (!e.alive || e.data.mirror || e.ally || e.manual || e.turnedBy >= 0 || e.possessedBy >= 0 || this.isClient) return false;
     const boss = !!e.data.boss;
     e.ally = true; e.allyPower = power;
     // sturdier converts: tiny bloons get a hypno HP floor, still converted at FULL health
@@ -1059,6 +1060,7 @@ export class Game {
     const pid = this.actingPid ?? 0;
     if (ctl) {
       for (const k of ['mx', 'my', 'mz', 'aim', 'ab', 'ab2', 'ab3', 'far'] as const) if (ctl[k] != null && !Number.isFinite(ctl[k])) return false; // from a broken or tampered client
+      if (ctl.eyes && !(Number.isFinite(ctl.eyes[0]) && Number.isFinite(ctl.eyes[1]))) delete ctl.eyes;
       if (o instanceof Tower && !o.t.combat) return false;
       if (o.possessedBy >= 0 && o.possessedBy !== pid) return false;
       if (!o.manual && o instanceof Enemy) this.overrun?.handOver?.(o);
@@ -1324,6 +1326,8 @@ export class Game {
   menders = new Menders(this);
   /** t269: Boulder Armadillos: their shell and their roll. */
   rollers = new Rollers(this);
+  /** t270: the Mirror Stalker: a player's double that moves only while they look away. */
+  mirrors = new Mirrors(this);
   /** t268: one bonus out of three after every fifth wave */
   readonly picks = new Picks(this);
   pickBonus(id: string) { return this.picks.take(id); }

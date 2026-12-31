@@ -432,6 +432,8 @@ export interface EnemyData {
   smoker?: { every: number; radius: number; cloud: number; last: number; slow: number };
   /** t269: Boulder Armadillo: front armour he ducks behind, and a roll in a straight line (game/roller.ts). */
   roller?: boolean;
+  /** t270: Mirror Stalker: a double of one player that only moves while they look away (game/mirror.ts). */
+  mirror?: boolean;
   /** t265: Mender Beetle: heals the hive around it (game/mender.ts). */
   mender?: boolean;
   /** The Weaver: throws a web every N s at whatever is within `range` px, draws troops in at `pull` px/s and leaves its lane by up to `stray` px to eat what it caught (game/webs.ts). */
@@ -554,6 +556,8 @@ export interface ManualCtl { /** t237: still behind the loading curtain */ load?
   /** t214 sword fighting: blows asked for so far and what the last one was (index into BLOWS), guard held up, sword in hand (soldiers) */
   atk?: number; atkK?: number; guard?: boolean; sword?: boolean;
   /** the shoulder launcher is up instead of the rifle (troops with one: UnitTier.launcher) */ alt?: boolean;
+  /** t270: the Mirror Stalker that hunts this player is on their screen, not behind a wall; which way they look and half the width of their view (radians) */
+  sees?: boolean; eyes?: [number, number];
   /** Player id controlling it. */
   pid?: number;
   /** The autopilot is steering while that player is on the tactical map (overrun/autopilot.ts). */

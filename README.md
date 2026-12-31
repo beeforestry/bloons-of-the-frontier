@@ -876,6 +876,16 @@ An armoured armadillo of the hive that ducks behind his shell when shot from the
 - Co-op: the host says when he curls up, where he rolls and when he stops (`rol` in `Sync.ts`); guests roll him along the same line and hurt nobody.
 - Test, no browser needed: `npm run test:armadillo` (every mode, on both maps; `SEED=2` for other dice).
 
+### Mirror Stalker (t270)
+A double of one player that only moves while they look away. All of its rules and numbers are in `src/game/mirror.ts` (`MIRROR`).
+- **The hunt**: it picks one human survivor and starts about 50 m away, out of their sight. Every time it leaves their view it is suddenly closer (28% of the way each time), and keeps coming every 2.6 s while they don't look; never looking takes it about 22 s from there to the touch. It remembers how close it has been, so running away doesn't help. The touch takes a survivor down at once, whatever health, armour or shield; the usual rules follow (first fall: down and revivable).
+- **Watched**: on the player's screen and not behind a wall, it is a statue: no moving, turning, pushing, slowing or charming, and it can be hurt, by everybody. Unwatched, shots go through it. The view never counts as narrower than 28 degrees to a side, so aiming down a scope or a narrow phone isn't a disadvantage.
+- **Fair play**: it can't touch somebody who has not seen it once (it waits at 8 m), never appears in plain view, takes the last steps only where it could walk, and stays 10 m off while its player is on the tactical map or still loading. AI squadmates and turrets shoot it only within 15 m of its player.
+- **Where**: survival only: timed and unlimited Overrun from about a minute in, Hive Rounds and Breakwater from round 3, then 75 to 110 s after the last one is gone; one at a time for every three people. No round waits for it, and it isn't on the first person radar.
+- **Looks**: `Mirrors.double(e)` hands the map and first person a stand-in of the same class, tier and weapon, drawn by the same code as any troop; nothing extra to download. On the map it has a silver ring. The heartbeat, dark edges and cracked screen are `src/fps/mirrorFx.ts`.
+- **Co-op**: the hunted player's own screen says whether it sees the double (`sees` and `eyes` in `ManualCtl`), the host decides everything else (`mr` in the Overrun snapshot); guests never see it glide.
+- Test, no browser needed: `npm run test:mirror` (every mode, both maps, a host and a guest; `SEED=2` for other dice).
+
 ### The hive strikes with its whole body (t257)
 
 Every attack of every monster a player can be (41 of them, on 13 bodies) has its own movement and its own mess, seen by whoever plays the
