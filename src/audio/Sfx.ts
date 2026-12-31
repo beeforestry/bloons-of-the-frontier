@@ -5,20 +5,32 @@
 // =============================================================================
 import type { AmbientKind, FpSfxName, SfxName, Listener3d, Sfx3dName } from '../game/Game';
 import { Mix } from './mix';
+import { BANK, clip, forget, isVoice, levelOf, REACH, takes, type Voice } from './bank';
+import { FORGE_RATE } from './forge';
 
 /** 2026-11-24: 2D recipe names that can also play positionally in first person (pops, hits, blasts). */
 const SP_2D = new Set<string>(['pop', 'splat', 'explosion', 'smash', 'zap', 'boss', 'mac', 'laser', 'hypno', 'emp', 'fuse']);
 /** Base loudness per positional voice (before distance): heavy guns carry, darts and pops don't. */
-const SP_LOUD: Record<string, number> = { cannon: 1, explosion: 1, mac: 1, smash: 0.9, boss: 0.9, musket: 0.9, marksman: 0.85, rail: 0.8, chaingun: 0.7, rocket: 0.85, ak: 0.7, rifle: 0.65, smg: 0.55, beam: 0.5, laser: 0.5,
+const SP_LOUD: Record<string, number> = { cannon: 1, explosion: 1, mac: 1, smash: 0.9, boss: 0.9, musket: 0.9, marksman: 0.85, rail: 0.8, chaingun: 0.7, rifle: 0.65, smg: 0.55, beam: 0.5, laser: 0.5,
   zap: 0.5, emp: 0.6, creak: 0.5, lap: 0.32, dart: 0.4, arrow: 0.4, melee: 0.45, bite: 0.45, pop: 0.42, splat: 0.42, hypno: 0.4, fuse: 0.35, hit: 0.3 };
 /** Inverse-distance model reference (m): full level within REF, then REF / d. */
 const SP_REF = 5;
 /** aaa audio: own shots that briefly duck the ambience (depth, release s, optional dip of the world bus) so the report punches through. */
-const OWN_DUCK: Partial<Record<FpSfxName, [number, number, number?]>> = { cannon: [0.55, 0.9, 0.25], musket: [0.4, 0.7, 0.15], marksman: [0.4, 0.7, 0.15], rail: [0.35, 0.6], rifle: [0.12, 0.3], ak: [0.14, 0.3], rocket: [0.3, 0.6, 0.1], chaingun: [0.1, 0.25], kill: [0.18, 0.4] };
+const OWN_DUCK: Partial<Record<FpSfxName, [number, number, number?]>> = { cannon: [0.55, 0.9, 0.25], musket: [0.4, 0.7, 0.15], marksman: [0.4, 0.7, 0.15], rail: [0.35, 0.6], rifle: [0.12, 0.3], chaingun: [0.1, 0.25], kill: [0.18, 0.4] };
 /** world sounds that duck the ambience by their (distance-scaled) loudness */
 const WORLD_DUCK = new Set<string>(['explosion', 'mac', 'smash', 'boss', 'cannon', 'emp']);
+/** Forged sounds of your own that do the same. */
+const OWN_DUCK2: Partial<Record<Voice, [number, number, number?]>> = { missile: [0.4, 0.8, 0.15], ak: [0.14, 0.3], rocket: [0.3, 0.6, 0.1], mortar: [0.35, 0.6, 0.1], flak: [0.35, 0.6, 0.1], hammer: [0.2, 0.4], holyhammer: [0.2, 0.4], h_smash: [0.5, 0.9, 0.2], h_club: [0.3, 0.6], h_split: [0.4, 0.9, 0.15], h_rings: [0.4, 0.9, 0.15] };
+const BIG = new Set<string>(['nuke', 'giantstep', 'collapse', 'h_smash', 'h_split', 'h_rings', 'h_erupt', 'roar', 'roar_giant', 'roar_dead']);
 /** close-up foley / feedback that bypasses the world (no muffle, no reverb) */
-const FP_UI = new Set<string>(['hit', 'kill', 'scope']);
+const FP_UI = new Set<string>(['hit', 'kill', 'scope', 'magout', 'magin', 'bolt', 'tubes', 'swap']);
+/** Full level of a forged clip (forge.ts evens them out) for your own gun, from where it happens in first person, and on the map. The square
+ *  puts a level of 0.4 where the older synth voices of that level already were. */
+const own = (n: Voice) => levelOf(n) ** 2 * 0.95, near = (n: Voice) => levelOf(n) ** 2 * 0.66, onMap = (n: Voice) => levelOf(n) ** 2 * 0.6;
+/** What the map view hears: the middle of the screen and half its size, in map px. */
+export interface MapEar { x: number; y: number; hw: number; hh: number }
+/** Something that keeps going (a rotor, tank tracks): `key` = whose it is. */
+export interface LoopAt { key: string; n: Voice; x: number; y: number; lift: number; k: number; rate: number }
 /** ?mix=0 turns off reverb / echo / wall occlusion / distance delay (A/B); the buses + limiter stay. */
 const MIX_ON = (() => { try { return new URLSearchParams(location.search).get('mix') !== '0'; } catch { return true; } })();
 
@@ -127,8 +139,8 @@ export class Sfx {
     // own gun + steps → own bus (reverb send, low-hp muffle); hit / kill / scope ticks stay dry and clear.
     // ±0.8 dB per-shot level jitter on top of the recipe's pitch jitter, so full auto never sounds looped
     this.dst = m ? (FP_UI.has(n) ? m.ui : m.own) : null; this.vs = FP_UI.has(n) || n === 'step' ? 1 : 0.91 + Math.random() * 0.18;
-    try { this.fpRecipe(n, k); } finally { this.dst = null; this.vs = 1; }
-    const dk = OWN_DUCK[n]; if (dk && m && this.sp) { m.duck(dk[0], dk[1], dk[2] ?? 0); this.mixStats.ownDucks++; }
+    try { if (isVoice(n)) this.forged(n, own(n) * Math.min(1.4, k)); else this.fpRecipe(n, k); } finally { this.dst = null; this.vs = 1; }
+    const dk = isVoice(n) ? OWN_DUCK2[n] : OWN_DUCK[n]; if (dk && m && this.sp) { m.duck(dk[0], dk[1], dk[2] ?? 0); this.mixStats.ownDucks++; }
   }
   /** 2026-12-22: moored wooden hulls. creak = strained timber groan (slow stick-slip pitch wobble, a couple of ticks);
    *  lap = soft water slap against the planks (low noise swell + a brighter splash). */
@@ -154,6 +166,69 @@ export class Sfx {
       this.tone('sine', 260 + Math.random() * 80, 120, 0.12, 0.04, 0.01);
     }
   }
+  // ---------------------------------------------------------------------------
+  // Forged sounds (bank.ts): each is a short clip made on this device the first time it is wanted and played through one buffer source.
+  // ---------------------------------------------------------------------------
+  private bufs = new Map<string, AudioBuffer>();
+  /** Fewer takes of each and fewer voices at once (phones). */
+  lite = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
+  private buffer(n: Voice, i: number): AudioBuffer {
+    const k = n + i; let b = this.bufs.get(k); if (b) return b; const d = clip(n, i); b = this.ctx!.createBuffer(1, d.length, FORGE_RATE); b.getChannelData(0).set(d); forget(n, i); this.bufs.set(k, b); return b;
+  }
+  private forged(n: Voice, vol: number, rate = 1) {
+    const c = this.ctx!, t = c.currentTime + this.dOff, s = c.createBufferSource(), g = c.createGain(), r = rate * (0.955 + Math.random() * 0.09);
+    s.buffer = this.buffer(n, Math.floor(Math.random() * Math.min(takes(n), this.lite ? 2 : 9))); s.playbackRate.value = r; g.gain.value = vol * this.vs; s.connect(g); g.connect(this.dst ?? this.master!); s.start(t); this.spEnd = Math.max(this.spEnd, t + s.buffer.duration / r);
+    s.onended = () => { try { s.disconnect(); g.disconnect(); } catch { /* */ } };
+  }
+  /** Makes the clips ahead of time, one whenever the page has nothing else to do, so the first shot of a battle costs nothing. */
+  warm() {
+    if (!this.ctx || this.warming) return; this.warming = true; const todo = Object.keys(BANK) as Voice[], ric = (window as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+    const next = () => { const n = todo.shift(); if (!n) return; try { this.buffer(n, 0); } catch { return; } setTimeout(() => (ric ? ric(next, { timeout: 4000 }) : next()), 60); }; setTimeout(next, 1500);
+  }
+  private warming = false;
+  // ---- the map from above -------------------------------------------------------
+  /** Where the player is looking (main.ts); null = everything at full level. */
+  mapEar: (() => MapEar) | null = null;
+  private mapV: { end: number; pri: number; out: GainNode }[] = []; private heat = new Map<string, { h: number; t: number }>(); private hot = { h: 0, t: 0 };
+  mapStats = { played: 0, dropped: 0, throttled: 0, far: 0, peak: 0, byName: {} as Record<string, number> };
+  private place(x: number | undefined, y: number | undefined, big: boolean) {
+    const e = x != null && y != null ? this.mapEar?.() : null; if (!e) return { g: 1, pan: 0 };
+    const dx = (x! - e.x) / e.hw, dy = (y! - e.y) / e.hh, off = Math.max(0, Math.max(Math.abs(dx), Math.abs(dy)) - 1); // off the screen: softer, and gone a screen away unless it's huge
+    return { g: Math.max(big ? 0.35 : 0, 1 - off) * Math.max(0.55, Math.min(1, Math.sqrt(1000 / e.hw))), pan: Math.max(-0.7, Math.min(0.7, dx * 0.6)) };
+  }
+  /** A sound on the map. Many of one kind at once grow softer and rarer, so a big battle stays a battle and not a wall of noise. */
+  map(n: Sfx3dName, x?: number, y?: number, k = 1, rate = 1) {
+    const c = this.ctx; if (!c || this.muted || c.state !== 'running') return; const now = performance.now(), cap = this.lite ? 9 : 16;
+    let h = this.heat.get(n); if (!h) this.heat.set(n, (h = { h: 0, t: -1e9 })); const dt = now - h.t; if (dt < Math.min(170, 42 + 14 * h.h)) { this.mapStats.throttled++; return; }
+    const f = isVoice(n), lv = f ? levelOf(n) : SP_LOUD[n] ?? 0.5, at = this.place(x, y, lv >= 0.95); if (at.g < 0.06) { this.mapStats.far++; return; }
+    h.h = h.h * Math.exp(-dt / 700) + 1; h.t = now; this.hot.h = this.hot.h * Math.exp(-(now - this.hot.t) / 700) + 1; this.hot.t = now;
+    const v = Math.min(1.5, k) * at.g / ((1 + 0.22 * (h.h - 1)) * Math.sqrt(1 + this.hot.h / 14)), pri = lv * v, t = c.currentTime;
+    this.mapV = this.mapV.filter((q) => q.end > t); if (this.mapV.length >= cap) { let q = 0; for (let i = 1; i < this.mapV.length; i++) if (this.mapV[i].pri < this.mapV[q].pri) q = i; if (pri <= this.mapV[q].pri * 1.2) { this.mapStats.dropped++; return; } this.mapV[q].out.gain.setTargetAtTime(0, t, 0.012); this.mapV.splice(q, 1); }
+    const out = c.createGain(), pan = c.createStereoPanner(); out.connect(pan); pan.pan.value = at.pan; pan.connect(this.mix?.world ?? this.master!); this.dst = out; this.spEnd = t;
+    try { if (f) { this.vs = v; this.forged(n, onMap(n), rate); } else if (SP_2D.has(n)) { this.vs = v; this.recipe2d(n as SfxName); } else if (n !== 'creak' && n !== 'lap') { this.vs = v * 0.75; this.fpRecipe(n as FpSfxName); } } finally { this.dst = null; this.vs = 1; }
+    const end = this.spEnd + 0.05; this.mapV.push({ end, pri, out }); this.mapStats.peak = Math.max(this.mapStats.peak, this.mapV.length); this.mapStats.played++; this.mapStats.byName[n] = (this.mapStats.byName[n] ?? 0) + 1;
+    setTimeout(() => { try { pan.disconnect(); out.disconnect(); } catch { /* */ } }, (end - t) * 1000 + 120);
+  }
+  // ---- things that keep going ----------------------------------------------------
+  private loopV = new Map<string, { n: Voice; s: AudioBufferSourceNode; g: GainNode; p3: PannerNode | null; p2: StereoPannerNode | null }>();
+  /** Everything that runs now, asked for a few times a second; the loudest few are heard. */
+  loops(all: LoopAt[]) {
+    const c = this.ctx; if (!c || c.state !== 'running') return; const l = this.sp, t = c.currentTime, S = l?.S ?? 1;
+    const L = (this.muted ? [] : all).map((o) => { const ref = REACH[o.n] ?? SP_REF, d = l ? Math.hypot(o.x * S - l.x, o.y * S - l.z, l.ground(o.x, o.y) + o.lift - l.y) : 0, at = l ? null : this.place(o.x, o.y, false); return { o, ref, at, v: (l ? near(o.n) : onMap(o.n) * 0.7 * at!.g) * o.k, h: l ? (d <= ref ? 1 : ref / d) : 1 }; }).filter((q) => q.v * q.h > 0.004).sort((a, b) => b.v * b.h - a.v * a.h).slice(0, this.lite || (l && !l.hrtf) ? 2 : 4), on = new Set(L.map((q) => q.o.key));
+    for (const [key, v] of this.loopV) if (!on.has(key) || !!v.p3 !== !!l) { this.loopV.delete(key); v.g.gain.setTargetAtTime(0, t, 0.12); v.s.stop(t + 0.7); v.s.onended = () => { try { v.g.disconnect(); v.p3?.disconnect(); v.p2?.disconnect(); } catch { /* */ } }; }
+    const many = 1 / Math.sqrt(Math.max(1, L.length));
+    for (const { o, ref, at, v: vol } of L) {
+      let v = this.loopV.get(o.key); if (!v) {
+        const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buffer(o.n, 0); s.loop = true; g.gain.value = 0; s.connect(g); let p3: PannerNode | null = null, p2: StereoPannerNode | null = null;
+        if (l) { p3 = c.createPanner(); p3.panningModel = l.hrtf ? 'HRTF' : 'equalpower'; p3.distanceModel = 'inverse'; p3.refDistance = ref; p3.maxDistance = 10000; g.connect(p3); p3.connect(this.spBus ?? this.master!); } else { p2 = c.createStereoPanner(); g.connect(p2); p2.connect(this.mix?.world ?? this.master!); }
+        s.start(t, Math.random() * s.buffer.duration); this.loopV.set(o.key, (v = { n: o.n, s, g, p3, p2 }));
+      }
+      v.g.gain.setTargetAtTime(vol * many, t, 0.15); v.s.playbackRate.setTargetAtTime(o.rate, t, 0.2); if (v.p2) v.p2.pan.setTargetAtTime(at!.pan, t, 0.1);
+      if (v.p3 && l) { const y = l.ground(o.x, o.y) + o.lift; if (v.p3.positionX) { v.p3.positionX.setTargetAtTime(o.x * S, t, 0.06); v.p3.positionY.setTargetAtTime(y, t, 0.06); v.p3.positionZ.setTargetAtTime(o.y * S, t, 0.06); } else v.p3.setPosition(o.x * S, y, o.y * S); }
+    }
+  }
+  /** tests: what the map view and the loops did */
+  mapInfo() { return { ...this.mapStats, byName: { ...this.mapStats.byName }, loops: [...this.loopV.values()].map((v) => v.n), clips: this.bufs.size, mb: +([...this.bufs.values()].reduce((a, b) => a + b.length * 4, 0) / 1e6).toFixed(1) }; }
   private fpRecipe(n: FpSfxName, k = 1) {
     const j = 0.94 + Math.random() * 0.12; // small per-shot pitch jitter so auto fire doesn't sound like a loop
     switch (n) {
@@ -161,13 +236,6 @@ export class Sfx {
       case 'marksman': // big supersonic crack, chest thump, long valley echo, then the bolt cycling
         this.burst(0.05, 0.62, 9000, 1.3); this.tone('sine', 125, 32, 0.28, 0.5); this.burst(0.5, 0.14, 1000, 0.6, 0.1); this.burst(0.7, 0.06, 600, 0.6, 0.38);
         this.tone('square', 2300, 1700, 0.025, 0.05, 0.55); this.burst(0.03, 0.08, 5000, 2, 0.56); this.tone('square', 1900, 1500, 0.025, 0.05, 0.7); this.burst(0.03, 0.08, 4200, 2, 0.71); break;
-      // the AK: a flatter, heavier bark than the rifle, with the bolt clattering behind it
-      case 'ak': this.burst(0.045, 0.5, 4300 * j, 1); this.tone('sine', 132 * j, 40, 0.15, 0.44); this.burst(0.05, 0.13, 2100, 2.5, 0.035); this.burst(0.3, 0.14, 1000, 0.7, 0.03); this.burst(0.4, 0.045, 520, 0.6, 0.18); break;
-      // a rocket out of its tube: the kick of the charge, then the motor tearing away
-      case 'rocket': this.burst(0.05, 0.4, 5200 * j, 1); this.tone('sine', 112 * j, 36, 0.2, 0.42); this.burst(0.6, 0.3, 1500 * j, 0.8, 0.02); this.burst(0.75, 0.13, 520, 0.6, 0.05); break;
-      // the launcher: the last rocket seated and the ring locked; coming up on the shoulder or going down
-      case 'tubes': this.burst(0.03, 0.14, 1700, 3); this.tone('triangle', 210, 120, 0.07, 0.16); this.burst(0.03, 0.2, 2600, 3, 0.12); this.tone('square', 1250, 1250, 0.05, 0.03, 0.2); break;
-      case 'swap': this.burst(0.1, 0.1, 900 * j, 1.5); this.burst(0.03, 0.18, 2100 * j, 3, 0.14); this.tone('triangle', 260 * j, 140, 0.06, 0.12, 0.14); break;
       case 'smg': this.burst(0.04, 0.26, 2400 * j, 1); this.tone('triangle', 320 * j, 110, 0.05, 0.12); this.burst(0.03, 0.05, 6000, 3, 0.025); break;
       case 'chaingun': this.burst(0.03, 0.34, 5200 * j, 1.1); this.tone('sine', 130 * j, 55, 0.07, 0.26); break;
       case 'cannon': this.burst(0.1, 0.7, 5000, 1); this.tone('sine', 72, 24, 0.95, 0.72); this.tone('triangle', 48, 22, 1.1, 0.3, 0.02); this.burst(1.0, 0.36, 700, 0.6, 0.05); this.burst(0.8, 0.12, 320, 0.5, 0.45);
@@ -231,6 +299,8 @@ export class Sfx {
     else { L.setPosition(l.x, l.y, l.z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
   }
   get spOn() { return !!this.sp; }
+  /** The first-person ears, or null on the map. */
+  get ear() { return this.sp; }
   private mixLast = { w: -1, r: -1, hp: -1 };
   /** aaa audio: hand the listener's surroundings + health to the mix (only when they change). */
   private mixFp(l: Listener3d | null) {
@@ -248,14 +318,14 @@ export class Sfx {
   }
   /** Play n at map pixel (px, py), lift metres above the ground there. Returns true when first person owns the sound
    *  (played, culled or dropped), false when not in first person (the caller falls back to the 2D sound). */
-  at3d(n: Sfx3dName, px: number, py: number, lift = 1.5, own = false): boolean {
+  at3d(n: Sfx3dName, px: number, py: number, lift = 1.5, own = false, k = 1, rate = 1): boolean {
     const l = this.sp; if (!l) return false;
     if (own) { this.spStats.own++; return true; } // your own gun already has its close-up report
     const c = this.ctx;
     if (!c || this.muted || c.state !== 'running' || !this.spBus) return true;
     const x = px * l.S, z = py * l.S, y = l.ground(px, py) + lift;
     const dx = x - l.x, dy = y - l.y, dz = z - l.z, d = Math.hypot(dx, dy, dz);
-    const loud = SP_LOUD[n] ?? 0.5, gain = loud * (d <= SP_REF ? 1 : SP_REF / d);
+    const v = isVoice(n) ? n : null, ref = v ? REACH[v] ?? SP_REF : SP_REF, loud = (v ? levelOf(v) : SP_LOUD[n] ?? 0.5) * k, gain = loud * (d <= ref ? 1 : ref / d);
     if (gain < 0.025) { this.spStats.culled++; return true; }
     // same sound from the same ~8 m cell within 70 ms = one voice (a 40-tower volley isn't 40 voices)
     const key = n + ((x / 8) | 0) + ':' + ((z / 8) | 0), now = performance.now();
@@ -277,16 +347,16 @@ export class Sfx {
     if (occ) { lpf = Math.min(lpf, 750); this.mixStats.occluded++; }
     lp.Q.value = occ ? 0.7 : 0.5;
     lp.type = 'lowpass'; lp.frequency.value = lpf;
-    pan.panningModel = l.hrtf ? 'HRTF' : 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = SP_REF; pan.rolloffFactor = 1; pan.maxDistance = 10000;
+    pan.panningModel = l.hrtf ? 'HRTF' : 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = ref; pan.rolloffFactor = 1; pan.maxDistance = 10000;
     if (pan.positionX) { pan.positionX.value = x; pan.positionY.value = y; pan.positionZ.value = z; } else pan.setPosition(x, y, z);
     out.connect(lp); lp.connect(pan); pan.connect(this.spBus);
     const jit = 0.9 + Math.random() * 0.2;
-    this.dst = out; this.vs = (SP_2D.has(n) ? Math.min(1.4, loud * 1.6) : loud * 0.85) * (occ ? 0.55 : 1) * jit; this.spEnd = t;
+    this.dst = out; this.vs = v ? (occ ? 0.55 : 1) * jit : (SP_2D.has(n) ? Math.min(1.4, loud * 1.6) : loud * 0.85) * (occ ? 0.55 : 1) * jit; this.spEnd = t;
     // far shots arrive late (speed of sound), capped so a 300 m volley doesn't feel laggy
     this.dOff = MIX_ON && d > 20 ? Math.min(0.25, d / 343) : 0; if (this.dOff) this.mixStats.delayed++;
-    try { if (n === 'creak' || n === 'lap') this.hullRecipe(n); else if (SP_2D.has(n)) this.recipe2d(n as SfxName); else this.fpRecipe(n as FpSfxName); }
+    try { if (v) this.forged(v, near(v) * k, rate); else if (n === 'creak' || n === 'lap') this.hullRecipe(n); else if (SP_2D.has(n)) this.recipe2d(n as SfxName); else this.fpRecipe(n as FpSfxName); }
     finally { this.dst = null; this.vs = 1; this.dOff = 0; }
-    if (WORLD_DUCK.has(n) && this.mix && gain > 0.2) { this.mix.duck(Math.min(0.6, gain * 0.7), 0.8); this.mixStats.worldDucks++; }
+    if ((WORLD_DUCK.has(n) || BIG.has(n)) && this.mix && gain > 0.2) { this.mix.duck(Math.min(0.6, gain * 0.7), 0.8); this.mixStats.worldDucks++; }
     this.spVoices.push({ n, out, pan, lp, end: this.spEnd + 0.05, pri: gain, d, az });
     this.spStats.played++; this.spStats.byName[n] = (this.spStats.byName[n] ?? 0) + 1; this.spStats.peak = Math.max(this.spStats.peak, this.spVoices.length);
     this.spStats.last = { n, d: +d.toFixed(1), gain: +gain.toFixed(3), az, lp: lpf, occ };

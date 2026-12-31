@@ -237,7 +237,7 @@ export class Tower implements Buffable, Garrisonable {
     this.abilityCd = this.abilityMax;
     this.pulse = 1;
     this.sweep = { t: 0, a0: this.aim - SWEEP.arc / 2, a1: this.aim + SWEEP.arc / 2, tick: 0 };
-    g.sfx('ability'); g.stats.abilities++;
+    g.noise('lasersweep', this.x, this.y, { lift: 3 }); g.stats.abilities++;
     g.fx({ kind: 'text', x: this.x, y: this.y - 50, text: 'LASER SWEEP!', color: '#ff6b6b', dur: 1 });
     return true;
   }

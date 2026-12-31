@@ -1241,8 +1241,7 @@ export class Overrun {
     if (!n || (id === 'boss_scarab' && n === 1) && !this.canSee(e, prey, 2.4, 1.2)) return false;
     if (n === 3) { if (!big) e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); this.monsterAbility(g, e, 3); v.windN = undefined; v.windup = THIRD.tell + 0.8; return true; } // it tells by itself (Powers.third)
     if (!big) e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); v.windN = n; const tell = n === 1 ? BOSS_TELL[id] : undefined; v.windup = tell ?? (giant ? 0.05 : BOSS_WINDUP); if (tell) { this.warnOf(e, tell); return true; } if (!giant) act(e, POWER[id + n], g.time, BOSS_WINDUP);
-    g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(3), color: '#e8c35a', dur: BOSS_WINDUP });
-    g.sfx('smash', e.x, e.y); return true;
+    g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(3), color: '#e8c35a', dur: BOSS_WINDUP }); return true;
   }
   /** t237: a boss's big blow is coming: the red zone, on everybody's screen. */
   private warnOf(e: Enemy, dur: number) { this.powers.warn(e, dur); if (this.host) this.g.netHook.onPower?.(e, 3); }
@@ -1265,7 +1264,7 @@ export class Overrun {
         const player = this.player(target.squad.owner);
         if (player && took > 0) { player.hurtT = 0; this.medals.hurt(player); }
         g.fx({ kind: 'beam', x: enemy.x, y: enemy.y, x2: target.x, y2: target.y, color: '#66e2ff', width: 3, dur: .16 });
-        g.sfx('ability', enemy.x, enemy.y);
+        g.noise('h_bolt', enemy.x, enemy.y, { lift: 1.4 });
       }
     } else if (state.biteCd <= 0) {
       state.windup = .68;
@@ -1338,7 +1337,6 @@ export class Overrun {
     else { if (ov.abilCd > 0) return false; ov.abilCd = cd(cls.abilCd); if (e.data.id === 'hunter' || e.data.id === 'charger' || e.data.id === 'scavenger') ov.dashT = e.data.id === 'hunter' ? 0.4 : e.data.id === 'charger' ? 1.6 : 1.2; }
     if (n < 3) act(e, POWER[e.data.id + n], g.time); // t257: your own monster moves at once, also as a guest
     if (this.host) { this.powers.use(e, n); g.netHook.onPower?.(e, n === 3 ? 4 : n); }
-    g.sfx('ability', e.x, e.y);
     return true;
   }
   /** Is there a clear line between two points (eye `ha` m up at a, `hb` m at b)? Ground, fort walls and buildings block it. */

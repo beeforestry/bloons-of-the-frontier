@@ -1,7 +1,6 @@
-"""e2e: procedural 2D SFX (feat/sfx-2d). Web Audio only, no audio files.
-Checks that tower fire, death types, and game cues trigger without errors,
-the 12-voice cap holds under a 400-shot burst and during a heavy wave, and
-the existing mute button silences the new engine.
+"""e2e: map view sounds. Web Audio only, no audio files. Deaths and cues run through sfx2d.ts (12 voices); shots, hits and voices of
+towers, troops and mobs through Sfx.map (16 voices, 9 on phones). Checks that both play without errors, that the caps hold under a
+400-shot burst and during a heavy wave, and that the mute button silences both.
 Usage: /workspace/.venv-pw/bin/python tests/e2e_sfx2d.py [--url URL] [--tag local] [--no-shots]"""
 import argparse, functools, http.server, json, os, socketserver, threading
 from playwright.sync_api import sync_playwright
@@ -73,12 +72,13 @@ with sync_playwright() as p:
     check(inv and inv.get('voiceCap') == 12, f'voice cap is 12 ({inv.get("voiceCap") if inv else None})')
 
     G('H.sfx2dReset()')
-    burst = G("""(() => {
-      for (let i = 0; i < 400; i++) H.sfx2dFire('stress-' + i, i % 6);
-      return H.sfx2d();
+    burst = G("""(async () => {
+      const names = ['dart','shuriken','glaive','arcane','beam','marksman','glue','pea','berrygun','seedgun','mortar','star','frost','sunray','chomp','chaingun','rail','flak','cannon','missile','beacon','bee','tesla','obelisk','rifle','musket','arrow','hammer','blade','smg'];
+      for (let i = 0; i < 400; i++) { H.noise(names[i % names.length]); if (i % 40 === 0) await new Promise((r) => setTimeout(r, 20)); }
+      return H.sfxMap();
     })()""")
-    check(burst and burst['peakVoices'] <= burst['voiceCap'], f'400-shot burst peak {burst.get("peakVoices") if burst else None} <= cap {burst.get("voiceCap") if burst else None}')
-    check(burst and burst['skippedVoiceCap'] > 0, f'voice cap skipped extras ({burst})')
+    check(burst and burst['peak'] <= 16, f'400-shot burst peak {burst.get("peak") if burst else None} <= 16')
+    check(burst and burst['dropped'] + burst['throttled'] > 0, f'extras left out ({burst})')
     check(burst and burst['played'] > 0, f'burst still played some voices ({burst.get("played") if burst else None})')
 
     # existing mute button must silence the 2D engine (default 🔉 -> 🔊 -> 🔇)
@@ -90,8 +90,8 @@ with sync_playwright() as p:
         pg.click('#btn-sfx'); pg.wait_for_timeout(80)
     check(muted_btn, f'mute button reached 🔇 ({pg.inner_text("#btn-sfx")})')
     G('H.sfx2dReset()')
-    muted = G("""(() => { H.sfx2dFire('muted-test'); H.sfx2dCue('place'); H.sfx2dDeath('normal'); return H.sfx2d(); })()""")
-    check(muted and muted['played'] == 0 and muted['skippedMuted'] > 0, f'mute skips 2D voices ({muted})')
+    muted = G("""(() => { const n = H.sfxMap().played; H.noise('cannon'); H.sfx2dCue('place'); H.sfx2dDeath('normal'); return { ...H.sfx2d(), map: H.sfxMap().played - n }; })()""")
+    check(muted and muted['played'] == 0 and muted['map'] == 0 and muted['skippedMuted'] > 0, f'mute skips every voice ({muted})')
     # restore default modest volume 🔉
     for _ in range(4):
         if pg.inner_text('#btn-sfx') == '🔉':
@@ -113,7 +113,8 @@ with sync_playwright() as p:
     })()""")
     G('H.startWave()')
     pg.wait_for_timeout(2500)
-    wave = G('H.sfx2d()')
+    wave, field = G('H.sfx2d()'), G('H.sfxMap()')
+    check(field and field['peak'] <= 16 and field['played'] > 0, f'heavy wave: {field and field["played"]} shots, hits and voices, {field and field["peak"]} at once')
     check(wave and wave['peakVoices'] <= wave['voiceCap'], f'heavy wave peak {wave.get("peakVoices") if wave else None} <= cap {wave.get("voiceCap") if wave else None}')
     check(wave and wave['played'] > 0, f'heavy wave played 2D voices ({wave})')
     if not args.no_shots:
