@@ -1,16 +1,16 @@
 // =============================================================================
-// The game's music: "Cumbia de la Frontera", an instrumental cumbia with the sound of a fantasy adventure, written for this game (D major,
-// 100 beats a minute). The tune is our own; only the styles are borrowed. From cumbia: congas and maracas (no güiro, it was too scratchy: Dec
-// 31), a bass that climbs root - third -
-// fifth, a ukulele on the off-beats, accordion, clarinet and marimba. From adventure games: an ocarina and a horn with wide, rising melodies,
-// harp, strings, a march on the snare, kettledrums, and the chords that lift (C and B flat on the way home to D).
-// No sound file: instruments.ts makes the notes, band.ts plays them.
+// The game's music: "Palomitas de la Cordillera", an instrumental written for this game (E minor and G major, 125 beats a minute): the short,
+// bouncing synthesizer notes of the first pop hits made on a Moog, played by an Andean band. The tune is our own; only the styles are
+// borrowed. From the Andes: a huayno's gallop (long, short-short), five-note melodies that sway between minor and major, a quena, a zampoña
+// shared by two players who take turns note by note (left and right), a strummed and picked charango, and a bombo. From the synthesizer:
+// every tune in dry little pops, a plucked bass, and kernels bursting in the background. No noise instruments (no güiro, maracas, snare or
+// cymbals): they sounded scratchy. No sound file: instruments.ts makes the notes, band.ts plays them.
 //
 // Notation: "B4:3" = that note for three sixteenths, "B4:1t" = one of three notes in a beat, "-:2" = rest, "|" = next bar. A bar is 16 sixteenths.
 // =============================================================================
-export const BPM = 100, STEP = 60 / BPM / 4, BAR = STEP * 16;
-export type Pitched = 'marimba' | 'accordion' | 'clarinet' | 'ocarina' | 'horn' | 'strings' | 'harp' | 'bells' | 'timpani' | 'uke' | 'bass';
-export type Drum = 'maraca' | 'heel' | 'toe' | 'slap' | 'open' | 'tumba' | 'llama' | 'kick' | 'bell' | 'timHi' | 'timLo' | 'snare' | 'crash';
+export const BPM = 125, STEP = 60 / BPM / 4, BAR = STEP * 16;
+export type Pitched = 'pop' | 'quena' | 'sikuL' | 'sikuR' | 'charango' | 'strings' | 'bells' | 'bass';
+export type Drum = 'kick' | 'bombo' | 'hoop' | 'block' | 'tomHi' | 'tomLo' | 'kernelL' | 'kernelR';
 export type Inst = Pitched | Drum;
 export interface Note { i: Inst; /** sixteenths from the start of the bar */ s: number; /** midi pitch (0 = a drum) */ m: number; /** length in sixteenths */ d: number; /** how hard, 0..1.2 */ v: number }
 export interface Bar { notes: Note[]; part: string }
@@ -28,63 +28,67 @@ export function melody(txt: string): [number, number, number][][] {
 }
 
 // ---- the melodies --------------------------------------------------------------------------------------------------------------------
+/** the hook: up the five notes in a gallop, a breath, and back down */
 const A = `
-  D5:3 E5:1 F#5:4 A5:6 G5:1 F#5:1 | G5:6 E5:2 C5:4 D5:2 E5:2 | D5:3 G5:1 B5:6 A5:2 G5:2 A5:2 | F#5:6 D5:2 A4:6 -:2 |
-  A#4:3 D5:1 F5:4 A#5:4 A5:1t G5:1t F5:1t | G5:3 E5:1 C5:4 E5:4 G5:1t A5:1t C6:1t | D6:8 A5:4 F#5:4 | E5:3 F#5:1 E5:4 C#5:2 E5:2 A4:2 -:2`;
-const A_CH = 'D C G D A# C D A7';
+  E5:2 E5:1 G5:1 A5:2 B5:2 -:2 D6:2 B5:2 A5:2 | G5:2 A5:1 G5:1 E5:2 D5:2 E5:2 -:6 |
+  G5:2 G5:1 A5:1 B5:2 D6:2 -:2 E6:2 D6:2 B5:2 | A5:2 B5:1 A5:1 G5:2 E5:2 G5:2 -:6 |
+  E6:2 E6:1 D6:1 C6:2 G5:2 -:2 E5:2 G5:2 C6:2 | D6:2 D6:1 B5:1 G5:2 D5:2 -:2 G5:2 A5:2 B5:2 |
+  A5:2 B5:1 A5:1 F#5:2 D#5:2 F#5:2 A5:2 B5:2 F#5:2 | G5:2 A5:1 G5:1 E5:2 B4:2 E5:2 -:2 E5:2 -:2`;
+const A_CH = 'Em Em G G C G B7 Em';
+/** the two zampoñas */
 const B = `
-  E5:2 G5:2 -:1 B5:3 A5:2 G5:2 F#5:2 E5:2 | E5:2 C#5:2 -:1 E5:3 A4:6 -:2 | G5:2 F#5:2 -:1 E5:3 B4:2 E5:2 G5:4 | A5:3 B5:1 A5:2 E5:2 C#5:4 -:4 |
-  E5:2 G5:2 -:1 C6:3 B5:2 A5:2 G5:4 | F#5:2 A5:2 -:1 D6:3 C6:2 A5:2 F#5:4 | B5:4 A5:2 F#5:2 D5:3 E5:1 F#5:4 | E5:6 C#5:2 A4:4 -:4`;
-const B_CH = 'Em A Em A C D Bm A7';
-/** call (horn) and answer (ocarina) */
-const C_CALL = `
-  B4:3 D5:1 G5:6 F#5:2 D5:4 | -:16 | A4:3 C#5:1 F#5:6 E5:2 C#5:4 | -:16 |
-  B4:3 D5:1 G5:4 B5:4 A5:2 G5:2 | C#5:3 E5:1 A5:4 C#6:4 B5:2 A5:2 | D5:1t F5:1t A#5:1t D6:4 E5:1t G5:1t C6:1t E6:4 | D6:6 -:2 A5:1 A5:1 D5:2 -:4`;
-const C_ANSWER = `
-  -:16 | E5:2 A5:2 C#6:3 B5:1 A5:4 E5:4 | -:16 | D5:2 F#5:2 B5:3 A5:1 F#5:4 D5:4 |
-  B4:3 D5:1 G5:4 B5:4 A5:2 G5:2 | C#5:3 E5:1 A5:4 C#6:4 B5:2 A5:2 | D5:1t F5:1t A#5:1t D6:4 E5:1t G5:1t C6:1t E6:4 | D6:6 -:2 A5:1 A5:1 D5:2 -:4`;
-const C_CH = 'G A F#m Bm G A A#/C D';
-const D = `
-  B5:8 A5:2 G5:2 D5:4 | A5:6 F#5:2 D5:8 | G5:8 F#5:2 E5:2 B4:4 | F#5:6 D5:2 B4:8 |
-  D5:4 G5:4 B5:6 A5:2 | C#6:8 B5:2 A5:2 E5:4 | F#5:4 A5:4 D6:6 A5:2 | A5:6 -:10`;
-const D_CH = 'G D Em Bm G A D D/A7';
-/** harp up to the next part */
-const RUN = '-:16 | -:16 | -:16 | -:16 | -:16 | -:16 | -:16 | -:8 A4:1 B4:1 C#5:1 E5:1 F#5:1 G5:1 A5:1 C#6:1';
-/** a short horn call over the intro */
-const CALL = '-:16 | -:16 | D5:3 G5:1 B5:8 -:4 | C#6:3 B5:1 A5:8 -:4';
+  E5:2 G5:2 E5:1 E5:1 G5:2 C6:4 G5:4 | F#5:2 A5:2 F#5:1 F#5:1 A5:2 D6:4 A5:4 | G5:2 B5:2 G5:1 G5:1 B5:2 E6:3 D6:1 B5:4 | A5:2 G5:2 E5:2 D5:2 E5:4 -:4 |
+  E5:2 G5:2 E5:1 E5:1 G5:2 C6:4 E6:4 | D6:2 A5:2 F#5:1 F#5:1 A5:2 D6:4 F#6:4 | D6:2 B5:2 G5:1 G5:1 B5:2 D6:4 B5:4 | A5:2 F#5:2 D#5:1 D#5:1 F#5:2 B5:4 -:4`;
+const B_CH = 'C D Em Em C D G B7';
+/** the quena, long and high over the valley */
+const C = `
+  E5:6 A5:2 C6:4 B5:2 A5:2 | B5:6 G5:2 E5:8 | A5:4 C6:4 E6:6 D6:2 | B5:10 A5:1 B5:1 -:4 |
+  E6:6 D6:2 C6:4 G5:4 | D6:6 B5:2 G5:8 | A5:3 B5:1 A5:4 F#5:4 D#5:4 | E5:12 -:4`;
+const C_CH = 'Am Em Am Em C G B7 Em';
+/** the charango picks a dance in the major */
+const F = `
+  B5:1 B5:1 D6:2 B5:1 A5:1 G5:2 B5:2 G5:2 D5:4 | A5:1 A5:1 D6:2 A5:1 G5:1 F#5:2 A5:2 F#5:2 D5:4 | G5:1 G5:1 B5:2 G5:1 F#5:1 E5:2 G5:2 B5:2 E6:4 | E6:1 D6:1 C6:2 G5:2 E5:2 G5:4 -:4 |
+  B5:1 B5:1 D6:2 B5:1 A5:1 G5:2 B5:2 D6:2 G6:4 | F#6:1 E6:1 D6:2 A5:1 G5:1 F#5:2 A5:2 F#5:2 D5:4 | E5:1 G5:1 C6:2 E6:2 C6:2 D6:1 C6:1 G5:2 E5:4 | D#5:1 F#5:1 A5:2 B5:2 A5:2 F#5:4 B5:4`;
+const F_CH = 'G D Em C G D C B7';
+/** the pan heats up: one pop at a time, then all at once */
+const P = `
+  E4:1 -:2 B4:1 -:2 G4:1 -:1 E4:1 -:2 D5:1 -:2 B4:1 -:1 | D4:1 -:2 A4:1 -:2 F#4:1 -:1 D4:1 -:2 C5:1 -:2 A4:1 -:1 | C4:1 -:2 G4:1 -:2 E4:1 -:1 C4:1 -:2 B4:1 -:2 G4:1 -:1 | B3:1 -:2 F#4:1 -:2 D#4:1 -:1 B4:1 -:1 D#5:1 -:1 F#5:1 -:1 A5:1 -:1 |
+  E5:1 -:2 B5:1 -:2 G5:1 -:1 E5:1 -:2 D6:1 -:2 B5:1 -:1 | D5:1 -:2 A5:1 -:2 F#5:1 -:1 D5:1 -:2 C6:1 -:2 A5:1 -:1 | C5:1 -:2 G5:1 -:2 E5:1 -:1 C5:1 -:2 B5:1 -:2 G5:1 -:1 | B4:1 D#5:1 F#5:1 A5:1 B5:1 A5:1 F#5:1 D#5:1 F#5:1 A5:1 B5:1 D#6:1 F#6:1 D#6:1 B5:1 A5:1`;
+const P_CH = 'Em D C B7 Em D C B7';
+/** a short call before it starts */
+const CALL = '-:16 | -:8 E5:2 G5:2 B5:4 | -:8 F#5:2 A5:2 D6:4 | B5:2 A5:2 F#5:2 A5:2 B5:4 -:4';
 
 // ---- the rhythm section: one character per sixteenth -------------------------------------------------------------------------------
-const HITS: Record<string, [Drum, number]> = { m: ['maraca', 0.6], M: ['maraca', 1], h: ['heel', 0.7], t: ['toe', 0.7], P: ['slap', 1], o: ['open', 0.8], O: ['open', 1], U: ['tumba', 1], l: ['llama', 0.9], k: ['kick', 1], j: ['kick', 0.6], b: ['bell', 0.75], B: ['bell', 1], r: ['snare', 0.45], R: ['snare', 1], T: ['timHi', 1], i: ['timHi', 0.55], W: ['timLo', 1], X: ['crash', 1] };
-interface Kit { every: string[]; /** instead of the last bar's */ last?: string[] }
-const CONGA = 'h.t.P.t.h.t.O.O.', CONGA2 = 'h.t.P.tUh.t.O.OU', LLAMA = '....l.......l...', KICK = 'k.......k.....j.', SHAKE = '..M...M...M...M.', SHAKE2 = 'm.Mmm.Mmm.Mmm.Mm';
-/** a march under the cumbia */
-const MARCH = 'R..rR.rrR..rR.R.', MARCH2 = 'R.rrR.rrR.rrRrRr';
-const FILL = ['h.t.P.t.', '........TiTiT.W.', KICK], FILL2 = [CONGA, 'T..T..T.TiiiTiW.', KICK];
+const HITS: Record<string, [Drum, number]> = { k: ['kick', 1], j: ['kick', 0.6], B: ['bombo', 1], b: ['bombo', 0.6], h: ['hoop', 0.6], H: ['hoop', 1], w: ['block', 0.6], W: ['block', 1], T: ['tomHi', 1], U: ['tomLo', 1], p: ['kernelL', 0.6], P: ['kernelL', 1], q: ['kernelR', 0.6], Q: ['kernelR', 1] };
+interface Kit { every: string[]; /** instead of every other bar's */ odd?: string[]; /** instead of the last bar's */ last?: string[] }
+const FOUR = 'k...k...k...k...', BOMBO = 'B.....b.B...b...', GALLOP = 'H.hhH.hhH.hhH.hh', BACK = '....W.......W...', BACK2 = '....W.......W.ww', POPS = '..p....q...p..q.', POPS2 = '.q....p..q....pP', ROLL = 'B...b.b.B.b.TTUU';
 const KITS: Record<string, Kit> = {
-  soft: { every: [SHAKE, 'h.t...t.h.t.o.o.', 'k.......j.......'], last: ['........r.r.rrRR', 'k.......j.......'] },
-  sly: { every: [CONGA, LLAMA, KICK, SHAKE], last: [...FILL, SHAKE] },
-  main: { every: [CONGA, LLAMA, KICK, SHAKE, MARCH], last: [...FILL, SHAKE, 'R..rR.rr........'] },
-  full: { every: [CONGA2, LLAMA, KICK, SHAKE2, 'b...b...b...b.b.', MARCH], last: [...FILL2, SHAKE2, MARCH2] },
+  soft: { every: ['B.....b.........', '....h.......h...', '..............p.'], odd: ['B.....b.b.......', '....h.......h.hh', '.......q........'], last: ['B.....b.B.b.b.bb', '....h.......h...'] },
+  main: { every: [FOUR, BOMBO, BACK, POPS], odd: [FOUR, BOMBO, BACK2, POPS2], last: ['k...k...k.......', ROLL, 'P.q.p.Q.'] },
+  full: { every: [FOUR, BOMBO, GALLOP, BACK, POPS], odd: [FOUR, BOMBO, GALLOP, BACK2, POPS2], last: ['k...k...k.......', ROLL, 'H.hhH.hh', 'P.q.p.Q.'] },
 };
 /** bar by bar, for the parts where players come in one after another */
-const INTRO: string[][] = [[SHAKE], [SHAKE, CONGA, LLAMA], [SHAKE, CONGA2, LLAMA, KICK], [CONGA, 'T..T..T.TiTiT.W.', KICK]];
-const BREAK: string[][] = [[SHAKE2, CONGA2, KICK, 'b...b...b...b.b.', 'X...............', MARCH], [SHAKE2, 'h.t.P.tUP.OOU.OU', KICK, 'b...b...b...b.b.'], [SHAKE2, CONGA2, KICK, 'b...b...b...b.b.', '....T.i.T.....T.'], [SHAKE2, 'P.OOU.OUP.P.O.U.', KICK, 'b.b.b.b.b.b.b...', MARCH2, '........TiTiTTW.']];
+const INTRO: string[][] = [['p...p.Q.q...p..q'], ['..P.p.q..p..pQ.p', 'B.......B.......'], ['p.Q..P.q.p..Q.pq', 'B.....b.B...b...', '....w.......w...'], ['P.qpQ.pqP.qpQpqp', ROLL, FOUR]];
+const PAN: string[][] = [['p.......Q.......', 'B...............'], ['..P.......q.....', 'B.......b.......'], ['p...Q....P....q.', 'B.....b.B.......', FOUR], ['..Q..p..P..q..Q.', 'B.....b.B...b...', FOUR], ['p.Q..P.q.p..Q.pq', BOMBO, FOUR, BACK], ['P.q..Q.p.q..P.qp', BOMBO, FOUR, BACK2], ['PqpQ.pqP.QpqP.qp', BOMBO, FOUR, BACK2, GALLOP], ['PqpQpqPqpQpqPQPQ', 'B.b.B.b.TTUUTTUU', FOUR]];
 
 // ---- who plays what in each part ----------------------------------------------------------------------------------------------------
-interface Voice { i: Pitched; tune: string; v: number; /** a second voice below, from the chord */ under?: Pitched; uv?: number }
-interface Part { ch: string; lead: Voice[]; kit?: string; bars?: string[][]; crash?: boolean; uke?: number; stab?: number; roll?: number; bassFrom?: number; /** strings holding the chord */ pad?: number; /** harp, up and down the chord */ harp?: number; /** notes a bar */ pluck?: 8 | 16; /** kettledrums on the big beats */ timp?: number }
+/** 'siku' = the two zampoñas, taking turns */
+interface Voice { i: Pitched | 'siku'; tune: string; v: number; /** a second voice below, from the chord */ under?: Pitched; uv?: number; /** octaves up or down */ oct?: number }
+interface Part { ch: string; lead: Voice[]; kit?: string; bars?: string[][]; /** synth chords on the off-beats */ comp?: number; /** synth running through the chord */ arp?: number; /** charango strumming the gallop */ strum?: number; /** strings holding the chord */ pad?: number; bassFrom?: number; bass?: number }
 export const PARTS: Record<string, Part> = {
-  intro: { ch: 'D C G A7', lead: [{ i: 'horn', tune: CALL, v: 0.8 }], bars: INTRO, uke: 0.7, bassFrom: 2, pad: 0.8, harp: 1, pluck: 16, timp: 0.7 },
-  A: { ch: A_CH, lead: [{ i: 'ocarina', tune: A, v: 1 }], kit: 'main', crash: true, uke: 1, pad: 0.55, harp: 0.7, pluck: 8, timp: 0.7 },
-  A2: { ch: A_CH, lead: [{ i: 'accordion', tune: A, v: 0.75 }, { i: 'ocarina', tune: A, v: 0.7, under: 'horn', uv: 0.8 }], kit: 'full', crash: true, uke: 0.9, pad: 0.8, timp: 1, roll: 0.35 },
-  B: { ch: B_CH, lead: [{ i: 'clarinet', tune: B, v: 1 }], kit: 'sly', uke: 0.9, stab: 0.5, roll: 0.45 },
-  B2: { ch: B_CH, lead: [{ i: 'clarinet', tune: B, v: 0.8, under: 'ocarina', uv: 0.5 }, { i: 'bells', tune: B, v: 0.5 }], kit: 'sly', crash: true, uke: 0.9, stab: 0.45, pad: 0.45 },
-  C: { ch: C_CH, lead: [{ i: 'horn', tune: C_CALL, v: 1, under: 'horn', uv: 0.55 }, { i: 'ocarina', tune: C_ANSWER, v: 0.9 }], kit: 'full', crash: true, uke: 0.9, pad: 0.7, timp: 1 },
-  D: { ch: D_CH, lead: [{ i: 'ocarina', tune: D, v: 0.72 }, { i: 'harp', tune: RUN, v: 1 }, { i: 'bells', tune: D, v: 0.35 }], kit: 'soft', uke: 0.45, pad: 0.75, harp: 0.8, pluck: 16 },
-  P: { ch: 'D C G D', lead: [], bars: BREAK, uke: 0.9, roll: 0.95, pad: 0.4, timp: 0.9 },
+  intro: { ch: 'Em Em D B7', lead: [{ i: 'siku', tune: CALL, v: 0.85 }], bars: INTRO, comp: 0.6, bassFrom: 2 },
+  A: { ch: A_CH, lead: [{ i: 'pop', tune: A, v: 1 }], kit: 'main', comp: 0.42 },
+  A2: { ch: A_CH, lead: [{ i: 'pop', tune: A, v: 0.95 }, { i: 'siku', tune: A, v: 0.75 }], kit: 'full', strum: 0.8, comp: 0.3 },
+  B: { ch: B_CH, lead: [{ i: 'siku', tune: B, v: 1 }], kit: 'main', strum: 0.8, comp: 0.35 },
+  B2: { ch: B_CH, lead: [{ i: 'siku', tune: B, v: 0.95 }, { i: 'pop', tune: B, v: 0.55, oct: -1 }, { i: 'quena', tune: B, v: 0.4 }], kit: 'full', strum: 0.8, pad: 0.4 },
+  F: { ch: F_CH, lead: [{ i: 'charango', tune: F, v: 1 }], kit: 'main', comp: 0.5 },
+  F2: { ch: F_CH, lead: [{ i: 'charango', tune: F, v: 0.85 }, { i: 'pop', tune: F, v: 0.75, under: 'pop', uv: 0.35 }, { i: 'bells', tune: F, v: 0.4 }], kit: 'full', strum: 0.55, pad: 0.35 },
+  C: { ch: C_CH, lead: [{ i: 'quena', tune: C, v: 0.95 }], kit: 'soft', arp: 0.5, pad: 0.8, bass: 0.8 },
+  C2: { ch: C_CH, lead: [{ i: 'quena', tune: C, v: 1, under: 'sikuR', uv: 0.4 }], kit: 'full', arp: 0.5, strum: 0.75, pad: 0.7 },
+  P: { ch: P_CH, lead: [{ i: 'pop', tune: P, v: 1 }], bars: PAN, bassFrom: 2 },
 };
-/** The intro is heard once; after that LOOP goes round and round (80 bars, 3 minutes 12). */
-export const LOOP = ['A', 'A2', 'B', 'A', 'C', 'P', 'B2', 'D', 'C', 'A2', 'P'];
+/** The intro is heard once; after that LOOP goes round and round (96 bars, 3 minutes 4). */
+export const LOOP = ['A', 'A2', 'B', 'F', 'A', 'C', 'C2', 'P', 'B2', 'A2', 'F2', 'C2'];
 
 /** chords of a bar: [first half, second half] */
 const chordsOf = (ch: string) => ch.split(' ').map((c) => { const [a, b] = c.split('/'); return [a, b ?? a] as [string, string]; });
@@ -96,27 +100,25 @@ export const under = (m: number, pcs: number[]) => { for (let k = m - 3; k > m -
 function partBars(name: string): Bar[] {
   const p = PARTS[name], ch = chordsOf(p.ch), n = ch.length, bars: Bar[] = ch.map(() => ({ notes: [], part: name })), put = (b: number, i: Inst, s: number, m: number, d: number, v: number) => bars[b].notes.push({ i, s, m, d, v });
   const at = (b: number, s: number) => chord(ch[b][s < 8 ? 0 : 1]);
-  const oct = (i: Pitched) => (i === 'horn' ? -12 : 0); // the horn sounds an octave below what is written, as a real one does
-  for (const l of p.lead) melody(l.tune).forEach((bar, b) => bar.forEach(([s, m, d]) => { put(b, l.i, s, m + oct(l.i), d, l.v * (s % 4 === 0 ? 1.05 : 0.95)); if (l.under) put(b, l.under, s, under(m, at(b, s).pcs) + oct(l.under), d, l.uv ?? 0.5); }));
+  /** the chord's notes from `lo` up */
+  const stack = (b: number, s: number, lo: number, k: number) => { const c = at(b, s), t: number[] = []; for (let m = lo; t.length < k; m++) if (c.pcs.includes(m % 12)) t.push(m); return t; };
+  for (const l of p.lead) { let turn = 0; melody(l.tune).forEach((bar, b) => bar.forEach(([s, m, d]) => {
+    const i: Pitched = l.i === 'siku' ? (turn++ % 2 ? 'sikuR' : 'sikuL') : l.i, up = 12 * (l.oct ?? 0); put(b, i, s, m + up, d, l.v * (s % 4 === 0 ? 1.06 : 0.94)); if (l.under) put(b, l.under, s, under(m, at(b, s).pcs) + up, d, l.uv ?? 0.5);
+  })); }
   for (let b = 0; b < n; b++) {
-    const rows = p.bars ? p.bars[b] : b === n - 1 ? KITS[p.kit!].last! : KITS[p.kit!].every;
+    const k = p.kit ? KITS[p.kit] : null, rows = p.bars ? p.bars[b] : b === n - 1 ? k!.last! : b % 2 ? k!.odd! : k!.every;
     for (const r of rows) for (let s = 0; s < r.length; s++) if (r[s] !== '.') { const h = HITS[r[s]]; put(b, h[0], s, 0, 1, h[1]); }
-    if (b === 0 && p.crash) put(b, 'crash', 0, 0, 1, 0.8);
-    // bass, the cumbia way: a long root, then two steps up the chord (or, every other bar, a fifth and a step towards the next root)
+    // bass: the root bounces, answers with the fifth, and steps to the next chord
     if (b >= (p.bassFrom ?? 0)) {
-      const c1 = at(b, 0), c2 = at(b, 8), r1 = above(c1.root, 35), next = above(chord(ch[(b + 1) % n][0]).root, 35), up = (r: number, pc: number) => { const m = above(pc, r); return m > 50 ? m - 12 : m; };
-      if (c1.root !== c2.root) { const r2 = above(c2.root, 35); put(b, 'bass', 0, r1, 6, 1); put(b, 'bass', 8, r2, 3, 0.95); put(b, 'bass', 12, up(r2, c2.pcs[2]), 3, 0.9); }
-      else if (b % 2 === 0) { put(b, 'bass', 0, r1, 6, 1); put(b, 'bass', 8, up(r1, c1.pcs[1]), 3, 0.88); put(b, 'bass', 12, up(r1, c1.pcs[2]), 3, 0.92); }
-      else { const walk = next !== r1; put(b, 'bass', 0, r1, b % 4 === 3 ? 4 : 6, 1); if (b % 4 === 3) put(b, 'bass', 6, r1, 1.5, 0.7); put(b, 'bass', 8, up(r1, c1.pcs[2]), 3, 0.9); put(b, 'bass', 12, walk ? next + (next > r1 ? -2 : 2) : r1, 3.5, 0.9); }
+      const v = p.bass ?? 1, c = at(b, 0), r = above(c.root, 33), next = above(chord(ch[(b + 1) % n][0]).root, 33), five = r + 7 > 48 ? r - 5 : r + 7;
+      put(b, 'bass', 0, r, 3, v); put(b, 'bass', 6, r, 1.6, 0.75 * v); put(b, 'bass', 8, five, 3, 0.92 * v);
+      if (next !== r) put(b, 'bass', 12, r, 1.6, 0.8 * v), put(b, 'bass', 14, next + (next > r ? -2 : 2), 1.6, 0.85 * v); else put(b, 'bass', 12, r + 12 > 50 ? r : r + 12, 1.6, 0.8 * v), put(b, 'bass', 14, r, 1.6, 0.75 * v);
     }
-    // ukulele chops on the off-beats, accordion stabs with them
-    if (p.uke && b >= (p.bassFrom ?? 0)) for (const s of b % 2 ? [2, 6, 10, 14, 15] : [2, 6, 10, 14]) { const c = at(b, s), g = s === 15 ? 0.45 : s % 8 === 6 ? 1 : 0.8; [59, 63, 67].forEach((lo, k) => { let m = lo; while (!c.pcs.includes(m % 12)) m++; put(b, 'uke', s + k * 0.09, m, s === 15 ? 0.7 : 1.5, p.uke! * g); }); }
-    if (p.stab) for (const s of [2, 6, 10, 14]) { const c = at(b, s); [59, 63].forEach((lo) => { let m = lo; while (!c.pcs.includes(m % 12)) m++; put(b, 'accordion', s, m, 1.2, p.stab!); }); }
-    if (p.pad) for (const [lo, from, len] of (ch[b][0] === ch[b][1] ? [[55, 0, 15.6], [60, 0, 15.6], [64, 0, 15.6]] : [[55, 0, 7.8], [60, 0, 7.8], [64, 0, 7.8], [55, 8, 7.8], [60, 8, 7.8], [64, 8, 7.8]])) { const c = at(b, from); let m = lo; while (!c.pcs.includes(m % 12)) m++; put(b, 'strings', from, m, len, p.pad); }
-    if (p.harp) { const n = p.pluck ?? 8, step = 16 / n; for (let k = 0; k < n; k++) { const s = k * step; if (name === 'D' && b === ch.length - 1 && s >= 8) break; const c = at(b, s), t: number[] = []; for (let m = 57; t.length < 7; m++) if (c.pcs.includes(m % 12)) t.push(m); const q = k % 12, y = q < 7 ? q : 12 - q; put(b, 'harp', s, t[y], 4, p.harp * (k % 4 === 0 ? 1 : 0.8)); } }
-    if (p.timp) { const r = above(at(b, 0).root, 38), v = p.timp; if (b % 4 === 0) put(b, 'timpani', 0, r, 8, v); if (b === n - 1) { const r2 = above(at(b, 8).root, 38); [8, 10, 12, 13, 14, 15].forEach((s, k) => put(b, 'timpani', s, r2, 4, v * (0.45 + 0.1 * k))); } }
-    // marimba rolling through the chord (a montuno)
-    if (p.roll) [0, 3, 6, 8, 11, 14].forEach((s, k) => { const c = at(b, s), t: number[] = []; for (let m = 66; t.length < 4; m++) if (c.pcs.includes(m % 12)) t.push(m); const up = t[[0, 2, 3, 1, 2, 3][(k + (b % 2) * 2) % 6]]; put(b, 'marimba', s, up, 2, p.roll! * (s % 8 === 0 ? 1 : 0.85)); if (p.roll! > 0.6) put(b, 'marimba', s, up - 12, 2, p.roll! * 0.6); });
+    if (p.comp) for (const s of [2, 6, 10, 14]) for (const m of stack(b, s, 59, 3)) put(b, 'pop', s, m, 1, p.comp * (s % 8 === 6 ? 0.9 : 0.75));
+    if (p.arp) for (let s = 0; s < 16; s++) if (s % 8 !== 7) put(b, 'pop', s, stack(b, s, 64, 5)[[0, 2, 1, 3, 2, 4, 3, 1][s % 8]], 1, p.arp * (s % 4 === 0 ? 1 : 0.7));
+    // charango: long, short-short; down on the beat, up on the last
+    if (p.strum) for (const s of [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15]) { const t = stack(b, s, 64, 4), g = s % 4 === 0 ? 1 : s % 4 === 2 ? 0.6 : 0.72; if (s % 4 === 3) t.reverse(); t.forEach((m, k) => put(b, 'charango', s + k * 0.1, m, s % 4 === 0 ? 1.6 : 0.9, 0.42 * p.strum! * g)); }
+    if (p.pad) for (const m of stack(b, 0, 55, 3)) put(b, 'strings', 0, m, 15.6, p.pad);
   }
   for (const b of bars) b.notes.sort((x, y) => x.s - y.s);
   return bars;

@@ -31,7 +31,7 @@ export class Music {
   /** the volume button: 0 = muted */
   setVolume(v: number) { this.volume = Math.max(0, v); if (!this.c) return; if (this.wanted) this.wake(); else this.rest(0.1); }
   private get wanted() { return this.level > 0 && this.volume > 0 && !document.hidden; }
-  private get gain() { return 0.86 * this.volume * (this.level === 1 ? 0.45 : 1) * backOff(this.scene?.() ?? null); }
+  private get gain() { return 0.93 * this.volume * (this.level === 1 ? 0.45 : 1) * backOff(this.scene?.() ?? null); }
   private wake() {
     if (!this.wanted) return; clearTimeout(this.stopping); this.stopping = 0;
     if (!this.c) {
