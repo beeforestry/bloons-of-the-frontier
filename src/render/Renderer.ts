@@ -15,6 +15,9 @@ import { SIGNAL } from '../overrun/Rounds';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
+import { KING_PPM, clearKing, drawKing, kingSheet, string, wormRing } from './kingArt';
+import { KING_DIE, kingAge } from '../game/kingPose';
+import { KingMind } from '../fps/kingBlow';
 import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
 import { LEVI, isLevi } from '../game/leviathan';
 import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, SMALL, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, TWO_GUNS, clearTopCache, fromAbove, pick, tidyTop, tinted, topArt, topFrame, towerTop, type TopArt } from './topArt';
@@ -146,7 +149,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!;
     this.g.combatFx ??= new CombatQueue();
     canvas.addEventListener('contextlost', (e) => { e.preventDefault(); this.lost = true; console.warn('[render] 2D canvas context lost'); });
-    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); this.roadCol = ''; });
+    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); clearKing(); this.roadCol = ''; });
     this.resize();
     this.cam.zoom = this.minZoom; this.clamp();
   }
@@ -290,7 +293,8 @@ export class Renderer {
     const mp = g.net !== 'solo';
     for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y, u.data.flies ? 220 : undefined)) objs.push({ y: u.y + (u.data.flies ? 400 : 0), f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0 && !mp) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
     for (const m of g.levi.marks()) if (this.inView(m.x, m.y, 60)) objs.push({ y: 9e3, f: () => this.stepMark(m) }); // t258: over the towers, under its body
-    for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y, isLevi(e) ? 260 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
+    for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
+    for (const m of this.fallen(g)) objs.push({ y: m.e.y, f: () => this.scaled(m.e.x, m.e.y, () => this.kingFall(m)) }); // t266
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
     this.wreck.drawAir(c);
@@ -1545,6 +1549,7 @@ export class Renderer {
     const c = this.ctx, d = e.data, im0 = body(d.sprite), time = this.g.time + (e.uid % 13) * 0.7;
     const bram = d.id === 'bramble', im1 = bram && e.tossT > 0 ? body('bug_bramble_toss') ?? im0 : im0, im = im1 && e.ally ? tintOf(im1, '#ff3fd2') : im1; // t244
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
+    if (d.id === 'boss_worms' && this.king(e, time)) return; // t266
     if (d.id === 'worm_swarm' || d.id === 'boss_worms') { this.drawWormSwarm(e, time); return; }
     if (d.vine === 'wall') { this.vineWall(e); return; }
     if (d.nest) { this.nest(e, time); return; } // t251
@@ -1688,6 +1693,30 @@ export class Renderer {
     if (dt > 0 && this.quality < 2) for (let i = 0; i < (w.down ? 1 : 2); i++) { const px = w.x + rnd() * W * 0.55, py = y + rnd() * H * 0.4; if (Math.random() < (w.down ? 0.14 : 0.4)) this.parts.spawn(PK.Dust, px, py, rnd() * 18, -30 - Math.random() * 20, 1.1, 8 + Math.random() * 7, 0x5c5462); if (Math.random() < 0.7 * burn) this.parts.spawn(PK.Ember, px, py, rnd() * 40, -30 - Math.random() * 40, 0.6, 3 + Math.random() * 3, 0xffa046); }
   }
 
+  /** t266: the Worm Kings on the map, the ones that have just been killed too. */
+  private kings = new Map<Enemy, KingMind & { at?: number }>();
+  /** Draw one; false while his pictures are on their way (the plain heap stands in). */
+  private king(e: Enemy, time: number): boolean {
+    let m = this.kings.get(e); const im = kingSheet(), g = this.g; if (!im) { kingAge(e, g.time, true); return false; } if (!m) this.kings.set(e, (m = new KingMind(e, 1 / KING_PPM)));
+    const tk = e.act ? this.atk.step(e, g.time, this.fx2dDt) : null, w = (g.overrun as unknown as Overrun | null)?.powers?.warns.find((q) => q.e === e), hp = Math.max(0, e.hp / Math.max(1, e.maxHp)); m.at = performance.now();
+    const p = m.step(g.time, this.fx2dDt, e.ang, w && w.t > 0 ? 1 - (w.t / w.dur) * 0.6 : 0, tk); this.kingEarth(m); if (tk) this.blowFx(e, tk, p.yaw, 42);
+    drawKing(this.ctx, im, p, e.x, e.y, { hp, time, seed: (e.uid * 1.73) % 6.28, quality: this.quality, ally: e.ally, flash: this.g.reduceFlash ? 0 : e.hitFlash * 2, heap: Math.min(1, m.age / 0.7) }, TOP_SHADE);
+    const R = 62 * p.size, top = e.y - 92 * p.size; if (e.slowAmt > 0) { const c = this.ctx; c.fillStyle = 'rgba(150,220,255,0.28)'; c.beginPath(); c.ellipse(e.x, e.y - 14, R, R * 0.8, 0, 0, 7); c.fill(); }
+    this.elemFx(e, R * 2, R * 1.7, time); this.markFx(e, e.y - 24, R * 0.8); if (e.stunT > 0) for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; this.label(e.x + Math.cos(a) * 14, top + 14 + Math.sin(a) * 4, '✦', '#fff27a', 10); }
+    if (e.ally) { this.ctx.globalAlpha = 0.8; this.ringAt(e.x, e.y + 6, R * 0.8, '#ff4dd8', 2); this.ctx.globalAlpha = 1; } if (e.ally || (e.maxHp > 1 && e.hp < e.maxHp)) this.bar(e.x, top, 70, hp, e.ally ? '#ff7ae6' : '#ff5a5a', e.uid); return true;
+  }
+  /** The earth he throws about as he comes, goes and moves. */
+  private kingEarth(m: KingMind) {
+    const ca = Math.cos(m.pose.yaw), sa = Math.sin(m.pose.yaw), K = KING_PPM * SCALE.sprite, low = this.quality >= 2;
+    m.tell((k, a, b, r) => { const x = m.e.x + (a * ca - b * sa) * K, y = m.e.y + (a * sa + b * ca) * K; if (!this.inView(x, y, 80)) return; if (k === 'break' && !low) this.fx2d.blow(x, y, r * K * 0.8, 'earth', 0.7); const n = k === 'dust' && r < 2 ? 1 : low ? 4 : 9; for (let i = 0; i < n; i++) { const q = (i / n) * 6.28 + Math.random(); this.fx2d.dust(x, y, r * K * 0.4, Math.cos(q) * 55 * (n > 1 ? 1 : 0.3), Math.sin(q) * 50 * (n > 1 ? 1 : 0.3)); } });
+  }
+  /** Who of them is dying now. One that went while nobody looked at the map is simply gone. */
+  private fallen(g: Game): KingMind[] {
+    if (!this.kings.size) return []; const out: KingMind[] = []; for (const [e, m] of this.kings) { if (e.alive) continue; if (m.dead < 0) { if (performance.now() - (m.at ?? 0) > 600 || !g.deaths.some((d) => d.uid === e.uid && !d.layer)) { this.kings.delete(e); continue; } m.die(); } if (m.dead >= KING_DIE) { this.kings.delete(e); continue; } out.push(m); } return out;
+  }
+  private kingFall(m: KingMind) {
+    const im = kingSheet(), g = this.g, p = m.step(g.time, this.fx2dDt, m.pose.yaw, 0, null); this.kingEarth(m); if (im && this.inView(m.e.x, m.e.y, 170)) drawKing(this.ctx, im, p, m.e.x, m.e.y, { hp: 0, time: g.time, seed: 0, quality: this.quality, ally: false, flash: 0, heap: Math.max(0, 1 - m.dead / 0.5) }, TOP_SHADE * (1 - Math.max(0, m.dead - 3.4) / 1.2));
+  }
   /** t215: where each 2D worm swarm has been (map px, newest first) and its last hit: when, how hard, which way. */
   private wormMem = new WeakMap<Enemy, { x: number[]; y: number[]; seq: number; t: number; big: boolean; dx: number; dy: number }>();
   /** Bespoke 2D worm heap: slimy crimson worms piled up around the middle that string out along the lane (each follows the path the swarm
@@ -1729,6 +1758,7 @@ export class Renderer {
       for (let j = 0; j < 6; j++) { p[j * 2] = x; p[j * 2 + 1] = y; mx += x / 6; my += y / 6; const q = dir + Math.PI + curl * (j / 5 - 0.5) + wag * Math.sin(wave - j * 1.3); x += Math.cos(q) * len / 5; y += Math.sin(q) * len / 5 * 0.8; }
       for (let j = 0; j < 6; j++) { p[j * 2] += wx - mx; p[j * 2 + 1] += wy - my; }
       if (dark) { const H = (up + R * 0.45) / LIFT * 0.5, X = SUN.x * H, Y = up + SUN.y * H; shade.moveTo(p[0] + X, p[1] + Y); for (let j = 1; j < 6; j++) shade.lineTo(p[j * 2] + X, p[j * 2 + 1] + Y); continue; }
+      const M = e.ally ? null : wormRing(); if (M) { const T = (3.7 + k * 1.2) * sc, col = cols[(i * 5 + e.uid) % cols.length]; this.wormStroke(0, 5, '#2a060a', T * 0.7 + sc); this.wormStroke(0.7, 3.7, '#2a060a', T + sc); this.wormStroke(0, 5, col, T * 0.6); this.wormStroke(0.7, 3.7, col, T * 0.9); this.wormRings(M, T, this.quality >= 2 ? 7 : 11); c.translate(T * 0.12, T * 0.24); this.wormStroke(0.3, 4.6, 'rgba(26,0,10,0.42)', T * 0.5); c.translate(-T * 0.12, -T * 0.24); if (e.hitFlash > 0 && fly > 0.3) { c.globalAlpha = 0.35; this.wormStroke(0.3, 4.7, '#ff5a50', 3 * sc); c.globalAlpha = 1; } continue; } // t266: the hide of the great ones
       const lw = (3.3 + k * 1.1) * sc, base = e.ally ? '#c934c4' : e.hitFlash > 0 && (m.big || fly > 0.3) ? '#e23b44' : cols[(i * 5 + e.uid) % cols.length];
       this.wormStroke(0, 5, '#22030a', lw * 0.72 + 2 * sc); this.wormStroke(0.7, 3.7, '#22030a', lw + 2 * sc); // thin head and tail, thick middle
       this.wormStroke(0, 5, base, lw * 0.72); this.wormStroke(0.7, 3.7, base, lw);
@@ -1743,7 +1773,12 @@ export class Renderer {
     if (e.maxHp > 1 && e.hp < e.maxHp) this.bar(e.x, e.y - h * 0.6 - 4, king ? 70 : e.isSplitChild ? 22 : 30, e.hp / e.maxHp, '#ff5a5a', e.uid);
   }
 
-  private wormP = new Float32Array(12);
+  private wormP = new Float32Array(12); private wormQ = new Float32Array(24);
+  /** t266: the current worm (wormP, head first) as rings in the worm king's hide. */
+  private wormRings(M: Img, w: number, N: number) {
+    const p = this.wormP, q = this.wormQ; for (let j = 0; j < N; j++) { const t = 5 - (j / (N - 1)) * 5, i = Math.min(4, Math.floor(t)), f = t - i, a = (i ? i - 1 : 0) * 2, b = i * 2, d = b + 2, g = Math.min(5, i + 2) * 2, f2 = f * f, f3 = f2 * f; for (const o of [0, 1]) q[j * 2 + o] = 0.5 * (2 * p[b + o] + (p[d + o] - p[a + o]) * f + (2 * p[a + o] - 5 * p[b + o] + 4 * p[d + o] - p[g + o]) * f2 + (3 * p[b + o] - p[a + o] - 3 * p[d + o] + p[g + o]) * f3); }
+    string(this.ctx, M, q, N, w);
+  }
   /** Stroke the current worm (wormP) from point a to point b (fractions allowed) as one smooth curve. */
   private wormStroke(a: number, b: number, col: string, lw: number) {
     const c = this.ctx, p = this.wormP, X = (t: number, o: number) => { const i = Math.min(4, Math.floor(t)), f = t - i; return p[i * 2 + o] * (1 - f) + p[i * 2 + 2 + o] * f; };

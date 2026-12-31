@@ -1204,7 +1204,7 @@ export class Possess {
       const parts = [0, 1, 2].map((i) => new THREE.BoxGeometry(0.34, 0.05, 0.06).rotateY(i * 1.1).translate(Math.cos(i * 2.1) * 0.42, 0.03, Math.sin(i * 2.1) * 0.42));
       this.weakLegs = new THREE.InstancedMesh(mergeGeometries(parts.map((x) => x.toNonIndexed()))!, new THREE.MeshLambertMaterial({ color: 0x2a160e }), 300); this.weakLegs.count = 0; this.weakLegs.frustumCulled = false; this.scene.add(this.weakLegs);
     }
-    this.wormKings = new WormKings(this.scene, this.touch || this.vm.quality === 'low');
+    this.wormKings = new WormKings(this.scene, this.touch || this.vm.quality === 'low', S, (x, z) => standH(this.g.map, x / S, z / S)); this.wormKings.fx = (k, x, y, z, r) => { const c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 90 * 90) this.atk.fxs.king(k, x, y, z, r); }; // t266
     this.wormSwarm = new WormSwarm3D(this.scene, this.touch || this.vm.quality === 'low');
     // troops: capsule body + helmet visor (t64: cloth-tint material so distant troops still read textured)
     const ub = new THREE.CapsuleGeometry(0.32, 0.9, 4, 10).translate(0, 0.78, 0), uh = new THREE.BoxGeometry(0.34, 0.14, 0.22).translate(0.2, 1.4, 0);
@@ -3218,7 +3218,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (id === 'boss_worms') { // t243: a heap of several lobes, the first ones drawn whatever else crawls about, and the giants that rear up out of it
         const max = this.touch ? 5 : 7, L = this.lobes.get(e) ?? []; this.lobes.set(e, L); L.length = Math.min(L.length, lobesOf(e, max)); while (L.length < lobesOf(e, max)) L.push(lobe(e, L.length + 7 * Math.floor(g.time)));
         L.forEach((l, i) => placeLobe(l, e, i, g.time, S)); liveWorms.unshift(...L);
-        const w = this.ov2?.powers.warns.find((q) => q.e === e); this.wormKings.pose(e, x, gh, z, e === me ? this.bodyAng : e.ang, g.time + e.uid, g.paused ? 0 : dt, w && w.t > 0 ? 1 - w.t / w.dur * 0.6 : 0, elemTint(e), tk); if (tk) this.atk.fx(e, x, gh, z, e === me ? this.bodyAng : e.ang, 1.6, 3.4, cam, e === me); // t257
+        const w = this.ov2?.powers.warns.find((q) => q.e === e); this.wormKings.pose(e, x, gh, z, e === me ? this.bodyAng : e.ang, g.time, g.paused ? 0 : dt, w && w.t > 0 ? 1 - w.t / w.dur * 0.6 : 0, elemTint(e), tk); if (tk) this.atk.fx(e, x, gh, z, e === me ? this.bodyAng : e.ang, 1.6, 3.4, cam, e === me); // t257
         this.seen.set(e, { x, y: gh + 1.4, z, c: 0x8e141b }); continue;
       }
       if (e.data.vine) { // t244: drawn together after the loop
@@ -3313,7 +3313,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
     if (this.bugMesh.instanceColor) this.bugMesh.instanceColor.needsUpdate = true;
-    this.wormKings.sweep(live); this.wormSwarm.update(dt, g, S, liveWorms, elemTint);
+    this.wormKings.sweep(live, g.time, g.paused ? 0 : dt, (e) => g.deaths.some((d) => d.uid === e.uid && !d.layer)); this.wormSwarm.update(dt, g, S, liveWorms, elemTint);
     // towers
     const tl = new Set<Tower>();
     for (const t of g.towers) {

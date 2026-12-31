@@ -79,6 +79,12 @@ export class AttackFx {
     }
     this.chips(x, y + 0.3, z, 0x6a5a44, Math.round(4 + q), 1.1);
   }
+  /** t266: the Worm King breaks out of the ground, falls on it, goes back under it, or only churns it as he moves. */
+  king(k: 'dust' | 'break' | 'fall' | 'sink', x: number, y: number, z: number, r: number) {
+    if (k === 'dust') { this.ringDust(x, y, z, r, r > 1.5 ? 9 : 3, 0.34, SOIL); this.drops(x, y + 0.15, z, r > 1.5 ? 10 : 3, EARTH, 0, 2.6, 0, 2.6, 0.1, 0.6, 12); return; }
+    if (k === 'break') { this.earth(x, y, z, r); this.drops(x, y + 0.6, z, 9 * r, EARTH, 0, 6.5, 0, 3.2, 0.17, 1.2, 12); this.drops(x, y + 1, z, 7, SLIME, 0, 4, 0, 3.5, 0.08, 0.9); return; }
+    this.ringDust(x, y, z, r * 1.2, k === 'fall' ? 14 : 10, 0.5, k === 'fall' ? DUST : SOIL); if (k === 'fall') { this.v.mark('crack', x, y, z, r * 0.6, r, 5, 0.6, 0x3a2a1a); this.drops(x, y + 0.5, z, 12, SLIME, 0, 2.2, 0, 4.5, 0.1, 0.8); } else this.v.mark('splash', x, y, z, r * 0.6, r, 9, 0.7, 0x5a0a0c);
+  }
   step(x: number, y: number, z: number, r: number) { this.ringDust(x, y, z, Math.min(3.4, r * 0.8), 7, 0.36); if (r > 2) this.v.mark('crack', x, y, z, r * 0.4, r * 0.6, 4, 0.5, 0x3a2a1a); }
   /** Acid comes down: a crown of drops, a pool that steams. */
   acid(x: number, y: number, z: number, r: number) {
