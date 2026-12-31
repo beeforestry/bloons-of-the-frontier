@@ -515,9 +515,9 @@ Remaining effects to bring onto the same pooled system: bee drones/stings, glue/
 
 ## 2026-12-31 — (P1) Performance: first-person enemy culling (shipped)
 
-**What shipped.** First person now skips drawing instanced enemies that are outside both the camera view and the sun's shadow region. Previously no per-instance camera culling existed in \`Possess.ts\` or \`enemies3d.ts\` (only distance-based LODs). The view is widened and each enemy gets a bounding sphere around its whole body with room for walking and attack animation. Compact arrays, including colours and animation attributes, are used only during drawing; the original data is restored immediately afterwards. No gameplay, simulation or multiplayer changes; night lights are unchanged. \`?cull=0\` disables it for comparison. Occlusion behind El Morro's walls is deferred to P1b.
-- Main: \`494fdb7\`; gh-pages: \`373d985\`; live bundle: \`assets/index-ByLkakgT.js\`. Live site and bundle return 200. Previous hashed bundles and \`.nojekyll\` preserved.
-- Live screenshot: \`/workspace/bof_shots/2026-12-31/live_el_morro_game.png\`.
+**What shipped.** First person now skips drawing instanced enemies that are outside both the camera view and the sun's shadow region. Previously no per-instance camera culling existed in `Possess.ts` or `enemies3d.ts` (only distance-based LODs). The view is widened and each enemy gets a bounding sphere around its whole body with room for walking and attack animation. Compact arrays, including colours and animation attributes, are used only during drawing; the original data is restored immediately afterwards. No gameplay, simulation or multiplayer changes; night lights are unchanged. `?cull=0` disables it for comparison. Occlusion behind El Morro's walls is deferred to P1b.
+- Main: `494fdb7`; gh-pages: `373d985`; live bundle: `assets/index-ByLkakgT.js`. Live site and bundle return 200. Previous hashed bundles and `.nojekyll` preserved.
+- Live screenshot: `/workspace/bof_shots/2026-12-31/live_el_morro_game.png`.
 
 **Before / after.** El Morro first person, 120 enemies (40 each of scavengers, hunters and chargers) grouped 30–37 m from the player, high quality, noon. Counts are per ordinary frame, excluding periodic wide shadow-map refreshes. Before and after alternate in the same frozen scene.
 
@@ -532,7 +532,7 @@ Small, consistent gain when looking away: 78 of 120 enemies were culled; the oth
 
 **Claude since 2026-12-30 07:57 UTC.** Shader/day-night performance work, foot troops in every survival mode (#102), gun hands (#103), Leviathan and free tower placement (#104, #106, #101), crowds (#95), squad spacing (#105), new 3D unit models (#107), camera effects (#108), subsurface light (#109), troop faces (#110), weapon/unit sounds (#111), Anti-Tank Trooper (#112) and sound levels (#113).
 
-**Tests.** \`npm run typecheck\`, \`npm run validate\`, \`BASE=/bloons-of-the-frontier/ npm run build\`: PASS. \`tests/e2e_perf1231.py\`: PASS locally; toward, screen-edge and away images were identical with culling on and off, shadow casters were retained, and original instance data was restored. Core \`e2e_t53\` (\`--no-shots\`) and \`e2e_t97\`: PASS locally. Live: \`e2e_perf1231.py --quick\`, \`e2e_t53 --no-shots\` and \`e2e_t97\`: PASS.
+**Tests.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/e2e_perf1231.py`: PASS locally; toward, screen-edge and away images were identical with culling on and off, shadow casters were retained, and original instance data was restored. Core `e2e_t53` (`--no-shots`) and `e2e_t97`: PASS locally. Live: `e2e_perf1231.py --quick`, `e2e_t53 --no-shots` and `e2e_t97`: PASS.
 
 ### Performance queue
 - **P1** — Camera culling of first-person enemy instances, preserving shadow casters — **done (2026-12-31)**.
