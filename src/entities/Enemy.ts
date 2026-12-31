@@ -101,6 +101,8 @@ export class Enemy {
   act: import('../game/acts').Act | null = null; biteN = 0;
   /** t265 Mender Beetle: seconds to its next pulse, glands swelling now; and for everybody else: when one last healed it. */
   mendT = 1.2 + Math.random(); mending = false; mendedAt = -99;
+  /** t269 Boulder Armadillo: the roll he is in the middle of, seconds to the next one, when he was last shot from the front and since when (game/roller.ts). */
+  roll: import('../game/roller').Roll | null = null; rollT = 2.5 + Math.random() * 2; duckAt = -99; duckFrom = -99;
   /** t265: a balloon: the layer a Mender can grow it back to (what it was, as long as nothing else came out of it), and layers grown back, which pay nothing a second time. */
   private whole: EnemyData; private grown = 0;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
@@ -239,10 +241,11 @@ export class Enemy {
     if (d.ship) { g.rifts.fly(this, dt); return; } // t246
     if (d.vine && !this.hunt) { g.vines.tend(this, dt); return; } // t244
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
+    if (d.roller && g.rollers.lane(this, dt)) return; // t269
     if (d.id === 'bramble') g.vines.think(this, dt);
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);
     const eating = !!d.webber && g.webs.think(this, dt); if (d.webber && !eating) this.webChew = Math.max(0, this.webChew - dt);
-    const speedMul = (this.route && !this.ally ? g.vines.pace(this) : 1) * (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK;
+    const speedMul = (this.route && !this.ally ? g.vines.pace(this) : 1) * (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK * (d.roller ? g.rollers.pace(this) : 1);
 
     // --- blocking by troops (ground only; Bile Titans stomp through)
     if (!d.flying && !this.leapAnim) {
@@ -320,7 +323,7 @@ export class Enemy {
   /** Apply damage; returns damage actually dealt. `from` is used for Charger front armor. */
   takeDamage(g: Game, amount: number, type: DamageType = 'melee', from?: Vec, hit?: HitOpts): number {
     if (!this.alive || amount <= 0 || (g.time < this.safeUntil && !g.isClient)) return 0;
-    const d = this.data;
+    const d = this.data; if (d.roller && !this.ally && !hit?.acidDot) g.rollers.shot(this, from); // t269
     if (g.isClient) { // mirror: visuals only, the host's snapshot owns HP / pops
       setMark(this, hit?.up); this.hitFlash = 0.08; this.wormHit(type, from); // t215: a guest sees the worms fly too
       if (!this.ally && !(d.air && !hit?.antiAir)) g.dmgNumber(this.x, this.y - d.size * 0.4, amount, hit?.crit ? '#ffe14d' : '#ffffff', hit?.crit, this.uid);
@@ -383,6 +386,7 @@ export class Enemy {
       const dot = (fx / L) * Math.cos(this.ang) + (fy / L) * Math.sin(this.ang);
       if (dot > 0.35) { amount *= 0.25; if (Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); }
     }
+    if (d.roller) { const k = g.rollers.guard(this, type, from, hit); amount *= k; if (k < 0.5 && Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); } // t269
     this.hitFlash = 0.08;
     this.wormHit(type, from);
     const dealt = Math.min(this.hp, amount); hit?.src?.leech?.(g, dealt, type); // t231 life steal

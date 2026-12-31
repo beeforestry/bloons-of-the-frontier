@@ -4,6 +4,7 @@
 //  - Structure damage: projectiles that vanish next to a rock / log / building / barrier leave a chip + scorch decal on it.
 //    Decals fade over ~25 s. Capped; mobile / low quality use fewer shards and decals.
 import { spins } from '../game/wings';
+import { topples } from '../game/armaMind';
 import Matter from 'matter-js';
 import type { Game } from '../game/Game';
 import type { DeathEvent } from '../systems/Deaths';
@@ -69,7 +70,7 @@ export class PopFx {
     for (const d of g.deaths) {
       if (d.seq <= this.cursor) continue;
       this.cursor = d.seq;
-      if (inView(d.x, d.y) && d.id !== 'rift_carrier' && !spins(d)) this.pop(g, d, low);
+      if (inView(d.x, d.y) && d.id !== 'rift_carrier' && !spins(d) && !topples(d)) this.pop(g, d, low);
       // explosion kills scorch nearby structures
       if (d.cause === 'boom' && this.nearSolid(g, d.x, d.y, 40)) this.mark(d.x, d.y, 'scorch', low);
     }

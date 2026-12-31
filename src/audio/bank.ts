@@ -89,6 +89,10 @@ export const BANK = {
   h_bomb: [0.75, 0.4, (c) => { clack(c, 0, 0.8, 480); c.tone(0.04, 0.68, 0.5, { f: 1500, to: 620, up: 0.08, hold: 0.35, vib: [7, 0.008] }); }, 2],
   h_skitter: [0.65, 0.42, (c) => { legs(c, 0, 0.6, 30, 0.8, 2800); c.growl(0, 0.4, 0.3, { f: 420, to: 520, mouth: THIN, breath: 0.4, am: [31, 0.8] }); }, 2],
   h_pounce: [0.6, 0.6, (c) => { c.growl(0, 0.42, 0.9, { f: 170, to: 290, mouth: JAW, open: 1.9, breath: 0.45, rough: 0.3, up: 0.06 }); whoosh(c, 0.12, 0.4, 0.6, 1400); }, 2],
+  // t269 the Boulder Armadillo: he curls up and is off like a millstone, somebody is bowled over, he hits something that stands firm; and his voice
+  h_curl: [1.5, 0.75, (c) => { c.growl(0, 0.3, 0.6, { f: 130, to: 95, mouth: JAW, breath: 0.4 }); for (let i = 0; i < 6; i++) clack(c, 0.08 + i * 0.075, 0.55 - i * 0.03, 430 - i * 28); for (let i = 0; i < 9; i++) { thud(c, 0.62 + i * 0.09, 0.4 + 0.05 * i, 84 + i * 3, 0.11); debris(c, 0.64 + i * 0.09, 0.07, 2, 0.2, 800); } }, 2],
+  h_bowl: [0.4, 0.7, (c) => { thud(c, 0, 1, 130, 0.2); clack(c, 0.012, 0.7, 380); clack(c, 0.09, 0.35, 520); debris(c, 0.05, 0.2, 7, 0.3, 1100); }, 3],
+  h_crash: [0.9, 0.9, (c) => { thud(c, 0, 1, 92, 0.34); clack(c, 0.006, 0.9, 300); clack(c, 0.05, 0.6, 410); c.ring(0.01, 0.25, 210, PLATE, 0.2); debris(c, 0.05, 0.6, 18, 0.45, 800); c.growl(0.32, 0.4, 0.3, { f: 170, to: 120, mouth: JAW, breath: 0.5 }); }, 2],
   h_charge: [1.15, 0.8, (c) => { c.growl(0, 0.6, 0.9, { f: 92, to: 128, mouth: MAW, open: 1.8, rough: 0.35, up: 0.08 }); for (let i = 0; i < 6; i++) { thud(c, 0.22 + i * 0.145, 0.75, 96, 0.13); debris(c, 0.24 + i * 0.145, 0.09, 3, 0.25, 1000); } }, 2],
   h_lay: [0.75, 0.48, (c) => { c.growl(0, 0.35, 0.4, { f: 105, to: 80, mouth: MAW, breath: 0.3 }).tone(0.2, 0.2, 0.7, { f: 130, to: 360, up: 0.03 }); wet(c, 0.18, 0.5, 14, 0.45, 340); }, 2],
   h_hatch: [0.95, 0.6, (c) => { debris(c, 0, 0.3, 14, 0.5, 2100); wet(c, 0.1, 0.5, 14, 0.4, 480); c.grains(0.3, 0.5, 5, (t) => { c.growl(t, 0.13, 0.5, { f: c.r(420, 620), to: c.r(500, 800), mouth: THIN, breath: 0.3 }); }); }, 2],
@@ -126,6 +130,7 @@ export const BANK = {
   c_wing: [0.55, 0.28, (c) => { buzz(c, 0, 0.5, 0.7, c.r(118, 140), 2, 0.1, 0.5); c.growl(0.1, 0.25, 0.35, { f: 700, to: 980, mouth: THIN, breath: 0.4 }); }, 3],
   c_wingfall: [1.2, 0.42, (c) => { for (let i = 0; i < 3; i++) c.tone(i * 0.01, 1.1, 0.34, { f: 165 * c.r(0.94, 1.08), to: 58 * c.r(0.9, 1.1), w: 'saw', up: 0.02, hold: 0.5, vib: [c.r(7, 12), 0.05], am: [c.r(11, 19), 0.75] }); c.growl(0, 0.4, 0.45, { f: 760, to: 430, mouth: THIN, breath: 0.5 }); }, 3], // t267: one wing left
   c_vine: [0.6, 0.3, (c) => { c.grains(0, 0.5, 8, (t) => { c.ring(t, c.r(0.3, 0.7), c.r(240, 620), WOOD, 0.35); }); c.hiss(0, 0.5, 0.25, { p: 'bp', f: 2300, to: 1200, q: 0.8, up: 0.15 }); }, 3],
+  c_armadillo: [0.6, 0.32, (c) => { c.growl(0, 0.24, 0.8, { f: 150, to: 118, mouth: JAW, breath: 0.45 }).growl(0.3, 0.26, 0.6, { f: 176, to: 126, mouth: JAW, breath: 0.45 }); legs(c, 0.1, 0.4, 7, 0.25, 1700); }, 3],
   c_mender: [0.7, 0.3, (c) => { c.tone(0, 0.6, 0.5, { f: 330, to: 262, up: 0.08, hold: 0.4, vib: [9, 0.03], am: [21, 0.5] }).growl(0.04, 0.5, 0.35, { f: 150, to: 120, mouth: JAW, breath: 0.4, am: [21, 0.4] }); wet(c, 0.1, 0.4, 7, 0.35, 520); }, 3],
   c_mask: [0.8, 0.26, (c) => { c.hiss(0, 0.32, 0.7, { p: 'bp', f: 900, to: 1500, q: 2.2, up: 0.14 }).hiss(0.4, 0.38, 0.8, { p: 'bp', f: 1300, to: 600, q: 2, up: 0.1 }); }, 2],
   roar: [1.7, 1, (c) => { roar(c, 1.6, 98, JAW); }, 2],

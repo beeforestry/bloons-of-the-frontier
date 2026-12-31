@@ -35,6 +35,7 @@ def marine_joints(last):
     for k in (1, -1): q = 0.62 if k > 0 else -0.75; ft = V((q * 0.75 - 0.02, k * 0.36, 0.16)); hj = hip + V((0, k * 0.17, -0.10)); o[k] = (hj, ik(hj, ft + V((-0.05, 0, 0.06)), 0.78, 0.80, (1, k * 0.25, 0)), ft + V((-0.05, 0, 0.06)))
     return o
 def root_joints(last): return {k: (V((0, k * 0.26, 0.95)), V((0.10, k * 0.32, 0.55)), V((0, k * 0.32, 0.14))) for k in (1, -1)}
+def arma_bone(n, c, q): import armadillo as A; return min((b for b in A.BONES if b[-1] != 'L'), key=lambda b: (A.SPREAD[b] - c).length)
 def spec(key):
     base, l = key.rsplit('_', 1) if key[-1].isdigit() else (key, '0'); l = int(l); D = dict(kind='tower', tris=6000, tex=1024, groups=[('foot', None, None, 0)])
     def one(mod, look, pose=0, group='head', **k): D.update(groups=[(group, mod, look, pose)], **k); return D
@@ -64,6 +65,7 @@ def spec(key):
     if key == 'boss_zeppelin': return one('foes', key, group='foot', kind='still', fit=along(-2.6, 2.6, True), tris=8000, under=-1.1)
     if base == 'warthog': D.update(groups=[('foot', 'vehicles', key, 0), ('head', 'vehicles', key + '_gun', 0, V((-1.05, 0, 0)))], kind='still', fit=long(4.6), tris=9000, sharp=34, both=True, pivot={'head': V((-1.05, 0, 0))}); return D
     if base == 'heli': return one('vehicles', key, group='foot', kind='still', fit=long((11, 12, 13.2)[l]), tris=11000, sharp=40, both=True, under=-1.1, extra=blades(l), split=lambda n, c, q: 'rotor' if c.z > 2.80 and abs(c.x) < 4.5 and (c.z > 2.86 or abs(c.x + 0.1) + abs(c.y) > 0.3) else 'tail' if c.y > 0.12 and (c - TAIL).length < 0.95 else None, pivot={'rotor': MAST, 'tail': TAIL})
+    if key == 'bug_armadillo': return one('armadillo', 0, -1, group='chest', kind='still', fit=lambda lo, hi, co: (1, V((0, 0, 0))), tris=8600, tex=1280, under=-1.1, both=True, split=arma_bone, far=0.4, packing='CONCAVE', gap=0.002) # t269: piece by piece, spread out; fps/arma3d.ts puts them on their bones
     if key == 'bee_drone': return one('vehicles', key, kind='bug', fit=along(-0.30, 0.24, True), tris=1100, tex=256, wing=lambda p, q: bool(q['grid']), root=(0.0, 0.20, 0.97), under=-1.1, both=True)
     if key == 'drop_pod': return one('vehicles', key, group='foot', kind='still', fit=high(2.4), tris=1800, tex=512)
     if key[:6] == 'bloon_' or key == 'vine_bomb': R = 0.65 if key in ('bloon_lead', 'bloon_ceramic') else 0.54; return one('foes', key, group='foot', kind='still', dropmat=('fire',), fit=(lambda lo, hi, co: (0.241, V((0, 0.10, 1.444)))) if key == 'vine_bomb' else (lambda lo, hi, co: (R, V((0, 0.10, 1.9)))), tris=1700 if key != 'vine_bomb' else 2600, tex=512, under=-1.1)

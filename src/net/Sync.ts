@@ -13,6 +13,7 @@
 // =============================================================================
 import { isLevi } from '../game/leviathan';
 import { charmFx, type CharmFx } from '../game/charmPowers';
+import type { RollState } from '../game/roller';
 import { actHit } from '../game/acts';
 import { ENEMIES } from '../data/enemies';
 import type { DayTime } from '../data/daytime';
@@ -137,6 +138,7 @@ export class Sync {
         for (const [pid, w] of resume.wallets) if (pid === this.resPid) this.loadWallet(w); else this.wallets.set(pid, w);
       }
       g.netHook.onPower = (e, n) => this.event({ k: 'pow', u: e.uid, n, a: r2(e.ang) });
+      g.netHook.onRoll = (e) => { const r = e.roll; this.event({ k: 'rol', u: e.uid, s: r?.s ?? '', x: Math.round(e.x), y: Math.round(e.y), a: r2(r?.a ?? e.ang), d: r2(r?.dur ?? 0), l: Math.round(r?.left ?? 0), c: r?.crash ? 1 : 0, p: Math.round(e.progress) }); }; // t269
       g.netHook.onCharmFx = (e, k, x, y) => this.event({ k: 'chm', u: e.uid, f: k, x: Math.round(x), y: Math.round(y) });
       g.netHook.onCombo = (x, y) => this.event({ k: 'combo', x: Math.round(x), y: Math.round(y) });
       net.onMsg = (pid, m) => this.hostMsg(pid, m);
@@ -378,6 +380,7 @@ export class Sync {
       case 'ping': g.addPing({ x: ev.x as number, y: ev.y as number, kind: ev.kind as PingKind, pid: ev.pid as number }); break;
       case 'combo': if (!this.isHost) g.fx({ kind: 'text', x: ev.x as number, y: (ev.y as number) - 30, text: 'COMBO! +20% AoE', color: '#ffd84a', dur: 1.2 }); break;
       case 'pow': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined, pw = (g.overrun as unknown as { powers?: { use(e: Enemy, n: 1 | 2 | 3): void; warn(e: Enemy, dur: number): void } } | null)?.powers; if (e?.alive && pw && ev.n === 3) { if (!e.manual) { e.ang = ev.a as number; pw.warn(e, e.turnedBy >= 0 ? BOSS_TELL_ME : BOSS_TELL[e.data.id] ?? 1); } } else if (e?.alive && pw) { const a = e.ang; e.ang = ev.a as number; pw.use(e, ev.n === 4 ? 3 : ev.n as 1 | 2); e.ang = a; } } break;
+      case 'rol': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; if (e?.alive && !e.manual) g.rollers.told(e, ev.s as RollState | '', ev.x as number, ev.y as number, ev.a as number, ev.d as number, ev.l as number, !!ev.c, ev.p as number); } break; // t269
       case 'chm': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; charmFx(g, e ?? { x: ev.x as number, y: ev.y as number }, ev.f as CharmFx, ev.x as number, ev.y as number); } break;
       case 'toast': g.bus.emit('toast', { text: ev.text as string, color: ev.color as string }); break;
       case 'tele': if (!this.isHost) { g.telegraphs.push({ x: ev.x as number, y: ev.y as number, lane: ev.lane as number, t: 0, dur: ev.dur as number, label: ev.label as string }); g.sfx('boss'); } break;
@@ -638,6 +641,7 @@ export class Sync {
       e.smokeT = smoke; e.surgeT = surge; e.targetable = smoke <= 0; e.bossPhase = phase; e.allyPower = ap;
       const dp = prog - e.progress;
       if (Math.abs(dp) > 80 || Math.abs(dp) < 0.05 || ally) e.progress = prog; else e.progress += dp * 0.3;
+      if (e.roll) e.progress = prog; // t269: where he is, his roll says
       e.lateral = lat; if (e.data.vine) { const k = e.data.vine === 'wall' ? 1 : 0.35; e.x += (hx - e.x) * k; e.y += (hy - e.y) * k; if (ang != null) e.ang = ang; }
       if (ally) { e.x += (hx - e.x) * 0.5; e.y += (hy - e.y) * 0.5; }
     }

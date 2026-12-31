@@ -27,6 +27,8 @@ import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { RIFT, type Flight, type Wreck } from '../game/rift';
 import { mendAir, mendGlow, mendGround } from './mendFx';
+import { ArmaMinds, type ArmaMind } from '../game/armaMind';
+import { ARMA_UNIT } from '../game/armaPose';
 import { standH } from '../data/terrain';
 import { Falls, WING, Wings, fallPose, winged, type Fall, type WingPose } from '../game/wings';
 import { tornArt } from './wingArt';
@@ -276,6 +278,7 @@ export class Renderer {
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
     if (g.vines.busy) this.vineRoads(g);
     mendGround(c, g, (x, y, r) => this.inView(x, y, r)); // t265
+    for (const e of g.enemies) if (e.roll?.s === 'wind' && this.inView(e.x, e.y, 460)) this.rollMark(e); // t269
     for (const f of g.rifts.flights) this.riftRing(f);
     const up = (g.overrun as unknown as Overrun | null)?.uplink; if (up?.at && this.inView(up.at.x, up.at.y, 260)) this.landing(up); // t256
     // t107: death debris — new events, physics, scorch marks under the world
@@ -303,6 +306,7 @@ export class Renderer {
     for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y, u.data.flies ? 220 : undefined)) objs.push({ y: u.y + (u.data.flies ? 400 : 0), f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0 && !mp) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
     for (const m of g.levi.marks()) if (this.inView(m.x, m.y, 60)) objs.push({ y: 9e3, f: () => this.stepMark(m) }); // t258: over the towers, under its body
     for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
+    for (const m of this.armas.fallen(g)) if (this.inView(m.x, m.y, 60)) objs.push({ y: m.y - 8, f: () => this.scaled(m.x, m.y, () => this.armaFall(m)) }); // t269
     for (const m of this.fallen(g)) objs.push({ y: m.e.y, f: () => this.scaled(m.e.x, m.e.y, () => this.kingFall(m)) }); // t266
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
@@ -1584,6 +1588,7 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     const bram = d.id === 'bramble', im1 = bram && e.tossT > 0 ? body('bug_bramble_toss') ?? im0 : im0, im = im1 && e.ally ? tintOf(im1, '#ff3fd2') : im1; // t244
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
     if (d.id === 'boss_worms' && this.king(e, time)) return; // t266
+    if (d.roller && this.armadillo(e, time)) return; // t269
     if (d.id === 'worm_swarm' || d.id === 'boss_worms') { this.drawWormSwarm(e, time); return; }
     if (d.vine === 'wall') { this.vineWall(e); return; }
     if (d.nest) { this.nest(e, time); return; } // t251
@@ -1730,6 +1735,32 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     if (dt > 0 && this.quality < 2) for (let i = 0; i < (w.down ? 1 : 2); i++) { const px = w.x + rnd() * W * 0.55, py = y + rnd() * H * 0.4; if (Math.random() < (w.down ? 0.14 : 0.4)) this.parts.spawn(PK.Dust, px, py, rnd() * 18, -30 - Math.random() * 20, 1.1, 8 + Math.random() * 7, 0x5c5462); if (Math.random() < 0.7 * burn) this.parts.spawn(PK.Ember, px, py, rnd() * 40, -30 - Math.random() * 40, 0.6, 3 + Math.random() * 3, 0xffa046); }
   }
 
+  /** t269: the Boulder Armadillos, the ones that have just been killed too. */
+  private armas = new ArmaMinds();
+  /** Draw one; false while his pictures are on their way. */
+  private armadillo(e: Enemy, time: number): boolean {
+    const key = e.data.sprite, t = topArt(key); if (!t) return false; const c = this.ctx, B = BUGS[key], K = this.foeK(key, t), m = this.armas.of(e), tk = e.act ? this.atk.step(e, this.g.time, this.fx2dDt) : null, low = this.quality >= 2, w = B.wide;
+    m.step(this.g, this.fx2dDt, ARMA_UNIT / ((B.ppu ?? 20) * SCALE.sprite), tk); const s = m.sheet(), rolling = s.next >= 0, a = this.face(e, e.ang, rolling ? 30 : 12), q = tk?.pose, L = w * 0.4, go = q && !e.roll ? (q.fwd + q.lean * 0.55) * L : 0, X = e.x + Math.cos(a) * go, Y = e.y + Math.sin(a) * go, r = e.roll;
+    if (tk && !r) this.blowFx(e, tk, a, L); const k = (e.scaleMul || 1) * K, col = e.ally ? '#ff3fd2' : undefined, fl = e.hitFlash * 8 * 0.7, shake = r?.s === 'wind' && rolling ? Math.sin(time * 47) * 0.9 : 0, ox = X - Math.sin(a) * shake, oy = Y + Math.cos(a) * shake;
+    if (rolling && r?.s === 'roll' && !low) for (let i = 2; i > 0; i--) { c.globalAlpha = 0.16 / i; this.putTop(c, t, s.p, a, ox - Math.cos(a) * 15 * i, oy - Math.sin(a) * 15 * i, k); c.globalAlpha = 1; } // so fast that he smears
+    this.drawTop(t, s.p, a, ox, oy, k, w, 0, fl, col, false); if (rolling && !low && !col) { c.globalAlpha = s.f; this.putTop(c, t, s.next, a, ox, oy, k); c.globalAlpha = 1; }
+    if (rolling && Math.random() < this.fx2dDt * (low ? 10 : r?.s === 'roll' ? 42 : 20)) { const b = r?.s === 'roll' ? 60 : 45, z = (Math.random() - 0.5) * 24; this.fx2d.dust(e.x - Math.cos(a) * 14 - Math.sin(a) * z, e.y - Math.sin(a) * 14 + Math.cos(a) * z, 17, -Math.cos(a) * b, -Math.sin(a) * b); }
+    const h = w * (m.q.curl > 0.5 ? 0.72 : 1), top = e.y - h * 0.62; if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.3)'; c.beginPath(); c.ellipse(e.x, e.y - 6, w * 0.42, h * 0.42, 0, 0, 7); c.fill(); }
+    this.elemFx(e, w, h, time); this.markFx(e, e.y - h * 0.15, Math.max(14, h * 0.5)); if (e.stunT > 0 || r?.s === 'daze' && r.crash) for (let i = 0; i < 3; i++) { const z = time * 5 + i * 2.1; this.label(e.x + Math.cos(z) * 16, top + 8 + Math.sin(z) * 5, '✦', '#fff27a', 11); }
+    if (m.q.brace > 0.5) { c.globalAlpha = 0.85; this.label(e.x + w * 0.36, top + 6, '⛨', '#ffcf9a', 12); c.globalAlpha = 1; } if (e.empT > 0) { c.globalAlpha = 0.6; this.ringAt(e.x, e.y, e.data.radius + 8, '#7fe8ff', 2); c.globalAlpha = 1; }
+    if (e.ally) { c.globalAlpha = 0.8; this.ringAt(e.x, e.y + 6, e.data.radius + 8, '#ff4dd8', 2); c.globalAlpha = 1; this.label(e.x, top - 12, '🌀', '#ff7ae6', 13); } if (e.shield > 0) this.bar(e.x, top - 10, 28, e.shield / e.maxShield, '#7fe8ff'); if (e.ally || (e.maxHp > 1 && e.hp < e.maxHp)) this.bar(e.x, top - 2, 32, e.hp / e.maxHp, e.ally ? '#ff7ae6' : '#ffb347', e.uid); return true;
+  }
+  /** Over on his back, a last kick, then he sinks away. */
+  private armaFall(m: ArmaMind) {
+    const key = m.e.data.sprite, t = topArt(key); if (!t) return; const c = this.ctx, was = m.dead; m.step(this.g, this.fx2dDt, 0); const s = m.sheet(); if (was < 0.3 && m.dead >= 0.3) for (let i = 0; i < (this.quality >= 2 ? 3 : 8); i++) { const q = i * 0.8; this.fx2d.dust(m.x, m.y, 20, Math.cos(q) * 55, Math.sin(q) * 50); }
+    const hop = m.dead < 0.3 ? Math.sin(m.dead / 0.3 * Math.PI) * 9 : 0, twitch = m.dead < 1.6 ? Math.sin(m.dead * 31) * 0.05 * (1.6 - m.dead) : 0; c.save(); c.globalAlpha = m.left; this.drawTop(t, s.p, m.a + twitch, m.x, m.y, this.foeK(key, t) * (0.9 + 0.1 * m.left), BUGS[key].wide, hop, 0, undefined, false); c.restore();
+  }
+  /** Where a curled-up one is going to roll: a lane on the ground that fills up, amber while he still aims and red once the direction is final. */
+  private rollMark(e: Enemy) {
+    const q = this.g.rollers.aim(e); if (!q) return; const c = this.ctx, len = q.len * Math.min(1, 0.35 + q.k), w = q.w * 1.5, col = q.locked ? '255,70,40' : '255,184,70'; c.save(); c.translate(e.x, e.y); c.rotate(q.a);
+    const gr = c.createLinearGradient(0, 0, len, 0); gr.addColorStop(0, `rgba(${col},0.42)`); gr.addColorStop(0.75, `rgba(${col},0.24)`); gr.addColorStop(1, `rgba(${col},0)`); c.fillStyle = gr; c.fillRect(0, -w, len, w * 2); c.strokeStyle = `rgba(${col},0.75)`; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -w); c.lineTo(len * 0.8, -w); c.moveTo(0, w); c.lineTo(len * 0.8, w); c.stroke();
+    c.lineWidth = 6; c.lineJoin = 'round'; c.lineCap = 'round'; const run = (this.g.time * (q.locked ? 260 : 90)) % 62; for (let x = 34 + run; x < len * 0.86; x += 62) { c.globalAlpha = Math.min(1, (len - x) / len * 1.4); c.beginPath(); c.moveTo(x - 10, -w * 0.5); c.lineTo(x + 6, 0); c.lineTo(x - 10, w * 0.5); c.stroke(); } c.restore();
+  }
   /** t266: the Worm Kings on the map, the ones that have just been killed too. */
   private kings = new Map<Enemy, KingMind & { at?: number }>();
   /** Draw one; false while his pictures are on their way (the plain heap stands in). */

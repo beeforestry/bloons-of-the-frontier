@@ -86,6 +86,7 @@ const AI_MIX: [string, (p: number) => number, number][] = [
   ['brood', (p) => (p > 0.3 ? 0.12 : 0), 1], ['warden', (p) => (p > 0.42 ? 0.1 : 0), 1], ['ironback', (p) => (p > 0.55 ? 0.12 : 0), 1],
   ['apiarist', (p) => (p > 0.25 ? 0.12 : 0), 1],
   ['bramble', (p) => (p > 0.2 ? 0.1 : 0), 1], // t244
+  ['armadillo', (p) => (p > 0.12 ? 0.1 + 0.14 * p : 0), 1], // t269
   ['mender', (p) => (p > 0.15 ? 0.12 : 0), 1], // t265
   [RIFT.ship, (p) => (p > 0.08 ? 0.16 + 0.1 * p : 0), RIFT.ov.load], // t246: comes with its lancers aboard
   ['worm_swarm', (p) => (p > 0.12 ? 0.16 + 0.24 * p : 0), 1],
@@ -1154,6 +1155,7 @@ export class Overrun {
       const c = RISEN.cd; ov.abilCd = Math.min(ov.abilCd, c); if (ov.abil2Cd != null) ov.abil2Cd = Math.min(ov.abil2Cd, c); if (ov.abil3Cd != null) ov.abil3Cd = Math.min(ov.abil3Cd, c); this.stepTurned(g, e, dt); return;
     }
     if (this.host && e.turnedBy >= 0 && g.time < e.safeUntil) { const p = this.player(e.turnedBy); if (p && !p.bot && p.seenU !== e.uid) return; } // it waits for its player to see through its eyes
+    if (e.roll && !this.host) e.roll.t += dt; // t269
     if (!this.host) { // mirror: glide to the host position between snapshots
       const t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
       if (t.tx != null) { const k = 1 - Math.exp(-12 * dt), x0 = e.x, y0 = e.y; e.x += (t.tx - e.x) * k; e.y += (t.ty! - e.y) * k; if (e.turnedBy >= 0 && dt > 0) { const m = Math.hypot(e.x - x0, e.y - y0) * this.S; if (m < 3) this.powers.stomp(e, m, m / dt > 6.2); } if (ov.alt != null && t.ta != null) ov.alt += (t.ta - ov.alt) * k; }
@@ -1179,6 +1181,7 @@ export class Overrun {
       if (this.stepWarden(g, e, prey, pd, dt)) return;
     }
     const isWorm = d.id === 'worm_swarm' && ov.mother == null; // t243: a piece of the Worm King takes whatever is closest, a tower too
+    if (d.roller && (e.turnedBy < 0 ? g.rollers.hunt(e, prey, pd, dt) : g.rollers.step(e, dt, () => (prey ? Math.atan2(prey.y - e.y, prey.x - e.x) : null)))) return; // t269
     if (d.mender && prey && pd < this.px(MEND.holdM) && g.menders.company(e)) { e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); this.separate(g, e, me); return; } // t265: it keeps behind the others and heals them
     const towerFirst = !isWorm && !!tw && td < this.px(me + 1.4) && (!prey || td < pd);
     const tgt: Unit | Tower | null = towerFirst ? tw : prey;
@@ -1213,7 +1216,7 @@ export class Overrun {
       if (!nav && g.fpHooks && !towerFirst && prey && ov.dashT <= 0) { const h = g.fpHooks.monsterHeading(e, prey.x, prey.y, dt); if (h != null) ang = h; }
       if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; act(e, 'pounce', g.time); }
       const run = !!turned && pd > this.px(10); // an AI squadmate's monster runs until it is close
-      let sp = FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * (turned ? this.px(run ? turned.run : turned.mps) * this.dashMul(e) : d.speed * e.speedK * this.K * (ov.dashT > 0 ? 3.6 : 1)) * g.vines.pace(e);
+      let sp = FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * (turned ? this.px(run ? turned.run : turned.mps) * this.dashMul(e) : d.speed * e.speedK * this.K * (ov.dashT > 0 ? 3.6 : 1)) * g.vines.pace(e) * (d.roller ? g.rollers.pace(e) : 1);
       if ((d.id === 'charger' && !turned || ov.reinforcement === 'lancer' || d.id === RIFT.troop) && pd < this.px(22)) sp *= 1.7;
       const x0 = e.x, y0 = e.y; this.moveMonster(g, e, ang, sp * dt, false, isWorm); if (turned) this.powers.stomp(e, Math.hypot(e.x - x0, e.y - y0) * this.S, run);
     } else if (ov.biteCd <= 0 && (!this.rounds || this.rounds.clearFire(e, tgt))) {
@@ -1281,6 +1284,7 @@ export class Overrun {
   private stepTurned(g: Game, e: Enemy, dt: number) {
     const m = e.manual!, cls = ovMonster(e.data.id), ov = e.ov as Enemy['ov'] & { ab?: number; ab2?: number; ab3?: number }, L = Math.hypot(m.mx, m.my);
     e.ang = m.aim; { const o = this.nearest(e); e.progress = 0; e.pathLen = o ? dist(o, e) : this.px(30); } // t240: turrets take the closest first: that is you, too
+    if (e.roll) { ov.ab = m.ab ?? ov.ab; g.rollers.step(e, dt, () => m.aim); return; } // t269: he goes where he was looking, and nowhere else
     if (m.ab != null && m.ab !== ov.ab) { const first = ov.ab == null; ov.ab = m.ab; if (!first) { if (BOSS_TELL[e.data.id]) { if (ov.abilCd <= 0 && ov.windup == null) { ov.windup = BOSS_TELL_ME; this.warnOf(e, BOSS_TELL_ME); } } else this.monsterAbility(g, e); } }
     if (ov.windup != null && (ov.windup -= dt) <= 0) { ov.windup = undefined; this.monsterAbility(g, e); }
     if (m.ab2 != null && m.ab2 !== ov.ab2) { const first = ov.ab2 == null; ov.ab2 = m.ab2; if (!first) this.monsterAbility(g, e, 2); }
@@ -1334,6 +1338,7 @@ export class Overrun {
   /** Use a turned monster's ability 1 or 2 (false = still recharging, or it has none). */
   monsterAbility(g: Game, e: Enemy, n: 1 | 2 | 3 = 1) {
     const ov = e.ov, cls = ovMonster(e.data.id), cd = e.manual ? risenCd : (s: number) => s;
+    if (e.roll) return false; // t269
     if (n === 1 && e.data.id === 'brood') { let k = 0; for (const o of this.host ? this.mobs : g.enemies) if (o.alive && o.ov.mother === e.uid && o.data.id === 'brood') k++; if (k >= TWINS || (this.host && this.mobs.size >= this.horde + TWINS)) return false; }
     if (n === 3) { if (!cls.ability3 || (ov.abil3Cd ?? 0) > 0) return false; ov.abil3Cd = cd(cls.abil3Cd ?? 14); }
     else if (n === 2) { if (!cls.ability2 || (ov.abil2Cd ?? 0) > 0) return false; ov.abil2Cd = cd(cls.abil2Cd ?? 12); if (e.data.webber) ov.dashT = 0.9; }
