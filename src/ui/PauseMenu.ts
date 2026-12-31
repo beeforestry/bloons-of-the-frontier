@@ -3,6 +3,7 @@
 import type { Game } from '../game/Game';
 import { getShake, setShake, SHAKE_SCALE, type ShakeLevel , getReduceFlash, setReduceFlash } from './Settings';
 import { openBugReport } from './BugReport';
+import { music, MUSIC_NAMES, type MusicLevel } from '../audio/music';
 
 export const phone = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 export class PauseMenu {
@@ -15,6 +16,7 @@ export class PauseMenu {
       <button class="btn go" id="pm-resume">▶ Resume</button>
       <div class="pm-set"><span>📳 Screen shake</span><div class="seg" id="pm-shake">${(['full', 'reduced', 'off'] as const).map((v) => `<button class="btn small" data-shake="${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div></div>
       <div class="pm-set"><span>⚡ Reduce flashing</span><div class="seg" id="pm-flash"><button class="btn small" data-flash="0">Off</button><button class="btn small" data-flash="1">On</button></div></div>
+      <div class="pm-set"><span>🎵 Music</span><div class="seg" id="pm-music">${MUSIC_NAMES.map((n, i) => `<button class="btn small" data-music="${i}">${n}</button>`).join('')}</div></div>
       <button class="btn" id="pm-gfx">Graphics</button>
       ${phone() ? '<button class="btn" id="pm-layout">🎛 First-person buttons</button>' : ''}
       <button class="btn" id="pm-bug">🐞 Report a problem</button>
@@ -30,6 +32,9 @@ export class PauseMenu {
     this.setShake(getShake(), false);
     for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('[data-flash]'))) b.onclick = () => this.setFlash(b.dataset.flash === '1');
     this.setFlash(getReduceFlash(), false);
+    const tunes = Array.from(this.el.querySelectorAll<HTMLElement>('[data-music]'));
+    for (const b of tunes) b.onclick = () => music.setLevel(Number(b.dataset.music) as MusicLevel);
+    music.onChange(() => { for (const b of tunes) b.classList.toggle('on', Number(b.dataset.music) === music.level); });
   }
   setFlash(on: boolean, save = true) {
     if (save) setReduceFlash(on);

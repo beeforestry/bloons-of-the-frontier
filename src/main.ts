@@ -46,6 +46,7 @@ import { setupFriends } from './ui/Friends';
 import { maxSeats } from './core/players';
 import type { PingKind, Sfx3dName } from './game/Game';
 import { SoundScout } from './audio/scout';
+import { music, musicButton, MUSIC_NAMES } from './audio/music';
 import { installConsoleCapture, watchForCrash, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
 import { PauseMenu, phone } from './ui/PauseMenu';
 import { pad, BTN, startGamepad, activeModal, padFocus } from './ui/Gamepad';
@@ -67,6 +68,9 @@ declare global { interface Window { __game?: ReturnType<typeof testHooks>; __lob
 
 async function boot() {
   startGamepad(); startBack(); steadyPage();
+  // the music starts with the first tap or key, in the menu already, and follows the volume button
+  music.setVolume(Number(LS.get('bof.vol') ?? '0.35')); music.listen(); musicButton(document.getElementById('btn-menu-music')!, (n) => `Music: ${n}`);
+  { const b = document.getElementById('btn-music')!; musicButton(b, () => '♫'); music.onChange(() => { const n = MUSIC_NAMES[music.level] + (music.playing ? ', playing' : ''); b.classList.toggle('on', music.level > 0); b.classList.toggle('hushed', music.level === 0); b.title = `Music: ${n.toLowerCase()} (click for on, soft or off)`; b.setAttribute('aria-label', `Music: ${n}`); }); }
   for (const id of ['topbar', 'layout', 'bottombar']) document.getElementById(id)!.inert = true;
   // Dev-time upgrade-rule validation (also enforced in `npm run build`).
   const issues = validateAll();
@@ -217,7 +221,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   let vi = Math.max(0, VOLS.indexOf(Number(LS.get('bof.vol') ?? '0.35'))); if (LS.get('bof.vol') == null) vi = 2;
   const syncVol = () => {
     sfx.setVolume(VOLS[vi]);
-    set2dSfxSettings({ muted: VOLS[vi] <= 0, volume: VOLS[vi] });
+    set2dSfxSettings({ muted: VOLS[vi] <= 0, volume: VOLS[vi] }); music.setVolume(VOLS[vi]);
     if (sBtn) { sBtn.textContent = VICONS[vi]; sBtn.title = `Sound: ${vi ? Math.round(VOLS[vi] * 100) + '%' : 'muted'} (click to change)`; sBtn.classList.toggle('on', vi > 0); }
   };
   const cycleVolume = () => {
@@ -238,6 +242,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   // what the player hears of the world: the middle of the map view, or the ears of whoever they are playing
   sfx.mapEar = () => { const a = r.screenToWorld(0, 0), b = r.screenToWorld(r.vw, r.vh); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, hw: Math.max(1, (b.x - a.x) / 2), hh: Math.max(1, (b.y - a.y) / 2) }; };
   const scout = new SoundScout(g, () => { const l = sfx.ear; if (l) return { x: l.x / l.S, y: l.z / l.S, r: 45 / l.S, fp: true }; const m = sfx.mapEar!(); return { x: m.x, y: m.y, r: Math.hypot(m.hw, m.hh) * 1.1, fp: false }; }, (l) => sfx.loops(l));
+  music.scene = () => ({ paused: g.paused, fp: !!sfx.ear, over: g.state !== 'playing', loud: sfx.mix?.loud() ?? 0 });
   const hud = new Hud(g, view, document.body);
   const btnBuild = document.getElementById('btn-mode-build'), btnTroops = document.getElementById('btn-mode-troops'), btnPowers = document.getElementById('btn-mode-powers'), btnDock = document.getElementById('btn-dock');
   const compactUi = () => window.matchMedia('(max-width: 820px), (max-height: 500px) and (max-width: 1100px)').matches;
@@ -975,7 +980,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     sfx2d: () => get2dSfxDiagnostics(),
     sfx3d: () => sfx.spInfo(),
     mix: () => sfx.mixInfo(),
-    mixPeaks: () => sfx.mix?.peaks() ?? null,
+    mixPeaks: () => sfx.mix?.peaks() ?? null, music: () => music.info(),
     sfx3dAt: (n: Sfx3dName, x: number, y: number, lift = 1.5) => sfx.at3d(n, x, y, lift),
     sfx3dMeter: (ms = 500) => sfx.spMeter(ms),
     sfx3dTime: (n = 400) => { const t0 = performance.now(); for (let i = 0; i < n; i++) sfx.at3d('rifle', (i * 37) % g.map.width, (i * 53) % g.map.height, 2); return +((performance.now() - t0) / n).toFixed(4); },

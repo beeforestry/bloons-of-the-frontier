@@ -157,6 +157,7 @@ import { MuzzleFlash, Casings, Impacts } from './fx';
 import { CombatFeel } from './viewmodelAnim';
 import { Sparks, MuzzleSmoke } from './impactFx';
 import { SpaceProbe } from '../audio/space';
+import { musicButton } from '../audio/music';
 import { WEAPON_FEEL, ENEMY_FEEL, recoilProfile, spring, ease, type Spring } from './weaponFeel';
 
 const SH_R = 22; // t51: half-size (m) of the sun's shadow box
@@ -1581,7 +1582,7 @@ export class Possess {
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
       <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button><button class="ps-tb ps-tswap" id="ps-tswap" hidden>🚀<small>ROCKETS</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp" hidden>🔦</button><button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
-      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div><div class="row"><button class="btn" id="ps-gfx">Graphics</button></div>${this.touch ? '' : '<div class="ps-keys"></div>'}</div></div>`);
+      <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div><div class="row"><button class="btn" id="ps-music"></button><button class="btn" id="ps-gfx">Graphics</button></div>${this.touch ? '' : '<div class="ps-keys"></div>'}</div></div>`);
     this.keyPanel(); if (keysHidden()) this.root.querySelector('.ps-help')!.classList.add('gone'); // t237
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
     this.root.insertAdjacentHTML('beforeend', `<div class="ps-curtain" id="ps-curtain" aria-hidden="true"><div><small>${this.g.overrun?.rounds ? 'Breakwater' : (this.g.overrun as unknown as { hiveRounds?: boolean } | null)?.hiveRounds ? 'Hive Rounds' : this.ovr ? 'Overrun' : 'Deploying'} · ${esc(this.g.map.name)}</small><b>${esc(name)}</b><i><em></em></i></div></div>`);
@@ -1633,7 +1634,7 @@ export class Possess {
       const leave = () => { const g = this.g, solo = !g.roomCode, was = g.paused; if (solo && !was) this.setPause(true); askLeave(solo ? 'This match ends here.' : 'Your team plays on without you.', () => { if (solo && !was) this.setPause(false); }); };
       $('leave').onclick = $('pleave').onclick = leave; $('leave').onpointerdown = (e) => e.stopPropagation();
     }
-    $('gfx').onclick = this.graphics;
+    $('gfx').onclick = this.graphics; musicButton($('music'), (n) => `Music: ${n}`);
     $('resume').onclick = () => { this.setPause(false); if (!this.touch) void cv.requestPointerLock?.(); };
     { // t228: your own controls
       const row = $('ctl'), add = (label: () => string, fn: () => void) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = label(); b.onclick = () => { fn(); b.textContent = label(); }; row.append(b); return b; };

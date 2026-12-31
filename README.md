@@ -113,6 +113,18 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   `MuzzleSmoke`). Tests: `npx tsx tests/unit_viewmodelAnim.ts`, `npm run test:feel` (36 checks),
   `node tests/shots_feel.mjs` (fires into an El Morro wall and saves screenshots).
 
+## Music (made in code, no sound file)
+- **The tune:** "Cumbia de la Frontera", an original instrumental cumbia with the sound of a fantasy adventure, written for this game (D major,
+  100 BPM). A 4-bar intro, then an 80-bar loop of 3 min 12 s: ocarina, horn, accordion and clarinet lead over congas, maracas, bass and ukulele, with
+  harp, strings, a soft march and kettledrums. The notes are in `src/audio/music/tune.ts` as text, the instruments in `instruments.ts` (about 95
+  short clips, 14 MB of memory, made on the device after the first tap), the mix in `band.ts`.
+- **When it plays:** from the first tap or key, in the menu, on the map and in first person, with an audio clock of its own (`index.ts`). It is
+  scheduled about three seconds ahead, so a slow frame doesn't break it, and it stops while the tab is hidden and goes on from the same note.
+- **Under the game:** the volume button turns it down and mutes it too. It drops by up to 5 dB while a battle is loud, and is softer in first
+  person, while paused and after the match ends.
+- **On, Soft or Off:** the ♫ button in the top bar, the pause menus and the main menu. Saved as `bof.music`.
+- **Checks:** `npm run test:music`.
+
 ## Audio mix (all procedural WebAudio, no sound files)
 - **Buses** (`src/audio/mix.ts`): your own gun and steps, world sounds (positional shots, pops and blasts), the vehicle engine,
   the ambience bed and UI ticks each get their own gain bus. Everything goes through the volume button's master gain, then a
@@ -912,8 +924,8 @@ A patched balloon skull on vines that floats down the lane. All of its rules are
 - Every 8 % of its health lost tears a swarm off (at most 14 alive, 8 when a phone hosts). The pieces are mobs of their own: they hunt whoever is closest, survivor or tower, and split again when nearly dead. When the King falls it bursts into five more. Its heap shrinks with every piece.
 - **Bite** (click), **Worm lash** (Q: 12 m ahead, kills), **Shed swarms** (R), **Eruption** (F: worms burst out of the ground where you point). Numbers: `KING` in `src/overrun/data.ts`; drawing: `src/fps/wormKing.ts` over the fluid heap of `wormSwarm.ts`.
 - **Looks** (t266): one body for both views. `src/game/kingPose.ts` says where three giants with heads and two bends of others are this frame: they sway, rear back and strike, break out of the ground (2 s) and, when he dies, thrash, fall and sink (4.6 s). Nothing in the rules reads it; damage, health and timing are what they were.
-  First person skins `assets/solid/worm_king.glb` (453 KB, `lite` 119 KB) along it; the map strings pictures of his rings and heads, seen from above in 16 headings, along the same line (`src/render/kingArt.ts`, `assets/v3/worm_king_top.webp`, 644 KB, loaded when the first one comes). Until a file is here the older heap is drawn.
-  Swarms wear the same hide. Making them: `art_src/worm_king` (`model.py`, then `pack.mjs` for first person, `sheet.py` and `packtop.py` for the map, `portrait.py` for the menus).
+  First person skins `assets/solid/worm_king2.glb` (428 KB, `lite` 124 KB) along it; the map strings pictures of his rings and heads, seen from above in 16 headings, along the same line (`src/render/kingArt.ts`, `assets/v3/worm_king_top2.webp`, 752 KB, loaded when the first one comes). Until a file is here the older heap is drawn.
+  New pictures or a new model get a new file name (the 2), or a browser may pair an old one with new code. Dark plates and spikes on every ring, and jaws that never quite close, by the owner's wish: keep his outline jagged. Swarms wear the same dark red. Making them: `art_src/worm_king` (`model.py`, then `pack.mjs` for first person, `sheet.py` and `packtop.py` for the map, `portrait.py` for the menus).
 - Test: `npm run test:wormking` (no browser needed), `tests/e2e_wormking.mjs [tropical|morro]`; online in `tests/e2e_hiveai_mp.py`.
 
 ### AI enemies (t242)
