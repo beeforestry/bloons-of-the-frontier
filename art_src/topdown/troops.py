@@ -1,5 +1,6 @@
 """Every trooper on foot but the Marines (trooper.py), in all their looks: drop troopers, Aegis, paladins, rangers, the Line Watch, the beekeeper. Poses 0-5 one stride, 6 ready, 7 the blow (melee and bows)."""
 from human import *
+import human
 from trooper import rifle
 from flora import leaves, leafmat, stem
 from parts import _add
@@ -53,6 +54,9 @@ def bow(at, d, L, m, pull, WD):
     d = V(d).normalized(); u = V((-d.y, d.x, 0)).normalized() * 0.75 + V((0, 0, 0.66)); u = (u - d * u.dot(d)).normalized(); P = [at + u * L * t - d * (0.34 * abs(t) ** 1.8 - 0.05) * L for t in np.linspace(-1, 1, 11)]; limb(P, [0.014, 0.022, 0.03, 0.034, 0.037, 0.042, 0.037, 0.034, 0.03, 0.022, 0.014], WD, 8, 2); nock = at - d * pull; ST = plain('string', '#d8d0bc', 0.7)
     limb([P[0], nock, P[-1]], [0.006, 0.006, 0.006], ST, 5, 1); tip = nock + d * 1.02; limb([nock, tip], [0.012, 0.012], wood('shaft', '#a9814f'), 6, 1, round_=False); s = d.cross(u); leaf([tip, tip + d * 0.05, tip + d * 0.16], [s * 0.012, s * 0.045, s * 0.002], steel('tip', '#a9b0b6', 0.25), 0.012)
     for j in range(3): w = u * math.cos(j * 2.09) + s * math.sin(j * 2.09); leaf([nock + d * 0.04 + w * 0.03, nock + d * 0.18 + w * 0.03], [w * 0.026, w * 0.02], plain('fletch', '#d9d2c4', 0.8), 0.006)
+def collar(m, mat):
+    """First person only: what the neck goes down into."""
+    if human.FP: limb([m.neck + V((0.15 * math.cos(q), 0.15 * math.sin(q), -0.03 - 0.02 * math.cos(q))) for q in np.linspace(0, math.tau, 13)], [0.058] * 13, mat, 10, 3)
 def ranger(look, pose):
     """Frontier rangers: 0 hooded cloak, 1 leather and quiver, 2 a green captain with a feathered tricorne. The bow is drawn at 6 and loosed at 7."""
     m = Man(pose, tw=-0.95 if pose > 5 else -0.45, lean=0.14, wide=0.94); LE = leather('jerkin', ('#5a3d28', '#5c4029', '#345238')[look], fold=0.5); GR = cloth('cloak', ('#4b5a34', '#6b5236', '#34593a')[look], None, 0.8, 4.0); CL = cloth('cloth', ('#4a4634', '#5c4c36', '#4a4a34')[look], None, 0.8, 5.0); GL = leather('glove', '#3a281a'); GD = gold('brass'); WD = wood('bow', '#6e4524') if look < 2 else gold('bowgold', '#b98a3a')
@@ -64,25 +68,26 @@ def ranger(look, pose):
     else: d = V((0.85, 0.5, 0.0)).normalized(); P = [l + d * t * 0.86 + V((0, 0, 0.10 - 0.26 * abs(t) ** 1.8)) for t in np.linspace(-1, 1, 11)]; limb(P, [0.014, 0.022, 0.03, 0.034, 0.037, 0.042, 0.037, 0.034, 0.03, 0.022, 0.014], WD, 8, 2); limb([P[0], P[-1]], [0.006, 0.006], plain('string', '#d8d0bc', 0.7), 5, 1)
     quiver(m.C(-0.40, 0.18, -0.42), m.C(-0.34, -0.24, 0.36), LE if look < 2 else GL, band=('#5a6a3a', '#7a2a20', '#d8c070')[look])
     if look == 0:
-        m.cape(GR, 1.25, 0.52); m.face(hair_='#3a2a1c', beard='#4a3524'); h = Body(); h.ball(m.hz(-0.07, 0, 0.07), (0.25, 0.235, 0.235)); h.chain([m.hz(0.10, 0.20, -0.08), m.hz(0.12, 0.13, 0.17), m.hz(0.14, 0, 0.25), m.hz(0.12, -0.13, 0.17), m.hz(0.10, -0.20, -0.08)], [0.045] * 5); h.bone(m.hz(-0.25, 0, 0.05), m.hz(-0.38, 0, -0.10), 0.14, 0.09); melt(h.pieces(), GR, 0.022, 3, 'hood', keep=lambda p: not (p.x > m.hd.x + 0.05 and abs(p.y - m.hd.y) < 0.135 and p.z < m.hd.z + 0.16), disp=0.04)
-    elif look == 1: m.face(hair_='#3a2618', beard='#3a2618'); limb([m.neck + V((0.17 * math.cos(q), 0.18 * math.sin(q), -0.02)) for q in np.linspace(0, math.tau, 9)], [0.07] * 9, GR, 8, 3)
-    else: m.cape(GR, 1.2, 0.50); m.face(hair_='#7a5a34'); hat(m.hz(0, 0, 0.12), 0.40, cloth('felt', '#35533a', None, 0.4), tri=True, band=GD, plume='#e8e2cc'); [blob(m.C(0.02, k * 0.52, 0.36), (0.13, 0.13, 0.05), GD, (k * -0.5, 0, 0)) for k in (1, -1)]
+        m.cape(GR, 1.25, 0.52); m.face(hair_='#3a2a1c', beard='#4a3524', who='ranger'); collar(m, GR); h = Body(); h.ball(m.hz(-0.07, 0, 0.07), (0.25, 0.235, 0.235)); h.chain([m.hz(0.10, 0.20, -0.08), m.hz(0.12, 0.13, 0.17), m.hz(0.14, 0, 0.25), m.hz(0.12, -0.13, 0.17), m.hz(0.10, -0.20, -0.08)], [0.045] * 5); h.bone(m.hz(-0.25, 0, 0.05), m.hz(-0.38, 0, -0.10), 0.14, 0.09); melt(h.pieces(), GR, 0.022, 3, 'hood', keep=lambda p: not (p.x > m.hd.x + 0.05 and abs(p.y - m.hd.y) < 0.135 and p.z < m.hd.z + 0.16), disp=0.04)
+    elif look == 1: m.face(hair_='#3a2618', beard='#3a2618', who='ranger'); limb([m.neck + V((0.17 * math.cos(q), 0.18 * math.sin(q), -0.02)) for q in np.linspace(0, math.tau, 9)], [0.07] * 9, GR, 8, 3)
+    else: m.cape(GR, 1.2, 0.50); m.face(hair_='#7a5a34', who='ranger'); collar(m, GR); hat(m.hz(0, 0, 0.12), 0.40, cloth('felt', '#35533a', None, 0.4), tri=True, band=GD, plume='#e8e2cc'); [blob(m.C(0.02, k * 0.52, 0.36), (0.13, 0.13, 0.05), GD, (k * -0.5, 0, 0)) for k in (1, -1)]
 def musket(g, fancy):
     WD = wood('stock', '#6a4024' if not fancy else '#5a3018'); S = steel('barrel', '#8a9094', 0.3) if not fancy else gold('brass', '#c89a44'); P = [(-0.62, -0.10), (-0.30, -0.04), (0.05, 0.0), (0.55, 0.02), (1.05, 0.03)]; limb([g(x, 0, z) for x, z in P], [0.085, 0.060, 0.050, 0.042, 0.034], WD, 10, 3); limb([g(0.02, 0, 0.065), g(1.42, 0, 0.065)], [0.032, 0.028], S, 10, 1, round_=False); [limb([g(x, 0, 0.05), g(x + 0.05, 0, 0.05)], [0.052, 0.052], gold('brass', '#c89a44'), 10, 1, round_=False) for x in (0.45, 0.80, 1.02)]; box(g(0.02, -0.05, 0.06), (0.16, 0.05, 0.09), S, 0.015); limb([g(-0.02, -0.06, 0.10), g(-0.08, -0.06, 0.18)], [0.018, 0.012], S, 6, 1); fancy and limb([g(1.40, 0, 0.065), g(1.50, 0, 0.065)], [0.034, 0.060], S, 14, 1, round_=False)
 def line_watch(look, pose):
     """The Line Watch: 0 militia with a round shield, 1 a knight, 2 a musketeer, 3 the captain in blue and gold."""
     gun = look > 1; hit = pose == 7 and not gun; m = Man(pose, tw=(-0.50 if gun else -0.10) if not hit else 0.55, lean=0.18 if not hit else 0.36, wide=(1.0, 1.06, 0.96, 0.98)[look]); LE = leather('jerkin', '#61452c', fold=0.5); S = steel('plate', '#8e959c', 0.36); GD = gold('brass'); GL = leather('glove', '#3a281a'); BL = cloth('coat', ('#5c4a34', '#3a3c40', '#38465f', '#2c3f68')[look], None, 0.8, 4.5); CL = cloth('cloth', ('#5a4a36', '#3c3630', '#4a3a2a', '#2a2c34')[look], None, 0.8, 5.0)
     if gun:
-        gunner(m, 0, lambda g, k: musket(g, look == 3), gl=GL); m.suit(BL); m.boots(GL, 0.66); m.vest(LE if look == 2 else BL, 1.0, 0.04); m.belt(GL, 0.05); m.skirt(BL, 8, 0.62, 1.2); limb([m.C(0.32, 0.30, -0.10), m.C(0.10, 0.10, 0.46), m.C(-0.32, -0.22, 0.20), m.C(-0.30, -0.36, -0.25)], [0.045] * 4, GL if look == 2 else GD, 8, 4); m.face(hair_='#33241a' if look == 2 else '#5a3a22', beard='#33241a')
+        gunner(m, 0, lambda g, k: musket(g, look == 3), gl=GL); m.suit(BL); m.boots(GL, 0.66); m.vest(LE if look == 2 else BL, 1.0, 0.04); m.belt(GL, 0.05); m.skirt(BL, 8, 0.62, 1.2); limb([m.C(0.32, 0.30, -0.10), m.C(0.10, 0.10, 0.46), m.C(-0.32, -0.22, 0.20), m.C(-0.30, -0.36, -0.25)], [0.045] * 4, GL if look == 2 else GD, 8, 4); m.face(hair_='#33241a' if look == 2 else '#5a3a22', beard='#33241a', who='musketeer', style='goatee')
         hat(m.hz(0, 0, 0.12), 0.46 if look == 2 else 0.44, leather('felt', '#4a3322', fold=0.6) if look == 2 else cloth('felt', '#1f2f58', None, 0.4), tri=look == 3, band=GL if look == 2 else GD, plume='#b03a2a' if look == 2 else '#f2eee2', curl=0.10)
         for k in (1, -1): blob(m.C(0.02, k * 0.50, 0.32), (0.22, 0.19, 0.12), LE if look == 2 else GD, (k * -0.55, 0, m.tw), n=20); w, e = m.arm[k][2], m.arm[k][1]; limb([w.lerp(e, 0.12), w.lerp(e, 0.36)], [0.135, 0.165], LE if look == 2 else GD, 14, 1)
+        collar(m, BL)
         if look == 3: m.cape(cloth('cape', '#7a1f22', None, 0.8), 0.95, 0.42)
         return
     r = V((0.66 + m.s_ * 0.10, -0.60, 1.72)) if not hit else V((1.15, -0.15, 2.0)); l = V((0.62 - m.s_ * 0.08, 0.50, 1.98)) if not hit else V((0.28, 0.70, 2.0)); m.hands(r, l, GL); m.suit(CL if look == 0 else cloth('mail', '#6a6e72', None, 0.3, 20.0)); m.boots(GL if not look else S, 0.62); m.vest(LE if not look else S, 1.02, 0.05 if not look else 0); m.belt(GL, 0.05); m.skirt(LE if not look else BL, 8, 0.45); m.bracers(LE if not look else S)
     if look: m.greaves(S, thigh=True); m.pauldrons(S, None, (0.29, 0.25, 0.21), 3, S); helm(m, S)
     else:
         for k in (1, -1): blob(m.C(0.02, k * 0.50, 0.30), (0.24, 0.21, 0.14), LE, (k * -0.55, 0, m.tw), n=20)
-        m.face(hair_='#5a3a22', beard='#5a3a22'); hat(m.hz(-0.01, 0, 0.09), 0.295, S, crown=(0.205, 0.185), curl=-0.03)
+        m.face(hair_='#5a3a22', beard='#5a3a22', who='musketeer'); collar(m, CL); hat(m.hz(-0.01, 0, 0.09), 0.295, S, crown=(0.205, 0.185), curl=-0.03)
     d = V((1, -0.25, 0.12)) if not hit else V((1, 0.7, -0.15)); blade(r, d, 1.12, steel('blade', '#c4cacf', 0.22), GD); n = V((0.80, 0.55, 0.42)) if not hit else V((0.35, 0.9, 0.35)); shield(l + V((0.16, 0.14, 0.02)), n, (0, 0, 1), 0.47, wood('board', '#7a4f30') if not look else paint('blason', '#2f4f8c', '#16264a', '#cfd8ea', rough=0.5, grime=0.5, wear=0.7), S, S if not look else None, bool(look))
 def apiarist(look, pose):
     """The futuristic beekeeper: a pale sealed suit, a mesh helmet, a smoker in the hand and tanks on the back."""

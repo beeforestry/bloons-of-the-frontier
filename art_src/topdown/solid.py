@@ -38,7 +38,7 @@ def hook(M):
             walk.tagged = 1; q.walk = walk
 for n_ in ('human', 'monkey'): importlib.import_module(n_)
 import human, monkey
-human.FPW = 0.84
+human.FPW = 0.84; human.FP = True
 _i = human.Man.__init__
 def _init(s, *a, **k): _i(s, *a, **k); LAST['man'] = s
 human.Man.__init__ = _init; _r = monkey.Rig.__init__
@@ -100,7 +100,7 @@ for q in LV: # a leaf = a strip of a few quads along its rib
     nl, nw = q['grid']; me = q['h'].data; n = len(me.vertices) // ((nl + 1) * (nw + 1)); C = np.array([v.co for v in me.vertices]).reshape(n, nl + 1, nw + 1, 3); R_ = (0, max(1, nl // 4), nl * 5 // 9, nl * 8 // 9, nl) if per >= 8 else (0, nl // 3, 2 * nl // 3, nl) if per >= 6 else (0, nl // 2, nl); W_ = (0, nw // 2, nw) if per >= 16 else (0, nw); C = C[:, R_][:, :, W_]; r, w = len(R_), len(W_); vs = C.reshape(-1, 3).tolist(); fs = [(i * r * w + a * w + b, i * r * w + a * w + b + 1, i * r * w + (a + 1) * w + b + 1, i * r * w + (a + 1) * w + b) for i in range(n) for a in range(r - 1) for b in range(w - 1)]
     m2 = bpy.data.meshes.new('l'); m2.from_pydata(vs, [], fs); l = bpy.data.objects.new('l', m2); bpy.context.collection.objects.link(l); q['l'] = l
 for q, w in zip(OT, wt):
-    me = q['bare'].copy(); l = bpy.data.objects.new('l', me); bpy.context.collection.objects.link(l); n = tris_of(me); want = max(8, BL * 1.5 * w / S)
+    me = q['bare'].copy(); l = bpy.data.objects.new('l', me); bpy.context.collection.objects.link(l); n = tris_of(me); want = max(8, BL * 1.5 * w / S); want = 1500 if 'face' in me.uv_layers else 70 if q['name'] == 'eyeball' else want # (a face needs its corners)
     if n > want: d = l.modifiers.new('d', 'DECIMATE'); d.ratio = want / n; d.use_collapse_triangulate = True; sel(l); bpy.ops.object.modifier_apply(modifier='d')
     q['l'] = l
 def nearest(tree, P): r = [tree.find_nearest(V(p)) for p in P]; return np.array([tuple(q[1]) for q in r]), [q[2] for q in r]
@@ -108,9 +108,9 @@ def bvh(obs):
     vs, fs, n = [], [], 0
     for o in obs: vs += [tuple(v.co) for v in o.data.vertices]; fs += [tuple(i + n for i in p.vertices) for p in o.data.polygons]; n = len(vs)
     return BVHTree.FromPolygons(vs, fs)
-def ribbons(h, base, pick=None, wide=0.012, long=1.0, tuft=False):
+def ribbons(h, base, pick=None, wide=None, long=1.0, tuft=False):
     """Hairs as little flat blades lying along the skin: thin ones to paint from, a few broad ones that stay on the light copy."""
-    d = h.data; n = len(d.curves); m = d.curves[0].points_length; P = np.empty(n * m * 3, np.float32); d.attributes['position'].data.foreach_get('vector', P); P = P.reshape(n, m, 3); C = np.empty(n * 4, np.float32); d.attributes['hue'].data.foreach_get('color', C); C = C.reshape(n, 4)
+    wide = wide or h.get('wide', 0.012); d = h.data; n = len(d.curves); m = d.curves[0].points_length; P = np.empty(n * m * 3, np.float32); d.attributes['position'].data.foreach_get('vector', P); P = P.reshape(n, m, 3); C = np.empty(n * 4, np.float32); d.attributes['hue'].data.foreach_get('color', C); C = C.reshape(n, 4)
     if pick is not None: P, C = P[pick], C[pick]; n = len(P)
     if tuft: P = P[:, [0, m // 2, m - 1]]; m = 3
     P = P[:, :1] + (P - P[:, :1]) * long; N, fi = nearest(base, P[:, 0]); D = P[:, -1] - P[:, 0]; S = np.cross(D, N); S /= np.linalg.norm(S, axis=1, keepdims=True) + 1e-9; w = np.linspace(1, 0.12, m)[None, :, None] * wide / 2; A = P - S[:, None] * w; B = P + S[:, None] * w; Q = np.stack([A, B], 2).reshape(-1, 3)
@@ -180,10 +180,18 @@ for q in LOW:
     me = q['l'].data
     if RIGGED: Z = [mark(v.co, q) for v in me.vertices]; put(me, [z[0] for z in Z], [z[1] for z in Z])
     for p in me.polygons: p.use_smooth = True
-    a = me.attributes.new('grp', 'INT', 'FACE'); a.data.foreach_set('value', [NAMES.index(q['group'])] * len(me.polygons)); a = me.attributes.new('hard', 'INT', 'FACE'); a.data.foreach_set('value', [int(bool(q['grid']))] * len(me.polygons))
+    a = me.attributes.new('grp', 'INT', 'FACE'); a.data.foreach_set('value', [NAMES.index(q['group'])] * len(me.polygons)); a = me.attributes.new('hard', 'INT', 'FACE'); a.data.foreach_set('value', [int(bool(q['grid']))] * len(me.polygons)); a = me.attributes.new('fine', 'INT', 'FACE'); a.data.foreach_set('value', [1 if 'face' in me.uv_layers else 2 if q['name'] == 'eyeball' else 0] * len(me.polygons))
 names = NAMES; sel(*[q['l'] for q in LOW]); bpy.ops.object.join(); low = bpy.context.view_layer.objects.active; me = low.data
+FU = None
+if 'face' in me.uv_layers: FU = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['face'].data.foreach_get('uv', FU); FU = FU.reshape(-1, 2); FC = np.array((0.872, 0.483)); FR = FU - FC; FU = FC + FR * (1 + 1.1 * np.exp(-(FR ** 2).sum(1, keepdims=True) / 0.105 ** 2)) # the face itself twice as fine as the neck and the hair
 while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
 me.set_sharp_from_angle(angle=math.radians(SP.get('sharp', 62))); me.uv_layers.new(name='UVMap'); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0015, area_weight=0.3)
+if FU is not None: # a face keeps its own unfolding, and gets finer paint than the clothes
+    bpy.ops.object.mode_set(mode='OBJECT'); me = low.data; fine = np.empty(len(me.polygons), np.int32); me.attributes['fine'].data.foreach_get('value', fine); ul = me.uv_layers['UVMap']; U = np.empty(len(me.loops) * 2, np.float32); ul.data.foreach_get('uv', U); U = U.reshape(-1, 2); lf = np.repeat(fine, [len(p.loop_indices) for p in me.polygons])
+    def ua(W, on): return sum(abs(sum(W[a][0] * W[b][1] - W[b][0] * W[a][1] for a, b in zip(p.loop_indices, list(p.loop_indices)[1:] + [p.loop_indices[0]]))) / 2 for p in me.polygons if fine[p.index] == on)
+    ar = lambda on: sum(p.area for p in me.polygons if fine[p.index] == on); k = math.sqrt(ua(U, 0) / ar(0)); f1 = SP.get('finer', 2.7) * k * math.sqrt(ar(1) / ua(FU, 1)); U[lf == 1] = FU[lf == 1] * f1 + 2.0
+    for on, z in ((2, 5.0),): U[lf == on] = U[lf == on] * z + 5.0
+    ul.data.foreach_set('uv', U.ravel()); me.update(); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
 bpy.ops.uv.pack_islands(rotate=True, margin=0.0025, shape_method='AABB'); bpy.ops.object.mode_set(mode='OBJECT'); say('light copy', tris_of(me), 'faces; buried', cut)
 # ------------------------------------------------------------------ 4. paint: colour as it is, closed-in places darker, relief, how rough and metallic, what shines
 def src_of(nt, s): return s.links[0].from_socket if s.links else s.default_value
@@ -239,7 +247,9 @@ if SHINE: e_ = C0[::4, ::4] * np.clip(K[..., :1] * 1.15 - 0.1, 0, 1); png(e_, 'e
 # ------------------------------------------------------------------ 5. a few hundred tufts that stand off the fur, coloured like the hair under them
 for h in HAIRS:
     if h['kind'] not in ('fur', 'strand') or KIND == 'bug': continue # (a bug's bristles are only painted: loose blades would not follow its legs)
-    i = names.index(h['group']); c = LG[i]; n = h['n']; most = SP.get('tufts', 1100) if h['kind'] == 'fur' else min(260, n // 6); rr = np.random.default_rng(5); pick = np.sort(rr.choice(n, min(n, most), replace=False)); o, fi, m, root = ribbons(h['o'], bvh([c]), pick, 0.060 if h['kind'] == 'fur' else 0.045, 1.12, True); mc = c.data; uv = mc.uv_layers['UVMap'].data; at = [np.mean([uv[l].uv[:] for l in mc.polygons[f].loop_indices], 0) for f in fi]
+    i = names.index(h['group']); c = LG[i]; n = h['n']; most = h['o'].get('tufts', 1e9) and SP.get('tufts', 1100) if h['kind'] == 'fur' else int(min(260, n // 6, h['o'].get('tufts', 260)))
+    if not most: continue
+    rr = np.random.default_rng(5); pick = np.sort(rr.choice(n, min(n, most), replace=False)); o, fi, m, root = ribbons(h['o'], bvh([c]), pick, 0.060 if h['kind'] == 'fur' else 0.022 if 'tufts' in h['o'] else 0.045, 1.12, True); mc = c.data; uv = mc.uv_layers['UVMap'].data; at = [np.mean([uv[l].uv[:] for l in mc.polygons[f].loop_indices], 0) for f in fi]
     o.data.uv_layers.new(name='UVMap'); u = o.data.uv_layers['UVMap']; o.data.color_attributes.remove(o.data.color_attributes['hue']); o.data.materials.append(pm); per_ = (m - 1) * 4; u.data.foreach_set('uv', np.repeat(np.array(at, np.float32), per_, 0).ravel())
     if RIGGED: Z = [mark(V(p), dict(name='tail' if h['kind'] == 'strand' else 'fur', leg=None, mat='')) for p in root]; put(o.data, np.repeat(np.array([z[0] for z in Z]), 2 * m, 0), np.repeat(np.array([z[1] for z in Z]), 2 * m, 0))
     for p in o.data.polygons: p.use_smooth = True
@@ -247,9 +257,11 @@ for h in HAIRS:
 obs, total = [], 0
 for g, c in zip(names, LG):
     if not len(c.data.polygons): continue
-    for n in ('grp', 'hard'):
+    if FU is not None: # a face keeps most of its corners in the light version too
+        fv = np.ones(len(c.data.vertices)); [fv.__setitem__(list(p.vertices), 0.06) for p in c.data.polygons if c.data.attributes['fine'].data[p.index].value]; vg = c.vertex_groups.new(name='far'); [vg.add(np.nonzero(fv == w)[0].tolist(), float(w), 'REPLACE') for w in (1.0, 0.06)]
+    for n in ('grp', 'hard', 'fine'):
         if n in c.data.attributes: c.data.attributes.remove(c.data.attributes[n])
-    pv = V(SP['pivot'][g]) if g in SP.get('pivot', {}) else OFF; c.data.transform(Matrix.Translation(-pv)); c.data.transform(Matrix.Scale(SC, 4)); c.location = (pv - OFF) * SC; c.name = g; total += tris_of(c.data); l = c.copy(); l.data = c.data.copy(); l.name = 'lo_' + g; bpy.context.collection.objects.link(l); d = l.modifiers.new('d', 'DECIMATE'); d.ratio = SP.get('far', 0.34); sel(l); bpy.ops.object.modifier_apply(modifier='d'); obs += [c, l]
+    pv = V(SP['pivot'][g]) if g in SP.get('pivot', {}) else OFF; c.data.transform(Matrix.Translation(-pv)); c.data.transform(Matrix.Scale(SC, 4)); c.location = (pv - OFF) * SC; c.name = g; total += tris_of(c.data); l = c.copy(); l.data = c.data.copy(); l.name = 'lo_' + g; bpy.context.collection.objects.link(l); d = l.modifiers.new('d', 'DECIMATE'); t_ = tris_of(c.data); d.ratio = SP.get('far', 0.34 if FU is None else (0.38 * (t_ - 1640) + 1450) / t_); d.vertex_group = 'far' if FU is not None else ''; sel(l); bpy.ops.object.modifier_apply(modifier='d'); obs += [c, l]
 if rig: obs[0]['rig'] = json.loads(json.dumps(rig, default=float))
 nodes = SP.get('nodes') and SP['nodes'](G, SC, OFF); 
 for n, p in (nodes or {}).items(): e = bpy.data.objects.new(n, None); e.location = ((V(p) - OFF) * SC); bpy.context.collection.objects.link(e); obs.append(e)
