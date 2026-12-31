@@ -866,9 +866,19 @@ A dark green hive beetle that heals the hive around it, so it is the one to take
 - Guests in co-op draw the pulse themselves; only the host heals.
 - Test, no browser needed: `npm run test:mender` (every mode, on both maps; `SEED=2` for other dice).
 
+### Boulder Armadillo (t269)
+An armoured armadillo of the hive that ducks behind his shell when shot from the front and rolls at you like a wheel. All of his rules and numbers are in `src/game/roller.ts` (`ROLL`).
+- **The shell**: from the front (70 degrees to either side) a fifth of a hit gets through, and he ducks and shuffles for up to 2.4 s at a time. From the side and from behind he takes all of it, and blasts, acid and EMP go through the shell anywhere, so towers beside the road and explosives are what beats him.
+- **The roll**: every 7 s he curls up for 1.1 s. The strip he will take lies on the ground: amber while he aims, red once the direction is locked. Then he goes dead straight at 235 px/s for up to 400 px (17 m/s for 32 m in survival), bowls over troops (36), and hits a turret, wall or barrier for 45. Whoever steps aside after the lock is missed. Something firm, a rock or the HQ stops him: dazed for 2.4 s (1.1 s after a plain roll), when everything hurts him half as much again. Then he walks back to his road.
+- **Where**: Tower Defense waves 9, 11, 13, 15, 17, 19 and every fourth wave after 20, survival and Hive Rounds, Last Signal and Breakwater rounds 4 and 5, a card for the invader in 1v1 Versus, and as a monster a player can be: his ability is the roll, he starts it faster and goes where he was looking.
+- **One pose for everything**: `src/game/armaPose.ts` bends his 26 pieces (the shells are slices of one ball: pushed together when he stands, spread round one centre when he curls). `armaMind.ts` follows one of him through the match; the map takes the picture of its sheet that fits, first person (`src/fps/arma3d.ts`) writes the pose straight into his bones, and his ball turns exactly as fast as it travels.
+- **Art**: `art_src/topdown/armadillo.py` (Blender) reads the same poses from `arma_poses.json`; after a change in `armaPose.ts` run `npx tsx art_src/topdown/arma_dump.ts` and render and pack `bug_armadillo` again. The 3D file is `solid.py bug_armadillo`, packed as `armadillo`.
+- Co-op: the host says when he curls up, where he rolls and when he stops (`rol` in `Sync.ts`); guests roll him along the same line and hurt nobody.
+- Test, no browser needed: `npm run test:armadillo` (every mode, on both maps; `SEED=2` for other dice).
+
 ### The hive strikes with its whole body (t257)
 
-Every attack of every monster a player can be (39 of them, on 12 bodies) has its own movement and its own mess, seen by whoever plays the
+Every attack of every monster a player can be (41 of them, on 13 bodies) has its own movement and its own mess, seen by whoever plays the
 monster and by whoever stands in front of it, co-op guests included. Before, nearly all of them shared one third-of-a-second lunge.
 
 - `src/game/acts.ts` notes which attack a monster is doing and since when. It is written beside the rules and never read by them: damage, reach,

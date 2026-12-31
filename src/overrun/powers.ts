@@ -10,6 +10,7 @@ import type { Vec } from '../core/types';
 import { MELEE, type HurtBy } from '../systems/Melee';
 import { VINE } from '../game/vines';
 import { act, POWER } from '../game/acts';
+import { ROLL } from '../game/roller';
 import { standH } from '../data/terrain';
 import { BOSS_ABIL, KING, FLY, LOB, THROW, THIRD, RISEN, SMOKE, STOMP, HORDE, WASP, ovMonster } from './data';
 
@@ -78,6 +79,8 @@ export class Powers {
     for (const w of this.warns) { if (!w.e.alive || w.dur - w.t < 0.3) continue; const z = this.zone(w), dx = u.x - z.x, dy = u.y - z.y, r = z.r + this.px(extraM);
       if (!z.len) { if (Math.hypot(dx, dy) < r) return Math.hypot(dx, dy) < 1 ? z.ang : Math.atan2(dy, dx); continue; }
       const along = dx * Math.cos(z.ang) + dy * Math.sin(z.ang), off = dy * Math.cos(z.ang) - dx * Math.sin(z.ang); if (along > 0 && along < z.len && Math.abs(off) < r) return z.ang + (off >= 0 ? 1 : -1) * Math.PI / 2; }
+    for (const e of this.g.enemies) if (e.alive && e.roll && !e.ally && (e.roll.s === 'roll' || e.roll.s === 'wind' && e.roll.t > 0.45)) { // t269: out of an armadillo's way
+      const r = e.roll, dx = u.x - e.x, dy = u.y - e.y, ca = Math.cos(r.a), sa = Math.sin(r.a), al = dx * ca + dy * sa, off = dy * ca - dx * sa; if (al > 0 && al < r.left && Math.abs(off) < this.g.rollers.width(e) + this.px(extraM)) return r.a + (off >= 0 ? 1 : -1) * Math.PI / 2; }
     for (const f of [...this.falls(), ...this.g.levi.marks()]) { const dx = u.x - f.x, dy = u.y - f.y; if (Math.hypot(dx, dy) < f.r + this.px(extraM)) return Math.atan2(dy, dx || 0.01); }
     return null;
   }
@@ -98,6 +101,7 @@ export class Powers {
         if (host) { const at = this.ov.landNear({ x: e.x - ca * px(1.6), y: e.y - sa * px(1.6) }), t = this.ov.spawnMob('brood', at, 1); t.ov.mother = e.uid; t.ov.pay = 0.2; t.ang = e.ang; }
         g.fx({ kind: 'splat', x: e.x - ca * px(1.4), y: e.y - sa * px(1.4), r: 16, color: '#e8c35a', dur: 0.4 }); break;
       case 'brood2': this.hatch(e, 'scavenger', 3, 0.8); break;
+      case 'armadillo1': { const o = e.manual ? null : this.ov.nearest(e); g.rollers.start(e, o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, e.manual ? ROLL.windMe : ROLL.wind); break; } // t269
       case 'apiarist1': { const c = at(SMOKE.aheadM); g.smokeCloud(c.x, c.y, px(SMOKE.r), SMOKE.dur, SMOKE.last, SMOKE.slow, false, e); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(SMOKE.r * 0.6), color: '#e9c98a', dur: 0.8 }); break; }
       case 'apiarist2':
         if (host) for (let i = 0; i < LOB.bee.n; i++) { const a = e.ang + (i - (LOB.bee.n - 1) / 2) * 0.28; this.lobs.push({ id: this.nextId++, k: 'bee', x: e.x, y: e.y, z: standH(g.map, e.x, e.y) + 1.7, vx: Math.cos(a) * px(5), vy: Math.sin(a) * px(5), vz: 1.2, t: LOB.bee.life, tgt: null, e }); }

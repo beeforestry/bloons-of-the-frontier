@@ -67,7 +67,7 @@ export class Crowds {
 
   /** Lane enemies: whoever overlaps drifts sideways, as far as the road goes. */
   private lanes(dt: number) {
-    const g = this.g, by = new Map<unknown, Enemy[]>(); for (const e of g.enemies) { if (!e.alive || e.hunt || e.ally || e.atBase || e.manual || e.blockedBy || e.data.vine) continue; const p = e.route ?? e.lane; let l = by.get(p); if (!l) by.set(p, (l = [])); l.push(e); }
+    const g = this.g, by = new Map<unknown, Enemy[]>(); for (const e of g.enemies) { if (!e.alive || e.hunt || e.ally || e.atBase || e.manual || e.roll || e.blockedBy || e.data.vine) continue; const p = e.route ?? e.lane; let l = by.get(p); if (!l) by.set(p, (l = [])); l.push(e); }
     const half = g.map.pathWidth * CROWD.road, most = CROWD.drift * dt;
     for (const L of by.values()) { if (L.length < 2) continue; L.sort((a, b) => a.progress - b.progress); const push = new Float32Array(L.length); let wide = 0; for (const e of L) wide = Math.max(wide, e.data.radius);
       for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], want = (a.data.radius + b.data.radius) * CROWD.lane, along = b.progress - a.progress; if (along >= (a.data.radius + wide) * CROWD.lane) break; if (along >= want) continue;

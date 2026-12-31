@@ -19,10 +19,12 @@ export const TANK_PRINT = P(Cell.Tread, 1, 3.7, 80, 1, 3, 84);
 const UNIT: Record<string, Print> = { scorpion: TANK_PRINT, warthog: P(Cell.Tyre, 1, 2.35, 55, 0.85, 3, 56), monkey_soldier: PAW };
 /** The big ones of the hive. The small ones are too many and too light, and what floats or flies leaves nothing. */
 const FOE: Record<string, Print> = {
-  charger: P(Cell.Claw, 1.5, 1.7, 45, 0.8, 6, 74), ironback: P(Cell.Claw, 1.5, 1.7, 45, 0.85, 6, 72), warden: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), mender: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), brood: P(Cell.Drag, 1, 1.3, 40, 0.6, 3, 52),
+  charger: P(Cell.Claw, 1.5, 1.7, 45, 0.8, 6, 74), ironback: P(Cell.Claw, 1.5, 1.7, 45, 0.85, 6, 72), warden: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), armadillo: P(Cell.Claw, 1.5, 1.4, 45, 0.8, 6, 62), mender: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), brood: P(Cell.Drag, 1, 1.3, 40, 0.6, 3, 52),
   rift_lancer: P(Cell.Claw, 1.7, 0.9, 45, 0.75, 3, 40), apiarist: P(Cell.Boot, 1.6, 0.85, 45, 0.85, 7, 52),
   bile_titan: P(Cell.Claw, 2.6, 3.2, 70, 1, 7, 150), boss_scarab: P(Cell.Pit, 3, 4.4, 75, 1, 8, 210), boss_dreadnought: P(Cell.Boot, 5, 3, 75, 1, 4, 130), boss_weaver: P(Cell.Pit, 2.6, 4, 70, 0.95, 8, 170), boss_worms: P(Cell.Drag, 1.2, 2.8, 75, 1, 6, 120),
 };
+/** t269: what an armadillo's roll leaves: one groove. */
+const FURROW = P(Cell.Drag, 1, 1.2, 60, 1, 3, 46);
 /** A foot of the Hive Leviathan: as wide as what it crushes (LEVI.footM). */
 const STOMP = P(Cell.Stomp, 5.8, 5.8, 110, 1, 1, 46);
 /** How far (m) soft ground is carried onto the paving, and how much of a mark it makes there. */
@@ -53,7 +55,7 @@ export class Tracks {
     const g = this.g; if (!g.map.terrain) return; this.time += dt; this.turn++;
     if (this.holes !== g.craters.ver) { if (this.holes >= 0) this.wipe(); this.holes = g.craters.ver; }
     for (const u of g.units) if (u.alive && !u.garrison && !u.data.flies && !(u.dropT > 0)) this.walk(u.uid, UNIT[u.data.id] ?? BOOT, u.x, u.y, u);
-    for (const L of [g.enemies, g.allies]) for (const e of L) { const p = FOE[e.data.id]; if (p && e.alive) this.walk(e.uid, p, e.x, e.y); }
+    for (const L of [g.enemies, g.allies]) for (const e of L) { const p = FOE[e.data.id]; if (p && e.alive) this.walk(e.uid, e.roll?.s === 'roll' ? FURROW : p, e.x, e.y); }
     for (const t of g.towers) if (t.data.movable && t.alive) this.walk(t.uid, TANK_PRINT, t.x, t.y);
     if (this.turn % 240 === 0) for (const [k, w] of this.who) if (w.seen < this.turn - 200) this.who.delete(k);
   }

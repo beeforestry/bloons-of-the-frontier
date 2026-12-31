@@ -17,8 +17,8 @@ export class Danger3D {
       fragmentShader: 'varying vec2 u; uniform float k; uniform float strip; void main(){ float d = strip > 0.5 ? abs(u.y * 2.0 - 1.0) : u.x, f = strip > 0.5 ? u.x : u.x; float rim = smoothstep(0.86, 0.97, d), fill = step(f, k); gl_FragColor = vec4(mix(vec3(1.0, 0.12, 0.05), vec3(1.0, 0.75, 0.3), rim), 0.2 + 0.26 * fill + 0.5 * rim); }' });
     const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; this.scene.add(mesh); const m = { mesh, at: 0 }; this.marks.push(m); return m;
   }
-  sync(p: Powers | null | undefined, /** t258: where the Leviathan's feet come down */ steps: { x: number; y: number; r: number; k: number }[], /** t240: your own bombsight */ sight?: { x: number; y: number; r: number } | null) {
-    let n = 0; const all = [...(p?.warns ?? []).filter((w) => w.e.alive).map((w) => ({ ...p!.zone(w), k: 1 - Math.max(0, w.t) / w.dur })), ...[...(p?.falls() ?? []), ...steps].map((f) => ({ ...f, ang: 0, len: 0 })), ...(sight ? [{ ...sight, ang: 0, len: 0, k: 0 }] : [])];
+  sync(p: Powers | null | undefined, /** t258: where the Leviathan's feet come down */ steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[], /** t240: your own bombsight */ sight?: { x: number; y: number; r: number } | null) {
+    let n = 0; const all = [...(p?.warns ?? []).filter((w) => w.e.alive).map((w) => ({ ...p!.zone(w), k: 1 - Math.max(0, w.t) / w.dur })), ...[...(p?.falls() ?? []), ...steps].map((f) => ({ ang: 0, len: 0, ...f }) as { x: number; y: number; r: number; k: number; ang: number; len: number }), ...(sight ? [{ ...sight, ang: 0, len: 0, k: 0 }] : [])];
     for (const z of all) {
       if (n >= MAX) break; const m = this.marks[n] ?? this.make(), P = m.mesh.geometry.attributes.position as THREE.BufferAttribute, S = this.S; n++;
       const ca = Math.cos(z.ang), sa = Math.sin(z.ang);

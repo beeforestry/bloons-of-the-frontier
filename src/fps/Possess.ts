@@ -88,6 +88,8 @@ import { tank, heli, beacon, prop, gun, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
 import { WormKings, KING_TOP, lobe, lobesOf, placeLobe } from './wormKing';
+import { Armadillos, ARMA_BALL, ARMA_TOP } from './arma3d';
+import { topples } from '../game/armaMind';
 import { MeleeKit } from './meleeKit';
 import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
@@ -181,7 +183,7 @@ const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, armadillo: 0xa8683a, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
@@ -212,14 +214,14 @@ const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t177 weakspots: at/below this fraction of the drawn height = legs. The critical spot is the glowing mark on a limb (weakLimb.ts). */
 export const WEAK_LEGS = 0.36;
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
-const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
+const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, armadillo: ARMA_TOP / 1.52, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
 export { CLIMB };
 /** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
 const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35], /** t229: knee height, for props */ low: 0.5, /** and how far past an edge a parapet still holds you */ beyond: 0.6 } as const;
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
-const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, armadillo: 0xb8d060, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
 function elemTint(e: Enemy): number | null {
   if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
@@ -377,7 +379,7 @@ export class Possess {
     if (this.launcherUp) return 'rocket'; const t = o.t(this.g); return unitVoice(o, t.weapon, t.stats.range >= 60);
   }
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
-  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private wormKings!: WormKings; private lobes = new WeakMap<Enemy, Enemy[]>(); private unitMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
+  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private wormKings!: WormKings; /** t269 */ private armas!: Armadillos; private lobes = new WeakMap<Enemy, Enemy[]>(); private unitMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
   perkKit: FpPerkKit | null = null;
@@ -1067,6 +1069,7 @@ export class Possess {
     if (o instanceof Enemy) {
       // t78: a turned monster sees its own head, mandibles and front legs (its t76 GLB) at the bottom of the view
       if (o.data.id === 'boss_worms') { this.body = { h: KING_TOP, len: 4.4 }; this.bugEye = KING_TOP; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_worms', 0.01); return; }
+      if (o.data.roller) { this.body = { h: ARMA_TOP, len: 2.4 }; this.bugEye = ARMA_TOP * 1.06; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_armadillo', 0.01); return; } // t269
       const glb = ENEMY_GLB[o.data.id]; if (!glb) return;
       const model = await loadGlbClone(glb); if (!this.alive) return;
       const k = o.data.boss ? bossK(o.data) : Math.max(0.6, o.data.radius * SZ * 1.6); // t197: bosses at the size others see them
@@ -1210,6 +1213,7 @@ export class Possess {
       const parts = [0, 1, 2].map((i) => new THREE.BoxGeometry(0.34, 0.05, 0.06).rotateY(i * 1.1).translate(Math.cos(i * 2.1) * 0.42, 0.03, Math.sin(i * 2.1) * 0.42));
       this.weakLegs = new THREE.InstancedMesh(mergeGeometries(parts.map((x) => x.toNonIndexed()))!, new THREE.MeshLambertMaterial({ color: 0x2a160e }), 300); this.weakLegs.count = 0; this.weakLegs.frustumCulled = false; this.scene.add(this.weakLegs);
     }
+    this.armas = new Armadillos(this.scene, this.touch || this.vm.quality === 'low', S, (x, y) => standH(this.g.map, x, y), (x, y, z, r, a) => { const c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 80 * 80) this.impacts.puff(new THREE.Vector3(x - Math.cos(a) * 0.3 + (Math.random() - 0.5) * 0.5, y + 0.15, z - Math.sin(a) * 0.3 + (Math.random() - 0.5) * 0.5), 0xc8b08a, r * (0.8 + Math.random() * 0.5), 0.6 + Math.random() * 0.4, 0.7); }); // t269
     this.wormKings = new WormKings(this.scene, this.touch || this.vm.quality === 'low', S, (x, z) => standH(this.g.map, x / S, z / S)); this.wormKings.fx = (k, x, y, z, r) => { const c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 90 * 90) this.atk.fxs.king(k, x, y, z, r); }; // t266
     this.wormSwarm = new WormSwarm3D(this.scene, this.touch || this.vm.quality === 'low');
     // troops: capsule body + helmet visor (t64: cloth-tint material so distant troops still read textured)
@@ -1357,6 +1361,7 @@ export class Possess {
   /** t255 */ private shells3d: Shells3d | null = null; /** t256: what rescue.ts is shown at the end of a timed match */ private upRun: RescueRun | null = null;
   private shade: MobShade | null = null; private shapes = new Map<string, [number, number]>(); /** half the length and width of a mob, m: its model's, else its hit circle's */
   private shapeOf(e: Enemy, k: number): [number, number] {
+    if (e.data.roller) { const c = this.armas.curl(e), b = e.ov.brute ? 1.6 : 1; return [(1.1 - 0.5 * c) * b, 0.6 * b]; } // t269
     const id = e.data.id, set = this.enemySets.get(id), tpl = this.bossTpl.get(id), key = set?.glb ?? (tpl ? id : ''); let q = this.shapes.get(key);
     if (!q && key) { const b = new THREE.Box3(), s = new THREE.Vector3(); if (tpl) b.setFromObject(tpl); else for (const m of set!.parts) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox!); } b.getSize(s); this.shapes.set(key, q = [s.x * 0.48, s.z * 0.42]); } // (legs and tips reach further than the dark does)
     const r = enemyR(e); return q ? [Math.max(0.25, q[0] * k), Math.max(0.22, q[1] * k)] : [r, r * 0.8];
@@ -3080,6 +3085,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private deathFx3d(d: DeathEvent, x: number, z: number) {
     const data = ENEMIES[d.id]; if (!data) return;
     if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
+    if (topples(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.armadillo, 9); return; } // t269: he goes over on his back (arma3d.ts)
     if (data.ship || data.nest) return; // t246: it falls in one piece (rift3d.ts); t251: nests3d.ts blows it up
     const fake = { data } as unknown as Enemy, gh = standH(this.g.map, d.x, d.y), D = this.dummy, bloon = data.family === 'bloon';
     const y = enemyY(fake) + gh, col = enemyCol(fake);
@@ -3121,6 +3127,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   // ---- enemy reactions (ENEMY_FEEL): smooth turning, hit flinch + red flash, bite lunge, rising out of the ground, step bob
   /** t257: movement and effects of the monsters' attacks */ private atk!: Attacks3d;
+  /** t269: which way an armadillo faces: he turns, he doesn't jump round. */
+  private armaAt = new WeakMap<Enemy, number>();
+  private armaTurn(e: Enemy, dt: number): number { const want = e === this.obj ? this.bodyAng : e.ang, was = this.armaAt.get(e) ?? want, now = was + Math.atan2(Math.sin(want - was), Math.cos(want - was)) * Math.min(1, dt * 10); this.armaAt.set(e, now); return -now; }
   /** Who a blow of `e` meets: the nearest soldier, vehicle or tower ahead of it within reach. Only for the drawing. */
   private preyOf(e: Enemy, L: number): Prey | null {
     const g = this.g, ca = Math.cos(e.ang), sa = Math.sin(e.ang); let best: Unit | Tower | null = null, bd = L + 2.6, metal = false, h = 1.2, br = 0.4;
@@ -3198,7 +3207,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.held.length ? [...this.ov2.powers.lobs, ...this.held] : this.ov2.powers.lobs, S, g.time); this.held.length = 0;
     if (this.ov2?.powers && !g.paused) for (const l of this.ov2.powers.lobs) { const c = this.camera.position, x = l.x * S, z = l.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 70 * 70) this.atk.fxs.trail(l.k, x, l.z, z, dt); } // t257
     const sight = this.isFly && this.obj.alive ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
-    const steps = g.levi.marks(), pw = this.ov2?.powers; if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
+    const steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] = g.levi.marks(), pw = this.ov2?.powers; for (const e of g.enemies) { const q = e.alive && e.roll?.s === 'wind' ? g.rollers.aim(e) : null; if (q) steps.push({ x: e.x, y: e.y, r: q.w * 1.25, k: q.locked ? 1 : q.k, ang: q.a, len: q.len }); } /* t269: the way he is going to roll */ if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, this.camera, g.paused);
     this.syncFpMarks(dt);
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
@@ -3206,7 +3215,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const eg: Record<string, string> = {};
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
-      if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
+      if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
       const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id;
       if (e.data.ship) { this.seen.set(e, { x, y, z, c: 0x8a5ad0 }); continue; } // t246: drawn by rift3d.ts
       if (e.data.nest) { this.nestList.push(e); this.seen.set(e, { x, y, z, c: 0xffa53a }); continue; } // t251: drawn together after the loop
@@ -3219,6 +3228,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (id === RIFT.troop) { const at = this.weakAt.get(e) ?? new THREE.Vector3(); model.updateMatrixWorld(true); at.set(CORE.x, CORE.y, 0).applyMatrix4(model.matrixWorld); this.weakAt.set(e, at); }
         if (e.legsBroken) { model.position.y -= 0.12; model.rotation.z += 0.1; }
         this.seen.set(e, { x, y: gh + 1.2, z, c: warden ? 0x60c8dd : 0x8a5ad0 }); continue;
+      }
+      if (e.data.roller) { // t269
+        const yaw = e.roll ? e.roll.a : -this.armaTurn(e, dt), a = this.armas; a.pose(g, e, x, gh, z, yaw, g.paused ? 0 : dt, elemTint(e), tk); if (tk && !e.roll) this.atk.fx(e, x, gh, z, yaw, 1.5, 1.9, cam, e === me);
+        const at = this.weakAt.get(e) ?? new THREE.Vector3(); if (a.bone(e, e.uid % 2 ? 'shinR' : 'shinL', at)) this.weakAt.set(e, at); if (e.roll?.s === 'daze' && e.roll.crash && !this.g.reduceFlash && Math.random() < dt * 9) this.burst(x + Math.cos(yaw) * 0.5, gh + 2.1, z + Math.sin(yaw) * 0.5, 0xfff27a, 1, 0.6);
+        this.seen.set(e, { x, y: gh + 0.7, z, c: enemyCol(e) }); continue;
       }
       if (id === 'worm_swarm') {
         liveWorms.push(e);
@@ -3330,6 +3344,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
     if (this.bugMesh.instanceColor) this.bugMesh.instanceColor.needsUpdate = true;
+    this.armas.sweep(g, g.paused ? 0 : dt); // t269
     this.wormKings.sweep(live, g.time, g.paused ? 0 : dt, (e) => g.deaths.some((d) => d.uid === e.uid && !d.layer)); this.wormSwarm.update(dt, g, S, liveWorms, elemTint);
     // towers
     const tl = new Set<Tower>();
@@ -3858,6 +3873,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const k = (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
       h = (set?.top ?? BUG_TOP[e.data.id] ?? 1) * k;
     }
+    if (e.data.roller) h = (ARMA_TOP + (ARMA_BALL - ARMA_TOP) * this.armas.curl(e)) * (e.ov.brute ? 1.6 : 1); // t269
     h = Math.max(0.5, h * (e.scaleMul || 1));
     return { gy, y0: gy + h * 0.12, y1: gy + h * 0.97, h };
   }
@@ -3963,7 +3979,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
 
   private release() {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
-    this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.melee?.dispose();
+    this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.armas?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
     freeChunks(); stopMapSynth(this.msMine); this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;

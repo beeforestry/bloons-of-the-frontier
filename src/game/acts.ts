@@ -6,16 +6,16 @@ import type { Enemy } from '../entities/Enemy';
 export type ActKind =
   | 'bite' | 'claws' | 'gore' | 'punch' | 'arms' | 'maul' | 'stab' | 'club' | 'feed' | 'fangs' | 'bomb'
   | 'skitter' | 'pounce' | 'charge' | 'lay' | 'hatch' | 'smoke' | 'bees' | 'wall' | 'road' | 'acid' | 'rain' | 'laser' | 'sweep'
-  | 'mend' | 'smash' | 'throw' | 'split' | 'rings' | 'web' | 'storm' | 'lash' | 'shed' | 'erupt' | 'carpet' | 'drop' | 'bombs' | 'ram';
+  | 'mend' | 'roll' | 'smash' | 'throw' | 'split' | 'rings' | 'web' | 'storm' | 'lash' | 'shed' | 'erupt' | 'carpet' | 'drop' | 'bombs' | 'ram';
 export interface Act { k: ActKind; /** counts up: a new number = a new attack */ n: number; /** game time it began */ at: number; /** seconds it gathers itself before the blow lands */ wind: number; /** map px it points at, if it has a spot of its own */ x?: number; y?: number; ang: number }
 
 /** What each monster's plain hit looks like. */
-const HIT: Record<string, ActKind> = { hunter: 'claws', charger: 'gore', ironback: 'gore', apiarist: 'punch', bramble: 'arms', bile_titan: 'maul', boss_leviathan: 'maul', boss_scarab: 'stab', boss_dreadnought: 'club', boss_weaver: 'feed', boss_worms: 'fangs', boss_zeppelin: 'bomb' };
+const HIT: Record<string, ActKind> = { hunter: 'claws', armadillo: 'claws', charger: 'gore', ironback: 'gore', apiarist: 'punch', bramble: 'arms', bile_titan: 'maul', boss_leviathan: 'maul', boss_scarab: 'stab', boss_dreadnought: 'club', boss_weaver: 'feed', boss_worms: 'fangs', boss_zeppelin: 'bomb' };
 const HITS = new Set<ActKind>(['bite', 'bomb', ...Object.values(HIT)]);
 export const hitKind = (id: string): ActKind => HIT[id] ?? 'bite';
 /** What ability 1, 2 or 3 of a monster looks like. */
 export const POWER: Record<string, ActKind> = {
-  scavenger1: 'skitter', hunter1: 'pounce', charger1: 'charge', brood1: 'lay', brood2: 'hatch', apiarist1: 'smoke', apiarist2: 'bees', bramble1: 'wall', bramble2: 'road',
+  scavenger1: 'skitter', hunter1: 'pounce', charger1: 'charge', armadillo1: 'roll', brood1: 'lay', brood2: 'hatch', apiarist1: 'smoke', apiarist2: 'bees', bramble1: 'wall', bramble2: 'road',
   bile_titan1: 'acid', bile_titan2: 'hatch', bile_titan3: 'rain', boss_scarab1: 'laser', boss_scarab2: 'hatch', boss_scarab3: 'sweep', boss_dreadnought1: 'smash', boss_dreadnought2: 'throw', boss_dreadnought3: 'split',
   boss_leviathan1: 'smash', boss_leviathan2: 'hatch', boss_leviathan3: 'rings', boss_weaver1: 'web', boss_weaver2: 'skitter', boss_weaver3: 'storm', boss_worms1: 'lash', boss_worms2: 'shed', boss_worms3: 'erupt',
   boss_zeppelin1: 'carpet', boss_zeppelin2: 'drop', boss_zeppelin3: 'bombs',

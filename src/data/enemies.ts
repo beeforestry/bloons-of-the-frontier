@@ -42,6 +42,8 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
     BUG({ id: 'apiarist', name: 'Futuristic Beekeeper', sprite: 'bug_apiarist', hp: 90, speed: 50, color: '#d9b36a', smoker: { every: 5.5, radius: 460, cloud: 6, last: 4.5, slow: 0.3 }, meleeDps: 5, bounty: 22, leak: 3, scrap: 6, size: 62, radius: 14, swarm: 0, dropChance: 0.25 }),
     // t265: Mender Beetle: gives hurt bugs 12 % of their health back every 3.2 s and balloons a lost layer (MEND in game/mender.ts). Kill it first.
     BUG({ id: 'mender', name: 'Mender Beetle', sprite: 'bug_mender', mender: true, hp: 80, speed: 46, color: '#2fbf6a', scrap: 6, meleeDps: 4, bounty: 20, leak: 3, size: 64, radius: 17, swarm: 3, dropChance: 0.25 }),
+    // t269: Boulder Armadillo: from the front only a fifth of a hit gets through; every 7 s he curls up and rolls in a straight line (ROLL in game/roller.ts). Shoot him from the side, or while he sits dazed.
+    BUG({ id: 'armadillo', name: 'Boulder Armadillo', sprite: 'bug_armadillo', roller: true, heavy: true, hp: 120, speed: 42, color: '#a8683a', scrap: 10, meleeDps: 12, bounty: 24, leak: 5, size: 72, radius: 19, swarm: 0, dropChance: 0.3 }),
     // t244: Bramblehead: barriers across the lane, detours that cut its corners, balloon bombs for the closest troop or tower (game/vines.ts).
     BUG({ id: 'bramble', name: 'Bramblehead', sprite: 'bug_bramble', hp: 260, speed: 32, color: '#8a8a4a', heavy: true, scrap: 14, meleeDps: 15, bounty: 38, leak: 8, size: 92, radius: 18, swarm: 0, dropChance: 0.5 }),
     BUG({ id: 'vine_wall', name: 'Vine barrier', sprite: 'vine_wall', vine: 'wall', hp: 150, speed: 0, color: '#6b7a3a', meleeDps: 0, bounty: 3, leak: 0, size: 96, radius: 17, swarm: 0, dropChance: 0 }),
