@@ -93,6 +93,7 @@ import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
 import { FP_GUN, fittedGunHands, fpGun } from './fpGuns';
 import { fpAk, fpLauncher, type FpLauncher } from './fpHeavy';
+import { loadPlates } from './fpPlates';
 import { loadHands } from './fpHands';
 import { handReloadPose, type GunHands } from './gripHands';
 import { oldArm, type OldArm } from './fpOld';
@@ -1086,7 +1087,7 @@ export class Possess {
       swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), id === 'unsc_tank' || pk === 'shell' || pk === 'missile' ? 'tank_cannon' : id === 'unsc_autoturret' || id === 'unsc_flak' ? 'mounted_mg' : id === 'sniper_monkey' ? 'tower_marksman' : 'tower_' + id);
       this.flash.traverse((x) => x.layers.set(0)); this.flash.scale.setScalar(id === 'unsc_tank' ? 6 : 2.4); this.scene.add(this.flash, this.flashLight); return;
     }
-    if (o instanceof Unit) { await loadHands(this.touch || this.vm.quality === 'low'); if (!this.alive || request !== this.modelRequest) return; } // jointed gloves; without them, the hands made of code
+    if (o instanceof Unit) { await Promise.all([loadHands(this.touch || this.vm.quality === 'low'), this.launcher && loadPlates(this.g.unitTier(o.data.id))]); if (!this.alive || request !== this.modelRequest) return; } // jointed gloves; without them, the hands made of code
     if (o instanceof Unit && this.melee.on) { // t214: sword (and shield) in hand
       const arms = this.melee.arms(); this.old = null; if (arms) { this.vm.hands = 2; this.gun.scale.setScalar(1); swap(arms.group, new THREE.Vector3(0, -0.2, -0.6), new THREE.Vector3(), 'melee_' + (this.melee.hammer ? 'paladin' : this.melee.knight ? 'knight' : 'soldier'), 0.01); return; }
     }
