@@ -1547,7 +1547,7 @@ export class Possess {
   }
 
   // ------------------------------------------------------------------ HUD + input
-  private abilHtml(ids: AbilityId[]) { return ids.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join(''); }
+  private abilHtml(ids: AbilityId[]) { return ids.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${this.launcher ? i + 3 : i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join(''); } // (Q, 1 and 2 are the Anti-Tank Trooper's two weapons)
   /** Make the ability buttons work (and, given `ids`, build them anew first). */
   private abilButtons(ids?: AbilityId[]) {
     if (ids) this.el.abil.innerHTML = this.abilHtml(ids);
@@ -1997,7 +1997,7 @@ export class Possess {
     if (k === ' ') e.preventDefault();
     if (this.isBug) { if (!e.repeat) { if (k === 'q' || k === '1' || (k === ' ' && !this.isFly)) this.bugAbility(); else if (k === 'r' || k === '2') this.bugAbility(2); else if (k === 'f' || k === '3') this.bugAbility(3); } }
     else if (this.isTower) { if (!e.repeat && (k === 'q' || k === '1') && this.towerAbil().length) this.ability('nuke'); }
-    else { const ab = this.g.squadAbilities((this.obj as Unit).squad); const i = k === 'q' ? 0 : /^[1-9]$/.test(k) ? +k - 1 : -1; if (i >= 0 && ab[i]) this.ability(ab[i]); }
+    else { const ab = this.g.squadAbilities((this.obj as Unit).squad); const i = k === 'q' ? 0 : /^[1-9]$/.test(k) ? +k - (this.launcher ? 3 : 1) : -1; if (i >= 0 && ab[i]) this.ability(ab[i]); }
   };
   private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') { if (this.canScope) this.setAds(false); this.sprint = false; } this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
   /** Hive Rounds: F / gamepad Y at a buy station buys there (true = handled, else the key toggles vehicles). */
@@ -2787,6 +2787,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (z) { out.y = m.root.position.y + z.up; out.x += Math.cos(t.aim) * z.out; out.z += Math.sin(t.aim) * z.out; }
     return out;
   }
+  /** The end of somebody else's AK-47 (the Anti-Tank Trooper holds it out on the left, the launcher is on the other shoulder). */
+  private akEnd(u: Unit): THREE.Vector3 { const a = this.yaws.get(u)?.a ?? u.manual?.aim ?? 0, c = Math.cos(a), s = Math.sin(a); return new THREE.Vector3(u.x * S + c * 1.06 + s * 0.66, standH(this.g.map, u.x, u.y) + 1.44, u.y * S + s * 1.06 - c * 0.66); }
   /** Who fired from this sim position: the player's own gun, a soldier's rifle, or a tower's muzzle. */
   private shotFrom(x: number, y: number): { p: THREE.Vector3; own: boolean } | null {
     const o = this.obj; let u: Unit | null = null, bu = 11, t: Tower | null = null, bt = 74;
@@ -2795,7 +2797,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (t && t === o) return { p: this.towerMuzzle(t), own: true };
     if (u && u === o) return { p: this.flash.getWorldPosition(new THREE.Vector3()), own: true };
     if (u?.data.flies) { const a = Math.atan2((y - u.y + FLIGHT.px * 0.33 * SCALE.sprite) / 0.93, x - u.x); return { p: new THREE.Vector3(u.x * S + Math.cos(a) * 5, this.airOf(u) - 0.4, u.y * S + Math.sin(a) * 5), own: false }; }
-    if (u) return { p: new THREE.Vector3(u.x * S, standH(this.g.map, u.x, u.y) + 1.3, u.y * S), own: false };
+    if (u) return { p: u.data.tiers[0].launcher ? this.akEnd(u) : new THREE.Vector3(u.x * S, standH(this.g.map, u.x, u.y) + 1.3, u.y * S), own: false };
     return t ? { p: this.towerMuzzle(t), own: false } : null;
   }
   private shotTarget(p: { x: number; y: number }, ang: number, own = false): { dist: number; y: number } | null {
@@ -3423,6 +3425,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const u of this.g.units) {
       if (!u.alive || u.garrison || u.possessedBy < 0 || (u === me && !this.spec) || (u.manual ? u.manual.lamp === false : u.lampOff)) continue;
       const veh = !!u.data.vehicle, a = veh ? this.unitVeh.get(u)?.ang ?? 0 : this.yaws.get(u)?.a ?? u.manual?.aim ?? 0, f = veh ? 2 : 0.72, x = u.x * S, z = u.y * S;
+      if (u.data.tiers[0].launcher) { const p = this.akEnd(u); L.push({ x: p.x, y: p.y, z: p.z, yaw: a, big: false }); continue; }
       L.push({ x: x + Math.cos(a) * f, y: (u.data.flies ? this.airOf(u) : standH(this.g.map, u.x, u.y)) + (veh ? 1 : 1.36), z: z + Math.sin(a) * f, yaw: a, big: veh });
     }
     const d = this.ray.ray.direction, ground = d.y < -0.03 ? 1.7 / -d.y : 99;
