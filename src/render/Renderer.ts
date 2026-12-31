@@ -15,7 +15,7 @@ import { SIGNAL } from '../overrun/Rounds';
 import { walkFrame, clearWalkCache } from './walkCycle';
 import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
-import { KING_PPM, clearKing, drawKing, kingSheet, string, wormRing } from './kingArt';
+import { KING_PPM, clearKing, drawKing, kingSheet, grub } from './kingArt';
 import { KING_DIE, kingAge } from '../game/kingPose';
 import { KingMind } from '../fps/kingBlow';
 import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
@@ -1741,7 +1741,7 @@ export class Renderer {
     const since = now - m.t, back = m.big ? 1.5 : 0.75;
     this.shadowAt(e.x, e.y + R * 0.3, R * 1.2, R * 0.7, 0.3);
     c.save(); c.lineCap = c.lineJoin = 'round'; const shade = new Path2D();
-    const cols = ['#5c080e', '#7a0c13', '#94131b', '#690a13', '#ab1c24', '#820f17'];
+    const cols = ['#5a0a10', '#740d14', '#8a161e', '#660b13', '#921c24', '#7c1019'];
     for (const dark of [true, false]) { if (!dark) { c.globalAlpha = TOP_SHADE; c.strokeStyle = '#000'; c.lineWidth = 6 * sc; c.stroke(shade); c.globalAlpha = 1; } // the heap's shadow first, all of it in one stroke, then the worms
     for (let i = 0; i < count; i++) { // outer worms first, the ones on top of the heap last
       const u = 1 - (i + 0.5) / count, seed = (e.uid * 1.73 + i * 2.39996) % 6.28318, k = (i * 37 % 100) / 100, turn = i % 2 ? 1 : -1;
@@ -1764,7 +1764,7 @@ export class Renderer {
       for (let j = 0; j < 6; j++) { p[j * 2] = x; p[j * 2 + 1] = y; mx += x / 6; my += y / 6; const q = dir + Math.PI + curl * (j / 5 - 0.5) + wag * Math.sin(wave - j * 1.3); x += Math.cos(q) * len / 5; y += Math.sin(q) * len / 5 * 0.8; }
       for (let j = 0; j < 6; j++) { p[j * 2] += wx - mx; p[j * 2 + 1] += wy - my; }
       if (dark) { const H = (up + R * 0.45) / LIFT * 0.5, X = SUN.x * H, Y = up + SUN.y * H; shade.moveTo(p[0] + X, p[1] + Y); for (let j = 1; j < 6; j++) shade.lineTo(p[j * 2] + X, p[j * 2 + 1] + Y); continue; }
-      const M = e.ally ? null : wormRing(); if (M) { const T = (3.7 + k * 1.2) * sc, col = cols[(i * 5 + e.uid) % cols.length]; this.wormStroke(0, 5, '#2a060a', T * 0.7 + sc); this.wormStroke(0.7, 3.7, '#2a060a', T + sc); this.wormStroke(0, 5, col, T * 0.6); this.wormStroke(0.7, 3.7, col, T * 0.9); this.wormRings(M, T, this.quality >= 2 ? 7 : 11); c.translate(T * 0.12, T * 0.24); this.wormStroke(0.3, 4.6, 'rgba(26,0,10,0.42)', T * 0.5); c.translate(-T * 0.12, -T * 0.24); if (e.hitFlash > 0 && fly > 0.3) { c.globalAlpha = 0.35; this.wormStroke(0.3, 4.7, '#ff5a50', 3 * sc); c.globalAlpha = 1; } continue; } // t266: the hide of the great ones
+      if (!e.ally) { const T = (3.7 + k * 1.2) * sc, q = this.wormQ; for (let j = 0; j < 12; j++) q[j] = p[11 - (j ^ 1)]; grub(c, q, 6, T, e.hitFlash > 0 && (m.big || fly > 0.3) ? '#d8343c' : cols[(i * 5 + e.uid) % cols.length], this.quality >= 2); continue; } // t266: the hide of the great ones
       const lw = (3.3 + k * 1.1) * sc, base = e.ally ? '#c934c4' : e.hitFlash > 0 && (m.big || fly > 0.3) ? '#e23b44' : cols[(i * 5 + e.uid) % cols.length];
       this.wormStroke(0, 5, '#22030a', lw * 0.72 + 2 * sc); this.wormStroke(0.7, 3.7, '#22030a', lw + 2 * sc); // thin head and tail, thick middle
       this.wormStroke(0, 5, base, lw * 0.72); this.wormStroke(0.7, 3.7, base, lw);
@@ -1779,12 +1779,7 @@ export class Renderer {
     if (e.maxHp > 1 && e.hp < e.maxHp) this.bar(e.x, e.y - h * 0.6 - 4, king ? 70 : e.isSplitChild ? 22 : 30, e.hp / e.maxHp, '#ff5a5a', e.uid);
   }
 
-  private wormP = new Float32Array(12); private wormQ = new Float32Array(24);
-  /** t266: the current worm (wormP, head first) as rings in the worm king's hide. */
-  private wormRings(M: Img, w: number, N: number) {
-    const p = this.wormP, q = this.wormQ; for (let j = 0; j < N; j++) { const t = 5 - (j / (N - 1)) * 5, i = Math.min(4, Math.floor(t)), f = t - i, a = (i ? i - 1 : 0) * 2, b = i * 2, d = b + 2, g = Math.min(5, i + 2) * 2, f2 = f * f, f3 = f2 * f; for (const o of [0, 1]) q[j * 2 + o] = 0.5 * (2 * p[b + o] + (p[d + o] - p[a + o]) * f + (2 * p[a + o] - 5 * p[b + o] + 4 * p[d + o] - p[g + o]) * f2 + (3 * p[b + o] - p[a + o] - 3 * p[d + o] + p[g + o]) * f3); }
-    string(this.ctx, M, q, N, w);
-  }
+  private wormP = new Float32Array(12); private wormQ = new Float32Array(12);
   /** Stroke the current worm (wormP) from point a to point b (fractions allowed) as one smooth curve. */
   private wormStroke(a: number, b: number, col: string, lw: number) {
     const c = this.ctx, p = this.wormP, X = (t: number, o: number) => { const i = Math.min(4, Math.floor(t)), f = t - i; return p[i * 2 + o] * (1 - f) + p[i * 2 + 2 + o] * f; };

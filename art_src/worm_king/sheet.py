@@ -59,8 +59,4 @@ for key, v in sorted(((k, v) for k, v in cells.items() if v), key=lambda q: -q[1
     if x + w + 2 > W: x = 1; y += sh + 2; sh = 0
     sheet[y:y + h, x:x + w] = v[0]; pos[key] = [x, y, w, h, round(float(v[1]), 1), round(float(v[2]), 1)]; x += w + 2; sh = max(sh, h)
 for (k, i, h) in cells: J[k] += pos.get((k, i, h), [0, 0, 0, 0, 0, 0])
-# the small worms' ring: 16 headings lying flat, 28 px each, for the heap and for the swarms that tear off it
-im = Image.fromarray(rich(np.array(Image.open(f'{out}/ring.png').convert('RGBA')))); c = int(3.4 * PX); mini = Image.new('RGBA', (28 * N, 28))
-for h in range(N): q = im.crop((h * c, 3 * c, h * c + c, 4 * c)).crop((c // 2 - 20, c // 2 - 20, c // 2 + 20, c // 2 + 20)).resize((28, 28), Image.LANCZOS); a = np.array(q).astype(float); m = (a[..., :3] * a[..., 3:]).sum((0, 1)) / max(1, a[..., 3].sum()); a[..., :3] = np.clip(m * 1.12 + (a[..., :3] - m) * 0.62, 0, 255); mini.paste(Image.fromarray(a.astype(np.uint8)), (28 * h, 0))
-mini.save(f'{out}/worm_ring.png')
 H = y + sh + 1; Image.fromarray(sheet[:H]).save(f'{out}/king_top.png'); json.dump(J, open(f'{out}/king_top.json', 'w'), separators=(',', ':')); print(W, H, len(pos))
