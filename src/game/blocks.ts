@@ -77,7 +77,7 @@ export class Blocks {
     const g = this.g, S = this.S; let x = 0, z = 0; for (const k of lost) { const [ox, oz] = turn(s.layout.blocks[k].x, s.layout.blocks[k].z, s.a); x += ox; z += oz; }
     const px = s.x + (x / lost.length / S) * s.spread, py = s.y + (z / lost.length / S) * s.spread;
     if (s.group !== 'field') g.fx({ kind: 'dust', x: px, y: py, r: Math.min(90, 22 + 5 * Math.sqrt(lost.length) + (1.2 / S)), color: DUST[s.layout.blocks[lost[0]].look], dur: 0.9 });
-    if (g.time - this.lastSfx > 0.12 || g.time < this.lastSfx) { this.lastSfx = g.time; const at = s.seat ?? [px, py]; g.sfx('smash', at[0], at[1]); }
+    if (g.time - this.lastSfx > 0.12 || g.time < this.lastSfx) { this.lastSfx = g.time; const at = s.seat ?? [px, py], wood = s.layout.blocks[lost[0]].look === 'wood'; g.noise(wood ? 'woodbreak' : lost.length >= 12 ? 'collapse' : 'rubble', at[0], at[1], { lift: 1, k: Math.min(1.2, 0.6 + lost.length * 0.04) }); }
   }
   // ------------------------------------------------------------------ what is solid
   /** How deep (m) a body at (x, y) sits in the map's walls and shelters, openings counted (<= 0 = free). */

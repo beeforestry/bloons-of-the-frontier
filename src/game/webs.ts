@@ -48,7 +48,7 @@ export class Webs {
     const g = this.g, z = src.hunt ? standH(g.map, src.x, src.y) + 2.6 : 0, d = tgt ? Math.max(1, dist(tgt, src)) : reach;
     const vz = src.hunt ? (((tgt ? standH(g.map, tgt.x, tgt.y) + 1.2 : z - 1.4) - z) / d) * v : 0; // at whoever is in front, up on a wall or below it
     this.shots.push({ id: this.nextId++, src, x: src.x, y: src.y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz, left: reach, tgt, home });
-    src.castT = 0.55; this.stats.thrown++; g.sfx('ability', src.x, src.y);
+    src.castT = 0.55; this.stats.thrown++; g.noise('h_web', src.x, src.y, { lift: 2 });
   }
   /** Survival: throw along `a`. Someone within a few degrees of it only sets the height; the direction stays yours. */
   cast(src: Enemy, a: number) {
@@ -64,7 +64,7 @@ export class Webs {
     if (this.ties.filter((t) => t.src === src).length >= WEB.max) this.drop(this.ties.find((t) => t.src === src)!);
     this.ties.push({ src, tgt, t: WEB.hold, hp: src.hp }); this.stats.hooked++;
     if (tgt instanceof Unit) tgt.takeDamage(g, WEB.dmg, { x: src.x, y: src.y, k: 'shot', e: src }); else tgt.takeDamage(g, WEB.dmg);
-    g.fx({ kind: 'text', x: tgt.x, y: tgt.y - 34, text: '🕸 WEBBED', color: '#eef2ff', dur: 0.9 }); g.fx({ kind: 'ring', x: tgt.x, y: tgt.y, r: 26, color: '#eef2ff', dur: 0.35 }); g.sfx('ability', tgt.x, tgt.y);
+    g.fx({ kind: 'text', x: tgt.x, y: tgt.y - 34, text: '🕸 WEBBED', color: '#eef2ff', dur: 0.9 }); g.fx({ kind: 'ring', x: tgt.x, y: tgt.y, r: 26, color: '#eef2ff', dur: 0.35 }); g.noise('h_web', tgt.x, tgt.y, { lift: 1, rate: 0.7 });
   }
   private drop(t: WebTie, why = '') {
     this.ties = this.ties.filter((q) => q !== t); t.tgt.webbedT = 0; t.tgt.webFreeT = WEB.free;
@@ -95,7 +95,7 @@ export class Webs {
     e.webChew -= dt; if (e.webChew <= 0) {
       e.webChew = 0.8; e.ov.biteCd = 0.8; const n = (e.data.meleeDps ?? 20) * this.meal(e, eat);
       if (eat instanceof Unit) eat.takeDamage(g, n, { x: e.x, y: e.y, k: 'bite', e }); else eat.takeDamage(g, n);
-      g.fx({ kind: 'text', x: eat.x, y: eat.y - 24, text: 'CHOMP', color: '#ff8a5a', dur: 0.45 }); g.fx({ kind: 'splat', x: eat.x, y: eat.y, r: 12, color: '#c0392b', dur: 0.25 }); g.sfx('smash', eat.x, eat.y);
+      g.fx({ kind: 'text', x: eat.x, y: eat.y - 24, text: 'CHOMP', color: '#ff8a5a', dur: 0.45 }); g.fx({ kind: 'splat', x: eat.x, y: eat.y, r: 12, color: '#c0392b', dur: 0.25 }); g.noise('h_feed', eat.x, eat.y, { lift: 1 });
     }
     return true;
   }
@@ -155,7 +155,7 @@ export class Webs {
     const old = new Set(this.shots.map((s) => s.id)), was = this.ties; this.shots = []; this.ties = [];
     for (const q of rows ?? []) {
       const r = q as number[];
-      if (r[0] === 0) { const src = local(r[2]) as Enemy | undefined; if (!src) continue; if (!old.has(r[1])) { src.castT = 0.55; this.g.sfx('ability', src.x, src.y); } this.shots.push({ id: r[1], src, x: r[3], y: r[4], z: r[5], vx: r[6], vy: r[7], vz: r[8], left: r[9], tgt: (local(r[10]) as WebPrey | undefined) ?? null, home: r[10] >= 0 }); }
+      if (r[0] === 0) { const src = local(r[2]) as Enemy | undefined; if (!src) continue; if (!old.has(r[1])) { src.castT = 0.55; this.g.noise('h_web', src.x, src.y, { lift: 2 }); } this.shots.push({ id: r[1], src, x: r[3], y: r[4], z: r[5], vx: r[6], vy: r[7], vz: r[8], left: r[9], tgt: (local(r[10]) as WebPrey | undefined) ?? null, home: r[10] >= 0 }); }
       else { const src = local(r[1]) as Enemy | undefined, tgt = local(r[2]) as WebPrey | undefined; if (src && tgt) this.ties.push({ src, tgt, t: r[3], hp: src.hp }); }
     }
     for (const t of was) if (!this.ties.some((q) => q.tgt === t.tgt)) t.tgt.webbedT = 0;

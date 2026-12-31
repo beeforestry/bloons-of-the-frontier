@@ -50,7 +50,7 @@ export function charmFx(g: Game, e: { x: number; y: number }, k: CharmFx, x: num
     case 'hatch': g.fx({ kind: 'ring', x, y, r: 3 * px, color: '#ff7ae6', dur: 0.4 }); break;
     case 'dash': g.fx({ kind: 'dust', x, y, r: 1.6 * px, color: '#d8a0d0', dur: 0.4 }); break;
   }
-  g.sfx(k === 'smash' || k === 'bomb' ? 'explosion' : k === 'laser' ? 'laser' : 'ability', e.x, e.y);
+  g.noise(k === 'dash' ? 'h_pounce' : `h_${k}`, e.x, e.y, { lift: 1.5 }); if (k === 'bomb') g.sfx('explosion', x, y);
 }
 
 export function charmPowers(g: Game, e: Enemy, dt: number) {

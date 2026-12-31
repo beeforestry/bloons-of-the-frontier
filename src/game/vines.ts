@@ -52,7 +52,7 @@ export class Vines {
       const w = ov.spawnMob('vine_wall', at, 1); w.maxHp = w.hp = Math.round(VINE.hp * k); w.ang = ang; w.ov.mother = src.uid; w.ov.pay = 0.2; w.ov.life = VINE.stand + i * 0.15; n++; this.stats.bays++;
     }
     const mine = this.of(src, 'vine_wall'); for (const w of mine.slice(0, Math.max(0, mine.length - VINE.most))) this.gone(w); // the oldest wither
-    if (n) { g.fx({ kind: 'dust', x, y, r: this.px(VINE.bays * VINE.bayM / 2), color: '#7a8a4a', dur: 0.7 }); g.sfx('smash', x, y); }
+    if (n) { g.fx({ kind: 'dust', x, y, r: this.px(VINE.bays * VINE.bayM / 2), color: '#7a8a4a', dur: 0.7 }); g.noise('h_wall', x, y, { lift: 0.8 }); }
     return n;
   }
   /** Lanes: one barrier right across lane `lane` at `d`; bugs slip through it, shots do not get past it. */
@@ -60,7 +60,7 @@ export class Vines {
     const g = this.g, p = src?.route ?? g.paths[Math.min(lane, g.paths.length - 1)]; if (g.isClient || d < 60 || d > p.length - 140) return null;
     const w = g.spawnEnemy('vine_wall', d, 0, lane, hpMul), at = p.at(d); if (src?.route) w.route = src.route;
     w.x = at.x; w.y = at.y; w.ang = at.ang; w.ov.life = VINE.td.stand; if (src) w.ov.mother = src.uid; this.stats.bays++;
-    g.fx({ kind: 'dust', x: at.x, y: at.y, r: 44, color: '#7a8a4a', dur: 0.7 }); g.sfx('smash', at.x, at.y); return w;
+    g.fx({ kind: 'dust', x: at.x, y: at.y, r: 44, color: '#7a8a4a', dur: 0.7 }); g.noise('h_wall', at.x, at.y, { lift: 0.8 }); return w;
   }
   /** Would a step from (x0, y0) to (x, y) walk someone into a barrier? Whoever stands in one may walk out of it; the hive passes. */
   blocks(x: number, y: number, x0: number, y0: number): boolean {
@@ -80,7 +80,7 @@ export class Vines {
     for (; L < this.px(VINE.roadM); L += step) { const X = x + Math.cos(ang) * (L + step), Y = y + Math.sin(ang) * (L + step), q = X < 12 || Y < 12 || X > g.map.width - 12 || Y > g.map.height - 12 ? NaN : standH(g.map, X, Y); if (!(Math.abs(q - h) < 1.3) || !g.walkable(X, Y)) break; h = q; }
     if (L < this.px(4)) { if (src?.manual) g.fx({ kind: 'text', x, y: y - 40, text: 'No open ground that way', color: '#ffd98a', dur: 1 }); return; }
     this.roads.push({ id: this.nextId++, ax: x, ay: y, bx: x + Math.cos(ang) * L, by: y + Math.sin(ang) * L, w: this.px(VINE.roadW), t: VINE.roadS, age: 0 }); this.stats.roads++;
-    if (this.roads.length > VINE.roads) this.roads.shift(); g.sfx('ability', x, y);
+    if (this.roads.length > VINE.roads) this.roads.shift(); g.noise('h_road', x, y, { lift: 0.4 });
   }
   private on(r: VineRoad, o: Vec) {
     const dx = r.bx - r.ax, dy = r.by - r.ay, L2 = dx * dx + dy * dy || 1, t = ((o.x - r.ax) * dx + (o.y - r.ay) * dy) / L2; if (t < -0.02 || t > Math.min(1.02, r.age / 0.8)) return false;
@@ -123,7 +123,7 @@ export class Vines {
   open(lane: number, d: number): Detour | null {
     const g = this.g; if (g.isClient || this.detours.some((q) => q.lane === lane && q.t > 0)) return null; const b = this.plan(lane, d); if (!b) return null;
     const q = this.build(this.nextId++, lane, b.d0, b.d1, b.off, VINE.td.open, 0); this.stats.detours++;
-    if (g.time - this.told > 40) { this.told = g.time; g.toast('🌿 Bramblehead opened a new path through the vines!', '#b8e06a'); } g.sfx('ability', q.ax, q.ay); return q;
+    if (g.time - this.told > 40) { this.told = g.time; g.toast('🌿 Bramblehead opened a new path through the vines!', '#b8e06a'); } g.noise('h_road', q.ax, q.ay, { lift: 0.4 }); return q;
   }
   private build(id: number, lane: number, d0: number, d1: number, off: number, t: number, age: number): Detour {
     const g = this.g, p = g.paths[lane], a = p.at(d0), b = p.at(d1), via = this.via(p, d0, d1, off), q: Detour = { id, lane, d0, d1, off, via, ax: a.x, ay: a.y, bx: b.x, by: b.y, w: g.map.pathWidth, t, age, path: new PathSystem([...prefix(p, d0), ...via, ...suffix(p, d1)], g.map.pathWidth), riders: new Set() };
@@ -142,7 +142,7 @@ export class Vines {
     const g = this.g, a = src.ang + 1.1; if (g.isClient) return; src.tossT = 0.7; let b: Enemy;
     if (src.hunt && g.overrun?.balloons) { b = g.overrun.balloons.spawn('vine_bomb', { x: src.x + Math.cos(a) * this.px(1.3), y: src.y + Math.sin(a) * this.px(1.3) }, 1, standH(g.map, src.x, src.y) + 2.6 + VINE.hoverM, src.turnedBy >= 0 ? VINE.mine : src.ov.biteK ?? 1, 0.3); b.ov.life = VINE.life; }
     else { b = g.spawnEnemy('vine_bomb', src.progress, 0, src.lane, Math.max(1, src.maxHp / src.data.hp)); b.x = src.x + Math.cos(a) * 26; b.y = src.y + Math.sin(a) * 26; b.ov.life = 14; }
-    b.ov.mother = src.uid; this.stats.bombs++; g.sfx('pop', b.x, b.y);
+    b.ov.mother = src.uid; this.stats.bombs++; g.noise('h_lay', b.x, b.y, { lift: 2, rate: 1.4 });
   }
   /** Whoever a bomb is after: the closest troop or tower. */
   prey(e: Vec, r = Infinity): Unit | Tower | null {

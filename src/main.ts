@@ -28,7 +28,7 @@ import { pickTarget } from './systems/TargetingSystem';
 import { dist } from './core/math';
 import type { AbilityId, Formation, Stance, TargetingMode, Vec } from './core/types';
 import { Sfx } from './audio/Sfx';
-import { get2dSfxDiagnostics, playEnemyDeath, playGameCue, playTowerFire, reset2dSfxDiagnostics, set2dSfxSettings, unlock2dSfx, type EnemyDeathSound, type GameCue } from './audio/sfx2d';
+import { get2dSfxDiagnostics, playEnemyDeath, playGameCue, reset2dSfxDiagnostics, set2dSfxSettings, unlock2dSfx, type EnemyDeathSound, type GameCue } from './audio/sfx2d';
 import type { Squad } from './entities/Unit';
 import type { Garrisonable } from './entities/Garrison';
 import { towerById, TOWERS } from './data/towers';
@@ -45,6 +45,7 @@ import { friends } from './net/friends';
 import { setupFriends } from './ui/Friends';
 import { maxSeats } from './core/players';
 import type { PingKind, Sfx3dName } from './game/Game';
+import { SoundScout } from './audio/scout';
 import { installConsoleCapture, watchForCrash, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
 import { PauseMenu, phone } from './ui/PauseMenu';
 import { pad, BTN, startGamepad, activeModal, padFocus } from './ui/Gamepad';
@@ -188,7 +189,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     sfx.play(n);
   };
   g.sfx3d = (n, x, y, lift, own) => sfx.at3d(n, x, y, lift, own);
-  g.sfx2dFire = (type, tier) => playTowerFire(type, tier);
+  g.noiseHook = (n, x, y, o) => { if (x != null && y != null && sfx.at3d(n, x, y, o?.lift, o?.own, o?.k, o?.rate)) return; sfx.map(n, x, y, o?.k, o?.rate); };
+  g.sfx2dFire = (_type, tier = 0, voice, x, y) => sfx.map(voice ?? 'dart', x, y, 1 + 0.06 * tier);
   g.sfx2dDeath = (kind) => playEnemyDeath(kind as EnemyDeathSound);
   g.sfx2dCue = (kind) => playGameCue(kind as GameCue);
   // t101: first-person weapon/foley audio (counted like sfxCount so the e2e can verify it headless)
@@ -230,9 +232,12 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   syncVol();
   g.bus.on('wave', (e) => { if (e.active) g.sfx('wave', g.hq.x, g.hq.y); else playGameCue('wave-end'); });
   g.bus.on('gameover', (e) => g.sfx(e.won ? 'victory' : 'defeat', g.hq.x, g.hq.y));
-  const unlock = () => { sfx.unlock(); unlock2dSfx(); };
+  const unlock = () => { sfx.unlock(); unlock2dSfx(); sfx.warm(); };
   window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
   const r = new Renderer(canvas, g);
+  // what the player hears of the world: the middle of the map view, or the ears of whoever they are playing
+  sfx.mapEar = () => { const a = r.screenToWorld(0, 0), b = r.screenToWorld(r.vw, r.vh); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, hw: Math.max(1, (b.x - a.x) / 2), hh: Math.max(1, (b.y - a.y) / 2) }; };
+  const scout = new SoundScout(g, () => { const l = sfx.ear; if (l) return { x: l.x / l.S, y: l.z / l.S, r: 45 / l.S, fp: true }; const m = sfx.mapEar!(); return { x: m.x, y: m.y, r: Math.hypot(m.hw, m.hh) * 1.1, fp: false }; }, (l) => sfx.loops(l));
   const hud = new Hud(g, view, document.body);
   const btnBuild = document.getElementById('btn-mode-build'), btnTroops = document.getElementById('btn-mode-troops'), btnPowers = document.getElementById('btn-mode-powers'), btnDock = document.getElementById('btn-dock');
   const compactUi = () => window.matchMedia('(max-width: 820px), (max-height: 500px) and (max-width: 1100px)').matches;
@@ -851,6 +856,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     netHud?.update(dt);
     hud.update(dt);
     tut?.update(dt);
+    scout.update(dt);
     // keyboard + screen-edge panning (speed in screen px / s)
     const sp = 900 * dt;
     let px = 0, py = 0;
@@ -974,7 +980,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     sfx3dMeter: (ms = 500) => sfx.spMeter(ms),
     sfx3dTime: (n = 400) => { const t0 = performance.now(); for (let i = 0; i < n; i++) sfx.at3d('rifle', (i * 37) % g.map.width, (i * 53) % g.map.height, 2); return +((performance.now() - t0) / n).toFixed(4); },
     sfx2dReset: () => reset2dSfxDiagnostics(),
-    sfx2dFire: (type: string, tier = 0) => playTowerFire(type, tier),
+    sfxMap: () => sfx.mapInfo(), sfxHeard: () => ({ ...scout.stats }), noise: (n: Sfx3dName, x?: number, y?: number) => g.noise(n, x, y),
+    sfx2dFire: (type: string, tier = 0) => g.sfx2dFire(type, tier),
     sfx2dDeath: (kind: EnemyDeathSound) => playEnemyDeath(kind),
     sfx2dCue: (kind: GameCue) => playGameCue(kind),
     fpsStart: () => { fps.sample = []; },
