@@ -43,10 +43,7 @@ const PITCHED: Record<Pitched, { lo: number; hi: number; make: (m: number) => Fl
 };
 /** a drum skin: a few ringing modes, higher at the moment it's hit */
 const skin = (sec: number, f: number, modes: [number, number, number][], bend: number, snap: [number, number, number], seed: number) => { const r = noise(seed), bp = filter('bp', snap[0], 0.9), ph = modes.map(() => 0); return make(sec, (t) => { let y = 0; const k = 1 + bend * Math.exp(-t / 0.018); modes.forEach(([q, a, T], i) => { ph[i] += (f * q * k) / RATE; y += a * Math.sin(TAU * ph[i]) * Math.exp((-6.9 * t) / T); }); return Math.min(1, t * 1500) * (y + snap[1] * bp(r()) * Math.exp(-t / snap[2])); }); };
-/** a stick drawn over the notches of a gourd: a row of tiny ticks */
-const scrape = (sec: number, r0: number, r1: number, up: number, seed: number) => { const r = noise(seed), a = filter('bp', 3300, 1.6), b = filter('bp', 6200, 1.8); let ph = 0; return make(sec, (t) => { const k = t / sec; ph += (r0 + (r1 - r0) * k) / RATE; const tick = Math.exp((-(ph % 1) * 5) / (1 + k)), x = r() * tick * Math.min(1, t / 0.004) * (up + (1 - up) * k) * Math.min(1, (1 - k) * 7); return a(x) + 0.7 * b(x); }); };
 const DRUMS: Record<Drum, () => Float32Array> = {
-  guiroL: () => scrape(0.19, 95, 150, 0.35, 3), guiroS: () => scrape(0.065, 130, 170, 0.8, 5),
   maraca: () => { const r = noise(11), hp = filter('hp', 5600, 0.8); return make(0.07, (t) => hp(r()) * Math.min(1, t / 0.007) * Math.exp(-t / 0.014)); },
   heel: () => skin(0.12, 128, [[1, 1, 0.09], [1.6, 0.3, 0.06]], 0.1, [500, 0.5, 0.008], 17), toe: () => skin(0.06, 320, [[1, 0.5, 0.05]], 0.05, [1300, 1, 0.007], 19),
   slap: () => skin(0.16, 345, [[1, 0.6, 0.1], [2.3, 0.35, 0.06], [3.6, 0.2, 0.04]], 0.06, [2100, 1.8, 0.013], 23), open: () => skin(0.42, 212, [[1, 1, 0.38], [1.59, 0.3, 0.16], [2.3, 0.14, 0.09]], 0.08, [1100, 0.7, 0.008], 29),

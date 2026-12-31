@@ -115,7 +115,7 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
 
 ## Music (made in code, no sound file)
 - **The tune:** "Cumbia de la Frontera", an original instrumental cumbia with the sound of a fantasy adventure, written for this game (D major,
-  100 BPM). A 4-bar intro, then an 80-bar loop of 3 min 12 s: ocarina, horn, accordion and clarinet lead over güiro, congas, bass and ukulele, with
+  100 BPM). A 4-bar intro, then an 80-bar loop of 3 min 12 s: ocarina, horn, accordion and clarinet lead over congas, maracas, bass and ukulele, with
   harp, strings, a soft march and kettledrums. The notes are in `src/audio/music/tune.ts` as text, the instruments in `instruments.ts` (about 95
   short clips, 14 MB of memory, made on the device after the first tap), the mix in `band.ts`.
 - **When it plays:** from the first tap or key, in the menu, on the map and in first person, with an audio clock of its own (`index.ts`). It is
