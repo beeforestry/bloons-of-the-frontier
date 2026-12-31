@@ -16,6 +16,7 @@ import { compressedFortTextures, createFortTextureLoader } from './fortTextures'
 import { ArrivalVisual } from './arrival';
 import { RIFT } from '../game/rift';
 import { Nests3d } from './nests3d';
+import { Mender3d } from './mender3d';
 import { Shells3d } from './shell3d';
 import { UPLINK } from '../overrun/uplink';
 import { CORE, Rift3d, TROOPER, poseTrooper, riftTrooper, trooperParts, type RiftFx, type Trooper } from './rift3d';
@@ -61,6 +62,7 @@ import { NameTags } from './nameTags';
 import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
 import { MobShade } from './mobShade';
+import { Tracks3d } from './tracks3d';
 import { dentAt } from '../data/craters';
 import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, onStairs, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
@@ -175,7 +177,7 @@ const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
@@ -206,14 +208,14 @@ const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t177 weakspots: at/below this fraction of the drawn height = legs. The critical spot is the glowing mark on a limb (weakLimb.ts). */
 export const WEAK_LEGS = 0.36;
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
-const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
+const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
 export { CLIMB };
 /** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
 const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35], /** t229: knee height, for props */ low: 0.5, /** and how far past an edge a parapet still holds you */ beyond: 0.6 } as const;
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
-const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
 function elemTint(e: Enemy): number | null {
   if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
@@ -601,7 +603,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.vines3d?.dispose(); this.vines3d = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -1356,6 +1358,7 @@ export class Possess {
     const r = enemyR(e); return q ? [Math.max(0.25, q[0] * k), Math.max(0.22, q[1] * k)] : [r, r * 0.8];
   }
   /** Phones and Low have no sun shadows: every mob gets a patch on the ground instead (mobShade.ts). */
+  private prints3: Tracks3d | null = null;
   private syncShade(me: unknown) {
     if (this.renderer.shadowMap.enabled) { if (this.shade) this.shade.mesh.visible = false; return; }
     const g = this.g, h = (x: number, z: number) => standH(g.map, x / S, z / S), sh = (this.shade ??= new MobShade(this.scene, g.light === 'night' ? 0.42 : 0.68)); sh.begin(this.sunDir);
@@ -1368,6 +1371,7 @@ export class Possess {
     }
     sh.end();
   }
+  /** t265 */ private mender3d: Mender3d | null = null;
   private nests3d: Nests3d | null = null; private nestList: Enemy[] = []; /** t251: seconds to the next puff from a blimp that is badly hurt */ private smokeT = 0;
   private rift3d: Rift3d | null = null; private riftFx: RiftFx = { puff: (x, y, z, c, size, life, rise) => this.impacts.puff(new THREE.Vector3(x, y, z), c, size, life, rise), burst: (x, y, z, c, n, sz) => this.burst(x, y, z, c, n, sz) }; // t246
   private vines3d: Vines3d | null = null; private vWalls: VWall[] = []; private vBombs: VBomb[] = []; private vHit = new WeakMap<Enemy, { hp: number; at: number }>();
@@ -3293,8 +3297,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     if (this.vines3d || this.vWalls.length || this.vBombs.length || g.vines.busy) (this.vines3d ??= new Vines3d(this.scene)).sync(this.vWalls, this.vBombs, g.vines.shown(), S, g.time, (x, y) => standH(g.map, x, y));
     this.vWalls.length = this.vBombs.length = 0; this.shells3d?.end(g.paused ? 0 : dt);
+    if (this.mender3d || g.menders.pulses.length || eg.mender) (this.mender3d ??= new Mender3d(this.scene)).sync(g, S, this.camera, (x, y) => standH(g.map, x, y), me); // t265
     if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
-    this.syncShade(me); this.charmRings(g);
+    this.syncShade(me); this.charmRings(g); if (this.worldReady && g.map.terrain) (this.prints3 ??= new Tracks3d(g, this.scene, this.sunDir, this.touch || this.vm.quality === 'low' ? 28 : 45)).update(1 - 0.6 * g.dayMix.n); // treads, footprints, claw marks
     this.syncWeakspots(dt, live);
     // popped / killed since last frame -> burst of bits
     for (const [e, p] of this.seen) if (!live.has(e)) { this.seen.delete(e); if (!this.dyingUids.has(e.uid)) this.burst(p.x, p.y, p.z, p.c, e.data.boss ? 30 : 8); } // t107: kills already broke apart

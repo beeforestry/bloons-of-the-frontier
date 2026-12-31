@@ -265,6 +265,13 @@ predicted point. Troop rifles lead too. Hitscan and beam weapons, boomerangs and
 person, a shot with the crosshair on an enemy leads it; a free crosshair shot goes exactly where you aim.
 Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9% → 94.4%, Isla de Cabras 83.1% → 90.5%.
 
+## Tracks in sand and grass
+- **What leaves them.** Tanks (treads), the buggy (tyres), troops and survivors (boots, bare feet for the monkeys) and the big ones of the hive: claws, the holes of pointed legs, the Worm King's furrow, the Leviathan's stomps. Small bugs, flyers and what floats leave nothing. They stay 40 to 110 s and fade slowly; a crater wipes them.
+- **Where.** Grass, sand and bare earth (`src/data/trackGround.ts`, made from the map photos by `art_src/tools/track_ground.py`), and faintly a few steps onto the paving next to it.
+- **Only to look at.** `src/game/tracks.ts` watches where everybody walks, on each screen by itself: nothing is sent, saved or asked by a rule. The map (`src/render/tracksFx.ts`) and first person (`src/fps/tracks3d.ts`) draw the same list with the same shapes (`src/render/trackArt.ts`, made in code, no download). For a new walker add a line to `UNIT` or `FOE`.
+- **Cost.** At most 3,000 marks (1,000 on phones); one draw call in first person; on the map a budget by screen area that shrinks when the game slows down, never to none.
+- Test: `npm run test:tracks`. Not tried on a real phone.
+
 ## The Hive Leviathan and its feet, and towers without a limit (t258)
 - **The giant.** 35 m tall, slow (1 m/s on the lanes, 2 to 3 in survival), over walls and water. Whatever is under the tip of a leg when it comes down is gone for good, nothing paid back: troops, survivors, vehicles, towers, barriers, base buildings (not the HQ), rocks; walls break. Under its belly nothing happens. Flyers and garrisoned troops are safe.
 - **You can see it coming.** A mark on the ground, on the map and in first person, fills up until the foot lands (`Leviathans.marks`). AI squadmates and your autopilot step off it.
@@ -830,6 +837,15 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - **Random landings** (t248): on the lanes it comes down anywhere on dry land, at least 100 m from the HQ, 25 m from its building pads and 14 m from any tower, and out of El Morro's moat (`RIFT.td`). The lancers walk straight to the closest dry road they can reach and follow it (`Track`, their `route`; guests get it in the `RT` row), and the ship flies off away from the base. The Versus card works the same, whatever the lane.
 - Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
 - Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
+
+### Mender Beetle (t265)
+A dark green hive beetle that heals the hive around it, so it is the one to take out first. All of its rules and numbers are in `src/game/mender.ts` (`MEND`); what it looks like on the map is in `src/render/mendFx.ts`, in first person in `src/fps/mender3d.ts`, and its art comes from `art_src/topdown` (`bug_mender`).
+- **The pulse**: every 3.2 s its glands swell for 0.75 s and a green wave runs out over 140 px (18 m in survival). Everyone hurt in there gets 12% of their full health back, a person's monster 4%, a boss 1.2%. It only fires when somebody is hurt, never heals itself or another Mender, and the pulses of several do not add up. A stun stops it.
+- **Balloons** grow one popped layer back per pulse, never past what they set out as, and a layer that grew back pays nothing the second time. Balloons that came out of a split stay split.
+- **Where**: Tower Defense waves 6, 10, 12, 14, 16, 18, 20 and every fourth wave after, survival and Hive Rounds (it stays 14 m behind while others fight, and bites once it is alone), Last Signal and Breakwater rounds 4 and 5, and a card for the invader in 1v1 Versus.
+- **Turned to your side** (Hypno mushroom) it heals your troops by 8% and your towers by 4%.
+- Guests in co-op draw the pulse themselves; only the host heals.
+- Test, no browser needed: `npm run test:mender` (every mode, on both maps; `SEED=2` for other dice).
 
 ### The hive strikes with its whole body (t257)
 

@@ -99,6 +99,10 @@ export class Enemy {
   webT = 2; /** t258: metres the Hive Leviathan has walked: its feet go by it (src/game/leviathan.ts), and the way it is turning */ walked = 0; faceTo: number | null = null; webChew = 0; castT = 0; /** t244: Bramblehead's arm still up from letting a balloon go */ tossT = 0;
   /** t257: the attack it is in the middle of, for the drawings (game/acts.ts), and how many plain hits it has made. */
   act: import('../game/acts').Act | null = null; biteN = 0;
+  /** t265 Mender Beetle: seconds to its next pulse, glands swelling now; and for everybody else: when one last healed it. */
+  mendT = 1.2 + Math.random(); mending = false; mendedAt = -99;
+  /** t265: a balloon: the layer a Mender can grow it back to (what it was, as long as nothing else came out of it), and layers grown back, which pay nothing a second time. */
+  private whole: EnemyData; private grown = 0;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
   /** t78 Overrun: free-roaming monster that hunts survivors off-road (no lanes, no HQ). */
   hunt = false;
@@ -116,7 +120,7 @@ export class Enemy {
   scatterSeq = 0; scatterPower = 0; scatterFx = NaN; scatterFy = NaN;
 
   constructor(public data: EnemyData, progress: number, lateral = 0, lane = 0, hpMul = 1) {
-    this.hpMul = hpMul;
+    this.hpMul = hpMul; this.whole = data;
     this.hp = this.maxHp = Math.max(1, Math.round(data.hp * hpMul));
     this.armor = data.armored ?? 0;
     this.shield = this.maxShield = Math.round((data.shield ?? 0) * hpMul);
@@ -231,6 +235,7 @@ export class Enemy {
     if (d.smoker && !this.ally && this.turnedBy < 0 && (this.fumeT -= dt) <= 0) { // t202: also runs on co-op clients, so everyone sees the cloud
       const s = d.smoker; this.fumeT = s.every; g.smokeCloud(this.x, this.y, this.hunt ? g.overrun?.px?.(SMOKE.wildR) ?? s.radius : s.radius, s.cloud, s.last, s.slow, false, this);
     }
+    if (d.mender && !this.ally) g.menders.tick(this, dt); // t265
     if (d.ship) { g.rifts.fly(this, dt); return; } // t246
     if (d.vine && !this.hunt) { g.vines.tend(this, dt); return; } // t244
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
@@ -417,6 +422,13 @@ export class Enemy {
     this.armor = next.armored ?? 0;
     this.strengthOfChildren = next.children ? next.children.count * totalStrength(next.children.id) : 0;
   }
+  /** t265: a layer it lost can grow back. */
+  get canRegrow() { return this.data !== this.whole && this.data.family === 'bloon' && !this.data.vine; }
+  /** t265: one layer back, whole (a Mender Beetle's pulse). */
+  regrow(g: Game) {
+    let d: EnemyData = this.whole; for (let i = 0; i < 8 && d.children && d.children.id !== this.data.id; i++) d = ENEMIES[d.children.id];
+    if (!d.children || d === this.data) return; this.setType(d); this.grown++; if (this.hunt) g.overrun?.balloons?.dress(this);
+  }
   /**
    * Layer pop loop (fixes for the pasted model): reward is paid once PER LAYER
    * popped (not per hit), overflow carries into the next layer, and the chain
@@ -427,12 +439,12 @@ export class Enemy {
     for (let guard = 0; guard < 16; guard++) {
       const child = this.hunt && (this.data.boss || this.manual) ? null : this.childLayer; // t211: in survival a blimp (yours too) goes down in one piece
       if (!child) { this.die(g, over); return; }
-      const d = this.data, count = d.children!.count;
-      this.reward(g, d);
+      const d = this.data, count = d.children!.count, again = this.grown > 0; // t265: a layer a Mender grew back pays nothing
+      this.reward(g, d, again); if (again) this.grown--;
       this.emitDeath(g, true);
       this.layersPopped++;
       if (this.hunt) { // t230: survival keeps its own health and points per layer
-        g.overrun?.layerPopped?.(this, d); this.setType(child); g.overrun?.balloons?.popped(this, count);
+        if (!again) g.overrun?.layerPopped?.(this, d); if (count > 1) this.whole = child; this.setType(child); g.overrun?.balloons?.popped(this, count);
         this.hitFlash = 0.12; this.hp -= over; if (this.hp > 0) return; over = -this.hp; continue;
       }
       // extra siblings (lead / ceramic / MOAB hold more than one bloon)
@@ -440,7 +452,7 @@ export class Enemy {
         const e = g.spawnEnemy(child.id, Math.max(0, this.progress - i * 10), this.lateral + (i - (count - 1) / 2) * 10, this.lane, this.hpMul);
         e.route = this.route;
       }
-      this.setType(child);
+      if (count > 1) this.whole = child; this.setType(child);
       this.hitFlash = 0.12;
       this.hp -= over;
       if (this.hp > 0) return;
@@ -504,14 +516,14 @@ export class Enemy {
   }
 
   /** Bounty / kill / XP / scrap / pop fx for one popped layer. */
-  private reward(g: Game, d: EnemyData) {
-    g.res.add(d.bounty * (this.isSplitChild ? 0.55 : 1) * g.bountyMul * (1 + (this.lastSrc?.bounty ?? 0)));
-    g.stats.kills++;
+  private reward(g: Game, d: EnemyData, again = false) {
+    if (!again) g.res.add(d.bounty * (this.isSplitChild ? 0.55 : 1) * g.bountyMul * (1 + (this.lastSrc?.bounty ?? 0)));
+    if (!again) g.stats.kills++;
     if (d.bossKit) { g.stats.bossKills++; g.toast(`💀 ${d.name} destroyed!`, '#ffd84a'); g.shake(18); g.fx({ kind: 'boom', x: this.x, y: this.y, r: d.size * 0.7, dur: 0.9 }); g.voice('Target down! Outstanding!'); }
     g.stats.layers = (g.stats.layers ?? 0) + 1;
-    this.lastSrc?.addXp?.(d.boss ? 10 : d.heavy ? 3 : 1);
-    if (this.lastSrc) this.lastSrc.pops = (this.lastSrc.pops ?? 0) + 1;
-    if (d.scrap) g.spawnPickup(this.x + rand(-8, 8), this.y + rand(-8, 8), d.scrap, 'scrap');
+    if (!again) this.lastSrc?.addXp?.(d.boss ? 10 : d.heavy ? 3 : 1);
+    if (this.lastSrc && !again) this.lastSrc.pops = (this.lastSrc.pops ?? 0) + 1;
+    if (d.scrap && !again) g.spawnPickup(this.x + rand(-8, 8), this.y + rand(-8, 8), d.scrap, 'scrap');
     // 2026-11-24: in first person the pop / splat plays from where the enemy died
     const dc = d.bossKit || d.boss ? 'boss' : this.deathCause();
     const n3 = dc === 'boss' ? 'explosion' : dc === 'shock' ? 'zap' : d.family === 'bloon' ? 'pop' : 'splat';
@@ -598,6 +610,7 @@ export class Enemy {
     this.hitFlash = Math.max(0, this.hitFlash - dt);
     const path = this.route ?? g.paths[this.lane] ?? g.path; this.pathLen = path.length;
     if (this.charmT > 0 && (this.charmT -= dt) <= 0) { this.alive = false; g.fx({ kind: 'boom', x: this.x, y: this.y, r: d.size * 0.5, dur: 0.6 }); g.fx({ kind: 'ring', x: this.x, y: this.y, r: d.radius * 2.5, color: '#d86bff', dur: 0.7 }); return; }
+    if (d.mender && this.stunT <= 0) g.menders.tick(this, dt); // t265
     if (g.isClient && this.hunt) { g.overrun?.stepMonster(g, this, dt); return; } // t236: a guest's copy glides to where the host has it
     if (this.stunT > 0) this.stunT -= dt;
     charmPowers(g, this, dt);
