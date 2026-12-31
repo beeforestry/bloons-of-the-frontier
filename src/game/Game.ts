@@ -7,6 +7,7 @@ import { Webs } from './webs';
 import { Vines } from './vines';
 import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
+import { Menders } from './mender';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { mixOf, type Mix } from '../data/daycycle';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Launcher, type Stance, type UnitTier, type Vec } from '../core/types';
@@ -1316,6 +1317,8 @@ export class Game {
   webs = new Webs(this);
   /** t244: Bramblehead's paths, barriers and balloon bombs. */
   vines = new Vines(this);
+  /** t265: Mender Beetles' pulses. */
+  menders = new Menders(this);
   /** t246: dropships and what is left of them. */
   rifts = new Rifts(this);
   /** t258: the feet of the Hive Leviathan, and the turrets that wake it. */

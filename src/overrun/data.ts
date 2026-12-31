@@ -36,7 +36,7 @@ export const HELPER = { followM: 3.2, workM: 22, hopM: 34, mend: 5 } as const;
 /** AI-monster bite stats (per bite; discrete hits so armour reads like it does in the main game). */
 export const OV_BITE: Record<string, { dmg: number; every: number }> = {
   scavenger: { dmg: 5, every: 0.7 }, hunter: { dmg: 9, every: 0.8 }, charger: { dmg: 20, every: 1.0 }, brood: { dmg: 6, every: 0.8 },
-  ironback: { dmg: 14, every: 1.0 }, warden: { dmg: 9, every: 0.9 }, apiarist: { dmg: 7, every: 1.0 }, bramble: { dmg: 12, every: 1.0 }, worm_swarm: { dmg: 11, every: 0.7 }, rift_lancer: { dmg: 13, every: 0.9 },
+  ironback: { dmg: 14, every: 1.0 }, warden: { dmg: 9, every: 0.9 }, mender: { dmg: 6, every: 1.0 }, apiarist: { dmg: 7, every: 1.0 }, bramble: { dmg: 12, every: 1.0 }, worm_swarm: { dmg: 11, every: 0.7 }, rift_lancer: { dmg: 13, every: 0.9 },
 };
 
 /** Monster classes a turned player can pick (own enemy GLB + bite + one or two abilities). */
@@ -133,7 +133,7 @@ export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ??
 /** t255: energy shields in survival (tower defense's would be gone after three rifle shots). */
 export const SHIELD_OV: Record<string, number> = { warden: 260 };
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { bramble: 90, rift_lancer: 40, rift_carrier: 150, hive_nest: 200, vine_wall: 10, vine_bomb: 12, scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, apiarist: 75, worm_swarm: 50, gargoyle: 25, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
+export const OV_POINTS: Record<string, number> = { bramble: 90, rift_lancer: 40, rift_carrier: 150, hive_nest: 200, vine_wall: 10, vine_bomb: 12, scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, mender: 70, apiarist: 75, worm_swarm: 50, gargoyle: 25, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
 /** t230: balloons in survival: health of each layer, metres per second, and what it does to whoever it bursts on (the Sky Colossus rams). */
 export const OV_BLOONS: Record<string, { hp: number; mps: number; burst: number }> = {
   red: { hp: 40, mps: 3.2, burst: 7 }, blue: { hp: 45, mps: 3.8, burst: 8 }, green: { hp: 50, mps: 4.4, burst: 9 }, yellow: { hp: 55, mps: 5.4, burst: 10 }, pink: { hp: 60, mps: 6, burst: 11 },

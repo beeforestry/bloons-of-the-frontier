@@ -56,6 +56,7 @@
     "test:rift": "npx tsx tests/rift_unit.ts",
     "test:bloons3d": "npx tsx tests/bloon_mesh_unit.ts",
     "test:shade": "npx tsx tests/mob_shade_unit.ts",
+    "test:mender": "npx tsx tests/mender_unit.ts",
     "test:nests": "npx tsx tests/nests_unit.ts",
     "test:acts": "npx tsx tests/acts_unit.ts",
     "test:uplink": "npx tsx tests/uplink_unit.ts",

@@ -23,6 +23,7 @@ import { buildMark, PATHS, upCount, type Up } from '../data/paths';
 import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { RIFT, type Flight, type Wreck } from '../game/rift';
+import { mendAir, mendGlow, mendGround } from './mendFx';
 import { standH } from '../data/terrain';
 import { unitById } from '../data/units';
 import { PCOLORS } from '../core/players';
@@ -265,6 +266,7 @@ export class Renderer {
     this.fx2d.drawMarks(c); // t257
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
     if (g.vines.busy) this.vineRoads(g);
+    mendGround(c, g, (x, y, r) => this.inView(x, y, r)); // t265
     for (const f of g.rifts.flights) this.riftRing(f);
     const up = (g.overrun as unknown as Overrun | null)?.uplink; if (up?.at && this.inView(up.at.x, up.at.y, 260)) this.landing(up); // t256
     // t107: death debris — new events, physics, scorch marks under the world
@@ -295,6 +297,7 @@ export class Renderer {
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
     this.wreck.drawAir(c);
     this.webs(g);
+    mendAir(c, g, (x, y, r) => this.inView(x, y, r), this.quality >= 2 || g.enemies.length > 90); // t265
     for (const s of g.smokeClouds) if (this.inView(s.x, s.y, s.r)) this.smokeCloud(s);
     night?.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 0.3);
     this.drawn.objs = objs.length;
@@ -1587,6 +1590,7 @@ export class Renderer {
     }
     if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.3)'; c.beginPath(); c.ellipse(e.x, ey, w * 0.5, h * 0.45, 0, 0, 7); c.fill(); }
     this.elemFx(e, w, h, time);
+    if (d.mender) mendGlow(c, this.g, e, ey, w); // t265
     if (e.shield > 0 && d.id === 'warden') { // t255: a shell of plates that cracks
       const im = shellArt(shellStage(e.shield / Math.max(1, e.maxShield))), R = SHELL_HALF * w * 0.6; c.save(); c.translate(e.x, ey - 2); c.rotate(this.faces.get(e)?.a ?? e.ang); c.drawImage(im, -R, -R, R * 2, R * 2);
       if (e.hitFlash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, e.hitFlash * 8) * 0.7; c.drawImage(im, -R, -R, R * 2, R * 2); } c.restore();

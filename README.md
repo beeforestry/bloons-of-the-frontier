@@ -831,6 +831,15 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
 - Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
 
+### Mender Beetle (t265)
+A dark green hive beetle that heals the hive around it, so it is the one to take out first. All of its rules and numbers are in `src/game/mender.ts` (`MEND`); what it looks like on the map is in `src/render/mendFx.ts`, in first person in `src/fps/mender3d.ts`, and its art comes from `art_src/topdown` (`bug_mender`).
+- **The pulse**: every 3.2 s its glands swell for 0.75 s and a green wave runs out over 140 px (18 m in survival). Everyone hurt in there gets 12% of their full health back, a person's monster 4%, a boss 1.2%. It only fires when somebody is hurt, never heals itself or another Mender, and the pulses of several do not add up. A stun stops it.
+- **Balloons** grow one popped layer back per pulse, never past what they set out as, and a layer that grew back pays nothing the second time. Balloons that came out of a split stay split.
+- **Where**: Tower Defense waves 6, 10, 12, 14, 16, 18, 20 and every fourth wave after, survival and Hive Rounds (it stays 14 m behind while others fight, and bites once it is alone), Last Signal and Breakwater rounds 4 and 5, and a card for the invader in 1v1 Versus.
+- **Turned to your side** (Hypno mushroom) it heals your troops by 8% and your towers by 4%.
+- Guests in co-op draw the pulse themselves; only the host heals.
+- Test, no browser needed: `npm run test:mender` (every mode, on both maps; `SEED=2` for other dice).
+
 ### The hive strikes with its whole body (t257)
 
 Every attack of every monster a player can be (39 of them, on 12 bodies) has its own movement and its own mess, seen by whoever plays the
