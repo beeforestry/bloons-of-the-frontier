@@ -25,7 +25,7 @@ const guns = TOWERS.filter((t) => t.tiers.some((x) => x.combat)), tv = guns.map(
 const arms = UNITS.flatMap((u) => u.tiers.map((t) => [u.id, t.weapon.name, unitVoice({ data: u } as never, t.weapon, t.stats.range >= 60)] as const)); check(arms.every((a) => known(a[2])), `all ${arms.length} troop weapons: ${[...new Set(arms.map((a) => a[2]))].join(' ')}`);
 const quiet = ['wall', 'road'], acts = Object.entries(POWER).filter(([, k]) => !quiet.includes(k)); check(acts.every(([id, k]) => known(actVoice(id.slice(0, -1), k))), `all ${acts.length} abilities of the playable monsters (barrier and vine road sound where they grow)`);
 const foes = Object.values(ENEMIES); check(foes.every((d) => known(biteVoice(d.id)) && known(actVoice(d.id, hitKind(d.id)))), `all ${foes.length} enemies' plain hits`);
-check(foes.filter((d) => d.family === 'bug' && !d.vine && !d.ship).every((d) => known(callVoice(d)) && known(deathVoice(d))), 'every bug has a voice and an end'); check(foes.filter((d) => d.boss).every((d) => known(roarVoice(d.id))), 'every boss a roar');
+check(foes.filter((d) => d.family === 'bug' && !d.vine && !d.ship && !d.mirror /* a statue */).every((d) => known(callVoice(d)) && known(deathVoice(d))), 'every bug has a voice and an end'); check(foes.filter((d) => d.boss).every((d) => known(roarVoice(d.id))), 'every boss a roar');
 check(UNITS.filter((u) => u.vehicle).every((u) => motorVoice(u.id)), 'every vehicle an engine');
 
 console.log('the scout'); const heard: string[] = [], foe = (id: string, o = {}) => ({ data: ENEMIES[id], alive: true, x: 100, y: 100, ang: 0, ov: {}, shield: 0, shieldDown: false, bossPhase: 1, hunt: true, ally: false, act: null as unknown, ...o });

@@ -154,6 +154,12 @@ export const BANK = {
   giantstep: [1.3, 1, (c) => { thud(c, 0, 1.6, 46, 0.8); c.hiss(0, 0.5, 0.6, { f: 520, to: 90, up: 0.01 }); debris(c, 0.06, 0.9, 24, 0.3, 480); c.ring(0, 0.18, 88, PLATE, 0).drive(1.5); }, 2],
   heavystep: [0.45, 0.42, (c) => { thud(c, 0, 1, 74, 0.24); c.hiss(0.01, 0.18, 0.35, { f: 800, to: 200 }); debris(c, 0.03, 0.2, 5, 0.25, 900); }, 3],
   nest: [1.1, 0.3, (c) => { c.tone(0, 0.5, 0.6, { f: 62, to: 48, up: 0.08 }).tone(0.28, 0.6, 0.5, { f: 56, to: 42, up: 0.08 }); wet(c, 0.1, 0.8, 12, 0.3, 300); }, 2],
+  // ---- t270: the Mirror Stalker ------------------------------------------------------
+  m_hop: [0.8, 0.5, (c) => { c.hiss(0, 0.5, 0.55, { p: 'bp', f: 420, to: 1500, q: 2.4, up: 0.36 }).tone(0, 0.5, 0.3, { f: 98, to: 131, up: 0.3, vib: [6, 0.02] }); c.ring(0.42, 0.55, c.r(1500, 1650), GLASS, 0.2).ring(0.47, 0.3, c.r(2300, 2500), GLASS, 0.3); }, 3],
+  m_heart: [0.5, 0.6, (c) => { thud(c, 0, 0.9, 66, 0.16); thud(c, 0.19, 0.65, 58, 0.18); }],
+  m_meet: [2, 0.6, (c) => { for (const [f, v] of [[110, 0.5], [116.5, 0.5], [164.8, 0.3], [233, 0.22]]) c.tone(0, 1.9, v, { f, up: 0.5, hold: 0.35, vib: [4.5, 0.008] }); c.ring(0.02, 0.4, 1240, GLASS, 0.1).ring(0.1, 0.25, 1310, GLASS, 0.1); }],
+  m_touch: [1.7, 1, (c) => { thud(c, 0, 1.2, 70, 0.6); c.hiss(0, 0.07, 1, { p: 'hp', f: 1500 }).tone(0, 1.3, 0.5, { f: 233, to: 58, bend: 2, vib: [7, 0.02] }); c.grains(0, 1.2, 34, (t, k) => { c.ring(t, (1 - 0.7 * k) * c.r(0.25, 0.8), c.r(1300, 4800), GLASS, 0.4); }, 1.8); }],
+  m_break: [1.4, 0.85, (c) => { c.hiss(0, 0.06, 1, { p: 'hp', f: 1500 }).ring(0, 0.7, 880, GLASS, 0.2); c.grains(0, 1.15, 40, (t, k) => { c.ring(t, (1 - 0.75 * k) * c.r(0.2, 0.75), c.r(1400, 5200), GLASS, 0.4); }, 1.7); }, 2],
   // ---- things that keep going (their end runs into their beginning) ---------------
   l_rotor: [1.0, 0.6, (c) => { for (let i = 0; i < 14; i++) { const t = i / 13.33; c.hiss(t, 0.07, 0.8, { f: 620, to: 170, up: 0.012 }).tone(t, 0.06, 0.6, { f: 92, to: 58, up: 0.01 }); } c.hiss(0, 1, 0.12, { p: 'bp', f: 2600, q: 2, hold: 0.05 }).tone(0, 1, 0.07, { f: 340, w: 'saw', hold: 0.05 }); return c.loop(0.1); }],
   l_tracks: [1.12, 0.5, (c) => { c.tone(0, 1.12, 0.5, { f: 44, w: 'saw', hold: 0.05, am: [11, 0.3] }).hiss(0, 1.12, 0.3, { f: 380, hold: 0.05, am: [11, 0.5] }); for (let i = 0; i < 12; i++) c.ring(i * 0.0935, c.r(0.12, 0.24), c.r(480, 640), STEEL, 0.6); return c.loop(0.12); }],
@@ -177,4 +183,4 @@ export function clip(n: Voice, i = 0): Float32Array {
 export const isVoice = (n: string): n is Voice => n in BANK;
 export const levelOf = (n: Voice): number => BANK[n][1];
 /** Metres within which it is at full level (5 for everything else): what shakes the ground is heard from afar. */
-export const REACH: Partial<Record<Voice, number>> = { nuke: 90, nukeup: 30, nukefall: 40, giantstep: 20, roar: 16, roar_giant: 30, roar_dead: 16, roar_spider: 14, horn: 22, collapse: 11, missile: 10, h_smash: 12, h_split: 10, h_rings: 12, h_erupt: 10, h_storm: 10, h_rain: 9, h_club: 8, flak: 8, pod: 9, mortar: 7, l_rotor: 14, l_ship: 14, l_props: 14, l_tracks: 8 };
+export const REACH: Partial<Record<Voice, number>> = { nuke: 90, nukeup: 30, nukefall: 40, giantstep: 20, roar: 16, roar_giant: 30, roar_dead: 16, roar_spider: 14, horn: 22, collapse: 11, missile: 10, h_smash: 12, h_split: 10, h_rings: 12, h_erupt: 10, h_storm: 10, h_rain: 9, h_club: 8, m_hop: 14, m_touch: 10, flak: 8, pod: 9, mortar: 7, l_rotor: 14, l_ship: 14, l_props: 14, l_tracks: 8 };

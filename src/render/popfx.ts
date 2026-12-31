@@ -85,9 +85,10 @@ export class PopFx {
   private pop(g: Game, d: DeathEvent, low: boolean) {
     if (!this.engine) return;
     const bloon = /^(red|blue|green|yellow|pink|purple|black|white|lead|zebra|rainbow|ceramic|moab|bfb|zomg|ddt|bad)/.test(d.id) || d.layer;
-    let n = d.layer ? 4 : bloon ? 6 : 3; if (d.boss) n += 4; if (d.cause === 'boom') n += 2;
+    let n = d.layer ? 4 : bloon ? 6 : 3; if (d.boss) n += 4; if (d.id === 'mirror') n = 14; // t270: broken glass
+    if (d.cause === 'boom') n += 2;
     if (low) n = Math.max(1, Math.ceil(n / 3));
-    const col = BLOON_COLORS[d.id] ?? (bloon ? '#e0507a' : '#8a6a3a');
+    const col = d.id === 'mirror' ? '#dfe6f2' : BLOON_COLORS[d.id] ?? (bloon ? '#e0507a' : '#8a6a3a');
     for (let i = 0; i < n; i++) {
       if (this.shards.length >= this.cap) { const s = this.shards.shift()!; Matter.Composite.remove(this.engine.world, s.b); }
       const a = Math.atan2(d.dy, d.dx) + (Math.random() - 0.5) * 4.2, sp = 3 + Math.random() * 5, r = 2.5 + Math.random() * 3.5;

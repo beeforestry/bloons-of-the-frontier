@@ -1589,6 +1589,7 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
     if (d.id === 'boss_worms' && this.king(e, time)) return; // t266
     if (d.roller && this.armadillo(e, time)) return; // t269
+    if (d.mirror) { this.mirror(e, time); return; } // t270
     if (d.id === 'worm_swarm' || d.id === 'boss_worms') { this.drawWormSwarm(e, time); return; }
     if (d.vine === 'wall') { this.vineWall(e); return; }
     if (d.nest) { this.nest(e, time); return; } // t251
@@ -1738,6 +1739,12 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
   /** t269: the Boulder Armadillos, the ones that have just been killed too. */
   private armas = new ArmaMinds();
   /** Draw one; false while his pictures are on their way. */
+  /** t270: the double of the player it hunts, over a silver ring: whole while that player looks at it, half there while they don't. */
+  private mirror(e: Enemy, time: number) {
+    const u = this.g.mirrors.double(e), c = this.ctx, on = this.g.mirrors.solid(e); if (!u) return; const y = e.y + 8; c.save(); c.globalAlpha = on ? 0.95 : 0.55; c.fillStyle = 'rgba(28,24,44,0.42)'; c.beginPath(); c.ellipse(e.x, y, 27, 24, 0, 0, 7); c.fill();
+    c.strokeStyle = on ? '#eef3ff' : '#a99fd0'; c.lineWidth = on ? 3 : 2; if (!on) { c.setLineDash([7, 8]); c.lineDashOffset = -time * 14; } c.beginPath(); c.ellipse(e.x, y, 27, 24, 0, 0, 7); c.stroke(); c.restore();
+    c.globalAlpha = on ? 1 : this.g.reduceFlash ? 0.5 : 0.42 + 0.2 * Math.sin(time * 9); this.unit(u, false); c.globalAlpha = 1; if (e.hp < e.maxHp) this.bar(e.x, y - 40, 30, e.hp / e.maxHp, '#ff8a9a', e.uid);
+  }
   private armadillo(e: Enemy, time: number): boolean {
     const key = e.data.sprite, t = topArt(key); if (!t) return false; const c = this.ctx, B = BUGS[key], K = this.foeK(key, t), m = this.armas.of(e), tk = e.act ? this.atk.step(e, this.g.time, this.fx2dDt) : null, low = this.quality >= 2, w = B.wide;
     m.step(this.g, this.fx2dDt, ARMA_UNIT / ((B.ppu ?? 20) * SCALE.sprite), tk); const s = m.sheet(), rolling = s.next >= 0, a = this.face(e, e.ang, rolling ? 30 : 12), q = tk?.pose, L = w * 0.4, go = q && !e.roll ? (q.fwd + q.lean * 0.55) * L : 0, X = e.x + Math.cos(a) * go, Y = e.y + Math.sin(a) * go, r = e.roll;

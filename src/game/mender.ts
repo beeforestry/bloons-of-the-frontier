@@ -29,7 +29,7 @@ export class Menders {
   /** 0..1: how far its glands have swollen. */
   swell(e: Enemy) { return e.mending ? Math.max(0, Math.min(1, 1 - e.mendT / MEND.wind)) : 0; }
   /** Worth a pulse: hurt, or a balloon short of a layer; not one that another Mender has just seen to. */
-  private needs(o: Enemy) { const d = o.data; return o.alive && !o.ally && !d.mender && !d.vine && !d.nest && !d.ship && this.g.time - o.mendedAt > MEND.every * 0.9 && (o.hp < o.maxHp - 0.01 || o.canRegrow); }
+  private needs(o: Enemy) { const d = o.data; return o.alive && !o.ally && !d.mender && !d.vine && !d.nest && !d.ship && !d.mirror && this.g.time - o.mendedAt > MEND.every * 0.9 && (o.hp < o.maxHp - 0.01 || o.canRegrow); }
   private near(e: Enemy, o: { x: number; y: number }, r: number) { return (o.x - e.x) ** 2 + (o.y - e.y) ** 2 < r * r; }
   private patients(e: Enemy): (Enemy | Unit | Tower)[] {
     const g = this.g, r = this.reach(e);

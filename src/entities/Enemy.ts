@@ -102,7 +102,7 @@ export class Enemy {
   /** t265 Mender Beetle: seconds to its next pulse, glands swelling now; and for everybody else: when one last healed it. */
   mendT = 1.2 + Math.random(); mending = false; mendedAt = -99;
   /** t269 Boulder Armadillo: the roll he is in the middle of, seconds to the next one, when he was last shot from the front and since when (game/roller.ts). */
-  roll: import('../game/roller').Roll | null = null; rollT = 2.5 + Math.random() * 2; duckAt = -99; duckFrom = -99;
+  roll: import('../game/roller').Roll | null = null; /** t270: whom a Mirror Stalker hunts and what it knows (game/mirror.ts) */ mir: import('../game/mirror').Double | null = null; rollT = 2.5 + Math.random() * 2; duckAt = -99; duckFrom = -99;
   /** t265: a balloon: the layer a Mender can grow it back to (what it was, as long as nothing else came out of it), and layers grown back, which pay nothing a second time. */
   private whole: EnemyData; private grown = 0;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
@@ -169,7 +169,7 @@ export class Enemy {
   get legMax() { return this.maxHp * (this.data.boss ? WEAK.legBoss : this.data.heavy ? WEAK.legHeavy : WEAK.leg); }
   /** t176: a player bullet shoves a hunting monster away from the shooter along the shot's horizontal direction. */
   private bulletPush(g: Game, from: Vec | undefined, hit: HitOpts) {
-    if (this.data.nest || isLevi(this)) return; // t251: it is part of the ground; t258: 35 m tall
+    if (this.data.nest || this.data.mirror || isLevi(this)) return; // t251: it is part of the ground; t258: 35 m tall
     let dx = from ? this.x - from.x : Math.cos(this.ang), dy = from ? this.y - from.y : Math.sin(this.ang);
     let L = Math.hypot(dx, dy);
     if (L < 1) { dx = Math.cos(this.ang); dy = Math.sin(this.ang); L = 1; }
@@ -233,6 +233,7 @@ export class Enemy {
     if (this.surgeT > 0) this.surgeT -= dt;
     if (this.kbRes > 0) this.kbRes = Math.max(0, this.kbRes - KNOCK.resDecay * dt);
     if (this.smokeT > 0) { this.smokeT -= dt; this.targetable = this.smokeT <= 0; }
+    if (d.mirror) this.stunT = 0; // t270: nothing holds it but being looked at
     if (this.stunT > 0) { this.stunT -= dt; return; }
     if (d.smoker && !this.ally && this.turnedBy < 0 && (this.fumeT -= dt) <= 0) { // t202: also runs on co-op clients, so everyone sees the cloud
       const s = d.smoker; this.fumeT = s.every; g.smokeCloud(this.x, this.y, this.hunt ? g.overrun?.px?.(SMOKE.wildR) ?? s.radius : s.radius, s.cloud, s.last, s.slow, false, this);
@@ -323,7 +324,8 @@ export class Enemy {
   /** Apply damage; returns damage actually dealt. `from` is used for Charger front armor. */
   takeDamage(g: Game, amount: number, type: DamageType = 'melee', from?: Vec, hit?: HitOpts): number {
     if (!this.alive || amount <= 0 || (g.time < this.safeUntil && !g.isClient)) return 0;
-    const d = this.data; if (d.roller && !this.ally && !hit?.acidDot) g.rollers.shot(this, from); // t269
+    const d = this.data; if (d.mirror && !g.mirrors.solid(this)) return 0; // t270: it is only there while its player looks at it
+    if (d.roller && !this.ally && !hit?.acidDot) g.rollers.shot(this, from); // t269
     if (g.isClient) { // mirror: visuals only, the host's snapshot owns HP / pops
       setMark(this, hit?.up); this.hitFlash = 0.08; this.wormHit(type, from); // t215: a guest sees the worms fly too
       if (!this.ally && !(d.air && !hit?.antiAir)) g.dmgNumber(this.x, this.y - d.size * 0.4, amount, hit?.crit ? '#ffe14d' : '#ffffff', hit?.crit, this.uid);
@@ -350,7 +352,7 @@ export class Enemy {
     let ws: '' | 'crit' | 'legs' | 'break' = '';
     if (hit?.zone && hit.zoneUid === this.uid && !this.ally && !(this.data.air && this.data.family === 'bloon')) {
       if (hit.zone === 'head') { if (!hit.crit) amount *= WEAK.crit; hit = { ...hit, crit: true }; ws = 'crit'; g.stats.crits++; }
-      else if (hit.zone === 'legs' && !this.data.air && this.data.family !== 'bloon') {
+      else if (hit.zone === 'legs' && !this.data.mirror && !this.data.air && this.data.family !== 'bloon') {
         amount *= WEAK.legDmg;
         if (!this.legsBroken) {
           if (this.legHp < 0) this.legHp = this.legMax;
@@ -531,7 +533,7 @@ export class Enemy {
     // 2026-11-24: in first person the pop / splat plays from where the enemy died
     const dc = d.bossKit || d.boss ? 'boss' : this.deathCause();
     const n3 = dc === 'boss' ? 'explosion' : dc === 'shock' ? 'zap' : d.family === 'bloon' ? 'pop' : 'splat';
-    const own = dc === 'normal' ? deathVoice(d) : null; if (own) g.noise(own, this.x, this.y, { lift: d.air ? 6 : 0.9, rate: pitchOf(d) });
+    const own = d.mirror ? 'm_break' as const : dc === 'normal' ? deathVoice(d) : null; if (own) g.noise(own, this.x, this.y, { lift: d.air ? 6 : 0.9, rate: pitchOf(d) });
     else if (!g.sfx3d(n3, this.x, this.y, d.boss ? 3 : d.air ? 6 : 0.9)) g.sfx2dDeath(dc);
     if (d.boss) g.noise(roarVoice(d.id), this.x, this.y, { lift: 3, rate: 0.82, k: 0.9 });
     g.fx({ kind: d.family === 'bloon' ? 'pop' : 'splat', x: this.x, y: this.y, r: d.size * 0.5, color: d.color, dur: d.boss ? 0.7 : 0.3, ...(d.family === 'bloon' ? { balloon: d.id } : {}) });
@@ -557,7 +559,7 @@ export class Enemy {
   /** t107: cause of death from the last hit + element state (SHATTER > explosion > fire > shock > plain). */
   deathCause(): DeathCause {
     const s = this.el, t = this.lastType;
-    if (this.shatterT > 0 || s.frozenT > 0 || t === 'cold' || this.lastElem === 'chill') return 'ice';
+    if (this.data.mirror || this.shatterT > 0 || s.frozenT > 0 || t === 'cold' || this.lastElem === 'chill') return 'ice';
     if (t === 'explosive') return 'boom';
     if (t === 'fire' || s.burn > 0 || this.lastElem === 'burn') return 'burn';
     if (this.lastElem === 'shock' || s.shock > 0 || (t === 'energy' && s.wet > 0)) return 'shock';
@@ -566,7 +568,7 @@ export class Enemy {
   private emitDeath(g: Game, layer: boolean) {
     let dx = this.x - this.lastFx, dy = this.y - this.lastFy, L = Math.hypot(dx, dy);
     if (!(L > 0.5)) { dx = -Math.cos(this.ang); dy = -Math.sin(this.ang); L = 1; } // no source: knocked back against its walk
-    g.emitDeath({ uid: this.uid, id: this.data.id, x: this.x, y: this.y, dx: dx / L, dy: dy / L, ang: this.ang, cause: this.deathCause(), boss: !!this.data.boss, layer, ...(this.ov.alt != null ? { alt: this.ov.alt } : {}), time: g.time, shatter: this.shatterT > 0 });
+    g.emitDeath({ uid: this.uid, id: this.data.id, x: this.x, y: this.y, dx: dx / L, dy: dy / L, ang: this.ang, cause: this.deathCause(), boss: !!this.data.boss, layer, ...(this.ov.alt != null ? { alt: this.ov.alt } : {}), time: g.time, shatter: this.shatterT > 0 || !!this.data.mirror });
   }
 
   // ---------------------------------------------------------------- boss phases

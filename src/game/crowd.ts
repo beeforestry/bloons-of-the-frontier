@@ -30,7 +30,7 @@ export class Crowds {
 
   step(dt: number) {
     const g = this.g; if (g.isClient || dt <= 0) return; const ov = g.overrun, S = this.S;
-    if (ov) { const L: Body[] = []; for (const e of g.enemies) if (e.alive && e.hunt && e.ov.alt == null) L.push(this.body(e, (ov.bodyM(e) * CROWD.hive) / S, !!e.manual || e.data.vine === 'wall' || !!e.data.nest)); this.stats.hive = L.length; this.solve('hive', L, dt); }
+    if (ov) { const L: Body[] = []; for (const e of g.enemies) if (e.alive && e.hunt && e.ov.alt == null) L.push(this.body(e, (ov.bodyM(e) * CROWD.hive) / S, !!e.manual || e.data.vine === 'wall' || !!e.data.nest || !!e.data.mirror)); this.stats.hive = L.length; this.solve('hive', L, dt); }
     else this.lanes(dt);
     const map = !ov && !this.engine; for (const air of [false, true]) { const L: Body[] = []; for (const u of g.units) if (u.alive && u.dropT <= 0 && !u.garrison && !u.isWorker && !!u.data.flies === air) L.push(this.body(u, (u.data.vehicle ? (map ? CROWD.mapVehicle : CROWD.vehicle) : map ? CROWD.mapTroop : CROWD.troop) / S, !!u.manual && !ov?.botUnit?.(u))); if (!air) this.stats.troops = L.length; this.solve(air ? 'air' : 'troops', L, dt); }
     if (!ov && (this.postT -= dt) <= 0) { this.postT = 0.25; this.stand(); }

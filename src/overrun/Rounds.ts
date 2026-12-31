@@ -51,7 +51,7 @@ export class Rounds {
   private tracking = new WeakMap<Enemy, { at: Vec; time: number }>();
   constructor(readonly ov: Overrun) {}
   /** t258: whoever has to be beaten: not the Leviathan of the last round, that one is there to run from. */
-  private get hive() { let n = 0; for (const e of this.ov.mobs) if (!isLevi(e)) n++; return n; }
+  private get hive() { let n = 0; for (const e of this.ov.mobs) if (!isLevi(e) && !e.data.mirror) n++; return n; }
   get remaining() { return this.queue.length + this.manifest.length + this.hive; }
   get status() {
     if (this.pickup !== null) return 'Rescue inbound';
@@ -237,7 +237,7 @@ export class Rounds {
       }
     }
     for (const e of this.ov.mobs) {
-      if (isLevi(e)) continue;
+      if (isLevi(e) || e.data.mirror) continue;
       const tracked = this.tracking.get(e);
       // Ranged units are allowed to hold their position while they have a clear shot.
       const holding = e.ov.reinforcement === 'warden' && dist(e, u) < this.ov.px(22) && this.clearFire(e, u);

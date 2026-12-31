@@ -89,6 +89,8 @@ import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
 import { WormKings, KING_TOP, lobe, lobesOf, placeLobe } from './wormKing';
 import { Armadillos, ARMA_BALL, ARMA_TOP } from './arma3d';
+import { MirrorFx } from './mirrorFx';
+import { MIRROR } from '../game/mirror';
 import { topples } from '../game/armaMind';
 import { MeleeKit } from './meleeKit';
 import { FpDeaths, type PartSrc } from './deathParts';
@@ -183,7 +185,7 @@ const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, armadillo: 0xa8683a, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, armadillo: 0xa8683a, mirror: 0xdfe6f2, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
@@ -201,10 +203,10 @@ export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
 
 /** Enemy -> 3D centre height (m). Aircraft fly high, bloons float, bugs crawl. */
-function enemyY(e: Enemy) { if (isLevi(e)) return LEVI.midM; if (e.data.vine === 'wall') return 1.15; if (e.data.nest) return 0.85; if (e.data.id === 'bramble') return 1.5 + VINE.hoverM; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
+function enemyY(e: Enemy) { if (isLevi(e)) return LEVI.midM; if (e.data.mirror) return 1.05; if (e.data.vine === 'wall') return 1.15; if (e.data.nest) return 0.85; if (e.data.id === 'bramble') return 1.5 + VINE.hoverM; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
 /** t209: aim assist in radians off the body's edge, and its cap in metres. */
 const AIM_ASSIST = { mouse: 0.004, pad: 0.022, touch: 0.026, maxM: 0.45 } as const;
-function enemyR(e: Enemy) { if (isLevi(e)) return 9.5; if (e.data.vine === 'wall') return 1.2; if (e.data.nest) return 1.35; if (e.data.ship) return 3.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
+function enemyR(e: Enemy) { if (isLevi(e)) return 9.5; if (e.data.mirror) return 0.42; if (e.data.vine === 'wall') return 1.2; if (e.data.nest) return 1.35; if (e.data.ship) return 3.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
 
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
@@ -221,7 +223,7 @@ const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35], /** t
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
-const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, armadillo: 0xb8d060, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, armadillo: 0xb8d060, mirror: 0xdfe6f2, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
 function elemTint(e: Enemy): number | null {
   if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
@@ -1362,6 +1364,7 @@ export class Possess {
   private shade: MobShade | null = null; private shapes = new Map<string, [number, number]>(); /** half the length and width of a mob, m: its model's, else its hit circle's */
   private shapeOf(e: Enemy, k: number): [number, number] {
     if (e.data.roller) { const c = this.armas.curl(e), b = e.ov.brute ? 1.6 : 1; return [(1.1 - 0.5 * c) * b, 0.6 * b]; } // t269
+    if (e.data.mirror) return [0.42, 0.34]; // t270
     const id = e.data.id, set = this.enemySets.get(id), tpl = this.bossTpl.get(id), key = set?.glb ?? (tpl ? id : ''); let q = this.shapes.get(key);
     if (!q && key) { const b = new THREE.Box3(), s = new THREE.Vector3(); if (tpl) b.setFromObject(tpl); else for (const m of set!.parts) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox!); } b.getSize(s); this.shapes.set(key, q = [s.x * 0.48, s.z * 0.42]); } // (legs and tips reach further than the dark does)
     const r = enemyR(e); return q ? [Math.max(0.25, q[0] * k), Math.max(0.22, q[1] * k)] : [r, r * 0.8];
@@ -2154,6 +2157,26 @@ export class Possess {
     }
     return false;
   }
+  /** t270: the Mirror Stalkers to draw this frame, and what the one that hunts you does to your screen. */
+  private doubles: Enemy[] = []; private mirFx: MirrorFx | null = null;
+  /** t270: is the one that hunts this player on the screen, with no wall in between? Zooming in or a narrow phone never makes the view count as narrower than MIRROR.eye. */
+  private mirrorLook(): { sees?: boolean; eyes?: [number, number] } {
+    const e = this.ovr && !this.isBug && !this.isTower ? this.g.mirrors.of(this.g.localPid) : null, m = e?.mir; if (!e || !m) return {};
+    const vh = (this.camera.fov * Math.PI) / 360, hh = Math.atan(Math.tan(vh) * this.camera.aspect); m.mine = this.beholds(e, Math.max(hh, MIRROR.eye), Math.max(vh, MIRROR.eye)); return { sees: m.mine, eyes: [Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)), hh] };
+  }
+  private beholds(e: Enemy, hh: number, vh: number): boolean {
+    const o = this.camera.position, gh = standH(this.g.map, e.x, e.y), q = this.camera.quaternion.clone().invert(), v = new THREE.Vector3(), w = new THREE.Vector3();
+    for (const up of [1.65, 1.1, 0.4]) {
+      v.set(e.x * S, gh + up, e.y * S).sub(o); const len = v.length(); if (len < 0.7) return true; w.copy(v).applyQuaternion(q);
+      if (Math.abs(Math.atan2(w.x, -w.z)) > hh + Math.atan(0.4 / len) || Math.abs(Math.atan2(w.y, Math.max(0.01, Math.hypot(w.x, w.z)))) > vh + 0.02) continue;
+      const h = this.occl.hit(o, v.divideScalar(len), len); if (!h || h.dist > len - 0.5) return true;
+    }
+    return false;
+  }
+  private mirrorScreen(dt: number) {
+    if (!this.ovr) return; const g = this.g, e = this.isBug || this.spec ? null : g.mirrors.of(g.localPid); if (!this.mirFx) { this.mirFx = new MirrorFx(this.root, (n, k) => g.fpAudio?.shot(n as never, k), () => !!g.reduceFlash); }
+    g.mirrors.onTouch = () => this.mirFx?.crack(); g.mirrors.onMeet = () => g.fpAudio?.shot('m_meet' as never); this.mirFx.update(g.paused ? 0 : dt, e?.mir?.met ? Math.hypot(e.x - this.obj.x, e.y - this.obj.y) * S : null, !!e?.mir?.mine);
+  }
   /** t209: a weapon that swings or arcs (blades, the Tesla Coil, the Chomper) finds what's in front of it; guns hit only what you aim at. */
   private swings() { const o = this.obj; return o instanceof Tower ? !!o.t.combat?.chain || o.t.combat?.devour != null : o instanceof Unit && o.t(this.g).stats.range < 60; }
   /** t209: from where to where (map px, top-down) a shot down the crosshair is at body height, and where it hits the ground / a wall. */
@@ -2663,7 +2686,7 @@ export class Possess {
     // 2026-12-22: moored vessels creak and lap positionally (nothing requested while paused: the rig holds still)
     if (this.openProps && g.fpAudio?.at3d) for (const hs of this.openProps.drainSounds()) g.fpAudio.at3d(hs.kind, hs.px, hs.py, 0.6);
     else this.openProps?.drainSounds();
-    this.syncParked(); this.syncEntities(dt); this.syncElemIcons(); this.syncFused();
+    this.syncParked(); this.syncEntities(dt); this.syncElemIcons(); this.syncFused(); this.mirrorScreen(dt); // t270
     if (this.ov2?.downed) (this.downed ??= new DownedMarks(this.scene, S, (x, y) => standH(g.map, x, y))).sync(this.ov2, this.camera.position);
   }
   /** Returns false once possession ended. */
@@ -2684,7 +2707,7 @@ export class Possess {
     if (this.isTower) this.ray.ray.origin.addScaledVector(this.ray.ray.direction, this.specD); // t216: the crosshair line passes just over its head: everything behind that point is not in front of it
     const from = this.isTower ? this.ray.ray.origin.clone() : eye;
     const range = this.rangePx() * S * 1.3, hit = this.pick(range), { core, bt, bestHy } = hit; let best = hit.best;
-    const zone: 'head' | 'body' | 'legs' | undefined = best && this.weakColumn(best) ? (core === best ? 'head' : bestHy <= WEAK_LEGS && best.data.id !== 'bramble' ? 'legs' : 'body') : undefined;
+    const zone: 'head' | 'body' | 'legs' | undefined = best && this.weakColumn(best) ? (core === best ? 'head' : bestHy <= WEAK_LEGS && best.data.id !== 'bramble' && !best.data.mirror ? 'legs' : 'body') : undefined;
     this.aimZone = zone;
     const d = this.ray.ray.direction;
     // t137: the first wall along the crosshair: a bug behind it can't be picked, and the sim's hitscan stops there too
@@ -2732,7 +2755,7 @@ export class Possess {
     const sprinting = this.sprint && this.canRun && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     const blade = this.melee.on; if (sprinting && !this.isBug && (blade ? this.melee.guarding : this.firing || this.padFire)) this.sprint = false; // a blade swings at full run
-    const ctl: ManualCtl = { ...(this.curtainDone ? {} : { load: true }), ...(zone ? { zone } : {}), ...(this.isBug || this.isTower ? {} : this.melee.ctl()), ...(this.launcherUp ? { alt: true } : {}), ...(g.net === 'client' && !(o instanceof Tower) ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N, ab3: this.ab3N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), lamp: Lamps.on ? undefined : false, ...(o instanceof Enemy && o.data.boss ? { far: this.crossGround(d) } : {}), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || blade || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { ...(this.curtainDone ? {} : { load: true }), ...(zone ? { zone } : {}), ...(this.isBug || this.isTower ? {} : this.melee.ctl()), ...(this.launcherUp ? { alt: true } : {}), ...(g.net === 'client' && !(o instanceof Tower) ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...this.mirrorLook(), ...(this.isBug ? { ab2: this.ab2N, ab3: this.ab3N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), lamp: Lamps.on ? undefined : false, ...(o instanceof Enemy && o.data.boss ? { far: this.crossGround(d) } : {}), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || blade || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
@@ -3086,6 +3109,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const data = ENEMIES[d.id]; if (!data) return;
     if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
     if (topples(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.armadillo, 9); return; } // t269: he goes over on his back (arma3d.ts)
+    if (d.id === MIRROR.id) { const y = standH(this.g.map, d.x, d.y); for (const [h, n] of [[1.6, 9], [1.1, 14], [0.5, 9]]) this.burst(x, y + h, z, n > 9 ? 0xeaf1ff : 0x9fb0cc, n, 0.8); this.impacts.puff(new THREE.Vector3(x, y + 1, z), 0x2a2733, 1.2, 0.9, 0.5); return; } // t270: it breaks like glass
     if (data.ship || data.nest) return; // t246: it falls in one piece (rift3d.ts); t251: nests3d.ts blows it up
     const fake = { data } as unknown as Enemy, gh = standH(this.g.map, d.x, d.y), D = this.dummy, bloon = data.family === 'bloon';
     const y = enemyY(fake) + gh, col = enemyCol(fake);
@@ -3228,6 +3252,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (id === RIFT.troop) { const at = this.weakAt.get(e) ?? new THREE.Vector3(); model.updateMatrixWorld(true); at.set(CORE.x, CORE.y, 0).applyMatrix4(model.matrixWorld); this.weakAt.set(e, at); }
         if (e.legsBroken) { model.position.y -= 0.12; model.rotation.z += 0.1; }
         this.seen.set(e, { x, y: gh + 1.2, z, c: warden ? 0x60c8dd : 0x8a5ad0 }); continue;
+      }
+      if (e.data.mirror) { // t270: drawn with the troops below: it is one of them to look at
+        this.doubles.push(e); const at = this.weakAt.get(e) ?? new THREE.Vector3(); this.weakAt.set(e, at.set(x, gh + 1.62, z)); this.seen.set(e, { x, y: gh + 1.1, z, c: 0xdfe6f2 });
+        if (!g.paused && Math.random() < dt * 5 && (x - cam.x) ** 2 + (z - cam.z) ** 2 < 45 * 45) { const a = Math.random() * 6.283; this.impacts.puff(new THREE.Vector3(x + Math.cos(a) * 0.35, gh + 0.15, z + Math.sin(a) * 0.35), 0x2a2733, 0.55, 1.1, 0.25); }
+        continue;
       }
       if (e.data.roller) { // t269
         const yaw = e.roll ? e.roll.a : -this.armaTurn(e, dt), a = this.armas; a.pose(g, e, x, gh, z, yaw, g.paused ? 0 : dt, elemTint(e), tk); if (tk && !e.roll) this.atk.fx(e, x, gh, z, yaw, 1.5, 1.9, cam, e === me);
@@ -3382,6 +3411,14 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const col = g.net !== 'solo' && g.mode === 'coop' ? PCOLORS[u.squad.owner] ?? '#fff' : factionInfo(u.squad.data.faction).color;
       this.unitMesh.setColorAt(nu++, this.tmpC.set(col));
     }
+    for (const e of this.doubles) { // t270: the same model, class and weapon as the player it hunts
+      const u = g.mirrors.double(e); if (!u || (!g.mirrors.still(e) && !g.reduceFlash && Math.floor(g.time * 11 + e.uid) % 3 === 0)) continue;
+      const uid = u.data.id, [look, lookT] = unitLook(u.data, g.unitTier(uid)), glb = unitGlb(look, lookT);
+      if (uid === 'knight' || uid === 'paladin') { if (this.melee.body(u, dt, e.ang, me.x, me.y)) continue; } else if (u.sword) this.melee.sword(u, dt, e.ang);
+      D.position.set(e.x * S, standH(g.map, e.x, e.y), e.y * S); D.rotation.set(0, -e.ang, 0); D.scale.setScalar(1); D.updateMatrix(); const set = glb ? this.troopSet(look, glb) : null;
+      if (set && this.putTroop(set, D.matrix, e.x, e.y, null, dt)) continue; this.unitMesh.setMatrixAt(nu, D.matrix); this.unitMesh.setColorAt(nu++, this.tmpC.set(factionInfo(u.data.faction).color));
+    }
+    this.doubles.length = 0;
     if (this.ov2?.downed) for (const p of this.ov2.downed()) { // t197: fallen squadmates lie where they fell
       if (p.cls === 'knight' || p.cls === 'paladin') { this.melee.down(p.pid, p.bodyX, p.bodyY, dt, p.cls); continue; }
       const cid = ovUnit(p.cls).vehicle ? 'marine' : p.cls, [cls, ct] = unitLook(unitById(cid), g.unitTier(cid)), glb = unitGlb(cls, ct), set = glb ? this.troopSet(cls, glb) : null; if (!set) continue;
@@ -3612,7 +3649,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const e of live) {
       if (e === this.obj) continue;
       const col = this.weakColumn(e);
-      if (col && n < 300) {
+      if (col && n < 300 && !e.data.mirror) {
         const set = this.enemySets.get(e.data.id);
         const k = e.data.boss || e.data.id === 'bramble' ? bossK(e.data) : (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
         const at = this.weakAt.get(e);
@@ -3784,7 +3821,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     c.fillStyle = '#fff'; for (const t of g.towers) if (t.alive) c.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
-    for (const e of g.enemies) if (e.alive) { c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
+    for (const e of g.enemies) if (e.alive && !e.data.mirror) { /* t270: you have to look for that one */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
     c.fillStyle = '#ff7ae6'; for (const e of g.allies) if (e.alive) c.fillRect(e.x * k - 1.5, e.y * k - 1.5, 3, 3);
     const gs = (g.overrun as unknown as Overrun | null)?.stations.find((s) => s.id === OV_GEAR.id); if (gs) { c.fillStyle = OV_GEAR.color; c.strokeStyle = '#071626'; c.lineWidth = 1; c.beginPath(); c.rect(gs.x * k - 3.5, gs.y * k - 3.5, 7, 7); c.fill(); c.stroke(); }
     // t143: the supply drop (pulsing) and the Hive Brute
@@ -3830,7 +3867,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // it doesn't grow into a net up close; a thumb gets more than a mouse). Anything further off is a miss.
     const tol = this.touch ? AIM_ASSIST.touch : pad.active ? AIM_ASSIST.pad : AIM_ASSIST.mouse, wide = (t: number) => Math.min(AIM_ASSIST.maxM, t * tol * (1 - 0.5 * this.adsK));
     for (let pass = 0; pass < 2 && !best; pass++) for (const e of this.isBug ? [] : this.g.enemies) {
-      if (!e.alive || e === this.obj) continue;
+      if (!e.alive || e === this.obj || (e.data.mirror && !this.g.mirrors.still(e))) continue; // (t270: shots go through one that isn't being looked at)
       const c = this.v2.set(e.x * S, this.ey(e), e.y * S), r = enemyR(e) * (e.data.boss || e.data.id === 'moab' ? 1.3 : 1.25);
       { const ex = c.x - ro.x, ez = c.z - ro.z, d = Math.hypot(ex, ez); if (hh > 0.35 && d < r * 1.4 && ex * rd.x + ez * rd.z < d * hh * 0.45) continue; } // t211: right up against your back or side is not in front of you
       // t177 weakspots: ground mobs are picked along their whole drawn body (a vertical capsule from the feet to the head),
@@ -3865,6 +3902,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   /** t177: vertical body column of a ground mob (metres): ground, feet, top of the drawn model, drawn height. Null for bloons / flyers. */
   weakColumn(e: Enemy): { gy: number; y0: number; y1: number; h: number } | null {
     if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.data.id === 'boss_worms' || e.data.vine || e.data.nest || e.ov.reinforcement) return null;
+    if (e.data.mirror) { const gy = standH(this.g.map, e.x, e.y); return { gy, y0: gy + 0.2, y1: gy + MIRROR.tall - 0.05, h: MIRROR.tall }; } // t270
     const gy = e.data.id === 'bramble' ? this.hoverAt.get(e) ?? standH(this.g.map, e.x, e.y) + VINE.hoverM : standH(this.g.map, e.x, e.y);
     let h: number;
     if (e.data.boss || e.data.id === 'bramble') { const k = bossK(e.data); h = (BUG_TOP[e.data.id] ?? 2.2) * k; }
