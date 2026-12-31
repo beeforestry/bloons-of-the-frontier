@@ -27,7 +27,7 @@ export function drawKing(c: CanvasRenderingContext2D, im: Img, p: KingPose, x: n
   const dark = new Path2D(); bits.length = 0;
   for (let i = 0; i < STRANDS.length; i++) {
     if (!p.shown[i]) continue; const o = i * KNODES; let over = -99;
-    for (let j = 0; j < KNODES; j++) { const k = (o + j) * 3, h = p.pos[k + 1], r = p.rad[o + j]; if (h < -0.55 * r) continue; const a = p.pos[k], b = p.pos[k + 2], mx = a * ca - b * sa, my = a * sa + b * ca, X = x + (mx + SUN.x * Math.max(0, h)) * K, Y = y + (my * sq + SUN.y * Math.max(0, h)) * K, R = r * K * (j === KNODES - 1 && !STRANDS[i].coil ? 1.3 : 1); dark.moveTo(X + R, Y); dark.arc(X, Y, R, 0, 7); const d = Math.max(my * 0.342 + h * 0.94, over); bits.push({ d, i, j, f: 0 }); const to = p.dir[k + 1] * 0.94 + (p.dir[k] * sa + p.dir[k + 2] * ca) * 0.342; over = to > 0.25 /* its upper end shows: the next ring lies on it */ ? d + 1e-3 : -99;
+    for (let j = 0; j < KNODES; j++) { const k = (o + j) * 3, h = p.pos[k + 1], r = p.rad[o + j]; if (h < -0.55 * r) continue; const a = p.pos[k], b = p.pos[k + 2], mx = a * ca - b * sa, my = a * sa + b * ca, X = x + (mx + SUN.x * Math.max(0, h)) * K, Y = y + (my * sq + SUN.y * Math.max(0, h)) * K, R = r * K; dark.moveTo(X + R, Y); dark.arc(X, Y, R, 0, 7); if (h > -0.2 * r) barbs(dark, p, i, j, X, Y, R, ca, sa); const d = Math.max(my * 0.342 + h * 0.94, over); bits.push({ d, i, j, f: 0 }); const to = p.dir[k + 1] * 0.94 + (p.dir[k] * sa + p.dir[k + 2] * ca) * 0.342; over = to > 0.25 /* its upper end shows: the next ring lies on it */ ? d + 1e-3 : -99;
       if (j > KNODES - 2) continue; const n = k + 3, turn = p.dir[k] * p.dir[n] + p.dir[k + 1] * p.dir[n + 1] + p.dir[k + 2] * p.dir[n + 2]; const m = low ? (turn < 0.965 ? 2 : 1) : turn < 0.95 ? 3 : turn < 0.988 ? 2 : 1, my2 = p.pos[n] * sa + p.pos[n + 2] * ca; for (let q = 1; q < m; q++) { const f = q / m; const e = Math.max((my + (my2 - my) * f) * 0.342 + (h + (p.pos[n + 1] - h) * f) * 0.94, over); bits.push({ d: e, i, j, f }); if (over > -99) over = e + 1e-3; } }
   }
   const heap = Math.round((low ? 20 : 34) * (0.35 + 0.65 * look.hp) * look.heap), T = look.time;
@@ -47,6 +47,23 @@ export function drawKing(c: CanvasRenderingContext2D, im: Img, p: KingPose, x: n
     }
   };
   if (p.pale > 0) c.globalAlpha = ga * (1 - 0.25 * p.pale); draw(false); if (look.flash > 0 && !low) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * Math.min(0.16, look.flash); draw(true); c.globalCompositeOperation = 'source-over'; } c.globalAlpha = ga;
+}
+/** His shadow's outline at one ring: the spikes that stand out of it, or on a head the four open jaws and the crown. Without these it is a smooth column with a round end. */
+function barbs(to: Path2D, p: KingPose, i: number, j: number, X: number, Y: number, R: number, ca: number, sa: number) {
+  const k = (i * KNODES + j) * 3, sq = TIDE.squash, dx = p.dir[k], dy = p.dir[k + 1], dz = p.dir[k + 2], nx = p.back[k], ny = p.back[k + 1], nz = p.back[k + 2], sx = dy * nz - dz * ny, sy = dz * nx - dx * nz, sz = dx * ny - dy * nx;
+  // along the body, off its back and off its side, each as it falls on the ground
+  const fall = (x: number, y: number, z: number): [number, number] => [(x * ca - z * sa + SUN.x * y) * R, ((x * sa + z * ca) * sq + SUN.y * y) * R], D = fall(dx, dy, dz), N = fall(nx, ny, nz), H = fall(sx, sy, sz);
+  /** A point from b along the body to l along it and o out from it, w wide, round the body at angle a. Always wound the same way as the discs, or it would cut holes in them. */
+  const thorn = (a: number, b: number, l: number, o: number, w: number, belly: number) => {
+    const ox = N[0] * Math.cos(a) + H[0] * Math.sin(a), oy = N[1] * Math.cos(a) + H[1] * Math.sin(a), x0 = X + D[0] * b, y0 = Y + D[1] * b, x1 = X + D[0] * l + ox * o, y1 = Y + D[1] * l + oy * o, vx = x1 - x0, vy = y1 - y0, L = Math.hypot(vx, vy); if (L < R * 0.3) return;
+    const px = (-vy / L) * w * R, py = (vx / L) * w * R, mx = x0 + vx * belly, my = y0 + vy * belly;
+    to.moveTo(x0 - px * 0.5, y0 - py * 0.5); to.lineTo(mx - px, my - py); to.lineTo(x1, y1); to.lineTo(mx + px, my + py); to.lineTo(x0 + px * 0.5, y0 + py * 0.5); to.closePath();
+  };
+  if (j === KNODES - 1 && !STRANDS[i].coil) {
+    const o = 0.3 + 0.85 * p.open[i]; for (let q = 0; q < 4; q++) thorn((q * Math.PI) / 2, 0.2, 0.4 + 2.5 * Math.cos(o), 0.5 + 2.5 * Math.sin(o), 0.5, 0.45);
+    for (let q = -3; q <= 3; q++) thorn(q * 0.42, 0, -0.5, STRANDS[i].king ? 2.6 - Math.abs(q) * 0.2 : 1.9, 0.16, 0.3); return;
+  }
+  for (let q = -3; q <= 3; q++) thorn(q * 0.5 + (j % 2 ? 0.25 : 0), 0.1, -0.35, j % 2 ? 1.95 : 1.6, 0.17, 0.4);
 }
 const HIDE = ['#43090d', '#560c11', '#681519', '#4c0a10', '#611a1a', '#5b0e14'];
 /** One small worm of the heap, going round the giants' feet. */
