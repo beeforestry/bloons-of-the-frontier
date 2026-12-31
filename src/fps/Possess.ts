@@ -2342,7 +2342,7 @@ export class Possess {
     } else comp.addPass(world);
     if (on.rays || on.dof || on.motion) { // t259: the sun's own direction and colour, as the day cycle moves them
       this.cine = new CinePass(c, { rays: on.rays, dof: on.dof, motion: on.motion, depth: () => this.ao?.beautyRenderTarget.depthTexture ?? null, sun: this.sunDir, colour: this.sun.color,
-        strength: () => { const low = 0.6 + 0.75 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.7 - low) * n; } }); comp.addPass(this.cine);
+        strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; } }); comp.addPass(this.cine);
     }
     comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook?.info.on || this.fpLook?.info.lens ? this.fpLook.pass() : new OutputPass());
     for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.cine ? 'camera' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
