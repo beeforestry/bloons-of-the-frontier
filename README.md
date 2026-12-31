@@ -88,13 +88,16 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   ground, brass casings flying out of the gun, bullet holes that fade on the ground with a puff of dust (a splash on water),
   and an ichor spray in the bug's colour when you hit one.
 - **Damage feedback:** the screen edges flash red when you're hit and pulse red at low health, and a red arc points toward the attacker.
-- **Hands and gun:** rounded gloves with fingers curled around the grip, a knuckle guard, a padded cuff and a tapered, wrinkled sleeve with
-  a rolled edge. The held gun's materials get a texture-driven lift, so the gun no longer reads as a black silhouette.
+- **Hands and gun:** jointed gloves (`src/fps/fpHands.ts`) with a palm, stitched seams, finger pads, a knuckle guard, a strapped cuff and a creased sleeve.
+  Every finger is closed onto the real shape of that weapon (`src/fps/handPoses.ts`, made by `art_src/fp_hands/fit.py`), the trigger finger pulls, and in a reload
+  the left hand takes the magazine out, brings the next one and slaps the bolt catch (`src/fps/gripHands.ts`). Soldiers wear the tactical pair; Rangers, musketeers and
+  the scanned guns plain leather. Phones and low quality load `fp_hand_lite` (2.9k instead of 10k triangles a hand). `?hands=old` shows the hands made of tubes,
+  `?hands=full` the big ones on any device. Test: `npm run test:hands`. The held gun's materials get a texture-driven lift, so the gun no longer reads as a black silhouette.
 - Tuning: `WEAPON_FEEL`, `recoilProfile`, `ENEMY_FEEL` in `src/fps/weaponFeel.ts`. Test: `npm run test:feel`.
 
 ### Combat feel polish (AAA pass)
-- **Reload motion:** on R / RB / ↻ the gun rolls onto its side and dips, jerks down as the magazine comes out, jolts up
-  as the new one goes in, racks back, then settles (driven by the magazine timer, so Fast Hands speeds it up).
+- **Reload motion:** on R / RB / ↻ the gun comes up and leans over (without jointed hands: rolls onto its side and dips), jerks down as the left hand pulls the
+  magazine out, jolts up as the new one goes in, racks back, then settles (driven by the magazine timer, so Fast Hands speeds it up).
 - **Kill confirm:** when the enemy you hit dies, a ~40 ms hitstop freezes the gun and local effects, the view
   punches in ~2° of FOV (more for bosses and Brutes), and the camera gets a light thump.
 - **Drops and landing:** stepping off a ledge or wall top no longer snaps the eye down. You fall with gravity and the
@@ -262,6 +265,23 @@ predicted point. Troop rifles lead too. Hitscan and beam weapons, boomerangs and
 person, a shot with the crosshair on an enemy leads it; a free crosshair shot goes exactly where you aim.
 Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9% → 94.4%, Isla de Cabras 83.1% → 90.5%.
 
+## The Hive Leviathan and its feet, and towers without a limit (t258)
+- **The giant.** 35 m tall, slow (1 m/s on the lanes, 2 to 3 in survival), over walls and water. Whatever is under the tip of a leg when it comes down is gone for good, nothing paid back: troops, survivors, vehicles, towers, barriers, base buildings (not the HQ), rocks; walls break. Under its belly nothing happens. Flyers and garrisoned troops are safe.
+- **You can see it coming.** A mark on the ground, on the map and in first person, fills up until the foot lands (`Leviathans.marks`). AI squadmates and your autopilot step off it.
+- **One gait for everything.** `src/game/leviathan.ts` (`feet`) knows where the six feet are after `Enemy.walked` metres; the first person model (`walk3d.ts`) and the map sheet (`tread` in `art_src/topdown/foes.py`) use the same places and phases. Change one, change all three. The host sends `walked` with its row.
+- **When.** The last wave of every difficulty (40 % of its health on the 40 waves of Easy, 60 % on Medium: `leviK`), the last minute of a timed match, from round 12 of Hive Rounds every fourth, after ten minutes without a limit and then every five, the last round of Last Signal (it need not die there). The hour of the day never moves it. And once a match when the turrets reach `Leviathans.crowd`: 40 and one more for every 2,500 m2 of dry land (51 on Isla de Cabras, 73 on El Morro).
+- **Towers.** No distance limit any more: survivors build anywhere on the map from the tactical view, 120 m ahead in first person. The only number is `TOWER_MAX` (1,200), where a match would become too heavy. A step with 500 towers takes about 3 ms (it took 21), 1,200 about 5: `Proximity` looks through columns, `pickTarget` makes one pass, guests get only the towers that changed, and first person draws the nearest 200 to 600.
+- Tests: `npm run test:leviathan`, `npm run test:towers`. Not tried on a real phone.
+
+## Skyranger Gunship (t257): a troop that flies
+The gunship is no longer a tower. In Tower Defense (alone or together) it is in the troop bar: 900 credits, three ranks, orders like any squad (move, points in a
+row, patrol, Hold, Auto Army, first person). `flies: true` in `src/data/units.ts` is what makes an aircraft: straight over water, walls, towers and the HQ
+(`Unit.fly`, `Game.inAir`), nothing on the ground blocks, bites or steps on it; shots, acid and webs reach it, and it can't hold a road. It comes in over the edge
+of the map, not in a pod. It hunts within `FLIGHT.hunt` of its post. Survival has vehicles of its own on the map, so it is not offered there.
+- Pictures: `art_src/topdown/vehicles.py` `heli` (map sheets `heli_0..2`); cards `skyranger_*.webp`; first person `public/assets/military/skyranger_*.glb`, baked
+  from the same model (the old plain helicopter stands in where a browser can't open AVIF). Haze grey, white and red bands, one chevron per rank.
+- A save from when it was a tower brings it back as a troop at the same spot; its best upgrades decide the rank. Test: `npm run test:skyranger`.
+
 ## Upgrade paths, hidden fusions, neighbour effects
 **Paths.** Every tower (farms, cover, support and the two road objects too) has three paths of three upgrades. One path can go to its
 end, a second one up to its 2nd upgrade, the third stays shut: six finished builds per tower, five upgrades at most. The last step of a path
@@ -428,7 +448,7 @@ Before this, timed Overrun ramped up in a straight line until the clock ran out.
   Fury (double damage, 30 s), an airstrike on the crate, a team heal, or a free Auto MG. A crate nobody opens within
   45 s is taken by the hive.
 - **⚠ Hive surges** come every ~2 minutes, with a warning first. For 24 s bugs spawn twice as fast and more of them are
-  on the field at once. Every survivor gets +150 ★ for holding one. The last minute is one long Final Surge.
+  on the field at once. Every survivor gets +150 ★ for holding one. The last minute is one long Final Surge. Since t256 the match ends at a landing spot, see below.
 - **🪲 Hive Brutes** lead the second surge onward and the Final Surge. A Brute is a charger, or an ironback late in the
   match, with ×7 HP, ×1.7 size and a harder bite. It has its own health bar and pays a 400 ★ bounty.
 
@@ -515,6 +535,15 @@ When you fire a weapon yourself (first person or possession), heavy calibres hit
   which threw them sideways at bugs that roam off the lanes in Survival.
 - Test: `node --import tsx tests/manual_weapons.ts`.
 
+## Every troop in every mode
+Tower Defense, co-op and Versus had every troop already; now survival (timed, unlimited, Hive Rounds and Breakwater) has every troop on foot too, played by you, by friends and by AI squadmates. Vehicles stay out of the class list, because survival has its own parked on the map. Numbers: `OV_UNITS`, `HELPER`, `OV_REACH` in `src/overrun/data.ts`, `FP_DMG` in `Game.ts`, `HAMMER` in `src/systems/Melee.ts`, `DART` in `src/data/arms.ts`. Test: `npm run test:troops`.
+
+- **Paladin Captain:** warhammer and round shield. Blows come at 0.8 x the Knight's pace; each also hurts and shoves what stands within 1.7 m of its victim, and the overhead ends in a ground slam (3.6 m). About 15% more damage to a boss than the Knight, who fells small bugs faster. In Tower Defense a possessed paladin swings the hammer of its tier, with that tier's splash.
+- **Frontier Ranger:** longbow, held to draw, let go to shoot. **Musketeer** (the Line Watch's third tier): one heavy ball, the ramrod, and C for the bayonet. **Monkey Soldier:** thrown darts, the quickest on foot. None of them has a magazine, so Fast Hands speeds up their hands and Extended Mag sends a shot through one more bug.
+- **Sprout Farmhand:** it has no weapon and nothing can hurt it, so it is not a class. One follows the team and mends the towers around it.
+- **Breakwater:** rifle troops take their gun from the racks; Knight, Paladin, Ranger, Musketeer and Monkey Soldier keep their own weapon.
+- The hive's side has no troops, by design.
+
 ## Going down, reviving and turning (survival)
 Applies to timed Overrun and Hive Rounds, alone with AI squadmates or online. Breakwater is a solo mission and is unchanged.
 
@@ -597,7 +626,7 @@ The survivor build menu grows from 16 to 21 base-tier towers (still 8 at once). 
 | Gatling Berry Bomber | 380 ★ | 6.5 / 7.5, splash | 854 / 936 |
 | Apex Laser Scout | 700 ★ | 12.2 / 12.2 | 593 / 507 |
 
-- **Left out:** Flak (cannot hit ground bugs, and survival has no aircraft), Destroyer (needs open water), Skyranger (an aircraft), Battle Tank (a 3x3 vehicle with few spots that fit on El Morro).
+- **Left out:** Flak (cannot hit ground bugs, and survival has no aircraft), Destroyer (needs open water), Battle Tank (a 3x3 vehicle with few spots that fit on El Morro).
 - **Keys:** `1`-`9`, `0`, `Shift`+`1`-`9`, `Shift`+`0` pick towers 1-20. The 21st has no key: use the mouse wheel, LB / RB or a tap.
 - **Phone:** the build bar is always one row that you swipe, so it stays above the crosshair.
 
@@ -670,8 +699,18 @@ In first person a shot only hits what the crosshair is on. Aim assist (`AIM_ASSI
 - A shot at the bug under the crosshair is for that bug (`mark`); the ones beside the line are only hit if it touches them as drawn (`tight`, `Game.slim`). A miss flies on to where the crosshair meets the ground (`skim`) and hits only who it passes through on the way.
 - Blades, the Tesla Coil and the Snapjaw reach what is within 40° of where you look, never behind you. Bees fly where you point and only chase what you aimed at. Mortar and glue lobs land where you point; a glaive's curve crosses the crosshair.
 - Shots leave on your line of sight, not from the 2D sprite's muzzle.
-- Losing the window or the pad lets go of the trigger, and your survivor holds fire while you are on the tactical map.
+- Losing the window or the pad lets go of the trigger. On the tactical map the troop AI's free auto-aim stays off; the autopilot below defends your survivor instead.
 - Tests: `npm run test:aim`, `npx tsx tests/manual_weapons.ts`.
+
+## Autopilot on the tactical map
+In survival your character goes on defending itself while you look at the tactical map (`src/overrun/autopilot.ts`). It is the AI squadmates' head (`bots.ts`) on your own survivor, so it aims, reloads and is stopped by walls like a person.
+
+- It shoots at what comes within 20 m, what is about to shoot, and whatever hurt it in the last 6 seconds, with the weapon you left in its hands. Kills and ★ are yours.
+- It steps back from bugs and out of a boss's red zone or a falling bomb, stays within about 6 m of the spot where you left it and goes back there. A vehicle stays parked. On El Morro it only moves while the host is in first person: the fort's real walls are not loaded otherwise.
+- It never spends ★, builds, starts a revive (one you began goes on), opens a drop or uses an ability.
+- Back in first person it is yours at once: `Game.possessCtl` drops whatever the autopilot was doing. The shop panel on the map says how it is doing.
+- Online the host runs it for every player on their map. A player who is a monster is played by the hive's AI meanwhile, as before.
+- The numbers are in `GUARD`. Test: `npm run test:autopilot`.
 
 ## Playable monsters (t209, t211)
 Survivors run at about 5 m/s, so every monster now keeps up when it runs (Shift, L3 or RUN on touch).
@@ -700,7 +739,7 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 **Send** in the 🐞 form (F8) used to open a GitHub page, so testers without a GitHub account could not report. It now delivers the report itself, with the picture, and says so. If there is no connection the report is kept and sent the next time the game opens. GitHub is still there as its own button. The turn-your-phone card in first person has its own report button.
 
 ### First-person graphics pass (t200)
-- `src/fps/fpGuns.ts`: carbine, marksman rifle and heavy rifle with gloved hands, modelled in code (about 25k triangles, 9 draws). Aiming puts the red dot on the crosshair. `?vm=tripo` shows the old models.
+- `src/fps/fpGuns.ts`: carbine, marksman rifle and heavy rifle modelled in code (6k triangles) in jointed gloves (`fpHands.ts`). Aiming puts the red dot on the crosshair. `?vm=tripo` shows the old models.
 - `src/fps/farShadow.ts`: a second, wide sun shadow map for the fort, houses and palms on desktop (`?farsh=0` turns it off).
 - High quality: thick grass lit and shadowed like the lawn. El Morro: the glacis is lawn instead of stair-stepped brick.
 - Test: `node tests/e2e_graphics.mjs --map morro|tropical --q high|medium|low [--phone]`.
@@ -722,11 +761,35 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
-### God rays, depth of field, motion blur (t252)
+### God rays, depth of field, motion blur (t259)
 - One pass, `src/fps/cinePass.ts`, between the world and the weapon in your hands, so the gun stays sharp. High and Ultra only; it draws nothing while none of the three has anything to do.
-- **God rays**: a half-size buffer marches towards the sun (or the moon) and counts the open sky it passes. Strength and colour follow the hour. Only when you look roughly towards the sun.
+- **God rays**: a half-size buffer marches towards the sun (or the moon) and counts the open sky it passes. Strength and colour follow the sun as the day moves on. Only when you look roughly towards the sun.
 - **Depth of field**: while you aim down the sights. A scope's picture stays sharp. It uses ambient occlusion's depth picture, so it needs that switch on too.
 - **Motion blur**: from the turn of the camera. Off in every preset; players switch it on by hand.
+### Big groups keep apart (t254)
+Troops, hordes and waves no longer stand in each other.
+- **Troops.** Squads sent to the same post form up side by side: the first one has the post, the next takes the closest free place (`Squad.off`). On the move they step round each other.
+- **Hordes** in survival. With a navmesh (first person open) Detour Crowd from recast-navigation, already in the game, steers every monster round the others and along walls (`src/fps/detourCrowd.ts`, loaded with the first-person AI; about 0.2 ms a step for 40, fewer tries per body on phones). A light spacing pass (`src/game/crowd.ts`) takes out what is left, and does it alone until the navmesh is in.
+- **Waves** in tower defense spread over the width of their road, only sideways: nobody gets faster or slower.
+- **As hard as before.** With nobody inside anybody fewer monsters fit around you, so they bite from half a metre further out (`CROWD.bite`); damage over 20 s sieges came out within 6 % of what it was with Detour, and about 10 % higher in the moments before the navmesh is in. How many a splash on the leader of a wave hits changed by less than 6 %.
+- **Same for everybody.** The host places everyone, guests are sent the places as before (a squad's place beside its post too). A player's own body is never pushed.
+- Tuning: `CROWD` in `src/game/crowd.ts`. Tests: `npm run test:crowd` (no browser: posts, lanes, hordes with and without Detour, host + guest) and `npm run test:crowd3d` (browser).
+
+### Craters (t253)
+Heavy explosions (a blast of 66 px or wider with 45 damage or more: big shells, bombs, barrages, the MAC strike, the Sunfall Nuke) leave a real hole in soft ground. In first person you see it, walk down into it, and shots, debris and grass follow it. On the map it is drawn from above with light and shadow.
+- **Where.** Lawn, earth, sand and road on El Morro and Isla de Cabras. Never in the fort, on paving, near the water's edge, or under the base, pads, structures, towers, buy stations or trees. `src/data/softGround.ts` holds that as one bit per 2 m, so the host needs no 3D files.
+- **What it changes.** The ground's look and height in first person only. Lanes, walking, line of sight and building stay as they were; a tower built on a hole fills it in. Holes are never steeper than a player can walk (tested). A second blast in the same place widens the hole up to a limit; the ground keeps 24, then the oldest is filled in.
+- **Same for everybody.** The host digs (`src/game/craters.ts`), guests get the list (`CR`, about 500 bytes at most, when it changes and every couple of seconds). Kept in saves and survival rooms.
+- **How it is drawn.** `src/fps/craters3d.ts` (its own chunk) cuts the triangles under a crater out of whichever ground mesh is there and puts back a finer patch of the same material, pushed down, with loose earth on top; `standH` gets the same dent through `setDents`. Phones and low quality get coarser patches and smaller pictures of the same holes. The map art is `src/render/cratersFx.ts`.
+- Tuning: `CRATER` in `src/data/craters.ts`. Tests: `npm run test:craters` (no browser) and `npm run test:craters3d` (browser).
+
+### Walls and structures that come apart (t252)
+Cannons, bombs, barrages and boss blows break walls and structures block by block, and what they carried comes down with them: El Morro's ruined guard houses and the wall round the powder magazine, Isla de Cabras' park shelters (no posts, no roof), sentry boxes, bunkers, watchtowers, ruins, sandbag nests, crates, tents, drums, barricades, the field defences you see in first person, and the Stone Walls you build (they crumble with their health). El Morro's great walls, the magazine itself, the HQ and Hive Rounds' gates stay whole.
+- **It matters.** An opening can be walked and shot through, by bugs too. Cover that is gone protects nobody, a bunker that is down turns its garrison out and can't be held again, and its ground can be built on. Damage stays for the match and is kept in saves and survival rooms.
+- **Same for everybody.** `src/data/blocks.ts` lays every structure out in blocks (pure data, in metres). Only the host decides what breaks (`src/game/blocks.ts`: `blast()` from `blastTerrain`, `hurtFriendlies` and the survival bosses' powers); guests are sent which blocks still stand (`BK` when something breaks, `BF` = all damage every couple of seconds for late joiners) and work out the rest with the same code.
+- **On the map** (`src/render/blocksFx.ts`) sprites are cut block by block and rubble with shadows lies where it fell. **In first person** (`src/fps/blocks3d.ts`, its own chunk) each triangle of a model belongs to a block: gone ones are left out, rough stone shows where it broke, and falling pieces are Jolt rigid bodies, at most 64 at a time (12 with simple bounces on phones, low quality or `?phys=0`).
+- Tuning: `BLOCK_HP`, `BLAST` and `DOWN_AT` in `src/data/blocks.ts`. The field defences in `src/data/fieldworks.ts` must match `src/fps/openProps.ts` (tested).
+- Tests: `npm run test:blocks` (no browser: layouts, blasts, openings, saves, host + guest + late joiner) and `npm run test:blocks3d` (browser).
 
 ### Puddles after the rain (t251)
 - Standing water on level paving and earth (little on lawns), with damp ground round it: `PUD` in `src/fps/groundTex.ts`, part of the ground shader, so no extra pass. It mirrors the photographed sky with the hour's colours, not the walls or units around it.
@@ -764,6 +827,31 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - **Random landings** (t248): on the lanes it comes down anywhere on dry land, at least 100 m from the HQ, 25 m from its building pads and 14 m from any tower, and out of El Morro's moat (`RIFT.td`). The lancers walk straight to the closest dry road they can reach and follow it (`Track`, their `route`; guests get it in the `RT` row), and the ship flies off away from the base. The Versus card works the same, whatever the lane.
 - Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
 - Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
+
+### The hive strikes with its whole body (t257)
+
+Every attack of every monster a player can be (39 of them, on 12 bodies) has its own movement and its own mess, seen by whoever plays the
+monster and by whoever stands in front of it, co-op guests included. Before, nearly all of them shared one third-of-a-second lunge.
+
+- `src/game/acts.ts` notes which attack a monster is doing and since when. It is written beside the rules and never read by them: damage, reach,
+  cooldowns and the frame a blow lands on are what they were. Guests learn of other monsters' bites through one more bit of the snapshot.
+- `src/fps/attackMoves.ts` holds the movements as short tracks of poses. The rules hurt at the press, so the strike is there within four frames;
+  the wind-up is the last fifth of a second of the cooldown while it keeps hitting, or the warning time of the abilities that have one.
+- `src/fps/attackBend.ts` bends the body in the vertex shader (thrust over planted feet, fore body, abdomen, forelegs or scythes), so it works on any
+  model. The Beekeeper lifts the arms of its own skeleton, and the Dreadnought, the Weaver, the Bramblehead and the Worm King move their joints.
+- `src/fps/attackFx.ts` throws the pieces: blood on soldiers, sparks on steel, claw strokes, dust, earth, acid, ichor, silk, furnace smoke. It draws from the
+  pools of `vfx3d.ts`, so weak devices get fewer pieces and Reduce flashing dims the light. `Effect.look` marks blows that are no explosion: a giant's
+  smash breaks the ground instead of bursting into flames, on the map too.
+- Fixed on the way: the Weaver's arms, legs and head had stopped following her body in 3D, and the Scarab's laser started inside it, not at the gun.
+
+`npm run test:acts` checks the movements.
+
+### A landing spot at the end, and a shield that cracks (t255, t256)
+- **Landing spot** (`src/overrun/uplink.ts`, numbers in `UPLINK`): survival against the clock no longer ends by waiting. With 90 s left (40 % of a very short match) a circle of 10 m opens on level ground 16 to 50 m from the team. The clock runs at full speed while a survivor stands in it and at a quarter of that while it is empty.
+- **The rescue flight** is in sight for the last 24 s, shoots what comes near the circle for the last 14 s, and lands when the clock is out: that wins the match. The Final Surge comes as before. Players on the hive's side win time by clearing the circle.
+- AI squadmates go and hold it. Guests get the spot and who is in it with the snapshot (`ev`). First person shows Last Signal's beacon, ring and aircraft (`rescue.ts`), a marker on the screen and one on the small map. Matches without a limit, Hive Rounds and Last Signal end as they did.
+- **Shield Warden**: its shield is a shell of 68 glass plates (`src/fps/shellMesh.ts`) that cracks, loses plates and bursts, in first person (`shell3d.ts`, over whatever body the bug has) and on the map (`src/render/shellArt.ts`). In first person nothing showed it before. In survival it holds 260 damage (`SHIELD_OV`) instead of 50, so it takes about a dozen rifle shots, not three.
+- Test, no browser needed: `npm run test:uplink` (both maps; `SEED=2` for other dice).
 
 ### Hive nests, and the airship's new model (t251)
 - **Hive nests** (`src/overrun/nests.ts`, numbers in `NEST`): in survival against the clock and without a limit, a nest breaks out of the ground 20 to 38 m from a survivor, the first after 55 s and then every 75 s, two at most and none in the final surge. Two or three bugs crawl out of it every 8 s (5.5 s late in a match), on top of the horde, until it is destroyed.
@@ -829,7 +917,7 @@ A patched balloon skull on vines that floats down the lane. All of its rules are
 - Tests: `tests/e2e_return.mjs [desk|touch]`, `tests/e2e_hiveside.mjs`.
 
 ### More bosses, and monsters worth playing (t237)
-- Bosses: one from round 3 of Hive Rounds, every round from 5, two at once from 8, up to five (`bossesIn` in `src/overrun/data.ts`); a timed match brings them at set moments (`SURV.bossAt`), an endless one every 110 s. Six take turns, the Hive Leviathan is new, and each has about three times its old health.
+- Bosses: one from round 3 of Hive Rounds, every round from 5, two at once from 8, up to five (`bossesIn` in `src/overrun/data.ts`); a timed match brings them at set moments (`SURV.bossAt`), an endless one every 110 s. Six take turns; the Hive Leviathan comes only at the end (t258), and each has about three times its old health.
 - Their big blow kills outright, towers too, after a red zone on the ground (`src/fps/danger3d.ts`). Each has a third attack (`Powers.third`): acid rain, laser sweep, split ground, web storm, bomb storm, shockwaves.
 - A player's monster (`RISEN`, `risen` in `OV_MONSTERS`): its own, much higher health, 9999 for a bite, at most a second between attacks. Ordinary bugs keep their early-game health. A Brood Sac lays twins of itself (ten at a time). What a monster hatches holds up neither a round nor the next spawns.
 - The Zombie Dreadnought scoops up a boulder, lifts it and throws it as far as you point (120 m); its landing spot is marked. The arms bend in the shader (`src/fps/giant.ts`).
@@ -843,7 +931,7 @@ A patched balloon skull on vines that floats down the lane. All of its rules are
 - Survival has no tower limit for players any more (it was 8). AI squadmates stop at `BOT_TOWERS` (8) each. Everything here is in `Game.ts` (`towerGap`, `openGround`, `spotWhy`) and holds for tower defense too.
 - Two towers may stand about 2.2 m apart (it was 4.4 m); wide ones as close as their 3D bodies allow. Someone standing where a tower goes up can walk out of it.
 - Any dry ground that is not the bugs' path, a wall, a building, a tree trunk or a steep face takes a tower: inside the fort of El Morro, the shores and breakwaters of Isla de Cabras. Share of the dry ground: 47 to 81 % on El Morro, 39 to 76 % on Isla de Cabras.
-- In survival you can build up to 40 m ahead in first person, and 150 m from your unit on the tactical map.
+- How far you can build: see t258.
 - Drawing: a tower made of many plain-coloured pieces is packed into one mesh (`loadTowerGlb`), and only the nearest 12 towers (24 on high) throw shadows. Sixty mixed towers cost 192 draw calls instead of 491.
 - Test: `tests/e2e_tower_freedom.mjs`.
 

@@ -17,6 +17,8 @@ export interface DeathEvent {
   layer: boolean;
   /** Frozen enemy broken by a heavy hit (the SHATTER combo) -> extra ice shards. */
   shatter: boolean;
+  /** Cosmetic: survival altitude and simulation time, for the pooled balloon pop. */
+  alt?: number; time?: number;
 }
 export const DEATH_TUNE = {
   /** Active 2D fragment caps by render quality (0 high, 1 medium, 2 low); mobile uses the last one. */

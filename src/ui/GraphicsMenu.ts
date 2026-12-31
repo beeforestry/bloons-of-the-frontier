@@ -1,12 +1,13 @@
 // t248 the Graphics menu: a preset row, then one switch per technique. Opened from the main menu and both pause menus.
 import './graphics.css';
-import { autoPreset, presetOf, readGfx, resolveGfx, saveGfx, type GfxKey, type GfxStore, type Preset } from './gfx';
+import { autoPreset, presetOf, readGfx, resolveGfx, saveGfx, texOf, TEX_SIZES, type GfxKey, type TexSize, type GfxStore, type Preset } from './gfx';
 import { onEscape } from './modalKeys';
 
 const phone = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 /** [switch, name, what you see, how heavy: 1 light .. 3 heavy] */
 const ROWS: [group: string, rows: [GfxKey, string, string, 1 | 2 | 3][]][] = [
   ['Land', [
+    ['parallax', 'Terrain detail', 'Depth in the ground, rock and walls near you', 2],
     ['displace', 'Displaced terrain', 'Broken cliffs and wind-blown dunes instead of flat slopes', 1],
     ['rocks', 'Rocks and debris', 'Thousands of boulders along cliffs and shore', 2],
   ]],
@@ -36,6 +37,7 @@ const ROWS: [group: string, rows: [GfxKey, string, string, 1 | 2 | 3][]][] = [
     ['dynres', 'Adaptive resolution', 'Fewer pixels when the frame rate drops', 1],
   ]],
 ];
+const SIZES: Record<TexSize, string> = { 256: 'Low', 512: 'Medium', 1024: 'High' };
 const NAMES: [Preset | 'auto', string][] = [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']];
 
 /** `apply` runs on closing, only when something changed. */
@@ -46,18 +48,20 @@ export function openGraphics(apply?: () => void) {
   el.innerHTML = `<div class="gm-card"><header><h2>Graphics</h2><button class="btn" id="gm-close">Done</button></header>
     <div class="gm-presets" role="radiogroup" aria-label="Preset">${NAMES.map(([id, n]) => `<button class="btn" role="radio" data-preset="${id}">${n}</button>`).join('')}</div>
     <p class="gm-note" id="gm-note" aria-live="polite"></p>
-    <div class="gm-rows">${ROWS.map(([g, r]) => `<section><h3>${g}</h3>${r.map(([k, n, d, w]) => `<label class="gm-row"><span><b>${n}</b><small>${d}</small></span><i class="gm-cost" title="${['Light', 'Medium', 'Heavy'][w - 1]} on the graphics chip" aria-label="${['Light', 'Medium', 'Heavy'][w - 1]}">${[1, 2, 3].map((i) => `<u class="${i <= w ? 'on' : ''}"></u>`).join('')}</i><input type="checkbox" role="switch" data-gfx="${k}"></label>`).join('')}</section>`).join('')}
+    <div class="gm-rows">${ROWS.map(([g, r]) => `<section><h3>${g}</h3>${g === 'Land' ? `<div class="gm-row gm-pick"><span><b>Texture quality</b><small>Sharpness of ground, rock and walls</small></span><div role="radiogroup" aria-label="Texture quality">${TEX_SIZES.map((t) => `<button class="btn" role="radio" data-tex="${t}">${SIZES[t]}</button>`).join('')}</div></div>` : ''}${r.map(([k, n, d, w]) => `<label class="gm-row"><span><b>${n}</b><small>${d}</small></span><i class="gm-cost" title="${['Light', 'Medium', 'Heavy'][w - 1]} on the graphics chip" aria-label="${['Light', 'Medium', 'Heavy'][w - 1]}">${[1, 2, 3].map((i) => `<u class="${i <= w ? 'on' : ''}"></u>`).join('')}</i><input type="checkbox" role="switch" data-gfx="${k}"></label>`).join('')}</section>`).join('')}
     <section><h3>Measure</h3><label class="gm-row"><span><b>Show performance</b><small>Average FPS, 1% low and graphics time while you play</small></span><input type="checkbox" role="switch" id="gm-perf"></label></section></div></div>`;
   document.body.appendChild(el);
   const $ = <T extends HTMLElement>(q: string) => el.querySelector<T>(q)!, boxes = [...el.querySelectorAll<HTMLInputElement>('[data-gfx]')];
   const paint = () => {
-    const r = resolveGfx(touch, s, ''), base = presetOf(r.preset, touch), n = boxes.filter((b) => r.on[b.dataset.gfx as GfxKey] !== base[b.dataset.gfx as GfxKey]).length;
+    const r = resolveGfx(touch, s, ''), base = presetOf(r.preset, touch), n = boxes.filter((b) => r.on[b.dataset.gfx as GfxKey] !== base[b.dataset.gfx as GfxKey]).length + (r.tex !== texOf(r.preset) ? 1 : 0);
+    for (const b of el.querySelectorAll<HTMLElement>('[data-tex]')) { const on = +b.dataset.tex! === r.tex; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
     for (const b of el.querySelectorAll<HTMLElement>('[data-preset]')) { const on = b.dataset.preset === s.preset; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
     for (const b of boxes) b.checked = r.on[b.dataset.gfx as GfxKey];
     $<HTMLInputElement>('#gm-perf').checked = !!s.perf;
     $('#gm-note').textContent = (s.preset === 'auto' ? `Picks ${NAMES.find((x) => x[0] === autoPreset(touch))![1]} for this device and steps down if it struggles.` : s.preset === 'ultra' ? 'Sharper shadows, finer corners and full resolution, for strong graphics cards.' : s.preset === 'low' ? 'For old phones: plain light, no effects.' : 'Stays as you set it. Only the resolution adapts.') + (n ? ` ${n} change${n > 1 ? 's' : ''} of your own.` : '');
   };
-  for (const b of el.querySelectorAll<HTMLElement>('[data-preset]')) b.onclick = () => { s.preset = b.dataset.preset as Preset; s.set = {}; paint(); };
+  for (const b of el.querySelectorAll<HTMLElement>('[data-preset]')) b.onclick = () => { s.preset = b.dataset.preset as Preset; s.set = {}; delete s.tex; paint(); };
+  for (const b of el.querySelectorAll<HTMLElement>('[data-tex]')) b.onclick = () => { const t = +b.dataset.tex! as TexSize; if (t === texOf(resolveGfx(touch, s, '').preset)) delete s.tex; else s.tex = t; paint(); };
   for (const b of boxes) b.onchange = () => { const k = b.dataset.gfx as GfxKey, base = presetOf(resolveGfx(touch, s, '').preset, touch); if (b.checked === base[k]) delete s.set[k]; else s.set[k] = b.checked; paint(); };
   $<HTMLInputElement>('#gm-perf').onchange = (e) => { s.perf = (e.target as HTMLInputElement).checked; };
   const close = () => { saveGfx(s); el.remove(); stop(); if (JSON.stringify(readGfx()) !== before) apply?.(); }, stop = onEscape(close);

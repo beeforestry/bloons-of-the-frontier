@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Projectile } from '../entities/Projectile';
 import type { ProjectileKind } from '../core/types';
+import type { Vfx3D } from './vfx3d';
+import { GUN_SHOTS, TRACER_SHOTS } from '../core/combatFx';
 
 /** Paint a geometry one colour (or by a function of the vertex) and make it mergeable. */
 type Paint = number | ((x: number, y: number, z: number) => number);
@@ -22,6 +24,8 @@ function plate(pts: [number, number][], depth: number, col: Paint) { // a flat b
 }
 const starPts = (n: number, R: number, r: number): [number, number][] => Array.from({ length: n * 2 }, (_, i) => { const a = (i / (n * 2)) * Math.PI * 2, q = i % 2 ? r : R; return [Math.cos(a) * q, Math.sin(a) * q]; });
 
+/** t257: the dart a Monkey Soldier throws, as it is in his hand (fpOld.ts): wood and green feathers, a leaf of steel. */
+const HAND_DART = () => merge(rod(0.014, 0.014, 0.42, 0, 0x8a6236, 6), rod(0.017, 0.017, 0.04, -0.1, 0x39471c, 6), rod(0.017, 0.017, 0.04, 0.12, 0x39471c, 6), rod(0.032, 0.0, 0.16, 0.29, 0xcfd6de, 6), ...[0, 1, 2].map((i) => part(plate([[-0.3, 0.014], [-0.33, 0.1], [-0.24, 0.1], [-0.12, 0.014]], 0.008, 0x55702a).rotateX(i * Math.PI * 2 / 3), i ? 0x6a8a36 : 0x4a6224)));
 /** Models in metres, nose along +X. */
 const MODEL: Partial<Record<ProjectileKind, () => THREE.BufferGeometry>> = {
   // striped watermelon with a stem and a glowing crack of embers
@@ -117,11 +121,14 @@ export interface ShotWorld {
 }
 
 export class ShotFx {
-  private glow: Glow; private meshes = new Map<ProjectileKind, THREE.InstancedMesh>(); private flying = new Map<Projectile, Fly>();
+  private glow: Glow; private meshes = new Map<ProjectileKind | 'hand_dart', THREE.InstancedMesh>(); private flying = new Map<Projectile, Fly>();
   private beams: Beam[] = []; private puffs: Puff[] = []; private frame = 0; private t = 0;
   /** Shown this frame / so far, by kind (tests). */
   shown: Record<string, number> = {}; seen: Record<string, number> = {}; bursts = 0; blasts = 0;
   constructor(private scene: THREE.Scene, private low: boolean) { this.glow = new Glow(scene); }
+  /** Shared pooled particle system. When connected, tracers and new world muzzle flashes are drawn there. */
+  vfx: Vfx3D | null = null;
+  onStart: ((p: Projectile, at: THREE.Vector3, toward: THREE.Vector3) => void) | null = null;
   at(p: Projectile): { x: number; y: number; z: number } | undefined { return this.flying.get(p); }
   get count() { return Object.values(this.shown).reduce((a, b) => a + b, 0); }
   get liveBeams() { return this.beams.length; }
@@ -133,15 +140,18 @@ export class ShotFx {
     D.position.copy(p).addScaledVector(d, -0.42); D.rotation.set(0, -Math.atan2(d.z, d.x), Math.asin(Math.max(-1, Math.min(1, d.y))), 'YZX'); D.scale.setScalar(0.72); D.updateMatrix();
     this.stuck.setMatrixAt(this.stuckN++ % N, D.matrix); this.stuck.count = Math.min(N, this.stuckN); this.stuck.instanceMatrix.needsUpdate = true;
   }
-  private mesh(k: ProjectileKind) {
-    let m = this.meshes.get(k); const make = MODEL[k]; if (m || !make) return m;
+  private mesh(k: ProjectileKind | 'hand_dart') {
+    let m = this.meshes.get(k); const make = k === 'hand_dart' ? HAND_DART : MODEL[k]; if (m || !make) return m;
     m = new THREE.InstancedMesh(make(), k === 'magic' || k === 'star' ? new THREE.MeshBasicMaterial({ vertexColors: true }) : new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0.06 }), 90);
     m.name = 'shot_' + k; m.count = 0; m.frustumCulled = false; this.scene.add(m); this.meshes.set(k, m); return m;
   }
   /** A light from a to b: a steady beam, a tracer that races along the line, or a jagged electric bolt. */
   beam(a: THREE.Vector3, b: THREE.Vector3, col: number, w: number, dur: number, mode: Beam['mode'] = 'beam', own = false) {
+    if (this.vfx && mode === 'streak') { this.vfx.tracer(a, b, col, w, dur, true); return; }
     if (this.beams.length > 90) this.beams.shift(); this.beams.push({ a: a.clone(), b: b.clone(), col, w, life: dur, dur, mode, own });
   }
+  /** The possessed view moves this weapon's energy beam onto the shared pooled system. */
+  dropLastBeam() { this.beams.pop(); }
   private puff(x: number, y: number, z: number, r0: number, r1: number, col: number, a: number, dur: number, soft = 0, v = 0, up = 0) {
     if (this.puffs.length > (this.low ? 260 : 900)) this.puffs.shift(); const q = () => (Math.random() - 0.5) * 2 * v;
     this.puffs.push({ x, y, z, vx: q(), vy: up + Math.abs(q()) * 0.6, vz: q(), r0, r1, col, a, t: 0, dur, soft });
@@ -169,6 +179,10 @@ export class ShotFx {
         const tg = lob ? { dist: Math.hypot(lob.tx * S - x0, lob.ty * S - z0), y: w.h(lob.tx, lob.ty) + 0.3 } : w.target(p.origin, Math.atan2(p.vy, p.vx)) ?? { dist: 18, y: w.h(p.origin.x + Math.cos(p.angle) * 18 / S, p.origin.y + Math.sin(p.angle) * 18 / S) + 1.2 };
         s = { ox: m ? m.x - x0 : 0, oy: 0, oz: m ? m.z - z0 : 0, x0, z0, y0, y1: tg.y, dist: Math.max(1, tg.dist), blend: Math.min(9, Math.max(1, tg.dist * 0.7)), x: 0, y: y0, z: 0, seen: f, puff: 0, tx: m?.x ?? x0, ty: y0, tz: m?.z ?? z0, dx: lob?.up ? 0 : Math.cos(p.angle), dy: lob?.up ? 1 : 0, dz: lob?.up ? 0 : Math.sin(p.angle) };
         this.flying.set(p, s); s.x = x0 + s.ox; s.z = z0 + s.oz; this.seen[k] = (this.seen[k] ?? 0) + 1;
+        if (this.vfx && this.onStart && !p.fxSplinter && GUN_SHOTS.has(k)) {
+          const at = new THREE.Vector3(s.x, y0, s.z);
+          this.onStart(p, at, new THREE.Vector3(x0 + Math.cos(p.angle) * 10, tg.y, z0 + Math.sin(p.angle) * 10));
+        }
       }
       const run = Math.hypot(px - s.x0, pz - s.z0), q = Math.min(1, run / s.dist), off = Math.max(0, 1 - run / s.blend);
       if (p.o.homing?.alive && k !== 'boomerang') s.y1 = w.bodyY(p.o.homing); else if (k === 'missile' && p.o.mark?.alive) s.y1 = w.bodyY(p.o.mark); // t247: up to a balloon too
@@ -178,14 +192,17 @@ export class ShotFx {
       const x = px + s.ox * off, z = pz + s.oz * off, mx = x - s.x, my = y - s.y, mz = z - s.z, ml = Math.hypot(mx, my, mz);
       if (ml > 0.02) { s.dx = mx / ml; s.dy = my / ml; s.dz = mz / ml; }
       s.x = x; s.y = y; s.z = z; s.seen = f; this.shown[k] = (this.shown[k] ?? 0) + 1;
-      const mesh = k === 'bee' ? undefined : this.mesh(k);
+      const mesh = k === 'bee' ? undefined : this.mesh(k === 'dart' && p.o.hit?.src && 'squad' in p.o.hit.src ? 'hand_dart' : k);
       if (mesh && mesh.count < 90) {
         D.position.set(x, y, z); const yaw = -Math.atan2(s.dz, s.dx), pitch = Math.asin(Math.max(-1, Math.min(1, s.dy)));
         if (L.spin === 'flat') D.rotation.set(0.7, p.spin * 1.4, 0, 'YXZ'); else if (L.spin === 'tumble') D.rotation.set(p.spin * 0.25, yaw, -p.spin * 0.55, 'YZX'); else D.rotation.set(L.spin === 'roll' ? p.spin * 0.6 : 0, yaw, pitch, 'YZX');
         D.scale.setScalar(sc); D.updateMatrix(); mesh.setMatrixAt(mesh.count++, D.matrix);
       }
       const len = Math.min(L.len * sc, Math.hypot(x - (s.x0 + s.ox), y - s.y0, z - (s.z0 + s.oz)));
-      if (len > 0.1) G.add(x - s.dx * len, y - s.dy * len, z - s.dz * len, x, y, z, L.c, L.w * sc, L.a, 1);
+      if (len > 0.1) {
+        if (this.vfx && TRACER_SHOTS[k]) this.vfx.flightTracer(p, x, y, z, x - s.dx * len, y - s.dy * len, z - s.dz * len, L.c, L.w * sc * 1.6, L.a);
+        else G.add(x - s.dx * len, y - s.dy * len, z - s.dz * len, x, y, z, L.c, L.w * sc, L.a, 1);
+      }
       if (L.halo) G.add(x, y, z, x, y, z, L.c, L.halo * sc * (0.92 + Math.sin(this.t * 40 + run) * 0.08), L.a * 0.6);
       if (L.fire && dt > 0 && (s.puff -= dt) <= 0) { s.puff = this.low ? 0.07 : 0.035; this.puff(x - s.dx * 0.4, y - s.dy * 0.4 + 0.1, z - s.dz * 0.4, 0.26 * sc, 0.12, Math.random() < 0.5 ? 0xff5a10 : 0xffb030, 0.85, 0.35, 0.7, 0.6, 0.8); this.puff(x - s.dx * 0.8, y + 0.15, z - s.dz * 0.8, 0.16, 0.5 * sc, 0x4a4440, 0.3, 0.8, 1, 0.3, 0.6); }
       if (L.smoke && dt > 0) { // an unbroken trail of smoke: a puff every metre or so, wider apart on a flight across the map

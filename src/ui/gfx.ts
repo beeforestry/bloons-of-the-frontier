@@ -17,22 +17,27 @@ export interface Gfx {
   /** shafts of sunlight between towers, palms and walls */ rays: boolean;
   /** depth of field while aiming down the sights */ dof: boolean;
   /** blur when the camera turns fast: a matter of taste, so no preset has it */ motion: boolean;
+  /** near ground, rock and masonry shift with the view as real depth would (parallax) */ parallax: boolean;
   bloom: boolean;
   /** ACES tone mapping + split-tone grade + aerial perspective */ grade: boolean;
   /** vignette, film grain, edge aberration */ lens: boolean;
   /** resolution follows the frame rate */ dynres: boolean;
 }
+/** pixels across one ground texture */
+export type TexSize = 256 | 512 | 1024;
+export const TEX_SIZES: readonly TexSize[] = [256, 512, 1024];
+export const texOf = (p: Preset): TexSize => (p === 'low' ? 256 : p === 'medium' ? 512 : 1024);
 export type GfxKey = keyof Gfx;
-export interface GfxStore { preset: Preset | 'auto'; set: Partial<Gfx>; perf?: boolean }
+export interface GfxStore { preset: Preset | 'auto'; set: Partial<Gfx>; perf?: boolean; /** ground texture size chosen by hand */ tex?: TexSize }
 
 const KEY = 'bof.gfx', PRESETS: readonly Preset[] = ['low', 'medium', 'high', 'ultra'];
-const ALL: Gfx = { rays: true, dof: true, motion: false, puddles: true, displace: true, rocks: true, relief: true, props: true, normals: true, rough: true, ao: true, env: true, shadows: true, water: true, particles: true, bloom: true, grade: true, lens: true, dynres: true };
+const ALL: Gfx = { rays: true, dof: true, motion: false, parallax: true, puddles: true, displace: true, rocks: true, relief: true, props: true, normals: true, rough: true, ao: true, env: true, shadows: true, water: true, particles: true, bloom: true, grade: true, lens: true, dynres: true };
 const NONE = Object.fromEntries(Object.keys(ALL).map((k) => [k, false])) as unknown as Gfx;
 
 /** What a preset switches on. Phones keep sun shadows off on Medium: the wide shadow pass is the first thing they can't afford. */
 export function presetOf(p: Preset, touch: boolean): Gfx {
   if (p === 'low') return { ...NONE, rough: true, dynres: true };
-  if (p === 'medium') return { ...ALL, rays: false, dof: false, puddles: !touch, relief: false, normals: false, ao: false, bloom: false, lens: false, shadows: !touch };
+  if (p === 'medium') return { ...ALL, rays: false, dof: false, parallax: false, puddles: !touch, relief: false, normals: false, ao: false, bloom: false, lens: false, shadows: !touch };
   return { ...ALL };
 }
 export const autoPreset = (touch: boolean): Preset => (touch ? 'medium' : 'high');
@@ -41,15 +46,15 @@ export function readGfx(): GfxStore {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<GfxStore>, set: Partial<Gfx> = {};
     for (const k of Object.keys(ALL) as GfxKey[]) if (typeof o.set?.[k] === 'boolean') set[k] = o.set[k];
-    return { preset: PRESETS.includes(o.preset as Preset) ? o.preset! : 'auto', set, perf: o.perf === true };
+    return { preset: PRESETS.includes(o.preset as Preset) ? o.preset! : 'auto', set, perf: o.perf === true, ...(TEX_SIZES.includes(o.tex as TexSize) ? { tex: o.tex } : {}) };
   } catch { return { preset: 'auto', set: {} }; }
 }
 export function saveGfx(s: GfxStore) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private browsing */ } }
 
-export interface Resolved { preset: Preset; /** the three render tiers the 3D code knows */ tier: 'low' | 'medium' | 'high'; on: Gfx; /** chosen by hand (or by URL): the game must not lower it by itself */ pinned: boolean }
+export interface Resolved { preset: Preset; /** the three render tiers the 3D code knows */ tier: 'low' | 'medium' | 'high'; on: Gfx; /** ground texture size */ tex: TexSize; /** chosen by hand (or by URL): the game must not lower it by itself */ pinned: boolean }
 export function resolveGfx(touch: boolean, s = readGfx(), url = typeof location === 'undefined' ? '' : location.search): Resolved {
   const q = new URLSearchParams(url).get('fpq') as Preset | null;
-  if (q && PRESETS.includes(q)) return { preset: q, tier: q === 'ultra' ? 'high' : q, on: presetOf(q, touch), pinned: true };
+  if (q && PRESETS.includes(q)) return { preset: q, tier: q === 'ultra' ? 'high' : q, on: presetOf(q, touch), tex: texOf(q), pinned: true };
   const preset = s.preset === 'auto' ? autoPreset(touch) : s.preset;
-  return { preset, tier: preset === 'ultra' ? 'high' : preset, on: { ...presetOf(preset, touch), ...s.set }, pinned: s.preset !== 'auto' };
+  return { preset, tier: preset === 'ultra' ? 'high' : preset, on: { ...presetOf(preset, touch), ...s.set }, tex: s.tex ?? texOf(preset), pinned: s.preset !== 'auto' };
 }

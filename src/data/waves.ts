@@ -60,13 +60,14 @@ export function procWave(n: number): WaveData {
     groups.push({ enemy: BOSSES[(n / 10) % 4], count: 1, spacing: 1, delay: 12 });
     if (n >= 50) groups.push({ enemy: BOSSES[(n / 10 + 1) % 4], count: 1, spacing: 1, delay: 30 });
   }
+  if (n > 100 && n % 20 === 0) groups.push({ enemy: 'boss_leviathan', count: 1, spacing: 1, delay: 20 }); // t258: freeplay
   return { groups, bonus: Math.min(900, 300 + n * 6), boss: n % 10 === 0 };
 }
-/** The last wave of a difficulty: wave 100 = the GIANT FINAL BOSS; shorter runs end on a boss trio. */
+/** The last wave of a difficulty brings the Hive Leviathan (t258: on the shorter runs with less health, see leviK in game/leviathan.ts, and a Zeppelin). */
 export function finaleWave(n: number): WaveData {
   const w = procWave(n);
   if (n >= 100) w.groups = [{ enemy: 'boss_leviathan', count: 1, spacing: 1, delay: 8 }, { enemy: 'ceramic', count: 30, spacing: 0.4, delay: 0 }, { enemy: 'charger', count: 8, spacing: 2, delay: 20 }, { enemy: 'gargoyle', count: 14, spacing: 0.8, delay: 26 }];
-  else w.groups = [...w.groups.filter((g) => !g.enemy.startsWith('boss_')), ...TRIO.map((enemy, i) => ({ enemy, count: 1, spacing: 1, delay: 10 + i * 22 }))];
+  else w.groups = [...w.groups.filter((g) => !g.enemy.startsWith('boss_')), { enemy: 'boss_zeppelin', count: 1, spacing: 1, delay: 10 }, { enemy: 'boss_leviathan', count: 1, spacing: 1, delay: 24 }];
   w.boss = true; w.bonus = 0;
   return w;
 }

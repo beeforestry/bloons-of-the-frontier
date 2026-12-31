@@ -3,7 +3,6 @@
 import type { Enemy } from '../entities/Enemy';
 import type { Unit } from '../entities/Unit';
 import { standH } from '../data/terrain';
-import { blockDepth } from '../data/osmBlocks';
 import { dist } from '../core/math';
 import { FLY, WASP } from './data';
 import type { Overrun } from './Overrun';
@@ -17,11 +16,11 @@ export class Wasps {
   private st = new WeakMap<Enemy, St>();
   constructor(private ov: Overrun) {}
   mode(e: Enemy) { return this.st.get(e)?.mode ?? 'circle'; }
-  private floor(x: number, y: number) { const m = this.ov.g.map; return standH(m, x, y) + (blockDepth(m, x, y) > 0.35 ? FLY.roofM : 0); }
+  private floor(x: number, y: number) { const m = this.ov.g.map; return standH(m, x, y) + (this.ov.g.blocks.depth(x, y) > 0.35 ? FLY.roofM : 0); }
   /** One step of flight (host). */
   step(e: Enemy, dt: number) {
     const ov = this.ov, g = ov.g, m = g.map, S = ov.S, v = e.ov; let u: Unit | null = null, bd = Infinity;
-    for (const q of g.units) if (q.alive && q.dropT <= 0) { const d = dist(q, e); if (d < bd) { bd = d; u = q; } }
+    for (const q of g.prey) if (q.alive && q.dropT <= 0) { const d = dist(q, e); if (d < bd) { bd = d; u = q; } }
     const alt = (v.alt ??= this.floor(e.x, e.y) + 5), vel = (v.vel ??= [0, 0, 0]); e.progress = 0; e.pathLen = u ? bd : 99999; if (!u) return;
     let s = this.st.get(e); if (!s) this.st.set(e, s = { mode: 'circle', t: 1.2 + (e.uid % 5) * 0.5, ax: 0, ay: 0, az: 0 });
     s.t -= dt; const d = bd * S, uh = standH(m, u.x, u.y), chest = uh + 1.3, to = Math.atan2(u.y - e.y, u.x - e.x), slow = (1 - e.slowAmt) * e.crippleK, sees = () => ov.canSee(e, u!, alt - standH(m, e.x, e.y), 1.3);

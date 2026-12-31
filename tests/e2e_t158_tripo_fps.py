@@ -1,5 +1,5 @@
 """t158 e2e: Tripo3D H2.5 FPS viewmodels (Marine/ODST rifle, Spartan/Apex heavy) + Frontier Dart Scout tower
-(tower_dart_tripo.glb) + the Marksman tower, played from behind with its own model in view (t216: towers hold no gun of their own).
+(solid/dart_monkey_0.glb, t253) + the Marksman tower, played from behind with its own model in view (t216: towers hold no gun of their own).
 Captures desktop (1280x720) + phone (390x844) screenshots in screenshots/t158/.
 Usage: /workspace/.venv-pw/bin/python tests/e2e_t158_tripo_fps.py [--dist DIR | --url URL] [--prefix ""]"""
 import argparse, functools, http.server, json, os, socketserver, threading
@@ -72,7 +72,7 @@ SEAT = """((() => {
   const o = P.obj, S = H.g.map.mpp ?? 0.05, m = P.towerModels.get(o), cam = P.camera, v = m.root.position.clone(); v.y += P.body.h / 2;
   const back = (cam.position.x - o.x * S) * Math.sin(P.yaw) + (cam.position.z - o.y * S) * Math.cos(P.yaw); v.project(cam);
   let gun = 0; P.gun.traverse(x => { if (x.isMesh) gun++; });
-  return { third: P.third, shown: !!m.model && m.root.visible, glb: Object.keys(P.vm.towers3d).filter(k => k.startsWith('glb_tower_sniper')), back: +back.toFixed(1), h: +P.body.h.toFixed(2), x: +v.x.toFixed(2), y: +v.y.toFixed(2), gun, hands: P.vm.hands, canScope: P.canScope };
+  return { third: P.third, shown: !!m.model && m.root.visible, glb: Object.keys(P.vm.towers3d).filter(k => /^glb_(tower_sniper|solid.sniper_monkey)/.test(k)), back: +back.toFixed(1), h: +P.body.h.toFixed(2), x: +v.x.toFixed(2), y: +v.y.toFixed(2), gun, hands: P.vm.hands, canScope: P.canScope };
 })())"""
 
 pfx = args.prefix
@@ -133,8 +133,8 @@ with sync_playwright() as p:
         check(until(f'(() => {{ const P = window.__possess.cur; const m1 = P.towerModels.get(H.g.towers[{di}]); const m2 = P.towerModels.get(H.g.towers[{si}]); return m1 && m1.model && m2 && m2.model; }})()', 60000), 'desktop: both Dart + Marksman tower models loaded')
         d_info = P(f'({TOWER_TRIS})({di})')
         print('  dart tower info:', d_info, flush=True)
-        check(d_info and 'glb_tower_dart_tripo' in d_info['keys'], f'desktop: tower_dart_tripo used ({d_info})')
-        check(d_info and 15000 <= d_info['tris'] <= 25000, f"desktop: dart tower tris {d_info and d_info['tris']}")
+        check(d_info and any(k.startswith('glb_solid/dart_monkey') for k in d_info['keys']), f'desktop: the map art\'s own Dart Scout used ({d_info})')
+        check(d_info and 4000 <= d_info['tris'] <= 25000, f"desktop: dart tower tris {d_info and d_info['tris']}")
         # Aim both towers toward our camera spot
         cx, cy = (dx + sx) / 2, (dy + sy) / 2
         P(f'P.obj.x = {cx + 16}; P.obj.y = {cy + 26}')
@@ -218,7 +218,7 @@ with sync_playwright() as p:
     run_desktop()
     run_phone()
 
-    for req in ('tower_dart_tripo.glb',):
+    for req in ('dart_monkey_0.glb',):
         check(glb_status.get(req) == 200, f'HTTP 200 for {req} (got {glb_status.get(req)})')
     check(not errors, f'no console/page errors ({errors[:5]})')
 

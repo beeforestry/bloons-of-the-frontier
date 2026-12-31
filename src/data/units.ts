@@ -163,6 +163,25 @@ export const UNITS: UnitData[] = [
     ],
   },
   {
+    // t257: was a tower until Dec 2026 (saves with one get this instead: Save.ts).
+    id: 'skyranger', name: 'Skyranger Gunship', faction: Faction.UNSC, role: 'troop', sprite: 'skyranger', vehicle: true, flies: true, blockCap: 0,
+    desc: 'Attack helicopter you order around like a troop. Flies over water, walls and bugs, fires while moving and hunts what comes near its post. Nothing on the ground can block or bite it, but it cannot hold a road either.',
+    squadSize: 1, maxSquads: 3, cooldown: 15, population: 4, tech: 1, trainTime: 15,
+    tiers: [
+      { name: 'Scout Gunship', cost: 900, blurb: 'Chin cannon. Hits air and ground.', visual: { level: 0, scale: 1 },
+        stats: { maxHp: 300, damage: 3, attackRate: 6, range: 200, speed: 165, armor: 2 },
+        weapon: { name: 'Chin Cannon', type: 'ballistic', hitsAir: true, hitscan: true, antiAir: true } },
+      { name: 'Rocket Gunship', cost: 950, blurb: 'Rocket pods: a salvo every 5 s.', visual: { level: 1, scale: 1.06, glow: G1 },
+        stats: { maxHp: 400, damage: 4.2, attackRate: 6.5, range: 215, speed: 180, armor: 3 },
+        weapon: { name: 'Twin Chin Cannon', type: 'ballistic', hitsAir: true, hitscan: true, antiAir: true },
+        special: { name: 'Rocket Salvo', every: 5, damage: 45, type: 'explosive', splash: 60 } },
+      { name: 'Night Hunter', cost: 2100, blurb: 'Armour-piercing guns, full missile racks.', visual: { level: 2, scale: 1.12, glow: G2 },
+        stats: { maxHp: 540, damage: 5.5, attackRate: 7.5, range: 235, speed: 200, armor: 4 },
+        weapon: { name: 'Rotary Cannon', type: 'energy', hitsAir: true, hitscan: true, antiAir: true, armorPiercing: true },
+        special: { name: 'Missile Storm', every: 5, damage: 140, type: 'explosive', splash: 80 } },
+    ],
+  },
+  {
     id: 'ranger', name: 'Frontier Rangers', faction: Faction.Frontier, role: 'troop', sprite: 'ranger', blockCap: 2,
     desc: 'Kingdom Rush-style archers: long-range volleys that hit aircraft. Fragile up close.',
     squadSize: 3, maxSquads: 4, cooldown: 8, population: 2, tech: 0, trainTime: 8,
@@ -186,7 +205,17 @@ export const SURVIVAL_UNITS: UnitData[] = [{
   desc: 'A lone knight of the Line Watch: longsword, plate and a shield.', squadSize: 1, maxSquads: 8, lookTier: 1, cooldown: 7, population: 1, tech: 0, trainTime: 9,
   tiers: [{ name: 'Knight', cost: 260, blurb: 'Plate armor.', visual: { level: 1, scale: 1.05, glow: G1 },
     stats: { maxHp: 60, damage: 5, attackRate: 1.25, range: 32, speed: 84, armor: 3 }, weapon: { name: 'Longsword', type: 'melee', hitsAir: false } }],
+}, {
+  // t257: the Line Watch's third tier on his own.
+  id: 'musketeer', name: 'Musketeer', faction: Faction.Frontier, blockCap: 2, role: 'troop', sprite: 'line_watch',
+  desc: 'A lone musketeer of the Line Watch: one heavy ball at a time, and a bayonet.', squadSize: 1, maxSquads: 8, lookTier: 2, cooldown: 7, population: 1, tech: 0, trainTime: 9,
+  tiers: [{ name: 'Musketeer', cost: 560, blurb: 'Musket + bayonet.', visual: { level: 2, scale: 1.1, glow: G2 },
+    stats: { maxHp: 85, damage: 7, attackRate: 1.3, range: 140, speed: 72, armor: 3 }, weapon: { name: 'Musket', type: 'ballistic', hitsAir: true, projectile: 'bullet', antiAir: true } }],
 }];
+/** Which picture / model a troop shows: its sprite and the tier drawn. */
+export const unitLook = (d: UnitData, tier: number): [string, number] => [d.sprite, d.lookTier ?? tier];
+/** t257: how high an aircraft flies: metres over the ground in first person, px over it on the map; its nose (where the gun is) this many px ahead. */
+export const FLIGHT = { m: 7, px: 96, nose: 78, hunt: 170 } as const;
 export const unitById = (id: string) => {
   const u = UNITS.find((x) => x.id === id) ?? SURVIVAL_UNITS.find((x) => x.id === id);
   if (!u) throw new Error('Unknown unit ' + id);

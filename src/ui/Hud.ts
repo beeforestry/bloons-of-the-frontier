@@ -1,3 +1,4 @@
+import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
 // =============================================================================
 // HUD: DOM-based UI (top bar, faction-tabbed tower bar, troop deployment bar,
 // selection panel with upgrade/sell/targeting/garrison, Organize Farms button).
@@ -392,7 +393,7 @@ export class Hud {
         <div class="sp-stats">${statLine(t.t, t.data)}</div>${elemInfo(t.data, t.t, t.elem)}<div class="sp-live"></div>
         ${t.combat ? `<div class="sp-sub">🎯 Targeting</div>${tgtButtons(t.targeting)}` : ''}
         ${t.ability ? `<button class="btn ability" id="sp-abil" title="${ABILITIES[t.ability].desc}">${ABILITIES[t.ability].icon} ${ABILITIES[t.ability].name} <small>(1)</small></button>` : ''}
-        ${t.data.movable && this.mine(t) ? `<div class="sp-sub">Click the map to relocate${t.data.airborne ? ' (flies over water)' : ''}${t.t.combat?.chase ? ' · hunts by itself' : ''}${t.t.combat?.secondary ? ' · Roof gunner active' : ''}</div>` : ''}
+        ${t.data.movable && this.mine(t) ? `<div class="sp-sub">Click the map to relocate${t.t.combat?.secondary ? ' · Roof gunner active' : ''}</div>` : ''}
         <div class="row">${t.combat && this.mine(t) ? `<button class="btn possess" id="sp-possess" title="Take control of this tower: you see it from behind and aim it yourself (E)">👁 Possess <small>(E)</small></button>` : ''}<button class="btn sell" id="sp-sell" title="Refund ¢${t.sellValue} = 70% of the ¢${t.invested} invested in this tower${t.fused ? " (both towers + fusion fee)" : t.data.hidden ? " (both parent towers + recipe fee)" : ""}">Sell ¢${t.sellValue} <small>(70% of ¢${t.invested})</small></button></div>
         ${slots ? `<div class="sp-sub">Garrison: ${t.garrisoned.length}/${slots} · −${Math.round(t.gProtect() * 100)}% dmg taken · +${Math.round(t.gRange() * 100)}% range · select a squad and press Garrison</div>${t.garrisoned.length ? '<button class="btn" id="sp-eject">Eject troops</button>' : ''}` : ''}
         ${t.isFarm ? '<div class="sp-sub sp-share"></div>' : ''}
@@ -412,7 +413,7 @@ export class Hud {
       p.style.setProperty('--fc', f.color);
       const worker = s.data.role === 'worker', stars = Math.max(...s.units.map((u) => u.stars));
       p.innerHTML = `<div class="sp-head">${th(td.visual.sprite ?? s.data.sprite, s.data.lookTier ?? tier, 56)}<div><div class="sp-name">${td.name} <span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span></div>
-        <div class="sp-sub">${s.data.name} · ${s.units.length} unit(s) · XP ${s.units.reduce((n, u) => n + u.xp, 0)}${s.data.hero ? ' · HERO' : ''}${s.data.vehicle ? ' · fires on the move' : ''}</div></div></div>
+        <div class="sp-sub">${s.data.name} · ${s.units.length} unit(s) · XP ${s.units.reduce((n, u) => n + u.xp, 0)}${s.data.hero ? ' · HERO' : ''}${s.data.flies ? ' · flies over everything' : ''}${s.data.vehicle ? ' · fires on the move' : ''}</div></div></div>
         <div class="sp-stats">${unitLine(td)}</div>
         <div class="row auto-row"><button class="btn${s.auto ? ' on' : ''}" id="sp-auto" title="Auto (G): this squad runs its role AI; manual orders pause it until done">🤖 Auto ${s.auto ? 'ON' : 'OFF'}</button><span class="sp-sub" id="sp-autotask">${s.auto ? (s.manual ? '⏸ manual order — resumes after' : '▶ ' + (s.autoTask || 'thinking')) : 'waiting for orders'}</span></div>
         ${worker ? '<div class="sp-sub">Workers collect credits, orbs & scrap, repair towers, and spawn energy orbs during waves.</div>' : `
@@ -420,7 +421,7 @@ export class Hud {
         <div class="sp-sub">🎯 Targeting</div>${tgtButtons(s.targeting)}`}
         <div class="row"><button class="btn${this.view.queueMode ? ' on' : ''}" id="sp-queue-m" title="Shift-click also queues">➕ Queue</button><button class="btn${this.view.patrolMode ? ' on' : ''}" id="sp-patrol" title="Tap points then Done; or press P">🔁 Patrol</button></div>
         ${!worker && this.mine(s) && s.units.some((u) => u.alive && !u.garrison) ? '<button class="btn possess" id="sp-possess" title="Take direct control of this troop in first person (E); the squad follows">👁 Possess / First-Person <small>(E)</small></button>' : ''}
-        <div class="row">${worker ? '<button class="btn" id="sp-org">🧹 Organize Farms</button>' : '<button class="btn" id="sp-gar">🏰 Garrison</button><button class="btn" id="sp-ungar">Leave cover</button>'}
+        <div class="row">${worker ? '<button class="btn" id="sp-org">🧹 Organize Farms</button>' : s.data.flies ? '' : '<button class="btn" id="sp-gar">🏰 Garrison</button><button class="btn" id="sp-ungar">Leave cover</button>'}
         <button class="btn" id="sp-desel">Done</button></div>`;
       for (const el of Array.from(p.querySelectorAll<HTMLElement>('[data-stance]'))) el.onclick = () => { g.setStance(s, el.dataset.stance as Stance); this.lastSel = ''; };
       const ps = $('#sp-possess', p); if (ps) ps.onclick = () => this.possessSelected();
@@ -560,6 +561,7 @@ export class Hud {
     }
     $('#wave').textContent = g.waves.freeplay ? `Freeplay ${g.waves.current}` : `${g.waves.current}/${g.waves.total}`;
     $('#wave').parentElement!.classList.toggle('freeplay', g.waves.freeplay);
+    { const ph = g.dayMix.phase, el = document.getElementById('clock-stat'); if (el && el.dataset.ph !== ph) { el.dataset.ph = ph; el.innerHTML = `${PHASE_ICON[ph]} <b>${PHASE_NAME[ph]}</b>`; } } // GMMG-48
     const next = g.waves.next;
     const planned = !g.waves.active ? g.waves.plan(g) : null;
     $('#wave-info').textContent = g.waves.active ? `${g.waves.remainingToSpawn} incoming · ${g.enemies.length} on field${g.allies.length ? ` · 🌀${g.allies.length} hypnotized` : ''}` : planned ? `Next: ${describePlan(planned)}` : next ? `Next: ${describeWave(next)}` : 'All waves cleared';
@@ -603,7 +605,7 @@ export class Hud {
     ob.classList.toggle('ready', farms >= 2 && workers > 0);
     ob.title = `Farms: ${farms} · Farmhands: ${workers}. A Farmhand walks over and packs the farms into a tight grid near their centre, freeing build space.`;
     $('#mode-hint').textContent = this.view.placing ? `Placing ${towerById(this.view.placing).name}: click open ground — green = OK, red = blocked (Shift = keep placing, Esc/right-click = cancel)`
-      : this.view.deploying ? `Deploy ${unitById(this.view.deploying).name}: click where the drop pod should land`
+      : this.view.deploying ? `Deploy ${unitById(this.view.deploying).name}: click where ${unitById(this.view.deploying).flies ? 'it should fly' : 'the drop pod should land'}`
       : this.view.power === 'mac' ? 'Orbital Barrage: click a lane — the strike runs along the road (Esc cancels)'
       : this.view.power === 'heal' ? 'Heal Drop: click to drop a medical canister on your troops / towers / base'
       : this.view.rallyFor ? 'Click to set the Barracks rally point'

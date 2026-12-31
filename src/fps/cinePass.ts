@@ -1,6 +1,6 @@
-// t252 the camera's own effects on High and Ultra, between the world and the weapon in your hands (so the gun stays sharp):
+// t259 the camera's own effects on High and Ultra, between the world and the weapon in your hands (so the gun stays sharp):
 //  - God rays: sunlight scattered in the air, screen space. A half-size buffer marches from every pixel towards the sun and counts how much open
-//    sky it passes, so towers, palms and the fort's edges cut dark shafts into the glow. Strength and colour follow the hour (sunLook.ts).
+//    sky it passes, so towers, palms and the fort's edges cut dark shafts into the glow. Strength and colour follow the sun through the day.
 //  - Depth of field: only while you aim down the sights (and for cinematics through `focus`). What the sights rest on is sharp, what is right in
 //    front of you and far behind it goes soft.
 //  - Motion blur: from how the camera turned since the last frame. Off unless switched on.
@@ -47,7 +47,7 @@ void main() {
   gl_FragColor = c;
 }`;
 
-export interface CineOpts { rays: boolean; dof: boolean; motion: boolean; /** ambient occlusion's depth picture, when there is one */ depth: () => THREE.Texture | null; sun: THREE.Vector3; colour: THREE.Color; strength: number }
+export interface CineOpts { rays: boolean; dof: boolean; motion: boolean; /** ambient occlusion's depth picture, when there is one */ depth: () => THREE.Texture | null; sun: THREE.Vector3; colour: THREE.Color; strength: () => number }
 export class CinePass extends Pass {
   /** 0..1 how soft things out of focus get; metres to what is in focus (0 = whatever is in the middle of the screen) */
   dof = 0; focus = 0;
@@ -67,7 +67,7 @@ export class CinePass extends Pass {
     // the turn of the camera only: a step sideways would need every object's own speed
     this.r.extractRotation(cam.matrixWorld).invert(); this.m.multiplyMatrices(cam.projectionMatrix, this.r); let shut = 0;
     if (o.motion && this.seen) { (M.uBack.value as THREE.Matrix4).copy(this.m).invert().premultiply(this.last); shut = 0.5; } this.last.copy(this.m); this.seen = true;
-    const face = this.f.dot(o.sun), ray = o.rays && o.strength > 0 ? o.strength * THREE.MathUtils.smoothstep(face, 0.25, 0.7) : 0, dof = o.dof && depth ? this.dof : 0;
+    const face = this.f.dot(o.sun), ray = o.rays && o.sun.y > 0.01 ? o.strength() * THREE.MathUtils.smoothstep(face, 0.25, 0.7) : 0, dof = o.dof && depth ? this.dof : 0;
     Object.assign(this.info, { ray: +ray.toFixed(3), dof: +dof.toFixed(3), blur: shut }); if (!ray && dof < 0.01 && !shut) return;
     for (const u of [M, R]) { u.tDiffuse.value = read.texture; u.tDepth.value = depth ?? this.black; u.uHasDepth.value = depth ? 1 : 0; u.uAspect.value = cam.aspect; }
     if (ray) { this.v.setFromMatrixPosition(cam.matrixWorld).addScaledVector(o.sun, cam.far * 0.5).project(cam); (R.uSunUv.value as THREE.Vector2).set(this.v.x * 0.5 + 0.5, this.v.y * 0.5 + 0.5); this.quad.material = this.rays; renderer.setRenderTarget(this.half); this.quad.render(renderer); }

@@ -19,15 +19,15 @@ interface Built { kit: Kit; cx: number; cy: number; y: number; reach: number; ux
 export function osmBuildings(blocks: OsmBlock[], S: number, mapW: number, mapH: number, gh: (x: number, y: number) => number, photo: THREE.Texture | null): OsmSet {
   const group = new THREE.Group(), q = antiTileQuality(), st = { blocks: 0, tris: 0, kinds: {} as Record<string, number> }; group.name = 'osm_buildings'; let pav = 0;
   const place = (o: THREE.Object3D, p: Built) => { const ux = p.ux ?? 1, uz = p.uz ?? 0; o.position.set(p.cx * S, p.y, p.cy * S); o.rotation.y = Math.atan2(-uz, ux); };
-  for (const b of blocks) {
+  for (const [bi, b] of blocks.entries()) {
     st.kinds[b.kind] = (st.kinds[b.kind] ?? 0) + 1; st.blocks++; if (b.kind === 'pavilion' || b.kind === 'hall') pav++;
     const no = pav, build = (lod: number): Built => {
       if (b.kind === 'ruin') return ruinKit(b, S, gh, lod); if (b.kind === 'magazine') return magazineKit(b, S, gh, lod); if (b.kind === 'battery') return batteryKit(b, S, gh, lod);
       const p = pavilionKit(b, S, gh, lod, q, no); if (b.kind === 'hall') hallWalls(p.kit, b, S, p, lod); return p;
     };
     const far = build(1), fm = far.kit.mesh(q, 'osm_' + b.kind); st.tris += far.kit.tris;
-    if (q <= 0) { place(fm, far); group.add(fm); } else {
-      const near = build(0), lod = new THREE.LOD(); st.tris += near.kit.tris; place(lod, near);
+    if (q <= 0) { place(fm, far); fm.userData.osm = bi; group.add(fm); } else {
+      const near = build(0), lod = new THREE.LOD(); st.tris += near.kit.tris; place(lod, near); lod.userData.osm = bi; // which block it stands for (blocks3d.ts)
       lod.addLevel(near.kit.mesh(q, 'osm_' + b.kind), 0); lod.addLevel(fm, near.reach + (q > 1 ? 36 : 24), 0.06); group.add(lod);
     }
     if (b.kind === 'battery') { // its deck wears the same aerial photo as the 2D map

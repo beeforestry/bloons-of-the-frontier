@@ -3,8 +3,10 @@
 // angle x height by art_src/bramble_skin.py (same numbers there: PROF, YAW, PITCH, atlas boxes); everything else is built here.
 // The mob is skinned (2 draws + the eye) on plain named bones. Object3D.clone(true) shares a skeleton between clones, so `poseBramble` gives each
 // clone its own on first use; until then a clone simply stands in its rest pose. Faces +x, tail tip 0.25 over y = 0.
+import { curve as along } from './attackMoves';
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
+import { solidPart } from './glbModels';
 
 type V3 = THREE.Vector3; type UV = [number, number];
 type Bind = (p: V3, t: number) => [number, number, number]; // bone a, bone b, share of b
@@ -173,7 +175,7 @@ function build(map: THREE.Texture): THREE.Group {
   return root;
 }
 
-export interface BramblePose { t: number; /** 0..1 how fast it drifts */ go: number; /** 0..1..0 claw swipe */ bite: number; /** 0..1..0 lifting and releasing a balloon */ toss: number; /** 0..1..0 raising both arms to call vines out of the ground */ cast: number; hurt?: number }
+export interface BramblePose { t: number; /** 0..1 how fast it drifts */ go: number; /** 0..1..0 claw swipe */ bite: number; /** 0..1..0 lifting and releasing a balloon */ toss: number; /** 0..1..0 raising both arms to call vines out of the ground */ cast: number; hurt?: number; /** t257: each vine arm's lash, -0.5 drawn back .. 1.4 across */ whip?: readonly [number, number] }
 type Nodes = Record<string, THREE.Object3D>;
 interface Rig { n: Nodes; bomb: THREE.Mesh | null; toss: number; claw: THREE.Object3D[][]; tip: THREE.Object3D[][]; tail: THREE.Object3D[]; rag: THREE.Object3D[]; arm: THREE.Object3D[]; fore: THREE.Object3D[]; hand: THREE.Object3D[] }
 const RIG = new WeakMap<THREE.Object3D, Rig>(), Q = new THREE.Quaternion(), REV = CLAWS.map(([a]) => HANDS.map((h) => h.s.clone().multiplyScalar(Math.cos(a)).addScaledVector(h.f, -Math.sin(a)).normalize())); // the axis each claw opens around
@@ -186,8 +188,11 @@ function rig(m: THREE.Object3D): Rig | null {
   const L = (p: string, c: number) => Array.from({ length: c }, (_, i) => n[p + i]), r: Rig = { n, bomb: null, toss: 0, claw: [0, 1, 2].map((i) => L('claw' + i, 3)), tip: [0, 1, 2].map((i) => L('tip' + i, 3)), tail: L('tail', 5), rag: L('rag', 4), arm: L('arm', 3), fore: L('fore', 3), hand: L('hand', 3) }; RIG.set(m, r); return r;
 }
 /** Float, drift, look around, claw, lift a balloon, call vines. */
+const WHIP = [[0, 0], [0.035, -0.45], [0.09, 1.45, 1], [0.18, 1.25], [0.55, 0]] as const;
+/** t257: one arm lashes across, the other follows; `coil` = drawn back for the next. */
+export function brambleWhip(p: number, side: number, coil: number): [number, number] { const f = (late: number) => along(WHIP, p - late) * (1 - coil) - 0.55 * coil, a = f(0), b = f(0.09); return side > 0 ? [a, b] : [b, a]; }
 export function poseBramble(m: THREE.Object3D, p: BramblePose): void {
-  const r = RIG.get(m) ?? rig(m); if (!r) return; const { n } = r, t = p.t, go = p.go, bite = p.bite, toss = p.toss, cast = p.cast, hurt = p.hurt ?? 0, sin = Math.sin, br = sin(t * 1.35);
+  const r = RIG.get(m) ?? rig(m); if (!r) return; const { n } = r, t = p.t, go = p.go, W = p.whip, bite = W ? Math.max(0, Math.min(1, Math.max(W[0], W[1]))) : p.bite, toss = p.toss, cast = p.cast, hurt = p.hurt ?? 0, sin = Math.sin, br = sin(t * 1.35);
   n.body.position.y = BONES[0][2].y + sin(t * 1.7) * 0.055 + 0.1 * cast + 0.05 * toss; n.body.position.x = 0.22 * bite - 0.12 * hurt; n.body.rotation.set(sin(t * 0.9) * 0.05, 0.22 * sin(bite * 2.4) + 0.05 * sin(t * 0.6), -0.34 * go - 0.22 * bite + 0.16 * cast + 0.05 * toss + 0.24 * hurt + 0.03 * br);
   n.head.rotation.set(0.05 * sin(t * 0.73) - 0.08 * toss + 0.12 * hurt * sin(t * 40), 0.1 * sin(t * 0.47) * (1 - bite), 0.2 * go + 0.1 * bite + 0.12 * cast + 0.1 * toss); // keeps looking ahead while the body leans
   { // eye: holds, then jumps to another spot
@@ -198,7 +203,7 @@ export function poseBramble(m: THREE.Object3D, p: BramblePose): void {
   for (let i = 0; i < 3; i++) {
     const q = i === 1 ? -1 : 1, w = sin(t * 1.25 + i * 1.9), w2 = sin(t * 1.6 + i * 2.6), T = i === 1 ? toss : 0, C = i < 2 ? cast : 0, back = 0.5 * go;
     if (i < 2) { // up = -q around x, forward = +q around y
-      const S = i ? bite : bite * 0.75; r.arm[i].rotation.set(-q * (0.07 * w + 0.75 * C + 0.42 * T + 0.3 * S - 0.1 * go), q * (-back + 1.05 * S + 0.15 * C - 0.1 * T + 0.05 * w2), 0);
+      const S = W ? W[i] : i ? bite : bite * 0.75; r.arm[i].rotation.set(-q * (0.07 * w + 0.75 * C + 0.42 * T + 0.3 * S - 0.1 * go), q * (-back + 1.05 * S + 0.15 * C - 0.1 * T + 0.05 * w2), 0);
       r.fore[i].rotation.set(-q * (0.09 * w2 + 0.75 * C + 1.35 * T - 0.35 * S), q * (0.06 * w + 0.55 * S - 0.35 * back - 0.3 * T), 0.35 * T + 0.3 * C); r.hand[i].rotation.set(-q * (0.1 * w - 0.3 * go + 0.25 * C), q * 0.35 * S, 0.12 * w2 + 0.3 * C - 0.3 * S);
     } else { r.arm[2].rotation.set(0.08 * w, 0.1 * w2, 0.1 * w - 0.3 * go + 0.75 * bite + 0.5 * cast - 0.15 * toss); r.fore[2].rotation.set(0, 0.12 * w, 0.12 * w2 - 0.25 * go + 0.2 * bite + 0.4 * cast); r.hand[2].rotation.set(0, 0, 0.14 * w - 0.35 * bite); }
     const open = 0.55 * C + 0.75 * T + (1.9 * bite * (1 - bite) + 0.08 * bite); for (let k = 0; k < 3; k++) { const f = 0.14 * sin(t * 1.8 + i * 2.1 + k * 1.3) - open, X = REV[k][i]; r.claw[i][k].quaternion.setFromAxisAngle(X, f); r.tip[i][k].quaternion.setFromAxisAngle(X, 0.14 * sin(t * 1.8 + i * 2.1 + k * 1.3 - 0.7) - open * 0.8); }
@@ -287,7 +292,7 @@ export class Vines3d {
     const net = new THREE.MeshBasicMaterial({ map: this.T.shield, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), sg = shieldGeo(); this.fade = new THREE.InstancedBufferAttribute(new Float32Array(MAXW * 3), 3); sg.setAttribute('aFade', this.fade); // opacity, share of the picture used, where it starts
     net.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFade; varying float vFade;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvFade = aFade.x; vMapUv.x = vMapUv.x * aFade.y + aFade.z;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFade; diffuseColor.rgb *= vec3(1.0, 1.35, 0.85);'); };
     this.glow = inst(sg, net, MAXW, false, false); this.glow.renderOrder = 3;
-    void bombSkin().then(() => { if (this.dead) return; this.ball = inst(bombGeo(), bombMat!, MAXB, true); this.fire = inst(fireGeo(), fireMat!, MAXB, false, false); });
+    void bombSkin().then(() => { if (this.dead) return; this.ball = inst(bombGeo(), bombMat!, MAXB, true); void solidPart('vine_bomb').then((q) => { if (!q || this.dead) return; const old = this.ball!; this.ball = inst(q.geometry, q.material, MAXB, true); this.scene.remove(old); old.dispose(); }); this.fire = inst(fireGeo(), fireMat!, MAXB, false, false); });
   }
   sync(walls: VWall[], bombs: VBomb[], roads: VRoad[], S: number, time: number, h: (x: number, y: number) => number): void {
     this.syncWalls(walls, S, time, h); this.syncBombs(bombs, S, time); this.syncRoads(roads, S, time, h);

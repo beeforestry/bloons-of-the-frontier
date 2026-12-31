@@ -460,3 +460,54 @@ No GLB was generated, so this run went to the fallback.
 - `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS.
 - `tests/e2e_depot1228.py`: PASS on El Morro and Isla de Cabras, tiers 0/1/2; correct GLB, seated on the ground, accents on their mounting pads, 0 console errors.
 - Core `e2e_t53` and `e2e_t97`: PASS (t53 passed on retry after a timeout clicking the possess button).
+
+
+## 2026-12-29 — (a) Effects, first deploy: pooled fire, smoke, sparks and lightning (shipped)
+
+**What shipped.** Merged the saved work from `feat/effects-a` onto current main, keeping Claude's graphics settings. Explosions in first person and on the map now have animated fireballs, rising smoke, embers, ground shock rings and fading scorch marks. Lightning is branched, wall hits and critical hits throw sparks, and burning enemies carry animated flames. Claude had not shipped an equivalent unified effects system.
+- Cached the deterministic noise fields used to generate the procedural textures. Previously every pixel regenerated its noise lattices, causing a long stall.
+- Particle caps: first person 1,400 / 800 / 380 (high / medium / low); phones use at most medium, and disabling full particles uses low. Map: 700, or 260 on mobile, low quality or heavy waves.
+- Reduce flashing dims bright effects and stops electric-arc flicker.
+- Strictly cosmetic; gameplay unchanged. Procedural textures only, no new third-party assets.
+
+**TRELLIS.2 / HF_TOKEN.** Not checked and not used; HF_TOKEN was not used because the effects queue takes priority.
+
+**Claude since 2026-12-25.** Many survival, enemy, tower and art updates, including Bramblehead vine barriers, Worm King, Rift Lancers, new balloons, nine tower upgrade paths, the Bulwark tank and the Tidebreaker battleship. Recent graphics work (#89–#92): graphics menu, adaptive resolution, displaced cliffs and dunes, instanced rocks, morning and sunset lighting, and puddles. Claude's open work includes crowd navigation (PR #95), craters (#94), Jolt destruction (#93), camera post-processing (`feat/graphics-5`) and light unit models (`feat/units-from-above`, `feat/units-3d-trial`).
+
+**Instagram reel tech systems.**
+- (a) Effects — first deploy shipped; **not DONE** until the remaining effects below are covered.
+- (b) Recast Navigation — done/in progress by Claude (existing first-person navmesh; Detour Crowd in PR #95).
+- (c) Terrain and vegetation — done/in progress by Claude (#90 relief, rocks; #91–#92 lighting and puddles).
+- (d) Destructible terrain — done/in progress by Claude (PR #94 craters).
+- (e) Jolt Physics — done/in progress by Claude (existing Jolt debris; PR #93 collapsing walls and structures).
+
+### (a) Effects — continue
+Remaining effects to bring onto the same pooled system: bee drones/stings, glue/goo, frost/ice, poison/acid/bile, healing/buffs, shields and vine barriers, webs, worm swarm bursts, boss deaths/abilities, tower place/upgrade, coin pickup, EMP, stim, reactor/orbital plasma, water splashes, dust (other than explosion dust), death effects, and dragon fire breath if dragons exist.
+
+**Tests.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/e2e_effects1229.py`: desktop El Morro and mobile Isla de Cabras PASS. Core `e2e_t53` and `e2e_t97`: PASS.
+
+**Ideas for next time.** Continue (a) with balloon pops, bomb balloons and muzzle flashes, while avoiding overlap with Claude's active branches.
+
+## 2026-12-30 — (a) Effects, second deploy: balloon pops, muzzle flashes, tracers and impacts (shipped)
+
+**What shipped.** Every balloon type and layer now pops through the existing pooled effects, on both the 2D map and in first person: a burst in the balloon's color, rubber shreds and confetti, with metal sparks for lead and chips for ceramic. Destroyed bomb balloons use the existing explosion effect. Towers and troops use pooled star muzzle flashes and tracers; the player's own first-person star flash is reused without duplication. Bullet impacts also use the pooled system. Effects respect Reduce flashing and the existing particle caps. Procedural and strictly cosmetic; no gameplay changes.
+- Main: `029dad3`; gh-pages: `4b2df52`; live bundle: `assets/index-D7Mxohw6.js`. Live site and bundle return 200. Previous hashed bundles and `.nojekyll` preserved.
+- Live screenshot: `/workspace/bof_shots/2026-12-30/live_map_balloon_pops.png`.
+
+**TRELLIS.2 / HF_TOKEN.** Quota not checked and not used; HF_TOKEN was not used because the effects queue takes priority.
+
+**Claude since 2026-12-29 ~07:56 UTC.** MapSynth ground detail, top-down units (#96), survival landing spot and Shield Warden shield (#97), mob shadows (#98), Jolt destruction (#93), craters (#94), the flying Skyranger Gunship (#99), tactical autopilot (#100), mobile survival and multiplayer fixes, and the day/night cycle.
+
+**Tests.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/e2e_effects1230.py`: desktop El Morro and mobile Isla de Cabras PASS. Core `e2e_t53` (with `--no-shots`, after a first-person screenshot timeout) and `e2e_t97`: PASS.
+
+**Instagram reel tech systems.**
+- (a) Effects — second deploy shipped; **not DONE** until the remaining effects below are covered.
+- (b) Recast Navigation — done/in progress by Claude.
+- (c) Terrain and vegetation — done/in progress by Claude.
+- (d) Destructible terrain — done/in progress by Claude.
+- (e) Jolt Physics — done/in progress by Claude.
+
+### (a) Effects — continue
+Remaining effects to bring onto the same pooled system: bee drones/stings, glue/goo, frost/ice, poison/acid/bile, healing/buffs, shields and vine barriers, webs, worm swarm bursts, boss deaths/abilities, tower place/upgrade, coin pickup, EMP, stim, reactor/orbital plasma, water splashes, dust (other than explosion dust), death effects, and dragon fire breath if dragons exist.
+
+**Ideas for next time.** Continue (a) with frost/ice, poison/acid/bile and glue/goo, or with tower placement, upgrades and coin pickups. Avoid overlapping Claude's `feat/hive-attacks` branch when working on bees.

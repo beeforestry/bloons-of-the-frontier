@@ -156,7 +156,8 @@ export class Vines {
     const g = this.g, r = e.hunt ? this.px(VINE.blastM) : VINE.td.blast; if (!e.alive || g.isClient) return; this.stats.bursts++;
     if (e.hunt) g.overrun?.powers?.strike(VINE.dmg * Math.min(2.5, e.ov.biteK ?? 1), (o, b) => dist(o, e) < r + b && Math.abs(standH(g.map, o.x, o.y) + 1 - (e.ov.alt ?? 0)) < 4, { x: e.x, y: e.y, k: 'blast', e });
     else g.hurtFriendlies(e.x, e.y, r, VINE.td.dmg);
-    g.fx({ kind: 'boom', x: e.x, y: e.y, r, dur: 0.45 }); g.shock(e.x, e.y, r * 1.2, 0.25); g.sfx('explosion', e.x, e.y); this.gone(e);
+    g.fx({ kind: 'boom', x: e.x, y: e.y, r, dur: 0.45, balloon: e.data.id });
+    g.recordCombat({ type: 'pop', x: e.x, y: e.y, kind: e.data.id + ':burst', color: e.data.color, ...(e.ov.alt != null ? { alt: e.ov.alt } : {}) }); g.shock(e.x, e.y, r * 1.2, 0.25); g.sfx('explosion', e.x, e.y); this.gone(e);
   }
 
   // ------------------------------------------------------------------ minds

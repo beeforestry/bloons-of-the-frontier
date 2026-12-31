@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { CreatureOpts } from './creature';
 import { remakeCreature } from './trooper3d';
+import { BEND_GLSL, bendUniforms, newBend, type BodyKind } from './attackBend';
 
 export interface WalkBox { h: number; x: number; z: number }
 export const walkInfo = { materials: 0 };
@@ -16,16 +17,16 @@ export function walkBox(geos: THREE.BufferGeometry[]): WalkBox {
 }
 const f = (n: number) => n.toFixed(4);
 /** Clone `mat` with the leg warp. biped = two legs under the body (no side mask). */
-export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): THREE.Material {
-  if (mat.userData.creature) { walkInfo.materials++; return remakeCreature(mat.userData.creature as CreatureOpts); } // t201: rigged in the mesh
-  const m = mat.clone(), u = { value: 0 }; m.userData.walkU = u; walkInfo.materials++;
+export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false, kind: BodyKind = biped ? 1 : 0): THREE.Material {
+  if (mat.userData.creature) { walkInfo.materials++; const c = remakeCreature(mat.userData.creature as CreatureOpts); (c.userData.bend as ReturnType<typeof newBend>).box.value.set(box.x, box.h, 'skin' in (mat.userData.creature as object) ? 3 : kind); return c; } // t201: rigged in the mesh
+  const m = mat.clone(), u = { value: 0 }, bend = newBend(); bend.box.value.set(box.x, box.h, kind); m.userData.walkU = u; m.userData.bend = bend; walkInfo.materials++;
   const top = box.h * (biped ? 0.4 : 0.48);
   const amp = (biped ? 0.16 : 0.13) * box.z, lift = box.h * (biped ? 0.06 : 0.1);
   const prev = mat.onBeforeCompile?.bind(mat), key = `walk${biped ? 'b' : 'm'}${f(top)}${f(amp)}`;
   m.onBeforeCompile = (sh, r) => {
     prev?.(sh, r);
-    sh.uniforms.uWalkU = u; const uc = { value: 0 }; sh.uniforms.uCripple = uc; m.userData.crippleU = uc;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWalk; uniform float uWalkU;\nattribute float aCripple; uniform float uCripple; varying float vCripple;')
+    sh.uniforms.uWalkU = u; Object.assign(sh.uniforms, bendUniforms(bend)); const uc = { value: 0 }; sh.uniforms.uCripple = uc; m.userData.crippleU = uc;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWalk; uniform float uWalkU;\nattribute float aCripple; uniform float uCripple; varying float vCripple;\n' + BEND_GLSL).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = bofAtk(objectNormal, position, 0.0);')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   float wph = uWalkU + aWalk;
@@ -42,6 +43,7 @@ export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): 
   float cr = max(aCripple, uCripple); vCripple = cr * hw;
   transformed.xz *= 1.0 - 0.62 * cr * hw;
   transformed.y *= 1.0 - 0.45 * cr * hw;
+  transformed = bofAtk(transformed, position, 1.0); // t257
 }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCripple;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.2, 0.16), vCripple * 0.85);');
@@ -53,6 +55,7 @@ export function walkMaterial(mat: THREE.Material, box: WalkBox, biped = false): 
 export const WALK_GLB: Record<string, 'many' | 'biped'> = {
   bug_scavenger: 'many', bug_hunter: 'many', bug_charger: 'many', bug_brood: 'many', bug_ironback: 'many', bug_warden: 'many', bug_apiarist: 'biped',
   bug_titan: 'many', boss_scarab: 'many', boss_leviathan: 'many', boss_dreadnought: 'biped',
+  'solid/bug_titan': 'many', 'solid/boss_scarab': 'many', 'solid/boss_leviathan': 'many', 'solid/boss_dreadnought': 'biped', // t253
   bile_titan_trellis: 'many', boss_scarab_trellis: 'many', boss_leviathan_trellis: 'many', boss_dreadnought_trellis: 'biped',
 };
 /** Metres walked per full gait cycle for a model drawn at scale k. */

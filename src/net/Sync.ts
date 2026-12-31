@@ -11,7 +11,9 @@
 //    meant for one player) are sent immediately as reliable messages.
 // Single player never constructs this class, so it is completely unaffected.
 // =============================================================================
+import { isLevi } from '../game/leviathan';
 import { charmFx, type CharmFx } from '../game/charmPowers';
+import { actHit } from '../game/acts';
 import { ENEMIES } from '../data/enemies';
 import type { DayTime } from '../data/daytime';
 import type { Game, PingKind } from '../game/Game';
@@ -245,6 +247,8 @@ export class Sync {
       const a0 = args[0];
       if (name === 'possessCtl') return (a0 instanceof Unit && a0.squad.owner === pid) || (a0 instanceof Enemy && a0.turnedBy === pid) ? null : 'You can only control your own survivor or monster';
       if (['useAbility', 'setTargeting', 'setStance'].includes(name)) return a0 instanceof Squad && a0.owner === pid ? null : 'Not your unit';
+      // Parked Raider Buggies / Bulwark Scorpions: climb into / out of your own survivor only (the host decides, one driver per vehicle)
+      if (name === 'toggleVehicle') return a0 instanceof Unit && a0.squad.owner === pid ? null : 'You can only use your own vehicle';
       return 'Not available in Overrun';
     }
     if (!this.coop) {
@@ -493,9 +497,19 @@ export class Sync {
     if (this.snapT <= 0 && this.net.conns.size) { this.snapT = 1 / (this.net.conns.size > 3 ? SNAP_HZ_BIG : SNAP_HZ); this.broadcastSnap(); }
   }
   private r1 = (n: number) => Math.round(n * 10) / 10;
+  /** t258: a big base is hundreds of rows, 15 times a second to every guest. Over 80 towers the whole list goes once a second or when one
+   *  is gone, and only the rows that changed in between. */
+  private towRows = new Map<number, string>(); private towN = 0;
+  private towerRows(all: unknown[][]): { T: unknown[][] } | { TD: unknown[][] } {
+    if (all.length <= 80) { this.towRows.clear(); this.towN = 0; return { T: all }; }
+    const out: unknown[][] = [], next = new Map<number, string>(); let known = 0;
+    for (const row of all) { const id = row[0] as number, k = JSON.stringify(row), was = this.towRows.get(id); next.set(id, k); if (was !== undefined) known++; if (was !== k) out.push(row); }
+    const full = this.towN++ % (this.net.conns.size > 3 ? SNAP_HZ_BIG : SNAP_HZ) === 0 || known < this.towRows.size; // or one was sold
+    this.towRows = next; return full ? { T: all } : { TD: out };
+  }
   private broadcastSnap() {
     const g = this.g, r1 = this.r1;
-    const en = (e: Enemy) => [e.uid, e.data.id, e.lane, r1(e.progress), r1(e.lateral), r1(e.hp), Math.round(e.maxHp), r1(e.shield), (e.ally ? 1 : 0) | (e.atBase ? 2 : 0) | (e.shieldDown ? 4 : 0) | elemBits(e) | (e.hunt && e.legsBroken ? 512 : 0), r1(e.stunT), r1(e.slowT), r1(e.smokeT), r1(e.surgeT), e.bossPhase, r1(e.allyPower), Math.round(e.x), Math.round(e.y), e.hunt ? e.turnedBy + 2 : 0, r1(e.ang), e.possessedBy, ...(e.hunt && (e.turnedBy >= 0 || e.ov.alt != null) ? [e.ov.alt != null ? r1(e.ov.alt) : null, r2(e.slowAmt)] : [])];
+    const en = (e: Enemy) => [e.uid, e.data.id, e.lane, r1(e.progress), r1(e.lateral), r1(e.hp), Math.round(e.maxHp), r1(e.shield), (e.ally ? 1 : 0) | (e.atBase ? 2 : 0) | (e.shieldDown ? 4 : 0) | elemBits(e) | (e.hunt && e.legsBroken ? 512 : 0) | (e.hunt && e.biteN & 1 ? 1024 : 0), r1(e.stunT), r1(e.slowT), r1(e.smokeT), r1(e.surgeT), e.bossPhase, r1(e.allyPower), Math.round(e.x), Math.round(e.y), e.hunt ? e.turnedBy + 2 : 0, isLevi(e) ? Math.round(e.ang * 1000) / 1000 : r1(e.ang), e.possessedBy, ...(isLevi(e) ? [null, r2(e.slowAmt), r1(e.walked)] : e.hunt && (e.turnedBy >= 0 || e.ov.alt != null) ? [e.ov.alt != null ? r1(e.ov.alt) : null, r2(e.slowAmt)] : [])];
     const garCode = (u: Unit) => { const ga = u.garrison; if (!ga) return 0; if (ga instanceof Tower) return 't' + ga.uid; const i = g.envs.indexOf(ga as EnvStructure); return i >= 0 ? 'e' + i : 0; };
     const base = {
       t: 's', tm: r1(g.time), st: g.state, sp: g.speed, pa: g.paused ? 1 : 0,
@@ -505,8 +519,8 @@ export class Sync {
       E: [...g.enemies.filter((e) => e.alive).map(en), ...g.allies.filter((e) => e.alive).map(en)],
       // t107: death events since the last snapshot (cosmetic: clients replay the break-apart locally)
       DE: g.deaths.filter((d) => d.seq > this.deSent).slice(-30).map((d) => [d.uid, d.id, DEATH_CAUSES.indexOf(d.cause), r2(d.dx), r2(d.dy), (d.layer ? 1 : 0) | (d.shatter ? 2 : 0) | (d.boss ? 4 : 0), Math.round(d.x), Math.round(d.y), r2(d.ang)]),
-      T: g.towers.filter((t) => t.alive).map((t) => [t.uid, t.data.id, t.cell.c, t.cell.r, t.tier, t.owner, t.targeting, r1(t.health.hp), r1(t.disabledT), r1(t.abilityCd), t.sweep ? 1 : t.nukeT > NUKE.fall / 2 ? 2 : 0, t.farm?.crates ?? 0, t.possessedBy, r1(t.aim), Math.round(t.x), Math.round(t.y), t.fused ? 1 : 0, upKey(t.up), t.invested]),
-      S: g.squads.filter((s) => s.alive).map((s) => [s.uid, s.data.id, s.owner, s.stance, s.targeting, Math.round(s.rally.x), Math.round(s.rally.y), s.units.filter((u) => u.alive).map((u) => [u.uid, u.index, Math.round(u.x), Math.round(u.y), r1(u.health.hp), u.stars, garCode(u), u.dropT > 0 ? 1 : 0, u.possessedBy, ...(u.manual ? [r2(u.manual.aim), u.manual.lamp === false ? 1 : 0] : [])]), (s.auto ? 1 : 0) | (s.manual ? 2 : 0), s.autoTask]),
+      ...this.towerRows(g.towers.filter((t) => t.alive).map((t) => [t.uid, t.data.id, t.cell.c, t.cell.r, t.tier, t.owner, t.targeting, r1(t.health.hp), r1(t.disabledT), r1(t.abilityCd), t.sweep ? 1 : t.nukeT > NUKE.fall / 2 ? 2 : 0, t.farm?.crates ?? 0, t.possessedBy, t.possessedBy >= 0 ? r1(t.aim) : 0, Math.round(t.x), Math.round(t.y), t.fused ? 1 : 0, upKey(t.up), t.invested])),
+      S: g.squads.filter((s) => s.alive).map((s) => [s.uid, s.data.id, s.owner, s.stance, s.targeting, Math.round(s.rally.x), Math.round(s.rally.y), s.units.filter((u) => u.alive).map((u) => [u.uid, u.index, Math.round(u.x), Math.round(u.y), r1(u.health.hp), u.stars, garCode(u), u.dropT > 0 ? 1 : 0, u.possessedBy, ...(u.manual ? [r2(u.manual.aim), u.manual.lamp === false ? 1 : 0] : [])]), (s.auto ? 1 : 0) | (s.manual ? 2 : 0), s.autoTask, ...(s.off.x || s.off.y ? [s.off.x, s.off.y] : [])]),
       B: g.buildings.filter((b) => b.alive).map((b) => [b.isHQ ? -1 : b.pad!.index, b.data.id, b.tier, r1(b.health.hp), b.build ? [r1(b.build.t), b.build.dur, b.build.to] : 0, b.queue.map((q) => [q.unitId, r1(q.t), q.dur, q.held]), Math.round(b.rally.x), Math.round(b.rally.y), b.owner]),
       X: g.barriers.filter((b) => b.alive).map((b) => [b.uid, b.data.id, Math.round(b.x), Math.round(b.y), b.lane, r1(b.hp), b.owner, upKey(b.up)]),
       P: g.pickups.filter((p) => p.alive).map((p) => [p.uid, Math.round(p.x), Math.round(p.y), p.value, p.kind]),
@@ -521,6 +535,7 @@ export class Sync {
       ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}), ...(g.rifts.tracks.length ? { RT: g.rifts.snapTracks() } : {}),
       ...(g.webs.shots.length || g.webs.ties.length ? { WB: g.webs.snap() } : {}),
       AL: [...this.allowAlly].filter(([, v]) => v).map(([k]) => k),
+      ...this.blockSnap(),
       PV: g.parked.map((p) => [p.id, p.kind, Math.round(p.x), Math.round(p.y), r1(p.ang), r1(p.hp)]),
     };
     this.deSent = g.deathSeq;
@@ -538,7 +553,8 @@ export class Sync {
     this.last = s; this.snaps++;
     g.syncing = true;
     try {
-      g.speed = s.sp as number; g.paused = !!s.pa; // host pause freezes every mirror
+      g.speed = s.sp as number; g.paused = !!s.pa;
+      if (typeof s.tm === 'number') g.time = s.tm; // GMMG-48: the host's clock drives the day/night cycle everywhere // host pause freezes every mirror
       const [wi, wa, wf, cd, wLeft] = s.w as number[];
       g.waves.index = wi; g.waves.active = !!wa; g.waves.freeplay = !!wf; this.waveCountdown = cd;
       g.waves.remoteLeft = wLeft ?? 1; // older hosts: never offer the early call
@@ -559,8 +575,9 @@ export class Sync {
       this.allowAlly.clear(); for (const p of s.AL as number[]) this.allowAlly.set(p, true);
       if (s.V) this.vs = s.V as Versus['s'];
       if (Array.isArray(s.DE)) this.replayDeaths(s.DE as unknown[][]); // t107 (before the vanished enemies are dropped)
+      if (s.BK) g.blocks.apply(s.BK); if (s.BF) g.blocks.load(s.BF); if (s.CR) g.craters.load(s.CR); // before the towers: one may stand where a structure used to be
       this.syncEnemies(s.E as unknown[][]);
-      this.syncTowers(s.T as unknown[][]);
+      if (s.T) this.syncTowers(s.T as unknown[][]); else this.syncTowers(s.TD as unknown[][], true);
       this.syncSquads(s.S as unknown[][]);
       if (s.PV) g.parked = (s.PV as [number, string, number, number, number, number][]).map(([id, kind, x, y, ang, hp]) => ({ id, kind, x, y, ang, hp }));
       this.syncBuildings(s.B as unknown[][]);
@@ -584,13 +601,14 @@ export class Sync {
     for (const row of DE) {
       const [uid, id, ci, dx, dy, fl, x, y, ang] = row as [number, string, number, number, number, number, number, number, number];
       const e = this.h2l.get(uid) as Enemy | undefined;
-      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4) });
+      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4), time: g.time, ...(e?.ov.alt != null ? { alt: e.ov.alt } : {}) });
     }
   }
+  private bitten = new WeakMap<Enemy, number>();
   private syncEnemies(E: unknown[][]) {
     const g = this.g, seen = new Set<number>();
     for (const row of E) {
-      const [uid, id, lane, prog, lat, hp, maxHp, sh, fl, stun, slow, smoke, surge, phase, ap, hx, hy, hunt, ang, pby, alt, slowK] = row as [number, string, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?, number?, (number | null)?, number?];
+      const [uid, id, lane, prog, lat, hp, maxHp, sh, fl, stun, slow, smoke, surge, phase, ap, hx, hy, hunt, ang, pby, alt, slowK, walked] = row as [number, string, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?, number?, (number | null)?, number?, number?];
       seen.add(uid);
       let e = this.h2l.get(uid) as Enemy | undefined;
       if (!e || !e.alive) {
@@ -600,8 +618,10 @@ export class Sync {
         if (e.data.vine === 'bomb') for (const o of g.enemies) if (o.data.id === 'bramble' && Math.hypot(o.x - hx, o.y - hy) < 60) o.tossT = 0.7; // t244
       }
       if (hunt && e.data.id !== id && ENEMIES[id]) { e.setType(ENEMIES[id]); e.hitFlash = 0.12; } // t230: a balloon lost a layer
+      if (walked != null) e.walked += (walked - e.walked) * (Math.abs(walked - e.walked) > 2 ? 1 : 0.25); // t258
       if (hunt) { // t78 Overrun monster: free-roaming, glide to the host position (your own turned monster is predicted)
-        e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow; if ((fl & 1) && !e.ally) { e.ally = true; e.allyPower = ap; g.allies.push(e); } // t236: guests see who was charmed
+        e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; if (sh > e.maxShield) e.maxShield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow; if ((fl & 1) && !e.ally) { e.ally = true; e.allyPower = ap; g.allies.push(e); } // t236: guests see who was charmed
+        { const b = fl & 1024 ? 1 : 0, was = this.bitten.get(e); if (was != null && was !== b && !(e.turnedBy === this.localPid && e.manual)) actHit(e, g.time); this.bitten.set(e, b); } // t257: guests see every bite, not only their own
         const mine = e.turnedBy === this.localPid && !!e.manual, off = Math.hypot(hx - e.x, hy - e.y), t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
         if (alt != null) { if (e.ov.alt == null || Math.abs(alt - e.ov.alt) > 7) e.ov.alt = alt; t.ta = alt; }
         if (e.turnedBy >= 0) { e.legsBroken = !!(fl & 512); if (slowK != null) e.slowAmt = slowK; } // or its own player would run ahead of the host's copy
@@ -611,7 +631,7 @@ export class Sync {
       }
       const ally = !!(fl & 1);
       if (ally && !e.ally) { e.ally = true; g.allies.push(e); g.fx({ kind: 'ring', x: e.x, y: e.y, r: 34, color: '#d86bff', dur: 0.6 }); }
-      e.maxHp = maxHp; e.hp = hp; e.shield = sh; e.atBase = !!(fl & 2); e.shieldDown = !!(fl & 4);
+      e.maxHp = maxHp; e.hp = hp; e.shield = sh; if (sh > e.maxShield) e.maxShield = sh; e.atBase = !!(fl & 2); e.shieldDown = !!(fl & 4);
       { const el = e.el; el.wet = fl & 8 ? 1 : 0; el.burn = fl & 16 ? 1 : 0; el.chill = fl & 32 ? 1 : 0; el.shock = fl & 64 ? 1 : 0; el.frozenT = fl & 128 ? 1 : 0; el.steamT = fl & 256 ? 1 : 0; }
       e.stunT = stun; if (slow > 0) e.slowT = Math.max(e.slowT, slow);
       e.smokeT = smoke; e.surgeT = surge; e.targetable = smoke <= 0; e.bossPhase = phase; e.allyPower = ap;
@@ -622,12 +642,12 @@ export class Sync {
     }
     for (const list of [g.enemies, g.allies]) for (const e of list) {
       const u = this.l2h.get(e);
-      if (e.alive && (u === undefined || !seen.has(u))) { e.alive = false; g.fx({ kind: 'pop', x: e.x, y: e.y, r: e.data.radius, color: e.data.color, dur: 0.3 } as never); if (u !== undefined) this.h2l.delete(u); }
+      if (e.alive && (u === undefined || !seen.has(u))) { e.alive = false; g.fx({ kind: 'pop', x: e.x, y: e.y, r: e.data.radius, color: e.data.color, dur: 0.3, ...(e.data.family === 'bloon' ? { balloon: e.data.id } : {}) } as never); if (u !== undefined) this.h2l.delete(u); }
     }
     g.enemies = g.enemies.filter((e) => e.alive && !e.ally);
     g.allies = g.allies.filter((e) => e.alive);
   }
-  private syncTowers(T: unknown[][]) {
+  private syncTowers(T: unknown[][], some = false) {
     const g = this.g, seen = new Set<number>();
     for (const row of T) {
       const [uid, id, c, r, , owner, targeting, hp, dis, acd, sweep, crates, pby, aim, tx, ty, fu, up, inv] = row as [number, string, number, number, number, number, Tower['targeting'], number, number, number, number, number, number, number, number?, number?, number?, string?, number?];
@@ -660,14 +680,14 @@ export class Sync {
       if (t.farm) t.farm.crates = crates;
       if (!(t.manual && pby === this.localPid)) { t.possessedBy = pby ?? -1; if (pby >= 0 && aim != null) t.aim = aim; }
     }
-    for (const t of [...g.towers]) { const u = this.l2h.get(t); if (u === undefined || !seen.has(u)) { g.grid.releaseOwner(t); t.remove(); if (u !== undefined) this.h2l.delete(u); } }
+    if (!some) for (const t of [...g.towers]) { const u = this.l2h.get(t); if (u === undefined || !seen.has(u)) { g.grid.releaseOwner(t); t.remove(); if (u !== undefined) this.h2l.delete(u); } }
     g.towers = g.towers.filter((t) => t.alive);
   }
   private syncSquads(S: unknown[][]) {
     const g = this.g, seen = new Set<number>();
     const allU = new Set<number>(); for (const row of S) for (const ur of (row[7] as unknown[][])) allU.add(ur[0] as number);
     for (const row of S) {
-      const [uid, id, owner, stance, targeting, rx, ry, units, af, atask] = row as [number, string, number, Squad['stance'], Squad['targeting'], number, number, unknown[][], number, string];
+      const [uid, id, owner, stance, targeting, rx, ry, units, af, atask, ox, oy] = row as [number, string, number, Squad['stance'], Squad['targeting'], number, number, unknown[][], number, string, number?, number?];
       seen.add(uid);
       let sq = this.h2l.get(uid) as Squad | undefined;
       const d = unitById(id);
@@ -678,6 +698,7 @@ export class Sync {
       sq.owner = owner; sq.targeting = targeting;
       sq.auto = !!(af & 1); sq.manual = !!(af & 2); sq.autoTask = atask ?? '';
       if (sq.stance !== stance) sq.stance = stance;
+      sq.off.x = ox ?? 0; sq.off.y = oy ?? 0; // beside another squad at the same post
       const moved = Math.hypot(sq.rally.x - rx, sq.rally.y - ry) > 4;
       if (moved && (sq.owner !== this.localPid || (sq.auto && !sq.manual))) { sq.rally = { x: rx, y: ry }; sq.waypoints = []; }
       const useen = new Set<number>();
@@ -756,6 +777,12 @@ export class Sync {
     for (const p of g.pickups) { const u = this.l2h.get(p); if (u === undefined || !seen.has(u)) p.alive = false; }
     g.pickups = g.pickups.filter((p) => p.alive);
   }
+  /** Walls and structures: what just broke (BK), and every couple of seconds all that is damaged (BF), for whoever joined late. Craters (CR) go whole, when they change and with BF. */
+  private blockSnap(): { BK?: unknown; BF?: unknown; CR?: unknown } {
+    const b = this.g.blocks, ev = b.drain(), full = this.blockN++ % 24 === 0, all = full ? b.state() : null, dug = this.g.craters.drain() ?? (full ? this.g.craters.state() : null);
+    return { ...(ev.length ? { BK: ev } : {}), ...(all ? { BF: all } : {}), ...(dug ? { CR: dug } : {}) };
+  }
+  private blockN = 0;
   private syncObstacles(O: number[]) {
     const g = this.g;
     O.forEach((hp, i) => { const o = g.obstacles[i]; if (!o) return; if (hp < 0 && o.alive) g.clearObstacle(o); else if (hp >= 0) o.hp = hp; });

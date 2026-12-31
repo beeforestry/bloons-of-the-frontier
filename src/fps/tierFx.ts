@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 
 export interface TierFx { group: THREE.Group; update(dt: number): void }
-type Maker = (tier: number, box: THREE.Box3) => TierFx | null;
+type Maker = (tier: number, box: THREE.Box3, twin?: boolean) => TierFx | null; // twin (t253): the model is its map picture's own, with this look's rings, hoops and masts already on it: only light and sparks are added
 
 const G1 = 0x7fd3ff, G2 = 0xffd84a;
 const glowMat = (color: number, k = 1.2, opacity = 0.92) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.3, metalness: 0.05, transparent: opacity < 1, opacity });
@@ -54,8 +54,8 @@ function embers(n: number, y0: number, r: number, rise: number, color: number, s
 
 const FX: Record<string, Maker> = {
   /** Tier 1: a floating crystal over the tip. Tier 2: + four shards orbiting it. (arcane_obelisk_1/2.webp) */
-  arcane_obelisk(tier, box) {
-    if (tier < 1) return null;
+  arcane_obelisk(tier, box, twin) {
+    if (tier < 1 || twin) return null;
     const group = new THREE.Group(), y = top(box) + 0.32, x = cx(box), z = cz(box);
     const crystal = (r: number, h: number, c: number, name: string) => { const m = mesh(new THREE.OctahedronGeometry(1, 0), glowMat(c, 1.1 + tier * 0.35), name); m.scale.set(r, h, r); return m; };
     const head = crystal(0.2, 0.42, 0xb98cff, 'obelisk_crystal'); head.position.set(x, y, z); group.add(head);
@@ -65,7 +65,11 @@ const FX: Record<string, Maker> = {
     return { group, update(dt) { t += dt; head.rotation.y += dt * 0.9; head.position.y = y + Math.sin(t * 1.6) * 0.06; orbit.rotation.y -= dt * 0.6; for (const c of orbit.children) c.rotation.y += dt * 2; } };
   },
   /** Tesla Coil. Tier 1: a charged ring circling the crown + arcs to it. Tier 2: + a second, counter-rotating gold ring and more arcs. */
-  tesla_coil(tier, box) {
+  tesla_coil(tier, box, twin) {
+    if (twin) { // from the ball at the top down to the rings
+      const line = new THREE.Vector3(cx(box), top(box) - 0.2, cz(box)), R = halfW(box) * 0.62, n = 2 + tier * 2, arc = arcs(n, () => line, (i) => { const a = (i / n) * 6.283 + Math.random() * 0.8; return new THREE.Vector3(line.x + Math.cos(a) * R, line.y - 0.35 - Math.random() * 0.5, line.z + Math.sin(a) * R); }, 0xc8f4ff);
+      let k = 0; return { group: new THREE.Group().add(arc.line), update(dt) { if (!dt || (k -= dt) > 0) return; k = 0.07 + Math.random() * 0.06; arc.roll(); (arc.line.material as THREE.LineBasicMaterial).opacity = 0.5 + Math.random() * 0.5; } };
+    }
     if (tier < 1) return null;
     const group = new THREE.Group(), y = top(box) - 0.25, x = cx(box), z = cz(box), R = Math.max(0.55, halfW(box) * 0.55);
     const r1 = ring(R, 0.035, glowMat(0xa0e8ff, 1.6), 'tesla_ring'); r1.position.set(x, y - 0.35, z); group.add(r1);
@@ -82,27 +86,27 @@ const FX: Record<string, Maker> = {
     } };
   },
   /** Sunflower (t194). Tier 1: golden pollen drifting up. Tier 2: + more of it and three little suns circling the bloom. */
-  sunflower(tier, box) {
+  sunflower(tier, box, twin) {
     if (tier < 1) return null;
     const group = new THREE.Group(), h = top(box), em = embers(tier >= 2 ? 26 : 12, h * 0.55, halfW(box) * 0.8, h * 0.7, 0xffe27a, 0.07); group.add(em.pts);
     const orbit = new THREE.Group(); orbit.position.set(cx(box), h * 0.78, cz(box)); group.add(orbit);
-    if (tier >= 2) for (let i = 0; i < 3; i++) { const a = i * 2.094, o = mesh(new THREE.SphereGeometry(0.09, 12, 8), basicGlow(G2, 0.95), 'sun_orb'); o.position.set(Math.cos(a) * halfW(box) * 1.15, Math.sin(a) * 0.12, Math.sin(a) * halfW(box) * 1.15); orbit.add(o); }
+    if (tier >= 2 && !twin) for (let i = 0; i < 3; i++) { const a = i * 2.094, o = mesh(new THREE.SphereGeometry(0.09, 12, 8), basicGlow(G2, 0.95), 'sun_orb'); o.position.set(Math.cos(a) * halfW(box) * 1.15, Math.sin(a) * 0.12, Math.sin(a) * halfW(box) * 1.15); orbit.add(o); }
     return { group, update(dt) { if (!dt) return; em.update(dt); orbit.rotation.y += dt * 0.8; } };
   },
   /** Flame Melon Mortar. Tier 1: an iron reinforcing hoop + warm ember glow. Tier 2: a second hoop and a column of rising embers. */
-  flame_melon_mortar(tier, box) {
+  flame_melon_mortar(tier, box, twin) {
     if (tier < 1) return null;
     const group = new THREE.Group(), x = cx(box), z = cz(box), w = halfW(box), iron = steel();
-    const hoop = ring(Math.min(1.05, w * 0.95), 0.05, iron, 'mortar_hoop'); hoop.position.set(x, 0.32, z); group.add(hoop);
-    if (tier >= 2) { const h2 = ring(Math.min(0.85, w * 0.8), 0.045, iron, 'mortar_hoop'); h2.position.set(x, 0.62, z); group.add(h2); }
+    const hoop = ring(Math.min(1.05, w * 0.95), 0.05, iron, 'mortar_hoop'); hoop.position.set(x, 0.32, z); if (!twin) group.add(hoop);
+    if (tier >= 2 && !twin) { const h2 = ring(Math.min(0.85, w * 0.8), 0.045, iron, 'mortar_hoop'); h2.position.set(x, 0.62, z); group.add(h2); }
     const glow = mesh(new THREE.SphereGeometry(0.32, 12, 8), basicGlow(tier >= 2 ? 0x60c8ff : 0xff7a20, 0.35), 'mortar_glow'); glow.position.set(x, top(box) - 0.25, z); group.add(glow);
     const em = embers(tier >= 2 ? 40 : 18, top(box) - 0.3, 0.25, 1.4, tier >= 2 ? 0x9adfff : 0xffa040, 0.07); em.pts.position.set(x, 0, z); group.add(em.pts);
     let t = 0;
     return { group, update(dt) { if (!dt) return; t += dt; glow.scale.setScalar(1 + Math.sin(t * 6) * 0.12 + Math.sin(t * 13.7) * 0.05); em.update(dt); } };
   },
   /** Firebase Bunker. Tier 1: a radio mast with a blinking light. Tier 2: + a scanning turret dome and a faint energy shield. */
-  unsc_firebase(tier, box) {
-    if (tier < 1) return null;
+  unsc_firebase(tier, box, twin) {
+    if (tier < 1 || twin) return null;
     const group = new THREE.Group(), y = top(box), x = cx(box), z = cz(box), w = halfW(box);
     const mast = mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.4, 6), steel(), 'fb_mast'); mast.position.set(box.max.x - 0.25, y + 0.55, box.min.z + 0.25); group.add(mast);
     const lamp = mesh(new THREE.SphereGeometry(0.06, 8, 6), basicGlow(0xff3030, 1), 'fb_lamp'); lamp.position.set(mast.position.x, y + 1.27, mast.position.z); group.add(lamp);
@@ -119,8 +123,8 @@ const FX: Record<string, Maker> = {
     return { group, update(dt) { if (!dt) return; t += dt; lamp.visible = (t % 1.2) < 0.25; if (dome) dome.rotation.y = Math.sin(t * 0.5) * 1.4; if (shield) (shield.material as THREE.MeshBasicMaterial).opacity = 0.06 + Math.sin(t * 2) * 0.025; } };
   },
   /** Supply Depot (tower). Tier 1: a rotating amber beacon. Tier 2: + a radar dish sweeping over the yard. */
-  unsc_depot(tier, box) {
-    if (tier < 1) return null;
+  unsc_depot(tier, box, twin) {
+    if (tier < 1 || twin) return null;
     const group = new THREE.Group(), y = top(box);
     const beacon = new THREE.Group(); beacon.name = 'depot_beacon'; beacon.position.set(box.min.x + 0.2, y + 0.1, box.max.z - 0.2);
     beacon.add(mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.14, 10), basicGlow(0xffa030, 0.95), 'depot_lamp'));
@@ -169,9 +173,9 @@ export function depotTierFx(tier: number): TierFx | null {
 }
 
 /** Accents for model `id` at `tier`, sized from `box` (the model's bounds in its own space), or null if it has none at that tier. */
-export function tierFx(id: string, tier: number, box: THREE.Box3): TierFx | null {
+export function tierFx(id: string, tier: number, box: THREE.Box3, twin = false): TierFx | null {
   const mk = FX[id]; if (!mk || box.isEmpty()) return null;
-  const fx = mk(Math.max(0, Math.min(2, tier)), box); if (fx) fx.group.name = 'tierfx_' + id + '_' + tier;
+  const fx = mk(Math.max(0, Math.min(2, tier)), box, twin); if (fx) fx.group.name = 'tierfx_' + id + '_' + tier;
   return fx;
 }
 /** Model bounds in its own space (ignores the model's own transform and its parents). */

@@ -4,7 +4,7 @@
 // A save that fails the version / map-size check is ignored (and cleared).
 // =============================================================================
 import { fusionFee } from '../data/fusion';
-import { cleanUp, mainPath, upFromTier, upKey } from '../data/paths';
+import { cleanUp, mainPath, upCount, upFromTier, upKey } from '../data/paths';
 import type { Game } from './Game';
 import type { TargetingMode } from '../core/types';
 import type { DifficultyId } from '../data/difficulty';
@@ -12,6 +12,8 @@ import type { DayTime } from '../data/daytime';
 import { unitById } from '../data/units';
 import { buildingById } from '../data/buildings';
 import { MAPS, isAvailableMap } from '../data/maps';
+import type { BlockState } from './blocks';
+import type { CraterState } from './craters';
 
 export const SAVE_KEY = 'bof.save', SAVE_V = 2; // v2 (t56): towers carry exact x, y (v1 cell saves migrate to cell centres)
 export interface SaveData {
@@ -29,6 +31,11 @@ export interface SaveData {
   road?: { id: string; x: number; y: number; hp: number; up?: string; o?: number }[];
   buildings: { pad: number; id: string; tier: number; o?: number }[];
   squads: { id: string; x: number; y: number; n: number; auto: boolean; tg: TargetingMode; o?: number }[];
+  /** damaged walls and structures: which blocks still stand (missing in older saves: all of them) */
+  bk?: BlockState;
+  /** t258: the turrets have woken the Leviathan */ lv?: number;
+  /** craters (missing in older saves: none) */
+  cr?: CraterState;
 }
 const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* quota/private */ } }, del: (k: string) => { try { localStorage.removeItem(k); } catch { /* */ } } };
 
@@ -42,6 +49,7 @@ export function snapshot(g: Game, diff: DifficultyId): SaveData {
     road: g.barriers.filter((b) => b.alive).map((b) => ({ id: b.data.id, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), up: upKey(b.up), ...(b.owner ? { o: b.owner } : {}) })),
     buildings: g.buildings.filter((b) => b.alive && b.built && b.pad).map((b) => ({ pad: g.pads.indexOf(b.pad!), id: b.data.id, tier: b.tier, ...(b.owner ? { o: b.owner } : {}) })).filter((b) => b.pad >= 0),
     squads: g.squads.filter((s) => s.alive).map((s) => { const c = s.center; return { id: s.data.id, x: Math.round(c.x), y: Math.round(c.y), n: s.units.filter((u) => u.alive).length, auto: s.auto, tg: s.targeting, ...(s.owner ? { o: s.owner } : {}) }; }),
+    ...(g.blocks.state()?.length ? { bk: g.blocks.state()! } : {}), ...(g.craters.list.length ? { cr: g.craters.state() } : {}), ...(g.levi.woke ? { lv: 1 } : {}),
   };
 }
 export function writeSave(g: Game, diff: DifficultyId) {
@@ -64,11 +72,16 @@ export function readSave(): SaveData | null {
 }
 /** Rebuild a fresh Game (same map + difficulty) to the saved state. Unknown ids are skipped. */
 export function applySave(g: Game, s: SaveData) {
-  const actor = g.actingPid;
+  const actor = g.actingPid; g.levi.woke = !!s.lv; g.blocks.load(s.bk); g.craters.load(s.cr); // before the towers: some may stand where a structure used to be
   g.res.load({ credits: 1e9, scrap: 1e9 }, true); // pay for the rebuild, then restore the real wallet
+  const air: SaveData['squads'] = []; let airTier = 0;
   for (const t of s.towers) {
     try {
       g.actingPid = t.o ?? actor;
+      if (t.id === 'unsc_heli') { // t257: the gunship used to be a tower: the same aircraft flies there as a troop now, as good as its best upgrades were
+        const at = t.x != null && t.y != null ? { x: t.x, y: t.y } : g.grid.cellCenter(t.c, t.r), up = t.up != null ? upCount(cleanUp(t.up)) : t.tier; airTier = Math.max(airTier, up >= 4 ? 2 : up >= 2 ? 1 : 0);
+        air.push({ id: 'skyranger', x: at.x, y: at.y, n: 1, auto: false, tg: t.tg, ...(t.o ? { o: t.o } : {}) }); continue;
+      }
       // exact spot first; fall back to the saved cell (legacy cell-centre placements can fail the stricter free-spot check)
       const tw = (t.x !== undefined && !g.gridKind(t.id) ? g.placeTower(t.id, { c: t.c, r: t.r, x: t.x, y: t.y }) : null) ?? g.placeTower(t.id, { c: t.c, r: t.r }); if (!tw) continue;
       // before the paths a tower had tiers and a branch: tier 2 = two steps, the last tier = that path finished (nothing is lost)
@@ -88,7 +101,7 @@ export function applySave(g: Game, s: SaveData) {
       bb.tier = Math.min(b.tier, bb.data.tiers.length - 1); bb.build = null; bb.health.setBase(bb.t.stats.maxHp, 0); bb.health.hp = bb.health.max;
     } catch { /* building id gone */ }
   }
-  for (const q of s.squads) {
+  for (const q of [...s.squads, ...air]) {
     try {
       g.actingPid = q.o ?? actor;
       const sq = g.spawnSquad(unitById(q.id), { x: q.x, y: q.y }, false);
@@ -98,6 +111,7 @@ export function applySave(g: Game, s: SaveData) {
   }
   g.actingPid = actor;
   for (const [id, t] of Object.entries(s.unitTiers ?? {})) g.unitTiers[id] = t;
+  if (air.length) g.unitTiers.skyranger = Math.max(airTier, g.unitTiers.skyranger ?? 0);
   for (const a of s.armory ?? []) g.armory.add(a as never);
   g.waves.freeplay = !!s.freeplay; g.waves.skipTo(s.wave + 1);
   g.overload = Math.max(0, s.ov ?? 0) | 0;

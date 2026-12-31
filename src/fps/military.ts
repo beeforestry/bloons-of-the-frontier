@@ -239,8 +239,18 @@ function stripAbove(g: THREE.Group, cutY: number) {
   });
 }
 // ---------------------------------------------------------------- helicopter (3 tiers)
-/** Attack helicopter tier t, olive drab; `userData.rotor` / `userData.tail` spin. Base at y=0 (skids). */
+/** t257: the gunship's own model, one per tier, made from the same Blender model as its map pictures (art_src/topdown/vehicles.py heli, solid.py):
+ *  grey with white and red bands, black blades with yellow tips. Its big rotor and tail rotor are meshes of their own. */
+async function skyranger(t: number): Promise<THREE.Group> {
+  const g = (await raw('skyranger_' + t)).clone(true), rotor = g.getObjectByName('rotor'), tail = g.getObjectByName('tail'); if (!rotor || !tail) throw new Error('gunship without rotors');
+  g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.castShadow = true; const q = m.material as THREE.MeshStandardMaterial; q.envMapIntensity = 0.85; if (q.map) q.map.anisotropy = 4; });
+  const R = new THREE.Box3().setFromObject(rotor).getSize(new THREE.Vector3()).x / 2;
+  rotor.add(new THREE.Mesh(new THREE.CircleGeometry(R, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x20242a, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })));
+  Object.assign(g.userData, { rotor, tail, kind: 'heli', textured: true }); return g;
+}
+/** Attack helicopter tier t; `userData.rotor` / `userData.tail` spin. Base at y=0 (skids). The plain model below stands in when its own file can't be had or shown (a browser without AVIF). */
 export async function heli(t: number): Promise<THREE.Group> {
+  const own = await skyranger(Math.min(2, t)).catch(() => null); if (own) return own;
   const src = await raw('heli'), L = SIZE.heli[Math.min(2, t)];
   const g = normalise(src, L, FRONT.heli);
   // Capture cabin-roof hub BEFORE stripping blades. Old code used post-strip bbox max.y, which
@@ -250,10 +260,7 @@ export async function heli(t: number): Promise<THREE.Group> {
   const hubY = pre.min.y + (pre.max.y - pre.min.y) * 0.78;
   const hubX = pre.min.x + (pre.max.x - pre.min.x) * 0.55;
   stripAbove(g, hubY + 0.05); // drop source blades + mast stubs
-  // t65: olive painted-steel photo mat (same bake as Bulwark) so the gunship isn't a flat silhouette.
-  const camoTint = [0xffffff, 0xe8f0d8, 0xd0dcb8][Math.min(2, t)];
-  const body = photoMat({ map: 'tank_olive', nor: 'tank_n', roughMap: 'tank_rough', rep: 2.6, color: camoTint, metal: 0.08, rough: 0.7 });
-  const bodyDark = photoMat({ map: 'tank_olive', nor: 'tank_n', roughMap: 'tank_rough', rep: 3.0, color: 0xc8d0b0, metal: 0.1, rough: 0.72 });
+  const body = lam(0xaab5bb), bodyDark = lam(0x7d8890);
   g.traverse((o) => {
     const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
     const n = ((Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material)?.name ?? '';
@@ -560,7 +567,7 @@ export function hand(sleeve = 0x4f5b3c, glove = 0x5a4a3a): THREE.Group {
 }
 export function gunFor(id: string, vehicle?: boolean): GunKind {
   if (vehicle) return 'rifle';
-  return ({ odst: 'rifle', marine: 'rifle', spartan: 'rocket', line_watch: 'shotgun', paladin: 'pistol', ranger: 'sniper', monkey_soldier: 'smg' } as Record<string, GunKind>)[id] ?? 'rifle';
+  return ({ odst: 'rifle', marine: 'rifle', spartan: 'rocket', line_watch: 'shotgun', paladin: 'pistol', ranger: 'sniper' } as Record<string, GunKind>)[id] ?? 'rifle';
 }
 
 // ---------------------------------------------------------------- t50 burnt wrecks (Tropical warzone)

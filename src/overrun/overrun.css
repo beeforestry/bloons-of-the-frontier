@@ -16,6 +16,8 @@
 .ov-fp { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); box-shadow: 0 4px 18px #000a; }
 .ov-shop { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(920px, 96vw); background: rgba(14, 18, 14, 0.9); border: 1px solid #ffd84a66; border-radius: 12px; padding: 8px 10px; box-shadow: 0 6px 24px #000c; }
 .ov-shop-h { font-size: 15px; margin-bottom: 2px; }
+.ov-shop-auto { font-size: 13px; font-weight: 700; color: #9ff7b0; margin-bottom: 2px; } .ov-shop-auto.bad { color: #ff8a7a; } /* the autopilot: what your survivor is doing while you look at the map */
+@media (max-height: 480px) { .ov-shop-h, .ov-shop-auto:not([hidden]) { display: inline-block; margin-right: 12px; } } /* a phone on its side: on one line */
 .ov-shop-hint { font-size: 12px; opacity: 0.8; margin-bottom: 6px; }
 .ov-shop-row { display: flex; gap: 6px; overflow-x: auto; }
 .ov-shop-row, .ov-shop-row .ov-buy { touch-action: pan-x; } /* t196: a sideways swipe scrolls the strip */
@@ -55,6 +57,10 @@ body.ov-mode #wave-info, body.ov-mode #wave-preview, body.ov-mode #powers, body.
 body.ov-mode #credits, body.ov-mode #scrap-stat, body.ov-mode #lives, body.ov-mode #pop, body.ov-mode #tech-stat, body.ov-mode #energy, body.ov-mode #orbs-stat, body.ov-mode #wave, body.ov-mode #mode-hint { display: none !important; }
 body.ov-mode.possess-on .ps-top { display: none !important; }
 body.ov-mode #layout { grid-template-columns: 1fr !important; }
+/* Landscape phones lay the TD screen out as powers | map | drawer. With the columns forced to one, the map's named area
+   fell into an implicit column of width 0 and the survival tactical map was never shown (nor tappable). */
+body.ov-mode #layout { grid-template-areas: none !important; grid-template-rows: minmax(0, 1fr) !important; }
+body.ov-mode #stage { grid-area: auto !important; grid-column: 1 !important; grid-row: 1 !important; width: 100%; height: 100%; }
 body.ov-mode #topbar > * { visibility: hidden; }
 @media (max-width: 700px) { .ov-pick img { width: 72px; height: 72px; } .ov-pick p { display: none; } .ov-chip { font-size: 12px; padding: 3px 8px; } }
 
@@ -91,10 +97,13 @@ body.ov-rounds .ov-time { border-color: rgba(255,255,255,.18); font-size: 14px; 
 .ov-event b.warn { color: #ffd84a; border-color: rgba(255,216,74,.6); }
 .ov-event b.drop { color: #46e0c4; border-color: #46e0c4; }
 .ov-event b.nest { color: #ffa53a; border-color: #ffa53a; }
+.ov-event b.uplink { color: #81ffe1; border-color: #81ffe1; }
+.ov-event b.uplink.empty { color: #ff9a8a; border-color: #ff9a8a; }
 .ov-boss { position: absolute; left: 50%; top: 100px; transform: translateX(-50%); width: min(420px, 60vw); text-align: center; pointer-events: none !important; }
 .ov-boss b { font: 15px/1.2 Lilita, Fredoka, sans-serif; letter-spacing: 1.5px; color: #ff6a4a; text-shadow: 0 2px 6px #000; }
 .ov-boss i { display: block; height: 10px; margin-top: 4px; border-radius: 6px; background: rgba(10,12,16,.85); border: 1px solid rgba(255,255,255,.25); overflow: hidden; }
 .ov-boss s { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #b0241a, #ff6a4a); transition: width .2s; }
+.ov-banner.uplink { color: #81ffe1; font-size: 44px; text-shadow: 0 6px 24px #000, 0 0 40px rgba(90,240,210,.5); }
 .ov-banner.nest { color: #ffa53a; font-size: 48px; text-shadow: 0 6px 24px #000, 0 0 40px rgba(255,150,46,.5); }
 .ov-banner.drop { color: #46e0c4; font-size: 44px; text-shadow: 0 6px 24px #000, 0 0 40px rgba(70,224,196,.5); }
 body.ps-touch-on .ov-event { top: 44px; } body.ps-touch-on .ov-event b { font-size: 12px; padding: 2px 9px; }
@@ -134,6 +143,11 @@ body.possess-on #ov-ui.breakwater .ov-hud { display: none; }
 .mission-actions button { min-height: 44px; border: 1px solid #cadbd277; border-radius: 6px; padding: 9px 15px; background: #102324e6; color: #e8efe8; cursor: pointer; font: 700 14px/1.3 system-ui; }
 .mission-actions .mission-primary { display: inline-flex; flex-direction: row; gap: 16px; background: #9ce6cc; border-color: #9ce6cc; color: #0b2420; }
 .mission-actions button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+.mission-as { margin: 18px 0 8px; font: 650 13px/1.4 system-ui, sans-serif; color: #cfe2d8; }
+.mission-troops { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.mission-troops .ov-pick { padding: 6px 6px 8px; border-width: 1px; border-color: #cadbd255; border-radius: 6px; background: #102324d9; min-height: 44px; }
+.mission-troops .ov-pick img { width: 54px; height: 54px; } .mission-troops .ov-pick b { font-size: 13px; line-height: 1.2; } .mission-troops .ov-pick small { font-size: 11.5px; line-height: 1.2; color: #ffd292; }
+.mission-troops button:focus-visible { outline: 3px solid white; outline-offset: 2px; }
 .mission-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin: 20px 0 0; }
 .mission-stats div { border-top: 1px solid #c0ddc742; padding-top: 7px; }
 .mission-stats dt { font-size: 12px; color: #bad0c5; }

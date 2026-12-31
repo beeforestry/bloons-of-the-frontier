@@ -14,8 +14,7 @@ import { HEAL, MAC, POWERS } from '../data/buildings';
 import { OVERLOAD, RAGE, overloadCost } from '../systems/Boosts';
 import { sprite } from '../render/sprites';
 
-const CALL_M = 75;    // drop pods, barrages and heal drops land where you can still see them
-const REACH_M = 45;   // you build what you can walk up to, not the far side of the map
+const CALL_M = 125;   // drop pods, barrages and heal drops land where you can still see them
 const CUR = '¢';
 type Body = { x: number; y: number; alive: boolean };
 type Me = { pid: number; role: string; points: number; towers: number; unit: Body };
@@ -30,10 +29,10 @@ function icon(key: string): string {
 const isPath = (id: string) => towerById(id).kind === 'path';
 
 export class TdBuild implements BuildOv, TowerMenuOv {
-  phase = 'live'; cur = CUR; range: number; tab = 0; tabs: NonNullable<BuildOv['tabs']>;
+  phase = 'live'; cur = CUR; tab = 0; tabs: NonNullable<BuildOv['tabs']>;
   private lists: BuildItem[][]; private callR: number;
   constructor(private g: Game, private body: () => Body, S: number) {
-    this.range = REACH_M / S; this.callR = CALL_M / S;
+    this.callR = CALL_M / S;
     this.tabs = FACTIONS.map((f) => ({ label: f.name, icon: f.icon, color: f.color }));
     this.lists = FACTIONS.map((f) => TOWERS.filter((t) => t.faction === f.id).map((t) => ({ id: t.id, cost: t.tiers[0].cost, label: t.kind === 'path' ? 'goes on the road' : t.kind, get icon() { return icon(t.sprite); } })));
     this.tabs.push({ label: 'Troops', icon: '👥', color: '#e0c050' }, { label: 'Powers', icon: '⚡', color: '#7fd3ff' });
@@ -107,7 +106,6 @@ export class TdBuild implements BuildOv, TowerMenuOv {
     const g = this.g, cost = towerById(id).tiers[0].cost, no = (why: string) => ({ why, spot: null, cost });
     if (g.state !== 'playing' || !p.unit?.alive) return no('The match is over');
     if (p.points < cost) return no(`Need ${CUR}${cost} (have ${CUR}${p.points})`);
-    if (Math.hypot(p.unit.x - at.x, p.unit.y - at.y) > this.range) return no('Too far away — walk closer');
     if (isPath(id)) { const s = g.roadSpot(at); return s ? { why: '', spot: { x: s.x, y: s.y, c: 0, r: 0 }, cost } : no('This one goes on the road'); }
     const spot = g.placementSpot(id, at);
     return spot ? { why: '', spot, cost } : no((!g.gridKind(id) && g.spotWhy(id, Math.round(at.x), Math.round(at.y))) || "Can't build there");

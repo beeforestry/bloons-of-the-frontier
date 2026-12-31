@@ -12,7 +12,7 @@ import { scaledRange } from '../core/scale';
 //   and runs OrganizeFarms().
 // Tiers are researched per troop type (g.unitTier) and apply to living units.
 // =============================================================================
-import { LEECH, OV_FOE, SMOKE } from '../overrun/data';
+import { HELPER, LEECH, OV_FOE, OV_REACH, SMOKE } from '../overrun/data';
 import { ARMORY_FX } from '../data/armory';
 import { TargetingMode, type ManualCtl, type AbilityId, type Formation, type Stance, type DamageType, type UnitData, type UnitTier, type Vec } from '../core/types';
 import { nextId, dist, rand } from '../core/math';
@@ -20,12 +20,13 @@ import { BuffReceiver, Health, type Buffable } from '../systems/BuffSystem';
 import { pickTarget } from '../systems/TargetingSystem';
 import { RALLY, STIM, VET, VET_AURA } from '../data/abilities';
 import type { Game } from '../game/Game';
+import { FLIGHT } from '../data/units';
 import type { Tower } from './Tower';
 import type { Pickup } from './Pickup';
 import type { Enemy } from './Enemy';
 import { gLeave, type Garrisonable } from './Garrison';
 import type { Fighter, HurtBy, Thrust } from '../systems/Melee';
-import { BOW, MUSKET, armPace, bowDamage, fpArm, type FpArm } from '../data/arms';
+import { BOW, DART, MUSKET, armPace, bowDamage, fpArm, type FpArm } from '../data/arms';
 /** First-person sprint speed multiplier (Shift / gamepad L3). */
 export const SPRINT_MUL = 1.45;
 
@@ -57,6 +58,8 @@ export class Squad {
   autoTask = '';
   /** Auto AI: lane on duty, retreat-to-heal flag, next think time, no-enemy timer while garrisoned. */
   autoLane = -1; autoHeal = false; autoT = 0; autoIdle = 0; autoOrgN = 0;
+  /** Where the squad really stands when another one already has this post (px beside the rally point; src/game/crowd.ts). */
+  off: Vec = { x: 0, y: 0 };
   constructor(readonly data: UnitData, public rally: Vec) {}
   get alive() { return this.units.some((u) => u.alive); }
   get center(): Vec {
@@ -65,15 +68,15 @@ export class Squad {
   }
   /** Formation offsets around the rally point. */
   slot(i: number): Vec {
-    const n = this.units.length || 1;
-    if (n === 1) return { ...this.rally };
+    const n = this.units.length || 1, at = { x: this.rally.x + this.off.x, y: this.rally.y + this.off.y };
+    if (n === 1) return at;
     if (this.formation === 'line' || this.formation === 'column') {
       const k = i - (n - 1) / 2, sp = 18;
       const a = this.formation === 'line' ? this.face + Math.PI / 2 : this.face;
-      return { x: this.rally.x + Math.cos(a) * k * sp, y: this.rally.y + Math.sin(a) * k * sp };
+      return { x: at.x + Math.cos(a) * k * sp, y: at.y + Math.sin(a) * k * sp };
     }
     const a = (i / n) * Math.PI * 2 + 0.6, r = 16;
-    return { x: this.rally.x + Math.cos(a) * r, y: this.rally.y + Math.sin(a) * r };
+    return { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r };
   }
   /** Every unit is at its slot (drives waypoint / patrol advancement). */
   arrived(): boolean { return this.units.every((u, i) => !u.alive || !!u.garrison || dist(u, this.slot(i)) < 14); }
@@ -96,6 +99,8 @@ export class Unit implements Buffable {
   specialT: number;
   attackAnim = 0;
   facing = 1;
+  /** Which way its last target was and when (game time), for the map picture. */
+  aimed = 0; aimedT = -9;
   /** Veterancy. */
   xp = 0; stars = 0;
   stimT = 0;
@@ -108,7 +113,8 @@ export class Unit implements Buffable {
   beamTo: Enemy | null = null;
   /** First-person possession (t37): WASD move + manual fire; the rest of the squad follows. */
   manual: ManualCtl | null = null;
-  /** t211: a player's own survivor while they are on the tactical map: it stands its ground but only the player pulls the trigger. */
+  /** t211: a player's own survivor while they are on the tactical map: the troop AI (auto-aim through walls, chasing, scrap) keeps its hands off it.
+   *  The host's autopilot steers it instead (overrun/autopilot.ts). */
   holdFire = false;
   possessedBy = -1;
   /** t216: a co-op guest's copy of somebody else's flashlight switch (`manual.lamp` on the host). */
@@ -122,7 +128,7 @@ export class Unit implements Buffable {
   /** Hive Rounds perks / forge: damage, fire-rate and move-speed multipliers (1 = none). */
   pkDmg = 1; pkRate = 1; pkSpeed = 1;
   /** survival perks: Hollow Point armour-piercing + extra crit chance */
-  pkAp = false; pkCrit = 0;
+  pkAp = false; pkCrit = 0; /** t257: bodies an arrow, ball or dart goes through besides the first */ pkPierce = 0;
   /** t80: driving a parked world vehicle — what to restore on stepping out (infantry data, hp fraction, Overrun stats). */
   onFoot: { data: UnitData; frac: number; hpMul: number; armorMax: number; ovDmg: number } | null = null;
   /** t214: sword drawn instead of the gun (survivors), what the sword arm and shield are doing, swing-speed multiplier */
@@ -145,7 +151,7 @@ export class Unit implements Buffable {
     const t = this.data.tiers[this.tier(g)], mode = g.overrun?.rounds;
     return this.manual && mode?.active(this) ? mode.tier(t) : t;
   }
-  range(g: Game) { return scaledRange(this.t(g).stats.range) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
+  range(g: Game) { return scaledRange(this.t(g).stats.range) * (g.overrun ? OV_REACH[this.data.id] ?? 1 : 1) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
   get isWorker() { return this.data.role === 'worker'; }
   get blockCap() { return this.data.blockCap ?? 2; }
   get dmgMul() { return this.ovDmg * this.pkDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1) * (1 + this.buffs.totals.dmgPct); }
@@ -239,11 +245,11 @@ export class Unit implements Buffable {
     if (this.specialT > 0) this.specialT -= dt;
     this.beamTo = null;
 
-    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1) * (this.vineT > 0 ? VINE.slow : 1) * (this.smokedT > 0 ? SMOKE.move : 1);
+    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1) * (this.vineT > 0 && !this.data.flies ? VINE.slow : 1) * (this.smokedT > 0 ? SMOKE.move : 1);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
     this.bowT = 0; this.stab = null;
     if (this.mel) { if (g.isClient) g.melee.glide(this, dt); else g.melee.rest(this); }
-    if (this.holdFire) { if (!this.garrison) this.moveTo(sq.slot(this.index), speed, dt); return; }
+    if (this.holdFire) { if (!this.garrison && !g.isClient) this.moveTo(sq.slot(this.index), speed, dt); return; }
     const melee = t.stats.range < 60;
     const home = sq.slot(this.index);
     const stance = sq.stance;
@@ -272,6 +278,7 @@ export class Unit implements Buffable {
       target = (sq.auto && (f.antiAir || f.hitsAir) ? pickTarget(g.enemies, this, this.range(g), TargetingMode.First, { ...f, hitsGround: false }) : null)
         ?? pickTarget(g.enemies, this, this.range(g), sq.targeting, f);
       if (this.garrison) { /* fire from cover */ }
+      else if (this.data.flies) this.fly(g, home, stance, f, speed, dt);
       else if (this.data.vehicle) this.moveTo(home, speed, dt); // vehicles fire on the move
       else if (!target) {
         // Aggressive: hunt enemies near the post, then gather scrap piles near
@@ -291,7 +298,7 @@ export class Unit implements Buffable {
     // troops grab scrap they walk over
     if (!this.garrison) for (const p of g.pickups) if (p.alive && p.kind === 'scrap' && (p.x - this.x) ** 2 + (p.y - this.y) ** 2 < 18 * 18) p.collect(g, 1, 'troops');
     if (target) {
-      this.facing = target.x >= this.x ? 1 : -1;
+      this.facing = target.x >= this.x ? 1 : -1; this.aimed = Math.atan2(target.y - this.y, target.x - this.x); this.aimedT = g.time;
       if (t.weapon.beam) this.beamTo = target;
       if (this.cooldown <= 0) {
         this.cooldown = 1 / (t.stats.attackRate * this.rateMul);
@@ -305,6 +312,15 @@ export class Unit implements Buffable {
       }
     }
   }
+  /** t257: an aircraft goes for whatever comes near its post and stops short of it (its gun reaches), then flies home. It gathers way first and slows down before it stops. */
+  private fly(g: Game, home: Vec, stance: Stance, f: { hitsAir: boolean; hitsGround: boolean; antiAir: boolean }, speed: number, dt: number) {
+    let to = home; const prey = stance === 'aggressive' ? pickTarget(g.enemies, home, this.range(g) + FLIGHT.hunt, TargetingMode.Close, f) : null;
+    if (prey) { const d = dist(prey, home), stand = this.range(g) * 0.6; if (d > stand) { const k = Math.min(FLIGHT.hunt, d - stand) / d; to = { x: home.x + (prey.x - home.x) * k, y: home.y + (prey.y - home.y) * k }; } }
+    const d = dist(this, to), want = d < 2 ? 0 : Math.min(speed, d * 1.6), n = Math.max(1, d), k = Math.min(1, dt * 2.6);
+    this.vx += ((to.x - this.x) / n * want - this.vx) * k; this.vy += ((to.y - this.y) / n * want - this.vy) * k;
+    this.x += this.vx * dt; this.y += this.vy * dt; const v = Math.hypot(this.vx, this.vy); this.moving = v > 6; if (v > 12) this.facing = this.vx >= 0 ? 1 : -1;
+  }
+  /** An aircraft's speed over the ground, map px a second. */ vx = 0; vy = 0;
   /** Possessed (first-person): move by input at this unit's speed, fire on the trigger. */
   updateManual(g: Game, dt: number, t: UnitTier, speed: number) {
     const m = this.manual!, L = Math.hypot(m.mx, m.my); if (m.sword != null) this.sword = m.sword;
@@ -312,7 +328,7 @@ export class Unit implements Buffable {
     if (L > 0.05) {
       // t55: walk at the same metres/second on every map (El Morro is 0.125 m/px vs 0.05 elsewhere)
       const k = (Math.min(1, L) / L) * speed * this.pkSpeed * (m.sprint && !m.fire && !this.data.vehicle ? SPRINT_MUL : 1) * dt * Math.min(1, 0.05 / (g.map.mpp ?? 0.05)), nx = this.x + m.mx * k, ny = this.y + m.my * k;
-      const ok = (x: number, y: number) => g.walkable(x, y, this.x, this.y) && !g.vines.blocks(x, y, this.x, this.y) && !g.footRule?.(this, this.x, this.y, x, y);
+      const ok = (x: number, y: number) => this.data.flies ? g.inAir(x, y) : g.walkable(x, y, this.x, this.y) && !g.vines.blocks(x, y, this.x, this.y) && !g.footRule?.(this, this.x, this.y, x, y);
       if (ok(nx, ny)) { this.x = nx; this.y = ny; } else if (nx !== this.x && ok(nx, this.y)) this.x = nx; else if (ny !== this.y && ok(this.x, ny)) this.y = ny;
       this.moving = true;
   }
@@ -326,13 +342,14 @@ export class Unit implements Buffable {
   }
   /** t221: a bow is drawn and let go, a musket is one heavy shot and a ramrod, with a bayonet for what's close (data/arms.ts). */
   private oldArm(g: Game, dt: number, t: UnitTier, arm: FpArm) {
-    const m = this.manual!, pace = armPace(arm, t, this.rateMul), loose = (k: number, cd: number) => { this.cooldown = cd / pace; this.attackAnim = 0.18; g.manualUnitAttack(this, { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }); };
+    const m = this.manual!, pace = armPace(arm, t, this.rateMul * this.pkSwing), loose = (k: number, cd: number) => { this.cooldown = cd / pace; this.attackAnim = 0.18; g.manualUnitAttack(this, { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }); };
     if (arm === 'bow') {
       if (this.cooldown > 0) this.bowT = 0;
       else if (m.fire || (this.bowT > 0 && this.bowT < BOW.min)) this.bowT += dt * pace;
       else if (this.bowT > 0) { const k = bowDamage(this.bowT); this.bowT = 0; loose(k, BOW.nock); }
       return;
     }
+    if (arm === 'dart') { if (m.fire && this.cooldown <= 0) loose(1, DART.period); return; } // t257
     if (g.melee.thrust(this, dt)) return;
     if (m.fire && this.cooldown <= 0) loose(MUSKET.dmg, MUSKET.period);
   }
@@ -389,7 +406,7 @@ export class WorkerUnit extends Unit {
       if (!tw.alive || tw.health.frac >= 0.999) { this.task = null; return; }
       if (dist(this, tw) > 34) this.moveTo(tw, s.speed, dt);
       else {
-        tw.repair(g, (s.repair ?? 5) * dt);
+        tw.repair(g, (s.repair ?? 5) * (g.overrun ? HELPER.mend : 1) * dt);
         this.attackAnim = 0.1;
         if (Math.random() < dt * 3) g.healNumber(tw.x + rand(-10, 10), tw.y - 30, (s.repair ?? 5) / 3);
       }

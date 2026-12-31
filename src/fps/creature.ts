@@ -5,6 +5,7 @@
 //   aRig  = hip pivot xyz + limb code (0 body, 1..2 leg with phase (code-1)*2pi, 3..4 soldier leg, -1/-2 beating wing)
 //   aRig2 = knee pivot xyz + knee weight (0 above the knee, 1 below)
 import * as THREE from 'three';
+import { BEND_GLSL, bendUniforms, newBend, type Bend } from './attackBend';
 
 export type V3 = [number, number, number];
 export interface Surf { c: number; c2?: number; rough?: number; metal?: number; glow?: number; camo?: number }
@@ -146,42 +147,42 @@ float bofN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f
   return mix(mix(mix(bofH(i), bofH(i + vec3(1,0,0)), f.x), mix(bofH(i + vec3(0,1,0)), bofH(i + vec3(1,1,0)), f.x), f.y), mix(mix(bofH(i + vec3(0,0,1)), bofH(i + vec3(1,0,1)), f.x), mix(bofH(i + vec3(0,1,1)), bofH(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float bofRel(vec3 p) { float a = bofN(p * 24.0), b = bofN(p * vec3(70.0, 60.0, 70.0) + 7.0); return a * 0.75 + b * 0.35; }`;
 
-export interface CreatureOpts { corpse?: boolean; /** surface detail size (1 / m) */ grain?: number }
+export interface CreatureOpts { corpse?: boolean; /** surface detail size (1 / m) */ grain?: number; /** t252: painted from its map picture's own model: colour and relief pictures instead of the noise */ map?: THREE.Texture; relief?: THREE.Texture; /** t253: roughness + metal and glow pictures */ orm?: THREE.Texture; shine?: THREE.Texture; /** thin wings: seen from both sides */ both?: boolean }
 /** The shared material (clone-free: call it again for another instance; `userData.creature` keeps the options). */
 export function creatureMaterial(o: CreatureOpts = {}): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), u = { value: 0 }, cr = { value: 0 }; m.name = 'creature';
-  m.envMapIntensity = 0.85; Object.assign(m.userData, { creature: o, walkU: u, crippleU: cr });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), u = { value: 0 }, cr = { value: 0 }; m.name = 'creature'; if (o.map) m.map = o.map; if (o.relief) m.normalMap = o.relief; if (o.orm) m.roughnessMap = m.metalnessMap = o.orm; if (o.shine && !o.corpse) { m.emissiveMap = o.shine; m.emissive.set(0xffffff); m.emissiveIntensity = 1.5; } if (o.both) m.side = THREE.DoubleSide;
+  m.envMapIntensity = 0.85; const bend = newBend(); Object.assign(m.userData, { creature: o, walkU: u, crippleU: cr, bend });
   const g = (o.grain ?? 26).toFixed(1);
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uWalkU: u, uCripple: cr, uCreT: creatureTime });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}\nattribute vec4 aMat; varying vec3 vObj; varying vec4 vMatr;`)
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = bofRig(objectNormal, 0.0);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMatr = aMat; vCripple = max(aCripple, uCripple) * step(0.5, aRig.w);\ntransformed = bofRig(transformed, 1.0);');
+    Object.assign(sh.uniforms, { uWalkU: u, uCripple: cr, uCreT: creatureTime, ...bendUniforms(bend) });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}\n${BEND_GLSL}\nattribute vec4 aMat; varying vec3 vObj; varying vec4 vMatr;`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = bofAtk(bofRig(objectNormal, 0.0), position, 0.0);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMatr = aMat; vCripple = max(aCripple, uCripple) * step(0.5, aRig.w);\ntransformed = bofAtk(bofRig(transformed, 1.0), position, 1.0);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vCripple;\n${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   float bofA = bofN(vObj * ${g} * 0.45), bofB = bofN(vObj * ${g} * 1.7 + 7.0), bofD = bofA * 0.6 + bofB * 0.4;
   if (vMatr.w > 0.01) { float c1 = smoothstep(0.52, 0.6, bofN(vObj * vec3(9.0, 13.0, 9.0) + 3.0)), c2 = smoothstep(0.58, 0.65, bofN(vObj * vec3(12.0, 17.0, 12.0) + 31.0)); diffuseColor.rgb *= mix(1.0, mix(mix(1.0, 0.5, c1), 1.55, c2), vMatr.w); }
-  diffuseColor.rgb *= (0.6 + 0.62 * bofD);
+  ${o.map ? 'bofD = 0.5;' : 'diffuseColor.rgb *= (0.6 + 0.62 * bofD);'}
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.2, 0.16), vCripple * 0.85);
   ${o.corpse ? `{ float L = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, L * vec3(0.92, 1.0, 0.78), 0.72);
     float rot = smoothstep(0.55, 0.72, bofN(vObj * 7.0 + 11.0)), bl = smoothstep(0.62, 0.7, bofN(vObj * vec3(11.0, 5.0, 11.0) + 50.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.05, 0.025), rot * 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.006, 0.005), bl * 0.9); }` : ''}`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vMatr.x + (bofD - 0.5) * 0.28, 0.05, 1.0);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMatr.y;')
+      .replace('#include <roughnessmap_fragment>', o.orm ? '#include <roughnessmap_fragment>' : 'float roughnessFactor = clamp(vMatr.x + (bofD - 0.5) * 0.28, 0.05, 1.0);')
+      .replace('#include <metalnessmap_fragment>', o.orm ? '#include <metalnessmap_fragment>' : 'float metalnessFactor = vMatr.y;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  if (vMatr.z < 0.3) { // relief: gradient of the grain noise in model space, carried to the screen by the model-space derivatives (smooth, no 2x2 blocks)
+  if (vMatr.z < ${o.map ? '-1.0' : '0.3'}) { // relief: gradient of the grain noise in model space, carried to the screen by the model-space derivatives (smooth, no 2x2 blocks)
     float sc = 1.0 / (1.0 + dot(vViewPosition, vViewPosition) * 0.006), e = 0.006; vec3 q = vObj; float h0 = bofRel(q); vec3 gg = vec3(bofRel(q + vec3(e, 0, 0)) - h0, bofRel(q + vec3(0, e, 0)) - h0, bofRel(q + vec3(0, 0, e)) - h0) / e * 0.0055 * sc;
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1);
     vec3 gr = sign(dt) * (dot(gg, dFdx(vObj)) * r1 + dot(gg, dFdy(vObj)) * r2); normal = normalize(abs(dt) * normal - gr); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor * vMatr.z${o.corpse ? ' * 0.0' : ''};`);
   };
-  m.customProgramCacheKey = () => `creature${o.corpse ? 'c' : ''}${g}`;
+  m.customProgramCacheKey = () => `creature${o.corpse ? 'c' : ''}${o.map ? 'm' : ''}${o.relief ? 'r' : ''}${o.orm ? 'o' : ''}${o.shine ? 's' : ''}${g}`;
   return m;
 }
 /** Shadow-pass twin: same leg motion, so shadows walk too. */
-export function creatureDepth(): THREE.MeshDepthMaterial {
+export function creatureDepth(bend: Bend = newBend()): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), z = { value: 0 };
-  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWalkU: z, uCripple: z, uCreT: creatureTime });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvCripple = 0.0; transformed = bofRig(transformed, 1.0);'); };
+  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uWalkU: z, uCripple: z, uCreT: creatureTime, ...bendUniforms(bend) });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}\n${BEND_GLSL}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvCripple = 0.0; transformed = bofAtk(bofRig(transformed, 1.0), position, 1.0);'); };
   m.customProgramCacheKey = () => 'creature-depth'; return m;
 }
 /** Thin see-through parts: insect wings, energy shields. */

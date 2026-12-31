@@ -9,8 +9,8 @@ import { dist } from '../core/math';
 import type { Vec } from '../core/types';
 import { MELEE, type HurtBy } from '../systems/Melee';
 import { VINE } from '../game/vines';
+import { act, POWER } from '../game/acts';
 import { standH } from '../data/terrain';
-import { blockDepth } from '../data/osmBlocks';
 import { BOSS_ABIL, KING, FLY, LOB, THROW, THIRD, RISEN, SMOKE, STOMP, HORDE, WASP, ovMonster } from './data';
 
 export type LobKind = 'bomb' | 'rock' | 'bee' | 'shell' | 'spit';
@@ -32,7 +32,7 @@ export class Powers {
   /** Hurt every survivor and tower that `inside` says yes to (b = its body radius, px). Returns how many. */
   strike(dmg: number, inside: (o: Unit | Tower, b: number) => boolean, by?: HurtBy): number {
     const g = this.g; let n = 0; if (!this.ov.host) return 0;
-    for (const u of [...g.units]) if (u.alive && u.dropT <= 0 && inside(u, this.px(this.ov.unitBody(u)))) { this.hurt(u, dmg, by); n++; }
+    for (const u of [...g.prey]) if (u.alive && u.dropT <= 0 && inside(u, this.px(this.ov.unitBody(u)))) { this.hurt(u, dmg, by); n++; }
     for (const t of [...g.towers]) if (t.alive && !t.disabled && inside(t, g.towerRadius(t.data.id))) { t.takeDamage(g, by?.slay ? 1e6 : dmg); n++; }
     if (by?.e && by.e.turnedBy >= 0) for (const a of [...g.allies]) if (a.alive && a.hunt && inside(a as unknown as Unit, this.px(this.ov.bodyM(a)))) { this.ov.maul(by.e, a, by.slay ? 0.5 : 0.15); n++; } // t240: a monster on the survivors' side can be hit too
     return n;
@@ -40,7 +40,7 @@ export class Powers {
   private hurt(o: Unit | Tower, dmg: number, by?: HurtBy) { if (!this.ov.host) return; if (!(o instanceof Unit)) { o.takeDamage(this.g, by?.slay ? 1e6 : dmg); return; } if (o.takeDamage(this.g, dmg, by) > 0) { const p = this.ov.player(o.squad.owner); if (p) { p.hurtT = 0; this.ov.medals.hurt(p); } } }
 
   /** t237: boss `e` is gathering its big blow: show where (told to the others by the host, Sync 'pow' 3). */
-  warn(e: Enemy, dur: number, n?: 3) { this.warns = this.warns.filter((w) => w.e !== e); this.warns.push({ e, t: dur, dur, n }); this.g.sfx('smash', e.x, e.y); }
+  warn(e: Enemy, dur: number, n?: 3) { this.warns = this.warns.filter((w) => w.e !== e); this.warns.push({ e, t: dur, dur, n }); act(e, POWER[e.data.id + (n ?? 1)], this.g.time, dur); this.g.sfx('smash', e.x, e.y); }
   /** Where that blow lands: a circle, or (len) a strip from x, y along ang, r to each side. */
   zone(w: Warn): { x: number; y: number; r: number; ang: number; len: number } {
     const e = w.e, A = BOSS_ABIL, id = e.data.id, worms = id === 'boss_worms', at = id === 'bile_titan' ? this.px(A.acidAheadM) : 0;
@@ -59,26 +59,26 @@ export class Powers {
   private third(e: Enemy) {
     const g = this.g, T = THIRD, A = BOSS_ABIL, id = e.data.id, host = this.ov.host, px = (m: number) => this.px(m), tell = e.turnedBy >= 0 ? T.tellMe : T.tell, by: HurtBy = { x: e.x, y: e.y, k: 'blast', e };
     const go = (s: number, f: () => void) => this.later.push({ e, t: tell + s, f });
-    if (id !== 'boss_scarab' && id !== 'boss_weaver') this.warn(e, tell, 3); else g.fx({ kind: 'ring', x: e.x, y: e.y, r: px(4), color: '#ff7a5a', dur: tell });
+    if (id !== 'boss_scarab' && id !== 'boss_weaver') this.warn(e, tell, 3); else { act(e, POWER[id + 3], g.time, tell); g.fx({ kind: 'ring', x: e.x, y: e.y, r: px(4), color: '#ff7a5a', dur: tell }); }
     if (id === 'bile_titan') go(0, () => { const c = this.spot(e, T.reachM); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(T.rainM), color: '#8fe03a', dur: 1.2 });
       if (host) for (let i = 0; i < T.rain; i++) { const a = i * 2.4, q = px(T.rainM * Math.sqrt((i + 0.5) / T.rain)), x = c.x + Math.cos(a) * q, y = c.y + Math.sin(a) * q; this.lobs.push({ id: this.nextId++, k: 'spit', x, y, z: standH(g.map, x, y) + 12 + i * 0.9, vx: 0, vy: 0, vz: -7, t: 6, e }); } });
     else if (id === 'boss_scarab') for (let i = 0; i < T.sweep; i++) go(i * 0.13, () => this.beam(e, e.ang + T.arc * ((i / (T.sweep - 1)) * 2 - 1), A.laserDmg * T.sweepK, false));
     else if (id === 'boss_dreadnought') { let a = 0, o = { x: 0, y: 0 }; for (let i = 0; i < T.split; i++) go(i * 0.1, () => { if (!i) { a = e.ang; o = { x: e.x, y: e.y }; } const d = px(3 + (T.splitM - 3) * i / (T.split - 1)), x = o.x + Math.cos(a) * d, y = o.y + Math.sin(a) * d; this.blow(x, y, T.splitR, A.smashDmg * T.splitK, { ...by, x: o.x, y: o.y }); }); }
-    else if (id === 'boss_leviathan') for (let i = 0; i < T.rings; i++) go(i * 0.35, () => { const r1 = px(6 * (i + 1)), r0 = r1 - px(6); this.strike(A.smashDmg * T.splitK, (q, b) => { const d = dist(q, e); return d < r1 + b && d >= r0 && this.step1(q, e.x, e.y) < 5; }, by); g.shock(e.x, e.y, r1, 0.4); g.fx({ kind: 'ring', x: e.x, y: e.y, r: r1, color: '#ffcf7a', dur: 0.5 }); this.quake(e.x, e.y, 7, 40); });
+    else if (id === 'boss_leviathan') for (let i = 0; i < T.rings; i++) go(i * 0.35, () => { if (!i) this.g.blocks.blast(e.x, e.y, px(9), A.smashDmg * T.splitK); const r1 = px(6 * (i + 1)), r0 = r1 - px(6); this.strike(A.smashDmg * T.splitK, (q, b) => { const d = dist(q, e); return d < r1 + b && d >= r0 && this.step1(q, e.x, e.y) < 5; }, by); g.shock(e.x, e.y, r1, 0.4); g.fx({ kind: 'ring', x: e.x, y: e.y, r: r1, color: '#ffcf7a', dur: 0.5 }); this.quake(e.x, e.y, 7, 40); });
     else if (id === 'boss_weaver') go(0, () => { if (host) for (let i = 0; i < T.webs; i++) g.webs.cast(e, e.ang + (i / T.webs) * 6.2832); });
     else if (id === 'boss_worms') { let c: Vec = e; for (let i = 0; i < KING.erupt; i++) go(i * 0.1, () => { if (!i) c = this.spot(e, T.reachM); const a = i * 2.4, q = px(KING.eruptM * 0.8 * Math.sqrt(i / KING.erupt)), x = c.x + Math.cos(a) * q, y = c.y + Math.sin(a) * q; this.blow(x, y, KING.eruptR, A.smashDmg * T.splitK, by); g.fx({ kind: 'splat', x, y, r: 26, color: '#8a0d13', dur: 0.6 }); }); }
     else if (id === 'boss_zeppelin') for (let i = 0; i < T.bombs; i++) go(i * 0.09, () => { if (host) this.bomb(e, T.spreadM); });
   }
   private blow(x: number, y: number, m: number, dmg: number, by: HurtBy) {
-    const g = this.g, r = this.px(m); this.strike(dmg, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b && this.step1(o, x, y) < 5, by);
-    g.fx({ kind: 'boom', x, y, r, dur: 0.45 }); g.fx({ kind: 'dust', x, y, r, color: '#a89478', dur: 0.7 }); g.shock(x, y, r * 1.2, 0.3); g.sfx('smash', x, y); this.quake(x, y, 6, 30);
+    const g = this.g, r = this.px(m); this.strike(dmg, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b && this.step1(o, x, y) < 5, by); g.blocks.blast(x, y, r, dmg);
+    g.fx({ kind: 'boom', x, y, r, dur: 0.45, look: 'earth' }); g.shock(x, y, r * 1.2, 0.3); g.sfx('smash', x, y); this.quake(x, y, 6, 30);
   }
   /** The way out of a danger zone for someone standing in it (radians), or null. */
   wayOut(u: { x: number; y: number }, extraM: number): number | null {
     for (const w of this.warns) { if (!w.e.alive || w.dur - w.t < 0.3) continue; const z = this.zone(w), dx = u.x - z.x, dy = u.y - z.y, r = z.r + this.px(extraM);
       if (!z.len) { if (Math.hypot(dx, dy) < r) return Math.hypot(dx, dy) < 1 ? z.ang : Math.atan2(dy, dx); continue; }
       const along = dx * Math.cos(z.ang) + dy * Math.sin(z.ang), off = dy * Math.cos(z.ang) - dx * Math.sin(z.ang); if (along > 0 && along < z.len && Math.abs(off) < r) return z.ang + (off >= 0 ? 1 : -1) * Math.PI / 2; }
-    for (const f of this.falls()) { const dx = u.x - f.x, dy = u.y - f.y; if (Math.hypot(dx, dy) < f.r + this.px(extraM)) return Math.atan2(dy, dx || 0.01); }
+    for (const f of [...this.falls(), ...this.g.levi.marks()]) { const dx = u.x - f.x, dy = u.y - f.y; if (Math.hypot(dx, dy) < f.r + this.px(extraM)) return Math.atan2(dy, dx || 0.01); }
     return null;
   }
   /** Shake the view of whoever is near (x, y): full strength up close, nothing from `far` metres. */
@@ -92,6 +92,7 @@ export class Powers {
   use(e: Enemy, n: 1 | 2 | 3) {
     if (n === 3) { this.third(e); return true; }
     const g = this.g, host = this.ov.host, A = BOSS_ABIL, ca = Math.cos(e.ang), sa = Math.sin(e.ang), px = (m: number) => this.px(m), at = (m: number) => ({ x: e.x + ca * px(m), y: e.y + sa * px(m) });
+    act(e, POWER[e.data.id + n], g.time);
     switch (e.data.id + n) {
       case 'brood1': // t237: one more of itself; the twins hunt but lay no eggs of their own
         if (host) { const at = this.ov.landNear({ x: e.x - ca * px(1.6), y: e.y - sa * px(1.6) }), t = this.ov.spawnMob('brood', at, 1); t.ov.mother = e.uid; t.ov.pay = 0.2; t.ang = e.ang; }
@@ -103,16 +104,16 @@ export class Powers {
         break;
       case 'bramble1': { // t244: a barrier where it points, or between itself and its prey
         const o = e.manual ? null : this.ov.nearest(e), a = o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, m = e.manual ? Math.min(VINE.reachM, Math.max(VINE.aheadM, e.manual.far ?? 8)) : Math.min(VINE.reachM, Math.max(VINE.aheadM, (o ? dist(o, e) * this.ov.S : 12) * 0.6));
-        const c = { x: e.x + Math.cos(a) * px(m), y: e.y + Math.sin(a) * px(m) }; e.castT = 0.55; if (host && !g.vines.raise(e, c.x, c.y, a, e.turnedBy >= 0 ? 2 : 1) && e.manual) g.fx({ kind: 'text', x: e.x, y: e.y - 40, text: 'No room for a barrier there', color: '#ffd98a', dur: 1 }); break;
+        const c = { x: e.x + Math.cos(a) * px(m), y: e.y + Math.sin(a) * px(m) }; e.castT = 0.55; act(e, 'wall', g.time, 0, c); if (host && !g.vines.raise(e, c.x, c.y, a, e.turnedBy >= 0 ? 2 : 1) && e.manual) g.fx({ kind: 'text', x: e.x, y: e.y - 40, text: 'No room for a barrier there', color: '#ffd98a', dur: 1 }); break;
       }
       case 'bramble2': { const o = e.manual ? null : this.ov.nearest(e); e.castT = 0.55; if (host) g.vines.road(e.x, e.y, o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, e); break; }
       case 'bile_titan1': {
         const c = at(A.acidAheadM), r = px(A.acidM); this.strike(A.acidDmg, (o, b) => Math.hypot(o.x - c.x, o.y - c.y) < r + b, { x: e.x, y: e.y, k: 'blast', e, slay: true });
-        g.fx({ kind: 'ring', x: c.x, y: c.y, r, color: '#b6ff4a', dur: 0.6 }); g.fx({ kind: 'dust', x: c.x, y: c.y, r, color: '#8fe03a', dur: 0.8 }); break;
+        g.fx({ kind: 'ring', x: c.x, y: c.y, r, color: '#b6ff4a', dur: 0.6 }); g.fx({ kind: 'dust', x: c.x, y: c.y, r, color: '#8fe03a', dur: 0.8, look: 'acid' }); break;
       }
       case 'boss_worms1': { // t243: the three giants whip down ahead of it
         const L = px(KING.lashM), w = px(KING.lashR), at0 = { x: e.x, y: e.y }; this.strike(A.smashDmg, (o, b) => { const dx = o.x - at0.x, dy = o.y - at0.y, al = dx * ca + dy * sa; return al > -b && al < L + b && Math.abs(dy * ca - dx * sa) < w + b && this.step1(o, e.x, e.y) < 5; }, { x: e.x, y: e.y, k: 'blast', e, slay: true });
-        for (const m of [5, 8.5, 12]) { const c = at(m); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(2.4), color: '#a89478', dur: 0.6 }); g.fx({ kind: 'splat', x: c.x, y: c.y, r: 20, color: '#8a0d13', dur: 0.4 }); } g.shock(at(8).x, at(8).y, px(5), 0.3); g.sfx('smash', e.x, e.y); this.quake(e.x, e.y, 7, 34); break;
+        for (const m of [5, 8.5, 12]) { const c = at(m); g.blocks.blast(c.x, c.y, px(3), A.smashDmg); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(2.4), color: '#a89478', dur: 0.6, look: 'earth' }); g.fx({ kind: 'splat', x: c.x, y: c.y, r: 20, color: '#8a0d13', dur: 0.4 }); } g.shock(at(8).x, at(8).y, px(5), 0.3); g.sfx('smash', e.x, e.y); this.quake(e.x, e.y, 7, 34); break;
       }
       case 'boss_worms2': this.ov.shed(e, KING.shed); g.fx({ kind: 'splat', x: e.x, y: e.y, r: 34, color: '#8a0d13', dur: 0.5 }); break;
       case 'bile_titan2': this.hatch(e, 'scavenger', 4, 2.6); break;
@@ -121,7 +122,7 @@ export class Powers {
       case 'boss_leviathan2': this.hatch(e, 'charger', 2, 5); break;
       case 'boss_leviathan1': case 'boss_dreadnought1': {
         const r = px(e.data.id === 'boss_leviathan' ? A.bigSmashM : A.smashM); this.strike(A.smashDmg, (o, b) => dist(o, e) < r + b && this.step1(o, e.x, e.y) < 4, { x: e.x, y: e.y, k: 'blast', e, slay: true });
-        g.fx({ kind: 'boom', x: e.x, y: e.y, r, dur: 0.5 }); g.shock(e.x, e.y, r * 1.2, 0.4); this.quake(e.x, e.y, 9, 40); break;
+        g.blocks.blast(e.x, e.y, r, A.smashDmg); g.fx({ kind: 'boom', x: e.x, y: e.y, r, dur: 0.5, look: 'earth' }); g.shock(e.x, e.y, r * 1.2, 0.4); this.quake(e.x, e.y, 9, 40); break;
       }
       case 'boss_dreadnought2': this.throws = this.throws.filter((q) => q.e !== e); this.throws.push({ e, t: 0, gone: false }); break;
       case 'boss_weaver1': if (host) { let a = e.ang; if (!e.manual) { const o = this.ov.nearest(e); if (o) a = Math.atan2(o.y - e.y, o.x - e.x) + (Math.random() - 0.5) * 0.05; } g.webs.cast(e, a); } break; // t217
@@ -141,7 +142,7 @@ export class Powers {
     const g = this.g, k = Math.max(1, e.data.radius * 0.045), ca = Math.cos(e.ang), sa = Math.sin(e.ang), S = this.ov.S, x = e.x + this.px(ca * 1.2 * k - sa * k), y = e.y + this.px(sa * 1.2 * k + ca * k), z = standH(g.map, e.x, e.y) + 3 * k; let to: Vec;
     if (e.manual) {
       const f = this.px(Math.max(6, Math.min(THROW.reachM, e.manual.far ?? 45))); to = { x: e.x + ca * f, y: e.y + sa * f }; let bd = this.px(THROW.snapM);
-      for (const o of [...g.units.filter((u) => u.alive && u.dropT <= 0), ...g.towers.filter((t) => t.alive && !t.disabled)]) { const d = dist(o, to); if (d < bd) { bd = d; to = o; } }
+      for (const o of [...g.prey.filter((u) => u.alive && u.dropT <= 0), ...g.towers.filter((t) => t.alive && !t.disabled)]) { const d = dist(o, to); if (d < bd) { bd = d; to = o; } }
     } else to = this.ov.nearest(e) ?? { x: e.x + ca * this.px(30), y: e.y + sa * this.px(30) };
     const d = Math.min(THROW.reachM, Math.hypot(to.x - x, to.y - y) * S), t = THROW.base + d / THROW.v, h = standH(g.map, to.x, to.y) + 0.25;
     this.lobs.push({ id: this.nextId++, k: 'rock', x, y, z, vx: (to.x - x) / t, vy: (to.y - y) / t, vz: (h - z) / t + LOB.rock.g * t / 2, t: 9, e }); g.sfx('smash', e.x, e.y);
@@ -165,11 +166,12 @@ export class Powers {
     const g = this.g, host = this.ov.host, A = BOSS_ABIL, ca = Math.cos(a), sa = Math.sin(a), px = (m: number) => this.px(m);
     const w = px(A.laserWideM); let L = px(A.laserM), draw = Infinity;
     for (let d = px(2); d < L; d += px(1)) if (!this.ov.canSee(e, { x: e.x + ca * d, y: e.y + sa * d }, 2.2, 1)) { L = d; draw = d - px(1.5); break; } // a wall stops it (drawn to its face, not onto its top)
-    for (const u of g.units) { // t214: a raised shield in the beam sends it back into the walker
+    for (const u of g.prey) { // t214: a raised shield in the beam sends it back into the walker
       const dx = u.x - e.x, dy = u.y - e.y, along = dx * ca + dy * sa; if (!host || !u.alive || along <= 0 || along > L || Math.abs(dy * ca - dx * sa) > w + px(0.5) || !g.melee.deflect(u, e.x, e.y, dmg)) continue;
       L = along - px(0.6); e.takeDamage(g, MELEE.back, 'energy', { x: u.x, y: u.y }, { src: u, ap: true }); g.fx({ kind: 'beam', x: u.x, y: u.y, x2: e.x, y2: e.y, color: '#9fd8ff', width: 5, dur: 0.35 }); break;
     }
     this.strike(dmg, (o, b) => { const dx = o.x - e.x, dy = o.y - e.y, along = dx * ca + dy * sa; return along > 0 && along < L + b && Math.abs(dy * ca - dx * sa) < w + b; }, { x: e.x, y: e.y, k: 'blast', e, slay });
+    if (draw < Infinity) g.blocks.blast(e.x + ca * L, e.y + sa * L, px(3), dmg); // it burns into the wall that stops it
     g.fx({ kind: 'beam', x: e.x, y: e.y, x2: e.x + ca * Math.min(L, draw), y2: e.y + sa * Math.min(L, draw), color: '#ff5a3a', width: 6, dur: 0.35 });
   }
   private hatch(e: Enemy, id: string, n: number, m: number) {
@@ -209,7 +211,7 @@ export class Powers {
     const ov = e.ov, g = this.g; ov.stride = (ov.stride ?? 0) + m; if (ov.stride < STOMP.strideM) return;
     ov.stride = 0; ov.foot = -(ov.foot ?? 1); this.stats.stomps++;
     const r = this.px(this.ov.bodyM(e) + STOMP.reachM), side = this.px(this.ov.bodyM(e) * 0.4) * ov.foot, x = e.x - Math.sin(e.ang) * side, y = e.y + Math.cos(e.ang) * side;
-    g.fx({ kind: 'dust', x, y, r: r * (run ? 0.8 : 0.55), color: '#b59c7a', dur: 0.5 }); if (run) g.shock(x, y, r * 1.1, 0.3);
+    g.fx({ kind: 'dust', x, y, r: r * (run ? 0.8 : 0.55), color: '#b59c7a', dur: 0.5, look: 'step' }); if (run) g.shock(x, y, r * 1.1, 0.3);
     const me = this.ov.me, mine = me?.enemy === e, near = mine ? 0 : me?.unit ? dist(me.unit, e) * this.ov.S : 99;
     if (near < 22) { g.shake((run ? 5 : 2.5) * (1 - near / 24)); g.fpAudio?.shot('step', (run ? 5 : 3) * (1 - near / 26)); }
     if (this.ov.host) this.stats.stompHits += this.strike(run ? st.run : st.walk, (o, b) => Math.hypot(o.x - x, o.y - y) < r + b && this.step1(o, x, y) < 2.5, { x: e.x, y: e.y, k: 'blast', e }); // not through the wall they stand on
@@ -217,7 +219,7 @@ export class Powers {
 
   // ------------------------------------------------------------------ the blimp
   /** Ground (or roof of a building) under a map point, metres. */
-  private floor(x: number, y: number) { return standH(this.g.map, x, y) + (blockDepth(this.g.map, x, y) > 0.35 ? FLY.roofM : 0); }
+  private floor(x: number, y: number) { return standH(this.g.map, x, y) + (this.g.blocks.depth(x, y) > 0.35 ? FLY.roofM : 0); }
   /** Highest it can float: a fair way over the highest point of the map. */
   private ceil() {
     if (Number.isNaN(this.top)) { const m = this.g.map; let h = -Infinity; for (let y = 0; y < m.height; y += 40) for (let x = 0; x < m.width; x += 40) h = Math.max(h, standH(m, x, y)); this.top = h + FLY.ceilM; }
@@ -250,16 +252,16 @@ export class Powers {
       g.fx({ kind: 'splat', x: o.x, y: o.y, r: 14, color: '#c0392b', dur: 0.3 });
       if (this.ov.host && o instanceof Unit && o.alive) for (let i = 0; i < 5; i++) { const x = o.x + this.px(v[0] / sp * 0.4), y = o.y + this.px(v[1] / sp * 0.4); if (!g.walkable(x, y, o.x, o.y) || (g.footRule && o.manual && g.footRule(o, o.x, o.y, x, y))) break; o.x = x; o.y = y; } // shoved along
     };
-    for (const u of [...g.units]) if (u.alive && u.dropT <= 0) touch(u, this.ov.unitBody(u), u.data.vehicle ? 2.4 : 1.9);
+    for (const u of [...g.prey]) if (u.alive && u.dropT <= 0) touch(u, this.ov.unitBody(u), u.data.vehicle ? 2.4 : 1.9);
     for (const t of [...g.towers]) if (t.alive && !t.disabled) touch(t, g.towerRadius(t.data.id) * this.ov.S, 3.4);
-    if (!hit) return;
+    if (!hit) return; act(e, 'ram', g.time);
     this.stats.rams += hit; v[0] *= -0.35; v[1] *= -0.35; v[2] = Math.max(1.5, v[2] * -0.4);
     g.sfx('smash', e.x, e.y); this.quake(e.x, e.y, 7); g.shock(e.x, e.y, this.px(R * 1.3), 0.35);
   }
   /** An AI squadmate's blimp: cruises over the walls to the nearest survivor, dives to ram, climbs away and comes round again. */
   drive(e: Enemy, dt: number, k: number) {
     const g = this.g, ov = e.ov; let u: Unit | null = null, bd = Infinity;
-    for (const q of g.units) if (q.alive && q.dropT <= 0) { const d = dist(q, e); if (d < bd) { bd = d; u = q; } }
+    for (const q of g.prey) if (q.alive && q.dropT <= 0) { const d = dist(q, e); if (d < bd) { bd = d; u = q; } }
     if (!u) { this.fly(e, dt, 0, 0, 0, false, k); return; }
     const d = bd * this.ov.S, want = Math.atan2(u.y - e.y, u.x - e.x), since = g.time - (this.rams.get(u) ?? -9), away = since < FLY.awayS, alt = ov.alt ?? 0, uh = standH(g.map, u.x, u.y);
     let da = want - e.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); e.ang += Math.max(-1.6 * dt, Math.min(1.6 * dt, da));
@@ -290,6 +292,7 @@ export class Powers {
   /** A bomb or boulder comes down. */
   private land(l: Lob) {
     const g = this.g, P = LOB[l.k as 'bomb' | 'rock' | 'shell' | 'spit'], r = this.px(P.r); if (!this.ov.host) { if (this.landed.has(l.id)) return; this.landed.add(l.id); }
+    if (l.k !== 'spit') g.blocks.blast(l.x, l.y, r, P.dmg);
     if (l.k === 'shell') { this.ov.medals.land(l.x, l.y, l.pid ?? -1); g.fx({ kind: 'boom', x: l.x, y: l.y, r, dur: 0.6 }); g.shock(l.x, l.y, r * 1.4, 0.4); g.sfx('explosion', l.x, l.y); this.quake(l.x, l.y, 7, 34); return; }
     if (l.k === 'spit') { // hurts at face value, like any ordinary bug's bite
       if (l.back) this.pay(l.x, l.y, r, 200, l.pid!); else this.strike(P.dmg * HORDE.bite * Math.min(2.2, l.e?.ov.biteK ?? 1), (o, b) => Math.hypot(o.x - l.x, o.y - l.y) < r + b && this.step1(o, l.x, l.y) < 3, { x: l.x - l.vx * 0.3, y: l.y - l.vy * 0.3, k: 'shot', e: l.e });
@@ -300,13 +303,13 @@ export class Powers {
       if (l.k === 'rock') this.strike(P.dmg, (o, b) => d(o) < under + b && near(o), { ...by, slay: true }); // t237: under the boulder itself
       this.strike(P.dmg, (o, b) => d(o) < r + b && d(o) >= under + b && near(o), by);
     }
-      g.fx({ kind: l.k === 'rock' ? 'dust' : 'boom', x: l.x, y: l.y, r, dur: 0.5, ...(l.k === 'rock' ? { color: '#a89478' } : {}) }); if (l.k === 'rock') g.shock(l.x, l.y, r * 1.2, 0.35);
+      g.fx({ kind: l.k === 'rock' ? 'dust' : 'boom', x: l.x, y: l.y, r, dur: 0.5, ...(l.k === 'rock' ? { color: '#a89478', look: 'earth' as const } : {}) }); if (l.k === 'rock') g.shock(l.x, l.y, r * 1.2, 0.35);
       g.sfx(l.k === 'rock' ? 'smash' : 'explosion', l.x, l.y); this.quake(l.x, l.y, l.k === 'rock' ? 5 : 3, 18);
   }
   // ------------------------------------------------------------------ t214: thrown back
   /** A raised shield in the way of something thrown: off it flies, where its bearer looks. */
   private parry(l: Lob) {
-    const g = this.g; for (const u of g.units) {
+    const g = this.g; for (const u of g.prey) {
       if (!u.mel || !u.alive || (u.x - l.x) ** 2 + (u.y - l.y) ** 2 > this.px(l.k === 'bee' ? 1.4 : 2) ** 2) continue;
       const h = l.z - standH(g.map, u.x, u.y); if (h > 3.4 || h < -0.5) continue;
       const v = Math.hypot(l.vx, l.vy) || 1, from = l.k === 'bomb' ? { x: u.x + Math.cos(u.manual?.aim ?? 0) * 9, y: u.y + Math.sin(u.manual?.aim ?? 0) * 9 } : { x: u.x - (l.vx / v) * 20, y: u.y - (l.vy / v) * 20 };
@@ -330,7 +333,7 @@ export class Powers {
     } else if (host) {
       if (!l.tgt?.alive) {
         l.tgt = null; let bd = this.px(B.seek);
-        for (const u of g.units) if (u.alive && u.dropT <= 0) { const d = dist(u, l); if (d < bd) { bd = d; l.tgt = u; } }
+        for (const u of g.prey) if (u.alive && u.dropT <= 0) { const d = dist(u, l); if (d < bd) { bd = d; l.tgt = u; } }
         if (!l.tgt) for (const t of g.towers) if (t.alive && !t.disabled) { const d = dist(t, l); if (d < bd * 0.6) { bd = d; l.tgt = t; } }
       }
       const o = l.tgt;

@@ -5,23 +5,29 @@
 // =============================================================================
 import { Webs } from './webs';
 import { Vines } from './vines';
+import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
+import { mixOf, type Mix } from '../data/daycycle';
 import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
 import { SCALE, setMapScale } from '../core/scale';
 import { EventBus } from '../core/events';
 import { dist, dist2, rand } from '../core/math';
 import { toVec, type MapDef, resolveMap, DEFAULT_MAP } from '../data/maps';
-import { blockDepth, footprintNear } from '../data/osmBlocks';
+import { footprintNear } from '../data/osmBlocks';
+import { Blocks } from './blocks';
+import { Craters } from './craters';
+import { Crowds } from './crowd';
 import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
 import { PROX, updateProximity } from '../systems/Proximity';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
+import { CombatQueue, GUN_SHOTS, hexColor } from '../core/combatFx';
 import { PAY_SECONDS, earlyWaveMul, farmShareAt, killTaper } from '../data/economy';
 import { BOOST_HP, CRIT, OVERLOAD, RAGE, critChance, overloadCost, overloadMul, overloadRouteMul, routingUnlocked, type OverloadRoute } from '../systems/Boosts';
 import { CONTRACT_BY_ID, SUPPLY_FARM, SUPPLY_WAVE_BONUS, briefUnlocked, contractTowerMul, contractsUnlocked, threatClass, type ContractId } from '../systems/Contracts';
 import { recipeFor, recipeFee, discover, type Recipe } from '../data/recipes';
-import { UNITS, unitById } from '../data/units';
+import { FLIGHT, UNITS, unitById } from '../data/units';
 import { Melee } from '../systems/Melee';
 import { ENEMIES } from '../data/enemies';
 import { buildWaves } from '../data/waves';
@@ -57,7 +63,7 @@ import { ABILITIES, EMP, HIJACK, NUKE, RALLY, STIM, VET_AURA } from '../data/abi
 /** Anything bugs / acid can hurt. */
 export type Damageable = (Tower | Unit | Building | Barrier) & { takeDamage(g: Game, n: number): void };
 /** t101: first-person (Possess) weapon + foley cues, played only for the local player's possessed tower/troop/monster. */
-export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw' | 'musket' | 'bowdraw' | 'ramrod';
+export type FpSfxName = 'rifle' | 'marksman' | 'smg' | 'chaingun' | 'cannon' | 'beam' | 'rail' | 'dart' | 'arrow' | 'melee' | 'bite' | 'hit' | 'kill' | 'step' | 'scope' | 'swing' | 'slice' | 'clang' | 'parry' | 'shatter' | 'draw' | 'slam' | 'thump' | 'musket' | 'bowdraw' | 'ramrod';
 export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: boolean, speed: number, heavy: boolean): void;
   volume?(): number;
   cycleVolume?(): number;
@@ -113,7 +119,7 @@ export const TOWER_SOLID_M: Record<string, number> = {
   dart_monkey: 0.35, ninja_monkey: 0.35, wizard_monkey: 0.35, super_monkey: 0.35, sniper_monkey: 0.35, boomerang_monkey: 0.35, glue_slinger: 0.4,
   money_monkey: 0.85, banana_drop: 0.95, unsc_autoturret: 1.2, unsc_rail: 1.2, unsc_flak: 1.2, unsc_firebase: 1.55, unsc_depot: 0.9,
   frost_wallnut_bastion: 1.0, stone_wall: 0.95, hypno_shroom: 1.05, langstrom_beebox: 0.95, tesla_coil: 1.0, arcane_obelisk: 0.7, unsc_beacon: 1.6,
-  unsc_tank: 2.3, unsc_heli: 1.2, unsc_destroyer: 2.25,
+  unsc_tank: 2.3, unsc_destroyer: 2.25,
 };
 export const MAP_EASE: Record<string, number> = { jungle: 0.88, fortress: 0.95, morro: 0.92, tropical: 0.8 }; // t108: El Morro 0.8 -> 0.92 offsets the x1.4 ranged reach (Cabras' bot run is bimodal at wave 19, kept)
 export const START_LIVES = BUILDINGS[0].tiers[0].stats.maxHp;
@@ -124,6 +130,9 @@ export interface Effect {
   x2?: number; y2?: number; width?: number; crit?: boolean; vx?: number;
   /** Aggregated damage-number total / hit count. */
   val?: number; hits?: number;
+  /** t257: what a blow throws up when it is no explosion: earth and stones, acid, or a heavy footfall */ look?: 'earth' | 'acid' | 'step';
+  /** Cosmetic metadata: balloon whose pop / blast uses the pooled system; weapon shot and its actual hit point. */
+  balloon?: string; shot?: boolean; ix?: number; iy?: number;
 }
 /** Seconds during which repeated hits on one enemy merge into a single number. */
 /** t103: towers whose hits count as heavy impacts (shatter chilled enemies). */
@@ -135,10 +144,12 @@ const fmtDmg = (n: number) => (n >= 10 ? `${Math.round(n)}` : `${Math.round(n * 
 /** First-person possession: direct (crosshair) hits deal +15% damage. */
 export const MANUAL_BONUS = 1.15;
 /** t176: Overrun / Survival / Hive Rounds — player-aimed gun damage multiplier per class (touch-friendly time-to-kill). */
-export const FP_DMG: Record<string, number> = { marine: 10, odst: 9, spartan: 8, warthog: 7, scorpion: 2.2, monkey_soldier: 4, line_watch: 3, ranger: 3, paladin: 2.5 };
+export const FP_DMG: Record<string, number> = { marine: 10, odst: 9, spartan: 8, warthog: 7, scorpion: 2.2, monkey_soldier: 19, line_watch: 3, musketeer: 5.5, ranger: 12, paladin: 2.5 };
 export const FP_DMG_DEFAULT = 7;
 /** t176: Hive Rounds / Last Signal rack guns (M4 21, DMR 80, Marksman 240) are already calibre-tuned: a lighter boost. */
 export const FP_DMG_ROUNDS = 2;
+/** t257: Breakwater's rack rifles hit far harder than survival's guns; who keeps a weapon of their own there (Ranger, Musketeer, Monkey Soldier) gets this on top of FP_DMG. */
+export const FP_DMG_OWN = 5;
 /** Player-aimed (possessed / first-person) weapon profiles, so heavy calibres hit like they should when YOU pull the trigger
  *  (the automatic tower-defense balance is untouched). dmg multiplies per-shot damage on top of MANUAL_BONUS; splash is a
  *  minimum blast radius (px); pierce adds targets per round; ap = armour-piercing; burst = HE shells detonate where they
@@ -147,7 +158,7 @@ export const FP_DMG_ROUNDS = 2;
 export const MANUAL_KIT: Record<string, { dmg?: number; splash?: number; pierce?: number; ap?: boolean; burst?: boolean }> = {
   scorpion: { dmg: 2.6, splash: 72, ap: true, burst: true }, // 90-120 mm HE: the heaviest hit in the game, the blast clears a pack
   warthog: { dmg: 1.6, ap: true },                           // pintle heavy MG (.50 cal class) punches light armour
-  unsc_autoturret: { dmg: 1.6 }, unsc_flak: { dmg: 1.5 }, unsc_heli: { dmg: 1.5 }, // mounted MGs / chin gun
+  unsc_autoturret: { dmg: 1.6 }, unsc_flak: { dmg: 1.5 }, skyranger: { dmg: 1.5 }, // mounted MGs / chin gun
   sniper_monkey: { dmg: 1.9, pierce: 2 },                    // full-power AP rifle round goes through the first bodies
 };
 /** Breakwater rack guns that over-penetrate (rounds pass through this many bodies). */
@@ -159,6 +170,10 @@ function kitTier(t: UnitTier, k: (typeof MANUAL_KIT)[string]): UnitTier {
 /** t247 the destroyer's missiles: seconds spent going up and down on top of the flight across, height of the curve (px, plus a share of the distance), px between two of one volley and seconds between their hits; longest flight, and longest across the whole map (s), and the highest curve. */
 export const MISSILE = { climb: 0.7, arc: 150, arcPerPx: 0.35, apart: 18, gap: 0.12, max: 1.9, maxFar: 3.4, arcMax: 620 } as const;
 const SHAKE_CAP = 14, SHAKE_DECAY = 8, SHAKE_MAX_RUN = 1.2;
+
+/** t258: players build as many towers as they can pay for. This is only the guard against a crash: 1200 towers still step in about 6 ms
+ *  on a desktop and come to 5 million triangles in one first-person view (drawing keeps to the nearest, see Possess.TOWER_DRAW). */
+export const TOWER_MAX = 1200;
 
 export class Game {
   /** t135: first-person AI hooks, set only while first person is open (src/fps/fpai.ts); null otherwise. */
@@ -214,6 +229,12 @@ export class Game {
   obstacles: Obstacle[] = [];
   /** t42 military prop clusters (block building, sandbags/barricades give troops cover). */
   props: MapProp[] = [];
+  /** Which blocks of every wall and structure still stand. */
+  readonly blocks: Blocks;
+  /** Holes that heavy explosions left in the ground. */
+  readonly craters = new Craters(this);
+  /** Keeps big groups from standing in each other. */
+  readonly crowds = new Crowds(this);
   /** t80: parked world vehicles (enter / exit with F in first person). */
   parked: ParkedVeh[] = []; private parkN = 0;
   /** Bumped whenever towers are placed / sold so cached sniper line-of-sight tables rebuild. */
@@ -251,7 +272,7 @@ export class Game {
     const id = tw.data.id, pk = tw.data.projectile ?? 'bullet';
     if (id === 'sniper_monkey') return 'marksman';
     if (id === 'unsc_tank' || pk === 'shell' || pk === 'missile') return 'cannon';
-    if (id === 'unsc_heli' || id === 'unsc_autoturret' || id === 'unsc_flak' || pk === 'flak') return 'chaingun';
+    if (id === 'unsc_autoturret' || id === 'unsc_flak' || pk === 'flak') return 'chaingun';
     if (pk === 'rail' || id === 'unsc_rail') return 'rail';
     if (pk === 'laser' || pk === 'tesla' || pk === 'magic') return 'beam';
     if (pk === 'bullet') return 'rifle';
@@ -260,7 +281,7 @@ export class Game {
   /** Tower shot sound: positional in first person (skipped for your own possessed tower), else the 2D tick. */
   private towerShotSfx(tw: Tower) {
     const own = !!tw.manual && tw.manual.pid === this.localPid;
-    const lift = tw.data.id === 'unsc_heli' ? 7.6 : tw.data.id === 'unsc_beacon' ? 9.5 : 2.7;
+    const lift = tw.data.id === 'unsc_beacon' ? 9.5 : 2.7;
     if (!this.sfx3d(this.towerVoice(tw), tw.x, tw.y, lift, own)) this.sfx2dFire(tw.data.id, tw.tier);
   }
   /** Troop shot (AI or a teammate possessing it): first person only — troops have no 2D shot sound. */
@@ -268,7 +289,7 @@ export class Game {
     const own = !!u.manual && u.manual.pid === this.localPid;
     const n: FpSfxName = !ranged || w.type === 'melee' ? 'melee' : u.data.vehicle ? (w.projectile === 'shell' ? 'cannon' : 'chaingun') : w.beam || w.type === 'energy' ? 'beam'
       : w.projectile === 'arrow' ? 'arrow' : w.projectile === 'shell' ? 'cannon' : w.projectile === 'dart' ? 'dart' : /smg/i.test(w.name) ? 'smg' : /musket/i.test(w.name) ? 'musket' : 'rifle';
-    this.sfx3d(n, u.x, u.y, u.data.vehicle ? 2.2 : 1.4, own);
+    this.sfx3d(n, u.x, u.y, u.data.flies ? FLIGHT.m : u.data.vehicle ? 2.2 : 1.4, own);
   }
   /** t101: first-person audio (set by main.ts; null in headless tools). */
   fpAudio: FpAudio | null = null;
@@ -289,6 +310,10 @@ export class Game {
   /** t215: the time of day the player picked, and the light the match is played in. */
   dayTime: DayTime = '';
   get light(): Light { return lightOf(this.dayTime, this.map.id, this.overrun); }
+  /** GMMG-48: test hooks for the day/night cycle (clock speed, and seconds added to the clock). */
+  cycleRate = 1; cycleShift = 0;
+  /** Where the day/night clock is now, and how the spawns lean (see data/daycycle.ts). */
+  get dayMix(): Mix { return mixOf(this); }
   /** Player whose wallet / ownership applies to the action being executed (host swaps wallets per command). */
   actingPid = 0;
   /** Auto Army toggle per player (new squads inherit it). */
@@ -349,6 +374,7 @@ export class Game {
     this.buildings.push(this.hq);
     this.pads = (map.pads ?? []).map((p, i) => new BuildPad(i, p[0], p[1]));
     this.setupMapObjects();
+    this.blocks = new Blocks(this);
   }
 
   // ------------------------------------------------------------------ map objects
@@ -409,7 +435,7 @@ export class Game {
     });
   }
   /** Troop cover: standing next to sandbags / a barricade cuts incoming damage. */
-  inCover(p: Vec) { for (const pr of this.props) if (PROP_DEFS[pr.kind].cover && dist(pr, p) < PROP_DEFS[pr.kind].radius + COVER.pad) return true; return false; }
+  inCover(p: Vec) { if (p instanceof Unit && p.data.flies) return false; for (const pr of this.props) if (!pr.gone && PROP_DEFS[pr.kind].cover && dist(pr, p) < PROP_DEFS[pr.kind].radius + COVER.pad) return true; return false; }
   /** Reserve the trail's cells (never buildable) and choke it with a rockslide blocker. */
   private setupShortcuts() {
     const defs = ((this.map as { shortcuts?: ShortcutDef[] }).shortcuts ?? []);
@@ -469,6 +495,7 @@ export class Game {
   }
   /** Friendly troops move faster on an opened shortcut road. */
   roadSpeedMul(p: Vec) {
+    if (p instanceof Unit && p.data.flies) return 1;
     for (const sc of this.shortcuts) if (sc.open && segDistance(p, sc.a, sc.b) < this.map.pathWidth * 0.75) return SHORTCUT.roadSpeed;
     return 1;
   }
@@ -488,11 +515,12 @@ export class Game {
     this.shake(5);
     this.sfx('explosion', o.x, o.y);
   }
-  /** Explosive damage chips terrain. */
+  /** Explosive damage chips terrain, breaks walls and structures and, when heavy, digs a crater. */
   private blastTerrain(x: number, y: number, r: number, dmg: number) {
+    this.blocks.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg);
     for (const o of [...this.obstacles]) if (dist(o, { x, y }) < r + 40) o.blast(this, dmg);
   }
-  garrisonables(): Garrisonable[] { return [...this.towers.filter((t) => t.alive && t.gSlots() > 0 && !t.disabled), ...this.envs]; }
+  garrisonables(): Garrisonable[] { return [...this.towers.filter((t) => t.alive && t.gSlots() > 0 && !t.disabled), ...this.envs.filter((e) => e.gOpen())]; }
 
   // ------------------------------------------------------------------ base layer
   /** Debug/test-only tech + pop override (never set by gameplay). */
@@ -662,11 +690,13 @@ export class Game {
   unitTier(id: string) { return this.unitTiers[id] ?? 0; }
   *buffables(): Iterable<Buffable> { yield* this.towers; yield* this.units; }
   troops() { return this.units.filter((u) => u.alive && !u.isWorker); }
+  /** t257: everybody the hive can hunt or hurt: all units but the Farmhands (the list itself when there are none). */
+  get prey(): Unit[] { return this.units.some((u) => u.isWorker) ? this.units.filter((u) => !u.isWorker) : this.units; }
   workers() { return this.units.filter((u): u is WorkerUnit => u.alive && u instanceof WorkerUnit); }
   farms() { return this.towers.filter((t) => t.alive && t.isFarm); }
   nearestTroop(p: Vec, r: number): Unit | null {
     let best: Unit | null = null, bd = r;
-    for (const u of this.units) if (u.alive && !u.garrison && u.dropT <= 0 && !u.isWorker) { const d = dist(u, p); if (d < bd) { bd = d; best = u; } }
+    for (const u of this.units) if (u.alive && !u.garrison && u.dropT <= 0 && !u.isWorker && !u.data.flies) { const d = dist(u, p); if (d < bd) { bd = d; best = u; } }
     return best;
   }
   /** A troop or Wall-Nut barrier standing in this bug's way (each holds blockCap bugs). */
@@ -682,7 +712,7 @@ export class Game {
       if (load < a.blockCap) { this.blockLoad.set(a, load + 1); return a; }
     }
     for (const u of this.units) {
-      if (!u.alive || u.garrison || u.dropT > 0 || u.isWorker) continue;
+      if (!u.alive || u.garrison || u.dropT > 0 || u.isWorker || u.data.flies) continue;
       if (dist2(u, e) > (e.data.radius + 14) ** 2) continue;
       const load = this.blockLoad.get(u) ?? 0;
       if (load < u.blockCap) { this.blockLoad.set(u, load + 1); return u; }
@@ -730,6 +760,7 @@ export class Game {
     for (const u of this.units) if (u.alive && u.dropT <= 0 && !u.isWorker && dist2(u, p) <= r2) u.takeDamage(this, dmg, { x: p.x, y: p.y, k: 'blast' });
     for (const b of this.barriers) if (b.alive && dist2(b, p) <= r2) b.takeDamage(this, dmg);
     for (const b of this.buildings) if (b.alive && dist2(b, p) <= (r + 40) ** 2) b.takeDamage(this, dmg * 0.5);
+    this.blocks.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg);
   }
   /** Phase-2 boss attack on the player's defenses. Returns false if nothing in reach. */
   bossAttack(e: Enemy): boolean {
@@ -799,9 +830,15 @@ export class Game {
     if (d.boss) { this.shake(16); if (this.net === 'solo') this.slowT = DEATH_TUNE.bossSlow.dur; }
     else if (d.cause === 'boom') this.shake(2.5, true);
   }
+  /** Cosmetic queue for muzzle flashes, tracers and impacts. Only created by a visual renderer. */
+  combatFx: CombatQueue | null = null;
+  recordCombat(e: Parameters<CombatQueue['push']>[0]) { this.combatFx?.push(e, this.time); }
   /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
   fxTap: Effect[] | null = null;
-  fx(e: Effect) { e.t = 0; if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
+  fx(e: Effect) { e.t = 0;
+    if (this.combatFx && e.kind === 'beam' && e.shot && e.x2 != null && e.y2 != null && !(e as Effect & { jag?: number }).jag)
+      this.combatFx.push({ type: 'beam', x: e.x, y: e.y, x2: e.x2, y2: e.y2, kind: '', color: hexColor(e.color), dur: e.dur, width: e.width ?? 2, hit: e.ix != null && e.iy != null, hitX: e.ix, hitY: e.iy }, this.time);
+    if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || e.kind === 'acid' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
   sfx(n: SfxName, x?: number, y?: number) { this.sfxHook(n, x, y); }
   /** Camera shake (screen px). Max-combined (never additive), hard-capped, and rate-limited for
    *  routine splash shakes; a run longer than SHAKE_MAX_RUN forces a quiet cooldown. */
@@ -859,7 +896,7 @@ export class Game {
   sweepBeam(from: Vec, ang: number, len: number, dmg: number, tw: Tower) {
     const ex = from.x + Math.cos(ang) * len, ey = from.y + Math.sin(ang) * len;
     for (const e of this.enemies) if (e.alive && segDist(e, from, { x: ex, y: ey }) < e.data.radius + 10) e.takeDamage(this, dmg, 'energy', from, { antiAir: true, ap: true });
-    this.fx({ kind: 'beam', x: from.x, y: from.y, x2: ex, y2: ey, color: '#ff3355', width: 9, dur: 0.07 });
+    this.fx({ kind: 'beam', x: from.x, y: from.y, x2: ex, y2: ey, color: '#ff3355', width: 9, dur: 0.07, shot: true });
     void tw;
   }
   toast(text: string, color?: string) { this.bus.emit('toast', { text, color }); }
@@ -962,20 +999,18 @@ export class Game {
       return;
     }
     const shots = c.shots ?? 1;
-    // Skyranger: chin minigun (bullet) + rocket pods once bought (a share of its volleys are rockets)
-    const heliRocket = !!c.rockets && shotNo % Math.round(1 / c.rockets) === 0;
     // t104: lead the target (boomerangs curve and fixed-lane guns don't aim, so they keep the old aim)
-    const pSpeed = heliRocket ? (c.projectileSpeed ?? 600) * 0.75 : c.projectileSpeed ?? 600;
+    const pSpeed = c.projectileSpeed ?? 600;
     const lane = tw.manual ? null : tw.laneAim, aimAt = kind === 'boomerang' || lane != null ? tgt : this.leadPoint(muzzle, tgt, pSpeed);
     const base = (lane ?? Math.atan2(aimAt.y - muzzle.y, aimAt.x - muzzle.x)) + (kind === 'boomerang' ? -0.8 : 0);
     for (let i = 0; i < shots; i++) {
-      const spread = shots > 1 ? (i - (shots - 1) / 2) * (kind === 'shuriken' ? 0.22 : kind === 'boomerang' ? 0.5 : heliRocket ? 0.12 : 0.16) : 0;
-      const pk = special ? 'gpea' : heliRocket ? 'shell' : kind;
+      const spread = shots > 1 ? (i - (shots - 1) / 2) * (kind === 'shuriken' ? 0.22 : kind === 'boomerang' ? 0.5 : 0.16) : 0;
+      const pk = special ? 'gpea' : kind;
       (kind === 'boomerang' ? (o: ProjectileOpts) => { this.projectiles.push(new Projectile(o)); } : (o: ProjectileOpts) => this.shoot(o, Math.abs(i - (shots - 1) / 2) < 0.6))({
         kind: pk, x: muzzle.x, y: muzzle.y, angle: base + spread, speed: pSpeed,
-        damage: (special ? c.specialDamage ?? c.damage : c.damage) * (crit ? CRIT.mul : 1) * (heliRocket ? 1.6 : 1), type: special || heliRocket ? 'explosive' : type, pierce: heliRocket ? Math.max(2, c.pierce) : c.pierce,
-        splash: special ? c.splash : heliRocket ? 36 + tw.tier * 10 : kind === 'magic' || kind === 'flak' ? c.splash : c.blast || undefined, slow: c.slow, ...(!c.specialRate || special ? extra : {}),
-        homing: kind === 'magic' || (c.homing && !heliRocket) ? tgt : null, scale: special ? 1.8 : heliRocket ? 1.5 : tw.data.id === 'arcane_obelisk' ? 2 : 1, hit,
+        damage: (special ? c.specialDamage ?? c.damage : c.damage) * (crit ? CRIT.mul : 1), type: special ? 'explosive' : type, pierce: c.pierce,
+        splash: special ? c.splash : kind === 'magic' || kind === 'flak' ? c.splash : c.blast || undefined, slow: c.slow, ...(!c.specialRate || special ? extra : {}),
+        homing: kind === 'magic' || c.homing ? tgt : null, scale: special ? 1.8 : tw.data.id === 'arcane_obelisk' ? 2 : 1, hit,
         hitsAir: tw.data.hitsAir, hitsGround: tw.hitsGround,
       });
     }
@@ -990,7 +1025,7 @@ export class Game {
   /** Upgrade path: the first body a shot hits sends splinters flying. `not` = that body (it was hit already). */
   splinter(o: ProjectileOpts, x: number, y: number, not: Enemy | null) {
     const n = o.frag!, a0 = Math.random() * Math.PI * 2, kind = o.kind === 'melon' || o.kind === 'flak' || o.lob ? 'seed' : o.kind, { stun: _s, arc: _a, ...up } = o.hit?.up ?? {};
-    for (let i = 0; i < n; i++) { const p = new Projectile({ kind, x, y, angle: a0 + (i * Math.PI * 2) / n + (Math.random() - 0.5) * 0.3, speed: FRAG.speed, damage: o.damage * FRAG.k, type: o.type, pierce: 1, scale: 0.7, hit: { ...o.hit, kb: 0, up }, hitsAir: o.hitsAir, hitsGround: o.hitsGround, not }); p.life = FRAG.life; p.owner = this.curOwner; this.projectiles.push(p); }
+    for (let i = 0; i < n; i++) { const p = new Projectile({ kind, x, y, angle: a0 + (i * Math.PI * 2) / n + (Math.random() - 0.5) * 0.3, speed: FRAG.speed, damage: o.damage * FRAG.k, type: o.type, pierce: 1, scale: 0.7, hit: { ...o.hit, kb: 0, up }, hitsAir: o.hitsAir, hitsGround: o.hitsGround, not }); p.life = FRAG.life; p.owner = this.curOwner; p.fxSplinter = true; this.projectiles.push(p); }
   }
   /** Upgrade path (Quartermaster): the best discount one of the owner's depots gives a tower standing here. */
   discountAt(t: { x: number; y: number; owner: number }): number {
@@ -1030,23 +1065,27 @@ export class Game {
       if (!o.manual && o instanceof Enemy) this.overrun?.handOver?.(o);
       if (!o.manual && o instanceof Enemy) Object.assign(o.ov, { ab: ctl.ab, ab2: ctl.ab2, ab3: ctl.ab3 }); // t211: back from the map: the presses start counting anew, none goes off by itself
       if (o instanceof Unit) o.holdFire = false;
-      if (!o.manual) { this.stats.possessions++; this.bus.emit('possess', { on: true, pid }); }
+      if (o instanceof Unit && o.manual?.auto) this.melee.rest(o); // you take over from the autopilot: no blow of its own is still on the way
+      if (!o.manual || o.manual.auto) { this.stats.possessions++; this.bus.emit('possess', { on: true, pid }); }
       o.manual = { ...ctl, pid }; o.possessedBy = pid;
       if (o instanceof Unit) o.squad.manual = true;
       if (o instanceof Unit || (o instanceof Enemy && o.stunT <= 0)) { // t240: a guest's monster too: its bites landed where the host thought it was, metres off
         // t199: a co-op guest walks on the guest's own machine, where the walls are; walking a second copy here let it drift through them and then snap the guest there
         const at = ctl.at;
-        if (at && !this.isClient && pid !== 0 && Number.isFinite(at[0]) && Number.isFinite(at[1]) && Math.hypot(at[0] - o.x, at[1] - o.y) < 60 && this.walkable(at[0], at[1], o.x, o.y)) { o.x = at[0]; o.y = at[1]; }
+        if (at && !this.isClient && pid !== 0 && Number.isFinite(at[0]) && Number.isFinite(at[1]) && Math.hypot(at[0] - o.x, at[1] - o.y) < 60 && (o instanceof Unit && o.data.flies ? this.inAir(at[0], at[1]) : this.walkable(at[0], at[1], o.x, o.y))) { o.x = at[0]; o.y = at[1]; }
       }
     } else {
+      if (o instanceof Unit && o.manual) { o.aimed = o.manual.aim; o.aimedT = this.time; o.lampOff = o.manual.lamp === false; } // it keeps facing that way, flashlight as it was
       o.manual = null; o.possessedBy = -1;
       if (o instanceof Enemy) this.overrun?.handOver?.(o);
-      if (o instanceof Unit) { o.squad.manual = false; o.squad.rally = { x: o.x, y: o.y }; o.holdFire = !!this.overrun && pid < 10; } // t211: your survivor doesn't shoot by itself while you look at the map
+      if (o instanceof Unit) { o.squad.manual = false; o.squad.rally = { x: o.x, y: o.y }; o.holdFire = !!this.overrun && pid < 10; } // t211: no free auto-aim while you look at the map; the autopilot (overrun/autopilot.ts) takes it from here
     }
     return true;
   }
   /** t199: extra rule for the trooper you play in first person (walls as drawn, drops, deep water), checked on every small step. */
   footRule: ((u: Unit, x0: number, y0: number, x1: number, y1: number) => boolean) | null = null;
+  /** t257: an aircraft may be anywhere over the map. */
+  inAir(x: number, y: number) { return x > 12 && y > 12 && x < this.map.width - 12 && y < this.map.height - 12; }
   /** Can a possessed troop stand here? Inside the map, off rocks/logs, towers and buildings. */
   walkable(x: number, y: number, fx?: number, fy?: number, climb = false): boolean {
     if (x < 12 || y < 12 || x > this.map.width - 12 || y > this.map.height - 12) return false;
@@ -1061,7 +1100,7 @@ export class Game {
     // t101b: parked Raider Buggies / Bulwark Scorpions are solid. A body already overlapping one (spawned / just stepped out) may only move outward.
     if (this.parked.length) { const d = this.parkedDepth(x, y); if (d > 0 && (fx == null || fy == null || d >= this.parkedDepth(fx, fy) - 1e-6)) return false; }
     // t123: OSM buildings first person draws (ruin walls, magazine, battery, park hall, pavilion posts) — same "only outward" rule
-    if (this.map.blocks?.length) { const d = blockDepth(this.map, x, y); if (d > 0 && (fx == null || fy == null || d >= blockDepth(this.map, fx, fy) - 1e-6)) return false; }
+    if (this.map.blocks?.length) { const d = this.blocks.depth(x, y); if (d > 0 && (fx == null || fy == null || d >= this.blocks.depth(fx, fy) - 1e-6)) return false; }
     return true;
   }
   /** t101b: how deep (metres) a point sits inside the nearest parked vehicle's footprint (oriented box grown by a body radius); <= 0 = outside. */
@@ -1144,6 +1183,7 @@ export class Game {
     p.startAt(by.x + Math.cos(p.angle) * 14, by.y + Math.sin(p.angle) * 14);
     if (o.kind === 'bee') { o.homing = null; o.seek = 0; p.angle = m.aim; p.vx = Math.cos(m.aim) * o.speed; p.vy = Math.sin(m.aim) * o.speed; } // nobody to chase: it flies where you point
     const end = Math.min(range, m.skim[2]); if (end - o.live[1] > 16) o.burst = false; // ended up in the air or high on a wall
+    if (m.reach != null && end >= m.reach - 8 && !o.burst && o.splash && (o.type === 'explosive' || o.type === 'fire')) o.wall = true; // it still goes off against that wall
     p.life = Math.min(p.life, Math.max(20, end) / Math.max(1, o.speed));
   }
   /** t211: a shot at the bug under the crosshair is for that bug: the ones beside the line are only hit if it touches them as drawn. */
@@ -1167,7 +1207,7 @@ export class Game {
     if (!tgt) {
       const lobs = tw.data.projectile === 'melon' || tw.data.projectile === 'glue' || tw.data.projectile === 'missile', far = lobs && m.skim ? Math.max(3 / (this.map.mpp ?? 0.05), Math.min(range, m.skim[2])) : Math.min(range, tw.range(c.range)); // t211: a lob lands where you point
       const ex = tw.x + Math.cos(m.aim) * far, ey = tw.y + Math.sin(m.aim) * far;
-      if (tw.data.hitscan || c.chain || c.devour != null) { this.fx({ kind: 'beam', x: tw.x, y: tw.y - 14, x2: ex, y2: ey, color: '#ffe08a', width: 2, dur: 0.08 }); this.towerShotSfx(tw); return; }
+      if (tw.data.hitscan || c.chain || c.devour != null) { this.fx({ kind: 'beam', x: tw.x, y: tw.y - 14, x2: ex, y2: ey, color: '#ffe08a', width: 2, dur: 0.08, shot: true }); this.towerShotSfx(tw); return; }
       // a free shot down the crosshair: fake 'target' at the aim point (projectiles fly on and can still hit)
       tgt = { x: ex, y: ey, ang: m.aim, alive: false, data: { speed: 0, boss: false, radius: 0 }, maxHp: Infinity } as unknown as Enemy;
     }
@@ -1182,7 +1222,7 @@ export class Game {
     const kit = MANUAL_KIT[u.data.id];
     if (kit) t = kitTier(t, kit);
     // t176: in Overrun / Survival / Hive Rounds the survivor's own gun hits much harder (TD balance untouched)
-    if (this.overrun) { const k = this.overrun.rounds ? FP_DMG_ROUNDS : FP_DMG[u.data.id] ?? FP_DMG_DEFAULT; t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
+    if (this.overrun) { const r = this.overrun.rounds, k = r?.active(u) ? FP_DMG_ROUNDS : (FP_DMG[u.data.id] ?? FP_DMG_DEFAULT) * (r ? FP_DMG_OWN : 1); t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
     const m = u.manual!, own = !(m.pid! >= 10), w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
@@ -1196,11 +1236,11 @@ export class Game {
       return;
     }
     if (t.stats.range < 60) { this.fx({ kind: 'text', x: u.x + Math.cos(m.aim) * 20, y: u.y - 12, text: '⚔', color: '#fff', dur: 0.2 }); return; }
-    const from = { x: u.x + u.facing * 8, y: u.y - 12 };
+    const from = u.data.flies ? this.noseOf(u, m.aim) : { x: u.x + u.facing * 8, y: u.y - 12 };
     this.unitShotSfx(u, w, true); // a teammate's free shot down their crosshair is heard too
-    if (w.hitscan) { this.fx({ kind: 'beam', x: from.x, y: from.y, x2: u.x + Math.cos(m.aim) * range, y2: u.y + Math.sin(m.aim) * range, color: '#ffe08a', width: 1.5, dur: 0.08 }); return; }
+    if (w.hitscan) { this.fx({ kind: 'beam', x: from.x, y: from.y, x2: u.x + Math.cos(m.aim) * range, y2: u.y + Math.sin(m.aim) * range, color: '#ffe08a', width: 1.5, dur: 0.08, shot: true }); return; }
     const crit = Math.random() < 0.08, dmg = t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
-    const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: m.skim ? u.y : u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir,
+    const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: m.skim ? u.y : u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1 + u.pkPierce, splash: w.splash, hitsAir: w.hitsAir,
       hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit, fp: true }, burst: kit?.burst });
     if (kit?.burst) pr.life = Math.max(40, Math.min(range, reach)) / 800; // the shell lands where the crosshair meets the ground / wall
     this.freeShot(pr, m, Math.min(range, reach), u);
@@ -1232,12 +1272,12 @@ export class Game {
       .sort((a, b) => dist2(a, from) - dist2(b, from)).slice(0, pierce);
     if (!hits.includes(tgt) && tgt.alive) hits.unshift(tgt);
     for (const e of hits) e.takeDamage(this, dmg, type, from, hit);
-    if (!opts?.silent && width > 0) this.fx({ kind: 'beam', x: from.x, y: from.y, x2: ex, y2: ey, color, width, dur: opts?.dur ?? 0.1 });
+    if (!opts?.silent && width > 0) { const struck = hits[0] ?? tgt; this.fx({ kind: 'beam', x: from.x, y: from.y, x2: ex, y2: ey, color, width, dur: opts?.dur ?? 0.1, shot: true, ix: struck.x, iy: struck.y }); }
   }
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { me?: { unit?: Unit | null; enemy?: Enemy | null } | null; unitBody?(u: Unit): number; /** t258: the turrets woke it: false = not now */ callLeviathan?(): boolean; rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; botUnit?(u: Unit): boolean; levelStep?(x0: number, y0: number, x: number, y: number): boolean; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number; bot?: boolean } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: import("../overrun/balloons").Balloons; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
@@ -1283,6 +1323,8 @@ export class Game {
   vines = new Vines(this);
   /** t246: dropships and what is left of them. */
   rifts = new Rifts(this);
+  /** t258: the feet of the Hive Leviathan, and the turrets that wake it. */
+  levi = new Leviathans(this);
   /** What one of these pays right now. */
   troopBounty(id: string) { return ENEMIES[id].bounty * this.bountyMul; }
   private chokeT = 0;
@@ -1347,6 +1389,8 @@ export class Game {
     if (look === 'acid') { this.fx({ kind: 'dust', x, y, r, color: '#8fe03a', dur: 0.5 }); this.fx({ kind: 'ring', x, y, r, color: '#b6ff4a', dur: 0.4 }); }
     else this.fx({ kind: look, x, y, r, dur: look === 'blast' ? 0.95 : 0.35 });
   }
+  /** t257: where an aircraft's gun is on the map picture. */
+  private noseOf(u: Unit, a: number): Vec { const k = SCALE.sprite; return { x: u.x + Math.cos(a) * FLIGHT.nose * k, y: u.y + (Math.sin(a) * FLIGHT.nose * 0.93 - FLIGHT.px * 0.33) * k }; }
   unitAttack(u: Unit, tgt: Enemy, t: UnitTier, mul = 1) {
     const w = t.weapon, crit = Math.random() < 0.08 + u.pkCrit, dmg = mul * t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
     if (crit) this.stats.crits++;
@@ -1359,9 +1403,9 @@ export class Game {
       else tgt.takeDamage(this, dmg, w.type, u, hit);
       this.fx({ kind: 'text', x: tgt.x, y: tgt.y - 12, text: '⚔', color: '#fff', dur: 0.25 }); return;
     }
-    const from = { x: u.x + u.facing * 8, y: u.y - 12 };
+    const from = u.data.flies ? this.noseOf(u, Math.atan2(tgt.y - u.y, tgt.x - u.x)) : { x: u.x + u.facing * 8, y: u.y - 12 };
     if (w.hitscan) {
-      if (w.splash) { this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, from, 'boom', hit); this.fx({ kind: 'beam', x: from.x, y: from.y, x2: tgt.x, y2: tgt.y, color: '#ffb35a', width: 3, dur: 0.1 }); return; }
+      if (w.splash) { this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, from, 'boom', hit); this.fx({ kind: 'beam', x: from.x, y: from.y, x2: tgt.x, y2: tgt.y, color: '#ffb35a', width: 3, dur: 0.1, shot: true }); return; }
       if (w.beam) this.beam(from, tgt, dmg, w.type, 6, '#ff5040', 3, hit);
       else this.beam(from, tgt, dmg, w.type, w.pierce ?? 1, '#ffe08a', 1.5, hit, w.pierce ? { reach: Math.max(dist(from, tgt) + 60, t.stats.range) } : undefined);
       return;
@@ -1369,13 +1413,13 @@ export class Game {
     // a player-aimed shot flies at the bug under the crosshair; path-based lead is for the AI (Overrun bugs roam off the lanes,
     // so leading them along the path threw shells sideways)
     const ulp = u.manual && this.overrun ? { x: tgt.x, y: tgt.y } : this.leadPoint({ x: u.x, y: u.y - 10 }, tgt, 800), ang = Math.atan2(ulp.y - (u.y - 10), ulp.x - u.x);
-    this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: ang, speed: 800, damage: dmg, type: w.type, pierce: 1, splash: w.splash, hitsAir: w.hitsAir, hit }));
+    this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: ang, speed: 800, damage: dmg, type: w.type, pierce: 1 + u.pkPierce, splash: w.splash, hitsAir: w.hitsAir, hit }));
   }
   lobAcid(from: Enemy, target: Damageable, dmg: number) {
     this.acids.push({ x: from.x, y: from.y - 30, tx: target.x, ty: target.y, t: 0, target, dmg });
   }
   stompUnits(e: Enemy, dmg: number) {
-    for (const u of this.units) if (u.alive && !u.garrison && !u.isWorker && dist2(u, e) < (e.data.radius + 18) ** 2) u.takeDamage(this, dmg, { x: e.x, y: e.y, k: 'blast', e });
+    for (const u of this.units) if (u.alive && !u.garrison && !u.isWorker && !u.data.flies && dist2(u, e) < (e.data.radius + 18) ** 2) u.takeDamage(this, dmg, { x: e.x, y: e.y, k: 'blast', e });
     for (const b of this.barriers) if (b.alive && dist2(b, e) < (e.data.radius + 24) ** 2) b.takeDamage(this, dmg * 3);
   }
 
@@ -1556,21 +1600,23 @@ export class Game {
     }
     return false;
   }
-  /** Surface allowed by the tower's placeOn (default land; airborne defaults to air). */
+  /** Surface allowed by the tower's placeOn (default land). */
   surfaceOk(id: string, x: number, y: number) {
     const d = towerById(id);
-    const place = d.placeOn ?? (d.airborne ? 'air' : 'land');
+    const place = d.placeOn ?? 'land';
     const water = this.isWaterAt(x, y), land = this.grid.isLandAt(x, y) || this.openGround(x, y);
     if (place === 'land') return land && !water;
     if (place === 'water') return water;
-    if (place === 'air') return water || land || this.onShoal(x, y);
     if (place === 'amphibious') return water || land || this.isShoreAt(x, y); // t247: the lighthouse stands anywhere
     return land;
   }
+  /** t258: no limit on towers, except where the game itself would give out (see TOWER_MAX). */
+  get towersFull() { return this.towers.length >= TOWER_MAX; }
   /** Is a tower of `id` allowed with its centre at (x, y)? */
   spotOk(id: string, x: number, y: number, ignore?: Tower): boolean { return this.spotWhy(id, x, y, ignore) === ''; }
   /** Why a free-placed tower can't stand at (x, y): '' = it can (t136: the first-person build preview shows the reason). */
   spotWhy(id: string, x: number, y: number, ignore?: Tower): string {
+    if (!ignore && this.towersFull) return `${TOWER_MAX} towers is all the game can carry`;
     const R = this.towerRadius(id), m = this.map;
     if (x < R || y < R || x > m.width - R || y > m.height - R) return 'Off the edge of the map';
     if (this.nearestLane({ x, y }).dist < m.pathWidth / 2 + R * 0.3) return "That's the bugs' path — keep it clear";
@@ -1599,6 +1645,7 @@ export class Game {
   }
   /** Spot for the placement ghost / click: farms snap to the grid; others are free (nudged up to ~12px if just off). */
   placementSpot(id: string, p: Vec): Spot | null {
+    if (this.towersFull) return null;
     const fp = towerById(id).footprint ?? 1;
     if (this.gridKind(id)) {
       const c = this.grid.snap(p, fp); if (!c) return null;
@@ -1621,6 +1668,7 @@ export class Game {
   }
   /** Validity of a spot (spot.x set = free placement; bare cell = legacy cell-centre). */
   private spotValid(id: string, s: Spot) {
+    if (this.towersFull) return false;
     const fp = towerById(id).footprint ?? 1;
     if (this.gridKind(id)) { const c = this.grid.cellCenter(s.c, s.r); return this.grid.fits(s.c, s.r, fp) && !this.nearOsm(id, c.x, c.y); }
     const q = s.x !== undefined ? { x: s.x, y: s.y! } : this.grid.cellCenter(s.c, s.r);
@@ -1655,7 +1703,7 @@ export class Game {
     if (data.kind === 'path') return null;
     const fp = data.footprint ?? 1;
     if (cell.x !== undefined) cell = { ...cell, ...this.grid.worldToCell({ x: cell.x, y: cell.y! }) };
-    if (!this.spotValid(id, cell)) { const need = data.placeOn === 'water' ? 'open water' : data.placeOn === 'amphibious' || data.placeOn === 'air' ? 'clear land or water' : 'clear ground'; if (fp > 1 || data.placeOn) this.toast(`${data.name} needs ${need}`, '#ff8a7a'); return null; }
+    if (!this.spotValid(id, cell)) { const need = data.placeOn === 'water' ? 'open water' : data.placeOn === 'amphibious' ? 'clear land or water' : 'clear ground'; if (fp > 1 || data.placeOn) this.toast(`${data.name} needs ${need}`, '#ff8a7a'); return null; }
     if (!this.res.spend({ credits: data.tiers[0].cost })) { this.toast('Not enough credits', '#ff8a7a'); return null; }
     const t = new Tower(data, cell, this);
     t.owner = this.actingPid;
@@ -1675,6 +1723,12 @@ export class Game {
     const fp = t.data.footprint ?? 1;
     if (this.gridKind(t.data.id)) { for (const q of this.grid.area(t.cell.c, t.cell.r, fp)) if (this.grid.isFree(q.c, q.r)) this.grid.occupy(t, q.c, q.r); }
     else this.grid.occupyCircle(t, t.x, t.y, this.towerRadius(t.data.id) * 0.9);
+  }
+  /** t258: flattened: gone for good, nothing paid back. */
+  crushTower(t: Tower) {
+    if (!t.alive || this.isClient) return;
+    this.grid.releaseOwner(t); t.remove(); this.towers = this.towers.filter((x) => x !== t); this.losVer++;
+    this.fx({ kind: 'boom_fire', x: t.x, y: t.y, r: 46, dur: 0.5 }); this.decals.push({ x: t.x, y: t.y, r: 40, ang: Math.random() * 6, t: 0 });
   }
   sellTower(t: Tower) {
     if (!t.alive) return;
@@ -1753,7 +1807,7 @@ export class Game {
     this.sfx2dCue('fusion'); this.shake(7);
     return nt;
   }
-  /** Relocate a movable vehicle (tank / gunship). Cancels auto-chase until it arrives. */
+  /** Relocate a movable vehicle (the tank). */
   moveTower(t: Tower, at: Vec): boolean {
     if (!t.alive || !t.data.movable || t.disabled) return false;
     if (!this.spotOk(t.data.id, at.x, at.y, t)) { this.toast(`Can't move ${t.data.name} there`, '#ff8a7a'); this.sfx('error'); return false; }
@@ -1823,9 +1877,15 @@ export class Game {
     if (block) { this.toast(block, '#ff8a7a'); return null; }
     const cost = this.deployCost(id);
     if (!this.res.spend(cost)) { this.toast(this.poorReason(cost), '#ff8a7a'); return null; }
-    const sq = this.spawnSquad(d, at, true);
+    const sq = this.spawnSquad(d, at, !d.flies); if (d.flies) this.flyIn(sq);
     this.deployCd[id] = d.cooldown;
     return sq;
+  }
+  /** t257: an aircraft doesn't fall in a pod: it comes in over the nearest edge of the map. */
+  private flyIn(sq: Squad) {
+    const m = this.map, p = sq.rally, d = [p.x, m.width - p.x, p.y, m.height - p.y], k = d.indexOf(Math.min(...d));
+    for (const u of sq.units) { u.x = k === 0 ? 14 : k === 1 ? m.width - 14 : p.x; u.y = k === 2 ? 14 : k === 3 ? m.height - 14 : p.y; }
+    this.fx({ kind: 'ring', x: p.x, y: p.y, r: 30, color: '#7fd3ff', dur: 0.8 });
   }
   /** Create a squad at a point (drop pod, or walking out of a Barracks door). */
   spawnSquad(d: ReturnType<typeof unitById>, at: Vec, pod: boolean): Squad {
@@ -2092,8 +2152,16 @@ export class Game {
     for (const e of this.enemies) if (e.alive && e.blockedBy) this.blockLoad.set(e.blockedBy, (this.blockLoad.get(e.blockedBy) ?? 0) + 1);
     for (const e of this.enemies) if (e.alive) e.update(this, dt);
     for (const a of this.allies) if (a.alive) a.updateAlly(this, dt);
-    for (const p of this.projectiles) { this.curOwner = p.owner; p.update(this, dt); }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt);
+    this.crowds.step(dt);
+    for (const p of this.projectiles) {
+      this.curOwner = p.owner;
+      if (this.combatFx && !p.fxStarted && p.alive) {
+        p.fxStarted = true;
+        if (!p.fxSplinter && GUN_SHOTS.has(p.o.kind)) this.combatFx.push({ type: 'start', x: p.origin.x, y: p.origin.y, x2: p.origin.x + Math.cos(p.angle) * 100, y2: p.origin.y + Math.sin(p.angle) * 100, kind: p.o.kind, color: p.o.kind === 'laser' ? '#ff4545' : p.o.kind === 'rail' ? '#7ec8ff' : p.o.kind === 'tesla' ? '#9fe7ff' : '#ffd784', projectile: p }, this.time);
+      }
+      p.update(this, dt);
+    }
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.craters.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

@@ -3,6 +3,9 @@
 // when it winds up a shot).
 import * as THREE from 'three';
 import { RIFT, type Flight, type Rifts, type Wreck } from '../game/rift';
+import { loadGlbParts, solidGlb, solidPart, type GlbPart } from './glbModels';
+import { remakeCreature, type TrooperSkin } from './trooper3d';
+import type { CreatureOpts } from './creature';
 import { CARRIER, LANCER, carrierMesh, lancerMesh, type RiftPart } from './riftMesh';
 
 interface Geo { solid: THREE.BufferGeometry; glow: THREE.BufferGeometry }
@@ -27,14 +30,25 @@ function draw(g: Geo, glow: THREE.Material): THREE.Group {
 export const TROOPER = 'rift-trooper';
 /** Where its core sits (the weak spot), in its own metres. */
 export const CORE = { x: 0.24, y: 1.47 } as const;
-export interface Trooper { eye: THREE.MeshBasicMaterial; arms: THREE.Object3D; legs: [THREE.Object3D, THREE.Object3D] }
+export interface Trooper { eye: THREE.Material & { color: THREE.Color }; arms: THREE.Object3D; legs: [THREE.Object3D, THREE.Object3D] | null; /** t253: the map picture's own Lancer: one mesh that walks in its shader */ twin?: { mat: THREE.MeshStandardMaterial; go: THREE.InstancedBufferAttribute } }
+let lancer: Promise<GlbPart | null> | null = null, ready: GlbPart | null = null;
+/** Ask for the painted Lancer; until it is here (and for the Warden's guards, who have no map picture) the plated one walks. */
+const wantLancer = () => (lancer ??= solidGlb('bug_lancer') ? loadGlbParts('bug_lancer').then((p) => (ready = p[0] ?? null)).catch(() => null) : Promise.resolve(null));
+function paintedTrooper(p: GlbPart): THREE.Group {
+  const geo = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(p.geometry.attributes)) geo.setAttribute(k, a); geo.setIndex(p.geometry.index); geo.userData.rig = p.geometry.userData.rig; geo.boundingBox = p.geometry.boundingBox; geo.boundingSphere = p.geometry.boundingSphere;
+  const go = new THREE.InstancedBufferAttribute(new Float32Array(1), 1); geo.setAttribute('aGait', go); const mat = remakeCreature(p.material.userData.creature as CreatureOpts & { skin?: TrooperSkin }), m = new THREE.InstancedMesh(geo, mat, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
+  const root = new THREE.Group(); root.name = TROOPER; root.add(m); root.userData.trooper = { eye: mat, arms: m, legs: null, twin: { mat, go } } satisfies Trooper; return root;
+}
 export function riftTrooper(warden = false): THREE.Group {
-  const k = kit(warden), root = new THREE.Group(), eye = shine().clone(), arms = draw(k.arms, eye), leg = (s: number) => { const l = draw(k.leg, eye); l.position.set(0, LANCER.hipY, LANCER.hipZ * s); return l; }, legs: Trooper['legs'] = [leg(1), leg(-1)];
+  if (!warden) { void wantLancer(); if (ready) return paintedTrooper(ready); }
+  const k = kit(warden), root = new THREE.Group(), eye = shine().clone(), arms = draw(k.arms, eye), leg = (s: number) => { const l = draw(k.leg, eye); l.position.set(0, LANCER.hipY, LANCER.hipZ * s); return l; }, legs: [THREE.Object3D, THREE.Object3D] = [leg(1), leg(-1)];
   root.name = TROOPER; root.add(draw(k.body, eye), arms, ...legs); root.userData.trooper = { eye, arms, legs } satisfies Trooper; return root;
 }
 /** `ph` walking phase, `go` 0 standing .. 1 striding, `stab` 0..1 the lance going out, `charge` 0..1 light gathering for a shot. */
 export function poseTrooper(o: THREE.Object3D, ph: number, go: number, stab: number, charge: number) {
-  const t = o.userData.trooper as Trooper, s = Math.sin(ph) * 0.62 * go; t.legs[0].rotation.z = s; t.legs[1].rotation.z = -s; t.arms.position.set(stab * 0.42, -stab * 0.05 + Math.abs(Math.cos(ph)) * 0.02 * go, 0); t.arms.rotation.z = -stab * 0.12; t.eye.color.setScalar(1 + charge * 1.6);
+  const t = o.userData.trooper as Trooper;
+  if (t.twin || !t.legs) { const w = t.twin!; (w.mat.userData.walkU as { value: number }).value = ph; w.go.setX(0, go); w.go.needsUpdate = true; t.arms.position.set(stab * 0.5, 0, 0); t.arms.rotation.z = -stab * 0.22; w.mat.emissiveIntensity = 1.5 * (1 + charge * 1.6); return; }
+  const s = Math.sin(ph) * 0.62 * go; t.legs[0].rotation.z = s; t.legs[1].rotation.z = -s; t.arms.position.set(stab * 0.42, -stab * 0.05 + Math.abs(Math.cos(ph)) * 0.02 * go, 0); t.arms.rotation.z = -stab * 0.12; t.eye.color.setScalar(1 + charge * 1.6);
 }
 /** For the pieces it breaks into (deathParts). */
 export const trooperParts = () => { const k = kit(false); return [k.body, k.arms, k.leg].map((g) => ({ geometry: g.solid, material: metal() as THREE.Material })); };
@@ -46,13 +60,19 @@ export class Rift3d {
   private hull: Geo; private door: Geo; private flameG = new THREE.ConeGeometry(0.5, 2.1, 8, 1, true).rotateX(Math.PI).translate(0, -1.05, 0); private bayG = new THREE.CylinderGeometry(0.9, 2.6, 1, 14, 1, true).translate(0, -0.5, 0); private ringG = new THREE.RingGeometry(3.1, 3.4, 48).rotateX(-Math.PI / 2);
   private fire = new THREE.MeshBasicMaterial({ color: 0xb46bff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); private beam = new THREE.MeshBasicMaterial({ color: 0xa86cff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private ships = new Map<object, Ship>(); private pool: Ship[] = []; private smoke = 0; private dead = new Set<number>();
-  constructor(private scene: THREE.Scene) { const m = carrierMesh(); this.hull = geo(m.hull); this.door = geo(m.door); }
+  private twin: GlbPart | null = null;
+  constructor(private scene: THREE.Scene) { const m = carrierMesh(); this.hull = geo(m.hull); this.door = geo(m.door); void wantLancer(); void solidPart('rift_carrier').then((q) => { this.twin = q; for (const s of [...this.ships.values(), ...this.pool]) this.dress(s); }); }
+  /** t253: the hull from its map picture, its engines and bay where that one has them. */
+  private dress(s: Ship) {
+    const q = this.twin; if (!q || s.root.userData.twin) return; s.root.userData.twin = true; const h = new THREE.Mesh(q.geometry, q.material); h.castShadow = h.receiveShadow = true; s.root.remove(s.root.children[0]); s.root.add(h);
+    [[0.63, -0.17, 1.73], [0.63, -0.17, -1.73], [-4.54, -0.17, 1.9], [-4.54, -0.17, -1.9]].forEach(([x, y, z], i) => s.flames[i]?.position.set(x, y - 0.35, z)); s.bay.position.set(-1.8, -0.55, 0); s.doors.forEach((d, i) => d.position.set(-1.8, -0.5, (i ? -1 : 1) * 0.72));
+  }
   private make(): Ship {
     const root = new THREE.Group(); root.name = 'rift-carrier'; root.rotation.order = 'YXZ'; root.add(draw(this.hull, shine()));
     const doors = [1, -1].map((s) => { const h = new THREE.Group(), leaf = draw(this.door, shine()); leaf.scale.z = s; h.position.set(CARRIER.doorX, CARRIER.doorY, CARRIER.doorZ * s); h.add(leaf); root.add(h); return h; });
     const flames = CARRIER.engines.map(([x, y, z]) => { const f = new THREE.Mesh(this.flameG, this.fire); f.position.set(x, y, z); root.add(f); return f; });
     const bay = new THREE.Mesh(this.bayG, this.beam); bay.position.set(CARRIER.doorX, CARRIER.doorY, 0); root.add(bay);
-    const ring = new THREE.Mesh(this.ringG, new THREE.MeshBasicMaterial({ color: 0xc79aff, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide })); this.scene.add(root, ring); return { root, doors, flames, bay, ring, fall: [], used: true };
+    const ring = new THREE.Mesh(this.ringG, new THREE.MeshBasicMaterial({ color: 0xc79aff, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide })); this.scene.add(root, ring); const s: Ship = { root, doors, flames, bay, ring, fall: [], used: true }; this.dress(s); return s;
   }
   private ship(key: object): Ship { let s = this.ships.get(key); if (!s) { s = this.pool.pop() ?? this.make(); this.ships.set(key, s); s.root.visible = true; s.root.scale.setScalar(1); } s.used = true; return s; }
   /** S = metres per map px; h = ground height. */

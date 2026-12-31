@@ -1,0 +1,11 @@
+// node packtank.mjs raw_dir out_dir name index... : the tank's and the destroyer's files from what solid_tank.py made (raw_<i>.glb, tex_<i>.png).
+// <name>_<i>.glb = one 1024 AVIF picture; lite/<name>_<i>.glb = the same shape with a 512 WebP, for phones, weak computers and old browsers.
+import fs from 'node:fs'; import path from 'node:path'; import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, EXTTextureAVIF, EXTTextureWebP } from '@gltf-transform/extensions'; import { dedup, prune, weld, simplify, meshopt } from '@gltf-transform/functions'; import sharp from 'sharp'; import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
+await MeshoptEncoder.ready; await MeshoptSimplifier.ready; const [raw, out, name, ...ids] = process.argv.slice(2); fs.mkdirSync(path.join(out, 'lite'), { recursive: true });
+for (const i of ids) for (const lite of [false, true]) {
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder }), d = await io.read(path.join(raw, `raw_${i}.glb`)), pic = sharp(path.join(raw, `tex_${i}.png`)), t = d.getRoot().listTextures()[0];
+  if (lite) { t.setImage(new Uint8Array(await pic.resize(512, 512, { kernel: 'lanczos3' }).webp({ quality: 74, effort: 6 }).toBuffer())).setMimeType('image/webp'); d.createExtension(EXTTextureWebP).setRequired(true); }
+  else { d.getRoot().listExtensionsUsed().filter((e) => e.extensionName === 'EXT_texture_webp').forEach((e) => e.dispose()); t.setImage(new Uint8Array(await pic.avif({ quality: 58, effort: 4 }).toBuffer())).setMimeType('image/avif'); d.createExtension(EXTTextureAVIF).setRequired(true); }
+  await d.transform(dedup(), prune({ keepLeaves: true }), weld(), ...(lite ? [simplify({ simplifier: MeshoptSimplifier, ratio: 0.4, error: 0.004 })] : []), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  const f = path.join(out, lite ? 'lite' : '', `${name}_${i}.glb`); await io.write(f, d); console.log(f.slice(out.length + 1), (fs.statSync(f).size / 1024) | 0, 'KB', d.getRoot().listMeshes().flatMap((m) => m.listPrimitives().map((p) => p.getIndices().getCount() / 3)).reduce((a, b) => a + b, 0), 'tris');
+}

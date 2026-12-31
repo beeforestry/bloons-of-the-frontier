@@ -1,4 +1,6 @@
 // Entry point: boot assets, map select, input handling, main loop, test hooks.
+import { SCALE } from './core/scale';
+import { FLIGHT } from './data/units';
 import { fusionFee } from './data/fusion';
 import { openComboGuide } from './ui/ComboGuide';
 import { rankPlate } from './ui/record';
@@ -10,7 +12,7 @@ import './ui/polish.css';
 import { steadyPage, guardMatch } from './ui/phone';
 import { startBack, backArmed } from './ui/back';
 import { showLoading } from './ui/loading';
-import { Game } from './game/Game';
+import { Game, TOWER_MAX } from './game/Game';
 import { Renderer, dmgTextPx, type ViewState } from './render/Renderer';
 import { Hud } from './ui/Hud';
 import { loadSprites, loadMapImage, mapThumb, IMG } from './render/sprites';
@@ -403,7 +405,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   function garrisonableAt(p: Vec): Garrisonable | null {
     const tw = g.towerAt(p);
     if (tw && tw.gSlots() > 0) return tw;
-    return g.envs.find((e) => dist(e, p) < 70) ?? null;
+    return g.envs.find((e) => !e.broken && dist(e, p) < 70) ?? null;
   }
   /** Right-click / command: garrison the structure under the cursor, else move (Shift queues). */
   function command(p: Vec, queue = false) {
@@ -431,7 +433,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
       if (towerById(view.placing).kind === 'path') { if (g.placeBarrier(view.placing, p) && !keep) view.placing = null; hud.refresh(true); return; }
       const cell = g.placementSpot(view.placing, p);
       if (cell && g.placeTower(view.placing, cell)) { if (!keep) view.placing = null; view.hoverCell = hover(p); }
-      else if (!cell) { g.toast("Can't build there"); g.sfx('error'); }
+      else if (!cell) { g.toast(g.towersFull ? `${TOWER_MAX} towers is all the game can carry` : "Can't build there"); g.sfx('error'); }
       hud.refresh(true); return;
     }
     if (view.deploying) {
@@ -443,14 +445,15 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (pk) { pk.collect(g, 1, 'click'); return; }
     const sqs = view.selSquads.filter((q) => q.alive);
     if (sqs.length && view.patrolMode) { view.patrolPts.push(p); g.sfx('command'); hud.refresh(true); return; }
-    const u = g.units.filter((u) => !u.garrison && u.dropT <= 0).sort((a, b) => dist(a, p) - dist(b, p))[0];
-    if (u && dist(u, p) < 26) {
+    const hit = g.units.filter((u) => !u.garrison && u.dropT <= 0).map((u) => ({ u, d: u.data.flies ? Math.min(dist(u, p), Math.max(0, dist({ x: u.x, y: u.y - FLIGHT.px * 0.34 * SCALE.sprite }, p) - 40)) : dist(u, p) })).sort((a, b) => a.d - b.d)[0]; // (an aircraft is drawn above the spot it is over)
+    if (hit && hit.d < 26) {
+      const u = hit.u;
       if (keep && sqs.length) { const l = sqs.includes(u.squad) ? sqs.filter((q) => q !== u.squad) : [...sqs, u.squad]; hud.select(null, l[0] ?? null, l); }
       else hud.select(null, u.squad);
       return;
     }
     if (sqs.length && (keep || view.queueMode)) { g.moveGroup(sqs, p, true); g.sfx('command'); return; }
-    const env = g.envs.find((e) => dist(e, p) < 70);
+    const env = g.envs.find((e) => !e.broken && dist(e, p) < 70);
     if (env && sqs.length) { for (const q of sqs) g.garrisonSquad(q, env); return; }
     const tw = g.towerAt(p);
     if (tw) { hud.select(tw, null); return; }
@@ -510,7 +513,16 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   // t78 Overrun screens + actions (solo / host run them directly, a client asks the host)
   const ovAct = (a: string, d: Record<string, unknown>) => !ov ? 'no match' : sync && !sync.isHost ? (sync.ovAct(a, d), '') : ov.action(g.localPid, a, d);
   if (ov) ov.actLocal = ovAct; // Hive Rounds buy stations (F / Y in first person)
-  const ovUI: OverrunUI | null = ov ? new OverrunUI({ g, ov, view, mp: !!mp, act: ovAct, enterFP, inFP: () => possessing, focus: (x, y) => r.focus(x, y, Math.max(r.minZoom, 0.9)), menu: () => { sync?.dispose(); location.href = location.pathname; } }) : null;
+  const ovUI: OverrunUI | null = ov ? new OverrunUI({ g, ov, view, mp: !!mp, act: ovAct, enterFP, inFP: () => possessing, focus: (x, y) => {
+        // Towers go anywhere (t258): show a good 300 m around the unit to begin with, also on a phone.
+        const shop = document.getElementById('ov-shop'), sr = shop && !shop.hidden ? shop.getBoundingClientRect() : null;
+        const band = sr ? Math.max(80, sr.top) : r.vh;
+        const fit = (r.vw * 0.72) / 2400;
+        const z = Math.max(r.minZoom, Math.min(0.9, fit));
+        r.focus(x, y, z);
+        // centre the unit in the strip of map left above the shop
+        if (sr && band < r.vh) r.pan(0, (r.vh - band) / 2);
+      }, menu: () => { sync?.dispose(); location.href = location.pathname; } }) : null;
   if (ov) {
     setTimeout(() => { void import('./fps/Possess').then((m) => m.prefetch(g)).catch(() => {}); }, 600); // t237: 3D loads while you pick
     r.focus(g.map.rally?.[0] ?? g.hq.x, g.map.rally?.[1] ?? g.hq.y, Math.max(r.minZoom, 0.7));
@@ -911,6 +923,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     proxNow: () => updateProximity(g),
     tune: { PROX, RAGE, CRIT, OVERLOAD, KNOCK },
     // t107 hooks
+    fx2d: () => ({ live: r.fx2d.live, particles: r.fx2d.particleCount, cap: r.fx2d.cap, spawned: r.fx2d.spawned, explosions: r.fx2d.explosions, reduceFlash: r.fx2d.reduceFlash, combat: { ...r.fx2d.combat }, attachedMuzzles: r.fx2d.attachedMuzzles, kinds: r.fx2d.kindCounts() }),
     popfx: () => ({ ...r.popfx.stats, live: r.popfx.shards.length, marks: r.popfx.marks.length, solids: r.popfx.solids.length, engine: !!r.popfx.engine }),
     deathFx: () => ({ seq: g.deathSeq, last: g.deaths.slice(-6).map((d) => ({ id: d.id, cause: d.cause, layer: d.layer, boss: d.boss, shatter: d.shatter, dx: +d.dx.toFixed(2), dy: +d.dy.toFixed(2) })), debris: r.debris.live.length, ground: r.debris.ground.length, cap: r.debris.cap, stats: r.debris.stats, byCause: g.stats.deathFx, slowT: g.slowT, kinds: r.debris.live.reduce((m, f) => { m[f.k] = (m[f.k] ?? 0) + 1; return m; }, {} as Record<number, number>), maxZ: Math.max(0, ...r.debris.live.map((f) => f.z)) }),
     debrisBias: () => { const fl = r.debris.live.filter((f) => f.k !== 3 && f.k !== 4 && Math.abs(f.vx) > 10); return fl.length ? fl.filter((f) => f.vx > 0).length / fl.length : null; },

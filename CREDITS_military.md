@@ -359,3 +359,39 @@ Blender 5.3 (Cycles) by our own scripts in `art_src/glb_bulwark/` (`parts.py`, `
 No third-party meshes, textures, photos or AI images; not modelled on a tank from another game or film. The sun on the bow is the game's own emblem, and the
 domed lookout of Mobile Command takes its idea from the garitas of El Morro.
 The earlier tank art (`v3/unsc_tank_*.webp`, `military/tank_*`, see t42, t64, t65) stays in use for the Bulwark Scorpion troop and the wrecks on the maps.
+
+## Natural surfaces of El Morro and Isla de Cabras — grown with MapSynth
+| File | Made with | Author |
+|---|---|---|
+| tex/ms/*.webp (lawn, sand, wet sand, leaf litter, mud, paving, dune limestone, fort stone, tree bark: colour, height and roughness in three sizes) | [MapSynth](https://github.com/xirtus/mapsynth), MPL-2.0, commit 8b407c5, run as an offline tool with this project's own recipes (`scripts/mapsynth/materials.txt`). No photo went in | MapSynth by Andreas Xirtus; recipes: this project |
+
+On these two maps they replace grass.webp, sand.webp, dirt.webp, cobble.webp and rock.webp (t46), mr_coral.webp on the walls and bark.webp on the trees. MapSynth's source is not part of this repository and nothing of it runs in the game.
+
+## First-person hands (Dec 29, 2026)
+| File | Source | Author | License |
+|---|---|---|---|
+| glb/fp_hand.glb, fp_hand_lite.glb (the shape and joints of the bare hand under the glove) | Generic hand of the WebXR Input Profiles assets, package `@webxr-input-profiles/assets` 1.0.20 — https://github.com/immersive-web/webxr-input-profiles | Amazon and contributors | MIT |
+
+Everything on top is original work, made in code by `art_src/fp_hands/glove.py`: the glove (seams, knuckle guard, finger pads, leather grain), cuff, sleeve, camouflage and all textures (`tex/fp_glove_*`, `tex/fp_sleeve_*`). No photos, no AI images. How the hands lie on each weapon comes from `art_src/fp_hands/fit.py`. The licence of the hand shape:
+
+> MIT License
+>
+> Copyright (c) 2019 Amazon
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is furnished
+> to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice (including the next
+> paragraph) shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+> FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+> OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+> WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+> OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
