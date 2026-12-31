@@ -52,6 +52,7 @@ def spec(key):
     if base in ('hq', 'supply', 'reactor', 'barracks'): return one('bases', key, group='foot', kind='still', tall=1.2, fit=wide(4.4 if base == 'hq' else 3.8), tris=11000, tex=1536, soft=0.52, sharp=34, both=True)
     if base == 'marine': return one('trooper', l, 6, kind='walker', fit=scale(MAN, None, (-0.06, 0)), joints=marine_joints, tris=5200)
     if base in ('odst', 'spartan', 'paladin', 'ranger', 'line_watch', 'apiarist'): return one('troops', key if base != 'apiarist' else 'apiarist', 6, kind='walker', fit=scale(MAN * (1.04 if base == 'spartan' else 1), None, (-0.06, 0)), joints=man_joints, tris=5400, thick=0.40)
+    if base == 'antitank': return one('heavy', key, 6, kind='walker', fit=scale(MAN * 1.10, None, (-0.06, 0)), joints=man_joints, tris=7600, thick=0.46, sharp=44)
     if base == 'farmhand': return one('troops', key, 6, kind='walker', fit=scale(0.60), joints=root_joints, tris=6500, eye=(0.5, 0, 1.9))
     if base == 'monkey_soldier': return one('monkeys', key, 6, kind='walker', fit=scale(0.52), joints=monkey_joints, tris=5600, tufts=700, eye=(0.8, 0, 2.5), thick=0.44, lean=0.02)
     if key == 'bug_scavenger': return one('bugs', 0, kind='bug', fit=lambda lo, hi, co: (1.72 / (hi[1] - lo[1]), V(((lo[0] + hi[0]) / 2, 0, lo[2]))), tris=5200)

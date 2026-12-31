@@ -1,6 +1,7 @@
 // Travelling projectiles (darts, peas, shurikens, homing magic, lobbed melons, acid).
 import type { DamageType, HitOpts, ProjectileKind } from '../core/types';
 import { canHit } from '../systems/TargetingSystem';
+import { ROCKET } from '../data/units';
 import { dist2 } from '../core/math';
 import type { Game } from '../game/Game';
 import type { Enemy } from './Enemy';
@@ -68,7 +69,7 @@ export class Projectile {
       if (this.boomT > 1.05) { this.alive = false; return; }
     }
     this.spin += dt * 14;
-    if (this.life <= 0) { this.alive = false; if (this.o.burst && this.o.splash) g.splash(this.x, this.y, this.o.splash, this.o.damage, this.o.type, this.origin, 'boom', this.o.hit); else if (this.o.wall && this.o.splash) { g.blocks.blast(this.x, this.y, this.o.splash, this.o.damage); g.fx({ kind: 'boom', x: this.x, y: this.y, r: this.o.splash * 0.6, dur: 0.4 }); g.sfx('explosion', this.x, this.y); } return; }
+    if (this.life <= 0) { this.alive = false; if (this.o.burst && this.o.splash) g.splash(this.x, this.y, this.o.splash, this.o.damage, this.o.type, this.origin, this.o.kind === 'rocket' ? g.rocketLook() : 'boom', this.o.hit); else if (this.o.wall && this.o.splash) { g.blocks.blast(this.x, this.y, this.o.splash, this.o.damage); g.fx({ kind: 'boom', x: this.x, y: this.y, r: this.o.splash * 0.6, dur: 0.4 }); g.sfx('explosion', this.x, this.y); } return; }
     const o = this.o;
     if (o.lob) {
       this.lobT += dt / o.lob.dur;
@@ -113,11 +114,11 @@ export class Projectile {
         this.vx = Math.cos(this.angle) * o.speed; this.vy = Math.sin(this.angle) * o.speed;
       }
     } else if (o.homing && o.homing.alive) {
-      const want = Math.atan2(o.homing.y - this.y, o.homing.x - this.x);
+      const want = Math.atan2(o.homing.y - this.y, o.homing.x - this.x), turn = o.kind === 'rocket' ? ROCKET.turn : 8;
       let d = want - this.angle;
       while (d > Math.PI) d -= Math.PI * 2;
       while (d < -Math.PI) d += Math.PI * 2;
-      this.angle += Math.max(-8 * dt, Math.min(8 * dt, d));
+      this.angle += Math.max(-turn * dt, Math.min(turn * dt, d));
       this.vx = Math.cos(this.angle) * o.speed; this.vy = Math.sin(this.angle) * o.speed;
     }
     this.x += this.vx * dt; this.y += this.vy * dt;
@@ -131,7 +132,7 @@ export class Projectile {
       if (dist2(e, this) > ((e.data.radius + 6) * (e === o.mark ? 1 : o.tight ?? 1)) ** 2) continue;
       if (o.track && this.hit.size === 0) { g.stats.projHits++; if (o.aimed) g.stats.projAimHits++; }
       this.hit.add(e); if (o.frag && this.hit.size === 1 && !this.burstDone) { this.burstDone = true; g.splinter(o, this.x, this.y, o.splash ? null : e); }
-      if (o.splash) { this.alive = false; g.splash(this.x, this.y, o.splash, o.damage, o.type, this.origin, o.kind === 'flak' ? 'boom_fire' : o.kind.startsWith('acid') ? 'acid' : 'boom', o.hit, o.slow); if (o.pool) g.acidPool(this.x, this.y, o.pool, o.slow, o.type, o.hit); return; }
+      if (o.splash) { this.alive = false; g.splash(this.x, this.y, o.splash, o.damage, o.type, this.origin, o.kind === 'rocket' ? g.rocketLook() : o.kind === 'flak' ? 'boom_fire' : o.kind.startsWith('acid') ? 'acid' : 'boom', o.hit, o.slow); if (o.pool) g.acidPool(this.x, this.y, o.pool, o.slow, o.type, o.hit); return; }
       if (g.combatFx && (o.kind === 'bullet' || o.kind === 'dart' || o.kind === 'arrow' || o.kind === 'shuriken' || o.kind === 'laser' || o.kind === 'rail'))
         g.recordCombat({ type: 'impact', x: this.x, y: this.y - this.height, kind: o.kind, color: e.data.family === 'bloon' ? e.data.color : '#ffe0a0', alt: e.ov.alt });
       e.takeDamage(g, o.damage, o.type, this.origin, o.hit);

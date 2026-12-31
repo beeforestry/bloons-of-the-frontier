@@ -35,7 +35,7 @@ import './hud.css'; // HUD polish layer (glass panels, health number, prompts)
 import type { FpSfxName, Game, Listener3d } from '../game/Game';
 import { unitVoice } from '../game/voices';
 import { MANUAL_BONUS, MANUAL_KIT } from '../game/Game';
-import { FLIGHT, unitById, unitLook } from '../data/units';
+import { FLIGHT, ROCKET, unitById, unitLook } from '../data/units';
 import { SCALE } from '../core/scale';
 import { blockDepth } from '../data/osmBlocks';
 import { Tower } from '../entities/Tower';
@@ -51,7 +51,7 @@ import { fanfare } from '../ui/service';
 import { StreakHud } from './streakHud';
 import { AirSupport } from './airSupport';
 import { gunLook } from '../ui/profile';
-import type { AbilityId, ManualCtl, Vec } from '../core/types';
+import type { AbilityId, Launcher, ManualCtl, Vec } from '../core/types';
 import { factionInfo } from '../data/factions';
 import { buildMark } from '../data/paths';
 import { ABILITIES } from '../data/abilities';
@@ -89,6 +89,7 @@ import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
 import { DownedMarks, SpecBar } from './downed';
 import { FP_GUN, fittedGunHands, fpGun } from './fpGuns';
+import { fpAk, fpLauncher, type FpLauncher } from './fpHeavy';
 import { loadHands } from './fpHands';
 import { handReloadPose, type GunHands } from './gripHands';
 import { oldArm, type OldArm } from './fpOld';
@@ -366,7 +367,7 @@ export class Possess {
     if (this.kit) return this.kit.weapon === 'sniper_monkey' ? 'marksman' : this.kit.weapon === 'spartan' ? 'rail' : 'rifle';
     const o = this.obj; if (o instanceof Enemy) return 'bite';
     if (o instanceof Tower) return this.g.towerVoice(o);
-    const t = o.t(this.g); return unitVoice(o, t.weapon, t.stats.range >= 60);
+    if (this.launcherUp) return 'rocket'; const t = o.t(this.g); return unitVoice(o, t.weapon, t.stats.range >= 60);
   }
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
   private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private wormKings!: WormKings; private lobes = new WeakMap<Enemy, Enemy[]>(); private unitMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
@@ -542,7 +543,7 @@ export class Possess {
   private kitHud() {
     this.buildHud(); this.bindInput();
     if (this.ovr && this.obj instanceof Unit && this.g.overrun) this.perkKit = new FpPerkKit({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, touch: this.touch, ov: this.g.overrun as unknown as Overrun, g: this.g,
-      weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle || this.spec || this.melee.on) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
+      weaponKey: () => { const o = this.obj; if (!(o instanceof Unit) || o.data.vehicle || this.spec || this.melee.on || this.launcherUp) return ''; return this.kit ? 'bw:' + this.kit.weapon : o.data.id; },
       project: (e) => { const v = new THREE.Vector3(e.x * S, this.ey(e) + 0.4, e.y * S).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
     if (this.perkKit) { const a = this.perkKit.audio; fanfare.play = () => a.play('rankup'); }
     if (this.perkKit && !this.spec) this.streak = new StreakHud({ root: this.root, touchLayer: this.touch ? this.root.querySelector<HTMLElement>('#ps-touch') : null, ov: this.g.overrun as unknown as Overrun, g: this.g, audio: this.perkKit.audio, aim: () => this.aimGround() });
@@ -1090,6 +1091,10 @@ export class Possess {
       const a = (this.old = oldArm(arm, this.g.unitTier(o.data.id))), g = new THREE.Group(), b = innerWidth < innerHeight ? a.fg.phoneBase : a.fg.base; g.add(a.fg.group); this.gun.scale.setScalar(1); this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
       swap(g, a.fg.muzzle.clone(), new THREE.Vector3(...b), 'own_' + arm, 1.5); this.sightLine = a.fg.sight; this.sightAim = a.fg.aim ?? null; return;
     }
+    if (this.launcher && o instanceof Unit) { // the Anti-Tank Trooper: the launcher or the AK-47
+      const tier = this.g.unitTier(o.data.id), up = this.launcherUp, fg = up ? (this.tubes = fpLauncher(tier, gunLook())) : fpAk(tier, gunLook()), g = new THREE.Group(), b = innerWidth < innerHeight ? fg.phoneBase : fg.base; g.add(fg.group); this.gun.scale.setScalar(1); this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
+      if (!up) this.tubes = null; swap(g, fg.muzzle.clone(), new THREE.Vector3(...b), up ? 'own_rocket' : 'own_ak', up ? 1.1 : 0.8); if (fg.torch) g.getObjectByName('gun-torch')?.position.set(...fg.torch); this.sightLine = fg.sight; this.sightAim = fg.aim ?? null; this.sightGrp = fg.group; this.hands = fg.hands ?? null; return;
+    }
     // t200: crisp weapons modelled in code (fpGuns.ts); the melted-looking Tripo models stay as a fallback (?vm=tripo)
     const wid = this.kit?.weapon ?? o.data.id, own = !(o instanceof Enemy) && !(o instanceof Unit && o.data.vehicle) && new URLSearchParams(location.search).get('vm') !== 'tripo' ? FP_GUN[wid] : undefined;
     if (own) {
@@ -1214,7 +1219,7 @@ export class Possess {
     this.shotFx.onStart = (p, at, toward) => {
       const from = this.shotFrom(p.origin.x, p.origin.y);
       if (from?.own || at.distanceToSquared(this.camera.position) > 140 * 140) return; // own gun: the existing viewmodel star flash
-      this.vfx.muzzle(at, toward, p.o.kind === 'laser' ? '#ff4545' : p.o.kind === 'rail' ? '#7ec8ff' : p.o.kind === 'tesla' ? '#9fe7ff' : '#ffd784', p.o.kind === 'shell' || p.o.kind === 'missile');
+      this.vfx.muzzle(at, toward, p.o.kind === 'laser' ? '#ff4545' : p.o.kind === 'rail' ? '#7ec8ff' : p.o.kind === 'tesla' ? '#9fe7ff' : '#ffd784', p.o.kind === 'shell' || p.o.kind === 'missile' || p.o.kind === 'rocket');
     };
     this.bitMesh = new THREE.InstancedMesh(chipGeo(), new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, flatShading: true }), 500);
     for (const m of [this.bloonMesh, this.bugMesh, this.unitMesh, this.bitMesh]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
@@ -1542,7 +1547,7 @@ export class Possess {
   }
 
   // ------------------------------------------------------------------ HUD + input
-  private abilHtml(ids: AbilityId[]) { return ids.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join(''); }
+  private abilHtml(ids: AbilityId[]) { return ids.map((id, i) => `<button data-ab="${id}">${ABILITIES[id].icon} ${ABILITIES[id].name}<br><small>${this.launcher ? i + 3 : i === 0 ? 'Q / 1' : String(i + 1)}</small><i></i></button>`).join(''); } // (Q, 1 and 2 are the Anti-Tank Trooper's two weapons)
   /** Make the ability buttons work (and, given `ids`, build them anew first). */
   private abilButtons(ids?: AbilityId[]) {
     if (ids) this.el.abil.innerHTML = this.abilHtml(ids);
@@ -1563,12 +1568,13 @@ export class Possess {
         <div class="ps-me"><div class="nm">${name}</div><div class="hp"><b id="ps-hp"></b></div><div class="cd"><b id="ps-cd"></b></div>
           <small>${mon ? `${mon.blurb} ${mon.fly ? '' : ` · ${mon.hit ? 'club' : 'bite'} ${RISEN.bite}`}${mon.boss ? ` · heals after ${BOSS_REGEN.wait} s unhurt` : ''}` : this.ovr && !this.isTower ? 'H controls · P pause' : `${this.isTower ? 'Stationary turret' : 'WASD move · squad follows'} · direct hits +${Math.round((MANUAL_BONUS - 1) * 100)}% dmg · ammo ∞ · H controls`}</small></div>
         <div class="ps-abil${mon ? ' bug' : ''}" id="ps-abil">${this.abilHtml(abil)}${mon ? this.attackHtml(mon) : ''}</div>
+        <div class="ps-tubes" id="ps-tubes" hidden></div>
         <div class="ps-help"></div><div class="ps-keychip"><kbd>H</kbd> Controls</div>
         <div class="ps-msg" id="ps-msg" hidden></div>
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
-      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp" hidden>🔦</button><button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
+      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button><button class="ps-tb ps-tswap" id="ps-tswap" hidden>🚀<small>ROCKETS</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp" hidden>🔦</button><button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div><div class="row"><button class="btn" id="ps-gfx">Graphics</button></div>${this.touch ? '' : '<div class="ps-keys"></div>'}</div></div>`);
     this.keyPanel(); if (keysHidden()) this.root.querySelector('.ps-help')!.classList.add('gone'); // t237
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
@@ -1685,6 +1691,7 @@ export class Possess {
     tb('tads', () => { if (this.melee.on) { this.sprint = false; this.melee.guard('touch', true); return; } this.setAds(!this.ads); if (this.ads) this.sprint = false; }, () => this.melee.on);
     { const g = $('tads'); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) g?.addEventListener(ev, () => this.melee.guard('touch', false)); } // t214: the guard is up while your thumb is
     tb('tover', () => this.melee.blow(1), () => true); tb('tstab', () => this.melee.blow(2), () => true); tb('tsword', () => { if (this.bayonet()) return; if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); }, () => this.melee.bayonet || this.melee.knight);
+    tb('tswap', () => { this.swapWeapon(); }, () => true);
     tb('go', () => this.startWave());
     tb('tlamp', () => this.lampToggle());
     tb('tuse', () => { if (!this.interact()) this.toggleVehicle(); });
@@ -1727,6 +1734,7 @@ export class Possess {
       return `LB/RB Pick tower · ${this.ovr ? '' : '◀ ▶ Tab · '}RT/Ⓐ Build · Ⓑ Cancel · ☰ Pause`;
     }
     const ph = this.perkKit?.pad(s); if (ph != null) { this.padFire = false; return ph; } // LB perks · RB reload (the shop owns the pad while open)
+    if (this.launcher && !this.melee.on && s.pressed(BTN.X)) this.swapWeapon(); // rockets or rifle
     if (s.pressed(BTN.RB)) this.bayonet(); // t221
     if (this.melee.on && !this.spec) { // t214: RB overhead, X stab, A bash
       if (s.pressed(BTN.RB)) this.melee.blow(1); if (s.pressed(BTN.X)) this.melee.blow(2); if (s.pressed(BTN.A)) this.melee.blow(3);
@@ -1751,7 +1759,7 @@ export class Possess {
       const dn = order.indexOf(BTN.DOWN), light = this.lamps && !(dn >= 0 && ab[dn]) ? ' · ▼ Light' : ''; if (light && !tm && s.pressed(BTN.DOWN)) this.lampToggle(); // t216
       const missionKeys = light + (wv ? ' · ◀ Start wave' : '') + (this.g.overrun?.rounds ? (this.g.overrun.rounds.exploring ? ' · D-pad left Start · R3 Swap at a rack' : ' · R3 Swap at a rack') : '');
       if (this.melee.on) return `RT Slash (hold) · RB Overhead · Ⓧ Stab · Ⓐ Bash · LT ${this.melee.knight ? 'Shield' : 'Parry'} · L3 Sprint · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Gun' : ''}${light} · Ⓑ Tactical map`;
-      return `${this.old?.arm === 'bow' ? 'RT Hold: draw, let go: shoot' : this.old?.arm === 'dart' ? 'RT Throw (hold)' : 'RT Fire'}${this.melee.bayonet ? ' · RB Bayonet' : ''} · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Tactical map`;
+      return `${this.old?.arm === 'bow' ? 'RT Hold: draw, let go: shoot' : this.old?.arm === 'dart' ? 'RT Throw (hold)' : 'RT Fire'}${this.launcher ? (this.launcherUp ? ' · Ⓧ AK-47' : ' · Ⓧ Rockets') : ''}${this.melee.bayonet ? ' · RB Bayonet' : ''} · LT Aim · L3 Sprint · Ⓐ/Ⓧ/✚ Abilities${ab.length ? ` (${ab.length})` : ''} · Ⓨ Vehicle/Buy${this.build ? ' · ⧉ Build' : ''}${this.perkKit ? ' · RB Reload · LB Perks · R3 Streak' : ''}${this.melee.canDraw ? ' · ◀ Sword' : ''}${missionKeys} · Ⓑ Tactical map`;
     }
     if (this.lamps && s.pressed(BTN.DOWN) && (!tm || tm.focus === tm.self)) this.lampToggle();
     return `RT Fire${wv ? ' · ◀ Start wave' : ''}${this.build ? ' · ⧉ Build' : ''}${near ? ' · Ⓨ Upgrade' : ''}${this.canScope ? ' · LT Scope' : ''}${this.lamps ? ' · ▼ Light' : ''} · Ⓡ Aim · Ⓑ Tactical map · ☰ Pause`;
@@ -1907,11 +1915,34 @@ export class Possess {
   /** t221: thrust with the bayonet, if there is one. */
   private bayonet() { if (this.spec || this.g.paused || this.build?.active || !this.melee.stab()) return false; this.sprint = false; this.old?.thrust(); return true; }
   private swordToggle() { if (this.melee.toggle()) { this.firing = false; this.setAds(false); this.sayHelp(); } }
+  // ---- the Anti-Tank Trooper's second weapon
+  /** What the soldier you play has on the shoulder besides the rifle, if anything. */
+  private get launcher(): Launcher | undefined { const o = this.obj; return o instanceof Unit && !o.data.vehicle && !this.kit ? o.t(this.g).launcher : undefined; }
+  /** The launcher is up (and no sword is out). */
+  get launcherUp(): boolean { return this.altOn && !!this.launcher && !this.melee.on; }
+  private altOn = false; private tubes: FpLauncher | null = null; private rocketWas = 0;
+  /** Rifle down, launcher up, or back. `to` = that one. With a sword in hand it goes away first. */
+  swapWeapon(to?: 'rifle' | 'rockets'): boolean {
+    if (!this.launcher || this.spec || this.g.paused || this.build?.active || (this.obj as Unit).garrison) return false;
+    if (this.melee.on) { if (!this.melee.canDraw) return false; this.altOn = to ? to === 'rockets' : this.altOn; this.melee.toggle(false); this.firing = false; this.sayHelp(); return true; }
+    const on = to ? to === 'rockets' : !this.altOn; if (on === this.altOn) return false; if ((this.obj as Unit).volley > 0) return false; // the volley leaves first
+    this.altOn = on; this.firing = false; this.setAds(false); this.g.fpAudio?.shot('swap'); void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); this.sayHelp(); return true;
+  }
+  /** Six dots for six tubes, and the seconds until they are full again: there with either weapon. */
+  private tubeHud(o: Target) {
+    const el = this.root.querySelector<HTMLElement>('#ps-tubes'), L = this.launcher, b = this.root.querySelector<HTMLElement>('#ps-tswap'); if (!el) return;
+    const show = !!L && !this.spec && !this.build?.active; if (el.hidden === show) el.hidden = !show; if (b && b.hidden === (show && !this.melee.on)) b.hidden = !(show && !this.melee.on); if (!L || !(o instanceof Unit)) return;
+    const up = this.launcherUp, wait = Math.max(0, o.rocketT), n = o.volley > 0 ? o.volley : wait > 0 ? Math.min(L.tubes - 1, Math.floor((1 - wait / L.every) * L.tubes)) : L.tubes, sec = o.volley > 0 ? '' : wait > 0 ? wait.toFixed(1) + ' s' : 'READY';
+    this.tubes?.load(n, o.volley > 0); if (o.volley > 0) this.rocketWas = 1; else if (this.rocketWas && wait <= 0) { this.rocketWas = 0; this.g.fpAudio?.shot('tubes'); }
+    const key = `${up ? 1 : 0}|${n}|${sec}`; if (el.dataset.k === key) return; el.dataset.k = key; el.classList.toggle('up', up); el.classList.toggle('ready', !wait);
+    el.innerHTML = `<b>${up ? 'ROCKETS' : 'AK-47'}</b><span>${Array.from({ length: L.tubes }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span><em>${sec}</em>${this.touch ? '' : `<small><kbd>Q</kbd><kbd class="pad">Ⓧ</kbd> ${up ? 'AK-47' : 'Rockets'}</small>`}`;
+    if (b) { const h = up ? '🔫<small>AK-47</small>' : `🚀<small>${wait > 0 ? sec : 'ROCKETS'}</small>`; if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; } b.classList.toggle('on', up); }
+  }
   /** t237: the controls of whoever you are now, as keycaps (keyGuide.ts), on the HUD and in the pause menu */
   private keyPanel() {
     const h = this.root.querySelector('.ps-help'), k = this.root.querySelector('.ps-keys'); if (this.touch || !h) return;
     const o = this.obj, mon = o instanceof Enemy ? ovMonster(o.data.id) : null, foot = o instanceof Unit && !o.data.vehicle, a = foot ? fpArm(o.t(this.g)) : null;
-    const c: KeyCtx = { who: mon ? (mon.fly ? 'flyer' : 'bug') : this.isTower ? 'tower' : 'trooper', survival: this.ovr, sword: this.melee.on, knight: this.melee.knight, canSword: this.melee.canDraw, arm: a ?? 'gun', hammer: this.melee.hammer, scope: this.canScope,
+    const c: KeyCtx = { who: mon ? (mon.fly ? 'flyer' : 'bug') : this.isTower ? 'tower' : 'trooper', survival: this.ovr, sword: this.melee.on, knight: this.melee.knight, canSword: this.melee.canDraw, arm: a ?? 'gun', ...(this.launcher ? { rockets: this.launcherUp } : {}), hammer: this.melee.hammer, scope: this.canScope,
       night: this.g.light === 'night', breakwater: !!this.g.overrun?.rounds, hit: mon?.hit, powers: mon ? [mon.ability, ...(mon.ability2 ? [mon.ability2] : []), ...(mon.ability3 ? [mon.ability3] : [])] : o instanceof Unit ? this.g.squadAbilities(o.squad).map((id) => ABILITIES[id].name) : [] };
     h.innerHTML = keyHtml(c); if (k) k.innerHTML = keyHtml(c, false);
   }
@@ -1960,12 +1991,13 @@ export class Possess {
     if (k === 'f' && !e.repeat && !this.isBug) { if (!this.interact()) this.toggleVehicle(); return; }
     if (k === 'c' && !e.repeat && this.bayonet()) return; // t221
     if (k === 'c' && !e.repeat && !this.isBug && (this.melee.on || this.melee.canDraw)) { if (this.melee.knight) this.melee.blow(3); else this.swordToggle(); return; } // t214
+    if (this.launcher && (k === 'q' || k === '1' || k === '2')) { if (!e.repeat) this.swapWeapon(k === 'q' ? undefined : k === '1' ? 'rifle' : 'rockets'); return; }
     if (k === 'l') { if (!e.repeat) this.lampToggle(); return; } // t216
     this.keys.add(k);
     if (k === ' ') e.preventDefault();
     if (this.isBug) { if (!e.repeat) { if (k === 'q' || k === '1' || (k === ' ' && !this.isFly)) this.bugAbility(); else if (k === 'r' || k === '2') this.bugAbility(2); else if (k === 'f' || k === '3') this.bugAbility(3); } }
     else if (this.isTower) { if (!e.repeat && (k === 'q' || k === '1') && this.towerAbil().length) this.ability('nuke'); }
-    else { const ab = this.g.squadAbilities((this.obj as Unit).squad); const i = k === 'q' ? 0 : /^[1-9]$/.test(k) ? +k - 1 : -1; if (i >= 0 && ab[i]) this.ability(ab[i]); }
+    else { const ab = this.g.squadAbilities((this.obj as Unit).squad); const i = k === 'q' ? 0 : /^[1-9]$/.test(k) ? +k - (this.launcher ? 3 : 1) : -1; if (i >= 0 && ab[i]) this.ability(ab[i]); }
   };
   private onKeyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') { if (this.canScope) this.setAds(false); this.sprint = false; } this.keys.delete(e.key.toLowerCase()); e.stopImmediatePropagation(); };
   /** Hive Rounds: F / gamepad Y at a buy station buys there (true = handled, else the key toggles vehicles). */
@@ -2657,13 +2689,13 @@ export class Possess {
     const sprinting = this.sprint && this.canRun && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
     const blade = this.melee.on; if (sprinting && !this.isBug && (blade ? this.melee.guarding : this.firing || this.padFire)) this.sprint = false; // a blade swings at full run
-    const ctl: ManualCtl = { ...(this.curtainDone ? {} : { load: true }), ...(zone ? { zone } : {}), ...(this.isBug || this.isTower ? {} : this.melee.ctl()), ...(g.net === 'client' && !(o instanceof Tower) ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N, ab3: this.ab3N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), lamp: Lamps.on ? undefined : false, ...(o instanceof Enemy && o.data.boss ? { far: this.crossGround(d) } : {}), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || blade || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
+    const ctl: ManualCtl = { ...(this.curtainDone ? {} : { load: true }), ...(zone ? { zone } : {}), ...(this.isBug || this.isTower ? {} : this.melee.ctl()), ...(this.launcherUp ? { alt: true } : {}), ...(g.net === 'client' && !(o instanceof Tower) ? { at: [Math.round(o.x * 10) / 10, Math.round(o.y * 10) / 10] as [number, number] } : {}), ...(this.wall ? { reach: (this.wall.dist * Math.hypot(d.x, d.z)) / S } : {}), ...(this.isFly ? { mz } : {}), ...(this.isBug ? { ab2: this.ab2N, ab3: this.ab3N } : { assist: this.swings() ? this.assistReach(d, range) : 0, skim: this.skim(d, range) }), lamp: Lamps.on ? undefined : false, ...(o instanceof Enemy && o.data.boss ? { far: this.crossGround(d) } : {}), aim, fire: (this.firing || this.padFire) && !g.paused && !this.build?.active && (this.isBug || blade || this.sprintK < 0.35) && this.raiseK < 0.6 && (this.perkKit?.canFire() ?? true), target: best, mx: wish[0], my: wish[1], ...(sprinting ? { sprint: true } : {}), ...(this.isBug ? { ab: this.abN } : {}) };
     this.moveK += ((Math.abs(fx) + Math.abs(sx) > 0.1 ? 1 : 0) - this.moveK) * Math.min(1, dt * 8);
     this.sprintK += ((sprinting ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
     // host / solo: write straight into the sim every frame; co-op client: send ~15 Hz (+ instantly on trigger changes)
     this.sendT -= dt;
     if (g.net !== 'client' || this.sendT <= 0 || ctl.fire !== this.sentFire || this.abN + this.ab2N + this.ab3N !== this.sentAb || this.melee.sig !== this.meleeWas) { this.meleeWas = this.melee.sig; this.sendT = 1 / 15; this.sentFire = ctl.fire; this.sentAb = this.abN + this.ab2N + this.ab3N; this.ctl = ctl; g.possessCtl(o, ctl); }
-    else if (o.manual) { o.manual.lamp = ctl.lamp; o.manual.aim = aim; o.manual.sprint = ctl.sprint; o.manual.mz = ctl.mz; o.manual.mx = ctl.mx; o.manual.my = ctl.my; o.manual.target = best; } // local prediction
+    else if (o.manual) { o.manual.alt = ctl.alt; o.manual.lamp = ctl.lamp; o.manual.aim = aim; o.manual.sprint = ctl.sprint; o.manual.mz = ctl.mz; o.manual.mx = ctl.mx; o.manual.my = ctl.my; o.manual.target = best; } // local prediction
     // shot feedback (muzzle flash, tracer, hit marker)
     const shotNo = o instanceof Tower ? o.combat?.shotCount ?? 0 : o instanceof Enemy ? o.ov.bites : g.stats.manualShots;
     if (this.lastShot < 0) this.lastShot = shotNo;
@@ -2673,6 +2705,7 @@ export class Possess {
         const pw = /^(bullet|shell|missile|flak|rail)$/.test(o.data.projectile ?? 'bullet') && !o.t.combat?.chain && o.t.combat?.devour == null, at = this.towerMuzzle(o); if (pw) { this.mflash.pop(1); this.smoke.shot(at, o.data.id === 'unsc_tank' ? 3 : 1); } else this.flashT = 0; this.flash.position.copy(at); this.flashLight.position.copy(at); }
       else if (this.old && this.old.arm !== 'musket') { this.old.shot(); this.flashT = 0; } // t221: no powder in a bow
       else if (!this.isBug) { this.old?.shot(); this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank|musket/.test(this.vm.kind) ? 3 : 1); if (!/rocket|beam|cannon|scorpion|tank|heli|musket/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
+      if (this.tubes) { this.flash.position.copy(this.tubes.mouths[(o as Unit).rockets % this.tubes.mouths.length]); } // the next one leaves by the next tube
       { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
         this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
         this.punchP.v += rp.cam * a * 30; this.punchY.v += r() * rp.cam * a * 18; }
@@ -2724,8 +2757,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.kick = Math.max(0, this.kick - dt * 9);
     this.weaponFeel(dt, bobA); this.melee.view(g.paused ? 0 : dt, moving ? this.moveK * (1 + this.sprintK * 0.8) : 0, this.sprintK, this.bob, this.cfeel.timeScale); this.melee.hud(this.root.querySelector('.ps-me'));
     this.updateAds(dt);
-    if (o instanceof Unit && !o.data.vehicle) { const tr = g.unitTier(o.data.id); if (this.tierWas >= 0 && tr !== this.tierWas && (this.old || fpArm(o.t(g)))) { this.setAds(false); void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); this.sayHelp(true); } this.tierWas = tr; } // t221: upgraded while you hold it
-    if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.setAds(false); this.melee.drawn = false; this.melee.letGo(); this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
+    if (o instanceof Unit && !o.data.vehicle) { const tr = g.unitTier(o.data.id); if (this.tierWas >= 0 && tr !== this.tierWas && (this.old || this.launcher || fpArm(o.t(g)))) { this.setAds(false); void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); this.sayHelp(true); } this.tierWas = tr; } // t221: upgraded while you hold it
+    if (o instanceof Unit && o.data.id !== this.vehId) { const first = !this.vehId; this.vehId = o.data.id; if (!first) { this.setAds(false); this.melee.drawn = false; this.altOn = false; this.tubes = null; this.melee.letGo(); this.vm.boards++; void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); const nm = this.root.querySelector('.ps-me .nm'); if (nm) nm.textContent = this.ovr ? ovUnit(o.data.id).name : o.data.tiers[g.unitTier(o.data.id)].name; } }
     this.ambient(dt, eye);
     this.hud(dt);
     return true;
@@ -2734,7 +2767,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const o = this.obj;
     if (o instanceof Tower) return o.t.combat ? Math.min(o.reach, Math.hypot(this.g.map.width, this.g.map.height)) : 200;
     if (o instanceof Enemy) return 4 / S; // bite reach ~4 m
-    return o.range(this.g);
+    return this.launcherUp ? o.range(this.g, this.launcher!.range) : o.range(this.g);
   }
   /** t206: where the player's last shot went, so its beam ends exactly under the crosshair. */
   private ownEnd: { p: THREE.Vector3; t: number } | null = null;
@@ -2754,15 +2787,17 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (z) { out.y = m.root.position.y + z.up; out.x += Math.cos(t.aim) * z.out; out.z += Math.sin(t.aim) * z.out; }
     return out;
   }
+  /** The end of somebody else's AK-47 (the Anti-Tank Trooper holds it out on the left, the launcher is on the other shoulder). */
+  private akEnd(u: Unit): THREE.Vector3 { const a = this.yaws.get(u)?.a ?? u.manual?.aim ?? 0, c = Math.cos(a), s = Math.sin(a); return new THREE.Vector3(u.x * S + c * 1.06 + s * 0.66, standH(this.g.map, u.x, u.y) + 1.44, u.y * S + s * 1.06 - c * 0.66); }
   /** Who fired from this sim position: the player's own gun, a soldier's rifle, or a tower's muzzle. */
   private shotFrom(x: number, y: number): { p: THREE.Vector3; own: boolean } | null {
     const o = this.obj; let u: Unit | null = null, bu = 11, t: Tower | null = null, bt = 74;
-    for (const q of this.g.units) { if (!q.alive) continue; if (q.data.flies) { const k = SCALE.sprite, r = Math.hypot(q.x - x, (q.y - FLIGHT.px * 0.33 * k - y) / 0.93); if (Math.abs(r - FLIGHT.nose * k) < 2.5) { u = q; break; } continue; } const d = Math.hypot(q.x - x, q.y - 11 - y); if (d < bu) { bu = d; u = q; } }
+    for (const q of this.g.units) { if (!q.alive) continue; if (q.data.flies) { const k = SCALE.sprite, r = Math.hypot(q.x - x, (q.y - FLIGHT.px * 0.33 * k - y) / 0.93); if (Math.abs(r - FLIGHT.nose * k) < 2.5) { u = q; break; } continue; } if (q.data.tiers[0].launcher && Math.abs(Math.hypot(q.x - x, q.y - ROCKET.rifle[2] * SCALE.sprite - y) - Math.hypot(ROCKET.rifle[0], ROCKET.rifle[1]) * SCALE.sprite) < 0.5) { u = q; break; } const d = Math.hypot(q.x - x, q.y - 11 - y); if (d < bu) { bu = d; u = q; } }
     if (!u) for (const q of this.g.towers) { if (!q.alive) continue; const d = Math.hypot(q.x - x, q.y - 14 - y); if (d < bt) { bt = d; t = q; } }
     if (t && t === o) return { p: this.towerMuzzle(t), own: true };
     if (u && u === o) return { p: this.flash.getWorldPosition(new THREE.Vector3()), own: true };
     if (u?.data.flies) { const a = Math.atan2((y - u.y + FLIGHT.px * 0.33 * SCALE.sprite) / 0.93, x - u.x); return { p: new THREE.Vector3(u.x * S + Math.cos(a) * 5, this.airOf(u) - 0.4, u.y * S + Math.sin(a) * 5), own: false }; }
-    if (u) return { p: new THREE.Vector3(u.x * S, standH(this.g.map, u.x, u.y) + 1.3, u.y * S), own: false };
+    if (u) return { p: u.data.tiers[0].launcher ? this.akEnd(u) : new THREE.Vector3(u.x * S, standH(this.g.map, u.x, u.y) + 1.3, u.y * S), own: false };
     return t ? { p: this.towerMuzzle(t), own: false } : null;
   }
   private shotTarget(p: { x: number; y: number }, ang: number, own = false): { dist: number; y: number } | null {
@@ -3390,6 +3425,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const u of this.g.units) {
       if (!u.alive || u.garrison || u.possessedBy < 0 || (u === me && !this.spec) || (u.manual ? u.manual.lamp === false : u.lampOff)) continue;
       const veh = !!u.data.vehicle, a = veh ? this.unitVeh.get(u)?.ang ?? 0 : this.yaws.get(u)?.a ?? u.manual?.aim ?? 0, f = veh ? 2 : 0.72, x = u.x * S, z = u.y * S;
+      if (u.data.tiers[0].launcher) { const p = this.akEnd(u); L.push({ x: p.x, y: p.y, z: p.z, yaw: a, big: false }); continue; }
       L.push({ x: x + Math.cos(a) * f, y: (u.data.flies ? this.airOf(u) : standH(this.g.map, u.x, u.y)) + (veh ? 1 : 1.36), z: z + Math.sin(a) * f, yaw: a, big: veh });
     }
     const d = this.ray.ray.direction, ground = d.y < -0.03 ? 1.7 / -d.y : 99;
@@ -3602,6 +3638,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (label.textContent !== name) { label.textContent = name; label.style.color = guns[kit.weapon].color; }
       }
     }
+    this.tubeHud(o);
     this.waveButton(dt);
     this.el.wave.textContent = w.freeplay ? `${w.current} (free)` : `${w.current}/${w.total}`;
     this.el.hq.textContent = String(Math.ceil(g.hq.health.hp)); this.el.hqb.style.width = `${Math.max(0, g.hq.health.frac) * 100}%`;

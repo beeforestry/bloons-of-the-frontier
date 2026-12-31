@@ -20,6 +20,7 @@ export function unitVoice(u: Unit, w: UnitTier['weapon'], ranged: boolean): FpSf
   const id = u.data.id; if (!ranged || w.type === 'melee') return id === 'paladin' ? (/radiant|blessed/i.test(w.name) ? 'holyhammer' : 'hammer') : id === 'farmhand' ? 'mend' : 'blade';
   if (u.data.vehicle) return w.projectile === 'shell' ? 'cannon' : /rocket/i.test(w.name) ? 'rocketgun' : w.type === 'energy' ? 'gauss' : 'chaingun';
   if (w.beam || w.type === 'energy') return 'aegis';
+  if (w.projectile === 'rocket') return 'rocket'; if (/^ak-/i.test(w.name)) return 'ak';
   if (w.projectile === 'arrow') return w.type === 'magic' ? 'elfarrow' : 'arrow';
   return w.projectile === 'shell' ? 'cannon' : w.projectile === 'dart' ? 'dart' : /smg/i.test(w.name) ? 'smg' : /musket/i.test(w.name) ? 'musket' : 'rifle';
 }

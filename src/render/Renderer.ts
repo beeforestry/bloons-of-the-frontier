@@ -17,7 +17,7 @@ import { requestUnitWalk, unitWalkFrame, unitWalkDrawn } from './unitWalk';
 import { BULWARK_FOOT, BULWARK_MUZZLE, BULWARK_W } from './bulwarkArt';
 import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
 import { LEVI, isLevi } from '../game/leviathan';
-import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, SMALL, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, clearTopCache, fromAbove, pick, tidyTop, tinted, topArt, topFrame, towerTop, type TopArt } from './topArt';
+import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, SMALL, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, TWO_GUNS, clearTopCache, fromAbove, pick, tidyTop, tinted, topArt, topFrame, towerTop, type TopArt } from './topArt';
 import { NUKE } from '../data/abilities';
 import { buildMark, PATHS, upCount, type Up } from '../data/paths';
 import { isDiscovered } from '../data/recipes';
@@ -821,6 +821,7 @@ export class Renderer {
     const draw = () => { if (!im) return; const w = im.width / 7, p = Math.asin(near) * 57.3, i = p < -57 ? 0 : p < -32 ? 1 : p < -10 ? 2 : p < 10 ? 3 : p < 32 ? 4 : p < 57 ? 5 : 6, H = L * im.height / w; c.save(); c.translate(x, y); c.rotate(a); c.drawImage(im, i * w, 0, w, im.height, -L / 2, -H / 2, L, H); c.restore(); };
     if (near > -0.15) { this.flame(tx, ty, a, fl, len); draw(); } else { draw(); this.flame(tx, ty, a, fl, len); } return [tx, ty];
   }
+  private dimmed = new WeakMap<object, number>(); private boomAt = { x: 0, y: 0, t: -9 };
   /** A picture as a black shape, for shadows (made once). */
   private blacks = new Map<string, HTMLCanvasElement>();
   private black(key: string): HTMLCanvasElement | undefined {
@@ -1490,8 +1491,8 @@ export class Renderer {
     if (sel || pu > 0) { c.strokeStyle = u.squad.pulse > u.hitPulse ? `rgba(127,232,255,${0.5 + pu * 0.5})` : u.hitPulse > 0 ? `rgba(255,${Math.round(200 - pu * 140)},${Math.round(200 - pu * 140)},${0.55 + pu * 0.45})` : '#7fd3ff'; c.lineWidth = 2 + pu * 2; c.beginPath(); c.ellipse(x, y, W * 0.66 + pu * 6, W * 0.6 + pu * 5, 0, 0, 7); c.stroke(); }
     const look = u.manual?.aim ?? u.netAim ?? (this.g.time - u.aimedT < 0.7 ? u.aimed : null), a = this.face(u, look ?? (st.moving > 0.3 ? st.ang ?? null : null), 16, u.facing < 0 ? Math.PI - 0.5 : 0.5);
     if (t) { // a gun kicks; a blade or a bow has a picture of its own for the blow
-      const walk = st.moving > 0.3, blow = t.s.c > TROOP.aim + 1, pose = atk > 0 && blow ? TROOP.aim + 1 : walk ? ((Math.floor((st.walk / 0.22 / (TROOP.stride * SCALE.sprite)) * 6) % 6) + 6) % 6 : TROOP.aim, kick = blow ? -atk * 4 : atk * 1.6; this.drawTop(t, pose, a, x - Math.cos(a) * kick, y - Math.sin(a) * kick, z / TOP_SHARP, W);
-      if (atk > 0.35 && !blow && !u.isWorker) { const [f, s, h] = TROOP.muzzle, q = (t.s.u / TOP_SHARP) * z, ca = Math.cos(a), sa = Math.sin(a); this.fx2d.attachedMuzzle(x + (ca * (f + 0.4) - sa * -s) * q, y + (sa * (f + 0.4) + ca * -s) * q * TIDE.squash - h * q * LIFT, 15 + (vis.level ?? 0) * 3, a, atk); }
+      const walk = st.moving > 0.3, two = TWO_GUNS[u.data.sprite], blow = !two && t.s.c > TROOP.aim + 1, pose = two && u.rocketAnim > 0 ? TROOP.aim + 1 : atk > 0 && blow ? TROOP.aim + 1 : walk ? ((Math.floor((st.walk / 0.22 / (TROOP.stride * SCALE.sprite)) * 6) % 6) + 6) % 6 : TROOP.aim, kick = blow ? -atk * 4 : two && u.rocketAnim > 0 ? 2.2 : atk * 1.6; this.drawTop(t, pose, a, x - Math.cos(a) * kick, y - Math.sin(a) * kick, z / TOP_SHARP, W);
+      if (atk > 0.35 && !blow && !u.isWorker) { const [f, s, h] = two ?? TROOP.muzzle, q = (t.s.u / TOP_SHARP) * z, ca = Math.cos(a), sa = Math.sin(a); this.fx2d.attachedMuzzle(x + (ca * (f + 0.4) - sa * -s) * q, y + (sa * (f + 0.4) + ca * -s) * q * TIDE.squash - h * q * LIFT, 15 + (vis.level ?? 0) * 3, a, atk); }
       unitWalkDrawn[walk ? 'walk' : 'other']++;
     } else this.shadowAt(x, y, W * 0.4, W * 0.34, 0.4);
     if (u.beamTo && u.beamTo.alive) { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,60,40,0.5)'; c.lineWidth = 7; c.beginPath(); c.moveTo(x + Math.cos(a) * 20, y - 8 + Math.sin(a) * 20); c.lineTo(u.beamTo.x, u.beamTo.y); c.stroke(); c.strokeStyle = 'rgba(255,230,220,0.95)'; c.lineWidth = 2; c.stroke(); c.restore(); }
@@ -1869,7 +1870,7 @@ export class Renderer {
   }
   /** What flies throws a shadow on the ground, down the sun's way: the same shape for darts, blades, arrows and shells, a small round one for lobbed and soft things. Light throws none. */
   private shotShadow(p: Projectile, k: string, s: number, ang: number) {
-    if (this.quality >= 2 || k === 'missile' || k === 'laser' || k === 'rail' || k === 'tesla' || k === 'magic' || k === 'star' || k === 'acid_spray') return;
+    if (this.quality >= 2 || k === 'missile' || k === 'rocket' || k === 'laser' || k === 'rail' || k === 'tesla' || k === 'magic' || k === 'star' || k === 'acid_spray') return;
     const c = this.ctx, h = Math.max(16, p.height), x = p.x + SUN.x * h * 0.7, y = p.y + SUN.y * h * 0.7 * (p.height > 16 ? 0.6 : 1), a = 0.42 / (1 + h / 260); c.save(); c.globalAlpha *= a;
     const pic = k === 'dart' ? ['fx_dart', 24, ang] : k === 'shuriken' ? ['fx_shuriken', 15, p.spin] : k === 'ice' ? ['fx_ice', 18, ang] : k === 'melon' ? ['fx_melon', 20 / s, p.spin * 0.3] : k === 'bullet' ? ['fx_bullet', 9, ang] : null, B = pic && this.black(pic[0] as string);
     if (B) this.img(B, x, y, (pic![1] as number) * s, false, pic![2] as number);
@@ -1942,6 +1943,10 @@ export class Renderer {
         const f = this.fromCell(p), h = p.height, S = SCALE.sprite * s; if (dt) { const vx = p.x - f.gx, vy = p.y - f.gy, vh = h - f.h; if (vx || vy || vh) { f.dx = vx; f.dy = vy; f.dh = vh; } f.gx = p.x; f.gy = p.y; f.h = h; }
         f.k = Math.min(f.k, Math.max(0, 1 - h / 260)); const gx = p.x + f.x * f.k, gy = p.y + f.y * f.k, X = gx, Y = gy - LIFT * h, z = S * (0.9 + Math.min(620, h) / 560), [tx, ty] = this.rocket(IMG.fx_missile, X, Y, gx, gy, h, f.dx, f.dy, f.dh, 34 * z, 3 * z);
         if (dt && this.trail(p, tx, ty, 4.2 * z, 3.2 * z, 1.45, h)) this.liftOff(gx, gy, 5 * S, 8); break;
+      }
+      case 'rocket': { // from a shoulder launcher: level over the ground, a flame and a thin trail of smoke
+        const h = 20, S = SCALE.sprite * s, [tx, ty] = this.rocket(IMG.fx_missile, p.x, p.y - h * LIFT, p.x, p.y, h, p.vx, p.vy, 0, 17 * S, 1.5 * S, 0.45);
+        if (dt && this.trail(p, tx, ty, 2.5 * S, 3.4 * S, 0.75, h)) this.liftOff(tx, ty, 2.6 * S, 4); break;
       }
       case 'laser':
       case 'rail':
@@ -2045,7 +2050,7 @@ export class Renderer {
         break;
       }
       case 'boom': case 'boom_fire': case 'blast': { // an explosion from above: flash, fireball that burns out into smoke, sparks, a ring over the ground it hurts, and its shadow
-        const big = e.kind === 'blast', R = (e.r ?? (big ? 48 : 40)) * (big ? 1 : 0.78), rf = this.g.reduceFlash ? 0.45 : 1; c.globalAlpha = 1;
+        const big = e.kind === 'blast', R = (e.r ?? (big ? 48 : 40)) * (big ? 1 : 0.78); let dim = this.dimmed.get(e); if (dim == null) { const l = this.boomAt, t = this.g.time; dim = t >= l.t && t - l.t < 0.45 && Math.hypot(e.x - l.x, e.y - l.y) < R * 1.6 ? 1 : 0; this.dimmed.set(e, dim); this.boomAt = { x: e.x, y: e.y, t }; } const rf = (this.g.reduceFlash ? 0.45 : 1) * (dim ? 0.22 : 1); c.globalAlpha = 1; // (one blast on top of another adds fire, not more white light)
         if (!this.lastAt.has(e)) {
           this.lastAt.set(e, { x: e.x, y: e.y }); const q = this.quality; if (q < 2) for (let i = 0; i < (q ? 7 : 16); i++) { const a = Math.random() * TAU, v = R * (2.5 + Math.random() * 4); this.parts.spawn(PK.Ember, e.x, e.y, Math.cos(a) * v, Math.sin(a) * v * 0.94, 0.35 + Math.random() * 0.45, 5 + Math.random() * 5, i % 2 ? 0xffb040 : 0xff7a20); }
           for (let i = 0; i < (big ? (q ? 3 : 6) : 0); i++) { const a = (i / 6) * TAU + Math.random(), v = R * (0.5 + Math.random() * 0.7); this.parts.spawn(PK.Smoke, e.x + Math.cos(a) * R * 0.3, e.y + Math.sin(a) * R * 0.3, Math.cos(a) * v, Math.sin(a) * v * 0.94, 1.5 + Math.random() * 0.9, R * (0.26 + Math.random() * 0.16), i % 2 ? 0x8b8178 : 0x5f5852, R * 0.3); }
@@ -2053,7 +2058,7 @@ export class Renderer {
         if (k < 0.22) this.additive(this.parts.glow(0xffd890), e.x, e.y, R * 5 * (1 - k * 2), 0, (1 - k / 0.22) * rf);
         if (k < 0.45) { const q = k / 0.45; c.globalAlpha = (1 - q) * 0.8; c.strokeStyle = '#ffe9c0'; c.lineWidth = 5 * (1 - q) + 1; c.beginPath(); c.ellipse(e.x, e.y, R * (0.35 + 0.8 * q), R * (0.35 + 0.8 * q) * 0.94, 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
         if (!this.fx2dSeen.has(e)) { this.fx2dSeen.add(e); this.fx2d.explosion(e.x, e.y, big ? R * 0.9 : R, e.kind !== 'boom', rf, this.fx2d.cap <= 260 ? 0.5 : 1); } // reel (a) Effects: the flipbook fireball, smoke plume, embers and scorch too
-        { const w = k ** 0.85, dusk = Math.max(0, Math.min(1, (k - 0.12) * 6)); const out = big ? 1 : Math.min(1, (1 - k) * 2.2); c.globalAlpha = 0.6 * dusk * out; this.frame(IMG.fx_blast_sh, 4, 4, w, e.x, e.y, R * 3.1 * 1.7); c.globalAlpha = out; this.frame(IMG.fx_blast, 4, 4, w, e.x, e.y, R * 3.1, 0.56); } break; // (its own light drowns the shadow at first)
+        { const w = dim ? 0.24 + 0.76 * k ** 0.85 : k ** 0.85, dusk = Math.max(0, Math.min(1, (k - 0.12) * 6)); const out = big ? 1 : Math.min(1, (1 - k) * 2.2); c.globalAlpha = 0.6 * dusk * out; this.frame(IMG.fx_blast_sh, 4, 4, w, e.x, e.y, R * 3.1 * 1.7); c.globalAlpha = out; this.frame(IMG.fx_blast, 4, 4, w, e.x, e.y, R * 3.1, 0.56); } break; // (its own light drowns the shadow at first)
       }
       case 'acid': c.globalAlpha = 1; this.additive(IMG.fx_acid, e.x, e.y, (e.r ?? 24) * 2 * (0.6 + k * 0.6), 0, 1 - k); break;
       case 'beam': {

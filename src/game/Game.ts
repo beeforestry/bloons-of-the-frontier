@@ -9,7 +9,7 @@ import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { mixOf, type Mix } from '../data/daycycle';
-import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Stance, type UnitTier, type Vec } from '../core/types';
+import { Faction, TargetingMode, TARGETING_ORDER, TARGETING_INFO, TARGETING_LABEL, type AbilityId, type ManualCtl, type CombatStats, type DamageType, type Formation, type HitOpts, type Launcher, type Stance, type UnitTier, type Vec } from '../core/types';
 import { SCALE, setMapScale } from '../core/scale';
 import { EventBus } from '../core/events';
 import { dist, dist2, rand } from '../core/math';
@@ -27,7 +27,7 @@ import { PAY_SECONDS, earlyWaveMul, farmShareAt, killTaper } from '../data/econo
 import { BOOST_HP, CRIT, OVERLOAD, RAGE, critChance, overloadCost, overloadMul, overloadRouteMul, routingUnlocked, type OverloadRoute } from '../systems/Boosts';
 import { CONTRACT_BY_ID, SUPPLY_FARM, SUPPLY_WAVE_BONUS, briefUnlocked, contractTowerMul, contractsUnlocked, threatClass, type ContractId } from '../systems/Contracts';
 import { recipeFor, recipeFee, discover, type Recipe } from '../data/recipes';
-import { FLIGHT, UNITS, unitById } from '../data/units';
+import { FLIGHT, ROCKET, UNITS, unitById } from '../data/units';
 import type { Voice } from '../audio/bank';
 import { towerVoice, unitVoice } from './voices';
 import { Melee } from '../systems/Melee';
@@ -48,7 +48,7 @@ import type { Buffable } from '../systems/BuffSystem';
 import { Tower } from '../entities/Tower';
 import { fogged } from './charmPowers';
 import { Enemy } from '../entities/Enemy';
-import { Squad, Unit, WorkerUnit } from '../entities/Unit';
+import { rocketTier, Squad, Unit, WorkerUnit } from '../entities/Unit';
 import { Projectile, BOOM_TURN, type PoolLook, type ProjectileOpts } from '../entities/Projectile';
 import { FRAG, hitUp } from './pathFx';
 import { Pickup } from '../entities/Pickup';
@@ -148,7 +148,7 @@ const fmtDmg = (n: number) => (n >= 10 ? `${Math.round(n)}` : `${Math.round(n * 
 /** First-person possession: direct (crosshair) hits deal +15% damage. */
 export const MANUAL_BONUS = 1.15;
 /** t176: Overrun / Survival / Hive Rounds — player-aimed gun damage multiplier per class (touch-friendly time-to-kill). */
-export const FP_DMG: Record<string, number> = { marine: 10, odst: 9, spartan: 8, warthog: 7, scorpion: 2.2, monkey_soldier: 19, line_watch: 3, musketeer: 5.5, ranger: 12, paladin: 2.5 };
+export const FP_DMG: Record<string, number> = { marine: 10, odst: 9, spartan: 8, warthog: 7, scorpion: 2.2, monkey_soldier: 19, line_watch: 3, musketeer: 5.5, ranger: 12, paladin: 2.5, antitank: 3.4, antitank_rocket: 7 };
 export const FP_DMG_DEFAULT = 7;
 /** t176: Hive Rounds / Last Signal rack guns (M4 21, DMR 80, Marksman 240) are already calibre-tuned: a lighter boost. */
 export const FP_DMG_ROUNDS = 2;
@@ -1217,8 +1217,8 @@ export class Game {
     const kit = MANUAL_KIT[u.data.id];
     if (kit) t = kitTier(t, kit);
     // t176: in Overrun / Survival / Hive Rounds the survivor's own gun hits much harder (TD balance untouched)
-    if (this.overrun) { const r = this.overrun.rounds, k = r?.active(u) ? FP_DMG_ROUNDS : (FP_DMG[u.data.id] ?? FP_DMG_DEFAULT) * (r ? FP_DMG_OWN : 1); t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
-    const m = u.manual!, own = !(m.pid! >= 10), w = t.weapon, range = u.range(this), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
+    if (this.overrun) { const r = this.overrun.rounds, k = r?.active(u) ? FP_DMG_ROUNDS : (FP_DMG[t.weapon.projectile === 'rocket' ? u.data.id + '_rocket' : u.data.id] ?? FP_DMG_DEFAULT) * (r ? FP_DMG_OWN : 1); t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
+    const m = u.manual!, own = !(m.pid! >= 10), w = t.weapon, rocket = w.projectile === 'rocket', range = u.range(this, rocket ? t.stats.range : undefined), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
     if (!tgt && m.assist !== 0 && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
@@ -1231,13 +1231,13 @@ export class Game {
       return;
     }
     if (t.stats.range < 60) { this.fx({ kind: 'text', x: u.x + Math.cos(m.aim) * 20, y: u.y - 12, text: '⚔', color: '#fff', dur: 0.2 }); return; }
-    const from = u.data.flies ? this.noseOf(u, m.aim) : { x: u.x + u.facing * 8, y: u.y - 12 };
+    const from = u.data.flies ? this.noseOf(u, m.aim) : this.rifleOf(u, m.aim);
     this.unitShotSfx(u, w, true); // a teammate's free shot down their crosshair is heard too
     if (w.hitscan) { this.fx({ kind: 'beam', x: from.x, y: from.y, x2: u.x + Math.cos(m.aim) * range, y2: u.y + Math.sin(m.aim) * range, color: '#ffe08a', width: 1.5, dur: 0.08, shot: true }); return; }
     const crit = Math.random() < 0.08, dmg = t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
-    const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: m.skim ? u.y : u.y - 10, angle: m.aim, speed: 800, damage: dmg, type: w.type, pierce: 1 + u.pkPierce, splash: w.splash, hitsAir: w.hitsAir,
-      hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit, fp: true }, burst: kit?.burst });
-    if (kit?.burst) pr.life = Math.max(40, Math.min(range, reach)) / 800; // the shell lands where the crosshair meets the ground / wall
+    const pr = new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: m.skim ? u.y : u.y - 10, angle: m.aim, speed: rocket ? ROCKET.speed : 800, damage: dmg, type: w.type, pierce: 1 + u.pkPierce, splash: w.splash, hitsAir: w.hitsAir,
+      hit: { antiAir: !!w.antiAir, ap: !!w.armorPiercing || this.armory.has('ap'), src: u, crit, fp: true }, burst: kit?.burst || rocket });
+    if (pr.o.burst) pr.life = Math.max(40, Math.min(range, reach)) / pr.o.speed; // the shell lands where the crosshair meets the ground / wall
     this.freeShot(pr, m, Math.min(range, reach), u);
     this.projectiles.push(pr);
   }
@@ -1386,6 +1386,8 @@ export class Game {
   }
   /** t257: where an aircraft's gun is on the map picture. */
   private noseOf(u: Unit, a: number): Vec { const k = SCALE.sprite; return { x: u.x + Math.cos(a) * FLIGHT.nose * k, y: u.y + (Math.sin(a) * FLIGHT.nose * 0.93 - FLIGHT.px * 0.33) * k }; }
+  /** Where a trooper's rifle ends on the map picture. The Anti-Tank Trooper holds his far out on the left, the launcher is on the other shoulder. */
+  private rifleOf(u: Unit, a: number): Vec { if (!u.data.tiers[0].launcher) return { x: u.x + u.facing * 8, y: u.y - 12 }; const [f, s, up] = ROCKET.rifle.map((q) => q * SCALE.sprite); return { x: u.x + Math.cos(a) * f + Math.sin(a) * s, y: u.y - up + Math.sin(a) * f - Math.cos(a) * s }; }
   unitAttack(u: Unit, tgt: Enemy, t: UnitTier, mul = 1) {
     const w = t.weapon, crit = Math.random() < 0.08 + u.pkCrit, dmg = mul * t.stats.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1);
     if (crit) this.stats.crits++;
@@ -1398,7 +1400,7 @@ export class Game {
       else tgt.takeDamage(this, dmg, w.type, u, hit);
       this.fx({ kind: 'text', x: tgt.x, y: tgt.y - 12, text: '⚔', color: '#fff', dur: 0.25 }); return;
     }
-    const from = u.data.flies ? this.noseOf(u, Math.atan2(tgt.y - u.y, tgt.x - u.x)) : { x: u.x + u.facing * 8, y: u.y - 12 };
+    const to = Math.atan2(tgt.y - u.y, tgt.x - u.x), from = u.data.flies ? this.noseOf(u, to) : this.rifleOf(u, to);
     if (w.hitscan) {
       if (w.splash) { this.splash(tgt.x, tgt.y, w.splash, dmg, w.type, from, 'boom', hit); this.fx({ kind: 'beam', x: from.x, y: from.y, x2: tgt.x, y2: tgt.y, color: '#ffb35a', width: 3, dur: 0.1, shot: true }); return; }
       if (w.beam) this.beam(from, tgt, dmg, w.type, 6, '#ff5040', 3, hit);
@@ -1407,8 +1409,31 @@ export class Game {
     }
     // a player-aimed shot flies at the bug under the crosshair; path-based lead is for the AI (Overrun bugs roam off the lanes,
     // so leading them along the path threw shells sideways)
-    const ulp = u.manual && this.overrun ? { x: tgt.x, y: tgt.y } : this.leadPoint({ x: u.x, y: u.y - 10 }, tgt, 800), ang = Math.atan2(ulp.y - (u.y - 10), ulp.x - u.x);
-    this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: ang, speed: 800, damage: dmg, type: w.type, pierce: 1 + u.pkPierce, splash: w.splash, hitsAir: w.hitsAir, hit }));
+    const rocket = w.projectile === 'rocket', v = rocket ? ROCKET.speed : 800, ulp = u.manual && this.overrun ? { x: tgt.x, y: tgt.y } : this.leadPoint({ x: u.x, y: u.y - 10 }, tgt, v), ang = Math.atan2(ulp.y - (u.y - 10), ulp.x - u.x);
+    this.projectiles.push(new Projectile({ kind: w.projectile ?? 'bullet', x: u.x, y: u.y - 10, angle: ang, speed: v, damage: dmg, type: w.type, pierce: 1 + u.pkPierce, splash: w.splash, hitsAir: w.hitsAir, hit, ...(rocket ? { burst: true, homing: tgt } : {}) }));
+  }
+  /** Six rockets land within half a second: a big ball of fire now and then, small ones between, so a volley stays something you can see through. */
+  rocketLook(): 'blast' | 'boom' { if (this.time - this.bigAt < 0.24 && this.time >= this.bigAt) return 'boom'; this.bigAt = this.time; return 'blast'; }
+  private bigAt = -9;
+  /** What is worth a volley of the Anti-Tank Trooper's rockets, the best first; `any` = whatever is left in reach. */
+  rocketMark(u: Unit, L: Launcher, any = false): Enemy | null {
+    const R = u.range(this, L.range); let best: Enemy | null = null, bs = 0;
+    for (const e of this.enemies) {
+      if (!e.alive || !e.targetable || e.ally || dist2(e, u) > (R + e.data.radius) ** 2) continue;
+      let pack = 0; for (const o of this.enemies) if (o.alive && !o.ally && dist2(o, e) <= (L.splash + o.data.radius) ** 2) pack++;
+      const big = !!e.data.boss || !!e.data.heavy || !!e.data.armored || e.hp >= ROCKET.worthHp * (this.overrun ? 7 : 1);
+      if (!any && !big && pack < ROCKET.worthN) continue;
+      const s = (e.data.boss ? 40 : 0) + (big ? 12 : 0) + Math.min(12, pack) + Math.min(10, e.hp / ROCKET.worthHp) + (any ? 1 : 0); if (s > bs) { bs = s; best = e; }
+    }
+    return best;
+  }
+  /** One rocket of a volley leaves its tube (the troop AI's; a player's goes through manualUnitAttack). They fan out a little and bend back onto the mark. */
+  fireRocket(u: Unit, L: Launcher, tgt: Enemy, i: number) {
+    const crit = Math.random() < 0.08 + u.pkCrit, dmg = L.damage * u.dmgMul * (crit ? 2 : 1) * (this.armory.has('servos') ? 1 + ARMORY_FX.servosDmg : 1); if (crit) this.stats.crits++;
+    this.unitShotSfx(u, rocketTier(u.t(this), L).weapon, true);
+    const a0 = Math.atan2(tgt.y - u.y, tgt.x - u.x), k = SCALE.sprite * (this.overrun ? this.slim : 1), x = u.x + (Math.cos(a0) * 17 - Math.sin(a0) * 13) * k, y = u.y + (-9 + Math.sin(a0) * 17 + Math.cos(a0) * 13) * k, p = tgt.alive ? this.leadPoint({ x, y }, tgt, ROCKET.speed) : tgt; // out of the right shoulder
+    const pr = new Projectile({ kind: 'rocket', x, y, angle: Math.atan2(p.y - y, p.x - x) + ((i % 3) - 1) * 0.09 + (i > 2 ? 0.03 : -0.03), speed: ROCKET.speed, damage: dmg, type: 'explosive', pierce: 1, splash: L.splash, hitsAir: true, homing: tgt, burst: true, hit: { antiAir: true, ap: true, src: u, crit } });
+    pr.life = (u.range(this, L.range) * 1.15 + 40) / ROCKET.speed; this.projectiles.push(pr);
   }
   lobAcid(from: Enemy, target: Damageable, dmg: number) {
     this.acids.push({ x: from.x, y: from.y - 30, tx: target.x, ty: target.y, t: 0, target, dmg }); this.noise('h_spit', from.x, from.y, { lift: 3, rate: 0.75 });

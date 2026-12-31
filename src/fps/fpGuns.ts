@@ -199,7 +199,7 @@ export function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; swe
   lathe('cloth', sl, 0.06);
 }
 
-export interface FpGun { group: THREE.Group; mag?: THREE.Group; /** jointed hands, when they could be loaded */ hands?: GunHands; muzzle: THREE.Vector3; /** height of the sight line above the origin */ sight: number; base: V3; phoneBase: V3; /** where it sits while aiming, if not with a sight at the eye */ aim?: V3 }
+export interface FpGun { group: THREE.Group; mag?: THREE.Group; /** jointed hands, when they could be loaded */ hands?: GunHands; muzzle: THREE.Vector3; /** height of the sight line above the origin */ sight: number; base: V3; phoneBase: V3; /** where it sits while aiming, if not with a sight at the eye */ aim?: V3; /** where the flashlight is clamped on, if not over the barrel */ torch?: V3 }
 
 /** `bare`: without the hands modelled here (fpHands.ts puts its own on). The magazine is a group of its own, so a hand can take it out. */
 export function fpGun(kind: FpGunKind, o: GunLook = {}, bare = handsReady()): FpGun {

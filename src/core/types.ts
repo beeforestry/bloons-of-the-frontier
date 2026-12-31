@@ -278,7 +278,7 @@ export interface BarrierStats {
 }
 
 export type TowerKind = 'combat' | 'cover' | 'farm' | 'support' | 'path' | 'hypno';
-export type ProjectileKind = 'dart' | 'pea' | 'gpea' | 'shuriken' | 'magic' | 'melon' | 'star' | 'bullet' | 'laser' | 'rail' | 'ice' | 'glue' | 'acid_vial' | 'acid_spray' | 'acid_can' | 'flak' | 'seed' | 'boomerang' | 'tesla' | 'arrow' | 'shell' | 'missile' | 'bee';
+export type ProjectileKind = 'dart' | 'pea' | 'gpea' | 'shuriken' | 'magic' | 'melon' | 'star' | 'bullet' | 'laser' | 'rail' | 'ice' | 'glue' | 'acid_vial' | 'acid_spray' | 'acid_can' | 'flak' | 'seed' | 'boomerang' | 'tesla' | 'arrow' | 'shell' | 'missile' | 'rocket' | 'bee';
 
 export interface TowerData {
   id: string;
@@ -358,7 +358,11 @@ export interface UnitTier {
   tech?: number;
   /** Optional special every N seconds (Line Watch Power Shot). */
   special?: { name: string; every: number; damage: number; type: DamageType; splash: number };
+  /** A second weapon: a shoulder launcher that empties all its tubes at one pull, then loads for `every` seconds whatever else speeds the soldier up (Anti-Tank Trooper). */
+  launcher?: Launcher;
 }
+/** `damage` and `splash` (px) are for each rocket; `range` in px like UnitStats.range. */
+export interface Launcher { name: string; damage: number; splash: number; range: number; every: number; tubes: number }
 
 export interface UnitData {
   /** t214: draw this tier of `sprite` whatever the tier is */ lookTier?: number;
@@ -545,6 +549,7 @@ export interface ManualCtl { /** t237: still behind the loading curtain */ load?
   sprint?: boolean;
   /** t214 sword fighting: blows asked for so far and what the last one was (index into BLOWS), guard held up, sword in hand (soldiers) */
   atk?: number; atkK?: number; guard?: boolean; sword?: boolean;
+  /** the shoulder launcher is up instead of the rifle (troops with one: UnitTier.launcher) */ alt?: boolean;
   /** Player id controlling it. */
   pid?: number;
   /** The autopilot is steering while that player is on the tactical map (overrun/autopilot.ts). */

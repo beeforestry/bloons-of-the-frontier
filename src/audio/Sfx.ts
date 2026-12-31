@@ -20,10 +20,10 @@ const OWN_DUCK: Partial<Record<FpSfxName, [number, number, number?]>> = { cannon
 /** world sounds that duck the ambience by their (distance-scaled) loudness */
 const WORLD_DUCK = new Set<string>(['explosion', 'mac', 'smash', 'boss', 'cannon', 'emp']);
 /** Forged sounds of your own that do the same. */
-const OWN_DUCK2: Partial<Record<Voice, [number, number, number?]>> = { missile: [0.4, 0.8, 0.15], mortar: [0.35, 0.6, 0.1], flak: [0.35, 0.6, 0.1], hammer: [0.2, 0.4], holyhammer: [0.2, 0.4], h_smash: [0.5, 0.9, 0.2], h_club: [0.3, 0.6], h_split: [0.4, 0.9, 0.15], h_rings: [0.4, 0.9, 0.15] };
+const OWN_DUCK2: Partial<Record<Voice, [number, number, number?]>> = { missile: [0.4, 0.8, 0.15], ak: [0.14, 0.3], rocket: [0.3, 0.6, 0.1], mortar: [0.35, 0.6, 0.1], flak: [0.35, 0.6, 0.1], hammer: [0.2, 0.4], holyhammer: [0.2, 0.4], h_smash: [0.5, 0.9, 0.2], h_club: [0.3, 0.6], h_split: [0.4, 0.9, 0.15], h_rings: [0.4, 0.9, 0.15] };
 const BIG = new Set<string>(['nuke', 'giantstep', 'collapse', 'h_smash', 'h_split', 'h_rings', 'h_erupt', 'roar', 'roar_giant', 'roar_dead']);
 /** close-up foley / feedback that bypasses the world (no muffle, no reverb) */
-const FP_UI = new Set<string>(['hit', 'kill', 'scope', 'magout', 'magin', 'bolt']);
+const FP_UI = new Set<string>(['hit', 'kill', 'scope', 'magout', 'magin', 'bolt', 'tubes', 'swap']);
 /** Full level of a forged clip (forge.ts evens them out) for your own gun, from where it happens in first person, and on the map. The square
  *  puts a level of 0.4 where the older synth voices of that level already were. */
 const own = (n: Voice) => levelOf(n) ** 2 * 0.95, near = (n: Voice) => levelOf(n) ** 2 * 0.66, onMap = (n: Voice) => levelOf(n) ** 2 * 0.6;

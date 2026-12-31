@@ -9,7 +9,8 @@ import type { Overrun, OvPlayer } from './Overrun';
 import type { Unit } from '../entities/Unit';
 import type { Enemy } from '../entities/Enemy';
 import type { Tower } from '../entities/Tower';
-import type { ManualCtl, Vec } from '../core/types';
+import type { Launcher, ManualCtl, Vec } from '../core/types';
+import { ROCKET } from '../data/units';
 import { FlowField } from './flow';
 import { standH, floorH, hasFine, CLIMB, roofOf, inRoof, type Roof } from '../data/terrain';
 import { FP_PERKS, Mag, perkCost, perkWhy } from '../fps/perks';
@@ -223,7 +224,7 @@ export class Brain {
     if (this.p.role !== 'survivor' || !u?.alive) { this.unit = null; return; }
     if (u !== this.unit || !u.manual) this.take(u);
     const m = u.manual!; if (u.dropT > 0) { m.mx = m.my = 0; m.fire = false; return; }
-    this.mag.set(u.data.vehicle ? '' : u.data.id, this.p.fp); this.mag.update(dt);
+    this.mag.set(u.data.vehicle || u.alt ? '' : u.data.id, this.p.fp); this.mag.update(dt);
     if (m.fire && u.cooldown > this.lastCd) { this.mag.shot(); this.shots++; this.roll(u); } // the unit fired last step
     this.lastCd = u.cooldown;
     for (const [k, t] of this.avoid) if (t <= dt) this.avoid.delete(k); else this.avoid.set(k, t - dt);
@@ -244,7 +245,9 @@ export class Brain {
     this.hit = Math.random() < BOT.aim - BOT.aimFar * k * k - (u.moving ? BOT.aimMove : 0); this.head = Math.random() < BOT.head;
   }
   private fight(u: Unit, m: ManualCtl, dt: number) {
-    const g = this.g, R = u.range(g) * 1.1;
+    const g = this.g, L = u.t(g).launcher, e0 = L && u.rocketT <= 0 && u.volley <= 0 ? this.target : null; // the launcher: up when it is loaded and what he aims at is worth six rockets, down again when they are gone
+    if (L) m.alt = u.volley > 0 || (!!e0?.alive && (m.alt || this.worth(u, e0, L)));
+    const R = u.range(g, L && m.alt ? L.range : undefined) * 1.1;
     if ((this.lookT -= dt) <= 0 || !this.target?.alive) {
       this.lookT = 0.25;
       let best: Enemy | null = null, bs = Infinity, looked = 0;
@@ -272,6 +275,9 @@ export class Brain {
     m.target = on && this.hit ? t : null; m.zone = this.head ? 'head' : 'body';
     m.reach = t ? D(t, u) + this.px(3) : undefined; m.assist = 0; // no free auto-aim on a miss
   }
+
+  /** Six rockets for this one? A boss, something big, or a pack around it; not for what already stands at his feet. */
+  private worth(u: Unit, e: Enemy, L: Launcher) { return D(e, u) > this.px(4) && (!!e.data.boss || e.hp > ROCKET.worthHp * 7 || this.g.enemies.reduce((n, o) => n + (o.alive && !o.ally && D(o, e) <= L.splash + o.data.radius ? 1 : 0), 0) >= ROCKET.worthN); }
 
   /** t214: a knight has no gun. He goes for the closest bug, picks the blow that fits (wide into a crowd, overhead on something big, a
    *  lunge at arm's length) and lifts the shield at whatever is thrown or fired, or when he's caught between blows. */

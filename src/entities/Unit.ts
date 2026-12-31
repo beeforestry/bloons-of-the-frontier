@@ -14,19 +14,21 @@ import { scaledRange } from '../core/scale';
 // =============================================================================
 import { HELPER, LEECH, OV_FOE, OV_REACH, SMOKE } from '../overrun/data';
 import { ARMORY_FX } from '../data/armory';
-import { TargetingMode, type ManualCtl, type AbilityId, type Formation, type Stance, type DamageType, type UnitData, type UnitTier, type Vec } from '../core/types';
+import { TargetingMode, type ManualCtl, type AbilityId, type Formation, type Launcher, type Stance, type DamageType, type UnitData, type UnitTier, type Vec } from '../core/types';
 import { nextId, dist, rand } from '../core/math';
 import { BuffReceiver, Health, type Buffable } from '../systems/BuffSystem';
 import { pickTarget } from '../systems/TargetingSystem';
 import { RALLY, STIM, VET, VET_AURA } from '../data/abilities';
 import type { Game } from '../game/Game';
-import { FLIGHT } from '../data/units';
+import { FLIGHT, ROCKET } from '../data/units';
 import type { Tower } from './Tower';
 import type { Pickup } from './Pickup';
 import type { Enemy } from './Enemy';
 import { gLeave, type Garrisonable } from './Garrison';
 import type { Fighter, HurtBy, Thrust } from '../systems/Melee';
 import { BOW, DART, MUSKET, armPace, bowDamage, fpArm, type FpArm } from '../data/arms';
+/** The launcher as a weapon of its own: what one rocket does. */
+export const rocketTier = (t: UnitTier, L: Launcher): UnitTier => ({ ...t, stats: { ...t.stats, damage: L.damage, range: L.range }, weapon: { name: L.name, type: 'explosive', projectile: 'rocket', splash: L.splash, hitsAir: true, antiAir: true, armorPiercing: true } });
 /** First-person sprint speed multiplier (Shift / gamepad L3). */
 export const SPRINT_MUL = 1.45;
 
@@ -134,6 +136,9 @@ export class Unit implements Buffable {
   /** t214: sword drawn instead of the gun (survivors), what the sword arm and shield are doing, swing-speed multiplier */
   sword = false; mel: Fighter | null = null; pkSwing = 1;
   /** t221: seconds the bow has been pulled; the bayonet thrust under way */ bowT = 0; stab: Thrust | null = null;
+  /** Shoulder launcher (UnitTier.launcher): up instead of the rifle, seconds until it is loaded, rockets of this volley still in their tubes, seconds to the next one, seconds left of the swap,
+   *  how many ever left (the view kicks on each) and seconds its firing pose still shows. `pull`: the trigger was pulled a moment too early, it goes off as soon as it can. */
+  alt = false; rocketT = 0; volley = 0; private volleyT = 0; swapT = 0; rockets = 0; rocketAnim = 0; private volleyAt: Enemy | null = null; private pull = false; private markT = 0;
   private appliedTier = -1;
   private appliedStars = 0;
   private appliedPlating = false;
@@ -151,7 +156,7 @@ export class Unit implements Buffable {
     const t = this.data.tiers[this.tier(g)], mode = g.overrun?.rounds;
     return this.manual && mode?.active(this) ? mode.tier(t) : t;
   }
-  range(g: Game) { return scaledRange(this.t(g).stats.range) * (g.overrun ? OV_REACH[this.data.id] ?? 1 : 1) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
+  range(g: Game, base = this.t(g).stats.range) { return scaledRange(base) * (g.overrun ? OV_REACH[this.data.id] ?? 1 : 1) * (1 + this.buffs.totals.bonusRangePct) * (this.garrison ? 1 + this.garrison.gRange() : 1); }
   get isWorker() { return this.data.role === 'worker'; }
   get blockCap() { return this.data.blockCap ?? 2; }
   get dmgMul() { return this.ovDmg * this.pkDmg * (1 + VET.dmg * this.stars) * (this.rallyT > 0 ? 1 + RALLY.dmg : 1) * (1 + this.buffs.totals.dmgPct); }
@@ -244,16 +249,18 @@ export class Unit implements Buffable {
     this.cooldown -= dt;
     if (this.specialT > 0) this.specialT -= dt;
     this.beamTo = null;
+    if (this.rocketT > 0) this.rocketT -= dt; if (this.swapT > 0) this.swapT -= dt; if (this.rocketAnim > 0) this.rocketAnim -= dt;
 
     const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1) * (this.vineT > 0 && !this.data.flies ? VINE.slow : 1) * (this.smokedT > 0 ? SMOKE.move : 1);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
-    this.bowT = 0; this.stab = null;
+    this.bowT = 0; this.stab = null; this.pull = false;
     if (this.mel) { if (g.isClient) g.melee.glide(this, dt); else g.melee.rest(this); }
     if (this.holdFire) { if (!this.garrison && !g.isClient) this.moveTo(sq.slot(this.index), speed, dt); return; }
     const melee = t.stats.range < 60;
     const home = sq.slot(this.index);
     const stance = sq.stance;
     let target: Enemy | null = null;
+    if (t.launcher) this.rocketAi(g, dt, t.launcher, stance !== 'retreat'); else this.volley = 0;
     if (stance === 'retreat') {
       if (!this.garrison) this.moveTo(home, speed, dt);
       return; // sprinting: no shooting
@@ -300,7 +307,7 @@ export class Unit implements Buffable {
     if (target) {
       this.facing = target.x >= this.x ? 1 : -1; this.aimed = Math.atan2(target.y - this.y, target.x - this.x); this.aimedT = g.time;
       if (t.weapon.beam) this.beamTo = target;
-      if (this.cooldown <= 0) {
+      if (this.cooldown <= 0 && !this.alt) {
         this.cooldown = 1 / (t.stats.attackRate * this.rateMul);
         this.attackAnim = 0.18;
         g.unitAttack(this, target, t);
@@ -311,6 +318,33 @@ export class Unit implements Buffable {
         g.splash(target.x, target.y, t.special.splash, t.special.damage * this.dmgMul, t.special.type, this, 'boom', { antiAir: !!t.weapon.antiAir, src: this, ap: true });
       }
     }
+  }
+  /** The troop AI's launcher: a full volley as soon as it is loaded and something in reach is worth it (a boss, armour, a lot of health, or a pack inside one blast). The rifle covers the seven seconds in between. */
+  private rocketAi(g: Game, dt: number, L: Launcher, free: boolean) {
+    if (this.volley <= 0) {
+      this.alt = false; if (!free || this.rocketT > 0 || (this.markT -= dt) > 0) return;
+      this.markT = 0.15;
+      const e = g.rocketMark(this, L); if (!e) return;
+      this.volleyAt = e; this.volley = L.tubes; this.volleyT = 0.12; this.rocketT = L.every; this.alt = true;
+    }
+    if (!this.volleyAt?.alive) this.volleyAt = g.rocketMark(this, L, true) ?? this.volleyAt; // the first ones were enough: the rest find another
+    const e = this.volleyAt!; this.facing = e.x >= this.x ? 1 : -1; this.aimed = Math.atan2(e.y - this.y, e.x - this.x); this.aimedT = g.time;
+    this.volleyT -= dt; while (this.volley > 0 && this.volleyT <= 0) { this.volleyT += ROCKET.gap; g.fireRocket(this, L, e, L.tubes - this.volley); this.left(); }
+    if (this.volley <= 0) this.cooldown = Math.max(this.cooldown, 0.25);
+  }
+  /** One rocket is out of its tube. */
+  private left() { this.volley--; this.rockets++; this.rocketAnim = 0.3; }
+  /** The launcher in a player's hands: one pull empties the tubes, each rocket down the crosshair as it is at that moment, so a volley can be swept. True while it is the launcher's turn and not the rifle's. */
+  private rocketManual(g: Game, dt: number, t: UnitTier, L: Launcher): boolean {
+    const m = this.manual!, up = !!m.alt; if (up !== this.alt && this.volley <= 0) { this.alt = up; this.swapT = ROCKET.swap; this.pull = false; }
+    if (this.volley <= 0) {
+      if (!this.alt || this.swapT > 0) return this.alt || this.swapT > 0;
+      if (m.fire && this.rocketT <= 0.35) this.pull = true;
+      if (!this.pull || this.rocketT > 0) return true;
+      this.pull = false; this.volley = L.tubes; this.volleyT = 0; this.rocketT = L.every;
+    }
+    this.volleyT -= dt; while (this.volley > 0 && this.volleyT <= 0) { this.volleyT += ROCKET.gap; g.manualUnitAttack(this, rocketTier(t, L)); this.left(); }
+    this.cooldown = Math.max(this.cooldown, 0.1); return true;
   }
   /** t257: an aircraft goes for whatever comes near its post and stops short of it (its gun reaches), then flies home. It gathers way first and slows down before it stops. */
   private fly(g: Game, home: Vec, stance: Stance, f: { hitsAir: boolean; hitsGround: boolean; antiAir: boolean }, speed: number, dt: number) {
@@ -338,6 +372,7 @@ export class Unit implements Buffable {
     for (const p of g.pickups) if (p.alive && p.kind === 'scrap' && (p.x - this.x) ** 2 + (p.y - this.y) ** 2 < 22 * 22) p.collect(g, 1, 'troops');
     if (armed) return; // the blade has done its own cutting
     const arm = this.data.vehicle ? null : fpArm(t); if (arm) { this.oldArm(g, dt, t, arm); return; } // t221
+    if (t.launcher && this.rocketManual(g, dt, t, t.launcher)) return;
     if (m.fire && this.cooldown <= 0) { this.cooldown = 1 / (t.stats.attackRate * this.rateMul); this.attackAnim = 0.18; g.manualUnitAttack(this, t); }
   }
   /** t221: a bow is drawn and let go, a musket is one heavy shot and a ramrod, with a bayonet for what's close (data/arms.ts). */

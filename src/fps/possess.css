@@ -284,3 +284,17 @@ body.ps-touch-on .ps-tower .hd button { min-width: 40px; min-height: 34px; justi
 /* t236 */
 #ps-leave { border-color: #ff8a7a; }
 body.ps-touch-on #ps-leave span { display: none; }
+
+/* the Anti-Tank Trooper: which weapon is out, six dots for six tubes, seconds until they are full */
+.ps-tubes { width: max-content; position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 7px 14px; border-radius: 12px; background: #0b1118cc; border: 1px solid #ffffff30; color: #fff; font: 700 13px/1 var(--font-ui, sans-serif); white-space: nowrap; pointer-events: none; }
+.ps-tubes[hidden] { display: none; } .ps-tubes.up { border-color: #ffb24a; }
+.ps-tubes b { letter-spacing: .1em; font-size: 12px; min-width: 62px; } .ps-tubes.up b { color: #ffc46b; }
+.ps-tubes span { flex: none; width: 36px; display: grid; grid-template-columns: repeat(3, 10px); gap: 3px; } .ps-tubes i { width: 10px; height: 10px; border-radius: 50%; background: #ffffff1c; box-shadow: inset 0 0 0 1px #ffffff40; } .ps-tubes i.on { background: #ff9a2e; box-shadow: 0 0 6px #ff9a2e99; }
+.ps-tubes em { font-style: normal; font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; color: #ffb24a; } .ps-tubes.ready em { color: #7dffb0; }
+.ps-tubes small { color: #ffffffb0; font-size: 12px; } .ps-tubes kbd { padding: 1px 7px; margin-right: 4px; border-radius: 5px; background: #ffd84a; color: #141414; font: 800 12px/1.4 var(--font-ui, sans-serif); } .ps-tubes kbd.pad { display: none; } body.pad-on .ps-tubes kbd { display: none; } body.pad-on .ps-tubes kbd.pad { display: inline-block; }
+.building .ps-tubes { opacity: .25; }
+body:not(.ps-touch-on) .ps-abil:has(button) ~ .ps-tubes { bottom: 78px; }
+.ps-touch .ps-tswap { right: 37px; bottom: 252px; border-color: #ffb24a !important; } .ps-touch .ps-tswap small { font-size: 8.5px; letter-spacing: 0; }
+@media (max-width: 700px), (max-height: 480px) { .ps-touch .ps-tswap { right: 23px; bottom: 197px; } }
+body.ps-touch-on .ps-tubes { left: auto; right: 200px; bottom: 122px; transform: none; gap: 8px; padding: 5px 9px; } body.ps-touch-on .ps-tubes b { display: none; } body.ps-touch-on .ps-tubes em { min-width: 40px; font-size: 12px; }
+#possess-root.spec .ps-tubes { display: none !important; }
