@@ -55,12 +55,11 @@ function worm(c: CanvasRenderingContext2D, ally: boolean, x: number, y: number, 
   let px = 0, py = 0, mx = 0, my = 0; for (let j = 0; j < N; j++) { P[j * 2] = px; P[j * 2 + 1] = py; mx += px / N; my += py / N; const a = a0 + bend * (j / N - 0.5) + 0.5 * Math.sin(t * (6 + k * 3) + n - j * 8 / N); px += (Math.cos(a) * len) / N; py += (Math.sin(a) * len * 0.86) / N; }
   const cx = x + Math.cos(q) * R - mx, cy = y + Math.sin(q) * R * 0.86 - (1 - u) * 5 - my; for (let j = 0; j < N; j++) { P[j * 2] += cx; P[j * 2 + 1] += cy; } grub(c, P, N, (4.1 + k * 1.3) * size, ally ? '#c934c4' : HIDE[(n * 5) % HIDE.length], low);
 }
-/** A small worm along N points, tail to head (x0, y0, x1 ...), w thick in the middle: a dark skin line, the hide, its rings (one dashed line across it), a wet shine. Strokes only: there can be hundreds. */
+/** A small worm along N points, tail to head (x0, y0, x1 ...), w thick in the middle: a dark skin line, the hide, its rings (one dashed line across it). Strokes only: there can be hundreds. */
 export function grub(c: CanvasRenderingContext2D, p: Float32Array, N: number, w: number, col: string, low: boolean) {
   const line = (a: number, b: number) => { c.beginPath(); c.moveTo(p[a * 2], p[a * 2 + 1]); for (let j = a + 1; j < b; j++) c.quadraticCurveTo(p[j * 2], p[j * 2 + 1], j === b - 1 ? p[b * 2] : (p[j * 2] + p[j * 2 + 2]) / 2, j === b - 1 ? p[b * 2 + 1] : (p[j * 2 + 1] + p[j * 2 + 3]) / 2); }, pen = (s: string, l: number) => { c.strokeStyle = s; c.lineWidth = l; c.stroke(); }, E = N - 1;
-  c.lineCap = c.lineJoin = 'round'; line(0, E); if (low) { pen('#22040a', w); pen(col, w * 0.84); c.lineCap = 'butt'; c.setLineDash([w * 0.14, w * 0.26]); pen('rgba(24,2,7,0.62)', w * 0.82); c.setLineDash([]); return; } pen('#22040a', w * 0.76); line(1, E); pen('#22040a', w * 1.1); pen(col, w * 0.94); line(0, E); pen(col, w * 0.62);
-  c.lineCap = 'butt'; c.setLineDash([w * 0.14, w * 0.26]); pen('rgba(24,2,7,0.62)', w * 0.92);
-  c.translate(-0.16 * w, -0.22 * w); line(1, E); c.setLineDash([w * 0.2, w * 0.6]); pen('rgba(255,190,184,0.42)', w * 0.18); c.setLineDash([]); c.translate(0.16 * w, 0.22 * w);
+  c.lineCap = c.lineJoin = 'round'; line(0, E); pen('#22040a', w); if (low) pen(col, w * 0.84); else { pen(col, w * 0.7); line(1, E); pen(col, w * 0.92); line(0, E); }
+  c.lineCap = 'butt'; c.setLineDash([w * 0.14, w * 0.26]); pen('rgba(24,2,7,0.62)', w * 0.86); c.setLineDash([]);
 }
 /** Hypnotized: the same pictures under the pink of every charmed unit. */
 function dyed(im: Img): HTMLCanvasElement { const b = document.createElement('canvas'); b.width = im.width; b.height = im.height; const x = b.getContext('2d')!; x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.55; x.fillStyle = '#ff3fd2'; x.fillRect(0, 0, b.width, b.height); return b; }
