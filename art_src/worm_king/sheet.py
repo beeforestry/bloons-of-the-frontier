@@ -3,11 +3,11 @@ slope. The game strings the rings along the same moving spine the first person v
 python sheet.py worm_dir out_dir : king_top.png (packed) and king_top.json. Light and view are those of ../topdown/topcam.py."""
 import sys, json; from stage import *; from PIL import Image
 d, out = sys.argv[1:3]; os.makedirs(out, exist_ok=True); PX = int(os.environ.get('PX', 16)); SPP = int(os.environ.get('SPP', 24)) # PX = picture px per unit (a body's radius)
-N = 16; EL = math.radians(70); BODYP = [-67.5 + 22.5 * i for i in range(9)]; HEADP = [-67.5 + 22.5 * i for i in range(8)]; OPEN = (0.12, 0.5, 1.0); M = load(d)
+N = 16; EL = math.radians(70); BODYP = [-67.5 + 22.5 * i for i in range(9)]; HEADP = [-67.5 + 22.5 * i for i in range(8)]; OPEN = (0.36, 0.6, 1.0); M = load(d)
 def frame(pitch, h): p, a = math.radians(pitch), math.radians(-h * 360 / N); R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]]); T = R @ [math.cos(p), 0, math.sin(p)]; Nn = R @ [-math.sin(p), 0, math.cos(p)]; return np.column_stack([Nn, np.cross(T, Nn), T])
 def shot(name, rows, cell, place):
     """One picture with every piece on a grid. rows = pitches (and jaws), place(row, heading, origin, mats) builds a piece there."""
-    clean(); mats = {k: material(d, k) for k in ('skin', 'head')}; [setattr(m.node_tree.nodes['Principled BSDF'].inputs['Coat Weight'], 'default_value', 0.22) for m in mats.values()]; g = mats['cap'] = bpy.data.materials.new('cap'); g.use_nodes = True; g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.055, 0.006, 0.007, 1); g.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1; g.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0; sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = SPP; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 4; sc.render.film_transparent = True; W, H = N * cell, len(rows) * cell
+    clean(); mats = {k: material(d, k) for k in ('skin', 'head')}; [setattr(m.node_tree.nodes['Principled BSDF'].inputs['Coat Weight'], 'default_value', 0.22) for m in mats.values()]; g = mats['cap'] = bpy.data.materials.new('cap'); g.use_nodes = True; g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.014, 0.004, 0.004, 1); g.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1; g.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0; sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = SPP; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 4; sc.render.film_transparent = True; W, H = N * cell, len(rows) * cell
     sc.render.resolution_x, sc.render.resolution_y = int(W * PX), int(H * PX); sc.render.image_settings.color_mode = 'RGBA'; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = 0.7
     back = np.array([0, -math.cos(EL), math.sin(EL)]); up = np.array([0, math.sin(EL), math.cos(EL)]); c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.ortho_scale = max(W, H); co = bpy.data.objects.new('c', c); sc.collection.objects.link(co); sc.camera = co; co.location = back * 60; co.rotation_euler = Vector(-back).to_track_quat('-Z', 'Y').to_euler(); c.clip_end = 200
     def sun(v, e, col, ang): l = bpy.data.lights.new('s', 'SUN'); l.energy = e; l.color = col; l.angle = ang; o = bpy.data.objects.new('s', l); sc.collection.objects.link(o); o.rotation_euler = (-Vector(v)).to_track_quat('-Z', 'Y').to_euler()
@@ -23,7 +23,9 @@ def cap(B, z, r, mat): # closes a cut tube with a low dome, so nothing shows thr
 def at(F, o, mid): return np.column_stack([F, o - F[:, 2] * mid])
 RB = np.array([np.eye(3, 4)] * 33)
 def ring_piece(r, h, o, mats): # ring 10, hanging a little over its neighbours so bends show no gap
-    F = at(frame(r, h), o, 10.5 * PITCH); B = np.array([F] * 33); cap(F, 11.1 * PITCH, 1.0, mats['cap']); cap(F, 9.3 * PITCH, 0.99, mats['cap']); m = M['skin']; z = m['p'][:, 2] / PITCH; obj('s', m, B, mats['skin'], (z > 9.2) & (z < 11.15)); b = M['head']; zb = b['p'][:, 2] / PITCH; obj('b', b, B, mats['head'], (b['j'][:, 0] == 10) & (zb < 11.5) & (zb > 9))
+    F = at(frame(r, h), o, 10.5 * PITCH); B = np.array([F] * 33); cap(F, 11.1 * PITCH, 1.0, mats['cap']); cap(F, 9.3 * PITCH, 0.99, mats['cap']); m = M['skin']; z = m['p'][:, 2] / PITCH; obj('s', m, B, mats['skin'], (z > 9.2) & (z < 11.15))
+def spur_piece(r, h, o, mats): # the long spikes of every other ring, laid over it
+    F = at(frame(r, h), o, 11.5 * PITCH); B = np.array([F] * 33); z = M['skin']['p'][:, 2] / PITCH; obj('s', M['skin'], B, mats['skin'], (z > 10.2) & (z < 12.15)).is_holdout = True; cap(F, 12.1 * PITCH, 1.0, mats['cap']).is_holdout = True; obj('b', M['spines'], B, mats['head'], M['spines']['j'][:, 0] == 11)
 def head_piece(only_crown):
     def f(r, h, o, mats):
         F = at(frame(r[0], h), o, BODY + 0.9); B = bones(np.array([np.column_stack([F[:, :3], F[:, 3] + F[:, 2] * j * PITCH]) for j in range(RINGS + 1)]), r[1]); m = M['head']; a = obj('h', m, B, mats['head'], (m['j'][:, 0] >= RINGS) & (m['p'][:, 2] > BODY - 0.2)); q = cap(np.column_stack([F[:, :3], F[:, 3]]), BODY - 0.32, 0.98, mats['cap']); z = M['skin']['p'][:, 2]; s = obj('s', M['skin'], B, mats['skin'], z > BODY - PITCH * 1.1)
@@ -39,21 +41,21 @@ def soil(): # the broken ground he stands in: heaped earth with clods, 3.7 units
         for i in range(150):
             w = rg.random() * math.tau; d_ = rg.uniform(2.2, 6.3); s_ = rg.uniform(0.08, 0.34) * (1.2 - d_ / 9); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=s_, location=(o[0] + d_ * math.cos(w), o[1] + d_ * math.sin(w), o[2] + 0.35 * (d_ < 5) + s_ * 0.3)); k = bpy.context.object; k.data.materials.append(g); k.scale = (1, rg.uniform(0.6, 1), rg.uniform(0.5, 0.9)); k.rotation_euler = tuple(rg.random(3) * 6); v = k.data.vertices; [setattr(q_, 'co', q_.co * rg.uniform(0.78, 1.15)) for q_ in v]
     global N; N = 1; shot('soil', [0], 15.0, place)
-JOBS = {'soil': soil, 'ring': lambda: shot('ring', BODYP, 3.4, ring_piece), 'head': lambda: shot('head', [(p, q) for q in OPEN for p in HEADP], 8.8, head_piece(False)), 'crown': lambda: shot('crown', [(p, OPEN[1]) for p in HEADP], 8.8, head_piece(True))}
+JOBS = {'soil': soil, 'ring': lambda: shot('ring', BODYP, 3.4, ring_piece), 'spur': lambda: shot('spur', BODYP, 5.2, spur_piece), 'head': lambda: shot('head', [(p, q) for q in OPEN for p in HEADP], 10.0, head_piece(False)), 'crown': lambda: shot('crown', [(p, OPEN[1]) for p in HEADP], 10.0, head_piece(True))}
 if len(sys.argv) > 3: JOBS[sys.argv[3]](); sys.exit()
 def rich(q): # the hide a little redder than the light leaves it, so he reads from far
     a = q[..., :3].astype(float) / 255; g = a.mean(-1, keepdims=True); a = np.clip(g + (a - g) * 1.32, 0, 1); a = np.clip(a * 1.06 - 0.015, 0, 1); return np.concatenate([(a * 255 + 0.5).astype(np.uint8), q[..., 3:]], -1)
 def shady(q, i): # rings that stand upright are the feet of him, down between the others where little sky gets in
     d = np.interp(BODYP[i], [-90, -45, 22, 45, 67, 90, 112], [0.8, 0.95, 1.0, 0.9, 0.7, 0.5, 0.6]); a = q.astype(float); a[..., 0] *= d; a[..., 1] *= d * d; a[..., 2] *= d * d; return a.astype(np.uint8)
 cells = {}
-for k, cell in (('ring', 3.4), ('head', 8.8), ('crown', 8.8), ('soil', 15.0)):
+for k, cell in (('ring', 3.4), ('spur', 5.2), ('head', 10.0), ('crown', 10.0), ('soil', 15.0)):
     im = np.array(Image.open(f'{out}/{k}.png').convert('RGBA')); im = im if k == 'soil' else rich(im); c = int(cell * PX); rows = im.shape[0] // c
     for i in range(rows):
         for h in range(N if k != 'soil' else 1):
             q = im[i * c:(i + 1) * c, h * c:(h + 1) * c]; a = q[..., 3] > 10
             if not a.any(): cells[k, i, h] = None; continue
-            y = np.where(a.any(1))[0]; x = np.where(a.any(0))[0]; y0, y1, x0, x1 = y[0], y[-1] + 1, x[0], x[-1] + 1; cells[k, i, h] = (shady(q, i) [y0:y1, x0:x1] if k == 'ring' else q[y0:y1, x0:x1], x0 - c / 2, y0 - c / 2)
-W = 2048; x = y = sh = 1; sheet = np.zeros((6000, W, 4), np.uint8); J = dict(u=PX, n=N, ring=[], head=[], crown=[], soil=[]); pos = {}
+            y = np.where(a.any(1))[0]; x = np.where(a.any(0))[0]; y0, y1, x0, x1 = y[0], y[-1] + 1, x[0], x[-1] + 1; cells[k, i, h] = (shady(q, i) [y0:y1, x0:x1] if k in ('ring', 'spur') else q[y0:y1, x0:x1], x0 - c / 2, y0 - c / 2)
+W = 2048; x = y = sh = 1; sheet = np.zeros((6000, W, 4), np.uint8); J = dict(u=PX, n=N, ring=[], spur=[], head=[], crown=[], soil=[]); pos = {}
 for key, v in sorted(((k, v) for k, v in cells.items() if v), key=lambda q: -q[1][0].shape[0]):
     h, w = v[0].shape[:2]
     if x + w + 2 > W: x = 1; y += sh + 2; sh = 0

@@ -67,11 +67,11 @@ export class KingPose {
         if (limp > 0) { const m = Math.max(fall, limp * 0.35); up += (1.5 * Math.exp(-s * 7.5) - 0.05 - up) * m; sd += (lieTo + 0.5 * Math.sin(s * 5 + c.p) - sd) * m; if (d > 1.2) up += 0.1 * Math.sin(d * 9 + i) * Math.exp(-(d - 1.2) * 2.4) * s; }
         const g = ss(a, -0.1, 0.35); up = 1.5708 + (up - 1.5708) * g; sd *= g;
         const cu = Math.cos(up); let vx = cu * Math.cos(sd), vy = Math.sin(up), vz = cu * Math.sin(sd) + sd * 0.4 * g; const l = 1 / Math.hypot(vx, vy, vz); vx *= l; vy *= l; vz *= l;
-        const taper = 1.16 - 0.36 * s, swell = 1 + (0.07 + 0.2 * w) * Math.sin(tt * 3 - s * 9 + w * q.time * 18) * (1 - limp), r = R * taper * swell * (1 - 0.12 * limp);
+        const taper = 1.28 - 0.5 * s, swell = 1 + (0.07 + 0.2 * w) * Math.sin(tt * 3 - s * 9 + w * q.time * 18) * (1 - limp), r = R * taper * swell * (1 - 0.12 * limp);
         if (j) { const e = L * (1 + lag * 0.35); px += vx * e; py += vy * e; pz += vz * e; if (a > 0.5) { const f = (q.floor ? q.floor(px, pz) : 0) + r * 0.82 - sink * 1.5 * R / 0.4; if (py < f) py += (f - py) * 0.9; } }
         this.put(o + j, px, py, pz, r);
       }
-      this.open[i] = Math.max(0, Math.min(1, (0.32 + 0.13 * Math.sin(tt * 1.3) * Math.sin(tt * 0.47 + 1) + (lag > 0 ? lag * 0.5 : 0) + this.rear * 0.8 + w * 0.7 + call * (c.king ? 0.75 : 0.35) + Math.max(roar, pop * 0.6) * 0.8 + scream) * (1 - limp) + limp * (0.34 + 0.06 * i)));
+      this.open[i] = Math.max(0, Math.min(1, (0.55 + 0.14 * Math.sin(tt * 1.3) * Math.sin(tt * 0.47 + 1) + (lag > 0 ? lag * 0.5 : 0) + this.rear * 0.8 + w * 0.7 + call * (c.king ? 0.75 : 0.35) + Math.max(roar, pop * 0.6) * 0.8 + scream) * (1 - limp) + limp * (0.48 + 0.08 * i)));
       this.shown[i] = em > 0 && sink < 1 ? 1 : 0; this.turn(i, -1, 0, 0);
     });
     return this;

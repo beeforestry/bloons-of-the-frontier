@@ -1,13 +1,13 @@
 """The Worm King: one worm, built from numbers (no sculpt, no photos, no third-party art). python model.py out_dir
 Unit radius, z = along the body (0 = tail end, BODY = where the head starts), +x = its back, y = its side. Writes
-  worm.npz, worm.json   the meshes (skin = body tube, head = collar, four jaw petals, throat, teeth and fangs, crown = the horns only the king wears), each full and light, with bones
+  worm.npz, worm.json   the meshes (skin = body tube, head = collar, four jaw petals, throat, teeth and fangs, spines = the spikes along the body, crown = the horns only the king wears), each full and light, with bones
   skin_*.png head_*.png   colour, relief (height + normal), occlusion + roughness: painted from the same height fields the relief comes from.
 Bones: 0..RINGS along the body (one per ring; the last carries the head), then a hinge and a tip for each jaw."""
 import sys, os, math, numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 RINGS, PITCH, BODY = 24, 9.2 / 24, 9.2
-SPLIT, PETAL = 0.86, 1.8   # where the jaws part from the collar (above BODY), how long they are
+SPLIT, PETAL = 0.60, 2.3   # where the jaws part from the collar (above BODY), how long they are
 JAWS = [math.radians(45 + 90 * k) for k in range(4)]  # middle of each jaw round the axis
 TILE = 4                    # rings in one skin picture
 
@@ -37,20 +37,20 @@ def bake(H, C, R, sx, sy, out, name, wrap=True, deep=1.0, ao_px=(3, 14)):
     Image.fromarray((np.stack([ao, np.clip(R, 0.04, 1), np.zeros_like(R)], -1) * 255 + 0.5).astype(np.uint8)).save(f'{out}/{name}_orm.png')
     h = H - H.min(); Image.fromarray((h / h.max() * 65535).astype(np.uint16)).save(f'{out}/{name}_hgt.png'); return float(h.max())
 mix = lambda a, b, t: a + (b - a) * np.asarray(t)[..., None]
-CRIMSON, BLOOD, NIGHT, FLESH, PALE, PLUM, OCHRE, EARTH = [lin(c) for c in ('#8e1a1c', '#5a0a10', '#2b0b10', '#b4544a', '#d99483', '#4b1430', '#a5592c', '#4a3826')]
+CRIMSON, BLOOD, NIGHT, FLESH, PALE, PLUM, OCHRE, EARTH = [lin(c) for c in ('#6d1416', '#3f090c', '#15100f', '#5b3222', '#8a6a48', '#2c1220', '#8a4a22', '#3d3022')]
 BONE, IVORY, ROOT, GUM = [lin(c) for c in ('#b89d6e', '#e9dcb8', '#3a2114', '#a83a3c')]
 
 def ring(z):
     """Shape of one ring, z 0..1 towards the head: a deep fold, then a swollen band whose back edge hangs over the fold behind it."""
-    return 0.085 * (ss(z, 0.02, 0.16) * (1 - 0.35 * ss(z, 0.2, 0.86)) * (1 - ss(z, 0.86, 0.99)))
+    return 0.125 * (ss(z, 0.02, 0.16) * (1 - 0.35 * ss(z, 0.2, 0.86)) * (1 - ss(z, 0.86, 0.99)))
 def skin(out, W=2048):
     U = W / (2 * math.pi); h_ = 512; sy = h_ / (TILE * PITCH); Y, X = np.mgrid[0:h_, 0:W]; th = X / W * 2 * np.pi; c = np.cos(th); up = ss(c, 0.05, 0.62); belly = ss(-c, 0.25, 0.95)
     n1 = fbm(h_, W, 1, 5); n2 = fbm(h_, W, 2, 20, 1.9); n3 = fbm(h_, W, 3, 60, 1.9); wob = fbm(h_, W, 4, 7) * 0.02
     v = (Y / h_ * TILE + wob) % 1.0; idx = (Y / h_ * TILE + wob).astype(int) % TILE
     # the hard plate on its back: a saddle with a ragged edge, pitted and streaked, chipped along its lip
-    edge = c + 0.10 * n1 + 0.05 * n2; plate = ss(edge + 0.16 * np.sin(np.pi * np.clip(v, 0, 1)) - 0.10, 0.24, 0.44) * ss(v, 0.09, 0.17) * (1 - ss(v, 0.80 + 0.02 * n2, 0.90 + 0.02 * n2)); streak = fbm(h_, W, 5, 40, 1.9, (1.0, 0.2))
+    edge = c + 0.10 * n1 + 0.05 * n2; plate = ss(edge + 0.16 * np.sin(np.pi * np.clip(v, 0, 1)) - 0.10, -0.42, -0.24) * ss(v, 0.09, 0.17) * (1 - ss(v, 0.80 + 0.02 * n2, 0.90 + 0.02 * n2)); streak = fbm(h_, W, 5, 40, 1.9, (1.0, 0.2))
     d1, d2, ci = cells(h_, W, 2600, 6, 0.8); pits = 1 - ss(d1, 0.10, 0.34); warts = ss(0.42 - d1, 0, 0.36)
-    H = ring(v); H = H + plate * (0.030 + 0.007 * streak + 0.004 * n3 - 0.010 * pits) + 0.006 * n2 + 0.0035 * n3
+    H = ring(v); H = H + plate * (0.045 + 0.009 * streak + 0.004 * n3 - 0.010 * pits) + 0.006 * n2 + 0.0035 * n3
     fine = 0.5 + 0.5 * np.cos(2 * np.pi * (v * 6 + 0.10 * n1 + 0.05 * n2)); soft = 1 - plate; H = H - 0.013 * soft * fine ** 3 * ss(v, 0.12, 0.3)          # wrinkles round the soft skin
     fold = 0.5 + 0.5 * np.cos(th * 26 + 1.4 * n1); H = H - 0.008 * soft * fold ** 4 * (1 - ss(v, 0.05, 0.55))                                        # and along it where it is drawn together
     H = H + 0.011 * soft * warts * (0.4 + 0.6 * (1 - belly))
@@ -63,9 +63,9 @@ def skin(out, W=2048):
     H = H + 0.022 * rim - 0.05 * hole + 0.034 * lump
     # colour
     C = mix(np.broadcast_to(CRIMSON, H.shape + (3,)), BLOOD, ss(n1 + 0.4 * n2, -0.4, 1.4)); C = mix(C, FLESH, belly * (0.55 + 0.12 * n1)); C = mix(C, PALE, belly * ss(v, 0.3, 0.6) * (1 - ss(v, 0.6, 0.85)) * 0.35)
-    C = mix(C, lin('#c8574c'), soft * warts * 0.35 * (1 - belly)); C = mix(C, PLUM, np.clip(ve * 0.75, 0, 0.75)); C = mix(C, BLOOD * 0.55, (1 - ss(v, 0.03, 0.17)) * 0.85 + ss(v, 0.88, 0.99) * 0.8)
-    pc = mix(np.broadcast_to(NIGHT, H.shape + (3,)), lin('#7a171c'), ss(n1 * 0.6 + 0.5 * streak, -0.9, 1.1)); pc = mix(pc, lin('#7c2a1c'), ss(streak + 0.4 * n3, 0.9, 2.2) * 0.6); C = mix(C, pc, plate * 0.94)
-    lipp = ss(v, 0.62, 0.80) * plate; C = mix(C, OCHRE, lipp * ss(n2 + 0.5 * n3 + 0.4 * streak, 0.0, 1.5) * 0.65); rimp = np.exp(-((edge - 0.36) / 0.045) ** 2) * ss(v, 0.12, 0.2) * (1 - ss(v, 0.78, 0.86)); C = mix(C, OCHRE * 0.8, rimp * 0.5)
+    C = mix(C, lin('#7a3a28'), soft * warts * 0.35 * (1 - belly)); C = mix(C, PLUM, np.clip(ve * 0.75, 0, 0.75)); C = mix(C, BLOOD * 0.55, (1 - ss(v, 0.03, 0.17)) * 0.85 + ss(v, 0.88, 0.99) * 0.8)
+    pc = mix(np.broadcast_to(NIGHT, H.shape + (3,)), lin('#4a1214'), ss(n1 * 0.6 + 0.5 * streak, -0.5, 1.6)); pc = mix(pc, lin('#5a2a1a'), ss(streak + 0.4 * n3, 0.9, 2.2) * 0.6); C = mix(C, pc, plate * 0.94)
+    lipp = ss(v, 0.62, 0.80) * plate; C = mix(C, OCHRE, lipp * ss(n2 + 0.5 * n3 + 0.4 * streak, 0.0, 1.5) * 0.65); rimp = np.exp(-((edge + 0.30) / 0.05) ** 2) * ss(v, 0.12, 0.2) * (1 - ss(v, 0.78, 0.86)); C = mix(C, OCHRE * 0.8, rimp * 0.5)
     C = mix(C, NIGHT * 0.4, hole); C = mix(C, FLESH, rim * 0.5); C = mix(C, lin('#5d1512'), lump * 0.4)
     mud = ss(n1 * 0.5 + n2 * 0.7 + 0.5 * n3, 0.9, 2.0) * (0.4 + 0.6 * (1 - ss(v, 0.1, 0.4))) * 0.55; C = mix(C, EARTH, mud)
     R = 0.30 + 0.05 * n2 + 0.03 * n3 - 0.06 * belly + 0.05 * plate + 0.16 * lipp + 0.42 * mud - 0.10 * (1 - ss(v, 0.05, 0.2)); C = C * (1 + 0.06 * n3 + 0.05 * n2)[..., None]
@@ -79,14 +79,14 @@ def head(out, W=2048):
     def put(sl, h, c, r): H[sl] = h; C[sl] = c; R[sl] = r
     # collar: the last ring swells into a hood; ridges run up to the jaws, horns grow from its back
     sl, h, w, u, v = area('collar'); th = u * 2 * np.pi; c = np.cos(th); n1, n2, n3 = fbm(h, w, 11, 6), fbm(h, w, 12, 26, 1.9), fbm(h, w, 13, 60, 1.9); st = fbm(h, w, 14, 40, 1.9, (1, 0.2)); d1, _, _ = cells(h, w, 1500, 15); wart = ss(0.42 - d1, 0, 0.36)
-    plate = ss(c + 0.1 * n1 + 0.05 * n2, 0.18, 0.32) * ss(v, 0.08, 0.16) * (1 - ss(v, 0.74 + 0.05 * n1, 0.84 + 0.05 * n1)); ribs = 0.5 + 0.5 * np.cos(th * 28 + 1.2 * n1); soft = 1 - plate
+    plate = ss(c + 0.1 * n1 + 0.05 * n2, -0.55, -0.35) * ss(v, 0.08, 0.16) * (1 - ss(v, 0.74 + 0.05 * n1, 0.84 + 0.05 * n1)); ribs = 0.5 + 0.5 * np.cos(th * 28 + 1.2 * n1); soft = 1 - plate
     q = plate * (0.035 + 0.009 * st + 0.004 * n3) + 0.007 * n2 + 0.003 * n3 - 0.026 * soft * ribs ** 3 * ss(v, 0.45, 0.8) + 0.014 * wart * soft * (1 - ss(v, 0.6, 0.9)); ve = veins(h, w, 16, 9, 0.06) * soft; q = q + 0.008 * ve
-    col = mix(np.broadcast_to(CRIMSON, q.shape + (3,)), BLOOD, ss(n1 + 0.4 * n2, -0.4, 1.4)); col = mix(col, FLESH, ss(-c, 0.2, 0.95) * 0.5); col = mix(col, lin('#c2524a'), ss(v, 0.6, 0.98) * 0.65); col = mix(col, PLUM, ve * 0.6); col = mix(col, BLOOD * 0.6, ribs ** 3 * ss(v, 0.45, 0.8) * 0.6 * soft)
-    pc = mix(np.broadcast_to(NIGHT, q.shape + (3,)), lin('#6a1419'), ss(n1 * 0.6 + 0.5 * st, -0.7, 1.3)); pc = mix(pc, OCHRE, ss(v, 0.5, 0.78) * ss(n2 + st, 0, 1.8) * 0.55); col = mix(col, pc, plate * 0.94); put(sl, q, col * (1 + 0.06 * n3)[..., None], np.clip(0.28 + 0.05 * n2 + 0.05 * plate, 0.14, 0.8))
+    col = mix(np.broadcast_to(CRIMSON, q.shape + (3,)), BLOOD, ss(n1 + 0.4 * n2, -0.4, 1.4)); col = mix(col, FLESH, ss(-c, 0.2, 0.95) * 0.5); col = mix(col, lin('#7d241d'), ss(v, 0.6, 0.98) * 0.65); col = mix(col, PLUM, ve * 0.6); col = mix(col, BLOOD * 0.6, ribs ** 3 * ss(v, 0.45, 0.8) * 0.6 * soft)
+    pc = mix(np.broadcast_to(NIGHT, q.shape + (3,)), lin('#451113'), ss(n1 * 0.6 + 0.5 * st, -0.7, 1.3)); pc = mix(pc, OCHRE, ss(v, 0.5, 0.78) * ss(n2 + st, 0, 1.8) * 0.55); col = mix(col, pc, plate * 0.94); put(sl, q, col * (1 + 0.06 * n3)[..., None], np.clip(0.28 + 0.05 * n2 + 0.05 * plate, 0.14, 0.8))
     # a jaw from outside: the same hide, a dark ridge down its middle, raw at the edges
     sl, h, w, u, v = area('outer'); x = u * 2 - 1; n1, n2, n3 = fbm(h, w, 21, 5), fbm(h, w, 22, 22, 1.9), fbm(h, w, 23, 50, 1.9); st = fbm(h, w, 24, 30, 1.9, (0.25, 1)); d1, _, _ = cells(h, w, 700, 25); wart = ss(0.42 - d1, 0, 0.36)
-    ridge = ss(1 - np.abs(x) - 0.16 * n1 * 0.5, 0.45, 0.62) * ss(v, 0.05, 0.16); wr = 0.5 + 0.5 * np.cos(2 * np.pi * (v * 11 + 0.35 * x * x + 0.12 * n1)); lipz = ss(np.abs(x), 0.72, 0.95); soft = 1 - ridge
-    q = ridge * (0.05 + 0.010 * st + 0.012 * np.cos(2 * np.pi * v * 5.5)) + 0.006 * n2 + 0.003 * n3 - 0.017 * soft * wr ** 3 + 0.012 * wart * soft + 0.02 * lipz; col = mix(np.broadcast_to(CRIMSON, q.shape + (3,)), BLOOD, ss(n1 + 0.4 * n2, -0.3, 1.5)); col = mix(col, lin('#c2524a'), lipz * 0.8); pc = mix(np.broadcast_to(NIGHT, q.shape + (3,)), lin('#74181c'), ss(st + n1 * 0.4, -0.6, 1.6)); pc = mix(pc, OCHRE, ss(st + n3 * 0.5, 0.9, 2.2) * 0.5); col = mix(col, pc, ridge * 0.9); col = mix(col, BLOOD * 0.6, wr ** 3 * soft * 0.4)
+    ridge = ss(1 - np.abs(x) - 0.16 * n1 * 0.5, 0.22, 0.40) * ss(v, 0.05, 0.16); wr = 0.5 + 0.5 * np.cos(2 * np.pi * (v * 11 + 0.35 * x * x + 0.12 * n1)); lipz = ss(np.abs(x), 0.72, 0.95); soft = 1 - ridge
+    q = ridge * (0.05 + 0.010 * st + 0.012 * np.cos(2 * np.pi * v * 5.5)) + 0.006 * n2 + 0.003 * n3 - 0.017 * soft * wr ** 3 + 0.012 * wart * soft + 0.02 * lipz; col = mix(np.broadcast_to(CRIMSON, q.shape + (3,)), BLOOD, ss(n1 + 0.4 * n2, -0.3, 1.5)); col = mix(col, lin('#7d241d'), lipz * 0.8); pc = mix(np.broadcast_to(NIGHT, q.shape + (3,)), lin('#4c1315'), ss(st + n1 * 0.4, -0.6, 1.6)); pc = mix(pc, OCHRE, ss(st + n3 * 0.5, 0.9, 2.2) * 0.5); col = mix(col, pc, ridge * 0.9); col = mix(col, BLOOD * 0.6, wr ** 3 * soft * 0.4)
     put(sl, q, col * (1 + 0.06 * n3)[..., None], np.clip(0.27 + 0.05 * n2 + 0.06 * ridge, 0.13, 0.8))
     # and from inside: wet gum in rows, swollen round the teeth, darker towards the throat
     sl, h, w, u, v = area('inner'); x = u * 2 - 1; n1, n2, n3 = fbm(h, w, 31, 5), fbm(h, w, 32, 22, 1.9), fbm(h, w, 33, 50, 1.9); rows = 0.5 + 0.5 * np.cos(2 * np.pi * (v * 8 - 0.5 * x * x + 0.05 * n1)); mid = np.exp(-(x / 0.07) ** 2); ve = veins(h, w, 34, 8, 0.05)
@@ -137,14 +137,15 @@ def spike(m, a, d, bend, ln, r, kind, J, W, n=5, k=3, flat=1.0, sink=0.12):
         for j in range(n + 1): c = j / n * 2 * math.pi; P.append(p + (s_ * math.cos(c) * flat + e * math.sin(c)) * R); UV.append((j / n, t))
         ang = b_ / k; q2 = q * math.cos(ang) + np.cross(s_, q) * math.sin(ang) * 1.0; q = q2 / np.linalg.norm(q2); p = p + q * ln * (1 + sink) / k
     F = grid(k + 1, n + 1); F = [f for f in F if len({tuple(np.round(P[i], 6)) for i in f}) == 3]; N = smooth_seam(nrm(P, F), k + 1, n + 1); N[-(n + 1):] = q; c = len(P); m.add(P, box(kind, [q[0] for q in UV], [q[1] for q in UV]), np.tile(J, (c, 1)), np.tile(W, (c, 1)), F, N)
-def bristles(m, lo):
-    r = np.random.default_rng(5)
+def spines(lo):
+    """Spikes along the whole body, on the bends without a head too: a tall blade on every other ring of the back, long ones down both flanks, short ones between and on the belly, so no side of him is bare."""
+    m = Mesh(); r = np.random.default_rng(5)
     for i in range(1, RINGS):
-        for s in (1, -1):
-            for a in (1.14, 2.05):
-                for q in range(1 if lo else 2):
-                    t = s * (a + (q - 0.5) * 0.09 * (not lo)); z = (i + 0.5) * PITCH + r.normal(0, 0.012); c = np.array([math.cos(t), math.sin(t), 0]); J, W = along(np.array([z])); ln = (0.36 if a < 2 else 0.27) * r.uniform(0.8, 1.25); spike(m, c * 1.05 + [0, 0, z], c + [0, 0, -0.55 + r.normal(0, 0.12)], np.array([0, 0, -1]) * 0.5, ln, 0.036, 'horn', J[0], W[0], 3, 1 if lo else 2)
-OUTER = [(0.0, 1.24), (0.14, 1.23), (0.34, 1.10), (0.54, 0.88), (0.72, 0.63), (0.88, 0.38), (1.0, 0.17)]  # (share of PETAL, radius) of a closed jaw
+        for a, ln, w in (((0, 1.25, 0.23), (0.62, 0.95, 0.17), (-0.62, 0.95, 0.17), (1.28, 0.85, 0.15), (-1.28, 0.85, 0.15), (2.02, 0.7, 0.13), (-2.02, 0.7, 0.13)) if i % 2 else ((0.31, 0.55, 0.13), (-0.31, 0.55, 0.13), (0.95, 0.5, 0.12), (-0.95, 0.5, 0.12), (2.68, 0.45, 0.11), (-2.68, 0.45, 0.11))):
+            if lo and not i % 2 and abs(a) > 1: continue
+            t = a + r.normal(0, 0.03); z = (i + 0.55) * PITCH; c = np.array([math.cos(t), math.sin(t), 0]); J, W = along(np.array([z])); spike(m, c * 1.06 + [0, 0, z], c + [0, 0, -0.30 + r.normal(0, 0.07)], np.array([0, 0, -1]) * 0.55, ln * r.uniform(0.85, 1.15), w, 'horn', J[0], W[0], 3 if lo else 5, 1 if lo else 2, 0.62)
+    return m.out()
+OUTER = [(0.0, 1.04), (0.14, 1.03), (0.34, 0.94), (0.54, 0.76), (0.72, 0.54), (0.88, 0.31), (1.0, 0.13)]  # (share of PETAL, radius) of a closed jaw
 def prof(L, t): return np.interp(t, [q[0] for q in L], [q[1] for q in L])
 def petal(m, k, lo):
     n, a = (5, 6) if lo else (11, 13); b0 = RINGS + 1 + k * 2; mid = JAWS[k]; t = np.linspace(0, 1, a) ** 1.0; x = np.linspace(-1, 1, n); half = math.radians(45) * np.where(t < 0.02, 1.0, 0.975 - 0.10 * t ** 2)
@@ -164,17 +165,18 @@ def petal(m, k, lo):
     if not lo:
         for tq, ln in ((0.22, 0.3), (0.38, 0.32), (0.54, 0.28)): # and two rows on the gum
             for s in (0.42, -0.42): p = at(tq, s); c = p * [1, 1, 0]; c /= np.linalg.norm(c) + 1e-9; J_, W_ = wt(tq); spike(m, p, -c * 1.0 + up * 0.15, -c * 0.2 - up * 0.5, ln * rg.uniform(0.85, 1.15), 0.07, 'tooth', J_, W_, 4, 2)
-    for tq, ln in ((0.12, 0.42), (0.34, 0.36), (0.55, 0.28)): J_, W_ = wt(tq); spike(m, at(tq, 0, 1), cen + up * -0.45, -up * 0.55, ln, 0.1, 'horn', J_, W_, 4 if lo else 6, 2 if lo else 3)
+    for tq, ln in ((0.10, 0.8), (0.30, 0.68), (0.50, 0.52), (0.68, 0.36)): J_, W_ = wt(tq); spike(m, at(tq, 0, 1), cen + up * -0.35, -up * 0.5, ln, 0.12, 'horn', J_, W_, 4 if lo else 6, 2 if lo else 3)
     J_, W_ = wt(1.0); p = (at(0.93, 0, 1) + at(0.93, 0)) / 2; spike(m, p, up * 1.0 + cen * 0.55, -cen * 1.5, 0.98, 0.15, 'tooth', J_, W_, 5 if lo else 8, 4 if lo else 7, 0.8, 0.1) # the great hooked fang
 def skull(lo):
-    m = Mesh(); n = 16 if lo else 32; prf = [(0.0, 0.97), (0.05, 1.06), (0.2, 1.17), (0.42, 1.27), (0.62, 1.28), (SPLIT, 1.24)] if not lo else [(0.0, 0.97), (0.2, 1.17), (0.5, 1.28), (SPLIT, 1.24)]
+    m = Mesh(); n = 16 if lo else 32; prf = [(0.0, 0.97), (0.05, 1.04), (0.2, 1.08), (0.34, 1.07), (0.48, 1.06), (SPLIT, 1.04)] if not lo else [(0.0, 0.97), (0.2, 1.08), (0.4, 1.06), (SPLIT, 1.04)]
     th = np.linspace(0, 2 * np.pi, n + 1); r = np.array([q[1] for q in prf]); z = np.array([q[0] for q in prf]); a = len(z); P = np.stack([np.outer(r, np.cos(th)), np.outer(r, np.sin(th)), BODY + np.outer(z, np.ones(n + 1))], -1).reshape(-1, 3); J = np.tile([RINGS, 0, 0, 0], (len(P), 1)); W = np.tile([1.0, 0, 0, 0], (len(P), 1)); F = grid(a, n + 1); m.add(P, box('collar', np.tile(th / 2 / np.pi, a), np.repeat(z / SPLIT, n + 1)), J, W, F, smooth_seam(nrm(P, F), a, n + 1))
-    prf = [(SPLIT, 1.24), (SPLIT + 0.02, 1.07), (0.62, 0.92), (0.3, 0.74), (-0.15, 0.6), (-0.7, 0.44), (-1.1, 0.05)]; prf = prf if not lo else [prf[i] for i in (0, 1, 3, 5, 6)]; r = np.array([q[1] for q in prf]); z = np.array([q[0] for q in prf]); a = len(z); P = np.stack([np.outer(r, np.cos(th)), np.outer(r, np.sin(th)), BODY + np.outer(z, np.ones(n + 1))], -1).reshape(-1, 3); J = np.tile([RINGS, 0, 0, 0], (len(P), 1)); W = np.tile([1.0, 0, 0, 0], (len(P), 1)); F = grid(a, n + 1); m.add(P, box('throat', np.tile(th / 2 / np.pi, a), np.repeat(np.linspace(0, 1, a), n + 1)), J, W, F, smooth_seam(nrm(P, F), a, n + 1))
-    for z, r, c, ln, w in ([(0.66, 0.95, 12, 0.36, 0.08), (0.2, 0.71, 9, 0.3, 0.07)] if lo else [(0.70, 0.96, 18, 0.36, 0.07), (0.36, 0.78, 15, 0.33, 0.065), (-0.02, 0.63, 12, 0.28, 0.06)]):
+    prf = [(SPLIT, 1.04), (SPLIT + 0.02, 0.92), (0.42, 0.82), (0.15, 0.7), (-0.15, 0.6), (-0.7, 0.44), (-1.1, 0.05)]; prf = prf if not lo else [prf[i] for i in (0, 1, 3, 5, 6)]; r = np.array([q[1] for q in prf]); z = np.array([q[0] for q in prf]); a = len(z); P = np.stack([np.outer(r, np.cos(th)), np.outer(r, np.sin(th)), BODY + np.outer(z, np.ones(n + 1))], -1).reshape(-1, 3); J = np.tile([RINGS, 0, 0, 0], (len(P), 1)); W = np.tile([1.0, 0, 0, 0], (len(P), 1)); F = grid(a, n + 1); m.add(P, box('throat', np.tile(th / 2 / np.pi, a), np.repeat(np.linspace(0, 1, a), n + 1)), J, W, F, smooth_seam(nrm(P, F), a, n + 1))
+    for z, r, c, ln, w in ([(0.46, 0.83, 12, 0.36, 0.08), (0.08, 0.67, 9, 0.3, 0.07)] if lo else [(0.48, 0.84, 18, 0.36, 0.07), (0.18, 0.71, 15, 0.33, 0.065), (-0.12, 0.61, 12, 0.28, 0.06)]):
         for i in range(c): q = (i + 0.5 * (z < 0.5)) / c * 2 * math.pi; o = np.array([math.cos(q), math.sin(q), 0]); spike(m, o * r + [0, 0, BODY + z], -o + [0, 0, 0.55], np.array([0, 0, -1]) * 0.7, ln, w, 'tooth', [RINGS, 0, 0, 0], [1, 0, 0, 0], 4, 1 if lo else 2)
     for i in range(4): petal(m, i, lo)
-    for q in (0, 0.55, -0.55, 1.1, -1.1): o = np.array([math.cos(q), math.sin(q), 0]); spike(m, o * 1.24 + [0, 0, BODY + 0.4], o + [0, 0, -0.6], np.array([0, 0, -1]) * 0.6, 0.42 - 0.1 * abs(q), 0.1, 'horn', [RINGS, 0, 0, 0], [1, 0, 0, 0], 4 if lo else 5, 2)
-    bristles(m, lo); return m.out()
+    for i in range(-4, 5): # a ruff of long spikes right round the back of the jaws
+        q = i * 0.62; o = np.array([math.cos(q), math.sin(q), 0]); spike(m, o * 1.02 + [0, 0, BODY + 0.3], o + [0, 0, -0.35], np.array([0, 0, 1.0]) * 0.55, 1.35 - 0.12 * abs(i), 0.15, 'horn', [RINGS, 0, 0, 0], [1, 0, 0, 0], 4 if lo else 6, 2 if lo else 4, 0.7)
+    return m.out()
 def crown(lo):
     """The king's: nine horns out of the hood, the tallest on top, all swept back, and a row of short ones before them."""
     m = Mesh(); B = ([RINGS, 0, 0, 0], [1, 0, 0, 0]); up = np.array([0, 0, 1.0])
@@ -183,7 +185,7 @@ def crown(lo):
     if not lo:
         for i in range(-4, 4): q = (i + 0.5) * 0.40; o = np.array([math.cos(q), math.sin(q), 0]); spike(m, o * 1.24 + [0, 0, BODY + 0.6], o - up * 0.25, up * 0.7, 0.55 - 0.05 * abs(i + 0.5), 0.09, 'horn', *B, 6, 4, 1.0, 0.1)
     return m.out()
-def build(): return {f'{k}{"_lo" if lo else ""}': f(lo) for k, f in (('skin', tube), ('head', skull), ('crown', crown)) for lo in (False, True)}
+def build(): return {f'{k}{"_lo" if lo else ""}': f(lo) for k, f in (('skin', tube), ('head', skull), ('spines', spines), ('crown', crown)) for lo in (False, True)}
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True); M = build(); np.savez(f'{out}/worm.npz', **{f'{k}.{q}': v for k, d in M.items() for q, v in d.items()})
     import json; json.dump({k: {q: np.round(v, 5).ravel().tolist() for q, v in d.items()} for k, d in M.items()}, open(f'{out}/worm.json', 'w'))

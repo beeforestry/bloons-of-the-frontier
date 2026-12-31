@@ -1741,7 +1741,7 @@ export class Renderer {
     const since = now - m.t, back = m.big ? 1.5 : 0.75;
     this.shadowAt(e.x, e.y + R * 0.3, R * 1.2, R * 0.7, 0.3);
     c.save(); c.lineCap = c.lineJoin = 'round'; const shade = new Path2D();
-    const cols = ['#5a0a10', '#740d14', '#8a161e', '#660b13', '#921c24', '#7c1019'];
+    const cols = ['#45090d', '#5a0c12', '#6c161a', '#4f0a10', '#72201f', '#610e15'];
     for (const dark of [true, false]) { if (!dark) { c.globalAlpha = TOP_SHADE; c.strokeStyle = '#000'; c.lineWidth = 6 * sc; c.stroke(shade); c.globalAlpha = 1; } // the heap's shadow first, all of it in one stroke, then the worms
     for (let i = 0; i < count; i++) { // outer worms first, the ones on top of the heap last
       const u = 1 - (i + 0.5) / count, seed = (e.uid * 1.73 + i * 2.39996) % 6.28318, k = (i * 37 % 100) / 100, turn = i % 2 ? 1 : -1;

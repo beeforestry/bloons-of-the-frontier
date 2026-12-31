@@ -1,7 +1,7 @@
-// t243, t266: The Worm King in 3D: giant ringed worms that rear up out of his heap, the great one with a crown of horns, and two bends of body that roll through
+// t243, t266: The Worm King in 3D: giant ringed worms that rear up out of his heap, spiked all along, the great one with a crown of horns, and two bends of body that roll through
 // the broken ground behind them. The heap itself is the fluid one of wormSwarm.ts, several lobes of it (see `lobesOf`): when a piece tears off, its lobe is gone
 // and the new swarm carries the very same worms away.
-// The model (public/assets/solid/worm_king.glb, made by art_src/worm_king) is one straight worm of radius 1 with a bone for every ring and two for each of its
+// The model (public/assets/solid/worm_king2.glb, made by art_src/worm_king) is one straight worm of radius 1 with a bone for every ring and two for each of its
 // four jaws. The bones follow src/game/kingPose.ts, which the map view draws from too.
 import * as THREE from 'three';
 import type { Enemy } from '../entities/Enemy';
@@ -14,7 +14,7 @@ import { assetUrl } from '../assetUrl';
 
 export const KING_TOP = 3.6;
 /** The model at rest: rings this far apart, the jaws' hinge and second joint (out from the axis, along it), in body radii. As in art_src/worm_king/model.py. */
-const PITCH = 9.2 / KRINGS, HINGE = [1.14, 9.2 + 0.86] as const, KNUCKLE = [0.8, 9.2 + 0.86 + 1.8 * 0.72] as const, BONES = KNODES + 8;
+const PITCH = 9.2 / KRINGS, HINGE = [0.96, 9.2 + 0.6] as const, KNUCKLE = [0.68, 9.2 + 0.6 + 2.3 * 0.72] as const, BONES = KNODES + 8;
 
 /** How many lobes of worms the heap still has (by health), and where they sit. */
 export function lobesOf(e: Enemy, max: number): number { return Math.max(1, Math.ceil((max * Math.max(0, e.hp)) / Math.max(1, e.maxHp))); }
@@ -35,14 +35,14 @@ const M = new THREE.Matrix4(), J1 = new THREE.Matrix4(), J2 = new THREE.Matrix4(
 function hinge(out: THREE.Matrix4, m: number, r: number, z: number, a: number) { const c = Math.cos(m), s = Math.sin(m), x = c * r, y = s * r; out.makeRotationAxis(AX.set(-s, c, 0), a); const e = out.elements; e[12] = x - (e[0] * x + e[4] * y + e[8] * z); e[13] = y - (e[1] * x + e[5] * y + e[9] * z); e[14] = z - (e[2] * x + e[6] * y + e[10] * z); return out; }
 
 export class WormKings {
-  private kings = new Map<Enemy, King>(); private parts: { skin: Piece; head: Piece; crown: Piece } | null = null; private asked = false; private soilMat: THREE.MeshStandardMaterial | null = null; /** For the effects, set by the view. */ fx: KingFx = () => {};
+  private kings = new Map<Enemy, King>(); private parts: { skin: Piece; head: Piece; spines: Piece; crown: Piece } | null = null; private asked = false; private soilMat: THREE.MeshStandardMaterial | null = null; /** For the effects, set by the view. */ fx: KingFx = () => {};
   constructor(private scene: THREE.Scene, private low: boolean, private S = 0.05, /** ground height at a spot, metres */ private ground: (x: number, z: number) => number = () => 0) {}
   get count() { return this.kings.size; }
   /** His model, asked for when he is first met. Without its file he is a plain ringed tube: still there, still where he strikes. */
   load() {
-    if (this.asked) return; this.asked = true; const file = solidScene('worm_king');
+    if (this.asked) return; this.asked = true; const file = solidScene('worm_king2');
     if (!file) { this.parts = plain(); return; }
-    void file.then((sc) => { const got = new Map<string, Piece>(); sc.updateMatrixWorld(true); sc.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) got.set((m.name || m.parent?.name || '').replace(/^lo_/, ''), { g: bare(m), m: this.wet(m.material as THREE.MeshStandardMaterial) }); }); const skin = got.get('skin'), head = got.get('head'), crown = got.get('crown'); if (!skin || !head || !crown) throw new Error('worm_king: a part is missing'); this.parts = { skin, head, crown }; })
+    void file.then((sc) => { const got = new Map<string, Piece>(); sc.updateMatrixWorld(true); sc.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) got.set((m.name || m.parent?.name || '').replace(/^lo_/, ''), { g: bare(m), m: this.wet(m.material as THREE.MeshStandardMaterial) }); }); const skin = got.get('skin'), head = got.get('head'), spines = got.get('spines'), crown = got.get('crown'); if (!skin || !head || !spines || !crown) throw new Error('worm_king: a part is missing'); this.parts = { skin, head, spines, crown }; })
       .catch((err) => { console.warn('worm king', err); this.parts = plain(); });
   }
   /** Wet hide: a film of slime over it where the device can afford one, blood shining through at the rim, and the light the ground throws back on his belly. */
@@ -57,7 +57,7 @@ export class WormKings {
     const root = new THREE.Group(), P = this.parts!; root.name = 'worm-king'; this.soilMat ??= soilMaterial(this.low);
     const worms = STRANDS.map((c) => {
       const sk = new THREE.Skeleton(Array.from({ length: BONES }, () => new THREE.Bone())); sk.update = () => {}; // the bones are written straight into its matrices
-      const meshes = (c.coil ? [P.skin] : c.king ? [P.skin, P.head, P.crown] : [P.skin, P.head]).map((p) => { const m = new THREE.SkinnedMesh(p.g, p.m.clone()); m.material.onBeforeCompile = p.m.onBeforeCompile; m.material.customProgramCacheKey = p.m.customProgramCacheKey; m.bindMode = 'detached'; m.bind(sk, new THREE.Matrix4()); m.boundingSphere = SPHERE; m.castShadow = !this.low; m.receiveShadow = true; m.name = 'king'; root.add(m); return m; });
+      const meshes = (c.coil ? [P.skin, P.spines] : c.king ? [P.skin, P.spines, P.head, P.crown] : [P.skin, P.spines, P.head]).map((p) => { const m = new THREE.SkinnedMesh(p.g, p.m.clone()); m.material.onBeforeCompile = p.m.onBeforeCompile; m.material.customProgramCacheKey = p.m.customProgramCacheKey; m.bindMode = 'detached'; m.bind(sk, new THREE.Matrix4()); m.boundingSphere = SPHERE; m.castShadow = !this.low; m.receiveShadow = true; m.name = 'king'; root.add(m); return m; });
       return { meshes, sk };
     });
     const soil = new Mound(this.soilMat, this.low); this.scene.add(root, soil.mesh); return { mind: new KingMind(e, this.S), root, worms, soil, yaw: 0 };
@@ -69,7 +69,7 @@ export class WormKings {
   private draw(k: King, x: number, y: number, z: number, t: number, dt: number, wind: number, tint: number | null, tk: Track | null) {
     const mind = k.mind, y0 = mind.pose.yaw, cs = Math.cos(y0), sn = Math.sin(y0), p = mind.step(t, dt, k.yaw, wind, tk, false, (a, b) => this.ground(x + cs * a - sn * b, z + sn * a + cs * b) - y), low = this.low;
     k.root.visible = true; k.root.position.set(x, y, z); k.root.rotation.y = -p.yaw; k.root.updateMatrixWorld(true); mind.tell((kind, a, b, r) => { const c = Math.cos(p.yaw), q = Math.sin(p.yaw); this.fx(kind, x + c * a - q * b, y, z + q * a + c * b, r); });
-    TINT.setHex(tint ?? 0xffffff); TINT.multiplyScalar(low ? 0.95 : 0.74); if (p.pale > 0) TINT.lerp(DEAD, p.pale * 0.75);
+    TINT.setHex(tint ?? 0xffffff); TINT.multiplyScalar(low ? 1 : 0.86); if (p.pale > 0) TINT.lerp(DEAD, p.pale * 0.75);
     k.worms.forEach((w, i) => { const on = p.shown[i] > 0; for (const m of w.meshes) { m.visible = on; (m.material as THREE.MeshStandardMaterial).color.copy(TINT); if (!low) (m.material as THREE.MeshPhysicalMaterial).clearcoat = 0.55 * (1 - 0.6 * p.pale); } if (!on) return; bend(w.sk.boneMatrices as Float32Array, p, i); /* (three swaps the array when it makes the texture) */ if (w.sk.boneTexture) w.sk.boneTexture.needsUpdate = true; });
     k.soil.sync(x, y, z, p.mound * (0.75 + 0.25 * p.size), this.ground);
   }
@@ -102,10 +102,11 @@ function bare(m: THREE.Mesh): THREE.BufferGeometry {
   g.setAttribute('position', un('position', 3)); g.setAttribute('normal', un('normal', 3)); g.setAttribute('uv', un('uv', 2)); g.setAttribute('skinIndex', un('skinIndex', 4, Uint8Array)); g.setAttribute('skinWeight', un('skinWeight', 4)); g.setIndex(q.index); g.applyMatrix4(m.matrixWorld); return g;
 }
 /** The stand-in when his file can't be had. */
-function plain(): { skin: Piece; head: Piece; crown: Piece } {
+function plain(): { skin: Piece; head: Piece; spines: Piece; crown: Piece } {
   const tube = (z0: number, z1: number, rows: number, rad: (t: number) => number, jaw: boolean) => { const g = new THREE.CylinderGeometry(1, 1, 1, 14, rows, true).rotateX(Math.PI / 2), p = g.attributes.position, si = new Uint8Array(p.count * 4), sw = new Float32Array(p.count * 4); for (let i = 0; i < p.count; i++) { const t = p.getZ(i) + 0.5, z = z0 + (z1 - z0) * t, r = rad(t), b = Math.min(KRINGS, z / PITCH), j = Math.min(KRINGS - 1, Math.floor(b)); p.setXYZ(i, p.getX(i) * r, p.getY(i) * r, z); si[i * 4] = jaw ? KRINGS : j; si[i * 4 + 1] = jaw ? 0 : j + 1; sw[i * 4] = jaw ? 1 : 1 - (b - j); sw[i * 4 + 1] = jaw ? 0 : b - j; } g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); g.computeVertexNormals(); return g; };
-  const m = new THREE.MeshStandardMaterial({ color: 0x7c0a11, roughness: 0.34, side: THREE.DoubleSide }), c = m.clone(); c.color.setHex(0xe8dcb8);
-  return { skin: { g: tube(0, 9.2, KRINGS * 2, (t) => 1 + 0.05 * Math.cos(t * KRINGS * 6.2832), false), m }, head: { g: tube(9.2, 11.4, 6, (t) => 1.05 + 0.3 * Math.sin(t * 3) - 0.75 * t * t, true), m: m.clone() }, crown: { g: tube(9.5, 9.7, 1, (t) => 1.45 + 0.3 * t, true), m: c } };
+  const m = new THREE.MeshStandardMaterial({ color: 0x7c0a11, roughness: 0.34, side: THREE.DoubleSide }), c = m.clone(); c.color.setHex(0xb89d6e);
+  const spikes = () => { const p: number[] = [], si: number[] = [], sw: number[] = []; for (let j = 1; j < KRINGS; j += 2) for (const a of [0, 0.65, -0.65, 1.3, -1.3]) { const z = (j + 0.5) * PITCH, c = Math.cos(a), s = Math.sin(a), l = a ? 1.85 : 2.1; for (const [x, y, d] of [[c - 0.17 * s, s + 0.17 * c, 0], [c + 0.17 * s, s - 0.17 * c, 0], [c * l, s * l, -0.35], [c, s, 0.2], [c, s, -0.2], [c * l, s * l, -0.35]]) { p.push(x, y, z + d); si.push(j, 0, 0, 0); sw.push(1, 0, 0, 0); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.computeVertexNormals(); return g; };
+  return { skin: { g: tube(0, 9.2, KRINGS * 2, (t) => 1 + 0.05 * Math.cos(t * KRINGS * 6.2832), false), m }, head: { g: tube(9.2, 11.4, 6, (t) => 1.05 + 0.3 * Math.sin(t * 3) - 0.75 * t * t, true), m: m.clone() }, spines: { g: spikes(), m: c }, crown: { g: tube(9.5, 9.7, 1, (t) => 1.45 + 0.3 * t, true), m: c } };
 }
 
 // ------------------------------------------------------------------ the ground he breaks
