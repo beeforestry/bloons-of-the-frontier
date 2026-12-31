@@ -49,7 +49,7 @@ export class HandMats {
 
 /** One hand. `group` goes into the weapon's own group; the pose is in that space. */
 export class Hand {
-  readonly group = new THREE.Group(); private bones: THREE.Bone[] = []; private flip = new THREE.Group(); private at: HandPose; private inv = new THREE.Matrix4();
+  readonly group = new THREE.Group(); private bones: THREE.Bone[] = []; private flip = new THREE.Group(); private at: HandPose; private inv = new THREE.Matrix4(); private shell: THREE.Object3D | null = null;
   constructor(readonly side: 'R' | 'L', pose: HandPose, mats: HandMats) {
     const s = ready!; this.group.name = side === 'R' ? 'fp_right_hand' : 'fp_left_hand'; this.group.userData.glove = true; this.at = { p: [...pose.p], q: [...pose.q], a: [...pose.a], e: [...pose.e] };
     for (let i = 0; i < N; i++) { const b = new THREE.Bone(); this.bones.push(b); if (i < FOREARM && PARENT[i] >= 0) this.bones[PARENT[i]].add(b); else if (i === ELBOW) this.bones[FOREARM].add(b); else this.flip.add(b); }
@@ -66,12 +66,17 @@ export class Hand {
   get pose(): HandPose { return this.at; }
   /** without the sleeve (the arm it's on has its own) */
   bare(): this { this.flip.traverse((o) => { if (o.name === 'fp_sleeve') o.visible = false; }); return this; }
+  /** Armour: `arm` lies along the forearm (from the wrist, +Z to the elbow), `back` on the back of the hand. */
+  wear(arm: THREE.Object3D | null, back: THREE.Object3D | null): this { if (arm) { this.bones[FOREARM].add(arm); this.shell = arm; } if (back) this.bones[0].add(back); this.apply(); return this; }
   private apply() {
     const o = this.at, a = o.a; this.group.position.set(...o.p); this.group.quaternion.set(...o.q);
     const bend = (i: number, f: number, s = 0, t = 0) => { Eu.set(-f, s, t, 'ZYX'); this.bones[i].quaternion.copy(REST[i].q).multiply(Qa.setFromEuler(Eu)); };
     bend(1, a[0], a[1], a[2]); bend(2, a[3]); bend(3, a[4]); for (let f = 0; f < 4; f++) { const k = 5 + f * 4, j = 5 + f * 4; bend(j, a[k + 1], a[k]); bend(j + 1, a[k + 2]); bend(j + 2, a[k + 3]); }
     // the forearm leaves the wrist towards the elbow; the sleeve stretches to it
     this.inv.compose(Va.set(...o.p), Qa.set(...o.q), Vb.set(1, 1, 1)).invert(); Va.set(...o.e).applyMatrix4(this.inv); Va.x *= this.flip.scale.x; const L = Va.length(); this.bones[FOREARM].quaternion.setFromUnitVectors(ZZ, Va.multiplyScalar(1 / Math.max(L, 1e-4))); this.bones[ELBOW].position.set(0, 0, L);
+    if (this.shell) { // the shell shows its face to whoever looks down on the arm, however the wrist turns under it
+      Va.set(this.side === 'R' ? 0.5 : -0.5, 1, 0.2).applyQuaternion(Qa.set(...o.q).invert()); Va.x *= this.flip.scale.x; Va.applyQuaternion(Qa.copy(this.bones[FOREARM].quaternion).invert()); this.shell.rotation.z = Math.atan2(-Va.x, Va.y);
+    }
   }
 }
 

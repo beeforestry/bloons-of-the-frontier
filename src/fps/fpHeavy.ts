@@ -6,6 +6,7 @@ import { RETICLES } from '../data/looks';
 import { handsReady } from './fpHands';
 import { Kit, wrapHand, type FpGun, type GunLook, type Mat, type V2 } from './fpGuns';
 import { GunHands } from './gripHands';
+import { wearPlates } from './fpPlates';
 
 /** Per tier, as on his body (art_src/topdown/heavy.py): the plate, the marks on it, the sleeves and the lamps. */
 const LOOKS = [
@@ -74,7 +75,7 @@ export function fpAk(tier = 0, o: GunLook = {}, bare = handsReady()): FpGun {
     wrapHand(k, { at: [0, B, -0.245], axis: [0, 0, -1], from: [-0.35, -1, 0], r: 0.0265, sweep: 2.0, gap: 0.021, flip: -1, wrist: [-0.05, -0.045, -0.17], elbow: [-0.2, -0.27, 0.065], thumb: [-1.25, -1.3], forwardThumb: true, plain: true });
   }
   const group = k.build(L.sleeve, 0xffffff, 0, { wood: WOOD, steel: { color: 0x2c2b28 } }), mag = mz.build(0, 0xffffff, 0, { tan: BAKELITE }); group.name = 'fpgun_ak47'; mag.name = 'fpgun_mag'; group.add(mag);
-  const hands = bare && handsReady() ? new GunHands('carbine', { glove: 'plain', tint: 0x26272b, sleeve: L.sleeve }, group, mag) : undefined;
+  const hands = bare && handsReady() ? new GunHands('carbine', { glove: 'plain', tint: 0x26272b, sleeve: L.sleeve }, group, mag) : undefined; wearPlates(hands, tier);
   return { group, mag, hands, muzzle: new THREE.Vector3(0, B, -0.535), sight: 0.0712, base: [0.125, -0.128, -0.31], phoneBase: [0.085, -0.135, -0.34], aim: [0, -0.0712, -0.25], torch: [0.026, B - 0.004, -0.395] };
 }
 
@@ -119,7 +120,7 @@ export function fpLauncher(tier = 0, o: GunLook = {}, bare = handsReady()): FpLa
   const tk = new Kit(); tk.tube('tan', 0.0235, 0.0235, 0, -0.012, 0, 0, 20); tk.ring('brass', 0.0238, 0.0205, 0.0012, -0.004, 0, 0, 20); tk.tube('dark', 0.0125, 0.008, 0.003, -0.008, 0, 0, 16); tk.ring('steel', 0.0152, 0.0122, 0.0055, -0.004, 0, 0, 16); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.785; tk.box('steel', 0.0022, 0.0075, 0.005, Math.cos(a) * 0.0187, Math.sin(a) * 0.0187, 0.001); }
   const tail = tk.build(0, 0xffffff, 0, { tan: { color: 0x59603f, roughness: 0.6 }, brass: { color: 0xc99a2a, metalness: 0.1, roughness: 0.55 } }), tails = AT.map(([x, y]) => { const t = tail.clone(); t.position.set(X + x, Y + y, z0 - 0.016); group.add(t); return t; });
   const lamps: THREE.Mesh[] = AT.map((_, i) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0036, 0.0036, 0.003, 12).rotateX(Math.PI / 2).translate(Lx - 0.031 + (i % 2) * 0.017, sy - 0.0385 - (i >> 1) * 0.0098, sz + 0.0432), new THREE.MeshBasicMaterial({ color: L.lamp, toneMapped: false })); m.name = 'fpgun_lamp' + i; m.userData.lifted = true; group.add(m); return m; });
-  const hands = bare && handsReady() ? new GunHands('heavy', { glove: 'plain', tint: 0x26272b, sleeve: L.sleeve }, group, null) : undefined, on = new THREE.Color(L.lamp), off = new THREE.Color(0x1a1512);
+  const hands = bare && handsReady() ? new GunHands('heavy', { glove: 'plain', tint: 0x26272b, sleeve: L.sleeve }, group, null) : undefined, on = new THREE.Color(L.lamp), off = new THREE.Color(0x1a1512); wearPlates(hands, tier);
   return { group, hands, muzzle: new THREE.Vector3(X, Y, z1 - 0.02), sight: sy, base: [0.205, -0.31, -0.36], phoneBase: [0.15, -0.33, -0.4], aim: [-sx, -sy, -0.36], torch: [Lx - 0.02, Y - 0.092, -0.3],
     load: (n, leaving = false) => { for (let i = 0; i < AT.length; i++) { const full = leaving ? i >= AT.length - n : i < n; (lamps[i].material as THREE.MeshBasicMaterial).color.copy(full ? on : off); tails[i].visible = full; } }, mouths: AT.map(([x, y]) => new THREE.Vector3(X + x, Y + y, z1 - 0.02)) };
 }

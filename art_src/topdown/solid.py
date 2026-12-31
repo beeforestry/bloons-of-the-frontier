@@ -100,7 +100,9 @@ for q in LV: # a leaf = a strip of a few quads along its rib
     nl, nw = q['grid']; me = q['h'].data; n = len(me.vertices) // ((nl + 1) * (nw + 1)); C = np.array([v.co for v in me.vertices]).reshape(n, nl + 1, nw + 1, 3); R_ = (0, max(1, nl // 4), nl * 5 // 9, nl * 8 // 9, nl) if per >= 8 else (0, nl // 3, 2 * nl // 3, nl) if per >= 6 else (0, nl // 2, nl); W_ = (0, nw // 2, nw) if per >= 16 else (0, nw); C = C[:, R_][:, :, W_]; r, w = len(R_), len(W_); vs = C.reshape(-1, 3).tolist(); fs = [(i * r * w + a * w + b, i * r * w + a * w + b + 1, i * r * w + (a + 1) * w + b + 1, i * r * w + (a + 1) * w + b) for i in range(n) for a in range(r - 1) for b in range(w - 1)]
     m2 = bpy.data.meshes.new('l'); m2.from_pydata(vs, [], fs); l = bpy.data.objects.new('l', m2); bpy.context.collection.objects.link(l); q['l'] = l
 for q, w in zip(OT, wt):
-    me = q['bare'].copy(); l = bpy.data.objects.new('l', me); bpy.context.collection.objects.link(l); n = tris_of(me); want = max(8, BL * 1.5 * w / S); want = 1500 if 'face' in me.uv_layers else 70 if q['name'] == 'eyeball' else want # (a face needs its corners)
+    me = q['bare'].copy(); l = bpy.data.objects.new('l', me); bpy.context.collection.objects.link(l); n = tris_of(me); want = max(SP.get('least', 8), BL * 1.5 * w / S * SP.get('care', lambda q: 1)(q)); want = 1500 if 'face' in me.uv_layers else 70 if q['name'] == 'eyeball' else want # (a face needs its corners)
+    if SP.get('whole', lambda q: False)(q): # cut plates keep their outline: only what lies in one plane is joined
+        bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(SP.get('flat', 5)), verts=bm.verts[:], edges=bm.edges[:]); bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.to_mesh(me); bm.free(); want = 1e9
     if n > want: d = l.modifiers.new('d', 'DECIMATE'); d.ratio = want / n; d.use_collapse_triangulate = True; sel(l); bpy.ops.object.modifier_apply(modifier='d')
     q['l'] = l
 def nearest(tree, P): r = [tree.find_nearest(V(p)) for p in P]; return np.array([tuple(q[1]) for q in r]), [q[2] for q in r]
@@ -166,7 +168,7 @@ def mark(p, q):
         k = min((1, -1), key=lambda s: min(seg(p, JOINT[s][0], JOINT[s][1])[0], seg(p, JOINT[s][1], JOINT[s][2])[0])); h_, kn, an = JOINT[k]; dt, tt = seg(p, h_, kn); ds, ts = seg(p, kn, an)
         if nm == 'leaf' and q['mat'] not in ('boot',): u = min(1, max(0, (HZ - p.z) / 0.5)); return (0.55 * u, 0, 0, -0.5 * (1 if p.y > 0 else -1)) if u > 0.02 else (0, 0, 0, 0), (0, 0, 0, 0) # coat tails swing half as far
         if min(dt, ds) > SP.get('thick', 0.36) and p.z > 0.5: return (0, 0, 0, 0), (0, 0, 0, 0)
-        foot = 1 - min(1, max(0, (p.z - lo_[2] - 0.17) / 0.12)); u = (p - kn).dot((an - h_).normalized()) / 0.14; sh = min(1, max(0, u * 0.5 + 0.5)); up = min(1, max(0, (HZ + 0.04 - p.z) / 0.30)); return ((1 - sh) * (1 - foot) * up, sh * (1 - foot), foot, -0.5 * k) if up > 0.02 or sh > 0 else (0, 0, 0, 0), (0, 0, 0, 0)
+        foot = 1 - min(1, max(0, (p.z - lo_[2] - SP.get('shoe', 0.17)) / 0.12)); u = (p - kn).dot((an - h_).normalized()) / 0.14; sh = min(1, max(0, u * 0.5 + 0.5)); up = min(1, max(0, (HZ + 0.04 - p.z) / 0.30)); return ((1 - sh) * (1 - foot) * up, sh * (1 - foot), foot, -0.5 * k) if up > 0.02 or sh > 0 else (0, 0, 0, 0), (0, 0, 0, 0)
     P = q['leg']
     if P: # an insect's leg: turns at the hip, folds at the knee
         j = max(range(1, len(P) - 1), key=lambda i: P[i].z); ds = [seg(p, P[i], P[i + 1])[0] for i in range(len(P) - 1)]; i = int(np.argmin(ds)); return (*G(P[0]), ph_[id(P)]), (*G(P[j]), 1.0 if i >= j else 0.0)
@@ -180,7 +182,7 @@ for q in LOW:
     me = q['l'].data
     if RIGGED: Z = [mark(v.co, q) for v in me.vertices]; put(me, [z[0] for z in Z], [z[1] for z in Z])
     for p in me.polygons: p.use_smooth = True
-    a = me.attributes.new('grp', 'INT', 'FACE'); a.data.foreach_set('value', [NAMES.index(q['group'])] * len(me.polygons)); a = me.attributes.new('hard', 'INT', 'FACE'); a.data.foreach_set('value', [int(bool(q['grid']))] * len(me.polygons)); a = me.attributes.new('fine', 'INT', 'FACE'); a.data.foreach_set('value', [1 if 'face' in me.uv_layers else 2 if q['name'] == 'eyeball' else 0] * len(me.polygons))
+    a = me.attributes.new('grp', 'INT', 'FACE'); a.data.foreach_set('value', [NAMES.index(q['group'])] * len(me.polygons)); a = me.attributes.new('hard', 'INT', 'FACE'); a.data.foreach_set('value', [int(bool(q['grid']))] * len(me.polygons)); a = me.attributes.new('fine', 'INT', 'FACE'); a.data.foreach_set('value', [1 if 'face' in me.uv_layers else 2 if q['name'] == 'eyeball' else 3 if SP.get('care', lambda q: 1)(q) > 1 else 0] * len(me.polygons))
 names = NAMES; sel(*[q['l'] for q in LOW]); bpy.ops.object.join(); low = bpy.context.view_layer.objects.active; me = low.data
 FU = None
 if 'face' in me.uv_layers: FU = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['face'].data.foreach_get('uv', FU); FU = FU.reshape(-1, 2); FC = np.array((0.872, 0.483)); FR = FU - FC; FU = FC + FR * (1 + 1.1 * np.exp(-(FR ** 2).sum(1, keepdims=True) / 0.105 ** 2)) # the face itself twice as fine as the neck and the hair
@@ -192,7 +194,7 @@ if FU is not None: # a face keeps its own unfolding, and gets finer paint than t
     ar = lambda on: sum(p.area for p in me.polygons if fine[p.index] == on); k = math.sqrt(ua(U, 0) / ar(0)); f1 = SP.get('finer', 2.7) * k * math.sqrt(ar(1) / ua(FU, 1)); U[lf == 1] = FU[lf == 1] * f1 + 2.0
     for on, z in ((2, 5.0),): U[lf == on] = U[lf == on] * z + 5.0
     ul.data.foreach_set('uv', U.ravel()); me.update(); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
-bpy.ops.uv.pack_islands(rotate=True, margin=0.0025, shape_method='AABB'); bpy.ops.object.mode_set(mode='OBJECT'); say('light copy', tris_of(me), 'faces; buried', cut)
+bpy.ops.uv.pack_islands(rotate=True, margin=SP.get('gap', 0.0025), shape_method=SP.get('packing', 'AABB')); bpy.ops.object.mode_set(mode='OBJECT'); say('light copy', tris_of(me), 'faces; buried', cut)
 # ------------------------------------------------------------------ 4. paint: colour as it is, closed-in places darker, relief, how rough and metallic, what shines
 def src_of(nt, s): return s.links[0].from_socket if s.links else s.default_value
 for m in bpy.data.materials:
@@ -225,6 +227,9 @@ LG = []
 for i, g in enumerate(names): # one light mesh per moving group, all in one picture
     c = low.copy(); c.data = me.copy(); c.name = g; bpy.context.collection.objects.link(c); bm = bmesh.new(); bm.from_mesh(c.data); L_ = bm.faces.layers.int['grp']; bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[L_] != i], context='FACES'); bm.to_mesh(c.data); bm.free(); LG.append(c)
 bpy.data.objects.remove(low); EX = SP.get('cage', 0.10 if any(h['kind'] == 'fur' for h in HAIRS) else 0.06)
+if len(H) > 300 and not HAIRS: # hundreds of small parts: one mesh per group is painted from many times faster
+    for g in names:
+        hs = [q['h'] for q in H if q['group'] == g]; sel(*hs); bpy.ops.object.join(); j = bpy.context.view_layer.objects.active; H = [q for q in H if q['group'] != g] + [dict(h=j, name='all', group=g, leg=None, grid=None)]
 def bake(kind, tex, cs, spp, only=lambda q: True):
     out_ = np.zeros((tex, tex, 4), np.float32); sc.cycles.samples = spp
     for i, (g, c) in enumerate(zip(names, LG)):
@@ -259,9 +264,15 @@ for g, c in zip(names, LG):
     if not len(c.data.polygons): continue
     if FU is not None: # a face keeps most of its corners in the light version too
         fv = np.ones(len(c.data.vertices)); [fv.__setitem__(list(p.vertices), 0.06) for p in c.data.polygons if c.data.attributes['fine'].data[p.index].value]; vg = c.vertex_groups.new(name='far'); [vg.add(np.nonzero(fv == w)[0].tolist(), float(w), 'REPLACE') for w in (1.0, 0.06)]
+    elif SP.get('care'): fv = np.ones(len(c.data.vertices)); [fv.__setitem__(list(p.vertices), 0.3) for p in c.data.polygons if c.data.attributes['fine'].data[p.index].value]; vg = c.vertex_groups.new(name='far'); [vg.add(np.nonzero(fv == w)[0].tolist(), float(w), 'REPLACE') for w in (1.0, 0.3)] # what is looked at first keeps more corners
     for n in ('grp', 'hard', 'fine'):
         if n in c.data.attributes: c.data.attributes.remove(c.data.attributes[n])
-    pv = V(SP['pivot'][g]) if g in SP.get('pivot', {}) else OFF; c.data.transform(Matrix.Translation(-pv)); c.data.transform(Matrix.Scale(SC, 4)); c.location = (pv - OFF) * SC; c.name = g; total += tris_of(c.data); l = c.copy(); l.data = c.data.copy(); l.name = 'lo_' + g; bpy.context.collection.objects.link(l); d = l.modifiers.new('d', 'DECIMATE'); t_ = tris_of(c.data); d.ratio = SP.get('far', 0.34 if FU is None else (0.38 * (t_ - 1640) + 1450) / t_); d.vertex_group = 'far' if FU is not None else ''; sel(l); bpy.ops.object.modifier_apply(modifier='d'); obs += [c, l]
+    pv = V(SP['pivot'][g]) if g in SP.get('pivot', {}) else OFF; c.data.transform(Matrix.Translation(-pv)); c.data.transform(Matrix.Scale(SC, 4)); c.location = (pv - OFF) * SC; c.name = g; total += tris_of(c.data); l = c.copy(); l.data = c.data.copy(); l.name = 'lo_' + g; bpy.context.collection.objects.link(l); t_ = tris_of(c.data)
+    if SP.get('rim'): # the far copy loses the thin side walls of its plates first: their outlines stay whole
+        bm = bmesh.new(); bm.from_mesh(l.data); Lr = bm.faces.layers.int['rim']; bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[Lr]], context='FACES'); bm.to_mesh(l.data); bm.free(); say('without rims', t_, tris_of(l.data)); t_ = tris_of(l.data)
+    for x in (c, l):
+        if 'rim' in x.data.attributes: x.data.attributes.remove(x.data.attributes['rim'])
+    d = l.modifiers.new('d', 'DECIMATE'); d.ratio = SP.get('far', 0.34 if FU is None else (0.38 * (t_ - 1640) + 1450) / t_); d.vertex_group = 'far' if FU is not None or SP.get('care') else ''; sel(l); bpy.ops.object.modifier_apply(modifier='d'); obs += [c, l]
 if rig: obs[0]['rig'] = json.loads(json.dumps(rig, default=float))
 nodes = SP.get('nodes') and SP['nodes'](G, SC, OFF); 
 for n, p in (nodes or {}).items(): e = bpy.data.objects.new(n, None); e.location = ((V(p) - OFF) * SC); bpy.context.collection.objects.link(e); obs.append(e)
