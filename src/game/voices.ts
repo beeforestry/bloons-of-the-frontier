@@ -27,7 +27,7 @@ export function unitVoice(u: Unit, w: UnitTier['weapon'], ranged: boolean): FpSf
 
 const ACT: Record<ActKind, Voice | null> = {
   bite: 'h_bite', claws: 'h_claws', gore: 'h_gore', punch: 'h_punch', arms: 'h_arms', maul: 'h_maul', stab: 'h_stab', club: 'h_club', feed: 'h_feed', fangs: 'h_fangs', bomb: 'h_bomb',
-  skitter: 'h_skitter', pounce: 'h_pounce', charge: 'h_charge', lay: 'h_lay', hatch: 'h_hatch', smoke: 'h_smoke', bees: 'h_bees', wall: null, road: null, // (the vines make their own noise where they grow: game/vines.ts)
+  skitter: 'h_skitter', pounce: 'h_pounce', charge: 'h_charge', lay: 'h_lay', hatch: 'h_hatch', smoke: 'h_smoke', mend: 'h_mend', bees: 'h_bees', wall: null, road: null, // (the vines make their own noise where they grow: game/vines.ts)
   acid: 'h_acid', rain: 'h_rain', laser: 'h_laser', sweep: 'h_sweep', smash: 'h_smash', throw: 'h_throw', split: 'h_split', rings: 'h_rings', web: 'h_web', storm: 'h_storm', lash: 'h_lash', shed: 'h_shed', erupt: 'h_erupt',
   carpet: 'h_carpet', drop: 'h_drop', bombs: 'h_bombs', ram: 'h_ram',
 };
@@ -37,7 +37,7 @@ const BITE: Record<string, Voice> = { hunter: 'h_claws', charger: 'h_gore', iron
 /** Its plain hit, on the lanes too. */
 export const biteVoice = (id: string): Voice => BITE[id] ?? 'h_bite';
 
-const CALL: Record<string, Voice> = { scavenger: 'c_small', hunter: 'c_hunter', gargoyle: 'c_wing', worm_swarm: 'c_worm', boss_worms: 'c_worm', bramble: 'c_vine', apiarist: 'c_mask', rift_lancer: 'c_hunter', warden: 'c_hunter', boss_weaver: 'c_hunter', hive_nest: 'nest' };
+const CALL: Record<string, Voice> = { scavenger: 'c_small', hunter: 'c_hunter', gargoyle: 'c_wing', worm_swarm: 'c_worm', boss_worms: 'c_worm', bramble: 'c_vine', apiarist: 'c_mask', rift_lancer: 'c_hunter', warden: 'c_hunter', mender: 'c_mender', boss_weaver: 'c_hunter', hive_nest: 'nest' };
 /** The noise it makes while it is about; null = none (balloons, ships, vines). */
 export const callVoice = (d: EnemyData): Voice | null => (d.family === 'bloon' || d.vine || d.ship ? null : CALL[d.id] ?? 'c_heavy');
 /** A boss showing up, or losing its temper. */

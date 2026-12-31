@@ -430,6 +430,8 @@ export interface EnemyData {
   acid?: { every: number; damage: number; range: number };
   /** Futuristic Beekeeper: drops a smoke cloud every N s; towers and troops it touches attack `slow` slower for `last` s (refreshed inside). */
   smoker?: { every: number; radius: number; cloud: number; last: number; slow: number };
+  /** t265: Mender Beetle: heals the hive around it (game/mender.ts). */
+  mender?: boolean;
   /** The Weaver: throws a web every N s at whatever is within `range` px, draws troops in at `pull` px/s and leaves its lane by up to `stray` px to eat what it caught (game/webs.ts). */
   webber?: { every: number; range: number; pull: number; stray: number };
   /** t244: Bramblehead's handiwork (game/vines.ts): a barrier that stands still, or a balloon bomb. */

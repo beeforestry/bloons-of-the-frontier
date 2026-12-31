@@ -6,7 +6,7 @@ import type { Enemy } from '../entities/Enemy';
 export type ActKind =
   | 'bite' | 'claws' | 'gore' | 'punch' | 'arms' | 'maul' | 'stab' | 'club' | 'feed' | 'fangs' | 'bomb'
   | 'skitter' | 'pounce' | 'charge' | 'lay' | 'hatch' | 'smoke' | 'bees' | 'wall' | 'road' | 'acid' | 'rain' | 'laser' | 'sweep'
-  | 'smash' | 'throw' | 'split' | 'rings' | 'web' | 'storm' | 'lash' | 'shed' | 'erupt' | 'carpet' | 'drop' | 'bombs' | 'ram';
+  | 'mend' | 'smash' | 'throw' | 'split' | 'rings' | 'web' | 'storm' | 'lash' | 'shed' | 'erupt' | 'carpet' | 'drop' | 'bombs' | 'ram';
 export interface Act { k: ActKind; /** counts up: a new number = a new attack */ n: number; /** game time it began */ at: number; /** seconds it gathers itself before the blow lands */ wind: number; /** map px it points at, if it has a spot of its own */ x?: number; y?: number; ang: number }
 
 /** What each monster's plain hit looks like. */
