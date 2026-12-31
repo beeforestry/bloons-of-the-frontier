@@ -9,6 +9,8 @@ type Kind = 'fire' | 'smoke' | 'glow' | 'tongue' | 'streak' | 'shred' | 'confett
 interface P { k: Kind; x: number; y: number; vx: number; vy: number; t: number; life: number; s0: number; s1: number; rot: number; spin: number; col: string; a: number; drag: number; grav: number; delay: number; id: number; follow: number; x2: number; y2: number }
 interface D { kind: 'ring' | 'scorch' | 'crack' | 'splash'; col?: string; x: number; y: number; t: number; life: number; r0: number; r1: number; a: number; rot: number }
 
+/** t267: what a gargoyle bleeds (the same as in first person). */
+export const BLUE = '#8fa4e0';
 export class Fx2D {
   private ps: P[] = []; private pool: P[] = []; private ds: D[] = [];
   cap = 700;
@@ -78,6 +80,13 @@ export class Fx2D {
   /** t257: dust kicked up behind something fast. */
   dust(x: number, y: number, r: number, vx: number, vy: number) { const q = Math.random; this.spawn({ k: 'smoke', x, y, vx: vx + (q() - 0.5) * 16, vy: vy + (q() - 0.5) * 16, life: 0.5 + q() * 0.35, s0: r * 0.5, s1: r * 1.3, rot: q() * 6.28, drag: 2.4, a: 0.65, col: '#c9b18c' }); }
 
+  /** t267: a drop off something that falls, and the spot where it lands. */
+  drip(x: number, y: number, col: string) { const q = Math.random; this.spawn({ k: 'bit', x: x + (q() - 0.5) * 12, y: y + (q() - 0.5) * 12, vx: (q() - 0.5) * 40, vy: 30 + q() * 40, life: 0.35 + q() * 0.3, s0: 1.1 + q() * 1.3, s1: 0.7, drag: 1, rot: 1.57, col }); }
+  fell(x: number, y: number, R: number, col: string, k = 1) {
+    const q = Math.random, n = (m: number) => Math.max(2, Math.round(m * k)); while (this.ds.length > (this.cap <= 260 ? 14 : 38)) this.ds.shift(); this.ds.push({ kind: 'splash', x, y, t: 0, life: 6, r0: R * 0.5, r1: R * 0.95, a: 0.7, rot: q() * 6.28, col });
+    for (let i = 0, N = n(9); i < N; i++) { const a = (i / N) * 6.28 + q() * 0.6; this.dust(x + Math.cos(a) * R * 0.3, y + Math.sin(a) * R * 0.25, R * 0.75, Math.cos(a) * R * 2.2, Math.sin(a) * R * 1.8); }
+    for (let i = 0; i < n(12); i++) { const a = q() * 6.28, v = R * (1.2 + q() * 2.6); this.spawn({ k: 'bit', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.9, life: 0.3 + q() * 0.35, s0: 1.2 + q() * 1.8, s1: 0.8, drag: 2, rot: a, col: i % 3 ? col : '#6a5436' }); }
+  }
   /** Animated flames + smoke on a burning enemy. Called per frame while it burns. */
   burn(x: number, y: number, w: number, h: number, dt: number, k = 1) {
     if (this.burns >= (this.cap <= 260 ? 8 : 32)) return;
@@ -257,7 +266,7 @@ export class Fx2D {
 
   draw(c: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
     const dim = this.reduceFlash ? 0.55 : 1;
-    for (const p of this.ps) if (p.k === 'bit' && p.delay <= 0 && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) { const u = p.t / p.life; c.globalAlpha = p.a * Math.min(1, (1 - u) * 3); const q = (p.s0 + (p.s1 - p.s0) * u) * (1 + Math.sin(u * Math.PI) * 0.7) * 1.25; c.save(); c.translate(p.x, p.y); c.rotate(p.rot); const wet = p.col === '#8fd42c'; if (wet) c.scale(1.5, 1); c.drawImage(clodSprite(p.col, wet), -q, -q, q * 2, q * 2); c.restore(); } // t257: bigger in mid air
+    for (const p of this.ps) if (p.k === 'bit' && p.delay <= 0 && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) { const u = p.t / p.life; c.globalAlpha = p.a * Math.min(1, (1 - u) * 3); const q = (p.s0 + (p.s1 - p.s0) * u) * (1 + Math.sin(u * Math.PI) * 0.7) * 1.25; c.save(); c.translate(p.x, p.y); c.rotate(p.rot); const wet = p.col === '#8fd42c' || p.col === BLUE; if (wet) c.scale(1.5, 1); c.drawImage(clodSprite(p.col, wet), -q, -q, q * 2, q * 2); c.restore(); } // t257: bigger in mid air
     // smoke first (normal blend), then additive light
     for (const p of this.ps) {
       if (p.k !== 'smoke' || p.delay > 0 || p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;

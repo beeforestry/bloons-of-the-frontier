@@ -72,7 +72,7 @@ export class Enemy {
   lastType: DamageType = 'sharp'; lastFx = NaN; lastFy = NaN; lastElem: string | undefined; shatterT = 0;
   hitFlash = 0;
   private leapT: number; leapAnim: { from: number; to: number; t: number } | null = null;
-  private spawnT: number; private acidT: number;
+  private spawnT: number; acidT: number;
   divert = 0;
   strengthOfChildren: number;
   maxHp: number;

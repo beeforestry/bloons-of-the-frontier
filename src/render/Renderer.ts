@@ -7,7 +7,7 @@ import { resolveGfx } from '../ui/gfx';
 import { MAP_TINT } from '../data/daytime';
 import { goldenness } from '../data/daycycle';
 import { NightLight } from './nightLight';
-import { Fx2D, drawLightning2D } from './fx2d';
+import { BLUE, Fx2D, drawLightning2D } from './fx2d';
 import { AttackTrack, type Track } from '../fps/attackTrack'; // t257 (numbers only, no 3D)
 import { CombatQueue, TRACER_SHOTS } from '../core/combatFx';
 import { scaledRange, SCALE } from '../core/scale';
@@ -28,6 +28,8 @@ import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { RIFT, type Flight, type Wreck } from '../game/rift';
 import { mendAir, mendGlow, mendGround } from './mendFx';
 import { standH } from '../data/terrain';
+import { Falls, WING, Wings, fallPose, winged, type Fall, type WingPose } from '../game/wings';
+import { tornArt } from './wingArt';
 import { unitById } from '../data/units';
 import { PCOLORS } from '../core/players';
 import { callOf } from '../net/names';
@@ -109,6 +111,8 @@ export class Renderer {
   readonly debris = new Debris();
   /** t135 Part 2: Matter.js pop shards + structure chip / scorch decals (cosmetic). */
   readonly popfx = new PopFx();
+  /** t267: how the gargoyles fly, and those coming down. */
+  private readonly wings = new Wings(); readonly falls = new Falls(WING.max2d);
   private coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   private dlook = new Map<string, ReturnType<DebrisSource['look']>>();
   private readonly dsrc: DebrisSource = {
@@ -279,6 +283,7 @@ export class Renderer {
     this.debris.cap = mob ? DEATH_TUNE.capMobile : DEATH_TUNE.caps2d[this.quality];
     this.debris.heavy = mob || this.quality >= 2 || g.enemies.length > DEATH_TUNE.heavyFoes;
     this.debris.consume(g.deaths, g.deathSeq, this.dsrc, (x, y) => this.inView(x, y, 120));
+    this.falls.take(g.deaths, g.deathSeq, (x, y) => standH(g.map, x, y), g.time).forEach((f) => { if (this.inView(f.x, f.y, 60)) g.noise('c_wingfall', f.x, f.y, { lift: 4 }); }); this.falls.step(gdt, (f) => this.fallLands(f)); // t267
     this.debris.update(gdt);
     this.debris.drawGround(c);
     this.popfx.cap = mob ? 30 : this.quality >= 2 ? 45 : 90;
@@ -318,6 +323,7 @@ export class Renderer {
     }
     this.debris.draw(c, this.vx0 - 60, this.vy0 - 60, this.vx1 + 60, this.vy1 + 60);
     this.popfx.drawShards(c);
+    for (const f of this.falls.list) if (this.inView(f.x, f.y, 160)) this.falling(f, gdt); // t267
     for (const e of g.enemies) if (e.data.flying && this.inView(e.x, e.y)) this.scaled(e.x, e.y, () => this.enemy(e));
     for (const w of g.rifts.wrecks) if (this.inView(w.x, w.y, 200)) this.riftWreck(w, gdt);
     if (up?.at && up.flight > 0) this.rescueFlight(up);
@@ -991,6 +997,29 @@ export class Renderer {
     c.globalAlpha = ga * TOP_SHADE * (up ? 0.8 : 1); this.putTop(c, t, pose, heading, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; y -= up * LIFT; if (col) t = tinted(t, col); this.putTop(c, t, pose, heading, x, y, k);
     if (flash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * Math.min(1, flash); this.putTop(c, t, pose, heading, x, y, k); c.globalCompositeOperation = 'source-over'; c.globalAlpha = ga; }
   }
+  /** t267: a flyer that leans: narrower across when it banks, shorter when its nose is up or down, its shadow with it. */
+  private drawWing(t: TopArt, pose: number, a: number, x: number, y: number, k: number, up: number, w: WingPose, flash: number, col?: string) {
+    const c = this.ctx, ga = c.globalAlpha, sx = Math.cos(w.pitch) * (1 + 0.1 * w.sweep), sy = Math.max(0.5, Math.cos(w.bank)) * (1 - 0.3 * w.sweep), near = 1 + (up - WING.laneM * WING.pxM) * 0.0022;
+const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank) : 0; a += w.bank * 0.22;
+    const half = (q: TopArt, z: number, sh: boolean, ky: number, side: number) => { c.save(); c.rotate(a); if (side) { c.beginPath(); c.rect(-200, side > 0 ? 0 : -200, 400, 200); c.clip(); } c.scale(sx, sy * ky); c.rotate(-a); this.putTop(c, q, pose, a, 0, 0, z, sh); c.restore(); }; // the wing that points up is nearer to you
+    const put = (q: TopArt, X: number, Y: number, z: number, sh: boolean) => { c.save(); c.translate(X, Y); if (lean && !sh) { half(q, z, sh, 1 + lean, -1); half(q, z, sh, 1 - lean, 1); } else half(q, z, sh, 1, 0); c.restore(); };
+    c.globalAlpha = ga * TOP_SHADE * 0.8; put(t, x + SUN.x * up, y + SUN.y * up, k, true); c.globalAlpha = ga; const Y = y - up * LIFT; put(col ? tinted(t, col) : t, x, Y, k * near, false);
+    if (flash > 0 && !this.g.reduceFlash) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * Math.min(1, flash); put(t, x, Y, k * near, false); c.globalCompositeOperation = 'source-over'; c.globalAlpha = ga; }
+  }
+  /** t267: a shot gargoyle on its way down: one wing gone, spinning, trailing what it is made of, then on its back in the dirt. */
+  private falling(f: Fall, dt: number) {
+    const sp = ENEMIES.gargoyle.sprite, top = topArt(sp); if (!top) return; const art = tornArt(top, f.lost); if (!art) return; const c = this.ctx, mpp = this.g.map.mpp ?? 0.125, p = fallPose(f, mpp), K = this.foeK(sp, top) * SCALE.sprite, sun = WING.pxM * SCALE.sprite;
+    const put = (im: HTMLCanvasElement, x: number, y: number, h: number, yaw: number, sx: number, sy: number, k: number) => {
+      const w = im.width * art.px * K, q = im.height * art.px * K, one = (dark: HTMLCanvasElement | Img, X: number, Y: number, a: number) => { c.globalAlpha = a * k; c.save(); c.translate(X, Y); c.rotate(yaw); c.scale(sx, sy); c.drawImage(dark, -w / 2, -q / 2, w, q); c.restore(); };
+      one(tintOf(im, '#000000', 1), x + (SUN.x * h + 1.5) * sun, y + (SUN.y * h + 0.3) * sun, TOP_SHADE * 0.8); one(im, x, y - h * sun * LIFT, 1); c.globalAlpha = 1;
+    };
+    const w = p.wing, down = f.t > f.T; put(art.wing[Math.abs(Math.sin(p.beat)) > 0.5 ? 1 : 0] ?? art.wing[0], w.x, w.y, w.h, w.yaw, 1, Math.max(0.3, Math.cos(w.roll)), w.k);
+    const flat = Math.abs(Math.cos(p.roll)); put(art.body[Math.floor((((p.beat / TAU) % 1) + 1) % 1 * art.body.length)], p.x, p.y, p.h, p.yaw, Math.cos(p.pitch) * (0.85 + 0.15 * p.k), Math.max(0.5, down ? 0.86 : flat), p.k);
+    if (down || this.quality >= 2) return; const Y = p.y - p.h * sun * LIFT; if (f.burn) this.fx2d.burn(p.x, Y, 34, 26, dt, 1.4); if (Math.random() < dt * 34) this.fx2d.drip(p.x, Y, BLUE);
+  }
+  private fallLands(f: Fall) {
+    const p = fallPose(f, this.g.map.mpp ?? 0.125); if (!this.inView(p.x, p.y, 120)) return; if (this.g.isWaterAt(p.x, p.y)) this.fx2d.blow(p.x, p.y, 20, 'step', 0.6); else this.fx2d.fell(p.x, p.y, 34, '#5a6cab', this.quality >= 1 ? 0.5 : 1); this.g.noise('squash', p.x, p.y, { rate: 1.25, k: 0.7 });
+  }
   /** One picture cut out of its sheet (the bits a dead bug breaks into). */
   private cutTop(t: TopArt): HTMLCanvasElement { const [x, y, w, h] = t.s.r, b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d')!.drawImage(t.im, x * SMALL, y * SMALL, w * SMALL, h * SMALL, 0, 0, w, h); return Object.assign(b, { src: 'cut:' + t.key }); }
   /** A round glow on the ground under a tower seen from above. */
@@ -1565,10 +1594,12 @@ export class Renderer {
     let w: number, h: number, footY: number, ey = e.y; const above = TOP[d.sprite] && BUGS[d.sprite] ? topArt(d.sprite) : null;
     if (above !== null) { // seen from above: it turns the way it goes, on its own legs or wings
       const B = BUGS[d.sprite]; w = h = B.wide; footY = e.y; const ws = this.ewalk.get(e.uid) ?? { x: e.x, y: e.y, d: 0 }; ws.d += Math.min(40, Math.hypot(e.x - ws.x, e.y - ws.y)); ws.x = e.x; ws.y = e.y; this.ewalk.set(e.uid, ws); if (this.ewalk.size > 3000) this.ewalk.clear();
-      const go = B.beat ? time * B.beat : isLevi(e) ? e.walked / LEVI.strideM : B.stride ? -ws.d / (B.stride * SCALE.sprite) - (e.blockedBy ? time * 2 : 0) : 0, hang = B.round || !bug || bram, pose = bram ? (e.tossT > 0 ? 1 : 0) : Math.floor((((go % 1) + 1) % 1) * B.poses), a = B.round ? Math.sin(time * 2.3) * 0.08 : this.face(e, e.ang, d.boss ? 5 : 12) + (e.blockedBy ? Math.sin(time * 14) * 0.1 : 0), up = B.fly || hang ? B.fly + (hang ? 5 : 0) + Math.sin(time * 3.1) * (d.boss ? 3 : 4) : 0;
+      const wp = winged(d.id) ? this.wings.pose(e, this.g.time, this.g.map.mpp ?? 0.125, e.ov.alt != null ? standH(this.g.map, e.x, e.y) : 0) : null; // t267
+      const go = wp ? (wp.sweep > 0.5 ? 0.1 : wp.beat / TAU) : B.beat ? time * B.beat : isLevi(e) ? e.walked / LEVI.strideM : B.stride ? -ws.d / (B.stride * SCALE.sprite) - (e.blockedBy ? time * 2 : 0) : 0, hang = B.round || !bug || bram, pose = bram ? (e.tossT > 0 ? 1 : 0) : Math.floor((((go % 1) + 1) % 1) * B.poses), a = B.round ? Math.sin(time * 2.3) * 0.08 : this.face(e, e.ang, d.boss ? 5 : 12) + (e.blockedBy ? Math.sin(time * 14) * 0.1 : 0), up = wp ? wp.alt * WING.pxM : B.fly || hang ? B.fly + (hang ? 5 : 0) + Math.sin(time * 3.1) * (d.boss ? 3 : 4) : 0;
       if (above) { const q = above.s.r, k = this.foeK(d.sprite, above); ey += (q[5] + q[3] / 2) * k - up * LIFT; h = (w + Math.min(w, q[3] * k)) / 2; } // the middle of what you see: bars and domes go round that
       const tk = e.act ? this.atk.step(e, this.g.time, this.fx2dDt) : null, q = tk?.pose, L = w * 0.4, go2 = q ? (q.fwd + q.lean * 0.55 + (q.sx - 1)) * L : 0, X = e.x + Math.cos(a) * go2, Y = e.y + Math.sin(a) * go2; if (tk) this.blowFx(e, tk, a, L); // t257
-      if (above) this.drawTop(above, pose, q ? a + q.yaw : a, X, Y, (e.scaleMul || 1) * this.foeK(d.sprite, above) * (q ? Math.sqrt(q.sx / q.sy) * (1 + q.up * 0.07) : 1), w, up + (q ? Math.max(0, q.up) * 12 : 0), e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined, false); else this.shadowAt(e.x, e.y, w * 0.4, w * 0.3, 0.4);
+      if (above && wp) this.drawWing(above, pose, a, e.x - Math.sin(a) * wp.side / (this.g.map.mpp ?? 0.125) / SCALE.sprite, e.y + Math.cos(a) * wp.side / (this.g.map.mpp ?? 0.125) / SCALE.sprite, (e.scaleMul || 1) * this.foeK(d.sprite, above), up, wp, e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined);
+      else if (above) this.drawTop(above, pose, q ? a + q.yaw : a, X, Y, (e.scaleMul || 1) * this.foeK(d.sprite, above) * (q ? Math.sqrt(q.sx / q.sy) * (1 + q.up * 0.07) : 1), w, up + (q ? Math.max(0, q.up) * 12 : 0), e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined, false); else this.shadowAt(e.x, e.y, w * 0.4, w * 0.3, 0.4);
     } else if (bug) {
       [w, h] = this.fitWH(im, d.size * 1.15);
       footY = e.y + h * 0.42;

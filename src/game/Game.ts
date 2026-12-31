@@ -27,6 +27,7 @@ import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
 import { CombatQueue, GUN_SHOTS, hexColor } from '../core/combatFx';
 import { PAY_SECONDS, earlyWaveMul, farmShareAt, killTaper } from '../data/economy';
 import { BOOST_HP, CRIT, OVERLOAD, RAGE, critChance, overloadCost, overloadMul, overloadRouteMul, routingUnlocked, type OverloadRoute } from '../systems/Boosts';
+import { Picks } from '../systems/Picks';
 import { CONTRACT_BY_ID, SUPPLY_FARM, SUPPLY_WAVE_BONUS, briefUnlocked, contractTowerMul, contractsUnlocked, threatClass, type ContractId } from '../systems/Contracts';
 import { recipeFor, recipeFee, discover, type Recipe } from '../data/recipes';
 import { FLIGHT, ROCKET, UNITS, unitById } from '../data/units';
@@ -572,7 +573,7 @@ export class Game {
   private hqMelee = 0; private hqMeleeT = 0;
   /** Hard/Impoppable early-game catch-up: +25% pop bounty through wave 20 (sim: bots that
    *  spent every credit still went broke by wave 10-11 vs the first Bile Titan). */
-  get bountyMul() { return (this.diff.hp > 1 && this.waves.index <= 20 ? 1.25 : 1) * killTaper(this.waves.index); }
+  get bountyMul() { return (this.diff.hp > 1 && this.waves.index <= 20 ? 1.25 : 1) * killTaper(this.waves.index) * this.picks.bounty; }
   damageHQ(n: number, _src?: Enemy) {
     if (this.state !== 'playing' || this.isClient || this.overrun) return;
     if (_src?.atBase) {
@@ -1320,6 +1321,9 @@ export class Game {
   vines = new Vines(this);
   /** t265: Mender Beetles' pulses. */
   menders = new Menders(this);
+  /** t268: one bonus out of three after every fifth wave */
+  readonly picks = new Picks(this);
+  pickBonus(id: string) { return this.picks.take(id); }
   /** t246: dropships and what is left of them. */
   rifts = new Rifts(this);
   /** t258: the feet of the Hive Leviathan, and the turrets that wake it. */
@@ -1512,11 +1516,11 @@ export class Game {
     for (const f of this.towers) if (f !== t && f.alive && !f.disabled && f.t.farm && f.owner === t.owner) { const v = val(f); if (v > me || (v === me && f.uid < t.uid)) place += f.fused ? 2 : 1; }
     return Math.max(farmShareAt(place, t.fused), t.t.farm!.steady ?? 0);
   }
-  incomeMul() { return this.contract === 'supply' ? SUPPLY_FARM : 1; }
+  incomeMul() { return (this.contract === 'supply' ? SUPPLY_FARM : 1) * this.picks.income; }
   waveBonusMul() { return (this.contract === 'supply' ? SUPPLY_WAVE_BONUS : 1) * earlyWaveMul(this.waves.index + 1); }
   /** Combined tower damage multiplier (Overload Routing × one-wave contract) vs this enemy. */
   towerDmgMul(e: { data: import('../core/types').EnemyData }): number {
-    return contractTowerMul(this.contract, e.data) * overloadRouteMul(this.overload, this.overloadRoute, threatClass(e.data));
+    return contractTowerMul(this.contract, e.data) * overloadRouteMul(this.overload, this.overloadRoute, threatClass(e.data)) * this.picks.towerMul(e.data);
   }
   /** Residual after the fire-time Overload Core mul (routing + contracts only). */
   towerHitMul(e: { data: import('../core/types').EnemyData }): number {
@@ -2185,7 +2189,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.craters.step(dt); this.tracks.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

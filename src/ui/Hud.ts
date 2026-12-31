@@ -4,6 +4,7 @@ import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
 // selection panel with upgrade/sell/targeting/garrison, Organize Farms button).
 // Reads Game state; issues commands through Game methods only.
 // =============================================================================
+import { PickBonus } from './PickBonus';
 import { PAY_SECONDS } from '../data/economy';
 import type { Game } from '../game/Game';
 import type { Tower } from '../entities/Tower';
@@ -133,7 +134,7 @@ function tgtButtons(cur0: string) {
 
 export class Hud {
   tab: Faction = Faction.Primates;
-  private refreshT = 0;
+  private refreshT = 0; private pick!: PickBonus;
   private toasts: HTMLElement;
   private lastSel = '\u0000';
   /** Set by main.ts: lazy-loads the three.js first-person view (t37). */
@@ -148,7 +149,7 @@ export class Hud {
     $('#btn-auto').onclick = () => { this.g.waves.auto = !this.g.waves.auto; };
     for (const b of Array.from(document.querySelectorAll<HTMLElement>('[data-speed]'))) b.onclick = () => { this.g.speed = +b.dataset.speed!; };
     this.compactTopbar();
-    this.bindBrief();
+    this.bindBrief(); this.pick = new PickBonus(this.g);
     $('#btn-pause').onclick = () => { const on = !this.g.paused; if (this.g.netPause) this.g.netPause(on); else this.g.paused = on; };
     $('#btn-organize').onclick = () => this.g.orderOrganizeFarms();
     const fab = document.getElementById('btn-possess'); if (fab) fab.onclick = () => this.possessSelected();
@@ -566,7 +567,7 @@ export class Hud {
     const planned = !g.waves.active ? g.waves.plan(g) : null;
     $('#wave-info').textContent = g.waves.active ? `${g.waves.remainingToSpawn} incoming · ${g.enemies.length} on field${g.allies.length ? ` · 🌀${g.allies.length} hypnotized` : ''}` : planned ? `Next: ${describePlan(planned)}` : next ? `Next: ${describeWave(next)}` : 'All waves cleared';
     this.wavePreview();
-    this.threatBrief();
+    this.threatBrief(); this.pick.refresh(); // t268
     this.bossBar();
     {
       const sb = $<HTMLButtonElement>('#btn-start'), early = g.waves.earlyBonus(g);

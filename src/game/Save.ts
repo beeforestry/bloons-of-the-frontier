@@ -13,6 +13,7 @@ import { unitById } from '../data/units';
 import { buildingById } from '../data/buildings';
 import { MAPS, isAvailableMap } from '../data/maps';
 import type { BlockState } from './blocks';
+import type { PickState } from '../systems/Picks';
 import type { CraterState } from './craters';
 
 export const SAVE_KEY = 'bof.save', SAVE_V = 2; // v2 (t56): towers carry exact x, y (v1 cell saves migrate to cell centres)
@@ -33,6 +34,7 @@ export interface SaveData {
   squads: { id: string; x: number; y: number; n: number; auto: boolean; tg: TargetingMode; o?: number }[];
   /** damaged walls and structures: which blocks still stand (missing in older saves: all of them) */
   bk?: BlockState;
+  /** t268: the bonuses picked, and those on the table */ pb?: PickState;
   /** t258: the turrets have woken the Leviathan */ lv?: number;
   /** craters (missing in older saves: none) */
   cr?: CraterState;
@@ -49,7 +51,7 @@ export function snapshot(g: Game, diff: DifficultyId): SaveData {
     road: g.barriers.filter((b) => b.alive).map((b) => ({ id: b.data.id, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), up: upKey(b.up), ...(b.owner ? { o: b.owner } : {}) })),
     buildings: g.buildings.filter((b) => b.alive && b.built && b.pad).map((b) => ({ pad: g.pads.indexOf(b.pad!), id: b.data.id, tier: b.tier, ...(b.owner ? { o: b.owner } : {}) })).filter((b) => b.pad >= 0),
     squads: g.squads.filter((s) => s.alive).map((s) => { const c = s.center; return { id: s.data.id, x: Math.round(c.x), y: Math.round(c.y), n: s.units.filter((u) => u.alive).length, auto: s.auto, tg: s.targeting, ...(s.owner ? { o: s.owner } : {}) }; }),
-    ...(g.blocks.state()?.length ? { bk: g.blocks.state()! } : {}), ...(g.craters.list.length ? { cr: g.craters.state() } : {}), ...(g.levi.woke ? { lv: 1 } : {}),
+    ...(g.blocks.state()?.length ? { bk: g.blocks.state()! } : {}), ...(g.craters.list.length ? { cr: g.craters.state() } : {}), ...(g.levi.woke ? { lv: 1 } : {}), ...(g.picks.got.length || g.picks.on.length ? { pb: g.picks.state() } : {}),
   };
 }
 export function writeSave(g: Game, diff: DifficultyId) {
@@ -114,7 +116,7 @@ export function applySave(g: Game, s: SaveData) {
   if (air.length) g.unitTiers.skyranger = Math.max(airTier, g.unitTiers.skyranger ?? 0);
   for (const a of s.armory ?? []) g.armory.add(a as never);
   g.waves.freeplay = !!s.freeplay; g.waves.skipTo(s.wave + 1);
-  g.overload = Math.max(0, s.ov ?? 0) | 0;
+  g.overload = Math.max(0, s.ov ?? 0) | 0; g.picks.load(s.pb); g.picks.step(1);
   if (s.ct === 'sky' || s.ct === 'plate' || s.ct === 'supply' || s.ct === 'neutral') g.contract = s.ct;
   if (s.or === 'balanced' || s.or === 'sky' || s.or === 'plated' || s.or === 'rush') g.overloadRoute = s.or;
   g.energy = s.energy ?? g.energy; g.hq.health.hp = Math.max(1, Math.min(g.hq.health.max, s.hq));
