@@ -58,7 +58,7 @@ export class SoundScout {
       if (!this.mine(e) && callVoice(d)) near.push(e);
     }
     if ((this.callT -= dt) <= 0) { // the closer and the more of them, the more often one of them is heard
-      this.callT = near.length ? (ear.fp ? 0.9 : 1.6) * (0.6 + Math.random() * 0.9) / Math.min(2, 1 + near.length / 25) : 0.5; if (!near.length) return;
+      this.callT = near.length ? (ear.fp ? 0.9 : 1.6) * (0.6 + Math.random() * 0.9) * Math.max(1, 2.4 - 0.35 * near.length) / Math.min(2, 1 + near.length / 25) : 0.5; if (!near.length) return;
       let e = near[0], bd = Infinity; for (let i = 0; i < Math.min(5, near.length); i++) { const q = near[Math.floor(Math.random() * near.length)], d = Math.hypot(q.x - ear.x, q.y - ear.y) / (1 + q.data.radius * 0.03); if (d < bd) { bd = d; e = q; } }
       this.cry('call', e, callVoice(e.data)!, { k: ear.fp ? 1 : 0.8, rate: e.data.id === 'rift_lancer' ? 0.8 : e.data.id === 'boss_weaver' ? 1.45 : e.data.id === 'boss_worms' ? 0.6 : pitchOf(e.data) });
     }
