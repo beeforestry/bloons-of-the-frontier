@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 
 type Attr = THREE.BufferAttribute;
-interface SavedAttr { attr: Attr; original: THREE.TypedArray; packed: THREE.TypedArray; ranges: { start: number; count: number }[] }
+interface SavedAttr { attr: Attr; original: THREE.TypedArray }
 interface SavedMesh { mesh: THREE.InstancedMesh; count: number; visible: boolean }
-interface Bound { position: THREE.BufferAttribute | THREE.InterleavedBufferAttribute; version: number; extent: number }
+interface Bound { position: THREE.BufferAttribute | THREE.InterleavedBufferAttribute; version: number; box: THREE.Box3 }
 interface Group { meshes: THREE.InstancedMesh[]; attrs: Attr[] }
 
 const MARGIN = 2; // metres outside the widened view
@@ -20,6 +20,8 @@ export class EnemyCull {
   private world = new THREE.Matrix4();
   private sphere = new THREE.Sphere();
   private v = new THREE.Vector3();
+  private box = new THREE.Box3();
+  private center = new THREE.Vector3();
   private lightEye = new THREE.Object3D();
   private bounds = new WeakMap<THREE.BufferGeometry, Bound>();
   private packed = new WeakMap<Attr, THREE.TypedArray>();
@@ -29,26 +31,28 @@ export class EnemyCull {
   private keep = new Int32Array(512);
   private shadows = false;
 
-  private extent(g: THREE.BufferGeometry): number {
+  private bound(g: THREE.BufferGeometry): THREE.Box3 | null {
     const p = g.attributes.position;
-    if (!p) return Infinity;
+    if (!p) return null;
     const version = (p as Attr).version ?? 0;
     const old = this.bounds.get(g);
-    if (old && old.position === p && old.version === version) return old.extent;
-    let max = 0;
-    for (let i = 0; i < p.count; i++) max = Math.max(max, this.v.fromBufferAttribute(p, i).length());
+    if (old && old.position === p && old.version === version) return old.box;
+    const box = new THREE.Box3();
+    for (let i = 0; i < p.count; i++) box.expandByPoint(this.v.fromBufferAttribute(p, i));
     const morphs = g.morphAttributes.position ?? [];
     for (const m of morphs) {
       let mm = 0;
-      for (let i = 0; i < m.count; i++) mm = Math.max(mm, this.v.fromBufferAttribute(m, i).length());
-      max = g.morphTargetsRelative ? max + mm : Math.max(max, mm);
+      for (let i = 0; i < m.count; i++) {
+        this.v.fromBufferAttribute(m, i);
+        if (g.morphTargetsRelative) mm = Math.max(mm, this.v.length());
+        else box.expandByPoint(this.v);
+      }
+      if (g.morphTargetsRelative) box.expandByScalar(mm);
     }
-    // Walking, wings and attacks bend the vertices in the shader: keep room for all of it.
-    const extra = g.userData.rig ? 1 : 0;
-    let extent = max * (2 + extra);
-    if (!Number.isFinite(extent)) extent = Infinity;
-    this.bounds.set(g, { position: p, version, extent });
-    return extent;
+    for (const v of [...box.min.toArray(), ...box.max.toArray()]) if (!Number.isFinite(v)) return null;
+    if (box.isEmpty()) box.set(new THREE.Vector3(), new THREE.Vector3());
+    this.bounds.set(g, { position: p, version, box });
+    return box;
   }
 
   begin(camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, sun: THREE.DirectionalLight): void {
@@ -78,15 +82,6 @@ export class EnemyCull {
     }
   }
 
-  private extentOf(meshes: THREE.InstancedMesh[]): number {
-    let r = 0;
-    for (const m of meshes) r = Math.max(r, this.extent(m.geometry));
-    return r;
-  }
-
-  /** Whole-enemy bounds across several parts (night eyes use their body's bounds). */
-  bodyExtent(meshes: THREE.InstancedMesh[]): number { return this.extentOf(meshes); }
-
   private group(meshes: THREE.InstancedMesh[]): Group | null {
     const first = meshes.find((m) => m.visible && m.count > 0 && m.parent);
     if (!first) return null;
@@ -115,20 +110,30 @@ export class EnemyCull {
     return { meshes: active, attrs: [...attrs] };
   }
 
-  cull(meshes: THREE.InstancedMesh[], whole?: number): void {
+  cull(meshes: THREE.InstancedMesh[], whole?: THREE.InstancedMesh[]): void {
     if (!this.enabled || !meshes.length) return;
     const t0 = performance.now();
     try { this.compact(meshes, whole); } finally { this.stats.ms += performance.now() - t0; }
   }
 
-  private compact(meshes: THREE.InstancedMesh[], whole?: number): void {
+  private compact(meshes: THREE.InstancedMesh[], whole?: THREE.InstancedMesh[]): void {
     const g = this.group(meshes);
     if (!g) return;
     for (const a of g.attrs) this.used.add(a);
     const first = g.meshes[0]!, n = first.count;
-    const local = Math.max(this.extentOf(g.meshes), whole ?? 0);
+    // Centre the sphere on the body (feet are at the origin) and leave room for walking, wings and attacks.
+    this.box.makeEmpty();
+    let known = true;
+    const include = (ms: THREE.InstancedMesh[]) => {
+      for (const m of ms) { const b = this.bound(m.geometry); if (b) this.box.union(b); else known = false; }
+    };
+    include(g.meshes);
+    if (whole) include(whole);
     this.stats.total += n;
-    if (!Number.isFinite(local)) { this.stats.drawn += n; return; }
+    if (!known || this.box.isEmpty()) { this.stats.drawn += n; return; }
+    const c = this.box.getCenter(this.center);
+    const cx = c.x, cy = c.y, cz = c.z;
+    const local = this.box.max.distanceTo(c) * 1.8;
     const casts = this.shadows && g.meshes.some((m) => m.castShadow);
     for (const m of g.meshes) m.updateWorldMatrix(true, false);
     const same = g.meshes.every((m) => m === first || m.matrixWorld.elements.every((v, i) => v === first.matrixWorld.elements[i]!));
@@ -148,7 +153,10 @@ export class EnemyCull {
         const a0 = arr[o]!, a1 = arr[o + 1]!, a2 = arr[o + 2]!, b0 = arr[o + 4]!, b1 = arr[o + 5]!, b2 = arr[o + 6]!, c0 = arr[o + 8]!, c1 = arr[o + 9]!, c2 = arr[o + 10]!;
         const aa = a0 * a0 + a1 * a1 + a2 * a2, bb = b0 * b0 + b1 * b1 + b2 * b2, cc = c0 * c0 + c1 * c1 + c2 * c2;
         const ab = Math.abs(a0 * b0 + a1 * b1 + a2 * b2), ac = Math.abs(a0 * c0 + a1 * c1 + a2 * c2), bc = Math.abs(b0 * c0 + b1 * c1 + b2 * c2);
-        this.sphere.center.set(arr[o + 12]!, arr[o + 13]!, arr[o + 14]!);
+        this.sphere.center.set(
+          a0 * cx + b0 * cy + c0 * cz + arr[o + 12]!,
+          a1 * cx + b1 * cy + c1 * cz + arr[o + 13]!,
+          a2 * cx + b2 * cy + c2 * cz + arr[o + 14]!);
         this.sphere.radius = local * Math.sqrt(Math.max(aa + ab + ac, bb + ab + bc, cc + ac + bc)) + MARGIN;
         if (!identity) {
           this.sphere.center.applyMatrix4(wm);
@@ -182,7 +190,7 @@ export class EnemyCull {
         const from = this.keep[j]! * size, to = j * size;
         for (let q = 0; q < size; q++) packed[to + q] = original[from + q]!;
       }
-      this.savedAttrs.push({ attr, original, packed, ranges: attr.updateRanges.slice() });
+      this.savedAttrs.push({ attr, original });
       attr.clearUpdateRanges();
       attr.array = packed;
       attr.needsUpdate = true;

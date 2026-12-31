@@ -2490,7 +2490,7 @@ export class Possess {
             cull.cull(set.parts);
             if (set.far) cull.cull(set.far.parts);
             if (set.eyes && set.eyes.visible && set.eyes.count > 0) {
-              cull.cull(this.singleList(set.eyes), Math.max(cull.bodyExtent(set.parts), set.far ? cull.bodyExtent(set.far.parts) : 0));
+              cull.cull(this.singleList(set.eyes), set.far ? this.eyeBody(set.eyes, set.parts, set.far.parts) : set.parts);
             }
           }
           for (const m of this.bloonMeshes.values()) if (m.count > 0) cull.cull(this.singleList(m));
@@ -2505,6 +2505,8 @@ export class Possess {
   }
   private enemyCull = new EnemyCull();
   private enemySingle = new WeakMap<THREE.InstancedMesh, THREE.InstancedMesh[]>();
+  private enemyEyeBodies = new WeakMap<THREE.InstancedMesh, THREE.InstancedMesh[]>();
+  private eyeBody(eyes: THREE.InstancedMesh, near: THREE.InstancedMesh[], far: THREE.InstancedMesh[]) { let l = this.enemyEyeBodies.get(eyes); if (!l) { l = [...near, ...far]; this.enemyEyeBodies.set(eyes, l); } return l; }
   private singleList(m: THREE.InstancedMesh) { let l = this.enemySingle.get(m); if (!l) { l = [m]; this.enemySingle.set(m, l); } return l; }
   private drawView(dt: number) {
     const r = this.renderer, c = this.camera;
