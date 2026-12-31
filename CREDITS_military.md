@@ -395,3 +395,10 @@ Everything on top is original work, made in code by `art_src/fp_hands/glove.py`:
 > OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
 > WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
 > OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Faces of the rangers and the Line Watch (first person)
+
+Head shapes: the MakeHuman base body and its targets, by the MakeHuman community
+(makehumancommunity.org), released as CC0 1.0. Shaped into two men by
+`art_src/topdown/heads_shape.py`; skin, eyes, hair and beards are our own
+(`art_src/topdown/faces.py`).

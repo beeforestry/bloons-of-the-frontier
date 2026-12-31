@@ -6,6 +6,7 @@ from parts import _add
 def rot(p, a): return V((p[0] * math.cos(a) - p[1] * math.sin(a), p[0] * math.sin(a) + p[1] * math.cos(a), p[2]))
 def ik(a, b, l1, l2, hint):
     d = b - a; L = min(d.length, (l1 + l2) * 0.995); u = d.normalized(); x = (l1 * l1 - l2 * l2 + L * L) / (2 * L); h = math.sqrt(max(0.0, l1 * l1 - x * x)); n = V(hint); n = n - u * n.dot(u); return a + u * x + n.normalized() * h
+FP = False # True = for first person (solid.py): the heads somebody looks in the eye
 FPW = 1.0 # first person sees a body from the side: a little narrower than from above (solid.py)
 class Man:
     """pose 0-5 = one stride, 6 = standing ready, 7 = the blow. tw = turn of the chest; wide = how broad."""
@@ -57,7 +58,8 @@ class Man:
         for a, b in zip(G, G[1:]):
             for j in range(cols - 1): bm.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
         o = _add(bm, 'cape', m, smooth=True); q = o.modifiers.new('s', 'SOLIDIFY'); q.thickness = thick; q.offset = 1; o['smooth'] = False; return o
-    def face(s, col='#a9745a', hair_=None, beard=None):
+    def face(s, col='#a9745a', hair_=None, beard=None, who=None, style='full', tufts=0):
+        if FP and who: import faces; return faces.face(s, who, hair_, beard, style, tufts)
         h = Body(); h.ball(s.hz(0, 0, 0.0), (0.185, 0.16, 0.20)); h.ball(s.hz(0.07, 0, -0.09), (0.13, 0.115, 0.12)); h.ball(s.hz(0.185, 0, -0.03), (0.035, 0.028, 0.05)); [h.ball(s.hz(0, k * 0.165, -0.02), (0.035, 0.025, 0.055)) for k in (1, -1)]; melt(h.pieces(), flesh('face', col), 0.02, 2, 'head')
         for k in (1, -1): blob(s.hz(0.165, k * 0.065, 0.015), 0.022, plain('eye', '#1a1412', 0.1, coat=1.0), n=10)
         if hair_: g = Body(); g.ball(s.hz(-0.035, 0, 0.045), (0.19, 0.178, 0.19)); melt(g.pieces(), cloth('hairdo', hair_, None, 0.9, 14.0), 0.02, 2, 'hairdo', disp=0.04)
