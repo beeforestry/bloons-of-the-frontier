@@ -1,3 +1,4 @@
+import { EnemyCull } from './enemyCull';
 import { keyHtml, keysHidden, hideKeys, type KeyCtx } from './keyGuide';
 import { LEVI, feet, isLevi } from '../game/leviathan';
 import { askLeave } from '../ui/phone';
@@ -2479,6 +2480,34 @@ export class Possess {
     if (this.g.net !== 'solo') { this.camera.updateMatrixWorld(); (this.tags ??= new NameTags(this.root, S, { top: (o) => this.headTop(o), blocked: (x, y, z) => !!this.space.blocked(this.occl, this.camera.position, x, y, z) })).sync(this.g, this.ov2 ?? null, this.camera, this.obj); }
     const r = this.renderer, c = this.camera; this.perf.show(this.root, this.showPerf, () => `${Math.round(this.renderer.domElement.width)}x${this.renderer.domElement.height}`);
     this.farSh?.draw(r);
+    const cull = this.enemyCull;
+    try {
+      if (this.curtainDone) {
+        const t0 = performance.now();
+        cull.begin(c, r, this.sun);
+        if (cull.enabled) {
+          for (const set of this.enemySets.values()) {
+            cull.cull(set.parts);
+            if (set.far) cull.cull(set.far.parts);
+            if (set.eyes && set.eyes.visible && set.eyes.count > 0) {
+              cull.cull(this.singleList(set.eyes), Math.max(cull.bodyExtent(set.parts), set.far ? cull.bodyExtent(set.far.parts) : 0));
+            }
+          }
+          for (const m of this.bloonMeshes.values()) if (m.count > 0) cull.cull(this.singleList(m));
+          if (this.bloonMesh?.count > 0) cull.cull(this.singleList(this.bloonMesh));
+          if (this.bugMesh?.count > 0) cull.cull(this.singleList(this.bugMesh));
+        }
+        cull.stats.ms = performance.now() - t0;
+      }
+      this.drawView(dt);
+    } finally { cull.restore(); }
+    if (this.fineMesh && this.fineOk == null) this.checkFine(); this.drawn = true;
+  }
+  private enemyCull = new EnemyCull();
+  private enemySingle = new WeakMap<THREE.InstancedMesh, THREE.InstancedMesh[]>();
+  private singleList(m: THREE.InstancedMesh) { let l = this.enemySingle.get(m); if (!l) { l = [m]; this.enemySingle.set(m, l); } return l; }
+  private drawView(dt: number) {
+    const r = this.renderer, c = this.camera;
     if (this.composer && this.bloom) {
       if (this.cine) this.cine.dof = this.canScope ? 0 : this.adsK * 0.7; // a scope's picture stays sharp from edge to edge
       // high quality: world + viewmodel render passes -> light bloom (off with '⚡ Reduce flashing') -> ACES/sRGB output
@@ -2488,7 +2517,6 @@ export class Possess {
       const bg = this.scene.background; this.scene.background = null;
       c.layers.set(1); r.autoClear = false; r.clearDepth(); r.render(this.scene, c); c.layers.set(0); this.scene.background = bg;
     }
-    if (this.fineMesh && this.fineOk == null) this.checkFine(); this.drawn = true;
   }
   private tags: NameTags | null = null; private tops = new WeakMap<object, number>();
   /** t234: where a name floats over a body, in metres. Models are measured once. */
