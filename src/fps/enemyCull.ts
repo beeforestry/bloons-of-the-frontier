@@ -22,7 +22,7 @@ export class EnemyCull {
   private v = new THREE.Vector3();
   private box = new THREE.Box3();
   private center = new THREE.Vector3();
-  private lightEye = new THREE.Object3D();
+  private lightEye = new THREE.OrthographicCamera();
   private bounds = new WeakMap<THREE.BufferGeometry, Bound>();
   private packed = new WeakMap<Attr, THREE.TypedArray>();
   private savedAttrs: SavedAttr[] = [];
