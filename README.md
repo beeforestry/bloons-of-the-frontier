@@ -285,6 +285,12 @@ Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9
 - **Cost.** At most 3,000 marks (1,000 on phones); one draw call in first person; on the map a budget by screen area that shrinks when the game slows down, never to none.
 - Test: `npm run test:tracks`. Not tried on a real phone.
 
+## How the Hive Gargoyle flies and falls (t267)
+Drawings only; where it is and what it hits is decided in `Enemy.ts` (lanes) and `overrun/wasps.ts` (survival). `src/game/wings.ts` reads how it moves and says how it leans, pitches, beats and sweeps its wings back in a dive; the map (`Renderer.drawWing`) and first person (`src/fps/wings3d.ts`) ask the same code, so a guest sees what the host sees. Shot, burnt or shocked, it loses the wings of one side, spins to the ground and lies on its back for a few seconds; blown up or frozen, it breaks into pieces as before. Check: `npm run test:wings`.
+
+## Pick a bonus (t268)
+In Tower Defense, alone or in co-op, every fifth cleared wave puts three small bonuses on the table: one for the towers, one for the troops and the HQ, one for money. Whatever you take lasts for the rest of the match. Nothing waits for it, and a pick you put off stays there. In co-op the team shares it and the first to choose decides. Numbers and texts: `PICK` and `PICKS` in `src/systems/Picks.ts`; cards: `src/ui/PickBonus.ts`. Saved with the match (`pb`). Not in Versus or survival. Check: `npm run test:picks`.
+
 ## The Hive Leviathan and its feet, and towers without a limit (t258)
 - **The giant.** 35 m tall, slow (1 m/s on the lanes, 2 to 3 in survival), over walls and water. Whatever is under the tip of a leg when it comes down is gone for good, nothing paid back: troops, survivors, vehicles, towers, barriers, base buildings (not the HQ), rocks; walls break. Under its belly nothing happens. Flyers and garrisoned troops are safe.
 - **You can see it coming.** A mark on the ground, on the map and in first person, fills up until the foot lands (`Leviathans.marks`). AI squadmates and your autopilot step off it.

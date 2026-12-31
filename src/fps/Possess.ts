@@ -1,4 +1,6 @@
 import { EnemyCull } from './enemyCull';
+import { Falls, WING, Wings, fallPose, winged } from '../game/wings';
+import { WingFalls3d, beatWings, dropWings, leanWings, ownWings } from './wings3d';
 import { keyHtml, keysHidden, hideKeys, type KeyCtx } from './keyGuide';
 import { LEVI, feet, isLevi } from '../game/leviathan';
 import { askLeave } from '../ui/phone';
@@ -423,7 +425,7 @@ export class Possess {
   private war: WarFx | null = null;
   private ctxLost = false; private lostAt = 0; private bad = 0; private badT = 0;
   /** t107: pooled GLB death parts + cursor into g.deaths. */
-  deathParts!: FpDeaths; private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
+  deathParts!: FpDeaths; /** t267 */ private wingMind = new Wings(); private falls!: Falls; private falls3d: WingFalls3d | null = null; private fellNow = new Set<number>(); private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color; sz?: number }[] = [];
   private seen = new Map<Enemy, { x: number; y: number; z: number; c: number }>();
   private gun = new THREE.Group(); private flash!: THREE.Object3D; private flashT = 0; private kick = 0;
@@ -605,7 +607,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -3066,7 +3068,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   /** t107: break freshly killed enemies into GLB parts (+ cause particles). */
   private syncDeaths() {
     const g = this.g; if (this.deathCur < 0 || this.deathCur > g.deathSeq) this.deathCur = g.deathSeq; // only kills after entering
-    this.dyingUids.clear();
+    this.dyingUids.clear(); this.fellNow.clear(); const gh = (x: number, y: number) => standH(g.map, x, y), fs = (this.falls ??= new Falls(this.touch ? WING.maxTouch : WING.max3d)); // t267
+    for (const f of fs.take(g.deaths, g.deathSeq, gh, g.time)) { const tpl = this.bossTpl.get('gargoyle'), c = this.camera.position; if (tpl && (f.x * S - c.x) ** 2 + (f.y * S - c.z) ** 2 < 140 * 140 && (this.falls3d ??= new WingFalls3d(this.scene, S, gh)).start(f, tpl, bossK(ENEMIES.gargoyle))) { this.fellNow.add(f.seq); g.noise('c_wingfall', f.x, f.y, { lift: 3 }); } else fs.list = fs.list.filter((q) => q !== f); }
     const cam = this.camera.position;
     for (const d of g.deaths) {
       if (d.seq <= this.deathCur) continue; this.deathCur = d.seq;
@@ -3076,6 +3079,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   private deathFx3d(d: DeathEvent, x: number, z: number) {
     const data = ENEMIES[d.id]; if (!data) return;
+    if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
     if (data.ship || data.nest) return; // t246: it falls in one piece (rift3d.ts); t251: nests3d.ts blows it up
     const fake = { data } as unknown as Enemy, gh = standH(this.g.map, d.x, d.y), D = this.dummy, bloon = data.family === 'bloon';
     const y = enemyY(fake) + gh, col = enemyCol(fake);
@@ -3237,7 +3241,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         // t76: walker GLBs stand on the ground; centred blimp/flyer GLBs float high enough not to clip terrain
         const yy = !glb ? y : CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : gh, bx = (m.userData.size ?? BOX1) as { x: number; h: number }, BL = bx.x * k, BH = bx.h * k;
         if (glb && !CENTRED_GLB.has(glb)) this.enemyPose(m, e, x, id === 'bramble' ? this.hover(e, gh, g.paused ? 0 : dt) : isLevi(e) ? this.leviFloor(e, dt) : gh, z, k, null, dt, BL); // walkers: smooth turn + flinch (no step bob on giants)
-        else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); if (tk) this.atk.rigid(m, tk.pose, BL, k * 0.9); }
+        else if (winged(id)) { // t267
+          const w = this.wingMind.pose(e, g.time, S, gh), q = w.side * 0.5; m.position.set(x - Math.sin(e.ang) * q, e.ov.alt != null ? yy : yy + w.alt - WING.laneM, z + Math.cos(e.ang) * q); leanWings(m, e.ang, w); m.scale.setScalar(k); beatWings(m.userData.wingU ??= ownWings(m), w.beat, w.sweep);
+        } else { m.position.set(x, yy, z); m.rotation.set(0, -e.ang, Math.max(-0.35, Math.min(0.35, (e.ov.vel?.[2] ?? 0) * 0.05))); m.scale.setScalar(k); if (tk) this.atk.rigid(m, tk.pose, BL, k * 0.9); }
         this.atk.bend(m.userData.bends as Bend[] | undefined, tk && tk.pose, !!m.userData.arm); if (tk) this.atk.fx(e, x, CENTRED_GLB.has(glb ?? '') ? yy : gh, z, e === me ? this.bodyAng : e.ang, BL, BH, cam, e === me); // t257
         if (m.userData.walkU) { const ph = this.walkPhase(e, k, !!m.userData.biped); for (const u of m.userData.walkU as { value: number }[]) u.value = ph; }
         if (m.userData.arm) this.giant(e, m, k, dt);
@@ -3298,6 +3304,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
     }
     if (this.vines3d || this.vWalls.length || this.vBombs.length || g.vines.busy) (this.vines3d ??= new Vines3d(this.scene)).sync(this.vWalls, this.vBombs, g.vines.shown(), S, g.time, (x, y) => standH(g.map, x, y));
+    if (this.falls?.list.length || this.falls3d?.n) { // t267
+      this.falls.step(g.paused ? 0 : dt * g.speed, (f) => { const p = fallPose(f, S), y = standH(g.map, p.x, p.y), X = p.x * S, Z = p.y * S; if (g.isWaterAt(p.x, p.y)) this.impacts.puff(new THREE.Vector3(X, y + 0.2, Z), 0xdff3ff, 0.9, 0.9, 1.6); else { this.atk.fxs.step(X, y, Z, 2); this.vfx.mark('splash', X, y, Z, 0.6, 1.5, 9, 0.75, 0x4a5a9c); } this.burst(X, y + 0.3, Z, ICHOR.gargoyle, 8); g.noise('squash', p.x, p.y, { rate: 1.25 }); });
+      this.falls3d?.sync(this.falls.list, g.paused ? 0 : dt, (x, y, z, burn) => { if (burn) this.riftFx.puff(x, y, z, 0x2a2622, 0.7, 0.9, 0.8); else this.burst(x, y, z, ICHOR.gargoyle, 1, 0.7); });
+    }
     this.vWalls.length = this.vBombs.length = 0; this.shells3d?.end(g.paused ? 0 : dt);
     if (this.mender3d || g.menders.pulses.length || eg.mender) (this.mender3d ??= new Mender3d(this.scene)).sync(g, S, this.camera, (x, y) => standH(g.map, x, y), me); // t265
     if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
@@ -3306,7 +3316,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // popped / killed since last frame -> burst of bits
     for (const [e, p] of this.seen) if (!live.has(e)) { this.seen.delete(e); if (!this.dyingUids.has(e.uid)) this.burst(p.x, p.y, p.z, p.c, e.data.boss ? 30 : 8); } // t107: kills already broke apart
     for (const [e, m] of this.bossModels) if (!live.has(e)) {
-      this.scene.remove(m);
+      this.scene.remove(m); if (m.userData.wingU?.length) dropWings(m);
       this.bossModels.delete(e);
       if (m.name === TROOPER) (m.userData.trooper as Trooper).eye.dispose(); // the rest is shared
     }

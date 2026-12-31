@@ -137,6 +137,7 @@ export class WaveManager {
     g.res.add(bonus);
     g.onWaveEnd();
     g.onWaveContractClear();
+    g.picks.waveDone(this.index, this.index >= this.waves.length && !this.freeplay); // t268: before the save that the next line sets off
     g.bus.emit('wave', { wave: this.index, total: this.total, active: false });
     g.bus.emit('toast', { text: `Wave ${this.index} cleared! +${bonus}${extra ? ` · ${extra}` : ''}` });
     if (this.index >= this.waves.length && !this.freeplay) g.win();
