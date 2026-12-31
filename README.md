@@ -121,7 +121,7 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   scheduled about three seconds ahead, so a slow frame doesn't break it, and it stops while the tab is hidden and goes on from the same note.
 - **Under the game:** the volume button turns it down and mutes it too. It drops by up to 5 dB while a battle is loud, and is softer in first
   person, while paused and after the match ends.
-- **On, Soft or Off:** the 🎵 button in the top bar, the pause menus and the main menu. Saved as `bof.music`.
+- **On, Soft or Off:** the ♫ button in the top bar, the pause menus and the main menu. Saved as `bof.music`.
 - **Checks:** `npm run test:music`.
 
 ## Audio mix (all procedural WebAudio, no sound files)
