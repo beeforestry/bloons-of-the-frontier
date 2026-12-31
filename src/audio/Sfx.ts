@@ -26,7 +26,9 @@ const BIG = new Set<string>(['nuke', 'giantstep', 'collapse', 'h_smash', 'h_spli
 const FP_UI = new Set<string>(['hit', 'kill', 'scope', 'magout', 'magin', 'bolt']);
 /** Full level of a forged clip (forge.ts evens them out) for your own gun, from where it happens in first person, and on the map. The square
  *  puts a level of 0.4 where the older synth voices of that level already were. */
-const own = (n: Voice) => levelOf(n) ** 2 * 0.95, near = (n: Voice) => levelOf(n) ** 2 * 0.66, onMap = (n: Voice) => levelOf(n) ** 2 * 0.6;
+const own = (n: Voice) => levelOf(n) ** 2 * 0.95, near = (n: Voice) => levelOf(n) ** 2 * 0.66, hum = (n: Voice) => levelOf(n) ** 2 * 0.5;
+/** From above everything is far away, so small things are lifted: a dart is heard as well as a cannon, just softer. The crowd is held down in map() instead. */
+const onMap = (l: number) => 0.82 * l ** 0.6;
 /** What the map view hears: the middle of the screen and half its size, in map px. */
 export interface MapEar { x: number; y: number; hw: number; hh: number }
 /** Something that keeps going (a rotor, tank tracks): `key` = whose it is. */
@@ -202,10 +204,10 @@ export class Sfx {
     let h = this.heat.get(n); if (!h) this.heat.set(n, (h = { h: 0, t: -1e9 })); const dt = now - h.t; if (dt < Math.min(170, 42 + 14 * h.h)) { this.mapStats.throttled++; return; }
     const f = isVoice(n), lv = f ? levelOf(n) : SP_LOUD[n] ?? 0.5, at = this.place(x, y, lv >= 0.95); if (at.g < 0.06) { this.mapStats.far++; return; }
     h.h = h.h * Math.exp(-dt / 700) + 1; h.t = now; this.hot.h = this.hot.h * Math.exp(-(now - this.hot.t) / 700) + 1; this.hot.t = now;
-    const v = Math.min(1.5, k) * at.g / ((1 + 0.22 * (h.h - 1)) * Math.sqrt(1 + this.hot.h / 14)), pri = lv * v, t = c.currentTime;
+    const v = Math.min(1.5, k) * at.g / ((1 + 0.22 * (h.h - 1)) * (1 + this.hot.h / 7) ** 0.75), pri = lv * v, t = c.currentTime;
     this.mapV = this.mapV.filter((q) => q.end > t); if (this.mapV.length >= cap) { let q = 0; for (let i = 1; i < this.mapV.length; i++) if (this.mapV[i].pri < this.mapV[q].pri) q = i; if (pri <= this.mapV[q].pri * 1.2) { this.mapStats.dropped++; return; } this.mapV[q].out.gain.setTargetAtTime(0, t, 0.012); this.mapV.splice(q, 1); }
     const out = c.createGain(), pan = c.createStereoPanner(); out.connect(pan); pan.pan.value = at.pan; pan.connect(this.mix?.world ?? this.master!); this.dst = out; this.spEnd = t;
-    try { if (f) { this.vs = v; this.forged(n, onMap(n), rate); } else if (SP_2D.has(n)) { this.vs = v; this.recipe2d(n as SfxName); } else if (n !== 'creak' && n !== 'lap') { this.vs = v * 0.75; this.fpRecipe(n as FpSfxName); } } finally { this.dst = null; this.vs = 1; }
+    try { if (f) { this.vs = v; this.forged(n, onMap(lv), rate); } else if (SP_2D.has(n)) { this.vs = v; this.recipe2d(n as SfxName); } else if (n !== 'creak' && n !== 'lap') { this.vs = v * 1.25 * onMap(lv) / lv ** 2; this.fpRecipe(n as FpSfxName); } } finally { this.dst = null; this.vs = 1; }
     const end = this.spEnd + 0.05; this.mapV.push({ end, pri, out }); this.mapStats.peak = Math.max(this.mapStats.peak, this.mapV.length); this.mapStats.played++; this.mapStats.byName[n] = (this.mapStats.byName[n] ?? 0) + 1;
     setTimeout(() => { try { pan.disconnect(); out.disconnect(); } catch { /* */ } }, (end - t) * 1000 + 120);
   }
@@ -214,7 +216,7 @@ export class Sfx {
   /** Everything that runs now, asked for a few times a second; the loudest few are heard. */
   loops(all: LoopAt[]) {
     const c = this.ctx; if (!c || c.state !== 'running') return; const l = this.sp, t = c.currentTime, S = l?.S ?? 1;
-    const L = (this.muted ? [] : all).map((o) => { const ref = REACH[o.n] ?? SP_REF, d = l ? Math.hypot(o.x * S - l.x, o.y * S - l.z, l.ground(o.x, o.y) + o.lift - l.y) : 0, at = l ? null : this.place(o.x, o.y, false); return { o, ref, at, v: (l ? near(o.n) : onMap(o.n) * 0.7 * at!.g) * o.k, h: l ? (d <= ref ? 1 : ref / d) : 1 }; }).filter((q) => q.v * q.h > 0.004).sort((a, b) => b.v * b.h - a.v * a.h).slice(0, this.lite || (l && !l.hrtf) ? 2 : 4), on = new Set(L.map((q) => q.o.key));
+    const L = (this.muted ? [] : all).map((o) => { const ref = REACH[o.n] ?? SP_REF, d = l ? Math.hypot(o.x * S - l.x, o.y * S - l.z, l.ground(o.x, o.y) + o.lift - l.y) : 0, at = l ? null : this.place(o.x, o.y, false); return { o, ref, at, v: (l ? near(o.n) : hum(o.n) * at!.g) * o.k, h: l ? (d <= ref ? 1 : ref / d) : 1 }; }).filter((q) => q.v * q.h > 0.004).sort((a, b) => b.v * b.h - a.v * a.h).slice(0, this.lite || (l && !l.hrtf) ? 2 : 4), on = new Set(L.map((q) => q.o.key));
     for (const [key, v] of this.loopV) if (!on.has(key) || !!v.p3 !== !!l) { this.loopV.delete(key); v.g.gain.setTargetAtTime(0, t, 0.12); v.s.stop(t + 0.7); v.s.onended = () => { try { v.g.disconnect(); v.p3?.disconnect(); v.p2?.disconnect(); } catch { /* */ } }; }
     const many = 1 / Math.sqrt(Math.max(1, L.length));
     for (const { o, ref, at, v: vol } of L) {
