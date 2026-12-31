@@ -761,6 +761,9 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
+### Light through leaves, balloons and wings (t260)
+- Subsurface scattering for thin things: seen against the sun (or the moon) tree leaves, rubber balloons and insect wings glow in their own colour. `src/fps/subsurface.ts` adds one term to their shaders, no extra pass; palms had their own already. Medium and up, phones too. Switch: "Light through leaves and wings".
+
 ### God rays, depth of field, motion blur (t259)
 - One pass, `src/fps/cinePass.ts`, between the world and the weapon in your hands, so the gun stays sharp. High and Ultra only; it draws nothing while none of the three has anything to do.
 - **God rays**: a half-size buffer marches towards the sun (or the moon) and counts the open sky it passes. Strength and colour follow the sun as the day moves on. Only when you look roughly towards the sun.

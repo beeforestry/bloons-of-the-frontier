@@ -5,6 +5,7 @@
 //   aRig  = hip pivot xyz + limb code (0 body, 1..2 leg with phase (code-1)*2pi, 3..4 soldier leg, -1/-2 beating wing)
 //   aRig2 = knee pivot xyz + knee weight (0 above the knee, 1 below)
 import * as THREE from 'three';
+import { letLightThrough } from './subsurface';
 import { BEND_GLSL, bendUniforms, newBend, type Bend } from './attackBend';
 
 export type V3 = [number, number, number];
@@ -155,10 +156,10 @@ export function creatureMaterial(o: CreatureOpts = {}): THREE.MeshStandardMateri
   const g = (o.grain ?? 26).toFixed(1);
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uWalkU: u, uCripple: cr, uCreT: creatureTime, ...bendUniforms(bend) });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}\n${BEND_GLSL}\nattribute vec4 aMat; varying vec3 vObj; varying vec4 vMatr;`)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}\n${BEND_GLSL}\nattribute vec4 aMat; varying vec3 vObj; varying vec4 vMatr; varying float vWing;`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = bofAtk(bofRig(objectNormal, 0.0), position, 0.0);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMatr = aMat; vCripple = max(aCripple, uCripple) * step(0.5, aRig.w);\ntransformed = bofAtk(bofRig(transformed, 1.0), position, 1.0);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vCripple;\n${NOISE}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vMatr = aMat; vWing = step(aRig.w, -0.5); vCripple = max(aCripple, uCripple) * step(0.5, aRig.w);\ntransformed = bofAtk(bofRig(transformed, 1.0), position, 1.0);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vCripple, vWing;\n${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   float bofA = bofN(vObj * ${g} * 0.45), bofB = bofN(vObj * ${g} * 1.7 + 7.0), bofD = bofA * 0.6 + bofB * 0.4;
   if (vMatr.w > 0.01) { float c1 = smoothstep(0.52, 0.6, bofN(vObj * vec3(9.0, 13.0, 9.0) + 3.0)), c2 = smoothstep(0.58, 0.65, bofN(vObj * vec3(12.0, 17.0, 12.0) + 31.0)); diffuseColor.rgb *= mix(1.0, mix(mix(1.0, 0.5, c1), 1.55, c2), vMatr.w); }
@@ -174,8 +175,9 @@ export function creatureMaterial(o: CreatureOpts = {}): THREE.MeshStandardMateri
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1);
     vec3 gr = sign(dt) * (dot(gg, dFdx(vObj)) * r1 + dot(gg, dFdy(vObj)) * r2); normal = normalize(abs(dt) * normal - gr); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor * vMatr.z${o.corpse ? ' * 0.0' : ''};`);
+    if (!o.corpse) letLightThrough(sh, { own: true, weight: 'vWing', tint: [1.6, 1.35, 0.8] }); // t260: wings
   };
-  m.customProgramCacheKey = () => `creature${o.corpse ? 'c' : ''}${o.map ? 'm' : ''}${o.relief ? 'r' : ''}${o.orm ? 'o' : ''}${o.shine ? 's' : ''}${g}`;
+  m.customProgramCacheKey = () => `creature260${o.corpse ? 'c' : ''}${o.map ? 'm' : ''}${o.relief ? 'r' : ''}${o.orm ? 'o' : ''}${o.shine ? 's' : ''}${g}`;
   return m;
 }
 /** Shadow-pass twin: same leg motion, so shadows walk too. */
@@ -189,6 +191,6 @@ export function creatureDepth(bend: Bend = newBend()): THREE.MeshDepthMaterial {
 export function filmMaterial(color: number, opacity: number, glow = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.25, metalness: 0, side: THREE.DoubleSide, depthWrite: false, vertexColors: true, emissive: color, emissiveIntensity: glow }); m.name = 'film';
   m.onBeforeCompile = (sh) => { const z = { value: 0 }; Object.assign(sh.uniforms, { uWalkU: z, uCripple: z, uCreT: creatureTime });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvCripple = 0.0; transformed = bofRig(transformed, 1.0);'); };
-  m.customProgramCacheKey = () => 'creature-film'; return m;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvCripple = 0.0; transformed = bofRig(transformed, 1.0);'); letLightThrough(sh, { own: true, tint: [1.5, 1.3, 0.85] }); };
+  m.customProgramCacheKey = () => 'creature-film260'; return m;
 }
