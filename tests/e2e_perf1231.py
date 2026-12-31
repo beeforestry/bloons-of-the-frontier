@@ -47,12 +47,13 @@ INSTALL = r"""() => {
  P.frame=(now)=>{
    if(B.alternate&&P.enemyCull){B.next=!B.next;P.enemyCull.enabled=B.next;}
    const mode=!!(P.enemyCull&&P.enemyCull.enabled);
+   const farBefore=P.farSh?P.farSh.stats.draws:0;
    B.acc={calls:0,triangles:0}; tickMs=0;
    try{return frame(now);}
    finally{
      const c=P.enemyCull;
      const cull=c&&c.enabled?c.stats.ms:0;
-     B.frames.push({...B.acc,mode,update:tickMs+cull,tick:tickMs,cull,
+     B.frames.push({...B.acc,mode,far:!!(P.farSh&&P.farSh.stats.draws!==farBefore),update:tickMs+cull,tick:tickMs,cull,
        stats:c?{...c.stats}:null});
      if(B.frames.length>200)B.frames.shift();
      B.acc=null;
@@ -217,7 +218,14 @@ with sync_playwright() as p:
                 cdp.send('Profiler.enable');cdp.send('Profiler.setSamplingInterval',{'interval':500});cdp.send('Profiler.start')
             E("() => {__bench.frames.length=0;__bench.alternate=true;}")
             wait_frames(pg,6)
-            fs=E("() => {__bench.alternate=false;return __bench.frames.filter(f=>f.calls>0);}")
+            wait=0
+            while wait<8:
+                fs=E("() => __bench.frames.filter(f=>f.calls>0&&!f.far)")
+                if sum(not f['mode'] for f in fs)>=3 and sum(bool(f['mode']) for f in fs)>=3:break
+                pg.wait_for_timeout(500);wait+=1
+            E("() => {__bench.alternate=false;}")
+            # Periodic wide shadow-map refreshes are independent of enemy culling; compare ordinary frames.
+            print(d,'samples',[(int(f['mode']),f['calls'],f['triangles'],round(f['update'],1)) for f in fs],flush=True)
             before[d]=summary([f for f in fs if not f['mode']])
             after[d]=summary([f for f in fs if f['mode']])
             print(d,'before',json.dumps(before[d]),flush=True)
