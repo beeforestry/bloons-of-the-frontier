@@ -3897,7 +3897,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
   }
   /** t240: how far the camera rises over the back of the monster you play. */
-  private liftM(far = this.specD) { return this.isBug ? this.body.h * (this.isFly ? 0.3 : 0.2) * Math.min(1, this.specD / Math.max(0.1, far)) : 0; }
+  private liftM(far = this.specD) { return this.isBug ? this.body.h * (this.isFly ? (this.obj.data.id === 'boss_dragon' ? 0.72 : 0.3) : 0.2) * Math.min(1, this.specD / Math.max(0.1, far)) : 0; }
   aimNearest(): boolean {
     const o = this.obj, r = this.rangePx() * 1.2;
     if (this.isBug) {

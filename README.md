@@ -897,6 +897,14 @@ The black dragon's young, in tower defence from wave 11 on and in a third of the
 - **Looks**: the light flying model of Cinderwyrm in other colours (`look` of `Dragon3d`), kept and used again when one dies. Map pictures: `node art_src/topdown/dragon.mjs OUT URL wyrm_scout`, then `dragon.py`.
 - Test: `npm run test:dragon`, `tests/e2e_dragon.mjs young youngfp`.
 
+### The black dragon in survival (t275)
+`src/overrun/dragons.ts`, numbers in `HUNT` (`src/game/dragon.ts`). Cinderwyrm takes its turn among the survival bosses (`BOSS_ROTA`) and is one of the bosses a fallen or hive player can become.
+- **Flight**: like the Zeppelin (`Powers.fly`): forward is where you look, Space / C up and down, Shift flat out. AI dragons circle about 17 m off, 9 m over your head.
+- **Fireball** (click), **Fire breath** (Q / 1): a 26 m strip, marked first; walls give cover. **Roar** (R / 2): turrets within 20 m stop for 2.6 s, people stagger, three Cinder Scouts come (six at most). **Crash landing** (F / 3): on the spot you point at; what stands within 8 m is crushed. AI dragons stay down for a sweep of fire, and every hit counts 1.5 times while they stand.
+- **Its young** join the horde later in a match (scouts from a quarter of the way in, spitters and Ironscales after that), at most eight at once, four when a phone hosts.
+- Online the host begins every state and decides every hit; guests are told (`'drg'`) and play the same clock.
+- Test: `npm run test:dragonsurvival`, `tests/e2e_monster.mjs dragon dragonai`.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.

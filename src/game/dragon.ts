@@ -26,7 +26,7 @@ export const WYRMS: Record<string, Wyrm> = {
 };
 /** t275: the same dragon hunting survivors (overrun/dragons.ts): metres, seconds, damage. midM: the middle of its body over its feet. */
 export const HUNT = {
-  midM: 3.9, /** the stream: reach, half width, a tick (people and towers it catches are gone) */ len: 26, wide: 2.4, fire: 40, /** crash landing: how far, how wide it crushes */ diveM: 42, slamM: 7, slam: 60, /** sweeps of fire after it, a tick */ sweeps: 1, hot: 9,
+  midM: 3.9, /** the stream: reach, half width, a tick (people and towers it catches are gone) */ len: 26, wide: 2.4, fire: 40, /** crash landing: how far, how wide it crushes */ diveM: 42, slamM: 8, slam: 60, /** sweeps of fire after it, a tick */ sweeps: 1, hot: 9,
   /** the roar */ roarM: 20, stun: 2.6, stagger: 1.6, young: 3, brood: 6, /** how it circles */ ringM: 17, highM: 9, upM: 6, gap: 2.4, /** fireballs: reach, speed, how near the aim something draws it, seconds between an AI's */ ballM: 90, ballV: 34, snapM: 3.5, ballEvery: 3,
   /** seconds of each state (`me`: with a player at the reins) */ dur: { aim: 1.1, run: 1.5, cry: 1.2, dive: 1.2, roar: 1.6, tell: 0.8, breath: 1.7, rise: 0.9, back: 1 } as Record<DrakeState, number>, me: { aim: 0.3, cry: 0.9, dive: 0.95, roar: 0.55, rise: 0.6 } as Partial<Record<DrakeState, number>>,
   /** its young in survival: health, metres a second */ hp: { wyrm_scout: 120, wyrm_fire: 260, wyrm_iron: 480 } as Record<string, number>, youngMps: { wyrm_scout: 8.5, wyrm_fire: 6.6, wyrm_iron: 5.2 } as Record<string, number>,

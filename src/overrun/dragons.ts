@@ -84,7 +84,7 @@ export class Dragons {
   private spot(e: Enemy): Vec | null {
     const g = this.g, m = g.map, o = e.manual ? null : this.ov.nearest(e), M = this.px(HUNT.diveM); if (!e.manual && !o) return null;
     const a = o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, f = Math.min(M, o ? dist(o, e) : this.px(Math.max(4, e.manual?.far ?? 20))), c = { x: e.x + Math.cos(a) * f, y: e.y + Math.sin(a) * f };
-    for (const r of [0, 3, 6, 10]) for (let i = 0; i < (r ? 8 : 1); i++) { const b = a + Math.PI + i * 0.785, x = c.x + Math.cos(b) * this.px(r), y = c.y + Math.sin(b) * this.px(r); if (x > 40 && y > 40 && x < m.width - 40 && y < m.height - 40 && g.walkable(x, y) && !g.isWaterAt(x, y) && g.blocks.depth(x, y) < 0.3) return { x, y }; } return null;
+    for (const r of e.manual ? [0, 3, 6, 10] : [9.5, 12, 15, 7]) /* (beside its prey, not on its head) */ for (let i = 0; i < (r ? 8 : 1); i++) { const b = a + Math.PI + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.785, x = c.x + Math.cos(b) * this.px(r), y = c.y + Math.sin(b) * this.px(r); if (x > 40 && y > 40 && x < m.width - 40 && y < m.height - 40 && g.walkable(x, y) && !g.isWaterAt(x, y) && g.blocks.depth(x, y) < 0.3) return { x, y }; } return null;
   }
   /** Turrets near it stop for a moment, people stagger; `n` of its young come. */
   private roar(e: Enemy, n: number) {
