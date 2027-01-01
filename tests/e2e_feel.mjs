@@ -91,7 +91,7 @@ try {
 
   console.log('combat fx');
   await E(() => { const c = window.__possess.cur; c.pitch = -0.35; c.setFire(true); });
-  check(await until(() => window.__possess.cur.casings.mesh.count > 0, 15000), 'firing ejects brass casings');
+  check(await until(() => window.__possess.cur.casings?.shown + window.__possess.cur.casings?.mine.count > 0, 15000), 'firing ejects brass casings');
   check(await until(() => window.__possess.cur.impacts.liveHoles > 0, 15000), 'missed shots leave bullet holes + dust on the ground');
   check(await E(() => { const c = window.__possess.cur; return c.flash.children.length >= 4; }), 'layered muzzle flash (star, glow, two side blades)');
   check(await until(() => window.__possess.cur.state().feel.smoke > 0, 15000), 'a hot barrel sheds smoke wisps');

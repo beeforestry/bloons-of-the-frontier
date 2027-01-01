@@ -65,6 +65,8 @@ import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
 import { MobShade } from './mobShade';
 import { Tracks3d } from './tracks3d';
+import { Casings3d } from './casings3d';
+import { brassOf } from '../game/casings';
 import { dentAt } from '../data/craters';
 import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, onStairs, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
@@ -160,7 +162,7 @@ import { gfxChunks, freeChunks } from './gfxChunks';
 import { startMapSynth, stopMapSynth, msTurn, msInfo } from './mapsynth';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
-import { MuzzleFlash, Casings, Impacts } from './fx';
+import { MuzzleFlash, Impacts } from './fx';
 import { CombatFeel } from './viewmodelAnim';
 import { Sparks, MuzzleSmoke } from './impactFx';
 import { SpaceProbe } from '../audio/space';
@@ -435,7 +437,7 @@ export class Possess {
   private seen = new Map<Enemy, { x: number; y: number; z: number; c: number }>();
   private gun = new THREE.Group(); private flash!: THREE.Object3D; private flashT = 0; private kick = 0;
   // ---- combat fx (src/fps/fx.ts): layered muzzle flash + light pop, brass casings, bullet holes / dust, ichor
-  private mflash = new MuzzleFlash(); private flashLight = new THREE.PointLight(0xffb060, 0, 10, 2); private casings = new Casings(); impacts = new Impacts();
+  private mflash = new MuzzleFlash(); private flashLight = new THREE.PointLight(0xffb060, 0, 10, 2); /** t272: everybody's spent cases, yours too */ private casings: Casings3d | null = null; impacts = new Impacts();
   // AAA feel pass (viewmodelAnim.ts / impactFx.ts): reload motion, kill hitstop + FOV punch, drop / landing, wall sparks, barrel smoke
   /** t214: sword, shield and the knights of the others */ melee!: MeleeKit; private meleeWas = -1;
   cfeel = new CombatFeel(); sparks = new Sparks(); smoke = new MuzzleSmoke();
@@ -612,7 +614,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -1057,10 +1059,10 @@ export class Possess {
       this.gun.scale.setScalar(0.85); this.gun.position.set(0.22, -0.22, -0.45);
     }
     this.flash = this.mflash.group;
-    this.flashLight.position.set(0.15, -0.05, -0.9); this.camera.add(this.flashLight); this.camera.add(this.casings.mesh); this.scene.add(this.impacts.group, this.sparks.lines, this.smoke.group);
+    this.flashLight.position.set(0.15, -0.05, -0.9); this.camera.add(this.flashLight); this.scene.add(this.impacts.group, this.sparks.lines, this.smoke.group);
     this.flash.position.set(0, 0.02, -0.78); this.flash.visible = false; this.gun.add(this.flash);
     this.gunBase.copy(this.gun.position); this.gun.traverse((x) => x.layers.set(1));
-    // muzzle flash / light, brass and impacts come from fx.ts (MuzzleFlash, Casings, Impacts)
+    // muzzle flash / light, and impacts come from fx.ts (MuzzleFlash, Impacts), brass from casings3d.ts
     // t158: dedicated layer-1 viewmodel fill & rim lights so gunmetal, optics & gloves read crisply at any sun angle
     const vmKey = new THREE.DirectionalLight(0xfff4e0, 1.35); vmKey.position.set(1.2, 1.4, 0.9); vmKey.layers.set(1); this.camera.add(vmKey);
     const vmRim = new THREE.DirectionalLight(0xb8d4ff, 0.75); vmRim.position.set(-1.3, 0.8, -0.6); vmRim.layers.set(1); this.camera.add(vmRim);
@@ -2782,7 +2784,7 @@ export class Possess {
       if (o instanceof Tower) { // t216: powder smoke and a flash only from what fires powder; a dart, a melon or a spell has none
         const pw = /^(bullet|shell|missile|flak|rail)$/.test(o.data.projectile ?? 'bullet') && !o.t.combat?.chain && o.t.combat?.devour == null, at = this.towerMuzzle(o); if (pw) { this.mflash.pop(1); this.smoke.shot(at, o.data.id === 'unsc_tank' ? 3 : 1); } else this.flashT = 0; this.flash.position.copy(at); this.flashLight.position.copy(at); }
       else if (this.old && this.old.arm !== 'musket') { this.old.shot(); this.flashT = 0; } // t221: no powder in a bow
-      else if (!this.isBug) { this.old?.shot(); this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank|musket/.test(this.vm.kind) ? 3 : 1); if (!/rocket|beam|cannon|scorpion|tank|heli|musket/.test(this.vm.kind)) { const p = new THREE.Vector3(0.045, 0.035, -0.08); this.gun.updateMatrix(); this.casings.eject(p.applyMatrix4(this.gun.matrix)); } }
+      else if (!this.isBug) { this.old?.shot(); this.mflash.pop(1); if (!/beam/.test(this.vm.kind)) this.smoke.shot(this.flash.getWorldPosition(new THREE.Vector3()), /cannon|scorpion|rocket|tank|musket/.test(this.vm.kind) ? 3 : 1); if (o instanceof Unit && this.handGun(o)) this.ownCase(o); }
       if (this.tubes) { this.flash.position.copy(this.tubes.mouths[(o as Unit).rockets % this.tubes.mouths.length]); } // the next one leaves by the next tube
       { const rp = recoilProfile(this.vm.kind, this.isBug), a = 1 - 0.45 * this.adsK, r = () => Math.random() - 0.5;
         this.rcZ.v += rp.back * a * 32; this.rcP.v += rp.climb * a * 32; this.rcY.v += r() * rp.side * a * 32;
@@ -2852,6 +2854,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private muzzles = new Map<Tower, { key: unknown; up: number; out: number }>(); private shotEnds: THREE.Vector3[] = [];
   /** How high on its model each tower fires from (fraction of its height), and how far out from its axis (of its half width). */
   private static MUZZLE: Record<string, [number, number]> = { flame_melon_mortar: [0.92, 0.1], tesla_coil: [0.94, 0], arcane_obelisk: [0.86, 0], star_emperor: [0.72, 0.4], langstrom_beebox: [0.6, 0.6], unsc_beacon: [0.88, 0.1], sniper_monkey: [0.62, 0.8], super_monkey: [0.86, 0.3] };
+  /** t272: is a gun that throws cases on screen in your hands? (A vehicle's are thrown where its gun stands, like everybody else's.) */
+  private handGun(u: Unit) { return !this.spec && !u.data.vehicle && !this.third && brassOf(this.weaponSfx()) !== undefined; }
+  /** Your own case: out of the gun's port as you hold it, to the right, up and a little back. */
+  private ownCase(u: Unit) {
+    this.gun.updateWorldMatrix(true, false); const p = new THREE.Vector3(0.045, 0.035, -0.08).applyMatrix4(this.gun.matrixWorld), q = Math.random, out = 1.4 + q() * 0.8, back = 0.3 + q() * 0.4, a = u.manual?.aim ?? 0;
+    this.g.brass.hand(this.weaponSfx(), p.x / S, p.z / S, Math.max(0.3, p.y - standH(this.g.map, u.x, u.y)), u, a + Math.PI / 2 + Math.atan2(back, out), Math.hypot(out, back), 1.2 + q() * 0.6);
+  }
   private towerMuzzle(t: Tower): THREE.Vector3 {
     const m = this.towerModels.get(t), gh = standH(this.g.map, t.x, t.y), out = new THREE.Vector3(t.x * S, gh + 1.8, t.y * S);
     if (!m) return out;
@@ -3367,6 +3376,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.mender3d || g.menders.pulses.length || eg.mender) (this.mender3d ??= new Mender3d(this.scene)).sync(g, S, this.camera, (x, y) => standH(g.map, x, y), me); // t265
     if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
     this.syncShade(me); this.charmRings(g); if (this.worldReady && g.map.terrain) (this.prints3 ??= new Tracks3d(g, this.scene, this.sunDir, this.touch || this.vm.quality === 'low' ? 28 : 45)).update(1 - 0.6 * g.dayMix.n); // treads, footprints, claw marks
+    if (this.worldReady && g.map.terrain) { const c = this.camera.position, lean = this.touch || this.vm.quality === 'low'; g.brass.look(c.x / S, c.z / S, (lean ? 14 : 24) / S, me instanceof Unit && this.handGun(me) ? me : null); (this.casings ??= new Casings3d(g, this.scene, this.sunDir, lean)).update(this.camera, 1 - 0.55 * g.dayMix.n); } // t272
     this.syncWeakspots(dt, live);
     // popped / killed since last frame -> burst of bits
     for (const [e, p] of this.seen) if (!live.has(e)) { this.seen.delete(e); if (!this.dyingUids.has(e.uid)) this.burst(p.x, p.y, p.z, p.c, e.data.boss ? 30 : 8); } // t107: kills already broke apart
@@ -3499,7 +3509,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
       if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night?.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
     }
-    { const fdt = dt * this.cfeel.timeScale; this.casings.update(fdt); this.impacts.update(fdt, this.camera); this.sparks.update(fdt);
+    { const fdt = dt * this.cfeel.timeScale; this.impacts.update(fdt, this.camera); this.sparks.update(fdt);
       this.smoke.update(fdt, this.camera, this.isBug ? null : this.flash.getWorldPosition(this.v3s), (this.firing || this.padFire) && !this.g.paused, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality); }
     this.hurtHud(dt);
     // particles
