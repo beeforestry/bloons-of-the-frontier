@@ -38,17 +38,18 @@ const num = (x: number) => x.toFixed(4), v2 = (a: [number, number]) => `vec2( ${
 function defs(J: Joints) { const L = Math.hypot(...J.dir); return { D_ROOT: num(J.root), D_SY: num(J.sy), D_ELBOW: num(J.elbow), D_TAIL: `( ${num(J.tail)} )`, D_NECK: v2(J.neck), D_DIR: v2([J.dir[0] / L, J.dir[1] / L]), D_FULL: num(J.full), D_HINGE: v2(J.hinge), D_SLOPE: `( ${num(J.slope)} )`, D_JAW: num(JAW) }; }
 /** rad its jaw drops, wide open */
 const JAW = 0.5;
-interface DragonU { uWing: { value: THREE.Vector4 }; uNeck: { value: THREE.Vector4 }; uTail: { value: THREE.Vector4 }; uShow: { value: number } }
+interface DragonU { uWing: { value: THREE.Vector4 }; uNeck: { value: THREE.Vector4 }; uTail: { value: THREE.Vector4 }; uShow: { value: number }; uSkin: { value: THREE.Vector3 }; uMemb: { value: THREE.Vector4 } }
 
 function dress(src: THREE.MeshStandardMaterial, J: Joints, u: DragonU): THREE.MeshStandardMaterial {
   const m = src.clone(); m.defines = { ...m.defines, ...defs(J) }; m.name = 'dragon'; m.envMapIntensity = 0.95; m.customProgramCacheKey = () => 'dragon';
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u); sh.vertexShader = GLSL + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 dP = position; dragonPose( dP, objectNormal );').replace('#include <begin_vertex>', 'vec3 transformed = dP;');
-    sh.fragmentShader = 'varying float vThroat; varying float vGap; varying float vSpan; uniform vec4 uNeck; uniform float uShow; float dRed = 0.;\nfloat dNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( .06711056, .00583715 ) ) ) ); }\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying float vThroat; varying float vGap; varying float vSpan; uniform vec4 uNeck; uniform float uShow; uniform vec3 uSkin; uniform vec4 uMemb; float dRed = 0.;\nfloat dNoise( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( .06711056, .00583715 ) ) ) ); }\n' + sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif ( uShow < .999 && dNoise( gl_FragCoord.xy ) > uShow ) discard;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 diffuseColor.rgb *= 1. - .9 * saturate( vGap * 1.6 );
 dRed = smoothstep( .3, .75, ( diffuseColor.r - max( diffuseColor.g, diffuseColor.b ) ) / max( diffuseColor.r, .02 ) ) * smoothstep( 0., .05, vSpan );
+diffuseColor.rgb = mix( min( diffuseColor.rgb * uSkin, vec3( .85 ) ), mix( diffuseColor.rgb, uMemb.rgb * diffuseColor.r, uMemb.w ), dRed );
 totalEmissiveRadiance += vec3( 1., .22, .03 ) * vThroat * vThroat * ( .35 + 5. * uNeck.w ) + diffuseColor.rgb * dRed * .16;`);
     letLightThrough(sh, { weight: 'dRed', tint: [3.4, 0.9, 0.4], own: true });
   }; return m;
@@ -79,11 +80,12 @@ function teeth(len: number, n: number, up: number) {
 export class Dragon3d {
   readonly root = new THREE.Group(); private body = { fly: new THREE.Group(), stand: new THREE.Group() }; private heads: { k: 'fly' | 'stand'; head: THREE.Group; jaw: THREE.Group }[] = [];
   private u: { fly: DragonU; stand: DragonU }; private mats: THREE.Material[] = []; private geos: THREE.BufferGeometry[] = []; pose: DragonPose = { ...REST };
-  constructor(tpl: DragonTpl) {
-    const mk = (): DragonU => ({ uWing: { value: new THREE.Vector4() }, uNeck: { value: new THREE.Vector4() }, uTail: { value: new THREE.Vector4() }, uShow: { value: 1 } }); this.u = { fly: mk(), stand: mk() };
+  /** `look`: other colours for its scales and wings (t274: the small ones) */
+  constructor(tpl: DragonTpl, look?: { skin: number[]; wing: number[] }) {
+    const mk = (): DragonU => ({ uWing: { value: new THREE.Vector4() }, uNeck: { value: new THREE.Vector4() }, uTail: { value: new THREE.Vector4() }, uShow: { value: 1 }, uSkin: { value: new THREE.Vector3(...(look?.skin ?? [1, 1, 1])) }, uMemb: { value: new THREE.Vector4(...(look?.wing ?? [0, 0, 0]), look ? 1 : 0) } }); this.u = { fly: mk(), stand: mk() };
     const eye = new THREE.SphereGeometry(0.0075, 8, 6), bone = new THREE.MeshStandardMaterial({ color: 0xd8c9a6, roughness: 0.45 }), glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.16, 0.04) }); this.mats.push(glow, bone);
     for (const k of ['fly', 'stand'] as const) {
-      const J = JOINTS[k], depth = shadowOf(J, this.u[k]); this.mats.push(depth);
+      if (!tpl[k].length) continue; const J = JOINTS[k], depth = shadowOf(J, this.u[k]); this.mats.push(depth);
       for (const p of tpl[k]) { const mat = dress(p.mat, J, this.u[k]), m = new THREE.Mesh(p.geo, mat); this.mats.push(mat); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = depth; this.body[k].add(m); }
       // what hangs on the skull: lit eyes, teeth above, teeth on the jaw
       const head = new THREE.Group(), jaw = new THREE.Group(), sl = Math.atan(J.slope), up = new THREE.Mesh(teeth(0.15, 7, -1), bone), low = new THREE.Mesh(teeth(0.13, 6, 1), bone); head.matrixAutoUpdate = false; head.add(jaw); up.position.set(J.hinge[0] - J.neck[0] + 0.015, J.hinge[1] - J.neck[1] + 0.008, 0); up.rotation.z = sl; low.rotation.z = sl; low.position.set(0.012, -0.012, 0); jaw.position.set(J.hinge[0] - J.neck[0], J.hinge[1] - J.neck[1], 0); head.add(up); jaw.add(low);

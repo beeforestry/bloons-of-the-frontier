@@ -2,10 +2,10 @@
   12 headings. Open through `npx vite` at /art_src/topdown/dragon.html; art_src/topdown/dragon.py saves what window.take() returns and packs the sheet. -->
 <body style="margin:0;background:#000"><script type="module">
 import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Dragon3d, partsOf, beat, REST } from '/src/fps/dragon3d.ts';
+import { WYRMS } from '/src/game/dragon.ts'; import { Dragon3d, partsOf, beat, REST } from '/src/fps/dragon3d.ts';
 const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), g = async (n) => partsOf((await L.loadAsync('/assets/solid/boss_dragon_' + n + '.glb')).scene), tpl = { fly: await g('fly'), stand: await g('stand') };
 const EL = 70 * Math.PI / 180, SIDE = 20 * Math.PI / 180, COT = 0.9, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.8; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; document.body.append(r.domElement);
-const s = new THREE.Scene(), d = new Dragon3d(tpl), lean = new THREE.Group(); s.add(lean); lean.add(d.root); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.55;
+const look = new URLSearchParams(location.search).get('look'), s = new THREE.Scene(), d = new Dragon3d(tpl, look ? WYRMS[look] : undefined), lean = new THREE.Group(); s.add(lean); lean.add(d.root); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.55;
 const sun = new THREE.DirectionalLight(0xffeccb, 5.5); sun.position.set(-Math.sin(SIDE), 1 / COT, -Math.cos(SIDE)).multiplyScalar(3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.006; Object.assign(sun.shadow.camera, { left: -1.3, right: 1.3, top: 1.3, bottom: -1.3, near: 0.5, far: 9 }); const fill = new THREE.DirectionalLight(0xb9d2ff, 2.4); fill.position.set(1, 1.4, 2); s.add(sun, fill);
 // the shape of its shadow: everything pressed flat along the sun's rays
 const flat = new THREE.Matrix4().set(1, COT * Math.sin(SIDE), 0, 0, 0, 0, 0, 0, 0, COT * Math.cos(SIDE), 1, 0, 0, 0, 0, 1);
