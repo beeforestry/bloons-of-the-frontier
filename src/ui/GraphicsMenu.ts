@@ -29,6 +29,7 @@ const ROWS: [group: string, rows: [GfxKey, string, string, 1 | 2 | 3][]][] = [
     ['glow', 'Night lights', 'Lamps and lanterns light the stone and sand around them', 1],
     ['thin', 'Light through leaves and wings', 'Leaves, balloons and wings glow against the sun', 1],
     ['puddles', 'Puddles and damp stone', 'After the rain: standing water that mirrors the sky', 1],
+    ['steps', 'Dust and splashes', 'Under feet, wheels, treads and the wings of dragons', 1],
     ['particles', 'Full particles', 'Smoke, sparks, sea spray and debris', 2],
   ]],
   ['Camera', [

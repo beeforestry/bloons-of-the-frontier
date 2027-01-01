@@ -921,6 +921,11 @@ Flocks of gulls follow the coast of El Morro and Isla de Cabras, gliding, beatin
 - **One gull for both views**: its shape, feathers and wing beat are code, `src/game/gullPose.ts`. The map (`src/render/gullArt.ts`, `gullsFx.ts`) paints 72 small pictures of it, one a frame at the start of a match; first person (`src/fps/gulls3d.ts`) draws all birds in one call and their shadows in another. Nothing to download. `bend` is written twice, once in TypeScript and once for the graphics card: change both.
 - Test, no browser needed: `npm run test:gulls`.
 
+### Dust, splashes and shadows of flyers (t277)
+`src/fps/stepDust.ts`: every step, wheel and tread in first person kicks up what it stands on (sand, earth, a little from grass and paving), wading throws water, and dragons, blimps and helicopters low over the ground blow a ring of dust or spray outward. Damp ground after the rain keeps most of the dust down. Graphics menu: *Dust and splashes* (off on Low). It uses the particles and caps of `vfx3d.ts` and has a budget of its own, so a horde costs no more than a few walkers.
+The sun's sharp shadows reach about 20 m; whatever flies further off now gets a soft dark patch on the ground, pushed away from the sun by its height (`mobShade.ts`), so you can tell where it is.
+- Test: `tests/e2e_steps.mjs [tropical|morro]`.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.
