@@ -815,7 +815,7 @@ Heavy explosions (a blast of 66 px or wider with 45 damage or more: big shells, 
 - **What it changes.** The ground's look and height in first person only. Lanes, walking, line of sight and building stay as they were; a tower built on a hole fills it in. Holes are never steeper than a player can walk (tested). A second blast in the same place widens the hole up to a limit; the ground keeps 24, then the oldest is filled in.
 - **Same for everybody.** The host digs (`src/game/craters.ts`), guests get the list (`CR`, about 500 bytes at most, when it changes and every couple of seconds). Kept in saves and survival rooms.
 - **How it is drawn.** `src/fps/craters3d.ts` (its own chunk) cuts the triangles under a crater out of whichever ground mesh is there and puts back a finer patch of the same material, pushed down, with loose earth on top; `standH` gets the same dent through `setDents`. Phones and low quality get coarser patches and smaller pictures of the same holes. The map art is `src/render/cratersFx.ts`.
-- **No stall when one opens.** The ground's triangles are sorted into squares beforehand (`src/fps/groundBins.ts`), the picture of the earth is painted over a few frames before the hole appears, and a big ground's collider is remade a square or two a frame.
+- **No stall when one opens.** The ground's triangles are sorted into squares beforehand (`src/fps/groundBins.ts`), the picture of the earth is painted and the new piece of ground worked out over a few frames before the hole appears, and a big ground's collider is remade a square or two a frame.
 - Tuning: `CRATER` in `src/data/craters.ts`. Tests: `npm run test:craters` (no browser) and `npm run test:craters3d` (browser).
 
 ### Walls and structures that come apart (t252)
