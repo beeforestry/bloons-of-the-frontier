@@ -69,6 +69,10 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
     BUG({ id: 'boss_weaver', name: 'The Weaver', sprite: 'boss_weaver', hp: 1150, shield: 200, speed: 19, color: '#2c2a30', boss: true, heavy: true, scrap: 70,
       webber: { every: 4.2, range: 330, pull: 20, stray: 110 }, meleeDps: 32, bounty: 190, leak: 60, size: 190, radius: 34, swarm: 0, dropChance: 1,
       bossKit: { armor1: 0.4, armor2: 0.15, spawn: 'scavenger', spawnCount: 6, spawnEvery: 8, attack: 'web', attackEvery: 6, attackDamage: 0, attackRadius: 380 } }),
+    // t272: Cinderwyrm, the black dragon (game/dragon.ts): strafes with fire, lands on your towers, roars, calls its young. On the ground its belly is open.
+    BUG({ id: 'boss_dragon', name: 'Cinderwyrm, the Black Dragon', sprite: 'boss_dragon', drake: true, flying: true, hp: 1700, shield: 250, speed: 21, color: '#2a2422', boss: true, heavy: true, scrap: 90,
+      meleeDps: 40, bounty: 240, leak: 70, size: 250, radius: 50, swarm: 0, dropChance: 1,
+      bossKit: { armor1: 0.35, armor2: 0.15, spawn: 'wyrm_scout', spawnCount: 4, spawnEvery: 99, attack: 'bombs', attackEvery: 99, attackDamage: 85, attackRadius: 440, frenzy: true } }),
     // t243: the Worm King: survival's own boss (and yours to turn into). Its heap tears apart as it is hurt (KING in overrun/data.ts).
     BUG({ id: 'boss_worms', name: 'Worm King', sprite: 'worm_swarm', hp: 1500, speed: 20, color: '#7a0c13', boss: true, heavy: true, scrap: 70, meleeDps: 34, bounty: 200, leak: 60, size: 150, radius: 40, swarm: 0, dropChance: 1 }),
     // FINAL BOSS (wave 100 on Hard / Impoppable; freeplay milestones): three phases via
@@ -77,6 +81,10 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
       meleeDps: 80, bounty: 1500, leak: 9999, size: 380, radius: 84, swarm: 0, dropChance: 1, children: { id: 'boss_scarab', count: 2 },
       bossKit: { armor1: 0.7, armor2: 0.3, spawn: 'charger', spawnCount: 4, spawnEvery: 6, attack: 'smash', attackEvery: 4, attackDamage: 140, attackRadius: 260, frenzy: true } }),
     BUG({ id: 'gargoyle', name: 'Hive Gargoyle', sprite: 'bug_gargoyle', hp: 16, speed: 78, color: '#9a6bd1', flying: true, air: true, acid: { every: 3.2, damage: 6, range: 150 }, meleeDps: 0, bounty: 6, leak: 2, size: 54, radius: 16, swarm: 0, dropChance: 0.05 }),
+    // t274: the black dragon's young (WYRMS in game/dragon.ts): they fly the air lanes and breathe short bursts of fire.
+    BUG({ id: 'wyrm_scout', name: 'Cinder Scout', sprite: 'wyrm_scout', hp: 26, speed: 92, color: '#c98a3a', flying: true, air: true, wyrm: true, meleeDps: 0, bounty: 8, leak: 2, size: 62, radius: 17, swarm: 0, dropChance: 0.08 }),
+    BUG({ id: 'wyrm_fire', name: 'Ember Spitter', sprite: 'wyrm_fire', hp: 90, speed: 54, color: '#b3261a', flying: true, air: true, wyrm: true, meleeDps: 0, bounty: 17, leak: 4, size: 78, radius: 21, swarm: 0, dropChance: 0.2 }),
+    BUG({ id: 'wyrm_iron', name: 'Ironscale', sprite: 'wyrm_iron', hp: 170, shield: 60, armored: 0.4, speed: 38, color: '#6f8296', heavy: true, scrap: 10, flying: true, air: true, wyrm: true, meleeDps: 0, bounty: 30, leak: 6, size: 98, radius: 26, swarm: 0, dropChance: 0.3 }),
     BUG({ id: 'worm_swarm', name: 'Worm Swarm', sprite: 'worm_swarm', hp: 95, speed: 60, color: '#8e141b', meleeDps: 11, bounty: 18, leak: 4, size: 54, radius: 17, swarm: 8, dropChance: 0.25, split: { hpFrac: 0.28, count: 2, speedMul: 1.32, scale: 0.68, minHp: 14 } }),
   ].map((e) => [e.id, e]),
 );

@@ -54,7 +54,7 @@ export class Tower implements Buffable, Garrisonable {
   /** t202: inside (or just out of) a Beekeeper's smoke: attacks slower. */
   smokedT = 0; smokeSlow = 0; smokeBurn = 0;
   /** t217: held by the Weaver's web (kept fresh while it is), and how long it can't be hooked again. */
-  webbedT = 0; webFreeT = 0;
+  webbedT = 0; webFreeT = 0; /** t272: stunned by the dragon's roar (s) */ dazeT = 0;
   get smokeK() { return (this.smokedT > 0 ? 1 - this.smokeSlow : 1) * (this.webbedT > 0 ? 1 - WEB.rate : 1); }
   slide: { fx: number; fy: number; tx: number; ty: number; t: number; dur: number } | null = null;
   aim = -Math.PI / 2;
@@ -268,6 +268,7 @@ export class Tower implements Buffable, Garrisonable {
       if (this.disabledT <= 0) this.revive(g);
       return;
     }
+    if (this.dazeT > 0) { this.dazeT -= dt; if (!this.manual) return; } // t272
     if (this.buffs.totals.regen > 0) this.health.heal(this.buffs.totals.regen * dt * 0.5);
     this.updateMove(g, dt);
     if (this.t.combat?.abilAuto && this.abilityCd <= 0 && this.engaged && !g.isClient && !this.manual) this.cast(g); // (guests get it with the snapshot)

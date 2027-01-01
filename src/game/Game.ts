@@ -9,6 +9,7 @@ import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
 import { Menders } from './mender';
 import { Rollers } from './roller';
+import { Drakes } from './dragon';
 import { Mirrors } from './mirror';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { mixOf, type Mix } from '../data/daycycle';
@@ -21,6 +22,7 @@ import { footprintNear } from '../data/osmBlocks';
 import { Blocks } from './blocks';
 import { Craters } from './craters';
 import { Tracks } from './tracks';
+import { Brass } from './casings';
 import { Crowds } from './crowd';
 import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
@@ -241,7 +243,7 @@ export class Game {
   /** Which blocks of every wall and structure still stand. */
   readonly blocks: Blocks;
   /** Holes that heavy explosions left in the ground. */
-  readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this);
+  readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this); /** t272: spent cartridge cases, only to look at */ readonly brass = new Brass(this);
   /** Keeps big groups from standing in each other. */
   readonly crowds = new Crowds(this);
   /** t80: parked world vehicles (enter / exit with F in first person). */
@@ -283,14 +285,15 @@ export class Game {
   towerVoice(tw: Tower): FpSfxName { return towerVoice(tw); }
   /** Tower shot sound: positional in first person (skipped for your own possessed tower), else on the map. */
   private towerShotSfx(tw: Tower, second = false) {
-    const own = !!tw.manual && tw.manual.pid === this.localPid, n = towerVoice(tw, second);
+    const own = !!tw.manual && tw.manual.pid === this.localPid, n = towerVoice(tw, second); this.brass.tower(tw, n, second);
     const lift = tw.data.id === 'unsc_beacon' ? 9.5 : 2.7;
     if (!this.sfx3d(n, tw.x, tw.y, lift, own && !second)) this.sfx2dFire(tw.data.id, tw.tier, n, tw.x, tw.y);
     if (tw.t.combat?.global && n === 'missile') this.noise('satlink', tw.x, tw.y, { lift: 6 }); // the shot across the whole map: the link comes first
   }
   /** Troop shot (AI, yours on the map, or a teammate possessing it). */
   private unitShotSfx(u: Unit, w: UnitTier['weapon'], ranged: boolean) {
-    this.noise(unitVoice(u, w, ranged), u.x, u.y, { lift: u.data.flies ? FLIGHT.m : u.data.vehicle ? 2.2 : 1.4, own: !!u.manual && u.manual.pid === this.localPid });
+    const n = unitVoice(u, w, ranged); this.brass.unit(u, n);
+    this.noise(n, u.x, u.y, { lift: u.data.flies ? FLIGHT.m : u.data.vehicle ? 2.2 : 1.4, own: !!u.manual && u.manual.pid === this.localPid });
   }
   /** t101: first-person audio (set by main.ts; null in headless tools). */
   fpAudio: FpAudio | null = null;
@@ -339,7 +342,7 @@ export class Game {
   /** Client mirror: true only while applying a host snapshot (allows entity creation). */
   syncing = false;
   /** Network hooks: client actions become commands, the host reports events (pings, combos, telegraphs). */
-  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2 | 3 | 4) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; /** t269: an armadillo began something else */ onRoll?: (e: Enemy) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
+  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2 | 3 | 4) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; /** t272: the dragon too */ onDrake?: (e: Enemy) => void; /** t269: an armadillo began something else */ onRoll?: (e: Enemy) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
   get isClient() { return this.net === 'client'; }
   /** t214: swords, shields and what they stop */
   readonly melee = new Melee(this);
@@ -1325,7 +1328,7 @@ export class Game {
   /** t265: Mender Beetles' pulses. */
   menders = new Menders(this);
   /** t269: Boulder Armadillos: their shell and their roll. */
-  rollers = new Rollers(this);
+  rollers = new Rollers(this); /** t272 */ drakes = new Drakes(this);
   /** t270: the Mirror Stalker: a player's double that moves only while they look away. */
   mirrors = new Mirrors(this);
   /** t268: one bonus out of three after every fifth wave */
@@ -2196,7 +2199,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt); this.brass.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

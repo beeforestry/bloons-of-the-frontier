@@ -1,3 +1,4 @@
+import { introduce } from './bossIntro';
 import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
 // =============================================================================
 // HUD: DOM-based UI (top bar, faction-tabbed tower bar, troop deployment bar,
@@ -668,7 +669,7 @@ export class Hud {
   private bossBar() {
     const el = document.getElementById('boss-bar'); if (!el) return;
     const b = this.g.enemies.filter((e) => e.alive && e.data.bossKit).sort((x, y) => y.maxHp - x.maxHp)[0];
-    el.hidden = !b; if (!b) return;
+    el.hidden = !b; if (!b) return; if (b.data.drake && !document.body.classList.contains('possess-on')) introduce(b); // t272
     const k = b.data.bossKit!, phases = k.frenzy ? 3 : 2;
     el.innerHTML = `<div class="bb-name">💀 ${b.data.name} <span>PHASE ${b.bossPhase}/${phases}${b.bossPhase === 1 ? ' · plated + shielded' : b.bossPhase === 2 ? ' · reinforcements + attacks' : ' · FRENZY'}</span></div>
       <div class="bb-bar"><i class="bb-hp" style="width:${(b.hp / b.maxHp) * 100}%"></i>${b.maxShield ? `<i class="bb-sh" style="width:${(b.shield / b.maxShield) * 100}%"></i>` : ''}<s style="left:50%"></s>${k.frenzy ? '<s style="left:20%"></s>' : ''}</div>`;

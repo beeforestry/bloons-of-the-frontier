@@ -87,6 +87,13 @@ export class Fx2D {
     for (let i = 0, N = n(9); i < N; i++) { const a = (i / N) * 6.28 + q() * 0.6; this.dust(x + Math.cos(a) * R * 0.3, y + Math.sin(a) * R * 0.25, R * 0.75, Math.cos(a) * R * 2.2, Math.sin(a) * R * 1.8); }
     for (let i = 0; i < n(12); i++) { const a = q() * 6.28, v = R * (1.2 + q() * 2.6); this.spawn({ k: 'bit', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.9, life: 0.3 + q() * 0.35, s0: 1.2 + q() * 1.8, s1: 0.8, drag: 2, rot: a, col: i % 3 ? col : '#6a5436' }); }
   }
+  /** t272: a stream of dragon fire from (x, y) toward `a`, `len` px long, falling `drop` px on the way. Called every frame while it blows. */
+  breath(x: number, y: number, a: number, len: number, drop: number, dt: number, k = 1, z = 1) {
+    const q = Math.random, n = dt * 75 * k, N = Math.floor(n) + (q() < n % 1 ? 1 : 0); for (let i = 0; i < N; i++) { const b = a + (q() - 0.5) * 0.3, life = 0.34 + q() * 0.12, v = len / life * (0.8 + q() * 0.3); this.spawn({ k: 'fire', x: x + Math.cos(a) * 6, y: y + Math.sin(a) * 6, vx: Math.cos(b) * v, vy: Math.sin(b) * v + drop / life, life, s0: 13 * z, s1: (44 + q() * 26) * z, rot: q() * 6.28, spin: (q() - 0.5) * 7, a: 0.95 }); }
+    if (q() < dt * 26 * k) { const s = len * (0.7 + q() * 0.3); this.spawn({ k: 'smoke', x: x + Math.cos(a) * s, y: y + Math.sin(a) * s + drop, vx: (q() - 0.5) * 30, vy: -24 - q() * 20, life: 1 + q() * 0.6, s0: 20 * z, s1: 58 * z, rot: q() * 6.28, spin: q() - 0.5, a: 0.34, col: '#332e2b' }); }
+    if (q() < dt * 40 * k) { const s = len * q(), b = q() * 6.28; this.spawn({ k: 'streak', x: x + Math.cos(a) * s, y: y + Math.sin(a) * s + drop * (s / len), vx: Math.cos(b) * 120, vy: Math.sin(b) * 120 - 50, life: 0.3 + q() * 0.3, s0: 2.4, s1: 1, drag: 1.6, col: '#ffb040' }); }
+    this.spawn({ k: 'glow', x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 14, life: 0.05, s0: 60 * z, s1: 70 * z, col: '#ff8a2a', a: 0.5 * z });
+  }
   /** Animated flames + smoke on a burning enemy. Called per frame while it burns. */
   burn(x: number, y: number, w: number, h: number, dt: number, k = 1) {
     if (this.burns >= (this.cap <= 260 ? 8 : 32)) return;
