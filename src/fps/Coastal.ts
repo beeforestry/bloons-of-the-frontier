@@ -49,14 +49,14 @@ export function meadow(map: MapDef, photo: T.Texture, tier: 0 | 1 | 2, skip?: (p
     `);
   };
   mat.customProgramCacheKey=()=> 'meadow-'+radius;
-  const span=Math.ceil(radius/step), mesh=new T.InstancedMesh(geo,mat,(2*span+1)**2);
-  mesh.receiveShadow=true; mesh.name='coastal-grass'; mesh.frustumCulled=false; mesh.count=0;
+  const span=Math.ceil(radius/step), mesh=new T.Group(); mesh.name='coastal-grass'; let planted=false;
+  // t290: a disk around you and a ring of slices, each drawn only when it is in view
+  const SL=12, IN=3.5, parts=Array.from({length:SL+1},(_,i)=>{ const n=Math.ceil((i ? Math.PI*(radius**2-IN**2)/SL : Math.PI*IN*IN)/step**2*1.15+3*radius/step), m=new T.InstancedMesh(geo,mat,n); m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(n*3),3); m.receiveShadow=true; m.name='coastal-grass'; m.frustumCulled=false; m.count=0; m.visible=false; mesh.add(m); return {m,n,box:new T.Box3()}; });
   const dummy=new T.Object3D(), tint=new T.Color();
   const w=Math.ceil(map.width*scale), h=Math.ceil(map.height*scale);
   let pixels: Uint8ClampedArray | undefined, tx=Infinity,tz=Infinity;
   // the next patch is written into spare arrays over a dozen frames, then swapped in at once (no hitch while you run)
   const cap=(2*span+1)**2, mats=new Float32Array(cap*16), cols=new Float32Array(cap*3), ROWS=Math.ceil((2*span+1)/12);
-  mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(cap*3),3);
   let row=Infinity, made=0, prev=0;
   function tick(eye: T.Vector3, time: number) {
     clock.value=time;
@@ -69,12 +69,17 @@ export function meadow(map: MapDef, photo: T.Texture, tier: 0 | 1 | 2, skip?: (p
     }
     const cx=Math.round(eye.x/2)*2, cz=Math.round(eye.z/2)*2;
     if (row>span) { if (cx===tx && cz===tz) return; tx=cx; tz=cz; row=-span; made=0; }
-    const now=performance.now(), whole=mesh.count===0 || now-prev>90; prev=now; // first patch and slow frames: all of it now
+    const now=performance.now(), whole=!planted || now-prev>90; prev=now; // first patch and slow frames: all of it now
     fill(tx,tz,row,whole ? span : Math.min(span,row+ROWS-1));
     row=whole ? Infinity : row+ROWS; if (row<=span) return;
-    const im=mesh.instanceMatrix, ic=mesh.instanceColor!; (im.array as Float32Array).set(mats.subarray(0,made*16)); (ic.array as Float32Array).set(cols.subarray(0,made*3));
-    im.clearUpdateRanges(); im.addUpdateRange(0,made*16); ic.clearUpdateRanges(); ic.addUpdateRange(0,made*3); mesh.count=made;
-    im.needsUpdate=true; ic.needsUpdate=true;
+    for (const p of parts) { p.m.count=0; p.box.makeEmpty(); }
+    for (let k=0; k<made; k++) {
+      const q=k*16, x=mats[q+12], y=mats[q+13], z=mats[q+14], dx=x-tx, dz=z-tz, p=parts[dx*dx+dz*dz<IN*IN ? 0 : 1+Math.min(SL-1,Math.floor((Math.atan2(dz,dx)/(2*Math.PI)+.5)*SL))], n=p.m.count; if (n>=p.n) continue;
+      p.m.count++; const M=p.m.instanceMatrix.array as Float32Array, C=p.m.instanceColor!.array as Float32Array; for (let a=0;a<16;a++) M[n*16+a]=mats[q+a]; for (let a=0;a<3;a++) C[n*3+a]=cols[k*3+a];
+      const b=p.box; if (x<b.min.x) b.min.x=x; if (y<b.min.y) b.min.y=y; if (z<b.min.z) b.min.z=z; if (x>b.max.x) b.max.x=x; if (y>b.max.y) b.max.y=y; if (z>b.max.z) b.max.z=z;
+    }
+    for (const {m,box} of parts) { box.expandByScalar(.8); m.visible=m.count>0; if (!m.count) continue; const im=m.instanceMatrix, ic=m.instanceColor!; im.clearUpdateRanges(); im.addUpdateRange(0,m.count*16); ic.clearUpdateRanges(); ic.addUpdateRange(0,m.count*3); im.needsUpdate=true; ic.needsUpdate=true; }
+    planted=true;
   }
   function fill(cx: number, cz: number, j0: number, j1: number) {
     const px8=pixels!;
@@ -100,7 +105,7 @@ export function meadow(map: MapDef, photo: T.Texture, tier: 0 | 1 | 2, skip?: (p
     }
   }
   /** The ground changed (a crater): plant this patch again. */
-  return {mesh,tick,redo(){ if (row>span) tx=Infinity; else row=-span, made=0; }};
+  return {mesh,tick,view(sees: (b: T.Box3) => boolean){ for (const p of parts) p.m.visible=p.m.count>0 && sees(p.box); },redo(){ if (row>span) tx=Infinity; else row=-span, made=0; }};
 }
 
 // The kites are decorative and confined to the open esplanade.

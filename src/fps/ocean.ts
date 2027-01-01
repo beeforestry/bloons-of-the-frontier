@@ -52,7 +52,7 @@ function oceanGeo(size: number, n: number, inner: number, f: number): THREE.Buff
   const spc = (k: number) => Math.max(cs[Math.min(n, k + 1)] - cs[k], cs[k] - cs[Math.max(0, k - 1)]);
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const k = j * (n + 1) + i; pos.set([cs[i], 0, cs[j]], k * 3); sp[k] = Math.max(spc(i), spc(j)); }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aSp', new THREE.BufferAttribute(sp, 1)); g.setIndex(idx);
+  const g = new THREE.BufferGeometry(); g.userData.cs = cs; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aSp', new THREE.BufferAttribute(sp, 1)); g.setIndex(idx);
   g.computeBoundingSphere(); if (g.boundingSphere) g.boundingSphere.radius += 2;
   return g;
 }
@@ -154,7 +154,7 @@ void main() {
   #include <fog_fragment>
 }`;
 
-export type OceanInfo = { mode: OceanMode; kind: OceanKind; waves: number; amp: number; verts: number; grid: number; fine: number; shoreCells: number; foamCells: number; time: number; near: number };
+export type OceanInfo = { mode: OceanMode; kind: OceanKind; waves: number; amp: number; verts: number; grid: number; fine: number; shoreCells: number; foamCells: number; time: number; near: number; /** in the whole sheet */ tris: number };
 
 export class Ocean {
   readonly mesh: THREE.Mesh; readonly mat: THREE.ShaderMaterial; readonly info: OceanInfo;
@@ -182,15 +182,30 @@ export class Ocean {
       uCliff: { value: P.cliff }, uCaps: { value: P.caps }, uDetail: { value: P.detail },
     };
     this.mat = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u }, vertexShader: VERT, fragmentShader: FRAG, fog: true, transparent: true });
-    this.mesh = new THREE.Mesh(oceanGeo(size, this.sizes[mode], Math.max(mapW, mapD) * 0.5 + 45, 0.75), this.mat);
+    this.whole = oceanGeo(size, this.sizes[mode], Math.max(mapW, mapD) * 0.5 + 45, 0.75); this.mesh = new THREE.Mesh(this.whole, this.mat); this.mesh.layers.disableAll(); // (its tiles are drawn, not the sheet itself)
     this.mesh.position.set(mapW / 2, level, mapD / 2); this.mesh.name = 'sea'; this.mesh.userData.ocean = true; this.mesh.frustumCulled = false;
-    this.info = { mode, kind, waves: 0, amp: 0, verts: 0, grid: 0, fine: 0, shoreCells: 0, foamCells: 0, time: 0, near: 0 };
-    this.setMode(mode, true);
+    this.info = { mode, kind, waves: 0, amp: 0, verts: 0, grid: 0, fine: 0, shoreCells: 0, foamCells: 0, time: 0, near: 0, tris: 0 };
+    this.setMode(mode, true); this.cut();
   }
+  // t290: the sheet in tiles, so that only the ones in view are drawn, without the squares that lie under solid land (on El Morro that is most of them)
+  private tiles: { mesh: THREE.Mesh; box: THREE.Box3 }[] = []; private whole: THREE.BufferGeometry;
+  private cut() {
+    for (const t of this.tiles) { this.mesh.remove(t.mesh); } const g = this.whole, cs = g.userData.cs as number[], n = cs.length - 1, T = n < 60 ? 1 : 4, ox = this.mapW / 2, oz = this.mapD / 2, idx: number[][] = Array.from({ length: T * T }, () => []); this.tiles = []; this.info.tris = 0;
+    const dry = cs.map((z) => cs.map((x) => { const X = x + ox, Z = z + oz; return X >= 0 && Z >= 0 && X <= this.mapW && Z <= this.mapD ? this.waterDist(X, Z) : 0; }));
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const s = Math.max(cs[i + 1] - cs[i], cs[j + 1] - cs[j]); if (s < 4 && Math.min(dry[j][i], dry[j][i + 1], dry[j + 1][i], dry[j + 1][i + 1]) > 4 + 2 * s) continue;
+      const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx[Math.floor((j * T) / n) * T + Math.floor((i * T) / n)].push(a, c, b, b, c, d);
+    }
+    for (const l of idx) {
+      if (!l.length) continue; const q = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3(), p = g.attributes.position; for (const k of l) box.expandByPoint(v.fromBufferAttribute(p as THREE.BufferAttribute, k)); box.translate(this.mesh.position); box.min.x -= 3; box.min.z -= 3; box.min.y -= 3; box.max.x += 3; box.max.z += 3; box.max.y += 3; // (the waves move it about)
+      for (const k of ['position', 'aSp']) q.setAttribute(k, g.attributes[k]); q.setIndex(l); q.boundingSphere = g.boundingSphere; const m = new THREE.Mesh(q, this.mat); m.name = 'sea'; m.userData.ocean = true; m.frustumCulled = false; this.mesh.add(m); this.tiles.push({ mesh: m, box }); this.info.tris += l.length / 3;
+    }
+  }
+  view(sees: (b: THREE.Box3) => boolean) { for (const t of this.tiles) t.mesh.visible = sees(t.box); }
   /** Switch quality: low = coarse grid, no vertex waves, single normal sample, no crest caps. */
   setMode(mode: OceanMode, first = false) {
     if (!first && mode === this.info.mode) return;
-    if (!first) { const old = this.mesh.geometry; this.mesh.geometry = oceanGeo(this.size, this.sizes[mode], Math.max(this.mapW, this.mapD) * 0.5 + 45, 0.75); old.dispose(); }
+    if (!first) { const old = [this.whole, ...this.tiles.map((t) => t.mesh.geometry)]; this.mesh.geometry = this.whole = oceanGeo(this.size, this.sizes[mode], Math.max(this.mapW, this.mapD) * 0.5 + 45, 0.75); this.cut(); for (const g of old) g.dispose(); }
     const low = mode === 'low';
     const mir = !low && this.mat.defines.OCEAN_MIRROR; this.mat.defines = low ? { OCEAN_LOW: 1 } : mir ? { OCEAN_MIRROR: 1 } : {}; this.mat.needsUpdate = true;
     this.mat.uniforms.uAmp.value = low ? 0 : 1;
@@ -208,7 +223,7 @@ export class Ocean {
       if (depth[k] > 0 && dL[k] <= cell * 1.5) shore++;
       if (depth[k] > 0 && dL[k] < this.preset.breakW) foam++;
     }
-    this.sprayFrom(depth, dL);
+    this.sprayFrom(depth, dL); this.cut();
     this.shoreTex.needsUpdate = true; this.info.shoreCells = shore; this.info.foamCells = foam; this.info.fine = fine ? 1 : 0;
   }
   /** Spray sites: water cells next to land that rises steeply above sea level, seaward normal from the

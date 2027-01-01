@@ -221,7 +221,7 @@ export function fortMesh(f: FortGrid, ground: THREE.Texture, S: number, mapW: nu
     if (M1 && M2) { geo.setAttribute('aM1', new THREE.BufferAttribute(M1, 4)); geo.setAttribute('aM2', new THREE.BufferAttribute(M2, 2)); }
     geo.setIndex(new THREE.BufferAttribute(n < idx.length ? idx.slice(0, n) : idx, 1));
     if (cw) { const w = new Float32Array(rN * cN); let any = false; for (let r = 0; r < rN; r++) for (let c = 0; c < cN; c++) if ((w[r * cN + c] = cw[(r0 + r) * cols + c0 + c]) > 0) any = true; if (any) { moved += displace(geo, w, step === 1 ? 0.42 : 0.95); n = geo.index!.count; } }
-    geo.computeBoundingSphere(); geo.computeBoundingBox();
+    geo.computeBoundingSphere(); geo.computeBoundingBox(); geo.userData.cols = cN; geo.userData.rows = rN; // t290: a grid, see groundLod.ts
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = true; m.name = 'fort3d_chunk'; grp.add(m); tris += n / 3;
   }
   grp.userData.verts = cols * rows; grp.userData.tris = tris; grp.userData.chunks = grp.children.length;
