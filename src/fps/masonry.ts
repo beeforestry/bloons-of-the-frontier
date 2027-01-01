@@ -91,22 +91,24 @@ export const wallLight = (k: string) => `reflectedLight.indirectDiffuse *= mix(v
  *  `world`: laid out by world position and normal, for merged boxes and slabs.
  *  t213: lit exactly like the lidar walls. As plain standard materials they took the photo sky instead of the hemisphere light, and at night the
  *  rebuilt faces stood out yellow between blue walls. */
-export function masonrySkin<M extends THREE.MeshStandardMaterial>(m: M, o: { gain?: number; world?: boolean } = {}): M {
+export function masonrySkin<M extends THREE.MeshStandardMaterial>(m: M, o: { gain?: number; world?: boolean; /** a stone of its own on the same lighting (world layout only): GLSL that leaves its relief in ntWS, and the call that returns the colour */ own?: { key: string; glsl: string; call: string; uniforms: Record<string, THREE.IUniform> } } = {}): M {
   const prev = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m), gain = (o.gain ?? 1).toFixed(3);
   m.onBeforeCompile = (sh, r) => {
     const tier = groundTier(); if (!tier) { prev.call(m, sh, r); return; }
-    Object.assign(sh.uniforms, ntUniforms(), msUniforms()); sh.uniforms.t_pl = { value: skinTex('mr_ochre') };
+    Object.assign(sh.uniforms, ntUniforms(), msUniforms()); if (o.own) Object.assign(sh.uniforms, o.own.uniforms); else sh.uniforms.t_pl = { value: skinTex('mr_ochre') };
     const io = o.world ? 'varying vec3 vMsN; varying vec3 vMsW;' : 'varying vec3 vMsW; varying vec2 vUD;';
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + io + (o.world ? '' : ' attribute vec2 aUD;'))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMsW = (modelMatrix * vec4(transformed, 1.0)).xyz; ' + (o.world ? 'vMsN = mat3(modelMatrix) * objectNormal;' : 'vUD = aUD;'));
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n#define GRICH ${tier}\n${io}\nuniform sampler2D t_pl;` + NT_GLSL + msGlsl(true) + ASHLAR_GLSL + MASONRY_GLSL)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n#define GRICH ${tier}\n${io}\n${o.own ? '' : 'uniform sampler2D t_pl;'}` + NT_GLSL + msGlsl(true) + (o.own ? o.own.glsl : ASHLAR_GLSL + MASONRY_GLSL))
       .replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${wallLight('1.0')} reflectedLight.directSpecular *= 0.0;`)
-      .replace('#include <map_fragment>', `ntBegin(vMsW);\n{\n vec3 wx = dFdx(vMsW), wy = dFdy(vMsW);` + (o.world ? `
+      .replace('#include <map_fragment>', `ntBegin(vMsW);\n{\n vec3 wx = dFdx(vMsW), wy = dFdy(vMsW);` + (o.own ? `
+  vec3 n = normalize(vMsN);
+  diffuseColor.rgb = ${o.own.call};` : o.world ? `
   vec3 n = normalize(vMsN); float ld = 2.5 + 5.0 * ntN(vMsW.xz / 2.7);
   diffuseColor.rgb = (abs(n.y) > 0.7 ? masonry(vMsW.xz, wx.xz, wy.xz, 40.0, 5.0) : masonryAt(vMsW, wx, wy, n.xz, 40.0, ld)) * ${gain};` : `
   diffuseColor.rgb = masonry(vMapUv * 3.4, dFdx(vMapUv) * 3.4, dFdy(vMapUv) * 3.4, vUD.x, vUD.y) * ${gain};`) + `\n ntDH += ntWS;\n}`);
     sh.fragmentShader = ntBumpChunk(sh.fragmentShader);
   };
-  m.customProgramCacheKey = () => { const t = groundTier(); return t ? `masonry${t}|${o.world ? 'w' : 'u'}|${gain}` : key(); };
+  m.customProgramCacheKey = () => { const t = groundTier(); return t ? `masonry${t}|${o.own?.key ?? (o.world ? 'w' : 'u')}|${gain}` : key(); };
   m.needsUpdate = true; return m;
 }

@@ -22,10 +22,10 @@ towers, farm Credits, and use a Farmhand worker to **Organize Farms** into a tig
 `npm run build` writes a static `dist/` that works from any path (`base: './'`), so it can be dropped into any static host. Serve it over http(s), e.g. `npx serve dist` or `python3 -m http.server -d dist`. For a double-click build, `npm run single` packs everything (JS, CSS, art, fonts) into one self-contained HTML that runs from `file://`.
 GitHub Pages: the live site is served from the `gh-pages` branch (a `BASE=/bloons-of-the-frontier/ npm run build` of `dist/`). An Actions workflow that does this on every push is ready in `docs/pages-workflow.yml`: move it to `.github/workflows/` to switch Pages to "GitHub Actions" (pushing workflow files needs a token with the `workflow` scope).
 
-## Title screen and main menu (t277, t281)
+## Title screen and main menu (t277, t281, t284)
 
-- One calm picture: a monkey in a straw pava on El Cañuelo's old wall with a lantern and a balloon, El Morro across the water. The name hangs in the sky and the buttons are painted boards on ropes.
-- `index.html` (`#menu`), `src/ui/mainMenu.ts` (title, glitter on the sea, drifting clouds, petals, balloons to pop), `src/ui/menu.css` (all its looks; `--wt` is where the wall's top edge stands on the screen). Without WebGL, on a slow device or with reduced motion it is a still picture.
+- One clean daytime picture with a battle in it: a monkey in a straw pava on El Cañuelo's old wall with a lantern and a balloon, the Anti-Tank Trooper behind it, and El Morro across the water, its walls full of troops, with the Hive Leviathan, the Dreadnought, a Bile Titan and bugs coming out of the sea. The name hangs in the sky and the buttons are painted boards on ropes.
+- `index.html` (`#menu`), `src/ui/mainMenu.ts` (title, glitter on the sea, drifting clouds, petals, balloons to pop), `src/ui/menuBattle.ts` (the shots, shells, flak and rockets on one canvas; its places come from the `_points.json` that `coast.py` writes), `src/ui/menu.css` (all its looks; `--wt` is where the wall's top edge stands on the screen). Without WebGL, on a slow device or with reduced motion it is a still picture.
 - Art: `sh art_src/menu/all.sh <folder>` makes it from the game's own models. A changed picture needs a new file name.
 - The title shows once per visit, never on an invitation or direct link; `?title` always shows it. Test: `npm run test:title`.
 
@@ -433,6 +433,16 @@ final post pass.
 - The chunk patches are global to three.js, so they are restored when first person exits.
 - Toggles: `?grade=0` (all off, the old look), `?lens=0` (no vignette, grain or CA), `?aerial=0` (stock fog).
   Test and A/B shots: `node tests/shots_look.mjs [--quick]` (images in `screenshots/look/`).
+
+## El Morro's front gate and its bridge
+
+- **The gate.** The plain arch on the land front is now the real classical gate (`src/fps/morroGate.ts`): two pairs of Tuscan columns on pedestals, a flat arch, an entablature with rosettes, triglyphs and dentils, a pediment, and the crowned coat of arms in white stone. Modelled after photos of the place; the photos are not shipped, geometry and stone shader are original.
+- **The bridge.** A level stone bridge on seven round arches crosses the dry moat from the esplanade to the gate: thick parapets you can hop over, worn grey slabs over old brick, drains, iron grilles. Two outer arches are open to the south moat. Steps lead up to the lawn on the right, which a dark wall holds up beside the gate.
+- **The tunnel** behind the gate is vaulted all the way. The deck carries on over it (`PASSAGES.roof`), above the Sally Port barricade, which only stops whoever is down in the tunnel (`overRoof` in `src/data/terrain.ts`).
+- **Two heights.** `gateHeights` sets `f.h` (walking, navmesh, bots) to the deck and `f.vis` (drawn) to the moat's floor under the arches. There is no walking under the bridge, so every arch has a grille or a wall where the height field stops you: no invisible walls.
+- **Lanterns.** Nine iron lanterns (`gateLamps`) come on at night: both ends of the bridge, the steps, the gate's mouth and its vault. They join `NightGlow`, and what each one lights is the gate's own triangles on the side that faces it, so the light wraps round the columns without real lights.
+- **Stone.** `masonrySkin(..., { own })` puts another stone on the fort walls' lighting. All of the gate's stones share one program (`gateStone`: joints, ochre, black algae and lime per material).
+- **Test.** `npm run test:reach`, `test:morro`, `test:nav`.
 
 ## Fort and island floors restored (t172)
 
@@ -960,6 +970,15 @@ Graphics menu, *Camera*: *Film look* (Natural, Blockbuster, Postcard, Old film, 
 
 ### Puddles that mirror the world (t281)
 Puddles already showed the photographed sky; now walls, towers, hills and whoever stands by them are in there too (screen-space reflections, High and Ultra; Graphics menu: *Puddle reflections*). `groundTex.ts` writes how much of a puddle a pixel is into the picture's alpha, and `cinePass.ts` walks a ray through the depth picture from those pixels only. What is off the screen can't be mirrored: the sky stays there. Needs *Ambient occlusion* for the depth picture. Test: `tests/e2e_puddles.mjs [morro|tropical]`.
+
+### Feet on the hill (t284)
+
+In first person, bodies used to stand level whatever the ground did, so on a ramp or a dune half their feet hung in the air.
+`src/fps/footing.ts` measures how steep the ground is under every body near the camera (four heights around it, and only after it moved; walls and
+ledges don't count). Beasts lean with the hill. Whoever walks on two legs with joints stays upright: the slope goes into the leg solver in
+`trooper3d.ts` (two-bone IK in the vertex shader, packed into `aStep.zw`), so each boot lands on the ground under it, the sole lies along the hill
+and the hips sink just enough for the lower foot to reach. `npx tsx tests/walk_gait.ts` checks it in numbers for all 29 bodies,
+`node tests/e2e_footing.mjs morro|tropical` in the game.
 
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.

@@ -86,6 +86,8 @@ class Ground {
   private levels() { const R = this.roof, m = this.ov.g.map; if (!R) return; for (const p of this.ov.players) { const u = p.unit; if (u?.alive && !inRoof(R, u.x, u.y)) this.up.set(u, floorH(m, u.x, u.y) > R.h - 2); } }
   /** At a spot on / under the roof: the level of the survivor nearest to it. */
   private over(p: Vec) { let up = false, bd = Infinity; for (const q of this.ov.players) { const u = q.unit; if (!u?.alive) continue; const d = D(u, p); if (d < bd) { bd = d; up = this.up.get(u) ?? false; } } return up; }
+  /** Is that one up on the roof? */
+  onTop(u: Unit) { return !!this.roof && inRoof(this.roof, u.x, u.y) && !!this.up.get(u); }
   /** Standing height at a point, on that level. */
   heightAt(x: number, y: number) { const R = this.roof; return R && inRoof(R, x, y) && this.over({ x, y }) ? R.h : floorH(this.ov.g.map, x, y); }
   at(p: Vec) { const i = Math.floor(p.x / this.cell), j = Math.floor(p.y / this.cell), k = i < 0 || j < 0 || i >= this.cols || j >= this.rows ? -1 : j * this.cols + i, a = this.above(k); return a >= 0 && this.over(p) ? a : k; }
@@ -119,7 +121,7 @@ class Ground {
     if (!this.stand(b)) return false;
     const d = this.height(b) - this.height(a); if (d > CLIMB.maxSlope * CLIMB.ahead) return false; // t209: down is always open: it jumps
     if (d < -2 && a < this.base && b < this.base && this.above(b) >= 0) return false; // from the deck you step onto the roof, not under it
-    if (!this.gates.length) return true;
+    if (!this.gates.length || (a >= this.base && b >= this.base)) return true; // on the roof you pass over a barricade
     const x = this.x(b), y = this.y(b); for (const q of this.gates) if (x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1) return !this.ov.gateBlocks(this.x(a), this.y(a), x, y);
     return true;
   }
@@ -422,7 +424,7 @@ export class Brain {
    *  its route says so (`leap`), never while dodging. */
   protected free(u: Unit, a: number, m: number = CLIMB.ahead, leap = false) {
     const g = this.g, L = this.px(m), x = u.x + Math.cos(a) * L, y = u.y + Math.sin(a) * L;
-    if (!g.walkable(x, y, u.x, u.y) || g.vines.blocks(x, y, u.x, u.y) || this.ov.gateBlocks(u.x, u.y, x, y)) return false;
+    if (!g.walkable(x, y, u.x, u.y) || g.vines.blocks(x, y, u.x, u.y) || (!this.ground()?.onTop(u) && this.ov.gateBlocks(u.x, u.y, x, y))) return false;
     const G = this.ground(); if (G && !leap && (!G.safe(G.at({ x, y })) || !G.safe(G.at({ x: (x + u.x) / 2, y: (y + u.y) / 2 }))) && G.safe(G.at(u))) return false;
     if (g.map.id !== 'morro' || !hasFine(g.map)) return true;
     const n = Math.max(1, Math.round(m / CLIMB.ahead)), H = (px: number, py: number) => G ? G.heightAt(px, py) : standH(g.map, px, py); let h = H(u.x, u.y);
