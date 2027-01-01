@@ -1,4 +1,4 @@
-"""python logo.py out.png px spp : the game's name as a thing in its own world. BALLOONS in cream enamel with two real balloons for its Os, FRONTIER in gun steel with brass edges,
+"""python logo.py out.png px spp : the game's name as a thing in its own world. BORIKÉN in cream enamel with a real balloon for its O, DEFENSE in sea-green enamel with brass edges,
 and one dark backing round all of it (made from the picture's own outline) so it reads over any sky. Letters: Lilita One (OFL), the font the game already uses."""
 import sys, os, math, random
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..', 'topdown'))
@@ -21,6 +21,8 @@ CRSIDE = mat('crside', '#7a3c12', 0.45, 0.6, var=0.3)
 SAND = mat('sand', '#ffdf9a', 0.3, 0.2, coat=1.0)
 STEEL = mat('steel', '#f4f9fb', 0.24, 0.8, coat=0.4, bump=0.05, dark='#5a4436', grad=(-1.15, -0.25, '#557585'))
 STSIDE = mat('stside', '#20282e', 0.45, 0.8, var=0.3)
+TEAL = mat('teal', '#8ff0e2', 0.22, 0.25, coat=1.0, bump=0.04, grad=(-1.12, -0.20, '#0c8f96'))
+TLSIDE = mat('tlside', '#0b3f47', 0.45, 0.5, var=0.3)
 BRASS = mat('brass', '#d9952c', 0.24, 1.0, var=0.2)
 def text(s, size, x, y, z, ext, bev, face, side, offset=0.0, rot=0.0, res=5):
     cu = bpy.data.curves.new('t', 'FONT'); cu.body = s; cu.font = F; cu.size = size; cu.extrude = ext; cu.bevel_depth = bev; cu.bevel_resolution = res; cu.offset = offset; cu.resolution_u = 16; o = bpy.data.objects.new('t', cu); sc.collection.objects.link(o)
@@ -41,9 +43,8 @@ def line(chars, size, y, gap, arc, ext, bev, face, side, rim=0.07, dx=0.0):
             px_, py_ = x - w[0], y + dy - rot * 0; text(c, size, px_, py_, 0, ext, bev, face, side, 0.0, rot); OUT.append((c, size, px_, py_, rot, rim))
         x += cw + gap
     return B, W
-B, W = line(['B', 'A', 'L', 'L', 'o', 'o', 'N', 'S'], 1.62, 0.16, 0.05, 0.16, 0.13, 0.045, CREAM, CRSIDE)
-w2 = width('FRONTIER', 1.0); _, W2 = line(list('FRONTIER'), 1.44, -1.13, 0.045, 0.12, 0.13, 0.042, STEEL, STSIDE, dx=0.34)
-for s_, x, y in (('OF', -3.13, -0.47), ('THE', -3.27, -0.90)): text(s_, 0.46, x + 0.0, y, 0.05, 0.05, 0.016, SAND, CRSIDE, 0, 0.10)
+B, W = line(['B', 'o', 'R', 'I', 'K', 'É', 'N'], 1.72, 0.20, 0.06, 0.16, 0.13, 0.045, CREAM, CRSIDE)
+_, W2 = line(list('DEFENSE'), 1.40, -1.10, 0.055, 0.12, 0.13, 0.042, TEAL, TLSIDE)
 for c, size, x, y, rot, rim in OUT:
     text(c, size, x, y, -0.16, 0.06, 0.03, BRASS, BRASS, 0.045, rot, 3)
 # the two balloons: the game's own red and blue
@@ -55,7 +56,7 @@ def balloon(c, r, col, lean):
     bm = bmesh.new(); bmesh.ops.create_cone(bm, segments=32, radius1=0.16 * r, radius2=0.06 * r, depth=0.22 * r, cap_ends=True); k = bpy.data.meshes.new('k'); bm.to_mesh(k); bm.free(); k.materials.append(m); ko = bpy.data.objects.new('k', k); sc.collection.objects.link(ko); ko.location = q; ko.rotation_euler = (-math.pi / 2, 0, lean); [setattr(p, 'use_smooth', True) for p in k.polygons]
     return q
 import numpy as np
-for (x, y, rot), col, lean in zip(B, ('#e0140c', '#0f5fd8'), (0.10, -0.10)): balloon((x, y + 0.66, 0.10), 0.535, col, lean)
+for (x, y, rot), col, lean in zip(B, ('#e0140c',), (0.08,)): balloon((x, y + 0.70, 0.10), 0.58, col, lean)
 # the studio: a sunset to mirror
 topcam.setup(px, spp, 6, 0); rig = bpy.data.objects['rig']; RL.daylight(sc, rig)
 for o in [o for o in bpy.data.objects if o.type == 'LIGHT']: bpy.data.objects.remove(o)
@@ -64,7 +65,7 @@ def area(loc, size, e, col, size_y=None):
 area((-5, 5, 6), 3, 620, (1.0, 0.80, 0.56)); area((6, 2, 4), 2.5, 260, (1.0, 0.52, 0.22)); area((0, -6, 5), 5, 170, (0.42, 0.66, 0.95)); area((0, 7, 3), 8, 260, (1, 0.9, 0.78), 0.8)
 w = sc.world.node_tree.nodes['Background']; w.inputs[1].default_value = 0.55
 c = sc.camera; c.parent = None; c.data.type = 'PERSP'; c.data.lens = 85; c.location = (0, -1.6, 20.5); c.rotation_euler = (Vector((0, 0.10, 0)) - c.location).to_track_quat('-Z', 'Y').to_euler()
-sc.render.resolution_x = px; sc.render.resolution_y = int(px * 0.46); sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'; sc.view_settings.exposure = -0.15; sc.cycles.max_bounces = 6; sc.cycles.denoising_quality = 'HIGH'
+sc.render.resolution_x = px; sc.render.resolution_y = int(px * 0.56); sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'; sc.view_settings.exposure = -0.15; sc.cycles.max_bounces = 6; sc.cycles.denoising_quality = 'HIGH'
 sc.render.filepath = out; bpy.ops.render.render(write_still=True)
 # the backing: the outline of everything, grown evenly, with a thicker foot
 from PIL import Image; from scipy import ndimage as ND
