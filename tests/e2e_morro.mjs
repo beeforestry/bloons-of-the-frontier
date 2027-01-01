@@ -87,6 +87,9 @@ try {
   const out1 = await walk([2470, 1608], [2250, 1609], 9000, () => window.__overrun.state().players[0].unit.x < 2412);
   check(!out1, 'the Sally Port gate holds the tunnel shut');
   await E(() => window.__possess.cur.aimAt(2300, 1608, 37)); await pg.waitForTimeout(1500); await shot('sally_closed');
+  // the way in is clear as wide as its vault looks (1.25 m each side of an axis that runs a degree off; the map has a height every 0.5 m): no wall where none is seen
+  const shut = await E(() => { const c = window.__possess.cur, bad = []; for (let x = 2320; x <= 2430; x += 4) for (const s of [-10, 0, 10]) { const y = 1610 - (x - 2316) * 0.0183 + s, h = c.groundAt(x, y); if (h > 36) bad.push(`${x},${y.toFixed(0)}@${h.toFixed(1)}`); } return bad; });
+  check(!shut.length, `the tunnel's floor is as wide as its vault (${shut.slice(0, 4).join(' ') || 'clear'})`);
   // …but the deck over the tunnel passes above it: from the north deck onto the vault, west over the barricade to the back of the gate
   await E(() => window.__overrun.teleport(2455, 1560)); await pg.waitForTimeout(500);
   const over = await walk([2450, 1610], [2340, 1610], 20000, () => window.__overrun.state().players[0].unit.x < 2390), top = await E(() => window.__possess.cur.standAt(2395, 1610));

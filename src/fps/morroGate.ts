@@ -9,6 +9,7 @@ import { FORT, type FortGrid } from './morro3d';
 import { Merge, archPath, extrude, frame, notchShape, tex, weathered } from './morro93';
 import { ASHLAR_GLSL, masonrySkin } from './masonry';
 import { groundTier } from './groundDetail';
+import type { GlowLamp } from './nightGlow';
 
 /** Map px (0.125 m) and metres above the sea. `y` = the axis of the bridge and the gate; all `d..` are distances from it. */
 export const GATE = {
@@ -48,16 +49,18 @@ export function gateHeights(f: FortGrid & { vis?: Float32Array; gate?: boolean }
     const x = FORT.x0 + c * FORT.step, y = FORT.y0 + r * FORT.step, k = r * C + c, s = y - G.y, d = Math.abs(s); if (x < G.x0 - 8 || x > G.vault || d > 60) continue;
     const put = (v: number, seen = v) => { h[k] = v; vis[k] = seen; };
     if (x < G.x1 && d <= G.dOut) {
-      const stair = s > 0 && x >= G.steps[0] && x <= G.steps[1], under = x >= G.moat && x < G.x1 - 8 ? Math.min(fl, at(x, 1578)) : fl;
-      put(d < G.dIn || x < G.x0 + 8 ? fl : stair ? fl + (s - 16) * RISE : fl + G.parapet, stair ? fl - 0.3 : s === G.dOut && x >= G.lawn ? Math.max(fl, was[k]) : under);
+      const stair = s > 0 && x >= G.steps[0] && x <= G.steps[1], under = x >= G.moat && x < G.x1 - 8 ? Math.min(fl, at(x, 1578)) : fl - 0.08; // (the paving hides it)
+      put(d < G.dIn || x < G.x0 + 8 ? fl : stair ? fl + (s - 16) * RISE : fl + G.parapet, stair ? fl - (s < 20 ? 1.6 : 0.3) : s === G.dOut && x >= G.lawn ? (x >= G.retain[0] - 8 ? 36 : x > 2142 ? 36.2 : Math.max(fl, was[k])) : s >= 16 && x > 2128 ? fl - (s < 20 ? 1.6 : 0.1) : under); // (behind the arches' back wall: no cliff, no sand, at the lawn's edge)
     } else if (x < G.x1 && s > G.dOut && s <= 44 && x > 2142) { // the lawn comes up to the wall
       if (x >= G.steps[0] && x <= G.steps[1] && s <= 32) put(fl + (s - 16) * RISE, fl + (s - 16) * RISE - (s < 32 ? 0.25 : 0));
       else if (x >= G.retain[0]) put(Math.max(was[k], s < 30 ? 37 : 36.9)); else put(Math.max(was[k], 36.45));
     } else if (x >= G.x1 && x < G.back) { // the gate's own body
-      if (d < cut) { put(fl); continue; } // (the scan has the moat's floor under part of the arch)
+      if (d < cut) { put(fl, fl - 0.08); continue; } // paved: see `sill` (the scan has the moat's floor under part of the arch)
       if (d > G.dGate) continue;
-      put(x > G.slab && d <= G.dRoof ? G.roof : Math.max(was[k], fl + G.cornice - 0.05), d <= G.dRoof ? fl : Math.min(was[k], s < 0 ? 32 : 35.6));
-    } else if (x >= G.back && d <= G.dRoof) { vis[k] = Math.min(h[k], fl); if (d >= cut) h[k] = Math.min(h[k], G.roof); }
+      put(x > G.slab && d <= G.dRoof ? G.roof : Math.max(was[k], fl + G.cornice - 0.05), d <= G.dRoof ? fl - 0.08 : Math.min(was[k], s < 0 ? 32 : 35.6));
+    } else if (x >= G.back && d <= G.dRoof) { vis[k] = Math.min(h[k], fl);
+      if (Math.abs(s + (x - G.x1) * 0.0183) < 14.2) { if (h[k] > fl + 0.5) h[k] = fl; } // as wide as the vault that is seen, which runs a degree off the axis: no wall where there is none
+      else if (d >= cut) h[k] = Math.min(h[k], G.roof); }
   }
 }
 
@@ -142,6 +145,39 @@ function arms(add: (g: THREE.BufferGeometry) => void, low: boolean) {
   add(ball(0, 1.97, 0.1, 0.05, 0.05, 0.05, 0, 7)); add(box(-0.016, 0.016, 2, 2.14, 0.08, 0.12)); add(box(-0.05, 0.05, 2.06, 2.09, 0.08, 0.12));
 }
 
+/** The lamp posts by the gate stand this far (m) in front of it, clear of the columns' pedestals. */
+const LAMP_IN = 1.72;
+/** Iron lanterns: on the parapets' end posts (both ends of the bridge, and by the steps), one in the mouth of the gate, two in its vault.
+ *  What they light is the gate itself (`gate` = what morroGate built): its own triangles in reach, on the side that faces the lamp. */
+export function gateLamps(f: FortGrid & { vis?: Float32Array }, S: number, gate: THREE.Object3D): GlowLamp[] {
+  const G = GATE, fl = G.floor, zc = G.y * S, zr = ((G.dIn + G.dOut) / 2) * S, X1 = G.x1 * S, out: GlowLamp[] = [];
+  const solid: THREE.BufferGeometry[] = []; gate.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) solid.push(m.geometry); }); // (built in world space, no index)
+  const lit = (l: THREE.Vector3, R: number) => {
+    const P: number[] = [], N: number[] = [], F: number[] = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), t = new THREE.Triangle(a, b, c), q = new THREE.Vector3(), v = [a, b, c];
+    for (const g of solid) { const p = g.attributes.position, n = g.attributes.normal;
+      for (let i = 0; i < p.count; i += 3) {
+        if (n.getY(i) > 0.99 && Math.abs(p.getY(i) - fl) < 0.06) continue; // the paving is in layers: one sheet lights it, see `deck`
+        const d = [0, 0, 0]; let on = false; for (let k = 0; k < 3; k++) { const w = v[k].fromBufferAttribute(p, i + k); d[k] = Math.max(0, Math.min(1, ((l.x - w.x) * n.getX(i + k) + (l.y - w.y) * n.getY(i + k) + (l.z - w.z) * n.getZ(i + k)) / 0.15)); on ||= d[k] > 0; }
+        if (!on || t.closestPointToPoint(l, q).distanceToSquared(l) > R * R) continue;
+        for (let k = 0; k < 3; k++) { P.push(v[k].x, v[k].y, v[k].z); N.push(n.getX(i + k), n.getY(i + k), n.getZ(i + k)); F.push(d[k]); }
+      } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('fade', new THREE.Float32BufferAttribute(F, 1)); g.userData.pull = 0.08; return g;
+  };
+  const deck = (x: number) => { const a = Math.max(G.x0 * S + 0.2, x - 7), b = Math.min((G.back + 3) * S, x + 7), L: THREE.BufferGeometry[] = [], add = (u: number, v: number, w: number) => { if (v > u) { const g = new THREE.PlaneGeometry(v - u, w).rotateX(-Math.PI / 2).translate((u + v) / 2, fl + 0.03, zc); g.userData.pull = 0.08; L.push(g); } };
+    add(a, Math.min(b, X1), 2 * G.dIn * S); add(Math.max(a, X1), b, 3.6); return L; };
+  /** the fort's own ground in a rectangle of map px */
+  const ground = (x0: number, x1: number, y0: number, y1: number) => { const s = FORT.step, nx = Math.round((x1 - x0) / s), ny = Math.round((y1 - y0) / s), g = new THREE.PlaneGeometry(nx * s * S, ny * s * S, nx, ny).rotateX(-Math.PI / 2), c = Math.round((x0 - FORT.x0) / s), r = Math.round((y0 - FORT.y0) / s), h = f.vis ?? f.h, p = g.attributes.position;
+    for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) p.setXYZ(k, (FORT.x0 + (c + i) * s) * S, h[(r + j) * FORT.cols + c + i] + 0.07, (FORT.y0 + (r + j) * s) * S);
+    g.computeVertexNormals(); g.userData.pull = 0.5; return g; };
+  const lamp = (p: THREE.Vector3, body: 'stand' | 'hang', power: number, R = 6.8, more: THREE.BufferGeometry[] = []) => out.push({ p, body, flame: true, power, surf: [lit(p, R), ...deck(p.x), ...more] });
+  const stand = (x: number, s: number, more?: THREE.BufferGeometry[]) => lamp(new THREE.Vector3(x, fl + 1.56, zc + s * zr), 'stand', 1.5, 6.8, more);
+  for (const s of [-1, 1]) { stand((G.x0 + 6) * S, s); stand(X1 - LAMP_IN, s); }
+  for (const x of G.steps) stand(x * S, 1, [ground(x - 52, x + 52, G.y + 24, G.y + 80)]);
+  const hang = (m: number, a: number, b: number) => { const x = X1 + m; lamp(new THREE.Vector3(x, fl + 3.25, zc - 0.0183 * m), 'hang', 1.2, 6.4, [ground(G.x1 + a / S, G.x1 + b / S, G.y - 16, G.y + 16)]); };
+  hang(0.5, 2.6, 5.6); hang(6.2, 2.6, 11.6); hang(10.2, 4.1, 15.6);
+  return out;
+}
+
 /** Everything that stands: call after gateHeights(). */
 export function morroGate(f: FortGrid, S: number): THREE.Group {
   const G = GATE, low = !groundTier(), grp = new THREE.Group(); grp.name = 'morro_gate';
@@ -210,12 +246,13 @@ export function morroGate(f: FortGrid, S: number): THREE.Group {
   const along = (p: [number, number][], x0: number, x1: number, z: number, mat: THREE.Material) => br(extrude(poly(p), x1 - x0).rotateY(Math.PI / 2).translate(x0, fl, z), mat);
   const rail = (x0: number, x1: number, side: number) => { const z = zc + side * ((G.dIn + G.dOut) / 2) * S; along(prof, x0, x1, z, M.bridge); for (let x = x0; x < x1 - 0.01;) { const e = x + 1.5 + rnd() * 0.9 > x1 - 0.7 ? x1 : x + 1.5 + rnd() * 0.9; along(cope.map(([a, b]) => [a, b + (b > 0.61 ? rnd() * 0.012 : 0)]), x + 0.006, e - 0.006, z, rnd() < 0.3 ? M.dressed : M.coping); x = e; } };
   const end = (x: number, side: number, w = 0.36) => { const z = zc + side * ((G.dIn + G.dOut) / 2) * S; br(box(x - w, x + w, fl - 0.1, fl + 1.02, z - w, z + w)); br(new THREE.ConeGeometry((w + 0.07) * Math.SQRT2, 0.24, 4, 1).rotateY(Math.PI / 4).translate(x, fl + 1.14, z), M.coping); };
+  for (const s of [-1, 1]) end(G.x1 * S - LAMP_IN, s);
   const pe = X1 - 0.98; rail((G.x0 + 6) * S, pe, -1); rail((G.x0 + 6) * S, G.steps[0] * S, 1); rail(G.steps[1] * S, pe, 1);
   for (const s of [-1, 1]) end((G.x0 + 6) * S, s); for (const x of G.steps) end(x * S, 1, 0.3);
   // steps up to the lawn, and the dark wall that holds it beside the gate
   { const [a, b] = G.steps, z0 = zc + 16 * S, n = 6, H = 16 * RISE, t = (16 * S) / n; for (let i = 0; i < n; i++) br(box(a * S, b * S, fl - 0.4, fl + (H * (i + 0.5)) / n + 0.02, z0 + i * t, z0 + (i + 1) * t + 0.02), M.coping);
     for (const x of [a * S - 0.2, b * S]) br(box(x, x + 0.2, fl - 0.4, fl + 0.98, zS, zS + 1.2), M.bridge);
-    const [c, d] = G.retain, zr = zc + 26 * S; br(box(c * S, d * S, fl - 0.3, fl + 1.5, zr, zr + 0.4), M.dark); br(box(c * S - 0.04, d * S, fl + 1.5, fl + 1.58, zr - 0.05, zr + 0.46), M.coping); br(box(c * S, c * S + 0.4, fl - 0.3, fl + 1.5, zr + 0.4, zr + 2.2), M.dark); }
+    const [c, d] = G.retain, zr = zc + 24.4 * S; br(box(c * S, d * S, fl - 0.3, fl + 1.5, zr, zr + 0.65), M.dark); br(box(c * S - 0.04, d * S, fl + 1.5, fl + 1.58, zr - 0.05, zr + 0.71), M.coping); br(box(c * S, c * S + 0.4, fl - 0.3, fl + 1.5, zr + 0.4, zr + 2.2), M.dark); }
   // the deck: old brick, and what is left of the grey slabs on top of it
   { const w = G.dIn * S, x0 = X0 + 0.2; br(new THREE.PlaneGeometry(X1 - x0 + 0.1, 2 * w).rotateX(-Math.PI / 2).translate((x0 + X1 + 0.1) / 2, fl - 0.02, zc), M.brick, 1.1);
     const nx = 24, nz = 4, px = (X1 - x0) / nx, pz = (2 * w) / nz, worn = (i: number, j: number) => Math.sin(i * 0.9 + j * 2.1) + Math.sin(i * 0.37 - j * 1.3) + (j === 1 || j === 2 ? 0.5 : -0.5) + (rnd() - 0.5) * 1.1;
@@ -226,6 +263,9 @@ export function morroGate(f: FortGrid, S: number): THREE.Group {
       side(-hx, -hz, hx, -hz); side(hx, -hz, hx, hz); side(hx, hz, -hx, hz); side(-hx, hz, -hx, -hz);
       br(new THREE.ShapeGeometry(poly(P)).rotateX(-Math.PI / 2).translate(cx, fl + 0.012 + rnd() * 0.006, cz), rnd() < 0.35 ? M.pave2 : M.pave, 2.5);
     } }
+  // sill: the paving goes on through the gate, slabs as wide as the way in
+  { const a = X1 - 1, b = (G.back + 3) * S, n = 4, l = (b - a) / n; br(new THREE.PlaneGeometry(b - a, 3.7).rotateX(-Math.PI / 2).translate((a + b) / 2, fl - 0.015, zc), M.brick, 1.1);
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) if (i * s !== 1) br(new THREE.PlaneGeometry(l - 0.03, 1.72).rotateX(-Math.PI / 2).translate(a + (i + 0.5) * l, fl + 0.02, zc + s * 0.88), i % 2 ? M.pave2 : M.pave, 2.5); }
   // two green bronze mortars on stone blocks, out on the lawn
   for (const [x, y] of [[2236, 1716], [2262, 1722]]) {
     const gy = f.h[Math.round((y - FORT.y0) / FORT.step) * FORT.cols + Math.round((x - FORT.x0) / FORT.step)], o = new THREE.Matrix4().makeTranslation(x * S, gy, y * S).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2 + 0.12)), a = (g: THREE.BufferGeometry, m: THREE.Material) => mg.add(g, m, 2.4, o);

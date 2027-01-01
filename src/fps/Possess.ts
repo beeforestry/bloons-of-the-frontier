@@ -164,7 +164,7 @@ import { sunLook, tintEnv } from './sunLook';
 import { gfxChunks, freeChunks } from './gfxChunks';
 import { startMapSynth, stopMapSynth, msTurn, msInfo } from './mapsynth';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
-import { morroGate, gateHeights } from './morroGate';
+import { morroGate, gateHeights, gateLamps } from './morroGate';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
 import { MuzzleFlash, Impacts } from './fx';
 import { CombatFeel } from './viewmodelAnim';
@@ -976,7 +976,7 @@ export class Possess {
     { const fs = f as typeof f & { slits?: boolean }; if (!fs.slits) { fs.slits = true; fillSlits(f); } } // once: the grid is kept, and by the next visit the passages are cut into it
     { const ps = morroPassages(f, S); setRoof(g.map.id, this.land.roof = PASSAGES.roof); this.scene.add(ps); this.solid(ps); } // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
     { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
-    { gateHeights(f); const gt = morroGate(f, S); this.scene.add(gt); this.wallObjs.push(gt); this.solid(gt); this.vm.gate = gt.userData.tris as number; } // the front gate, its tunnel and the bridge over the moat
+    { gateHeights(f); const gt = morroGate(f, S); this.scene.add(gt); this.wallObjs.push(gt); this.solid(gt); this.vm.gate = gt.userData.tris as number; this.glow?.add(...gateLamps(f, S, gt)); } // the front gate, its tunnel and the bridge over the moat
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
     const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis, ...this.landOpts }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);

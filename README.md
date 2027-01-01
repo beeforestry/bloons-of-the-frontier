@@ -421,6 +421,7 @@ final post pass.
 - **The bridge.** A level stone bridge on seven round arches crosses the dry moat from the esplanade to the gate: thick parapets you can hop over, worn grey slabs over old brick, drains, iron grilles. Two outer arches are open to the south moat. Steps lead up to the lawn on the right, which a dark wall holds up beside the gate.
 - **The tunnel** behind the gate is vaulted all the way. The deck carries on over it (`PASSAGES.roof`), above the Sally Port barricade, which only stops whoever is down in the tunnel (`overRoof` in `src/data/terrain.ts`).
 - **Two heights.** `gateHeights` sets `f.h` (walking, navmesh, bots) to the deck and `f.vis` (drawn) to the moat's floor under the arches. There is no walking under the bridge, so every arch has a grille or a wall where the height field stops you: no invisible walls.
+- **Lanterns.** Nine iron lanterns (`gateLamps`) come on at night: both ends of the bridge, the steps, the gate's mouth and its vault. They join `NightGlow`, and what each one lights is the gate's own triangles on the side that faces it, so the light wraps round the columns without real lights.
 - **Stone.** `masonrySkin(..., { own })` puts another stone on the fort walls' lighting. All of the gate's stones share one program (`gateStone`: joints, ochre, black algae and lime per material).
 - **Test.** `npm run test:reach`, `test:morro`, `test:nav`.
 
