@@ -1,5 +1,5 @@
 // First-person combat FX (procedural, no new art): a layered muzzle flash with a light pop,
-// ejected brass casings, bullet holes that fade on the ground and dust kicked up where a miss lands.
+// bullet holes that fade on the ground and dust kicked up where a miss lands.
 import * as THREE from 'three';
 import { muzzleStarCanvas } from '../core/combatFx';
 
@@ -65,35 +65,6 @@ export class MuzzleFlash {
     this.group.visible = true;
   }
   hide() { this.group.visible = false; }
-}
-
-// ---------------------------------------------------------------- brass casings (camera space)
-export class Casings {
-  readonly mesh: THREE.InstancedMesh;
-  private live: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; t: number }[] = [];
-  private d = new THREE.Object3D();
-  constructor(cap = 24) {
-    const geo = new THREE.CylinderGeometry(0.0055, 0.0055, 0.028, 8).rotateZ(Math.PI / 2);
-    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xd8a64a, metalness: 0.9, roughness: 0.28, emissive: 0x3a2508 }), cap);
-    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.layers.set(1);
-  }
-  /** Eject from the gun's port (camera space): up-right and a little back, spinning. */
-  eject(at: THREE.Vector3) {
-    if (this.live.length >= this.mesh.instanceMatrix.count) this.live.shift();
-    const r = Math.random;
-    this.live.push({ p: at.clone(), v: new THREE.Vector3(1.4 + r() * 0.8, 1.2 + r() * 0.6, 0.3 + r() * 0.4), r: new THREE.Euler(r() * 6, r() * 6, r() * 6), w: new THREE.Vector3(r() * 30 - 15, r() * 30 - 15, r() * 30 - 15), t: 0.55 });
-  }
-  update(dt: number) {
-    let n = 0;
-    for (const c of this.live) {
-      c.t -= dt; if (c.t <= 0) continue;
-      c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt);
-      c.r.x += c.w.x * dt; c.r.y += c.w.y * dt; c.r.z += c.w.z * dt;
-      this.d.position.copy(c.p); this.d.rotation.copy(c.r); this.d.updateMatrix(); this.mesh.setMatrixAt(n++, this.d.matrix);
-    }
-    this.live = this.live.filter((c) => c.t > 0);
-    this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true;
-  }
 }
 
 // ---------------------------------------------------------------- bullet holes + dust (world space)

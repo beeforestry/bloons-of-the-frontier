@@ -21,6 +21,7 @@ import { footprintNear } from '../data/osmBlocks';
 import { Blocks } from './blocks';
 import { Craters } from './craters';
 import { Tracks } from './tracks';
+import { Brass } from './casings';
 import { Crowds } from './crowd';
 import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
@@ -241,7 +242,7 @@ export class Game {
   /** Which blocks of every wall and structure still stand. */
   readonly blocks: Blocks;
   /** Holes that heavy explosions left in the ground. */
-  readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this);
+  readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this); /** t272: spent cartridge cases, only to look at */ readonly brass = new Brass(this);
   /** Keeps big groups from standing in each other. */
   readonly crowds = new Crowds(this);
   /** t80: parked world vehicles (enter / exit with F in first person). */
@@ -283,14 +284,15 @@ export class Game {
   towerVoice(tw: Tower): FpSfxName { return towerVoice(tw); }
   /** Tower shot sound: positional in first person (skipped for your own possessed tower), else on the map. */
   private towerShotSfx(tw: Tower, second = false) {
-    const own = !!tw.manual && tw.manual.pid === this.localPid, n = towerVoice(tw, second);
+    const own = !!tw.manual && tw.manual.pid === this.localPid, n = towerVoice(tw, second); this.brass.tower(tw, n, second);
     const lift = tw.data.id === 'unsc_beacon' ? 9.5 : 2.7;
     if (!this.sfx3d(n, tw.x, tw.y, lift, own && !second)) this.sfx2dFire(tw.data.id, tw.tier, n, tw.x, tw.y);
     if (tw.t.combat?.global && n === 'missile') this.noise('satlink', tw.x, tw.y, { lift: 6 }); // the shot across the whole map: the link comes first
   }
   /** Troop shot (AI, yours on the map, or a teammate possessing it). */
   private unitShotSfx(u: Unit, w: UnitTier['weapon'], ranged: boolean) {
-    this.noise(unitVoice(u, w, ranged), u.x, u.y, { lift: u.data.flies ? FLIGHT.m : u.data.vehicle ? 2.2 : 1.4, own: !!u.manual && u.manual.pid === this.localPid });
+    const n = unitVoice(u, w, ranged); this.brass.unit(u, n);
+    this.noise(n, u.x, u.y, { lift: u.data.flies ? FLIGHT.m : u.data.vehicle ? 2.2 : 1.4, own: !!u.manual && u.manual.pid === this.localPid });
   }
   /** t101: first-person audio (set by main.ts; null in headless tools). */
   fpAudio: FpAudio | null = null;
@@ -2196,7 +2198,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt); this.brass.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

@@ -881,6 +881,13 @@ An armoured armadillo of the hive that ducks behind his shell when shot from the
 - Co-op: the host says when he curls up, where he rolls and when he stops (`rol` in `Sync.ts`); guests roll him along the same line and hurt nobody.
 - Test, no browser needed: `npm run test:armadillo` (every mode, on both maps; `SEED=2` for other dice).
 
+### Spent brass (t272)
+Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
+- **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.
+- **How many**: at most about 50 new ones a second (20 on a phone) and 2400 kept (700); past that everybody's shots have the same chance to leave one. On the map only every second or third small one is drawn.
+- **Map**: `src/render/casingsFx.ts` paints one small sheet per kind in code (16 directions, lit by the map's sun). **First person**: `src/fps/casings3d.ts`, one draw call a kind plus one for the shadows, only what is near; your own start at the gun in your hands. Nothing to download.
+- Test, no browser needed: `npm run test:casings`.
+
 ### Mirror Stalker (t270)
 A double of one player that only moves while they look away. All of its rules and numbers are in `src/game/mirror.ts` (`MIRROR`).
 - **The hunt**: it picks one human survivor and starts about 50 m away, out of their sight. Every time it leaves their view it is suddenly closer (28% of the way each time), and keeps coming every 2.6 s while they don't look; never looking takes it about 22 s from there to the touch. It remembers how close it has been, so running away doesn't help. The touch takes a survivor down at once, whatever health, armour or shield; the usual rules follow (first fall: down and revivable).
