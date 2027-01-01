@@ -102,7 +102,7 @@ export class Enemy {
   /** t265 Mender Beetle: seconds to its next pulse, glands swelling now; and for everybody else: when one last healed it. */
   mendT = 1.2 + Math.random(); mending = false; mendedAt = -99;
   /** t269 Boulder Armadillo: the roll he is in the middle of, seconds to the next one, when he was last shot from the front and since when (game/roller.ts). */
-  /** t272 Cinderwyrm: what it is doing off its lane, metres over the ground, seconds to its next attack, landings its wounds have brought, attacks made (game/dragon.ts) */ drg: import('../game/dragon').Drake | null = null; drgH = 9; drgT = 4; drgN = 0; drgA = 0;
+  /** t272 Cinderwyrm: what it is doing off its lane, metres over the ground, seconds to its next attack, landings its wounds have brought, attacks made (game/dragon.ts) */ drg: import('../game/dragon').Drake | null = null; drgH = 9; /** t274: a small dragon's burst of fire */ puff: import('../game/dragon').Puff | null = null; drgT = 4; drgN = 0; drgA = 0;
   roll: import('../game/roller').Roll | null = null; /** t270: whom a Mirror Stalker hunts and what it knows (game/mirror.ts) */ mir: import('../game/mirror').Double | null = null; rollT = 2.5 + Math.random() * 2; duckAt = -99; duckFrom = -99;
   /** t265: a balloon: the layer a Mender can grow it back to (what it was, as long as nothing else came out of it), and layers grown back, which pay nothing a second time. */
   private whole: EnemyData; private grown = 0;
@@ -247,8 +247,9 @@ export class Enemy {
     if (d.id === 'bramble') g.vines.think(this, dt);
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);
     if (d.drake && g.drakes.lane(this, dt)) return; // t272
+    if (d.wyrm) g.drakes.wyrm(this, dt); // t274
     const eating = !!d.webber && g.webs.think(this, dt); if (d.webber && !eating) this.webChew = Math.max(0, this.webChew - dt);
-    const speedMul = (this.route && !this.ally ? g.vines.pace(this) : 1) * (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK * (d.roller ? g.rollers.pace(this) : 1);
+    const speedMul = (this.route && !this.ally ? g.vines.pace(this) : 1) * (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK * (d.roller ? g.rollers.pace(this) : 1) * (this.puff ? 0.45 : 1);
 
     // --- blocking by troops (ground only; Bile Titans stomp through)
     if (!d.flying && !this.leapAnim) {

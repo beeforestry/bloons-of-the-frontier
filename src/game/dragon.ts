@@ -1,6 +1,6 @@
 // t272: Cinderwyrm, the black dragon. It flies its lane too high to be blocked, and every few seconds leaves it: a strafing run that burns a
 // strip of ground (marked first), or a dive onto a tower. Landed it is at its strongest and at its weakest: it roars (towers and troops near it
-// stop for a moment), calls gargoyles, sweeps the field with fire, and every hit counts for more, until it takes off again.
+// stop for a moment), calls its young, sweeps the field with fire, and every hit counts for more, until it takes off again.
 // One state at a time, each a function of its own clock, so a guest who hears of a change (Sync 'drg') sees the same flight; who is hurt is decided by the host.
 import type { Game } from './Game';
 import type { Enemy } from '../entities/Enemy';
@@ -17,6 +17,15 @@ export const DRAKE = {
   /** what a hit is worth while it stands on the ground: its belly is open */ open: 1.5,
   /** burning ground: seconds, px between two patches, damage a second to who walks there */ burn: 4.5, gap: 40, hurt: 7,
 } as const;
+/** t274: its young. They keep to their lane and breathe a short burst at what is near it. k = metres a unit of the model; px on the map. */
+export interface Wyrm { k: number; /** m over the ground */ airM: number; /** seconds between two bursts, seconds of fire, reach, half angle, damage a tick */ every: number; burst: number; reach: number; half: number; dmg: number; /** sets the ground alight */ lights?: boolean; /** wing beats a second */ beat: number; /** scales, and wings (first person multiplies the model's own colours) */ skin: [number, number, number]; wing: [number, number, number] }
+export const WYRMS: Record<string, Wyrm> = {
+  /** Cinder Scout: small, fast, a quick spit of fire */ wyrm_scout: { k: 3.4, airM: 6, every: 3.4, burst: 0.5, reach: 135, half: 0.2, dmg: 3, beat: 2.3, skin: [3.4, 2.5, 1.7], wing: [1.5, 0.62, 0.08] },
+  /** Ember Spitter: a long burst, and the ground burns on */ wyrm_fire: { k: 4.6, airM: 6.5, every: 4.4, burst: 1, reach: 185, half: 0.24, dmg: 5, lights: true, beat: 1.7, skin: [5.2, 1.25, 0.8], wing: [1.6, 0.42, 0.05] },
+  /** Ironscale: slow, plated, shielded */ wyrm_iron: { k: 6, airM: 7, every: 4.8, burst: 0.8, reach: 155, half: 0.26, dmg: 6, beat: 1.25, skin: [2.5, 3.1, 3.9], wing: [0.75, 0.06, 0.07] },
+};
+/** One burst: seconds since it began, which way. */
+export interface Puff { t: number; a: number; tk: number; lit: number }
 export type DrakeState = 'aim' | 'run' | 'dive' | 'roar' | 'tell' | 'breath' | 'rise' | 'back';
 /** What it is in the middle of: t seconds of dur, from x0, y0 to x1, y1; a = where its fire goes; n = sweeps left. */
 export interface Drake { s: DrakeState; t: number; dur: number; x0: number; y0: number; x1: number; y1: number; a: number; n: number; tk: number; fell: number }
@@ -27,7 +36,7 @@ export const landed = (e: Enemy) => e.drg?.s === 'roar' || e.drg?.s === 'tell' |
 const turn = (a: number, to: number, k: number) => a + Math.atan2(Math.sin(to - a), Math.cos(to - a)) * k, ease = (k: number) => k * k * (3 - 2 * k);
 
 export class Drakes {
-  flames: Flame[] = []; /** test hooks */ stats = { runs: 0, dives: 0, roars: 0, breaths: 0, stunned: 0, burnt: 0, whelps: 0 }; private nextId = 1; private hurtT = 0;
+  flames: Flame[] = []; /** test hooks */ stats = { runs: 0, dives: 0, roars: 0, breaths: 0, stunned: 0, burnt: 0, whelps: 0, puffs: 0 }; private nextId = 1; private hurtT = 0;
   constructor(private g: Game) {}
   /** What is left of a hit (armour comes after). */
   guard(e: Enemy) { return landed(e) ? DRAKE.open : 1; }
@@ -56,8 +65,19 @@ export class Drakes {
     else if (d.s === 'rise') { g.fx({ kind: 'dust', x: e.x, y: e.y, r: 90, color: '#a8926a', dur: 0.7 }); g.shock(e.x, e.y, 200, 0.4); }
   }
   /** A guest hears from the host. */
-  told(e: Enemy, s: DrakeState | '', v: number[]) {
-    const [x, y, x1, y1, a, n, progress] = v; e.progress = progress; if (!s) { e.drg = null; return; } e.x = x; e.y = y; e.drg = { s, t: 0, dur: DUR[s], x0: x, y0: y, x1, y1, a, n, tk: 0, fell: 0 }; this.begin(e);
+  told(e: Enemy, s: DrakeState | '' | 'puff', v: number[]) {
+    const [x, y, x1, y1, a, n, progress] = v; if (s === 'puff') { if (e.data.wyrm) this.spit(e, a); return; } if (!e.data.drake) return; e.progress = progress; if (!s) { e.drg = null; return; } e.x = x; e.y = y; e.drg = { s, t: 0, dur: DUR[s], x0: x, y0: y, x1, y1, a, n, tk: 0, fell: 0 }; this.begin(e);
+  }
+
+  // ------------------------------------------------------------------ its young
+  private spit(e: Enemy, a: number) { e.puff = { t: 0, a, tk: 0, lit: 0 }; this.stats.puffs++; this.g.noise('h_flame', e.x, e.y, { lift: 6, rate: 1.7, k: 0.5 }); }
+  /** Once a step: they never leave their lane, and hang back a little while they breathe. */
+  wyrm(e: Enemy, dt: number) {
+    const g = this.g, W = WYRMS[e.data.id]; if (!W) return; if (e.ally) { e.puff = null; return; } const p = e.puff;
+    if (!p) { if ((e.drgT -= dt) > 0 || g.isClient || e.stunT > 0 || e.progress < 40) return; const o = g.nearestFriendly(e, W.reach * 0.9); if (!o) { e.drgT = 0.4; return; } e.drgT = W.every * (0.85 + Math.random() * 0.3); this.spit(e, Math.atan2(o.y - e.y, o.x - e.x)); g.netHook.onDrake?.(e); return; }
+    p.t += dt; if (W.lights && p.t > 0.35 && !p.lit) { p.lit = 1; this.light(e.x + Math.cos(p.a) * W.reach * 0.75, e.y + Math.sin(p.a) * W.reach * 0.75); }
+    if (!g.isClient && (p.tk -= dt) <= 0) { p.tk = DRAKE.tick; this.scorch(e, W.dmg, (o, r) => { const dx = o.x - e.x, dy = o.y - e.y, L = Math.hypot(dx, dy), q = Math.atan2(dy, dx) - p.a; return L < W.reach + r && (L < 24 || Math.abs(Math.atan2(Math.sin(q), Math.cos(q))) < W.half + r / L); }); }
+    if (p.t >= W.burst) e.puff = null;
   }
 
   // ------------------------------------------------------------------ the lanes
@@ -105,7 +125,7 @@ export class Drakes {
   private roar(e: Enemy) {
     const g = this.g, D = DRAKE; g.noise('roar_giant', e.x, e.y, { lift: 5, rate: 1.2 }); g.shake(16); g.shock(e.x, e.y, D.roarR * 1.5, 0.9); g.fx({ kind: 'ring', x: e.x, y: e.y, r: D.roarR, color: '#ff8a4a', dur: 0.8 });
     for (const t of g.towers) if (t.alive && dist(t, e) < D.roarR) { t.dazeT = D.stun; this.stats.stunned++; } for (const u of g.units) if (u.alive && !u.garrison && dist(u, e) < D.roarR) { u.dazeT = D.stun; this.stats.stunned++; }
-    if (g.isClient) return; const P = this.path(e), from = Math.max(0, e.progress - 150); for (let i = 0; i < D.whelps; i++) { const q = g.spawnEnemy('gargoyle', Math.min(P.length - 60, from + i * 16), (i - (D.whelps - 1) / 2) * 16, e.lane, e.hpMul); q.route = e.route; this.stats.whelps++; }
+    if (g.isClient) return; const P = this.path(e), from = Math.max(0, e.progress - 150); for (let i = 0; i < D.whelps; i++) { const q = g.spawnEnemy('wyrm_scout', Math.min(P.length - 60, from + i * 16), (i - (D.whelps - 1) / 2) * 16, e.lane, e.hpMul); q.route = e.route; this.stats.whelps++; }
   }
   /** Burn whoever `hit` says is in the fire. */
   private scorch(e: Enemy, n: number, hit: (o: Vec, body: number) => boolean) {

@@ -16,16 +16,16 @@ export const WAVES: WaveData[] = [
   W(170, ['pink', 10, 0.6, 0], ['lead', 4, 2.2, 3], ['brood', 2, 4, 6], ['warden', 4, 2, 8], ['gargoyle', 4, 1.2, 12], ['rift_carrier', 1, 1, 10]),
   W(180, ['yellow', 24, 0.35, 0], ['ceramic', 3, 2, 8], ['hunter', 10, 0.6, 5], ['ironback', 4, 2, 10], ['gargoyle', 6, 0.9, 6], ['apiarist', 2, 5, 4], ['bramble', 1, 1, 7], ['armadillo', 1, 1, 12]),
   W(200, ['bile_titan', 1, 1, 6], ['pink', 16, 0.45, 0], ['scavenger', 22, 0.25, 3], ['warden', 6, 1.5, 9], ['worm_swarm', 1, 1, 8], ['mender', 2, 5, 5]),
-  W(210, ['ceramic', 6, 1.4, 0], ['charger', 3, 3, 3], ['pink', 22, 0.3, 6], ['gargoyle', 8, 0.8, 4], ['ironback', 5, 1.6, 10], ['apiarist', 2, 5, 2], ['bramble', 1, 1, 8], ['rift_carrier', 1, 1, 6], ['armadillo', 2, 6, 7]),
-  W(220, ['boss_scarab', 1, 1, 12], ['lead', 8, 1.0, 0], ['brood', 3, 3, 3], ['hunter', 14, 0.5, 6], ['warden', 6, 1.4, 5], ['gargoyle', 6, 0.8, 9], ['mender', 2, 5, 6]),
-  W(230, ['pink', 32, 0.22, 0], ['charger', 4, 2, 4], ['ceramic', 8, 1.1, 8], ['ironback', 8, 1.2, 6], ['worm_swarm', 2, 4, 5], ['apiarist', 3, 4, 3], ['bramble', 1, 1, 6], ['armadillo', 2, 6, 9]),
-  W(260, ['boss_dragon', 1, 1, 10], ['lead', 12, 0.8, 0], ['scavenger', 26, 0.2, 4], ['warden', 8, 1.2, 8], ['gargoyle', 10, 0.6, 3], ['rift_carrier', 2, 7, 7], ['mender', 2, 5, 6]),
-  W(260, ['moab', 1, 1, 4], ['yellow', 24, 0.3, 0], ['hunter', 16, 0.5, 6], ['ironback', 8, 1, 8], ['gargoyle', 10, 0.6, 10], ['apiarist', 3, 4, 5], ['armadillo', 3, 5, 7]),
+  W(210, ['ceramic', 6, 1.4, 0], ['charger', 3, 3, 3], ['pink', 22, 0.3, 6], ['gargoyle', 5, 0.8, 4], ['wyrm_scout', 3, 1.2, 9], ['ironback', 5, 1.6, 10], ['apiarist', 2, 5, 2], ['bramble', 1, 1, 8], ['rift_carrier', 1, 1, 6], ['armadillo', 2, 6, 7]),
+  W(220, ['boss_scarab', 1, 1, 12], ['lead', 8, 1.0, 0], ['brood', 3, 3, 3], ['hunter', 14, 0.5, 6], ['warden', 6, 1.4, 5], ['gargoyle', 3, 0.8, 9], ['wyrm_fire', 1, 1, 12], ['mender', 2, 5, 6]),
+  W(230, ['pink', 32, 0.22, 0], ['charger', 4, 2, 4], ['ceramic', 8, 1.1, 8], ['ironback', 8, 1.2, 6], ['worm_swarm', 2, 4, 5], ['wyrm_scout', 4, 1.1, 7], ['apiarist', 3, 4, 3], ['bramble', 1, 1, 6], ['armadillo', 2, 6, 9]),
+  W(260, ['boss_dragon', 1, 1, 10], ['lead', 12, 0.8, 0], ['scavenger', 26, 0.2, 4], ['warden', 8, 1.2, 8], ['gargoyle', 7, 0.6, 3], ['wyrm_scout', 3, 1, 5], ['rift_carrier', 2, 7, 7], ['mender', 2, 5, 6]),
+  W(260, ['moab', 1, 1, 4], ['yellow', 24, 0.3, 0], ['hunter', 16, 0.5, 6], ['ironback', 8, 1, 8], ['gargoyle', 6, 0.6, 10], ['wyrm_fire', 2, 4, 9], ['apiarist', 3, 4, 5], ['armadillo', 3, 5, 7]),
   W(270, ['boss_zeppelin', 1, 1, 10], ['ceramic', 14, 0.7, 0], ['charger', 6, 1.6, 4], ['brood', 3, 3, 8], ['warden', 10, 1, 3], ['worm_swarm', 2, 3.5, 6], ['rift_carrier', 1, 1, 14], ['mender', 2, 5, 5]),
-  W(280, ['bile_titan', 2, 8, 0], ['pink', 36, 0.2, 2], ['hunter', 18, 0.35, 6], ['gargoyle', 14, 0.5, 5], ['ironback', 10, 0.9, 10], ['apiarist', 4, 4, 3], ['bramble', 2, 9, 5], ['armadillo', 3, 5, 8]),
+  W(280, ['bile_titan', 2, 8, 0], ['pink', 36, 0.2, 2], ['hunter', 18, 0.35, 6], ['gargoyle', 7, 0.5, 5], ['wyrm_scout', 4, 1, 4], ['wyrm_iron', 1, 1, 12], ['ironback', 10, 0.9, 10], ['apiarist', 4, 4, 3], ['bramble', 2, 9, 5], ['armadillo', 3, 5, 8]),
   W(300, ['boss_weaver', 1, 1, 12], ['moab', 1, 6, 10], ['charger', 8, 1.2, 0], ['ceramic', 12, 0.7, 4], ['scavenger', 36, 0.15, 6], ['warden', 12, 0.9, 8], ['rift_carrier', 2, 6, 5], ['mender', 3, 4, 5]),
-  W(320, ['moab', 3, 7, 0], ['bile_titan', 2, 8, 4], ['lead', 14, 0.6, 6], ['brood', 4, 2.5, 8], ['gargoyle', 18, 0.4, 3], ['ironback', 12, 0.8, 9], ['worm_swarm', 3, 3, 5], ['apiarist', 4, 4, 2], ['bramble', 2, 8, 3], ['armadillo', 4, 5, 6]),
-  W(400, ['boss_dreadnought', 1, 1, 14], ['moab', 4, 6, 0], ['bile_titan', 2, 7, 3], ['charger', 10, 1, 2], ['ceramic', 16, 0.5, 6], ['hunter', 22, 0.3, 9], ['warden', 14, 0.8, 4], ['gargoyle', 22, 0.35, 7], ['ironback', 14, 0.7, 11], ['worm_swarm', 3, 2.5, 8], ['mender', 3, 5, 5], ['armadillo', 4, 5, 9]),
+  W(320, ['moab', 3, 7, 0], ['bile_titan', 2, 8, 4], ['lead', 14, 0.6, 6], ['brood', 4, 2.5, 8], ['gargoyle', 9, 0.4, 3], ['wyrm_fire', 3, 3, 6], ['wyrm_iron', 1, 1, 12], ['ironback', 12, 0.8, 9], ['worm_swarm', 3, 3, 5], ['apiarist', 4, 4, 2], ['bramble', 2, 8, 3], ['armadillo', 4, 5, 6]),
+  W(400, ['boss_dreadnought', 1, 1, 14], ['moab', 4, 6, 0], ['bile_titan', 2, 7, 3], ['charger', 10, 1, 2], ['ceramic', 16, 0.5, 6], ['hunter', 22, 0.3, 9], ['warden', 14, 0.8, 4], ['gargoyle', 10, 0.35, 7], ['wyrm_scout', 5, 0.8, 5], ['wyrm_fire', 3, 3, 9], ['wyrm_iron', 2, 5, 13], ['ironback', 14, 0.7, 11], ['worm_swarm', 3, 2.5, 8], ['mender', 3, 5, 5], ['armadillo', 4, 5, 9]),
 ];
 
 // ---------------------------------------------------------------------------
@@ -57,6 +57,8 @@ export function procWave(n: number): WaveData {
   if (n % 4 === 2) groups.push({ enemy: 'rift_carrier', count: 1 + Math.floor(n / 25), spacing: 6, delay: 7 }); // t246
   if (n % 4 === 0) groups.push({ enemy: 'mender', count: 2 + Math.floor(n / 25), spacing: 4, delay: 4 }); // t265
   if (n % 4 === 1) groups.push({ enemy: 'armadillo', count: 2 + Math.floor(n / 20), spacing: 5, delay: 6 }); // t269
+  // t274: a flight of small dragons: scouts first, then a spitter or a plated one
+  if (n % 3 === 1) groups.push({ enemy: 'wyrm_scout', count: 3 + Math.floor(n / 15), spacing: 1, delay: 5 }, n % 2 ? { enemy: 'wyrm_fire', count: 2 + Math.floor(n / 22), spacing: 3, delay: 8 } : { enemy: 'wyrm_iron', count: 1 + Math.floor(n / 28), spacing: 5, delay: 10 });
   if (n % 5 === 0) groups.push({ enemy: 'moab', count: 1 + Math.floor(n / 30), spacing: 5, delay: 6 });
   if (n % 10 === 0) {
     groups.push({ enemy: BOSSES[(n / 10) % BOSSES.length], count: 1, spacing: 1, delay: 12 });

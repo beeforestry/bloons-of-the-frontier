@@ -432,6 +432,8 @@ export interface EnemyData {
   smoker?: { every: number; radius: number; cloud: number; last: number; slow: number };
   /** t272: the black dragon: flies, strafes, lands, roars (game/dragon.ts). */
   drake?: boolean;
+  /** t274: one of its young (WYRMS in game/dragon.ts). */
+  wyrm?: boolean;
   /** t269: Boulder Armadillo: front armour he ducks behind, and a roll in a straight line (game/roller.ts). */
   roller?: boolean;
   /** t270: Mirror Stalker: a double of one player that only moves while they look away (game/mirror.ts). */
