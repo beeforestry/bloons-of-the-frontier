@@ -977,6 +977,15 @@ a tower beyond 36 m (24 m on lighter presets) for its light twin from `assets/so
 batch: 25 towers of five kinds take 5 draws. Same place, same aim, same size; the tier's glow and sparks stay, and the detailed model is back before
 you can tell. `node tests/e2e_towerfar.mjs morro|tropical` compares the two.
 
+### Not drawing the unseen (t286)
+
+A count of everything one first-person frame draws showed three large items nobody could see: El Morro's breakwater (734,000 triangles into the
+shadow map every frame, also with your back to it), the backs of Old San Juan's houses across the bay, and every blade of grass and pebble drawn
+again for the sea's small mirror picture. `src/fps/unseen.ts` cuts such scenery into tiles that are judged one by one, leaves out walls that face
+away from every place a camera can be, and gives far boulders their light mesh; `seaMirror.ts` skips low plants and far pebbles. Triangles per frame
+at the survival start, High: El Morro 2.56 M -> 1.54 M, Isla de Cabras 4.88 M -> 3.31 M. `npx tsx tests/unseen_unit.ts` looks at a town from 1,700
+random places and must see the same wall, and the same spot of its paint, every time.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.

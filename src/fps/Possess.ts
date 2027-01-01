@@ -116,6 +116,7 @@ import { FarShadow } from './farShadow';
 import { facesYou } from './bloons3d';
 import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, solidGlb, isCreature, isSolid, setSolidLite, skinPending, type GlbPart } from './glbModels';
 import { solidParts, twinFx } from './solid3d';
+import { clusterLod } from './unseen';
 import { TowerFar, TOWER_FAR } from './towerFar';
 import { Footing, FOOT as FOOTING, tilt, ownSlope } from './footing';
 import { beaconSolid } from './vehicles3d';
@@ -1002,7 +1003,7 @@ export class Possess {
     }
     const wl = g.map.terrain!.water; // t134: the breakwater's crest counts as shore, so the surf breaks along it
     this.ocean?.setShore((xm, zm) => Math.max(rawH(g.map, xm / S, zm / S), breakwaterH(xm / S, zm / S, wl)), true); // surf follows the 0.5 m cliffs / sea walls
-    { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.farSh?.add(b); this.vm.breakwater = b.userData.rocks as number; }
+    { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.farSh?.add(b); this.vm.breakwater = b.userData.rocks as number; this.bwater = b; }
     { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night && !this.glow, false); if (this.glow) { this.glow.add(...e.lamps.map((p): GlowLamp => ({ p, body: 'none', cone: true, power: 2.2 }))); if (e.glass) this.glow.glassOf(e.glass); } this.scene.add(e.group); this.farSh?.add(e.group); this.bump.add(e.group); this.esplanade = e; } // t134
     let tombTop: (x: number, y: number) => number | null = () => null;
     { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.occl.addInstanced(c); tombTop = c.userData.top; this.vm.cemetery = c.userData.tombs as number; } // t134
@@ -1032,7 +1033,7 @@ export class Possess {
     this.vm.fort = { verts: mesh.userData.verts as number, tris: mesh.userData.tris as number, garitas: set.garitas, arcades: set.arcades, lighthouse: 1, masonry: +(mas / f.cls.length).toFixed(3) };
     logEvent(`possess: El Morro fort ${this.vm.fort.tris} tris, ${set.garitas} garitas`);
     // t101b: Old San Juan beyond the esplanade (real lidar terrain + NOAA aerial + extruded roofs), hazy in the distance
-    if (this.vm.quality !== 'low') void oldSanJuan(S, W, H).then((m) => {
+    if (this.vm.quality !== 'low') void oldSanJuan(S, W, H, { eyes: new THREE.Box3(new THREE.Vector3(-60, -250, -60), new THREE.Vector3(W * S + 60, 250, H * S + 60)) }).then((m) => {
       if (!this.alive) return; this.scene.add(m); this.farSh?.add(m); this.vm.oldsj = { tris: m.userData.tris as number, built: m.userData.built as number, walls: m.userData.walls as number };
       this.camera.far = 1700; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog | null; if (fog && !this.night) fog.far = Math.max(fog.far, 1450);
     }).catch((e) => console.warn('old san juan', e));
@@ -1497,6 +1498,7 @@ export class Possess {
     else { const tm = towerMesh(id, 0, this.towerDetail()); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
     return root;
   }
+  /** t286 */ private bwater: THREE.Group | null = null;
   private towersFar: TowerFar | null = null;
   private towerDetail() { return this.vm.quality === 'high' ? 1 : this.vm.quality === 'medium' ? 0.85 : 0.6; }
   /** t236: there is no cap on towers any more, so only the nearest few throw shadows (a shadow draws the whole tower again). */
@@ -2551,7 +2553,7 @@ export class Possess {
     if (!this.warmed && !this.warm()) return;
     if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
-    this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); }
+    this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); if (this.bwater) clusterLod(this.bwater, this.camera, 30); }
     if (this.g.net !== 'solo') { this.camera.updateMatrixWorld(); (this.tags ??= new NameTags(this.root, S, { top: (o) => this.headTop(o), blocked: (x, y, z) => !!this.space.blocked(this.occl, this.camera.position, x, y, z) })).sync(this.g, this.ov2 ?? null, this.camera, this.obj); }
     const r = this.renderer, c = this.camera; this.perf.show(this.root, this.showPerf, () => `${Math.round(this.renderer.domElement.width)}x${this.renderer.domElement.height}`);
     this.farSh?.draw(r);

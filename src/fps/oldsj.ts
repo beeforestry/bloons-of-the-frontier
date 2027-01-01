@@ -5,6 +5,7 @@
 //    facades shaded in the city's pastel palette with a regular window grid — a procedural silhouette, not a model of any one house.
 // Built by art_src/tools/oldsj_backdrop.py -> public/assets/maps/morro/oldsj.{dat,jpg}. Map frame = morro_real.py FRAME (game px, 0.125 m/px).
 import * as THREE from 'three';
+import { tiles } from './unseen';
 import { assetUrl } from '../assetUrl';
 import osmRaw from '../data/osm.generated.json';
 import { tex as repoTex, weathered } from './morro93';
@@ -25,7 +26,7 @@ async function gunzip(raw: ArrayBuffer): Promise<ArrayBuffer> {
 }
 
 /** The backdrop (ground mesh + extruded blocks) in El Morro map space (x = px * S, z = py * S, y = metres). Cells inside the playable map are skipped. */
-export async function oldSanJuan(S: number, mapW: number, mapH: number, opts: { skipMap?: boolean } = {}): Promise<THREE.Group> {
+export async function oldSanJuan(S: number, mapW: number, mapH: number, opts: { skipMap?: boolean; /** t286: every place it can be seen from (its own space); walls that face away from all of them are left out */ eyes?: THREE.Box3 } = {}): Promise<THREE.Group> {
   const W = OLDSJ, n = W.cols * W.rows;
   const [buf, tex] = await Promise.all([
     fetch(assetUrl('assets/maps/morro/oldsj.dat')).then((r) => { if (!r.ok) throw new Error('oldsj ' + r.status); return r.arrayBuffer(); }).then(gunzip),
@@ -106,7 +107,7 @@ export async function oldSanJuan(S: number, mapW: number, mapH: number, opts: { 
   mat.customProgramCacheKey = () => 'oldsj';
   const grp = new THREE.Group(); grp.name = 'old_san_juan';
   const ground = new THREE.Mesh(geo, mat), blk = new THREE.Mesh(bg, mat); ground.name = 'oldsj_ground'; blk.name = 'oldsj_blocks';
-  grp.add(ground, blk);
+  for (const q of [ground, blk]) { grp.add(...tiles(q, 300, opts.eyes).meshes); q.geometry.dispose(); } // t286
   // ---- t124: city walls — a 2 m thick, ~2.6 m high masonry band along each OSM wall line, top following the ground
   const wl = OSMW.wall ?? { h: 2.6, thick: 2.0 }, gAt = (px: number, py: number) => {
     const fx = Math.min(W.cols - 1.001, Math.max(0, (px - W.x0) / W.step)), fy = Math.min(W.rows - 1.001, Math.max(0, (py - W.y0) / W.step));

@@ -5,6 +5,7 @@
 // field so the surf / contact foam form around the mound.
 // =============================================================================
 import * as THREE from 'three';
+import { clusters } from './unseen';
 import { boulderModel } from './flora';
 
 type P2 = [number, number];
@@ -52,7 +53,8 @@ export function breakwater(water: number, S: number, low: boolean): THREE.Group 
       const shade = .94 + .06 * Math.sin(x * .17 + y * .37);
       im.setColorAt(i, tint.setRGB(.48 + .52 * dry, .60 + .38 * dry, .58 + .39 * dry).multiplyScalar(shade));
     });
-    im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); g.add(im); n += list.length;
+    im.castShadow = im.receiveShadow = true; n += list.length;
+    for (const c of clusters(im, 20)) { if (!low) c.userData.lod = [im.geometry, md.lod[1]]; g.add(c); } im.dispose(); // t286
   });
   g.userData.rocks = n; return g;
 }

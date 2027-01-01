@@ -113,8 +113,8 @@ export async function distantMorro(S: number): Promise<THREE.Group> {
   const { dx, dy, tx, tz } = BAY;
   g.matrixAutoUpdate = false; g.matrix.set(dy, 0, -dx, tx, 0, 1, 0, 0, dx, 0, dy, tz, 0, 0, 0, 1); g.updateMatrixWorld(true);
   // t101b: Old San Juan behind it (same El Morro map frame)
-  try { const osj = await oldSanJuan(S, 4416, 2976); g.add(osj); g.userData.oldsj = osj.userData.tris; } catch (e) { console.warn('old san juan', e); }
-  g.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
+  try { const eyes = new THREE.Box3(new THREE.Vector3(-60, -250, -60), new THREE.Vector3(4416 * S + 60, 250, 2976 * S + 60)).applyMatrix4(g.matrix.clone().invert()), osj = await oldSanJuan(S, 4416, 2976, { eyes }); g.add(osj); g.userData.oldsj = osj.userData.tris; } catch (e) { console.warn('old san juan', e); }
+  g.traverse((o) => { o.castShadow = false; });
   g.userData.morroCells = FORT.cols * FORT.rows;
   return g;
 }
