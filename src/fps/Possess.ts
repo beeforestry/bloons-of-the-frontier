@@ -116,6 +116,7 @@ import { FarShadow } from './farShadow';
 import { facesYou } from './bloons3d';
 import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, solidGlb, isCreature, isSolid, setSolidLite, skinPending, type GlbPart } from './glbModels';
 import { solidParts, twinFx } from './solid3d';
+import { Footing, FOOT as FOOTING, tilt, ownSlope } from './footing';
 import { beaconSolid } from './vehicles3d';
 import { creatureTime } from './creature';
 import { depthFor, stepLen } from './trooper3d';
@@ -299,7 +300,7 @@ function badgeTex(k: Badge): THREE.CanvasTexture {
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** t201: metres from the camera beyond which bugs and soldiers use their light meshes. */
 const CREATURE_FAR = 16;
-interface TroopLod { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; gait: THREE.InstancedBufferAttribute; /** t207: hip turn, metres per cycle */ step: THREE.InstancedBufferAttribute; skel: boolean }
+interface TroopLod { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; gait: THREE.InstancedBufferAttribute; /** t207: hip turn, metres per cycle; t284: the hill ahead, the hill to the right + 1 */ step: THREE.InstancedBufferAttribute; skel: boolean }
 interface TroopSet extends TroopLod { cap: number; far: TroopLod | null }
 const WEAK_UP = new THREE.Vector3(0, 1, 0);
 /** t212: a lumpy wet chip for hits and deaths (was a flat bright triangle). */
@@ -469,9 +470,9 @@ export class Possess {
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
   /** t203: this frame's weak spot (world) of every ground mob, on one of its limbs */
   private weakAt = new Map<Enemy, THREE.Vector3>(); private bossLimbs = new Map<string, Limb[]>();
-  private markLimb(e: Enemy, limbs: Limb[] | undefined, m: THREE.Matrix4, ph: number, step = 0, gait = 1) {
+  private markLimb(e: Enemy, limbs: Limb[] | undefined, m: THREE.Matrix4, ph: number, step = 0, gait = 1, slope?: [number, number]) {
     if (!limbs?.length) return; let v = this.weakAt.get(e); if (!v) this.weakAt.set(e, v = new THREE.Vector3());
-    limbPoint(limbs[e.uid % limbs.length], ph, e.legsBroken, v, step, gait); const arm = this.bossModels.get(e)?.userData.arm as THREE.Vector4 | undefined; if (arm) giantBend(v, arm); v.applyMatrix4(m);
+    limbPoint(limbs[e.uid % limbs.length], ph, e.legsBroken, v, step, gait, slope); const arm = this.bossModels.get(e)?.userData.arm as THREE.Vector4 | undefined; if (arm) giantBend(v, arm); v.applyMatrix4(m);
   }
   /** aim tolerance around the weak spot (m): grows with the mob and a little with distance; wider on touch */
   /** t235: a pink halo turning over whatever a Charmcap turned, so you can tell a friendly boss from the real thing. */
@@ -1326,7 +1327,7 @@ export class Possess {
   /** One InstancedMesh per part, with the per-enemy walk phase / broken-legs attributes. */
   private enemyParts(parts: GlbPart[], cap: number, gait: 'many' | 'biped' | undefined, soldier: boolean, kind?: BodyKind) {
     const box = gait ? walkBox(parts.map((p) => p.geometry)) : null; // t108: legged bugs walk
-    const at1 = (v: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(v), 1), walk = gait ? at1(0) : undefined, cripple = gait ? at1(0) : undefined, on = soldier ? at1(1) : undefined, step = soldier ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2) : undefined;
+    const at1 = (v: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(v), 1), walk = gait ? at1(0) : undefined, cripple = gait ? at1(0) : undefined, on = soldier ? at1(1) : undefined, step = soldier ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4) : undefined;
     const atk = gait ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4) : undefined; if (atk) for (let i = 0; i < cap; i++) setBend(atk, i, null); // t257
     const meshes = parts.map((p) => {
       if (atk) p.geometry.setAttribute('aAtk', atk); if (walk) p.geometry.setAttribute('aWalk', walk); if (cripple) p.geometry.setAttribute('aCripple', cripple); if (on) p.geometry.setAttribute('aGait', on); if (step) p.geometry.setAttribute('aStep', step);
@@ -1356,7 +1357,7 @@ export class Possess {
         } else {
           const made = isCreature(glb), cap = 300, mk = async (name: string): Promise<TroopLod | null> => {
             const parts = await loadGlbParts(name); if (!this.alive || !parts.length) return null;
-            const walk = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), gait = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), step = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
+            const walk = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), gait = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), step = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
             return { n: 0, walk, gait, step, skel: parts.some((q) => !!q.geometry.userData.rig), parts: parts.map((p) => {
               const geo = made ? p.geometry.clone() : p.geometry; if (made) { geo.setAttribute('aWalk', walk); geo.setAttribute('aGait', gait); geo.setAttribute('aStep', step); }
               const im = new THREE.InstancedMesh(geo, p.material, cap); im.count = 0; im.frustumCulled = false; im.castShadow = !p.material.transparent; if (made && im.castShadow) { im.receiveShadow = true; im.customDepthMaterial = depthFor(geo); } this.scene.add(im); return im;
@@ -3222,6 +3223,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const o = best as Unit | Tower | null; if (!o) return null; const dx = (o.x - e.x) * S, dz = (o.y - e.y) * S, d = Math.hypot(dx, dz) || 1, gy = standH(g.map, o.x, o.y), self = o === this.obj && !this.third, k = self ? Math.max(0.35, d - 1.1) / d : Math.max(0.2, d - br) / d; // on its near side; your own not in your eyes
     return { x: e.x * S + dx * k, y: gy + (self ? 0.95 : h), z: e.y * S + dz * k, metal, gy, self };
   }
+  /** t284 */ private foot = new Footing((x, z) => standH(this.g.map, x / S, z / S), this.touch ? FOOTING.farPhone : FOOTING.far);
   private eAnim = new Map<Enemy, { yaw: number; fl: number; hf: number; hp: number; bite: number; lunge: number; born: number }>();
   private fpStart = performance.now() / 1000;
   /** Pose a walking enemy into `o` (position / rotation / scale); returns the hit-flash amount 0..1 for tinting. */
@@ -3245,6 +3247,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     o.rotation.order = 'YXZ'; o.rotation.set(rock, a.yaw, a.fl * A.flinchLean - lt * A.lungeDip);
     o.scale.setScalar(k * (1 + a.fl * A.flinchSwell));
     if (act) this.atk.rigid(o, act.pose, L, e.data.boss || e.data.id === 'bramble' || e.data.id === 'bile_titan' ? k * 0.6 : 1); // t257
+    // t284: beasts lean with the hill; two-legged ones with joints get it into their feet instead, giants only hint at it
+    const id = e.data.id, lean = id === 'bramble' || id === 'boss_weaver' || e.data.air || this.enemySets.get(id)?.skel ? 0 : o.userData.biped || this.enemySets.get(id)?.biped ? 0.25 : e.data.boss ? 0.6 : 0.9;
+    if (lean) tilt(o, this.foot.of(e, x, z, Math.min(6, Math.max(0.35, L * 0.7)), this.camera.position, dt), lean * (1 - em));
     return a.fl;
   }
   /** Bloon hit: a quick squash + flash. */
@@ -3362,7 +3367,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         } else m.traverse((q) => { const c2 = ((q as THREE.Mesh).material as THREE.Material | undefined)?.userData.crippleU as { value: number } | undefined; if (c2 && c2.value) c2.value = 0; });
         this.seen.set(e, { x, y, z, c: BOSS_COL[id] ?? 0x8a3fd8 }); continue;
       }
-      const set = this.enemySets.get(id); let hf = 0, far: { parts: THREE.InstancedMesh[]; n: number } | null = null;
+      const set = this.enemySets.get(id); let hf = 0, hill: [number, number] | undefined, far: { parts: THREE.InstancedMesh[]; n: number } | null = null;
       if (set) { // t76: per-type GLB instancing
         if (set.n + (set.far?.n ?? 0) >= set.cap) continue;
         if (e.data.family === 'bloon') {
@@ -3377,7 +3382,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           const lod = set.far && (x - this.camera.position.x) ** 2 + (z - this.camera.position.z) ** 2 > CREATURE_FAR ** 2 ? set.far : set;
           if (lod.walk) lod.walk.setX(lod.n, ph);
           if (lod.atk) setBend(lod.atk, lod.n, tk && tk.pose); if (tk) this.atk.fx(e, x, gh, z, e === me ? this.bodyAng : e.ang, (set.box?.x ?? 1) * k, (set.box?.h ?? 1) * k, cam, e === me); // t257
-          if (wk) { lod.gait?.setX(lod.n, wk.g ?? 1); lod.step?.setXY(lod.n, 0, wk.D ?? 0); }
+          if (wk) { lod.gait?.setX(lod.n, wk.g ?? 1); D.updateMatrix(); const q = hill = ownSlope(this.foot.of(e, x, z, 0.4 * k, this.camera.position, dt), D.matrix); lod.step?.setXYZW(lod.n, 0, wk.D ?? 0, q[0], 1 + q[1]); } // t284
           if (lod.cripple) lod.cripple.setX(lod.n, e.legsBroken ? 1 : 0);
           far = lod === set ? null : set.far!;
         if (e.legsBroken) { D.position.y -= 0.08 * k; D.rotation.x += 0.1; D.rotation.z += Math.sin(ph * 0.5 + e.uid) * 0.09; D.updateMatrix(); } // t177: sag + hobble
@@ -3385,7 +3390,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         }
         D.updateMatrix(); if (id === 'warden' && (e.shield > 0 || this.shells3d)) { if (!this.shells3d) { this.shells3d = new Shells3d(this.scene); this.shells3d.begin(); } this.shells3d.put(e, D.matrix, D.scale.x, gh); } // t255
         const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
-        if (e.data.family === 'bug') { const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g); }
+        if (e.data.family === 'bug') { const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g, hill); }
         if (set.eyes) { const p = tk?.pose, B = set.box; if (p && B) { const c = Math.cos(p.front), s = Math.sin(p.front), y = 0.5 * B.h; D.matrix.multiply(ATKM.set(c, -s, 0, s * y + p.lean * B.x, s, c, 0, y - c * y, 0, 0, 1, 0, 0, 0, 0, 1)); } set.eyes.setMatrixAt(set.n + (set.far?.n ?? 0), D.matrix); } // t257: the eyes go with the head
         dst.n++; eg[id] = set.glb; continue;
       }
@@ -3627,7 +3632,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       } else { turn = w.T; len = w.len ?? 0; }
       ph = w.ph; g = w.g;
     }
-    for (const im of t.parts) im.setMatrixAt(t.n, M); t.walk.setX(t.n, ph); t.gait.setX(t.n, g); t.step.setXY(t.n, turn, len); t.n++; return true;
+    for (const im of t.parts) im.setMatrixAt(t.n, M); t.walk.setX(t.n, ph); t.gait.setX(t.n, g); { const q = u && t.skel ? ownSlope(this.foot.of(u, x * S, y * S, 0.4, this.camera.position, dt), M) : null; t.step.setXYZW(t.n, turn, len, q ? q[0] : 0, q ? 1 + q[1] : 1); } t.n++; return true;
   }
   private unitYaw(u: Unit, dt: number) {
     let r = this.yaws.get(u); if (!r) { r = { a: u.manual?.aim ?? (u.facing > 0 ? 0 : Math.PI), x: u.x, y: u.y }; this.yaws.set(u, r); }
