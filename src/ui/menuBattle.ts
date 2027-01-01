@@ -1,9 +1,9 @@
-// The fight at El Morro in the menu's picture: the garrison's shots, shells on the bosses, flak round the dragon, the black dragon's fire, and the Anti-Tank Trooper's rockets.
-// Places are fractions of the picture bay2.webp (art_src/menu/coast.py writes them next to its render). Only to look at; drawn on one small canvas.
+// The fight at El Morro in the menu's picture: the garrison's shots, shells on the bosses, flak round the dragon, and the Anti-Tank Trooper's rockets.
+// Places are fractions of the picture bay3.webp (art_src/menu/coast.py writes them next to its render). Only to look at; drawn on one small canvas.
 type P = readonly [number, number];
-const RIFLES: readonly P[] = [[.4572, .5627], [.4750, .5605], [.5789, .5679], [.5221, .6559], [.5645, .6562], [.6223, .6571], [.6662, .6600], [.3844, .5566], [.4267, .5621], [.3351, .5590], [.3622, .4497]];
-const BUGS: readonly P[] = [[.5234, .7705], [.6403, .7720], [.4009, .7721], [.4925, .6309], [.6296, .7235]];
-const GUNS: readonly P[] = [[.5341, .5817]], FLAK: P = [.4023, .4550], BOSSES: readonly P[] = [[.5571, .7350], [.5771, .7300], [.4843, .7350]];
+const RIFLES: readonly P[] = [[.4572, .5627], [.4750, .5605], [.5284, .5564], [.2720, .5585], [.5789, .5679], [.5221, .6559], [.5645, .6562], [.6223, .6571], [.6662, .6600], [.3844, .5566], [.4267, .5621], [.3351, .5590], [.3622, .4497]];
+const BUGS: readonly P[] = [[.5234, .7705], [.6403, .7720], [.4009, .7721], [.3920, .6601], [.6439, .7242], [.5047, .6095], [.1862, .5331], [.3211, .7450]]; // the two bosses on the walls and the one in the left of the bay too
+const GUNS: readonly P[] = [[.5341, .5817]], FLAK: P = [.4023, .4550], BOSSES: readonly P[] = [[.5571, .7350], [.5771, .7300], [.9191, .7550]];
 const pick = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)], near = (p: P, r: number): P => [p[0] + (Math.random() - .5) * r, p[1] + (Math.random() - .5) * r * 1.4];
 
 interface Shot { a: P; b: P; t: number; life: number; arc: number; kind: 'round' | 'shell' | 'rocket' | 'flak'; puffed: number }
@@ -17,11 +17,11 @@ function stamp(stops: [number, string][], lumpy = false) {
   return c;
 }
 
-/** `rocket` and `mouth` give the places of the trooper's launcher and the black dragon's mouth in the picture, or null when they can't be seen. */
-export function battle(rocket: () => P | null, mouth: () => P | null) {
+/** `rocket` and `prey` give the places of the trooper's launcher and of the black dragon in the picture, or null when they can't be seen. */
+export function battle(rocket: () => P | null, prey: () => P | null) {
   const c = document.createElement('canvas'); c.className = 'ms-fight'; const g = c.getContext('2d')!;
   const FIRE = stamp([[0, '#fffbe2'], [.25, '#ffe07a'], [.55, '#ff8a2bcc'], [1, '#ff4a1000']]), GLOW = stamp([[0, '#fff3c8'], [.3, '#ffcf6a88'], [1, '#ff9a3000']]), SMOKE = stamp([[0, '#6d665ecc'], [.6, '#7f786f55'], [1, '#8a837a00']], true), WHITE = stamp([[0, '#fffffff0'], [.5, '#f4fbff88'], [1, '#f0faff00']], true), FLAKS = stamp([[0, '#3c3a3ecc'], [.6, '#4a484d66'], [1, '#55525800']], true);
-  const shots: Shot[] = [], puffs: Puff[] = []; let w = 0, h = 0, at = { rifle: .5, gun: 1.6, flak: 2.2, rocket: 3, dragon: 2.5 }, blow = 0;
+  const shots: Shot[] = [], puffs: Puff[] = []; let w = 0, h = 0, at = { rifle: .5, gun: 1.6, flak: 2.2, rocket: 3 };
   const puff = (x: number, y: number, r0: number, r1: number, life: number, s: HTMLCanvasElement, o = 1, add = false, vx = 0, vy = 0) => { if (puffs.length < 110) puffs.push({ x, y, vx, vy, t: 0, life, r0, r1, s, o, add }); };
   const fire = (a: P, b: P, kind: Shot['kind'], life: number, arc = 0) => shots.push({ a, b, t: 0, life, arc, kind, puffed: 0 });
   const boom = (x: number, y: number, r: number) => {
@@ -36,18 +36,14 @@ export function battle(rocket: () => P | null, mouth: () => P | null) {
       if (!w) return; dt = Math.min(dt, .1);
       if (due('rifle', dt, .15, .8)) { const a = pick(RIFLES); fire(a, near([...BUGS].sort((p, q) => Math.hypot(p[0] - a[0], p[1] - a[1]) - Math.hypot(q[0] - a[0], q[1] - a[1]))[Math.floor(Math.random() * 4)], .012), 'round', .16); puff(a[0], a[1], .004, .009, .1, FIRE, 1, true); }
       if (due('gun', dt, 4, 7)) { const a = pick(GUNS); fire(a, near(pick(BOSSES), .02), 'shell', .42, .03); puff(a[0], a[1], .010, .019, .16, FIRE, 1, true); for (let i = 0; i < 3; i++) puff(a[0] + i * .004, a[1], .005, .016, .9, WHITE, .5, false, .012, -.004); }
-      if (due('flak', dt, 3, 5.5)) { const m = mouth(); if (m) fire(FLAK, [m[0] + .05 + Math.random() * .1, m[1] - .07 + Math.random() * .12], 'flak', .5); puff(FLAK[0], FLAK[1], .006, .012, .12, FIRE, 1, true); }
+      if (due('flak', dt, 3, 5.5)) { const m = prey(); if (m) fire(FLAK, [m[0] + (Math.random() < .5 ? -1 : 1) * (.06 + Math.random() * .04), m[1] - .05 + Math.random() * .07], 'flak', .5); puff(FLAK[0], FLAK[1], .006, .012, .12, FIRE, 1, true); }
       if (due('rocket', dt, 7, 11)) { const a = rocket(); if (a) fire(a, near(BOSSES[0], .015), 'rocket', 1.15, .05); else at.rocket = 1.5; }
-      if (due('dragon', dt, 6, 10)) blow = .95;
-      if (blow > 0) { // its fire runs down on the nearest wall
-        blow -= dt; const m = mouth(); if (m) { const far = Math.max(.06, .575 - m[1]), side = -far * .30; for (let i = 0; i < 3; i++) { const l = .42 + Math.random() * .2, j = .012; puff(m[0], m[1], .0035, .019, l, FIRE, .95, true, (side + (Math.random() - .5) * j) / l, (far * (.8 + Math.random() * .3)) / l); } if (Math.random() < .35) puff(m[0] + side, m[1] + far, .008, .03, 1.6, SMOKE, .5, false, .003, -.02); }
-      }
       g.clearRect(0, 0, w, h); g.lineCap = 'round';
       for (let i = shots.length - 1; i >= 0; i--) {
         const s = shots[i]; s.t += dt; const k0 = Math.min(1, s.t / s.life), k = s.kind === 'rocket' ? k0 * k0 * .6 + k0 * .4 : k0, p = where(s, k);
-        if (s.kind === 'rocket') { for (let e = s.puffed; e < k; e += .035) { const q = where(s, e); puff(q[0], q[1], .009 * (1 - e * .6), .026 * (1 - e * .6), 1.5, WHITE, .75, false, 0, -.004); } s.puffed = k; }
+        if (s.kind === 'rocket') { for (let e = s.puffed; e < k; e += .035) { const q = where(s, e); puff(q[0], q[1], .0055 * (1 - e * .4), .016 * (1 - e * .4), 1.5, WHITE, .75, false, 0, -.004); } s.puffed = k; }
         if (k0 >= 1) { shots.splice(i, 1); const b = s.b; if (s.kind === 'round') puff(b[0], b[1], .002, .007, .14, GLOW, .9, true); else if (s.kind === 'flak') { puff(b[0], b[1], .007, .012, .12, FIRE, 1, true); puff(b[0], b[1], .007, .018, 2.1, FLAKS, .7, false, .003, -.002); } else boom(b[0], b[1], s.kind === 'rocket' ? .03 : .019); continue; }
-        const q = where(s, Math.max(0, k - (s.kind === 'round' ? .3 : s.kind === 'rocket' ? .035 : .1))), size = s.kind === 'rocket' ? 1 - .55 * k : 1;
+        const q = where(s, Math.max(0, k - (s.kind === 'round' ? .3 : s.kind === 'rocket' ? .035 : .1))), size = s.kind === 'rocket' ? .6 - .22 * k : 1;
         for (const [lw, col] of (s.kind === 'rocket' ? [[.0075, '#5c5638'], [.004, '#d8cfa4']] : [[.0026, '#ff9a3c88'], [.0011, '#fff3c4']]) as [number, string][]) { g.strokeStyle = col; g.lineWidth = Math.max(1, lw * w * size); g.beginPath(); g.moveTo(q[0] * w, q[1] * h); g.lineTo(p[0] * w, p[1] * h); g.stroke(); }
         if (s.kind === 'rocket') { const r = .016 * size * w; g.globalCompositeOperation = 'lighter'; g.drawImage(FIRE, q[0] * w - r, q[1] * h - r, r * 2, r * 2); g.globalCompositeOperation = 'source-over'; }
       }

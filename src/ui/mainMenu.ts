@@ -3,6 +3,7 @@
 // A title comes first ("Tap to start", once per visit), which is also the tap that lets the music play; then the boards drop down on their ropes.
 // Everything stands still, and nothing is missing, without WebGL or when the system asks for less motion. It all stops when a match starts.
 import { battle } from './menuBattle';
+import { dragon } from './menuDragon';
 import './menu.css';
 import { Sfx } from '../audio/Sfx';
 
@@ -12,7 +13,7 @@ const SEEN = 'bof.title', $ = <T extends HTMLElement>(q: string) => document.que
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const VERT = 'attribute vec2 p; varying vec2 u; void main(){ u = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }';
-/** bay2_tide.webp: red = sea, green = sky. All places are fractions of the picture (art_src/menu/coast.py). */
+/** bay3_tide.webp: red = sea, green = sky. All places are fractions of the picture (art_src/menu/coast.py). */
 const FRAG = `precision highp float; varying vec2 u; uniform sampler2D pic, flow; uniform float t;
 float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y); }
@@ -88,28 +89,28 @@ export function startMenu(direct: boolean) {
   on(menu, 'pointerdown', () => menuSfx.unlock()); on(menu, 'click', (e) => { if ((e.target as Element).closest?.('button:not(#menu-start), summary')) menuSfx.play('command'); });
   let last: Element | null = null; on(menu, 'pointerover', (e) => { if ((e as PointerEvent).pointerType !== 'mouse') return; const b = (e.target as Element).closest?.('button:not(:disabled):not(#menu-start)') ?? null; if (b && b !== last) menuSfx.play('tick'); last = b; });
 
-  const end = () => { if (over) return; over = true; off.forEach((f) => f()); live?.end(); war?.end(); clearInterval(beat); scene.remove(); };
+  const end = () => { if (over) return; over = true; off.forEach((f) => f()); live?.end(); war?.end(); wyrm?.end(); clearInterval(beat); scene.remove(); };
   const gone = new MutationObserver(() => { if (!menu.classList.contains('show')) { gone.disconnect(); end(); } }); gone.observe(menu, { attributes: true, attributeFilter: ['class'] });
 
   // ---- the picture moves
-  let live: ReturnType<typeof living> = null, war: ReturnType<typeof battle> | null = null, beat = 0; if (calm()) { scene.classList.add('still'); return; }
+  let live: ReturnType<typeof living> = null, war: ReturnType<typeof battle> | null = null, wyrm: Awaited<ReturnType<typeof dragon>> = null, beat = 0; const sky = scene.querySelector<HTMLElement>('.ms-drake')!, flat = () => sky.classList.add('flat'); if (calm()) { scene.classList.add('still'); flat(); return; }
   const flock = balloons(scene.querySelector('.ms-bloons')!), own = scene.querySelector<HTMLElement>('.ms-own')!; beat = window.setInterval(() => { if (!document.hidden && !over) flock.tick(); }, 2300);
   on(own.firstElementChild!, 'pointerdown', () => { if (own.classList.contains('pop')) return; own.classList.add('pop'); menuSfx.play('pop'); setTimeout(() => own.classList.remove('pop'), 1600); });
   for (let i = 0; i < 5; i++) { const p = document.createElement('i'), t = 13 + Math.random() * 9; p.className = 'ms-petal'; p.style.cssText = `--x:${(Math.random() * 38).toFixed(1)}vw;--y:${(4 + Math.random() * 18).toFixed(1)}vh;--s:${(9 + Math.random() * 7).toFixed(1)}px;--t:${t.toFixed(1)}s;--d:${(-Math.random() * t).toFixed(1)}s`; scene.append(p); }
   on(window, 'pointermove', (e) => { const p = e as PointerEvent; if (p.pointerType !== 'mouse') return; scene.style.setProperty('--mx', (p.clientX / innerWidth - 0.5).toFixed(3)); scene.style.setProperty('--my', (p.clientY / innerHeight - 0.5).toFixed(3)); });
-  const pic = scene.querySelector<HTMLImageElement>('.ms-pic')!, flow = new Image(); flow.src = pic.src.startsWith('data:') ? ((globalThis as { __BOTF_ASSETS?: Record<string, string> }).__BOTF_ASSETS?.['assets/menu/bay2_tide.webp'] ?? '') : pic.src.replace('bay2.', 'bay2_tide.');
+  const pic = scene.querySelector<HTMLImageElement>('.ms-pic')!, flow = new Image(); flow.src = pic.src.startsWith('data:') ? ((globalThis as { __BOTF_ASSETS?: Record<string, string> }).__BOTF_ASSETS?.['assets/menu/bay3_tide.webp'] ?? '') : pic.src.replace('bay3.', 'bay3_tide.');
   const tank = scene.querySelector<HTMLElement>('.ms-tank')!;
   void Promise.all([loaded(pic), loaded(flow)]).then(() => {
     if (over) return; live = living(pic, flow); if (live) pic.after(live.c);
     const at = (el: HTMLElement, fx: number, fy: number) => (): [number, number] | null => { const r = el.getBoundingClientRect(), v = pic.getBoundingClientRect(); return r.width && v.width ? [(r.left + r.width * fx - v.left) / v.width, (r.top + r.height * fy - v.top) / v.height] : null; };
-    war = battle(at(tank, .37, .17), at(scene.querySelector<HTMLElement>('.ms-drake')!, .08, .6));
-    scene.querySelector('.ms-bloons')!.before(war.c); const size = () => { live?.size(); war?.size(); }; size(); on(window, 'resize', size);
+    war = battle(at(tank, .40, .10), () => wyrm && at(sky, ...wyrm.at)());
+    scene.querySelector('.ms-bloons')!.before(war.c); const size = () => { live?.size(); war?.size(); wyrm?.size(); }; size(); on(window, 'resize', size);
     const t0 = performance.now(); let was = 0, slow = 0;
     const loop = (now: number) => {
-      if (over || !(live || war)) return; requestAnimationFrame(loop); if (now - was < 31 || document.hidden) return; const dt = was ? (now - was) / 1000 : 0.033; was = now; const t = (now - t0) / 1000;
+      if (over || !(live || war || wyrm)) return; requestAnimationFrame(loop); if (document.hidden) return; if (menu.dataset.screen === 'home') wyrm?.draw((now - t0) / 1000); if (now - was < 31) return; const dt = was ? (now - was) / 1000 : 0.033; was = now; const t = (now - t0) / 1000;
       live?.draw(t); if (menu.dataset.screen === 'home') war?.draw(dt);
-      slow = dt > 0.075 ? slow + 1 : Math.max(0, slow - 1); if (slow > 25) { slow = 0; if (live) { live.end(); live = null; } else { war?.end(); war = null; } } // a device that can't keep up gets the still picture back, and then a quiet fort
+      slow = dt > 0.075 ? slow + 1 : Math.max(0, slow - 1); if (slow > 25) { slow = 0; if (live) { live.end(); live = null; } else if (war) { war.end(); war = null; } else { wyrm?.end(); wyrm = null; flat(); } } // a device that can't keep up gets the still picture back, then a quiet fort, then a dragon that only hovers
     };
-    requestAnimationFrame(loop);
+    requestAnimationFrame(loop); dragon(sky).catch(() => null).then((d) => { if (!d) flat(); else if (over) d.end(); else { wyrm = d; d.size(); if (!live && !war) requestAnimationFrame(loop); } });
   }).catch(() => { /* the still picture stays */ });
 }

@@ -66,14 +66,15 @@ def line(a, b, z, who, s=3.1, back=2.6, yaw=-38):
     a, b = V((*a, 0)), V((*b, 0)); u = (b - a).normalized(); n = V((-u.y, u.x, 0)); R = np.random.default_rng(len(WAR) + 3)
     for i, w in enumerate(who):
         if w: p = a.lerp(b, (i + .5) / len(who)) + n * back; war(w, (p.x, p.y, z), yaw + R.normal(0, 14), s * R.uniform(.96, 1.04))
-line((-20, 4), (3, 0), 25, ('line_watch_2', 'marine_1', None, 'paladin_2', 'ranger_2'), 3.2); line((3, 0), (17, 17), 25, (None, None, 'line_watch_2'), 3.0)
+line((-20, 4), (3, 0), 25, ('line_watch_2', 'marine_1', 'paladin_2', None, 'ranger_2'), 3.2); line((3, 0), (17, 17), 25, (None, None, 'line_watch_2'), 3.0)
 line((-8, 2), (20, -3), 12.5, (None, 'marine_1', None, 'line_watch_2', None, 'paladin_2'), 3.1); line((20, -3), (38, 14), 12.5, ('spartan_1', None, 'marine_2'), 3.1)
 line((-34, -6), (-20, 4), 25, ('marine_1', None, 'line_watch_2'), 3.1); line((-62, 2), (-34, -6), 25, ('ranger_2', None, 'marine_1', None), 3.1); line((-44, 12), (-28, 4), 41, ('marine_1', None, None), 3.1)
 war('bulwark_3', (3, 10, 25.2), -30, 1.25); war('unsc_flak_2', (-30, 14, 41.2), -20, 2.3)
-# the bay is deep: the two bosses wade in it, the giant up to its shell, the Dreadnought up to its belt. (x, y, how wide the water is stirred)
-war('boss_leviathan', (7.5, -44, -7.9), 207, 8.1); war('boss_dreadnought', (-7, -31, -6.4), 22, 4.7); WADE = ((7.5, -44, 13), (-7, -31, 6.5))
+# the bay is deep: who comes by water is sunk to the shell or the chest. (x, y, how wide the water is stirred). One in the middle, one each side: a phone sees the left one, a computer the right one
+war('boss_leviathan', (7.5, -44, -7.9), 207, 8.1); war('bug_titan', (-36, -42, -5.6), 318, 5.6); war('bug_titan', (69, -46, -5.0), 236, 5.0); WADE = ((7.5, -44, 13), (-36, -42, 9.5), (69, -46, 9))
+war('boss_scarab', (-3, -4.5, 20), 74, 6.6, roll=72); war('boss_dreadnought', (-77, -1.5, 24), 62, 5.4, pitch=-14) # two bosses climb the walls
 for x, y, s_ in ((2, -11, 78), (27, -13, 120), (-24, -14.5, 70)): war('bug_hunter', (x, y, high(x, y) + .1), s_, 4.0, pitch=18) # on the rocks, never on the water
-for x, y, z, t in ((-3, 1.5, 19.6, 84), (29, 5.2, 7.4, 42)): war('bug_hunter', (x, y, z), t, 3.4, pitch=78) # up the walls
+for x, y, z, t in ((-28, -2.2, 15.5, 84), (29, 5.2, 7.4, 42)): war('bug_hunter', (x, y, z), t, 3.4, roll=78) # up the walls
 LAND = list(parts.OBJ) + WAR
 # the sea, with surf round the rocks; hills of the main island far away
 def sea():

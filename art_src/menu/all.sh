@@ -4,8 +4,9 @@ cd "$(dirname "$0")"; O=${1:?renders_dir}; mkdir -p "$O"
 export GLB="$O/glb"; node unglb.mjs "$GLB" $(grep -oh "'\(line_watch\|marine\|odst\|paladin\|ranger\|spartan\|monkey_soldier\|bulwark\|unsc_[a-z]*\|tidebreaker\)_[0-9]'\|'b\(oss\|ug\)_[a-z_]*'" coast.py calm.py | tr -d "'" | sort -u) # the troops, mobs and bosses of the battle (needs npm install)
 python3 coast.py "$O/coast.png" 1920 32        # El Morro and the battle across the water, coast_mask.png and coast_points.json
 python3 calm.py front "$O/front.png" 1400 36   # the monkey, the lantern, the old wall
-python3 calm.py trooper "$O/trooper.png" 1200 48 # the Anti-Tank Trooper
-python3 calm.py dragon "$O/dragon.png" 1600 32 # Cinderwyrm, one wing beat
+python3 calm.py trooper "$O/trooper.png" 1100 48 # the Anti-Tank Trooper on his rocky point
+python3 calm.py dragon "$O/dragon.png" 1600 32 # Cinderwyrm, one wing beat: only for devices that can't draw the flying one
+python3 wyrm.py ../../public/assets/menu      # the one that flies: a small model and its picture
 EXP=.95 python3 calm.py branch "$O/branch.png" 1100 24
 python3 calm.py bloons "$O/bloons.png" 900 24
 python3 logo.py "$O/logo.png" 1500 40
