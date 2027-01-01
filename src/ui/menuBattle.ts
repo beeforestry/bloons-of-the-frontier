@@ -1,9 +1,9 @@
-// The fight at El Morro in the menu's picture: the garrison's shots, shells on the bosses, flak round the airship, the black dragon's fire, and the Anti-Tank Trooper's rockets.
-// Places are fractions of the picture bay.webp (art_src/menu/coast.py writes them next to its render). Only to look at; drawn on one small canvas.
+// The fight at El Morro in the menu's picture: the garrison's shots, shells on the bosses, flak round the dragon, the black dragon's fire, and the Anti-Tank Trooper's rockets.
+// Places are fractions of the picture bay2.webp (art_src/menu/coast.py writes them next to its render). Only to look at; drawn on one small canvas.
 type P = readonly [number, number];
-const RIFLES: readonly P[] = [[.4556, .5628], [.4701, .5606], [.4964, .5602], [.5362, .559], [.5406, .5625], [.575, .5678], [.5045, .6575], [.5234, .6588], [.5392, .6561], [.5764, .6568], [.6187, .6564], [.6368, .6588], [.6541, .6583], [.6675, .6586], [.3762, .5571], [.4282, .5604], [.2949, .5598], [.343, .5584], [.3698, .5561], [.3592, .4477]];
-const BUGS: readonly P[] = [[.504, .771], [.527, .757], [.423, .771], [.555, .771], [.648, .77], [.676, .77], [.5, .789], [.646, .774], [.74, .771], [.497, .716], [.537, .734], [.568, .712], [.44, .659], [.635, .722], [.457, .735]];
-const GUNS: readonly P[] = [[.5341, .5817], [.6329, .6644]], FLAK: P = [.4023, .455], SHIP: P = [.935, .775], BOSSES: readonly P[] = [[.55, .735], [.565, .722], [.472, .725], [.745, .77]];
+const RIFLES: readonly P[] = [[.4572, .5627], [.4750, .5605], [.5789, .5679], [.5221, .6559], [.5645, .6562], [.6223, .6571], [.6662, .6600], [.3844, .5566], [.4267, .5621], [.3351, .5590], [.3622, .4497]];
+const BUGS: readonly P[] = [[.5234, .7705], [.6403, .7720], [.4009, .7721], [.4925, .6309], [.6296, .7235]];
+const GUNS: readonly P[] = [[.5341, .5817]], FLAK: P = [.4023, .4550], BOSSES: readonly P[] = [[.5571, .7350], [.5771, .7300], [.4843, .7350]];
 const pick = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)], near = (p: P, r: number): P => [p[0] + (Math.random() - .5) * r, p[1] + (Math.random() - .5) * r * 1.4];
 
 interface Shot { a: P; b: P; t: number; life: number; arc: number; kind: 'round' | 'shell' | 'rocket' | 'flak'; puffed: number }
@@ -21,7 +21,7 @@ function stamp(stops: [number, string][], lumpy = false) {
 export function battle(rocket: () => P | null, mouth: () => P | null) {
   const c = document.createElement('canvas'); c.className = 'ms-fight'; const g = c.getContext('2d')!;
   const FIRE = stamp([[0, '#fffbe2'], [.25, '#ffe07a'], [.55, '#ff8a2bcc'], [1, '#ff4a1000']]), GLOW = stamp([[0, '#fff3c8'], [.3, '#ffcf6a88'], [1, '#ff9a3000']]), SMOKE = stamp([[0, '#6d665ecc'], [.6, '#7f786f55'], [1, '#8a837a00']], true), WHITE = stamp([[0, '#fffffff0'], [.5, '#f4fbff88'], [1, '#f0faff00']], true), FLAKS = stamp([[0, '#3c3a3ecc'], [.6, '#4a484d66'], [1, '#55525800']], true);
-  const shots: Shot[] = [], puffs: Puff[] = []; let w = 0, h = 0, at = { rifle: .5, gun: 1.6, flak: 2.2, rocket: 3, ship: 4.5, dragon: 2.5 }, blow = 0;
+  const shots: Shot[] = [], puffs: Puff[] = []; let w = 0, h = 0, at = { rifle: .5, gun: 1.6, flak: 2.2, rocket: 3, dragon: 2.5 }, blow = 0;
   const puff = (x: number, y: number, r0: number, r1: number, life: number, s: HTMLCanvasElement, o = 1, add = false, vx = 0, vy = 0) => { if (puffs.length < 110) puffs.push({ x, y, vx, vy, t: 0, life, r0, r1, s, o, add }); };
   const fire = (a: P, b: P, kind: Shot['kind'], life: number, arc = 0) => shots.push({ a, b, t: 0, life, arc, kind, puffed: 0 });
   const boom = (x: number, y: number, r: number) => {
@@ -34,11 +34,10 @@ export function battle(rocket: () => P | null, mouth: () => P | null) {
     size() { const q = Math.min(1600, Math.round(c.clientWidth * Math.min(2, devicePixelRatio || 1))); if (q && q !== c.width) { w = c.width = q; h = c.height = Math.round(q * 9 / 16); } },
     draw(dt: number) {
       if (!w) return; dt = Math.min(dt, .1);
-      if (due('rifle', dt, .05, .42)) { const a = pick(RIFLES); fire(a, near([...BUGS].sort((p, q) => Math.hypot(p[0] - a[0], p[1] - a[1]) - Math.hypot(q[0] - a[0], q[1] - a[1]))[Math.floor(Math.random() * 4)], .012), 'round', .16); puff(a[0], a[1], .004, .009, .1, FIRE, 1, true); }
-      if (due('gun', dt, 2.2, 4.2)) { const a = pick(GUNS); fire(a, near(pick(BOSSES), .02), 'shell', .42, .03); puff(a[0], a[1], .010, .019, .16, FIRE, 1, true); for (let i = 0; i < 3; i++) puff(a[0] + i * .004, a[1], .005, .016, .9, WHITE, .5, false, .012, -.004); }
-      if (due('flak', dt, 1.1, 2.6)) { fire(FLAK, [.47 + Math.random() * .13, .15 + Math.random() * .17], 'flak', .5); puff(FLAK[0], FLAK[1], .006, .012, .12, FIRE, 1, true); }
-      if (due('ship', dt, 5, 8)) { fire(SHIP, near([.755, .765], .01), 'shell', .7, .05); puff(SHIP[0], SHIP[1], .010, .02, .2, FIRE, 1, true); puff(SHIP[0] - .006, SHIP[1], .008, .022, 1.3, WHITE, .6); }
-      if (due('rocket', dt, 6, 9)) { const a = rocket(); if (a) fire(a, near([.556, .722], .015), 'rocket', 1.15, .05); else at.rocket = 1.5; }
+      if (due('rifle', dt, .15, .8)) { const a = pick(RIFLES); fire(a, near([...BUGS].sort((p, q) => Math.hypot(p[0] - a[0], p[1] - a[1]) - Math.hypot(q[0] - a[0], q[1] - a[1]))[Math.floor(Math.random() * 4)], .012), 'round', .16); puff(a[0], a[1], .004, .009, .1, FIRE, 1, true); }
+      if (due('gun', dt, 4, 7)) { const a = pick(GUNS); fire(a, near(pick(BOSSES), .02), 'shell', .42, .03); puff(a[0], a[1], .010, .019, .16, FIRE, 1, true); for (let i = 0; i < 3; i++) puff(a[0] + i * .004, a[1], .005, .016, .9, WHITE, .5, false, .012, -.004); }
+      if (due('flak', dt, 3, 5.5)) { const m = mouth(); if (m) fire(FLAK, [m[0] + .05 + Math.random() * .1, m[1] - .07 + Math.random() * .12], 'flak', .5); puff(FLAK[0], FLAK[1], .006, .012, .12, FIRE, 1, true); }
+      if (due('rocket', dt, 7, 11)) { const a = rocket(); if (a) fire(a, near(BOSSES[0], .015), 'rocket', 1.15, .05); else at.rocket = 1.5; }
       if (due('dragon', dt, 6, 10)) blow = .95;
       if (blow > 0) { // its fire runs down on the nearest wall
         blow -= dt; const m = mouth(); if (m) { const far = Math.max(.06, .575 - m[1]), side = -far * .30; for (let i = 0; i < 3; i++) { const l = .42 + Math.random() * .2, j = .012; puff(m[0], m[1], .0035, .019, l, FIRE, .95, true, (side + (Math.random() - .5) * j) / l, (far * (.8 + Math.random() * .3)) / l); } if (Math.random() < .35) puff(m[0] + side, m[1] + far, .008, .03, 1.6, SMOKE, .5, false, .003, -.02); }

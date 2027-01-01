@@ -147,15 +147,12 @@ if what == 'front':
 elif what == 'trooper': # the Anti-Tank Trooper, launcher up, rifle towards the water
     import heavy; heavy.build('antitank_1', 6); o_ = bpy.data.objects.get('ORIGIN') or bpy.data.objects.new('ORIGIN', None); e = group(0, 0, (0, 0, 0), math.radians(float(os.environ.get('YAW', -66)))); bpy.context.scene.collection.objects.link(o_) if not o_.users_collection else 0; o_.parent = e
     shoot(3.8, 4.0, (0, -15, 2.55), (0, 0, 1.79), 36 * 15 / 3.8)
-elif what == 'airship': # the red airship
-    import units; fresh(); units._M.clear(); units.put('boss_zeppelin', (-5.2, 0, .1), 196, 1.25, pitch=-3, roll=6)
-    shoot(7.6, 3.6, (-5.2, -60, 2), (-5.2, 0, 0), 36 * 60 / 7.6)
-elif what in ('dragon', 'wyrm'): # Cinderwyrm and one of its young coming at El Morro: eight moments of a wing beat, four to a row
-    import units; fresh(); units._M.clear(); big = what == 'dragon'
-    for i in range(8): units.put('boss_dragon_fly', (i % 4 * 2, 0, -(i // 4) * 2 + .06 * math.sin(i / 8 * math.tau)), 207 if big else 197, .98, pitch=4 if big else -6, roll=-16 if big else -26, bend=units.wingbeat(i / 8))
+elif what == 'dragon': # Cinderwyrm coming at El Morro: eight moments of a wing beat, four to a row
+    import units; fresh(); units._M.clear()
+    for i in range(8): units.put('boss_dragon_fly', (i % 4 * 2, 0, -(i // 4) * 2 + .06 * math.sin(i / 8 * math.tau)), 207, .98, pitch=4, roll=-16, bend=units.wingbeat(i / 8))
     for m in bpy.data.materials:
         for n in m.node_tree.nodes if m.node_tree and m.name.startswith('boss_dragon') else []:
-            if n.type == 'HUE_SAT': n.inputs['Value'].default_value = 2.6 if big else 4.2; x = m.node_tree.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; x.inputs[7].default_value = (1, .92, .95, 1) if big else (1.15, .62, .34, 1); p_ = [q for q in m.node_tree.nodes if q.type == 'BSDF_PRINCIPLED'][0]; m.node_tree.links.new(n.outputs[0], x.inputs[6]); m.node_tree.links.new(x.outputs[2], p_.inputs['Base Color'])
+            if n.type == 'HUE_SAT': n.inputs['Value'].default_value = 2.6; x = m.node_tree.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; x.inputs[7].default_value = (1, .92, .95, 1); p_ = [q for q in m.node_tree.nodes if q.type == 'BSDF_PRINCIPLED'][0]; m.node_tree.links.new(n.outputs[0], x.inputs[6]); m.node_tree.links.new(x.outputs[2], p_.inputs['Base Color'])
     shoot(8, 4, (3, -90, 5.5), (3, 0, -.45), 36 * 90 / 8)
 elif what == 'bloons': # five party balloons in a row, no strings (CSS draws those)
     fresh()
