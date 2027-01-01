@@ -141,9 +141,22 @@ def shoot(W, H, eye, look, lens, shift=0.0):
 if what == 'front':
     r, G = sitter(); group(0, 0, (-.50, -.45, G - G * 1.22), -.80, 1.22); wall(G); lantern((1.62, -1.15, G), 1.05)
     g = ('#7fae42', '#98c456', '#b0d468', '#67963c', '#c6e07c')
-    bush((-3.9, 1.3, 1.9), (1.9, 1.1, 2.9), 900, .62, g, 1, red=.05); bush((-2.1, 1.9, 1.1), (1.7, .9, 2.1), 620, .56, g, 2, red=.05); bush((.7, 1.9, .55), (1.4, .8, 1.15), 430, .46, g, 3, red=.06); bush((2.0, 1.5, .25), (.9, .7, .85), 260, .38, g, 4, red=.08); bush((-4.8, -.2, .9), (1.2, .9, 1.7), 380, .56, g, 5, red=.06)
+    bush((-4.1, 1.9, .2), (1.6, .9, 1.35), 480, .54, g, 1, red=.05); bush((-2.3, 1.9, .1), (1.5, .8, 1.15), 420, .50, g, 2, red=.05); bush((.7, 1.9, .55), (1.4, .8, 1.15), 430, .46, g, 3, red=.06); bush((2.0, 1.5, .25), (.9, .7, .85), 260, .38, g, 4, red=.08); bush((-4.8, -.2, .9), (1.2, .9, 1.7), 380, .56, g, 5, red=.06)
     for i, (x, y, z, n, L) in enumerate(((-3.9, -2.0, .55, 34, 1.15), (-3.15, -2.3, .10, 30, .95), (-4.5, -2.2, -.3, 30, 1.1), (-2.6, -2.35, -.30, 22, .66), (2.95, -1.75, -.75, 22, .60), (-4.1, -2.4, -3.2, 30, 1.0), (3.6, -2.0, -3.3, 30, .9), (-3.9, -2.4, -5.2, 30, 1.1), (3.7, -2.0, -5.6, 30, 1.1))): croton((x, y, z), n, L, i + 20)
     shoot(8, 11.6, (-.35, -14, 3.3), (-.35, 0, 2.0), 62, -.335)
+elif what == 'trooper': # the Anti-Tank Trooper, launcher up, rifle towards the water
+    import heavy; heavy.build('antitank_1', 6); o_ = bpy.data.objects.get('ORIGIN') or bpy.data.objects.new('ORIGIN', None); e = group(0, 0, (0, 0, 0), math.radians(float(os.environ.get('YAW', -66)))); bpy.context.scene.collection.objects.link(o_) if not o_.users_collection else 0; o_.parent = e
+    shoot(3.8, 4.0, (0, -15, 2.55), (0, 0, 1.79), 36 * 15 / 3.8)
+elif what == 'airship': # the red airship
+    import units; fresh(); units._M.clear(); units.put('boss_zeppelin', (-5.2, 0, .1), 196, 1.25, pitch=-3, roll=6)
+    shoot(7.6, 3.6, (-5.2, -60, 2), (-5.2, 0, 0), 36 * 60 / 7.6)
+elif what in ('dragon', 'wyrm'): # Cinderwyrm and one of its young coming at El Morro: eight moments of a wing beat, four to a row
+    import units; fresh(); units._M.clear(); big = what == 'dragon'
+    for i in range(8): units.put('boss_dragon_fly', (i % 4 * 2, 0, -(i // 4) * 2 + .06 * math.sin(i / 8 * math.tau)), 207 if big else 197, .98, pitch=4 if big else -6, roll=-16 if big else -26, bend=units.wingbeat(i / 8))
+    for m in bpy.data.materials:
+        for n in m.node_tree.nodes if m.node_tree and m.name.startswith('boss_dragon') else []:
+            if n.type == 'HUE_SAT': n.inputs['Value'].default_value = 2.6 if big else 4.2; x = m.node_tree.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; x.inputs[7].default_value = (1, .92, .95, 1) if big else (1.15, .62, .34, 1); p_ = [q for q in m.node_tree.nodes if q.type == 'BSDF_PRINCIPLED'][0]; m.node_tree.links.new(n.outputs[0], x.inputs[6]); m.node_tree.links.new(x.outputs[2], p_.inputs['Base Color'])
+    shoot(8, 4, (3, -90, 5.5), (3, 0, -.45), 36 * 90 / 8)
 elif what == 'bloons': # five party balloons in a row, no strings (CSS draws those)
     fresh()
     for i, col in enumerate(('#ee1c12', '#ffb416', '#1f7fe8', '#33b53a', '#ff4f9a')):
