@@ -149,6 +149,6 @@ elif what == 'bloons': # five party balloons in a row, no strings (CSS draws tho
     for i, col in enumerate(('#ee1c12', '#ffb416', '#1f7fe8', '#33b53a', '#ff4f9a')):
         bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=40, radius=1.0)
         for v in bm.verts: z = v.co.z; k = 1 - .20 * max(0.0, -z) ** 1.6; v.co.x *= k; v.co.y *= k; v.co.z = z * (1.12 if z > 0 else 1.28)
-        t = NT('latex%d' % i); m = t.done(lin(col), .10, 0, (), coat=1.0, sss=.3, sssc=(1, .4, .3)); x = (i - 2) * 2.3; parts._add(bm, 'b', m, smooth=True, loc=(x, 0, 0)); lathe((x, 0, -1.25), [(.06, 0), (.05, .06), (-.02, .05), (-.10, .17), (-.13, .15), (-.10, 0)], m, 'Z', 28)
+        t = NT('latex%d' % i); m = t.done(lin(col), .42, 0, (), coat=.25, sss=.35, sssc=(1, .4, .3)); x = (i - 2) * 2.3; parts._add(bm, 'b', m, smooth=True, loc=(x, 0, 0)); lathe((x, 0, -1.25), [(.06, 0), (.05, .06), (-.02, .05), (-.10, .17), (-.13, .15), (-.10, 0)], m, 'Z', 28)
     shoot(11.5, 2.8, (0, -60, 2), (0, 0, -.09), 188)
 else: flamboyan(); shoot(8.4, 4.9, (-1.0, -12, .6), (-1.0, 0, 1.75), 49)
