@@ -13,7 +13,7 @@ export const CHARM_POWERS: Record<string, Pow[]> = {
   scavenger: [{ every: 5, m: 14, k: 1 }], hunter: [{ every: 4, m: 14, k: 2.5 }], charger: [{ every: 7, m: 20, k: 3 }], armadillo: [{ every: 7, m: 24, k: 4 }],
   brood: [{ every: 12, m: 26, hatch: ['scavenger', 3] }],
   apiarist: [{ every: 7, m: 24 }, { every: 9, m: 28, k: 0.7 }],
-  gargoyle: [{ every: 3.2, m: 19, k: 2 }],
+  gargoyle: [{ every: 3.2, m: 19, k: 2 }], wyrm_scout: [{ every: 3.4, m: 17, k: 2 }], wyrm_fire: [{ every: 4.4, m: 23, k: 2.5 }], wyrm_iron: [{ every: 4.8, m: 19, k: 2.5 }],
   bile_titan: [{ every: 8, m: 20, k: 0.9 }, { every: 16, m: 26, hatch: ['scavenger', 4] }],
   boss_scarab: [{ every: 7, m: 30, k: 3 }, { every: 16, m: 30, hatch: ['hunter', 2] }],
   boss_dreadnought: [{ every: 7, m: 8, k: 3 }, { every: 8, m: 30, k: 3 }],
@@ -81,7 +81,7 @@ export function charmPowers(g: Game, e: Enemy, dt: number) {
         if (ov?.powers && e.hunt) for (let j = 0; j < LOB.bee.n; j++) ov.powers.send('bee', e, at, j);
         else { let n: number = LOB.bee.n; for (const o of [...g.enemies]) if (n > 0 && o.alive && Math.hypot(o.x - e.x, o.y - e.y) < p.m * px) { n--; hurt(o, d); show('bees', o.x, o.y); } }
         break;
-      case 'gargoyle0': if (!sees(at)) { s.cd[i] = 0.5; break; } hurt(at, d); show('spit', at.x, at.y); break;
+      case 'wyrm_scout0': case 'wyrm_fire0': case 'wyrm_iron0': case 'gargoyle0': if (!sees(at)) { s.cd[i] = 0.5; break; } hurt(at, d); show('spit', at.x, at.y); break;
       case 'bile_titan0': g.acidPool(at.x, at.y, { r: BOSS_ABIL.acidM * px, dur: 5, dps: d }, 0.3, 'magic'); show('acid', at.x, at.y); break;
       case 'boss_scarab0': {
         if (!sees(at)) { s.cd[i] = 0.5; break; }

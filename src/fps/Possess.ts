@@ -154,7 +154,7 @@ import { N8AOPass } from 'n8ao';
 import { CinePass } from './cinePass';
 import { Dragons3d } from './dragons3d';
 import { INTRO_S, dropIntro, introduce } from '../ui/bossIntro';
-import { DRAKE, isDrake, landed } from '../game/dragon';
+import { DRAKE, WYRMS, isDrake, landed } from '../game/dragon';
 import { THIN } from './subsurface';
 import { resolveGfx, readGfx } from '../ui/gfx';
 import { openGraphics } from '../ui/GraphicsMenu';
@@ -209,10 +209,10 @@ export interface PossessOpts { overrun?: boolean }
 type Target = Tower | Unit | Enemy;
 
 /** Enemy -> 3D centre height (m). Aircraft fly high, bloons float, bugs crawl. */
-function enemyY(e: Enemy) { if (isLevi(e)) return LEVI.midM; if (isDrake(e)) return (e.drgH ?? DRAKE.airM) + (landed(e) ? 4.6 : 3.9); if (e.data.mirror) return 1.05; if (e.data.vine === 'wall') return 1.15; if (e.data.nest) return 0.85; if (e.data.id === 'bramble') return 1.5 + VINE.hoverM; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
+function enemyY(e: Enemy) { if (isLevi(e)) return LEVI.midM; if (isDrake(e)) return (e.drgH ?? DRAKE.airM) + (landed(e) ? 4.6 : 3.9); if (e.data.wyrm) { const W = WYRMS[e.data.id]; return W.airM + W.k * 0.33; } if (e.data.mirror) return 1.05; if (e.data.vine === 'wall') return 1.15; if (e.data.nest) return 0.85; if (e.data.id === 'bramble') return 1.5 + VINE.hoverM; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return e.data.air ? 6.5 : e.data.family === 'bloon' ? (e.data.boss || e.data.id === 'moab' ? 2.6 : 1.3) : Math.max(0.35, e.data.radius * sc * SZ * 0.8); }
 /** t209: aim assist in radians off the body's edge, and its cap in metres. */
 const AIM_ASSIST = { mouse: 0.004, pad: 0.022, touch: 0.026, maxM: 0.45 } as const;
-function enemyR(e: Enemy) { if (isLevi(e)) return 9.5; if (isDrake(e)) return 2.4; if (e.data.mirror) return 0.42; if (e.data.vine === 'wall') return 1.2; if (e.data.nest) return 1.35; if (e.data.ship) return 3.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
+function enemyR(e: Enemy) { if (isLevi(e)) return 9.5; if (isDrake(e)) return 2.4; if (e.data.wyrm) return WYRMS[e.data.id].k * 0.24; if (e.data.mirror) return 0.42; if (e.data.vine === 'wall') return 1.2; if (e.data.nest) return 1.35; if (e.data.ship) return 3.2; const sc = (e.scaleMul || 1) * (e.ov?.brute ? SURV.bruteScale : 1); return Math.max(0.38, e.data.radius * sc * SZ * 1.15); }
 
 /** t103: first-person tint for an enemy's element status (null = none). Frozen > burning > soaked > shocked > chilled. */
 const TINT_C = new THREE.Color();
@@ -1381,7 +1381,7 @@ export class Possess {
   private shade: MobShade | null = null; private shapes = new Map<string, [number, number]>(); /** half the length and width of a mob, m: its model's, else its hit circle's */
   private shapeOf(e: Enemy, k: number): [number, number] {
     if (e.data.roller) { const c = this.armas.curl(e), b = e.ov.brute ? 1.6 : 1; return [(1.1 - 0.5 * c) * b, 0.6 * b]; } // t269
-    if (e.data.drake) return [4, 5.5]; // t272
+    if (e.data.drake) return [4, 5.5]; if (e.data.wyrm) { const q = WYRMS[e.data.id].k; return [q * 0.35, q * 0.5]; } // t272
     if (e.data.mirror) return [0.42, 0.34]; // t270
     const id = e.data.id, set = this.enemySets.get(id), tpl = this.bossTpl.get(id), key = set?.glb ?? (tpl ? id : ''); let q = this.shapes.get(key);
     if (!q && key) { const b = new THREE.Box3(), s = new THREE.Vector3(); if (tpl) b.setFromObject(tpl); else for (const m of set!.parts) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox!); } b.getSize(s); this.shapes.set(key, q = [s.x * 0.48, s.z * 0.42]); } // (legs and tips reach further than the dark does)
@@ -3147,6 +3147,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
     if (topples(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.armadillo, 9); return; } // t269: he goes over on his back (arma3d.ts)
     if (d.id === MIRROR.id) { const y = standH(this.g.map, d.x, d.y); for (const [h, n] of [[1.6, 9], [1.1, 14], [0.5, 9]]) this.burst(x, y + h, z, n > 9 ? 0xeaf1ff : 0x9fb0cc, n, 0.8); this.impacts.puff(new THREE.Vector3(x, y + 1, z), 0x2a2733, 1.2, 0.9, 0.5); return; } // t270: it breaks like glass
+    if (data.wyrm) { const W = WYRMS[d.id]; this.burst(x, W.airM + standH(this.g.map, d.x, d.y), z, 0xff7a2a, 9); return; } // t274: it falls in one piece too
     if (data.drake && !d.layer) { this.burst(x, 6 + standH(this.g.map, d.x, d.y), z, 0xff6a2a, 16); return; } // t272: it comes down in one piece (dragons3d.ts)
     if (data.ship || data.nest) return; // t246: it falls in one piece (rift3d.ts); t251: nests3d.ts blows it up
     const fake = { data } as unknown as Enemy, gh = standH(this.g.map, d.x, d.y), D = this.dummy, bloon = data.family === 'bloon';
@@ -3306,8 +3307,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         this.seen.set(e, { x, y: gh + 0.45 * (e.scaleMul || 1), z, c: 0x8e141b });
         continue;
       }
-      if (e.data.drake) { // t272
-        const D3 = (this.drakes3d ??= new Dragons3d(this.scene, () => this.vfx, S, (a, b) => standH(g.map, a, b), this.fewFx)), at = this.weakAt.get(e) ?? new THREE.Vector3(); if (D3.pose(e, g, g.paused ? 0 : dt, elemTint(e), at)) this.weakAt.set(e, at); this.seen.set(e, { x, y, z, c: 0xd0401c }); continue;
+      if (e.data.drake || e.data.wyrm) { // t272
+        const D3 = (this.drakes3d ??= new Dragons3d(this.scene, () => this.vfx, S, (a, b) => standH(g.map, a, b), this.fewFx)), at = this.weakAt.get(e) ?? new THREE.Vector3(); if (D3[e.data.wyrm ? 'wyrm' : 'pose'](e, g, g.paused ? 0 : dt, elemTint(e), at)) this.weakAt.set(e, at); this.seen.set(e, { x, y, z, c: 0xd0401c }); continue;
       }
       if (id === 'boss_worms') { // t243: a heap of several lobes, the first ones drawn whatever else crawls about, and the giants that rear up out of it
         const max = this.touch ? 5 : 7, L = this.lobes.get(e) ?? []; this.lobes.set(e, L); L.length = Math.min(L.length, lobesOf(e, max)); while (L.length < lobesOf(e, max)) L.push(lobe(e, L.length + 7 * Math.floor(g.time)));
