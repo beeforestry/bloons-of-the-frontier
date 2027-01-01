@@ -980,6 +980,13 @@ ledges don't count). Beasts lean with the hill. Whoever walks on two legs with j
 and the hips sink just enough for the lower foot to reach. `npx tsx tests/walk_gait.ts` checks it in numbers for all 29 bodies,
 `node tests/e2e_footing.mjs morro|tropical` in the game.
 
+### Distant towers (t285)
+
+There is no cap on towers, and in first person every one used to be drawn at full detail, by itself, however far off. `src/fps/towerFar.ts` swaps
+a tower beyond 36 m (24 m on lighter presets) for its light twin from `assets/solid/lite`, and draws all distant towers of a kind in one instanced
+batch: 25 towers of five kinds take 5 draws. Same place, same aim, same size; the tier's glow and sparks stay, and the detailed model is back before
+you can tell. `node tests/e2e_towerfar.mjs morro|tropical` compares the two.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.
