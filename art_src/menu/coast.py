@@ -66,22 +66,25 @@ def line(a, b, z, who, s=3.1, back=2.6, yaw=-38):
     a, b = V((*a, 0)), V((*b, 0)); u = (b - a).normalized(); n = V((-u.y, u.x, 0)); R = np.random.default_rng(len(WAR) + 3)
     for i, w in enumerate(who):
         if w: p = a.lerp(b, (i + .5) / len(who)) + n * back; war(w, (p.x, p.y, z), yaw + R.normal(0, 14), s * R.uniform(.96, 1.04))
-line((-20, 4), (3, 0), 25, ('line_watch_2', 'marine_1', 'paladin_2', 'marine_1', 'ranger_2', 'spartan_1'), 3.2); line((3, 0), (17, 17), 25, ('marine_2', None, 'line_watch_2'), 3.0)
-line((-8, 2), (20, -3), 12.5, ('marine_1', 'line_watch_2', 'odst_1', 'paladin_2', 'marine_2', 'monkey_soldier_1', 'ranger_2'), 3.1); line((20, -3), (38, 14), 12.5, ('marine_1', 'spartan_1', 'line_watch_2', 'marine_2'), 3.1)
-line((-34, -6), (-20, 4), 25, ('marine_1', 'paladin_2', 'line_watch_2'), 3.1); line((-62, 2), (-34, -6), 25, ('ranger_2', 'marine_2', None, 'marine_1', 'line_watch_2'), 3.1); line((-44, 12), (-28, 4), 41, ('marine_1', None, 'ranger_2'), 3.1)
-war('bulwark_3', (3, 10, 25.2), -30, 1.25); war('unsc_flak_2', (-30, 14, 41.2), -20, 2.3); war('unsc_rail_1', (26, 12, 12.7), -35, 2.2)
-war('boss_leviathan', (4.5, -40, -2.0), 207, 7.6); war('boss_dreadnought', (-9, -17, high(-9, -17) - .4), 12, 4.7); war('bug_titan', (43, -34, -1.2), 148, 4.4)
-R = np.random.default_rng(8)
-for x, y, n in ((-3, -15, 'bug_hunter'), (3, -9, 'bug_hunter'), (-20, -14, 'bug_hunter'), (8, -14, 'bug_hunter'), (20, -15, 'bug_ironback'), (28, -12, 'bug_hunter'), (34, -12, 'bug_hunter'), (-27, -15, 'bug_charger'), (-4, -21, 'bug_ironback'), (26, -21, 'bug_hunter'), (47, -14, 'bug_hunter'), (-35, -16, 'bug_hunter')):
-    war(n, (x, y, high(x, y) + .1), R.uniform(70, 125), 4.0 if n == 'bug_hunter' else 3.6, pitch=18 if high(x, y) > 1 else 4)
-for x, y, z, t in ((-12, 3.4, 20.5, 95), (-1, 1.3, 19.6, 84), (24.6, 1.3, 9.4, 50), (30, 6.0, 7.4, 42), (34.6, 10.4, 4.6, 60)): war('bug_hunter', (x, y, z), t, 3.4, pitch=78) # up the walls
-war('tidebreaker_6', (86, -30, -.9), 172, 1.7)
+line((-20, 4), (3, 0), 25, ('line_watch_2', 'marine_1', None, 'paladin_2', 'ranger_2'), 3.2); line((3, 0), (17, 17), 25, (None, None, 'line_watch_2'), 3.0)
+line((-8, 2), (20, -3), 12.5, (None, 'marine_1', None, 'line_watch_2', None, 'paladin_2'), 3.1); line((20, -3), (38, 14), 12.5, ('spartan_1', None, 'marine_2'), 3.1)
+line((-34, -6), (-20, 4), 25, ('marine_1', None, 'line_watch_2'), 3.1); line((-62, 2), (-34, -6), 25, ('ranger_2', None, 'marine_1', None), 3.1); line((-44, 12), (-28, 4), 41, ('marine_1', None, None), 3.1)
+war('bulwark_3', (3, 10, 25.2), -30, 1.25); war('unsc_flak_2', (-30, 14, 41.2), -20, 2.3)
+# the bay is deep: the two bosses wade in it, the giant up to its shell, the Dreadnought up to its belt. (x, y, how wide the water is stirred)
+war('boss_leviathan', (7.5, -44, -7.9), 207, 8.1); war('boss_dreadnought', (-7, -31, -6.4), 22, 4.7); WADE = ((7.5, -44, 13), (-7, -31, 6.5))
+for x, y, s_ in ((2, -11, 78), (27, -13, 120), (-24, -14.5, 70)): war('bug_hunter', (x, y, high(x, y) + .1), s_, 4.0, pitch=18) # on the rocks, never on the water
+for x, y, z, t in ((-3, 1.5, 19.6, 84), (29, 5.2, 7.4, 42)): war('bug_hunter', (x, y, z), t, 3.4, pitch=78) # up the walls
 LAND = list(parts.OBJ) + WAR
 # the sea, with surf round the rocks; hills of the main island far away
 def sea():
     bm = bmesh.new(); a = [bm.verts.new(p) for p in ((-9000, -200, 0), (9000, -200, 0), (9000, 14000, 0), (-9000, 14000, 0))]; bm.faces.new(a); t = NT('sea'); cd = t.nd('ShaderNodeCameraData'); far = t.ramp(cd.outputs['View Distance'], 120, 900); c = t.mix(far, lin('#1d8f97'), lin('#2f86ad')); c = t.mix(t.math('MULTIPLY', t.ramp(t.noise(.02, 5, .6, (.35, 1, 1)), .42, .66), .5), c, lin('#3fb9b0'))
     ps = t.nd('ShaderNodeSeparateXYZ'); t.l.new(t.geo.outputs['Position'], ps.inputs[0]); near = t.math('MULTIPLY', t.ramp(ps.outputs[1], -34, -17), t.ramp(ps.outputs[0], 64, 46)); f = t.math('MULTIPLY', near, t.ramp(t.noise(.28, 8, .75, (.6, 1, 1)), .46, .62)); c = t.mix(t.math('MULTIPLY', f, .9), c, (1, 1, 1, 1))
-    m = t.done(c, .16, 0, [(t.noise(.10, 7, .62, (.45, 1, 1)), .55, 1.3), (t.noise(.9, 4, .6, (.5, 1, 1)), .35, .18)], spec=.5); SEA.append(parts._add(bm, 'sea', m))
+    rip = 0.0
+    for x, y, w_ in WADE: # round whoever wades: rings running out, a dark body under the surface, foam where it breaks through
+        d = t.nd('ShaderNodeVectorMath'); d.operation = 'DISTANCE'; t.l.new(t.geo.outputs['Position'], d.inputs[0]); d.inputs[1].default_value = (x, y, 0); d = t.math('ADD', d.outputs['Value'], t.math('MULTIPLY', t.noise(.16, 4, .6), 5.0)); near_ = t.ramp(d, w_ * 2.3, w_ * .75)
+        rip = t.math('ADD', rip, t.math('MULTIPLY', t.math('SINE', t.math('MULTIPLY', d, 1.55)), near_)); c = t.mix(t.math('MULTIPLY', t.ramp(d, w_ * 1.15, w_ * .45), .55), c, lin('#0c4a55')); c = t.mix(t.math('MULTIPLY', t.math('MULTIPLY', near_, t.ramp(t.noise(.45, 7, .72, (.5, 1, 1)), .50, .64)), .75), c, (.86, .96, .96, 1))
+    c = t.mix(t.math('MULTIPLY', t.ramp(t.math('SUBTRACT', 1.0, t.ao(3.2)), .05, .20), t.ramp(t.noise(.8, 6, .7), .24, .44)), c, (1, 1, 1, 1))
+    m = t.done(c, .16, 0, [(t.noise(.10, 7, .62, (.45, 1, 1)), .55, 1.3), (t.noise(.9, 4, .6, (.5, 1, 1)), .35, .18), (rip, .8, .6)], spec=.5); SEA.append(parts._add(bm, 'sea', m))
 sea()
 def hills():
     t = NT('hills'); m = t.done(t.mix(t.ramp(t.noise(.002, 6, .6), .35, .65), lin('#4f7f4a'), lin('#6f9a58')), .95)

@@ -24,7 +24,7 @@ GitHub Pages: the live site is served from the `gh-pages` branch (a `BASE=/bloon
 
 ## Title screen and main menu (t277, t281, t284)
 
-- One clean daytime picture with a battle in it: a monkey in a straw pava on El Cañuelo's old wall with a lantern and a balloon, the Anti-Tank Trooper behind it, and El Morro across the water, its walls full of troops, with the Hive Leviathan, the Dreadnought, a Bile Titan and bugs coming out of the sea. The name hangs in the sky and the buttons are painted boards on ropes.
+- One clean daytime picture with a battle in it: a monkey in a straw pava on El Cañuelo's old wall with a lantern and a balloon, the Anti-Tank Trooper behind it, and El Morro across the water, troops on its walls, the Hive Leviathan and the Dreadnought wading in the deep bay, a few bugs on the rocks and one dragon. Keep it uncluttered, and nothing stands on the water. The name hangs in the sky and the buttons are painted boards on ropes.
 - `index.html` (`#menu`), `src/ui/mainMenu.ts` (title, glitter on the sea, drifting clouds, petals, balloons to pop), `src/ui/menuBattle.ts` (the shots, shells, flak and rockets on one canvas; its places come from the `_points.json` that `coast.py` writes), `src/ui/menu.css` (all its looks; `--wt` is where the wall's top edge stands on the screen). Without WebGL, on a slow device or with reduced motion it is a still picture.
 - Art: `sh art_src/menu/all.sh <folder>` makes it from the game's own models. A changed picture needs a new file name.
 - The title shows once per visit, never on an invitation or direct link; `?title` always shows it. Test: `npm run test:title`.

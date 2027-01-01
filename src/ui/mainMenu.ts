@@ -12,7 +12,7 @@ const SEEN = 'bof.title', $ = <T extends HTMLElement>(q: string) => document.que
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const VERT = 'attribute vec2 p; varying vec2 u; void main(){ u = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }';
-/** bay_tide.webp: red = sea, green = sky. All places are fractions of the picture (art_src/menu/coast.py). */
+/** bay2_tide.webp: red = sea, green = sky. All places are fractions of the picture (art_src/menu/coast.py). */
 const FRAG = `precision highp float; varying vec2 u; uniform sampler2D pic, flow; uniform float t;
 float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y); }
@@ -56,8 +56,8 @@ function balloons(box: HTMLElement) {
     b.innerHTML = '<b></b>'; b.onanimationend = (e) => { if (e.target === b) b.remove(); }; b.onpointerdown = () => pop(b); box.append(b);
   };
   const pop = (b: HTMLElement, quiet = false) => { if (b.classList.contains('pop')) return; b.classList.add('pop'); if (!quiet) menuSfx.play('pop'); setTimeout(() => b.remove(), 420); };
-  for (let i = 0; i < 4; i++) add(0.1 + i * 0.2);
-  return { pop, tick() { if (box.childElementCount < 5) add(); } };
+  for (let i = 0; i < 2; i++) add(0.15 + i * 0.4);
+  return { pop, tick() { if (box.childElementCount < 3) add(); } };
 }
 
 /** `direct`: somebody is on their way into a match or a room already; no title for them. */
@@ -95,9 +95,9 @@ export function startMenu(direct: boolean) {
   let live: ReturnType<typeof living> = null, war: ReturnType<typeof battle> | null = null, beat = 0; if (calm()) { scene.classList.add('still'); return; }
   const flock = balloons(scene.querySelector('.ms-bloons')!), own = scene.querySelector<HTMLElement>('.ms-own')!; beat = window.setInterval(() => { if (!document.hidden && !over) flock.tick(); }, 2300);
   on(own.firstElementChild!, 'pointerdown', () => { if (own.classList.contains('pop')) return; own.classList.add('pop'); menuSfx.play('pop'); setTimeout(() => own.classList.remove('pop'), 1600); });
-  for (let i = 0; i < 9; i++) { const p = document.createElement('i'), t = 13 + Math.random() * 9; p.className = 'ms-petal'; p.style.cssText = `--x:${(Math.random() * 38).toFixed(1)}vw;--y:${(4 + Math.random() * 18).toFixed(1)}vh;--s:${(9 + Math.random() * 7).toFixed(1)}px;--t:${t.toFixed(1)}s;--d:${(-Math.random() * t).toFixed(1)}s`; scene.append(p); }
+  for (let i = 0; i < 5; i++) { const p = document.createElement('i'), t = 13 + Math.random() * 9; p.className = 'ms-petal'; p.style.cssText = `--x:${(Math.random() * 38).toFixed(1)}vw;--y:${(4 + Math.random() * 18).toFixed(1)}vh;--s:${(9 + Math.random() * 7).toFixed(1)}px;--t:${t.toFixed(1)}s;--d:${(-Math.random() * t).toFixed(1)}s`; scene.append(p); }
   on(window, 'pointermove', (e) => { const p = e as PointerEvent; if (p.pointerType !== 'mouse') return; scene.style.setProperty('--mx', (p.clientX / innerWidth - 0.5).toFixed(3)); scene.style.setProperty('--my', (p.clientY / innerHeight - 0.5).toFixed(3)); });
-  const pic = scene.querySelector<HTMLImageElement>('.ms-pic')!, flow = new Image(); flow.src = pic.src.startsWith('data:') ? ((globalThis as { __BOTF_ASSETS?: Record<string, string> }).__BOTF_ASSETS?.['assets/menu/bay_tide.webp'] ?? '') : pic.src.replace('bay.', 'bay_tide.');
+  const pic = scene.querySelector<HTMLImageElement>('.ms-pic')!, flow = new Image(); flow.src = pic.src.startsWith('data:') ? ((globalThis as { __BOTF_ASSETS?: Record<string, string> }).__BOTF_ASSETS?.['assets/menu/bay2_tide.webp'] ?? '') : pic.src.replace('bay2.', 'bay2_tide.');
   const tank = scene.querySelector<HTMLElement>('.ms-tank')!;
   void Promise.all([loaded(pic), loaded(flow)]).then(() => {
     if (over) return; live = living(pic, flow); if (live) pic.after(live.c);
