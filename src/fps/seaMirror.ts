@@ -6,7 +6,9 @@
 import * as THREE from 'three';
 import type { Ocean } from './ocean';
 
-const SKIP = /^(sky|sea|clouds|grass|tufts?|scatter|pebbles|decal|motes|fog|rain|leaves|litter|flowers?|ferns?)/i;
+const SKIP = /^(coastal-grass|ground_scatter|rocks_far|sky|sea|clouds|grass|tufts?|scatter|pebbles|decal|motes|fog|rain|leaves|litter|flowers?|ferns?)/i;
+/** Plants under a metre or two (t286: they were all drawn again, for a picture a few hundred pixels wide). */
+const SMALL = /grass|fern|shrub|calathea|bush/i;
 export interface MirrorOpts { /** share of the screen's resolution */ scale: number; /** a new picture every so many frames */ every: number }
 
 export class SeaMirror {
@@ -34,7 +36,7 @@ export class SeaMirror {
   private sort(scene: THREE.Scene, p: THREE.Vector3) {
     const out: THREE.Object3D[] = (this.skip = [this.ocean.mesh]), O = this.ocean, at = new THREE.Vector3();
     const look = (o: THREE.Object3D, deep: number) => {
-      if (SKIP.test(o.name)) { out.push(o); return; } if ((o as THREE.Light).isLight) return; const b = this.ball(o); if (b.w === 0) { return; }
+      if (SKIP.test(o.name) || (SMALL.test(String(o.userData.flora)) && (o.userData.lod === 1 || o.userData.flora === 'grass'))) { out.push(o); return; } if ((o as THREE.Light).isLight) return; const b = this.ball(o); if (b.w === 0) { return; }
       if (b.w < 40) { at.setFromMatrixPosition(o.matrixWorld); at.x += b.x; at.y += b.y; at.z += b.z; const d = at.distanceTo(p), top = at.y + b.w - O.level, in_ = O.waterDist(at.x, at.z); if (b.w / d < 0.022 || (in_ > 12 + b.w && top < in_ * 0.35)) out.push(o); return; }
       if (deep < 3) for (const q of o.children) look(q, deep + 1);
     };
