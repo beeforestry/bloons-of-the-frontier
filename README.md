@@ -938,6 +938,9 @@ The sun's sharp shadows reach about 20 m; whatever flies further off now gets a 
 ### Film looks (t280)
 Graphics menu, *Camera*: *Film look* (Natural, Blockbuster, Postcard, Old film, War film). `src/fps/lut.ts` works out a 256 x 16 colour lookup table per look, and the last pass reads it after ACES and the hour's own grade. Natural reads nothing. High and Ultra only: Medium and Low have no such pass. Test: `tests/e2e_looks.mjs`.
 
+### Puddles that mirror the world (t281)
+Puddles already showed the photographed sky; now walls, towers, hills and whoever stands by them are in there too (screen-space reflections, High and Ultra; Graphics menu: *Puddle reflections*). `groundTex.ts` writes how much of a puddle a pixel is into the picture's alpha, and `cinePass.ts` walks a ray through the depth picture from those pixels only. What is off the screen can't be mirrored: the sky stays there. Needs *Ambient occlusion* for the depth picture. Test: `tests/e2e_puddles.mjs [morro|tropical]`.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.

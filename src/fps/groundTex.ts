@@ -28,6 +28,7 @@ export const WET = {
 /** t251 after the rain: puddles on level ground that mirror the photographed sky (`rain` 0..1 = how much is left standing), damp earth round them.
  *  `sky` is the sky photo, `rot` how far the dome is turned, `cover` how much of it shows over the plain gradient `hor` -> `zen`. */
 export const PUD = {
+  /** t281: how much of a puddle a pixel is goes into the picture's alpha, for the camera pass to mirror the world in it (cinePass.ts) */ ssr: false,
   on: false, rain: { value: 0 }, sky: { value: null as THREE.Texture | null }, rot: { value: 0 }, crop: { value: 0.5 }, cover: { value: 0 },
   tint: { value: new THREE.Color(1, 1, 1) }, hor: { value: new THREE.Color(0xdde4df) }, zen: { value: new THREE.Color(0x5f97cf) },
 };
@@ -47,7 +48,7 @@ const PUD_GLSL = `
       vec2 suv = vec2(atan(h.y, -h.x) / 6.2831853, 1.0 - acos(clamp(R.y, 0.0, 1.0)) / (3.14159265 * uSkyCrop)); suv.x = fract(suv.x + 1.0);
       vec3 sky = mix(uSkyHor, uSkyZen, pow(R.y, 0.55)); sky = mix(sky, textureLod(tSkyP, suv, 1.0).rgb * uSkyTint, uSkyCover * step(0.0, suv.y));
       float F = 0.03 + 0.77 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
-      diffuseColor.rgb *= mix(1.0, 0.5, p); totalEmissiveRadiance += sky * F * p; ntDH *= 1.0 - p;
+      diffuseColor.rgb *= mix(1.0, 0.5, p); totalEmissiveRadiance += sky * F * p; ntDH *= 1.0 - p; gPud = p;
     }
   }
 }
@@ -97,7 +98,7 @@ export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: num
     if (!ms) Object.assign(sh.uniforms, ntUniforms()); sh.uniforms.t_wn = { value: tx.water_n }; sh.uniforms.uTime = groundTime; sh.uniforms.uStone = { value: opts.stone ?? 0.6 };
     if (opts.wet) {
       Object.assign(sh.uniforms, { uWetOn: WET.on, uSea: WET.sea, uWetT: WET.time, uWetReach: WET.reach, uWetBand: WET.bandH, uWetSpray: WET.sprayH, uWetAlgae: WET.algae, uWetSun: WET.sun, uWetSunCol: WET.sunCol, uWetSky: WET.sky, uWetGloss: WET.gloss });
-      sh.defines = { ...(sh.defines ?? {}), GWET: 1, ...(PUD.on ? { GPUD: 1 } : {}) };
+      sh.defines = { ...(sh.defines ?? {}), GWET: 1, ...(PUD.on ? { GPUD: 1 } : {}), ...(PUD.on && PUD.ssr ? { GPUDA: 1 } : {}) };
       if (PUD.on) Object.assign(sh.uniforms, { uRain: PUD.rain, tSkyP: PUD.sky, uSkyRot: PUD.rot, uSkyCrop: PUD.crop, uSkyCover: PUD.cover, uSkyTint: PUD.tint, uSkyHor: PUD.hor, uSkyZen: PUD.zen });
     }
     sh.vertexShader = sh.vertexShader
@@ -110,7 +111,7 @@ export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: num
 varying vec2 vWet; uniform float uWetOn, uSea, uWetT, uWetReach, uWetBand, uWetSpray, uWetAlgae, uWetGloss; uniform vec3 uWetSun, uWetSunCol, uWetSky;
 #endif
 #ifdef GPUD
-uniform sampler2D tSkyP; uniform float uRain, uSkyRot, uSkyCrop, uSkyCover; uniform vec3 uSkyTint, uSkyHor, uSkyZen;
+float gPud = 0.0; uniform sampler2D tSkyP; uniform float uRain, uSkyRot, uSkyCrop, uSkyCover; uniform vec3 uSkyTint, uSkyHor, uSkyZen;
 #endif
 // t130: dull yellow-brown pixels of the aerial = dry grass (0..1)
 float dryLawn(vec3 a) { float l = dot(a, vec3(0.2126, 0.7152, 0.0722)); return smoothstep(0.015, 0.07, a.r - a.b) * smoothstep(0.5, 0.25, l) * smoothstep(0.02, 0.05, l) * smoothstep(0.08, 0.02, a.r - a.g * 1.15); }
@@ -181,12 +182,13 @@ ${ms && tier ? MS_SWASH : ''}
   }
 }
 #endif`);
+    if (opts.wet) sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n#if defined( GPUD ) && defined( GPUDA )\n  gl_FragColor.a = 1.0 - 0.5 * gPud;\n#endif');
     if (tier) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + GROUND_SKY);
     if (opts.lawn && !tier) sh.fragmentShader = sh.fragmentShader.replace('//#gdet_lawn', '  lawnK = dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy);')   // t208: the coarse terrain around the fort: same green lawn as the fort's own mesh
       .replace('//#gdet_end', '{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, lawnGreen(l) * (0.9 + 0.25 * ntN(vGW.xz / 5.0)), dryLawn(diffuseColor.rgb) * smoothstep(0.72, 0.9, vGNy) * 0.75); }');
     sh.fragmentShader = ntBumpChunk(sh.fragmentShader); if (ms) sh.fragmentShader = msHighlight(sh.fragmentShader);
   };
-  mat.customProgramCacheKey = () => 'gdetntb' + (ms ? 'M' : '') + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.wet && PUD.on ? 'P' : '') + (opts.lawn ? 'L' : '') + (opts.stone ?? 0.6) + 'g' + groundTier(mat.userData.land);
+  mat.customProgramCacheKey = () => 'gdetntb' + (ms ? 'M' : '') + (opts.slope ? 's' : '') + (opts.war ? 'w' : '') + (opts.wet ? 'W' : '') + (opts.wet && PUD.on ? (PUD.ssr ? 'Q' : 'P') : '') + (opts.lawn ? 'L' : '') + (opts.stone ?? 0.6) + 'g' + groundTier(mat.userData.land);
   mat.needsUpdate = true;
   return mat;
 }
