@@ -65,6 +65,7 @@ import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
 import { MobShade } from './mobShade';
 import { Tracks3d } from './tracks3d';
+import { StepDust } from './stepDust';
 import { Casings3d } from './casings3d';
 import { Gulls3d } from './gulls3d';
 import { brassOf } from '../game/casings';
@@ -81,6 +82,7 @@ import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93';
 import { CITY_LIGHTS, oldSanJuan } from './oldsj';
+import { MIST, mistAt } from './mist';
 import { NightGlow, GLOW, type GlowLamp } from './nightGlow';
 import { DayCycle3D } from './daycycle3d';
 import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
@@ -1391,16 +1393,23 @@ export class Possess {
     const r = enemyR(e); return q ? [Math.max(0.25, q[0] * k), Math.max(0.22, q[1] * k)] : [r, r * 0.8];
   }
   /** Phones and Low have no sun shadows: every mob gets a patch on the ground instead (mobShade.ts). */
-  private prints3: Tracks3d | null = null;
+  private prints3: Tracks3d | null = null; private steps3: StepDust | null = null;
+  /** t277: how high a flyer hangs, metres */
+  private flyAt(o: Enemy | Unit) { if (o instanceof Unit) return this.airOf(o); const gh = standH(this.g.map, o.x, o.y); return o.ov.alt ?? (o.data.drake ? gh + o.drgH + 3.9 : o.data.wyrm ? gh + WYRMS[o.data.id].airM : this.ey(o)); }
   private syncShade(me: unknown) {
-    if (this.renderer.shadowMap.enabled) { if (this.shade) this.shade.mesh.visible = false; return; }
-    const g = this.g, h = (x: number, z: number) => standH(g.map, x / S, z / S), sh = (this.shade ??= new MobShade(this.scene, g.light === 'night' ? 0.42 : 0.68)); sh.begin(this.sunDir);
+    const sunny = this.renderer.shadowMap.enabled; const g = this.g, h = (x: number, z: number) => standH(g.map, x / S, z / S), sh = (this.shade ??= new MobShade(this.scene, g.light === 'night' ? 0.42 : 0.68)); sh.begin(this.sunDir);
+    if (sunny) { // t277: the sun's own shadows reach 20 m: what flies further off (dragons, blimps, balloons, helicopters) still gets its dark on the ground, so you can tell where it is
+      const f = this.sun.target.position, out = (x: number, z: number, up: number) => { const k = up / Math.max(0.35, this.sunDir.y); return Math.hypot(x - this.sunDir.x * k - f.x, z - this.sunDir.z * k - f.z) > SH_R - 1; };
+      for (const L of [g.enemies, g.allies]) for (const e of L) { const d = e.data, bloon = d.family === 'bloon'; if (!e.alive || (e === me && !this.third) || !(bloon || d.air || d.drake || d.wyrm || e.ov.alt != null)) continue; const x = e.x * S, z = e.y * S, gh = standH(g.map, e.x, e.y), up = this.flyAt(e) - gh; if (up < 0.6 || !out(x, z, up)) continue; const m = this.bossModels.get(e), [hl, hw] = this.shapeOf(e, m ? m.scale.x : bloon ? (enemyR(e) / 0.62) * 0.95 : 1); sh.put({ x, z, up, ang: e.ang, hl, hw }, h); }
+      for (const u of g.units) if (u.alive && u.data.flies && u !== me) { const x = u.x * S, z = u.y * S, up = this.airOf(u) - standH(g.map, u.x, u.y); if (up > 0.6 && out(x, z, up)) sh.put({ x, z, up, ang: 0, hl: 2.8, hw: 2.8 }, h); }
+      sh.end(); return;
+    }
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) {
       if (!e.alive || (e === me && (!this.third || this.hideMe)) || e.data.ship) continue; const d = e.data, x = e.x * S, z = e.y * S, gh = standH(g.map, e.x, e.y), bloon = d.family === 'bloon', m = this.bossModels.get(e), big = !!(d.boss || d.id === 'moab' || d.id === 'bramble' || d.air);
       if (d.nest) { sh.put({ x, z, up: 0, ang: 0, hl: 3, hw: 3 }, h); continue; }
       if (d.vine === 'wall') { sh.put({ x, z, up: 0, ang: e.ang + Math.PI / 2, hl: e.hunt ? 1.2 : 3, hw: 0.8 }, h); continue; }
       const k = m ? m.scale.x : bloon ? (enemyR(e) / 0.62) * 0.95 : big ? bossK(d) : Math.max(0.6, d.radius * SZ * 1.6) * (e.ov.brute ? SURV.bruteScale : 1), [hl, hw] = this.shapeOf(e, k);
-      const air = bloon || d.air || !!d.vine, y = m ? m.position.y : air ? this.ey(e) : gh; sh.put({ x, z, up: Math.max(0, y - gh - (air ? hw * 0.8 : 0)), ang: e.ang, hl, hw }, h);
+      const fl = !!(d.drake || d.wyrm), air = bloon || d.air || !!d.vine || fl, y = m ? m.position.y : fl ? this.flyAt(e) : air ? this.ey(e) : gh; sh.put({ x, z, up: Math.max(0, y - gh - (air ? hw * 0.8 : 0)), ang: e.ang, hl, hw }, h);
     }
     sh.end();
   }
@@ -2397,7 +2406,7 @@ export class Possess {
   /** t51 post: two render passes (world, then viewmodel over cleared depth) + half-res bloom + ACES output. High quality only. */
   private buildPost() {
     if (!this.post) return; const on = this.gfx.on, ultra = this.gfx.preset === 'ultra';
-    const c = this.camera, scene = this.scene;
+    const c = this.camera, scene = this.scene, mistCol = new THREE.Color(), MOONMIST = new THREE.Color(0.05, 0.065, 0.095);
     const world = new RenderPass(scene, c);
     const vm = new RenderPass(scene, c); vm.clear = false; vm.clearDepth = true;
     const wr = world.render.bind(world), vr = vm.render.bind(vm);
@@ -2419,17 +2428,18 @@ export class Possess {
         this.ao = ao; comp.addPass(ao);
       } catch { comp.addPass(world); }
     } else comp.addPass(world);
-    if (on.rays || on.dof || on.motion) { // t259: the sun's own direction and colour, as the day cycle moves them
+    if (on.rays || on.dof || on.motion || on.mist) { // t259: the sun's own direction and colour, as the day cycle moves them
       this.cine = new CinePass(c, { rays: on.rays, dof: on.dof, motion: on.motion, depth: () => this.ao?.beautyRenderTarget.depthTexture ?? null, sun: this.sunDir, colour: this.sun.color,
-        strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; } }); comp.addPass(this.cine);
+        strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; },
+        mist: on.mist && this.ao && !this.undead ? { sea: this.ocean?.level ?? 0, ground: () => standH(this.g.map, c.position.x / S, c.position.z / S), amount: () => mistAt(this.g.dayMix.u), colour: () => { const n = this.g.dayMix.n; return mistCol.copy((scene.fog as THREE.Fog).color).multiplyScalar(0.9).lerp(MOONMIST, n * 0.7); }, lights: (e) => this.glow?.around(e, MIST.lamps) ?? { k: 0, l: [] } } : null }); comp.addPass(this.cine);
     }
-    comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook?.info.on || this.fpLook?.info.lens ? this.fpLook.pass() : new OutputPass());
+    comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook && (this.fpLook.info.on || this.fpLook.info.lens || this.gfx.look !== 'natural') ? this.fpLook.pass(this.gfx.look) : new OutputPass());
     for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.cine ? 'camera' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
     this.composer = comp;
   }
   readonly gfx = resolveGfx(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); private perf!: Perf; private prMax = 1; private showPerf = !!readGfx().perf;
   /** t248: anything that needs the picture after it is drawn (ambient occlusion, bloom, lens). */
-  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.dof || o.motion); }
+  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.mist || o.dof || o.motion); }
   private get fewFx() { return this.touch || !this.gfx.on.particles; }
   /** t248 the Graphics menu; what changed there needs a fresh world. */
   private graphics = () => openGraphics(() => { this.showPerf = !!readGfx().perf; if (JSON.stringify(resolveGfx(this.touch)) === JSON.stringify(this.gfx)) return; const again = this.host.again; if (this.g.paused) this.setPause(false); this.exit(undefined, true); again?.(); });
@@ -3400,6 +3410,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.vWalls.length = this.vBombs.length = 0; this.shells3d?.end(g.paused ? 0 : dt);
     if (this.mender3d || g.menders.pulses.length || eg.mender) (this.mender3d ??= new Mender3d(this.scene)).sync(g, S, this.camera, (x, y) => standH(g.map, x, y), me); // t265
     if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
+    if (this.worldReady && g.map.terrain && this.gfx.on.steps) (this.steps3 ??= new StepDust(g, S, this.touch || this.vm.quality === 'low' ? 22 : 45, () => (PUD.on ? PUD.rain.value * 0.7 : 0), g.map.terrain.water)).update(g.paused ? 0 : dt, { x: this.camera.position.x, z: this.camera.position.z }, this.vfx, me, (o) => this.flyAt(o as Enemy | Unit)); // t277
     this.syncShade(me); this.charmRings(g); if (this.worldReady && g.map.terrain) (this.prints3 ??= new Tracks3d(g, this.scene, this.sunDir, this.touch || this.vm.quality === 'low' ? 28 : 45)).update(1 - 0.6 * g.dayMix.n); // treads, footprints, claw marks
     if (this.worldReady && g.map.terrain) { const c = this.camera.position, lean = this.touch || this.vm.quality === 'low'; g.brass.look(c.x / S, c.z / S, (lean ? 14 : 24) / S, me instanceof Unit && this.handGun(me) ? me : null); (this.casings ??= new Casings3d(g, this.scene, this.sunDir, lean)).update(this.camera, 1 - 0.55 * g.dayMix.n); } // t272
     if (this.worldReady && g.map.terrain) (this.birds ??= new Gulls3d(g, this.scene, this.sunDir, this.touch || this.vm.quality === 'low')).update(this.camera, 1 - 0.8 * g.dayMix.n); // t276
