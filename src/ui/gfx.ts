@@ -16,6 +16,7 @@ export interface Gfx {
   /** full particle counts */ particles: boolean;
   /** shafts of sunlight between towers, palms and walls */ rays: boolean;
   /** thin things glow against the light (subsurface scattering) */ thin: boolean;
+  /** lamps and lanterns that light what is around them after dark */ glow: boolean;
   /** depth of field while aiming down the sights */ dof: boolean;
   /** blur when the camera turns fast: a matter of taste, so no preset has it */ motion: boolean;
   /** near ground, rock and masonry shift with the view as real depth would (parallax) */ parallax: boolean;
@@ -32,7 +33,7 @@ export type GfxKey = keyof Gfx;
 export interface GfxStore { preset: Preset | 'auto'; set: Partial<Gfx>; perf?: boolean; /** ground texture size chosen by hand */ tex?: TexSize }
 
 const KEY = 'bof.gfx', PRESETS: readonly Preset[] = ['low', 'medium', 'high', 'ultra'];
-const ALL: Gfx = { thin: true, rays: true, dof: true, motion: false, parallax: true, puddles: true, displace: true, rocks: true, relief: true, props: true, normals: true, rough: true, ao: true, env: true, shadows: true, water: true, particles: true, bloom: true, grade: true, lens: true, dynres: true };
+const ALL: Gfx = { glow: true, thin: true, rays: true, dof: true, motion: false, parallax: true, puddles: true, displace: true, rocks: true, relief: true, props: true, normals: true, rough: true, ao: true, env: true, shadows: true, water: true, particles: true, bloom: true, grade: true, lens: true, dynres: true };
 const NONE = Object.fromEntries(Object.keys(ALL).map((k) => [k, false])) as unknown as Gfx;
 
 /** What a preset switches on. Phones keep sun shadows off on Medium: the wide shadow pass is the first thing they can't afford. */

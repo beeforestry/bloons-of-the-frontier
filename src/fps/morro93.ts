@@ -377,7 +377,9 @@ export class Merge {
   }
 }
 
-export interface T93Set { group: THREE.Group; stats: { garitas: number; approaches: number; bays: number; chapel: number; rampSteps: number; wideSteps: number; casemates: number; rings: number; cannons: number; arches: number; red: number; deck: number; tris: number; plaques: number; shot: number } }
+/** t271: a lantern and, when it isn't simply the ground below, what it lights (world space). */
+export interface LanternSpot { p: THREE.Vector3; yaw: number; surf?: () => THREE.BufferGeometry[] }
+export interface T93Set { lanterns: LanternSpot[]; group: THREE.Group; stats: { garitas: number; approaches: number; bays: number; chapel: number; rampSteps: number; wideSteps: number; casemates: number; rings: number; cannons: number; arches: number; red: number; deck: number; tris: number; plaques: number; shot: number } }
 
 /** Build every t93 set piece (all merged per material: a dozen draw calls). Heights come from the carved fine grid. */
 export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
@@ -402,7 +404,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   const st = { garitas: 0, approaches: 0, bays: 0, chapel: 0, rampSteps: 0, wideSteps: 0, casemates: 0, rings: 0, cannons: 0, arches: 0, red: t.red, deck: t.deck, tris: 0, plaques: 0, shot: 0 };
 
   // ------------------------------------------------ Plaza de Armas: 3D arcade (real arched openings, vaulted bays you can walk into)
-  const hP = t.hP;
+  const hP = t.hP, lanterns: LanternSpot[] = [];
   for (const fc of t.facades) {
     let ax = fc.ax, ay = fc.ay, bx = fc.bx, by = fc.by; let L = Math.hypot(bx - ax, by - ay) * MPP; if (L < 4) continue;
     let ux = (bx - ax) / (L / MPP), uz = (by - ay) / (L / MPP);
@@ -425,6 +427,16 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     // vaulted bays behind each arch (walk-in), wooden door at the back
     for (const c of bays) {
       const rw = w + 0.5, r = rw / 2, depth = D - 0.55;
+      lanterns.push({ p: V(c, spring + 0.05, 0.55 + depth * 0.5).applyMatrix4(mt), yaw: 0, surf: () => { // t271: what the lantern in this bay lights: floor, sides, back, vault
+        const f = (g: THREE.BufferGeometry) => g.applyMatrix4(mt), e = 0.02;
+        // the floor, and out through the arch: wider and weaker with every metre
+        const len = depth + 5.5, fl = new THREE.PlaneGeometry(1, len, 8, 12).rotateX(-Math.PI / 2), fp = fl.attributes.position, fade: number[] = [];
+        for (let i = 0; i < fp.count; i++) { const z = 0.55 + depth + fp.getZ(i) - len / 2, u = fp.getX(i) * 2, out = Math.max(0, 0.55 - z); fp.setXYZ(i, c + (u * (rw - e + out * 1.3)) / 2, 0.17, z); fade.push(out ? Math.max(0, 1 - out / 5) * (1 - u ** 4 * Math.min(1, out)) : 1); }
+        fl.setAttribute('fade', new THREE.Float32BufferAttribute(fade, 1));
+        const back = f(new THREE.PlaneGeometry(rw, spring + r, 3, 4).rotateY(Math.PI).translate(c, (spring + r) / 2, D - 0.03)); back.userData.pull = 1.3; // the old rock comes through in places
+        return [f(fl), back,
+          ...[-1, 1].map((sx) => f(new THREE.PlaneGeometry(depth, spring, 3, 4).rotateY(-sx * Math.PI / 2).translate(c + sx * (r - e), spring / 2, 0.55 + depth / 2))), f(new THREE.CylinderGeometry(r - e, r - e, depth, 12, 2, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(c, spring, 0.55 + depth / 2))];
+      } });
       const vault = new THREE.CylinderGeometry(r, r, depth, 12, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(c, spring, 0.55 + depth / 2);
       mg.add(inside(vault), M.vault, [3, 1], mt);
       for (const sx of [-1, 1]) mg.add(new THREE.BoxGeometry(0.3, spring, depth).translate(c + sx * (r + 0.15), spring / 2, 0.55 + depth / 2), M.vault, 2.4, mt);
@@ -432,6 +444,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
       mg.add(new THREE.PlaneGeometry(1.3, 2.3).rotateY(Math.PI).translate(c, 1.15, D - 0.02), M.door, null, mt);
       st.bays++;
     }
+    if (pc != null) lanterns.push({ p: V(pc, Math.min(3.4, H - 0.8 - pw / 2) + pw / 2 - 0.75, 0.9).applyMatrix4(mt), yaw: 0 });
     if (pc != null) { // portal passage walls from the arcade to the ramp cut
       for (const sx of [-1, 1]) mg.add(new THREE.BoxGeometry(0.5, H, D + 0.4).translate(pc + sx * (pw / 2 + 0.25), H / 2, (D + 0.4) / 2), M.yellow, 2.4, mt);
       st.arches++;
@@ -571,7 +584,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     st.plaques++;
   }
   st.tris += proxy.build(group, 'exhibit_proxy') + mg.build(group, 'morro_t93');
-  return { group, stats: st };
+  return { group, stats: st, lanterns };
 }
 
 /** Garita in its local frame (floor at y 0, door facing -z): corbel, open-doored drum with a deep dark interior, dome + ball finial. */
