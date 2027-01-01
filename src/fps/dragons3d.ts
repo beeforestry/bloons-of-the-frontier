@@ -16,7 +16,7 @@ const LIE = 5, SINK = 3;
 export class Dragons3d {
   private all = new Map<Enemy, One>(); private tpl: DragonTpl | null = null; private asked = false; /** test hooks */ stats = { puffs: 0, fell: 0 };
   constructor(private scene: THREE.Scene, private vfx: () => Vfx3D, private S: number, private ground: (x: number, y: number) => number, private low: boolean) {}
-  get count() { return this.all.size; }
+  get count() { return this.all.size; } get ready() { return !!this.tpl; }
   load() {
     if (this.asked) return; this.asked = true; const a = solidScene('boss_dragon_fly'), b = solidScene('boss_dragon_stand'); if (!a || !b) return;
     void Promise.all([a, b]).then(([f, s]) => { this.tpl = { fly: partsOf(f), stand: partsOf(s) }; }).catch((err) => { this.asked = false; console.warn('dragon', err); });
@@ -41,15 +41,15 @@ export class Dragons3d {
     const S = this.S, run = e.drg!.s === 'run', far = run ? DRAKE.ahead : DRAKE.reach * 0.82, q = Math.random, fx = this.vfx(); o.m.mouth(M); const tx = e.x + Math.cos(a) * far, ty = e.y + Math.sin(a) * far; D.set(tx * S, this.ground(tx, ty) + 0.3, ty * S).sub(M); const L = Math.max(4, D.length()); D.divideScalar(L);
     o.fire += dt * (this.low ? 34 : 85); while (o.fire >= 1) {
       o.fire--; this.stats.puffs++; const life = 0.42 + q() * 0.16, v = (L / life) * (0.85 + q() * 0.25), j = 0.11; V.set(D.x + (q() - 0.5) * j * 2, D.y + (q() - 0.5) * j, D.z + (q() - 0.5) * j * 2);
-      fx.emit('fire', { x: M.x + D.x * 0.4, y: M.y + D.y * 0.4, z: M.z + D.z * 0.4, vx: V.x * v, vy: V.y * v, vz: V.z * v, life, s0: 0.9, s1: 3.4 + q() * 1.8, rot: q() * 6.28, spin: (q() - 0.5) * 5, a: 0.95 });
+      const ago = (q() - 0.95) * Math.min(0.2, dt) * v + 0.4; fx.emit('fire', { x: M.x + V.x * ago, y: M.y + V.y * ago, z: M.z + V.z * ago, /* (between two frames it kept coming) */ vx: V.x * v, vy: V.y * v, vz: V.z * v, life, s0: 1.7, s1: 3.4 + q() * 1.8, rot: q() * 6.28, spin: (q() - 0.5) * 5, a: 0.95 });
       if (q() < 0.3) { const t = L * (0.55 + q() * 0.5); fx.emit('smoke', { x: M.x + D.x * t, y: M.y + D.y * t + 0.6, z: M.z + D.z * t, vx: (q() - 0.5) * 2, vy: 1.6 + q() * 1.4, vz: (q() - 0.5) * 2, life: 1.3 + q(), s0: 1.2, s1: 4.2, rot: q() * 6.28, spin: q() - 0.5, a: 0.3, r: 0.2, g: 0.18, b: 0.17 }); }
       if (q() < 0.35) { const t = L * q(); fx.emit('glow', { x: M.x + D.x * t, y: M.y + D.y * t, z: M.z + D.z * t, vx: (q() - 0.5) * 7, vy: 1 + q() * 5, vz: (q() - 0.5) * 7, life: 0.5 + q() * 0.6, s0: 0.13, s1: 0.03, grav: 3, r: 1, g: 0.55, b: 0.15 }); }
     }
-    fx.emit('glow', { x: M.x + D.x * 0.5, y: M.y + D.y * 0.5, z: M.z + D.z * 0.5, life: 0.05, s0: 3.2, s1: 3.6, r: 1, g: 0.5, b: 0.15, a: 0.55 });
+    for (let i = 0; i < 7; i++) { const t = 0.3 + i * 0.62 + q() * 0.4, w = 0.75 + i * 0.24; fx.emit('glow', { x: M.x + D.x * t, y: M.y + D.y * t, z: M.z + D.z * t, life: 0.05, s0: w * 1.5, s1: w * 1.7, r: 1, g: 0.62 - i * 0.03, b: 0.2, a: 0.85 }); }
   }
   /** Once a frame: the burning ground, and the dragons that are no longer in the match. `shot` = it was killed (else it has simply gone). */
   sweep(g: Game, live: Set<Enemy>, dt: number, cam: THREE.Vector3, shot: (e: Enemy) => boolean) {
-    const S = this.S; if (!g.paused) for (const f of g.drakes.flames) { const x = f.x * S, z = f.y * S; if ((x - cam.x) ** 2 + (z - cam.z) ** 2 < 110 * 110) this.vfx().burning(-9000 - f.id, x, this.ground(f.x, f.y), z, 2.1 * f.k); }
+    const S = this.S; if (!g.paused) for (const f of g.drakes.flames) { const x = f.x * S, z = f.y * S; if ((x - cam.x) ** 2 + (z - cam.z) ** 2 < 110 * 110) { const y = this.ground(f.x, f.y), q = Math.random; this.vfx().burning(-9000 - f.id, x, y, z, 1.5 * f.k); if (q() < dt * (this.low ? 3 : 8) * f.k) { const a = q() * 6.28, d = q() * 2; this.vfx().emit('fire', { x: x + Math.cos(a) * d, y: y + 0.5, z: z + Math.sin(a) * d, vx: 0, vy: 1.4 + q(), vz: 0, life: 0.6 + q() * 0.3, s0: 0.9, s1: 2.1, rot: q() * 6.28, spin: q() - 0.5, a: 0.8 * f.k }); } } }
     for (const [e, o] of this.all) {
       if (live.has(e)) { o.dead = -1; continue; } if (o.dead < 0) { if (!shot(e)) { this.gone(e, o); continue; } o.dead = 0; o.vy = 1.5; o.spin = (Math.random() < 0.5 ? -1 : 1) * 1.1; this.stats.fell++; }
       // shot down: the wings go slack, it drops nose first, digs in and lies still; then the ground takes it

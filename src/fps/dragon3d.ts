@@ -7,8 +7,8 @@ import { letLightThrough } from './subsurface';
 /** Where things are on a model, in units (it is 1 high, nose toward +x, up = y, its right = +z). */
 interface Joints { /** wing root: to the side, up; elbow: further out */ root: number; sy: number; elbow: number; /** the tail starts here */ tail: number; /** neck pivot, the way it runs, and where the turn is complete */ neck: [number, number]; dir: [number, number]; full: number; /** jaw hinge, the mouth's line (slope) */ hinge: [number, number]; slope: number; /** where the fire leaves */ mouth: [number, number]; eye: [number, number, number]; /** chest: its weak spot */ heart: [number, number] }
 export const JOINTS: { fly: Joints; stand: Joints } = {
-  fly: { root: 0.1, sy: 0.42, elbow: 0.42, tail: -0.12, neck: [0.42, 0.42], dir: [1, 0.05], full: 0.3, hinge: [0.675, 0.432], slope: 0.02, mouth: [0.82, 0.41], eye: [0.742, 0.476, 0.03], heart: [0.36, 0.28] },
-  stand: { root: 0.12, sy: 0.5, elbow: 0.36, tail: -0.14, neck: [0.34, 0.45], dir: [0.55, 0.83], full: 0.28, hinge: [0.45, 0.662], slope: -0.24, mouth: [0.6, 0.6], eye: [0.532, 0.717, 0.03], heart: [0.42, 0.42] },
+  fly: { root: 0.1, sy: 0.42, elbow: 0.42, tail: -0.12, neck: [0.42, 0.42], dir: [1, 0.05], full: 0.3, hinge: [0.675, 0.432], slope: 0.02, mouth: [0.82, 0.41], eye: [0.742, 0.476, 0.03], heart: [0.4, 0.235] },
+  stand: { root: 0.12, sy: 0.5, elbow: 0.36, tail: -0.14, neck: [0.34, 0.45], dir: [0.55, 0.83], full: 0.28, hinge: [0.45, 0.662], slope: -0.24, mouth: [0.6, 0.6], eye: [0.532, 0.717, 0.03], heart: [0.455, 0.4] },
 };
 /** How it holds itself right now. Angles in radians. */
 export interface DragonPose { /** 0 in the air .. 1 standing */ land: number; /** wings: up, and the tips against them */ flap: number; tip: number; /** counts up: the tail's sway */ tail: number; sway: number; /** the neck: to its right, up */ yaw: number; pitch: number; /** 0..1 open */ jaw: number; /** 0..1 fire in the throat */ fire: number }

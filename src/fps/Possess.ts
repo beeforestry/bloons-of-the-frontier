@@ -151,6 +151,7 @@ import { Look } from './grade';
 import { N8AOPass } from 'n8ao';
 import { CinePass } from './cinePass';
 import { Dragons3d } from './dragons3d';
+import { INTRO_S, dropIntro, introduce } from '../ui/bossIntro';
 import { DRAKE, isDrake, landed } from '../game/dragon';
 import { THIN } from './subsurface';
 import { resolveGfx, readGfx } from '../ui/gfx';
@@ -2523,7 +2524,7 @@ export class Possess {
     groundTime.value += dt; this.war?.update(dt, this.camera); this.ocean?.update(dt); if (this.ocean) WET.time.value = this.ocean.mat.uniforms.uTime.value as number;
     if (this.spray) { const cr = this.g.fpAudio?.crashes?.(); this.spray.update(this.g.paused ? 0 : dt, this.camera, this.renderer.domElement.height, this.g.paused ? -1 : (cr ?? -1)); }
     this.fpsAcc += Math.min(1, (now - this.last0) / 1000); if (this.curtainDone && !document.hidden) this.perf.frame(now - this.last0); this.last0 = now; this.fpsN++; if (this.fpsAcc >= 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; this.governor(); }
-    if (!this.tick(dt)) return;
+    if (!this.tick(dt)) return; this.introCam(dt);
     if (!this.warmed && !this.warm()) return;
     if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
@@ -2559,10 +2560,21 @@ export class Possess {
   private enemyEyeBodies = new WeakMap<THREE.InstancedMesh, THREE.InstancedMesh[]>();
   private eyeBody(eyes: THREE.InstancedMesh, near: THREE.InstancedMesh[], far: THREE.InstancedMesh[]) { let l = this.enemyEyeBodies.get(eyes); if (!l) { l = [...near, ...far]; this.enemyEyeBodies.set(eyes, l); } return l; }
   private singleList(m: THREE.InstancedMesh) { let l = this.enemySingle.get(m); if (!l) { l = [m]; this.enemySingle.set(m, l); } return l; }
+  /** t272: the dragon makes its entrance: playing alone, the camera leaves you for a moment and flies round it (any key or touch brings you straight back). */
+  private intro: { e: Enemy; t: number; fov: number; gun: boolean; end: () => void } | null = null;
+  private introCam(dt: number) {
+    const g = this.g; if (!this.intro) {
+      const e = g.enemies.find((q) => q.data.drake && q.alive && !q.ally && !q.hunt && q.progress > 30); if (!e || !this.drakes3d?.ready || !this.obj.alive || !introduce(e) || g.net !== 'solo' || g.paused || this.isBug || this.spec || e.drg || e.hp < e.maxHp * 0.8 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const end = () => { if (this.intro && this.intro.t > 0.35) this.intro.t = INTRO_S; }; this.intro = { e, t: 0, fov: this.camera.fov, gun: this.gun.visible, end }; addEventListener('keydown', end); addEventListener('pointerdown', end, true); this.root.classList.add('intro');
+    }
+    const q = this.intro, e = q.e; q.t += dt; const c = this.camera; if (q.t >= INTRO_S || !e.alive || !this.obj.alive) { this.introOver(); return; }
+    const k = q.t / INTRO_S, s = k * k * (3 - 2 * k), a = e.ang + 0.35 + 1.25 * s, d = 27 - 8 * s, x = e.x * S, z = e.y * S, y = this.ey(e), cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d; c.position.set(cx, Math.max(standH(g.map, cx / S, cz / S) + 1.8, y - 5 + 6 * s), cz); c.lookAt(x + Math.cos(e.ang) * 3, y + 1, z + Math.sin(e.ang) * 3); c.fov = 58; c.updateProjectionMatrix(); this.gun.visible = false;
+  }
+  private introOver() { const q = this.intro; if (!q) return; this.intro = null; removeEventListener('keydown', q.end); removeEventListener('pointerdown', q.end, true); this.root.classList.remove('intro'); dropIntro(); this.camera.fov = q.fov; this.camera.updateProjectionMatrix(); this.gun.visible = q.gun; }
   private drawView(dt: number) {
     const r = this.renderer, c = this.camera;
     if (this.composer && this.bloom) {
-      if (this.cine) this.cine.dof = this.canScope ? 0 : this.adsK * 0.7; // a scope's picture stays sharp from edge to edge
+      if (this.cine) this.cine.dof = this.intro ? 0.9 : this.canScope ? 0 : this.adsK * 0.7; // a scope's picture stays sharp from edge to edge
       // high quality: world + viewmodel render passes -> light bloom (off with '⚡ Reduce flashing') -> ACES/sRGB output
       this.bloom.enabled = this.gfx.on.bloom && !this.g.reduceFlash; this.composer.render(dt);
     } else {
@@ -4041,7 +4053,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
 
   private release() {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
-    this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.drakes3d?.dispose(); this.armas?.dispose(); this.melee?.dispose();
+    this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.drakes3d?.dispose(); this.introOver(); this.armas?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
     freeChunks(); stopMapSynth(this.msMine); this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
