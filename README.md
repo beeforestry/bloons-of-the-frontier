@@ -961,6 +961,15 @@ Graphics menu, *Camera*: *Film look* (Natural, Blockbuster, Postcard, Old film, 
 ### Puddles that mirror the world (t281)
 Puddles already showed the photographed sky; now walls, towers, hills and whoever stands by them are in there too (screen-space reflections, High and Ultra; Graphics menu: *Puddle reflections*). `groundTex.ts` writes how much of a puddle a pixel is into the picture's alpha, and `cinePass.ts` walks a ray through the depth picture from those pixels only. What is off the screen can't be mirrored: the sky stays there. Needs *Ambient occlusion* for the depth picture. Test: `tests/e2e_puddles.mjs [morro|tropical]`.
 
+### Feet on the hill (t284)
+
+In first person, bodies used to stand level whatever the ground did, so on a ramp or a dune half their feet hung in the air.
+`src/fps/footing.ts` measures how steep the ground is under every body near the camera (four heights around it, and only after it moved; walls and
+ledges don't count). Beasts lean with the hill. Whoever walks on two legs with joints stays upright: the slope goes into the leg solver in
+`trooper3d.ts` (two-bone IK in the vertex shader, packed into `aStep.zw`), so each boot lands on the ground under it, the sole lies along the hill
+and the hips sink just enough for the lower foot to reach. `npx tsx tests/walk_gait.ts` checks it in numbers for all 29 bodies,
+`node tests/e2e_footing.mjs morro|tropical` in the game.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.

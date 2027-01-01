@@ -30,8 +30,8 @@ export function findLimbs(parts: { geometry: THREE.BufferGeometry; matrix?: THRE
 }
 
 /** Where the limb point is right now in model space (same turns as bofRig). ph = walk phase. */
-export function limbPoint(l: Limb, ph: number, broken: boolean, out: THREE.Vector3, step = 0, gait = 1): THREE.Vector3 {
-  if (l.rig) { out.copy(legPose(l.rig, l.leg ?? 0, ph, gait, broken ? 1 : 0, step || undefined).K); out.x += 0.09; return out; } // on the kneecap
+export function limbPoint(l: Limb, ph: number, broken: boolean, out: THREE.Vector3, step = 0, gait = 1, slope?: readonly [number, number]): THREE.Vector3 {
+  if (l.rig) { out.copy(legPose(l.rig, l.leg ?? 0, ph, gait, broken ? 1 : 0, step || undefined, slope).K); out.x += 0.09; return out; } // on the kneecap
   out.copy(l.p); if (!l.hip) return out;
   const sd = Math.sign(l.hip.z) || 1; out.sub(l.hip);
   if (l.code > 2.5) { const s = l.code > 3.25 ? 1 : -1; out.applyAxisAngle(Z, Math.sin(ph + (l.code - 3) * Math.PI * 2) * 0.52 + 0.1).applyAxisAngle(X, -s * 0.03); }
