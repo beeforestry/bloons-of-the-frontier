@@ -14,17 +14,20 @@ export function canHit(e: Enemy, f: { hitsAir?: boolean; hitsGround?: boolean; a
   return e.data.flying ? f.hitsAir !== false : f.hitsGround !== false;
 }
 
+/** t285: false = a Beekeeper's smoke is between them: in it a bug is only seen from close by (game/veil.ts). */
+export const seen = (e: Enemy, from: Vec) => !e.veil || dist2(e, from) <= e.veil;
+
 export function inRange(enemies: Enemy[], origin: Vec, range: number, f: TargetFilter): Enemy[] {
   // An enemy counts as in range when any part of its body is inside the circle.
   return enemies.filter((e) => e.alive && e.targetable && canHit(e, f) &&
-    !f.exclude?.has(e) && dist2(e, origin) <= (range + e.data.radius) ** 2 && (!f.see || f.see(e)));
+    !f.exclude?.has(e) && dist2(e, origin) <= (range + e.data.radius) ** 2 && seen(e, origin) && (!f.see || f.see(e)));
 }
 
 export function pickTarget(enemies: Enemy[], origin: Vec, range: number, mode: TargetingMode, f: TargetFilter): Enemy | null {
   let best: Enemy | null = null, score = -Infinity;
   for (const e of enemies) { // t258: the same test as inRange, distance first and without a list for every shot of every tower
     const dx = e.x - origin.x, dy = e.y - origin.y, R = range + e.data.radius;
-    if (!(dx * dx + dy * dy <= R * R) || !e.alive || !e.targetable || !canHit(e, f) || f.exclude?.has(e)) continue;
+    if (!(dx * dx + dy * dy <= R * R) || !e.alive || !e.targetable || (e.veil && dx * dx + dy * dy > e.veil) || !canHit(e, f) || f.exclude?.has(e)) continue;
     let s: number;
     switch (mode) {
       case TargetingMode.First: s = -e.remaining; break;

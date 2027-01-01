@@ -538,7 +538,7 @@ export class Sync {
       CT: g.contract, OR: g.overloadRoute, ...(g.picks.got.length || g.picks.on.length ? { PB: g.picks.state() } : {}),
       V: this.versus ? this.versus.s : null,
       OV: g.overrun ? (g.overrun as unknown as { snapshot(): unknown }).snapshot() : null,
-      ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}), ...(g.rifts.tracks.length ? { RT: g.rifts.snapTracks() } : {}),
+      ...(g.vines.busy ? { VN: g.vines.snap() } : {}), ...(g.veils.list.length ? { VL: g.veils.snap() } : {}), ...(g.rifts.flights.length ? { RF: g.rifts.snap() } : {}), ...(g.rifts.tracks.length ? { RT: g.rifts.snapTracks() } : {}),
       ...(g.webs.shots.length || g.webs.ties.length ? { WB: g.webs.snap() } : {}),
       AL: [...this.allowAlly].filter(([, v]) => v).map(([k]) => k),
       ...this.blockSnap(),
@@ -593,6 +593,7 @@ export class Sync {
       this.syncObstacles(s.O as number[]);
       if (s.RF || g.rifts.flights.length) g.rifts.load(s.RF as never, (u) => this.h2l.get(u)); // t246
       if (s.RT || g.rifts.tracks.length) g.rifts.loadTracks(s.RT as never, (u) => this.h2l.get(u)); // t248
+      if (s.VL || g.veils.list.length) g.veils.load(s.VL as never); // t285
       if (s.VN || g.vines.busy) g.vines.load(s.VN as never, (u) => this.h2l.get(u));
       if (s.WB || g.webs.ties.length || g.webs.shots.length) g.webs.load(s.WB as never, (u) => this.h2l.get(u));
       if (s.OV && g.overrun) (g.overrun as unknown as { applySnap(s: unknown, l: (u: number) => object | undefined): void }).applySnap(s.OV, (u) => this.h2l.get(u));

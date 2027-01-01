@@ -7,7 +7,7 @@ import { Webs } from './webs';
 import { Vines } from './vines';
 import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
-import { Menders } from './mender';
+import { Menders } from './mender'; import { Veils } from './veil';
 import { Rollers } from './roller';
 import { Drakes } from './dragon';
 import { Mirrors } from './mirror';
@@ -43,7 +43,7 @@ import { ENEMIES } from '../data/enemies';
 import { buildWaves } from '../data/waves';
 import { DIFFICULTIES, applyCostMul, type Difficulty } from '../data/difficulty';
 import { groundH, standH } from '../data/terrain';
-import { pickTarget, setHQ } from '../systems/TargetingSystem';
+import { pickTarget, seen, setHQ } from '../systems/TargetingSystem';
 import { PathSystem } from '../systems/PathSystem';
 import { SHORTCUT, Shortcut, routeThrough, segDistance, type ShortcutDef } from '../systems/Shortcuts';
 import { PlacementSystem, type Cell, type Spot } from '../systems/PlacementSystem';
@@ -522,7 +522,7 @@ export class Game {
   }
   /** Explosive damage chips terrain, breaks walls and structures and, when heavy, digs a crater. */
   private blastTerrain(x: number, y: number, r: number, dmg: number) {
-    this.blocks.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg);
+    this.blocks.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg); this.veils.blast(x, y, r);
     for (const o of [...this.obstacles]) if (dist(o, { x, y }) < r + 40) o.blast(this, dmg);
   }
   garrisonables(): Garrisonable[] { return [...this.towers.filter((t) => t.alive && t.gSlots() > 0 && !t.disabled), ...this.envs.filter((e) => e.gOpen())]; }
@@ -1313,6 +1313,7 @@ export class Game {
    *  t240: they also walk slower, cannot heal and lose `burn` of their full health a second. `by` = who laid it. */
   smokeClouds: { x: number; y: number; r: number; t: number; dur: number; last: number; slow: number; acc: number; burn: number; by?: Enemy; /** t236: from a charmed Beekeeper: it slows the hive */ mine?: boolean }[] = [];
   smokeCloud(x: number, y: number, r: number, dur: number, last: number, slow: number, mine = false, by?: Enemy) {
+    if (by && !mine) this.veils.lay(x, y, by); // t285
     const burn = mine ? SMOKE.mineBurn : by && by.turnedBy >= 0 ? SMOKE.burn : by?.hunt ? SMOKE.wildBurn : SMOKE.laneBurn;
     if (by) {
       const own = this.smokeClouds.filter((c) => c.by === by && c.dur - c.t > 1.3), old = own.find((c) => dist2(c, { x, y }) < (r * SMOKE.join) ** 2);
@@ -1328,6 +1329,8 @@ export class Game {
   vines = new Vines(this);
   /** t265: Mender Beetles' pulses. */
   menders = new Menders(this);
+  /** t285: the thick heart of a Beekeeper's smoke, and who is hidden in it. */
+  veils = new Veils(this);
   /** t269: Boulder Armadillos: their shell and their roll. */
   rollers = new Rollers(this); /** t272 */ drakes = new Drakes(this);
   /** t270: the Mirror Stalker: a player's double that moves only while they look away. */
@@ -1438,7 +1441,7 @@ export class Game {
   rocketMark(u: Unit, L: Launcher, any = false): Enemy | null {
     const R = u.range(this, L.range); let best: Enemy | null = null, bs = 0;
     for (const e of this.enemies) {
-      if (!e.alive || !e.targetable || e.ally || dist2(e, u) > (R + e.data.radius) ** 2) continue;
+      if (!e.alive || !e.targetable || e.ally || !seen(e, u) || dist2(e, u) > (R + e.data.radius) ** 2) continue;
       let pack = 0; for (const o of this.enemies) if (o.alive && !o.ally && dist2(o, e) <= (L.splash + o.data.radius) ** 2) pack++;
       const big = !!e.data.boss || !!e.data.heavy || !!e.data.armored || e.hp >= ROCKET.worthHp * (this.overrun ? 7 : 1);
       if (!any && !big && pack < ROCKET.worthN) continue;
@@ -2200,7 +2203,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt); this.brass.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.veils.step(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt); this.brass.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {
