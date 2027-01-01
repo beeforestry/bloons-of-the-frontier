@@ -23,6 +23,7 @@ import { Blocks } from './blocks';
 import { Craters } from './craters';
 import { Tracks } from './tracks';
 import { Brass } from './casings';
+import { Gulls } from './gulls';
 import { Crowds } from './crowd';
 import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
@@ -243,7 +244,7 @@ export class Game {
   /** Which blocks of every wall and structure still stand. */
   readonly blocks: Blocks;
   /** Holes that heavy explosions left in the ground. */
-  readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this); /** t272: spent cartridge cases, only to look at */ readonly brass = new Brass(this);
+  readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this); /** t272: spent cartridge cases, only to look at */ readonly brass = new Brass(this); /** t276: seabirds, only to look at */ readonly gulls = new Gulls(this);
   /** Keeps big groups from standing in each other. */
   readonly crowds = new Crowds(this);
   /** t80: parked world vehicles (enter / exit with F in first person). */
@@ -625,7 +626,7 @@ export class Game {
     if (s.t < NUKE.fall) { if (n.at.alive && s.t < NUKE.fall - 0.35) { const k = Math.min(1, dt * 6); s.x += (n.at.x - s.x) * k; s.y += (n.at.y - s.y) * k; } return; } // it follows its target almost to the end
     if (!s.segs) {
       s.segs = 1; const R = NUKE.core * SCALE.range; this.curOwner = s.owner ?? 0;
-      this.shake(SHAKE_CAP); this.shock(s.x, s.y, R * 3.2, 1.1); this.noise('nuke', s.x, s.y); this.sfx('explosion', s.x, s.y);
+      this.shake(SHAKE_CAP); this.shock(s.x, s.y, R * 3.2, 1.1); this.noise('nuke', s.x, s.y); this.gulls.blast(s.x, s.y, R * 3.2); this.sfx('explosion', s.x, s.y);
       this.blastTerrain(s.x, s.y, R * 0.6, 999);
       if (!this.isWaterAt(s.x, s.y)) this.decals.push({ x: s.x, y: s.y, r: R * 0.55, ang: Math.random() * 6, t: 0 });
     }
@@ -839,7 +840,7 @@ export class Game {
   recordCombat(e: Parameters<CombatQueue['push']>[0]) { this.combatFx?.push(e, this.time); }
   /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
   fxTap: Effect[] | null = null;
-  fx(e: Effect) { e.t = 0;
+  fx(e: Effect) { e.t = 0; if (e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast') this.gulls.blast(e.x, e.y, e.r ?? 0);
     if (this.combatFx && e.kind === 'beam' && e.shot && e.x2 != null && e.y2 != null && !(e as Effect & { jag?: number }).jag)
       this.combatFx.push({ type: 'beam', x: e.x, y: e.y, x2: e.x2, y2: e.y2, kind: '', color: hexColor(e.color), dur: e.dur, width: e.width ?? 2, hit: e.ix != null && e.iy != null, hitX: e.ix, hitY: e.iy }, this.time);
     if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || e.kind === 'acid' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }

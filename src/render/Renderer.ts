@@ -61,6 +61,7 @@ import { BlocksFx } from './blocksFx';
 import { CratersFx } from './cratersFx';
 import { TracksFx, clearTrackArt } from './tracksFx';
 import { CasingsFx, clearCaseArt } from './casingsFx';
+import { GullsFx, clearGullArt } from './gullsFx';
 import type { Struct } from '../game/blocks';
 import { DEATH_TUNE } from '../systems/Deaths';
 import { ENEMIES } from '../data/enemies';
@@ -159,7 +160,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!;
     this.g.combatFx ??= new CombatQueue();
     canvas.addEventListener('contextlost', (e) => { e.preventDefault(); this.lost = true; console.warn('[render] 2D canvas context lost'); });
-    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); clearTrackArt(); clearCaseArt(); clearKing(); this.roadCol = ''; });
+    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); clearTrackArt(); clearCaseArt(); clearGullArt(); clearKing(); this.roadCol = ''; });
     this.resize();
     this.cam.zoom = this.minZoom; this.clamp();
   }
@@ -240,7 +241,7 @@ export class Renderer {
   }
   pan(dxScreen: number, dyScreen: number) { this.cam.x += dxScreen / this.cam.zoom; this.cam.y += dyScreen / this.cam.zoom; this.clamp(); }
 
-  private nightL: NightLight | null = null; readonly wreck = new BlocksFx(); private holes = new CratersFx(); readonly prints = new TracksFx(); readonly cases = new CasingsFx(); private wallT: Tower | null = null;
+  private nightL: NightLight | null = null; readonly wreck = new BlocksFx(); private holes = new CratersFx(); readonly prints = new TracksFx(); readonly cases = new CasingsFx(); readonly gulls = new GullsFx(); private wallT: Tower | null = null;
   private tidyT = 0;
   /** The ground's grain when zoomed in (groundDetail2d.ts). Texture quality Low, or a device already struggling, keeps the plain map. */
   private gd: GroundDetail2D | null | undefined;
@@ -272,6 +273,7 @@ export class Renderer {
     for (const d of g.decals) if (this.inView(d.x, d.y) && !g.craters.at(d.x, d.y)) this.decal(d.x, d.y, d.r, d.ang, d.t); // (where a hole opened, one sees the hole)
     this.cases.level = this.prints.level; this.cases.ground(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1); // t272: spent cartridge cases (over the dark of the night, like the troops: brass catches what light there is)
     this.wreck.light = this.coarse || this.vw < 800 || this.quality >= 2; this.wreck.update(gdt); this.wreck.drawGround(c, g, (x, y, m) => this.inView(x, y, m)); // walls and structures blown apart
+    this.gulls.level = this.prints.level; this.gulls.ground(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1, mix.n); // t276: the gulls' shadows
     if ((v.placing && towerById(v.placing).kind === 'farm') || v.selTower?.isFarm) this.gridOverlay(v);
     this.auras(v);
     for (const p of g.pads) if (!p.building) this.pad(p, p === v.selPad);
@@ -335,6 +337,7 @@ export class Renderer {
     for (const e of g.enemies) if (e.data.flying && this.inView(e.x, e.y)) this.scaled(e.x, e.y, () => this.enemy(e));
     for (const w of g.rifts.wrecks) if (this.inView(w.x, w.y, 200)) this.riftWreck(w, gdt);
     if (up?.at && up.flight > 0) this.rescueFlight(up);
+    this.gulls.over(c, g); // t276
     this.emitAmbient(gdt);
     // Harbor Beacon: constant lighthouse shaft (not a blink) while locked
     for (const tw of g.towers) {
