@@ -121,7 +121,7 @@ export class Esplanade {
       while (nextLamp < along + L) { const t = (nextLamp - along) / L, cx = ax + (bx - ax) * t, cy = ay + (by - ay) * t, x = cx - (nx * (w / 2 + 0.7)) / S, y = cy - (ny * (w / 2 + 0.7)) / S;
         place([[new THREE.CylinderGeometry(0.09, 0.14, 3.6, 8).translate(0, 1.8, 0), iron], [new THREE.CylinderGeometry(0.2, 0.24, 0.35, 8).translate(0, 0.17, 0), iron],
           [new THREE.CylinderGeometry(0.22, 0.13, 0.5, 6).translate(0, 3.95, 0), glass], [new THREE.ConeGeometry(0.3, 0.3, 6).translate(0, 4.35, 0), iron], [new THREE.SphereGeometry(0.05, 6, 4).translate(0, 4.53, 0), iron]], x, y, 0);
-        if (night) this.lamps.push(new THREE.Vector3(x * S, h(x, y) + 3.95, y * S));
+        this.lamps.push(new THREE.Vector3(x * S, h(x, y) + 3.95, y * S));
         nextLamp += 32; }
       while (nextBench < along + L) { const t = (nextBench - along) / L, cx = ax + (bx - ax) * t, cy = ay + (by - ay) * t, o = (w / 2 + 1.4) * side, x = cx + (nx * o) / S, y = cy + (ny * o) / S;
         place(bench(), x, y, yaw + (side > 0 ? Math.PI : 0));
@@ -135,6 +135,7 @@ export class Esplanade {
     for (const [m, gs] of byMat) { const pos: number[] = [], nor: number[] = []; for (const g of gs) { pos.push(...(g.attributes.position.array as Float32Array)); nor.push(...(g.attributes.normal.array as Float32Array)); }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
       const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; o.name = 'esplanade_furniture'; this.group.add(o); }
+    this.glass = glass;
     if (night && this.lamps.length) { // warm glow halos (sprites, no lights: cheap)
       const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d')!, gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,210,140,1)'); gr.addColorStop(0.3, 'rgba(255,170,80,0.35)'); gr.addColorStop(1, 'rgba(255,150,60,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
       const sm = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
@@ -142,7 +143,7 @@ export class Esplanade {
     }
     this.group.userData.lamps = night ? this.lamps.length : 0;
   }
-  private lamps: THREE.Vector3[] = [];
+  /** the lanterns (metres) and their glass: t271 lights them */ readonly lamps: THREE.Vector3[] = []; glass: THREE.MeshStandardMaterial | null = null;
   update(dt: number) {
     if (!this.kites.length) return; this.t += dt;
     for (const k of this.kites) {

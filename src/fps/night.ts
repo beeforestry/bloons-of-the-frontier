@@ -59,6 +59,29 @@ export interface NightCtx {
   /** an open night instead of Hive Rounds' fog */ clear?: boolean;
   clouds?: THREE.Object3D | null; ocean?: { mat: THREE.ShaderMaterial } | null; spray?: { points: THREE.Points } | null;
 }
+/** The lighthouse's lantern and its slow sweeping beam (two additive cones back to back). Turn it with rotation.y. */
+export function lighthouseBeam(c: Pick<NightCtx, 'h' | 'S' | 'lighthouse' | 'far'>): THREE.Group {
+  const beam = new THREE.Group(); if (!c.lighthouse) return beam;
+  const [lx, lh, lz] = c.lighthouse, top = lh ?? c.h(lx / c.S, lz / c.S) + 9.9, len = NIGHT.beam.len * (c.far ? 4 : 1), rad = NIGHT.beam.r * (c.far ? 3 : 1);
+  beam.position.set(lx, top, lz);
+  // t271: soft along its edges too (bright where you look through the thick of it), so it reads as lit haze and not as a paper cone
+  const bm = new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, uniforms: { uCol: { value: new THREE.Color(NIGHT.beam.color).multiplyScalar(0.1) } },
+    vertexShader: 'attribute vec3 color; varying float vL; varying vec3 vN, vV; void main() { vL = color.r; vec4 p = modelViewMatrix * vec4( position, 1. ); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `uniform vec3 uCol; varying float vL; varying vec3 vN, vV; void main() { gl_FragColor = vec4( uCol * vL * pow( abs( dot( normalize( vN ), normalize( vV ) ) ), 1.6 ), 1. );
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
+  });
+  for (const sgn of [1, -1]) { // the light thins out along the beam (additive: black = nothing), so it has no end disc
+    const g = new THREE.ConeGeometry(rad, len, 24, 10, true).translate(0, -len / 2, 0), p = g.getAttribute('position'), cl = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) cl.fill(Math.pow(Math.max(0, 1 + p.getY(i) / len), 1.6), i * 3, i * 3 + 3);
+    g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); beam.add(new THREE.Mesh(g.rotateZ(sgn * Math.PI / 2 + sgn * (c.far ? 0.012 : 0.035)), bm));
+  }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial([[0, 'rgba(255,245,210,1)'], [0.25, 'rgba(255,220,150,0.6)'], [1, 'rgba(255,200,120,0)']]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+  glow.scale.setScalar(c.far ? 34 : 9); beam.add(glow);
+  return beam;
+}
 export class Night {
   readonly group = new THREE.Group();
   private beam: THREE.Group; private lantern: THREE.PointLight | null = null;
@@ -76,17 +99,7 @@ export class Night {
     scene.fog = c.clear ? new THREE.Fog(NIGHT.fog.color, NIGHT.clear.near, NIGHT.clear.far * (c.far ? 3 : 1)) : new THREE.Fog(NIGHT.fog.color, NIGHT.fog.near, NIGHT.fog.far);
     this.nightSky(); this.nightSea();
     // lighthouse: warm lantern + a slow sweeping beam (two additive cones back to back)
-    this.beam = new THREE.Group(); if (!c.lighthouse) return;
-    const [lx, lh, lz] = c.lighthouse, top = lh ?? c.h(lx / c.S, lz / c.S) + 9.9, len = NIGHT.beam.len * (c.far ? 4 : 1), rad = NIGHT.beam.r * (c.far ? 3 : 1);
-    this.beam.position.set(lx, top, lz);
-    const bm = new THREE.MeshBasicMaterial({ color: NIGHT.beam.color, vertexColors: true, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    for (const sgn of [1, -1]) { // the light thins out along the beam (additive: black = nothing), so it has no end disc
-      const g = new THREE.ConeGeometry(rad, len, 24, 10, true).translate(0, -len / 2, 0), p = g.getAttribute('position'), cl = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i++) cl.fill(Math.pow(Math.max(0, 1 + p.getY(i) / len), 1.6), i * 3, i * 3 + 3);
-      g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); this.beam.add(new THREE.Mesh(g.rotateZ(sgn * Math.PI / 2 + sgn * (c.far ? 0.012 : 0.035)), bm));
-    }
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial([[0, 'rgba(255,245,210,1)'], [0.25, 'rgba(255,220,150,0.6)'], [1, 'rgba(255,200,120,0)']]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
-    glow.scale.setScalar(c.far ? 34 : 9); this.beam.add(glow);
+    this.beam = lighthouseBeam(c); if (!c.lighthouse) return;
     this.group.add(this.beam);
     if (!c.low && !c.far) { this.lantern = new THREE.PointLight(0xffe2a8, 30, 40, 1.6); this.lantern.position.copy(this.beam.position); this.group.add(this.lantern); }
   }
@@ -129,6 +142,8 @@ export class Night {
     const s = (c.spray?.points.material as THREE.ShaderMaterial | undefined)?.uniforms; if (s) { set(s, 'uCol', 0x6f80a0); set(s, 'uShade', 0x2c374c); }
     const k = ((c.clouds as THREE.Mesh | undefined)?.material as THREE.ShaderMaterial | undefined)?.uniforms; if (k) { set(k, 'uLit', NIGHT.cloud.lit); set(k, 'uShade', NIGHT.cloud.shade); set(k, 'uHor', NIGHT.cloud.hor); }
   }
+  /** Height (m) of the lighthouse's lantern, once its model is in. */
+  setLantern(y: number) { this.beam.position.y = y; if (this.lantern) this.lantern.position.y = y; }
   /** t215: lamp posts by the base (px). `lit` of them carry a real light, the rest only glow. */
   addLamps(at: [number, number][], lit = 2) {
     const c = this.c, wood = new THREE.MeshStandardMaterial({ color: 0x2a211a, roughness: 0.9 }), glass = new THREE.MeshBasicMaterial({ color: 0xffd79a, toneMapped: false });

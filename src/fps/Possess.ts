@@ -70,13 +70,14 @@ import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, 
 import { Ocean, type OceanInfo } from './ocean';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
-import { Night } from './night';
+import { Night, NIGHT, lighthouseBeam } from './night';
 import { Esplanade, onPromenade } from './esplanade';
 import { cemetery, cityWall, cityWallH } from './cemetery';
 import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93';
 import { CITY_LIGHTS, oldSanJuan } from './oldsj';
+import { NightGlow, GLOW, type GlowLamp } from './nightGlow';
 import { DayCycle3D } from './daycycle3d';
 import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
 import { osmBuildings, type OsmSet } from './osmBuildings';
@@ -611,7 +612,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -682,9 +683,19 @@ export class Possess {
     const cabras = this.isCabras;
     const fortP: Promise<unknown> = morro ? loadFort().then((f) => this.addFort(f)).catch((e) => { console.warn('fort3d', e); this.fortFailed = true; })
       : cabras ? loadCabras().then((f) => this.addCabras(f)).catch((e) => { console.warn('cabras3d', e); this.fortFailed = true; }) : Promise.resolve();
+    if (this.gfx.on.glow && !this.isWar) { // t271: lamps that come on when it gets dark, whenever the match began
+      const gl = this.glow = new NightGlow((x, z) => standH(g.map, x / S, z / S), this.post, this.undead ? 0.7 : 1); scene.add(gl.group);
+      const at = g.map.id === 'morro' ? [LIGHTHOUSE[0] * S, null, LIGHTHOUSE[1] * S] as [number, null, number] : this.isCabras ? BAY_LIGHT : null;
+      if (!this.night && at) void fortP.then(() => { if (!this.alive) return; const b = lighthouseBeam({ h: (x, y) => standH(g.map, x, y), S, lighthouse: at, far: this.isCabras }); this.faroBeam = b; this.setFaro(); gl.also(b, (dt) => { b.rotation.y += dt * NIGHT.beam.speed; }); });
+      for (const b of g.map.blocks ?? []) if (b.kind === 'pavilion' || b.kind === 'hall') { // a lamp under each shelter's roof, two in the hall
+        const r = b.rect, cx = (r[0][0] + r[2][0]) / 2, cy = (r[0][1] + r[2][1]) / 2, l = Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1]) > Math.hypot(r[2][0] - r[1][0], r[2][1] - r[1][1]), dx = (l ? r[1][0] - r[0][0] : r[2][0] - r[1][0]) * 0.25, dy = (l ? r[1][1] - r[0][1] : r[2][1] - r[1][1]) * 0.25, st = g.blocks.of('osm', b.id);
+        void fortP.then(() => { if (!this.alive) return; for (const k of b.kind === 'hall' ? [-1, 1] : [0]) { const x = cx + dx * k, y = cy + dy * k; gl.add({ p: new THREE.Vector3(x * S, standH(g.map, x, y) + b.h - 0.35, y * S), body: 'hang', cone: true, power: 1.2, alive: () => !st?.down }); } });
+      }
+    }
     if (!this.undead) void fortP.finally(() => { // t215: lamps round the base (GMMG-48: always built, shown once it gets dark)
       if (!this.alive) return; const o = (buildingHalf({ isHQ: true }, !!g.overrun) + 0.9) / S, p = (buildingHalf({ isHQ: false }, !!g.overrun) + 0.7) / S;
-      this.night?.addLamps([[g.hq.x + o, g.hq.y + o], [g.hq.x - o, g.hq.y - o], [g.hq.x - o, g.hq.y + o], [g.hq.x + o, g.hq.y - o], ...g.pads.map((q): [number, number] => [q.x - p, q.y - p])]);
+      const at: [number, number][] = [[g.hq.x + o, g.hq.y + o], [g.hq.x - o, g.hq.y - o], [g.hq.x - o, g.hq.y + o], [g.hq.x + o, g.hq.y - o], ...g.pads.map((q): [number, number] => [q.x - p, q.y - p])];
+      if (this.glow) this.glow.add(...at.map(([x, y], i): GlowLamp => ({ p: new THREE.Vector3(x * S, standH(g.map, x, y) + GLOW.post - 0.25, y * S), body: 'post', yaw: i * 2.4, flame: true, cone: true }))); else this.night?.addLamps(at);
     });
     void fortP.then(() => import('./blocks3d')).then((m) => {
       if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y) }, this.touch || this.vm.quality === 'low');
@@ -978,7 +989,7 @@ export class Possess {
     const wl = g.map.terrain!.water; // t134: the breakwater's crest counts as shore, so the surf breaks along it
     this.ocean?.setShore((xm, zm) => Math.max(rawH(g.map, xm / S, zm / S), breakwaterH(xm / S, zm / S, wl)), true); // surf follows the 0.5 m cliffs / sea walls
     { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.farSh?.add(b); this.vm.breakwater = b.userData.rocks as number; }
-    { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night, false); this.scene.add(e.group); this.farSh?.add(e.group); this.bump.add(e.group); this.esplanade = e; } // t134
+    { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night && !this.glow, false); if (this.glow) { this.glow.add(...e.lamps.map((p): GlowLamp => ({ p, body: 'none', cone: true, power: 2.2 }))); if (e.glass) this.glow.glassOf(e.glass); } this.scene.add(e.group); this.farSh?.add(e.group); this.bump.add(e.group); this.esplanade = e; } // t134
     let tombTop: (x: number, y: number) => number | null = () => null;
     { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.occl.addInstanced(c); tombTop = c.userData.top; this.vm.cemetery = c.userData.tombs as number; } // t134
     { const gh = (x: number, y: number) => groundH(g.map, x, y), cw = cityWall(gh, S, this.floorGeo); this.scene.add(cw); this.solid(cw); // t134
@@ -987,12 +998,13 @@ export class Possess {
     this.occl.add(mesh);
     this.bakeWet(mesh, true);
     const set = morroSet(f, S, envG, true), t93: T93Set = morroT93(f, S, lay);
+    this.glow?.add(...t93.lanterns.map((l): GlowLamp => ({ p: l.p, yaw: l.yaw, body: 'hang', flame: true, surf: l.surf?.() })));
     this.compressFortTextures(t93.group);
     installExhibits(t93.group, () => this.alive, (b) => this.occl.addInstanced(b));
     set.group.add(t93.group); this.wallObjs.push(t93.group); this.night?.setWalls(this.wallObjs); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
     set.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.arcade) o.castShadow = true; });
     const beacon = set.group.children.find(c => c.userData.lighthouse);
-    if (beacon instanceof THREE.Group) upgrade(beacon,'coast_faro',()=>this.alive,(m)=>this.occl.add(m));
+    if (beacon instanceof THREE.Group) upgrade(beacon,'coast_faro',()=>this.alive,(m)=>{ this.occl.add(m); const b = new THREE.Box3().setFromObject(m); this.setFaro(b.min.y + (b.max.y - b.min.y) * 0.9); });
     this.scene.add(set.group); this.morro = set; this.solid(set.group);
     installGaritas(t93.group, fortPlaster('mr_plaster'), () => this.alive, model => {
       this.compressFortTextures(model);
@@ -2583,7 +2595,7 @@ export class Possess {
     this.vm.fineOk = this.fineOk;
   }
   /** t248 test hook: settings, frame times, GPU time per pass, resolution scale. */
-  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, cine: this.cine ? { ...this.cine.info } : null, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, tex: { ...msInfo }, puddles: PUD.on ? { rain: PUD.rain.value, sky: !!PUD.sky.value } : null, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
+  gfxState() { return { gfx: this.gfx, post: this.composer?.passes.length ?? 0, ao: !!this.ao, cine: this.cine ? { ...this.cine.info } : null, glow: this.glow?.stats ?? null, bloom: !!this.bloom?.enabled, env: !!this.scene.environment, shadows: this.renderer.shadowMap.enabled, look: this.fpLook?.info, tex: { ...msInfo }, puddles: PUD.on ? { rain: PUD.rain.value, sky: !!PUD.sky.value } : null, land: { rocks: this.fineMesh?.userData.rocks ?? 0, moved: this.fineMesh?.userData.moved ?? 0 }, pr: this.pr, prMax: this.prMax, perf: this.perf.stats(), gpu: { ...this.perf.gpu }, timers: this.perf.timers, errors: this.vm.shaderErrors ?? 0 }; }
   /** t108 test hook: most texture samplers any linked program uses vs the GPU limit. */
   samplerAudit() {
     const gl = this.renderer.getContext(); let max = 0, name = '';
@@ -3505,6 +3517,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.ring.position.set(me.x * S, standH(g.map, me.x, me.y) + 0.06, me.y * S); this.ring.scale.set(r, 1, r);
   }
   /** t216: flashlights at night: yours on your gun, and the ones of the other players and AI squadmates. */
+  private glow: NightGlow | null = null; private faroY = NaN; private faroBeam: THREE.Object3D | null = null;
+  /** t271: the real tower is taller than its stand-in: the light belongs in its lantern. */
+  private setFaro(y = this.faroY) { this.faroY = y; if (Number.isNaN(y)) return; this.night?.setLantern(y); if (this.faroBeam) this.faroBeam.position.y = y; }
   private lamps: Lamps | null = null; private cycle3d: DayCycle3D | null = null; private cycleBaseLamps: THREE.Object3D[] = []; private lampShown = false;
   /** GMMG-48: follow the match clock through the day. */
   private tickCycle(dt: number) {
@@ -3514,7 +3529,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.cycle3d = new DayCycle3D({ scene: this.scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, ocean: this.ocean, spray: this.spray, clouds: this.clouds,
         env: () => this.envRT, nightGroup: this.night?.group ?? null, startedNight, low: this.touch || this.vm.quality === 'low', clearNight: !(g.map.id === 'morro' && !!g.overrun?.hiveRounds), lamps: this.cycleBaseLamps, hemiBoost: !this.gfx.on.env && this.vm.quality !== 'low' ? 1.4 : 1 });
     }
-    const m = this.g.dayMix; this.cycle3d.update(dt, m);
+    const m = this.g.dayMix; this.cycle3d.update(dt, m); this.glow?.update(this.g.paused ? 0 : dt, m.n);
     const dark = m.n > 0.45;
     if (dark !== this.lampShown) { this.lampShown = dark; for (const id of ['ps-lamp', 'ps-tlamp']) { const el = this.root.querySelector<HTMLElement>('#' + id); if (el) el.hidden = !dark; } }
     const chip = this.root.querySelector<HTMLElement>('#ps-clock'); if (chip) { const txt = `${PHASE_ICON[m.phase]} ${PHASE_NAME[m.phase]}`; if (chip.textContent !== txt) chip.textContent = txt; }

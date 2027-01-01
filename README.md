@@ -787,6 +787,11 @@ The giants' steps hurt whoever is near, more when they run. A boulder is thrown 
 - **Show performance**: average FPS, 1% low, and the graphics chip's time per pass where the browser has GPU timers (`src/fps/perf.ts`; Chrome yes, Safari no).
 - `?fpq=low|medium|high|ultra` pins a preset and ignores what is stored. Test: `node tests/e2e_graphics.mjs [desk] [phone]`; hook `window.__possess.cur.gfxState()`.
 
+### Night lights (t271)
+- Lamp posts by the base, the promenade's lanterns, a lantern in every bay of El Morro's arcade, lamps under Isla de Cabras' park shelters and the lighthouse's beam. They follow the match clock: a match that begins by day gets them too once night falls.
+- `src/fps/nightGlow.ts`. None is a real light: what a lamp lights is drawn a second time over itself with a shader that multiplies the picture already there, so stone and sand keep their texture, and a day costs nothing. Plus a cone of lit haze, a glare that faces you and glowing glass: up to a dozen draws for all lamps together. Medium and up, phones too. Switch: "Night lights".
+- Add a lamp: `glow.add({ p, body: 'post' | 'hang' | 'none' })`; give `surf` when it lights walls and not just the ground below.
+
 ### Light through leaves, balloons and wings (t260)
 - Subsurface scattering for thin things: seen against the sun (or the moon) tree leaves, rubber balloons and insect wings glow in their own colour. `src/fps/subsurface.ts` adds one term to their shaders, no extra pass; palms had their own already. Medium and up, phones too. Switch: "Light through leaves and wings".
 
