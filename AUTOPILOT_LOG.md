@@ -571,6 +571,6 @@ Facing the wall, 114 of 120 enemies and 94 scenery meshes were fully hidden from
 
 **Tests.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/e2e_perf0101.py`: PASS on the production build; toward, wall, edge, away and uncovered images were identical with culling on and off; hiding the wall, removing its triangles and adding a crater disabled the corresponding occluders; original instances were restored. Core `e2e_t53 --no-shots` and `e2e_t97`: PASS locally (t53 on rerun after a button-click timeout while both core tests ran in parallel).
 
-**Deployment.** DEPLOY_RESULT
+**Deployment.** Main `b850032`; gh-pages `be843af` (BASE=/bloons-of-the-frontier/, .nojekyll and previous hashed bundles kept). Live site and bundle `assets/index-BVO1nWDH.js` return 200. Live El Morro first person loaded with wall occlusion active and night glow at 0; screenshot `/workspace/ap0101_shots/live_el_morro_crowd.png`. One resource returned 503 during the live check; the main bundle and first-person bundle returned 200.
 
 **Ideas for next time.** Do P2 (distance-only far LODs), then P3. Reduce P1b CPU cost by finding scenery roots less often and skipping scenery already outside the camera frustum. Extend occlusion to instanced scenery such as flora and cemetery instances.
