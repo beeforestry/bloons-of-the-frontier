@@ -994,4 +994,4 @@ body.dragging-tower #tower-cards .card.on { opacity: .55; }
 @keyframes bi-name { from { opacity: 0; transform: translateX(-40px); } }
 @keyframes bi-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .boss-intro s, .boss-intro div { animation: none; } }
-#possess-root.intro > :not(canvas) { visibility: hidden; }
+#possess-root.intro > :not(canvas.p3d), body:has(#possess-root.intro) #minimap { visibility: hidden; }

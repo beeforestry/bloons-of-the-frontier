@@ -1995,7 +1995,7 @@ export class Possess {
   }
   private onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.closest?.('input,textarea,#bug-report,.br-overlay')) return;
-    const k = e.key.toLowerCase();
+    this.intro?.end(); const k = e.key.toLowerCase();
     if (this.spec) { /* handled below */ } else if (k === 'shift' && this.canScope) this.setAds(true);
     else if (k === 'shift' && this.canRun) { this.sprint = true; this.setAds(false); }
     if (this.spec) { // t197: watching: switch ally, tactical map, pause
@@ -2565,12 +2565,12 @@ export class Possess {
   private introCam(dt: number) {
     const g = this.g; if (!this.intro) {
       const e = g.enemies.find((q) => q.data.drake && q.alive && !q.ally && !q.hunt && q.progress > 30); if (!e || !this.drakes3d?.ready || !this.obj.alive || !introduce(e) || g.net !== 'solo' || g.paused || this.isBug || this.spec || e.drg || e.hp < e.maxHp * 0.8 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const end = () => { if (this.intro && this.intro.t > 0.35) this.intro.t = INTRO_S; }; this.intro = { e, t: 0, fov: this.camera.fov, gun: this.gun.visible, end }; addEventListener('keydown', end); addEventListener('pointerdown', end, true); this.root.classList.add('intro');
+      const end = () => { if (this.intro && this.intro.t > 0.35) this.intro.t = INTRO_S; }; this.intro = { e, t: 0, fov: this.camera.fov, gun: this.gun.visible, end }; addEventListener('pointerdown', end, true); this.root.classList.add('intro');
     }
     const q = this.intro, e = q.e; q.t += dt; const c = this.camera; if (q.t >= INTRO_S || !e.alive || !this.obj.alive) { this.introOver(); return; }
     const k = q.t / INTRO_S, s = k * k * (3 - 2 * k), a = e.ang + 0.35 + 1.25 * s, d = 27 - 8 * s, x = e.x * S, z = e.y * S, y = this.ey(e), cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d; c.position.set(cx, Math.max(standH(g.map, cx / S, cz / S) + 1.8, y - 5 + 6 * s), cz); c.lookAt(x + Math.cos(e.ang) * 3, y + 1, z + Math.sin(e.ang) * 3); c.fov = 58; c.updateProjectionMatrix(); this.gun.visible = false;
   }
-  private introOver() { const q = this.intro; if (!q) return; this.intro = null; removeEventListener('keydown', q.end); removeEventListener('pointerdown', q.end, true); this.root.classList.remove('intro'); dropIntro(); this.camera.fov = q.fov; this.camera.updateProjectionMatrix(); this.gun.visible = q.gun; }
+  private introOver() { const q = this.intro; if (!q) return; this.intro = null; removeEventListener('pointerdown', q.end, true); this.root.classList.remove('intro'); dropIntro(); this.camera.fov = q.fov; this.camera.updateProjectionMatrix(); this.gun.visible = q.gun; }
   private drawView(dt: number) {
     const r = this.renderer, c = this.camera;
     if (this.composer && this.bloom) {
