@@ -24,14 +24,22 @@ export const WYRMS: Record<string, Wyrm> = {
   /** Ember Spitter: a long burst, and the ground burns on */ wyrm_fire: { k: 4.6, airM: 6.5, every: 4.4, burst: 1, reach: 185, half: 0.24, dmg: 5, lights: true, beat: 1.7, skin: [5.2, 1.25, 0.8], wing: [1.6, 0.42, 0.05] },
   /** Ironscale: slow, plated, shielded */ wyrm_iron: { k: 6, airM: 7, every: 4.8, burst: 0.8, reach: 155, half: 0.26, dmg: 6, beat: 1.25, skin: [2.5, 3.1, 3.9], wing: [0.75, 0.06, 0.07] },
 };
+/** t275: the same dragon hunting survivors (overrun/dragons.ts): metres, seconds, damage. midM: the middle of its body over its feet. */
+export const HUNT = {
+  midM: 3.9, /** the stream: reach, half width, a tick (people and towers it catches are gone) */ len: 26, wide: 2.4, fire: 40, /** crash landing: how far, how wide it crushes */ diveM: 42, slamM: 7, slam: 60, /** sweeps of fire after it, a tick */ sweeps: 1, hot: 9,
+  /** the roar */ roarM: 20, stun: 2.6, stagger: 1.6, young: 3, brood: 6, /** how it circles */ ringM: 17, highM: 9, upM: 6, gap: 2.4, /** fireballs: reach, speed, how near the aim something draws it, seconds between an AI's */ ballM: 90, ballV: 34, snapM: 3.5, ballEvery: 3,
+  /** seconds of each state (`me`: with a player at the reins) */ dur: { aim: 1.1, run: 1.5, cry: 1.2, dive: 1.2, roar: 1.6, tell: 0.8, breath: 1.7, rise: 0.9, back: 1 } as Record<DrakeState, number>, me: { aim: 0.3, cry: 0.9, dive: 0.95, roar: 0.55, rise: 0.6 } as Partial<Record<DrakeState, number>>,
+  /** its young in survival: health, metres a second */ hp: { wyrm_scout: 120, wyrm_fire: 260, wyrm_iron: 480 } as Record<string, number>, youngMps: { wyrm_scout: 8.5, wyrm_fire: 6.6, wyrm_iron: 5.2 } as Record<string, number>,
+};
+export const huntDur = (e: Enemy, s: DrakeState) => (e.turnedBy >= 0 ? HUNT.me[s] : undefined) ?? HUNT.dur[s];
 /** One burst: seconds since it began, which way. */
 export interface Puff { t: number; a: number; tk: number; lit: number }
-export type DrakeState = 'aim' | 'run' | 'dive' | 'roar' | 'tell' | 'breath' | 'rise' | 'back';
+export type DrakeState = 'aim' | 'run' | 'dive' | 'roar' | 'tell' | 'breath' | 'rise' | 'back' | /** t275: a roar on the wing */ 'cry';
 /** What it is in the middle of: t seconds of dur, from x0, y0 to x1, y1; a = where its fire goes; n = sweeps left. */
-export interface Drake { s: DrakeState; t: number; dur: number; x0: number; y0: number; x1: number; y1: number; a: number; n: number; tk: number; fell: number }
+export interface Drake { s: DrakeState; t: number; dur: number; x0: number; y0: number; x1: number; y1: number; a: number; n: number; tk: number; fell: number; /** t275: metres up as it began (survival) */ h0?: number }
 export interface Flame { id: number; x: number; y: number; t: number; /** how big, 0..1 */ k: number }
 export const isDrake = (e: { data: { id: string } }) => e.data.id === DRAKE.id;
-const DUR: Record<DrakeState, number> = { aim: DRAKE.aim, run: DRAKE.run, dive: DRAKE.dive, roar: DRAKE.roar, tell: DRAKE.tell, breath: DRAKE.sweep, rise: DRAKE.rise, back: 9 };
+const DUR: Record<DrakeState, number> = { aim: DRAKE.aim, run: DRAKE.run, dive: DRAKE.dive, roar: DRAKE.roar, tell: DRAKE.tell, breath: DRAKE.sweep, rise: DRAKE.rise, back: 9, cry: 1.2 };
 export const landed = (e: Enemy) => e.drg?.s === 'roar' || e.drg?.s === 'tell' || e.drg?.s === 'breath';
 const turn = (a: number, to: number, k: number) => a + Math.atan2(Math.sin(to - a), Math.cos(to - a)) * k, ease = (k: number) => k * k * (3 - 2 * k);
 
@@ -45,6 +53,7 @@ export class Drakes {
   /** Marks on the ground: where fire or claws are about to come down. A strip has ang and len. */
   marks(): { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] {
     const out: ReturnType<Drakes['marks']> = []; for (const e of this.g.enemies) { const d = e.alive ? e.drg : null; if (!d) continue; const k = Math.min(1, d.t / d.dur);
+      if (e.hunt) { const px = 1 / (this.g.map.mpp ?? 0.05); if (d.s === 'aim' || d.s === 'run') out.push({ x: e.x + Math.cos(d.a) * 3 * px, y: e.y + Math.sin(d.a) * 3 * px, r: HUNT.wide * px, k: d.s === 'run' ? 1 : k, ang: d.a, len: (HUNT.len - 3) * px }); else if (d.s === 'dive') out.push({ x: d.x1, y: d.y1, r: HUNT.slamM * px, k }); else if (d.s === 'tell') out.push({ x: e.x + Math.cos(d.a) * 5 * px, y: e.y + Math.sin(d.a) * 5 * px, r: 8 * px, k, ang: d.a, len: (HUNT.len - 5) * px }); continue; } // t275
       if (d.s === 'aim') out.push({ x: d.x0 + Math.cos(d.a) * 40, y: d.y0 + Math.sin(d.a) * 40, r: DRAKE.w, k, ang: d.a, len: DRAKE.len + DRAKE.ahead - 40 }); else if (d.s === 'dive') out.push({ x: d.x1, y: d.y1, r: DRAKE.slamR * 0.8, k });
       else if (d.s === 'tell') out.push({ x: e.x + Math.cos(d.a) * 60, y: e.y + Math.sin(d.a) * 60, r: DRAKE.reach * 0.42, k, ang: d.a, len: DRAKE.reach - 60 }); } return out;
   }
@@ -66,11 +75,11 @@ export class Drakes {
   }
   /** A guest hears from the host. */
   told(e: Enemy, s: DrakeState | '' | 'puff', v: number[]) {
-    const [x, y, x1, y1, a, n, progress] = v; if (s === 'puff') { if (e.data.wyrm) this.spit(e, a); return; } if (!e.data.drake) return; e.progress = progress; if (!s) { e.drg = null; return; } e.x = x; e.y = y; e.drg = { s, t: 0, dur: DUR[s], x0: x, y0: y, x1, y1, a, n, tk: 0, fell: 0 }; this.begin(e);
+    const [x, y, x1, y1, a, n, progress] = v; if (s === 'puff') { if (e.data.wyrm) this.spit(e, a); return; } if (!e.data.drake) return; if (e.hunt) { e.drg = s ? { s, t: 0, dur: huntDur(e, s), x0: e.x, y0: e.y, x1, y1, a, n, tk: 0, fell: 0 } : null; if (s) this.g.overrun?.dragons?.begin(e); return; } e.progress = progress; if (!s) { e.drg = null; return; } e.x = x; e.y = y; e.drg = { s, t: 0, dur: DUR[s], x0: x, y0: y, x1, y1, a, n, tk: 0, fell: 0 }; this.begin(e);
   }
 
   // ------------------------------------------------------------------ its young
-  private spit(e: Enemy, a: number) { e.puff = { t: 0, a, tk: 0, lit: 0 }; this.stats.puffs++; this.g.noise('h_flame', e.x, e.y, { lift: 6, rate: 1.7, k: 0.5 }); }
+  spit(e: Enemy, a: number) { e.puff = { t: 0, a, tk: 0, lit: 0 }; this.stats.puffs++; this.g.noise('h_flame', e.x, e.y, { lift: 6, rate: 1.7, k: 0.5 }); }
   /** Once a step: they never leave their lane, and hang back a little while they breathe. */
   wyrm(e: Enemy, dt: number) {
     const g = this.g, W = WYRMS[e.data.id]; if (!W) return; if (e.ally) { e.puff = null; return; } const p = e.puff;
@@ -132,7 +141,7 @@ export class Drakes {
     const g = this.g, st = this.stats; for (const t of g.towers) if (t.alive && !t.disabled && hit(t, 12)) { t.takeDamage(g, n); st.burnt++; } for (const u of [...g.units]) if (u.alive && u.dropT <= 0 && !u.isWorker && !u.garrison && hit(u, 8)) { u.takeDamage(g, n, { x: e.x, y: e.y, k: 'blast' }); st.burnt++; }
     for (const b of g.barriers) if (b.alive && hit(b, 12)) b.takeDamage(g, n); for (const b of g.buildings) if (b.alive && hit(b, 36)) b.takeDamage(g, n * 0.5);
   }
-  private light(x: number, y: number) { const m = this.g.map; if (x < 8 || y < 8 || x > m.width - 8 || y > m.height - 8 || this.g.isWaterAt(x, y)) return; this.flames.push({ id: this.nextId++, x, y, t: 0, k: 0 }); if (this.flames.length > 40) this.flames.shift(); }
+  light(x: number, y: number) { const m = this.g.map; if (x < 8 || y < 8 || x > m.width - 8 || y > m.height - 8 || this.g.isWaterAt(x, y)) return; this.flames.push({ id: this.nextId++, x, y, t: 0, k: 0 }); if (this.flames.length > 40) this.flames.shift(); }
   /** Once a tick: the burning ground. */
   step(dt: number) {
     const F = this.flames, g = this.g; if (!F.length) return; for (const f of F) { f.t += dt; f.k = Math.min(1, f.t * 5) * Math.min(1, (DRAKE.burn - f.t) * 0.8); } this.flames = F.filter((f) => f.t < DRAKE.burn);

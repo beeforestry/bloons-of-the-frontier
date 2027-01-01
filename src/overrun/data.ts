@@ -59,16 +59,18 @@ export const OV_MONSTERS: OvMonster[] = [
   { id: 'boss_weaver', name: 'The Weaver', hp: 8100, mps: 5.0, run: 7.2, bite: 38, every: 0.95, icons: ['🕸️', '🕷️', '🌐'], ability: 'Web shot', abilCd: 3, ability2: 'Skitter', abil2Cd: 7, ability3: 'Web storm', abil3Cd: 13, blurb: 'Hook a survivor from 48 m: the web slows them and draws them in. Skitter over and eat: a webbed bite hits harder and heals you.', portrait: 'assets/v3/boss_weaver.webp', boss: true },
   { id: 'boss_worms', name: 'Worm King', hp: 10500, mps: 5.2, run: 7.8, bite: 44, every: 1.0, icons: ['🪱', '🩸', '🕳️'], ability: 'Worm lash', abilCd: 6, ability2: 'Shed swarms', abil2Cd: 12, ability3: 'Eruption', abil3Cd: 12, blurb: 'A heap of giant fanged worms. Every wound tears a piece off, and each piece hunts whoever is closest on its own. Kill it and it bursts into more.', portrait: 'assets/v3/boss_worms.webp', boss: true },
   { id: 'boss_zeppelin', name: 'Balloon Zeppelin', hp: 8400, mps: 8.0, run: 12.5, bite: 34, every: 1.1, icons: ['💣', '🪂', '☄️'], ability: 'Carpet bombs', abilCd: 9, ability2: 'Drop the swarm', abil2Cd: 18, ability3: 'Bomb storm', abil3Cd: 14, blurb: 'Flies anywhere: look where you want to go. Ram survivors and towers, the faster the harder. Click drops a bomb.', portrait: 'assets/v3/boss_zeppelin.webp', boss: true, fly: true },
+  { id: 'boss_dragon', name: 'Cinderwyrm', hp: 9600, mps: 8.4, run: 13.5, bite: 34, every: 1.0, icons: ['🔥', '🐉', '☄️'], ability: 'Fire breath', abilCd: 7, ability2: 'Roar', abil2Cd: 17, ability3: 'Crash landing', abil3Cd: 13, hit: 'Fireball', blurb: 'The black dragon. Flies anywhere: look where you want to go. Burn whatever lies along your gaze, land on them where you point, or roar: turrets stop and your young come.', portrait: 'assets/v3/boss_dragon.webp', boss: true, fly: true }, // t275
 ];
 /** t237: hunts only on the hive's own side (nobody turns into it): the last of the bosses. */
 export const OV_WILD: OvMonster[] = [
   { id: 'boss_leviathan', name: 'Hive Leviathan', hp: 18000, mps: 2.1, run: 3.2, bite: 60, every: 1.5, icons: ['💥', '🥚'], ability: 'Ground smash', abilCd: 13, ability2: 'Hatch chargers', abil2Cd: 24, ability3: 'Shockwaves', abil3Cd: 19, blurb: '', portrait: 'assets/v3/boss_leviathan.webp', boss: true },
 ];
 /** t237: the hive's bosses take turns, in this order (a timed match starts anywhere). t258: the Leviathan is not among them: it only comes at the end. */
-export const BOSS_ROTA = ['boss_weaver', 'bile_titan', 'boss_worms', 'boss_scarab', 'boss_zeppelin', 'boss_dreadnought'] as const;
+export const BOSS_ROTA = ['boss_weaver', 'bile_titan', 'boss_worms', 'boss_scarab', 'boss_dragon', 'boss_zeppelin', 'boss_dreadnought'] as const;
 export const BOSS_CALL: Record<string, string> = {
   boss_worms: '🪱 THE WORM KING crawls out of the ground! Every piece you tear off hunts on its own',
   bile_titan: '🧪 A BILE TITAN is coming. Stay out of its acid!', boss_scarab: '🔴 HEAVY SCARAB WALKER! Step off its aiming line or get behind a wall',
+  boss_dragon: '🐉 CINDERWYRM, THE BLACK DRAGON! Get behind a wall when it aims its fire, and hit it hard when it lands',
   boss_zeppelin: '🎈 BALLOON ZEPPELIN overhead! It bombs and rams', boss_dreadnought: '🪨 ZOMBIE DREADNOUGHT! Keep away from its fists', boss_leviathan: '👁 THE HIVE LEVIATHAN! Watch the red marks: its feet crush everything',
 };
 /** t237: a boss's big blow kills a survivor or wrecks a tower outright. Seconds its red danger zone lies on the ground before it lands (other powers: BOSS_WINDUP),
@@ -102,7 +104,7 @@ export const STOMP: { strideM: number; reachM: number } & Record<string, { walk:
 /** t210: the blimp: hull clearance, ceiling over the highest ground, ram damage (base + per m/s), carpet of bombs. */
 export const FLY = { clearM: 2.3, riseM: 9, roofM: 6, ceilM: 24, drag: 1.7, ramMin: 3, ramDmg: 18, ramPerMps: 5, ramEvery: 1.1, /** t237: a hit at this share of its full speed kills */ slayK: 0.75, /** s an AI blimp stays away after a ram */ awayS: 7, carpet: 6, carpetGap: 0.24 } as const;
 /** t210: things monsters drop, throw and send. */
-export const LOB = { bomb: { r: 3.6, dmg: 28, g: 14 }, rock: { r: 4.8, dmg: 55, g: 12 }, bee: { n: 6, dmg: 7, v: 10.5, seek: 28, life: 7 }, shell: { r: 4.6, dmg: 0, g: 10 }, /** t237: a wasp's acid */ spit: { r: 1.5, dmg: 11, g: 7 } } as const;
+export const LOB = { bomb: { r: 3.6, dmg: 28, g: 14 }, rock: { r: 4.8, dmg: 55, g: 12 }, bee: { n: 6, dmg: 7, v: 10.5, seek: 28, life: 7 }, shell: { r: 4.6, dmg: 0, g: 10 }, /** t237: a wasp's acid */ spit: { r: 1.5, dmg: 11, g: 7 }, /** t275: the dragon's fireball */ fire: { r: 3, dmg: 34, g: 2 } } as const;
 /** t210, t224: the playable Beekeeper's smoke; `wildR`: the radius of the clouds an AI one trails in survival (m).
  *  t240: whoever breathes it walks at `move` of their speed, cannot be healed by anything and loses a share of their full health every second:
  *  `burn` from a player's Beekeeper, `wildBurn` from an AI's in survival, `laneBurn` in tower defense, `mineBurn` the hive in a charmed one's (bosses a quarter).
@@ -134,7 +136,7 @@ export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ??
 /** t255: energy shields in survival (tower defense's would be gone after three rifle shots). */
 export const SHIELD_OV: Record<string, number> = { warden: 260 };
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { bramble: 90, rift_lancer: 40, rift_carrier: 150, hive_nest: 200, vine_wall: 10, vine_bomb: 12, scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, mender: 70, armadillo: 70, mirror: 150, apiarist: 75, worm_swarm: 50, gargoyle: 25, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
+export const OV_POINTS: Record<string, number> = { bramble: 90, rift_lancer: 40, rift_carrier: 150, hive_nest: 200, vine_wall: 10, vine_bomb: 12, scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, mender: 70, armadillo: 70, mirror: 150, apiarist: 75, worm_swarm: 50, gargoyle: 25, wyrm_scout: 30, wyrm_fire: 55, wyrm_iron: 80, boss_dragon: 500, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
 /** t230: balloons in survival: health of each layer, metres per second, and what it does to whoever it bursts on (the Sky Colossus rams). */
 export const OV_BLOONS: Record<string, { hp: number; mps: number; burst: number }> = {
   red: { hp: 40, mps: 3.2, burst: 7 }, blue: { hp: 45, mps: 3.8, burst: 8 }, green: { hp: 50, mps: 4.4, burst: 9 }, yellow: { hp: 55, mps: 5.4, burst: 10 }, pink: { hp: 60, mps: 6, burst: 11 },
