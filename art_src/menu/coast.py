@@ -52,8 +52,31 @@ garita(38.2, 15, 13.2, .95); garita(2.2, 1.6, 25.8, 1.0); garita(-28.5, 7.0, 42,
 for x, y, z in ((-85, 30, 49), (-37, 30, 41.5)): limb([(x, y, z), (x, y, z + 13)], [.14, .08], plain('pole', '#e9e4d8'), 6, 1); leaf([(x + .1, y, z + 11.6), (x + 1.8, y - .2, z + 11.9), (x + 3.6, y + .2, z + 11.4), (x + 5.4, y, z + 11.8)], [(0, 0, 1.15)] * 4, plain('flag' + str(x), '#d8442f' if x < -50 else '#f0b638', .8), .03)
 def tree(c, s, seed): R = np.random.default_rng(seed); [lump(V(c) + V((R.normal(0, .6) * s, R.normal(0, .5) * s, R.uniform(.1, .9) * s)), (s * R.uniform(.5, .9),) * 2 + (s * R.uniform(.45, .7),), M_, .35, seed + i, .5, .08, 0, 'tree', .5) for i in range(5)]
 t_ = NT('trees'); M_ = t_.done(t_.mix(t_.ramp(t_.noise(.9, 6, .7), .35, .68), lin('#3f6b2a'), lin('#8fb64a')), .9, 0, [(t_.noise(1.3, 7, .75), 1.0, .6)], spec=.2); R = np.random.default_rng(5)
-for i in range(64): x = R.uniform(-150, 30); y = -11 - 5 * mn.fractal(V((x * .035, 0, 7)), 1, 2, 4) + R.uniform(0, 7); tree((x, y, 2.5 + .55 * (y + 14) + R.uniform(0, 1)), R.uniform(1.2, 3.0), i)
-LAND = list(parts.OBJ)
+for i in range(64):
+    x = R.uniform(-150, 30); y = -11 - 5 * mn.fractal(V((x * .035, 0, 7)), 1, 2, 4) + R.uniform(0, 7); z_, s_ = 2.5 + .55 * (y + 14) + R.uniform(0, 1), R.uniform(1.2, 3.0)
+    if x < -22: tree((x, y, z_), s_, i) # the slope under the batteries is the battlefield
+# ---- the battle: the game's own troops on the walls, the hive and two of its bosses coming out of the sea
+import units
+from units import put
+from mathutils.bvhtree import BVHTree
+bpy.context.view_layer.update(); g_ = bpy.data.objects[[o.name for o in parts.OBJ if o.name.startswith('land')][0]]; GROUND = BVHTree.FromPolygons([v.co[:] for v in g_.data.vertices], [p.vertices[:] for p in g_.data.polygons]); WAR = []
+def high(x, y): h = GROUND.ray_cast(V((x, y, 200)), V((0, 0, -1)))[0]; return max(-.4, h.z) if h else -.4
+def war(n, at, yaw, s, **k): o = put(n, at, yaw, s, **k); WAR.append(o); return o
+def line(a, b, z, who, s=3.1, back=2.6, yaw=-38):
+    a, b = V((*a, 0)), V((*b, 0)); u = (b - a).normalized(); n = V((-u.y, u.x, 0)); R = np.random.default_rng(len(WAR) + 3)
+    for i, w in enumerate(who):
+        if w: p = a.lerp(b, (i + .5) / len(who)) + n * back; war(w, (p.x, p.y, z), yaw + R.normal(0, 14), s * R.uniform(.96, 1.04))
+line((-20, 4), (3, 0), 25, ('line_watch_2', 'marine_1', 'paladin_2', 'marine_1', 'ranger_2', 'spartan_1'), 3.2); line((3, 0), (17, 17), 25, ('marine_2', None, 'line_watch_2'), 3.0)
+line((-8, 2), (20, -3), 12.5, ('marine_1', 'line_watch_2', 'odst_1', 'paladin_2', 'marine_2', 'monkey_soldier_1', 'ranger_2'), 3.1); line((20, -3), (38, 14), 12.5, ('marine_1', 'spartan_1', 'line_watch_2', 'marine_2'), 3.1)
+line((-34, -6), (-20, 4), 25, ('marine_1', 'paladin_2', 'line_watch_2'), 3.1); line((-62, 2), (-34, -6), 25, ('ranger_2', 'marine_2', None, 'marine_1', 'line_watch_2'), 3.1); line((-44, 12), (-28, 4), 41, ('marine_1', None, 'ranger_2'), 3.1)
+war('bulwark_3', (3, 10, 25.2), -30, 1.25); war('unsc_flak_2', (-30, 14, 41.2), -20, 2.3); war('unsc_rail_1', (26, 12, 12.7), -35, 2.2)
+war('boss_leviathan', (4.5, -40, -2.0), 207, 7.6); war('boss_dreadnought', (-9, -17, high(-9, -17) - .4), 12, 4.7); war('bug_titan', (43, -34, -1.2), 148, 4.4)
+R = np.random.default_rng(8)
+for x, y, n in ((-3, -15, 'bug_hunter'), (3, -9, 'bug_hunter'), (-20, -14, 'bug_hunter'), (8, -14, 'bug_hunter'), (20, -15, 'bug_ironback'), (28, -12, 'bug_hunter'), (34, -12, 'bug_hunter'), (-27, -15, 'bug_charger'), (-4, -21, 'bug_ironback'), (26, -21, 'bug_hunter'), (47, -14, 'bug_hunter'), (-35, -16, 'bug_hunter')):
+    war(n, (x, y, high(x, y) + .1), R.uniform(70, 125), 4.0 if n == 'bug_hunter' else 3.6, pitch=18 if high(x, y) > 1 else 4)
+for x, y, z, t in ((-12, 3.4, 20.5, 95), (-1, 1.3, 19.6, 84), (24.6, 1.3, 9.4, 50), (30, 6.0, 7.4, 42), (34.6, 10.4, 4.6, 60)): war('bug_hunter', (x, y, z), t, 3.4, pitch=78) # up the walls
+war('tidebreaker_6', (86, -30, -.9), 172, 1.7)
+LAND = list(parts.OBJ) + WAR
 # the sea, with surf round the rocks; hills of the main island far away
 def sea():
     bm = bmesh.new(); a = [bm.verts.new(p) for p in ((-9000, -200, 0), (9000, -200, 0), (9000, 14000, 0), (-9000, 14000, 0))]; bm.faces.new(a); t = NT('sea'); cd = t.nd('ShaderNodeCameraData'); far = t.ramp(cd.outputs['View Distance'], 120, 900); c = t.mix(far, lin('#1d8f97'), lin('#2f86ad')); c = t.mix(t.math('MULTIPLY', t.ramp(t.noise(.02, 5, .6, (.35, 1, 1)), .42, .66), .5), c, lin('#3fb9b0'))
@@ -90,12 +113,18 @@ for m in bpy.data.materials:
     if not m.node_tree: continue
     n, l = m.node_tree.nodes, m.node_tree.links; oo = [x for x in n if x.type == 'OUTPUT_MATERIAL']
     if not oo or not oo[0].inputs[0].links: continue
-    src = oo[0].inputs[0].links[0].from_socket; cd = n.new('ShaderNodeCameraData'); mx = n.new('ShaderNodeMixShader'); em = n.new('ShaderNodeEmission'); em.inputs[0].default_value = lin('#cfe6ea'); em.inputs[1].default_value = 1.0; f = n.new('ShaderNodeMath'); f.operation = 'MULTIPLY'; f.inputs[1].default_value = -1 / (900 if m.name.split('.')[0] not in ('cloud', 'sea') else 9000 if 'cloud' in m.name else 1500)
+    src = oo[0].inputs[0].links[0].from_socket; cd = n.new('ShaderNodeCameraData'); mx = n.new('ShaderNodeMixShader'); em = n.new('ShaderNodeEmission'); em.inputs[0].default_value = lin('#cfe6ea'); em.inputs[1].default_value = 1.0; f = n.new('ShaderNodeMath'); f.operation = 'MULTIPLY'; f.inputs[1].default_value = -1 / (3200 if '_' in m.name and m.name.rsplit('_', 1)[0] in units.USED else 900 if m.name.split('.')[0] not in ('cloud', 'sea') else 9000 if 'cloud' in m.name else 1500)
     x = n.new('ShaderNodeMath'); x.operation = 'EXPONENT'; y = n.new('ShaderNodeMath'); y.operation = 'SUBTRACT'; y.inputs[0].default_value = 1; l.new(cd.outputs['View Distance'], f.inputs[0]); l.new(f.outputs[0], x.inputs[0]); l.new(x.outputs[0], y.inputs[1]); l.new(y.outputs[0], mx.inputs[0]); l.new(src, mx.inputs[1]); l.new(em.outputs[0], mx.inputs[2]); l.new(mx.outputs[0], oo[0].inputs[0])
     for q in n:
         if q.type in ('AMBIENT_OCCLUSION', 'BEVEL'): q.samples = 4
 sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'; sc.view_settings.exposure = float(os.environ.get('EXP', 0)); sc.cycles.denoising_quality = 'HIGH'; sc.cycles.denoising_prefilter = 'ACCURATE'; sc.cycles.max_bounces = 4; sc.render.film_transparent = False
 H = round(px * 9 / 16); sc.render.resolution_x, sc.render.resolution_y = px, H; c = sc.camera; c.parent = None; c.data.type = 'PERSP'; c.data.sensor_fit = 'HORIZONTAL'; c.data.lens = 31; c.data.clip_end = 40000; c.data.shift_y = .105; c.location = (-4, -196, 13); c.rotation_euler = (math.radians(90), 0, 0); sc.render.filepath = out; bpy.ops.render.render(write_still=True)
+# where everybody stands in the picture (fractions of it), for the shots that src/ui/mainMenu.ts draws
+from bpy_extras.object_utils import world_to_camera_view as wcv
+import json; bpy.context.view_layer.update(); W_ = []
+for o in WAR:
+    b_ = [o.matrix_world @ V(c_) for c_ in o.bound_box]; m_ = sum(b_, V((0, 0, 0))) / 8; gun = o.matrix_world @ V((1.05, 0, 1.38 if o.name[:2] in ('ma', 'li', 'od', 'sp') else 1.5)); q_ = [wcv(sc, c, p) for p in (gun, m_)]; W_.append([o.name.split('.')[0]] + [round(v, 4) for p in q_ for v in (p.x, 1 - p.y)])
+json.dump(W_, open(os.path.splitext(out)[0] + '_points.json', 'w'))
 # the mask
 def flat(n, c): m = bpy.data.materials.new(n); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); e = t.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value = c; o = t.nodes.new('ShaderNodeOutputMaterial'); t.links.new(e.outputs[0], o.inputs[0]); return m
 K, RD = flat('k', (0, 0, 0, 1)), flat('r', (1, 0, 0, 1))
