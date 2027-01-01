@@ -14,11 +14,12 @@ export class GroundBins {
     b.cell = tile / 4; while (((x1 - x0) / b.cell + 8) * ((z1 - z0) / b.cell + 8) > 1e6) b.cell *= 2; const t = Math.max(tile, b.cell); b.x0 = Math.floor(x0 / t) * t; b.z0 = Math.floor(z0 / t) * t; b.w = Math.floor((x1 - b.x0) / b.cell) + 1; b.h = Math.floor((z1 - b.z0) / b.cell) + 1;
     const key = new Int32Array(Math.ceil(n / 3)), from = new Uint32Array(b.w * b.h + 1);
     for (let o = 0; o < n; o += 3) {
-      const p = I[o], q = I[o + 1], r = I[o + 2]; if (p === q || q === r || p === r) { key[o / 3] = -1; continue; } const x = P.getX(p), z = P.getZ(p), k = Math.floor((z - b.z0) / b.cell) * b.w + Math.floor((x - b.x0) / b.cell); key[o / 3] = k; from[k + 1]++;
-      if (Math.max(Math.abs(P.getX(q) - x), Math.abs(P.getX(r) - x), Math.abs(P.getZ(q) - z), Math.abs(P.getZ(r) - z)) > REACH) { b.wide.push(o); b.isWide.add(o); } if (o % 24576 === 0) yield;
+      const p = I[o], q = I[o + 1], r = I[o + 2], x = P.getX(p), z = P.getZ(p), k = Math.floor((z - b.z0) / b.cell) * b.w + Math.floor((x - b.x0) / b.cell); key[o / 3] = k; from[k + 1]++;
+      // (one with no surface may be cut out just now, by a tunnel: how far it reaches isn't known)
+      if (p === q || q === r || p === r || Math.max(Math.abs(P.getX(q) - x), Math.abs(P.getX(r) - x), Math.abs(P.getZ(q) - z), Math.abs(P.getZ(r) - z)) > REACH) { b.wide.push(o); b.isWide.add(o); } if (o % 24576 === 0) yield;
     }
     for (let i = 1; i < from.length; i++) from[i] += from[i - 1]; b.from = from; b.at = new Uint32Array(from[from.length - 1]); const put = from.slice(0, -1); yield;
-    for (let o = 0; o < n; o += 3) { const k = key[o / 3]; if (k >= 0) b.at[put[k]++] = o; if (o % 49152 === 0) yield; }
+    for (let o = 0; o < n; o += 3) { b.at[put[key[o / 3]]++] = o; if (o % 49152 === 0) yield; }
     return b;
   }
   /** Every triangle that may touch one of these circles (mesh coordinates), once each. */

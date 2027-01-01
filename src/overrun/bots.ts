@@ -12,6 +12,7 @@ import type { Tower } from '../entities/Tower';
 import type { Launcher, ManualCtl, Vec } from '../core/types';
 import { ROCKET } from '../data/units';
 import { FlowField } from './flow';
+import { seen } from '../systems/TargetingSystem';
 import { standH, floorH, hasFine, CLIMB, roofOf, inRoof, type Roof } from '../data/terrain';
 import { FP_PERKS, Mag, perkCost, perkWhy } from '../fps/perks';
 import { SWINGS } from '../data/melee';
@@ -85,6 +86,8 @@ class Ground {
   private levels() { const R = this.roof, m = this.ov.g.map; if (!R) return; for (const p of this.ov.players) { const u = p.unit; if (u?.alive && !inRoof(R, u.x, u.y)) this.up.set(u, floorH(m, u.x, u.y) > R.h - 2); } }
   /** At a spot on / under the roof: the level of the survivor nearest to it. */
   private over(p: Vec) { let up = false, bd = Infinity; for (const q of this.ov.players) { const u = q.unit; if (!u?.alive) continue; const d = D(u, p); if (d < bd) { bd = d; up = this.up.get(u) ?? false; } } return up; }
+  /** Is that one up on the roof? */
+  onTop(u: Unit) { return !!this.roof && inRoof(this.roof, u.x, u.y) && !!this.up.get(u); }
   /** Standing height at a point, on that level. */
   heightAt(x: number, y: number) { const R = this.roof; return R && inRoof(R, x, y) && this.over({ x, y }) ? R.h : floorH(this.ov.g.map, x, y); }
   at(p: Vec) { const i = Math.floor(p.x / this.cell), j = Math.floor(p.y / this.cell), k = i < 0 || j < 0 || i >= this.cols || j >= this.rows ? -1 : j * this.cols + i, a = this.above(k); return a >= 0 && this.over(p) ? a : k; }
@@ -101,7 +104,7 @@ class Ground {
   height(k: number) { const h = this.h[k]; return h === h ? h : (this.h[k] = k >= this.base ? this.roof!.h : floorH(this.ov.g.map, this.x(k), this.y(k))); }
   /** Solid ground? Towers and parked cars come and go: it walks round those on the spot. */
   stand(k: number): boolean {
-    if (k >= this.base) return true; if (this.ok[k]) return this.ok[k] !== 2;
+    if (k >= this.base) return true; if (this.ov.g.tunnels.list.length && this.ov.g.tunnels.ramp(this.x(k), this.y(k))) return false; if (this.ok[k]) return this.ok[k] !== 2;
     const g = this.ov.g, x = this.x(k), y = this.y(k), r = this.ov.px(3.5);
     if (g.walkable(x, y)) {
       const h = this.height(k), C = this.cols, m = CLIMB.maxSlope * CLIMB.ahead; let lip = false;
@@ -118,7 +121,7 @@ class Ground {
     if (!this.stand(b)) return false;
     const d = this.height(b) - this.height(a); if (d > CLIMB.maxSlope * CLIMB.ahead) return false; // t209: down is always open: it jumps
     if (d < -2 && a < this.base && b < this.base && this.above(b) >= 0) return false; // from the deck you step onto the roof, not under it
-    if (!this.gates.length) return true;
+    if (!this.gates.length || (a >= this.base && b >= this.base)) return true; // on the roof you pass over a barricade
     const x = this.x(b), y = this.y(b); for (const q of this.gates) if (x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1) return !this.ov.gateBlocks(this.x(a), this.y(a), x, y);
     return true;
   }
@@ -204,7 +207,7 @@ export class Brain {
   private flow: FlowField | null = null; private flowAt: Vec | null = null; private flowT = 0;
   private field: Field | null = null; private draft: Field | null = null; private wayT = 0; private way: number | null = null; private lost = 0; private adrift = 0;
   /** t237: it sees most of them coming, not all */
-  private dodges(u: Unit) { const w = this.ov.powers.warns[this.ov.powers.warns.length - 1]; const l = w ? null : this.ov.powers.lobs.find((q) => q.k === 'rock' && !q.back); return (!!w && (u.uid * 7 + w.e.uid + w.e.ov.bites) % 5 > 0) || (!!l && (u.uid * 7 + l.id) % 5 > 0) || (!!this.ov.g.levi.marks().length && (u.uid * 7 + Math.floor(this.ov.g.time / 3)) % 6 > 0); }
+  private dodges(u: Unit) { const w = this.ov.powers.warns[this.ov.powers.warns.length - 1]; const l = w ? null : this.ov.powers.lobs.find((q) => q.k === 'rock' && !q.back); return (!!w && (u.uid * 7 + w.e.uid + w.e.ov.bites) % 5 > 0) || (!!l && (u.uid * 7 + l.id) % 5 > 0) || (!!(this.ov.g.levi.marks().length || this.ov.g.drakes.marks().length) && (u.uid * 7 + Math.floor(this.ov.g.time / 3)) % 6 > 0); }
   private built = 0; private cramped = 0; private saving = 0;
   private early = 20; private stuckT = 0; private was: Vec = { x: 0, y: 0 }; private jink = 0; private jinkT = 0; private buildT = 0;
   /** places it couldn't get to: skipped for a while */
@@ -255,7 +258,7 @@ export class Brain {
       const air = !!u.t(g).weapon.antiAir || !!u.t(g).weapon.hitsAir;
       const near = this.threats(u, R);
       for (const { e, d } of near) {
-        if (e.data.flying && !air) continue;
+        if ((e.data.flying && !air) || !seen(e, u)) continue; // (t286: nobody fires blind into the Beekeeper's smoke)
         let s = d; if (e === this.target) s -= this.px(3); if (e.hp < e.maxHp * 0.35) s -= this.px(2);
         if (fallen) s += D(e, fallen) * 0.5; if (e.data.flying) s += this.px(2); if ((e.data.vine === 'wall' || e.data.nest) && d > this.px(2)) s += this.px(9); // t244: a barrier only when it is in the way; t251: a nest when nothing closer bites
         if (s >= bs) continue; if (++looked > 8) break;
@@ -287,6 +290,7 @@ export class Brain {
       this.lookT = 0.2; const was = this.foe; this.foe = null; let bs = Infinity;
       for (const { e, d } of thr.slice(0, 10)) {
         const s = d - (e === was ? px(1.5) : 0) + (e.data.flying || e.ov.alt != null ? px(6) : 0) + (e.data.vine === 'wall' && d > px(1.5) ? px(6) : 0); if (s >= bs || d > px(BOT.charge) || !ov.canSee(u, e, 1.6, 0.9)) continue;
+        if (!seen(e, u)) continue;
         if (this.lead && D(e, this.lead) > px(this.leash + this.stray) && d > px(4)) continue; bs = s; this.foe = e;
       }
       if (this.foe !== was) this.reactT = BOT.react * 0.5 + Math.random() * BOT.reactVar;
@@ -420,7 +424,7 @@ export class Brain {
    *  its route says so (`leap`), never while dodging. */
   protected free(u: Unit, a: number, m: number = CLIMB.ahead, leap = false) {
     const g = this.g, L = this.px(m), x = u.x + Math.cos(a) * L, y = u.y + Math.sin(a) * L;
-    if (!g.walkable(x, y, u.x, u.y) || g.vines.blocks(x, y, u.x, u.y) || this.ov.gateBlocks(u.x, u.y, x, y)) return false;
+    if (!g.walkable(x, y, u.x, u.y) || g.vines.blocks(x, y, u.x, u.y) || (!this.ground()?.onTop(u) && this.ov.gateBlocks(u.x, u.y, x, y))) return false;
     const G = this.ground(); if (G && !leap && (!G.safe(G.at({ x, y })) || !G.safe(G.at({ x: (x + u.x) / 2, y: (y + u.y) / 2 }))) && G.safe(G.at(u))) return false;
     if (g.map.id !== 'morro' || !hasFine(g.map)) return true;
     const n = Math.max(1, Math.round(m / CLIMB.ahead)), H = (px: number, py: number) => G ? G.heightAt(px, py) : standH(g.map, px, py); let h = H(u.x, u.y);

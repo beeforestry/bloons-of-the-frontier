@@ -33,33 +33,35 @@ export function footPath(r: Pick<TrooperRig, 'ha' | 'ball' | 'heel'>, t: number,
   const px = pitch < 0 ? r.ball : -r.heel, c = Math.cos(pitch), s = Math.sin(pitch); // the sole rolls over the ball or the heel
   return { x: x - BACK + px - px * c - r.ha * s, y: r.ha * c - px * s + lift, pitch };
 }
+/** On a hill the hips sink until the lower foot reaches the ground: standing by as much as that foot is down, walking by less (the knees bend anyway). */
+export const hipDrop = (r: TrooperRig, s: readonly [number, number], g: number) => mix(Math.max(0, ...r.A.map((a) => -s[0] * a[0] - s[1] * a[2])), 0.25 * Math.abs(s[0]) + 0.1 * Math.abs(s[1]), g);
 /** One leg in model space, before the hips turn to the direction of travel (aStep.x). */
-export function legPose(r: TrooperRig, i: 0 | 1, ph: number, g: number, cripple = 0, D = STRIDE): { H: THREE.Vector3; K: THREE.Vector3; A: THREE.Vector3; pitch: number } {
+export function legPose(r: TrooperRig, i: 0 | 1, ph: number, g: number, cripple = 0, D = STRIDE, /** t284: rise per metre ahead and to the right */ slope: readonly [number, number] = [0, 0]): { H: THREE.Vector3; K: THREE.Vector3; A: THREE.Vector3; pitch: number } {
   const tr = ph / (Math.PI * 2), t = ((tr + i * 0.5) % 1 + 1) % 1, f = footPath(r, t, D), st = stance(D), run = runOf(st), sd = i ? -1 : 1, H0 = new THREE.Vector3(...r.H[i]), K0 = new THREE.Vector3(...r.K[i]), A0 = new THREE.Vector3(...r.A[i]);
-  const H = H0.clone().add(new THREE.Vector3(0.03 * sd * Math.cos(tr * Math.PI * 2) * g, (-r.drop - 0.05 * run + mix(0.026, -0.035, run) * Math.cos((tr - st / 2) * Math.PI * 4)) * g - 0.12 * cripple, 0.022 * Math.cos((tr - st / 2) * Math.PI * 2) * g));
-  const A = A0.clone().lerp(new THREE.Vector3(H0.x + f.x, f.y, H0.z * 0.8), g), l1 = K0.distanceTo(H0), l2 = A0.distanceTo(K0);
+  const H = H0.clone().add(new THREE.Vector3(0.03 * sd * Math.cos(tr * Math.PI * 2) * g, (-r.drop - 0.05 * run + mix(0.026, -0.035, run) * Math.cos((tr - st / 2) * Math.PI * 4)) * g - 0.12 * cripple - hipDrop(r, slope, g), 0.022 * Math.cos((tr - st / 2) * Math.PI * 2) * g));
+  const A = A0.clone().lerp(new THREE.Vector3(H0.x + f.x, f.y, H0.z * 0.8), g); A.y += slope[0] * A.x + slope[1] * A.z; const l1 = K0.distanceTo(H0), l2 = A0.distanceTo(K0);
   const v = A.clone().sub(H), d = Math.min(v.length(), (l1 + l2) * 0.998), u = v.normalize(); A.copy(H).addScaledVector(u, d);
   const u0 = A0.clone().sub(H0).normalize(), kp = K0.clone().sub(H0); kp.addScaledVector(u0, -kp.dot(u0)).normalize(); kp.lerp(new THREE.Vector3(1, 0, 0.1 * sd), g); kp.addScaledVector(u, -kp.dot(u)).normalize();
   const c = (l1 * l1 - l2 * l2 + d * d) / (2 * d); return { H, K: H.clone().addScaledVector(u, c).addScaledVector(kp, Math.sqrt(Math.max(0, l1 * l1 - c * c))), A, pitch: f.pitch };
 }
 
 const v3 = (a: V3) => `vec3(${a.map((n) => n.toFixed(4)).join(',')})`, fl = (n: number) => n.toFixed(4);
-/** aStep = (hips turned towards the direction of travel, metres per cycle; 0 = STRIDE). aSk = (thigh, shin, foot weight, side ±1) for legs, (arm, forearm weight, 0, side ±2) for arms, (cape, 0, 0, 0) for loose cloth; whatever is left rides on the body. */
+/** aStep = (hips turned towards the direction of travel, metres per cycle; 0 = STRIDE; rise per metre ahead, and to the right + 1: a body without the attribute reads (0,0,0,1)). aSk = (thigh, shin, foot weight, side ±1) for legs, (arm, forearm weight, 0, side ±2) for arms, (cape, 0, 0, 0) for loose cloth; whatever is left rides on the body. */
 function rigGLSL(r: TrooperRig): string {
   return `
-attribute vec4 aSk; attribute float aWalk; attribute float aGait; attribute float aCripple; attribute vec2 aStep; uniform float uWalkU; uniform float uCripple; uniform float uCreT;
+attribute vec4 aSk; attribute float aWalk; attribute float aGait; attribute float aCripple; attribute vec4 aStep; uniform float uWalkU; uniform float uCripple; uniform float uCreT;
 varying float vCripple;
 mat3 tFrame(vec3 u, vec3 p) { u = normalize(u); vec3 y = normalize(p - u * dot(u, p)); return mat3(u, y, cross(u, y)); }
 vec3 tRotY(vec3 v, float a) { float s = sin(a), c = cos(a); return vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 vec3 tRotZ(vec3 v, float a) { float s = sin(a), c = cos(a); return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
 vec3 bofRig(vec3 p, float isP) {
-  float cyc = (uWalkU + aWalk) / 6.2831853, g = aGait, cr = max(aCripple, uCripple), side = aSk.w, D = aStep.y > 0.01 ? aStep.y : ${fl(STRIDE)}, st = clamp(${fl(REACH)} / D, 0.19, 0.6), run = clamp((0.6 - st) / 0.3, 0.0, 1.0), T = aStep.x * g;
-  vec3 sway = vec3(0.0, (${fl(-r.drop)} - 0.05 * run + mix(0.026, -0.035, run) * cos((cyc - st * 0.5) * 12.5663706)) * g - 0.12 * cr, 0.022 * cos((cyc - st * 0.5) * 6.2831853) * g);
+  float cyc = (uWalkU + aWalk) / 6.2831853, g = aGait, cr = max(aCripple, uCripple), side = aSk.w, D = aStep.y > 0.01 ? aStep.y : ${fl(STRIDE)}, st = clamp(${fl(REACH)} / D, 0.19, 0.6), run = clamp((0.6 - st) / 0.3, 0.0, 1.0), T = aStep.x * g; vec2 sl = tRotY(vec3(aStep.z, 0.0, aStep.w - 1.0), T).xz; // (the slope as the turned legs see it)
+  vec3 sway = vec3(0.0, (${fl(-r.drop)} - 0.05 * run + mix(0.026, -0.035, run) * cos((cyc - st * 0.5) * 12.5663706)) * g - 0.12 * cr - mix(max(0.0, max(-dot(sl, ${v3(r.A[0])}.xz), -dot(sl, ${v3(r.A[1])}.xz))), 0.25 * abs(sl.x) + 0.1 * abs(sl.y), g), 0.022 * cos((cyc - st * 0.5) * 6.2831853) * g);
   float swing = cos(cyc * 6.2831853) * g, hipY = ${fl(r.H[0][1])};
   // body: hips turn with the leading leg, shoulders against it, a slight lean into the walk
   float yb = position.y, up = smoothstep(hipY, hipY + 0.42, yb);
   if (abs(side) < 0.5) up = max(up, smoothstep(0.24, 0.34, length(position.xz - vec2(${fl(r.H[0][0])}, 0.0))) * smoothstep(hipY - 0.02, hipY + 0.06, yb)); // rifle and elbows hang from the shoulders, not the waist
-  vec3 b = p - isP * vec3(0.0, hipY, 0.0); b = tRotY(b, mix(0.07, ${fl(-r.twist)}, up) * swing); b = tRotZ(b, -(${fl(r.lean)} + 0.1 * run) * g * up); b += isP * (vec3(0.0, hipY, 0.0) + sway); vec3 legB = b; b = tRotY(b, -T * (1.0 - up));
+  vec3 b = p - isP * vec3(0.0, hipY, 0.0); b = tRotY(b, mix(0.07, ${fl(-r.twist)}, up) * swing); b = tRotZ(b, -(${fl(r.lean)} + 0.1 * run + 0.25 * aStep.z) * g * up); b += isP * (vec3(0.0, hipY, 0.0) + sway); vec3 legB = b; b = tRotY(b, -T * (1.0 - up));
   if (abs(side) < 0.5) { b.xy += isP * aSk.x * g * vec2(-0.1 - 0.4 * run, 0.05 + 0.2 * run) * (1.0 + 0.12 * sin(cyc * 12.5663706 + position.z * 5.0)); return b; } // capes stream back, clear of the heels
 ${r.arm ? `  if (abs(side) > 1.5) {
     bool R = side > 0.0; vec3 S = R ? ${v3(r.arm.S[0])} : ${v3(r.arm.S[1])}, E = R ? ${v3(r.arm.E[0])} : ${v3(r.arm.E[1])}; float bind = R ? ${fl(r.arm.a[0])} : ${fl(r.arm.a[1])}, a = (R ? -0.5 : 0.5) * (1.0 + 0.5 * run) * swing, hit = 1.0 - aAtk.w; // t257: hit = arms brought up by an attack, one a little behind the other
@@ -70,12 +72,13 @@ ${r.arm ? `  if (abs(side) > 1.5) {
   if (t < st) { x = e - D * t; pit = hs * (1.0 - smoothstep(0.0, 0.15 * st, t)) + ${fl(TOE_OFF)} * smoothstep(0.5 * st, st, t); }
   else { float u = (t - st) / (1.0 - st), w = u - run * 0.1 * sin(3.14159265 * u), m = -min(D * (1.0 - st), 0.8), u2 = w * w, u3 = u2 * w; x = -e * (2.0 * u3 - 3.0 * u2 + 1.0) + m * (u3 - 2.0 * u2 + w) + e * (3.0 * u2 - 2.0 * u3) + m * (u3 - u2); pit = mix(${fl(TOE_OFF)}, hs, smoothstep(0.08, 0.85, u)); lift = (0.09 + 0.17 * run) * sin(3.14159265 * pow(u, 0.85 - 0.1 * run)); }
   float px = pit < 0.0 ? ${fl(r.ball)} : ${fl(-r.heel)}, cp = cos(pit), sp = sin(pit);
-  vec3 H = H0 + sway + vec3(0.03 * sd * swing, 0.0, 0.0), A = mix(A0, vec3(H0.x + x - ${fl(BACK)} + px - px * cp - ${fl(r.ha)} * sp, ${fl(r.ha)} * cp - px * sp + lift, H0.z * 0.8), g);
+  vec3 H = H0 + sway + vec3(0.03 * sd * swing, 0.0, 0.0), A = mix(A0, vec3(H0.x + x - ${fl(BACK)} + px - px * cp - ${fl(r.ha)} * sp, ${fl(r.ha)} * cp - px * sp + lift, H0.z * 0.8), g); A.y += dot(sl, A.xz);
   float l1 = distance(H0, K0), l2 = distance(K0, A0), d = min(distance(A, H), (l1 + l2) * 0.998); vec3 u = normalize(A - H); A = H + u * d;
   vec3 u0 = normalize(A0 - H0), kp = K0 - H0; kp = normalize(kp - u0 * dot(kp, u0)); kp = mix(kp, vec3(1.0, 0.0, 0.1 * sd), g); kp = normalize(kp - u * dot(kp, u));
   float c = (l1 * l1 - l2 * l2 + d * d) / (2.0 * d); vec3 K = H + u * c + kp * sqrt(max(0.0, l1 * l1 - c * c));
   vec3 pole0 = normalize(vec3(fd0.x, 0.0, fd0.z)), head = normalize(vec3(1.0, 0.0, 0.14 * sd)), pole = normalize(mix(pole0, head, g)), fd = normalize(mix(fd0, vec3(head.x * cp, sp, head.z * cp), g));
   vec3 fu = mix(fu0, vec3(-head.x * sp, cp, -head.z * sp), g);
+  fd = normalize(fd + vec3(0.0, dot(sl, fd.xz), 0.0)); fu -= vec3(sl.x, 0.0, sl.y); // the sole lies along the hill
   vec3 o = legB * max(0.0, 1.0 - aSk.x - aSk.y - aSk.z);
   o += aSk.x * (tFrame(K - H, pole) * ((p - H0 * isP) * tFrame(K0 - H0, pole0)) + H * isP);
   o += aSk.y * (tFrame(A - K, pole) * ((p - K0 * isP) * tFrame(A0 - K0, pole0)) + K * isP);

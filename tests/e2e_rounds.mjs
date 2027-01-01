@@ -120,8 +120,8 @@ try {
   const pts1 = await E(() => window.__overrun.state().players[0].points);
   check(pts1 > pts0, `hits / kills pay points (${pts0} → ${pts1} ★)`);
   // clear the round -> breather
-  await E(() => window.__overrun.noSpawn(false));
-  await E(() => window.__overrun.killMobs()); await E(() => { const ov = window.__overrun.ov; ov.toSpawn = 0; });
+  // (in one step: a bug that spawns between the two would keep the round going)
+  await E(() => { const o = window.__overrun; o.ov.toSpawn = 0; o.killMobs(); o.noSpawn(false); });
   check(await until(() => window.__overrun.rounds().rest > 0 && window.__overrun.rounds().round === 1, 25000), 'killing every bug ends the round (breather starts)');
   check(await until(() => /CLEARED/.test(document.getElementById('ov-banner').textContent), 3000), '"ROUND 1 CLEARED" banner');
   // stations: walk up, prompt, buy

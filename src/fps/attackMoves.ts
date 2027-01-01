@@ -35,6 +35,7 @@ const MOVES: Partial<Record<ActKind, Move>> = {
   // ---- on the move
   skitter: { go: [[0.06, 2, { sy: 0.72, sx: 1.05, front: 0.2, lean: -0.2 }], [0.15, 1, { sy: 0.8, sx: 1.2, front: -0.14, lean: 0.3, tail: 0.3 }], [1.0, 0, { sy: 0.84, sx: 1.16, front: -0.1, lean: 0.24, tail: 0.2 }], [1.2, 0, { sy: 0.94, front: 0.3, lean: -0.24, pitch: -0.1 }], [1.45, 0, {}]], shake: { hz: 9, till: 1.1, p: { yaw: 0.1, roll: 0.09 } } },
   pounce: { go: [[0.045, 2, { sy: 0.74, claw: 0.7, front: 0.2, lean: -0.2 }], [0.12, 1, { up: 0.75, pitch: -0.42, sx: 1.16, sy: 0.94, claw: 1, tail: -0.2 }], [0.22, 2, { up: 1.25, pitch: -0.12, sx: 1.18, claw: 1.1, front: 0.16 }], [0.34, 1, { up: 0.6, pitch: 0.3, sx: 1.1, claw: 0.9, front: 0.1 }], [0.41, 1, { up: 0, pitch: 0.2, sy: 0.68, sx: 1.12, claw: -0.7, front: -0.3 }], [0.52, 2, { sy: 0.82, claw: -0.5, front: -0.2, lean: 0.2 }], [0.66, 0, { sy: 1.05, claw: 0.1 }], [0.82, 0, {}]] },
+  /** t289: the Chupacabra's own bones do the crouch and the spring (game/chupaPose.ts) */ leap: { wind: [[1, 0, { sy: 0.86, front: -0.1 }]], go: [[0.05, 1, { fwd: 0.34, lean: 0.3, sx: 1.08 }], [0.3, 0, { fwd: 0.2, lean: 0.1 }], [0.5, 0, {}]] }, hiss: { wind: [[1, 0, { lean: -0.16, front: 0.2 }]], go: [[0.06, 1, { lean: -0.3, front: 0.34, claw: 0.3 }], [0.5, 0, {}]] },
   /** t269: the armadillo's own bones do the rolling (game/armaPose.ts); this is what is left for anybody who has none */ roll: { wind: [[0.6, 0, { sx: 0.86, sy: 1.1, front: -0.3, fwd: -0.1 }], [1, 0, { sx: 0.84, sy: 1.12, front: -0.34, fwd: -0.14 }]], go: [[0.05, 1, { fwd: 0.3, lean: 0.3, sx: 0.9, sy: 1.05, front: -0.3 }], [0.5, 0, { fwd: 0.2, lean: 0.2, front: -0.2 }], [0.9, 0, {}]] },
   charge: { go: [[0.1, 2, { lean: -0.3, sy: 0.86, front: 0.18, tail: 0.2 }], [0.22, 1, { lean: 0.42, front: -0.38, sx: 1.12, sy: 0.92, tail: 0.32 }], [1.4, 0, { lean: 0.42, front: -0.36, sx: 1.12, sy: 0.92, tail: 0.32 }], [1.62, 0, { lean: -0.3, front: 0.4, claw: 0.5, pitch: -0.12, sy: 1.02 }], [1.9, 0, {}]], shake: { hz: 6.5, till: 1.5, p: { up: 0.13, pitch: 0.07, roll: 0.05 } } },
   // ---- the hive's own
@@ -58,6 +59,11 @@ const MOVES: Partial<Record<ActKind, Move>> = {
   lash: { go: [[0.6, 0, {}]] }, shed: { go: [[0.6, 0, {}]] }, erupt: { go: [[0.8, 0, {}]] },
   carpet: { go: [[0.1, 0, { pitch: 0.12 }], [1.4, 0, { pitch: 0.1 }], [1.9, 0, {}]], shake: { hz: 4.17, till: 1.45, p: { up: 0.16, sy: 0.025 } } },
   drop: { wind: [[1, 0, { sy: 0.94, sx: 1.03 }]], go: [[0.1, 2, { up: 0.5, sy: 1.1, sx: 0.96 }], [0.32, 0, { up: -0.1, sy: 0.97 }], [0.6, 0, {}]] },
+  // t275: the black dragon (its own model moves by its state, dragons3d.ts; these are for its picture)
+  fireball: { go: [[0.06, 2, { front: 0.3, pitch: 0.1 }], [0.2, 0, { front: -0.08 }], [0.42, 0, {}]] },
+  flame: { wind: [[1, 0, { front: -0.16, pitch: -0.1 }]], go: [[0.1, 2, { front: 0.3, pitch: 0.14 }], [1.4, 0, { front: 0.24, pitch: 0.1 }], [1.8, 0, {}]] },
+  roar: { wind: [[1, 0, { front: -0.1, pitch: 0.08 }]], go: [[0.1, 2, { up: 0.3, pitch: -0.2 }], [0.9, 0, { up: 0.24, pitch: -0.16 }], [1.3, 0, {}]] },
+  slam: { wind: [[1, 0, { up: 0.2, pitch: -0.06 }]], go: [[0.1, 2, { up: -0.3, sy: 0.85, pitch: 0.1 }], [0.5, 0, { up: -0.1 }], [0.9, 0, {}]] },
   bombs: { wind: [[1, 0, { pitch: 0.1, sy: 0.95 }]], go: [[0.08, 2, { up: 0.34, pitch: 0.06 }], [1.45, 0, { up: 0.3, pitch: 0.04 }], [1.9, 0, {}]], shake: { hz: 5.5, till: 1.45, p: { roll: 0.13, up: 0.1 } } },
 };
 /** Gathered for the next plain hit, while it keeps hitting. */

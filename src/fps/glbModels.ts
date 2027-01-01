@@ -59,7 +59,11 @@ function bounced(g: THREE.Group): THREE.Group { g.traverse((o) => { const m = (o
 /** t253: a look's own scene, shared: clone it. Undefined when it has no twin. */
 export const solidScene = (look: string): Promise<THREE.Group> | undefined => { const n = solidGlb(look); return n ? loadScene(n) : undefined; };
 /** t274: always the light file: for things that are small and many. */
-export const lightSolid = (key: string): Promise<THREE.Group> | undefined => (hasSolid(key) ? loader.loadAsync(assetUrl(`assets/solid/lite/${key}.glb`)).then((g) => g.scene) : undefined);
+const lights = new Map<string, Promise<THREE.Group>>();
+export function lightSolid(key: string): Promise<THREE.Group> | undefined {
+  if (!hasSolid(key)) return undefined; if (lite) { const p = sceneCache.get('solid/' + key); if (p) return p; } // (already the one in use)
+  let p = lights.get(key); if (!p) { lights.set(key, p = loader.loadAsync(assetUrl(`assets/solid/lite/${key}.glb`)).then((g) => g.scene)); p.catch(() => lights.delete(key)); } return p;
+}
 function loadScene(name: string): Promise<THREE.Group> {
   let p = sceneCache.get(name);
   if (!p && isCreature(name)) {

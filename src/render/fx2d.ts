@@ -94,6 +94,8 @@ export class Fx2D {
     if (q() < dt * 40 * k) { const s = len * q(), b = q() * 6.28; this.spawn({ k: 'streak', x: x + Math.cos(a) * s, y: y + Math.sin(a) * s + drop * (s / len), vx: Math.cos(b) * 120, vy: Math.sin(b) * 120 - 50, life: 0.3 + q() * 0.3, s0: 2.4, s1: 1, drag: 1.6, col: '#ffb040' }); }
     this.spawn({ k: 'glow', x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 14, life: 0.05, s0: 60 * z, s1: 70 * z, col: '#ff8a2a', a: 0.5 * z });
   }
+  /** t282: dark smoke off a wreck. */
+  fume(x: number, y: number, r: number) { const q = Math.random; this.spawn({ k: 'smoke', x: x + (q() - 0.5) * r, y: y + (q() - 0.5) * r * 0.7, vx: 8 + q() * 12, vy: -20 - q() * 16, life: 1.6 + q() * 0.9, s0: r * 0.5, s1: r * (1.5 + q() * 0.6), rot: q() * 6.28, spin: q() - 0.5, a: 0.42, col: '#2b2725' }); if (q() < 0.3) this.spawn({ k: 'glow', x: x + (q() - 0.5) * r, y: y + (q() - 0.5) * r, vx: (q() - 0.5) * 20, vy: -24 - q() * 16, life: 0.7 + q() * 0.5, s0: 4, s1: 1, col: '#ff8a2a' }); }
   /** Animated flames + smoke on a burning enemy. Called per frame while it burns. */
   burn(x: number, y: number, w: number, h: number, dt: number, k = 1) {
     if (this.burns >= (this.cap <= 260 ? 8 : 32)) return;

@@ -1,0 +1,57 @@
+// The fight at El Morro in the menu's picture: the garrison's shots, shells on the bosses, flak round the dragon, and the Anti-Tank Trooper's rockets.
+// Places are fractions of the picture bay3.webp (art_src/menu/coast.py writes them next to its render). Only to look at; drawn on one small canvas.
+type P = readonly [number, number];
+const RIFLES: readonly P[] = [[.4572, .5627], [.4750, .5605], [.5284, .5564], [.2720, .5585], [.5789, .5679], [.5221, .6559], [.5645, .6562], [.6223, .6571], [.6662, .6600], [.3844, .5566], [.4267, .5621], [.3351, .5590], [.3622, .4497]];
+const BUGS: readonly P[] = [[.5234, .7705], [.6403, .7720], [.4009, .7721], [.3920, .6601], [.6439, .7242], [.5047, .6095], [.1862, .5331], [.3211, .7450]]; // the two bosses on the walls and the one in the left of the bay too
+const GUNS: readonly P[] = [[.5341, .5817]], FLAK: P = [.4023, .4550], BOSSES: readonly P[] = [[.5571, .7350], [.5771, .7300], [.9191, .7550]];
+const pick = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)], near = (p: P, r: number): P => [p[0] + (Math.random() - .5) * r, p[1] + (Math.random() - .5) * r * 1.4];
+
+interface Shot { a: P; b: P; t: number; life: number; arc: number; kind: 'round' | 'shell' | 'rocket' | 'flak'; puffed: number }
+interface Puff { x: number; y: number; vx: number; vy: number; t: number; life: number; r0: number; r1: number; s: HTMLCanvasElement; o: number; add: boolean }
+
+/** A soft round picture to stamp: cheaper than a gradient for every puff. */
+function stamp(stops: [number, string][], lumpy = false) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!;
+  const blob = (x: number, y: number, r: number) => { const k = g.createRadialGradient(x, y, 0, x, y, r); stops.forEach(([o, s]) => k.addColorStop(o, s)); g.fillStyle = k; g.fillRect(0, 0, 64, 64); };
+  if (lumpy) for (let i = 0; i < 7; i++) blob(32 + Math.cos(i * 2.4) * (i ? 12 : 0), 32 + Math.sin(i * 2.4) * (i ? 11 : 0), 19); else blob(32, 32, 32);
+  return c;
+}
+
+/** `rocket` and `prey` give the places of the trooper's launcher and of the black dragon in the picture, or null when they can't be seen. */
+export function battle(rocket: () => P | null, prey: () => P | null) {
+  const c = document.createElement('canvas'); c.className = 'ms-fight'; const g = c.getContext('2d')!;
+  const FIRE = stamp([[0, '#fffbe2'], [.25, '#ffe07a'], [.55, '#ff8a2bcc'], [1, '#ff4a1000']]), GLOW = stamp([[0, '#fff3c8'], [.3, '#ffcf6a88'], [1, '#ff9a3000']]), SMOKE = stamp([[0, '#6d665ecc'], [.6, '#7f786f55'], [1, '#8a837a00']], true), WHITE = stamp([[0, '#fffffff0'], [.5, '#f4fbff88'], [1, '#f0faff00']], true), FLAKS = stamp([[0, '#3c3a3ecc'], [.6, '#4a484d66'], [1, '#55525800']], true);
+  const shots: Shot[] = [], puffs: Puff[] = []; let w = 0, h = 0, at = { rifle: .5, gun: 1.6, flak: 2.2, rocket: 3 };
+  const puff = (x: number, y: number, r0: number, r1: number, life: number, s: HTMLCanvasElement, o = 1, add = false, vx = 0, vy = 0) => { if (puffs.length < 110) puffs.push({ x, y, vx, vy, t: 0, life, r0, r1, s, o, add }); };
+  const fire = (a: P, b: P, kind: Shot['kind'], life: number, arc = 0) => shots.push({ a, b, t: 0, life, arc, kind, puffed: 0 });
+  const boom = (x: number, y: number, r: number) => {
+    puff(x, y, r * 1.1, r * 2.3, .35, GLOW, .9, true); for (let i = 0; i < 5; i++) { const q = i * 1.26, e = r * .35; puff(x + Math.cos(q) * e, y + Math.sin(q) * e * 1.3, r * .35, r * .8, .34 + i * .05, FIRE, 1, true); puff(x + Math.cos(q) * e, y - r * .2 + Math.sin(q) * e, r * .5, r * 1.35, 1.5 + Math.random() * .9, SMOKE, .62, false, .003, -.018); }
+    if (y > .74) for (let i = -2; i < 3; i++) puff(x + i * r * .42, y + r * .6, r * .22, r * .5, .8, WHITE, .85, false, i * .006, -.06 + Math.abs(i) * .014);
+  };
+  const where = (s: Shot, k: number): P => [s.a[0] + (s.b[0] - s.a[0]) * k, s.a[1] + (s.b[1] - s.a[1]) * k - s.arc * 4 * k * (1 - k)];
+  const due = (k: keyof typeof at, dt: number, lo: number, hi: number) => { at[k] -= dt; if (at[k] > 0) return false; at[k] = lo + Math.random() * (hi - lo); return true; };
+  return { c,
+    size() { const q = Math.min(1600, Math.round(c.clientWidth * Math.min(2, devicePixelRatio || 1))); if (q && q !== c.width) { w = c.width = q; h = c.height = Math.round(q * 9 / 16); } },
+    draw(dt: number) {
+      if (!w) return; dt = Math.min(dt, .1);
+      if (due('rifle', dt, .15, .8)) { const a = pick(RIFLES); fire(a, near([...BUGS].sort((p, q) => Math.hypot(p[0] - a[0], p[1] - a[1]) - Math.hypot(q[0] - a[0], q[1] - a[1]))[Math.floor(Math.random() * 4)], .012), 'round', .16); puff(a[0], a[1], .004, .009, .1, FIRE, 1, true); }
+      if (due('gun', dt, 4, 7)) { const a = pick(GUNS); fire(a, near(pick(BOSSES), .02), 'shell', .42, .03); puff(a[0], a[1], .010, .019, .16, FIRE, 1, true); for (let i = 0; i < 3; i++) puff(a[0] + i * .004, a[1], .005, .016, .9, WHITE, .5, false, .012, -.004); }
+      if (due('flak', dt, 3, 5.5)) { const m = prey(); if (m) fire(FLAK, [m[0] + (Math.random() < .5 ? -1 : 1) * (.06 + Math.random() * .04), m[1] - .05 + Math.random() * .07], 'flak', .5); puff(FLAK[0], FLAK[1], .006, .012, .12, FIRE, 1, true); }
+      if (due('rocket', dt, 7, 11)) { const a = rocket(); if (a) fire(a, near(BOSSES[0], .015), 'rocket', 1.15, .05); else at.rocket = 1.5; }
+      g.clearRect(0, 0, w, h); g.lineCap = 'round';
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const s = shots[i]; s.t += dt; const k0 = Math.min(1, s.t / s.life), k = s.kind === 'rocket' ? k0 * k0 * .6 + k0 * .4 : k0, p = where(s, k);
+        if (s.kind === 'rocket') { for (let e = s.puffed; e < k; e += .035) { const q = where(s, e); puff(q[0], q[1], .0055 * (1 - e * .4), .016 * (1 - e * .4), 1.5, WHITE, .75, false, 0, -.004); } s.puffed = k; }
+        if (k0 >= 1) { shots.splice(i, 1); const b = s.b; if (s.kind === 'round') puff(b[0], b[1], .002, .007, .14, GLOW, .9, true); else if (s.kind === 'flak') { puff(b[0], b[1], .007, .012, .12, FIRE, 1, true); puff(b[0], b[1], .007, .018, 2.1, FLAKS, .7, false, .003, -.002); } else boom(b[0], b[1], s.kind === 'rocket' ? .03 : .019); continue; }
+        const q = where(s, Math.max(0, k - (s.kind === 'round' ? .3 : s.kind === 'rocket' ? .035 : .1))), size = s.kind === 'rocket' ? .6 - .22 * k : 1;
+        for (const [lw, col] of (s.kind === 'rocket' ? [[.0075, '#5c5638'], [.004, '#d8cfa4']] : [[.0026, '#ff9a3c88'], [.0011, '#fff3c4']]) as [number, string][]) { g.strokeStyle = col; g.lineWidth = Math.max(1, lw * w * size); g.beginPath(); g.moveTo(q[0] * w, q[1] * h); g.lineTo(p[0] * w, p[1] * h); g.stroke(); }
+        if (s.kind === 'rocket') { const r = .016 * size * w; g.globalCompositeOperation = 'lighter'; g.drawImage(FIRE, q[0] * w - r, q[1] * h - r, r * 2, r * 2); g.globalCompositeOperation = 'source-over'; }
+      }
+      for (let i = puffs.length - 1; i >= 0; i--) {
+        const p = puffs[i]; p.t += dt; const k = p.t / p.life; if (k >= 1) { puffs.splice(i, 1); continue; }
+        p.x += p.vx * dt; p.y += p.vy * dt; const r = (p.r0 + (p.r1 - p.r0) * Math.sqrt(k)) * w; g.globalAlpha = p.o * (1 - k) * Math.min(1, p.t * 22); g.globalCompositeOperation = p.add ? 'lighter' : 'source-over'; g.drawImage(p.s, p.x * w - r, p.y * h - r, r * 2, r * 2);
+      }
+      g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    },
+    end() { c.remove(); } };
+}

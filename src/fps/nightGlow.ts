@@ -13,7 +13,7 @@ export const GLOW = {
 };
 export interface GlowLamp {
   /** the flame, metres */ p: THREE.Vector3;
-  /** post = a wooden lamp post is built under it; hang = a lantern on a chain; none = something else already carries it */ body: 'post' | 'hang' | 'none';
+  /** post = a wooden lamp post is built under it; hang = a lantern on a chain; stand = one on a short foot, 0.36 m over what it stands on; none = something else already carries it */ body: 'post' | 'hang' | 'stand' | 'none';
   /** surfaces it lights, in world space (the ground around it is added by itself when left out) */ surf?: THREE.BufferGeometry[];
   /* `fade` attribute: 0..1 per vertex; userData.pull: also light what stands up to that many metres in front of it */
   /** candles and oil flicker, electric lamps don't */ flame?: boolean; /** a cone of lit haze below it */ cone?: boolean; yaw?: number; power?: number;
@@ -94,12 +94,13 @@ export class NightGlow {
     fx(new THREE.PlaneGeometry(1, 1), this.mats[2], L, (l) => M.makeTranslation(l.p), 'glow-halo');
     fx(new THREE.CylinderGeometry(0.05, 1, 1, 18, 1, true).translate(0, -0.5, 0), this.mats[1], L.filter((l) => l.cone), (l) => { const y = Math.max(0.5, l.p.y - this.h(l.p.x, l.p.z)); return M.compose(l.p, q.identity(), one.clone().set(y * 0.8, y, y * 0.8)); }, 'glow-cone');
     // the lamps themselves: seen by day too
-    const at = (l: GlowLamp) => M.compose(l.p, q.setFromAxisAngle(up, l.yaw ?? 0), one), post = L.filter((l) => l.body === 'post'), hang = L.filter((l) => l.body === 'hang'), T = GLOW.post;
+    const at = (l: GlowLamp) => M.compose(l.p, q.setFromAxisAngle(up, l.yaw ?? 0), one), post = L.filter((l) => l.body === 'post'), hang = L.filter((l) => l.body === 'hang'), stand = L.filter((l) => l.body === 'stand'), T = GLOW.post;
     const solid = (g: THREE.BufferGeometry, m: THREE.Material, of: GlowLamp[], name = 'lamp-posts') => { const o = inst(g, m, of, at, name); if (o) o.castShadow = o.receiveShadow = true; };
     // (the flame is at 0,0,0; the post stands 0.4 m behind it)
     solid(new THREE.CylinderGeometry(0.045, 0.065, T + 0.25, 8).translate(0, -T / 2 + 0.12, -0.4), this.wood, post); solid(new THREE.BoxGeometry(0.05, 0.05, 0.52).translate(0, 0.2, -0.2), this.wood, post);
-    for (const of of [post, hang]) { solid(new THREE.ConeGeometry(0.17, 0.12, 6).translate(0, 0.17, 0), this.iron, of); solid(new THREE.CylinderGeometry(0.12, 0.09, 0.03, 6).translate(0, -0.14, 0), this.iron, of); inst(new THREE.CylinderGeometry(0.105, 0.085, 0.24, 6), this.glass, of, at, 'lamps'); }
+    for (const of of [post, hang, stand]) { solid(new THREE.ConeGeometry(0.17, 0.12, 6).translate(0, 0.17, 0), this.iron, of); solid(new THREE.CylinderGeometry(0.12, 0.09, 0.03, 6).translate(0, -0.14, 0), this.iron, of); inst(new THREE.CylinderGeometry(0.105, 0.085, 0.24, 6), this.glass, of, at, 'lamps'); }
     solid(new THREE.CylinderGeometry(0.009, 0.009, 0.4, 4).translate(0, 0.42, 0), this.iron, hang);
+    solid(new THREE.CylinderGeometry(0.03, 0.09, 0.24, 8).translate(0, -0.26, 0), this.iron, stand);
   }
   private drop() { if (!this.light) return; for (const o of this.light.children as THREE.Mesh[]) { o.geometry.dispose(); (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose(); } this.light.removeFromParent(); this.light = null; }
   /** `n`: 0 = day, 1 = night. */
@@ -110,6 +111,13 @@ export class NightGlow {
     this.glass.emissiveIntensity = k * 2.6; for (const g of this.others) { g.m.emissiveIntensity = k * 2.4; g.m.opacity = g.o + (1 - g.o) * k; }
     if (this.light) for (const o of this.light.children) if (o.name.startsWith('glow-')) o.visible = k > 0.005;
     for (const f of this.follow) { f.o.visible = k > 0.005; if (f.o.visible) f.f(dt, k); }
+  }
+  private near: GlowLamp[] = [];
+  /** The `n` lamps nearest to the eye that hang within 120 m, and how brightly they burn. */
+  around(eye: THREE.Vector3, n: number): { k: number; l: { p: THREE.Vector3; power: number }[] } {
+    const k = this.u.uK.value; if (k < 0.01) return { k: 0, l: [] }; const d = (l: GlowLamp) => l.p.distanceToSquared(eye);
+    this.near = this.lamps.filter((l) => !this.gone.has(l) && d(l) < 14400).sort((a, b) => d(a) - d(b)).slice(0, n); const last = this.near.length === n ? Math.sqrt(d(this.near[n - 1])) : 120;
+    return { k, l: this.near.map((l) => ({ p: l.p, power: (l.power ?? 1) * THREE.MathUtils.clamp((last - Math.sqrt(d(l))) / (last * 0.2), 0, 1) })) }; // (the furthest fades, so none pops in)
   }
   get stats() { return { lamps: this.lamps.length - this.gone.size, k: +this.u.uK.value.toFixed(2), draws: this.light?.children.filter((o) => o.visible).length ?? 0 }; }
   dispose() { this.drop(); for (const m of this.mats) m.dispose(); for (const m of [this.glass, this.wood, this.iron]) m.dispose(); this.group.removeFromParent(); }

@@ -13,7 +13,7 @@ export function keyRows(c: KeyCtx): [string, Row[]][] {
   const move: Row[] = c.who === 'tower' ? [] : c.who === 'flyer' ? [['W A S D', 'Fly where you look'], ['Space', 'Up'], ['C', 'Down'], ['Shift', 'Full speed']] : [['W A S D', 'Move'], ['Shift', c.who === 'bug' ? 'Run (hold)' : 'Sprint (hold)']];
   const fight: Row[] = [];
   if (c.who === 'bug') fight.push(['Click', c.hit ?? 'Bite']);
-  else if (c.who === 'flyer') fight.push(['Click', 'Drop a bomb']);
+  else if (c.who === 'flyer') fight.push(['Click', c.hit ?? 'Drop a bomb']);
   else if (c.sword) fight.push(['Click', c.hammer ? 'Swing (hold: keep swinging)' : 'Slash (hold: keep swinging)'], ['Wheel↑', c.hammer ? 'Slam the ground' : 'Overhead blow'], ['Wheel↓', 'Stab'], ['Right-click', c.knight ? 'Shield, throws shots back' : 'Parry'], ['C', c.knight ? 'Shield bash' : 'Back to your gun']);
   else {
     fight.push(c.arm === 'bow' ? ['Click', 'Hold to draw, let go to shoot'] : c.arm === 'dart' ? ['Click', 'Throw (hold: keep throwing)'] : ['Click', c.rockets ? 'Six rockets (7 s to load)' : 'Fire']);

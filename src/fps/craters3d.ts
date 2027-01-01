@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
 import { CRATER, dentAt, type Crater } from '../data/craters';
-import { floorH } from '../data/terrain';
+import { bareH, floorH } from '../data/terrain';
 import type { Game } from '../game/Game';
 import { REACH, SOIL, craterSteps } from '../render/cratersFx';
 import { GroundBins } from './groundBins';
@@ -18,7 +18,7 @@ export interface CraterWorld {
   occl: { add(o: THREE.Object3D): void; drop(o: THREE.Object3D): void; pending: number };
   phys: () => { add(o: THREE.Object3D): void; drop(o: THREE.Object3D): void } | null;
   /** the ground, coarse and fine */ ground: () => (THREE.Object3D | null | undefined)[];
-  /** a fresh hole: throw some earth about */ dug: (c: Crater, y: number) => void;
+  /** t288: about to change the ground, so whoever else cut it puts it back first */ before?: () => void; /** t288: the triangles they have cut out of a mesh (place in its index, its three corners) */ under?: (m: THREE.Mesh) => Iterable<[number, [number, number, number]]>; /** a fresh hole: throw some earth about */ dug: (c: Crater, y: number) => void;
 }
 type Geo = THREE.BufferGeometry & { boundsTree?: MeshBVH };
 /** What was cut out of one ground mesh, and the patch lying there instead. */
@@ -64,7 +64,7 @@ export class Craters3d {
     const key = keyOf, ver = this.g.craters.ver, L = this.g.craters.list.map((q) => ({ ...q })), now = new Set(L.map(key)), was = new Set(this.had.map(key)), changed = [...L.filter((q) => !was.has(key(q))), ...this.had.filter((q) => !now.has(key(q)))], fresh = this.first ? [] : L.filter((q) => !was.has(key(q)));
     const mates = [...changed, ...L.filter((q) => !changed.includes(q) && changed.some((o) => Math.hypot(o.x - q.x, o.y - q.y) * this.S < (o.r + q.r) * OUT))].sort((a, b) => a.id - b.id); // a neighbour's rim reaches into this one's patch; by number, so the shared ground goes to the same one whatever came first
     const plans: Plan[] = []; if (changed.length) for (const m of this.meshes()) if (changed.some((q) => this.near(m, q))) { plans.push(yield* this.plan(m, mates, L)); yield; }
-    for (const p of plans) if (p.m.geometry === p.geo) this.swap(p, mates); else for (const [, k] of p.made) this.lift(k); // (all in one step, or there would be gaps)
+    if (plans.length) this.w.before?.(); for (const p of plans) if (p.m.geometry === p.geo) this.swap(p, mates); else for (const [, k] of p.made) this.lift(k); // (all in one step, or there would be gaps)
     this.first = false; this.ver = ver; this.had = L; if (!changed.length) return; yield;
     this.lay(); for (const q of fresh) this.w.dug(q, floorH(this.g.map, q.x, q.y));
   }
@@ -72,14 +72,14 @@ export class Craters3d {
   private near(m: THREE.Mesh, q: Crater) {
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox!, e = m.matrixWorld.elements, x = q.x * this.S - e[12], z = q.y * this.S - e[14], R = q.r * OUT + 0.1; return x > b.min.x - R && x < b.max.x + R && z > b.min.z - R && z < b.max.z + R;
   }
-  /** What to cut out of a ground mesh under the craters in `mates`, and the patches to lay there. Changes nothing yet: what `mates` had cut out before is read as if it were back. */
+  /** What to cut out of a ground mesh under the craters in `mates`, and the patches to lay there. Changes nothing yet: what `mates` and the tunnels have cut out is read as if it were back. */
   private *plan(m: THREE.Mesh, mates: Crater[], all: Crater[]): Steps<Plan> {
-    const geo = m.geometry as Geo, I = geo.index!.array, S = this.S, mine = mates.filter((q) => all.includes(q) && this.near(m, q)), had = this.cuts.get(m), back = new Map<number, [Cut, number]>(); for (const q of mates) { const old = had?.get(q.id); if (old) for (let k = 0; k < old.at.length; k++) back.set(old.at[k], [old, k * 3]); }
-    const P = geo.attributes.position as THREE.BufferAttribute, ox = m.matrixWorld.elements[12], oy = m.matrixWorld.elements[13], oz = m.matrixWorld.elements[14], made: [Crater, Cut][] = mine.map((q) => [q, { at: [], tri: [], patch: null, soil: [] }]), live = this.g.craters.list;
+    const geo = m.geometry as Geo, I = geo.index!.array, S = this.S, mine = mates.filter((q) => all.includes(q) && this.near(m, q)), had = this.cuts.get(m), back = new Map<number, [number, number, number]>(this.w.under?.(m) ?? []); for (const q of mates) { const old = had?.get(q.id), t = old?.tri; if (old) for (let k = 0; k < old.at.length; k++) back.set(old.at[k], [t![k * 3], t![k * 3 + 1], t![k * 3 + 2]]); }
+    const P = geo.attributes.position as THREE.BufferAttribute, ox = m.matrixWorld.elements[12], oy = m.matrixWorld.elements[13], oz = m.matrixWorld.elements[14], made: [Crater, Cut][] = mine.map((q) => [q, { at: [], tri: [], patch: null, soil: [] }]);
     if (made.length) this.bins.get(geo)!.b!.near(mine.map((q) => ({ x: q.x * S - ox, z: q.y * S - oz, r: q.r * OUT })), (o) => {
-      const r = back.get(o), a = r ? r[0].tri[r[1]] : I[o], b = r ? r[0].tri[r[1] + 1] : I[o + 1], c = r ? r[0].tri[r[1] + 2] : I[o + 2]; if (a === b || b === c || a === c) return; const ax = P.getX(a) + ox, bx = P.getX(b) + ox, cx = P.getX(c) + ox, az = P.getZ(a) + oz, bz = P.getZ(b) + oz, cz = P.getZ(c) + oz; let cut: Cut | null = null;
+      const r = back.get(o), a = r ? r[0] : I[o], b = r ? r[1] : I[o + 1], c = r ? r[2] : I[o + 2]; if (a === b || b === c || a === c) return; const ax = P.getX(a) + ox, bx = P.getX(b) + ox, cx = P.getX(c) + ox, az = P.getZ(a) + oz, bz = P.getZ(b) + oz, cz = P.getZ(c) + oz; let cut: Cut | null = null;
       for (const [q, k] of made) { const x = q.x * S, z = q.y * S, R = q.r * OUT, dx = Math.max(Math.min(ax, bx, cx) - x, 0, x - Math.max(ax, bx, cx)); if (dx >= R) continue; const dz = Math.max(Math.min(az, bz, cz) - z, 0, z - Math.max(az, bz, cz)); if (dx * dx + dz * dz < R * R) { cut = k; break; } }
-      if (!cut) return; const mx = (ax + bx + cx) / 3 / S, mz = (az + bz + cz) / 3 / S, y = (P.getY(a) + P.getY(b) + P.getY(c)) / 3 + oy; if (Math.abs(floorH(this.g.map, mx, mz) + dentAt(live, mx, mz, S) - y) > 1.2) return; // (a sea floor or the coarse land sunk under the fine one)
+      if (!cut) return; const mx = (ax + bx + cx) / 3 / S, mz = (az + bz + cz) / 3 / S, y = (P.getY(a) + P.getY(b) + P.getY(c)) / 3 + oy; if (Math.abs(bareH(this.g.map, mx, mz) - y) > 1.2) return; // (a sea floor or the coarse land sunk under the fine one)
       cut.at.push(o); cut.tri.push(a, b, c);
     });
     for (const [q, cut] of made) { if (!cut.at.length) continue; yield; const close = all.filter((o) => Math.hypot(o.x - q.x, o.y - q.y) * S < (o.r + q.r) * OUT + 6), p = (cut.patch = yield* this.patch(m, cut, close));
@@ -93,9 +93,13 @@ export class Craters3d {
     for (const [q, cut] of made) { const p = cut.patch; if (!p) continue; touched = true; for (const o of cut.at) I[o + 1] = I[o + 2] = I[o]; had.set(q.id, cut); this.group.add(p, ...cut.soil); p.updateMatrixWorld(true); this.w.occl.add(p); ph?.add(p); }
     if (!touched) return; ix.needsUpdate = true; this.stats.cuts++; if (ph) { if (ix.count > BIG) this.tiled(m, mates, ph); else { ph.drop(m); ph.add(m); } }
   }
+  /** t288: every ground mesh now, the patches in the craters too. */
+  grounds() { return [...this.meshes(), ...(this.group.children as THREE.Mesh[]).filter((m) => m.name === 'crater_ground' || m.name === 'crater_earth')]; }
+  /** t288: this ground mesh changed near these spots: its collider again. */
+  collide(m: THREE.Mesh, at: { x: number; y: number; r: number }[]) { const ph = this.w.phys(); if (!ph) return; if (m.geometry.index!.count > BIG && this.bins.get(m.geometry)?.b) this.tiled(m, at, ph); else { ph.drop(m); ph.add(m); } }
   private tiles = new Map<THREE.Mesh, Map<string, THREE.Mesh>>(); /** squares still to be made; `whole` = the mesh's old collider stays until the last one is in */ private todo = new Map<THREE.Mesh, { want: Set<string>; whole: boolean }>();
   /** The collider of a big ground mesh, in squares of TILE metres: only those near a changed crater are built again, a few ms a frame. */
-  private tiled(m: THREE.Mesh, near: Crater[], ph: NonNullable<ReturnType<CraterWorld['phys']>>) {
+  private tiled(m: THREE.Mesh, near: { x: number; y: number; r: number }[], ph: NonNullable<ReturnType<CraterWorld['phys']>>) {
     const all = !this.tiles.has(m), job = this.todo.get(m) ?? { want: new Set<string>(), whole: all }, rest = job.want; job.want = new Set(); if (all) this.tiles.set(m, new Map());
     for (const q of near) { const R = q.r * OUT + 7, x = q.x * this.S - m.matrixWorld.elements[12], z = q.y * this.S - m.matrixWorld.elements[14]; for (let i = Math.floor((x - R) / TILE); i <= (x + R) / TILE; i++) for (let j = Math.floor((z - R) / TILE); j <= (z + R) / TILE; j++) job.want.add(i + ',' + j); }
     for (const k of all ? this.bins.get(m.geometry)!.b!.tiles(TILE) : rest) job.want.add(k); this.todo.set(m, job);

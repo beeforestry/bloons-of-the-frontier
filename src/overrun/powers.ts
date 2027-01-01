@@ -14,7 +14,7 @@ import { ROLL } from '../game/roller';
 import { standH } from '../data/terrain';
 import { BOSS_ABIL, KING, FLY, LOB, THROW, THIRD, RISEN, SMOKE, STOMP, HORDE, WASP, ovMonster } from './data';
 
-export type LobKind = 'bomb' | 'rock' | 'bee' | 'shell' | 'spit';
+export type LobKind = 'bomb' | 'rock' | 'bee' | 'shell' | 'spit' | 'fire';
 /** Something thrown or dropped by a monster: map px across, metres up. */
 export interface Lob { id: number; k: LobKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; tgt?: Unit | Tower | null; /** t212: who called the shell in; t214: whose shield threw it back */ pid?: number; back?: boolean; /** t237: who spat it */ e?: Enemy }
 type Flyer = Enemy['ov'];
@@ -81,11 +81,14 @@ export class Powers {
       const along = dx * Math.cos(z.ang) + dy * Math.sin(z.ang), off = dy * Math.cos(z.ang) - dx * Math.sin(z.ang); if (along > 0 && along < z.len && Math.abs(off) < r) return z.ang + (off >= 0 ? 1 : -1) * Math.PI / 2; }
     for (const e of this.g.enemies) if (e.alive && e.roll && !e.ally && (e.roll.s === 'roll' || e.roll.s === 'wind' && e.roll.t > 0.45)) { // t269: out of an armadillo's way
       const r = e.roll, dx = u.x - e.x, dy = u.y - e.y, ca = Math.cos(r.a), sa = Math.sin(r.a), al = dx * ca + dy * sa, off = dy * ca - dx * sa; if (al > 0 && al < r.left && Math.abs(off) < this.g.rollers.width(e) + this.px(extraM)) return r.a + (off >= 0 ? 1 : -1) * Math.PI / 2; }
+    for (const e of this.g.enemies) { if (!e.alive || e.chu?.s !== 'coil' || e.chu.t < 0.4) continue; const q = this.g.chupas.aim(e)!, dx = u.x - q.x, dy = u.y - q.y; if (Math.hypot(dx, dy) < q.r + this.px(extraM * 0.6)) return e.chu.a + (dy * Math.cos(e.chu.a) - dx * Math.sin(e.chu.a) >= 0 ? 1 : -1) * Math.PI / 2; } // t289: off the spot he will land on
+    for (const q of this.g.drakes.marks()) { // t275: out of the dragon's fire, or from under it
+      const dx = u.x - q.x, dy = u.y - q.y, r = q.r + this.px(extraM); if (q.len == null) { if (Math.hypot(dx, dy) < r) return Math.atan2(dy, dx || 0.01); continue; } const c = Math.cos(q.ang!), s = Math.sin(q.ang!), al = dx * c + dy * s, off = dy * c - dx * s; if (al > 0 && al < q.len && Math.abs(off) < r) return q.ang! + (off >= 0 ? 1 : -1) * Math.PI / 2; }
     for (const f of [...this.falls(), ...this.g.levi.marks()]) { const dx = u.x - f.x, dy = u.y - f.y; if (Math.hypot(dx, dy) < f.r + this.px(extraM)) return Math.atan2(dy, dx || 0.01); }
     return null;
   }
   /** Shake the view of whoever is near (x, y): full strength up close, nothing from `far` metres. */
-  private quake(x: number, y: number, k: number, far = 24) { const u = this.ov.me?.unit?.alive ? this.ov.me.unit : this.ov.me?.enemy, d = u ? Math.hypot(u.x - x, u.y - y) * this.ov.S : far; if (d < far) this.g.shake(k * (1 - d / far)); }
+  quake(x: number, y: number, k: number, far = 24) { const u = this.ov.me?.unit?.alive ? this.ov.me.unit : this.ov.me?.enemy, d = u ? Math.hypot(u.x - x, u.y - y) * this.ov.S : far; if (d < far) this.g.shake(k * (1 - d / far)); }
   /** Height difference (m) between something and a spot on the ground. */
   private step1(o: { x: number; y: number }, x: number, y: number) { return Math.abs(standH(this.g.map, o.x, o.y) - standH(this.g.map, x, y)); }
 
@@ -93,6 +96,7 @@ export class Powers {
   /** Ability `n` (1 or 2) of monster `e`, once its cooldown allowed it. The host decides what it does; on the others' screens (told by the
    *  host, Sync 'pow') it is only seen and heard. */
   use(e: Enemy, n: 1 | 2 | 3) {
+    if (e.data.drake) return this.ov.dragons.use(e, n); // t275
     if (n === 3) { this.third(e); return true; }
     const g = this.g, host = this.ov.host, A = BOSS_ABIL, ca = Math.cos(e.ang), sa = Math.sin(e.ang), px = (m: number) => this.px(m), at = (m: number) => ({ x: e.x + ca * px(m), y: e.y + sa * px(m) });
     act(e, POWER[e.data.id + n], g.time);
@@ -102,6 +106,7 @@ export class Powers {
         g.fx({ kind: 'splat', x: e.x - ca * px(1.4), y: e.y - sa * px(1.4), r: 16, color: '#e8c35a', dur: 0.4 }); break;
       case 'brood2': this.hatch(e, 'scavenger', 3, 0.8); break;
       case 'armadillo1': { const o = e.manual ? null : this.ov.nearest(e); g.rollers.start(e, o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, e.manual ? ROLL.windMe : ROLL.wind); break; } // t269
+      case 'chupacabra1': if (host) { const o = e.manual ? null : this.ov.nearest(e); g.chupas.spring(e, o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang); } break; // t289 (guests are told by 'chu')
       case 'apiarist1': { const c = at(SMOKE.aheadM); g.smokeCloud(c.x, c.y, px(SMOKE.r), SMOKE.dur, SMOKE.last, SMOKE.slow, false, e); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(SMOKE.r * 0.6), color: '#e9c98a', dur: 0.8 }); break; }
       case 'apiarist2':
         if (host) for (let i = 0; i < LOB.bee.n; i++) { const a = e.ang + (i - (LOB.bee.n - 1) / 2) * 0.28; this.lobs.push({ id: this.nextId++, k: 'bee', x: e.x, y: e.y, z: standH(g.map, e.x, e.y) + 1.7, vx: Math.cos(a) * px(5), vy: Math.sin(a) * px(5), vz: 1.2, t: LOB.bee.life, tgt: null, e }); }
@@ -164,7 +169,7 @@ export class Powers {
     return out;
   }
   /** It changed sides: what it had begun is off. */
-  release(e: Enemy) { this.warns = this.warns.filter((q) => q.e !== e); this.later = this.later.filter((q) => q.e !== e); this.throws = this.throws.filter((q) => q.e !== e); this.drops = this.drops.filter((q) => q.e !== e); }
+  release(e: Enemy) { if (e.data.drake || e.data.wyrm) this.ov.dragons.release(e); this.warns = this.warns.filter((q) => q.e !== e); this.later = this.later.filter((q) => q.e !== e); this.throws = this.throws.filter((q) => q.e !== e); this.drops = this.drops.filter((q) => q.e !== e); }
   /** The walker's laser along `a`: a wall stops it, a raised shield sends it back. */
   private beam(e: Enemy, a: number, dmg: number, slay: boolean) {
     const g = this.g, host = this.ov.host, A = BOSS_ABIL, ca = Math.cos(a), sa = Math.sin(a), px = (m: number) => this.px(m);
@@ -192,6 +197,8 @@ export class Powers {
     const v = e.ov.vel ?? [0, 0, 0], h = Math.max(1, (e.ov.alt ?? 6) - standH(this.g.map, e.x, e.y)), T = Math.max(1, Math.sqrt((2 * h) / LOB.bomb.g)), s = () => this.px((Math.random() * 2 - 1) * spread / T); // t237: as wide on the ground from any height
     this.lobs.push({ id: this.nextId++, k: 'bomb', x: e.x, y: e.y, z: (e.ov.alt ?? standH(this.g.map, e.x, e.y) + 6) - 1.6, vx: this.px(v[0]) * 0.8 + s(), vy: this.px(v[1]) * 0.8 + s(), vz: Math.min(0, v[2]), t: 9, e });
   }
+
+  /** t275 */ launch(l: Omit<Lob, 'id'>) { this.lobs.push({ id: this.nextId++, ...l }); }
 
   /** t237: a wasp's gob of acid, thrown at where `u` stands (so moving dodges it). */
   spit(e: Enemy, u: Unit) {
@@ -236,7 +243,7 @@ export class Powers {
     v[0] += ((wx / L) * max - v[0]) * f; v[1] += ((wy / L) * max - v[1]) * f; v[2] += ((wz / L) * max * 0.8 - v[2]) * f;
     let nx = e.x + this.px(v[0] * dt), ny = e.y + this.px(v[1] * dt), alt = ov.alt + v[2] * dt;
     if (nx < 12 || nx > m.width - 12) { nx = e.x; v[0] *= -0.3; } if (ny < 12 || ny > m.height - 12) { ny = e.y; v[1] *= -0.3; }
-    const need = this.floor(nx, ny) + FLY.clearM;
+    const need = this.floor(nx, ny) + (e.data.drake ? 4.2 : FLY.clearM);
     if (alt < need) {
       if (need - alt > 1.5) { nx = e.x; ny = e.y; v[0] *= 0.6; v[1] *= 0.6; } // a wall face: it can't go through, it rises over it
       alt = Math.max(this.floor(nx, ny) + Math.min(FLY.clearM, 1), Math.min(need, alt + FLY.riseM * dt)); if (v[2] < 0) v[2] = 0;
@@ -287,7 +294,7 @@ export class Powers {
     for (const l of this.lobs) {
       l.t -= dt; if (host && !l.back && l.k !== 'shell') this.parry(l);
       if (l.k === 'bee') { this.bee(l, dt, host); continue; }
-      const P = LOB[l.k as 'bomb' | 'rock' | 'shell' | 'spit']; l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt - P.g * dt * dt / 2; l.vz -= P.g * dt; // the true curve at any frame rate, so it lands where falls() says
+      const P = LOB[l.k as Exclude<LobKind, 'bee'>]; l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt - P.g * dt * dt / 2; l.vz -= P.g * dt; // the true curve at any frame rate, so it lands where falls() says
       if (l.z > standH(g.map, l.x, l.y) + 0.25 && l.t > 0) continue;
       l.t = 0; this.land(l);
     }
@@ -295,13 +302,14 @@ export class Powers {
   }
   /** A bomb or boulder comes down. */
   private land(l: Lob) {
-    const g = this.g, P = LOB[l.k as 'bomb' | 'rock' | 'shell' | 'spit'], r = this.px(P.r); if (!this.ov.host) { if (this.landed.has(l.id)) return; this.landed.add(l.id); }
+    const g = this.g, P = LOB[l.k as Exclude<LobKind, 'bee'>], r = this.px(P.r); if (!this.ov.host) { if (this.landed.has(l.id)) return; this.landed.add(l.id); }
     if (l.k !== 'spit') g.blocks.blast(l.x, l.y, r, P.dmg);
     if (l.k === 'shell') { this.ov.medals.land(l.x, l.y, l.pid ?? -1); g.fx({ kind: 'boom', x: l.x, y: l.y, r, dur: 0.6 }); g.shock(l.x, l.y, r * 1.4, 0.4); g.sfx('explosion', l.x, l.y); this.quake(l.x, l.y, 7, 34); return; }
     if (l.k === 'spit') { // hurts at face value, like any ordinary bug's bite
       if (l.back) this.pay(l.x, l.y, r, 200, l.pid!); else this.strike(P.dmg * HORDE.bite * Math.min(2.2, l.e?.ov.biteK ?? 1), (o, b) => Math.hypot(o.x - l.x, o.y - l.y) < r + b && this.step1(o, l.x, l.y) < 3, { x: l.x - l.vx * 0.3, y: l.y - l.vy * 0.3, k: 'shot', e: l.e });
       g.fx({ kind: 'acid', x: l.x, y: l.y, r, dur: 0.5 }); g.noise('h_splash', l.x, l.y, { lift: 0.3 }); return;
     }
+    if (l.k === 'fire' && !l.back) g.drakes.light(l.x, l.y);
     this.stats.booms++; if (l.back) this.pay(l.x, l.y, this.px(MELEE.backR), MELEE.back, l.pid!); else {
       const by: HurtBy = { x: l.x - l.vx * 0.3, y: l.y - l.vy * 0.3, k: 'blast', e: l.e }, under = l.k === 'rock' ? this.px(1.2) : -99, d = (o: Unit | Tower) => Math.hypot(o.x - l.x, o.y - l.y), near = (o: Unit | Tower) => this.step1(o, l.x, l.y) < 5;
       if (l.k === 'rock') this.strike(P.dmg, (o, b) => d(o) < under + b && near(o), { ...by, slay: true }); // t237: under the boulder itself
@@ -317,7 +325,7 @@ export class Powers {
       if (!u.mel || !u.alive || (u.x - l.x) ** 2 + (u.y - l.y) ** 2 > this.px(l.k === 'bee' ? 1.4 : 2) ** 2) continue;
       const h = l.z - standH(g.map, u.x, u.y); if (h > 3.4 || h < -0.5) continue;
       const v = Math.hypot(l.vx, l.vy) || 1, from = l.k === 'bomb' ? { x: u.x + Math.cos(u.manual?.aim ?? 0) * 9, y: u.y + Math.sin(u.manual?.aim ?? 0) * 9 } : { x: u.x - (l.vx / v) * 20, y: u.y - (l.vy / v) * 20 };
-      if (!g.melee.deflect(u, from.x, from.y, l.k === 'bee' ? LOB.bee.dmg : LOB[l.k as 'bomb' | 'rock' | 'spit'].dmg)) continue;
+      if (!g.melee.deflect(u, from.x, from.y, l.k === 'bee' ? LOB.bee.dmg : LOB[l.k as Exclude<LobKind, 'bee'>].dmg)) continue;
       const a = u.manual?.aim ?? 0, s = this.px(l.k === 'bee' ? 13 : 20); l.back = true; l.pid = u.squad.owner; l.tgt = null; l.t = l.k === 'bee' ? 4 : 6;
       l.x = u.x + Math.cos(a) * this.px(0.9); l.y = u.y + Math.sin(a) * this.px(0.9); l.z = Math.max(l.z, standH(g.map, u.x, u.y) + 1.3); l.vx = Math.cos(a) * s; l.vy = Math.sin(a) * s; l.vz = l.k === 'bee' ? 0.5 : 4; return;
     }

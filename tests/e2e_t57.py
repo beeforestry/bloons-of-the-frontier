@@ -27,8 +27,8 @@ with sync_playwright() as p:
     # --- title + menu rename
     pg.goto(URL + 'index.html', timeout=60000); pg.click('#menu-defense'); pg.wait_for_selector('.map-pick', timeout=60000)
     title = pg.title(); brand = pg.inner_text('.brand')
-    check('Bloons' not in title and 'Balloons' in title, f'title de-Bloons: {title}')
-    check('Bloons' not in brand and 'Balloons' in brand, f'brand: {brand}')
+    check(title == 'Borikén Defense', f'title: {title}')
+    check('Borikén Defense' in brand, f'brand: {brand}')
     # --- tropical water + naval + movable
     pg.goto(URL + 'index.html?map=tropical', timeout=60000)
     pg.wait_for_function('window.__game && window.__game.g', timeout=60000); pg.wait_for_timeout(1200)

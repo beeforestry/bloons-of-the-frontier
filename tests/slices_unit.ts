@@ -27,9 +27,9 @@ const ground = new THREE.PlaneGeometry(300, 220, 110, 90).rotateX(-Math.PI / 2).
 const steps = GroundBins.make(ground, 24); let turns = 0; while (!slice(steps, 0)) turns++; assert.ok(turns > 2); const bins = finish(GroundBins.make(ground, 24)), P = ground.getAttribute('position');
 const touches = (o: number, s: { x: number; z: number; r: number }) => { const x = [0, 1, 2].map((k) => P.getX(ix[o + k])), z = [0, 1, 2].map((k) => P.getZ(ix[o + k])), dx = Math.max(Math.min(...x) - s.x, 0, s.x - Math.max(...x)), dz = Math.max(Math.min(...z) - s.z, 0, s.z - Math.max(...z)); return dx * dx + dz * dz < s.r * s.r; };
 for (const spots of [[{ x: 0, z: 0, r: 8 }], [{ x: 180, z: 95, r: 9 }, { x: 176, z: 90, r: 5 }], [{ x: -113, z: -121, r: 3 }], [{ x: 900, z: 0, r: 5 }]]) {
-  const got: number[] = []; let seen = 0; bins.near(spots, (o) => { seen++; if (spots.some((s) => touches(o, s))) got.push(o); }); const want: number[] = []; for (let o = 0; o < ix.length; o += 3) if (ix[o] !== ix[o + 1] && spots.some((s) => touches(o, s))) want.push(o);
+  const got: number[] = []; let seen = 0; bins.near(spots, (o) => { seen++; if (ix[o] !== ix[o + 1] && spots.some((s) => touches(o, s))) got.push(o); }); const want: number[] = []; for (let o = 0; o < ix.length; o += 3) if (ix[o] !== ix[o + 1] && spots.some((s) => touches(o, s))) want.push(o);
   assert.deepEqual(got.sort((p, q) => p - q), want); assert.ok(seen < ix.length / 3 / 4, 'looks at a small part only');
 }
 const all = bins.tiles(24).flatMap((k) => { const [i, j] = k.split(',').map(Number), t = bins.tile(i, j, 24); for (const o of t) { assert.equal(Math.floor(P.getX(ix[o]) / 24), i); assert.equal(Math.floor(P.getZ(ix[o]) / 24), j); } return t; });
-assert.equal(new Set(all).size, all.length); assert.equal(all.length, ix.length / 3 - 1);
+assert.equal(new Set(all).size, all.length); assert.equal(all.length, ix.length / 3); let cutAway = false; bins.near([{ x: 0, z: 0, r: 1 }], (o) => { cutAway ||= o === 30; }); assert.ok(cutAway, 'what is cut out just now is always looked at');
 console.log('✓ sorted ground finds the same triangles'); console.log('slices: all good');

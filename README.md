@@ -1,4 +1,6 @@
-# Bloons of the Frontier (v2, browser)
+# Borikén Defense
+
+Formerly "Balloons of the Frontier". The repository, the web address and the keys under which saves, settings and online rooms are kept (`bof.*`, `bof-frontier-`) keep the old name on purpose, so links, saves and matches go on working.
 
 **▶ Play:** https://beeforestry.github.io/bloons-of-the-frontier/
 
@@ -19,6 +21,13 @@ towers, farm Credits, and use a Farmhand worker to **Organize Farms** into a tig
 **Stack:** Vite 5, TypeScript (strict), plain Canvas 2D for the map, DOM/CSS for the UI. There is no runtime dependency.
 `npm run build` writes a static `dist/` that works from any path (`base: './'`), so it can be dropped into any static host. Serve it over http(s), e.g. `npx serve dist` or `python3 -m http.server -d dist`. For a double-click build, `npm run single` packs everything (JS, CSS, art, fonts) into one self-contained HTML that runs from `file://`.
 GitHub Pages: the live site is served from the `gh-pages` branch (a `BASE=/bloons-of-the-frontier/ npm run build` of `dist/`). An Actions workflow that does this on every push is ready in `docs/pages-workflow.yml`: move it to `.github/workflows/` to switch Pages to "GitHub Actions" (pushing workflow files needs a token with the `workflow` scope).
+
+## Title screen and main menu (t277, t281, t284, t288)
+
+- One clean daytime picture with a battle in it: a monkey in a straw pava on El Cañuelo's old wall with a lantern and a balloon, the Anti-Tank Trooper small on a rocky point behind it, and El Morro across the water with troops on its walls. Two bosses climb the walls (Scarab Walker, Dreadnought) and the Leviathan and Bile Titans swim in the deep bay, placed so that a phone and a computer each see them clear of the monkey and the boards. One dragon flies a round over the bay (`src/ui/menuDragon.ts`, a small 3D model; no fire). Keep it uncluttered, and nothing stands on the water. The name hangs in the sky and the buttons are painted boards on ropes.
+- `index.html` (`#menu`), `src/ui/mainMenu.ts` (title, glitter on the sea, drifting clouds, petals, balloons to pop), `src/ui/menuBattle.ts` (the shots, shells, flak and rockets on one canvas; its places come from the `_points.json` that `coast.py` writes), `src/ui/menu.css` (all its looks; `--wt` is where the wall's top edge stands on the screen). Without WebGL, on a slow device or with reduced motion it is a still picture.
+- Art: `sh art_src/menu/all.sh <folder>` makes it from the game's own models. A changed picture needs a new file name.
+- The title shows once per visit, never on an invitation or direct link; `?title` always shows it. Test: `npm run test:title`.
 
 ## Run
 ```bash
@@ -288,6 +297,16 @@ Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9
 ## How the Hive Gargoyle flies and falls (t267)
 Drawings only; where it is and what it hits is decided in `Enemy.ts` (lanes) and `overrun/wasps.ts` (survival). `src/game/wings.ts` reads how it moves and says how it leans, pitches, beats and sweeps its wings back in a dive; the map (`Renderer.drawWing`) and first person (`src/fps/wings3d.ts`) ask the same code, so a guest sees what the host sees. Shot, burnt or shocked, it loses the wings of one side, spins to the ground and lies on its back for a few seconds; blown up or frozen, it breaks into pieces as before. Check: `npm run test:wings`.
 
+## How the big bosses die (t282)
+Drawings only: the boss is dead, paid for and out of the way the moment its health is gone. Seven of them go down their own way: the Bile Titan swells and bursts until only the hide is left, the Scarab Walker rolls onto its back and folds its legs, the Zeppelin is let go like a party balloon and flops down empty, the Sky Colossus breaks in two, the Dreadnought drops to its knees and falls on its face, the Weaver curls up like a dead spider, and the Leviathan loses one leg after another and crashes down (it crushes nobody). The Worm King, the dragons and the gargoyle have theirs elsewhere.
+- `src/game/bossFall.ts` is the one place for it: `FALL` holds how long each moves and lies, its moments (dust, bile, fire, sounds) and `warp`, a function that bends the body. In Tower Defense a blimp that bursts only loses a layer, and that counts too.
+- **Map**: 14 pictures in 6 headings per boss, made with the same function: `art_src/topdown/fallen.py` (`build`, `warp`, `shoot`, `pack`). After a change to a `warp`, do the last three again. They load when that boss first appears: 200 to 340 KB each, 260 to 430 KB more if you are zoomed in. `src/render/bossFallFx.ts` has what flies off.
+- **First person**: `src/fps/bossFall3d.ts` bends the boss's own model with it, a few points each frame, so nothing is downloaded. `near` in `FALL` is for models built another way than the map's.
+- Check: `npm run test:bossfall`.
+
+## Early Brood, income from early attacks in 1v1 Versus (t283)
+Every attack the invader sends also raises their Threat Energy income for the rest of the match: by 0.0012 a second for each point it cost at the start, less by the second, nothing when the time is up, and never more than 0.6 in all (`BROOD` in `src/net/Versus.ts`). Each card says what it would add right now. Somebody who attacks all match long can send about a quarter more than before (8 minutes), somebody who waits gets little; Hive Supply still grows the hive much faster, but hurts nobody, and barriers and paths add nothing. The defender sees the invader's gain on their name and is paid for what they shoot, as always. Only the host counts. Check: `npm run test:versus`.
+
 ## Pick a bonus (t268)
 In Tower Defense, alone or in co-op, every fifth cleared wave puts three small bonuses on the table: one for the towers, one for the troops and the HQ, one for money. Whatever you take lasts for the rest of the match. Nothing waits for it, and a pick you put off stays there. In co-op the team shares it and the first to choose decides. Numbers and texts: `PICK` and `PICKS` in `src/systems/Picks.ts`; cards: `src/ui/PickBonus.ts`. Saved with the match (`pb`). Not in Versus or survival. Check: `npm run test:picks`.
 
@@ -414,6 +433,16 @@ final post pass.
 - The chunk patches are global to three.js, so they are restored when first person exits.
 - Toggles: `?grade=0` (all off, the old look), `?lens=0` (no vignette, grain or CA), `?aerial=0` (stock fog).
   Test and A/B shots: `node tests/shots_look.mjs [--quick]` (images in `screenshots/look/`).
+
+## El Morro's front gate and its bridge
+
+- **The gate.** The plain arch on the land front is now the real classical gate (`src/fps/morroGate.ts`): two pairs of Tuscan columns on pedestals, a flat arch, an entablature with rosettes, triglyphs and dentils, a pediment, and the crowned coat of arms in white stone. Modelled after photos of the place; the photos are not shipped, geometry and stone shader are original.
+- **The bridge.** A level stone bridge on seven round arches crosses the dry moat from the esplanade to the gate: thick parapets you can hop over, worn grey slabs over old brick, drains, iron grilles. Two outer arches are open to the south moat. Steps lead up to the lawn on the right, which a dark wall holds up beside the gate.
+- **The tunnel** behind the gate is vaulted all the way. The deck carries on over it (`PASSAGES.roof`), above the Sally Port barricade, which only stops whoever is down in the tunnel (`overRoof` in `src/data/terrain.ts`).
+- **Two heights.** `gateHeights` sets `f.h` (walking, navmesh, bots) to the deck and `f.vis` (drawn) to the moat's floor under the arches. There is no walking under the bridge, so every arch has a grille or a wall where the height field stops you: no invisible walls.
+- **Lanterns.** Nine iron lanterns (`gateLamps`) come on at night: both ends of the bridge, the steps, the gate's mouth and its vault. They join `NightGlow`, and what each one lights is the gate's own triangles on the side that faces it, so the light wraps round the columns without real lights.
+- **Stone.** `masonrySkin(..., { own })` puts another stone on the fort walls' lighting. All of the gate's stones share one program (`gateStone`: joints, ochre, black algae and lime per material).
+- **Test.** `npm run test:reach`, `test:morro`, `test:nav`.
 
 ## Fort and island floors restored (t172)
 
@@ -818,6 +847,14 @@ Heavy explosions (a blast of 66 px or wider with 45 damage or more: big shells, 
 - **No stall when one opens.** The ground's triangles are sorted into squares beforehand (`src/fps/groundBins.ts`), the picture of the earth is painted and the new piece of ground worked out over a few frames before the hole appears, and a big ground's collider is remade a square or two a frame.
 - Tuning: `CRATER` in `src/data/craters.ts`. Tests: `npm run test:craters` (no browser) and `npm run test:craters3d` (browser).
 
+### Tunnels (t288)
+A passage blasted under El Morro's lawn: an open ramp at each end, timber frames, boards and lanterns in between, with the ground whole above it. In survival, stand in a crater, look where it should go and press F (Y on a pad, the button on a phone): 400 stars. A really heavy blast (999 damage: the MAC strike, the Nuke) into the ground 17 to 34 m from another crater joins the two by itself, in every mode.
+- **Two levels on one spot.** The map has one height per spot, so each body remembers its own level: whoever reaches the covered part through a mouth is below, whoever steps on it from the side is above. It follows from how they walked, so it costs no messages; `standH` answers for whoever stands at that very spot.
+- **It matters.** Nothing bites, sees or shoots through the earth. Hunting bugs run to the nearest mouth and come in after you. Bosses do not fit: one that stands on a tunnel for 2.2 s breaks through, and so does a blast of 300 damage or more; those inside lose 30 % of their health and are dug out on top. AI squadmates stay above. Lanes and the 2D rules are as they were.
+- **Where.** Soft ground at least 3.5 m above the sea, clear of buildings, towers, stations and trees; at most three, the oldest empty one is filled in. Isla de Cabras lies 1 to 2 m over the water, so none fits there. A tower built on a ramp fills it in.
+- **Code.** `src/data/tunnels.ts` (shape, tuning in `TUNNEL`), `src/game/tunnels.ts` (rules, network `TN`, saves `tn`), `src/fps/tunnels3d.ts` (clips the ground's triangles along the ramps, builds the rest; light is baked), `src/render/tunnelsFx.ts` (the map).
+- Tests: `npm run test:tunnels` (no browser) and `npm run test:tunnels3d` (browser; `desk`, `phone`, `cabras`).
+
 ### Walls and structures that come apart (t252)
 Cannons, bombs, barrages and boss blows break walls and structures block by block, and what they carried comes down with them: El Morro's ruined guard houses and the wall round the powder magazine, Isla de Cabras' park shelters (no posts, no roof), sentry boxes, bunkers, watchtowers, ruins, sandbag nests, crates, tents, drums, barricades, the field defences you see in first person, and the Stone Walls you build (they crumble with their health). El Morro's great walls, the magazine itself, the HQ and Hive Rounds' gates stay whole.
 - **It matters.** An opening can be walked and shot through, by bugs too. Cover that is gone protects nobody, a bunker that is down turns its garrison out and can't be held again, and its ground can be built on. Damage stays for the match and is kept in saves and survival rooms.
@@ -883,6 +920,29 @@ An armoured armadillo of the hive that ducks behind his shell when shot from the
 - Co-op: the host says when he curls up, where he rolls and when he stops (`rol` in `Sync.ts`); guests roll him along the same line and hurt nobody.
 - Test, no browser needed: `npm run test:armadillo` (every mode, on both maps; `SEED=2` for other dice).
 
+### Chupacabra (t289)
+The hive's night hunter: gaunt, spiked, bat-eared, with a striped tail and eyes that glow in the dark. He looks for whoever is alone. All of his rules and numbers are in `src/game/chupa.ts` (`CHUPA`).
+- **By night** (the match's own night, `src/data/daycycle.ts`) he crouches for 0.9 s and the spot he will land on lights up, amber while he still follows you and red once it is final. Then he springs. Whoever has stepped off it is safe, and he lies there sprawled for 1.6 s and takes 30% more.
+- **The drink**: whoever he catches is held for up to 4 s and can neither walk nor shoot (a person barely walks, but shoots). It costs about 40% of full health, and he gets 10% of his back every second. He lets go when he has lost 15% of his health meanwhile, when a friend comes close (62 px, 3.6 m), or when he is stunned. Nobody springs at the same one again for 4 s.
+- **Alone** means nobody else within 90 px on the lanes, or 9 m in survival, where a working turret within 6.5 m is company too.
+- **Groups**: three troops together ahead of him on the road and he backs off hissing for 1.8 s, then bolts past without being stopped. In survival he circles 14 m out, and after 12 s comes in clawing like any other bug for 6 s.
+- **By day** he only walks, or claws in survival, and every hit hurts him 25% more.
+- **Where**: Tower Defense from wave 7 when a wave starts after dark (1, then 2, 3 and 4 from waves 12, 20 and 35), survival and Hive Rounds by night (two at once, more with a bigger team), Breakwater and Last Signal from round 3 by night, a card for the invader in 1v1 Versus, and as a monster a player can be, who leaps by day too.
+- **Drawing**: one pose for both views, `src/game/chupaPose.ts` (29 bones); `src/game/chupaMind.ts` turns what he does into it. First person: `src/fps/chupa3d.ts`, one skin whose bones are worked out from where it is. Map: 18 pictures in 16 headings.
+- **Art**: `art_src/topdown/chupa.py` (Blender) reads the same poses from `chupa_poses.json`; after a change in `chupaPose.ts` run `npx tsx art_src/topdown/chupa_dump.ts` and render and pack `bug_chupacabra` again. The 3D file is `solid.py bug_chupacabra`, packed as `chupacabra`; the card's picture is `chupa_portrait.py`. An own design after the Puerto Rican legend.
+- The host decides; guests see the same by the same steps (Sync `chu`).
+- Test, no browser needed: `npm run test:chupacabra` (every mode, on both maps; `SEED=2` for other dice).
+
+### The Beekeeper's smoke hides bugs (t286)
+Every puff of his smoke has a thick heart, and bugs on the ground inside it are hidden from towers, troops and AI squadmates until it clears. Rules and numbers: `src/game/veil.ts` (`VEIL`).
+- **Size and time**: 150 px on the lanes, 10 m in survival, 13 m from a Beekeeper somebody plays; it hides for about 4 s and is gone after 6. He keeps two at most, and puffs laid on top of each other count as one.
+- **What to do about it**: shoot the Beekeeper (his own smoke never hides him), blow the cloud away (every explosion takes 1.5 s off it, two or three clear it), or stand close (70 px, 7 m: from there a bug is seen). Bosses, balloons, flyers and bugs at the gate are never hidden. Blasts, pools, spikes, lightning, a Repeater's fixed lane and a person who aims by eye still hit whoever is in there.
+- **The wide haze around it** does what it always did (30% slower fire, no healing, a slow burn), only drawn thinner so the heart stands out.
+- A tower with nobody else in reach says "can't see". The minimap in first person leaves hidden bugs out, and aim assist doesn't help into smoke.
+- **Looks**: `src/render/billow.ts` makes the billows in code (no download), `src/render/veilFx.ts` draws the map, `src/fps/veil3d.ts` first person.
+- Co-op: the host keeps the list and sends it (`VL` in the snapshot).
+- Tests, no browser needed: `npm run test:smoke` (every mode, both maps; `SEED=2` for other dice); `tests/smoke_balance.ts` plays whole games with the balance bot, with and without the hiding (build it like `test:smoke`, then `node node_modules/.cache/smoke_balance.mjs morro medium on 1 45`).
+
 ### Cinderwyrm, the Black Dragon (t272)
 A huge black wyvern that arrives on wave 14 and then takes its turn with the other late bosses, day and night. Its rules and numbers are in `src/game/dragon.ts` (`DRAKE`); the host decides, guests get event `'drg'` and work out the rest from the clock.
 - **In the air** it follows the lane about 9 m up. Every 6.5 s it marks a strip of ground, then flies along it breathing fire: towers and troops in the strip are hurt, and what it set alight burns on for a few seconds.
@@ -898,6 +958,66 @@ The black dragon's young, in tower defence from wave 11 on and in a third of the
 - **Ironscale**: 170 health, a 60 point shield and plates (40% less from light shots); slow.
 - **Looks**: the light flying model of Cinderwyrm in other colours (`look` of `Dragon3d`), kept and used again when one dies. Map pictures: `node art_src/topdown/dragon.mjs OUT URL wyrm_scout`, then `dragon.py`.
 - Test: `npm run test:dragon`, `tests/e2e_dragon.mjs young youngfp`.
+
+### The black dragon in survival (t275)
+`src/overrun/dragons.ts`, numbers in `HUNT` (`src/game/dragon.ts`). Cinderwyrm takes its turn among the survival bosses (`BOSS_ROTA`) and is one of the bosses a fallen or hive player can become.
+- **Flight**: like the Zeppelin (`Powers.fly`): forward is where you look, Space / C up and down, Shift flat out. AI dragons circle about 17 m off, 9 m over your head.
+- **Fireball** (click), **Fire breath** (Q / 1): a 26 m strip, marked first; walls give cover. **Roar** (R / 2): turrets within 20 m stop for 2.6 s, people stagger, three Cinder Scouts come (six at most). **Crash landing** (F / 3): on the spot you point at; what stands within 8 m is crushed. AI dragons stay down for a sweep of fire, and every hit counts 1.5 times while they stand.
+- **Its young** join the horde later in a match (scouts from a quarter of the way in, spitters and Ironscales after that), at most eight at once, four when a phone hosts.
+- Online the host begins every state and decides every hit; guests are told (`'drg'`) and play the same clock.
+- Test: `npm run test:dragonsurvival`, `tests/e2e_monster.mjs dragon dragonai`.
+
+### Sea reflections (t278)
+Planar reflections (`src/fps/seaMirror.ts`): the walls, palms, ships, towers and dragons over the sea are drawn once more from below the surface into a small picture, and the waves lay it over the sky they already mirror. Graphics menu: *Sea reflections*, on with High (0.4 of the resolution, every second frame) and Ultra (0.6, every frame). It only runs with water within about 100 m in view, reuses the shadows on screen, and leaves out what is too small or too far inland to show (El Morro: 753 draw calls down to 110 to 190). Medium, Low and phones on Auto keep the sky-only sea.
+
+### Gulls (t276)
+Flocks of gulls follow the coast of El Morro and Isla de Cabras, gliding, beating their wings and circling, with their shadows on the sea and the ground below. Something that blows up near them sends them off in all directions; within half a minute they have found together again and keep away from that stretch for a while. Only to look at: nothing is sent, saved or asked about them, they have their own dice, and every screen flies its own.
+- **How many**: four flocks, 27 to 38 birds (three flocks, 13 to 18, on a phone). At night they are at their roosts, and come back in from the sea at dawn. Numbers in `GULL` (`src/game/gulls.ts`).
+- **What scares them**: every `boom`, `boom_fire` and `blast` that goes through `Game.fx`, and the nuke. One with a radius under 13 px (1.6 m) doesn't.
+- **One gull for both views**: its shape, feathers and wing beat are code, `src/game/gullPose.ts`. The map (`src/render/gullArt.ts`, `gullsFx.ts`) paints 72 small pictures of it, one a frame at the start of a match; first person (`src/fps/gulls3d.ts`) draws all birds in one call and their shadows in another. Nothing to download. `bend` is written twice, once in TypeScript and once for the graphics card: change both.
+- Test, no browser needed: `npm run test:gulls`.
+
+### Dust, splashes and shadows of flyers (t277)
+`src/fps/stepDust.ts`: every step, wheel and tread in first person kicks up what it stands on (sand, earth, a little from grass and paving), wading throws water, and dragons, blimps and helicopters low over the ground blow a ring of dust or spray outward. Damp ground after the rain keeps most of the dust down. Graphics menu: *Dust and splashes* (off on Low). It uses the particles and caps of `vfx3d.ts` and has a budget of its own, so a horde costs no more than a few walkers.
+The sun's sharp shadows reach about 20 m; whatever flies further off now gets a soft dark patch on the ground, pushed away from the sun by its height (`mobShade.ts`), so you can tell where it is.
+- Test: `tests/e2e_steps.mjs [tropical|morro]`.
+
+### Mist and lantern light in the air (t279)
+`src/fps/mist.ts`, drawn by the camera pass (`cinePass.ts`) at half size on High and Ultra, and joined to the picture by depth so it doesn't bleed over edges. Graphics menu: *Mist and lantern light*; it needs *Ambient occlusion*, whose depth picture it reads.
+- Mist: 10 steps through height fog with drifting noise. It lies in the low ground by the sea and in a sheet over the ground you stand on, thick after sunrise, gone at noon, back after sunset (`mistAt`). At least `MIST.clear` (58 %) of whatever is behind it always comes through, so nobody hides in it.
+- Lamps: the light the 8 nearest lamps scatter into the air, in closed form, so walls and towers cut it off without extra steps.
+- Not in El Morro's undead rounds, which have their own fog. Test: `tests/e2e_mist.mjs [tropical|morro]`.
+
+### Film looks (t280)
+Graphics menu, *Camera*: *Film look* (Natural, Blockbuster, Postcard, Old film, War film). `src/fps/lut.ts` works out a 256 x 16 colour lookup table per look, and the last pass reads it after ACES and the hour's own grade. Natural reads nothing. High and Ultra only: Medium and Low have no such pass. Test: `tests/e2e_looks.mjs`.
+
+### Puddles that mirror the world (t281)
+Puddles already showed the photographed sky; now walls, towers, hills and whoever stands by them are in there too (screen-space reflections, High and Ultra; Graphics menu: *Puddle reflections*). `groundTex.ts` writes how much of a puddle a pixel is into the picture's alpha, and `cinePass.ts` walks a ray through the depth picture from those pixels only. What is off the screen can't be mirrored: the sky stays there. Needs *Ambient occlusion* for the depth picture. Test: `tests/e2e_puddles.mjs [morro|tropical]`.
+
+### Feet on the hill (t284)
+
+In first person, bodies used to stand level whatever the ground did, so on a ramp or a dune half their feet hung in the air.
+`src/fps/footing.ts` measures how steep the ground is under every body near the camera (four heights around it, and only after it moved; walls and
+ledges don't count). Beasts lean with the hill. Whoever walks on two legs with joints stays upright: the slope goes into the leg solver in
+`trooper3d.ts` (two-bone IK in the vertex shader, packed into `aStep.zw`), so each boot lands on the ground under it, the sole lies along the hill
+and the hips sink just enough for the lower foot to reach. `npx tsx tests/walk_gait.ts` checks it in numbers for all 29 bodies,
+`node tests/e2e_footing.mjs morro|tropical` in the game.
+
+### Distant towers (t285)
+
+There is no cap on towers, and in first person every one used to be drawn at full detail, by itself, however far off. `src/fps/towerFar.ts` swaps
+a tower beyond 36 m (24 m on lighter presets) for its light twin from `assets/solid/lite`, and draws all distant towers of a kind in one instanced
+batch: 25 towers of five kinds take 5 draws. Same place, same aim, same size; the tier's glow and sparks stay, and the detailed model is back before
+you can tell. `node tests/e2e_towerfar.mjs morro|tropical` compares the two.
+
+### Not drawing the unseen (t286)
+
+A count of everything one first-person frame draws showed three large items nobody could see: El Morro's breakwater (734,000 triangles into the
+shadow map every frame, also with your back to it), the backs of Old San Juan's houses across the bay, and every blade of grass and pebble drawn
+again for the sea's small mirror picture. `src/fps/unseen.ts` cuts such scenery into tiles that are judged one by one, leaves out walls that face
+away from every place a camera can be, and gives far boulders their light mesh; `seaMirror.ts` skips low plants and far pebbles. Triangles per frame
+at the survival start, High: El Morro 2.56 M -> 1.54 M, Isla de Cabras 4.88 M -> 3.31 M. `npx tsx tests/unseen_unit.ts` looks at a town from 1,700
+random places and must see the same wall, and the same spot of its paint, every time.
 
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.

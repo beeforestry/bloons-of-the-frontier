@@ -1,5 +1,6 @@
 import { EnemyCull } from './enemyCull';
 import { Falls, WING, Wings, fallPose, winged } from '../game/wings';
+import { BEAT_VOICE, BossFalls, FALL, ownDeath } from '../game/bossFall'; import { BossFalls3d, beat3d } from './bossFall3d';
 import { WingFalls3d, beatWings, dropWings, leanWings, ownWings } from './wings3d';
 import { keyHtml, keysHidden, hideKeys, type KeyCtx } from './keyGuide';
 import { LEVI, feet, isLevi } from '../game/leviathan';
@@ -19,6 +20,9 @@ import { ArrivalVisual } from './arrival';
 import { RIFT } from '../game/rift';
 import { Nests3d } from './nests3d';
 import { Mender3d } from './mender3d';
+import { Veil3d, veilSheet } from './veil3d';
+import { smokeSoon } from '../render/billow';
+import { seen } from '../systems/TargetingSystem';
 import { Shells3d } from './shell3d';
 import { UPLINK } from '../overrun/uplink';
 import { CORE, Rift3d, TROOPER, poseTrooper, riftTrooper, trooperParts, type RiftFx, type Trooper } from './rift3d';
@@ -65,11 +69,14 @@ import { assetUrl } from '../assetUrl';
 import { logEvent } from '../ui/BugReport';
 import { MobShade } from './mobShade';
 import { Tracks3d } from './tracks3d';
+import { StepDust } from './stepDust';
 import { Casings3d } from './casings3d';
+import { Gulls3d } from './gulls3d';
 import { brassOf } from '../game/casings';
 import { dentAt } from '../data/craters';
-import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, onStairs, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
+import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, setBores, onStairs, roofLevel, overRoof, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
+import { SeaMirror } from './seaMirror';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
 import { Night, NIGHT, lighthouseBeam } from './night';
@@ -79,6 +86,7 @@ import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93';
 import { CITY_LIGHTS, oldSanJuan } from './oldsj';
+import { MIST, mistAt } from './mist';
 import { NightGlow, GLOW, type GlowLamp } from './nightGlow';
 import { DayCycle3D } from './daycycle3d';
 import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
@@ -95,6 +103,9 @@ import { Armadillos, ARMA_BALL, ARMA_TOP } from './arma3d';
 import { MirrorFx } from './mirrorFx';
 import { MIRROR } from '../game/mirror';
 import { topples } from '../game/armaMind';
+import { CHUPA } from '../game/chupa';
+import { Chupas3d, CHUPA_TOP } from './chupa3d';
+import { dropsOver } from '../game/chupaMind';
 import { MeleeKit } from './meleeKit';
 import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
@@ -111,6 +122,9 @@ import { FarShadow } from './farShadow';
 import { facesYou } from './bloons3d';
 import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, solidGlb, isCreature, isSolid, setSolidLite, skinPending, type GlbPart } from './glbModels';
 import { solidParts, twinFx } from './solid3d';
+import { clusterLod } from './unseen';
+import { TowerFar, TOWER_FAR } from './towerFar';
+import { Footing, FOOT as FOOTING, tilt, ownSlope } from './footing';
 import { beaconSolid } from './vehicles3d';
 import { creatureTime } from './creature';
 import { depthFor, stepLen } from './trooper3d';
@@ -164,6 +178,7 @@ import { sunLook, tintEnv } from './sunLook';
 import { gfxChunks, freeChunks } from './gfxChunks';
 import { startMapSynth, stopMapSynth, msTurn, msInfo } from './mapsynth';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
+import { morroGate, gateHeights, gateLamps } from './morroGate';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
 import { MuzzleFlash, Impacts } from './fx';
 import { CombatFeel } from './viewmodelAnim';
@@ -191,7 +206,7 @@ const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, armadillo: 0xa8683a, mirror: 0xdfe6f2, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, armadillo: 0xa8683a, chupacabra: 0x8a7a6c, mirror: 0xdfe6f2, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
@@ -222,14 +237,14 @@ const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t177 weakspots: at/below this fraction of the drawn height = legs. The critical spot is the glowing mark on a limb (weakLimb.ts). */
 export const WEAK_LEGS = 0.36;
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
-const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, armadillo: ARMA_TOP / 1.52, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
+const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, armadillo: ARMA_TOP / 1.52, chupacabra: CHUPA_TOP / 1.44, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
 export { CLIMB };
 /** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
 const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35], /** t229: knee height, for props */ low: 0.5, /** and how far past an edge a parapet still holds you */ beyond: 0.6 } as const;
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
-const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, armadillo: 0xb8d060, mirror: 0xdfe6f2, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, armadillo: 0xb8d060, chupacabra: 0xb0303a, mirror: 0xdfe6f2, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
 function elemTint(e: Enemy): number | null {
   if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
@@ -294,7 +309,7 @@ function badgeTex(k: Badge): THREE.CanvasTexture {
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** t201: metres from the camera beyond which bugs and soldiers use their light meshes. */
 const CREATURE_FAR = 16;
-interface TroopLod { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; gait: THREE.InstancedBufferAttribute; /** t207: hip turn, metres per cycle */ step: THREE.InstancedBufferAttribute; skel: boolean }
+interface TroopLod { parts: THREE.InstancedMesh[]; n: number; walk: THREE.InstancedBufferAttribute; gait: THREE.InstancedBufferAttribute; /** t207: hip turn, metres per cycle; t284: the hill ahead, the hill to the right + 1 */ step: THREE.InstancedBufferAttribute; skel: boolean }
 interface TroopSet extends TroopLod { cap: number; far: TroopLod | null }
 const WEAK_UP = new THREE.Vector3(0, 1, 0);
 /** t212: a lumpy wet chip for hits and deaths (was a flat bright triangle). */
@@ -387,14 +402,14 @@ export class Possess {
     if (this.launcherUp) return 'rocket'; const t = o.t(this.g); return unitVoice(o, t.weapon, t.stats.range >= 60);
   }
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
-  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private wormKings!: WormKings; /** t272 */ private drakes3d: Dragons3d | null = null; /** t269 */ private armas!: Armadillos; private lobes = new WeakMap<Enemy, Enemy[]>(); private unitMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
+  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private wormKings!: WormKings; /** t272 */ private drakes3d: Dragons3d | null = null; /** t269 */ private armas!: Armadillos; /** t289 */ private chupas!: Chupas3d; private lobes = new WeakMap<Enemy, Enemy[]>(); private unitMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
   perkKit: FpPerkKit | null = null;
   /** t212: medals, kill streak and its rewards on screen / in the world */
   streak: StreakHud | null = null; air: AirSupport | null = null;
   private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; atk?: THREE.InstancedBufferAttribute; box?: { x: number; h: number }; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; limbs?: Limb[]; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh; /** t201: light meshes for enemies far from the camera */ skel?: boolean; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; far?: { parts: THREE.InstancedMesh[]; n: number; atk?: THREE.InstancedBufferAttribute; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } }>();
-  /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null;
+  /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null; /** t286 */ veil3d: Veil3d | null = null;
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number; /** t207: smoothed speed (m/s), 0..1 walking, metres per cycle */ v?: number; g?: number; D?: number }>();
   private frameDt = 1 / 60;
@@ -423,9 +438,9 @@ export class Possess {
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private clouds: THREE.Mesh | null = null; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
-  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0, proc: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, pads3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, undead: 0, cemetery: 0, breakwater: 0, osm: null as null | OsmSet['stats'] };
+  vm = { gate: 0, oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0, proc: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, pads3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, undead: 0, cemetery: 0, breakwater: 0, osm: null as null | OsmSet['stats'] };
   /** 2026-11-19 living ocean (src/fps/ocean.ts): Gerstner swell + fresnel + shore foam; vm.ocean = test hook. */
-  ocean: Ocean | null = null;
+  ocean: Ocean | null = null; /** t278 */ seaMirror: SeaMirror | null = null;
   /** 2026-11-23 cliff spray (src/fps/spray.ts): swell-timed white water on cliffs / sea walls / riprap; vm.spray = test hook. */
   spray: Spray | null = null;
   /** t80 El Morro: fine fort heights + set pieces; the lidar floor geometry / photo it lowers + re-uses. */
@@ -435,12 +450,12 @@ export class Possess {
   private war: WarFx | null = null;
   private ctxLost = false; private lostAt = 0; private bad = 0; private badT = 0;
   /** t107: pooled GLB death parts + cursor into g.deaths. */
-  deathParts!: FpDeaths; /** t267 */ private wingMind = new Wings(); private falls!: Falls; private falls3d: WingFalls3d | null = null; private fellNow = new Set<number>(); private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
+  deathParts!: FpDeaths; /** t267 */ private wingMind = new Wings(); private falls!: Falls; private falls3d: WingFalls3d | null = null; private fellNow = new Set<number>(); /** t282 */ private downs = new BossFalls(); private downs3d: BossFalls3d | null = null; private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color; sz?: number }[] = [];
   private seen = new Map<Enemy, { x: number; y: number; z: number; c: number }>();
   private gun = new THREE.Group(); private flash!: THREE.Object3D; private flashT = 0; private kick = 0;
   // ---- combat fx (src/fps/fx.ts): layered muzzle flash + light pop, brass casings, bullet holes / dust, ichor
-  private mflash = new MuzzleFlash(); private flashLight = new THREE.PointLight(0xffb060, 0, 10, 2); /** t272: everybody's spent cases, yours too */ private casings: Casings3d | null = null; impacts = new Impacts();
+  private mflash = new MuzzleFlash(); private flashLight = new THREE.PointLight(0xffb060, 0, 10, 2); /** t272: everybody's spent cases, yours too */ private casings: Casings3d | null = null; /** t276: seabirds */ private birds: Gulls3d | null = null; impacts = new Impacts();
   // AAA feel pass (viewmodelAnim.ts / impactFx.ts): reload motion, kill hitstop + FOV punch, drop / landing, wall sparks, barrel smoke
   /** t214: sword, shield and the knights of the others */ melee!: MeleeKit; private meleeWas = -1;
   cfeel = new CombatFeel(); sparks = new Sparks(); smoke = new MuzzleSmoke();
@@ -464,9 +479,9 @@ export class Possess {
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
   /** t203: this frame's weak spot (world) of every ground mob, on one of its limbs */
   private weakAt = new Map<Enemy, THREE.Vector3>(); private bossLimbs = new Map<string, Limb[]>();
-  private markLimb(e: Enemy, limbs: Limb[] | undefined, m: THREE.Matrix4, ph: number, step = 0, gait = 1) {
+  private markLimb(e: Enemy, limbs: Limb[] | undefined, m: THREE.Matrix4, ph: number, step = 0, gait = 1, slope?: [number, number]) {
     if (!limbs?.length) return; let v = this.weakAt.get(e); if (!v) this.weakAt.set(e, v = new THREE.Vector3());
-    limbPoint(limbs[e.uid % limbs.length], ph, e.legsBroken, v, step, gait); const arm = this.bossModels.get(e)?.userData.arm as THREE.Vector4 | undefined; if (arm) giantBend(v, arm); v.applyMatrix4(m);
+    limbPoint(limbs[e.uid % limbs.length], ph, e.legsBroken, v, step, gait, slope); const arm = this.bossModels.get(e)?.userData.arm as THREE.Vector4 | undefined; if (arm) giantBend(v, arm); v.applyMatrix4(m);
   }
   /** aim tolerance around the weak spot (m): grows with the mob and a little with distance; wider on touch */
   /** t235: a pink halo turning over whatever a Charmcap turned, so you can tell a friendly boss from the real thing. */
@@ -590,9 +605,9 @@ export class Possess {
     this.last = performance.now(); this.raf = requestAnimationFrame(this.loop);
   }
   /** The ground as first person knows it (fine walls, roofs, tower floors): on while you are in, off on the 2D map. */
-  private ground(on: boolean) { const id = this.g.map.id, L = this.land; setFineHeights(on && L.fine ? id : null, L.fine); setRoof(on && L.roof ? id : null, L.roof); setLofts(on && L.lofts ? id : null, L.lofts); setDents(on ? id : null, this.dent); }
+  private ground(on: boolean) { const id = this.g.map.id, L = this.land; setFineHeights(on && L.fine ? id : null, L.fine); setRoof(on && L.roof ? id : null, L.roof); setLofts(on && L.lofts ? id : null, L.lofts); setDents(on ? id : null, this.dent); setBores(on ? id : null, S, () => this.g.tunnels.list, this.g.tunnels.bodies); }
   /** How far the craters lower the ground here (m). */
-  private dent = (x: number, y: number) => { const L = this.g.craters.list; return L.length ? dentAt(L, x, y, S) : 0; }; private holes3: import('./craters3d').Craters3d | null = null; private holesV = 0;
+  private dent = (x: number, y: number) => { const L = this.g.craters.list; return L.length ? dentAt(L, x, y, S) : 0; }; private holes3: import('./craters3d').Craters3d | null = null; private holesV = 0; /** t288 */ private bores3: import('./tunnels3d').Tunnels3d | null = null; private dugAt: ((L: readonly import('../data/tunnels').Tunnel[], x: number, y: number, S: number) => boolean) | null = null;
   /** Puts the gun away, its buffers too (a shared model just uploads again). */
   private emptyHands() { for (const ch of [...this.gun.children]) { this.gun.remove(ch); ch.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); } }
   /** Can the world wait for the next body? */
@@ -617,7 +632,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.veil3d?.dispose(); this.veil3d = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -649,7 +664,7 @@ export class Possess {
     }
     THIN.value = this.gfx.on.thin ? 1 : 0; // t260
     { // t251: how much of the last shower is still standing. Before the ground's shaders are built
-      PUD.on = this.gfx.on.puddles && this.vm.quality !== 'low' && !war; PUD.rain.value = { morning: 1, day: 0.3, dusk: 0.6, sunset: 0.55, night: 0.8 }[g.light];
+      PUD.on = this.gfx.on.puddles && this.vm.quality !== 'low' && !war; PUD.ssr = PUD.on && this.gfx.on.ssr && this.gfx.on.ao && this.vm.quality === 'high'; PUD.rain.value = { morning: 1, day: 0.3, dusk: 0.6, sunset: 0.55, night: 0.8 }[g.light];
       PUD.sky.value = null; PUD.cover.value = 0; PUD.crop.value = SKY_PHOTO.crop; PUD.tint.value.setHex(lk?.photo ?? 0xffffff); PUD.hor.value.setHex(lk?.hor ?? SKY_PHOTO.horizon); PUD.zen.value.setHex(lk?.zen ?? 0x5f97cf);
       if (g.light === 'night') { PUD.hor.value.setHex(0x26344f); PUD.zen.value.setHex(0x0c1426); }
     }
@@ -706,8 +721,9 @@ export class Possess {
       if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y), eye: () => this.camera.position }, this.touch || this.vm.quality === 'low');
       for (const f of this.wreckQ.splice(0)) f(this.wreck3);
     }).catch((e) => console.warn('blocks', e));
-    void fortP.then(() => import('./craters3d')).then((m) => {
-      if (!this.alive) return; if (parked !== this) setDents(g.map.id, this.dent); this.holes3 = new m.Craters3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => [scene.getObjectByName('floor'), this.fineMesh], dug: (c, y) => { for (let i = 0; i < 5; i++) { const a = i * 1.26; this.burst(c.x * S + Math.cos(a) * c.r * 0.5, y + 0.4, c.y * S + Math.sin(a) * c.r * 0.5, 0x6b5238, this.touch ? 3 : 7, 1.6); } } }, this.touch || this.vm.quality === 'low');
+    void fortP.then(() => Promise.all([import('./craters3d'), import('./tunnels3d')])).then(([m, tm]) => {
+      if (!this.alive) return; if (parked !== this) { setDents(g.map.id, this.dent); setBores(g.map.id, S, () => g.tunnels.list, g.tunnels.bodies); } this.holes3 = new m.Craters3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => [scene.getObjectByName('floor'), this.fineMesh], before: () => this.bores3?.close(), under: (m) => this.bores3?.under(m) ?? [], dug: (c, y) => { for (let i = 0; i < 5; i++) { const a = i * 1.26; this.burst(c.x * S + Math.cos(a) * c.r * 0.5, y + 0.4, c.y * S + Math.sin(a) * c.r * 0.5, 0x6b5238, this.touch ? 3 : 7, 1.6); } } }, this.touch || this.vm.quality === 'low');
+      const H3 = this.holes3; this.dugAt = tm.dug; this.bores3 = new tm.Tunnels3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => H3.grounds(), collide: (q, at) => H3.collide(q, at), burst: (x, y, z) => { for (let i = 0; i < 6; i++) this.burst(x + Math.cos(i) * 1.2, y + 0.3, z + Math.sin(i) * 1.2, 0x6b5238, this.touch ? 3 : 8, 1.7); } }, this.touch || this.vm.quality === 'low');
     }).catch((e) => console.warn('craters', e));
     void fortP.finally(() => Promise.race([this.msReady, new Promise((r) => setTimeout(r, 4000))])).finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
     void fortP.then(() => import('./fpai')).then((m) => {
@@ -726,7 +742,7 @@ export class Possess {
       const fw = cabras ? CABRAS : FORT, ffl = cabras ? (this.fort as CabrasGrid | null)?.fl : (this.fort as (FortGrid & { t93?: { fl: Uint8Array } }) | null)?.t93?.fl;
       const paved = ffl ? (px: number, py: number) => { const i = Math.round((px - fw.x0) / fw.step), j = Math.round((py - fw.y0) / fw.step);
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
-      this.grass = meadow(g.map, this.groundPhoto, this.touch || !this.gfx.on.props ? 0 : this.vm.quality !== 'high' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved, (px, py) => g.craters.list.some((c) => Math.hypot(c.x - px, c.y - py) * S < c.r * 1.22));
+      this.grass = meadow(g.map, this.groundPhoto, this.touch || !this.gfx.on.props ? 0 : this.vm.quality !== 'high' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved, (px, py) => g.craters.list.some((c) => Math.hypot(c.x - px, c.y - py) * S < c.r * 1.22) || !!this.dugAt?.(g.tunnels.list, px, py, S));
       scene.add(this.grass.mesh);
       if (morro && !this.night) this.kites = chiringas(scene,g.map); // nobody flies one after dark
     });
@@ -975,6 +991,7 @@ export class Possess {
     { const fs = f as typeof f & { slits?: boolean }; if (!fs.slits) { fs.slits = true; fillSlits(f); } } // once: the grid is kept, and by the next visit the passages are cut into it
     { const ps = morroPassages(f, S); setRoof(g.map.id, this.land.roof = PASSAGES.roof); this.scene.add(ps); this.solid(ps); } // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
     { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
+    { gateHeights(f); const gt = morroGate(f, S); this.scene.add(gt); this.wallObjs.push(gt); this.solid(gt); this.vm.gate = gt.userData.tris as number; this.glow?.add(...gateLamps(f, S, gt)); } // the front gate, its tunnel and the bridge over the moat
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
     const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis, ...this.landOpts }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
@@ -993,7 +1010,7 @@ export class Possess {
     }
     const wl = g.map.terrain!.water; // t134: the breakwater's crest counts as shore, so the surf breaks along it
     this.ocean?.setShore((xm, zm) => Math.max(rawH(g.map, xm / S, zm / S), breakwaterH(xm / S, zm / S, wl)), true); // surf follows the 0.5 m cliffs / sea walls
-    { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.farSh?.add(b); this.vm.breakwater = b.userData.rocks as number; }
+    { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.farSh?.add(b); this.vm.breakwater = b.userData.rocks as number; this.bwater = b; }
     { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night && !this.glow, false); if (this.glow) { this.glow.add(...e.lamps.map((p): GlowLamp => ({ p, body: 'none', cone: true, power: 2.2 }))); if (e.glass) this.glow.glassOf(e.glass); } this.scene.add(e.group); this.farSh?.add(e.group); this.bump.add(e.group); this.esplanade = e; } // t134
     let tombTop: (x: number, y: number) => number | null = () => null;
     { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.occl.addInstanced(c); tombTop = c.userData.top; this.vm.cemetery = c.userData.tombs as number; } // t134
@@ -1023,7 +1040,7 @@ export class Possess {
     this.vm.fort = { verts: mesh.userData.verts as number, tris: mesh.userData.tris as number, garitas: set.garitas, arcades: set.arcades, lighthouse: 1, masonry: +(mas / f.cls.length).toFixed(3) };
     logEvent(`possess: El Morro fort ${this.vm.fort.tris} tris, ${set.garitas} garitas`);
     // t101b: Old San Juan beyond the esplanade (real lidar terrain + NOAA aerial + extruded roofs), hazy in the distance
-    if (this.vm.quality !== 'low') void oldSanJuan(S, W, H).then((m) => {
+    if (this.vm.quality !== 'low') void oldSanJuan(S, W, H, { eyes: new THREE.Box3(new THREE.Vector3(-60, -250, -60), new THREE.Vector3(W * S + 60, 250, H * S + 60)) }).then((m) => {
       if (!this.alive) return; this.scene.add(m); this.farSh?.add(m); this.vm.oldsj = { tris: m.userData.tris as number, built: m.userData.built as number, walls: m.userData.walls as number };
       this.camera.far = 1700; this.camera.updateProjectionMatrix(); const fog = this.scene.fog as THREE.Fog | null; if (fog && !this.night) fog.far = Math.max(fog.far, 1450);
     }).catch((e) => console.warn('old san juan', e));
@@ -1088,7 +1105,9 @@ export class Possess {
     if (o instanceof Enemy) {
       // t78: a turned monster sees its own head, mandibles and front legs (its t76 GLB) at the bottom of the view
       if (o.data.id === 'boss_worms') { this.body = { h: KING_TOP, len: 4.4 }; this.bugEye = KING_TOP; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_worms', 0.01); return; }
+      if (o.data.drake) { this.drakes3d ??= new Dragons3d(this.scene, () => this.vfx, S, (a, b) => standH(this.g.map, a, b), this.fewFx); this.drakes3d.load(); this.body = { h: 6, len: 11 }; this.bugEye = 1.6; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_dragon', 0.01); return; } // t275
       if (o.data.roller) { this.body = { h: ARMA_TOP, len: 2.4 }; this.bugEye = ARMA_TOP * 1.06; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_armadillo', 0.01); return; } // t269
+      if (o.data.prowler) { this.body = { h: CHUPA_TOP, len: 1.9 }; this.bugEye = CHUPA_TOP * 1.12; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_chupacabra', 0.01); return; } // t289
       const glb = ENEMY_GLB[o.data.id]; if (!glb) return;
       const model = await loadGlbClone(glb); if (!this.alive) return;
       const k = o.data.boss ? bossK(o.data) : Math.max(0.6, o.data.radius * SZ * 1.6); // t197: bosses at the size others see them
@@ -1233,6 +1252,7 @@ export class Possess {
       this.weakLegs = new THREE.InstancedMesh(mergeGeometries(parts.map((x) => x.toNonIndexed()))!, new THREE.MeshLambertMaterial({ color: 0x2a160e }), 300); this.weakLegs.count = 0; this.weakLegs.frustumCulled = false; this.scene.add(this.weakLegs);
     }
     this.armas = new Armadillos(this.scene, this.touch || this.vm.quality === 'low', S, (x, y) => standH(this.g.map, x, y), (x, y, z, r, a) => { const c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 80 * 80) this.impacts.puff(new THREE.Vector3(x - Math.cos(a) * 0.3 + (Math.random() - 0.5) * 0.5, y + 0.15, z - Math.sin(a) * 0.3 + (Math.random() - 0.5) * 0.5), 0xc8b08a, r * (0.8 + Math.random() * 0.5), 0.6 + Math.random() * 0.4, 0.7); }); // t269
+    this.chupas = new Chupas3d(this.scene, this.touch || this.vm.quality === 'low', S, (x, y) => standH(this.g.map, x, y), (x, y, z, r, a) => { const c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 70 * 70) this.impacts.puff(new THREE.Vector3(x, y + 0.1, z), 0xc8b08a, r * (0.8 + Math.random() * 0.5), 0.5 + Math.random() * 0.3, 0.6); void a; }); // t289
     this.wormKings = new WormKings(this.scene, this.touch || this.vm.quality === 'low', S, (x, z) => standH(this.g.map, x / S, z / S)); this.wormKings.fx = (k, x, y, z, r) => { const c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 90 * 90) this.atk.fxs.king(k, x, y, z, r); }; // t266
     this.wormSwarm = new WormSwarm3D(this.scene, this.touch || this.vm.quality === 'low');
     // troops: capsule body + helmet visor (t64: cloth-tint material so distant troops still read textured)
@@ -1320,7 +1340,7 @@ export class Possess {
   /** One InstancedMesh per part, with the per-enemy walk phase / broken-legs attributes. */
   private enemyParts(parts: GlbPart[], cap: number, gait: 'many' | 'biped' | undefined, soldier: boolean, kind?: BodyKind) {
     const box = gait ? walkBox(parts.map((p) => p.geometry)) : null; // t108: legged bugs walk
-    const at1 = (v: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(v), 1), walk = gait ? at1(0) : undefined, cripple = gait ? at1(0) : undefined, on = soldier ? at1(1) : undefined, step = soldier ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2) : undefined;
+    const at1 = (v: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(v), 1), walk = gait ? at1(0) : undefined, cripple = gait ? at1(0) : undefined, on = soldier ? at1(1) : undefined, step = soldier ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4) : undefined;
     const atk = gait ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4) : undefined; if (atk) for (let i = 0; i < cap; i++) setBend(atk, i, null); // t257
     const meshes = parts.map((p) => {
       if (atk) p.geometry.setAttribute('aAtk', atk); if (walk) p.geometry.setAttribute('aWalk', walk); if (cripple) p.geometry.setAttribute('aCripple', cripple); if (on) p.geometry.setAttribute('aGait', on); if (step) p.geometry.setAttribute('aStep', step);
@@ -1350,7 +1370,7 @@ export class Possess {
         } else {
           const made = isCreature(glb), cap = 300, mk = async (name: string): Promise<TroopLod | null> => {
             const parts = await loadGlbParts(name); if (!this.alive || !parts.length) return null;
-            const walk = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), gait = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), step = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
+            const walk = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), gait = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1), step = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
             return { n: 0, walk, gait, step, skel: parts.some((q) => !!q.geometry.userData.rig), parts: parts.map((p) => {
               const geo = made ? p.geometry.clone() : p.geometry; if (made) { geo.setAttribute('aWalk', walk); geo.setAttribute('aGait', gait); geo.setAttribute('aStep', step); }
               const im = new THREE.InstancedMesh(geo, p.material, cap); im.count = 0; im.frustumCulled = false; im.castShadow = !p.material.transparent; if (made && im.castShadow) { im.receiveShadow = true; im.customDepthMaterial = depthFor(geo); } this.scene.add(im); return im;
@@ -1381,6 +1401,7 @@ export class Possess {
   private shade: MobShade | null = null; private shapes = new Map<string, [number, number]>(); /** half the length and width of a mob, m: its model's, else its hit circle's */
   private shapeOf(e: Enemy, k: number): [number, number] {
     if (e.data.roller) { const c = this.armas.curl(e), b = e.ov.brute ? 1.6 : 1; return [(1.1 - 0.5 * c) * b, 0.6 * b]; } // t269
+    if (e.data.prowler) return [0.85, 0.42]; // t289
     if (e.data.drake) return [4, 5.5]; if (e.data.wyrm) { const q = WYRMS[e.data.id].k; return [q * 0.35, q * 0.5]; } // t272
     if (e.data.mirror) return [0.42, 0.34]; // t270
     const id = e.data.id, set = this.enemySets.get(id), tpl = this.bossTpl.get(id), key = set?.glb ?? (tpl ? id : ''); let q = this.shapes.get(key);
@@ -1388,16 +1409,23 @@ export class Possess {
     const r = enemyR(e); return q ? [Math.max(0.25, q[0] * k), Math.max(0.22, q[1] * k)] : [r, r * 0.8];
   }
   /** Phones and Low have no sun shadows: every mob gets a patch on the ground instead (mobShade.ts). */
-  private prints3: Tracks3d | null = null;
+  private prints3: Tracks3d | null = null; private steps3: StepDust | null = null;
+  /** t277: how high a flyer hangs, metres */
+  private flyAt(o: Enemy | Unit) { if (o instanceof Unit) return this.airOf(o); const gh = standH(this.g.map, o.x, o.y); return o.ov.alt ?? (o.data.drake ? gh + o.drgH + 3.9 : o.data.wyrm ? gh + WYRMS[o.data.id].airM : this.ey(o)); }
   private syncShade(me: unknown) {
-    if (this.renderer.shadowMap.enabled) { if (this.shade) this.shade.mesh.visible = false; return; }
-    const g = this.g, h = (x: number, z: number) => standH(g.map, x / S, z / S), sh = (this.shade ??= new MobShade(this.scene, g.light === 'night' ? 0.42 : 0.68)); sh.begin(this.sunDir);
+    const sunny = this.renderer.shadowMap.enabled; const g = this.g, h = (x: number, z: number) => standH(g.map, x / S, z / S), sh = (this.shade ??= new MobShade(this.scene, g.light === 'night' ? 0.42 : 0.68)); sh.begin(this.sunDir);
+    if (sunny) { // t277: the sun's own shadows reach 20 m: what flies further off (dragons, blimps, balloons, helicopters) still gets its dark on the ground, so you can tell where it is
+      const f = this.sun.target.position, out = (x: number, z: number, up: number) => { const k = up / Math.max(0.35, this.sunDir.y); return Math.hypot(x - this.sunDir.x * k - f.x, z - this.sunDir.z * k - f.z) > SH_R - 1; };
+      for (const L of [g.enemies, g.allies]) for (const e of L) { const d = e.data, bloon = d.family === 'bloon'; if (!e.alive || (e === me && !this.third) || !(bloon || d.air || d.drake || d.wyrm || e.ov.alt != null)) continue; const x = e.x * S, z = e.y * S, gh = standH(g.map, e.x, e.y), up = this.flyAt(e) - gh; if (up < 0.6 || !out(x, z, up)) continue; const m = this.bossModels.get(e), [hl, hw] = this.shapeOf(e, m ? m.scale.x : bloon ? (enemyR(e) / 0.62) * 0.95 : 1); sh.put({ x, z, up, ang: e.ang, hl, hw }, h); }
+      for (const u of g.units) if (u.alive && u.data.flies && u !== me) { const x = u.x * S, z = u.y * S, up = this.airOf(u) - standH(g.map, u.x, u.y); if (up > 0.6 && out(x, z, up)) sh.put({ x, z, up, ang: 0, hl: 2.8, hw: 2.8 }, h); }
+      sh.end(); return;
+    }
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) {
       if (!e.alive || (e === me && (!this.third || this.hideMe)) || e.data.ship) continue; const d = e.data, x = e.x * S, z = e.y * S, gh = standH(g.map, e.x, e.y), bloon = d.family === 'bloon', m = this.bossModels.get(e), big = !!(d.boss || d.id === 'moab' || d.id === 'bramble' || d.air);
       if (d.nest) { sh.put({ x, z, up: 0, ang: 0, hl: 3, hw: 3 }, h); continue; }
       if (d.vine === 'wall') { sh.put({ x, z, up: 0, ang: e.ang + Math.PI / 2, hl: e.hunt ? 1.2 : 3, hw: 0.8 }, h); continue; }
       const k = m ? m.scale.x : bloon ? (enemyR(e) / 0.62) * 0.95 : big ? bossK(d) : Math.max(0.6, d.radius * SZ * 1.6) * (e.ov.brute ? SURV.bruteScale : 1), [hl, hw] = this.shapeOf(e, k);
-      const air = bloon || d.air || !!d.vine, y = m ? m.position.y : air ? this.ey(e) : gh; sh.put({ x, z, up: Math.max(0, y - gh - (air ? hw * 0.8 : 0)), ang: e.ang, hl, hw }, h);
+      const fl = !!(d.drake || d.wyrm), air = bloon || d.air || !!d.vine || fl, y = m ? m.position.y : fl ? this.flyAt(e) : air ? this.ey(e) : gh; sh.put({ x, z, up: Math.max(0, y - gh - (air ? hw * 0.8 : 0)), ang: e.ang, hl, hw }, h);
     }
     sh.end();
   }
@@ -1423,9 +1451,15 @@ export class Possess {
   private webHand(e: Enemy, out: THREE.Vector3) {
     const n = this.bossModels.get(e)?.userData.nodes as Record<string, THREE.Object3D> | undefined; if (n?.hand1) n.hand1.getWorldPosition(out); else out.set(e.x * S, standH(this.g.map, e.x, e.y) + 2.4, e.y * S);
   }
+  /** t289: a Chupacabra is about to spring at you: step aside. Or he drinks from you: red from the edges, how far you are with shooting him off, and how to get free. */
+  private biteEl: HTMLDivElement | null = null;
+  private biteNote(e: Enemy | null) {
+    if (!e && !this.biteEl) return; if (!this.biteEl) { const el = this.biteEl = document.createElement('div'); el.id = 'ps-bite'; el.innerHTML = '<b></b><i><u></u></i>'; this.root.appendChild(el); }
+    const el = this.biteEl; el.classList.toggle('on', !!e); if (!e) return; el.classList.toggle('calm', !!this.g.reduceFlash); el.classList.toggle('guest', this.g.isClient); const now = e.chu!.s === 'drain'; el.classList.toggle('warn', !now); el.querySelector('b')!.textContent = now ? '🩸 DRAINED · hurt the Chupacabra to get free' : '🩸 A Chupacabra is about to leap at you · step aside'; (el.querySelector('u') as HTMLElement).style.width = `${Math.round(100 * Math.min(1, e.chu!.took / (e.maxHp * CHUPA.letGo)))}%`;
+  }
   /** Caught yourself: silk over the edges of the view and how to get free. */
   private webNote() {
-    const o = this.obj, on = !(o instanceof Enemy) && !this.spec && !!this.g.webs.hold(o); if (!on && !this.webEl) return;
+    const o = this.obj, bit = !(o instanceof Enemy) && !this.spec ? this.g.chupas.holds(o) : null, on = !(o instanceof Enemy) && !this.spec && !!this.g.webs.hold(o); this.biteNote(bit ?? (o instanceof Enemy || this.spec ? null : this.g.chupas.after(o))); if (!on && !this.webEl) return;
     if (!this.webEl) {
       const el = this.webEl = document.createElement('div'); el.id = 'ps-web'; let s = '';
       for (const [x, y, sx, sy] of [[0, 0, 1, 1], [100, 0, -1, 1], [0, 100, 1, -1], [100, 100, -1, -1]]) { const p = (a: number, r: number) => `${(x + sx * Math.cos(a) * r).toFixed(1)} ${(y + sy * Math.sin(a) * r).toFixed(1)}`, A = [0, 0.39, 0.78, 1.18, 1.57]; for (const a of A) s += `M${x} ${y}L${p(a, 34)}`; for (const r of [9, 17, 25, 32]) for (let i = 0; i < 4; i++) s += `M${p(A[i], r)}Q${p((A[i] + A[i + 1]) / 2, r * 0.86)} ${p(A[i + 1], r)}`; }
@@ -1480,6 +1514,8 @@ export class Possess {
     else { const tm = towerMesh(id, 0, this.towerDetail()); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
     return root;
   }
+  /** t286 */ private bwater: THREE.Group | null = null;
+  private towersFar: TowerFar | null = null;
   private towerDetail() { return this.vm.quality === 'high' ? 1 : this.vm.quality === 'medium' ? 0.85 : 0.6; }
   /** t236: there is no cap on towers any more, so only the nearest few throw shadows (a shadow draws the whole tower again). */
   private towerShT = 0;
@@ -1522,6 +1558,7 @@ export class Possess {
         if (mid === 'unsc_depot') model.userData.depotGlb = glbName;
         const fx = mid === 'unsc_depot' && !twin ? depotTierFx(mt) : tierFx(mid, mt, localBox(model), twin); if (fx) { model.add(fx.group); mm.fx = fx; }
         if (twin) {
+          root.userData.solid = glbName.slice(6); // t285
           const own = solidParts(model); if (own) { const was = mm.fx; mm.fx = { group: was?.group ?? new THREE.Group(), update: (d) => { was?.update(d); own(d); } }; }
           root.add(model); for (const c of [...model.children]) if (c.name.startsWith('head')) head.add(c);
         } else head.add(model);
@@ -1609,7 +1646,7 @@ export class Possess {
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
-      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button><button class="ps-tb ps-tswap" id="ps-tswap" hidden>🚀<small>ROCKETS</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp" hidden>🔦</button><button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
+      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? (mon.hit ? 'FIRE' : 'BOMB') : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button><button class="ps-tb ps-tswap" id="ps-tswap" hidden>🚀<small>ROCKETS</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp" hidden>🔦</button><button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div><div class="row"><button class="btn" id="ps-music"></button><button class="btn" id="ps-gfx">Graphics</button></div>${this.touch ? '' : '<div class="ps-keys"></div>'}</div></div>`);
     this.keyPanel(); if (keysHidden()) this.root.querySelector('.ps-help')!.classList.add('gone'); // t237
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
@@ -1785,7 +1822,7 @@ export class Possess {
     if (tm && s.pressed(BTN.UP)) tm.upgrade(1);
     if (tm && s.pressed(BTN.RIGHT)) tm.upgrade(2);
     if (tm && s.pressed(BTN.DOWN)) tm.sell();
-    if (this.isBug) { if (s.pressed(BTN.A)) this.bugAbility(); if (s.pressed(BTN.X)) this.bugAbility(2); if (s.pressed(BTN.Y)) this.bugAbility(3); return `RT ${this.isFly ? 'Bomb' : ovMonster(this.obj.data.id).hit ?? 'Bite'} · L3 Run · Ⓐ/Ⓧ/Ⓨ Attacks${this.isFly ? ' · Look up / down to climb / dive' : ''} · Ⓑ Tactical map · ☰ Pause`; }
+    if (this.isBug) { if (s.pressed(BTN.A)) this.bugAbility(); if (s.pressed(BTN.X)) this.bugAbility(2); if (s.pressed(BTN.Y)) this.bugAbility(3); return `RT ${ovMonster(this.obj.data.id).hit ?? (this.isFly ? 'Bomb' : 'Bite')} · L3 Run · Ⓐ/Ⓧ/Ⓨ Attacks${this.isFly ? ' · Look up / down to climb / dive' : ''} · Ⓑ Tactical map · ☰ Pause`; }
     if (this.isTower && !tm && s.pressed(BTN.X) && this.towerAbil().length) this.ability('nuke');
     if (!this.isTower) {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
@@ -2052,7 +2089,7 @@ export class Possess {
     const morro = m.id === 'morro'; if (morro && !this.fort && !this.fortFailed) return true; // the walls are still loading
     const ux = dx / L, uy = dy / L, a = Math.max(L, CLIMB.ahead / mpp), qx = x0 + ux * a, qy = y0 + uy * a;
     const ov = g.overrun as unknown as { gateBlocks?: (px: number, py: number, qx: number, qy: number) => boolean } | null;
-    if (ov?.gateBlocks?.(x0, y0, qx, qy)) return true;
+    if (!overRoof(m, x0, y0) && ov?.gateBlocks?.(x0, y0, qx, qy)) return true; // (the walk over the sally port passes above its barricade)
     const e = FOOT.edge / mpp, out = (x: number, y: number) => Math.max(e - x, e - y, x - (m.width - e), y - (m.height - e)); // the world ends a few metres past this
     if (out(x1, y1) > 0 && out(x1, y1) > out(x0, y0)) return true;
     const w = m.terrain?.water; // wade in the shallows, but not out to sea
@@ -2394,14 +2431,14 @@ export class Possess {
   /** t51 post: two render passes (world, then viewmodel over cleared depth) + half-res bloom + ACES output. High quality only. */
   private buildPost() {
     if (!this.post) return; const on = this.gfx.on, ultra = this.gfx.preset === 'ultra';
-    const c = this.camera, scene = this.scene;
+    const c = this.camera, scene = this.scene, mistCol = new THREE.Color(), MOONMIST = new THREE.Color(0.05, 0.065, 0.095);
     const world = new RenderPass(scene, c);
     const vm = new RenderPass(scene, c); vm.clear = false; vm.clearDepth = true;
     const wr = world.render.bind(world), vr = vm.render.bind(vm);
     world.render = (...a: Parameters<RenderPass['render']>) => { c.layers.set(0); wr(...a); };
     vm.render = (...a: Parameters<RenderPass['render']>) => { const bg = scene.background; scene.background = null; c.layers.set(1); vr(...a); c.layers.set(0); scene.background = bg; };
     const comp = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.touch ? 0 : 4 }));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.35, 0.92);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.35, 0.92); { const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('float v = luminance( texel.xyz );', 'if ( ! ( texel.r >= 0.0 && texel.g >= 0.0 && texel.b >= 0.0 && texel.r + texel.g + texel.b < 3000.0 ) ) texel = vec4( 0.0 ); float v = luminance( texel.xyz );'); } /* one pixel that is no number became a black block */
     // t138: ambient occlusion (n8ao, CC0, N8python) replaces the world render pass: contact shadows where walls meet the
     // deck, inside embrasures and arcades, under cannons and tombs. Half-res with depth-aware upsampling keeps it ~1-2 ms.
     // ?ao=0 turns it off (A/B); the viewmodel pass stays un-occluded on top.
@@ -2416,17 +2453,19 @@ export class Possess {
         this.ao = ao; comp.addPass(ao);
       } catch { comp.addPass(world); }
     } else comp.addPass(world);
-    if (on.rays || on.dof || on.motion) { // t259: the sun's own direction and colour, as the day cycle moves them
+    if (on.rays || on.dof || on.motion || on.mist || on.ssr) { // t259: the sun's own direction and colour, as the day cycle moves them
       this.cine = new CinePass(c, { rays: on.rays, dof: on.dof, motion: on.motion, depth: () => this.ao?.beautyRenderTarget.depthTexture ?? null, sun: this.sunDir, colour: this.sun.color,
-        strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; } }); comp.addPass(this.cine);
+        strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; },
+        puddles: PUD.on && PUD.ssr && this.ao ? { on: () => PUD.rain.value > 0.02, hor: PUD.hor.value, zen: PUD.zen.value } : null,
+        mist: on.mist && this.ao && !this.undead ? { sea: this.ocean?.level ?? 0, ground: () => standH(this.g.map, c.position.x / S, c.position.z / S), amount: () => mistAt(this.g.dayMix.u), colour: () => { const n = this.g.dayMix.n; return mistCol.copy((scene.fog as THREE.Fog).color).multiplyScalar(0.9).lerp(MOONMIST, n * 0.7); }, lights: (e) => this.glow?.around(e, MIST.lamps) ?? { k: 0, l: [] } } : null }); comp.addPass(this.cine);
     }
-    comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook?.info.on || this.fpLook?.info.lens ? this.fpLook.pass() : new OutputPass());
+    comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook && (this.fpLook.info.on || this.fpLook.info.lens || this.gfx.look !== 'natural') ? this.fpLook.pass(this.gfx.look) : new OutputPass());
     for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.cine ? 'camera' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
     this.composer = comp;
   }
   readonly gfx = resolveGfx(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); private perf!: Perf; private prMax = 1; private showPerf = !!readGfx().perf;
   /** t248: anything that needs the picture after it is drawn (ambient occlusion, bloom, lens). */
-  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.dof || o.motion); }
+  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.mist || o.ssr || o.dof || o.motion); }
   private get fewFx() { return this.touch || !this.gfx.on.particles; }
   /** t248 the Graphics menu; what changed there needs a fresh world. */
   private graphics = () => openGraphics(() => { this.showPerf = !!readGfx().perf; if (JSON.stringify(resolveGfx(this.touch)) === JSON.stringify(this.gfx)) return; const again = this.host.again; if (this.g.paused) this.setPause(false); this.exit(undefined, true); again?.(); });
@@ -2530,7 +2569,7 @@ export class Possess {
     if (!this.warmed && !this.warm()) return;
     if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
-    this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); }
+    this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); if (this.bwater) clusterLod(this.bwater, this.camera, 30); }
     if (this.g.net !== 'solo') { this.camera.updateMatrixWorld(); (this.tags ??= new NameTags(this.root, S, { top: (o) => this.headTop(o), blocked: (x, y, z) => !!this.space.blocked(this.occl, this.camera.position, x, y, z) })).sync(this.g, this.ov2 ?? null, this.camera, this.obj); }
     const r = this.renderer, c = this.camera; this.perf.show(this.root, this.showPerf, () => `${Math.round(this.renderer.domElement.width)}x${this.renderer.domElement.height}`);
     this.farSh?.draw(r);
@@ -2576,6 +2615,7 @@ export class Possess {
   private introOver() { const q = this.intro; if (!q) return; this.intro = null; removeEventListener('pointerdown', q.end, true); this.root.classList.remove('intro'); dropIntro(); this.camera.fov = q.fov; this.camera.updateProjectionMatrix(); this.gun.visible = q.gun; }
   private drawView(dt: number) {
     const r = this.renderer, c = this.camera;
+    if (this.gfx.on.mirror && this.gfx.on.water && this.ocean && this.composer) { this.seaMirror ??= new SeaMirror(this.ocean, this.gfx.preset === 'ultra' ? { scale: 0.6, every: 1 } : { scale: this.touch ? 0.3 : 0.4, every: this.touch ? 3 : 2 }); const m = this.seaMirror; this.perf.pass('sea mirror', () => m.update(r, this.scene, c)); } else if (this.seaMirror) { this.seaMirror.dispose(); this.seaMirror = null; } // t278
     if (this.composer && this.bloom) {
       if (this.cine) this.cine.dof = this.intro ? 0.9 : this.canScope ? 0 : this.adsK * 0.7; // a scope's picture stays sharp from edge to edge
       // high quality: world + viewmodel render passes -> light bloom (off with '⚡ Reduce flashing') -> ACES/sRGB output
@@ -3135,6 +3175,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const g = this.g; if (this.deathCur < 0 || this.deathCur > g.deathSeq) this.deathCur = g.deathSeq; // only kills after entering
     this.dyingUids.clear(); this.fellNow.clear(); const gh = (x: number, y: number) => standH(g.map, x, y), fs = (this.falls ??= new Falls(this.touch ? WING.maxTouch : WING.max3d)); // t267
     for (const f of fs.take(g.deaths, g.deathSeq, gh, g.time)) { const tpl = this.bossTpl.get('gargoyle'), c = this.camera.position; if (tpl && (f.x * S - c.x) ** 2 + (f.y * S - c.z) ** 2 < 140 * 140 && (this.falls3d ??= new WingFalls3d(this.scene, S, gh)).start(f, tpl, bossK(ENEMIES.gargoyle))) { this.fellNow.add(f.seq); g.noise('c_wingfall', f.x, f.y, { lift: 3 }); } else fs.list = fs.list.filter((q) => q !== f); }
+    for (const f of this.downs.take(g.deaths, g.deathSeq, (d) => { const G = gh(d.x, d.y); return FALL[d.id].air ? Math.max((d.alt ?? enemyY({ data: ENEMIES[d.id] } as unknown as Enemy) + G) - G, 1.25 * bossK(ENEMIES[d.id])) : 0; }, g.time)) { // t282
+      const tpl = this.bossTpl.get(f.id), c = this.camera.position; if (tpl && (f.x * S - c.x) ** 2 + (f.y * S - c.z) ** 2 < 220 * 220 && (this.downs3d ??= new BossFalls3d(this.scene, S, gh)).start(f, tpl, bossK(ENEMIES[f.id]))) this.fellNow.add(f.seq); else this.downs.list = this.downs.list.filter((q) => q !== f);
+    }
     const cam = this.camera.position;
     for (const d of g.deaths) {
       if (d.seq <= this.deathCur) continue; this.deathCur = d.seq;
@@ -3144,11 +3187,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   private deathFx3d(d: DeathEvent, x: number, z: number) {
     const data = ENEMIES[d.id]; if (!data) return;
+    if (this.fellNow.has(d.seq) && ownDeath(d)) { this.burst(x, (d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y)) + 0.6, z, BOSS_COL[d.id] ?? 0x8a3fd8, 12); return; } // t282: it goes down its own way (bossFall3d.ts)
     if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
     if (topples(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.armadillo, 9); return; } // t269: he goes over on his back (arma3d.ts)
+    if (dropsOver(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.chupacabra, 9); return; } // t289
     if (d.id === MIRROR.id) { const y = standH(this.g.map, d.x, d.y); for (const [h, n] of [[1.6, 9], [1.1, 14], [0.5, 9]]) this.burst(x, y + h, z, n > 9 ? 0xeaf1ff : 0x9fb0cc, n, 0.8); this.impacts.puff(new THREE.Vector3(x, y + 1, z), 0x2a2733, 1.2, 0.9, 0.5); return; } // t270: it breaks like glass
-    if (data.wyrm) { const W = WYRMS[d.id]; this.burst(x, W.airM + standH(this.g.map, d.x, d.y), z, 0xff7a2a, 9); return; } // t274: it falls in one piece too
-    if (data.drake && !d.layer) { this.burst(x, 6 + standH(this.g.map, d.x, d.y), z, 0xff6a2a, 16); return; } // t272: it comes down in one piece (dragons3d.ts)
+    if (data.wyrm) { const W = WYRMS[d.id]; this.burst(x, d.alt ?? W.airM + standH(this.g.map, d.x, d.y), z, 0xff7a2a, 9); return; } // t274: it falls in one piece too
+    if (data.drake && !d.layer) { this.burst(x, d.alt ?? 6 + standH(this.g.map, d.x, d.y), z, 0xff6a2a, 16); return; } // t272: it comes down in one piece (dragons3d.ts)
     if (data.ship || data.nest) return; // t246: it falls in one piece (rift3d.ts); t251: nests3d.ts blows it up
     const fake = { data } as unknown as Enemy, gh = standH(this.g.map, d.x, d.y), D = this.dummy, bloon = data.family === 'bloon';
     const y = enemyY(fake) + gh, col = enemyCol(fake);
@@ -3202,6 +3247,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const o = best as Unit | Tower | null; if (!o) return null; const dx = (o.x - e.x) * S, dz = (o.y - e.y) * S, d = Math.hypot(dx, dz) || 1, gy = standH(g.map, o.x, o.y), self = o === this.obj && !this.third, k = self ? Math.max(0.35, d - 1.1) / d : Math.max(0.2, d - br) / d; // on its near side; your own not in your eyes
     return { x: e.x * S + dx * k, y: gy + (self ? 0.95 : h), z: e.y * S + dz * k, metal, gy, self };
   }
+  /** t284 */ private foot = new Footing((x, z) => standH(this.g.map, x / S, z / S), this.touch ? FOOTING.farPhone : FOOTING.far);
   private eAnim = new Map<Enemy, { yaw: number; fl: number; hf: number; hp: number; bite: number; lunge: number; born: number }>();
   private fpStart = performance.now() / 1000;
   /** Pose a walking enemy into `o` (position / rotation / scale); returns the hit-flash amount 0..1 for tinting. */
@@ -3225,6 +3271,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     o.rotation.order = 'YXZ'; o.rotation.set(rock, a.yaw, a.fl * A.flinchLean - lt * A.lungeDip);
     o.scale.setScalar(k * (1 + a.fl * A.flinchSwell));
     if (act) this.atk.rigid(o, act.pose, L, e.data.boss || e.data.id === 'bramble' || e.data.id === 'bile_titan' ? k * 0.6 : 1); // t257
+    // t284: beasts lean with the hill; two-legged ones with joints get it into their feet instead, giants only hint at it
+    const id = e.data.id, lean = id === 'bramble' || id === 'boss_weaver' || e.data.air || this.enemySets.get(id)?.skel ? 0 : o.userData.biped || this.enemySets.get(id)?.biped ? 0.25 : e.data.boss ? 0.6 : 0.9;
+    if (lean) tilt(o, this.foot.of(e, x, z, Math.min(6, Math.max(0.35, L * 0.7)), this.camera.position, dt), lean * (1 - em));
     return a.fl;
   }
   /** Bloon hit: a quick squash + flash. */
@@ -3269,8 +3318,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (!this.ovr && (this.calls3d || g.strikes.length || g.units.some((u) => u.dropT > 0))) (this.calls3d ??= new Calls3d(this.scene)).sync(g, S, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y)); // t219
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.held.length ? [...this.ov2.powers.lobs, ...this.held] : this.ov2.powers.lobs, S, g.time); this.held.length = 0;
     if (this.ov2?.powers && !g.paused) for (const l of this.ov2.powers.lobs) { const c = this.camera.position, x = l.x * S, z = l.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 70 * 70) this.atk.fxs.trail(l.k, x, l.z, z, dt); } // t257
-    const sight = this.isFly && this.obj.alive ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
-    const steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] = [...g.levi.marks(), ...g.drakes.marks()], pw = this.ov2?.powers; for (const e of g.enemies) { const q = e.alive && e.roll?.s === 'wind' ? g.rollers.aim(e) : null; if (q) steps.push({ x: e.x, y: e.y, r: q.w * 1.25, k: q.locked ? 1 : q.k, ang: q.a, len: q.len }); } /* t269: the way he is going to roll */ if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
+    const sight = this.isFly && this.obj.alive && !(this.obj as Enemy).data.drake ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
+    const steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] = [...g.levi.marks(), ...g.drakes.marks()], pw = this.ov2?.powers; for (const e of g.enemies) { const q = e.alive && e.roll?.s === 'wind' ? g.rollers.aim(e) : null; if (q) steps.push({ x: e.x, y: e.y, r: q.w * 1.25, k: q.locked ? 1 : q.k, ang: q.a, len: q.len }); } /* t269: the way he is going to roll */ for (const e of g.enemies) { const q = e.alive && e.chu ? g.chupas.aim(e) : null; if (q) steps.push({ x: q.x, y: q.y, r: q.r, k: q.locked ? 1 : q.k }); } /* t289: where he will land */ if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, this.camera, g.paused);
     this.syncFpMarks(dt);
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
@@ -3278,7 +3327,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const eg: Record<string, string> = {};
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
-      if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
+      if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); this.chupas.hide(e); if (e.data.prowler) this.chupas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
       const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id;
       if (e.data.ship) { this.seen.set(e, { x, y, z, c: 0x8a5ad0 }); continue; } // t246: drawn by rift3d.ts
       if (e.data.nest) { this.nestList.push(e); this.seen.set(e, { x, y, z, c: 0xffa53a }); continue; } // t251: drawn together after the loop
@@ -3301,6 +3350,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const yaw = e.roll ? e.roll.a : -this.armaTurn(e, dt), a = this.armas; a.pose(g, e, x, gh, z, yaw, g.paused ? 0 : dt, elemTint(e), tk); if (tk && !e.roll) this.atk.fx(e, x, gh, z, yaw, 1.5, 1.9, cam, e === me);
         const at = this.weakAt.get(e) ?? new THREE.Vector3(); if (a.bone(e, e.uid % 2 ? 'shinR' : 'shinL', at)) this.weakAt.set(e, at); if (e.roll?.s === 'daze' && e.roll.crash && !this.g.reduceFlash && Math.random() < dt * 9) this.burst(x + Math.cos(yaw) * 0.5, gh + 2.1, z + Math.sin(yaw) * 0.5, 0xfff27a, 1, 0.6);
         this.seen.set(e, { x, y: gh + 0.7, z, c: enemyCol(e) }); continue;
+      }
+      if (e.data.prowler) { // t289
+        const yaw = -this.armaTurn(e, dt), a = this.chupas, mine = !this.third && e.chu?.s === 'drain' && e.chu.prey === this.obj ? Math.min(1, e.chu.t * 5) : 0; /* (at arm's length from your own eyes, or you would look into his throat) */ a.pose(g, e, x - Math.cos(yaw) * 0.8 * mine, gh - 0.05 * mine, z - Math.sin(yaw) * 0.8 * mine, yaw, g.paused ? 0 : dt, elemTint(e), tk, mine); if (tk && !e.chu) this.atk.fx(e, x, gh, z, yaw, 1.2, 1.5, cam, e === me);
+        const at = this.weakAt.get(e) ?? new THREE.Vector3(); if (a.bone(e, e.uid % 2 ? 'shinR' : 'shinL', at)) this.weakAt.set(e, at); if (e.chu?.s === 'drain' && !g.paused && Math.random() < dt * 14) this.burst(x + Math.cos(yaw) * 0.7, gh + 1.25, z + Math.sin(yaw) * 0.7, 0xb01820, 1, 0.5);
+        this.seen.set(e, { x, y: gh + 0.7 + g.chupas.lift(e), z, c: enemyCol(e) }); continue;
       }
       if (id === 'worm_swarm') {
         liveWorms.push(e);
@@ -3342,7 +3396,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         } else m.traverse((q) => { const c2 = ((q as THREE.Mesh).material as THREE.Material | undefined)?.userData.crippleU as { value: number } | undefined; if (c2 && c2.value) c2.value = 0; });
         this.seen.set(e, { x, y, z, c: BOSS_COL[id] ?? 0x8a3fd8 }); continue;
       }
-      const set = this.enemySets.get(id); let hf = 0, far: { parts: THREE.InstancedMesh[]; n: number } | null = null;
+      const set = this.enemySets.get(id); let hf = 0, hill: [number, number] | undefined, far: { parts: THREE.InstancedMesh[]; n: number } | null = null;
       if (set) { // t76: per-type GLB instancing
         if (set.n + (set.far?.n ?? 0) >= set.cap) continue;
         if (e.data.family === 'bloon') {
@@ -3357,7 +3411,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           const lod = set.far && (x - this.camera.position.x) ** 2 + (z - this.camera.position.z) ** 2 > CREATURE_FAR ** 2 ? set.far : set;
           if (lod.walk) lod.walk.setX(lod.n, ph);
           if (lod.atk) setBend(lod.atk, lod.n, tk && tk.pose); if (tk) this.atk.fx(e, x, gh, z, e === me ? this.bodyAng : e.ang, (set.box?.x ?? 1) * k, (set.box?.h ?? 1) * k, cam, e === me); // t257
-          if (wk) { lod.gait?.setX(lod.n, wk.g ?? 1); lod.step?.setXY(lod.n, 0, wk.D ?? 0); }
+          if (wk) { lod.gait?.setX(lod.n, wk.g ?? 1); D.updateMatrix(); const q = hill = ownSlope(this.foot.of(e, x, z, 0.4 * k, this.camera.position, dt), D.matrix); lod.step?.setXYZW(lod.n, 0, wk.D ?? 0, q[0], 1 + q[1]); } // t284
           if (lod.cripple) lod.cripple.setX(lod.n, e.legsBroken ? 1 : 0);
           far = lod === set ? null : set.far!;
         if (e.legsBroken) { D.position.y -= 0.08 * k; D.rotation.x += 0.1; D.rotation.z += Math.sin(ph * 0.5 + e.uid) * 0.09; D.updateMatrix(); } // t177: sag + hobble
@@ -3365,7 +3419,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         }
         D.updateMatrix(); if (id === 'warden' && (e.shield > 0 || this.shells3d)) { if (!this.shells3d) { this.shells3d = new Shells3d(this.scene); this.shells3d.begin(); } this.shells3d.put(e, D.matrix, D.scale.x, gh); } // t255
         const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
-        if (e.data.family === 'bug') { const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g); }
+        if (e.data.family === 'bug') { const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g, hill); }
         if (set.eyes) { const p = tk?.pose, B = set.box; if (p && B) { const c = Math.cos(p.front), s = Math.sin(p.front), y = 0.5 * B.h; D.matrix.multiply(ATKM.set(c, -s, 0, s * y + p.lean * B.x, s, c, 0, y - c * y, 0, 0, 1, 0, 0, 0, 0, 1)); } set.eyes.setMatrixAt(set.n + (set.far?.n ?? 0), D.matrix); } // t257: the eyes go with the head
         dst.n++; eg[id] = set.glb; continue;
       }
@@ -3393,11 +3447,17 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.falls.step(g.paused ? 0 : dt * g.speed, (f) => { const p = fallPose(f, S), y = standH(g.map, p.x, p.y), X = p.x * S, Z = p.y * S; if (g.isWaterAt(p.x, p.y)) this.impacts.puff(new THREE.Vector3(X, y + 0.2, Z), 0xdff3ff, 0.9, 0.9, 1.6); else { this.atk.fxs.step(X, y, Z, 2); this.vfx.mark('splash', X, y, Z, 0.6, 1.5, 9, 0.75, 0x4a5a9c); } this.burst(X, y + 0.3, Z, ICHOR.gargoyle, 8); g.noise('squash', p.x, p.y, { rate: 1.25 }); });
       this.falls3d?.sync(this.falls.list, g.paused ? 0 : dt, (x, y, z, burn) => { if (burn) this.riftFx.puff(x, y, z, 0x2a2622, 0.7, 0.9, 0.8); else this.burst(x, y, z, ICHOR.gargoyle, 1, 0.7); });
     }
+    if (this.downs.list.length || this.downs3d?.n) { // t282
+      this.downs.step(g.paused ? 0 : dt * g.speed * (g.slowT > 0 ? DEATH_TUNE.bossSlow.k : 1), (f, b) => { const s = this.downs3d?.spot(f, b); if (!s) return; const X = s.x / S, Y = s.z / S, big = f.id === 'boss_leviathan'; if (b.k === 'thud') g.shake(Math.max(0, b.r * (big ? 16 : 9) * (1 - Math.hypot(s.x - this.camera.position.x, s.z - this.camera.position.z) / (big ? 90 : 45)))); s.gh = standH(g.map, X, Y); beat3d(this.vfx, b, s, g.isWaterAt(X, Y), (x, y, z, c, n, sp) => this.burst(x, y, z, c, n, sp)); g.noise(BEAT_VOICE[b.k], X, Y, { k: Math.min(1, 0.45 + 0.6 * b.r), rate: big ? 0.8 : 1 }); });
+      this.downs3d?.sync(this.downs.list, g.paused ? 0 : dt, this.vfx, this.vm.quality === 'low');
+    }
     this.vWalls.length = this.vBombs.length = 0; this.shells3d?.end(g.paused ? 0 : dt);
     if (this.mender3d || g.menders.pulses.length || eg.mender) (this.mender3d ??= new Mender3d(this.scene)).sync(g, S, this.camera, (x, y) => standH(g.map, x, y), me); // t265
     if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
+    if (this.worldReady && g.map.terrain && this.gfx.on.steps) (this.steps3 ??= new StepDust(g, S, this.touch || this.vm.quality === 'low' ? 22 : 45, () => (PUD.on ? PUD.rain.value * 0.7 : 0), g.map.terrain.water)).update(g.paused ? 0 : dt, { x: this.camera.position.x, z: this.camera.position.z }, this.vfx, me, (o) => this.flyAt(o as Enemy | Unit)); // t277
     this.syncShade(me); this.charmRings(g); if (this.worldReady && g.map.terrain) (this.prints3 ??= new Tracks3d(g, this.scene, this.sunDir, this.touch || this.vm.quality === 'low' ? 28 : 45)).update(1 - 0.6 * g.dayMix.n); // treads, footprints, claw marks
     if (this.worldReady && g.map.terrain) { const c = this.camera.position, lean = this.touch || this.vm.quality === 'low'; g.brass.look(c.x / S, c.z / S, (lean ? 14 : 24) / S, me instanceof Unit && this.handGun(me) ? me : null); (this.casings ??= new Casings3d(g, this.scene, this.sunDir, lean)).update(this.camera, 1 - 0.55 * g.dayMix.n); } // t272
+    if (this.worldReady && g.map.terrain) (this.birds ??= new Gulls3d(g, this.scene, this.sunDir, this.touch || this.vm.quality === 'low')).update(this.camera, 1 - 0.8 * g.dayMix.n); // t276
     this.syncWeakspots(dt, live);
     // popped / killed since last frame -> burst of bits
     for (const [e, p] of this.seen) if (!live.has(e)) { this.seen.delete(e); if (!this.dyingUids.has(e.uid)) this.burst(p.x, p.y, p.z, p.c, e.data.boss ? 30 : 8); } // t107: kills already broke apart
@@ -3416,11 +3476,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
     if (this.bugMesh.instanceColor) this.bugMesh.instanceColor.needsUpdate = true;
-    this.armas.sweep(g, g.paused ? 0 : dt); // t269
+    this.armas.sweep(g, g.paused ? 0 : dt); this.chupas.sweep(g, g.paused ? 0 : dt); // t269, t289
     if (this.drakes3d || g.drakes.flames.length) (this.drakes3d ??= new Dragons3d(this.scene, () => this.vfx, S, (a, b) => standH(g.map, a, b), this.fewFx)).sweep(g, live, g.paused ? 0 : dt, this.camera.position, (e) => g.deaths.some((d) => d.uid === e.uid && !d.layer)); // t272
     this.wormKings.sweep(live, g.time, g.paused ? 0 : dt, (e) => g.deaths.some((d) => d.uid === e.uid && !d.layer)); this.wormSwarm.update(dt, g, S, liveWorms, elemTint);
     // towers
-    const tl = new Set<Tower>();
+    const tl = new Set<Tower>(), TF = (this.towersFar ??= new TowerFar(this.scene, this.vm.quality === 'high' ? TOWER_FAR.high : TOWER_FAR.other)); TF.begin(this.camera);
     for (const t of g.towers) {
       if (!t.alive) continue; tl.add(t); const m = this.towerModel(t); if (t.data.id === 'stone_wall') this.wreck3?.wall(t, m.root);
       m.root.visible = t === me ? !this.hideMe : !m.root.userData.far && !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
@@ -3432,8 +3492,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         else m.head.rotation.set(0, -a, k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
       } else m.head.rotation.y = 0;
       if (!m.veh) m.root.scale.setScalar((m.base ?? 1) * (t.t.visual.scale ?? 1));
+      const sg = m.veh ? undefined : m.root.userData.solid as string | undefined; if (sg) TF.put(sg, m, this.camera.position, m.root.visible, t === me); // t285
       m.fx?.update(g.paused ? 0 : dt); // t169: tier accents freeze while paused
     }
+    TF.end();
     for (const [t, m] of this.towerModels) if (!tl.has(t)) { this.scene.remove(m.root); this.towerModels.delete(t); }
     this.towerShadows(dt);
     this.syncPads(dt);
@@ -3493,7 +3555,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.rotation.set(0, -Math.atan2(p.vy, p.vx), Math.PI / 2); D.scale.set(0.16, 0.9, 0.16);
       D.updateMatrix(); this.acidMesh.setMatrixAt(na++, D.matrix); }
     this.acidMesh.count = na; this.acidMesh.instanceMatrix.needsUpdate = true;
-    (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y), this.isBug ? 0.3 : 1);
+    (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y), (this.isBug ? 0.3 : 1) * 0.6); // (t286: a haze; its thick heart is next)
+    if (!this.veil3d && !g.veils.list.length && smokeSoon(g)) veilSheet(160); else if (this.veil3d || g.veils.list.length) (this.veil3d ??= new Veil3d(this.scene, this.vm.quality === 'high')).update(g, S, this.camera, (x, y) => standH(g.map, x, y), this.isBug ? 0.35 : 1, g.light === 'night' ? 0.42 : 1);
     let nq = 0;
     for (const pl of g.acidPools) { if (nq >= 48) break; const k = Math.min(1, (pl.dur - pl.t) / 0.6); D.position.set(pl.x * S, standH(g.map, pl.x, pl.y) + 0.06, pl.y * S); D.rotation.set(0, 0, 0); D.scale.set(pl.r * S * k, 1, pl.r * S * k); D.updateMatrix(); this.poolMesh.setColorAt(nq, POOL_C[pl.look ?? 'acid']); this.poolMesh.setMatrixAt(nq++, D.matrix); }
     if (this.poolMesh.instanceColor) this.poolMesh.instanceColor.needsUpdate = true; this.poolMesh.count = nq; this.poolMesh.instanceMatrix.needsUpdate = true;
@@ -3542,7 +3605,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.bitMesh.setMatrixAt(nbits, D.matrix); this.bitMesh.setColorAt(nbits++, b.c);
     }
     if (this.bits.length > 400) this.bits = this.bits.filter((b) => b.life > 0);
-    this.wreck3?.update(this.g.paused ? 0 : dt); if (this.holes3 && this.holesV !== this.g.craters.ver) { this.holesV = this.g.craters.ver; this.grass?.redo(); } this.holes3?.update(); this.phys?.step(dt); this.deathParts.update(dt);
+    this.wreck3?.update(this.g.paused ? 0 : dt); if (this.holes3 && this.holesV !== this.g.craters.ver + this.g.tunnels.ver) { this.holesV = this.g.craters.ver + this.g.tunnels.ver; this.grass?.redo(); } this.holes3?.update(); this.bores3?.update(); this.phys?.step(dt); this.deathParts.update(dt);
     this.bitMesh.count = nbits; this.bitMesh.instanceMatrix.needsUpdate = true; if (this.bitMesh.instanceColor) this.bitMesh.instanceColor.needsUpdate = true;
     // range ring
     const r = this.rangePx() * S; this.ring.visible = r < 15 && !this.spec; // t55/t171: a wide ring floats over lower ground and reads as a cyan line across the horizon -> only short ranges
@@ -3601,7 +3664,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       } else { turn = w.T; len = w.len ?? 0; }
       ph = w.ph; g = w.g;
     }
-    for (const im of t.parts) im.setMatrixAt(t.n, M); t.walk.setX(t.n, ph); t.gait.setX(t.n, g); t.step.setXY(t.n, turn, len); t.n++; return true;
+    for (const im of t.parts) im.setMatrixAt(t.n, M); t.walk.setX(t.n, ph); t.gait.setX(t.n, g); { const q = u && t.skel ? ownSlope(this.foot.of(u, x * S, y * S, 0.4, this.camera.position, dt), M) : null; t.step.setXYZW(t.n, turn, len, q ? q[0] : 0, q ? 1 + q[1] : 1); } t.n++; return true;
   }
   private unitYaw(u: Unit, dt: number) {
     let r = this.yaws.get(u); if (!r) { r = { a: u.manual?.aim ?? (u.facing > 0 ? 0 : Math.PI), x: u.x, y: u.y }; this.yaws.set(u, r); }
@@ -3744,7 +3807,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   /** t237: a monster's attacks as cards: what to press, and what it does. */
   private attackHtml(mon: ReturnType<typeof ovMonster>) {
     const card = (n: number, keys: string, padKey: string, icon: string, name: string) => `<button data-bug="${n}"><span class="k">${keys.split(' ').map((k) => `<kbd>${k}</kbd>`).join('')}<kbd class="pad">${padKey}</kbd></span><em>${icon}</em><b>${name}</b><i></i><u></u></button>`;
-    return (this.touch ? '' : card(0, 'Click', 'RT', mon.fly ? '💣' : mon.hit ? '🔨' : '🦷', mon.hit ?? (mon.fly ? 'Drop a bomb' : 'Bite'))) + card(1, mon.fly ? 'Q' : 'Q Space', 'Ⓐ', mon.icons[0], mon.ability) + (mon.ability2 ? card(2, 'R', 'Ⓧ', mon.icons[1]!, mon.ability2) : '') + (mon.ability3 ? card(3, 'F', 'Ⓨ', mon.icons[2]!, mon.ability3) : '');
+    return (this.touch ? '' : card(0, 'Click', 'RT', mon.fly ? (mon.hit ? '☄️' : '💣') : mon.hit ? '🔨' : '🦷', mon.hit ?? (mon.fly ? 'Drop a bomb' : 'Bite'))) + card(1, mon.fly ? 'Q' : 'Q Space', 'Ⓐ', mon.icons[0], mon.ability) + (mon.ability2 ? card(2, 'R', 'Ⓧ', mon.icons[1]!, mon.ability2) : '') + (mon.ability3 ? card(3, 'F', 'Ⓨ', mon.icons[2]!, mon.ability3) : '');
   }
   private weakCall(text: string, color: string) {
     if (!this.wsCall) { const d = document.createElement('div'); d.id = 'ps-weak'; d.style.cssText = 'position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);pointer-events:none;font:900 22px/1 Fredoka,sans-serif;letter-spacing:1px;text-shadow:0 2px 4px #000,0 0 10px rgba(255,180,40,.8);transition:opacity .25s;z-index:7'; this.root.appendChild(d); this.wsCall = d; }
@@ -3807,7 +3870,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const id = b.dataset.ab as AbilityId, left = o instanceof Tower ? Math.max(0, o.abilityCd) : o.squad.abilityCd[id] ?? 0, tot = o instanceof Tower ? o.abilityMax : ABILITIES[id].cooldown ?? 1;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
-    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? 'drop bombs' : ovMonster(this.obj.data.id).hit?.toLowerCase() ?? 'bite'} · E/Tab: tactical map` : `Click to aim & ${this.melee.on ? 'swing' : 'fire'}${this.ovr ? '' : ' · Esc/E to exit'}`;
+    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? (this.obj.data.id === 'boss_dragon' ? 'throw fire' : 'drop bombs') : ovMonster(this.obj.data.id).hit?.toLowerCase() ?? 'bite'} · E/Tab: tactical map` : `Click to aim & ${this.melee.on ? 'swing' : 'fire'}${this.ovr ? '' : ' · Esc/E to exit'}`;
     if (this.el.veh) {
       let t = '';
       if (o instanceof Unit && !o.isWorker) {
@@ -3838,10 +3901,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const sw = q('tsword'); show(sw, (bl || this.melee.canDraw || this.melee.bayonet) && !building); put(sw, this.melee.bayonet ? '🗡<small>STAB</small>' : kn ? '💥<small>BASH</small>' : bl ? '🔫<small>GUN</small>' : '🗡<small>SWORD</small>');
     bd?.classList.toggle('on', building);
     const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null; myDowned?: () => { reviver: number } | null } | null, st = ov?.myStation?.(), dn = ov?.myDowned?.();
-    const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : st.id === 'gear' ? '🧰 Change character' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
+    const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : st.id === 'gear' ? '🧰 Change character' : st.id === 'tunnel' ? `⛏ Tunnel ${ovStation('tunnel')!.cost} ★` : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
-    const f = this.el.fire, mon = this.isBug ? ovMonster(this.obj.data.id) : null, fl = mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : building ? this.build!.verb : this.melee.on ? (this.melee.hammer ? 'SWING' : 'SLASH') : this.old?.arm === 'bow' ? 'DRAW' : this.old?.arm === 'dart' ? 'THROW' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
+    const f = this.el.fire, mon = this.isBug ? ovMonster(this.obj.data.id) : null, fl = mon ? (mon.fly ? (mon.hit ? 'FIRE' : 'BOMB') : mon.hit ? 'CLUB' : 'BITE') : building ? this.build!.verb : this.melee.on ? (this.melee.hammer ? 'SWING' : 'SLASH') : this.old?.arm === 'bow' ? 'DRAW' : this.old?.arm === 'dart' ? 'THROW' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
   }
   private drawMini() {
     const c = this.mini.getContext('2d'); if (!c) return;
@@ -3868,7 +3931,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     c.fillStyle = '#fff'; for (const t of g.towers) if (t.alive) c.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
-    for (const e of g.enemies) if (e.alive && !e.data.mirror) { /* t270: you have to look for that one */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
+    for (const e of g.enemies) if (e.alive && !e.data.mirror && (!e.veil || this.isBug)) { /* t270: you have to look for that one; t286: and for whoever is in the Beekeeper's smoke */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
     c.fillStyle = '#ff7ae6'; for (const e of g.allies) if (e.alive) c.fillRect(e.x * k - 1.5, e.y * k - 1.5, 3, 3);
     const gs = (g.overrun as unknown as Overrun | null)?.stations.find((s) => s.id === OV_GEAR.id); if (gs) { c.fillStyle = OV_GEAR.color; c.strokeStyle = '#071626'; c.lineWidth = 1; c.beginPath(); c.rect(gs.x * k - 3.5, gs.y * k - 3.5, 7, 7); c.fill(); c.stroke(); }
     // t143: the supply drop (pulsing) and the Hive Brute
@@ -3896,7 +3959,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
   }
   /** t240: how far the camera rises over the back of the monster you play. */
-  private liftM(far = this.specD) { return this.isBug ? this.body.h * (this.isFly ? 0.3 : 0.2) * Math.min(1, this.specD / Math.max(0.1, far)) : 0; }
+  private liftM(far = this.specD) { return this.isBug ? this.body.h * (this.isFly ? (this.obj.data.id === 'boss_dragon' ? 0.72 : 0.3) : 0.2) * Math.min(1, this.specD / Math.max(0.1, far)) : 0; }
   aimNearest(): boolean {
     const o = this.obj, r = this.rangePx() * 1.2;
     if (this.isBug) {
@@ -3914,7 +3977,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // it doesn't grow into a net up close; a thumb gets more than a mouse). Anything further off is a miss.
     const tol = this.touch ? AIM_ASSIST.touch : pad.active ? AIM_ASSIST.pad : AIM_ASSIST.mouse, wide = (t: number) => Math.min(AIM_ASSIST.maxM, t * tol * (1 - 0.5 * this.adsK));
     for (let pass = 0; pass < 2 && !best; pass++) for (const e of this.isBug ? [] : this.g.enemies) {
-      if (!e.alive || e === this.obj || (e.data.mirror && !this.g.mirrors.still(e))) continue; // (t270: shots go through one that isn't being looked at)
+      if (!e.alive || e === this.obj || (pass && !seen(e, this.obj)) || (e.data.mirror && !this.g.mirrors.still(e))) continue; // (t286: no help with the aim into thick smoke) // (t270: shots go through one that isn't being looked at)
       const c = this.v2.set(e.x * S, this.ey(e), e.y * S), r = enemyR(e) * (e.data.boss || e.data.id === 'moab' ? 1.3 : 1.25);
       { const ex = c.x - ro.x, ez = c.z - ro.z, d = Math.hypot(ex, ez); if (hh > 0.35 && d < r * 1.4 && ex * rd.x + ez * rd.z < d * hh * 0.45) continue; } // t211: right up against your back or side is not in front of you
       // t177 weakspots: ground mobs are picked along their whole drawn body (a vertical capsule from the feet to the head),
@@ -3960,6 +4023,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       h = (set?.top ?? BUG_TOP[e.data.id] ?? 1) * k;
     }
     if (e.data.roller) h = (ARMA_TOP + (ARMA_BALL - ARMA_TOP) * this.armas.curl(e)) * (e.ov.brute ? 1.6 : 1); // t269
+    if (e.data.prowler) h = CHUPA_TOP; // t289
     h = Math.max(0.5, h * (e.scaleMul || 1));
     return { gy, y0: gy + h * 0.12, y1: gy + h * 0.97, h };
   }
@@ -4065,9 +4129,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
 
   private release() {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
-    this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.drakes3d?.dispose(); this.introOver(); this.armas?.dispose(); this.melee?.dispose();
+    this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.drakes3d?.dispose(); this.introOver(); this.armas?.dispose(); this.chupas?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    freeChunks(); stopMapSynth(this.msMine); this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    freeChunks(); stopMapSynth(this.msMine); this.seaMirror?.dispose(); this.seaMirror = null; this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.bores3?.dispose(); this.bores3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();

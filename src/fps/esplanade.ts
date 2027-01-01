@@ -7,13 +7,14 @@
 // =============================================================================
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
+import { GATE, onBridge } from './morroGate';
 
 type P2 = [number, number];
 /** Map px (El Morro: 0.125 m/px). Promenade centre line + width (m), forecourt circle, moat walk. */
 export const ESPLANADE = {
   promenade: { pts: [[0, 1455], [520, 1508], [1000, 1548], [1480, 1575], [1812, 1584]] as P2[], w: 6.0 },
   forecourt: { c: [1900, 1562] as P2, r: 12.0 },
-  bridge: { pts: [[1990, 1588], [2140, 1597], [2296, 1607]] as P2[], w: 3.6 },
+  /** from the forecourt to the stone bridge (morroGate.ts) */ bridge: { pts: [[1974, GATE.y], [GATE.x0 + 4, GATE.y]] as P2[], w: 5 },
   kites: [[900, 1250], [1300, 1900], [600, 1750], [1500, 1350]] as P2[],
   /** green park benches seen on the aerial: a ring of four on the lawn + a few along the promenade (x, y, yaw toward the seat front) */
   benchRing: { c: [1205, 1402] as P2, r: 5.6, n: 4, a0: 0.55 },
@@ -22,6 +23,7 @@ export const ESPLANADE = {
 
 /** t208: is this map point on El Morro's paved promenade, forecourt or moat walk (kerbs included)? No grass blades there. */
 export function onPromenade(x: number, y: number, S: number): boolean {
+  if (onBridge(x, y)) return true;
   const E = ESPLANADE; if (Math.hypot(x - E.forecourt.c[0], y - E.forecourt.c[1]) * S < E.forecourt.r + 0.5) return true;
   for (const { pts, w } of [E.promenade, E.bridge]) for (let i = 1; i < pts.length; i++) {
     const [ax, ay] = pts[i - 1], dx = pts[i][0] - ax, dy = pts[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));

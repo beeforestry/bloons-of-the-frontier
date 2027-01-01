@@ -1,6 +1,7 @@
 import { COVER } from '../data/props';
 import { WEB } from '../game/webs';
 import { VINE } from '../game/vines';
+import { HELD_PACE } from '../game/chupa';
 import { scaledRange } from '../core/scale';
 // =============================================================================
 // UNITS (Halo-Wars-style troops) + WORKER UNIT (Farmhand)
@@ -97,7 +98,7 @@ export class Unit implements Buffable {
   /** t202: in a Beekeeper's smoke: attacks slower. */
   smokedT = 0; smokeSlow = 0; smokeBurn = 0;
   /** t217: held by the Weaver's web (kept fresh while it is), and how long it can't be hooked again. */
-  webbedT = 0; webFreeT = 0; /** t272: stunned by the dragon's roar (s) */ dazeT = 0; /** t244: wading through Bramblehead's vines */ vineT = 0;
+  webbedT = 0; webFreeT = 0; /** t272: stunned by the dragon's roar (s) */ dazeT = 0; /** t244: wading through Bramblehead's vines */ vineT = 0; /** t289: a Chupacabra has hold of it; how long none may spring at it again */ heldT = 0; chuFreeT = 0;
   specialT: number;
   attackAnim = 0;
   facing = 1;
@@ -178,7 +179,7 @@ export class Unit implements Buffable {
   /** t240: the monster that last hurt it, and when; whose smoke it breathes */ lastFoe: import('./Enemy').Enemy | null = null; foeAt = -99; smoker: import('./Enemy').Enemy | null = null;
   private leeched = 0; private leechAt = 0;
   takeDamage(g: Game, n: number, by?: HurtBy): number {
-    if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient || g.time < this.safeUntil) return 0; // collectors are immune + untargetable
+    if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient || g.time < this.safeUntil || (by?.e && g.tunnels.apart(by.e, this))) return 0; // collectors are immune + untargetable
     const K = g.overrun?.foeHit ? OV_FOE : 1; if (g.overrun?.foeHit) n = g.overrun.foeHit(n, by?.e);
     const raw = n; if (by && this.mel && (n = g.melee.guard(this, n / K, by) * K) <= 0) return 0; // t231: the shield keeps its own scale, health is what grew
     if (by?.slay && n > raw * 0.99) n = this.data.vehicle ? n * 3 : 1e6;
@@ -252,7 +253,8 @@ export class Unit implements Buffable {
     if (this.rocketT > 0) this.rocketT -= dt; if (this.swapT > 0) this.swapT -= dt; if (this.rocketAnim > 0) this.rocketAnim -= dt;
 
     if (this.dazeT > 0) { this.dazeT -= dt; if (!this.manual) return; } // t272
-    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1) * (this.vineT > 0 && !this.data.flies ? VINE.slow : 1) * (this.smokedT > 0 ? SMOKE.move : 1);
+    if (this.heldT > 0 && !this.manual) return; // t289: pinned down, no moving and no shooting
+    const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.heldT > 0 ? HELD_PACE : 1) * (this.webbedT > 0 ? 1 - WEB.slow : 1) * (this.vineT > 0 && !this.data.flies ? VINE.slow : 1) * (this.smokedT > 0 ? SMOKE.move : 1);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
     this.bowT = 0; this.stab = null; this.pull = false;
     if (this.mel) { if (g.isClient) g.melee.glide(this, dt); else g.melee.rest(this); }
@@ -363,7 +365,7 @@ export class Unit implements Buffable {
     if (L > 0.05) {
       // t55: walk at the same metres/second on every map (El Morro is 0.125 m/px vs 0.05 elsewhere)
       const k = (Math.min(1, L) / L) * speed * this.pkSpeed * (m.sprint && !m.fire && !this.data.vehicle ? SPRINT_MUL : 1) * dt * Math.min(1, 0.05 / (g.map.mpp ?? 0.05)), nx = this.x + m.mx * k, ny = this.y + m.my * k;
-      const ok = (x: number, y: number) => this.data.flies ? g.inAir(x, y) : g.walkable(x, y, this.x, this.y) && !g.vines.blocks(x, y, this.x, this.y) && !g.footRule?.(this, this.x, this.y, x, y);
+      const ok = (x: number, y: number) => this.data.flies ? g.inAir(x, y) : g.walkable(x, y, this.x, this.y) && !g.vines.blocks(x, y, this.x, this.y) && !g.tunnels.wall(this, x, y) && !g.footRule?.(this, this.x, this.y, x, y);
       if (ok(nx, ny)) { this.x = nx; this.y = ny; } else if (nx !== this.x && ok(nx, this.y)) this.x = nx; else if (ny !== this.y && ok(this.x, ny)) this.y = ny;
       this.moving = true;
   }

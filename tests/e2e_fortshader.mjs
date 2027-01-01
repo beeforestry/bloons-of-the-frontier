@@ -36,6 +36,8 @@ const run = async (map, meshName) => {
   const inFp = await pg.waitForFunction((n) => !!window.__possess?.cur?.scene.getObjectByName(n), meshName, { timeout: 90000 }).then(() => true, () => false);
   check(inFp, `first person with the ${meshName} mesh loaded`);
   if (inFp) {
+    // the program is made when the mesh is first drawn: on a busy machine that can take a while longer than the mesh itself
+    await pg.waitForFunction((n) => { const P = window.__possess?.cur; let mat = null; P?.scene.getObjectByName(n)?.traverse((o) => { if (!mat && o.isMesh) mat = o.material; }); return !!mat && !!P.renderer.properties.get(mat).currentProgram; }, meshName, { timeout: 60000, polling: 500 }).catch(() => {});
     await pg.waitForTimeout(3000);
     const r = await E((n) => {
       const P = window.__possess.cur, gl = P.renderer.getContext(); let mat = null;

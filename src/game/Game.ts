@@ -7,8 +7,9 @@ import { Webs } from './webs';
 import { Vines } from './vines';
 import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
-import { Menders } from './mender';
+import { Menders } from './mender'; import { Veils } from './veil';
 import { Rollers } from './roller';
+import { Chupas } from './chupa';
 import { Drakes } from './dragon';
 import { Mirrors } from './mirror';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
@@ -21,8 +22,11 @@ import { toVec, type MapDef, resolveMap, DEFAULT_MAP } from '../data/maps';
 import { footprintNear } from '../data/osmBlocks';
 import { Blocks } from './blocks';
 import { Craters } from './craters';
+import { Tunnels } from './tunnels';
+import { TUNNEL } from '../data/tunnels';
 import { Tracks } from './tracks';
 import { Brass } from './casings';
+import { Gulls } from './gulls';
 import { Crowds } from './crowd';
 import { FUSION, canFuseType, fusionFee } from '../data/fusion';
 import { TOWERS, towerById } from '../data/towers';
@@ -42,7 +46,7 @@ import { ENEMIES } from '../data/enemies';
 import { buildWaves } from '../data/waves';
 import { DIFFICULTIES, applyCostMul, type Difficulty } from '../data/difficulty';
 import { groundH, standH } from '../data/terrain';
-import { pickTarget, setHQ } from '../systems/TargetingSystem';
+import { pickTarget, seen, setHQ } from '../systems/TargetingSystem';
 import { PathSystem } from '../systems/PathSystem';
 import { SHORTCUT, Shortcut, routeThrough, segDistance, type ShortcutDef } from '../systems/Shortcuts';
 import { PlacementSystem, type Cell, type Spot } from '../systems/PlacementSystem';
@@ -96,7 +100,7 @@ export type Sfx3dName = FpSfxName | 'creak' | 'lap' | 'pop' | 'splat' | 'explosi
 /** lift = metres over the ground, own = your own weapon (first person plays that by itself), k = louder or softer, rate = higher or lower. */
 export interface NoiseOpts { lift?: number; own?: boolean; k?: number; rate?: number }
 export type AmbientKind = 'morro' | 'cabras';
-export type SfxName = 'select' | 'command' | 'fire' | 'laser' | 'rail' | 'pop' | 'splat' | 'explosion' | 'ability' | 'mac' | 'coin' | 'orb' | 'upgrade' | 'error' | 'fuse' | 'emp' | 'hypno' | 'boss' | 'smash' | 'zap' | 'wave' | 'victory' | 'defeat' | 'radioCall' | 'radioPulse' | 'radioLock';
+export type SfxName = 'select' | 'command' | 'fire' | 'laser' | 'rail' | 'pop' | 'splat' | 'explosion' | 'ability' | 'mac' | 'coin' | 'orb' | 'upgrade' | 'error' | 'fuse' | 'emp' | 'hypno' | 'boss' | 'smash' | 'zap' | 'wave' | 'victory' | 'defeat' | 'radioCall' | 'radioPulse' | 'radioLock' | 'tick';
 export interface Strike { kind: 'mac' | 'heal' | 'nuke'; x: number; y: number; ang: number; t: number; hit: Set<number>; segs: number; owner?: number; /** nuke: the ship, where it stood, who it is meant for, its damage and how far the blast has got (px) */ nuke?: { tw: Tower; x: number; y: number; at: Enemy; dmg: number; r: number }; /** MAC: the exact aimed point (clears terrain there even when the sweep snaps to a lane). */ aim?: Vec }
 export interface Decal { x: number; y: number; r: number; ang: number; t: number }
 
@@ -243,7 +247,7 @@ export class Game {
   /** Which blocks of every wall and structure still stand. */
   readonly blocks: Blocks;
   /** Holes that heavy explosions left in the ground. */
-  readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this); /** t272: spent cartridge cases, only to look at */ readonly brass = new Brass(this);
+  /** t288 */ readonly tunnels = new Tunnels(this); readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this); /** t272: spent cartridge cases, only to look at */ readonly brass = new Brass(this); /** t276: seabirds, only to look at */ readonly gulls = new Gulls(this);
   /** Keeps big groups from standing in each other. */
   readonly crowds = new Crowds(this);
   /** t80: parked world vehicles (enter / exit with F in first person). */
@@ -342,7 +346,7 @@ export class Game {
   /** Client mirror: true only while applying a host snapshot (allows entity creation). */
   syncing = false;
   /** Network hooks: client actions become commands, the host reports events (pings, combos, telegraphs). */
-  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2 | 3 | 4) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; /** t272: the dragon too */ onDrake?: (e: Enemy) => void; /** t269: an armadillo began something else */ onRoll?: (e: Enemy) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
+  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2 | 3 | 4) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; /** t272: the dragon too */ onDrake?: (e: Enemy) => void; /** t269: an armadillo began something else */ onRoll?: (e: Enemy) => void; /** t289 */ onChu?: (e: Enemy) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
   get isClient() { return this.net === 'client'; }
   /** t214: swords, shields and what they stop */
   readonly melee = new Melee(this);
@@ -521,7 +525,7 @@ export class Game {
   }
   /** Explosive damage chips terrain, breaks walls and structures and, when heavy, digs a crater. */
   private blastTerrain(x: number, y: number, r: number, dmg: number) {
-    this.blocks.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg);
+    this.blocks.blast(x, y, r, dmg); this.tunnels.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg); if (dmg >= TUNNEL.joinDmg) { const c = this.craters.at(x, y); if (c) this.tunnels.join(c); } this.veils.blast(x, y, r);
     for (const o of [...this.obstacles]) if (dist(o, { x, y }) < r + 40) o.blast(this, dmg);
   }
   garrisonables(): Garrisonable[] { return [...this.towers.filter((t) => t.alive && t.gSlots() > 0 && !t.disabled), ...this.envs.filter((e) => e.gOpen())]; }
@@ -625,7 +629,7 @@ export class Game {
     if (s.t < NUKE.fall) { if (n.at.alive && s.t < NUKE.fall - 0.35) { const k = Math.min(1, dt * 6); s.x += (n.at.x - s.x) * k; s.y += (n.at.y - s.y) * k; } return; } // it follows its target almost to the end
     if (!s.segs) {
       s.segs = 1; const R = NUKE.core * SCALE.range; this.curOwner = s.owner ?? 0;
-      this.shake(SHAKE_CAP); this.shock(s.x, s.y, R * 3.2, 1.1); this.noise('nuke', s.x, s.y); this.sfx('explosion', s.x, s.y);
+      this.shake(SHAKE_CAP); this.shock(s.x, s.y, R * 3.2, 1.1); this.noise('nuke', s.x, s.y); this.gulls.blast(s.x, s.y, R * 3.2); this.sfx('explosion', s.x, s.y);
       this.blastTerrain(s.x, s.y, R * 0.6, 999);
       if (!this.isWaterAt(s.x, s.y)) this.decals.push({ x: s.x, y: s.y, r: R * 0.55, ang: Math.random() * 6, t: 0 });
     }
@@ -732,7 +736,7 @@ export class Game {
     // sturdier converts: tiny bloons get a hypno HP floor, still converted at FULL health
     e.maxHp = Math.max(e.maxHp, Math.round(30 + 40 * power));
     e.hp = Math.max(e.hp, e.maxHp * share); if (share >= 1) { e.shield = e.maxShield; e.shieldDown = false; } else e.shield = 0;
-    e.stunT = 0; e.slowT = 0; e.blockedBy = null; e.atBase = false; e.leapAnim = null; e.roll = null; this.webs.release(e);
+    e.stunT = 0; e.slowT = 0; e.blockedBy = null; e.atBase = false; e.leapAnim = null; e.roll = null; this.chupas.drop(e); this.webs.release(e);
     if (boss) {
       e.charmT = CHARM_BOSS_S; this.shake(12); this.sfx('boss', e.x, e.y); this.toast(`🌀 ${e.data.name} is on your side now!`, '#ff7ae6');
       if (!e.hunt) { this.res.add(e.data.bounty * this.bountyMul); this.stats.kills++; if (e.data.bossKit) this.stats.bossKills++; if (e.data.scrap) this.spawnPickup(e.x, e.y, e.data.scrap, 'scrap'); } // as good as beaten
@@ -764,7 +768,7 @@ export class Game {
     for (const u of this.units) if (u.alive && u.dropT <= 0 && !u.isWorker && dist2(u, p) <= r2) u.takeDamage(this, dmg, { x: p.x, y: p.y, k: 'blast' });
     for (const b of this.barriers) if (b.alive && dist2(b, p) <= r2) b.takeDamage(this, dmg);
     for (const b of this.buildings) if (b.alive && dist2(b, p) <= (r + 40) ** 2) b.takeDamage(this, dmg * 0.5);
-    this.blocks.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg);
+    this.blocks.blast(x, y, r, dmg); this.tunnels.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg); if (dmg >= TUNNEL.joinDmg) { const c = this.craters.at(x, y); if (c) this.tunnels.join(c); }
   }
   /** Phase-2 boss attack on the player's defenses. Returns false if nothing in reach. */
   bossAttack(e: Enemy): boolean {
@@ -839,7 +843,7 @@ export class Game {
   recordCombat(e: Parameters<CombatQueue['push']>[0]) { this.combatFx?.push(e, this.time); }
   /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
   fxTap: Effect[] | null = null;
-  fx(e: Effect) { e.t = 0;
+  fx(e: Effect) { e.t = 0; if (e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast') this.gulls.blast(e.x, e.y, e.r ?? 0);
     if (this.combatFx && e.kind === 'beam' && e.shot && e.x2 != null && e.y2 != null && !(e as Effect & { jag?: number }).jag)
       this.combatFx.push({ type: 'beam', x: e.x, y: e.y, x2: e.x2, y2: e.y2, kind: '', color: hexColor(e.color), dur: e.dur, width: e.width ?? 2, hit: e.ix != null && e.iy != null, hitX: e.ix, hitY: e.iy }, this.time);
     if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || e.kind === 'acid' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
@@ -1076,7 +1080,7 @@ export class Game {
       if (o instanceof Unit || (o instanceof Enemy && o.stunT <= 0)) { // t240: a guest's monster too: its bites landed where the host thought it was, metres off
         // t199: a co-op guest walks on the guest's own machine, where the walls are; walking a second copy here let it drift through them and then snap the guest there
         const at = ctl.at;
-        if (at && !this.isClient && pid !== 0 && Number.isFinite(at[0]) && Number.isFinite(at[1]) && Math.hypot(at[0] - o.x, at[1] - o.y) < 60 && (o instanceof Unit && o.data.flies ? this.inAir(at[0], at[1]) : this.walkable(at[0], at[1], o.x, o.y))) { o.x = at[0]; o.y = at[1]; }
+        if (at && !this.isClient && pid !== 0 && !(o instanceof Enemy && o.chu) && Number.isFinite(at[0]) && Number.isFinite(at[1]) && Math.hypot(at[0] - o.x, at[1] - o.y) < 60 && (o instanceof Unit && o.data.flies ? this.inAir(at[0], at[1]) : this.walkable(at[0], at[1], o.x, o.y))) { o.x = at[0]; o.y = at[1]; }
       }
     } else {
       if (o instanceof Unit && o.manual) { o.aimed = o.manual.aim; o.aimedT = this.time; o.lampOff = o.manual.lamp === false; } // it keeps facing that way, flashlight as it was
@@ -1281,7 +1285,7 @@ export class Game {
   /** Versus host controller (cards, threat energy, spells, telegraphs, Boss Push); null otherwise. */
   versus: { update(g: Game, dt: number): void } | null = null;
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
-  overrun: { me?: { unit?: Unit | null; enemy?: Enemy | null } | null; unitBody?(u: Unit): number; /** t258: the turrets woke it: false = not now */ callLeviathan?(): boolean; rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; botUnit?(u: Unit): boolean; levelStep?(x0: number, y0: number, x: number, y: number): boolean; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
+  overrun: { me?: { unit?: Unit | null; enemy?: Enemy | null } | null; unitBody?(u: Unit): number; /** t258: the turrets woke it: false = not now */ /** t275 */ dragons?: { begin(e: Enemy): void }; callLeviathan?(): boolean; rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; botUnit?(u: Unit): boolean; levelStep?(x0: number, y0: number, x: number, y: number): boolean; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
     pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number; bot?: boolean } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: import("../overrun/balloons").Balloons; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
@@ -1312,6 +1316,7 @@ export class Game {
    *  t240: they also walk slower, cannot heal and lose `burn` of their full health a second. `by` = who laid it. */
   smokeClouds: { x: number; y: number; r: number; t: number; dur: number; last: number; slow: number; acc: number; burn: number; by?: Enemy; /** t236: from a charmed Beekeeper: it slows the hive */ mine?: boolean }[] = [];
   smokeCloud(x: number, y: number, r: number, dur: number, last: number, slow: number, mine = false, by?: Enemy) {
+    if (by && !mine) this.veils.lay(x, y, by); // t286
     const burn = mine ? SMOKE.mineBurn : by && by.turnedBy >= 0 ? SMOKE.burn : by?.hunt ? SMOKE.wildBurn : SMOKE.laneBurn;
     if (by) {
       const own = this.smokeClouds.filter((c) => c.by === by && c.dur - c.t > 1.3), old = own.find((c) => dist2(c, { x, y }) < (r * SMOKE.join) ** 2);
@@ -1327,8 +1332,10 @@ export class Game {
   vines = new Vines(this);
   /** t265: Mender Beetles' pulses. */
   menders = new Menders(this);
+  /** t286: the thick heart of a Beekeeper's smoke, and who is hidden in it. */
+  veils = new Veils(this);
   /** t269: Boulder Armadillos: their shell and their roll. */
-  rollers = new Rollers(this); /** t272 */ drakes = new Drakes(this);
+  rollers = new Rollers(this); /** t289 */ chupas = new Chupas(this); /** t272 */ drakes = new Drakes(this);
   /** t270: the Mirror Stalker: a player's double that moves only while they look away. */
   mirrors = new Mirrors(this);
   /** t268: one bonus out of three after every fifth wave */
@@ -1437,7 +1444,7 @@ export class Game {
   rocketMark(u: Unit, L: Launcher, any = false): Enemy | null {
     const R = u.range(this, L.range); let best: Enemy | null = null, bs = 0;
     for (const e of this.enemies) {
-      if (!e.alive || !e.targetable || e.ally || dist2(e, u) > (R + e.data.radius) ** 2) continue;
+      if (!e.alive || !e.targetable || e.ally || !seen(e, u) || dist2(e, u) > (R + e.data.radius) ** 2) continue;
       let pack = 0; for (const o of this.enemies) if (o.alive && !o.ally && dist2(o, e) <= (L.splash + o.data.radius) ** 2) pack++;
       const big = !!e.data.boss || !!e.data.heavy || !!e.data.armored || e.hp >= ROCKET.worthHp * (this.overrun ? 7 : 1);
       if (!any && !big && pack < ROCKET.worthN) continue;
@@ -2199,7 +2206,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt); this.brass.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.veils.step(dt); this.webs.step(dt); this.chupas.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tunnels.step(dt); this.tracks.step(dt); this.brass.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

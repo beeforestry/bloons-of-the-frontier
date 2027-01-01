@@ -6,7 +6,7 @@
 // =============================================================================
 import type { Game, PingKind } from '../game/Game';
 import type { Sync } from '../net/Sync';
-import { CARDS, SPELLS, TE_MAX, ECO_MAX } from '../net/Versus';
+import { BROOD, CARDS, SPELLS, TE_MAX, ECO_MAX, broodGain } from '../net/Versus';
 import { PCOLORS, PNAMES } from '../core/players';
 import { callOf } from '../net/names';
 
@@ -66,7 +66,7 @@ export class NetHud {
     const v = this.vs; if (!v) return;
     const role = s.localRole;
     const head = v.phase === 'battle' ? `⏳ ${fmtT(v.timer)}` : v.phase === 'push' ? '💀 FINAL BOSS PUSH' : v.winner === 'defender' ? '🛡 Defender wins' : '🦠 Invader wins';
-    this.bar.innerHTML = `<span class="mp-chip" style="--pc:${PCOLORS[v.def]}"><i></i>🛡 ${nick(v.def)}${role === 'defender' ? ' (you)' : ''}</span><span class="vs-timer" id="vs-timer">${head}</span><span class="mp-chip" style="--pc:#d86bff"><i></i>🦠 ${nick(v.inv)}${role === 'invader' ? ' (you)' : ''} · ${Math.floor(v.te)} TE</span>`;
+    this.bar.innerHTML = `<span class="mp-chip" style="--pc:${PCOLORS[v.def]}"><i></i>🛡 ${nick(v.def)}${role === 'defender' ? ' (you)' : ''}</span><span class="vs-timer" id="vs-timer">${head}</span><span class="mp-chip" style="--pc:#d86bff"><i></i>🦠 ${nick(v.inv)}${role === 'invader' ? ' (you)' : ''} · ${Math.floor(v.te)} TE${v.brood > 0.005 ? ` <em class="brood" title="Attacks sent early raise the Invader's income for the rest of the match">🥚 +${v.brood.toFixed(2)}/s</em>` : ''}</span>`;
     if (role === 'invader') this.paintInvader();
   }
   // ------------------------------------------------------------------ invader
@@ -84,14 +84,16 @@ export class NetHud {
   private paintInvader(force = false) {
     const v = this.vs, p = this.vsPanel; if (!v || !p) return;
     const lanes = this.g.paths.length;
-    const sig = `${Math.floor(v.te)}|${v.eco}|${this.lane}|${this.armed}|${Object.values(v.cd).map((c) => Math.ceil(c)).join()}|${v.phase}`;
+    const gain = (x: number) => (x >= 0.005 ? `+${x.toFixed(2)}/s` : ''), now = CARDS.map((c) => gain(broodGain(v, c))), up = (v.brood ?? 0) - this.brood; if (up > 0.004) { this.brood = v.brood; this.pop = `+${up.toFixed(2)}/s for the rest of the match`; clearTimeout(this.popT); this.popT = window.setTimeout(() => { this.pop = ''; this.paintInvader(true); }, 2600); force = true; } // t283
+    const sig = `${Math.floor(v.te)}|${v.eco}|${now.join()}|${this.lane}|${this.armed}|${Object.values(v.cd).map((c) => Math.ceil(c)).join()}|${v.phase}`;
     if (!force && sig === p.dataset.sig) return; p.dataset.sig = sig;
     p.innerHTML = `<h3>🦠 Invader</h3>
-      <div class="te"><span>Threat Energy <b id="te-val">${Math.floor(v.te)}</b>/${TE_MAX} · +${v.regen.toFixed(1)}/s</span><i style="width:${(v.te / TE_MAX) * 100}%"></i></div>
+      <div class="te"><span>Threat Energy <b id="te-val">${Math.floor(v.te)}</b>/${TE_MAX} · +${v.regen.toFixed(2)}/s</span><i style="width:${(v.te / TE_MAX) * 100}%"></i></div>
+      <div class="brood${this.pop ? ' up' : ''}" title="Every attack you send raises your income for the rest of the match. The earlier you send it, the more it adds."><span>🥚 Early Brood</span><b>+${(v.brood ?? 0).toFixed(2)}/s</b><small>${this.pop || ((v.brood ?? 0) >= BROOD.max - 0.005 ? 'as high as it goes' : 'attacks sent early raise your income')}</small><i style="width:${Math.min(100, (v.brood ?? 0) / BROOD.max * 100)}%"></i></div>
       <div class="lanes">Lane ${Array.from({ length: lanes }, (_, i) => `<button class="btn small ${i === this.lane ? 'on' : ''}" data-lane="${i}">${i + 1}</button>`).join('')}</div>
-      <div class="cards">${CARDS.map((c) => `<button class="vs-card ${v.te >= c.cost && !(c.eco && v.eco >= ECO_MAX) ? '' : 'poor'} ${c.major ? 'major' : ''}" data-card="${c.id}" title="${c.desc}"><span class="ic">${c.icon}</span><b>${c.name}</b><em>${c.cost} TE</em><small>${c.eco ? `Hive ${v.eco}/${ECO_MAX}` : c.desc}</small></button>`).join('')}</div>
+      <div class="cards">${CARDS.map((c, i) => `<button class="vs-card ${v.te >= c.cost && !(c.eco && v.eco >= ECO_MAX) ? '' : 'poor'} ${c.major ? 'major' : ''}" data-card="${c.id}" title="${c.desc}"><span class="ic">${c.icon}</span><b>${c.name}</b><em>${c.cost} TE</em><small>${c.eco ? `Hive ${v.eco}/${ECO_MAX}` : c.desc}</small>${now[i] ? `<u class="gain" title="Added to your income for the rest of the match if you send it now">🥚${now[i]}</u>` : ''}</button>`).join('')}</div>
       <h4>Spells</h4><div class="spells">${SPELLS.map((sp) => { const cd = v.cd[sp.id] ?? 0; return `<button class="vs-spell ${this.armed === sp.id ? 'armed' : ''} ${cd > 0 ? 'cool' : ''}" data-spell="${sp.id}" title="${sp.desc}"><span class="ic">${sp.icon}</span><b>${sp.name}</b><em>${cd > 0 ? Math.ceil(cd) + 's' : `${sp.cd}s cd`}</em></button>`; }).join('')}</div>
-      <p class="hint">Cards spawn at the lane gate. Siege Walkers and Bosses are telegraphed to the Defender 2 s ahead. Survive-timer ends with a Boss Push on every lane.</p>`;
+      <p class="hint">🥚 Attacks sent early raise your income for the rest of the match. Cards spawn at the lane gate. Siege Walkers and Bosses are telegraphed to the Defender 2 s ahead. Survive-timer ends with a Boss Push on every lane.</p>`;
   }
   /** Map click while a spell is armed (returns true if consumed). */
   mapClick(p: Vec): boolean {
@@ -106,6 +108,7 @@ export class NetHud {
     m.style.left = `${sx}px`; m.style.top = `${sy}px`; m.hidden = false;
     for (const b of Array.from(m.querySelectorAll<HTMLElement>('[data-ping]'))) b.onclick = (ev) => { ev.stopPropagation(); this.s.ping(b.dataset.ping as PingKind, at); m.hidden = true; };
   }
+  /** t283: what the last attack added, shown for a moment */ private brood = 0; private pop = ''; private popT = 0;
   private bannerT = 0;
   private winner: 'defender' | 'invader' | null = null;
   private onEvent(ev: Record<string, unknown>) {

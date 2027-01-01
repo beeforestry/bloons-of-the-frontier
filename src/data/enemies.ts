@@ -44,6 +44,8 @@ export const ENEMIES: Record<string, EnemyData> = Object.fromEntries(
     BUG({ id: 'mender', name: 'Mender Beetle', sprite: 'bug_mender', mender: true, hp: 80, speed: 46, color: '#2fbf6a', scrap: 6, meleeDps: 4, bounty: 20, leak: 3, size: 64, radius: 17, swarm: 3, dropChance: 0.25 }),
     // t269: Boulder Armadillo: from the front only a fifth of a hit gets through; every 7 s he curls up and rolls in a straight line (ROLL in game/roller.ts). Shoot him from the side, or while he sits dazed.
     BUG({ id: 'armadillo', name: 'Boulder Armadillo', sprite: 'bug_armadillo', roller: true, heavy: true, hp: 120, speed: 42, color: '#a8683a', scrap: 10, meleeDps: 12, bounty: 24, leak: 5, size: 72, radius: 19, swarm: 0, dropChance: 0.3 }),
+    // t289: Chupacabra: at night he leaves the road for a troop that stands alone, holds it and heals on it; three troops together scare him (CHUPA in game/chupa.ts). By day he only walks and is softer.
+    BUG({ id: 'chupacabra', name: 'Chupacabra', sprite: 'bug_chupacabra', prowler: true, hp: 110, speed: 62, color: '#8a7a6c', scrap: 9, meleeDps: 11, bounty: 24, leak: 4, size: 68, radius: 16, swarm: 0, dropChance: 0.3 }),
     // t270: Mirror Stalker: survival only. It looks like the player it hunts and moves only while they look away (MIRROR in game/mirror.ts; its picture is that player, never this one).
     BUG({ id: 'mirror', name: 'Mirror Stalker', sprite: 'bug_lancer', mirror: true, hp: 80, speed: 0, color: '#dfe6f2', scrap: 0, meleeDps: 0, bounty: 0, leak: 0, size: 40, radius: 9, swarm: 0, dropChance: 0 }),
     // t244: Bramblehead: barriers across the lane, detours that cut its corners, balloon bombs for the closest troop or tower (game/vines.ts).

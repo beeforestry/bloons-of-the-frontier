@@ -39,6 +39,8 @@ export class Enemy {
   x = 0; y = 0; ang = 0;
   alive = true;
   targetable = true;
+  /** t286: hidden in a Beekeeper's smoke from whoever is further off than the root of this (px); 0 = in plain sight (game/veil.ts). */
+  veil = 0;
   /** Arc-length distance along the path (drives First/Last targeting). */
   progress: number;
   lateral: number;
@@ -104,6 +106,8 @@ export class Enemy {
   /** t269 Boulder Armadillo: the roll he is in the middle of, seconds to the next one, when he was last shot from the front and since when (game/roller.ts). */
   /** t272 Cinderwyrm: what it is doing off its lane, metres over the ground, seconds to its next attack, landings its wounds have brought, attacks made (game/dragon.ts) */ drg: import('../game/dragon').Drake | null = null; drgH = 9; /** t274: a small dragon's burst of fire */ puff: import('../game/dragon').Puff | null = null; drgT = 4; drgN = 0; drgA = 0;
   roll: import('../game/roller').Roll | null = null; /** t270: whom a Mirror Stalker hunts and what it knows (game/mirror.ts) */ mir: import('../game/mirror').Double | null = null; rollT = 2.5 + Math.random() * 2; duckAt = -99; duckFrom = -99;
+  /** t289 Chupacabra: what he is in the middle of (game/chupa.ts), and seconds: to the next spring, to shying from a group again, to the next look round, of patience spent, of clawing left. */
+  chu: import('../game/chupa').Chu | null = null; chuT = 1 + Math.random() * 2; shyT = 0; lookT = Math.random() * 0.2; waitT = 0; rageT = 0;
   /** t265: a balloon: the layer a Mender can grow it back to (what it was, as long as nothing else came out of it), and layers grown back, which pay nothing a second time. */
   private whole: EnemyData; private grown = 0;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
@@ -244,6 +248,7 @@ export class Enemy {
     if (d.vine && !this.hunt) { g.vines.tend(this, dt); return; } // t244
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
     if (d.roller && g.rollers.lane(this, dt)) return; // t269
+    if (d.prowler && g.chupas.lane(this, dt)) return; // t289
     if (d.id === 'bramble') g.vines.think(this, dt);
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);
     if (d.drake && g.drakes.lane(this, dt)) return; // t272
@@ -392,6 +397,7 @@ export class Enemy {
       if (dot > 0.35) { amount *= 0.25; if (Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); }
     }
     if (d.drake) amount *= g.drakes.guard(this); // t272
+    if (d.prowler && !this.ally) amount *= g.chupas.guard(this, amount); // t289
     if (d.roller) { const k = g.rollers.guard(this, type, from, hit); amount *= k; if (k < 0.5 && Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); } // t269
     this.hitFlash = 0.08;
     this.wormHit(type, from);

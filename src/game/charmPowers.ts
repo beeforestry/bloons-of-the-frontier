@@ -10,7 +10,7 @@ import { BOSS_ABIL, FLY, LOB, SMOKE } from '../overrun/data';
 /** `every`: seconds between uses, `m`: a foe this near (m) sets it off, `k`: seconds' worth of brawling damage it does at once. */
 interface Pow { every: number; m: number; k?: number; hatch?: [string, number] }
 export const CHARM_POWERS: Record<string, Pow[]> = {
-  scavenger: [{ every: 5, m: 14, k: 1 }], hunter: [{ every: 4, m: 14, k: 2.5 }], charger: [{ every: 7, m: 20, k: 3 }], armadillo: [{ every: 7, m: 24, k: 4 }],
+  scavenger: [{ every: 5, m: 14, k: 1 }], hunter: [{ every: 4, m: 14, k: 2.5 }], charger: [{ every: 7, m: 20, k: 3 }], armadillo: [{ every: 7, m: 24, k: 4 }], chupacabra: [{ every: 6, m: 16, k: 3.5 }],
   brood: [{ every: 12, m: 26, hatch: ['scavenger', 3] }],
   apiarist: [{ every: 7, m: 24 }, { every: 9, m: 28, k: 0.7 }],
   gargoyle: [{ every: 3.2, m: 19, k: 2 }], wyrm_scout: [{ every: 3.4, m: 17, k: 2 }], wyrm_fire: [{ every: 4.4, m: 23, k: 2.5 }], wyrm_iron: [{ every: 4.8, m: 19, k: 2.5 }],
@@ -21,13 +21,14 @@ export const CHARM_POWERS: Record<string, Pow[]> = {
   boss_worms: [{ every: 7, m: 10, k: 3 }, { every: 14, m: 30, hatch: ['worm_swarm', 2] }],
   boss_weaver: [{ every: 4, m: 30, k: 1 }],
   boss_zeppelin: [{ every: 7, m: 26, k: 2.5 }, { every: 18, m: 30, hatch: ['scavenger', 4] }],
+  boss_dragon: [{ every: 5, m: 26, k: 3 }, { every: 18, m: 30, hatch: ['wyrm_scout', 2] }], // t275
   boss_leviathan: [{ every: 7, m: 11, k: 3 }, { every: 16, m: 30, hatch: ['charger', 2] }],
 };
 /** The most friendly hatchlings one parent keeps, and how long (s) they last. */
 const BROOD_MAX = 6, BROOD_S = 30;
 /** Smoke on the hive: how much slower it walks (bosses half that) and how hard it still bites. */
 export const FOG = { slow: 0.5, bite: 0.5, last: 1.2 };
-const DASH: Record<string, { t: number; k: number }> = { scavenger: { t: 1.2, k: 1.7 }, hunter: { t: 0.4, k: 2.9 }, charger: { t: 1.6, k: 2.2 }, armadillo: { t: 1.5, k: 3.2 } };
+const DASH: Record<string, { t: number; k: number }> = { scavenger: { t: 1.2, k: 1.7 }, hunter: { t: 0.4, k: 2.9 }, charger: { t: 1.6, k: 2.2 }, armadillo: { t: 1.5, k: 3.2 }, chupacabra: { t: 0.5, k: 3 } };
 
 interface St { cd: number[]; dash: number; hit: boolean; kids: Enemy[] }
 const ST = new WeakMap<Enemy, St>();
@@ -75,7 +76,7 @@ export function charmPowers(g: Game, e: Enemy, dt: number) {
       for (let j = 0; j < n; j++) s.kids.push(spawnAlly(g, e, p.hatch[0], j, n)); show('hatch', e.x, e.y); return;
     }
     switch (e.data.id + i) {
-      case 'scavenger0': case 'hunter0': case 'charger0': case 'armadillo0': if (!flies && air(at)) { s.cd[i] = 0.5; break; } s.dash = DASH[e.data.id].t; s.hit = false; show('dash', e.x, e.y); break;
+      case 'scavenger0': case 'hunter0': case 'charger0': case 'armadillo0': case 'chupacabra0': if (!flies && air(at)) { s.cd[i] = 0.5; break; } s.dash = DASH[e.data.id].t; s.hit = false; show('dash', e.x, e.y); break;
       case 'apiarist0': show('smoke', at.x, at.y); break;
       case 'apiarist1':
         if (ov?.powers && e.hunt) for (let j = 0; j < LOB.bee.n; j++) ov.powers.send('bee', e, at, j);
@@ -94,6 +95,7 @@ export function charmPowers(g: Game, e: Enemy, dt: number) {
       case 'boss_worms0': case 'boss_dreadnought0': case 'boss_leviathan0': around(e.x, e.y, p.m * px, d); show('smash', e.x, e.y); break;
       case 'boss_dreadnought1': if (ov?.powers && e.hunt) ov.powers.send('rock', e, at, 0); else { around(at.x, at.y, LOB.rock.r * px, d); show('bomb', at.x, at.y); } break;
       case 'boss_weaver0': if (!sees(at)) { s.cd[i] = 0.5; break; } hurt(at, d); if (at.alive) { slow(g, at, 0.6, 3); if (!at.data.boss) at.stunT = Math.max(at.stunT, 0.8); } show('web', at.x, at.y); break;
+      case 'boss_dragon0': around(at.x, at.y, LOB.fire.r * px, d); show('bomb', at.x, at.y); break;
       case 'boss_zeppelin0':
         if (ov?.powers && e.hunt) for (let j = 0; j < FLY.carpet; j++) ov.powers.send('bomb', e, at, j); else { around(at.x, at.y, LOB.bomb.r * 1.6 * px, d); show('bomb', at.x, at.y); }
         break;
