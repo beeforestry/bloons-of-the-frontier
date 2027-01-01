@@ -20,6 +20,12 @@ towers, farm Credits, and use a Farmhand worker to **Organize Farms** into a tig
 `npm run build` writes a static `dist/` that works from any path (`base: './'`), so it can be dropped into any static host. Serve it over http(s), e.g. `npx serve dist` or `python3 -m http.server -d dist`. For a double-click build, `npm run single` packs everything (JS, CSS, art, fonts) into one self-contained HTML that runs from `file://`.
 GitHub Pages: the live site is served from the `gh-pages` branch (a `BASE=/bloons-of-the-frontier/ npm run build` of `dist/`). An Actions workflow that does this on every push is ready in `docs/pages-workflow.yml`: move it to `.github/workflows/` to switch Pages to "GitHub Actions" (pushing workflow files needs a token with the `workflow` scope).
 
+## Title screen and main menu (t277)
+
+- `index.html` (`#menu`), `src/ui/mainMenu.ts` (title, living picture, balloons to pop), `src/ui/menu.css` (all its looks). The sea, clouds, grass and lamps move through one small shader; without WebGL, on a slow device or with reduced motion it is a still picture.
+- Art: `sh art_src/menu/all.sh <folder>` renders the game's own models and the logo, about 410 KB in `public/assets/menu`. A changed picture needs a new file name.
+- The title shows once per visit, never on an invitation or direct link; `?title` always shows it. Test: `npm run test:title`.
+
 ## Run
 ```bash
 npm install

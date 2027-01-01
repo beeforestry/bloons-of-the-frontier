@@ -79,28 +79,34 @@
     <div id="troop-bar"></div>
     <button id="btn-organize" class="btn organize">🧹 Organize Farms</button>
   </footer>
-  <div id="menu" class="overlay show" role="dialog" aria-modal="true" aria-labelledby="menu-title" data-screen="home">
+  <div id="menu" class="overlay show at-title loading" role="dialog" aria-modal="true" aria-labelledby="menu-title" data-screen="home">
+    <!-- the picture behind the menu: art_src/menu, moved by src/ui/mainMenu.ts -->
+    <div id="menu-scene" aria-hidden="true"><div class="ms-world">
+      <img class="ms-pic" src="./assets/menu/scene.webp" alt="" fetchpriority="high">
+      <img class="ms-ship" src="./assets/menu/ship.webp" alt=""><img class="ms-zep" src="./assets/menu/zeppelin.webp" alt=""><img class="ms-heli" src="./assets/menu/heli.webp" alt="">
+      <div class="ms-bloons"></div>
+      <img class="ms-rock" src="./assets/menu/rock.webp" alt=""><img class="ms-monkey" src="./assets/menu/monkey.webp" alt=""><img class="ms-trooper" src="./assets/menu/trooper.webp" alt="">
+    </div><div class="ms-shade"></div></div>
     <div class="panel launcher">
       <header class="launcher-brand has-rank">
-        <div><span class="launcher-eyebrow">BEEFORESTRY GAMES</span>
-        <h1 id="menu-title">Balloons <span>of the</span> Frontier</h1></div>
+        <h1 id="menu-title"><img src="./assets/menu/logo.webp" width="1000" height="447" alt="Balloons of the Frontier" fetchpriority="high"></h1>
       </header>
       <section id="menu-home" aria-labelledby="home-title">
-        <div class="launcher-heading"><h2 id="home-title">Choose your game</h2></div>
+        <h2 id="home-title" class="mm-sr">Choose your game</h2>
         <div id="continue-slot"></div>
         <div class="launcher-cards">
           <button id="menu-defense" disabled class="launcher-card defense-card" type="button">
-            <span class="launcher-art" aria-hidden="true"><img class="launcher-map" src="./assets/maps/morro.webp" alt=""><img class="launcher-unit unit-left" src="./assets/v3/dart_monkey_2.webp" alt=""><img class="launcher-unit unit-right" src="./assets/v3/unsc_tank_1.webp" alt=""><img class="launcher-unit unit-bloon" src="./assets/v3/bloon_moab.webp" alt=""></span>
-            <span class="launcher-card-copy"><span class="launcher-tag">STRATEGY / TOP-DOWN</span><strong>Tower Defense</strong><span>Build your defenses, command squads and protect your HQ.</span><span class="launcher-cta">Choose Defense <span aria-hidden="true">→</span></span></span>
+            <span class="launcher-art" aria-hidden="true"><img class="lc-b" src="./assets/v3/bloon_moab.webp" alt=""><img class="lc-a" src="./assets/v3/dart_monkey_2.webp" alt=""></span>
+            <span class="launcher-card-copy"><strong>Tower Defense</strong><span>Build, command, hold your HQ</span></span>
           </button>
           <button id="menu-survival" disabled class="launcher-card survival-card" type="button">
-            <span class="launcher-art" aria-hidden="true"><img class="launcher-keyart" src="./assets/campaign/last-signal.webp" alt=""></span>
-            <span class="launcher-card-copy"><span class="launcher-tag">ACTION / FIRST PERSON</span><strong>Survival</strong><span>Hold the coast and call for extraction in Breakwater, or face the hive with friends.</span><span class="launcher-cta">Choose Survival <span aria-hidden="true">→</span></span></span>
+            <span class="launcher-art" aria-hidden="true"><img class="lc-b" src="./assets/v3/bug_hunter.webp" alt=""><img class="lc-a" src="./assets/menu/card_trooper.webp" alt=""></span>
+            <span class="launcher-card-copy"><strong>Survival</strong><span>First-person action</span></span>
           </button>
         </div>
       </section>
       <section id="menu-setup" hidden aria-labelledby="setup-title">
-        <div class="launcher-subhead"><button id="menu-back" class="btn launcher-back" type="button">← Main menu</button><span class="launcher-kicker">02 / SET UP YOUR GAME</span></div>
+        <div class="launcher-subhead"><button id="menu-back" class="btn launcher-back" type="button">← Main menu</button></div>
         <div class="launcher-heading"><h2 id="setup-title" tabindex="-1">Tower Defense</h2><p id="setup-description"></p></div>
         <div id="mode-slot"></div>
         <div id="solo-setup">
@@ -118,9 +124,15 @@
         </div>
         <div id="mp-slot"></div>
       </section>
-      <footer class="launcher-footer"><span>PUERTO RICO · THE FRONTIER</span><div class="row"><button id="btn-combos" class="btn" title="How element statuses combine · Cómo se combinan los elementos">Element guide</button><button id="btn-menu-music" class="btn" title="Turn the music on, soft or off">Music: On</button><button id="btn-gfx" class="btn" title="Presets and effects for first person">Graphics</button><button id="btn-layout" class="btn" hidden title="Move and resize the first-person buttons">Button layout</button><button id="btn-menu-bug" class="btn" title="Report a bug, balance issue or idea">Report a problem</button></div></footer>
+      <footer class="launcher-footer"><div class="row"><button id="btn-combos" class="btn" title="How element statuses combine · Cómo se combinan los elementos">Element guide</button><button id="btn-menu-music" class="btn" title="Turn the music on, soft or off">Music: On</button><button id="btn-gfx" class="btn" title="Presets and effects for first person">Graphics</button><button id="btn-layout" class="btn" hidden title="Move and resize the first-person buttons">Button layout</button><button id="btn-menu-bug" class="btn" title="Report a bug, balance issue or idea">Report a problem</button></div></footer>
+      <p class="mm-credit" aria-hidden="true">BeeForestry Games · Puerto Rico</p>
+      <button id="menu-start" type="button"><span>Loading…</span></button>
     </div>
   </div>
+  <script>/* the title stands large in the middle until the game starts (src/ui/mainMenu.ts); worked out here so it is right before the game's code has loaded */
+  (function () { var m = document.getElementById('menu'), h = document.getElementById('menu-title'); function f() { if (!m.classList.contains('at-title')) { removeEventListener('resize', f); return; }
+    var x = 0, y = 0, e = h, w = h.offsetWidth, W = innerWidth, H = innerHeight, up = H > W; if (!w) return; for (; e && e !== m; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } var k = Math.min(up ? W * 0.93 : W * 0.56, up ? H * 0.6 : H * 1.12, 980) / w;
+    h.style.setProperty('--tx', (W - w * k) / 2 - x + 'px'); h.style.setProperty('--ty', H * (up ? 0.27 : 0.4) - w * k * 0.2235 - y + 'px'); h.style.setProperty('--tk', k); } f(); addEventListener('load', f); addEventListener('resize', f); })();</script>
   <div id="gameover" class="overlay"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
