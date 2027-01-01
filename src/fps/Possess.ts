@@ -2404,7 +2404,7 @@ export class Possess {
     world.render = (...a: Parameters<RenderPass['render']>) => { c.layers.set(0); wr(...a); };
     vm.render = (...a: Parameters<RenderPass['render']>) => { const bg = scene.background; scene.background = null; c.layers.set(1); vr(...a); c.layers.set(0); scene.background = bg; };
     const comp = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.touch ? 0 : 4 }));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.35, 0.92);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.35, 0.92); { const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('float v = luminance( texel.xyz );', 'if ( ! ( texel.r >= 0.0 && texel.g >= 0.0 && texel.b >= 0.0 && texel.r + texel.g + texel.b < 3000.0 ) ) texel = vec4( 0.0 ); float v = luminance( texel.xyz );'); } /* one pixel that is no number became a black block */
     // t138: ambient occlusion (n8ao, CC0, N8python) replaces the world render pass: contact shadows where walls meet the
     // deck, inside embrasures and arcades, under cannons and tombs. Half-res with depth-aware upsampling keeps it ~1-2 ms.
     // ?ao=0 turns it off (A/B); the viewmodel pass stays un-occluded on top.
