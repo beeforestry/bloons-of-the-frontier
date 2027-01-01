@@ -1,4 +1,4 @@
-// t276 PLANAR REFLECTIONS: the sea mirrors what stands over it: the fort's walls, the palms, boats, towers, dragons and their fire.
+// t278 PLANAR REFLECTIONS: the sea mirrors what stands over it: the fort's walls, the palms, boats, towers, dragons and their fire.
 // The world is drawn once more from a camera mirrored below the water (an oblique near plane cuts off everything under the surface) into a small
 // picture with no sky in it; the sea lays that picture over its own sky, shaken by its ripples. It is only drawn while there is water near enough
 // to see something in, without shadows of its own (the ones on screen are reused), and not on every frame: the picture remembers the view it was

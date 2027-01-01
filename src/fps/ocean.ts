@@ -111,7 +111,7 @@ void main() {
   float sd = max(dot(R, uSun), 0.0);
   vec3 sky = mix(uHor, uZen, pow(R.y, 0.55)) + uWarm * pow(sd, 5.0) * 0.75;
 #ifdef OCEAN_MIRROR
-  { // t276: what stands over the water (seaMirror.ts), drawn out towards you by the ripples as on a real sea
+  { // t278: what stands over the water (seaMirror.ts), drawn out towards you by the ripples as on a real sea
     vec4 mp = uMirrorM * vec4(vW, 1.0); vec2 muv = mp.xy / mp.w, rip = vec2(N.x * 0.07, N.z * 0.05 + (n1.x + n1.y) * 0.035) * clamp(18.0 / camD, 0.18, 1.0);
     vec4 mr = texture2D(uMirror, muv + rip) * 0.5 + texture2D(uMirror, muv + rip * 1.9 + vec2(0.0, 0.006)) * 0.3 + texture2D(uMirror, muv - rip * 0.6 - vec2(0.0, 0.006)) * 0.2;
     float ma = clamp(mr.a, 0.0, 1.0) * uMirrorK * smoothstep(0.0, 0.03, muv.y) * (1.0 - smoothstep(0.97, 1.0, muv.y)) * step(0.0, mp.w); sky = mix(sky, mr.rgb / max(mr.a, 0.01), ma); fres = mix(fres, max(fres, 0.1 + fres * 0.9), ma);
