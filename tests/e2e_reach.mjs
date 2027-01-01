@@ -6,7 +6,7 @@ const { chromium } = createRequire(import.meta.url)('playwright'), dist = proces
 const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', dist], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 600));
 let pass = 0, fail = 0;
 // map px (0.125 m) of places people asked about or that used to be cut off
-const SPOTS = { 'north deck': [2460, 1500], 'over the sally port': [2460, 1610], 'south deck': [2460, 1700], 'main plaza': [2600, 1600], 'lower bastion yard': [2386, 2022], 'east strip': [2960, 1900], 'moat side': [3200, 1700], 'the lawn': [3450, 1800] };
+const SPOTS = { 'north deck': [2460, 1500], 'over the sally port': [2460, 1610], 'south deck': [2460, 1700], 'main plaza': [2600, 1600], 'lower bastion yard': [2386, 2022], 'east strip': [2960, 1900], 'moat side': [3200, 1700], 'the lawn': [3450, 1800], 'the bridge': [2160, 1610], 'moat north of the bridge': [2180, 1550], 'moat south of the bridge': [2070, 1660], 'lawn by the gate': [2260, 1690], 'the walk over the gate': [2350, 1610] };
 async function run(mode) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), pg = await b.newPage({ viewport: { width: 320, height: 200 } }), out = [], errs = []; pg.setDefaultTimeout(60000); pg.on('pageerror', (e) => errs.push(e.message)); const check = (ok, m) => { ok ? pass++ : fail++; out.push(`  ${ok ? '✓' : '✗'} ${m}`); };
   try {
@@ -18,7 +18,7 @@ async function run(mode) {
       const P = window.__possess.cur, g = P.g, o = P.obj, m = g.map, mpp = m.mpp ?? 0.05, morro = m.id === 'morro'; g.paused = true; window.requestAnimationFrame = () => 0; P.occl.pump(1e5);
       const c = (morro ? 0.75 : 1) / mpp, W = Math.floor(m.width / c), HH = Math.floor(m.height / c), N = W * HH, seen = new Uint8Array(N * 2), at = (i, j) => [(i + 0.5) * c, (j + 0.5) * c], BOX = morro ? [1850, 800, 3560, 2500] : [0, 0, 1e9, 1e9];
       // the vault over the sally port: two levels on the same spot
-      const R = morro ? { x0: 2434, y0: 1591, x1: 2488, y1: 1629 } : null, inR = (x, y) => !!R && x > R.x0 && x < R.x1 && y > R.y0 && y < R.y1, lvl = (x, y, up) => { if (!R) return; if (inR(x, y)) P.level(up ? 2460 : 2426, up ? 1580 : 1610); else P.level(x, y); };
+      const R = morro ? { x0: 2324, y0: 1591, x1: 2488, y1: 1629 } : null, inR = (x, y) => !!R && x > R.x0 && x < R.x1 && y > R.y0 && y < R.y1, lvl = (x, y, up) => { if (!R) return; if (inR(x, y)) P.level(up ? 2460 : 2300, up ? 1580 : 1610); else P.level(x, y); };
       const s = [Math.floor(o.x / c), Math.floor(o.y / c)], q = [s[1] * W + s[0]], T = performance.now(); seen[q[0]] = 1; let blocked = {};
       for (let n = 0; n < q.length; n++) { if (performance.now() - T > 50000) return { late: true, n };
         const k = q[n], kk = k % N, i = kk % W, j = (kk / W) | 0, [x0, y0] = at(i, j); lvl(x0, y0, k >= N);

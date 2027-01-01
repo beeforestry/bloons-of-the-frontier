@@ -71,7 +71,7 @@ import { Casings3d } from './casings3d';
 import { Gulls3d } from './gulls3d';
 import { brassOf } from '../game/casings';
 import { dentAt } from '../data/craters';
-import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, onStairs, roofLevel, rawH, hasFine, CLIMB } from '../data/terrain';
+import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, onStairs, roofLevel, overRoof, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { SeaMirror } from './seaMirror';
 import { Spray, type SprayInfo } from './spray';
@@ -169,6 +169,7 @@ import { sunLook, tintEnv } from './sunLook';
 import { gfxChunks, freeChunks } from './gfxChunks';
 import { startMapSynth, stopMapSynth, msTurn, msInfo } from './mapsynth';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
+import { morroGate, gateHeights, gateLamps } from './morroGate';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
 import { MuzzleFlash, Impacts } from './fx';
 import { CombatFeel } from './viewmodelAnim';
@@ -428,7 +429,7 @@ export class Possess {
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private clouds: THREE.Mesh | null = null; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
   /** t42 test hooks: what the first-person view actually loaded. */
-  vm = { oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0, proc: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, pads3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, undead: 0, cemetery: 0, breakwater: 0, osm: null as null | OsmSet['stats'] };
+  vm = { gate: 0, oldsj: null as null | { tris: number; built: number; walls?: number }, fortChunks: 0, fort: null as null | { verts: number; tris: number; garitas: number; arcades: number; lighthouse: number; masonry: number }, t93: null as null | T93Set['stats'], cabras: null as null | (CabrasSet['stats'] & { chunks: number; tris: number; window: number }), parked: 0, parkedGlb: 0, boards: 0, kind: 'box', hands: 0, props: 0, vehicles: 0, flora: 0, quality: 'high' as 'high' | 'medium' | 'low', tex: { flora: 0, lod: 0, gun: 0, glove: 0, proc: 0 }, size: {} as Record<string, number[]>, towers3d: {} as Record<string, number>, pads3d: {} as Record<string, number>, enemyGlb: {} as Record<string, string>, unitGlb: {} as Record<string, string[]>, unitGlbLoaded: [] as string[], ocean: null as null | OceanInfo, wet: null as null | { on: number; meshes: number; verts: number; band: number; soaked: number; tall: number; bakes: number; ms: number }, spray: null as null | SprayInfo, shaderErrors: 0, fineOk: null as null | boolean, walk: { sets: 0, bosses: 0 }, skyPhoto: false, walls: null as null | WallStats, undead: 0, cemetery: 0, breakwater: 0, osm: null as null | OsmSet['stats'] };
   /** 2026-11-19 living ocean (src/fps/ocean.ts): Gerstner swell + fresnel + shore foam; vm.ocean = test hook. */
   ocean: Ocean | null = null; /** t278 */ seaMirror: SeaMirror | null = null;
   /** 2026-11-23 cliff spray (src/fps/spray.ts): swell-timed white water on cliffs / sea walls / riprap; vm.spray = test hook. */
@@ -980,6 +981,7 @@ export class Possess {
     { const fs = f as typeof f & { slits?: boolean }; if (!fs.slits) { fs.slits = true; fillSlits(f); } } // once: the grid is kept, and by the next visit the passages are cut into it
     { const ps = morroPassages(f, S); setRoof(g.map.id, this.land.roof = PASSAGES.roof); this.scene.add(ps); this.solid(ps); } // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
     { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
+    { gateHeights(f); const gt = morroGate(f, S); this.scene.add(gt); this.wallObjs.push(gt); this.solid(gt); this.vm.gate = gt.userData.tris as number; this.glow?.add(...gateLamps(f, S, gt)); } // the front gate, its tunnel and the bridge over the moat
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
     const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis, ...this.landOpts }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
@@ -2065,7 +2067,7 @@ export class Possess {
     const morro = m.id === 'morro'; if (morro && !this.fort && !this.fortFailed) return true; // the walls are still loading
     const ux = dx / L, uy = dy / L, a = Math.max(L, CLIMB.ahead / mpp), qx = x0 + ux * a, qy = y0 + uy * a;
     const ov = g.overrun as unknown as { gateBlocks?: (px: number, py: number, qx: number, qy: number) => boolean } | null;
-    if (ov?.gateBlocks?.(x0, y0, qx, qy)) return true;
+    if (!overRoof(m, x0, y0) && ov?.gateBlocks?.(x0, y0, qx, qy)) return true; // (the walk over the sally port passes above its barricade)
     const e = FOOT.edge / mpp, out = (x: number, y: number) => Math.max(e - x, e - y, x - (m.width - e), y - (m.height - e)); // the world ends a few metres past this
     if (out(x1, y1) > 0 && out(x1, y1) > out(x0, y0)) return true;
     const w = m.terrain?.water; // wade in the shallows, but not out to sea
