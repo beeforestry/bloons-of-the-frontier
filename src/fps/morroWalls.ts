@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { FORT, PLAZA, type FortGrid } from './morro3d';
 import { ASHLAR_GLSL, masonrySkin } from './masonry';
 import { groundTier } from './groundDetail';
+import { gateArea } from './morroGate';
 import { COURT, RAMP, WIDE, CASEMATE, weathered, tex } from './morro93';
 
 export const WALL_TUNE = {
@@ -70,6 +71,7 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
     if (x > Math.min(CASEMATE[0], CASEMATE[2]) - PAD && x < Math.max(CASEMATE[0], CASEMATE[2]) + PAD && y > Math.min(CASEMATE[1], CASEMATE[3]) - PAD && y < Math.max(CASEMATE[1], CASEMATE[3]) + PAD) return false;
     // passages (stair / sally port) keep their shape: no wall tracing or reshaping next to them
     for (let i = 1; i < PASSAGES.ramp.pts.length; i++) if (distSeg([x, y], PASSAGES.ramp.pts[i - 1], PASSAGES.ramp.pts[i]) < (PASSAGES.ramp.half + 3) / S) return false;
+    if (gateArea(x, y)) return false; // the front gate and its bridge
     return !inPoly(x, y, PLAZA) && !PLAZA.some(([qx, qy]) => Math.hypot(qx - x, qy - y) < PAD);
   };
   const ok = new Uint8Array(n); for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) ok[r * C + c] = okCell(c, r) ? 1 : 0;
@@ -250,8 +252,10 @@ export const PASSAGES = {
   gate: { a: [2312, 1610] as P2, b: [2530, 1606] as P2, half: 1.6, floorA: 35.5, floorB: 35.6, arch: 4.2 },
   // stone stair-ramp along the west wall of the plaza's south recess, up onto the upper deck (lighthouse bastion side)
   // t209: the tunnel's vault: a stretch of the deck carries on over the cut (level with both sides, 42.1 m), so the north and south
-  // decks are one again. It stops short of the Hive Rounds barricade at x 2420.
-  roof: { x0: 2434, y0: 1591, x1: 2488, y1: 1629, h: 42.12 },
+  // decks are one again. It runs all the way to the gate's front (a sunken walk between the higher wall tops west of x 2400), over the
+  // Hive Rounds barricade at x 2420: that one only stops whoever is down in the tunnel.
+  roof: { x0: 2324, y0: 1591, x1: 2488, y1: 1629, h: 42.12 },
+  /** the wide vault over the inner end starts here (the one behind the gate: morroGate.ts) */ vault: 2434,
   ramp: { pts: [[2501, 1962], [2501, 1874]] as P2[], half: 1.4, from: 35.4, to: 42.1, flat: 0.6, mask: 41.6 },
 };
 /** t209: slits one cell (0.5 m) wide and deeper than a step: nobody fits in, but on foot they stopped you dead in the middle of a
@@ -283,24 +287,12 @@ export function morroPassages(f: FortGrid & { passages?: boolean }, S: number): 
       } }
     f.passages = true;
   }
-  // arch portals at both sally-port mouths (stone, as the fort walls)
-  const stone = weathered(0xe6e2d8, tex('mr_coral'), 0.4, 0.25, THREE.DoubleSide), G = PASSAGES.gate;
-  const ang = Math.atan2(G.b[1] - G.a[1], G.b[0] - G.a[0]);
-  for (const [p, fl] of [[G.a, G.floorA]] as [P2, number][]) { // outer mouth only: the plaza side opens through the west arcade's portal (morro93)
-    const w = G.half * 2, R0 = w / 2, H = G.arch, T = 0.9, deck = 42.4, tall = Math.max(H + 0.8, deck - fl + 0.2);
-    const sh = new THREE.Shape(); sh.moveTo(-w / 2 - 1.1, 0); sh.lineTo(w / 2 + 1.1, 0); sh.lineTo(w / 2 + 1.1, tall); sh.lineTo(-w / 2 - 1.1, tall); sh.closePath();
-    const hole = new THREE.Path(); hole.moveTo(-R0, 0); hole.lineTo(-R0, H - R0); hole.absarc(0, H - R0, R0, Math.PI, 0, true); hole.lineTo(R0, 0); hole.closePath(); sh.holes.push(hole);
-    const geo = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false, curveSegments: 14 }); geo.translate(0, 0, -T / 2);
-    const portal = new THREE.Mesh(geo, stone); portal.castShadow = portal.receiveShadow = true;
-    portal.position.set(p[0] * S, fl, p[1] * S); portal.rotation.y = -ang + Math.PI / 2; grp.add(portal);
-    // voussoir ring (lighter dressed stone) around the arch
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(R0 + 0.12, 0.16, 6, 18, Math.PI), weathered(0xf3efe6, tex('mr_coral'), 0.2, 0.1)); ring.position.set(0, H - R0, 0); portal.add(ring);
-  }
+  const stone = weathered(0xe6e2d8, tex('mr_coral'), 0.4, 0.25, THREE.DoubleSide), G = PASSAGES.gate; // (the gate itself, the bridge and the outer vault: morroGate.ts)
   { // t209: the vault over the inner end of the tunnel: a round-arched stone body with the deck's paving on top
-    const q = PASSAGES.roof, w = (q.y1 - q.y0) * S + 0.7, len = (q.x1 - q.x0) * S, r = G.half + 0.45, spring = 39.35, top = q.h - 0.03;
+    const q = PASSAGES.roof, w = (q.y1 - q.y0) * S + 0.7, len = (q.x1 - q.x0) * S, in0 = PASSAGES.vault, r = G.half + 0.45, spring = 39.35, top = q.h - 0.03;
     const sh = new THREE.Shape(); sh.moveTo(-w / 2, spring); sh.lineTo(-w / 2, top); sh.lineTo(w / 2, top); sh.lineTo(w / 2, spring); sh.lineTo(r, spring); sh.absarc(0, spring, r, 0, Math.PI, false); sh.closePath();
-    const vault = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, curveSegments: 16 }), stone);
-    const cx = (q.x0 + q.x1) / 2 * S, cz = (q.y0 + q.y1) / 2 * S; vault.rotation.y = Math.PI / 2; vault.position.set(q.x0 * S, 0, cz); vault.castShadow = vault.receiveShadow = true; vault.name = 'sally_vault'; grp.add(vault);
+    const vault = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: (q.x1 - in0) * S, bevelEnabled: false, curveSegments: 16 }), stone);
+    const cx = (q.x0 + q.x1) / 2 * S, cz = (q.y0 + q.y1) / 2 * S; vault.rotation.y = Math.PI / 2; vault.position.set(in0 * S, 0, cz); vault.castShadow = vault.receiveShadow = true; vault.name = 'sally_vault'; grp.add(vault);
     const paving = tex('mr_deck'); paving.repeat.set(len / 2.4, w / 2.4);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, w), new THREE.MeshLambertMaterial({ map: paving })); deck.position.set(cx, q.h - 0.03, cz); deck.receiveShadow = true; deck.name = 'sally_deck'; grp.add(deck);
   }

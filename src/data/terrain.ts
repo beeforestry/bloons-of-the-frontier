@@ -52,6 +52,8 @@ export const inRoof = (r: Roof, x: number, y: number) => x > r.x0 && x < r.x1 &&
 /** This map's roof, if it is loaded (AI squadmates plan over and under it). */
 export const roofOf = (map: MapDef): Roof | null => (roof && roof.id === map.id ? roof : null);
 const onRoof = (map: MapDef, x: number, y: number) => !!roof && roof.on && roof.id === map.id && inRoof(roof, x, y);
+/** Is the person at this screen up on the roof at (x, y), with the passage below them? */
+export const overRoof = onRoof;
 /** Is the fine first-person surface loaded for this map? */
 export const hasFine = (map: MapDef) => !!fine && fine.id === map.id;
 /** Bare ground height (fine first-person surface if present, else the shared heightfield) — no water clamp. */

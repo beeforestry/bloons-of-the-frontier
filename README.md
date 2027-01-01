@@ -415,6 +415,15 @@ final post pass.
 - Toggles: `?grade=0` (all off, the old look), `?lens=0` (no vignette, grain or CA), `?aerial=0` (stock fog).
   Test and A/B shots: `node tests/shots_look.mjs [--quick]` (images in `screenshots/look/`).
 
+## El Morro's front gate and its bridge
+
+- **The gate.** The plain arch on the land front is now the real classical gate (`src/fps/morroGate.ts`): two pairs of Tuscan columns on pedestals, a flat arch, an entablature with rosettes, triglyphs and dentils, a pediment, and the crowned coat of arms in white stone. Modelled after photos of the place; the photos are not shipped, geometry and stone shader are original.
+- **The bridge.** A level stone bridge on seven round arches crosses the dry moat from the esplanade to the gate: thick parapets you can hop over, worn grey slabs over old brick, drains, iron grilles. Two outer arches are open to the south moat. Steps lead up to the lawn on the right, which a dark wall holds up beside the gate.
+- **The tunnel** behind the gate is vaulted all the way. The deck carries on over it (`PASSAGES.roof`), above the Sally Port barricade, which only stops whoever is down in the tunnel (`overRoof` in `src/data/terrain.ts`).
+- **Two heights.** `gateHeights` sets `f.h` (walking, navmesh, bots) to the deck and `f.vis` (drawn) to the moat's floor under the arches. There is no walking under the bridge, so every arch has a grille or a wall where the height field stops you: no invisible walls.
+- **Stone.** `masonrySkin(..., { own })` puts another stone on the fort walls' lighting. All of the gate's stones share one program (`gateStone`: joints, ochre, black algae and lime per material).
+- **Test.** `npm run test:reach`, `test:morro`, `test:nav`.
+
 ## Fort and island floors restored (t172)
 
 - **Bug fixed.** Since 2026-12-20 the El Morro fort mesh and the Isla de Cabras mesh were drawn with the plain ground shader. A later change to `detailGround` (`src/fps/groundTex.ts`) moved the line that `fortMaterial` (`src/fps/morro3d.ts`) searched for, so its shading was silently never injected. The gun decks read as blurry sand with dark aerial-photo smudges, and the walls, plaza and Cabras floors lost their materials.
