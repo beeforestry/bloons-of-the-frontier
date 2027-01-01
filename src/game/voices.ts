@@ -41,7 +41,7 @@ const CALL: Record<string, Voice> = { scavenger: 'c_small', hunter: 'c_hunter', 
 /** The noise it makes while it is about; null = none (balloons, ships, vines). */
 export const callVoice = (d: EnemyData): Voice | null => (d.family === 'bloon' || d.vine || d.ship || d.mirror ? null : CALL[d.id] ?? 'c_heavy');
 /** A boss showing up, or losing its temper. */
-export const roarVoice = (id: string): Voice => (id === 'boss_leviathan' ? 'roar_giant' : id === 'boss_dreadnought' ? 'roar_dead' : id === 'boss_weaver' ? 'roar_spider' : id === 'boss_zeppelin' || id === 'moab' || id === 'rift_carrier' ? 'horn' : 'roar');
+export const roarVoice = (id: string): Voice => (id === 'boss_leviathan' ? 'roar_giant' : id === 'boss_dragon' ? 'roar_giant' : id === 'boss_dreadnought' ? 'roar_dead' : id === 'boss_weaver' ? 'roar_spider' : id === 'boss_zeppelin' || id === 'moab' || id === 'rift_carrier' ? 'horn' : 'roar');
 /** What it leaves behind, killed by nothing special (fire, ice, blasts have their own); null = a balloon's pop. */
 export function deathVoice(d: EnemyData): Voice | null {
   if (d.id === 'lead') return 'poplead'; if (d.id === 'ceramic') return 'popclay'; if (d.family === 'bloon') return null;

@@ -14,6 +14,7 @@
 import { isLevi } from '../game/leviathan';
 import { charmFx, type CharmFx } from '../game/charmPowers';
 import type { RollState } from '../game/roller';
+import type { DrakeState } from '../game/dragon';
 import { actHit } from '../game/acts';
 import { ENEMIES } from '../data/enemies';
 import type { DayTime } from '../data/daytime';
@@ -138,6 +139,7 @@ export class Sync {
         for (const [pid, w] of resume.wallets) if (pid === this.resPid) this.loadWallet(w); else this.wallets.set(pid, w);
       }
       g.netHook.onPower = (e, n) => this.event({ k: 'pow', u: e.uid, n, a: r2(e.ang) });
+      g.netHook.onDrake = (e) => { const r = e.drg; this.event({ k: 'drg', u: e.uid, s: r?.s ?? '', v: [Math.round(e.x), Math.round(e.y), Math.round(r?.x1 ?? 0), Math.round(r?.y1 ?? 0), r2(r?.a ?? e.ang), r?.n ?? 0, Math.round(e.progress)] }); }; // t272
       g.netHook.onRoll = (e) => { const r = e.roll; this.event({ k: 'rol', u: e.uid, s: r?.s ?? '', x: Math.round(e.x), y: Math.round(e.y), a: r2(r?.a ?? e.ang), d: r2(r?.dur ?? 0), l: Math.round(r?.left ?? 0), c: r?.crash ? 1 : 0, p: Math.round(e.progress) }); }; // t269
       g.netHook.onCharmFx = (e, k, x, y) => this.event({ k: 'chm', u: e.uid, f: k, x: Math.round(x), y: Math.round(y) });
       g.netHook.onCombo = (x, y) => this.event({ k: 'combo', x: Math.round(x), y: Math.round(y) });
@@ -380,6 +382,7 @@ export class Sync {
       case 'ping': g.addPing({ x: ev.x as number, y: ev.y as number, kind: ev.kind as PingKind, pid: ev.pid as number }); break;
       case 'combo': if (!this.isHost) g.fx({ kind: 'text', x: ev.x as number, y: (ev.y as number) - 30, text: 'COMBO! +20% AoE', color: '#ffd84a', dur: 1.2 }); break;
       case 'pow': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined, pw = (g.overrun as unknown as { powers?: { use(e: Enemy, n: 1 | 2 | 3): void; warn(e: Enemy, dur: number): void } } | null)?.powers; if (e?.alive && pw && ev.n === 3) { if (!e.manual) { e.ang = ev.a as number; pw.warn(e, e.turnedBy >= 0 ? BOSS_TELL_ME : BOSS_TELL[e.data.id] ?? 1); } } else if (e?.alive && pw) { const a = e.ang; e.ang = ev.a as number; pw.use(e, ev.n === 4 ? 3 : ev.n as 1 | 2); e.ang = a; } } break;
+      case 'drg': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; if (e?.alive && !e.manual) g.drakes.told(e, ev.s as DrakeState | '', ev.v as unknown as number[]); } break; // t272
       case 'rol': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; if (e?.alive && !e.manual) g.rollers.told(e, ev.s as RollState | '', ev.x as number, ev.y as number, ev.a as number, ev.d as number, ev.l as number, !!ev.c, ev.p as number); } break; // t269
       case 'chm': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; charmFx(g, e ?? { x: ev.x as number, y: ev.y as number }, ev.f as CharmFx, ev.x as number, ev.y as number); } break;
       case 'toast': g.bus.emit('toast', { text: ev.text as string, color: ev.color as string }); break;

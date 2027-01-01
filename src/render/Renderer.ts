@@ -20,6 +20,7 @@ import { KING_DIE, kingAge } from '../game/kingPose';
 import { KingMind } from '../fps/kingBlow';
 import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
 import { LEVI, isLevi } from '../game/leviathan';
+import { DRAKE, landed } from '../game/dragon';
 import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, SMALL, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, TWO_GUNS, clearTopCache, fromAbove, pick, tidyTop, tinted, topArt, topFrame, towerTop, type TopArt } from './topArt';
 import { NUKE } from '../data/abilities';
 import { buildMark, PATHS, upCount, type Up } from '../data/paths';
@@ -278,6 +279,7 @@ export class Renderer {
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
     if (g.vines.busy) this.vineRoads(g);
     mendGround(c, g, (x, y, r) => this.inView(x, y, r)); // t265
+    if (g.drakes.flames.length) this.drakeFires(); for (const m of g.drakes.marks()) if (this.inView(m.x, m.y, 460)) this.drakeMark(m); // t272
     for (const e of g.enemies) if (e.roll?.s === 'wind' && this.inView(e.x, e.y, 460)) this.rollMark(e); // t269
     for (const f of g.rifts.flights) this.riftRing(f);
     const up = (g.overrun as unknown as Overrun | null)?.uplink; if (up?.at && this.inView(up.at.x, up.at.y, 260)) this.landing(up); // t256
@@ -1589,6 +1591,7 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
     if (d.id === 'boss_worms' && this.king(e, time)) return; // t266
     if (d.roller && this.armadillo(e, time)) return; // t269
+    if (d.drake && this.dragon(e, time)) return; // t272
     if (d.mirror) { this.mirror(e, time); return; } // t270
     if (d.id === 'worm_swarm' || d.id === 'boss_worms') { this.drawWormSwarm(e, time); return; }
     if (d.vine === 'wall') { this.vineWall(e); return; }
@@ -1767,6 +1770,28 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     const q = this.g.rollers.aim(e); if (!q) return; const c = this.ctx, len = q.len * Math.min(1, 0.35 + q.k), w = q.w * 1.5, col = q.locked ? '255,70,40' : '255,184,70'; c.save(); c.translate(e.x, e.y); c.rotate(q.a);
     const gr = c.createLinearGradient(0, 0, len, 0); gr.addColorStop(0, `rgba(${col},0.42)`); gr.addColorStop(0.75, `rgba(${col},0.24)`); gr.addColorStop(1, `rgba(${col},0)`); c.fillStyle = gr; c.fillRect(0, -w, len, w * 2); c.strokeStyle = `rgba(${col},0.75)`; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -w); c.lineTo(len * 0.8, -w); c.moveTo(0, w); c.lineTo(len * 0.8, w); c.stroke();
     c.lineWidth = 6; c.lineJoin = 'round'; c.lineCap = 'round'; const run = (this.g.time * (q.locked ? 260 : 90)) % 62; for (let x = 34 + run; x < len * 0.86; x += 62) { c.globalAlpha = Math.min(1, (len - x) / len * 1.4); c.beginPath(); c.moveTo(x - 10, -w * 0.5); c.lineTo(x + 6, 0); c.lineTo(x - 10, w * 0.5); c.stroke(); } c.restore();
+  }
+  /** t272: Cinderwyrm seen from above: beating its wings over the lane, gliding as it burns a strip, standing among your towers. False while its pictures are on their way. */
+  private dragon(e: Enemy, time: number): boolean {
+    const key = e.data.sprite, t = topArt(key); if (!t) return false; const c = this.ctx, B = BUGS[key], d = e.drg, K = this.foeK(key, t) * (e.scaleMul || 1), down = landed(e), low = this.quality >= 2, k = d ? Math.min(1, d.t / d.dur) : 0, gone = d?.s;
+    const u = ((time * (gone === 'rise' || gone === 'aim' ? 1.7 : 1.05)) % 1 + 1) % 1, pose = gone === 'roar' || gone === 'breath' ? 8 : down || (gone === 'dive' && k > 0.82) ? 7 : gone === 'rise' && k < 0.2 ? 8 : gone === 'run' || (gone === 'dive' && k > 0.25) ? 6 : Math.floor(u * 6) % 6;
+    const a = this.face(e, e.ang, 6), up = e.drgH * 8 + (pose < 6 ? Math.sin(u * TAU) * 7 : 0), shake = gone === 'roar' && k > 0.25 ? Math.sin(time * 60) * 1.6 : 0, x = e.x + shake, near = 1 + up * 0.0016, half = (B.ppu ?? 100) * near;
+    if (d?.s === 'aim' || d?.s === 'tell') { c.globalAlpha = 0.25 + 0.5 * k; this.additive(IMG.fx_spark, x + Math.cos(a) * half * 0.7, e.y + Math.sin(a) * half * 0.62 - up * LIFT, 40 + 50 * k, time, 0.9); c.globalAlpha = 1; }
+    this.drawTop(t, pose, a, x, e.y, K * near, B.wide, up, e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined, false);
+    if ((d?.s === 'run' || d?.s === 'breath') && !this.g.paused) { const q = d.s === 'run' ? d.a : this.g.drakes.fireAt(d), m = half * (d.s === 'run' ? 0.8 : 0.55), ux = Math.cos(q), uy = Math.sin(q); this.fx2d.breath(x + Math.cos(a) * m, e.y + Math.sin(a) * m * 0.94 - up * LIFT - (d.s === 'breath' ? 14 : 0), Math.atan2(uy, ux), d.s === 'run' ? DRAKE.ahead * 0.75 : DRAKE.reach * 0.75, up * LIFT + 8, this.fx2dDt, low ? 0.4 : 1); }
+    const y = e.y - up * LIFT, w = B.wide, top = y - w * 0.5; if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.25)'; c.beginPath(); c.ellipse(x, y, w * 0.4, w * 0.3, 0, 0, 7); c.fill(); }
+    this.elemFx(e, w, w * 0.7, time); this.markFx(e, y - 8, w * 0.3); if (e.stunT > 0) for (let i = 0; i < 3; i++) { const z = time * 5 + i * 2.1; this.label(x + Math.cos(z) * 18, top + 14 + Math.sin(z) * 5, '✦', '#fff27a', 11); }
+    if (e.ally) { c.globalAlpha = 0.8; this.ringAt(x, e.y + 6, 60, '#ff4dd8', 2); c.globalAlpha = 1; } if (e.shield > 0) { const q = e.shield / Math.max(1, e.maxShield); c.globalAlpha = 0.35 + 0.15 * Math.sin(time * 6); this.ringAt(x, y, w * 0.52, '#bff4ff', 2.5); c.globalAlpha = 1; this.bar(x, top - 11, 70, q, '#7fe8ff'); }
+    this.bar(x, top, 70, e.hp / e.maxHp, e.ally ? '#ff7ae6' : '#ff5a5a', e.uid); if (down) this.label(x, top - (e.shield > 0 ? 24 : 14), '▼', '#ffd23a', 12); return true;
+  }
+  /** Where its fire or its claws are about to come down. */
+  private drakeMark(m: { x: number; y: number; r: number; k: number; ang?: number; len?: number }) {
+    if (m.len == null) { this.stepMark(m); return; } const c = this.ctx, L = m.len, w = m.r, hot = m.k > 0.75; c.save(); c.translate(m.x, m.y); c.rotate(m.ang ?? 0); c.fillStyle = 'rgba(255,60,20,0.2)'; c.beginPath(); c.roundRect(0, -w, L, w * 2, w * 0.5); c.fill(); c.fillStyle = hot ? 'rgba(255,90,30,0.42)' : 'rgba(255,120,40,0.3)'; c.beginPath(); c.roundRect(0, -w, L * m.k, w * 2, w * 0.5); c.fill();
+    c.lineWidth = 3; c.strokeStyle = hot ? '#ff5a30' : '#ffb347'; c.setLineDash([16, 10]); c.lineDashOffset = -this.g.time * 60; c.beginPath(); c.roundRect(0, -w, L, w * 2, w * 0.5); c.stroke(); c.restore();
+  }
+  /** Ground its fire has set alight: charred, with flames on it. */
+  private drakeFires() {
+    const c = this.ctx, low = this.quality >= 2; for (const f of this.g.drakes.flames) { if (!this.inView(f.x, f.y, 60)) continue; const gr = c.createRadialGradient(f.x, f.y, 3, f.x, f.y, 34); gr.addColorStop(0, `rgba(20,12,8,${0.62 * f.k})`); gr.addColorStop(1, 'rgba(20,12,8,0)'); c.fillStyle = gr; c.beginPath(); c.arc(f.x, f.y, 34, 0, 7); c.fill(); if (!this.g.paused) this.fx2d.burn(f.x, f.y, 36 * (0.4 + 0.6 * f.k), 18, this.fx2dDt, (low ? 0.4 : 0.8) * f.k); }
   }
   /** t266: the Worm Kings on the map, the ones that have just been killed too. */
   private kings = new Map<Enemy, KingMind & { at?: number }>();

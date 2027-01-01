@@ -9,6 +9,7 @@ import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
 import { Menders } from './mender';
 import { Rollers } from './roller';
+import { Drakes } from './dragon';
 import { Mirrors } from './mirror';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
 import { mixOf, type Mix } from '../data/daycycle';
@@ -339,7 +340,7 @@ export class Game {
   /** Client mirror: true only while applying a host snapshot (allows entity creation). */
   syncing = false;
   /** Network hooks: client actions become commands, the host reports events (pings, combos, telegraphs). */
-  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2 | 3 | 4) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; /** t269: an armadillo began something else */ onRoll?: (e: Enemy) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
+  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2 | 3 | 4) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; /** t272: the dragon too */ onDrake?: (e: Enemy) => void; /** t269: an armadillo began something else */ onRoll?: (e: Enemy) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
   get isClient() { return this.net === 'client'; }
   /** t214: swords, shields and what they stop */
   readonly melee = new Melee(this);
@@ -1325,7 +1326,7 @@ export class Game {
   /** t265: Mender Beetles' pulses. */
   menders = new Menders(this);
   /** t269: Boulder Armadillos: their shell and their roll. */
-  rollers = new Rollers(this);
+  rollers = new Rollers(this); /** t272 */ drakes = new Drakes(this);
   /** t270: the Mirror Stalker: a player's double that moves only while they look away. */
   mirrors = new Mirrors(this);
   /** t268: one bonus out of three after every fifth wave */
@@ -2196,7 +2197,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {
