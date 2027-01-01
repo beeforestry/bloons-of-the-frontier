@@ -92,6 +92,7 @@ const AI_MIX: [string, (p: number) => number, number][] = [
   ['apiarist', (p) => (p > 0.25 ? 0.12 : 0), 1],
   ['bramble', (p) => (p > 0.2 ? 0.1 : 0), 1], // t244
   ['armadillo', (p) => (p > 0.12 ? 0.1 + 0.14 * p : 0), 1], // t269
+  ['chupacabra', (p) => (p > 0.05 ? 0.42 + 0.2 * p : 0), 1], // t289: by night only (mixNow)
   ['mender', (p) => (p > 0.15 ? 0.12 : 0), 1], // t265
   [RIFT.ship, (p) => (p > 0.08 ? 0.16 + 0.1 * p : 0), RIFT.ov.load], // t246: comes with its lancers aboard
   ['worm_swarm', (p) => (p > 0.12 ? 0.16 + 0.24 * p : 0), 1],
@@ -879,7 +880,7 @@ export class Overrun {
       this.spawnT = (3.0 - 1.8 * prog) / Math.sqrt(n) / grow * (this.surging ? SURV.surgeGap : 1) / this.g.dayMix.mob;
       if (this.wildN < cap) {
         const at = this.spawnPoint(), pay = 1 / grow;
-        const ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
+        const ws = this.mixNow(prog), tot = ws.reduce((a, b) => a + b, 0);
         let r = Math.random() * tot, k = 0; while (k < ws.length - 1 && (r -= ws[k]) > 0) k++;
         let [id, , pack] = AI_MIX[k]; if ((isWasp(id) && this.waspsFull()) || (isYoung(id) && this.dragons.full(this.phoneHost)) || (id === RIFT.ship && !this.g.rifts.room)) { id = 'scavenger'; pack = 4; }
         if (id === 'balloons') this.spawnFlock(at, prog, grow, pay, cap - this.wildN);
@@ -888,6 +889,8 @@ export class Overrun {
       }
     }
   }
+  /** How likely each kind is right now: t289: Chupacabras come out at night, and not many at once. */
+  private mixNow(prog: number) { let n = 0; for (const e of this.mobs) if (e.alive && e.data.prowler) n++; const dark = this.g.chupas.night && n < 2 + Math.floor((this.crew() - 1) / 2); return AI_MIX.map(([id, w]) => (id === 'chupacabra' && !dark ? 0 : w(prog))); }
   /** t143: the timed match's events: supply drops and hive surges (each surge from the 2nd, and the Final one, led by a Brute). */
   private events(dt: number, prog: number) {
     if (this.noEvents) return;
@@ -1053,7 +1056,7 @@ export class Overrun {
     if (!this.swarm && this.wormQuota > 0 && (this.toSpawn <= this.wormQuota + 2 || Math.random() < 0.35)) {
       id = 'worm_swarm'; pack = 1; this.wormQuota--;
     } else if (!this.swarm) {
-      const prog = Math.min(1, (r - 1) / 14), ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
+      const prog = Math.min(1, (r - 1) / 14), ws = this.mixNow(prog), tot = ws.reduce((a, b) => a + b, 0);
       let x = Math.random() * tot, k = 0; while (k < ws.length - 1 && (x -= ws[k]) > 0) k++;
       id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], r < 6 ? 2 : 4); if ((isWasp(id) && this.waspsFull()) || (isYoung(id) && this.dragons.full(this.phoneHost)) || (id === RIFT.ship && !this.g.rifts.room)) id = 'scavenger';
     }
@@ -1189,6 +1192,7 @@ export class Overrun {
     }
     if (this.host && e.turnedBy >= 0 && g.time < e.safeUntil) { const p = this.player(e.turnedBy); if (p && !p.bot && p.seenU !== e.uid) return; } // it waits for its player to see through its eyes
     if (e.roll && !this.host) e.roll.t += dt; // t269
+    if (e.chu && !this.host && g.chupas.turn(e, dt)) return; // t289: a guest's copy springs by the same steps
     if (!this.host) { // mirror: glide to the host position between snapshots
       const t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
       if (t.tx != null) { const k = 1 - Math.exp(-12 * dt), x0 = e.x, y0 = e.y; e.x += (t.tx - e.x) * k; e.y += (t.ty! - e.y) * k; if (e.turnedBy >= 0 && dt > 0) { const m = Math.hypot(e.x - x0, e.y - y0) * this.S; if (m < 3) this.powers.stomp(e, m, m / dt > 6.2); } if (ov.alt != null && t.ta != null) ov.alt += (t.ta - ov.alt) * k; }
@@ -1208,6 +1212,7 @@ export class Overrun {
       else if (dd < pd2) { prey2 = u; pd2 = dd; }
     }
     if (e.isSplitChild && e.flankSign !== 0 && prey2) { prey = prey2; pd = pd2; }
+    if (d.prowler && e.turnedBy < 0) { const q = g.chupas.loner(e); if (q) { prey = q; pd = dist(q, e); } } // t289: whoever is alone
     let tw: Tower | null = null, td = Infinity;
     for (const t of g.towers) if (t.alive && !t.disabled) { const dd = dist(t, e) - g.towerRadius(t.data.id); if (dd < td) { td = dd; tw = t; } }
     e.progress = 0; e.pathLen = prey ? pd : 99999; // 'First' targeting = closest to the survivors
@@ -1224,6 +1229,10 @@ export class Overrun {
     }
     const isWorm = d.id === 'worm_swarm' && ov.mother == null; // t243: a piece of the Worm King takes whatever is closest, a tower too
     if (d.roller && (e.turnedBy < 0 ? g.rollers.hunt(e, prey, pd, dt) : g.rollers.step(e, dt, () => (prey ? Math.atan2(prey.y - e.y, prey.x - e.x) : null)))) return; // t269
+    if (d.prowler) { // t289
+      const q = e.turnedBy < 0 ? g.chupas.hunt(e, prey, pd, dt) : g.chupas.turn(e, dt); if (q === true) return;
+      if (q) { this.moveMonster(g, e, q.a, FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * d.speed * e.speedK * this.K * q.k * g.vines.pace(e) * dt); e.ang = q.look; this.separate(g, e, me); return; }
+    }
     if (d.mender && prey && pd < this.px(MEND.holdM) && g.menders.company(e)) { e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); this.separate(g, e, me); return; } // t265: it keeps behind the others and heals them
     const towerFirst = !isWorm && !!tw && td < this.px(me + 1.4) && (!prey || td < pd);
     const tgt: Unit | Tower | null = towerFirst ? tw : prey;
@@ -1326,6 +1335,7 @@ export class Overrun {
   private stepTurned(g: Game, e: Enemy, dt: number) {
     const m = e.manual!, cls = ovMonster(e.data.id), ov = e.ov as Enemy['ov'] & { ab?: number; ab2?: number; ab3?: number }, L = Math.hypot(m.mx, m.my);
     e.ang = m.aim; { const o = this.nearest(e); e.progress = 0; e.pathLen = o ? dist(o, e) : this.px(30); } // t240: turrets take the closest first: that is you, too
+    if (e.chu) { ov.ab = m.ab ?? ov.ab; if (g.chupas.turn(e, dt)) return; } // t289
     if (e.roll) { ov.ab = m.ab ?? ov.ab; g.rollers.step(e, dt, () => m.aim); return; } // t269: he goes where he was looking, and nowhere else
     if (m.ab != null && m.ab !== ov.ab) { const first = ov.ab == null; ov.ab = m.ab; if (!first) { if (BOSS_TELL[e.data.id]) { if (ov.abilCd <= 0 && ov.windup == null) { ov.windup = BOSS_TELL_ME; this.warnOf(e, BOSS_TELL_ME); } } else this.monsterAbility(g, e); } }
     if (ov.windup != null && (ov.windup -= dt) <= 0) { ov.windup = undefined; this.monsterAbility(g, e); }
@@ -1380,7 +1390,7 @@ export class Overrun {
   /** Use a turned monster's ability 1 or 2 (false = still recharging, or it has none). */
   monsterAbility(g: Game, e: Enemy, n: 1 | 2 | 3 = 1) {
     const ov = e.ov, cls = ovMonster(e.data.id), cd = e.manual ? risenCd : (s: number) => s;
-    if (e.roll) return false; // t269
+    if (e.roll || e.chu) return false; // t269, t289
     if (n === 1 && e.data.id === 'brood') { let k = 0; for (const o of this.host ? this.mobs : g.enemies) if (o.alive && o.ov.mother === e.uid && o.data.id === 'brood') k++; if (k >= TWINS || (this.host && this.mobs.size >= this.horde + TWINS)) return false; }
     if (n === 3) { if (!cls.ability3 || (ov.abil3Cd ?? 0) > 0) return false; ov.abil3Cd = cd(cls.abil3Cd ?? 14); }
     else if (n === 2) { if (!cls.ability2 || (ov.abil2Cd ?? 0) > 0) return false; ov.abil2Cd = cd(cls.abil2Cd ?? 12); if (e.data.webber) ov.dashT = 0.9; }

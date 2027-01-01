@@ -10,7 +10,7 @@ import { BOSS_ABIL, FLY, LOB, SMOKE } from '../overrun/data';
 /** `every`: seconds between uses, `m`: a foe this near (m) sets it off, `k`: seconds' worth of brawling damage it does at once. */
 interface Pow { every: number; m: number; k?: number; hatch?: [string, number] }
 export const CHARM_POWERS: Record<string, Pow[]> = {
-  scavenger: [{ every: 5, m: 14, k: 1 }], hunter: [{ every: 4, m: 14, k: 2.5 }], charger: [{ every: 7, m: 20, k: 3 }], armadillo: [{ every: 7, m: 24, k: 4 }],
+  scavenger: [{ every: 5, m: 14, k: 1 }], hunter: [{ every: 4, m: 14, k: 2.5 }], charger: [{ every: 7, m: 20, k: 3 }], armadillo: [{ every: 7, m: 24, k: 4 }], chupacabra: [{ every: 6, m: 16, k: 3.5 }],
   brood: [{ every: 12, m: 26, hatch: ['scavenger', 3] }],
   apiarist: [{ every: 7, m: 24 }, { every: 9, m: 28, k: 0.7 }],
   gargoyle: [{ every: 3.2, m: 19, k: 2 }], wyrm_scout: [{ every: 3.4, m: 17, k: 2 }], wyrm_fire: [{ every: 4.4, m: 23, k: 2.5 }], wyrm_iron: [{ every: 4.8, m: 19, k: 2.5 }],
@@ -28,7 +28,7 @@ export const CHARM_POWERS: Record<string, Pow[]> = {
 const BROOD_MAX = 6, BROOD_S = 30;
 /** Smoke on the hive: how much slower it walks (bosses half that) and how hard it still bites. */
 export const FOG = { slow: 0.5, bite: 0.5, last: 1.2 };
-const DASH: Record<string, { t: number; k: number }> = { scavenger: { t: 1.2, k: 1.7 }, hunter: { t: 0.4, k: 2.9 }, charger: { t: 1.6, k: 2.2 }, armadillo: { t: 1.5, k: 3.2 } };
+const DASH: Record<string, { t: number; k: number }> = { scavenger: { t: 1.2, k: 1.7 }, hunter: { t: 0.4, k: 2.9 }, charger: { t: 1.6, k: 2.2 }, armadillo: { t: 1.5, k: 3.2 }, chupacabra: { t: 0.5, k: 3 } };
 
 interface St { cd: number[]; dash: number; hit: boolean; kids: Enemy[] }
 const ST = new WeakMap<Enemy, St>();
@@ -76,7 +76,7 @@ export function charmPowers(g: Game, e: Enemy, dt: number) {
       for (let j = 0; j < n; j++) s.kids.push(spawnAlly(g, e, p.hatch[0], j, n)); show('hatch', e.x, e.y); return;
     }
     switch (e.data.id + i) {
-      case 'scavenger0': case 'hunter0': case 'charger0': case 'armadillo0': if (!flies && air(at)) { s.cd[i] = 0.5; break; } s.dash = DASH[e.data.id].t; s.hit = false; show('dash', e.x, e.y); break;
+      case 'scavenger0': case 'hunter0': case 'charger0': case 'armadillo0': case 'chupacabra0': if (!flies && air(at)) { s.cd[i] = 0.5; break; } s.dash = DASH[e.data.id].t; s.hit = false; show('dash', e.x, e.y); break;
       case 'apiarist0': show('smoke', at.x, at.y); break;
       case 'apiarist1':
         if (ov?.powers && e.hunt) for (let j = 0; j < LOB.bee.n; j++) ov.powers.send('bee', e, at, j);

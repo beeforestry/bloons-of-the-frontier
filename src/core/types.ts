@@ -436,6 +436,8 @@ export interface EnemyData {
   wyrm?: boolean;
   /** t269: Boulder Armadillo: front armour he ducks behind, and a roll in a straight line (game/roller.ts). */
   roller?: boolean;
+  /** t289: Chupacabra: at night he leaps on whoever is alone and drinks (game/chupa.ts). */
+  prowler?: boolean;
   /** t270: Mirror Stalker: a double of one player that only moves while they look away (game/mirror.ts). */
   mirror?: boolean;
   /** t265: Mender Beetle: heals the hive around it (game/mender.ts). */

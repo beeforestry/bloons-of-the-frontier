@@ -153,7 +153,7 @@ export class Rounds {
     this.group++;
     this.manifest = points.map((point, i) => {
       const id = this.queue.shift()!;
-      const role = carrier && id !== 'bile_titan' && id !== 'mender' && id !== 'armadillo' && !isBalloon(id) ? (i === 0 ? 'warden' : 'lancer') : undefined;
+      const role = carrier && id !== 'bile_titan' && id !== 'mender' && id !== 'armadillo' && id !== 'chupacabra' && !isBalloon(id) ? (i === 0 ? 'warden' : 'lancer') : undefined;
       return { point, id, role };
     });
     this.arrival = {
@@ -188,6 +188,7 @@ export class Rounds {
         for (let i = 0; i < want; i++) out.push(rest[Math.floor((i * rest.length) / want) % rest.length]);
         const bt = titans ? Math.max(m.boss >= 1.5 ? 2 : 0, Math.round(titans * m.boss)) : m.boss > 1.5 && this.round >= 3 ? 1 : 0;
         for (let i = 0; i < bt; i++) out.push('bile_titan');
+        if (this.ov.g.chupas.night && this.round >= 3) for (let i = 0; i < (this.round >= 5 ? 2 : 1); i++) out.splice(Math.floor(out.length * (0.35 + 0.35 * i)), 0, 'chupacabra'); // t289: by night
         this.queue = out;
       }
       this.group = 0;

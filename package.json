@@ -59,6 +59,7 @@
     "test:shade": "npx tsx tests/mob_shade_unit.ts",
     "test:mender": "npx tsx tests/mender_unit.ts",
     "test:armadillo": "npx tsx tests/armadillo_unit.ts",
+    "test:chupacabra": "npx tsx tests/chupacabra_unit.ts",
     "test:mirror": "esbuild tests/mirror_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/mirror_unit.mjs && node node_modules/.cache/mirror_unit.mjs",
     "test:nests": "npx tsx tests/nests_unit.ts",
     "test:acts": "npx tsx tests/acts_unit.ts",

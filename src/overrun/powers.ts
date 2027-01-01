@@ -81,6 +81,7 @@ export class Powers {
       const along = dx * Math.cos(z.ang) + dy * Math.sin(z.ang), off = dy * Math.cos(z.ang) - dx * Math.sin(z.ang); if (along > 0 && along < z.len && Math.abs(off) < r) return z.ang + (off >= 0 ? 1 : -1) * Math.PI / 2; }
     for (const e of this.g.enemies) if (e.alive && e.roll && !e.ally && (e.roll.s === 'roll' || e.roll.s === 'wind' && e.roll.t > 0.45)) { // t269: out of an armadillo's way
       const r = e.roll, dx = u.x - e.x, dy = u.y - e.y, ca = Math.cos(r.a), sa = Math.sin(r.a), al = dx * ca + dy * sa, off = dy * ca - dx * sa; if (al > 0 && al < r.left && Math.abs(off) < this.g.rollers.width(e) + this.px(extraM)) return r.a + (off >= 0 ? 1 : -1) * Math.PI / 2; }
+    for (const e of this.g.enemies) { if (!e.alive || e.chu?.s !== 'coil' || e.chu.t < 0.4) continue; const q = this.g.chupas.aim(e)!, dx = u.x - q.x, dy = u.y - q.y; if (Math.hypot(dx, dy) < q.r + this.px(extraM * 0.6)) return e.chu.a + (dy * Math.cos(e.chu.a) - dx * Math.sin(e.chu.a) >= 0 ? 1 : -1) * Math.PI / 2; } // t289: off the spot he will land on
     for (const q of this.g.drakes.marks()) { // t275: out of the dragon's fire, or from under it
       const dx = u.x - q.x, dy = u.y - q.y, r = q.r + this.px(extraM); if (q.len == null) { if (Math.hypot(dx, dy) < r) return Math.atan2(dy, dx || 0.01); continue; } const c = Math.cos(q.ang!), s = Math.sin(q.ang!), al = dx * c + dy * s, off = dy * c - dx * s; if (al > 0 && al < q.len && Math.abs(off) < r) return q.ang! + (off >= 0 ? 1 : -1) * Math.PI / 2; }
     for (const f of [...this.falls(), ...this.g.levi.marks()]) { const dx = u.x - f.x, dy = u.y - f.y; if (Math.hypot(dx, dy) < f.r + this.px(extraM)) return Math.atan2(dy, dx || 0.01); }
@@ -105,6 +106,7 @@ export class Powers {
         g.fx({ kind: 'splat', x: e.x - ca * px(1.4), y: e.y - sa * px(1.4), r: 16, color: '#e8c35a', dur: 0.4 }); break;
       case 'brood2': this.hatch(e, 'scavenger', 3, 0.8); break;
       case 'armadillo1': { const o = e.manual ? null : this.ov.nearest(e); g.rollers.start(e, o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang, e.manual ? ROLL.windMe : ROLL.wind); break; } // t269
+      case 'chupacabra1': if (host) { const o = e.manual ? null : this.ov.nearest(e); g.chupas.spring(e, o ? Math.atan2(o.y - e.y, o.x - e.x) : e.ang); } break; // t289 (guests are told by 'chu')
       case 'apiarist1': { const c = at(SMOKE.aheadM); g.smokeCloud(c.x, c.y, px(SMOKE.r), SMOKE.dur, SMOKE.last, SMOKE.slow, false, e); g.fx({ kind: 'dust', x: c.x, y: c.y, r: px(SMOKE.r * 0.6), color: '#e9c98a', dur: 0.8 }); break; }
       case 'apiarist2':
         if (host) for (let i = 0; i < LOB.bee.n; i++) { const a = e.ang + (i - (LOB.bee.n - 1) / 2) * 0.28; this.lobs.push({ id: this.nextId++, k: 'bee', x: e.x, y: e.y, z: standH(g.map, e.x, e.y) + 1.7, vx: Math.cos(a) * px(5), vy: Math.sin(a) * px(5), vz: 1.2, t: LOB.bee.life, tgt: null, e }); }
