@@ -2,7 +2,7 @@
    and painted boards on two ropes under it. mainMenu.ts moves it, art_src/menu makes its pictures. Loaded after style.css and polish.css; same ids as before, so code and tests keep their selectors. */
 #menu { --brass: linear-gradient(165deg, #ffe7a8 0%, #d59a3c 22%, #8a5420 48%, #5c3311 56%, #c98a33 82%, #ffdc8c 100%); --steel: linear-gradient(165deg, #9fb4bd 0%, #4e646e 30%, #1f2d34 55%, #6f8791 100%);
   --pad: clamp(18px, 5.2vw, 120px); --col: min(29vw, 54vh, 520px); --lw: min(33vw, 62vh, 600px); --bh: calc(var(--col) / 4.9); --gap: clamp(7px, 1.5vh, 14px);
-  --ww: max(103vw, 183.2vh); --wh: calc(var(--ww) * .5625); --wx: 0px; --wy: calc((100vh - var(--wh)) * .8); --fw: min(61vw, 112vh); --fx: -3.5vw; --wt: 83vh; }
+  --ww: max(105vw, 186vh); --wh: calc(var(--ww) * .5625); --wx: -1vw; --wy: calc((100vh - var(--wh)) * .8); --fw: min(61vw, 112vh); --fx: -3.5vw; --wt: 83vh; }
 #menu.overlay.show { display: block; padding: 0; overflow: hidden auto; overscroll-behavior: contain; background: #a9d9ec; animation: none; }
 .mm-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
