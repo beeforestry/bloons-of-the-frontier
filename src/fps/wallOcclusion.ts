@@ -100,7 +100,7 @@ export class WallOcclusion {
     mesh.updateWorldMatrix(true, false);
     const dr = geo.drawRange;
     const sig: unknown[] = [mesh, geo, pos, pos instanceof THREE.InterleavedBufferAttribute ? pos.data.version : pos.version,
-      index, index.version, index.array, dr.start, dr.count, geo.groups.length, ...mesh.matrixWorld.elements];
+      index, index.version, index.array, index.count, dr.start, dr.count, geo.groups.length, ...mesh.matrixWorld.elements];
     const S = g.map.mpp ?? 0.125;
     const damage: Damage[] = [];
     for (const c of g.craters?.list ?? []) damage.push({ x: c.x * S, z: c.y * S, r: c.r * CRATER.edge + 0.5 });
@@ -274,7 +274,8 @@ export class WallOcclusion {
 
       // The two limiting vertical planes bound a horizontal sector of less than 180 degrees.
       const angle = (u: number) => Math.atan2(Rz * u + fz, Rx * u + fx);
-      const a0 = angle(L), a1 = angle(H);
+      const forward = -fz * Rx + fx * Rz >= 0;
+      const a0 = forward ? angle(L) : angle(H), a1 = forward ? angle(H) : angle(L);
       let delta = a1 - a0;
       while (delta < 0) delta += TAU;
       while (delta >= TAU) delta -= TAU;

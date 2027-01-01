@@ -312,9 +312,9 @@ export class EnemyCull {
       }
       const count = mode === 0 ? s.shadowCount : s.cameraCount;
       for (const m of s.meshes) {
+        // Keep visibility as set by the renderer (ambient occlusion toggles it between passes).
+        // A zero instance count is skipped when the mesh is drawn.
         m.count = count;
-        // Zero-count instanced meshes may already be in this render's list; their count is read again when drawn.
-        m.visible = count > 0;
       }
     }
     this.stats.ms += performance.now() - t0;
