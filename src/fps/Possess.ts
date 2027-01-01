@@ -2532,7 +2532,7 @@ export class Possess {
     try {
       if (this.curtainDone) {
         const t0 = performance.now();
-        cull.begin(c, r, this.sun);
+        cull.begin(c, r, this.sun, this.scene, this.g);
         if (cull.enabled) {
           for (const set of this.enemySets.values()) {
             cull.cull(set.parts);
@@ -2546,6 +2546,7 @@ export class Possess {
           if (this.bugMesh?.count > 0) cull.cull(this.singleList(this.bugMesh));
         }
         cull.stats.ms = performance.now() - t0;
+        cull.finish(this.scene, c, r);
       }
       this.drawView(dt);
     } finally { cull.restore(); }

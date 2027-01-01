@@ -113,6 +113,7 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
   for (let r = 1; r < R - 1; r++) for (let c = 1; c < C - 1; c++) { const k = r * C + c; h0[k] = Math.max(Math.abs(h[k + 1] - h[k - 1]), Math.abs(h[k + C] - h[k - C])) / (2 * cell); }
   // geometry
   const fpos: number[] = [], fuv: number[] = [], fidx: number[] = [], fud: number[] = [], cpos: number[] = [], cuv: number[] = [], cidx: number[] = [];
+  const occluderQuads: number[] = [];
   let walls = 0, metres = 0; const dbg: number[][][] = [];
   const spans: { x: number; y: number; nx: number; ny: number; top: number; foot: number; reach: number }[][] = [];
   // t213: a flat stone coping along every rebuilt wall head. The straightened face stands up to a metre in front of the scan's half-metre steps:
@@ -193,7 +194,7 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
     });
     for (let i = 0; i < V.length - 1; i++) {
       if (V[i].top - V[i].foot < 3 || V[i + 1].top - V[i + 1].foot < 3) continue; // stubby / misread spans: leave the lidar
-      const a0 = base + i * 2; fidx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
+      const a0 = base + i * 2; fidx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); occluderQuads.push(a0);
       if (V[i].top - V[i].foot > T.cordonDepth + 2.5 && V[i + 1].top - V[i + 1].foot > T.cordonDepth + 2.5)
         for (let k = 0; k < 6; k++) { const c0 = cbase + i * 7 + k, c1 = c0 + 7; cidx.push(c0, c1, c0 + 1, c0 + 1, c1, c1 + 1); }
     }
@@ -237,6 +238,8 @@ export function morroWalls(f: FortGrid & { sharpened?: boolean; vis?: Float32Arr
     .replace('#include <map_fragment>', `#include <map_fragment>
  { vec3 q = mix(diffuseColor.rgb, vec3(0.33, 0.30, 0.235) * diffuse, 0.42); q = mix(vec3(dot(q, vec3(0.2126, 0.7152, 0.0722))), q, 0.6); ${blocks ? 'vec2 bl = ashlar(vMapUv * 3.4, texture2D(map, vMapUv * 0.31).g * 1.6); q *= bl.x * (1.0 - 0.5 * bl.y) * vec3(1.03, 0.985, 0.92);' : ''} diffuseColor.rgb = q; }`); }; const k = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (k ? k() : '') + 'greyb' + blocks; return m; }; // t212: coursed blocks, softer blotches
   const tris = mk(fpos, fuv, fidx, masonrySkin(grey(face, true)), 'morro_wall_faces', fud) + mk(cpos, cuv, cidx, masonrySkin(grey(cord, false), { world: true }), 'morro_cordon');
+  const faceMesh = group.getObjectByName('morro_wall_faces');
+  if (faceMesh) faceMesh.userData.occluderQuads = occluderQuads;
   return { group, stats: { walls, metres: Math.round(metres), tris } };
 }
 

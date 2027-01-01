@@ -2,12 +2,20 @@
 // Only the draw sees the compact arrays: every original array is put back right after it, so the simulation,
 // aiming and multiplayer read exactly what they read before.
 import * as THREE from 'three';
+import type { Game } from '../game/Game';
+import { BoxVolume, SceneryOcclusion, WallOcclusion } from './wallOcclusion';
 
 type Attr = THREE.BufferAttribute;
 interface SavedAttr { attr: Attr; original: THREE.TypedArray }
 interface SavedMesh { mesh: THREE.InstancedMesh; count: number; visible: boolean }
 interface Bound { position: THREE.BufferAttribute | THREE.InterleavedBufferAttribute; version: number; box: THREE.Box3 }
 interface Group { meshes: THREE.InstancedMesh[]; attrs: Attr[] }
+
+interface Split {
+  meshes: THREE.InstancedMesh[];
+  attrs: { attr: Attr; shadow: THREE.TypedArray; camera: THREE.TypedArray }[];
+  shadowCount: number; cameraCount: number;
+}
 
 const MARGIN = 2; // metres outside the widened view
 
@@ -30,6 +38,13 @@ export class EnemyCull {
   private used = new Set<Attr>();
   private keep = new Int32Array(512);
   private shadows = false;
+  readonly walls = new WallOcclusion();
+  private scenery = new SceneryOcclusion();
+  private volume = new BoxVolume();
+  private splits: Split[] = [];
+  private cameraPacked = new WeakMap<Attr, THREE.TypedArray>();
+  private unhook: (() => void) | null = null;
+  private splitMode = 0;
 
   private bound(g: THREE.BufferGeometry): THREE.Box3 | null {
     const p = g.attributes.position;
@@ -55,11 +70,12 @@ export class EnemyCull {
     return box;
   }
 
-  begin(camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, sun: THREE.DirectionalLight): void {
+  begin(camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, sun: THREE.DirectionalLight, scene?: THREE.Scene, g?: Game): void {
     this.restore();
     this.stats.total = this.stats.drawn = this.stats.culled = 0;
     this.stats.ms = 0;
-    if (!this.enabled) return;
+    if (!this.enabled) { this.walls.disable(); return; }
+    if (scene && g) this.walls.begin(scene, camera, g); else this.walls.disable();
     camera.updateMatrixWorld();
     this.proj.copy(camera.projectionMatrix);
     const e = this.proj.elements;
@@ -140,6 +156,12 @@ export class EnemyCull {
     if (!same) { this.stats.drawn += n; return; }
 
     if (this.keep.length < n) this.keep = new Int32Array(n);
+    const wallCull = this.walls.active && g.meshes.every(m => {
+      const ms = Array.isArray(m.material) ? m.material : [m.material];
+      return ms.every(x => x.depthTest);
+    });
+    const shadowKeep: number[] = [];
+    const cameraKeep: number[] = [];
     const mats = first.instanceMatrix.array, wm = first.matrixWorld;
     const identity = isIdentity(wm);
     let k = 0;
@@ -172,38 +194,138 @@ export class EnemyCull {
           if (inside) { kept = true; break; }
         }
       }
-      if (kept) this.keep[k++] = i;
+      if (!kept) continue;
+      let hidden = wallCull, castsHere = false;
+      if (wallCull) {
+        for (let j = 0; j < g.meshes.length; j++) {
+          const arr = j === 0 ? mats : g.meshes[j]!.instanceMatrix.array;
+          this.volume.set(this.box, arr, o, identity ? null : wm, 0.5, 0.1, 0.2);
+          if (!this.walls.hidden(this.volume)) { hidden = false; break; }
+        }
+        if (hidden && casts) {
+          // Keep every hidden instance that the sun's near shadow map may use during the shadow pass.
+          for (let j = 0; j < g.meshes.length && !castsHere; j++) {
+            const arr = j === 0 ? mats : g.meshes[j]!.instanceMatrix.array;
+            const a0 = arr[o]!, a1 = arr[o + 1]!, a2 = arr[o + 2]!, b0 = arr[o + 4]!, b1 = arr[o + 5]!, b2 = arr[o + 6]!, c0 = arr[o + 8]!, c1 = arr[o + 9]!, c2 = arr[o + 10]!;
+            const aa = a0 * a0 + a1 * a1 + a2 * a2, bb = b0 * b0 + b1 * b1 + b2 * b2, cc = c0 * c0 + c1 * c1 + c2 * c2;
+            const ab = Math.abs(a0 * b0 + a1 * b1 + a2 * b2), ac = Math.abs(a0 * c0 + a1 * c1 + a2 * c2), bc = Math.abs(b0 * c0 + b1 * c1 + b2 * c2);
+            this.sphere.center.set(a0 * cx + b0 * cy + c0 * cz + arr[o + 12]!, a1 * cx + b1 * cy + c1 * cz + arr[o + 13]!, a2 * cx + b2 * cy + c2 * cz + arr[o + 14]!);
+            this.sphere.radius = local * Math.sqrt(Math.max(aa + ab + ac, bb + ab + bc, cc + ac + bc)) + MARGIN;
+            if (!identity) { this.sphere.center.applyMatrix4(wm); this.sphere.radius *= scaleBound(wm); }
+            let inside = true;
+            for (let p = 0; p < 4; p++) if (this.shadow.planes[p]!.distanceToPoint(this.sphere.center) < -this.sphere.radius) { inside = false; break; }
+            if (inside || !Number.isFinite(this.sphere.center.x + this.sphere.center.y + this.sphere.center.z + this.sphere.radius)) castsHere = true;
+          }
+        }
+      }
+      if (!hidden) { this.keep[k++] = i; cameraKeep.push(i); }
+      else {
+        this.walls.stats.enemies++;
+        if (castsHere) this.keep[k++] = i;
+      }
+      if (!hidden || castsHere) shadowKeep.push(i);
     }
     this.stats.drawn += k;
     this.stats.culled += n - k;
-    if (k === n) return;
+    const split = wallCull && cameraKeep.length !== shadowKeep.length;
+    if (k === n && !split) return;
 
+    const splitAttrs: Split['attrs'] = [];
     for (const attr of g.attrs) {
       const original = attr.array;
-      let packed = this.packed.get(attr);
-      if (!packed || packed.length !== original.length || packed.constructor !== original.constructor) {
-        packed = new (original.constructor as new (n: number) => THREE.TypedArray)(original.length);
-        this.packed.set(attr, packed);
-      }
-      const size = attr.itemSize;
-      for (let j = 0; j < k; j++) {
-        const from = this.keep[j]! * size, to = j * size;
-        for (let q = 0; q < size; q++) packed[to + q] = original[from + q]!;
-      }
       this.savedAttrs.push({ attr, original });
+      let packed = original;
+      if (k !== n) packed = this.pack(this.packed, attr, original, this.keep, k);
       attr.clearUpdateRanges();
       attr.array = packed;
       attr.needsUpdate = true;
+      if (split) {
+        const camera = this.pack(this.cameraPacked, attr, original, cameraKeep, cameraKeep.length);
+        splitAttrs.push({ attr, shadow: packed, camera });
+      }
     }
     for (const mesh of g.meshes) {
       this.savedMeshes.push({ mesh, count: mesh.count, visible: mesh.visible });
       mesh.count = k;
       if (k === 0) mesh.visible = false;
     }
+    if (split) this.splits.push({ meshes: g.meshes, attrs: splitAttrs, shadowCount: k, cameraCount: cameraKeep.length });
+  }
+
+  private pack(cache: WeakMap<Attr, THREE.TypedArray>, attr: Attr, original: THREE.TypedArray, indices: ArrayLike<number>, count: number): THREE.TypedArray {
+    let packed = cache.get(attr);
+    if (!packed || packed.length !== original.length || packed.constructor !== original.constructor) {
+      packed = new (original.constructor as new (n: number) => THREE.TypedArray)(original.length);
+      cache.set(attr, packed);
+    }
+    const size = attr.itemSize, dst = packed as unknown as number[];
+    for (let j = 0; j < count; j++) {
+      const from = indices[j]! * size, to = j * size;
+      for (let q = 0; q < size; q++) dst[to + q] = original[from + q]!;
+    }
+    return packed;
+  }
+
+  /** Shadow passes draw the P1 selection; camera passes omit scenery and enemies behind walls. */
+  finish(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer): void {
+    if (!this.enabled || !this.walls.active) return;
+    const t0 = performance.now();
+    this.scenery.cull(scene, this.walls, this.shadows ? this.shadow : null);
+    if (this.splits.length || this.scenery.skip.size) {
+      const sm = renderer.shadowMap;
+      const ownShadow = Object.prototype.hasOwnProperty.call(sm, 'render');
+      const shadowRender = sm.render;
+      const ownDirect = Object.prototype.hasOwnProperty.call(renderer, 'renderBufferDirect');
+      const direct = renderer.renderBufferDirect;
+      let inShadow = false;
+      sm.render = (lights, sc, cam) => {
+        this.switchPass(0);
+        inShadow = true;
+        try { shadowRender.call(sm, lights, sc, cam); }
+        finally { inShadow = false; this.switchPass(1); }
+      };
+      if (this.scenery.skip.size) {
+        renderer.renderBufferDirect = (cam, sc, geometry, material, object, group) => {
+          if (!inShadow && sc === scene && cam === camera && this.scenery.skip.has(object)) return;
+          direct.call(renderer, cam, sc, geometry, material, object, group);
+        };
+      }
+      this.splitMode = 0;
+      if (!sm.enabled) this.switchPass(1);
+      this.unhook = () => {
+        if (ownShadow) sm.render = shadowRender; else delete (sm as Partial<typeof sm>).render;
+        if (ownDirect) renderer.renderBufferDirect = direct; else delete (renderer as Partial<typeof renderer>).renderBufferDirect;
+      };
+    }
+    this.stats.ms += performance.now() - t0;
+  }
+
+  private switchPass(mode: number): void {
+    if (this.splitMode === mode) return;
+    const t0 = performance.now();
+    this.splitMode = mode;
+    for (const s of this.splits) {
+      for (const a of s.attrs) {
+        a.attr.clearUpdateRanges();
+        a.attr.array = mode === 0 ? a.shadow : a.camera;
+        a.attr.needsUpdate = true;
+      }
+      const count = mode === 0 ? s.shadowCount : s.cameraCount;
+      for (const m of s.meshes) {
+        m.count = count;
+        // Zero-count instanced meshes may already be in this render's list; their count is read again when drawn.
+        m.visible = count > 0;
+      }
+    }
+    this.stats.ms += performance.now() - t0;
   }
 
   /** Put the original instance data back. The GPU copy is refreshed whenever the next draw needs something else. */
   restore(): void {
+    if (this.unhook) { this.unhook(); this.unhook = null; }
+    this.scenery.restore();
+    this.splits.length = 0;
+    this.splitMode = 0;
     for (const s of this.savedAttrs) {
       s.attr.array = s.original;
       // If the compacted data was not drawn at all, preserve any upload the game had queued by uploading everything.
