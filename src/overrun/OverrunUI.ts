@@ -351,7 +351,7 @@ export class OverrunUI {
   /** Every mob and boss a player can be. */
   private monGrid(on: string, full: string, off = false) { // t248: `full` = why no boss can be picked now
     return OV_MONSTERS.map((m) => `<button class="ov-pick bug${m.boss ? ' boss' : ''}${m.boss && full && on !== m.id ? ' full' : ''}${on === m.id ? ' on' : ''}" data-mon="${m.id}"${off || (m.boss && full && on !== m.id) ? ' disabled' : ''}>${m.boss ? '<span class="tag">BOSS</span>' : ''}
-          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${risenHp(m)}${m.boss ? ' (heals)' : ''} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? 'ram' : (m.hit ? 'club ' : 'bite ') + RISEN.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}${m.ability3 ? ' + ' + esc(m.ability3) : ''}</small>${m.boss && full && on !== m.id ? '<em class="ov-why">🔒 Boss places are full</em>' : ''}<p>${esc(m.blurb)}</p></button>`).join('');
+          <img src="${assetUrl(m.portrait)}" alt=""><b>${esc(m.name)}</b><small>❤ ${risenHp(m)}${m.boss ? ' (heals)' : ''} · ${m.fly ? '✈' : '🏃'} ${m.run.toFixed(0)} m/s · ${m.fly ? (m.hit ? 'fireballs + ram' : 'ram') : (m.hit ? 'club ' : 'bite ') + RISEN.bite} · ${esc(m.ability)}${m.ability2 ? ' + ' + esc(m.ability2) : ''}${m.ability3 ? ' + ' + esc(m.ability3) : ''}</small>${m.boss && full && on !== m.id ? '<em class="ov-why">🔒 Boss places are full</em>' : ''}<p>${esc(m.blurb)}</p></button>`).join('');
   }
   private render(kind: string) {
     const { ov } = this.h, sc = this.el['ov-screen'], p = this.me!;

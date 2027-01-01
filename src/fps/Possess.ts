@@ -1088,6 +1088,7 @@ export class Possess {
     if (o instanceof Enemy) {
       // t78: a turned monster sees its own head, mandibles and front legs (its t76 GLB) at the bottom of the view
       if (o.data.id === 'boss_worms') { this.body = { h: KING_TOP, len: 4.4 }; this.bugEye = KING_TOP; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_worms', 0.01); return; }
+      if (o.data.drake) { this.drakes3d ??= new Dragons3d(this.scene, () => this.vfx, S, (a, b) => standH(this.g.map, a, b), this.fewFx); this.drakes3d.load(); this.body = { h: 6, len: 11 }; this.bugEye = 1.6; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_dragon', 0.01); return; } // t275
       if (o.data.roller) { this.body = { h: ARMA_TOP, len: 2.4 }; this.bugEye = ARMA_TOP * 1.06; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_armadillo', 0.01); return; } // t269
       const glb = ENEMY_GLB[o.data.id]; if (!glb) return;
       const model = await loadGlbClone(glb); if (!this.alive) return;
@@ -1609,7 +1610,7 @@ export class Possess {
         <div class="ps-veh" id="ps-veh" hidden></div>
       </div>
       <canvas class="ps-mini" id="ps-mini" width="180" height="${Math.round(180 * this.g.map.height / this.g.map.width)}"></canvas>
-      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button><button class="ps-tb ps-tswap" id="ps-tswap" hidden>🚀<small>ROCKETS</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp" hidden>🔦</button><button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
+      <div class="ps-touch" id="ps-touch" ${this.touch ? '' : 'hidden'}>${this.isTower ? '' : '<div class="ps-joy home" id="ps-joy"><i></i></div>'}<button class="ps-fire" id="ps-fire">${mon ? (mon.fly ? (mon.hit ? 'FIRE' : 'BOMB') : mon.hit ? 'CLUB' : 'BITE') : 'FIRE'}</button>${this.isBug ? '<button class="ps-tb ps-tsprint" id="ps-tsprint">🏃<small>RUN</small></button>' : `<button class="ps-tb ps-tsprint" id="ps-tsprint" hidden>🏃<small>SPRINT</small></button><button class="ps-tb ps-tads" id="ps-tads" hidden>🎯<small>AIM</small></button><button class="ps-tb ps-tover" id="ps-tover" hidden>⤵<small>OVERHEAD</small></button><button class="ps-tb ps-tstab" id="ps-tstab" hidden>➹<small>STAB</small></button><button class="ps-tb ps-tsword" id="ps-tsword" hidden>🗡<small>SWORD</small></button><button class="ps-tb ps-tswap" id="ps-tswap" hidden>🚀<small>ROCKETS</small></button>${!this.ovr || !this.isTower ? '<button class="ps-tb ps-tbuild" id="ps-tbuild">🛠<small>BUILD</small></button>' : ''}<button class="ps-tb ps-tlamp${Lamps.on ? ' on' : ''}" id="ps-tlamp" hidden>🔦</button><button class="ps-tuse" id="ps-tuse" hidden></button>`}</div>
       <div class="ps-pause" id="ps-pause-ov" hidden><div class="panel"><h2>⏸ Paused</h2>${this.g.roomCode ? `<div class="room-tag">Room code <b>${this.g.roomCode}</b></div>` : ''}<div class="row"><button class="btn primary" id="ps-resume">▶ Resume</button><button class="btn" id="ps-pexit">${this.ovr ? '🗺 Tactical map' : '⏏ Exit first-person'}</button>${this.ovr ? '<button class="btn" id="ps-pleave">✕ Exit to main menu</button>' : ''}</div><div class="row" id="ps-ctl"></div><div class="row"><button class="btn" id="ps-music"></button><button class="btn" id="ps-gfx">Graphics</button></div>${this.touch ? '' : '<div class="ps-keys"></div>'}</div></div>`);
     this.keyPanel(); if (keysHidden()) this.root.querySelector('.ps-help')!.classList.add('gone'); // t237
     // t171: deploy curtain over everything (HUD, minimap, touch controls) until the scene is ready; see hud()
@@ -1785,7 +1786,7 @@ export class Possess {
     if (tm && s.pressed(BTN.UP)) tm.upgrade(1);
     if (tm && s.pressed(BTN.RIGHT)) tm.upgrade(2);
     if (tm && s.pressed(BTN.DOWN)) tm.sell();
-    if (this.isBug) { if (s.pressed(BTN.A)) this.bugAbility(); if (s.pressed(BTN.X)) this.bugAbility(2); if (s.pressed(BTN.Y)) this.bugAbility(3); return `RT ${this.isFly ? 'Bomb' : ovMonster(this.obj.data.id).hit ?? 'Bite'} · L3 Run · Ⓐ/Ⓧ/Ⓨ Attacks${this.isFly ? ' · Look up / down to climb / dive' : ''} · Ⓑ Tactical map · ☰ Pause`; }
+    if (this.isBug) { if (s.pressed(BTN.A)) this.bugAbility(); if (s.pressed(BTN.X)) this.bugAbility(2); if (s.pressed(BTN.Y)) this.bugAbility(3); return `RT ${ovMonster(this.obj.data.id).hit ?? (this.isFly ? 'Bomb' : 'Bite')} · L3 Run · Ⓐ/Ⓧ/Ⓨ Attacks${this.isFly ? ' · Look up / down to climb / dive' : ''} · Ⓑ Tactical map · ☰ Pause`; }
     if (this.isTower && !tm && s.pressed(BTN.X) && this.towerAbil().length) this.ability('nuke');
     if (!this.isTower) {
       const ab = this.g.squadAbilities((this.obj as Unit).squad);
@@ -3147,8 +3148,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
     if (topples(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.armadillo, 9); return; } // t269: he goes over on his back (arma3d.ts)
     if (d.id === MIRROR.id) { const y = standH(this.g.map, d.x, d.y); for (const [h, n] of [[1.6, 9], [1.1, 14], [0.5, 9]]) this.burst(x, y + h, z, n > 9 ? 0xeaf1ff : 0x9fb0cc, n, 0.8); this.impacts.puff(new THREE.Vector3(x, y + 1, z), 0x2a2733, 1.2, 0.9, 0.5); return; } // t270: it breaks like glass
-    if (data.wyrm) { const W = WYRMS[d.id]; this.burst(x, W.airM + standH(this.g.map, d.x, d.y), z, 0xff7a2a, 9); return; } // t274: it falls in one piece too
-    if (data.drake && !d.layer) { this.burst(x, 6 + standH(this.g.map, d.x, d.y), z, 0xff6a2a, 16); return; } // t272: it comes down in one piece (dragons3d.ts)
+    if (data.wyrm) { const W = WYRMS[d.id]; this.burst(x, d.alt ?? W.airM + standH(this.g.map, d.x, d.y), z, 0xff7a2a, 9); return; } // t274: it falls in one piece too
+    if (data.drake && !d.layer) { this.burst(x, d.alt ?? 6 + standH(this.g.map, d.x, d.y), z, 0xff6a2a, 16); return; } // t272: it comes down in one piece (dragons3d.ts)
     if (data.ship || data.nest) return; // t246: it falls in one piece (rift3d.ts); t251: nests3d.ts blows it up
     const fake = { data } as unknown as Enemy, gh = standH(this.g.map, d.x, d.y), D = this.dummy, bloon = data.family === 'bloon';
     const y = enemyY(fake) + gh, col = enemyCol(fake);
@@ -3269,7 +3270,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (!this.ovr && (this.calls3d || g.strikes.length || g.units.some((u) => u.dropT > 0))) (this.calls3d ??= new Calls3d(this.scene)).sync(g, S, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y)); // t219
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.held.length ? [...this.ov2.powers.lobs, ...this.held] : this.ov2.powers.lobs, S, g.time); this.held.length = 0;
     if (this.ov2?.powers && !g.paused) for (const l of this.ov2.powers.lobs) { const c = this.camera.position, x = l.x * S, z = l.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 70 * 70) this.atk.fxs.trail(l.k, x, l.z, z, dt); } // t257
-    const sight = this.isFly && this.obj.alive ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
+    const sight = this.isFly && this.obj.alive && !(this.obj as Enemy).data.drake ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
     const steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] = [...g.levi.marks(), ...g.drakes.marks()], pw = this.ov2?.powers; for (const e of g.enemies) { const q = e.alive && e.roll?.s === 'wind' ? g.rollers.aim(e) : null; if (q) steps.push({ x: e.x, y: e.y, r: q.w * 1.25, k: q.locked ? 1 : q.k, ang: q.a, len: q.len }); } /* t269: the way he is going to roll */ if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, this.camera, g.paused);
     this.syncFpMarks(dt);
@@ -3744,7 +3745,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   /** t237: a monster's attacks as cards: what to press, and what it does. */
   private attackHtml(mon: ReturnType<typeof ovMonster>) {
     const card = (n: number, keys: string, padKey: string, icon: string, name: string) => `<button data-bug="${n}"><span class="k">${keys.split(' ').map((k) => `<kbd>${k}</kbd>`).join('')}<kbd class="pad">${padKey}</kbd></span><em>${icon}</em><b>${name}</b><i></i><u></u></button>`;
-    return (this.touch ? '' : card(0, 'Click', 'RT', mon.fly ? '💣' : mon.hit ? '🔨' : '🦷', mon.hit ?? (mon.fly ? 'Drop a bomb' : 'Bite'))) + card(1, mon.fly ? 'Q' : 'Q Space', 'Ⓐ', mon.icons[0], mon.ability) + (mon.ability2 ? card(2, 'R', 'Ⓧ', mon.icons[1]!, mon.ability2) : '') + (mon.ability3 ? card(3, 'F', 'Ⓨ', mon.icons[2]!, mon.ability3) : '');
+    return (this.touch ? '' : card(0, 'Click', 'RT', mon.fly ? (mon.hit ? '☄️' : '💣') : mon.hit ? '🔨' : '🦷', mon.hit ?? (mon.fly ? 'Drop a bomb' : 'Bite'))) + card(1, mon.fly ? 'Q' : 'Q Space', 'Ⓐ', mon.icons[0], mon.ability) + (mon.ability2 ? card(2, 'R', 'Ⓧ', mon.icons[1]!, mon.ability2) : '') + (mon.ability3 ? card(3, 'F', 'Ⓨ', mon.icons[2]!, mon.ability3) : '');
   }
   private weakCall(text: string, color: string) {
     if (!this.wsCall) { const d = document.createElement('div'); d.id = 'ps-weak'; d.style.cssText = 'position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);pointer-events:none;font:900 22px/1 Fredoka,sans-serif;letter-spacing:1px;text-shadow:0 2px 4px #000,0 0 10px rgba(255,180,40,.8);transition:opacity .25s;z-index:7'; this.root.appendChild(d); this.wsCall = d; }
@@ -3807,7 +3808,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const id = b.dataset.ab as AbilityId, left = o instanceof Tower ? Math.max(0, o.abilityCd) : o.squad.abilityCd[id] ?? 0, tot = o instanceof Tower ? o.abilityMax : ABILITIES[id].cooldown ?? 1;
       b.disabled = left > 0; (b.querySelector('i') as HTMLElement).style.width = `${(1 - Math.min(1, left / tot)) * 100}%`;
     });
-    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? 'drop bombs' : ovMonster(this.obj.data.id).hit?.toLowerCase() ?? 'bite'} · E/Tab: tactical map` : `Click to aim & ${this.melee.on ? 'swing' : 'fire'}${this.ovr ? '' : ' · Esc/E to exit'}`;
+    this.el.msg.hidden = this.locked || this.touch || g.paused || pad.active; if (!this.el.msg.hidden) this.el.msg.textContent = this.isBug ? `Click to look & ${this.isFly ? (this.obj.data.id === 'boss_dragon' ? 'throw fire' : 'drop bombs') : ovMonster(this.obj.data.id).hit?.toLowerCase() ?? 'bite'} · E/Tab: tactical map` : `Click to aim & ${this.melee.on ? 'swing' : 'fire'}${this.ovr ? '' : ' · Esc/E to exit'}`;
     if (this.el.veh) {
       let t = '';
       if (o instanceof Unit && !o.isWorker) {
@@ -3841,7 +3842,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : st.id === 'gear' ? '🧰 Change character' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
-    const f = this.el.fire, mon = this.isBug ? ovMonster(this.obj.data.id) : null, fl = mon ? (mon.fly ? 'BOMB' : mon.hit ? 'CLUB' : 'BITE') : building ? this.build!.verb : this.melee.on ? (this.melee.hammer ? 'SWING' : 'SLASH') : this.old?.arm === 'bow' ? 'DRAW' : this.old?.arm === 'dart' ? 'THROW' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
+    const f = this.el.fire, mon = this.isBug ? ovMonster(this.obj.data.id) : null, fl = mon ? (mon.fly ? (mon.hit ? 'FIRE' : 'BOMB') : mon.hit ? 'CLUB' : 'BITE') : building ? this.build!.verb : this.melee.on ? (this.melee.hammer ? 'SWING' : 'SLASH') : this.old?.arm === 'bow' ? 'DRAW' : this.old?.arm === 'dart' ? 'THROW' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
   }
   private drawMini() {
     const c = this.mini.getContext('2d'); if (!c) return;
@@ -3896,7 +3897,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
   }
   /** t240: how far the camera rises over the back of the monster you play. */
-  private liftM(far = this.specD) { return this.isBug ? this.body.h * (this.isFly ? 0.3 : 0.2) * Math.min(1, this.specD / Math.max(0.1, far)) : 0; }
+  private liftM(far = this.specD) { return this.isBug ? this.body.h * (this.isFly ? (this.obj.data.id === 'boss_dragon' ? 0.72 : 0.3) : 0.2) * Math.min(1, this.specD / Math.max(0.1, far)) : 0; }
   aimNearest(): boolean {
     const o = this.obj, r = this.rangePx() * 1.2;
     if (this.isBug) {

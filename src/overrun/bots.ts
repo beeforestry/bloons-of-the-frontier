@@ -204,7 +204,7 @@ export class Brain {
   private flow: FlowField | null = null; private flowAt: Vec | null = null; private flowT = 0;
   private field: Field | null = null; private draft: Field | null = null; private wayT = 0; private way: number | null = null; private lost = 0; private adrift = 0;
   /** t237: it sees most of them coming, not all */
-  private dodges(u: Unit) { const w = this.ov.powers.warns[this.ov.powers.warns.length - 1]; const l = w ? null : this.ov.powers.lobs.find((q) => q.k === 'rock' && !q.back); return (!!w && (u.uid * 7 + w.e.uid + w.e.ov.bites) % 5 > 0) || (!!l && (u.uid * 7 + l.id) % 5 > 0) || (!!this.ov.g.levi.marks().length && (u.uid * 7 + Math.floor(this.ov.g.time / 3)) % 6 > 0); }
+  private dodges(u: Unit) { const w = this.ov.powers.warns[this.ov.powers.warns.length - 1]; const l = w ? null : this.ov.powers.lobs.find((q) => q.k === 'rock' && !q.back); return (!!w && (u.uid * 7 + w.e.uid + w.e.ov.bites) % 5 > 0) || (!!l && (u.uid * 7 + l.id) % 5 > 0) || (!!(this.ov.g.levi.marks().length || this.ov.g.drakes.marks().length) && (u.uid * 7 + Math.floor(this.ov.g.time / 3)) % 6 > 0); }
   private built = 0; private cramped = 0; private saving = 0;
   private early = 20; private stuckT = 0; private was: Vec = { x: 0, y: 0 }; private jink = 0; private jinkT = 0; private buildT = 0;
   /** places it couldn't get to: skipped for a while */

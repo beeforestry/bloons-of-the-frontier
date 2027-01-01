@@ -21,6 +21,7 @@ export const CHARM_POWERS: Record<string, Pow[]> = {
   boss_worms: [{ every: 7, m: 10, k: 3 }, { every: 14, m: 30, hatch: ['worm_swarm', 2] }],
   boss_weaver: [{ every: 4, m: 30, k: 1 }],
   boss_zeppelin: [{ every: 7, m: 26, k: 2.5 }, { every: 18, m: 30, hatch: ['scavenger', 4] }],
+  boss_dragon: [{ every: 5, m: 26, k: 3 }, { every: 18, m: 30, hatch: ['wyrm_scout', 2] }], // t275
   boss_leviathan: [{ every: 7, m: 11, k: 3 }, { every: 16, m: 30, hatch: ['charger', 2] }],
 };
 /** The most friendly hatchlings one parent keeps, and how long (s) they last. */
@@ -94,6 +95,7 @@ export function charmPowers(g: Game, e: Enemy, dt: number) {
       case 'boss_worms0': case 'boss_dreadnought0': case 'boss_leviathan0': around(e.x, e.y, p.m * px, d); show('smash', e.x, e.y); break;
       case 'boss_dreadnought1': if (ov?.powers && e.hunt) ov.powers.send('rock', e, at, 0); else { around(at.x, at.y, LOB.rock.r * px, d); show('bomb', at.x, at.y); } break;
       case 'boss_weaver0': if (!sees(at)) { s.cd[i] = 0.5; break; } hurt(at, d); if (at.alive) { slow(g, at, 0.6, 3); if (!at.data.boss) at.stunT = Math.max(at.stunT, 0.8); } show('web', at.x, at.y); break;
+      case 'boss_dragon0': around(at.x, at.y, LOB.fire.r * px, d); show('bomb', at.x, at.y); break;
       case 'boss_zeppelin0':
         if (ov?.powers && e.hunt) for (let j = 0; j < FLY.carpet; j++) ov.powers.send('bomb', e, at, j); else { around(at.x, at.y, LOB.bomb.r * 1.6 * px, d); show('bomb', at.x, at.y); }
         break;

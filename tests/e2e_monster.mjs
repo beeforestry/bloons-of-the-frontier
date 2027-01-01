@@ -1,6 +1,6 @@
 // t210: playing as the monster. Insects outrun a survivor, giants run and their steps hurt, the Beekeeper smokes and sends bees, the
 // blimp flies over everything, rams and bombs, every boss has two abilities, and the AI plays them too.
-// Usage: npm run build && node tests/e2e_monster.mjs [insects|giants|boulder|scarab|keeper|blimp|ai|weaver|weaverwall|weaverai|weavertd|touch ...] [--no-shots]   (DIST=dir to test another build)
+// Usage: npm run build && node tests/e2e_monster.mjs [insects|giants|boulder|scarab|keeper|blimp|dragon|dragonai|ai|weaver|weaverwall|weaverai|weavertd|touch ...] [--no-shots]   (DIST=dir to test another build)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -127,6 +127,23 @@ const parts = {
     check(bomb[0] >= 1 && bomb[1] > 8, `a click drops a bomb (−${bomb[1].toFixed(0)})`);
     const q = await use(E, 'q', 2.4, 2); check(q.lobs >= 2 && q.hit > 10, `Q: carpet bombs (−${q.hit.toFixed(0)})`); const s = await use(E, 'r', 0.5, 12); check(s.mobs === 4, `R: drops ${s.mobs} Scavengers`);
     const dead = await E(() => { const g = window.__game.g, o = window.__overrun, e = o.ov.me.enemy; o.killMobs(); e.hp = 0.5; e.takeDamage(g, 1e5, 'bullet'); for (let i = 0; i < 30; i++) g.update(1 / 60); return [e.alive, g.enemies.filter((q) => q.alive).map((q) => q.data.id)]; }); check(!dead[0] && !dead[1].length, `shot down it is gone, no smaller balloon flies on (${dead[1]})`);
+  }),
+  // t275
+  dragon: () => session('Cinderwyrm (El Morro)', { map: 'morro' }, async ({ E, shot, check, start, be, pace, open, pg, until }) => {
+    await start(); await open(); await be('boss_dragon'); check(await until(() => window.__possess.cur.drakes3d?.ready, 20000), 'its model is there'); await behind(E, check, pg, 0.12); await shot('dragon');
+    const a = await pace(false), b = await pace(true); check(a > 6.8 && b > 11, `…${a.toFixed(1)} m/s, ${b.toFixed(1)} flat out`);
+    await E(() => { window.__overrun.ov.player(10).unit.safeUntil = 1e9; }); // (it outlives the test: what it is dealt is counted)
+    const q = await use(E, 'q', 0.9, 16); await E(() => { window.__game.g.paused = true; }); await pg.waitForTimeout(300); await E(() => { window.__game.g.paused = false; }); await pg.waitForTimeout(500); await shot('dragon_fire'); const q2 = await E(() => { const g = window.__game.g; for (let i = 0; i < 120; i++) g.update(1 / 60); g.drakes.flames.length = 0; return window.__overrun.ov.dragons.stats; }); check(q2.streams === 1 && (q.hit > 30 || q2.burnt > 0), `Q: a stream of fire burns what lies along it (${q.hit.toFixed(0)}, ${q2.burnt})`);
+    const r = await use(E, 'r', 0.9, 14); check(r.mobs === 3, `R: it roars and ${r.mobs} of its young come`);
+    await E(() => { const o = window.__overrun, e = o.ov.me.enemy; for (const q of o.ov.mobs) if (q.data.wyrm) q.alive = false; for (let i = 0; i < 90; i++) window.__game.g.update(1 / 60); e.ov.abil3Cd = 0; }); const f = await use(E, 'f', 1.25, 20); await pg.waitForTimeout(500); await shot('dragon_land'); check(f.hit > 40, `F: a crash landing crushes who stands there (${f.hit.toFixed(0)})`);
+    const n = await E(async () => { const g = window.__game.g, o = window.__overrun, c = window.__possess.cur; for (let i = 0; i < 180; i++) g.update(1 / 60); const s0 = o.ov.dragons.stats.balls; o.ov.me.enemy.ov.biteCd = 0; c.setFire(true); await new Promise((r) => setTimeout(r, 400)); c.setFire(false); return o.ov.dragons.stats.balls - s0; }); await shot('dragon_ball'); check(n >= 1, 'a click throws a fireball');
+  }),
+  dragonai: () => session('hunted by Cinderwyrm', { map: 'tropical' }, async ({ E, shot, check, start, open, pg, until }) => {
+    await start(); await open(); await E(() => { const o = window.__overrun, u = o.ov.me.unit, at = window.__open; o.teleport(at.x, at.y, 0); u.takeDamage = () => 0; const e = window.__d = o.ov.spawnWild('boss_dragon', 0.5, { x: at.x + 24 / o.ov.S, y: at.y }); e.ov.side = 1; window.__look = () => { const c = window.__possess.cur, q = window.__d; c.aimAt(q.x, q.y, q.ov.alt); }; window.__look(); });
+    check(await until(() => window.__possess.cur.drakes3d?.ready, 20000), 'its model is there'); const go = (s, d = '') => E(([s, d]) => { const g = window.__game.g, e = window.__d; g.paused = true; for (let i = 0; i < 1500 && !(e.drg?.s === s && e.drg.t > +d); i++) { g.paused = false; g.update(1 / 30); } window.__look(); const ok = e.drg?.s === s; g.paused = true; return ok; }, [s, d]);
+    const see = async (n) => { await E(() => { window.__game.g.paused = false; window.__look(); }); await pg.waitForTimeout(450); await E(() => window.__look()); await pg.waitForTimeout(250); await shot(n); };
+    await E(() => { window.__d.drgT = 0; window.__d.ov.abilCd = 0; window.__d.ov.abil3Cd = 99; }); check(await go('run', '0.15'), 'it burns a strip'); await see('dragonai_fire'); await E(() => { window.__d.ov.abil3Cd = 0; window.__d.drgT = 0; }); check(await go('breath', '0.2'), 'lands and sweeps its fire'); await see('dragonai_ground');
+    const end = await E(() => { const g = window.__game.g, o = window.__overrun, e = window.__d; g.paused = false; e.hp = 0.5; e.takeDamage(g, 1e5, 'bullet'); for (let i = 0; i < 30; i++) g.update(1 / 60); return [e.alive, o.ov.me.points ?? 0]; }); check(!end[0], `shot, it falls (${end[1]} points)`); await see('dragonai_dead');
   }),
   ai: () => session('the AI plays them', { bots: '2' }, async ({ E, shot, check, start, until, open }) => {
     await start(); await open();

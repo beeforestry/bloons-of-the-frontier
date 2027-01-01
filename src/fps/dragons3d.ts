@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Game } from '../game/Game';
 import type { Enemy } from '../entities/Enemy';
-import { DRAKE, WYRMS, landed } from '../game/dragon';
+import { DRAKE, HUNT, WYRMS, landed } from '../game/dragon';
 import { Dragon3d, REST, beat, partsOf, type DragonPose, type DragonTpl } from './dragon3d';
 import { lightSolid, solidScene } from './glbModels';
 import type { Vfx3D } from './vfx3d';
@@ -33,23 +33,24 @@ export class Dragons3d {
     const S = this.S, f = e.puff, p = o.p, slow = 1 - 0.6 * e.slowAmt, w = g.time * 0.9 + e.uid * 2.1; o.yaw = turn(o.yaw, e.ang + (f ? Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(f.a - e.ang), Math.cos(f.a - e.ang)) * 0.6)) : 0), dt * 5); const rate = dt > 0 ? Math.atan2(Math.sin(o.yaw - o.was), Math.cos(o.yaw - o.was)) / dt : 0; o.was = o.yaw;
     const amp = f ? 0.8 : Math.sin(g.time * 0.5 + e.uid) > 0.72 ? 0.12 : 1, b = beat((o.u += dt * W.beat * slow), amp); p.flap = to(p.flap, b.flap, dt * 24); p.tip = to(p.tip, b.tip, dt * 24); p.tail += dt * 3.2; p.sway = 1;
     const rel = f ? Math.atan2(Math.sin(f.a - o.yaw), Math.cos(f.a - o.yaw)) : Math.sin(w * 0.8) * 0.3; p.yaw = to(p.yaw, Math.max(-1, Math.min(1, rel)), dt * 9); p.pitch = to(p.pitch, f ? -0.4 : 0, dt * 8); p.jaw = to(p.jaw, f ? 1 : 0.05, dt * 12); p.fire = to(p.fire, f ? 1 : 0, dt * 10);
-    o.bank = to(o.bank, Math.max(-0.8, Math.min(0.8, rate * 0.6 + 0.25 * Math.cos(w))), dt * 3); o.nose = to(o.nose, f ? 0.12 : -0.05, dt * 3); const side = 0.9 * Math.sin(w); o.x = e.x * S - Math.sin(e.ang) * side; o.z = e.y * S + Math.cos(e.ang) * side; o.y = this.ground(e.x, e.y) + W.airM + 0.5 * Math.sin(w * 1.3) + b.lift * 0.045 * W.k * amp;
+    o.bank = to(o.bank, Math.max(-0.8, Math.min(0.8, rate * 0.6 + 0.25 * Math.cos(w))), dt * 3); o.nose = to(o.nose, f ? 0.12 : -0.05, dt * 3); const side = 0.9 * Math.sin(w); o.x = e.x * S - Math.sin(e.ang) * side; o.z = e.y * S + Math.cos(e.ang) * side; o.y = (e.ov.alt != null ? e.ov.alt - W.k * 0.33 : this.ground(e.x, e.y) + W.airM) + 0.5 * Math.sin(w * 1.3) + b.lift * 0.045 * W.k * amp;
     const r = o.m.root; r.position.set(o.x, o.y, o.z); r.rotation.order = 'YZX'; r.rotation.set(o.bank, -o.yaw, o.nose); r.scale.setScalar(o.k); o.m.set(p); o.m.tint(tint); if (f && dt > 0) this.blow(o, e, f.a, dt, W.reach * 0.85); return o.m.heart(out);
   }
   /** Place and move one. Returns its weak spot in the world (null while its models are on their way). */
   pose(e: Enemy, g: Game, dt: number, tint: number | null, out: THREE.Vector3): THREE.Vector3 | null {
-    this.load(); if (!this.tpl) return null; let o = this.all.get(e); if (!o) { const m = new Dragon3d(this.tpl); this.scene.add(m.root); this.all.set(e, (o = { e, m, u: Math.random(), p: { ...REST }, bank: 0, nose: 0, yaw: e.ang, was: e.ang, h: e.drgH, dead: -1, vy: 0, x: 0, y: 0, z: 0, spin: 0, fire: 0, k: DRAKE.k })); }
+    this.load(); if (!this.tpl) return null; let o = this.all.get(e); if (!o) { const m = new Dragon3d(this.tpl); this.scene.add(m.root); this.all.set(e, (o = { e, m, u: Math.random(), p: { ...REST }, bank: 0, nose: 0, yaw: e.ang, was: e.ang, h: e.hunt && e.ov.alt != null ? e.ov.alt - 3.9 : e.drgH, dead: -1, vy: 0, x: 0, y: 0, z: 0, spin: 0, fire: 0, k: DRAKE.k })); }
     const S = this.S, d = e.drg, s = d?.s, k = d ? Math.min(1, d.t / d.dur) : 0, p = o.p, down = landed(e), x = e.x * S, z = e.y * S; o.yaw = turn(o.yaw, e.ang, dt * 7); const rate = dt > 0 ? Math.atan2(Math.sin(o.yaw - o.was), Math.cos(o.yaw - o.was)) / dt : 0; o.was = o.yaw;
-    const climb = dt > 0 ? (e.drgH - o.h) / dt : 0; o.h = e.drgH; const fast = s === 'run' || s === 'dive', amp = s === 'run' ? 0.25 : s === 'dive' ? (k < 0.25 ? 1 : k > 0.72 ? 1.25 : 0.15) : s === 'rise' ? 1.35 : 1; o.u += dt * (s === 'rise' || s === 'aim' ? 1.7 : s === 'dive' && k > 0.72 ? 2.2 : 1.05);
+    const high = e.hunt && e.ov.alt != null ? e.ov.alt - 3.9 : e.drgH, climb = dt > 0 ? (high - o.h) / dt : 0; o.h = high; // t275: in survival it flies over walls and roofs: its own height, not what lies under it
+    const fast = s === 'run' || s === 'dive', amp = s === 'run' ? 0.25 : s === 'dive' ? (k < 0.25 ? 1 : k > 0.72 ? 1.25 : 0.15) : s === 'rise' ? 1.35 : 1; o.u += dt * (s === 'rise' || s === 'aim' ? 1.7 : s === 'dive' && k > 0.72 ? 2.2 : 1.05);
     const b = beat(o.u, amp); p.land = to(p.land, down || (s === 'dive' && k > 0.84) ? 1 : 0, dt * 7); p.tail += dt * (down ? 1.5 : 2.4); p.sway = to(p.sway, down ? 0.55 : 0.9, dt * 3);
     const rest = { flap: -0.35 + Math.sin(g.time * 1.3) * 0.05, tip: -0.1 }; if (s === 'roar' && d!.t > 0.35) { rest.flap = 0.3 + Math.sin(g.time * 9) * 0.05; rest.tip = 0.2; } else if (s === 'breath') rest.flap = -0.05;
     p.flap = down ? to(p.flap, rest.flap, dt * 6) : to(p.flap, b.flap, dt * 22); p.tip = down ? to(p.tip, rest.tip, dt * 6) : to(p.tip, b.tip, dt * 22);
     // the head: along the fire, up for the roar, else a look about
     const burn = s === 'run' || s === 'breath', fa = burn || s === 'tell' || s === 'aim' ? g.drakes.fireAt(d!) : e.ang, rel = Math.atan2(Math.sin(fa - o.yaw), Math.cos(fa - o.yaw)); p.yaw = to(p.yaw, burn || s === 'tell' || s === 'aim' ? Math.max(-0.9, Math.min(0.9, rel)) : Math.sin(g.time * 0.7 + e.uid) * 0.28, dt * 6);
-    p.pitch = to(p.pitch, s === 'roar' && d!.t > 0.35 ? 0.42 : s === 'run' ? -0.42 : s === 'breath' ? -0.28 : s === 'tell' || s === 'aim' ? 0.25 : 0, dt * 6); p.jaw = to(p.jaw, burn || (s === 'roar' && d!.t > 0.35) ? 1 : s === 'tell' || s === 'aim' ? 0.35 + 0.3 * k : 0.06, dt * 9); p.fire = to(p.fire, burn ? 1 : s === 'tell' || s === 'aim' ? k : s === 'roar' ? 0.4 : 0, dt * 8);
+    p.pitch = to(p.pitch, (s === 'roar' || s === 'cry') && d!.t > 0.35 ? 0.42 : s === 'run' ? -0.42 : s === 'breath' ? -0.28 : s === 'tell' || s === 'aim' ? 0.25 : 0, dt * 6); p.jaw = to(p.jaw, burn || ((s === 'roar' || s === 'cry') && d!.t > 0.35) ? 1 : s === 'tell' || s === 'aim' ? 0.35 + 0.3 * k : 0.06, dt * 9); p.fire = to(p.fire, burn ? 1 : s === 'tell' || s === 'aim' ? k : s === 'roar' || s === 'cry' ? 0.4 : 0, dt * 8);
     o.bank = to(o.bank, down ? 0 : Math.max(-0.7, Math.min(0.7, rate * 0.5)), dt * 3); o.nose = to(o.nose, down ? 0 : Math.max(-0.75, Math.min(0.55, climb * 0.045 - (fast ? 0.08 : 0))), dt * 4);
-    o.x = x; o.z = z; o.y = this.ground(e.x, e.y) + e.drgH + (down ? 0 : b.lift * 0.55 * amp); const r = o.m.root; r.position.set(o.x, o.y, o.z); r.rotation.order = 'YZX'; r.rotation.set(o.bank, -o.yaw, o.nose); r.scale.setScalar(DRAKE.k * (e.scaleMul || 1)); if (s === 'roar' && d!.t > 0.45 && !g.reduceFlash) r.position.x += Math.sin(g.time * 61) * 0.05;
-    o.m.set(p); o.m.tint(tint); if (burn && dt > 0) this.blow(o, e, fa, dt, s === 'run' ? DRAKE.ahead : DRAKE.reach * 0.82); return o.m.heart(out);
+    o.x = x; o.z = z; o.y = (e.hunt && !down ? high : this.ground(e.x, e.y) + e.drgH) + (down ? 0 : b.lift * 0.55 * amp); const r = o.m.root; r.position.set(o.x, o.y, o.z); r.rotation.order = 'YZX'; r.rotation.set(o.bank, -o.yaw, o.nose); r.scale.setScalar(DRAKE.k * (e.scaleMul || 1)); if (s === 'roar' && d!.t > 0.45 && !g.reduceFlash) r.position.x += Math.sin(g.time * 61) * 0.05;
+    o.m.set(p); o.m.tint(tint); if (burn && dt > 0) this.blow(o, e, fa, dt, s === 'run' ? (e.hunt ? HUNT.len * 0.72 / this.S : DRAKE.ahead) : DRAKE.reach * 0.82); return o.m.heart(out);
   }
   /** The stream: from its mouth to where the match has the fire landing. */
   private blow(o: One, e: Enemy, a: number, dt: number, far: number) {
