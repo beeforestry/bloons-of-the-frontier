@@ -29,6 +29,7 @@ import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { RIFT, type Flight, type Wreck } from '../game/rift';
 import { mendAir, mendGlow, mendGround } from './mendFx';
+import { clearVeilArt, veilAir, veilShade } from './veilFx';
 import { ArmaMinds, type ArmaMind } from '../game/armaMind';
 import { ARMA_UNIT } from '../game/armaPose';
 import { standH } from '../data/terrain';
@@ -161,7 +162,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!;
     this.g.combatFx ??= new CombatQueue();
     canvas.addEventListener('contextlost', (e) => { e.preventDefault(); this.lost = true; console.warn('[render] 2D canvas context lost'); });
-    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); clearTrackArt(); clearCaseArt(); clearGullArt(); clearKing(); this.roadCol = ''; });
+    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); clearTrackArt(); clearCaseArt(); clearGullArt(); clearVeilArt(); clearKing(); this.roadCol = ''; });
     this.resize();
     this.cam.zoom = this.minZoom; this.clamp();
   }
@@ -283,7 +284,7 @@ export class Renderer {
     this.fx2d.drawMarks(c); // t257
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
     if (g.vines.busy) this.vineRoads(g);
-    mendGround(c, g, (x, y, r) => this.inView(x, y, r)); // t265
+    mendGround(c, g, (x, y, r) => this.inView(x, y, r)); veilShade(c, g, (x, y, r) => this.inView(x, y, r), mix.n); // t265, t286
     if (g.drakes.flames.length) this.drakeFires(); for (const m of g.drakes.marks()) if (this.inView(m.x, m.y, 460)) this.drakeMark(m); // t272
     for (const e of g.enemies) if (e.roll?.s === 'wind' && this.inView(e.x, e.y, 460)) this.rollMark(e); // t269
     for (const f of g.rifts.flights) this.riftRing(f);
@@ -313,7 +314,8 @@ export class Renderer {
     const mp = g.net !== 'solo';
     for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y, u.data.flies ? 220 : undefined)) objs.push({ y: u.y + (u.data.flies ? 400 : 0), f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0 && !mp) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
     for (const m of g.levi.marks()) if (this.inView(m.x, m.y, 60)) objs.push({ y: 9e3, f: () => this.stepMark(m) }); // t258: over the towers, under its body
-    for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
+    const over = g.enemies.filter((e) => !e.data.flying && g.veils.above(e)); // t286: who stands in the Beekeeper's smoke and can still be shot: drawn over it
+    for (const e of g.enemies) if (!e.data.flying && !over.includes(e) && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const m of this.armas.fallen(g)) if (this.inView(m.x, m.y, 60)) objs.push({ y: m.y - 8, f: () => this.scaled(m.x, m.y, () => this.armaFall(m)) }); // t269
     for (const m of this.fallen(g)) objs.push({ y: m.e.y, f: () => this.scaled(m.e.x, m.e.y, () => this.kingFall(m)) }); // t266
     for (const f of this.downs.list) if (this.inView(f.x, f.y, 260)) objs.push({ y: f.kind.air || (f.id === 'boss_leviathan' && f.t < f.kind.move * 0.66) ? f.y + 1e4 : f.y - 10, f: () => this.down(f) }); // t282
@@ -323,6 +325,7 @@ export class Renderer {
     this.webs(g);
     mendAir(c, g, (x, y, r) => this.inView(x, y, r), this.quality >= 2 || g.enemies.length > 90); // t265
     for (const s of g.smokeClouds) if (this.inView(s.x, s.y, s.r)) this.smokeCloud(s);
+    veilAir(c, g, (x, y, r) => this.inView(x, y, r), mob || this.quality >= 2); for (const e of over) this.scaled(e.x, e.y, () => this.enemy(e)); // t286
     night?.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 0.3);
     this.drawn.objs = objs.length;
     // Auto Army badge: green ⟳ when the squad runs its role AI, amber ⏸ while a manual order overrides it
@@ -2000,7 +2003,7 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     c.save();
     for (let i = 0; i < n; i++) {
       const a = i * 2.4 + s.x * 0.13 + s.t * (i % 2 ? 0.16 : -0.12), d = s.r * 0.72 * Math.sqrt((i + 0.4) / n) * grow, r = s.r * (0.3 + 0.12 * ((i * 0.37) % 1)) * grow, x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d * 0.72 - s.t * 5, g = c.createRadialGradient(x, y, 0, x, y, r), col = s.mine ? (i % 2 ? '224,150,212' : '190,130,196') : i % 3 === 0 ? '214,176,112' : i % 3 === 1 ? '176,164,146' : '150,140,128';
-      g.addColorStop(0, `rgba(${col},${0.5 * k})`); g.addColorStop(0.55, `rgba(${col},${0.32 * k})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+      g.addColorStop(0, `rgba(${col},${(s.mine ? 0.5 : 0.3) * k})`); g.addColorStop(0.55, `rgba(${col},${(s.mine ? 0.32 : 0.2) * k})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
     }
     c.fillStyle = `rgba(255,214,140,${0.75 * k})`; for (let i = 0; i < n; i++) { const p = (s.t * 0.35 + i * 0.173) % 1, a = i * 1.9 + s.y; c.fillRect(s.x + Math.cos(a) * s.r * 0.75 * p, s.y + Math.sin(a) * s.r * 0.55 * p - p * 16, 2, 2); } // embers
     c.restore();

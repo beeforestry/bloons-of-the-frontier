@@ -39,6 +39,8 @@ export class Enemy {
   x = 0; y = 0; ang = 0;
   alive = true;
   targetable = true;
+  /** t286: hidden in a Beekeeper's smoke from whoever is further off than the root of this (px); 0 = in plain sight (game/veil.ts). */
+  veil = 0;
   /** Arc-length distance along the path (drives First/Last targeting). */
   progress: number;
   lateral: number;

@@ -833,7 +833,7 @@ export class Hud {
 }
 
 
-const TAG_NAMES: Record<string, string> = { '⚡': 'fast', '⛨': 'armored', '🪽': 'flying', '🛡': 'shielded', '💀': 'boss', '🐘': 'heavy', '💨': 'smoke: slows your fire rate', '💚': 'heals the hive around it: take it out first', '🛞': 'armoured in front, rolls in a straight line: hit it from the side or while it sits dazed' };
+const TAG_NAMES: Record<string, string> = { '⚡': 'fast', '⛨': 'armored', '🪽': 'flying', '🛡': 'shielded', '💀': 'boss', '🐘': 'heavy', '💨': 'thick smoke that hides bugs from your towers: shoot him first, or blow it away with explosions', '💚': 'heals the hive around it: take it out first', '🛞': 'armoured in front, rolls in a straight line: hit it from the side or while it sits dazed' };
 function enemyTags(id: string): string[] {
   const d = ENEMIES[id], t: string[] = [];
   if (d.boss) t.push('💀');

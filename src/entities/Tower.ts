@@ -14,7 +14,7 @@ import { scaledRange } from '../core/scale';
 import { TargetingMode, type AbilityId, type CombatStats, type HypnoStats, type ManualCtl, type TowerData, type TowerTier } from '../core/types';
 import { nextId, easeInOut } from '../core/math';
 import { AuraEmitter, BuffReceiver, Health, type Buffable } from '../systems/BuffSystem';
-import { pickTargets, canHit } from '../systems/TargetingSystem';
+import { pickTargets, canHit, seen } from '../systems/TargetingSystem';
 import { canSee, targetH, usesLOS, type LosCache } from '../systems/LineOfSight';
 import type { Cell } from '../systems/PlacementSystem';
 import type { Game } from '../game/Game';
@@ -533,7 +533,7 @@ export class HypnoTower {
   private pick(tw: Tower, g: Game, h: HypnoStats, big: boolean): Enemy | null {
     const r = tw.range(h.range); let best: Enemy | null = null, bs = -Infinity;
     for (const e of g.enemies) {
-      if (isBig(e) !== big || (e.x - tw.x) ** 2 + (e.y - tw.y) ** 2 > (r + e.data.radius) ** 2 || !charmShare(g, e, h)) continue;
+      if (isBig(e) !== big || (e.x - tw.x) ** 2 + (e.y - tw.y) ** 2 > (r + e.data.radius) ** 2 || !seen(e, tw) || !charmShare(g, e, h)) continue;
       const s = e.maxHp * 1e4 - e.remaining; // strongest it can hold
       if (s > bs) { bs = s; best = e; }
     }
