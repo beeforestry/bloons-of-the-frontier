@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const dist = path.resolve('dist');
 const out = path.resolve(process.argv[2] || 'bloons-frontier-single.html');
-const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.bin': 'application/octet-stream' };
 const assets = {};
 (function walk(dir) {
   for (const f of fs.readdirSync(dir, { withFileTypes: true })) {

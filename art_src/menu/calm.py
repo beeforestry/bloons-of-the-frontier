@@ -144,9 +144,11 @@ if what == 'front':
     bush((-4.1, 1.9, .2), (1.6, .9, 1.35), 480, .54, g, 1, red=.05); bush((-2.3, 1.9, .1), (1.5, .8, 1.15), 420, .50, g, 2, red=.05); bush((.7, 1.9, .55), (1.4, .8, 1.15), 430, .46, g, 3, red=.06); bush((2.0, 1.5, .25), (.9, .7, .85), 260, .38, g, 4, red=.08); bush((-4.8, -.2, .9), (1.2, .9, 1.7), 380, .56, g, 5, red=.06)
     for i, (x, y, z, n, L) in enumerate(((-3.9, -2.0, .55, 34, 1.15), (-3.15, -2.3, .10, 30, .95), (-4.5, -2.2, -.3, 30, 1.1), (-2.6, -2.35, -.30, 22, .66), (2.95, -1.75, -.75, 22, .60), (-4.1, -2.4, -3.2, 30, 1.0), (3.6, -2.0, -3.3, 30, .9), (-3.9, -2.4, -5.2, 30, 1.1), (3.7, -2.0, -5.6, 30, 1.1))): croton((x, y, z), n, L, i + 20)
     shoot(8, 11.6, (-.35, -14, 3.3), (-.35, 0, 2.0), 62, -.335)
-elif what == 'trooper': # the Anti-Tank Trooper, launcher up, rifle towards the water
+elif what == 'trooper': # the Anti-Tank Trooper on a rocky point in the channel, launcher up, rifle towards the water
     import heavy; heavy.build('antitank_1', 6); o_ = bpy.data.objects.get('ORIGIN') or bpy.data.objects.new('ORIGIN', None); e = group(0, 0, (0, 0, 0), math.radians(float(os.environ.get('YAW', -66)))); bpy.context.scene.collection.objects.link(o_) if not o_.users_collection else 0; o_.parent = e
-    shoot(3.8, 4.0, (0, -15, 2.55), (0, 0, 1.79), 36 * 15 / 3.8)
+    RK = sandstone('point', '#b99d78', 1.0); [boulder(c_, r_, RK, i, 15) for i, (c_, r_) in enumerate((((0, .1, -.62), (1.45, 1.15, .68)), ((-1.35, -.1, -1.0), (.95, .8, .62)), ((1.4, .1, -1.0), (.95, .85, .66)), ((-.5, -.75, -1.25), (1.1, .6, .6)), ((.75, -.8, -1.3), (.85, .55, .5)), ((2.15, -.2, -1.45), (.6, .5, .4)), ((-2.1, -.1, -1.45), (.6, .5, .4))))]
+    R_ = np.random.default_rng(4); tufts([(R_.uniform(-1.9, 1.9), R_.uniform(-.9, -.3), -.12 - .42 * abs(x_)) for x_ in R_.uniform(0, 1, 12)], 3, 1.5, ('#86a83a', '#a8c456', '#6c9030'))
+    shoot(5.4, 5.6, (0, -19, 2.3), (0, 0, 1.0), 36 * 19 / 5.4)
 elif what == 'dragon': # Cinderwyrm coming at El Morro: eight moments of a wing beat, four to a row
     import units; fresh(); units._M.clear()
     for i in range(8): units.put('boss_dragon_fly', (i % 4 * 2, 0, -(i // 4) * 2 + .06 * math.sin(i / 8 * math.tau)), 207, .98, pitch=4, roll=-16, bend=units.wingbeat(i / 8))
