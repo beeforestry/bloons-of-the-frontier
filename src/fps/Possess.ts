@@ -653,7 +653,7 @@ export class Possess {
     }
     THIN.value = this.gfx.on.thin ? 1 : 0; // t260
     { // t251: how much of the last shower is still standing. Before the ground's shaders are built
-      PUD.on = this.gfx.on.puddles && this.vm.quality !== 'low' && !war; PUD.rain.value = { morning: 1, day: 0.3, dusk: 0.6, sunset: 0.55, night: 0.8 }[g.light];
+      PUD.on = this.gfx.on.puddles && this.vm.quality !== 'low' && !war; PUD.ssr = PUD.on && this.gfx.on.ssr && this.gfx.on.ao && this.vm.quality === 'high'; PUD.rain.value = { morning: 1, day: 0.3, dusk: 0.6, sunset: 0.55, night: 0.8 }[g.light];
       PUD.sky.value = null; PUD.cover.value = 0; PUD.crop.value = SKY_PHOTO.crop; PUD.tint.value.setHex(lk?.photo ?? 0xffffff); PUD.hor.value.setHex(lk?.hor ?? SKY_PHOTO.horizon); PUD.zen.value.setHex(lk?.zen ?? 0x5f97cf);
       if (g.light === 'night') { PUD.hor.value.setHex(0x26344f); PUD.zen.value.setHex(0x0c1426); }
     }
@@ -2428,9 +2428,10 @@ export class Possess {
         this.ao = ao; comp.addPass(ao);
       } catch { comp.addPass(world); }
     } else comp.addPass(world);
-    if (on.rays || on.dof || on.motion || on.mist) { // t259: the sun's own direction and colour, as the day cycle moves them
+    if (on.rays || on.dof || on.motion || on.mist || on.ssr) { // t259: the sun's own direction and colour, as the day cycle moves them
       this.cine = new CinePass(c, { rays: on.rays, dof: on.dof, motion: on.motion, depth: () => this.ao?.beautyRenderTarget.depthTexture ?? null, sun: this.sunDir, colour: this.sun.color,
         strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; },
+        puddles: PUD.on && PUD.ssr && this.ao ? { on: () => PUD.rain.value > 0.02, hor: PUD.hor.value, zen: PUD.zen.value } : null,
         mist: on.mist && this.ao && !this.undead ? { sea: this.ocean?.level ?? 0, ground: () => standH(this.g.map, c.position.x / S, c.position.z / S), amount: () => mistAt(this.g.dayMix.u), colour: () => { const n = this.g.dayMix.n; return mistCol.copy((scene.fog as THREE.Fog).color).multiplyScalar(0.9).lerp(MOONMIST, n * 0.7); }, lights: (e) => this.glow?.around(e, MIST.lamps) ?? { k: 0, l: [] } } : null }); comp.addPass(this.cine);
     }
     comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook && (this.fpLook.info.on || this.fpLook.info.lens || this.gfx.look !== 'natural') ? this.fpLook.pass(this.gfx.look) : new OutputPass());
@@ -2439,7 +2440,7 @@ export class Possess {
   }
   readonly gfx = resolveGfx(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); private perf!: Perf; private prMax = 1; private showPerf = !!readGfx().perf;
   /** t248: anything that needs the picture after it is drawn (ambient occlusion, bloom, lens). */
-  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.mist || o.dof || o.motion); }
+  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.mist || o.ssr || o.dof || o.motion); }
   private get fewFx() { return this.touch || !this.gfx.on.particles; }
   /** t248 the Graphics menu; what changed there needs a fresh world. */
   private graphics = () => openGraphics(() => { this.showPerf = !!readGfx().perf; if (JSON.stringify(resolveGfx(this.touch)) === JSON.stringify(this.gfx)) return; const again = this.host.again; if (this.g.paused) this.setPause(false); this.exit(undefined, true); again?.(); });
