@@ -58,14 +58,14 @@ export class CasingsFx {
       c.globalAlpha = ga * f; c.drawImage(far ? s.far : s.near, n * w, 0, w, w, X - cell / 2, Y - cell / 2, cell, cell); this.drawn++; }
     c.globalAlpha = ga; c.imageSmoothingEnabled = sm;
   }
-  /** Those in the air, over whatever stands there; `night` = how dark it is, 0..1 (the dark is laid under them). */
-  over(c: CanvasRenderingContext2D, g: Game, night = 0) {
+  /** Those in the air, over whatever stands there. */
+  over(c: CanvasRenderingContext2D, g: Game) {
     const B = g.brass; this.flying = this.air.length; if (!this.flying) return; const ga = c.globalAlpha;
     for (const i of this.air) { const j = i % B.cap, kind = B.kind[j] as Case, C = CASES[kind], k = B.k[j], t = B.time - B.at[j]; fallOf(B.up[j], B.v[j], B.vz[j], C.hop, fall); flyAt(fall, t, B.up[j], B.v[j], B.vz[j], C.hop, at);
       const X = B.mx[j] + Math.cos(B.way[j]) * at.d * k, Y = B.my[j] + Math.sin(B.way[j]) * at.d * k * TIDE.squash, H = at.z * k, len = C.px * SCALE.sprite, r = len * 0.17, a = B.ang[j] + B.spin[j] * (fall.rest - t), tip = Math.max(0.35, Math.abs(Math.cos(a * 0.7 - B.ang[j] * 0.7))); // end over end: now longer, now shorter
       if ((t > fall.t1 && B.sinks(j, X, Y)) || (B.up[j] > 5 && at.z > B.up[j] - 1.4)) continue; // (still under the helicopter)
       const s = sheet(kind), cell = (len / LEN) * W; c.globalAlpha = ga * 0.34; c.fillStyle = '#0c0a08'; c.beginPath(); c.ellipse(X + SUN.x * H * LIFT, Y + SUN.y * H * LIFT, (len / 2) * tip, r, a, 0, TAU); c.fill();
-      c.save(); c.globalAlpha = ga * (1 - 0.45 * night); c.translate(X, Y - H * LIFT); c.rotate(a); c.scale(tip, 1); c.drawImage(s.near, 0, W, W, W, -cell / 2, -cell / 2, cell, cell); c.restore(); }
+      c.save(); c.globalAlpha = ga; c.translate(X, Y - H * LIFT); c.rotate(a); c.scale(tip, 1); c.drawImage(s.near, 0, W, W, W, -cell / 2, -cell / 2, cell, cell); c.restore(); }
     c.globalAlpha = ga;
   }
 }

@@ -886,11 +886,19 @@ An armoured armadillo of the hive that ducks behind his shell when shot from the
 ### Cinderwyrm, the Black Dragon (t272)
 A huge black wyvern that arrives on wave 14 and then takes its turn with the other late bosses, day and night. Its rules and numbers are in `src/game/dragon.ts` (`DRAKE`); the host decides, guests get event `'drg'` and work out the rest from the clock.
 - **In the air** it follows the lane about 9 m up. Every 6.5 s it marks a strip of ground, then flies along it breathing fire: towers and troops in the strip are hurt, and what it set alight burns on for a few seconds.
-- **On the ground**: at 75%, 50% and 25% health it dives on the spot you hold best (orange circle), lands hard, roars (towers and troops nearby are stunned for 2.6 s, not the one you control), calls four gargoyles and sweeps its fire across twice. Then it climbs back to its lane.
+- **On the ground**: at 75%, 50% and 25% health it dives on the spot you hold best (orange circle), lands hard, roars (towers and troops nearby are stunned for 2.6 s, not the one you control), calls four Cinder Scouts and sweeps its fire across twice. Then it climbs back to its lane.
 - **Weak spot**: the glowing heart in its chest, easiest to hit while it stands. In the map view it takes half as much again while it breathes on the ground.
 - **Looks**: two models (wings spread, and standing) driven by `src/fps/dragon3d.ts` (wing beat, neck follows its target, tail sways, jaw opens, light through the wings) and placed by `src/fps/dragons3d.ts`; the map pictures are painted from the same models (`art_src/topdown/dragon.py`).
 - **Entrance**: black bars and its name (`src/ui/bossIntro.ts`). Playing alone in first person the camera also circles it for 3.6 s; any key or touch skips it, and it is left out with "reduce motion" and online.
 - Test: `tests/e2e_dragon.mjs` (`fight`, `map`, `fp`).
+### Small dragons (t274)
+The black dragon's young, in tower defence from wave 11 on and in a third of the later waves. Numbers in `WYRMS` (`src/game/dragon.ts`) and `src/data/enemies.ts`. Like the Hive Gargoyle they fly their lane, so only what can shoot at the sky reaches them; every few seconds they breathe a short burst of fire at the nearest tower or troop, hanging back while they do.
+- **Cinder Scout**: 26 health, the fastest; a quick spit. Cinderwyrm calls four of them when it roars.
+- **Ember Spitter**: 90 health; a long burst that leaves the ground burning.
+- **Ironscale**: 170 health, a 60 point shield and plates (40% less from light shots); slow.
+- **Looks**: the light flying model of Cinderwyrm in other colours (`look` of `Dragon3d`), kept and used again when one dies. Map pictures: `node art_src/topdown/dragon.mjs OUT URL wyrm_scout`, then `dragon.py`.
+- Test: `npm run test:dragon`, `tests/e2e_dragon.mjs young youngfp`.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.

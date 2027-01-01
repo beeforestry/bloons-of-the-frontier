@@ -58,6 +58,8 @@ function loadSolid(id: string, lo: boolean): Promise<THREE.Group> {
 function bounced(g: THREE.Group): THREE.Group { g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) groundBounce(m); }); return g; }
 /** t253: a look's own scene, shared: clone it. Undefined when it has no twin. */
 export const solidScene = (look: string): Promise<THREE.Group> | undefined => { const n = solidGlb(look); return n ? loadScene(n) : undefined; };
+/** t274: always the light file: for things that are small and many. */
+export const lightSolid = (key: string): Promise<THREE.Group> | undefined => (hasSolid(key) ? loader.loadAsync(assetUrl(`assets/solid/lite/${key}.glb`)).then((g) => g.scene) : undefined);
 function loadScene(name: string): Promise<THREE.Group> {
   let p = sceneCache.get(name);
   if (!p && isCreature(name)) {

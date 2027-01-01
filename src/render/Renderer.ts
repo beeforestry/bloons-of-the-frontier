@@ -20,7 +20,7 @@ import { KING_DIE, kingAge } from '../game/kingPose';
 import { KingMind } from '../fps/kingBlow';
 import { FLY, LIFT, SUN, TIDE, TIDE_CELLS, TIDE_GUN, tideAt, tideFrames } from './tidebreakerArt';
 import { LEVI, isLevi } from '../game/leviathan';
-import { DRAKE, landed } from '../game/dragon';
+import { DRAKE, landed, WYRMS } from '../game/dragon';
 import { BUGGY, BUGS, BUILT, GUNS, HEADS, HELI, RIFTTOP, SCORPION, SCOUT, SMALL, TANK, TOP, TOP_SHADE, TOP_SHARP, TROOP, TWO_GUNS, clearTopCache, fromAbove, pick, tidyTop, tinted, topArt, topFrame, towerTop, type TopArt } from './topArt';
 import { NUKE } from '../data/abilities';
 import { buildMark, PATHS, upCount, type Up } from '../data/paths';
@@ -265,12 +265,12 @@ export class Renderer {
     if (bg) { this.edgeFill(c, bg as never); c.drawImage(bg, 0, 0, g.map.width, g.map.height); this.closeUp(c, bg as CanvasImageSource, z, rdt); } else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
     this.holes.light = this.coarse || this.vw < 800 || this.quality >= 2; this.holes.draw(c, g, gdt, (x, y, m) => this.inView(x, y, m)); // craters, under the light of the hour
     this.prints.level = this.coarse || this.vw < 800 || this.quality >= 2 ? 2 : this.quality; this.prints.draw(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1); // treads, footprints, claw marks
-    this.cases.level = this.prints.level; this.cases.ground(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1); // t272: spent cartridge cases
     const mix = g.dayMix, night = mix.n > 0.02 ? (this.nightL ??= new NightLight()) : null, nx = 40; // t215 (nx: the screen shake must not uncover an edge) GMMG-48: fades in with the night
     if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, mix.n); }
     const tint = MAP_TINT[mix.phase === 'dawn' ? 'morning' : mix.phase === 'sunset' ? 'sunset' : g.light], tk = goldenness(mix.u); if (tint && tk > 0.02) { c.globalAlpha = tk; c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(this.vx0 - nx, this.vy0 - nx, this.vx1 - this.vx0 + nx * 2, this.vy1 - this.vy0 + nx * 2); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; } // t250
     for (const sc of g.shortcuts) this.shortcutTrail(sc);
     for (const d of g.decals) if (this.inView(d.x, d.y) && !g.craters.at(d.x, d.y)) this.decal(d.x, d.y, d.r, d.ang, d.t); // (where a hole opened, one sees the hole)
+    this.cases.level = this.prints.level; this.cases.ground(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1); // t272: spent cartridge cases (over the dark of the night, like the troops: brass catches what light there is)
     this.wreck.light = this.coarse || this.vw < 800 || this.quality >= 2; this.wreck.update(gdt); this.wreck.drawGround(c, g, (x, y, m) => this.inView(x, y, m)); // walls and structures blown apart
     if ((v.placing && towerById(v.placing).kind === 'farm') || v.selTower?.isFarm) this.gridOverlay(v);
     this.auras(v);
@@ -314,7 +314,7 @@ export class Renderer {
     for (const m of this.fallen(g)) objs.push({ y: m.e.y, f: () => this.scaled(m.e.x, m.e.y, () => this.kingFall(m)) }); // t266
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
-    this.wreck.drawAir(c); this.cases.over(c, g, mix.n);
+    this.wreck.drawAir(c); this.cases.over(c, g);
     this.webs(g);
     mendAir(c, g, (x, y, r) => this.inView(x, y, r), this.quality >= 2 || g.enemies.length > 90); // t265
     for (const s of g.smokeClouds) if (this.inView(s.x, s.y, s.r)) this.smokeCloud(s);
@@ -1594,6 +1594,7 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     if (d.id === 'boss_worms' && this.king(e, time)) return; // t266
     if (d.roller && this.armadillo(e, time)) return; // t269
     if (d.drake && this.dragon(e, time)) return; // t272
+    if (d.wyrm && this.wyrm(e, time)) return; // t274
     if (d.mirror) { this.mirror(e, time); return; } // t270
     if (d.id === 'worm_swarm' || d.id === 'boss_worms') { this.drawWormSwarm(e, time); return; }
     if (d.vine === 'wall') { this.vineWall(e); return; }
@@ -1785,6 +1786,15 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     this.elemFx(e, w, w * 0.7, time); this.markFx(e, y - 8, w * 0.3); if (e.stunT > 0) for (let i = 0; i < 3; i++) { const z = time * 5 + i * 2.1; this.label(x + Math.cos(z) * 18, top + 14 + Math.sin(z) * 5, '✦', '#fff27a', 11); }
     if (e.ally) { c.globalAlpha = 0.8; this.ringAt(x, e.y + 6, 60, '#ff4dd8', 2); c.globalAlpha = 1; } if (e.shield > 0) { const q = e.shield / Math.max(1, e.maxShield); c.globalAlpha = 0.35 + 0.15 * Math.sin(time * 6); this.ringAt(x, y, w * 0.52, '#bff4ff', 2.5); c.globalAlpha = 1; this.bar(x, top - 11, 70, q, '#7fe8ff'); }
     this.bar(x, top, 70, e.hp / e.maxHp, e.ally ? '#ff7ae6' : '#ff5a5a', e.uid); if (down) this.label(x, top - (e.shield > 0 ? 24 : 14), '▼', '#ffd23a', 12); return true;
+  }
+  /** t274: one of its young. */
+  private wyrm(e: Enemy, time: number): boolean {
+    const key = e.data.sprite, t = topArt(key); if (!t) return false; const c = this.ctx, B = BUGS[key], W = WYRMS[e.data.id], K = this.foeK(key, t) * (e.scaleMul || 1), f = e.puff, u = ((time * W.beat) % 1 + 1) % 1, glide = !f && Math.sin(time * 0.5 + e.uid) > 0.72, w = B.wide;
+    const turnTo = f ? e.ang + Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(f.a - e.ang), Math.cos(f.a - e.ang)))) : e.ang, a = this.face(e, turnTo, 7), side = 7 * Math.sin(time * 0.9 + e.uid * 2.1), x = e.x - Math.sin(e.ang) * side, y = e.y + Math.cos(e.ang) * side, up = W.airM * 8 + (glide ? 0 : Math.sin(u * TAU) * 4), half = (B.ppu ?? 30) * 0.8;
+    this.drawTop(t, glide ? 6 : Math.floor(u * 6) % 6, a, x, y, K, w, up, e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined, false); const Y = y - up * LIFT, top = Y - w * 0.42;
+    if (f && !this.g.paused) this.fx2d.breath(x + Math.cos(a) * half, Y + Math.sin(a) * half * 0.94, f.a, W.reach * 0.6, up * LIFT * 0.6, this.fx2dDt, this.quality >= 2 ? 0.25 : 0.55, 0.22 + w / 320);
+    if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.28)'; c.beginPath(); c.ellipse(x, Y, w * 0.4, w * 0.3, 0, 0, 7); c.fill(); } this.elemFx(e, w, w * 0.7, time); this.markFx(e, Y, Math.max(14, w * 0.3)); if (e.stunT > 0) for (let i = 0; i < 3; i++) { const z = time * 5 + i * 2.1; this.label(x + Math.cos(z) * 14, top + 8 + Math.sin(z) * 5, '✦', '#fff27a', 11); }
+    if (e.ally) { c.globalAlpha = 0.8; this.ringAt(x, e.y + 6, e.data.radius + 8, '#ff4dd8', 2); c.globalAlpha = 1; this.label(x, top - 12, '🌀', '#ff7ae6', 13); } if (e.shield > 0) this.bar(x, top - 9, 30, e.shield / e.maxShield, '#7fe8ff'); if (e.ally || e.hp < e.maxHp) this.bar(x, top - 2, 32, e.hp / e.maxHp, e.ally ? '#ff7ae6' : '#ffb347', e.uid); return true;
   }
   /** Where its fire or its claws are about to come down. */
   private drakeMark(m: { x: number; y: number; r: number; k: number; ang?: number; len?: number }) {

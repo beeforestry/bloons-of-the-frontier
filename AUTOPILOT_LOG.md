@@ -536,8 +536,8 @@ Small, consistent gain when looking away: 78 of 120 enemies were culled; the oth
 
 ### Performance queue
 - **P1** — Camera culling of first-person enemy instances, preserving shadow casters — **done (2026-12-31)**.
-- **P1b** — Cull scenery and enemies fully hidden behind El Morro's walls, accounting for destroyed walls — **next**.
-- **P2** — Lighter distance-only far LOD versions for the heaviest enemies, troops, towers and scenery lacking LODs; near models unchanged — **pending**.
+- **P1b** — Cull scenery and enemies fully hidden behind El Morro's walls, accounting for destroyed walls — **done (2027-01-01)**.
+- **P2** — Lighter distance-only far LOD versions for the heaviest enemies, troops, towers and scenery lacking LODs; near models unchanged — **next**.
 - **P3** — Proposed: extend the same instance culling to allied troops and other off-screen instanced crowds — **pending**.
 - **P4** — Proposed: reduce draw calls by merging static scenery and props that share materials — **pending**.
 - **P5** — Proposed: profile and reduce the per-frame CPU cost of synchronizing large crowds into first person — **pending**.
@@ -550,3 +550,27 @@ Small, consistent gain when looking away: 78 of 120 enemies were culled; the oth
 - (e) Jolt Physics — done/in progress by Claude.
 
 **Ideas for next time.** Do P1b with conservative wall occlusion, keeping destruction in mind. Then P2. Cache culling results if revisiting separate camera and shadow passes, to avoid repacking the arrays several times per frame.
+
+## 2027-01-01 — (P1b) Performance: first-person occlusion behind El Morro's walls (shipped)
+
+**What shipped.** On El Morro, first person skips enemies and static scenery whose expanded bounding boxes are completely hidden behind the fort's masonry walls. Occluders are built from the wall triangles actually drawn. If the wall is hidden or transparent, triangles are removed, or nearby craters or destroyed structures change the area, those faces stop being occluders. The sun's shadow pass still draws hidden shadow casters; only the camera pass leaves them out. The wide far-shadow map is drawn before culling, as before. No gameplay, simulation or multiplayer changes; night lights are unchanged. `?occlusion=0` turns off only wall occlusion; `?cull=0` turns off all enemy culling.
+
+**Before / after.** El Morro first person, 120 enemies (40 each of scavengers, hunters and chargers), high quality, noon, production build. Before = P1 camera culling only; after = P1 plus wall occlusion, alternating in the same frozen scene. Ordinary frames, excluding periodic wide shadow-map refreshes.
+
+| View | Draw calls before → after | Triangles before → after | Update ms before → after |
+|---|---|---|---|
+| Toward crowd | 162 → 162 | 2,165,105 → 2,165,105 | 25.6 → 32.2 |
+| Toward wall, enemies behind it | 640 → 556 (−84, −13.1%) | 4,535,328 → 4,041,604 (−493,724, −10.9%) | 19.2 → 23.4 |
+| Away from crowd | 235 → 233 | 3,642,523 → 3,637,567 | 34.3 → 21.6 |
+
+Facing the wall, 114 of 120 enemies and 94 scenery meshes were fully hidden from the camera. Update time is the first-person tick plus culling; it varied on this software-rendered box and is not phone/PC FPS. Culling itself rose from about 0.1–0.4 ms to about 1.2–1.6 ms. A first version that changed mesh visibility between passes caused ambient-occlusion transparency passes to redraw shadows and was corrected: only instance counts change between passes.
+
+**TRELLIS.2 / HF_TOKEN.** Quota not used; HF_TOKEN was not used because the performance queue takes priority.
+
+**Claude since last run.** Music without the güiro (#122), a new synthesizer and Andean tune (#123), the Anti-Tank Trooper's new body (#124), Hive Gargoyle and a bonus every fifth wave (#125), Boulder Armadillo (#126), Mirror Stalker (#127) and night lights (#128). During this run: shell casings (#129), the dragon (#130) and shell casings at night (#131), merged into this change before testing. Small dragons (#133) were then merged in; the final build includes them.
+
+**Tests.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/e2e_perf0101.py`: PASS on the production build; toward, wall, edge, away and uncovered images were identical with culling on and off; hiding the wall, removing its triangles and adding a crater disabled the corresponding occluders; original instances were restored. Core `e2e_t53 --no-shots` and `e2e_t97`: PASS locally (t53 on rerun after a button-click timeout while both core tests ran in parallel).
+
+**Deployment.** Main `b850032`; gh-pages `be843af` (BASE=/bloons-of-the-frontier/, .nojekyll and previous hashed bundles kept). Live site and bundle `assets/index-BVO1nWDH.js` return 200. Live El Morro first person loaded with wall occlusion active and night glow at 0; screenshot `/workspace/ap0101_shots/live_el_morro_crowd.png`. One resource returned 503 during the live check; the main bundle and first-person bundle returned 200.
+
+**Ideas for next time.** Do P2 (distance-only far LODs), then P3. Reduce P1b CPU cost by finding scenery roots less often and skipping scenery already outside the camera frustum. Extend occlusion to instanced scenery such as flora and cemetery instances.

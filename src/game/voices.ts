@@ -37,7 +37,7 @@ const BITE: Record<string, Voice> = { hunter: 'h_claws', armadillo: 'h_claws', c
 /** Its plain hit, on the lanes too. */
 export const biteVoice = (id: string): Voice => BITE[id] ?? 'h_bite';
 
-const CALL: Record<string, Voice> = { scavenger: 'c_small', hunter: 'c_hunter', gargoyle: 'c_wing', worm_swarm: 'c_worm', boss_worms: 'c_worm', bramble: 'c_vine', apiarist: 'c_mask', rift_lancer: 'c_hunter', warden: 'c_hunter', mender: 'c_mender', armadillo: 'c_armadillo', boss_weaver: 'c_hunter', hive_nest: 'nest' };
+const CALL: Record<string, Voice> = { scavenger: 'c_small', hunter: 'c_hunter', gargoyle: 'c_wing', wyrm_scout: 'c_wing', wyrm_fire: 'c_wing', wyrm_iron: 'c_wing', worm_swarm: 'c_worm', boss_worms: 'c_worm', bramble: 'c_vine', apiarist: 'c_mask', rift_lancer: 'c_hunter', warden: 'c_hunter', mender: 'c_mender', armadillo: 'c_armadillo', boss_weaver: 'c_hunter', hive_nest: 'nest' };
 /** The noise it makes while it is about; null = none (balloons, ships, vines). */
 export const callVoice = (d: EnemyData): Voice | null => (d.family === 'bloon' || d.vine || d.ship || d.mirror ? null : CALL[d.id] ?? 'c_heavy');
 /** A boss showing up, or losing its temper. */
