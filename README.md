@@ -932,6 +932,9 @@ The sun's sharp shadows reach about 20 m; whatever flies further off now gets a 
 - Lamps: the light the 8 nearest lamps scatter into the air, in closed form, so walls and towers cut it off without extra steps.
 - Not in El Morro's undead rounds, which have their own fog. Test: `tests/e2e_mist.mjs [tropical|morro]`.
 
+### Film looks (t280)
+Graphics menu, *Camera*: *Film look* (Natural, Blockbuster, Postcard, Old film, War film). `src/fps/lut.ts` works out a 256 x 16 colour lookup table per look, and the last pass reads it after ACES and the hour's own grade. Natural reads nothing. High and Ultra only: Medium and Low have no such pass. Test: `tests/e2e_looks.mjs`.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.
