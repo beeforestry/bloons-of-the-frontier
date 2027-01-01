@@ -12,6 +12,7 @@ import type { Tower } from '../entities/Tower';
 import type { Launcher, ManualCtl, Vec } from '../core/types';
 import { ROCKET } from '../data/units';
 import { FlowField } from './flow';
+import { seen } from '../systems/TargetingSystem';
 import { standH, floorH, hasFine, CLIMB, roofOf, inRoof, type Roof } from '../data/terrain';
 import { FP_PERKS, Mag, perkCost, perkWhy } from '../fps/perks';
 import { SWINGS } from '../data/melee';
@@ -257,7 +258,7 @@ export class Brain {
       const air = !!u.t(g).weapon.antiAir || !!u.t(g).weapon.hitsAir;
       const near = this.threats(u, R);
       for (const { e, d } of near) {
-        if (e.data.flying && !air) continue;
+        if ((e.data.flying && !air) || !seen(e, u)) continue; // (t286: nobody fires blind into the Beekeeper's smoke)
         let s = d; if (e === this.target) s -= this.px(3); if (e.hp < e.maxHp * 0.35) s -= this.px(2);
         if (fallen) s += D(e, fallen) * 0.5; if (e.data.flying) s += this.px(2); if ((e.data.vine === 'wall' || e.data.nest) && d > this.px(2)) s += this.px(9); // t244: a barrier only when it is in the way; t251: a nest when nothing closer bites
         if (s >= bs) continue; if (++looked > 8) break;
@@ -289,6 +290,7 @@ export class Brain {
       this.lookT = 0.2; const was = this.foe; this.foe = null; let bs = Infinity;
       for (const { e, d } of thr.slice(0, 10)) {
         const s = d - (e === was ? px(1.5) : 0) + (e.data.flying || e.ov.alt != null ? px(6) : 0) + (e.data.vine === 'wall' && d > px(1.5) ? px(6) : 0); if (s >= bs || d > px(BOT.charge) || !ov.canSee(u, e, 1.6, 0.9)) continue;
+        if (!seen(e, u)) continue;
         if (this.lead && D(e, this.lead) > px(this.leash + this.stray) && d > px(4)) continue; bs = s; this.foe = e;
       }
       if (this.foe !== was) this.reactT = BOT.react * 0.5 + Math.random() * BOT.reactVar;

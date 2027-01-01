@@ -910,6 +910,16 @@ An armoured armadillo of the hive that ducks behind his shell when shot from the
 - Co-op: the host says when he curls up, where he rolls and when he stops (`rol` in `Sync.ts`); guests roll him along the same line and hurt nobody.
 - Test, no browser needed: `npm run test:armadillo` (every mode, on both maps; `SEED=2` for other dice).
 
+### The Beekeeper's smoke hides bugs (t286)
+Every puff of his smoke has a thick heart, and bugs on the ground inside it are hidden from towers, troops and AI squadmates until it clears. Rules and numbers: `src/game/veil.ts` (`VEIL`).
+- **Size and time**: 150 px on the lanes, 10 m in survival, 13 m from a Beekeeper somebody plays; it hides for about 4 s and is gone after 6. He keeps two at most, and puffs laid on top of each other count as one.
+- **What to do about it**: shoot the Beekeeper (his own smoke never hides him), blow the cloud away (every explosion takes 1.5 s off it, two or three clear it), or stand close (70 px, 7 m: from there a bug is seen). Bosses, balloons, flyers and bugs at the gate are never hidden. Blasts, pools, spikes, lightning, a Repeater's fixed lane and a person who aims by eye still hit whoever is in there.
+- **The wide haze around it** does what it always did (30% slower fire, no healing, a slow burn), only drawn thinner so the heart stands out.
+- A tower with nobody else in reach says "can't see". The minimap in first person leaves hidden bugs out, and aim assist doesn't help into smoke.
+- **Looks**: `src/render/billow.ts` makes the billows in code (no download), `src/render/veilFx.ts` draws the map, `src/fps/veil3d.ts` first person.
+- Co-op: the host keeps the list and sends it (`VL` in the snapshot).
+- Tests, no browser needed: `npm run test:smoke` (every mode, both maps; `SEED=2` for other dice); `tests/smoke_balance.ts` plays whole games with the balance bot, with and without the hiding (build it like `test:smoke`, then `node node_modules/.cache/smoke_balance.mjs morro medium on 1 45`).
+
 ### Cinderwyrm, the Black Dragon (t272)
 A huge black wyvern that arrives on wave 14 and then takes its turn with the other late bosses, day and night. Its rules and numbers are in `src/game/dragon.ts` (`DRAKE`); the host decides, guests get event `'drg'` and work out the rest from the clock.
 - **In the air** it follows the lane about 9 m up. Every 6.5 s it marks a strip of ground, then flies along it breathing fire: towers and troops in the strip are hurt, and what it set alight burns on for a few seconds.
