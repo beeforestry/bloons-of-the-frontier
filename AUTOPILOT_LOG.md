@@ -567,7 +567,7 @@ Facing the wall, 114 of 120 enemies and 94 scenery meshes were fully hidden from
 
 **TRELLIS.2 / HF_TOKEN.** Quota not used; HF_TOKEN was not used because the performance queue takes priority.
 
-**Claude since last run.** Music without the güiro (#122), a new synthesizer and Andean tune (#123), the Anti-Tank Trooper's new body (#124), Hive Gargoyle and a bonus every fifth wave (#125), Boulder Armadillo (#126), Mirror Stalker (#127) and night lights (#128). During this run: shell casings (#129), the dragon (#130) and shell casings at night (#131), merged into this change before testing.
+**Claude since last run.** Music without the güiro (#122), a new synthesizer and Andean tune (#123), the Anti-Tank Trooper's new body (#124), Hive Gargoyle and a bonus every fifth wave (#125), Boulder Armadillo (#126), Mirror Stalker (#127) and night lights (#128). During this run: shell casings (#129), the dragon (#130) and shell casings at night (#131), merged into this change before testing. Small dragons (#133) were then merged in; the final build includes them.
 
 **Tests.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/e2e_perf0101.py`: PASS on the production build; toward, wall, edge, away and uncovered images were identical with culling on and off; hiding the wall, removing its triangles and adding a crater disabled the corresponding occluders; original instances were restored. Core `e2e_t53 --no-shots` and `e2e_t97`: PASS locally (t53 on rerun after a button-click timeout while both core tests ran in parallel).
 
