@@ -582,5 +582,6 @@ export class ZoneTower {
 function sights(g: Game, tw: Tower) { return { hitsAir: tw.data.hitsAir ?? true, hitsGround: tw.hitsGround, antiAir: tw.antiAir, see: losFilter(g, tw) }; }
 /** t44: Sniper Monkey needs a clear line of sight to its target (aircraft fly above cover). */
 function losFilter(g: Game, tw: Tower): ((e: Enemy) => boolean) | undefined {
-  return usesLOS(tw.data.id) ? (e) => canSee(g, tw, e, targetH(e)) : undefined;
+  const low = g.tunnels.list.length > 0; // t288: nobody is shot through the ground
+  return usesLOS(tw.data.id) ? (e) => !(low && g.tunnels.hidden(e)) && canSee(g, tw, e, targetH(e)) : low ? (e) => !g.tunnels.hidden(e) : undefined;
 }

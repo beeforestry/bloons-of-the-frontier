@@ -74,7 +74,7 @@ import { Casings3d } from './casings3d';
 import { Gulls3d } from './gulls3d';
 import { brassOf } from '../game/casings';
 import { dentAt } from '../data/craters';
-import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, onStairs, roofLevel, overRoof, rawH, hasFine, CLIMB } from '../data/terrain';
+import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, setBores, onStairs, roofLevel, overRoof, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { SeaMirror } from './seaMirror';
 import { Spray, type SprayInfo } from './spray';
@@ -602,9 +602,9 @@ export class Possess {
     this.last = performance.now(); this.raf = requestAnimationFrame(this.loop);
   }
   /** The ground as first person knows it (fine walls, roofs, tower floors): on while you are in, off on the 2D map. */
-  private ground(on: boolean) { const id = this.g.map.id, L = this.land; setFineHeights(on && L.fine ? id : null, L.fine); setRoof(on && L.roof ? id : null, L.roof); setLofts(on && L.lofts ? id : null, L.lofts); setDents(on ? id : null, this.dent); }
+  private ground(on: boolean) { const id = this.g.map.id, L = this.land; setFineHeights(on && L.fine ? id : null, L.fine); setRoof(on && L.roof ? id : null, L.roof); setLofts(on && L.lofts ? id : null, L.lofts); setDents(on ? id : null, this.dent); setBores(on ? id : null, S, () => this.g.tunnels.list, this.g.tunnels.bodies); }
   /** How far the craters lower the ground here (m). */
-  private dent = (x: number, y: number) => { const L = this.g.craters.list; return L.length ? dentAt(L, x, y, S) : 0; }; private holes3: import('./craters3d').Craters3d | null = null; private holesV = 0;
+  private dent = (x: number, y: number) => { const L = this.g.craters.list; return L.length ? dentAt(L, x, y, S) : 0; }; private holes3: import('./craters3d').Craters3d | null = null; private holesV = 0; /** t288 */ private bores3: import('./tunnels3d').Tunnels3d | null = null; private dugAt: ((L: readonly import('../data/tunnels').Tunnel[], x: number, y: number, S: number) => boolean) | null = null;
   /** Puts the gun away, its buffers too (a shared model just uploads again). */
   private emptyHands() { for (const ch of [...this.gun.children]) { this.gun.remove(ch); ch.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); } }
   /** Can the world wait for the next body? */
@@ -718,8 +718,9 @@ export class Possess {
       if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y) }, this.touch || this.vm.quality === 'low');
       for (const f of this.wreckQ.splice(0)) f(this.wreck3);
     }).catch((e) => console.warn('blocks', e));
-    void fortP.then(() => import('./craters3d')).then((m) => {
-      if (!this.alive) return; if (parked !== this) setDents(g.map.id, this.dent); this.holes3 = new m.Craters3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => [scene.getObjectByName('floor'), this.fineMesh], dug: (c, y) => { for (let i = 0; i < 5; i++) { const a = i * 1.26; this.burst(c.x * S + Math.cos(a) * c.r * 0.5, y + 0.4, c.y * S + Math.sin(a) * c.r * 0.5, 0x6b5238, this.touch ? 3 : 7, 1.6); } } }, this.touch || this.vm.quality === 'low');
+    void fortP.then(() => Promise.all([import('./craters3d'), import('./tunnels3d')])).then(([m, tm]) => {
+      if (!this.alive) return; if (parked !== this) { setDents(g.map.id, this.dent); setBores(g.map.id, S, () => g.tunnels.list, g.tunnels.bodies); } this.holes3 = new m.Craters3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => [scene.getObjectByName('floor'), this.fineMesh], before: () => this.bores3?.close(), dug: (c, y) => { for (let i = 0; i < 5; i++) { const a = i * 1.26; this.burst(c.x * S + Math.cos(a) * c.r * 0.5, y + 0.4, c.y * S + Math.sin(a) * c.r * 0.5, 0x6b5238, this.touch ? 3 : 7, 1.6); } } }, this.touch || this.vm.quality === 'low');
+      const H3 = this.holes3; this.dugAt = tm.dug; this.bores3 = new tm.Tunnels3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => H3.grounds(), collide: (q, at) => H3.collide(q, at), burst: (x, y, z) => { for (let i = 0; i < 6; i++) this.burst(x + Math.cos(i) * 1.2, y + 0.3, z + Math.sin(i) * 1.2, 0x6b5238, this.touch ? 3 : 8, 1.7); } }, this.touch || this.vm.quality === 'low');
     }).catch((e) => console.warn('craters', e));
     void fortP.finally(() => Promise.race([this.msReady, new Promise((r) => setTimeout(r, 4000))])).finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
     void fortP.then(() => import('./fpai')).then((m) => {
@@ -738,7 +739,7 @@ export class Possess {
       const fw = cabras ? CABRAS : FORT, ffl = cabras ? (this.fort as CabrasGrid | null)?.fl : (this.fort as (FortGrid & { t93?: { fl: Uint8Array } }) | null)?.t93?.fl;
       const paved = ffl ? (px: number, py: number) => { const i = Math.round((px - fw.x0) / fw.step), j = Math.round((py - fw.y0) / fw.step);
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < fw.cols && b < fw.rows && ffl[b * fw.cols + a] > 0) return true; } return false; } : undefined;
-      this.grass = meadow(g.map, this.groundPhoto, this.touch || !this.gfx.on.props ? 0 : this.vm.quality !== 'high' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved, (px, py) => g.craters.list.some((c) => Math.hypot(c.x - px, c.y - py) * S < c.r * 1.22));
+      this.grass = meadow(g.map, this.groundPhoto, this.touch || !this.gfx.on.props ? 0 : this.vm.quality !== 'high' ? 1 : 2, morro ? (px, py) => onPromenade(px, py, S) || !!paved?.(px, py) : paved, (px, py) => g.craters.list.some((c) => Math.hypot(c.x - px, c.y - py) * S < c.r * 1.22) || !!this.dugAt?.(g.tunnels.list, px, py, S));
       scene.add(this.grass.mesh);
       if (morro && !this.night) this.kites = chiringas(scene,g.map); // nobody flies one after dark
     });
@@ -3586,7 +3587,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.bitMesh.setMatrixAt(nbits, D.matrix); this.bitMesh.setColorAt(nbits++, b.c);
     }
     if (this.bits.length > 400) this.bits = this.bits.filter((b) => b.life > 0);
-    this.wreck3?.update(this.g.paused ? 0 : dt); if (this.holes3 && this.holesV !== this.g.craters.ver) { this.holesV = this.g.craters.ver; this.grass?.redo(); } this.holes3?.update(); this.phys?.step(dt); this.deathParts.update(dt);
+    this.wreck3?.update(this.g.paused ? 0 : dt); if (this.holes3 && this.holesV !== this.g.craters.ver + this.g.tunnels.ver) { this.holesV = this.g.craters.ver + this.g.tunnels.ver; this.grass?.redo(); } this.holes3?.update(); this.bores3?.update(); this.phys?.step(dt); this.deathParts.update(dt);
     this.bitMesh.count = nbits; this.bitMesh.instanceMatrix.needsUpdate = true; if (this.bitMesh.instanceColor) this.bitMesh.instanceColor.needsUpdate = true;
     // range ring
     const r = this.rangePx() * S; this.ring.visible = r < 15 && !this.spec; // t55/t171: a wide ring floats over lower ground and reads as a cyan line across the horizon -> only short ranges
@@ -3882,7 +3883,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const sw = q('tsword'); show(sw, (bl || this.melee.canDraw || this.melee.bayonet) && !building); put(sw, this.melee.bayonet ? '🗡<small>STAB</small>' : kn ? '💥<small>BASH</small>' : bl ? '🔫<small>GUN</small>' : '🗡<small>SWORD</small>');
     bd?.classList.toggle('on', building);
     const ov = this.g.overrun as unknown as { myStation?: () => { id: string } | null; myDowned?: () => { reviver: number } | null } | null, st = ov?.myStation?.(), dn = ov?.myDowned?.();
-    const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : st.id === 'gear' ? '🧰 Change character' : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
+    const label = dn ? (dn.reviver === this.g.localPid ? '🩹 Reviving…' : '🩹 Revive') : st ? (st.id === 'drop' ? '📦 Open drop' : st.id === 'gear' ? '🧰 Change character' : st.id === 'tunnel' ? `⛏ Tunnel ${ovStation('tunnel')!.cost} ★` : `🛒 ${ovStation(st.id)?.name ?? 'Buy'}`) : veh ? veh.replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> enter', '🚙 Enter').replace('<kbd>F</kbd><kbd class="pad">Ⓨ</kbd> exit', '🚶 Exit') : '';
     show(use, !!label && !building); if (use && label && use.textContent !== label) use.textContent = label;
     if (this.el.veh && !this.el.veh.hidden) this.el.veh.hidden = true; // the USE button says it
     const f = this.el.fire, mon = this.isBug ? ovMonster(this.obj.data.id) : null, fl = mon ? (mon.fly ? (mon.hit ? 'FIRE' : 'BOMB') : mon.hit ? 'CLUB' : 'BITE') : building ? this.build!.verb : this.melee.on ? (this.melee.hammer ? 'SWING' : 'SLASH') : this.old?.arm === 'bow' ? 'DRAW' : this.old?.arm === 'dart' ? 'THROW' : 'FIRE'; if (f.textContent !== fl) { f.textContent = fl; f.classList.toggle('build', building); }
@@ -4111,7 +4112,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.drakes3d?.dispose(); this.introOver(); this.armas?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    freeChunks(); stopMapSynth(this.msMine); this.seaMirror?.dispose(); this.seaMirror = null; this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    freeChunks(); stopMapSynth(this.msMine); this.seaMirror?.dispose(); this.seaMirror = null; this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.bores3?.dispose(); this.bores3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();

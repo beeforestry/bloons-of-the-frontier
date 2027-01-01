@@ -1,7 +1,7 @@
 import { gustGLSL } from './breeze';
 import * as T from 'three';
 import type { MapDef } from '../data/maps';
-import { standH } from '../data/terrain';
+import { floorH, standH } from '../data/terrain';
 import { loadGlbClone } from './glbModels';
 
 // Keep the procedural model if the GLB can't be fetched (including offline).
@@ -91,8 +91,8 @@ export function meadow(map: MapDef, photo: T.Texture, tier: 0 | 1 | 2, skip?: (p
       if (!(g>=45 && g+4>=r && g-b>=21 && r-b>=10 && g<=159) && !(l>.04 && l<.36 && tint.r-tint.b>.035 && tint.r-tint.g*1.15<.02)) continue;
       const px=x/scale, py=z/scale;
       if (skip?.(px,py) || bare?.(px,py)) continue;
-      const y=standH(map,px,py);
-      if(y<map.terrain!.water+.4 || Math.abs(standH(map,px+2,py)-y)>.18 || Math.abs(standH(map,px,py+2)-y)>.18) continue;
+      const y=floorH(map,px,py); // (the ground itself: no grass in a passage under it)
+      if(y<map.terrain!.water+.4 || Math.abs(floorH(map,px+2,py)-y)>.18 || Math.abs(floorH(map,px,py+2)-y)>.18) continue;
       dummy.position.set(x,y,z); dummy.rotation.y=random()*6.283; dummy.scale.set(1.25,.6+random()*.75,1.25); dummy.updateMatrix();
       // the photo's own ground colour, greened like the terrain shader does, so the blades melt into the lawn
       const vary=.82+random()*.5, dry=random()<.09 ? .45 : 0;

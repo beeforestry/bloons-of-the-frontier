@@ -61,6 +61,7 @@ import { Debris, type DebrisSource } from './Debris';
 import { PopFx } from './popfx';
 import { BlocksFx } from './blocksFx';
 import { CratersFx } from './cratersFx';
+import { drawTunnels } from './tunnelsFx';
 import { TracksFx, clearTrackArt } from './tracksFx';
 import { CasingsFx, clearCaseArt } from './casingsFx';
 import { GullsFx, clearGullArt } from './gullsFx';
@@ -266,7 +267,7 @@ export class Renderer {
     this.vx0 = this.cam.x; this.vy0 = this.cam.y; this.vx1 = this.cam.x + this.vw / this.cam.zoom; this.vy1 = this.cam.y + this.vh / this.cam.zoom;
     const bg = IMG['map:' + g.map.image];
     if (bg) { this.edgeFill(c, bg as never); c.drawImage(bg, 0, 0, g.map.width, g.map.height); this.closeUp(c, bg as CanvasImageSource, z, rdt); } else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
-    this.holes.light = this.coarse || this.vw < 800 || this.quality >= 2; this.holes.draw(c, g, gdt, (x, y, m) => this.inView(x, y, m)); // craters, under the light of the hour
+    this.holes.light = this.coarse || this.vw < 800 || this.quality >= 2; this.holes.draw(c, g, gdt, (x, y, m) => this.inView(x, y, m)); drawTunnels(c, g, (x, y, m) => this.inView(x, y, m)); // craters, under the light of the hour
     this.prints.level = this.coarse || this.vw < 800 || this.quality >= 2 ? 2 : this.quality; this.prints.draw(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1); // treads, footprints, claw marks
     const mix = g.dayMix, night = mix.n > 0.02 ? (this.nightL ??= new NightLight()) : null, nx = 40; // t215 (nx: the screen shake must not uncover an edge) GMMG-48: fades in with the night
     if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, mix.n); }

@@ -104,7 +104,7 @@ class Ground {
   height(k: number) { const h = this.h[k]; return h === h ? h : (this.h[k] = k >= this.base ? this.roof!.h : floorH(this.ov.g.map, this.x(k), this.y(k))); }
   /** Solid ground? Towers and parked cars come and go: it walks round those on the spot. */
   stand(k: number): boolean {
-    if (k >= this.base) return true; if (this.ok[k]) return this.ok[k] !== 2;
+    if (k >= this.base) return true; if (this.ov.g.tunnels.list.length && this.ov.g.tunnels.ramp(this.x(k), this.y(k))) return false; if (this.ok[k]) return this.ok[k] !== 2;
     const g = this.ov.g, x = this.x(k), y = this.y(k), r = this.ov.px(3.5);
     if (g.walkable(x, y)) {
       const h = this.height(k), C = this.cols, m = CLIMB.maxSlope * CLIMB.ahead; let lip = false;

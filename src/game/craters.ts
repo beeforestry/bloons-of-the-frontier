@@ -4,6 +4,7 @@ import type { Game } from './Game';
 import { CRATER, craterR, type Crater } from '../data/craters';
 import { softGround } from '../data/softGround';
 import { groundH } from '../data/terrain';
+import { TUNNEL, along } from '../data/tunnels';
 
 /** id, x, y (px), radius and depth (cm) */
 export type CraterState = [number, number, number, number, number][];
@@ -47,11 +48,16 @@ export class Craters {
     for (const o of g.obstacles) if (o.alive && Math.hypot(o.x - x, o.y - y) < p + 20) return false;
     const ov = g.overrun; if (ov) for (const s of [...(ov.stations ?? []), ...(ov.rounds?.racks ?? [])]) if (Math.hypot(s.x - x, s.y - y) < p + 14) return false;
     if (this.landing(x, y, R)) return false;
+    for (const q of g.tunnels.list) { const a = along(q, x, y, S); if (Math.abs(a.s) < TUNNEL.w + R * 1.9 + 0.5 && a.t > -R * 1.9 && a.t < q.len + R * 1.9) return false; } // t288: no hole into a passage's roof
     for (const c of this.list) if (c !== but && Math.hypot(c.x - x, c.y - y) * S < 1.15 * (c.r + R)) return false;
     return true;
   }
   /** Where the rescue flight sets down at the end of a survival match (uplink.ts) the ground stays level. */
   private landing(x: number, y: number, R: number) { const at = this.g.overrun?.uplink?.at; return !!at && Math.hypot(at.x - x, at.y - y) * this.S < R * CRATER.edge + 4; }
+  /** t288: nothing that stays put within r px? */
+  bare(x: number, y: number, r: number) { for (const o of this.standing()) if (Math.hypot(o.x - x, o.y - y) < o.r + r) return false; return !this.landing(x, y, (r * this.S) / CRATER.edge); }
+  /** Fill in the holes a tunnel's mouth takes the place of. */
+  clear(f: (c: Crater) => boolean) { const keep = this.list.filter((c) => !f(c)); if (keep.length !== this.list.length) { this.list = keep; this.changed(); } }
   /** What never moves: the base, walls and structures (broken ones have their rubble there), trees. */
   private standing() {
     if (this.busy) return this.busy; const g = this.g, m = g.map, S = this.S, out: { x: number; y: number; r: number }[] = [{ x: g.hq.x, y: g.hq.y, r: 6.5 / S }];
