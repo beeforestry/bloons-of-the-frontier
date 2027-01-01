@@ -905,6 +905,13 @@ The black dragon's young, in tower defence from wave 11 on and in a third of the
 - Online the host begins every state and decides every hit; guests are told (`'drg'`) and play the same clock.
 - Test: `npm run test:dragonsurvival`, `tests/e2e_monster.mjs dragon dragonai`.
 
+### Gulls (t276)
+Flocks of gulls follow the coast of El Morro and Isla de Cabras, gliding, beating their wings and circling, with their shadows on the sea and the ground below. Something that blows up near them sends them off in all directions; within half a minute they have found together again and keep away from that stretch for a while. Only to look at: nothing is sent, saved or asked about them, they have their own dice, and every screen flies its own.
+- **How many**: four flocks, 27 to 38 birds (three flocks, 13 to 18, on a phone). At night they are at their roosts, and come back in from the sea at dawn. Numbers in `GULL` (`src/game/gulls.ts`).
+- **What scares them**: every `boom`, `boom_fire` and `blast` that goes through `Game.fx`, and the nuke. One with a radius under 13 px (1.6 m) doesn't.
+- **One gull for both views**: its shape, feathers and wing beat are code, `src/game/gullPose.ts`. The map (`src/render/gullArt.ts`, `gullsFx.ts`) paints 72 small pictures of it, one a frame at the start of a match; first person (`src/fps/gulls3d.ts`) draws all birds in one call and their shadows in another. Nothing to download. `bend` is written twice, once in TypeScript and once for the graphics card: change both.
+- Test, no browser needed: `npm run test:gulls`.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.
