@@ -53,8 +53,8 @@ export class Dragons3d {
   }
   /** The stream: from its mouth to where the match has the fire landing. */
   private blow(o: One, e: Enemy, a: number, dt: number, far: number) {
-    const S = this.S, Z = Math.min(1, 0.22 + 0.065 * o.k), q = Math.random, fx = this.vfx(); o.m.mouth(M); const tx = e.x + Math.cos(a) * far, ty = e.y + Math.sin(a) * far; D.set(tx * S, this.ground(tx, ty) + 0.3, ty * S).sub(M); const L = Math.max(4, D.length()); D.divideScalar(L);
-    o.fire += dt * (this.low ? 34 : 85) * (Z < 1 ? 0.55 : 1); while (o.fire >= 1) {
+    const S = this.S, Z = Math.min(1, 0.27 + 0.061 * o.k), q = Math.random, fx = this.vfx(); o.m.mouth(M); const tx = e.x + Math.cos(a) * far, ty = e.y + Math.sin(a) * far; D.set(tx * S, this.ground(tx, ty) + 0.3, ty * S).sub(M); const L = Math.max(4, D.length()); D.divideScalar(L);
+    o.fire += dt * (this.low ? 34 : 85) * (Z < 1 ? 0.95 : 1); while (o.fire >= 1) {
       o.fire--; this.stats.puffs++; const life = 0.42 + q() * 0.16, v = (L / life) * (0.85 + q() * 0.25), j = 0.11; V.set(D.x + (q() - 0.5) * j * 2, D.y + (q() - 0.5) * j, D.z + (q() - 0.5) * j * 2);
       const ago = (q() - 0.95) * Math.min(0.2, dt) * v + 0.4; fx.emit('fire', { x: M.x + V.x * ago, y: M.y + V.y * ago, z: M.z + V.z * ago, /* (between two frames it kept coming) */ vx: V.x * v, vy: V.y * v, vz: V.z * v, life, s0: 1.7 * Z, s1: (3.4 + q() * 1.8) * Z, rot: q() * 6.28, spin: (q() - 0.5) * 5, a: 0.95 });
       if (q() < 0.3) { const t = L * (0.55 + q() * 0.5); fx.emit('smoke', { x: M.x + D.x * t, y: M.y + D.y * t + 0.6, z: M.z + D.z * t, vx: (q() - 0.5) * 2, vy: 1.6 + q() * 1.4, vz: (q() - 0.5) * 2, life: 1.3 + q(), s0: 1.2 * Z, s1: 4.2 * Z, rot: q() * 6.28, spin: q() - 0.5, a: 0.3, r: 0.2, g: 0.18, b: 0.17 }); }
