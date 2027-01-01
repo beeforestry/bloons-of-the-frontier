@@ -19,7 +19,7 @@ export const TANK_PRINT = P(Cell.Tread, 1, 3.7, 80, 1, 3, 84);
 const UNIT: Record<string, Print> = { scorpion: TANK_PRINT, warthog: P(Cell.Tyre, 1, 2.35, 55, 0.85, 3, 56), monkey_soldier: PAW };
 /** The big ones of the hive. The small ones are too many and too light, and what floats or flies leaves nothing. */
 const FOE: Record<string, Print> = {
-  charger: P(Cell.Claw, 1.5, 1.7, 45, 0.8, 6, 74), ironback: P(Cell.Claw, 1.5, 1.7, 45, 0.85, 6, 72), warden: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), armadillo: P(Cell.Claw, 1.5, 1.4, 45, 0.8, 6, 62), mender: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), brood: P(Cell.Drag, 1, 1.3, 40, 0.6, 3, 52),
+  charger: P(Cell.Claw, 1.5, 1.7, 45, 0.8, 6, 74), ironback: P(Cell.Claw, 1.5, 1.7, 45, 0.85, 6, 72), warden: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), armadillo: P(Cell.Claw, 1.5, 1.4, 45, 0.8, 6, 62), mender: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), chupacabra: P(Cell.Claw, 1.5, 0.95, 45, 0.7, 5, 46), brood: P(Cell.Drag, 1, 1.3, 40, 0.6, 3, 52),
   rift_lancer: P(Cell.Claw, 1.7, 0.9, 45, 0.75, 3, 40), apiarist: P(Cell.Boot, 1.6, 0.85, 45, 0.85, 7, 52),
   bile_titan: P(Cell.Claw, 2.6, 3.2, 70, 1, 7, 150), boss_scarab: P(Cell.Pit, 3, 4.4, 75, 1, 8, 210), boss_dreadnought: P(Cell.Boot, 5, 3, 75, 1, 4, 130), boss_weaver: P(Cell.Pit, 2.6, 4, 70, 0.95, 8, 170), boss_worms: P(Cell.Drag, 1.2, 2.8, 75, 1, 6, 120),
 };

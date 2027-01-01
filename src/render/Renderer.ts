@@ -32,6 +32,8 @@ import { mendAir, mendGlow, mendGround } from './mendFx';
 import { clearVeilArt, veilAir, veilShade } from './veilFx';
 import { ArmaMinds, type ArmaMind } from '../game/armaMind';
 import { ARMA_UNIT } from '../game/armaPose';
+import { ChupaMinds, type ChupaMind } from '../game/chupaMind';
+import { CHUPA_UNIT, ChupaPose } from '../game/chupaPose';
 import { standH } from '../data/terrain';
 import { Falls, WING, Wings, fallPose, winged, type Fall, type WingPose } from '../game/wings';
 import { tornArt } from './wingArt';
@@ -288,6 +290,7 @@ export class Renderer {
     mendGround(c, g, (x, y, r) => this.inView(x, y, r)); veilShade(c, g, (x, y, r) => this.inView(x, y, r), mix.n); // t265, t286
     if (g.drakes.flames.length) this.drakeFires(); for (const m of g.drakes.marks()) if (this.inView(m.x, m.y, 460)) this.drakeMark(m); // t272
     for (const e of g.enemies) if (e.roll?.s === 'wind' && this.inView(e.x, e.y, 460)) this.rollMark(e); // t269
+    for (const e of g.enemies) if (e.chu && this.inView(e.x, e.y, 300)) this.chupaMark(e); // t289
     for (const f of g.rifts.flights) this.riftRing(f);
     const up = (g.overrun as unknown as Overrun | null)?.uplink; if (up?.at && this.inView(up.at.x, up.at.y, 260)) this.landing(up); // t256
     // t107: death debris — new events, physics, scorch marks under the world
@@ -316,8 +319,9 @@ export class Renderer {
     for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y, u.data.flies ? 220 : undefined)) objs.push({ y: u.y + (u.data.flies ? 400 : 0), f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0 && !mp) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
     for (const m of g.levi.marks()) if (this.inView(m.x, m.y, 60)) objs.push({ y: 9e3, f: () => this.stepMark(m) }); // t258: over the towers, under its body
     const over = g.enemies.filter((e) => !e.data.flying && g.veils.above(e)); // t286: who stands in the Beekeeper's smoke and can still be shot: drawn over it
-    for (const e of g.enemies) if (!e.data.flying && !over.includes(e) && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
+    for (const e of g.enemies) if (!e.data.flying && !over.includes(e) && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.chu?.s === 'drain' ? e.y + 60 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const m of this.armas.fallen(g)) if (this.inView(m.x, m.y, 60)) objs.push({ y: m.y - 8, f: () => this.scaled(m.x, m.y, () => this.armaFall(m)) }); // t269
+    for (const m of this.chupas.fallen(g)) if (this.inView(m.x, m.y, 60)) objs.push({ y: m.y - 8, f: () => this.scaled(m.x, m.y, () => this.chupaFall(m)) }); // t289
     for (const m of this.fallen(g)) objs.push({ y: m.e.y, f: () => this.scaled(m.e.x, m.e.y, () => this.kingFall(m)) }); // t266
     for (const f of this.downs.list) if (this.inView(f.x, f.y, 260)) objs.push({ y: f.kind.air || (f.id === 'boss_leviathan' && f.t < f.kind.move * 0.66) ? f.y + 1e4 : f.y - 10, f: () => this.down(f) }); // t282
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
@@ -1617,6 +1621,7 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     if (d.bossKit && e.bossPhase >= 2) { const R = d.size * 0.55; c.globalAlpha = 0.35 + 0.2 * Math.sin(time * 8); this.additive(IMG.fx_spark, e.x, e.y, R * 2.2, time, e.bossPhase === 3 ? 0.9 : 0.5); c.globalAlpha = 1; }
     if (d.id === 'boss_worms' && this.king(e, time)) return; // t266
     if (d.roller && this.armadillo(e, time)) return; // t269
+    if (d.prowler && this.chupacabra(e, time)) return; // t289
     if (d.drake && this.dragon(e, time)) return; // t272
     if (d.wyrm && this.wyrm(e, time)) return; // t274
     if (d.mirror) { this.mirror(e, time); return; } // t270
@@ -1798,6 +1803,37 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     const q = this.g.rollers.aim(e); if (!q) return; const c = this.ctx, len = q.len * Math.min(1, 0.35 + q.k), w = q.w * 1.5, col = q.locked ? '255,70,40' : '255,184,70'; c.save(); c.translate(e.x, e.y); c.rotate(q.a);
     const gr = c.createLinearGradient(0, 0, len, 0); gr.addColorStop(0, `rgba(${col},0.42)`); gr.addColorStop(0.75, `rgba(${col},0.24)`); gr.addColorStop(1, `rgba(${col},0)`); c.fillStyle = gr; c.fillRect(0, -w, len, w * 2); c.strokeStyle = `rgba(${col},0.75)`; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -w); c.lineTo(len * 0.8, -w); c.moveTo(0, w); c.lineTo(len * 0.8, w); c.stroke();
     c.lineWidth = 6; c.lineJoin = 'round'; c.lineCap = 'round'; const run = (this.g.time * (q.locked ? 260 : 90)) % 62; for (let x = 34 + run; x < len * 0.86; x += 62) { c.globalAlpha = Math.min(1, (len - x) / len * 1.4); c.beginPath(); c.moveTo(x - 10, -w * 0.5); c.lineTo(x + 6, 0); c.lineTo(x - 10, w * 0.5); c.stroke(); } c.restore();
+  }
+  /** t289: the Chupacabras, the ones that have just been killed too. */
+  private chupas = new ChupaMinds(); private chupaBones = new ChupaPose();
+  /** Draw one; false while his pictures are on their way. */
+  private chupacabra(e: Enemy, time: number): boolean {
+    const key = e.data.sprite, t = topArt(key); if (!t) return false; const c = this.ctx, B = BUGS[key], K = this.foeK(key, t), m = this.chupas.of(e), tk = e.act ? this.atk.step(e, this.g.time, this.fx2dDt) : null, w = B.wide, s = e.chu?.s, low = this.quality >= 2;
+    m.step(this.g, this.fx2dDt, CHUPA_UNIT / ((B.ppu ?? 20) * SCALE.sprite), tk); const p = m.sheet(), a = this.face(e, e.ang, s === 'leap' || s === 'drain' ? 40 : 12), q = tk?.pose, L = w * 0.4, go = q && !s ? (q.fwd + q.lean * 0.55) * L : 0, shake = s === 'coil' ? Math.sin(time * 53) * 0.7 : s === 'drain' ? Math.sin(time * 18) * 1.1 : 0;
+    const x = e.x + Math.cos(a) * go - Math.sin(a) * shake, y = e.y + Math.sin(a) * go + Math.cos(a) * shake - (s === 'drain' ? 7 : 0), up = this.g.chupas.air(e) * 46, col = e.ally ? '#ff3fd2' : undefined, k = (e.scaleMul || 1) * K * (1 + up * 0.0022); if (tk && !s) this.blowFx(e, tk, a, L);
+    if (s === 'leap' && !low) for (let i = 2; i > 0; i--) { c.globalAlpha = 0.18 / i; this.putTop(c, t, p, a, x - Math.cos(a) * 17 * i, y - Math.sin(a) * 17 * i - up * LIFT, k); c.globalAlpha = 1; } // so fast that he smears
+    this.drawTop(t, p, a, x, y, k, w, up, e.hitFlash * 8 * 0.7, col, false);
+    { // his eyes: two embers in the dark, flaring up before he springs
+      const wake = s === 'coil' ? 1.1 + 1.3 * Math.min(1, e.chu!.t / e.chu!.dur) : s === 'shy' ? 1.5 : 0.6, n = this.g.dayMix.n * 0.85 + 0.1, u = (B.ppu ?? 20) * (e.scaleMul || 1), flick = this.g.reduceFlash ? 1 : 1 + 0.12 * Math.sin(time * 19), E = this.chupaBones.set(m.q); c.save(); c.globalCompositeOperation = 'lighter';
+      for (const z of [-0.18, 0.18]) { const [X, Y, Z] = E.at(6, 0.36, 0.10, z), hx = x + (Math.cos(a) * X - Math.sin(a) * Z) * u, hy = y + (Math.sin(a) * X + Math.cos(a) * Z) * u * 0.94 - Y * u * LIFT - up * LIFT, r = 2.6 + 1.9 * wake, gr = c.createRadialGradient(hx, hy, 0, hx, hy, r); gr.addColorStop(0, `rgba(255,170,80,${Math.min(1, 0.75 * wake * n * flick)})`); gr.addColorStop(0.3, `rgba(255,70,20,${Math.min(0.9, 0.42 * wake * n)})`); gr.addColorStop(1, 'rgba(255,40,10,0)'); c.fillStyle = gr; c.fillRect(hx - r, hy - r, r * 2, r * 2); } c.restore();
+    }
+    if (s === 'drain' && !low && Math.random() < this.fx2dDt * 16) { const z = (Math.random() - 0.5) * 12; this.g.fx({ kind: 'splat', x: e.x + Math.cos(a) * 17 - Math.sin(a) * z, y: e.y + Math.sin(a) * 17 + Math.cos(a) * z, r: 4, color: '#a31521', dur: 0.35 }); }
+    const yy = e.y - up * LIFT, top = yy - w * 0.52; if (e.slowAmt > 0) { c.fillStyle = 'rgba(150,220,255,0.3)'; c.beginPath(); c.ellipse(e.x, yy - 6, w * 0.4, w * 0.36, 0, 0, 7); c.fill(); }
+    this.elemFx(e, w, w * 0.8, time); this.markFx(e, yy - w * 0.15, w * 0.45); if (e.stunT > 0 || s === 'sprawl') for (let i = 0; i < 3; i++) { const z = time * 5 + i * 2.1; this.label(e.x + Math.cos(z) * 16, top + 8 + Math.sin(z) * 5, '✦', '#fff27a', 11); }
+    if (e.empT > 0) { c.globalAlpha = 0.6; this.ringAt(e.x, e.y, e.data.radius + 8, '#7fe8ff', 2); c.globalAlpha = 1; }
+    if (e.ally) { c.globalAlpha = 0.8; this.ringAt(e.x, e.y + 6, e.data.radius + 8, '#ff4dd8', 2); c.globalAlpha = 1; this.label(e.x, top - 12, '🌀', '#ff7ae6', 13); } if (e.shield > 0) this.bar(e.x, top - 10, 28, e.shield / e.maxShield, '#7fe8ff'); if (e.ally || s === 'drain' || (e.maxHp > 1 && e.hp < e.maxHp)) this.bar(e.x, top - 2, 32, e.hp / e.maxHp, e.ally ? '#ff7ae6' : s === 'drain' ? '#7dffa0' : '#ffb347', e.uid); return true;
+  }
+  /** Down on his side, a last kick, then he sinks away. */
+  private chupaFall(m: ChupaMind) {
+    const key = m.e.data.sprite, t = topArt(key); if (!t) return; const c = this.ctx, was = m.dead; m.step(this.g, this.fx2dDt, 0); if (was < 0.25 && m.dead >= 0.25) for (let i = 0; i < (this.quality >= 2 ? 3 : 7); i++) { const q = i * 0.9; this.fx2d.dust(m.x, m.y, 17, Math.cos(q) * 48, Math.sin(q) * 44); }
+    const hop = m.dead < 0.2 ? Math.sin((m.dead / 0.2) * Math.PI) * 6 : 0, twitch = m.dead < 1.6 ? Math.sin(m.dead * 29) * 0.05 * (1.6 - m.dead) : 0; c.save(); c.globalAlpha = m.left; this.drawTop(t, m.sheet(), m.a + twitch, m.x, m.y, this.foeK(key, t) * (0.9 + 0.1 * m.left), BUGS[key].wide, hop, 0, undefined, false); c.restore();
+  }
+  /** Where a crouching one is going to land: a ring that closes in, amber while he still follows you and red once the spot is final; and a red pulse round whoever he has hold of. */
+  private chupaMark(e: Enemy) {
+    const c = this.ctx, h = e.chu!, q = this.g.chupas.aim(e); if (h.s === 'drain' && h.prey) { const k = (this.g.time * 1.7) % 1, r = this.g.reduceFlash ? 0.5 : k; c.save(); c.globalAlpha = 0.85 * (1 - r); this.ringAt(h.prey.x, h.prey.y - 6, 17 + 26 * r, '#ff3a2a', 4); c.globalAlpha = 0.5; this.ringAt(h.prey.x, h.prey.y - 6, 21, '#ff3a2a', 2.5); c.restore(); return; }
+    if (!q) return; const col = q.locked ? '255,64,40' : '255,184,70', r = Math.max(26, q.r), x = q.x, y = q.y - 6; c.save(); const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${col},${0.12 + 0.3 * q.k})`); gr.addColorStop(1, `rgba(${col},0.1)`); c.fillStyle = gr; c.beginPath(); c.ellipse(x, y, r, r * 0.94, 0, 0, 7); c.fill();
+    c.strokeStyle = `rgba(${col},0.9)`; c.lineWidth = 3; c.stroke(); if (h.s === 'coil') { const o = r * (1 + 1.3 * (1 - q.k)); c.globalAlpha = 0.7 * q.k; c.lineWidth = 2; c.beginPath(); c.ellipse(x, y, o, o * 0.94, 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
+    const X = h.x0, Y = h.y0, d = Math.hypot(x - X, y - Y); if (d > r + 20) { c.setLineDash([9, 9]); c.lineDashOffset = -this.g.time * 60; c.lineWidth = 2.5; c.strokeStyle = `rgba(${col},0.6)`; c.beginPath(); c.moveTo(X + ((x - X) / d) * 22, Y + ((y - Y) / d) * 22); c.quadraticCurveTo((X + x) / 2, (Y + y) / 2 - Math.min(40, d * 0.22), x - ((x - X) / d) * r, y - ((y - Y) / d) * r); c.stroke(); } c.restore();
   }
   /** t272: Cinderwyrm seen from above: beating its wings over the lane, gliding as it burns a strip, standing among your towers. False while its pictures are on their way. */
   private dragon(e: Enemy, time: number): boolean {

@@ -103,6 +103,9 @@ import { Armadillos, ARMA_BALL, ARMA_TOP } from './arma3d';
 import { MirrorFx } from './mirrorFx';
 import { MIRROR } from '../game/mirror';
 import { topples } from '../game/armaMind';
+import { CHUPA } from '../game/chupa';
+import { Chupas3d, CHUPA_TOP } from './chupa3d';
+import { dropsOver } from '../game/chupaMind';
 import { MeleeKit } from './meleeKit';
 import { FpDeaths, type PartSrc } from './deathParts';
 import { DEATH_TUNE, type DeathEvent } from '../systems/Deaths';
@@ -203,7 +206,7 @@ const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, armadillo: 0xa8683a, mirror: 0xdfe6f2, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, armadillo: 0xa8683a, chupacabra: 0x8a7a6c, mirror: 0xdfe6f2, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
@@ -234,14 +237,14 @@ const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t177 weakspots: at/below this fraction of the drawn height = legs. The critical spot is the glowing mark on a limb (weakLimb.ts). */
 export const WEAK_LEGS = 0.36;
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
-const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, armadillo: ARMA_TOP / 1.52, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
+const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, armadillo: ARMA_TOP / 1.52, chupacabra: CHUPA_TOP / 1.44, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
 export { CLIMB };
 /** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
 const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35], /** t229: knee height, for props */ low: 0.5, /** and how far past an edge a parapet still holds you */ beyond: 0.6 } as const;
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
-const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, armadillo: 0xb8d060, mirror: 0xdfe6f2, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, armadillo: 0xb8d060, chupacabra: 0xb0303a, mirror: 0xdfe6f2, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
 function elemTint(e: Enemy): number | null {
   if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
@@ -399,7 +402,7 @@ export class Possess {
     if (this.launcherUp) return 'rocket'; const t = o.t(this.g); return unitVoice(o, t.weapon, t.stats.range >= 60);
   }
   hits = 0; shots = 0; private lastShot = -1; private hitT = 0; private sendT = 0; private sentFire = false;
-  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private wormKings!: WormKings; /** t272 */ private drakes3d: Dragons3d | null = null; /** t269 */ private armas!: Armadillos; private lobes = new WeakMap<Enemy, Enemy[]>(); private unitMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
+  private bloonMeshes = new Map<string, THREE.InstancedMesh>(); private bloonMesh!: THREE.InstancedMesh; private bugMesh!: THREE.InstancedMesh; private wormSwarm!: WormSwarm3D; private wormKings!: WormKings; /** t272 */ private drakes3d: Dragons3d | null = null; /** t269 */ private armas!: Armadillos; /** t289 */ private chupas!: Chupas3d; private lobes = new WeakMap<Enemy, Enemy[]>(); private unitMesh!: THREE.InstancedMesh; private acidMesh!: THREE.InstancedMesh; private poolMesh!: THREE.InstancedMesh; private beeBodyMesh!: THREE.InstancedMesh; private beeStripeMesh!: THREE.InstancedMesh; private beeWingMesh!: THREE.InstancedMesh; private bitMesh!: THREE.InstancedMesh;
   /** t76: per-enemy-type instanced GLB sets (one InstancedMesh per GLB primitive, shared matrices) + boss/blimp templates. */
   /** survival perks, magazine, hitmarker / damage numbers (src/fps/perks.ts) — survivors on foot in Overrun modes */
   perkKit: FpPerkKit | null = null;
@@ -1104,6 +1107,7 @@ export class Possess {
       if (o.data.id === 'boss_worms') { this.body = { h: KING_TOP, len: 4.4 }; this.bugEye = KING_TOP; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_worms', 0.01); return; }
       if (o.data.drake) { this.drakes3d ??= new Dragons3d(this.scene, () => this.vfx, S, (a, b) => standH(this.g.map, a, b), this.fewFx); this.drakes3d.load(); this.body = { h: 6, len: 11 }; this.bugEye = 1.6; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_dragon', 0.01); return; } // t275
       if (o.data.roller) { this.body = { h: ARMA_TOP, len: 2.4 }; this.bugEye = ARMA_TOP * 1.06; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_armadillo', 0.01); return; } // t269
+      if (o.data.prowler) { this.body = { h: CHUPA_TOP, len: 1.9 }; this.bugEye = CHUPA_TOP * 1.12; swap(new THREE.Group(), new THREE.Vector3(), new THREE.Vector3(), 'bug_chupacabra', 0.01); return; } // t289
       const glb = ENEMY_GLB[o.data.id]; if (!glb) return;
       const model = await loadGlbClone(glb); if (!this.alive) return;
       const k = o.data.boss ? bossK(o.data) : Math.max(0.6, o.data.radius * SZ * 1.6); // t197: bosses at the size others see them
@@ -1248,6 +1252,7 @@ export class Possess {
       this.weakLegs = new THREE.InstancedMesh(mergeGeometries(parts.map((x) => x.toNonIndexed()))!, new THREE.MeshLambertMaterial({ color: 0x2a160e }), 300); this.weakLegs.count = 0; this.weakLegs.frustumCulled = false; this.scene.add(this.weakLegs);
     }
     this.armas = new Armadillos(this.scene, this.touch || this.vm.quality === 'low', S, (x, y) => standH(this.g.map, x, y), (x, y, z, r, a) => { const c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 80 * 80) this.impacts.puff(new THREE.Vector3(x - Math.cos(a) * 0.3 + (Math.random() - 0.5) * 0.5, y + 0.15, z - Math.sin(a) * 0.3 + (Math.random() - 0.5) * 0.5), 0xc8b08a, r * (0.8 + Math.random() * 0.5), 0.6 + Math.random() * 0.4, 0.7); }); // t269
+    this.chupas = new Chupas3d(this.scene, this.touch || this.vm.quality === 'low', S, (x, y) => standH(this.g.map, x, y), (x, y, z, r, a) => { const c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 70 * 70) this.impacts.puff(new THREE.Vector3(x, y + 0.1, z), 0xc8b08a, r * (0.8 + Math.random() * 0.5), 0.5 + Math.random() * 0.3, 0.6); void a; }); // t289
     this.wormKings = new WormKings(this.scene, this.touch || this.vm.quality === 'low', S, (x, z) => standH(this.g.map, x / S, z / S)); this.wormKings.fx = (k, x, y, z, r) => { const c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 90 * 90) this.atk.fxs.king(k, x, y, z, r); }; // t266
     this.wormSwarm = new WormSwarm3D(this.scene, this.touch || this.vm.quality === 'low');
     // troops: capsule body + helmet visor (t64: cloth-tint material so distant troops still read textured)
@@ -1396,6 +1401,7 @@ export class Possess {
   private shade: MobShade | null = null; private shapes = new Map<string, [number, number]>(); /** half the length and width of a mob, m: its model's, else its hit circle's */
   private shapeOf(e: Enemy, k: number): [number, number] {
     if (e.data.roller) { const c = this.armas.curl(e), b = e.ov.brute ? 1.6 : 1; return [(1.1 - 0.5 * c) * b, 0.6 * b]; } // t269
+    if (e.data.prowler) return [0.85, 0.42]; // t289
     if (e.data.drake) return [4, 5.5]; if (e.data.wyrm) { const q = WYRMS[e.data.id].k; return [q * 0.35, q * 0.5]; } // t272
     if (e.data.mirror) return [0.42, 0.34]; // t270
     const id = e.data.id, set = this.enemySets.get(id), tpl = this.bossTpl.get(id), key = set?.glb ?? (tpl ? id : ''); let q = this.shapes.get(key);
@@ -1445,9 +1451,15 @@ export class Possess {
   private webHand(e: Enemy, out: THREE.Vector3) {
     const n = this.bossModels.get(e)?.userData.nodes as Record<string, THREE.Object3D> | undefined; if (n?.hand1) n.hand1.getWorldPosition(out); else out.set(e.x * S, standH(this.g.map, e.x, e.y) + 2.4, e.y * S);
   }
+  /** t289: a Chupacabra is about to spring at you: step aside. Or he drinks from you: red from the edges, how far you are with shooting him off, and how to get free. */
+  private biteEl: HTMLDivElement | null = null;
+  private biteNote(e: Enemy | null) {
+    if (!e && !this.biteEl) return; if (!this.biteEl) { const el = this.biteEl = document.createElement('div'); el.id = 'ps-bite'; el.innerHTML = '<b></b><i><u></u></i>'; this.root.appendChild(el); }
+    const el = this.biteEl; el.classList.toggle('on', !!e); if (!e) return; el.classList.toggle('calm', !!this.g.reduceFlash); el.classList.toggle('guest', this.g.isClient); const now = e.chu!.s === 'drain'; el.classList.toggle('warn', !now); el.querySelector('b')!.textContent = now ? '🩸 DRAINED · hurt the Chupacabra to get free' : '🩸 A Chupacabra is about to leap at you · step aside'; (el.querySelector('u') as HTMLElement).style.width = `${Math.round(100 * Math.min(1, e.chu!.took / (e.maxHp * CHUPA.letGo)))}%`;
+  }
   /** Caught yourself: silk over the edges of the view and how to get free. */
   private webNote() {
-    const o = this.obj, on = !(o instanceof Enemy) && !this.spec && !!this.g.webs.hold(o); if (!on && !this.webEl) return;
+    const o = this.obj, bit = !(o instanceof Enemy) && !this.spec ? this.g.chupas.holds(o) : null, on = !(o instanceof Enemy) && !this.spec && !!this.g.webs.hold(o); this.biteNote(bit ?? (o instanceof Enemy || this.spec ? null : this.g.chupas.after(o))); if (!on && !this.webEl) return;
     if (!this.webEl) {
       const el = this.webEl = document.createElement('div'); el.id = 'ps-web'; let s = '';
       for (const [x, y, sx, sy] of [[0, 0, 1, 1], [100, 0, -1, 1], [0, 100, 1, -1], [100, 100, -1, -1]]) { const p = (a: number, r: number) => `${(x + sx * Math.cos(a) * r).toFixed(1)} ${(y + sy * Math.sin(a) * r).toFixed(1)}`, A = [0, 0.39, 0.78, 1.18, 1.57]; for (const a of A) s += `M${x} ${y}L${p(a, 34)}`; for (const r of [9, 17, 25, 32]) for (let i = 0; i < 4; i++) s += `M${p(A[i], r)}Q${p((A[i] + A[i + 1]) / 2, r * 0.86)} ${p(A[i + 1], r)}`; }
@@ -3178,6 +3190,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.fellNow.has(d.seq) && ownDeath(d)) { this.burst(x, (d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y)) + 0.6, z, BOSS_COL[d.id] ?? 0x8a3fd8, 12); return; } // t282: it goes down its own way (bossFall3d.ts)
     if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
     if (topples(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.armadillo, 9); return; } // t269: he goes over on his back (arma3d.ts)
+    if (dropsOver(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.chupacabra, 9); return; } // t289
     if (d.id === MIRROR.id) { const y = standH(this.g.map, d.x, d.y); for (const [h, n] of [[1.6, 9], [1.1, 14], [0.5, 9]]) this.burst(x, y + h, z, n > 9 ? 0xeaf1ff : 0x9fb0cc, n, 0.8); this.impacts.puff(new THREE.Vector3(x, y + 1, z), 0x2a2733, 1.2, 0.9, 0.5); return; } // t270: it breaks like glass
     if (data.wyrm) { const W = WYRMS[d.id]; this.burst(x, d.alt ?? W.airM + standH(this.g.map, d.x, d.y), z, 0xff7a2a, 9); return; } // t274: it falls in one piece too
     if (data.drake && !d.layer) { this.burst(x, d.alt ?? 6 + standH(this.g.map, d.x, d.y), z, 0xff6a2a, 16); return; } // t272: it comes down in one piece (dragons3d.ts)
@@ -3306,7 +3319,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.held.length ? [...this.ov2.powers.lobs, ...this.held] : this.ov2.powers.lobs, S, g.time); this.held.length = 0;
     if (this.ov2?.powers && !g.paused) for (const l of this.ov2.powers.lobs) { const c = this.camera.position, x = l.x * S, z = l.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 70 * 70) this.atk.fxs.trail(l.k, x, l.z, z, dt); } // t257
     const sight = this.isFly && this.obj.alive && !(this.obj as Enemy).data.drake ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
-    const steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] = [...g.levi.marks(), ...g.drakes.marks()], pw = this.ov2?.powers; for (const e of g.enemies) { const q = e.alive && e.roll?.s === 'wind' ? g.rollers.aim(e) : null; if (q) steps.push({ x: e.x, y: e.y, r: q.w * 1.25, k: q.locked ? 1 : q.k, ang: q.a, len: q.len }); } /* t269: the way he is going to roll */ if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
+    const steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] = [...g.levi.marks(), ...g.drakes.marks()], pw = this.ov2?.powers; for (const e of g.enemies) { const q = e.alive && e.roll?.s === 'wind' ? g.rollers.aim(e) : null; if (q) steps.push({ x: e.x, y: e.y, r: q.w * 1.25, k: q.locked ? 1 : q.k, ang: q.a, len: q.len }); } /* t269: the way he is going to roll */ for (const e of g.enemies) { const q = e.alive && e.chu ? g.chupas.aim(e) : null; if (q) steps.push({ x: q.x, y: q.y, r: q.r, k: q.locked ? 1 : q.k }); } /* t289: where he will land */ if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, this.camera, g.paused);
     this.syncFpMarks(dt);
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
@@ -3314,7 +3327,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const eg: Record<string, string> = {};
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
-      if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
+      if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); this.chupas.hide(e); if (e.data.prowler) this.chupas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
       const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id;
       if (e.data.ship) { this.seen.set(e, { x, y, z, c: 0x8a5ad0 }); continue; } // t246: drawn by rift3d.ts
       if (e.data.nest) { this.nestList.push(e); this.seen.set(e, { x, y, z, c: 0xffa53a }); continue; } // t251: drawn together after the loop
@@ -3337,6 +3350,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const yaw = e.roll ? e.roll.a : -this.armaTurn(e, dt), a = this.armas; a.pose(g, e, x, gh, z, yaw, g.paused ? 0 : dt, elemTint(e), tk); if (tk && !e.roll) this.atk.fx(e, x, gh, z, yaw, 1.5, 1.9, cam, e === me);
         const at = this.weakAt.get(e) ?? new THREE.Vector3(); if (a.bone(e, e.uid % 2 ? 'shinR' : 'shinL', at)) this.weakAt.set(e, at); if (e.roll?.s === 'daze' && e.roll.crash && !this.g.reduceFlash && Math.random() < dt * 9) this.burst(x + Math.cos(yaw) * 0.5, gh + 2.1, z + Math.sin(yaw) * 0.5, 0xfff27a, 1, 0.6);
         this.seen.set(e, { x, y: gh + 0.7, z, c: enemyCol(e) }); continue;
+      }
+      if (e.data.prowler) { // t289
+        const yaw = -this.armaTurn(e, dt), a = this.chupas, mine = !this.third && e.chu?.s === 'drain' && e.chu.prey === this.obj ? Math.min(1, e.chu.t * 5) : 0; /* (at arm's length from your own eyes, or you would look into his throat) */ a.pose(g, e, x - Math.cos(yaw) * 0.8 * mine, gh - 0.05 * mine, z - Math.sin(yaw) * 0.8 * mine, yaw, g.paused ? 0 : dt, elemTint(e), tk, mine); if (tk && !e.chu) this.atk.fx(e, x, gh, z, yaw, 1.2, 1.5, cam, e === me);
+        const at = this.weakAt.get(e) ?? new THREE.Vector3(); if (a.bone(e, e.uid % 2 ? 'shinR' : 'shinL', at)) this.weakAt.set(e, at); if (e.chu?.s === 'drain' && !g.paused && Math.random() < dt * 14) this.burst(x + Math.cos(yaw) * 0.7, gh + 1.25, z + Math.sin(yaw) * 0.7, 0xb01820, 1, 0.5);
+        this.seen.set(e, { x, y: gh + 0.7 + g.chupas.lift(e), z, c: enemyCol(e) }); continue;
       }
       if (id === 'worm_swarm') {
         liveWorms.push(e);
@@ -3458,7 +3476,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.vm.enemyGlb = eg;
     this.bugMesh.instanceMatrix.needsUpdate = true;
     if (this.bugMesh.instanceColor) this.bugMesh.instanceColor.needsUpdate = true;
-    this.armas.sweep(g, g.paused ? 0 : dt); // t269
+    this.armas.sweep(g, g.paused ? 0 : dt); this.chupas.sweep(g, g.paused ? 0 : dt); // t269, t289
     if (this.drakes3d || g.drakes.flames.length) (this.drakes3d ??= new Dragons3d(this.scene, () => this.vfx, S, (a, b) => standH(g.map, a, b), this.fewFx)).sweep(g, live, g.paused ? 0 : dt, this.camera.position, (e) => g.deaths.some((d) => d.uid === e.uid && !d.layer)); // t272
     this.wormKings.sweep(live, g.time, g.paused ? 0 : dt, (e) => g.deaths.some((d) => d.uid === e.uid && !d.layer)); this.wormSwarm.update(dt, g, S, liveWorms, elemTint);
     // towers
@@ -4005,6 +4023,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       h = (set?.top ?? BUG_TOP[e.data.id] ?? 1) * k;
     }
     if (e.data.roller) h = (ARMA_TOP + (ARMA_BALL - ARMA_TOP) * this.armas.curl(e)) * (e.ov.brute ? 1.6 : 1); // t269
+    if (e.data.prowler) h = CHUPA_TOP; // t289
     h = Math.max(0.5, h * (e.scaleMul || 1));
     return { gy, y0: gy + h * 0.12, y1: gy + h * 0.97, h };
   }
@@ -4110,7 +4129,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
 
   private release() {
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
-    this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.drakes3d?.dispose(); this.introOver(); this.armas?.dispose(); this.melee?.dispose();
+    this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.drakes3d?.dispose(); this.introOver(); this.armas?.dispose(); this.chupas?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
     freeChunks(); stopMapSynth(this.msMine); this.seaMirror?.dispose(); this.seaMirror = null; this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.bores3?.dispose(); this.bores3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;

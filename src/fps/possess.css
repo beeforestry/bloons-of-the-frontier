@@ -250,6 +250,17 @@ body.ps-touch-on .ps-tower button { padding: 4px 6px; min-height: 34px; } body.p
 .ps-shield.broken { color: #ffb08a; } .ps-shield.broken i b { background: #c4633c; } .ps-shield.broken i { width: 60px; }
 body.ps-touch-on .ps-shield i { width: 104px; height: 5px; } body.ps-touch-on .ps-shield.broken i { width: 40px; }
 /* t217: caught in the Weaver's web */
+/* t289: a Chupacabra drinks from you */
+#ps-bite { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 3; }
+#ps-bite.on { opacity: 1; }
+#ps-bite::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 8, 0) 42%, rgba(140, 4, 12, .62) 100%); animation: ps-bite .5s ease-in-out infinite alternate; }
+#ps-bite.warn::before, #ps-bite.warn i { display: none; }
+#ps-bite.calm::before { animation: none; }
+@keyframes ps-bite { from { opacity: .65; } to { opacity: 1; } }
+#ps-bite b { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); padding: 5px 12px; border-radius: 9px; background: rgba(38, 6, 10, .78); color: #ffe6e2; font-size: 13px; white-space: nowrap; }
+#ps-bite i { position: absolute; left: 50%; top: calc(27% + 34px); width: 180px; height: 7px; transform: translateX(-50%); border-radius: 4px; background: rgba(20, 4, 6, .7); overflow: hidden; }
+#ps-bite.guest i { display: none; }
+#ps-bite u { display: block; height: 100%; width: 0; background: #9ff0b0; }
 #ps-web { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 3; }
 #ps-web.on { opacity: 1; }
 #ps-web svg { position: absolute; inset: 0; width: 100%; height: 100%; }

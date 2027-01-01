@@ -842,7 +842,7 @@ function enemyTags(id: string): string[] {
   if (d.flying || d.air) t.push('🪽');
   if (d.shield) t.push('🛡');
   if (d.smoker) t.push('💨');
-  if (d.mender) t.push('💚'); if (d.roller) t.push('🛞');
+  if (d.mender) t.push('💚'); if (d.roller) t.push('🛞'); if (d.prowler) t.push('🩸');
   return t;
 }
 function describeWave(w: { groups: { enemy: string; count: number }[] }) {

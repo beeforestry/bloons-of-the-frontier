@@ -918,6 +918,19 @@ An armoured armadillo of the hive that ducks behind his shell when shot from the
 - Co-op: the host says when he curls up, where he rolls and when he stops (`rol` in `Sync.ts`); guests roll him along the same line and hurt nobody.
 - Test, no browser needed: `npm run test:armadillo` (every mode, on both maps; `SEED=2` for other dice).
 
+### Chupacabra (t289)
+The hive's night hunter: gaunt, spiked, bat-eared, with a striped tail and eyes that glow in the dark. He looks for whoever is alone. All of his rules and numbers are in `src/game/chupa.ts` (`CHUPA`).
+- **By night** (the match's own night, `src/data/daycycle.ts`) he crouches for 0.9 s and the spot he will land on lights up, amber while he still follows you and red once it is final. Then he springs. Whoever has stepped off it is safe, and he lies there sprawled for 1.6 s and takes 30% more.
+- **The drink**: whoever he catches is held for up to 4 s and can neither walk nor shoot (a person barely walks, but shoots). It costs about 40% of full health, and he gets 10% of his back every second. He lets go when he has lost 15% of his health meanwhile, when a friend comes close (62 px, 3.6 m), or when he is stunned. Nobody springs at the same one again for 4 s.
+- **Alone** means nobody else within 90 px on the lanes, or 9 m in survival, where a working turret within 6.5 m is company too.
+- **Groups**: three troops together ahead of him on the road and he backs off hissing for 1.8 s, then bolts past without being stopped. In survival he circles 14 m out, and after 12 s comes in clawing like any other bug for 6 s.
+- **By day** he only walks, or claws in survival, and every hit hurts him 25% more.
+- **Where**: Tower Defense from wave 7 when a wave starts after dark (1, then 2, 3 and 4 from waves 12, 20 and 35), survival and Hive Rounds by night (two at once, more with a bigger team), Breakwater and Last Signal from round 3 by night, a card for the invader in 1v1 Versus, and as a monster a player can be, who leaps by day too.
+- **Drawing**: one pose for both views, `src/game/chupaPose.ts` (29 bones); `src/game/chupaMind.ts` turns what he does into it. First person: `src/fps/chupa3d.ts`, one skin whose bones are worked out from where it is. Map: 18 pictures in 16 headings.
+- **Art**: `art_src/topdown/chupa.py` (Blender) reads the same poses from `chupa_poses.json`; after a change in `chupaPose.ts` run `npx tsx art_src/topdown/chupa_dump.ts` and render and pack `bug_chupacabra` again. The 3D file is `solid.py bug_chupacabra`, packed as `chupacabra`; the card's picture is `chupa_portrait.py`. An own design after the Puerto Rican legend.
+- The host decides; guests see the same by the same steps (Sync `chu`).
+- Test, no browser needed: `npm run test:chupacabra` (every mode, on both maps; `SEED=2` for other dice).
+
 ### The Beekeeper's smoke hides bugs (t286)
 Every puff of his smoke has a thick heart, and bugs on the ground inside it are hidden from towers, troops and AI squadmates until it clears. Rules and numbers: `src/game/veil.ts` (`VEIL`).
 - **Size and time**: 150 px on the lanes, 10 m in survival, 13 m from a Beekeeper somebody plays; it hides for about 4 s and is gone after 6. He keeps two at most, and puffs laid on top of each other count as one.

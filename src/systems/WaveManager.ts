@@ -2,6 +2,7 @@
 // wave clear (pays wave + farm bonuses) and victory after the last wave.
 // Runs a difficulty-sized wave list (hand-authored 1-20, procedural after, boss
 // finale) and, after victory, endless FREEPLAY with ever-scaling procedural waves.
+import { CHUPA } from '../game/chupa';
 import { LEVI, leviK, weaken } from '../game/leviathan';
 import type { WaveData } from '../core/types';
 import type { Game } from '../game/Game';
@@ -87,6 +88,8 @@ export class WaveManager {
       const rota = ['boss_scarab', 'boss_zeppelin', 'boss_dreadnought', 'boss_dragon'];
       out.push({ t: 8, id: rota[this.index % rota.length], lane: 0 });
     }
+    const hunters = m.n > CHUPA.dark && !g.versus && this.index >= 6 ? 1 + +(this.index >= 11) + +(this.index >= 19) + +(this.index >= 34) : 0; // t289: after dark, from wave 7 on
+    for (let i = 0; i < hunters; i++) out.push({ t: 5 + i * 6, id: CHUPA.id, lane: (this.index + i) % lanes }); if (hunters) g.toast(hunters > 1 ? '🩸 Chupacabras are hunting tonight: keep your troops together' : '🩸 A Chupacabra is hunting tonight: keep your troops together', '#ffb0a0');
     out.push(...last); out.sort((a, b) => a.t - b.t);
     this.queue = out;
   }

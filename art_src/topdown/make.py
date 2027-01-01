@@ -16,6 +16,7 @@ UNITS = { # key: module, look, poses, map px per unit, glow  (a module's SIZE or
     **{f'bloon_{c}': ('foes', f'bloon_{c}', 1, 18 if c in ('lead', 'ceramic') else 15, .2) for c in ('red', 'blue', 'green', 'yellow', 'pink', 'lead', 'ceramic')}, 'vine_bomb': ('foes', 'vine_bomb', 1, 15, .5), 'bloon_moab': ('foes', 'bloon_moab', 1, 20, .3), 'boss_zeppelin': ('foes', 'boss_zeppelin', 1, 22, .3),
     **{k: ('foes', k, n, ppu, .6) for k, n, ppu in (('bug_hunter', 6, 13), ('bug_charger', 6, 18), ('bug_brood', 6, 18), ('bug_ironback', 6, 18), ('bug_warden', 6, 18), ('bug_mender', 6, 18), ('bug_titan', 4, 24), ('boss_scarab', 4, 25), ('boss_leviathan', 6, 22), ('boss_dreadnought', 4, 26), ('boss_weaver', 4, 26), ('bug_bramble', 2, 20), ('bug_lancer', 6, 20), ('rift_carrier', 2, 17))},
     'bug_armadillo': ('armadillo', 'armadillo', 16, 18, .4), # poses from src/game/armaPose.ts
+    'bug_chupacabra': ('chupa', 'chupa', 18, 18, .5), # poses from src/game/chupaPose.ts
     **{k: ('things', k, n, ppu, .6) for k, n, ppu in (('vine_wall', 2, 18), ('hive_nest', 1, 24), ('env_bunker', 1, 22), ('env_garita', 1, 22), ('env_ruins', 1, 22), ('env_watchtower', 1, 22), ('obs_log', 1, 20), ('obs_rock', 1, 20), ('prop_barrier', 1, 22), ('prop_fuel', 1, 22), ('prop_sandbags', 1, 22), ('prop_supply', 1, 22), ('prop_tent', 1, 22))},
 }
 SHARP = 2.1  # picture px per map px
