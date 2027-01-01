@@ -1,14 +1,18 @@
 // DESTRUCTION step 2, in first person: craters are real holes in the ground. The triangles of the ground meshes under a crater are taken
 // out and put back as a finer patch of the same material, pushed down into a bowl with a rim; loose earth is laid over it. The heights
 // come from the same function feet, wheels and shots use (dentAt through setDents), so what you see is what you stand in.
+// Nothing stalls a frame: the ground's triangles are sorted into squares beforehand (groundBins.ts), the picture of the earth is painted
+// over a few frames before the hole opens, and a big ground's collider is remade a square or two a frame.
 // Works on any indexed ground mesh, so the files that build the terrain stay as they are. Its own chunk, loaded with the 3D view.
 import * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
 import { CRATER, dentAt, type Crater } from '../data/craters';
 import { floorH } from '../data/terrain';
 import type { Game } from '../game/Game';
-import { REACH, SOIL, craterArt } from '../render/cratersFx';
+import { REACH, SOIL, craterSteps } from '../render/cratersFx';
+import { GroundBins } from './groundBins';
 import { groundTex } from './groundTex';
+import { finish, type Steps } from './slices';
 
 export interface CraterWorld {
   occl: { add(o: THREE.Object3D): void; drop(o: THREE.Object3D): void; pending: number };
@@ -25,21 +29,35 @@ const BIG = 60000, TILE = 24;
 /** The ground is opened up, and loose earth lies, this far out (bowl radii). */
 const OUT = 1.9;
 
-const _v = new THREE.Vector3();
+/** Milliseconds a frame for sorting, painting and colliders. */
+const PACE = 3;
+
+const _v = new THREE.Vector3(), keyOf = (q: Crater) => q.x + ',' + q.y + ',' + q.r;
 export class Craters3d {
   readonly group = new THREE.Group(); stats = { cuts: 0, patches: 0, tris: 0, ms: 0, last: 0 };
   private ver = -1; private had: Crater[] = []; private cuts = new Map<THREE.Mesh, Map<number, Cut>>(); private soils = new Map<number, Soil>(); private clods: THREE.InstancedMesh | null = null;
   private S: number; private detail = { value: groundTex('dirt') }; private first = true;
-  constructor(private g: Game, scene: THREE.Scene, private w: CraterWorld, private light: boolean) { this.S = g.map.mpp ?? 0.05; this.group.name = 'craters'; scene.add(this.group); }
+  constructor(private g: Game, scene: THREE.Scene, private w: CraterWorld, private light: boolean) { this.S = g.map.mpp ?? 0.05; this.group.name = 'craters'; scene.add(this.group);
+    const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; const m = new THREE.Mesh(new THREE.PlaneGeometry(), this.mat(t)); m.name = 'crater_warm'; m.visible = false; this.group.add(m); } // never drawn: its shader is built behind the deploy curtain
+  private bins = new Map<THREE.BufferGeometry, { s: Steps<GroundBins> | null; b: GroundBins | null }>(); private painting: { key: string; s: Steps<HTMLCanvasElement> } | null = null; private idle = 0;
+  /** Sort the ground meshes that aren't yet, for about `ms`. True = all done. */
+  private sort(ms: number): boolean {
+    const end = performance.now() + ms; for (const m of this.meshes()) { const geo = m.geometry as Geo; let e = this.bins.get(geo); if (!e || (e.b && e.b.tree !== geo.boundsTree && !this.cuts.get(m)?.size)) this.bins.set(geo, (e = { s: GroundBins.make(geo, TILE), b: null }));
+      while (!e.b) { const r = e.s!.next(); if (r.done) { e.b = r.value; e.s = null; } else if (performance.now() >= end) return false; } }
+    return true;
+  }
 
   update() {
-    const c = this.g.craters; if (c.ver === this.ver || this.w.occl.pending) return; // (the ray index sorts a mesh's triangles once: wait until it has)
-    for (const q of c.list) if (this.soils.get(q.id)?.key !== q.x + ',' + q.y + ',' + q.r && !this.first) { this.soil(q); return; } // the picture one frame, the hole the next
-    const t0 = performance.now(), key = (q: Crater) => q.x + ',' + q.y + ',' + q.r, now = new Set(c.list.map(key)), was = new Set(this.had.map(key)), changed = [...c.list.filter((q) => !was.has(key(q))), ...this.had.filter((q) => !now.has(key(q)))];
+    if (this.w.occl.pending) return; // (the ray index sorts a mesh's triangles once: wait until it has)
+    const c = this.g.craters, t0 = performance.now(), note = () => { this.stats.last = performance.now() - t0; this.stats.ms = Math.max(this.stats.ms, this.stats.last); };
+    if (c.ver === this.ver) { if (this.todo.size) this.tile(PACE); else if (this.idle-- <= 0 && this.sort(PACE)) this.idle = 60; return; }
+    if (!this.sort(this.first ? 12 : PACE * 2)) { note(); return; }
+    for (const q of c.list) if (this.soils.get(q.id)?.key !== keyOf(q)) { if (this.paint(q, this.first ? 12 : PACE)) this.soil(q); note(); return; } // the picture first, then the hole
+    const key = keyOf, now = new Set(c.list.map(key)), was = new Set(this.had.map(key)), changed = [...c.list.filter((q) => !was.has(key(q))), ...this.had.filter((q) => !now.has(key(q)))];
     const fresh = this.first ? [] : c.list.filter((q) => !was.has(key(q))); this.first = false; this.ver = c.ver; this.had = c.list.map((q) => ({ ...q })); if (!changed.length) return;
     const mates = [...changed, ...c.list.filter((q) => !changed.includes(q) && changed.some((o) => Math.hypot(o.x - q.x, o.y - q.y) * this.S < (o.r + q.r) * OUT))]; // a neighbour's rim reaches into this one's patch
     for (const m of this.meshes()) if (changed.some((q) => this.near(m, q))) this.recut(m, mates);
-    this.lay(); for (const q of fresh) this.w.dug(q, floorH(this.g.map, q.x, q.y)); this.stats.last = performance.now() - t0; this.stats.ms = Math.max(this.stats.ms, this.stats.last);
+    this.lay(); for (const q of fresh) this.w.dug(q, floorH(this.g.map, q.x, q.y)); note();
   }
   private meshes() { const out: THREE.Mesh[] = []; for (const r of this.w.ground()) r?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry.index && m.geometry.attributes.normal && !(m as unknown as THREE.InstancedMesh).isInstancedMesh && !(m.material as THREE.Material).transparent) out.push(m); }); return out; }
   private near(m: THREE.Mesh, q: Crater) {
@@ -50,27 +68,31 @@ export class Craters3d {
     const geo = m.geometry as Geo, ix = geo.index!, I = ix.array as Uint16Array | Uint32Array, S = this.S, all = this.g.craters.list, mine = mates.filter((q) => all.includes(q) && this.near(m, q)), ph = this.w.phys(); let had = this.cuts.get(m), touched = false; if (!had) this.cuts.set(m, (had = new Map()));
     for (const q of mates) { const old = had.get(q.id); if (!old) continue; for (let k = 0; k < old.at.length; k++) { const o = old.at[k]; I[o] = old.tri[k * 3]; I[o + 1] = old.tri[k * 3 + 1]; I[o + 2] = old.tri[k * 3 + 2]; } this.lift(old); had.delete(q.id); touched = true; }
     const P = geo.attributes.position as THREE.BufferAttribute, ox = m.matrixWorld.elements[12], oy = m.matrixWorld.elements[13], oz = m.matrixWorld.elements[14], made: [Crater, Cut][] = mine.map((q) => [q, { at: [], tri: [], patch: null, soil: [] }]);
-    if (made.length) for (let o = 0; o < ix.count; o += 3) {
-      const a = I[o], b = I[o + 1], c = I[o + 2]; if (a === b || b === c || a === c) continue; const ax = P.getX(a) + ox, bx = P.getX(b) + ox, cx = P.getX(c) + ox, az = P.getZ(a) + oz, bz = P.getZ(b) + oz, cz = P.getZ(c) + oz; let cut: Cut | null = null;
+    if (made.length) this.bins.get(geo)!.b!.near(mine.map((q) => ({ x: q.x * S - ox, z: q.y * S - oz, r: q.r * OUT })), (o) => {
+      const a = I[o], b = I[o + 1], c = I[o + 2]; if (a === b || b === c || a === c) return; const ax = P.getX(a) + ox, bx = P.getX(b) + ox, cx = P.getX(c) + ox, az = P.getZ(a) + oz, bz = P.getZ(b) + oz, cz = P.getZ(c) + oz; let cut: Cut | null = null;
       for (const [q, k] of made) { const x = q.x * S, z = q.y * S, R = q.r * OUT, dx = Math.max(Math.min(ax, bx, cx) - x, 0, x - Math.max(ax, bx, cx)); if (dx >= R) continue; const dz = Math.max(Math.min(az, bz, cz) - z, 0, z - Math.max(az, bz, cz)); if (dx * dx + dz * dz < R * R) { cut = k; break; } }
-      if (!cut) continue; const mx = (ax + bx + cx) / 3 / S, mz = (az + bz + cz) / 3 / S, y = (P.getY(a) + P.getY(b) + P.getY(c)) / 3 + oy; if (Math.abs(floorH(this.g.map, mx, mz) + dentAt(all, mx, mz, S) - y) > 1.2) continue; // (a sea floor or the coarse land sunk under the fine one)
+      if (!cut) return; const mx = (ax + bx + cx) / 3 / S, mz = (az + bz + cz) / 3 / S, y = (P.getY(a) + P.getY(b) + P.getY(c)) / 3 + oy; if (Math.abs(floorH(this.g.map, mx, mz) + dentAt(all, mx, mz, S) - y) > 1.2) return; // (a sea floor or the coarse land sunk under the fine one)
       cut.at.push(o); cut.tri.push(a, b, c);
-    }
+    });
     for (const [q, cut] of made) { if (!cut.at.length) continue; touched = true; const close = all.filter((o) => Math.hypot(o.x - q.x, o.y - q.y) * S < (o.r + q.r) * OUT + 6), p = (cut.patch = this.patch(m, cut, close)); for (const o of cut.at) I[o + 1] = I[o + 2] = I[o]; had.set(q.id, cut); this.group.add(p); p.updateMatrixWorld(true); this.w.occl.add(p); ph?.add(p);
       for (const o of close) { const e = this.earth(p, o); if (e) { cut.soil.push(e); this.group.add(e); } } }
     if (!touched) return; ix.needsUpdate = true; this.stats.cuts++; if (ph) { if (ix.count > BIG) this.tiled(m, mates, ph); else { ph.drop(m); ph.add(m); } }
   }
-  private tiles = new Map<THREE.Mesh, Map<string, THREE.Mesh>>();
-  /** The collider of a big ground mesh, in squares of TILE metres: only those near a changed crater are built again. */
+  private tiles = new Map<THREE.Mesh, Map<string, THREE.Mesh>>(); /** squares still to be made; `whole` = the mesh's old collider stays until the last one is in */ private todo = new Map<THREE.Mesh, { want: Set<string>; whole: boolean }>();
+  /** The collider of a big ground mesh, in squares of TILE metres: only those near a changed crater are built again, a few ms a frame. */
   private tiled(m: THREE.Mesh, near: Crater[], ph: NonNullable<ReturnType<CraterWorld['phys']>>) {
-    const geo = m.geometry, I = geo.index!.array, P = geo.attributes.position as THREE.BufferAttribute; let T = this.tiles.get(m); const all = !T; if (!T) this.tiles.set(m, (T = new Map()));
-    const want = new Set<string>(); for (const q of near) { const R = q.r * OUT + 7, x = q.x * this.S - m.matrixWorld.elements[12], z = q.y * this.S - m.matrixWorld.elements[14]; for (let i = Math.floor((x - R) / TILE); i <= (x + R) / TILE; i++) for (let j = Math.floor((z - R) / TILE); j <= (z + R) / TILE; j++) want.add(i + ',' + j); }
-    const bag = new Map<string, number[]>();
-    for (let o = 0; o < I.length; o += 3) { const a = I[o], b = I[o + 1], c = I[o + 2]; if (a === b) continue; const k = Math.floor(P.getX(a) / TILE) + ',' + Math.floor(P.getZ(a) / TILE); if (!all && !want.has(k)) continue; let g = bag.get(k); if (!g) bag.set(k, (g = [])); g.push(a, b, c); }
-    for (const k of all ? bag.keys() : want) { const was = T.get(k); if (was) { ph.drop(was); was.removeFromParent(); was.geometry.dispose(); T.delete(k); } const g = bag.get(k); if (!g) continue;
-      const at = new Map<number, number>(), V: number[] = [], J = g.map((v) => { let n = at.get(v); if (n == null) { n = V.length / 3; at.set(v, n); V.push(P.getX(v), P.getY(v), P.getZ(v)); } return n; });
-      const t = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(V), 3)), this.plain); t.geometry.setIndex(J); t.matrixAutoUpdate = false; t.matrix.copy(m.matrixWorld); this.unseen.add(t); t.updateMatrixWorld(true); T.set(k, t); ph.add(t); }
-    if (all) ph.drop(m);
+    const all = !this.tiles.has(m), job = this.todo.get(m) ?? { want: new Set<string>(), whole: all }, rest = job.want; job.want = new Set(); if (all) this.tiles.set(m, new Map());
+    for (const q of near) { const R = q.r * OUT + 7, x = q.x * this.S - m.matrixWorld.elements[12], z = q.y * this.S - m.matrixWorld.elements[14]; for (let i = Math.floor((x - R) / TILE); i <= (x + R) / TILE; i++) for (let j = Math.floor((z - R) / TILE); j <= (z + R) / TILE; j++) job.want.add(i + ',' + j); }
+    for (const k of all ? this.bins.get(m.geometry)!.b!.tiles(TILE) : rest) job.want.add(k); this.todo.set(m, job);
+  }
+  private tile(ms: number) {
+    const end = performance.now() + ms, ph = this.w.phys(); if (!ph) { this.todo.clear(); return; }
+    for (const [m, job] of this.todo) { const I = m.geometry.index!.array, P = m.geometry.attributes.position as THREE.BufferAttribute, T = this.tiles.get(m)!, B = this.bins.get(m.geometry)?.b; if (!B) { this.todo.delete(m); continue; }
+      for (const k of job.want) { job.want.delete(k); const was = T.get(k); if (was) { ph.drop(was); was.removeFromParent(); was.geometry.dispose(); T.delete(k); }
+        const [i, j] = k.split(',').map(Number), at = new Map<number, number>(), V: number[] = [], J: number[] = []; for (const o of B.tile(i, j, TILE)) { if (I[o] === I[o + 1]) continue; for (let n = 0; n < 3; n++) { const v = I[o + n]; let u = at.get(v); if (u == null) { u = V.length / 3; at.set(v, u); V.push(P.getX(v), P.getY(v), P.getZ(v)); } J.push(u); } }
+        if (J.length) { const t = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(V), 3)), this.plain); t.geometry.setIndex(J); t.matrixAutoUpdate = false; t.matrix.copy(m.matrixWorld); this.unseen.add(t); t.updateMatrixWorld(true); T.set(k, t); ph.add(t); }
+        if (performance.now() >= end) break; }
+      if (job.want.size) return; if (job.whole) ph.drop(m); this.todo.delete(m); }
   }
   private unseen = new THREE.Group(); private plain = new THREE.MeshBasicMaterial();
   private lift(c: Cut) { for (const e of c.soil) { e.removeFromParent(); e.geometry.dispose(); } c.soil = []; if (!c.patch) return; this.w.occl.drop(c.patch); this.w.phys()?.drop(c.patch); c.patch.removeFromParent(); c.patch.geometry.dispose(); c.patch = null; }
@@ -99,10 +121,13 @@ export class Craters3d {
   { vec3 ea = texture2D(tEarth, vEa * 0.55).rgb * 0.6 + texture2D(tEarth, vEa.yx * 0.17 + 0.3).rgb * 0.4; float el = dot(ea, vec3(0.3, 0.6, 0.1)) / 0.13; diffuseColor.rgb *= clamp(el, 0.45, 1.7); diffuseColor.a = smoothstep(0.12, 0.7, diffuseColor.a * (0.55 + 0.5 * el)); }`); };
     m.customProgramCacheKey = () => 'crater-earth'; return m;
   }
+  /** Paint a crater's picture for about `ms`; true once it can be used. */
+  private paint(c: Crater, ms: number): boolean { const key = keyOf(c); if (this.made?.key === key) return true; if (this.painting?.key !== key) this.painting = { key, s: this.art(c) }; const end = performance.now() + ms; do { const r = this.painting!.s.next(); if (r.done) { this.made = { key, cv: r.value }; this.painting = null; return true; } } while (performance.now() < end); return false; }
+  private made: { key: string; cv: HTMLCanvasElement } | null = null; private art(c: Crater) { return craterSteps(c, this.g.map.id, (this.light ? 56 : 96) / (c.r * REACH), true); }
   /** The picture of a crater's bare earth, made once. */
   private soil(c: Crater) {
-    const key = c.x + ',' + c.y + ',' + c.r, was = this.soils.get(c.id); if (was?.key === key) return was.mat; if (was) this.drop(was);
-    const tex = new THREE.CanvasTexture(craterArt(c, this.g.map.id, (this.light ? 56 : 96) / (c.r * REACH), true)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; const mat = this.mat(tex); this.soils.set(c.id, { key, mat, tex }); return mat;
+    const key = keyOf(c), was = this.soils.get(c.id); if (was?.key === key) return was.mat; if (was) this.drop(was);
+    const tex = new THREE.CanvasTexture(this.made?.key === key ? this.made.cv : finish(this.art(c))); this.made = null; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; const mat = this.mat(tex); this.soils.set(c.id, { key, mat, tex }); return mat;
   }
   /** Bare earth over one crater: the very triangles of the patch, so it can't sink into the ground. */
   private earth(patch: THREE.Mesh, c: Crater): THREE.Mesh | null {
@@ -129,5 +154,5 @@ export class Craters3d {
   }
   /** Tests / overlay. */
   info() { return { ...this.stats, ms: +this.stats.ms.toFixed(1), last: +this.stats.last.toFixed(1), holes: this.had.length, soils: this.soils.size, cutMeshes: [...this.cuts.values()].filter((m) => m.size).length }; }
-  dispose() { for (const m of this.cuts.values()) for (const c of m.values()) this.lift(c); this.cuts.clear(); for (const s of this.soils.values()) this.drop(s); this.soils.clear(); this.clods?.geometry.dispose(); this.group.removeFromParent(); }
+  dispose() { for (const m of this.cuts.values()) for (const c of m.values()) this.lift(c); this.cuts.clear(); this.todo.clear(); this.bins.clear(); for (const s of this.soils.values()) this.drop(s); this.soils.clear(); this.clods?.geometry.dispose(); this.group.removeFromParent(); }
 }

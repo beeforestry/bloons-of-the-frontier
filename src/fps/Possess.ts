@@ -698,7 +698,7 @@ export class Possess {
       if (this.glow) this.glow.add(...at.map(([x, y], i): GlowLamp => ({ p: new THREE.Vector3(x * S, standH(g.map, x, y) + GLOW.post - 0.25, y * S), body: 'post', yaw: i * 2.4, flame: true, cone: true }))); else this.night?.addLamps(at);
     });
     void fortP.then(() => import('./blocks3d')).then((m) => {
-      if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y) }, this.touch || this.vm.quality === 'low');
+      if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y), eye: () => this.camera.position }, this.touch || this.vm.quality === 'low');
       for (const f of this.wreckQ.splice(0)) f(this.wreck3);
     }).catch((e) => console.warn('blocks', e));
     void fortP.then(() => import('./craters3d')).then((m) => {
