@@ -402,3 +402,8 @@ Head shapes: the MakeHuman base body and its targets, by the MakeHuman community
 (makehumancommunity.org), released as CC0 1.0. Shaped into two men by
 `art_src/topdown/heads_shape.py`; skin, eyes, hair and beards are our own
 (`art_src/topdown/faces.py`).
+
+## The black dragon (t272)
+| File | Source | License | Used for |
+| --- | --- | --- | --- |
+| solid/boss_dragon_fly.glb, solid/boss_dragon_stand.glb (and solid/lite/) | Microsoft TRELLIS image-to-3D (https://github.com/microsoft/TRELLIS, MIT, Space `trellis-community/TRELLIS`, seed 7) from the project owner's two reference pictures; cleaned by `scripts/trellis-clean.mjs`, hide, normal and roughness maps made by `scripts/dragon-skin.mjs`, optimised by `scripts/trellis2-optimize.mjs` (12.5k tris, 1024 px WebP, meshopt) | Generated from the project owner's pictures; TRELLIS code MIT | The dragon boss, flying and landed; its map pictures are rendered from the same models |

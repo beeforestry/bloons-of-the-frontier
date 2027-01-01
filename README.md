@@ -881,6 +881,21 @@ An armoured armadillo of the hive that ducks behind his shell when shot from the
 - Co-op: the host says when he curls up, where he rolls and when he stops (`rol` in `Sync.ts`); guests roll him along the same line and hurt nobody.
 - Test, no browser needed: `npm run test:armadillo` (every mode, on both maps; `SEED=2` for other dice).
 
+### Cinderwyrm, the Black Dragon (t272)
+A huge black wyvern that arrives on wave 14 and then takes its turn with the other late bosses, day and night. Its rules and numbers are in `src/game/dragon.ts` (`DRAKE`); the host decides, guests get event `'drg'` and work out the rest from the clock.
+- **In the air** it follows the lane about 9 m up. Every 6.5 s it marks a strip of ground, then flies along it breathing fire: towers and troops in the strip are hurt, and what it set alight burns on for a few seconds.
+- **On the ground**: at 75%, 50% and 25% health it dives on the spot you hold best (orange circle), lands hard, roars (towers and troops nearby are stunned for 2.6 s, not the one you control), calls four gargoyles and sweeps its fire across twice. Then it climbs back to its lane.
+- **Weak spot**: the glowing heart in its chest, easiest to hit while it stands. In the map view it takes half as much again while it breathes on the ground.
+- **Looks**: two models (wings spread, and standing) driven by `src/fps/dragon3d.ts` (wing beat, neck follows its target, tail sways, jaw opens, light through the wings) and placed by `src/fps/dragons3d.ts`; the map pictures are painted from the same models (`art_src/topdown/dragon.py`).
+- **Entrance**: black bars and its name (`src/ui/bossIntro.ts`). Playing alone in first person the camera also circles it for 3.6 s; any key or touch skips it, and it is left out with "reduce motion" and online.
+- Test: `tests/e2e_dragon.mjs` (`fight`, `map`, `fp`).
+### Spent brass (t272)
+Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
+- **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.
+- **How many**: at most about 50 new ones a second (20 on a phone) and 2400 kept (700); past that everybody's shots have the same chance to leave one. On the map only every second or third small one is drawn.
+- **Map**: `src/render/casingsFx.ts` paints one small sheet per kind in code (16 directions, lit by the map's sun). **First person**: `src/fps/casings3d.ts`, one draw call a kind plus one for the shadows, only what is near; your own start at the gun in your hands. Nothing to download.
+- Test, no browser needed: `npm run test:casings`.
+
 ### Mirror Stalker (t270)
 A double of one player that only moves while they look away. All of its rules and numbers are in `src/game/mirror.ts` (`MIRROR`).
 - **The hunt**: it picks one human survivor and starts about 50 m away, out of their sight. Every time it leaves their view it is suddenly closer (28% of the way each time), and keeps coming every 2.6 s while they don't look; never looking takes it about 22 s from there to the touch. It remembers how close it has been, so running away doesn't help. The touch takes a survivor down at once, whatever health, armour or shield; the usual rules follow (first fall: down and revivable).

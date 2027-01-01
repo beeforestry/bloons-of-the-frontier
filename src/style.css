@@ -982,3 +982,16 @@ body.dragging-tower #tower-cards .card.on { opacity: .55; }
   #menu .lobby-players li { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { #menu * { scroll-behavior: auto; transition: none; animation: none; } }
+/* t272: a boss makes its entrance */
+.boss-intro { position: fixed; inset: 0; z-index: 400; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; animation: bi-out 0.4s calc(var(--s) - 0.4s) forwards; }
+.boss-intro s { display: block; height: 11vh; background: #000; animation: bi-bar 0.45s ease-out both; }
+.boss-intro s:last-child { transform-origin: bottom; }
+.boss-intro s:first-child { transform-origin: top; }
+.boss-intro div { margin: auto auto 3vh 6vw; color: #fff; text-align: left; text-shadow: 0 2px 14px #000, 0 0 3px #000; animation: bi-name 0.7s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.boss-intro b { display: block; font-size: clamp(30px, 6.5vw, 76px); line-height: 1; letter-spacing: 0.06em; text-transform: uppercase; color: #ffb27a; }
+.boss-intro i { display: block; margin-top: 6px; font-style: normal; font-size: clamp(14px, 2vw, 24px); letter-spacing: 0.3em; text-transform: uppercase; }
+@keyframes bi-bar { from { transform: scaleY(0); } }
+@keyframes bi-name { from { opacity: 0; transform: translateX(-40px); } }
+@keyframes bi-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .boss-intro s, .boss-intro div { animation: none; } }
+#possess-root.intro > :not(canvas.p3d), body:has(#possess-root.intro) #minimap { visibility: hidden; }
