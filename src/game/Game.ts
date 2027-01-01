@@ -96,7 +96,7 @@ export type Sfx3dName = FpSfxName | 'creak' | 'lap' | 'pop' | 'splat' | 'explosi
 /** lift = metres over the ground, own = your own weapon (first person plays that by itself), k = louder or softer, rate = higher or lower. */
 export interface NoiseOpts { lift?: number; own?: boolean; k?: number; rate?: number }
 export type AmbientKind = 'morro' | 'cabras';
-export type SfxName = 'select' | 'command' | 'fire' | 'laser' | 'rail' | 'pop' | 'splat' | 'explosion' | 'ability' | 'mac' | 'coin' | 'orb' | 'upgrade' | 'error' | 'fuse' | 'emp' | 'hypno' | 'boss' | 'smash' | 'zap' | 'wave' | 'victory' | 'defeat' | 'radioCall' | 'radioPulse' | 'radioLock';
+export type SfxName = 'select' | 'command' | 'fire' | 'laser' | 'rail' | 'pop' | 'splat' | 'explosion' | 'ability' | 'mac' | 'coin' | 'orb' | 'upgrade' | 'error' | 'fuse' | 'emp' | 'hypno' | 'boss' | 'smash' | 'zap' | 'wave' | 'victory' | 'defeat' | 'radioCall' | 'radioPulse' | 'radioLock' | 'tick';
 export interface Strike { kind: 'mac' | 'heal' | 'nuke'; x: number; y: number; ang: number; t: number; hit: Set<number>; segs: number; owner?: number; /** nuke: the ship, where it stood, who it is meant for, its damage and how far the blast has got (px) */ nuke?: { tw: Tower; x: number; y: number; at: Enemy; dmg: number; r: number }; /** MAC: the exact aimed point (clears terrain there even when the sweep snaps to a lane). */ aim?: Vec }
 export interface Decal { x: number; y: number; r: number; ang: number; t: number }
 

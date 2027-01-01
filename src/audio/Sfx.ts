@@ -97,6 +97,7 @@ export class Sfx {
         [440, 554, 659, 880].forEach((f, i) => this.tone('triangle', f, f * 1.002, i === 3 ? .55 : .19, .14, i * .15));
         break;
       case 'select': this.tone('sine', 880, 1320, 0.07, 0.18); break;
+      case 'tick': this.tone('sine', 1500, 1180, 0.028, 0.05); break;
       case 'command': this.tone('triangle', 520, 780, 0.06, 0.16); this.tone('triangle', 780, 1040, 0.05, 0.12, 0.06); break;
       case 'fire': this.burst(0.05, 0.12, 3500, 1.5); break;
       case 'laser': this.tone('sawtooth', 1600, 400, 0.09, 0.06); break;

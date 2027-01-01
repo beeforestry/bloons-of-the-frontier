@@ -25,7 +25,7 @@ export function setupFriends(h: FriendsHost, slot: HTMLElement) {
 }
 function paintBtn() {
   const n = friends.online, a = friends.asks.length;
-  btn.innerHTML = `👥 Friends${n ? ` <i class="fr-on">${n} online</i>` : ''}${a ? ` <i class="fr-new">${a} new</i>` : ''}`;
+  btn.innerHTML = `Friends${n ? ` <i class="fr-on">${n} online</i>` : ''}${a ? ` <i class="fr-new">${a} new</i>` : ''}`;
 }
 export function openFriends() {
   if (document.getElementById('friends-box')) return;
