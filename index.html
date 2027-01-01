@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Balloons of the Frontier</title>
+  <title>Borikén Defense</title>
   <link rel="icon" href="./assets/favicon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./assets/icon-180.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="Frontier" />
+  <meta name="apple-mobile-web-app-title" content="Borikén Defense" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="theme-color" content="#14191f" />
   <meta name="format-detection" content="telephone=no" />
 </head>
 <body>
   <header id="topbar">
-    <div class="brand">🎈 Balloons <small>of the</small> Frontier</div>
+    <div class="brand">🎈 Borikén Defense</div>
     <div class="stat"><img src="./assets/ui/sun.png" alt="">¢ <b id="credits">0</b></div>
     <div class="stat scrap" id="scrap-stat" title="Scrap — salvage currency. Troops gather scrap piles (heavy enemies, ceramic/lead balloons, cleared terrain). Spend it on Raiders, Aegis Operatives, the HQ's Salvage Armory and shortcut demolition.">🔩 <b id="scrap">0</b></div>
     <div class="stat" id="lives-stat" title="HQ hit points — if the HQ falls, the frontier is lost"><img src="./assets/ui/heart.png" alt=""><span class="lbl">HQ </span><b id="lives">0</b></div>
@@ -81,26 +81,23 @@
   </footer>
   <div id="menu" class="overlay show at-title loading" role="dialog" aria-modal="true" aria-labelledby="menu-title" data-screen="home">
     <!-- the picture behind the menu: art_src/menu, moved by src/ui/mainMenu.ts -->
-    <div id="menu-scene" aria-hidden="true"><div class="ms-world">
-      <img class="ms-pic" src="./assets/menu/scene.webp" alt="" fetchpriority="high">
-      <img class="ms-ship" src="./assets/menu/ship.webp" alt=""><img class="ms-zep" src="./assets/menu/zeppelin.webp" alt=""><img class="ms-heli" src="./assets/menu/heli.webp" alt="">
-      <div class="ms-bloons"></div>
-      <img class="ms-rock" src="./assets/menu/rock.webp" alt=""><img class="ms-monkey" src="./assets/menu/monkey.webp" alt=""><img class="ms-trooper" src="./assets/menu/trooper.webp" alt="">
-    </div><div class="ms-shade"></div></div>
+    <div id="menu-scene" aria-hidden="true">
+      <div class="ms-world"><img class="ms-pic" src="./assets/menu/coast.webp" alt="" fetchpriority="high"><div class="ms-bloons"></div></div>
+      <div class="ms-front"><div class="ms-own"><b></b></div><img class="ms-sit" src="./assets/menu/sitter.webp" alt="" fetchpriority="high"><i class="ms-lamp"></i></div>
+      <img class="ms-branch" src="./assets/menu/branch.webp" alt=""><div class="ms-shade"></div>
+    </div>
     <div class="panel launcher">
       <header class="launcher-brand has-rank">
-        <h1 id="menu-title"><img src="./assets/menu/logo.webp" width="1000" height="447" alt="Balloons of the Frontier" fetchpriority="high"></h1>
+        <h1 id="menu-title"><img src="./assets/menu/name.webp" width="1000" height="502" alt="Borikén Defense" fetchpriority="high"></h1>
       </header>
       <section id="menu-home" aria-labelledby="home-title">
         <h2 id="home-title" class="mm-sr">Choose your game</h2>
         <div id="continue-slot"></div>
         <div class="launcher-cards">
           <button id="menu-defense" disabled class="launcher-card defense-card" type="button">
-            <span class="launcher-art" aria-hidden="true"><img class="lc-b" src="./assets/v3/bloon_moab.webp" alt=""><img class="lc-a" src="./assets/v3/dart_monkey_2.webp" alt=""></span>
             <span class="launcher-card-copy"><strong>Tower Defense</strong><span>Build, command, hold your HQ</span></span>
           </button>
           <button id="menu-survival" disabled class="launcher-card survival-card" type="button">
-            <span class="launcher-art" aria-hidden="true"><img class="lc-b" src="./assets/v3/bug_hunter.webp" alt=""><img class="lc-a" src="./assets/menu/card_trooper.webp" alt=""></span>
             <span class="launcher-card-copy"><strong>Survival</strong><span>First-person action</span></span>
           </button>
         </div>
@@ -129,10 +126,6 @@
       <button id="menu-start" type="button"><span>Loading…</span></button>
     </div>
   </div>
-  <script>/* the title stands large in the middle until the game starts (src/ui/mainMenu.ts); worked out here so it is right before the game's code has loaded */
-  (function () { var m = document.getElementById('menu'), h = document.getElementById('menu-title'); function f() { if (!m.classList.contains('at-title')) { removeEventListener('resize', f); return; }
-    var x = 0, y = 0, e = h, w = h.offsetWidth, W = innerWidth, H = innerHeight, up = H > W; if (!w) return; for (; e && e !== m; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } var k = Math.min(up ? W * 0.93 : W * 0.56, up ? H * 0.6 : H * 1.12, 980) / w;
-    h.style.setProperty('--tx', (W - w * k) / 2 - x + 'px'); h.style.setProperty('--ty', H * (up ? 0.27 : 0.4) - w * k * 0.2235 - y + 'px'); h.style.setProperty('--tk', k); } f(); addEventListener('load', f); addEventListener('resize', f); })();</script>
   <div id="gameover" class="overlay"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>

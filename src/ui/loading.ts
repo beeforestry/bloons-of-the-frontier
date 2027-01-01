@@ -11,11 +11,11 @@ const TIPS: [string, string][] = [
   ['Elements', 'Statuses combine: open the Element guide from the main menu to see every combo.'],
 ];
 
-export function showLoading(label = 'Loading the frontier'): () => void {
+export function showLoading(label = 'Loading'): () => void {
   const el = document.createElement('div');
   el.id = 'boot-loading'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
   el.innerHTML = `<div class="bl-card">
-    <p class="bl-title">Balloons <span>of the</span> Frontier</p>
+    <p class="bl-title">Borikén Defense</p>
     <div class="bl-status"><i class="bl-spin" aria-hidden="true"></i><span>${label}…</span></div>
     <div class="bl-bar" aria-hidden="true"><i></i></div>
     <p class="bl-tip"></p>
