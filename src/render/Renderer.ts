@@ -29,7 +29,7 @@ import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { RIFT, type Flight, type Wreck } from '../game/rift';
 import { mendAir, mendGlow, mendGround } from './mendFx';
-import { veilAir, veilShade } from './veilFx';
+import { clearVeilArt, veilAir, veilShade } from './veilFx';
 import { ArmaMinds, type ArmaMind } from '../game/armaMind';
 import { ARMA_UNIT } from '../game/armaPose';
 import { standH } from '../data/terrain';
@@ -162,7 +162,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!;
     this.g.combatFx ??= new CombatQueue();
     canvas.addEventListener('contextlost', (e) => { e.preventDefault(); this.lost = true; console.warn('[render] 2D canvas context lost'); });
-    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); clearTrackArt(); clearCaseArt(); clearGullArt(); clearKing(); this.roadCol = ''; });
+    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); clearTrackArt(); clearCaseArt(); clearGullArt(); clearVeilArt(); clearKing(); this.roadCol = ''; });
     this.resize();
     this.cam.zoom = this.minZoom; this.clamp();
   }

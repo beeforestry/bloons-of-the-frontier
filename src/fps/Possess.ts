@@ -20,7 +20,8 @@ import { ArrivalVisual } from './arrival';
 import { RIFT } from '../game/rift';
 import { Nests3d } from './nests3d';
 import { Mender3d } from './mender3d';
-import { Veil3d } from './veil3d';
+import { Veil3d, veilSheet } from './veil3d';
+import { smokeSoon } from '../render/billow';
 import { seen } from '../systems/TargetingSystem';
 import { Shells3d } from './shell3d';
 import { UPLINK } from '../overrun/uplink';
@@ -626,7 +627,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.veil3d?.dispose(); this.veil3d = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -3529,7 +3530,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.updateMatrix(); this.acidMesh.setMatrixAt(na++, D.matrix); }
     this.acidMesh.count = na; this.acidMesh.instanceMatrix.needsUpdate = true;
     (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y), (this.isBug ? 0.3 : 1) * 0.6); // (t285: a haze; its thick heart is next)
-    if (this.veil3d || g.veils.list.length) (this.veil3d ??= new Veil3d(this.scene, this.vm.quality === 'high')).update(g, S, this.camera, (x, y) => standH(g.map, x, y), this.isBug ? 0.35 : 1, g.light === 'night' ? 0.42 : 1);
+    if (!this.veil3d && !g.veils.list.length && smokeSoon(g)) veilSheet(160); else if (this.veil3d || g.veils.list.length) (this.veil3d ??= new Veil3d(this.scene, this.vm.quality === 'high')).update(g, S, this.camera, (x, y) => standH(g.map, x, y), this.isBug ? 0.35 : 1, g.light === 'night' ? 0.42 : 1);
     let nq = 0;
     for (const pl of g.acidPools) { if (nq >= 48) break; const k = Math.min(1, (pl.dur - pl.t) / 0.6); D.position.set(pl.x * S, standH(g.map, pl.x, pl.y) + 0.06, pl.y * S); D.rotation.set(0, 0, 0); D.scale.set(pl.r * S * k, 1, pl.r * S * k); D.updateMatrix(); this.poolMesh.setColorAt(nq, POOL_C[pl.look ?? 'acid']); this.poolMesh.setMatrixAt(nq++, D.matrix); }
     if (this.poolMesh.instanceColor) this.poolMesh.instanceColor.needsUpdate = true; this.poolMesh.count = nq; this.poolMesh.instanceMatrix.needsUpdate = true;
