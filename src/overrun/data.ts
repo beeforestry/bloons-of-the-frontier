@@ -7,6 +7,7 @@
 // =============================================================================
 
 /** Playable survivor units (internal unit ids; display names are the in-game ones). */
+import { TUNNEL } from '../data/tunnels';
 import { BOSS_HP_FACTOR, ENEMIES } from '../data/enemies';
 
 export interface OvUnit { id: string; name: string; role: string; hp: number; /** armour cap + damage multiplier in Overrun */ armor: number; dmg: number; vehicle?: boolean; blurb: string; portrait: string; body: number; /** t214: perks this class starts with (ids of fps/perks.ts): the less health, the more */ perks?: string[]; /** share of the shield bar on its card; t257: also = fights with a shield and a blade or hammer */ shield?: number; /** t257: keeps its own weapon in Breakwater instead of the rack rifles */ own?: true; /** t257: walking speed x its tower defense one */ pace?: number }
@@ -238,7 +239,7 @@ export const RND = {
   reachM: 3.2,
 } as const;
 
-export type OvStationKind = 'perk' | 'forge' | 'cache' | 'gate' | 'drop' | 'gear';
+export type OvStationKind = 'perk' | 'forge' | 'cache' | 'gate' | 'drop' | 'gear' | 'tunnel';
 export interface OvStation { id: string; kind: OvStationKind; name: string; icon: string; color: string; cost: number; blurb: string; /** offset from the rally point (px) */ dx: number; dy: number }
 export const OV_STATIONS: OvStation[] = [
   { id: 'ironhide', kind: 'perk', name: 'Ironhide Tonic', icon: '🛡', color: '#e0503c', cost: 2500, blurb: '+60% max health', dx: -230, dy: -120 },
@@ -250,7 +251,9 @@ export const OV_STATIONS: OvStation[] = [
 ];
 /** t224: near the start in every survival mode: change character (free, as often as you like). */
 export const OV_GEAR: OvStation = { id: 'gear', kind: 'gear', name: 'Gear Station', icon: '🧰', color: '#5fd0ff', cost: 0, blurb: 'Change your character', dx: 0, dy: 0 };
-export const ovStation = (id: string) => OV_STATIONS.find((s) => s.id === id) ?? OV_GATES.find((s) => s.id === id) ?? (id === OV_DROP.id ? OV_DROP : id === OV_GEAR.id ? OV_GEAR : undefined);
+/** t288: bought standing in a crater: a tunnel the way you look. */
+export const OV_TUNNEL: OvStation = { id: 'tunnel', kind: 'tunnel', name: 'Blast a tunnel', icon: '⛏', color: '#e0b070', cost: TUNNEL.cost, blurb: 'the way you look', dx: 0, dy: 0 };
+export const ovStation = (id: string) => OV_STATIONS.find((s) => s.id === id) ?? OV_GATES.find((s) => s.id === id) ?? (id === OV_DROP.id ? OV_DROP : id === OV_GEAR.id ? OV_GEAR : id === OV_TUNNEL.id ? OV_TUNNEL : undefined);
 export const OV_PERKS = OV_STATIONS.filter((s) => s.kind === 'perk').map((s) => s.id);
 /** Weapon forge levels: damage multiplier and the price of the NEXT level. */
 export const FORGE = { mul: [1, 1.8, 2.6], cost: [5000, 9000] } as const;

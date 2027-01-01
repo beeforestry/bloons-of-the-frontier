@@ -582,7 +582,7 @@ export class Sync {
       this.allowAlly.clear(); for (const p of s.AL as number[]) this.allowAlly.set(p, true);
       if (s.V) this.vs = s.V as Versus['s'];
       if (Array.isArray(s.DE)) this.replayDeaths(s.DE as unknown[][]); // t107 (before the vanished enemies are dropped)
-      if (s.BK) g.blocks.apply(s.BK); if (s.BF) g.blocks.load(s.BF); if (s.CR) g.craters.load(s.CR); // before the towers: one may stand where a structure used to be
+      if (s.BK) g.blocks.apply(s.BK); if (s.BF) g.blocks.load(s.BF); if (s.CR) g.craters.load(s.CR); if (s.TN) g.tunnels.load(s.TN); // before the towers: one may stand where a structure used to be
       this.syncEnemies(s.E as unknown[][]);
       if (s.T) this.syncTowers(s.T as unknown[][]); else this.syncTowers(s.TD as unknown[][], true);
       this.syncSquads(s.S as unknown[][]);
@@ -788,9 +788,9 @@ export class Sync {
     g.pickups = g.pickups.filter((p) => p.alive);
   }
   /** Walls and structures: what just broke (BK), and every couple of seconds all that is damaged (BF), for whoever joined late. Craters (CR) go whole, when they change and with BF. */
-  private blockSnap(): { BK?: unknown; BF?: unknown; CR?: unknown } {
-    const b = this.g.blocks, ev = b.drain(), full = this.blockN++ % 24 === 0, all = full ? b.state() : null, dug = this.g.craters.drain() ?? (full ? this.g.craters.state() : null);
-    return { ...(ev.length ? { BK: ev } : {}), ...(all ? { BF: all } : {}), ...(dug ? { CR: dug } : {}) };
+  private blockSnap(): { BK?: unknown; BF?: unknown; CR?: unknown; /** t288: tunnels */ TN?: unknown } {
+    const b = this.g.blocks, ev = b.drain(), full = this.blockN++ % 24 === 0, all = full ? b.state() : null, dug = this.g.craters.drain() ?? (full ? this.g.craters.state() : null), bore = this.g.tunnels.drain() ?? (full ? this.g.tunnels.state() : null);
+    return { ...(ev.length ? { BK: ev } : {}), ...(all ? { BF: all } : {}), ...(dug ? { CR: dug } : {}), ...(bore ? { TN: bore } : {}) };
   }
   private blockN = 0;
   private syncObstacles(O: number[]) {

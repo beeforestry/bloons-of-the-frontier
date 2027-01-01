@@ -21,6 +21,8 @@ import { toVec, type MapDef, resolveMap, DEFAULT_MAP } from '../data/maps';
 import { footprintNear } from '../data/osmBlocks';
 import { Blocks } from './blocks';
 import { Craters } from './craters';
+import { Tunnels } from './tunnels';
+import { TUNNEL } from '../data/tunnels';
 import { Tracks } from './tracks';
 import { Brass } from './casings';
 import { Gulls } from './gulls';
@@ -244,7 +246,7 @@ export class Game {
   /** Which blocks of every wall and structure still stand. */
   readonly blocks: Blocks;
   /** Holes that heavy explosions left in the ground. */
-  readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this); /** t272: spent cartridge cases, only to look at */ readonly brass = new Brass(this); /** t276: seabirds, only to look at */ readonly gulls = new Gulls(this);
+  /** t288 */ readonly tunnels = new Tunnels(this); readonly craters = new Craters(this); /** treads, footprints and claw marks, only to look at */ readonly tracks = new Tracks(this); /** t272: spent cartridge cases, only to look at */ readonly brass = new Brass(this); /** t276: seabirds, only to look at */ readonly gulls = new Gulls(this);
   /** Keeps big groups from standing in each other. */
   readonly crowds = new Crowds(this);
   /** t80: parked world vehicles (enter / exit with F in first person). */
@@ -522,7 +524,7 @@ export class Game {
   }
   /** Explosive damage chips terrain, breaks walls and structures and, when heavy, digs a crater. */
   private blastTerrain(x: number, y: number, r: number, dmg: number) {
-    this.blocks.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg); this.veils.blast(x, y, r);
+    this.blocks.blast(x, y, r, dmg); this.tunnels.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg); if (dmg >= TUNNEL.joinDmg) { const c = this.craters.at(x, y); if (c) this.tunnels.join(c); } this.veils.blast(x, y, r);
     for (const o of [...this.obstacles]) if (dist(o, { x, y }) < r + 40) o.blast(this, dmg);
   }
   garrisonables(): Garrisonable[] { return [...this.towers.filter((t) => t.alive && t.gSlots() > 0 && !t.disabled), ...this.envs.filter((e) => e.gOpen())]; }
@@ -765,7 +767,7 @@ export class Game {
     for (const u of this.units) if (u.alive && u.dropT <= 0 && !u.isWorker && dist2(u, p) <= r2) u.takeDamage(this, dmg, { x: p.x, y: p.y, k: 'blast' });
     for (const b of this.barriers) if (b.alive && dist2(b, p) <= r2) b.takeDamage(this, dmg);
     for (const b of this.buildings) if (b.alive && dist2(b, p) <= (r + 40) ** 2) b.takeDamage(this, dmg * 0.5);
-    this.blocks.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg);
+    this.blocks.blast(x, y, r, dmg); this.tunnels.blast(x, y, r, dmg); this.craters.hit(x, y, r, dmg); if (dmg >= TUNNEL.joinDmg) { const c = this.craters.at(x, y); if (c) this.tunnels.join(c); }
   }
   /** Phase-2 boss attack on the player's defenses. Returns false if nothing in reach. */
   bossAttack(e: Enemy): boolean {
@@ -2203,7 +2205,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.veils.step(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tracks.step(dt); this.brass.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.veils.step(dt); this.webs.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tunnels.step(dt); this.tracks.step(dt); this.brass.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

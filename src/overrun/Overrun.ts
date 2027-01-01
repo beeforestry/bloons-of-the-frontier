@@ -55,10 +55,12 @@ import { Medals, STREAK } from './medals';
 import { morroNav, type MorroNav, type PathPt } from './nav';
 import type { BlockState } from '../game/blocks';
 import type { CraterState } from '../game/craters';
+import type { Tunnel } from '../data/tunnels';
+import type { TunnelState } from '../game/tunnels';
 import { CROWD } from '../game/crowd';
 import { rawH } from '../data/terrain';
 import { LEVI, isLevi, turnTo } from '../game/leviathan';
-import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, HELPER, ovShield, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, HELPER, ovShield, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_TUNNEL, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -79,7 +81,7 @@ export interface OvPlayer {
 }
 export interface OvOpts { rounds?: boolean; hiveRounds?: boolean; minutes: number; bots: number; /** t242: AI players on the hive's side */ hive?: number; humans: number[]; localPid: number }
 /** t226: what brings a survival match back after the host's page was gone. The round (or minute) under way starts over, everyone on their feet. */
-export interface OvSave { round: number; el: number; tl: number; gates: string[]; sn: number; /** t237: whose turn among the bosses */ bo?: number; /** t258: the turrets have woken the Leviathan */ lv?: number; dop: number; sh: number; pl: Partial<OvPlayer>[]; /** id, x, y, look tier, branch (rooms from before the upgrade paths; now -1), owner, steps owned per path ("320") */ tw: [string, number, number, number, number, number, string?][]; /** damaged walls and structures */ bk?: BlockState; /** craters */ cr?: CraterState }
+export interface OvSave { round: number; el: number; tl: number; gates: string[]; sn: number; /** t237: whose turn among the bosses */ bo?: number; /** t258: the turrets have woken the Leviathan */ lv?: number; dop: number; sh: number; pl: Partial<OvPlayer>[]; /** id, x, y, look tier, branch (rooms from before the upgrade paths; now -1), owner, steps owned per path ("320") */ tw: [string, number, number, number, number, number, string?][]; /** damaged walls and structures */ bk?: BlockState; /** craters */ cr?: CraterState; tn?: TunnelState }
 const KEEP = ['pid', 'bot', 'hive', 'side', 'cls', 'points', 'earned', 'kills', 'deaths', 'perks', 'forge', 'fp', 'kit', 'kitted', 'downs', 'revives', 'owed', 'shieldK'] as const;
 type Snap = { ph: string; /** t223: seconds played, without a limit */ el?: number; tl: number; tt: number; res: string; pl: unknown[][]; fd: [n: number, text: string, hive?: number][]; /** t270 */ mr?: number[]; lb?: (string | number)[][]; ml?: number[][]; md?: ReturnType<Medals['snap']>; rd?: number[]; st?: [string, number, number][]; og?: string; ev?: number[] };
 
@@ -244,6 +246,7 @@ export class Overrun {
     if (a === 'place') return this.place(p, String(d.id ?? ''), { x: +(d.x as number), y: +(d.y as number) });
     if (a === 'upgrade' || a === 'sell') return this.manageTower(p, a, Number(d.uid), d.b === 0 || d.b === 1 || d.b === 2 ? d.b : null);
     if (a === 'gear') return this.changeClass(p, String(d.id ?? ''));
+    if (a === 'tunnel') return this.blastTunnel(p, Number(d.a));
     if (a === 'buy') return this.buy(p, String(d.id ?? ''));
     if (a === 'perk') { const why = perkBuy(this, p, String(d.id ?? '')); if (!why) { this.applyPerks(p); this.say(`${this.nameOf(p)} picked up a perk`); } return why; }
     return 'unknown action';
@@ -276,6 +279,25 @@ export class Overrun {
     return st.cost;
   }
   /** The station within reach of a map point, if any. */
+  /** t288: the tunnel that could be blasted from the crater this survivor stands in, the way it looks (looked up four times a second). */
+  private tunAt = -9; private tunFor: unknown = null; private tun: Tunnel | null = null;
+  tunnelFrom(u: Unit, a = u.manual?.aim ?? 0, fresh = false): Tunnel | null {
+    const g = this.g; if (u.data.vehicle || g.tunnels.where(u) || !g.craters.at(u.x, u.y)) return null;
+    if (!fresh && this.tunFor === u && g.time - this.tunAt < 0.25 && g.time >= this.tunAt) return this.tun; this.tunFor = u; this.tunAt = g.time;
+    return (this.tun = g.tunnels.plan(u.x + Math.cos(a) * this.px(1.2), u.y + Math.sin(a) * this.px(1.2), a));
+  }
+  /** Could one go some other way from this crater? (Then the prompt says to turn.) Worked out once per crater. */
+  private tunTurn = new Map<string, boolean>();
+  tunnelTurn(u: Unit): boolean {
+    const g = this.g, c = u.data.vehicle || g.tunnels.where(u) ? undefined : g.craters.at(u.x, u.y); if (!c) return false; const key = `${c.id},${c.x},${c.y},${g.tunnels.ver}`; let y = this.tunTurn.get(key);
+    if (y == null) { y = false; for (let i = 0; i < 8 && !y; i++) y = !!g.tunnels.plan(c.x, c.y, (i * Math.PI) / 4); if (this.tunTurn.size > 40) this.tunTurn.clear(); this.tunTurn.set(key, y); } return y;
+  }
+  private blastTunnel(p: OvPlayer, a: number): string {
+    const u = p.unit; if (this.phase !== 'live' || p.role !== 'survivor' || !u?.alive) return 'Only survivors can dig';
+    if (!this.g.craters.at(u.x, u.y)) return 'Stand in a crater to blast a tunnel'; const q = this.tunnelFrom(u, Number.isFinite(a) ? a : undefined, true);
+    if (!q) return 'No room for a tunnel that way: turn a little'; if (p.points < OV_TUNNEL.cost) return `A tunnel costs ${OV_TUNNEL.cost} ★ (you have ${p.points})`;
+    if (!this.g.tunnels.dig(q)) return 'All the tunnels are in use'; p.points -= OV_TUNNEL.cost; this.say(`⛏ ${this.nameOf(p)} blasted a tunnel`); return '';
+  }
   stationNear(at: Vec): { id: string; x: number; y: number } | null {
     let best: { id: string; x: number; y: number } | null = null, bd = this.px(RND.reachM);
     for (const s of this.stations) { const d = this.stDist(s, at); if (d <= bd) { bd = d; best = s; } }
@@ -291,10 +313,11 @@ export class Overrun {
   stationLabel(id: string) {
     const st = ovStation(id), p = this.me; if (!st) return undefined;
     const c = p ? this.stationCost(p, st) : st.cost;
+    if (st.id === OV_TUNNEL.id) { const u = p?.unit, fits = !!u && !!this.tunnelFrom(u); return { kind: st.kind, name: `${st.icon} ${st.name}`, icon: st.icon, color: st.color, blurb: fits ? st.blurb : 'no room this way: turn', cost: fits ? c : Infinity, price: `${c} ★` }; }
     return { kind: st.kind, name: `${st.icon} ${st.name}`, icon: st.icon, color: st.color, blurb: st.blurb, cost: c, price: st.kind === 'drop' ? `OPEN · ${Math.max(0, Math.ceil(this.drop?.t ?? 0))}s` : st.kind === 'gear' ? 'FREE' : isFinite(c) ? `${c.toLocaleString()} ★` : st.kind === 'forge' ? 'MAX' : 'OWNED' };
   }
   /** The station the local survivor stands at (for the prompt), if any. */
-  myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; const s = u?.alive ? this.stationNear(u) : null; return s?.id === OV_GEAR.id && u!.data.vehicle ? null : s; }
+  myStation() { const u = this.me?.role === 'survivor' ? this.me.unit : null; const s = u?.alive ? this.stationNear(u) : null; return s ? (s.id === OV_GEAR.id && u!.data.vehicle ? null : s) : u?.alive && this.phase === 'live' && (this.tunnelFrom(u) || this.tunnelTurn(u)) ? { id: OV_TUNNEL.id, x: u.x, y: u.y } : null; }
   /** Players who lost their connection (host): what they steered goes back to the AI, and they don't hold the boss slot. */
   private gone = new Set<number>();
   playerLeft(pid: number) {
@@ -382,7 +405,7 @@ export class Overrun {
     }
     const st = this.myStation(); if (!st) return false;
     if (st.id === OV_GEAR.id) { this.onGear?.(); return true; }
-    const why = this.actLocal('buy', { id: st.id });
+    const why = st.id === OV_TUNNEL.id ? this.actLocal('tunnel', { a: Math.round((this.me!.unit!.manual?.aim ?? 0) * 1000) / 1000 }) : this.actLocal('buy', { id: st.id });
     if (why) { this.g.toast(why, '#ff8a7a'); this.g.sfx('error'); }
     return true;
   }
@@ -1191,6 +1214,14 @@ export class Overrun {
     if (prey && this.rounds && ov.reinforcement === 'warden') {
       if (this.stepWarden(g, e, prey, pd, dt)) return;
     }
+    if (prey && g.tunnels.list.length && ov.alt == null) { // t288: prey under the ground, or this one is: through the mouths
+      const w = g.tunnels.way(e, prey), far = w ? dist(w, e) : 0;
+      if (w && w !== prey && (far < this.px(40) || pd < this.px(8))) {
+        ov.biteCd = Math.max(ov.biteCd, 0.1); let a = Math.atan2(w.y - e.y, w.x - e.x); const inside = !!g.tunnels.where(e);
+        if (!inside) { const nav = g.map.id === 'morro' ? morroNav() : null, r = nav && far > this.px(6) ? this.navHeading(g, e, w, nav, dt) : null; if (r != null) a = r; }
+        this.moveMonster(g, e, a, FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * (turned ? this.px(turned.run) : d.speed * e.speedK * this.K) * dt); e.ang = a; this.separate(g, e, me); return;
+      }
+    }
     const isWorm = d.id === 'worm_swarm' && ov.mother == null; // t243: a piece of the Worm King takes whatever is closest, a tower too
     if (d.roller && (e.turnedBy < 0 ? g.rollers.hunt(e, prey, pd, dt) : g.rollers.step(e, dt, () => (prey ? Math.atan2(prey.y - e.y, prey.x - e.x) : null)))) return; // t269
     if (d.mender && prey && pd < this.px(MEND.holdM) && g.menders.company(e)) { e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); this.separate(g, e, me); return; } // t265: it keeps behind the others and heals them
@@ -1360,14 +1391,16 @@ export class Overrun {
   }
   /** Is there a clear line between two points (eye `ha` m up at a, `hb` m at b)? Ground, fort walls and buildings block it. */
   canSee(a: Vec, b: Vec, ha = 1.6, hb = 1): boolean {
-    const m = this.g.map, L = dist(a, b), n = Math.max(1, Math.ceil(L / this.px(1))), za = standH(m, a.x, a.y) + ha, zb = standH(m, b.x, b.y) + hb;
+    const m = this.g.map, L = dist(a, b), n = Math.max(1, Math.ceil(L / this.px(1))), za = (this.g.tunnels.floorOf(a) ?? standH(m, a.x, a.y)) + ha, zb = (this.g.tunnels.floorOf(b) ?? standH(m, b.x, b.y)) + hb;
     for (let i = 1; i < n; i++) {
       const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-      if (standH(m, x, y) > za + (zb - za) * t || (this.g.blocks.depth(x, y) > 0.35 && za + (zb - za) * t < standH(m, x, y) + FLY.roofM)) return false;
+      const shut = this.g.tunnels.earth(x, y, za + (zb - za) * t); if (shut) return false;
+      if (shut == null && standH(m, x, y) > za + (zb - za) * t || (this.g.blocks.depth(x, y) > 0.35 && za + (zb - za) * t < standH(m, x, y) + FLY.roofM)) return false;
     }
     return true;
   }
   private bite(g: Game, e: Enemy, tgt: Unit | Tower, dmg: number) {
+    if (tgt instanceof Unit && g.tunnels.apart(e, tgt)) return; // t288: not through the ground
     dmg *= g.webs.meal(e, tgt) * (e.fogT > 0 ? FOG.bite : 1);
     const took = tgt instanceof Unit ? tgt.takeDamage(g, dmg, { x: e.x, y: e.y, k: 'bite', e, slay: e.data.webber && g.webs.tied(e, tgt) }) : (tgt.takeDamage(g, e.data.webber && g.webs.tied(e, tgt) ? 1e6 : dmg), dmg); if (took <= 0) return; // t214: caught on the shield
     if (tgt instanceof Unit) { const p = this.player(tgt.squad.owner); if (p) { p.hurtT = 0; this.medals.hurt(p); } }
@@ -1381,6 +1414,7 @@ export class Overrun {
     for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
       const a = ang + off * side, nx = e.x + Math.cos(a) * step, ny = e.y + Math.sin(a) * step;
       if (this.rounds && !climb && Math.abs(standH(g.map, nx, ny) - standH(g.map, e.x, e.y)) > Math.max(.26, step * this.S * 1.35)) continue;
+      if (g.tunnels.wall(e, nx, ny)) continue; // t288
       if (g.walkable(nx, ny, e.x, e.y, climb)) { e.x = nx; e.y = ny; if (off) { e.ov.stuckT += step; if (e.ov.stuckT > 220) { e.ov.side = -side; e.ov.stuckT = 0; } } else e.ov.stuckT = 0; return; }
       if (axes) break;
     }
@@ -1474,10 +1508,10 @@ export class Overrun {
     if (this.phase !== 'live' || this.rounds || !this.host) return null;
     return { round: this.hiveRounds && this.restT <= 0 ? Math.max(0, this.round - 1) : this.round, el: Math.round(this.elapsed), tl: Math.round(this.timeLeft), gates: [...this.gatesOpen], sn: this.surgeN, bo: this.rota, ...(this.g.levi.woke ? { lv: 1 } : {}), dop: this.dropsOpened, sh: this.surgesHeld,
       pl: this.players.map((p) => ({ ...Object.fromEntries(KEEP.map((k) => [k, p[k]])), ...(!p.hive && (p.role === 'turned' || p.role === 'turning') ? { side: 'hive' } : {}) }) as Partial<OvPlayer>),
-      tw: this.g.towers.filter((t) => t.alive).map((t) => [t.data.id, Math.round(t.x), Math.round(t.y), t.tier, -1, t.owner, upKey(t.up)]), ...(this.g.blocks.state()?.length ? { bk: this.g.blocks.state()! } : {}), ...(this.g.craters.list.length ? { cr: this.g.craters.state() } : {}) };
+      tw: this.g.towers.filter((t) => t.alive).map((t) => [t.data.id, Math.round(t.x), Math.round(t.y), t.tier, -1, t.owner, upKey(t.up)]), ...(this.g.blocks.state()?.length ? { bk: this.g.blocks.state()! } : {}), ...(this.g.craters.list.length ? { cr: this.g.craters.state() } : {}), ...(this.g.tunnels.list.length ? { tn: this.g.tunnels.state() } : {}) };
   }
   restore(c: OvSave) {
-    const g = this.g; g.blocks.load(c.bk); g.craters.load(c.cr);
+    const g = this.g; g.blocks.load(c.bk); g.craters.load(c.cr); g.tunnels.load(c.tn);
     this.players = c.pl.map((k) => ({ ...this.newPlayer(k.pid!, !!k.bot), ...k, downs: Math.min(k.downs ?? 0, DOWN.falls - 1) }));
     if (this.players.some((p) => p.cls)) this.beginLive(false); this.rota = c.bo ?? -1;
     for (const p of this.players) if (p.unit) { this.applyPerks(p); p.unit.resyncTier(g); p.unit.health.hp = p.unit.health.max; }
