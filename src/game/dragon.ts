@@ -10,7 +10,7 @@ import { dist } from '../core/math';
 export const DRAKE = {
   id: 'boss_dragon', /** metres a unit of its model: 20 m from wing tip to wing tip */ k: 12, /** metres over the ground it flies */ airM: 9,
   /** seconds between two attacks (x0.65 in its last phase), before the first one; how far it looks for something to burn (px) */ every: 6.5, first: 4, see: 440, lastK: 0.65,
-  /** the strafing run: seconds of warning and of fire, length and half width of the strip, how far ahead of it the fire lands, damage a tick */ aim: 1.15, run: 1.5, len: 380, w: 44, ahead: 84, dmg: 20,
+  /** the strafing run: seconds of warning and of fire, length and half width of the strip, how far ahead of it the fire lands, damage a tick */ aim: 1.15, run: 1.5, len: 380, w: 44, ahead: 128, dmg: 20,
   /** the dive, the slam and what it does */ dive: 1.25, slamR: 120, slam: 85, /** it lands when its health falls below these, and on every 3rd attack */ at: [0.75, 0.5, 0.25],
   /** on the ground: the roar (seconds, reach, how long it stuns), then sweeps of fire: warning, seconds, reach, half angle, half the sweep, damage a tick */ roar: 1.9, roarR: 300, stun: 2.6, whelps: 4, breaths: 2, tell: 0.8, sweep: 1.7, reach: 250, half: 0.26, arc: 0.55, hot: 14,
   /** taking off, and how fast it flies back to its lane (px/s) */ rise: 1.1, back: 210, tick: 0.16,
