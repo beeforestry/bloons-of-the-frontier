@@ -1,4 +1,4 @@
-// t285: the thick heart of the Beekeeper's smoke on the map, seen from above: billows rolling over each other, lit by the map's sun, with a shadow
+// t286: the thick heart of the Beekeeper's smoke on the map, seen from above: billows rolling over each other, lit by the map's sun, with a shadow
 // on the ground. Bugs hidden in it show only as shapes; whoever can still be shot is drawn on top of it (Renderer). Rules: game/veil.ts.
 import type { Game } from '../game/Game';
 import type { Veil } from '../game/veil';

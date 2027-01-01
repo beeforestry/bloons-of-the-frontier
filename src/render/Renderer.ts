@@ -284,7 +284,7 @@ export class Renderer {
     this.fx2d.drawMarks(c); // t257
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
     if (g.vines.busy) this.vineRoads(g);
-    mendGround(c, g, (x, y, r) => this.inView(x, y, r)); veilShade(c, g, (x, y, r) => this.inView(x, y, r), mix.n); // t265, t285
+    mendGround(c, g, (x, y, r) => this.inView(x, y, r)); veilShade(c, g, (x, y, r) => this.inView(x, y, r), mix.n); // t265, t286
     if (g.drakes.flames.length) this.drakeFires(); for (const m of g.drakes.marks()) if (this.inView(m.x, m.y, 460)) this.drakeMark(m); // t272
     for (const e of g.enemies) if (e.roll?.s === 'wind' && this.inView(e.x, e.y, 460)) this.rollMark(e); // t269
     for (const f of g.rifts.flights) this.riftRing(f);
@@ -314,7 +314,7 @@ export class Renderer {
     const mp = g.net !== 'solo';
     for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y, u.data.flies ? 220 : undefined)) objs.push({ y: u.y + (u.data.flies ? 400 : 0), f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0 && !mp) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
     for (const m of g.levi.marks()) if (this.inView(m.x, m.y, 60)) objs.push({ y: 9e3, f: () => this.stepMark(m) }); // t258: over the towers, under its body
-    const over = g.enemies.filter((e) => !e.data.flying && g.veils.above(e)); // t285: who stands in the Beekeeper's smoke and can still be shot: drawn over it
+    const over = g.enemies.filter((e) => !e.data.flying && g.veils.above(e)); // t286: who stands in the Beekeeper's smoke and can still be shot: drawn over it
     for (const e of g.enemies) if (!e.data.flying && !over.includes(e) && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const m of this.armas.fallen(g)) if (this.inView(m.x, m.y, 60)) objs.push({ y: m.y - 8, f: () => this.scaled(m.x, m.y, () => this.armaFall(m)) }); // t269
     for (const m of this.fallen(g)) objs.push({ y: m.e.y, f: () => this.scaled(m.e.x, m.e.y, () => this.kingFall(m)) }); // t266
@@ -325,7 +325,7 @@ export class Renderer {
     this.webs(g);
     mendAir(c, g, (x, y, r) => this.inView(x, y, r), this.quality >= 2 || g.enemies.length > 90); // t265
     for (const s of g.smokeClouds) if (this.inView(s.x, s.y, s.r)) this.smokeCloud(s);
-    veilAir(c, g, (x, y, r) => this.inView(x, y, r), mob || this.quality >= 2); for (const e of over) this.scaled(e.x, e.y, () => this.enemy(e)); // t285
+    veilAir(c, g, (x, y, r) => this.inView(x, y, r), mob || this.quality >= 2); for (const e of over) this.scaled(e.x, e.y, () => this.enemy(e)); // t286
     night?.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, 0.3);
     this.drawn.objs = objs.length;
     // Auto Army badge: green ⟳ when the squad runs its role AI, amber ⏸ while a manual order overrides it

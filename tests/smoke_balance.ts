@@ -1,4 +1,4 @@
-// t285: the balance bot (tests/balance_bot.js) on the lanes without a browser, with and without the smoke hiding bugs.
+// t286: the balance bot (tests/balance_bot.js) on the lanes without a browser, with and without the smoke hiding bugs.
 // node node_modules/.cache/smoke_balance.mjs <map> <difficulty> <on|off> <seed> <waves>
 import { readFileSync } from 'node:fs';
 import { Game } from '../src/game/Game';

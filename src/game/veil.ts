@@ -1,4 +1,4 @@
-// t285: the thick heart of the Beekeeper's smoke. Every cloud he lets out (Game.smokeCloud) gets one: bugs on the ground inside it are hidden
+// t286: the thick heart of the Beekeeper's smoke. Every cloud he lets out (Game.smokeCloud) gets one: bugs on the ground inside it are hidden
 // from towers, troops and AI squadmates until it clears. What a player can do about it:
 //   - shoot the Beekeeper: his own smoke never hides him, and without him no new cloud comes;
 //   - blow it away: every explosion in the cloud makes it clear sooner;

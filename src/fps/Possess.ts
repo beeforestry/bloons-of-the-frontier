@@ -404,7 +404,7 @@ export class Possess {
   /** t212: medals, kill streak and its rewards on screen / in the world */
   streak: StreakHud | null = null; air: AirSupport | null = null;
   private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; atk?: THREE.InstancedBufferAttribute; box?: { x: number; h: number }; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; limbs?: Limb[]; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh; /** t201: light meshes for enemies far from the camera */ skel?: boolean; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; far?: { parts: THREE.InstancedMesh[]; n: number; atk?: THREE.InstancedBufferAttribute; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } }>();
-  /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null; /** t285 */ veil3d: Veil3d | null = null;
+  /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null; /** t286 */ veil3d: Veil3d | null = null;
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number; /** t207: smoothed speed (m/s), 0..1 walking, metres per cycle */ v?: number; g?: number; D?: number }>();
   private frameDt = 1 / 60;
@@ -3529,7 +3529,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.rotation.set(0, -Math.atan2(p.vy, p.vx), Math.PI / 2); D.scale.set(0.16, 0.9, 0.16);
       D.updateMatrix(); this.acidMesh.setMatrixAt(na++, D.matrix); }
     this.acidMesh.count = na; this.acidMesh.instanceMatrix.needsUpdate = true;
-    (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y), (this.isBug ? 0.3 : 1) * 0.6); // (t285: a haze; its thick heart is next)
+    (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y), (this.isBug ? 0.3 : 1) * 0.6); // (t286: a haze; its thick heart is next)
     if (!this.veil3d && !g.veils.list.length && smokeSoon(g)) veilSheet(160); else if (this.veil3d || g.veils.list.length) (this.veil3d ??= new Veil3d(this.scene, this.vm.quality === 'high')).update(g, S, this.camera, (x, y) => standH(g.map, x, y), this.isBug ? 0.35 : 1, g.light === 'night' ? 0.42 : 1);
     let nq = 0;
     for (const pl of g.acidPools) { if (nq >= 48) break; const k = Math.min(1, (pl.dur - pl.t) / 0.6); D.position.set(pl.x * S, standH(g.map, pl.x, pl.y) + 0.06, pl.y * S); D.rotation.set(0, 0, 0); D.scale.set(pl.r * S * k, 1, pl.r * S * k); D.updateMatrix(); this.poolMesh.setColorAt(nq, POOL_C[pl.look ?? 'acid']); this.poolMesh.setMatrixAt(nq++, D.matrix); }
@@ -3905,7 +3905,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     c.fillStyle = '#fff'; for (const t of g.towers) if (t.alive) c.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
-    for (const e of g.enemies) if (e.alive && !e.data.mirror && (!e.veil || this.isBug)) { /* t270: you have to look for that one; t285: and for whoever is in the Beekeeper's smoke */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
+    for (const e of g.enemies) if (e.alive && !e.data.mirror && (!e.veil || this.isBug)) { /* t270: you have to look for that one; t286: and for whoever is in the Beekeeper's smoke */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
     c.fillStyle = '#ff7ae6'; for (const e of g.allies) if (e.alive) c.fillRect(e.x * k - 1.5, e.y * k - 1.5, 3, 3);
     const gs = (g.overrun as unknown as Overrun | null)?.stations.find((s) => s.id === OV_GEAR.id); if (gs) { c.fillStyle = OV_GEAR.color; c.strokeStyle = '#071626'; c.lineWidth = 1; c.beginPath(); c.rect(gs.x * k - 3.5, gs.y * k - 3.5, 7, 7); c.fill(); c.stroke(); }
     // t143: the supply drop (pulsing) and the Hive Brute
@@ -3951,7 +3951,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     // it doesn't grow into a net up close; a thumb gets more than a mouse). Anything further off is a miss.
     const tol = this.touch ? AIM_ASSIST.touch : pad.active ? AIM_ASSIST.pad : AIM_ASSIST.mouse, wide = (t: number) => Math.min(AIM_ASSIST.maxM, t * tol * (1 - 0.5 * this.adsK));
     for (let pass = 0; pass < 2 && !best; pass++) for (const e of this.isBug ? [] : this.g.enemies) {
-      if (!e.alive || e === this.obj || (pass && !seen(e, this.obj)) || (e.data.mirror && !this.g.mirrors.still(e))) continue; // (t285: no help with the aim into thick smoke) // (t270: shots go through one that isn't being looked at)
+      if (!e.alive || e === this.obj || (pass && !seen(e, this.obj)) || (e.data.mirror && !this.g.mirrors.still(e))) continue; // (t286: no help with the aim into thick smoke) // (t270: shots go through one that isn't being looked at)
       const c = this.v2.set(e.x * S, this.ey(e), e.y * S), r = enemyR(e) * (e.data.boss || e.data.id === 'moab' ? 1.3 : 1.25);
       { const ex = c.x - ro.x, ez = c.z - ro.z, d = Math.hypot(ex, ez); if (hh > 0.35 && d < r * 1.4 && ex * rd.x + ez * rd.z < d * hh * 0.45) continue; } // t211: right up against your back or side is not in front of you
       // t177 weakspots: ground mobs are picked along their whole drawn body (a vertical capsule from the feet to the head),

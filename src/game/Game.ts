@@ -1313,7 +1313,7 @@ export class Game {
    *  t240: they also walk slower, cannot heal and lose `burn` of their full health a second. `by` = who laid it. */
   smokeClouds: { x: number; y: number; r: number; t: number; dur: number; last: number; slow: number; acc: number; burn: number; by?: Enemy; /** t236: from a charmed Beekeeper: it slows the hive */ mine?: boolean }[] = [];
   smokeCloud(x: number, y: number, r: number, dur: number, last: number, slow: number, mine = false, by?: Enemy) {
-    if (by && !mine) this.veils.lay(x, y, by); // t285
+    if (by && !mine) this.veils.lay(x, y, by); // t286
     const burn = mine ? SMOKE.mineBurn : by && by.turnedBy >= 0 ? SMOKE.burn : by?.hunt ? SMOKE.wildBurn : SMOKE.laneBurn;
     if (by) {
       const own = this.smokeClouds.filter((c) => c.by === by && c.dur - c.t > 1.3), old = own.find((c) => dist2(c, { x, y }) < (r * SMOKE.join) ** 2);
@@ -1329,7 +1329,7 @@ export class Game {
   vines = new Vines(this);
   /** t265: Mender Beetles' pulses. */
   menders = new Menders(this);
-  /** t285: the thick heart of a Beekeeper's smoke, and who is hidden in it. */
+  /** t286: the thick heart of a Beekeeper's smoke, and who is hidden in it. */
   veils = new Veils(this);
   /** t269: Boulder Armadillos: their shell and their roll. */
   rollers = new Rollers(this); /** t272 */ drakes = new Drakes(this);

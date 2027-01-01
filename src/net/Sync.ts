@@ -593,7 +593,7 @@ export class Sync {
       this.syncObstacles(s.O as number[]);
       if (s.RF || g.rifts.flights.length) g.rifts.load(s.RF as never, (u) => this.h2l.get(u)); // t246
       if (s.RT || g.rifts.tracks.length) g.rifts.loadTracks(s.RT as never, (u) => this.h2l.get(u)); // t248
-      if (s.VL || g.veils.list.length) g.veils.load(s.VL as never); // t285
+      if (s.VL || g.veils.list.length) g.veils.load(s.VL as never); // t286
       if (s.VN || g.vines.busy) g.vines.load(s.VN as never, (u) => this.h2l.get(u));
       if (s.WB || g.webs.ties.length || g.webs.shots.length) g.webs.load(s.WB as never, (u) => this.h2l.get(u));
       if (s.OV && g.overrun) (g.overrun as unknown as { applySnap(s: unknown, l: (u: number) => object | undefined): void }).applySnap(s.OV, (u) => this.h2l.get(u));

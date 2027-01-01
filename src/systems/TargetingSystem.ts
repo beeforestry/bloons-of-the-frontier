@@ -14,7 +14,7 @@ export function canHit(e: Enemy, f: { hitsAir?: boolean; hitsGround?: boolean; a
   return e.data.flying ? f.hitsAir !== false : f.hitsGround !== false;
 }
 
-/** t285: false = a Beekeeper's smoke is between them: in it a bug is only seen from close by (game/veil.ts). */
+/** t286: false = a Beekeeper's smoke is between them: in it a bug is only seen from close by (game/veil.ts). */
 export const seen = (e: Enemy, from: Vec) => !e.veil || dist2(e, from) <= e.veil;
 
 export function inRange(enemies: Enemy[], origin: Vec, range: number, f: TargetFilter): Enemy[] {

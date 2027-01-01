@@ -1,4 +1,4 @@
-// t285: the thick heart of the Beekeeper's smoke in first person: a bank of billows as high as a house, lit from above, that stands on the ground
+// t286: the thick heart of the Beekeeper's smoke in first person: a bank of billows as high as a house, lit from above, that stands on the ground
 // and hides the bugs in it. One instanced draw, back to front, and no download (render/billow.ts). Rules: game/veil.ts.
 import * as THREE from 'three';
 import type { Game } from '../game/Game';

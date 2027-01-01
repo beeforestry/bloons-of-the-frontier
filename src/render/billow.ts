@@ -1,4 +1,4 @@
-// t285: billows of thick smoke, made in code (no download): a heap of round heads, lit from one side, with an edge that frays. Used for the
+// t286: billows of thick smoke, made in code (no download): a heap of round heads, lit from one side, with an edge that frays. Used for the
 // heart of the Beekeeper's cloud on the map (lit by the map's sun) and in first person (lit from above).
 import type { Game } from '../game/Game';
 type RGB = [number, number, number];

@@ -910,7 +910,7 @@ An armoured armadillo of the hive that ducks behind his shell when shot from the
 - Co-op: the host says when he curls up, where he rolls and when he stops (`rol` in `Sync.ts`); guests roll him along the same line and hurt nobody.
 - Test, no browser needed: `npm run test:armadillo` (every mode, on both maps; `SEED=2` for other dice).
 
-### The Beekeeper's smoke hides bugs (t285)
+### The Beekeeper's smoke hides bugs (t286)
 Every puff of his smoke has a thick heart, and bugs on the ground inside it are hidden from towers, troops and AI squadmates until it clears. Rules and numbers: `src/game/veil.ts` (`VEIL`).
 - **Size and time**: 150 px on the lanes, 10 m in survival, 13 m from a Beekeeper somebody plays; it hides for about 4 s and is gone after 6. He keeps two at most, and puffs laid on top of each other count as one.
 - **What to do about it**: shoot the Beekeeper (his own smoke never hides him), blow the cloud away (every explosion takes 1.5 s off it, two or three clear it), or stand close (70 px, 7 m: from there a bug is seen). Bosses, balloons, flyers and bugs at the gate are never hidden. Blasts, pools, spikes, lightning, a Repeater's fixed lane and a person who aims by eye still hit whoever is in there.

@@ -1,4 +1,4 @@
-// t285, without a browser: the Beekeeper's smoke hides bugs, in every mode. npm run test:smoke      other dice: SEED=2
+// t286, without a browser: the Beekeeper's smoke hides bugs, in every mode. npm run test:smoke      other dice: SEED=2
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/Game';
 import { VEIL } from '../src/game/veil';

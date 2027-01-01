@@ -258,7 +258,7 @@ export class Brain {
       const air = !!u.t(g).weapon.antiAir || !!u.t(g).weapon.hitsAir;
       const near = this.threats(u, R);
       for (const { e, d } of near) {
-        if ((e.data.flying && !air) || !seen(e, u)) continue; // (t285: nobody fires blind into the Beekeeper's smoke)
+        if ((e.data.flying && !air) || !seen(e, u)) continue; // (t286: nobody fires blind into the Beekeeper's smoke)
         let s = d; if (e === this.target) s -= this.px(3); if (e.hp < e.maxHp * 0.35) s -= this.px(2);
         if (fallen) s += D(e, fallen) * 0.5; if (e.data.flying) s += this.px(2); if ((e.data.vine === 'wall' || e.data.nest) && d > this.px(2)) s += this.px(9); // t244: a barrier only when it is in the way; t251: a nest when nothing closer bites
         if (s >= bs) continue; if (++looked > 8) break;
