@@ -4,6 +4,7 @@
 // recycled; a global cap (lower on mobile / low quality) and a load governor keep it cheap.
 import { spins } from '../game/wings';
 import { topples } from '../game/armaMind';
+import { ownDeath } from '../game/bossFall';
 import type { DeathCause, DeathEvent } from '../systems/Deaths';
 import type { Img } from './sprites';
 
@@ -48,7 +49,7 @@ export class Debris {
     for (const d of deaths) {
       if (d.seq <= this.cursor) continue;
       this.cursor = d.seq;
-      if (!inView(d.x, d.y) || d.id === 'rift_carrier' || d.id === 'mirror' || spins(d) || topples(d)) continue; // t267: a gargoyle spins to the ground (game/wings.ts) // t246: a dropship falls as one piece (game/rift.ts)
+      if (!inView(d.x, d.y) || d.id === 'rift_carrier' || d.id === 'mirror' || spins(d) || topples(d) || ownDeath(d)) continue; // t267: a gargoyle spins to the ground (game/wings.ts) // t246: a dropship falls as one piece (game/rift.ts)
       this.spawn(d, src);
     }
     this.cursor = Math.max(this.cursor, seq);

@@ -297,6 +297,11 @@ body.role-invader #tower-cards, body.role-invader #faction-tabs, body.role-invad
 .vs-card .ic, .vs-spell .ic { grid-row: span 2; font-size: 22px; }
 .vs-card b, .vs-spell b { font-size: 12px; } .vs-card em, .vs-spell em { font-style: normal; color: #ffd24a; font-size: 12px; font-weight: 800; }
 .vs-card small { grid-column: 2 / 4; color: #9fb0c2; font-size: 10px; }
+/* t283: Early Brood, income from attacks sent early */
+#vs-panel .brood { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin: 6px 0; padding: 5px 9px 8px; background: #11161c; border: 2px solid #0b0e12; border-radius: 8px; overflow: hidden; font-size: 12px; font-weight: 700; }
+#vs-panel .brood b { color: #b8f06a; } #vs-panel .brood small { grid-column: 1 / 3; color: #9fb0c2; font-size: 10px; font-weight: 400; } #vs-panel .brood i { position: absolute; left: 0; bottom: 0; height: 3px; background: #b8f06a; transition: width .4s; }
+#vs-panel .brood.up { border-color: #b8f06a; } #vs-panel .brood.up small { color: #d8ffa0; font-weight: 700; }
+.vs-card small { grid-column: 2 / 3; } .vs-card .gain { grid-column: 3; grid-row: 2; text-decoration: none; white-space: nowrap; color: #b8f06a; font-size: 10px; font-weight: 800; align-self: end; } #mp-bar .brood { font-style: normal; color: #b8f06a; }
 .vs-card.major { border-left-color: #ff4a4a; }
 .vs-card.poor, .vs-spell.cool { opacity: 0.45; }
 .vs-spell { border-left-color: #7fe8ff; } .vs-spell.armed { border-color: #ffd24a; box-shadow: 0 0 12px #ffd24a; }
