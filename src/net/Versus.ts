@@ -27,6 +27,7 @@ export const CARDS: Card[] = [
   { id: 'boss', name: 'Boss', icon: '💀', cost: 95, desc: 'Bile Titan + Sky Colossus (BOSS: telegraphed)', spawn: [['bile_titan', 1], ['moab', 1]], gap: 2.5, major: true },
   { id: 'eco', name: 'Hive Supply', icon: '🧬', cost: 30, desc: '+0.4 Threat Energy / s (max 5)', eco: 0.4 },
 ];
+const ECO = CARDS.find((c) => c.eco)!.eco!;
 export interface Spell { id: 'emp' | 'surge' | 'smoke'; name: string; icon: string; cd: number; desc: string; radius?: number }
 export const SPELLS: Spell[] = [
   { id: 'emp', name: 'EMP Jammer', icon: '⚡', cd: 25, desc: 'Disable one tower for 5 s' },
@@ -34,8 +35,15 @@ export const SPELLS: Spell[] = [
   { id: 'smoke', name: 'Smoke Screen', icon: '🌫', cd: 40, desc: 'Enemies in an area are untargetable for 3 s', radius: 170 },
 ];
 export const TE_MAX = 100, TE_BASE = 1.6, ECO_MAX = 5, TELEGRAPH_S = 2;
+/** t283, Early Brood: every attack sent raises the invader's income for the rest of the match: `k` Threat Energy a second for each one it cost, all of that at the start and
+ *  less by the second, down to nothing when the time is up; never more than `max` in all. Energy spent on Hive Supply (0.4 for 30) still grows the hive eleven times as fast, but it hurts nobody. */
+export const BROOD = { k: 0.0012, max: 0.6 } as const;
+/** What sending this card now would add to the income (TE/s). */
+export function broodGain(s: Pick<VersusState, 'timer' | 'total' | 'phase' | 'brood'>, c: Card): number {
+  if (!c.spawn || s.phase !== 'battle' || !(s.total > 0)) return 0; return Math.max(0, Math.min(c.cost * BROOD.k * Math.max(0, Math.min(1, s.timer / s.total)), BROOD.max - (s.brood ?? 0)));
+}
 
-export interface VersusState { te: number; regen: number; eco: number; timer: number; total: number; phase: 'battle' | 'push' | 'done'; cd: Record<string, number>; inv: number; def: number; winner: 'defender' | 'invader' | null; played: number }
+export interface VersusState { te: number; regen: number; eco: number; /** t283: income from attacks already sent (TE/s) */ brood: number; timer: number; total: number; phase: 'battle' | 'push' | 'done'; cd: Record<string, number>; inv: number; def: number; winner: 'defender' | 'invader' | null; played: number }
 
 export class Versus {
   s: VersusState;
@@ -45,7 +53,7 @@ export class Versus {
   /** Event sink (host broadcasts to clients). */
   emit: (ev: Record<string, unknown>) => void = () => {};
   constructor(matchSeconds: number, inv: number, def: number) {
-    this.s = { te: 30, regen: TE_BASE, eco: 0, timer: matchSeconds, total: matchSeconds, phase: 'battle', cd: { emp: 0, surge: 0, smoke: 0 }, inv, def, winner: null, played: 0 };
+    this.s = { te: 30, regen: TE_BASE, eco: 0, brood: 0, timer: matchSeconds, total: matchSeconds, phase: 'battle', cd: { emp: 0, surge: 0, smoke: 0 }, inv, def, winner: null, played: 0 };
   }
   /** Card HP grows over the match so late cards stay relevant vs upgraded towers. */
   hpMul() { const el = this.s.total - Math.max(0, this.s.timer); return 1 + el / 150; }
@@ -57,8 +65,9 @@ export class Versus {
     if (this.s.te < c.cost) return `Need ${c.cost} Threat Energy`;
     if (c.eco && this.s.eco >= ECO_MAX) return 'Hive Supply maxed';
     if (c.vine) { const no = this.vine(g, c.vine, Math.max(0, Math.min(g.paths.length - 1, lane))); if (no) return no; }
-    this.s.te -= c.cost; this.s.played++; if (c.vine) return null;
-    if (c.eco) { this.s.eco++; this.s.regen = TE_BASE + this.s.eco * c.eco; g.toast(`Invader grew the hive: +${c.eco} TE/s`, '#d86bff'); return null; }
+    this.s.te -= c.cost; this.s.played++; if (c.vine) return null; this.s.brood += broodGain(this.s, c);
+    if (c.eco) this.s.eco++; this.s.regen = TE_BASE + this.s.eco * ECO + this.s.brood;
+    if (c.eco) { g.toast(`Invader grew the hive: +${c.eco} TE/s`, '#d86bff'); return null; }
     lane = Math.max(0, Math.min(g.paths.length - 1, lane));
     const delay = c.major ? TELEGRAPH_S : 0;
     if (c.major) this.telegraph(g, lane, c.name);

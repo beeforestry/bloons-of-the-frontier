@@ -2,6 +2,7 @@
 // RENDERER: draws the world onto a 2D canvas. Read-only view of Game.
 // Tier visuals: a distinct painted sprite per tier + scale + glow ring + tier pips.
 // =============================================================================
+import { BEAT_VOICE, BossFalls, FALL, FALL_M, bossAt, fallArt, type Beat, type BossFall } from '../game/bossFall'; import { beat2d, trail2d } from './bossFallFx';
 import { GroundDetail2D } from './groundDetail2d';
 import { resolveGfx } from '../ui/gfx';
 import { MAP_TINT } from '../data/daytime';
@@ -293,6 +294,7 @@ export class Renderer {
     this.debris.heavy = mob || this.quality >= 2 || g.enemies.length > DEATH_TUNE.heavyFoes;
     this.debris.consume(g.deaths, g.deathSeq, this.dsrc, (x, y) => this.inView(x, y, 120));
     this.falls.take(g.deaths, g.deathSeq, (x, y) => standH(g.map, x, y), g.time).forEach((f) => { if (this.inView(f.x, f.y, 60)) g.noise('c_wingfall', f.x, f.y, { lift: 4 }); }); this.falls.step(gdt, (f) => this.fallLands(f)); // t267
+    this.downs.take(g.deaths, g.deathSeq, (d) => { const B = BUGS[FALL[d.id].sprite]; return FALL[d.id].air ? (B.fly + 5) * FALL_M / (B.ppu ?? 20) : 0; }, g.time); this.downs.step(gdt, (f, b) => this.downBeat(f, b)); // t282
     this.debris.update(gdt);
     this.debris.drawGround(c);
     this.popfx.cap = mob ? 30 : this.quality >= 2 ? 45 : 90;
@@ -314,6 +316,7 @@ export class Renderer {
     for (const e of g.enemies) if (!e.data.flying && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const m of this.armas.fallen(g)) if (this.inView(m.x, m.y, 60)) objs.push({ y: m.y - 8, f: () => this.scaled(m.x, m.y, () => this.armaFall(m)) }); // t269
     for (const m of this.fallen(g)) objs.push({ y: m.e.y, f: () => this.scaled(m.e.x, m.e.y, () => this.kingFall(m)) }); // t266
+    for (const f of this.downs.list) if (this.inView(f.x, f.y, 260)) objs.push({ y: f.kind.air || (f.id === 'boss_leviathan' && f.t < f.kind.move * 0.66) ? f.y + 1e4 : f.y - 10, f: () => this.down(f) }); // t282
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
     this.wreck.drawAir(c); this.cases.over(c, g);
@@ -1031,6 +1034,20 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
   private fallLands(f: Fall) {
     const p = fallPose(f, this.g.map.mpp ?? 0.125); if (!this.inView(p.x, p.y, 120)) return; if (this.g.isWaterAt(p.x, p.y)) this.fx2d.blow(p.x, p.y, 20, 'step', 0.6); else this.fx2d.fell(p.x, p.y, 34, '#5a6cab', this.quality >= 1 ? 0.5 : 1); this.g.noise('squash', p.x, p.y, { rate: 1.25, k: 0.7 });
   }
+  /** t282: a big boss on its way down, and lying there until it sinks away. */
+  private downs = new BossFalls();
+  private down(f: BossFall) {
+    const sp = f.kind.sprite, t = topArt(fallArt(sp)), c = this.ctx, ppu = BUGS[sp].ppu ?? 20, pm = ppu / FALL_M, p = bossAt(f, 1 / (pm * SCALE.sprite)); this.scaled(p.x, p.y, () => {
+      const up = p.h * pm, near = 1 + up * 0.002, y = p.y + (1 - p.k) * 3, K = ppu * near * (0.95 + 0.05 * p.k), sx = p.x + SUN.x * up, sy = y + SUN.y * up; c.save();
+      if (!t) { const was = topArt(sp); if (was) { c.globalAlpha = p.k * Math.max(0, 1 - p.q); this.drawTop(was, 0, p.yaw, p.x, y, this.foeK(sp, was), BUGS[sp].wide, up, 0, undefined, false); } c.restore(); return; } // (its pictures are still on their way)
+      const z = K / t.s.u, n = t.s.c - 1, at = p.q * n, i = Math.min(n, Math.floor(at)), m = this.quality >= 2 ? 0 : at - i; c.globalAlpha = TOP_SHADE * p.k * (up ? 0.85 : 1); this.putTop(c, t, m > 0.5 ? i + 1 : i, p.yaw, sx, sy, z / near, true); c.globalAlpha = p.k; if (p.roll) { c.translate(p.x, y - up * LIFT); c.rotate(p.yaw); c.scale(1, Math.cos(p.roll)); c.rotate(-p.yaw); c.translate(-p.x, up * LIFT - y); }
+      this.putTop(c, t, i, p.yaw, p.x, y - up * LIFT, z); if (m > 0.02 && i < n) { c.globalAlpha = p.k * m; this.putTop(c, t, i + 1, p.yaw, p.x, y - up * LIFT, z); } c.restore();
+    }); if (this.quality < 2) trail2d(this.fx2d, f, p.q, p.x, p.y, p.yaw, ppu * SCALE.sprite, p.h * pm * SCALE.sprite, this.quality ? 0.5 : 1, this.fx2dDt);
+  }
+  private downBeat(f: BossFall, b: Beat) {
+    const u = (BUGS[f.kind.sprite].ppu ?? 20) * SCALE.sprite, p = bossAt(f, FALL_M / u), [dx, dy] = [(Math.cos(p.yaw) * b.x + Math.sin(p.yaw) * b.y) * u, (Math.sin(p.yaw) * b.x - Math.cos(p.yaw) * b.y) * u], x = p.x + dx, y = p.y + dy; if (!this.inView(x, y, 260)) return;
+    beat2d(this.fx2d, f, b, x, y, u, p.h * u / FALL_M, this.quality >= 1 ? 0.5 : 1, this.g.isWaterAt(x, y)); if (b.k === 'thud' || b.k === 'rip' || b.k === 'bile') this.g.shake(b.r * (f.id === 'boss_leviathan' ? 14 : 7)); this.g.noise(BEAT_VOICE[b.k], x, y, { k: Math.min(1, 0.45 + 0.6 * b.r), rate: f.id === 'boss_leviathan' ? 0.8 : 1 });
+  }
   /** One picture cut out of its sheet (the bits a dead bug breaks into). */
   private cutTop(t: TopArt): HTMLCanvasElement { const [x, y, w, h] = t.s.r, b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d')!.drawImage(t.im, x * SMALL, y * SMALL, w * SMALL, h * SMALL, 0, 0, w, h); return Object.assign(b, { src: 'cut:' + t.key }); }
   /** A round glow on the ground under a tower seen from above. */
@@ -1611,6 +1628,7 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
       const B = BUGS[d.sprite]; w = h = B.wide; footY = e.y; const ws = this.ewalk.get(e.uid) ?? { x: e.x, y: e.y, d: 0 }; ws.d += Math.min(40, Math.hypot(e.x - ws.x, e.y - ws.y)); ws.x = e.x; ws.y = e.y; this.ewalk.set(e.uid, ws); if (this.ewalk.size > 3000) this.ewalk.clear();
       const wp = winged(d.id) ? this.wings.pose(e, this.g.time, this.g.map.mpp ?? 0.125, e.ov.alt != null ? standH(this.g.map, e.x, e.y) : 0) : null; // t267
       const go = wp ? (wp.sweep > 0.5 ? 0.1 : wp.beat / TAU) : B.beat ? time * B.beat : isLevi(e) ? e.walked / LEVI.strideM : B.stride ? -ws.d / (B.stride * SCALE.sprite) - (e.blockedBy ? time * 2 : 0) : 0, hang = B.round || !bug || bram, pose = bram ? (e.tossT > 0 ? 1 : 0) : Math.floor((((go % 1) + 1) % 1) * B.poses), a = B.round ? Math.sin(time * 2.3) * 0.08 : this.face(e, e.ang, d.boss ? 5 : 12) + (e.blockedBy ? Math.sin(time * 14) * 0.1 : 0), up = wp ? wp.alt * WING.pxM : B.fly || hang ? B.fly + (hang ? 5 : 0) + Math.sin(time * 3.1) * (d.boss ? 3 : 4) : 0;
+      if (d.id in FALL && above) { const ft = topArt(fallArt(d.sprite)); if (ft) pick(ft, this.foeK(d.sprite, above) * this.sk * this.cam.zoom * this.dpr); } // t282: how it dies, here before it does, and as sharp as it is now
       if (above) { const q = above.s.r, k = this.foeK(d.sprite, above); ey += (q[5] + q[3] / 2) * k - up * LIFT; h = (w + Math.min(w, q[3] * k)) / 2; } // the middle of what you see: bars and domes go round that
       const tk = e.act ? this.atk.step(e, this.g.time, this.fx2dDt) : null, q = tk?.pose, L = w * 0.4, go2 = q ? (q.fwd + q.lean * 0.55 + (q.sx - 1)) * L : 0, X = e.x + Math.cos(a) * go2, Y = e.y + Math.sin(a) * go2; if (tk) this.blowFx(e, tk, a, L); // t257
       if (above && wp) this.drawWing(above, pose, a, e.x - Math.sin(a) * wp.side / (this.g.map.mpp ?? 0.125) / SCALE.sprite, e.y + Math.cos(a) * wp.side / (this.g.map.mpp ?? 0.125) / SCALE.sprite, (e.scaleMul || 1) * this.foeK(d.sprite, above), up, wp, e.hitFlash * 8 * 0.7, e.ally ? '#ff3fd2' : undefined);
