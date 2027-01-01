@@ -1,0 +1,19 @@
+<!-- t272: paints the black dragon's pictures for the map from its own 3D model (src/fps/dragon3d.ts), in topcam.py's view: 70 degrees up, one sun,
+  12 headings. Open through `npx vite` at /art_src/topdown/dragon.html; art_src/topdown/dragon.py saves what window.take() returns and packs the sheet. -->
+<body style="margin:0;background:#000"><script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Dragon3d, partsOf, beat, REST } from '/src/fps/dragon3d.ts';
+const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), g = async (n) => partsOf((await L.loadAsync('/assets/solid/boss_dragon_' + n + '.glb')).scene), tpl = { fly: await g('fly'), stand: await g('stand') };
+const EL = 70 * Math.PI / 180, SIDE = 20 * Math.PI / 180, COT = 0.9, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.8; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; document.body.append(r.domElement);
+const s = new THREE.Scene(), d = new Dragon3d(tpl), lean = new THREE.Group(); s.add(lean); lean.add(d.root); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.55;
+const sun = new THREE.DirectionalLight(0xffeccb, 5.5); sun.position.set(-Math.sin(SIDE), 1 / COT, -Math.cos(SIDE)).multiplyScalar(3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.006; Object.assign(sun.shadow.camera, { left: -1.3, right: 1.3, top: 1.3, bottom: -1.3, near: 0.5, far: 9 }); const fill = new THREE.DirectionalLight(0xb9d2ff, 2.4); fill.position.set(1, 1.4, 2); s.add(sun, fill);
+// the shape of its shadow: everything pressed flat along the sun's rays
+const flat = new THREE.Matrix4().set(1, COT * Math.sin(SIDE), 0, 0, 0, 0, 0, 0, 0, COT * Math.cos(SIDE), 1, 0, 0, 0, 0, 1);
+/** pose 0-5 a wing beat, 6 gliding, 7 standing, 8 standing with its jaws open and wings raised */
+window.pose = (n) => (n < 6 ? { ...REST, ...beat(n / 6), tail: n * 1.05, sway: 0.7 } : n === 6 ? { ...REST, ...beat(0, 0), tail: 1, sway: 0.5 } : n === 7 ? { ...REST, land: 1, flap: -0.35, tip: -0.1, sway: 0.4, tail: 1 } : { ...REST, land: 1, flap: -0.1, tip: 0.1, jaw: 1, fire: 1, sway: 0.5, tail: 2, pitch: 0.1 });
+window.take = (n, heading, size, W, mid) => {
+  r.setSize(size, size); const c = new THREE.OrthographicCamera(-W / 2, W / 2, W / 2, -W / 2, 0.1, 30), up = new THREE.Vector3(0, Math.cos(EL), -Math.sin(EL)); c.position.set(0, Math.sin(EL), Math.cos(EL)).multiplyScalar(8).addScaledVector(up, mid); c.up.copy(up); c.lookAt(up.clone().multiplyScalar(mid));
+  d.set(window.pose(n)); d.root.rotation.y = -heading; lean.matrixAutoUpdate = false; lean.matrix.identity(); lean.matrixWorldNeedsUpdate = true; r.setClearColor(0, 0); s.overrideMaterial = null; r.render(s, c); const a = r.domElement.toDataURL('image/png');
+  const old = []; lean.matrix.copy(flat); lean.matrixWorldNeedsUpdate = true; r.render(s, c); return [a, r.domElement.toDataURL('image/png')];
+}; window.ready = true;
+</script></body>
