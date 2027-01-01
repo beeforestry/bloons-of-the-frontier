@@ -273,7 +273,7 @@ export class Renderer {
     for (const d of g.decals) if (this.inView(d.x, d.y) && !g.craters.at(d.x, d.y)) this.decal(d.x, d.y, d.r, d.ang, d.t); // (where a hole opened, one sees the hole)
     this.cases.level = this.prints.level; this.cases.ground(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1); // t272: spent cartridge cases (over the dark of the night, like the troops: brass catches what light there is)
     this.wreck.light = this.coarse || this.vw < 800 || this.quality >= 2; this.wreck.update(gdt); this.wreck.drawGround(c, g, (x, y, m) => this.inView(x, y, m)); // walls and structures blown apart
-    this.gulls.level = this.prints.level; this.gulls.ground(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1, mix.n); // t276: the gulls' shadows
+    this.gulls.level = this.prints.level; this.gulls.ground(c, g, z, this.cam.zoom, this.vx0, this.vy0, this.vx1, this.vy1, mix.n); // t276: the gulls' shadows
     if ((v.placing && towerById(v.placing).kind === 'farm') || v.selTower?.isFarm) this.gridOverlay(v);
     this.auras(v);
     for (const p of g.pads) if (!p.building) this.pad(p, p === v.selPad);
