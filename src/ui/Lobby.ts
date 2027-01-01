@@ -345,7 +345,7 @@ export class Lobby {
       if (navigator.clipboard?.writeText) navigator.clipboard.writeText(this.link).then(ok, () => { document.execCommand('copy'); ok(); });
       else { document.execCommand('copy'); ok(); }
     };
-    const sh = $('share-link'); if (sh) sh.onclick = () => { navigator.share({ title: 'Balloons of the Frontier', text: `Join my room ${this.code}`, url: this.link }).catch(() => {}); };
+    const sh = $('share-link'); if (sh) sh.onclick = () => { navigator.share({ title: 'Borikén Defense', text: `Join my room ${this.code}`, url: this.link }).catch(() => {}); };
     $('btn-leave')!.onclick = () => { if (this.net?.role === 'host') { this.net.bye(); setTabRoom(null); } const n = this.net; setTimeout(() => { n?.close(); location.href = location.pathname; }, 150); };
     const nm = $('lobby-name') as HTMLInputElement | null; if (nm) {
       const save = () => { if (nm.value.trim() === friends.name) return; friends.name = nm.value; const c = self.card(); if (me) Object.assign(me, c); if (host) this.net?.broadcast({ t: 'lobby', players: this.players, settings: this.settings, code: this.code }); else this.net?.send(0, { t: 'who', who: c }); };

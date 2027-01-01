@@ -31,6 +31,8 @@ const BUILD: Record<LobKind, () => THREE.BufferGeometry> = {
   },
   /** t237: a wasp's acid, with its trail */
   spit: () => mergeGeometries([tint(new THREE.SphereGeometry(0.17, 10, 8).scale(1.4, 1, 1), 0xb8ff3a), tint(new THREE.ConeGeometry(0.11, 1.1, 7).rotateZ(Math.PI / 2).translate(-0.6, 0, 0), 0x7fd022)]),
+  /** t275: the dragon's fireball: a white-hot core (the flames around it are particles) */
+  fire: () => mergeGeometries([tint(new THREE.IcosahedronGeometry(0.42, 2), 0xffd890), tint(new THREE.ConeGeometry(0.34, 1.5, 9).rotateZ(Math.PI / 2).translate(-0.8, 0, 0), 0xff7a1e)]),
   bee: () => mergeGeometries([
     tint(new THREE.SphereGeometry(0.075, 8, 6).scale(1.5, 1, 1), 0xf2b21c), tint(new THREE.CylinderGeometry(0.078, 0.078, 0.03, 8).rotateZ(Math.PI / 2), 0x241a10), tint(new THREE.SphereGeometry(0.05, 7, 5).translate(0.13, 0, 0), 0x241a10),
     tint(new THREE.BoxGeometry(0.07, 0.006, 0.2).rotateX(0.5).translate(0, 0.09, 0.1), 0xf4f8ff), tint(new THREE.BoxGeometry(0.07, 0.006, 0.2).rotateX(-0.5).translate(0, 0.09, -0.1), 0xf4f8ff),
@@ -38,14 +40,14 @@ const BUILD: Record<LobKind, () => THREE.BufferGeometry> = {
 };
 /** t237: the giant's boulder is about 2.4 m across */
 export const ROCK_K = 1.4;
-const CAP: Record<LobKind, number> = { bomb: 24, rock: 6, bee: 40, shell: 24, spit: 24 };
+const CAP: Record<LobKind, number> = { bomb: 24, rock: 6, bee: 40, shell: 24, spit: 24, fire: 12 };
 
 export class Lobs3d {
   private sets = new Map<LobKind, THREE.InstancedMesh>(); private d = new THREE.Object3D(); private dir = new THREE.Vector3();
   constructor(private scene: THREE.Scene) {}
   private set(k: LobKind) {
     let m = this.sets.get(k);
-    if (!m) { m = new THREE.InstancedMesh(BUILD[k](), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: false }), CAP[k]); m.count = 0; m.frustumCulled = false; m.castShadow = k !== 'bee'; m.name = 'lob_' + k; this.sets.set(k, m); this.scene.add(m); }
+    if (!m) { m = new THREE.InstancedMesh(BUILD[k](), k === 'fire' ? new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.4, 1.9, 1.5) }) : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: false }), CAP[k]); m.count = 0; m.frustumCulled = false; m.castShadow = k !== 'bee' && k !== 'fire'; m.name = 'lob_' + k; this.sets.set(k, m); this.scene.add(m); }
     return m;
   }
   sync(lobs: Lob[], S: number, time: number) {

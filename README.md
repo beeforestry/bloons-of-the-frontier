@@ -1,4 +1,6 @@
-# Bloons of the Frontier (v2, browser)
+# Borikén Defense
+
+Formerly "Balloons of the Frontier". The repository, the web address and the keys under which saves, settings and online rooms are kept (`bof.*`, `bof-frontier-`) keep the old name on purpose, so links, saves and matches go on working.
 
 **▶ Play:** https://beeforestry.github.io/bloons-of-the-frontier/
 
@@ -19,6 +21,13 @@ towers, farm Credits, and use a Farmhand worker to **Organize Farms** into a tig
 **Stack:** Vite 5, TypeScript (strict), plain Canvas 2D for the map, DOM/CSS for the UI. There is no runtime dependency.
 `npm run build` writes a static `dist/` that works from any path (`base: './'`), so it can be dropped into any static host. Serve it over http(s), e.g. `npx serve dist` or `python3 -m http.server -d dist`. For a double-click build, `npm run single` packs everything (JS, CSS, art, fonts) into one self-contained HTML that runs from `file://`.
 GitHub Pages: the live site is served from the `gh-pages` branch (a `BASE=/bloons-of-the-frontier/ npm run build` of `dist/`). An Actions workflow that does this on every push is ready in `docs/pages-workflow.yml`: move it to `.github/workflows/` to switch Pages to "GitHub Actions" (pushing workflow files needs a token with the `workflow` scope).
+
+## Title screen and main menu (t277, t281)
+
+- One calm picture: a monkey in a straw pava on El Cañuelo's old wall with a lantern and a balloon, El Morro across the water. The name hangs in the sky and the buttons are painted boards on ropes.
+- `index.html` (`#menu`), `src/ui/mainMenu.ts` (title, glitter on the sea, drifting clouds, petals, balloons to pop), `src/ui/menu.css` (all its looks; `--wt` is where the wall's top edge stands on the screen). Without WebGL, on a slow device or with reduced motion it is a still picture.
+- Art: `sh art_src/menu/all.sh <folder>` makes it from the game's own models. A changed picture needs a new file name.
+- The title shows once per visit, never on an invitation or direct link; `?title` always shows it. Test: `npm run test:title`.
 
 ## Run
 ```bash
@@ -287,6 +296,16 @@ Hit rate of the aimed (centre) shot in the `tests/aim_sim.py` sim: El Morro 90.9
 
 ## How the Hive Gargoyle flies and falls (t267)
 Drawings only; where it is and what it hits is decided in `Enemy.ts` (lanes) and `overrun/wasps.ts` (survival). `src/game/wings.ts` reads how it moves and says how it leans, pitches, beats and sweeps its wings back in a dive; the map (`Renderer.drawWing`) and first person (`src/fps/wings3d.ts`) ask the same code, so a guest sees what the host sees. Shot, burnt or shocked, it loses the wings of one side, spins to the ground and lies on its back for a few seconds; blown up or frozen, it breaks into pieces as before. Check: `npm run test:wings`.
+
+## How the big bosses die (t282)
+Drawings only: the boss is dead, paid for and out of the way the moment its health is gone. Seven of them go down their own way: the Bile Titan swells and bursts until only the hide is left, the Scarab Walker rolls onto its back and folds its legs, the Zeppelin is let go like a party balloon and flops down empty, the Sky Colossus breaks in two, the Dreadnought drops to its knees and falls on its face, the Weaver curls up like a dead spider, and the Leviathan loses one leg after another and crashes down (it crushes nobody). The Worm King, the dragons and the gargoyle have theirs elsewhere.
+- `src/game/bossFall.ts` is the one place for it: `FALL` holds how long each moves and lies, its moments (dust, bile, fire, sounds) and `warp`, a function that bends the body. In Tower Defense a blimp that bursts only loses a layer, and that counts too.
+- **Map**: 14 pictures in 6 headings per boss, made with the same function: `art_src/topdown/fallen.py` (`build`, `warp`, `shoot`, `pack`). After a change to a `warp`, do the last three again. They load when that boss first appears: 200 to 340 KB each, 260 to 430 KB more if you are zoomed in. `src/render/bossFallFx.ts` has what flies off.
+- **First person**: `src/fps/bossFall3d.ts` bends the boss's own model with it, a few points each frame, so nothing is downloaded. `near` in `FALL` is for models built another way than the map's.
+- Check: `npm run test:bossfall`.
+
+## Early Brood, income from early attacks in 1v1 Versus (t283)
+Every attack the invader sends also raises their Threat Energy income for the rest of the match: by 0.0012 a second for each point it cost at the start, less by the second, nothing when the time is up, and never more than 0.6 in all (`BROOD` in `src/net/Versus.ts`). Each card says what it would add right now. Somebody who attacks all match long can send about a quarter more than before (8 minutes), somebody who waits gets little; Hive Supply still grows the hive much faster, but hurts nobody, and barriers and paths add nothing. The defender sees the invader's gain on their name and is paid for what they shoot, as always. Only the host counts. Check: `npm run test:versus`.
 
 ## Pick a bonus (t268)
 In Tower Defense, alone or in co-op, every fifth cleared wave puts three small bonuses on the table: one for the towers, one for the troops and the HQ, one for money. Whatever you take lasts for the rest of the match. Nothing waits for it, and a pick you put off stays there. In co-op the team shares it and the first to choose decides. Numbers and texts: `PICK` and `PICKS` in `src/systems/Picks.ts`; cards: `src/ui/PickBonus.ts`. Saved with the match (`pb`). Not in Versus or survival. Check: `npm run test:picks`.
@@ -906,6 +925,41 @@ The black dragon's young, in tower defence from wave 11 on and in a third of the
 - **Ironscale**: 170 health, a 60 point shield and plates (40% less from light shots); slow.
 - **Looks**: the light flying model of Cinderwyrm in other colours (`look` of `Dragon3d`), kept and used again when one dies. Map pictures: `node art_src/topdown/dragon.mjs OUT URL wyrm_scout`, then `dragon.py`.
 - Test: `npm run test:dragon`, `tests/e2e_dragon.mjs young youngfp`.
+
+### The black dragon in survival (t275)
+`src/overrun/dragons.ts`, numbers in `HUNT` (`src/game/dragon.ts`). Cinderwyrm takes its turn among the survival bosses (`BOSS_ROTA`) and is one of the bosses a fallen or hive player can become.
+- **Flight**: like the Zeppelin (`Powers.fly`): forward is where you look, Space / C up and down, Shift flat out. AI dragons circle about 17 m off, 9 m over your head.
+- **Fireball** (click), **Fire breath** (Q / 1): a 26 m strip, marked first; walls give cover. **Roar** (R / 2): turrets within 20 m stop for 2.6 s, people stagger, three Cinder Scouts come (six at most). **Crash landing** (F / 3): on the spot you point at; what stands within 8 m is crushed. AI dragons stay down for a sweep of fire, and every hit counts 1.5 times while they stand.
+- **Its young** join the horde later in a match (scouts from a quarter of the way in, spitters and Ironscales after that), at most eight at once, four when a phone hosts.
+- Online the host begins every state and decides every hit; guests are told (`'drg'`) and play the same clock.
+- Test: `npm run test:dragonsurvival`, `tests/e2e_monster.mjs dragon dragonai`.
+
+### Sea reflections (t278)
+Planar reflections (`src/fps/seaMirror.ts`): the walls, palms, ships, towers and dragons over the sea are drawn once more from below the surface into a small picture, and the waves lay it over the sky they already mirror. Graphics menu: *Sea reflections*, on with High (0.4 of the resolution, every second frame) and Ultra (0.6, every frame). It only runs with water within about 100 m in view, reuses the shadows on screen, and leaves out what is too small or too far inland to show (El Morro: 753 draw calls down to 110 to 190). Medium, Low and phones on Auto keep the sky-only sea.
+
+### Gulls (t276)
+Flocks of gulls follow the coast of El Morro and Isla de Cabras, gliding, beating their wings and circling, with their shadows on the sea and the ground below. Something that blows up near them sends them off in all directions; within half a minute they have found together again and keep away from that stretch for a while. Only to look at: nothing is sent, saved or asked about them, they have their own dice, and every screen flies its own.
+- **How many**: four flocks, 27 to 38 birds (three flocks, 13 to 18, on a phone). At night they are at their roosts, and come back in from the sea at dawn. Numbers in `GULL` (`src/game/gulls.ts`).
+- **What scares them**: every `boom`, `boom_fire` and `blast` that goes through `Game.fx`, and the nuke. One with a radius under 13 px (1.6 m) doesn't.
+- **One gull for both views**: its shape, feathers and wing beat are code, `src/game/gullPose.ts`. The map (`src/render/gullArt.ts`, `gullsFx.ts`) paints 72 small pictures of it, one a frame at the start of a match; first person (`src/fps/gulls3d.ts`) draws all birds in one call and their shadows in another. Nothing to download. `bend` is written twice, once in TypeScript and once for the graphics card: change both.
+- Test, no browser needed: `npm run test:gulls`.
+
+### Dust, splashes and shadows of flyers (t277)
+`src/fps/stepDust.ts`: every step, wheel and tread in first person kicks up what it stands on (sand, earth, a little from grass and paving), wading throws water, and dragons, blimps and helicopters low over the ground blow a ring of dust or spray outward. Damp ground after the rain keeps most of the dust down. Graphics menu: *Dust and splashes* (off on Low). It uses the particles and caps of `vfx3d.ts` and has a budget of its own, so a horde costs no more than a few walkers.
+The sun's sharp shadows reach about 20 m; whatever flies further off now gets a soft dark patch on the ground, pushed away from the sun by its height (`mobShade.ts`), so you can tell where it is.
+- Test: `tests/e2e_steps.mjs [tropical|morro]`.
+
+### Mist and lantern light in the air (t279)
+`src/fps/mist.ts`, drawn by the camera pass (`cinePass.ts`) at half size on High and Ultra, and joined to the picture by depth so it doesn't bleed over edges. Graphics menu: *Mist and lantern light*; it needs *Ambient occlusion*, whose depth picture it reads.
+- Mist: 10 steps through height fog with drifting noise. It lies in the low ground by the sea and in a sheet over the ground you stand on, thick after sunrise, gone at noon, back after sunset (`mistAt`). At least `MIST.clear` (58 %) of whatever is behind it always comes through, so nobody hides in it.
+- Lamps: the light the 8 nearest lamps scatter into the air, in closed form, so walls and towers cut it off without extra steps.
+- Not in El Morro's undead rounds, which have their own fog. Test: `tests/e2e_mist.mjs [tropical|morro]`.
+
+### Film looks (t280)
+Graphics menu, *Camera*: *Film look* (Natural, Blockbuster, Postcard, Old film, War film). `src/fps/lut.ts` works out a 256 x 16 colour lookup table per look, and the last pass reads it after ACES and the hour's own grade. Natural reads nothing. High and Ultra only: Medium and Low have no such pass. Test: `tests/e2e_looks.mjs`.
+
+### Puddles that mirror the world (t281)
+Puddles already showed the photographed sky; now walls, towers, hills and whoever stands by them are in there too (screen-space reflections, High and Ultra; Graphics menu: *Puddle reflections*). `groundTex.ts` writes how much of a puddle a pixel is into the picture's alpha, and `cinePass.ts` walks a ray through the depth picture from those pixels only. What is off the screen can't be mirrored: the sky stays there. Needs *Ambient occlusion* for the depth picture. Test: `tests/e2e_puddles.mjs [morro|tropical]`.
 
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.

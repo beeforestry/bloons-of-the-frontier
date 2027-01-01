@@ -29,7 +29,7 @@ const ACT: Record<ActKind, Voice | null> = {
   bite: 'h_bite', claws: 'h_claws', gore: 'h_gore', punch: 'h_punch', arms: 'h_arms', maul: 'h_maul', stab: 'h_stab', club: 'h_club', feed: 'h_feed', fangs: 'h_fangs', bomb: 'h_bomb',
   skitter: 'h_skitter', pounce: 'h_pounce', charge: 'h_charge', roll: 'h_curl', lay: 'h_lay', hatch: 'h_hatch', smoke: 'h_smoke', mend: 'h_mend', bees: 'h_bees', wall: null, road: null, // (the vines make their own noise where they grow: game/vines.ts)
   acid: 'h_acid', rain: 'h_rain', laser: 'h_laser', sweep: 'h_sweep', smash: 'h_smash', throw: 'h_throw', split: 'h_split', rings: 'h_rings', web: 'h_web', storm: 'h_storm', lash: 'h_lash', shed: 'h_shed', erupt: 'h_erupt',
-  carpet: 'h_carpet', drop: 'h_drop', bombs: 'h_bombs', ram: 'h_ram',
+  carpet: 'h_carpet', drop: 'h_drop', bombs: 'h_bombs', ram: 'h_ram', fireball: 'h_flame', flame: 'roar_dead', roar: 'roar_giant', slam: 'roar', // (t275)
 };
 /** What monster `id` does, heard. */
 export const actVoice = (id: string, k: ActKind): Voice | null => (k === 'bite' ? biteVoice(id) : ACT[k]);

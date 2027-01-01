@@ -58,6 +58,11 @@ const MOVES: Partial<Record<ActKind, Move>> = {
   lash: { go: [[0.6, 0, {}]] }, shed: { go: [[0.6, 0, {}]] }, erupt: { go: [[0.8, 0, {}]] },
   carpet: { go: [[0.1, 0, { pitch: 0.12 }], [1.4, 0, { pitch: 0.1 }], [1.9, 0, {}]], shake: { hz: 4.17, till: 1.45, p: { up: 0.16, sy: 0.025 } } },
   drop: { wind: [[1, 0, { sy: 0.94, sx: 1.03 }]], go: [[0.1, 2, { up: 0.5, sy: 1.1, sx: 0.96 }], [0.32, 0, { up: -0.1, sy: 0.97 }], [0.6, 0, {}]] },
+  // t275: the black dragon (its own model moves by its state, dragons3d.ts; these are for its picture)
+  fireball: { go: [[0.06, 2, { front: 0.3, pitch: 0.1 }], [0.2, 0, { front: -0.08 }], [0.42, 0, {}]] },
+  flame: { wind: [[1, 0, { front: -0.16, pitch: -0.1 }]], go: [[0.1, 2, { front: 0.3, pitch: 0.14 }], [1.4, 0, { front: 0.24, pitch: 0.1 }], [1.8, 0, {}]] },
+  roar: { wind: [[1, 0, { front: -0.1, pitch: 0.08 }]], go: [[0.1, 2, { up: 0.3, pitch: -0.2 }], [0.9, 0, { up: 0.24, pitch: -0.16 }], [1.3, 0, {}]] },
+  slam: { wind: [[1, 0, { up: 0.2, pitch: -0.06 }]], go: [[0.1, 2, { up: -0.3, sy: 0.85, pitch: 0.1 }], [0.5, 0, { up: -0.1 }], [0.9, 0, {}]] },
   bombs: { wind: [[1, 0, { pitch: 0.1, sy: 0.95 }]], go: [[0.08, 2, { up: 0.34, pitch: 0.06 }], [1.45, 0, { up: 0.3, pitch: 0.04 }], [1.9, 0, {}]], shake: { hz: 5.5, till: 1.45, p: { roll: 0.13, up: 0.1 } } },
 };
 /** Gathered for the next plain hit, while it keeps hitting. */

@@ -9,6 +9,7 @@ import { ELEM_TUNE } from './systems/Elements';
 import { canSee, blockers as losBlockers } from './systems/LineOfSight';
 import './style.css';
 import './ui/polish.css';
+import { startMenu, menuSfx } from './ui/mainMenu';
 import { steadyPage, guardMatch } from './ui/phone';
 import { startBack, backArmed } from './ui/back';
 import { showLoading } from './ui/loading';
@@ -27,7 +28,6 @@ import { DEATH_TUNE } from './systems/Deaths';
 import { pickTarget } from './systems/TargetingSystem';
 import { dist } from './core/math';
 import type { AbilityId, Formation, Stance, TargetingMode, Vec } from './core/types';
-import { Sfx } from './audio/Sfx';
 import { get2dSfxDiagnostics, playEnemyDeath, playGameCue, reset2dSfxDiagnostics, set2dSfxSettings, unlock2dSfx, type EnemyDeathSound, type GameCue } from './audio/sfx2d';
 import type { Squad } from './entities/Unit';
 import type { Garrisonable } from './entities/Garrison';
@@ -118,9 +118,9 @@ async function boot() {
   if (sv) {
     const m = resolveMap(sv.map), d = DIFFICULTIES.find((x) => x.id === sv.diff);
     const box = document.createElement('div'); box.id = 'continue-box'; box.className = 'continue-box';
-    box.innerHTML = `<button id="btn-continue" class="btn continue">▶ Continue <b>${m.name}</b> · ${d?.icon ?? ''} ${d?.name ?? sv.diff} · Wave ${sv.wave + 1} · ❤ ${sv.hq} · ¢${sv.credits}</button>
-      <button id="btn-discard" class="btn small" title="Delete this save">✕</button>
-      <div class="cont-hint">Autosaved ${new Date(sv.at).toLocaleString()} · single player only — co-op and versus matches are not saved</div>`;
+    box.innerHTML = `<button id="btn-continue" class="btn continue" type="button"><b>Continue</b><span>${m.name.split(',')[0]} · ${d?.name ?? sv.diff} · Wave ${sv.wave + 1}</span></button>
+      <button id="btn-discard" class="btn small" type="button" title="Delete this save" aria-label="Delete this save">✕</button>
+      <div class="cont-hint">Autosaved ${new Date(sv.at).toLocaleString()} · single player only, co-op and versus matches are not saved</div>`;
     document.getElementById('continue-slot')!.appendChild(box);
     document.getElementById('btn-continue')!.onclick = () => start(sv.map, sv.diff, false, undefined, sv);
     document.getElementById('btn-discard')!.onclick = () => { if (window.confirm('Delete your saved tower defense match?')) { clearSave(); box.remove(); } };
@@ -134,6 +134,7 @@ async function boot() {
   friends.doing = () => lob.net && lob.code ? { at: 'lobby', mode: modeName(lob.settings), map: mapOf(lob.settings.map), far: '', room: lob.code, n: lob.players.length, max: maxSeats(lob.settings.mode) } : { at: 'menu', mode: '', map: '', far: '', room: '', n: 0, max: 0 };
   setupFriends({ join: (r) => lob.joinFriend(r), canJoin: () => lob.idle, room: () => (lob.net ? lob.code : '') }, side);
   const q = qs.get('map'), again = qs.has('room') ? null : takeAgain(); // t212: "Play again" on a survival end screen
+  startMenu(!!again || !!q || qs.has('room') || qs.has('mission') || qs.has('friend')); // t277
   if (again) { const map = resolveMapId(again.map); start(map, 'medium', false, undefined, undefined, { ...again, map }); return; }
   if (qs.get('mission') === 'last-signal' && !qs.has('room')) {
     const map = resolveMapId(q ?? 'morro');
@@ -182,7 +183,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   const view: ViewState = { placing: null, deploying: null, hoverCell: null, mouse: null, selTower: null, selSquad: null, selBuilding: null, selPad: null, power: null, rallyFor: null,
     selSquads: [], box: null, boxMode: false, queueMode: false, patrolMode: false, patrolPts: [], showFps: false };
   // WebAudio SFX (unlocked on first input); the counter lets the e2e verify cues fire headless.
-  const sfx = new Sfx(), sfxCount: Record<string, number> = {};
+  const sfx = menuSfx, sfxCount: Record<string, number> = {};
   // 2026-11-24: world sounds with a position (pops, blasts, zaps) play positionally while in first person
   const SFX3D = new Set<string>(['pop', 'splat', 'explosion', 'smash', 'zap', 'boss', 'mac', 'laser', 'hypno', 'emp', 'fuse']);
   g.sfxHook = (n, x, y) => {

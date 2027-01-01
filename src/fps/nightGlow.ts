@@ -112,6 +112,13 @@ export class NightGlow {
     if (this.light) for (const o of this.light.children) if (o.name.startsWith('glow-')) o.visible = k > 0.005;
     for (const f of this.follow) { f.o.visible = k > 0.005; if (f.o.visible) f.f(dt, k); }
   }
+  private near: GlowLamp[] = [];
+  /** The `n` lamps nearest to the eye that hang within 120 m, and how brightly they burn. */
+  around(eye: THREE.Vector3, n: number): { k: number; l: { p: THREE.Vector3; power: number }[] } {
+    const k = this.u.uK.value; if (k < 0.01) return { k: 0, l: [] }; const d = (l: GlowLamp) => l.p.distanceToSquared(eye);
+    this.near = this.lamps.filter((l) => !this.gone.has(l) && d(l) < 14400).sort((a, b) => d(a) - d(b)).slice(0, n); const last = this.near.length === n ? Math.sqrt(d(this.near[n - 1])) : 120;
+    return { k, l: this.near.map((l) => ({ p: l.p, power: (l.power ?? 1) * THREE.MathUtils.clamp((last - Math.sqrt(d(l))) / (last * 0.2), 0, 1) })) }; // (the furthest fades, so none pops in)
+  }
   get stats() { return { lamps: this.lamps.length - this.gone.size, k: +this.u.uK.value.toFixed(2), draws: this.light?.children.filter((o) => o.visible).length ?? 0 }; }
   dispose() { this.drop(); for (const m of this.mats) m.dispose(); for (const m of [this.glass, this.wood, this.iron]) m.dispose(); this.group.removeFromParent(); }
 }

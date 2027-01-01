@@ -172,8 +172,10 @@ export class AttackFx {
   private bay(b: Body, n: number) { const y = b.y - b.H * 0.5, k = Math.max(1, b.L * 0.3); for (let i = this.v.many(n + 3); i > 0; i--) { const a = R() * TAU, c = Math.cos(a), s = Math.sin(a); this.puff(b.x + c * 0.4 * k, y, b.z + s * 0.4 * k, [0.8, 0.78, 0.74], 0.4 * k, 1.5 * k, 0.9, 0.5, c * 2 * k, -1.2, s * 2 * k); } this.glow(b.x, y, b.z, [1, 0.7, 0.35], 0.5 * k, 1.6 * k, 0.12, 0.45); }
 
   /** What something thrown leaves behind it in the air: `n` = pieces a second. */
-  trail(k: 'rock' | 'bomb' | 'spit' | 'shell' | 'bee', x: number, y: number, z: number, dt: number) {
-    if (k === 'bee' || k === 'shell') return; if (R() > dt * (k === 'rock' ? 40 : 26) * (this.v.tier === 'low' ? 0.4 : 1)) return;
+  trail(k: 'rock' | 'bomb' | 'spit' | 'shell' | 'bee' | 'fire', x: number, y: number, z: number, dt: number) {
+    if (k === 'bee' || k === 'shell') return;
+    if (k === 'fire') { const low = this.v.tier === 'low', one = (x1: number, y1: number, z1: number) => this.v.emit('fire', { x: x1, y: y1, z: z1, vx: (R() - 0.5) * 1.5, vy: 0.6 + R(), vz: (R() - 0.5) * 1.5, life: 0.28 + R() * 0.2, s0: 1.3, s1: 0.5, rot: R() * TAU, spin: (R() - 0.5) * 6, a: 0.9 }); for (let i = this.v.many(Math.min(6, Math.ceil(dt * (low ? 40 : 90)))); i > 0; i--) one(x + (R() - 0.5) * 0.7, y + (R() - 0.5) * 0.7, z + (R() - 0.5) * 0.7); return; } // t275
+    if (R() > dt * (k === 'rock' ? 40 : 26) * (this.v.tier === 'low' ? 0.4 : 1)) return;
     if (k === 'rock') { this.puff(x + (R() - 0.5), y + (R() - 0.5), z + (R() - 0.5), DUST, 0.6, 1.5, 0.75, 0.34, 0, 0, 0); this.drops(x, y, z, 1, EARTH, 0, 0, 0, 2.4, 0.1, 0.8, 12); }
     else if (k === 'bomb') this.puff(x, y + 0.3, z, [0.3, 0.29, 0.29], 0.16, 0.6, 0.6, 0.4, 0, 0.2, 0);
     else this.drops(x, y, z, 1, ACID, 0, 0, 0, 0.8, 0.07, 0.6);

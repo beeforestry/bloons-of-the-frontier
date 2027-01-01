@@ -5,6 +5,8 @@ import { act, actHit, POWER } from '../game/acts';
 import { callOf } from '../net/names';
 import { Balloons, flock, isBalloon } from './balloons';
 import { Wasps, isWasp } from './wasps';
+import { Dragons, isYoung } from './dragons';
+import { HUNT } from '../game/dragon';
 import { Nests } from './nests';
 import { Uplink } from './uplink';
 import { SHIELD_OV } from './data';
@@ -92,6 +94,7 @@ const AI_MIX: [string, (p: number) => number, number][] = [
   [RIFT.ship, (p) => (p > 0.08 ? 0.16 + 0.1 * p : 0), RIFT.ov.load], // t246: comes with its lancers aboard
   ['worm_swarm', (p) => (p > 0.12 ? 0.16 + 0.24 * p : 0), 1],
   ['gargoyle', (p) => (p >= 0.05 ? 0.3 + 0.3 * p : 0), 2], // t237: wasps
+  ['wyrm_scout', (p) => (p >= 0.25 ? 0.1 + 0.14 * p : 0), 2], ['wyrm_fire', (p) => (p > 0.45 ? 0.1 * p : 0), 1], ['wyrm_iron', (p) => (p > 0.6 ? 0.09 * p : 0), 1], // t275: the black dragon's young
   ['balloons', () => RAID.weight, 4], // t230: a flock
 ];
 /** Team size for the number of bugs alive at once: past four it grows slower (their health still follows the whole team), so phones keep up. */
@@ -658,7 +661,7 @@ export class Overrun {
     return this.landNear({ x: c.x + 500, y: c.y });
   }
   /** t230: balloons (see balloons.ts). */
-  balloons = new Balloons(this); readonly wasps = new Wasps(this); /** t251 */ readonly nests = new Nests(this); /** t256 */ readonly uplink = new Uplink(this); raid = false; private colossusCame = false;
+  balloons = new Balloons(this); readonly wasps = new Wasps(this); /** t275 */ readonly dragons = new Dragons(this); /** t251 */ readonly nests = new Nests(this); /** t256 */ readonly uplink = new Uplink(this); raid = false; private colossusCame = false;
   private spawnFlock(at: Vec, prog: number, biteK: number, pay: number, max: number): number {
     const ids = flock(prog).slice(0, max); ids.forEach((id, i) => this.balloons.spawn(id, { x: at.x + Math.cos(i * 2.1) * this.px(1.6 * Math.sqrt(i)), y: at.y + Math.sin(i * 2.1) * this.px(1.6 * Math.sqrt(i)) }, 1, undefined, biteK, pay)); return ids.length;
   }
@@ -709,11 +712,12 @@ export class Overrun {
     // tower-defense stats. Without this, a squadmate's SMG erased packs before
     // they could bite, and the player got no kills or points.
     const ov = OV_MONSTERS.find((m) => m.id === id) ?? OV_WILD.find((m) => m.id === id);
-    const baseHp = isWasp(id) ? WASP.hp : id === 'worm_swarm' ? 240 : id === 'apiarist' ? 300 : id === 'mender' ? 260 : id === RIFT.troop ? RIFT.ov.troopHp : id === MIRROR.id ? MIRROR.hp : ov ? ov.hp : Math.max(e.maxHp, 80);
+    const baseHp = isWasp(id) ? WASP.hp : isYoung(id) ? HUNT.hp[id] : id === 'worm_swarm' ? 240 : id === 'apiarist' ? 300 : id === 'mender' ? 260 : id === RIFT.troop ? RIFT.ov.troopHp : id === MIRROR.id ? MIRROR.hp : ov ? ov.hp : Math.max(e.maxHp, 80);
     const hp = Math.round(baseHp * hpMul);
     e.maxHp = e.hp = hp; e.ov.hpK = hpMul; e.ov.biteK = biteK; e.ov.pay = pay; if (isBalloon(id)) { this.balloons.dress(e); e.ov.alt = standH(g.map, at.x, at.y) + 4; }
     if (SHIELD_OV[id]) e.shield = e.maxShield = Math.round(SHIELD_OV[id] * hpMul); // t255: made for guns, as the health is
     if (isWasp(id)) { e.ov.alt = standH(g.map, at.x, at.y) + 5; e.ov.abilCd = 2 + Math.random() * 3; }
+    if (isYoung(id)) { e.ov.alt = standH(g.map, at.x, at.y) + 7; e.ov.abilCd = 1.5 + Math.random() * 2; } // t275
     this.mobs.add(e);
     return e;
   }
@@ -854,7 +858,7 @@ export class Overrun {
         const at = this.spawnPoint(), pay = 1 / grow;
         const ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
         let r = Math.random() * tot, k = 0; while (k < ws.length - 1 && (r -= ws[k]) > 0) k++;
-        let [id, , pack] = AI_MIX[k]; if ((isWasp(id) && this.waspsFull()) || (id === RIFT.ship && !this.g.rifts.room)) { id = 'scavenger'; pack = 4; }
+        let [id, , pack] = AI_MIX[k]; if ((isWasp(id) && this.waspsFull()) || (isYoung(id) && this.dragons.full(this.phoneHost)) || (id === RIFT.ship && !this.g.rifts.room)) { id = 'scavenger'; pack = 4; }
         if (id === 'balloons') this.spawnFlock(at, prog, grow, pay, cap - this.wildN);
         else if (id === RIFT.ship) this.sendShip(Math.min(pack, cap - this.wildN), grow, pay);
         else for (let i = 0; i < Math.min(pack, cap - this.wildN); i++) this.spawnMob(id, { x: at.x + (i % 2) * 18 - 9, y: at.y + Math.floor(i / 2) * 18 }, 1, grow, pay);
@@ -1028,7 +1032,7 @@ export class Overrun {
     } else if (!this.swarm) {
       const prog = Math.min(1, (r - 1) / 14), ws = AI_MIX.map(([, w]) => w(prog)), tot = ws.reduce((a, b) => a + b, 0);
       let x = Math.random() * tot, k = 0; while (k < ws.length - 1 && (x -= ws[k]) > 0) k++;
-      id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], r < 6 ? 2 : 4); if ((isWasp(id) && this.waspsFull()) || (id === RIFT.ship && !this.g.rifts.room)) id = 'scavenger';
+      id = AI_MIX[k][0]; pack = Math.min(AI_MIX[k][2], r < 6 ? 2 : 4); if ((isWasp(id) && this.waspsFull()) || (isYoung(id) && this.dragons.full(this.phoneHost)) || (id === RIFT.ship && !this.g.rifts.room)) id = 'scavenger';
     }
     const at = this.spawnPoint(); if (this.raid) id = 'balloons';
     if (id === 'balloons') this.toSpawn -= this.spawnFlock(at, Math.min(1, (r - 1) / 14), biteK, pay, Math.min(this.toSpawn, Math.max(1, cap - this.wildN)));
@@ -1153,7 +1157,8 @@ export class Overrun {
     if (d.vine === 'wall') { if (this.host) g.vines.tend(e, dt); return; } if (d.nest) { if (this.host) this.nests.tend(e, dt); return; } // t251
      if (d.id === 'bramble') g.vines.think(e, dt); // t244
     ov.biteCd -= dt; ov.abilCd -= dt; ov.dashT -= dt; if (ov.abil2Cd != null) ov.abil2Cd -= dt; if (ov.abil3Cd != null) ov.abil3Cd -= dt;
-    if (this.host && d.boss && !e.manual && !e.ally && (d.webber || ovMonster(d.id).fly) && (ov.abil3Cd ??= 11) <= 0) { const o = this.nearest(e); if (o && dist(o, e) < this.px(d.webber ? 25 : 9)) this.monsterAbility(g, e, 3); } // t237: the two that do not stop to gather
+    if (this.host && d.boss && !e.manual && !e.ally && !d.drake && (d.webber || ovMonster(d.id).fly) && (ov.abil3Cd ??= 11) <= 0) { const o = this.nearest(e); if (o && dist(o, e) < this.px(d.webber ? 25 : 9)) this.monsterAbility(g, e, 3); } // t237: the two that do not stop to gather
+    if (d.wyrm) this.dragons.puff(e, dt); const held = !!d.drake && this.dragons.tick(e, dt); // t275
     const wild = !!d.boss && e.turnedBy < 0 && d.id !== 'moab'; // t237: the hive's own bosses play by the same rules as a player's
     if (ov.brute || wild || (e.turnedBy >= 0 && d.boss)) this.mend(g, e, dt);
     if (e.turnedBy >= 0 && e.manual) { // t237: no wait of over a second carries over from when the AI played it
@@ -1170,6 +1175,7 @@ export class Overrun {
     const me = this.bodyM(e), turned = e.turnedBy >= 0 || wild ? ovMonster(d.id) : null;
     if (isBalloon(d.id)) { this.balloons.step(e, dt); return; }
     if (isWasp(d.id)) { this.wasps.step(e, dt); return; }
+    if (d.wyrm) { this.dragons.young(e, dt); return; } if (d.drake) { if (!held) this.dragons.drive(e, dt, FP_MOB_SPEED); return; } // t275
     if (turned?.fly) { this.powers.drive(e, dt, FP_MOB_SPEED); if (e.pathLen < this.px(9)) this.monsterAbility(g, e); if (e.pathLen < this.px(20)) this.monsterAbility(g, e, 2); return; }
     // prey: nearest survivor (a split flanker targets a second survivor when present); a tower in the way gets chewed first
     let prey: Unit | null = null, pd = Infinity, prey2: Unit | null = null, pd2 = Infinity;
@@ -1294,7 +1300,7 @@ export class Overrun {
     if (ov.windup != null && (ov.windup -= dt) <= 0) { ov.windup = undefined; this.monsterAbility(g, e); }
     if (m.ab2 != null && m.ab2 !== ov.ab2) { const first = ov.ab2 == null; ov.ab2 = m.ab2; if (!first) this.monsterAbility(g, e, 2); }
     if (m.ab3 != null && m.ab3 !== ov.ab3) { const first = ov.ab3 == null; ov.ab3 = m.ab3; if (!first) this.monsterAbility(g, e, 3); }
-    if (cls.fly) this.powers.fly(e, dt, m.mx, m.my, m.mz ?? 0, !!m.sprint);
+    if (cls.fly && this.dragons.busy(e)) { /* t275: it is on its way down, or standing */ } else if (cls.fly) this.powers.fly(e, dt, m.mx, m.my, m.mz ?? 0, !!m.sprint);
     else if (e.data.id === 'bramble') { // t245: it floats: gathers way, drifts on for a moment when you let go
       const sp = L > 0.05 ? this.px(m.sprint ? cls.run : cls.mps) * (1 - e.slowAmt) * e.crippleK * this.dashMul(e) * g.vines.pace(e) * Math.min(1, L) : 0, v = ov.glide ??= [0, 0], k = Math.min(1, dt * VINE.glide), n = Math.max(1e-6, L);
       v[0] += ((m.mx / n) * sp - v[0]) * k; v[1] += ((m.my / n) * sp - v[1]) * k; const q = Math.hypot(v[0], v[1]); if (q > this.px(0.15)) this.moveMonster(g, e, Math.atan2(v[1], v[0]), q * dt, true);
@@ -1305,7 +1311,7 @@ export class Overrun {
     if (m.fire && ov.biteCd <= 0) {
       ov.biteCd = risenCd(cls.every); ov.bites++; ov.bit = ''; actHit(e, g.time);
       if (!cls.fly) { const t = this.biteTarget(g, e, m.aim), o = t ? null : this.nearest(e); ov.bit = t ? (t instanceof Unit && this.guarded(t) ? 'safe' : 'hit') : o && dist(o, e) < this.px(this.bodyM(e) + 7) ? 'far' : ''; }
-      if (cls.fly) { if (this.host) this.powers.bomb(e); }
+      if (cls.fly) { if (this.host) { if (e.data.drake) this.dragons.ball(e); else this.powers.bomb(e); } }
       else if (this.host) {
         const tgt = this.biteTarget(g, e, m.aim);
         if (e.data.id === 'bramble') { const all: (Unit | Tower | Enemy)[] = []; this.biteTarget(g, e, m.aim, all); for (const o of all) if (o !== tgt && !(o instanceof Enemy) && !(o instanceof Unit && this.guarded(o))) this.bite(g, e, o, RISEN.bite / (o instanceof Unit ? OV_FOE * RISEN.dmg : 1)); } // t244: its arms sweep

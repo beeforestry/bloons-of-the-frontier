@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Balloons of the Frontier</title>
+  <title>Borikén Defense</title>
   <link rel="icon" href="./assets/favicon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./assets/icon-180.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="Frontier" />
+  <meta name="apple-mobile-web-app-title" content="Borikén Defense" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="theme-color" content="#14191f" />
   <meta name="format-detection" content="telephone=no" />
 </head>
 <body>
   <header id="topbar">
-    <div class="brand">🎈 Balloons <small>of the</small> Frontier</div>
+    <div class="brand">🎈 Borikén Defense</div>
     <div class="stat"><img src="./assets/ui/sun.png" alt="">¢ <b id="credits">0</b></div>
     <div class="stat scrap" id="scrap-stat" title="Scrap — salvage currency. Troops gather scrap piles (heavy enemies, ceramic/lead balloons, cleared terrain). Spend it on Raiders, Aegis Operatives, the HQ's Salvage Armory and shortcut demolition.">🔩 <b id="scrap">0</b></div>
     <div class="stat" id="lives-stat" title="HQ hit points — if the HQ falls, the frontier is lost"><img src="./assets/ui/heart.png" alt=""><span class="lbl">HQ </span><b id="lives">0</b></div>
@@ -79,28 +79,31 @@
     <div id="troop-bar"></div>
     <button id="btn-organize" class="btn organize">🧹 Organize Farms</button>
   </footer>
-  <div id="menu" class="overlay show" role="dialog" aria-modal="true" aria-labelledby="menu-title" data-screen="home">
+  <div id="menu" class="overlay show at-title loading" role="dialog" aria-modal="true" aria-labelledby="menu-title" data-screen="home">
+    <!-- the picture behind the menu: art_src/menu, moved by src/ui/mainMenu.ts -->
+    <div id="menu-scene" aria-hidden="true">
+      <div class="ms-world"><img class="ms-pic" src="./assets/menu/coast.webp" alt="" fetchpriority="high"><div class="ms-bloons"></div></div>
+      <div class="ms-front"><div class="ms-own"><b></b></div><img class="ms-sit" src="./assets/menu/sitter.webp" alt="" fetchpriority="high"><i class="ms-lamp"></i></div>
+      <img class="ms-branch" src="./assets/menu/branch.webp" alt=""><div class="ms-shade"></div>
+    </div>
     <div class="panel launcher">
       <header class="launcher-brand has-rank">
-        <div><span class="launcher-eyebrow">BEEFORESTRY GAMES</span>
-        <h1 id="menu-title">Balloons <span>of the</span> Frontier</h1></div>
+        <h1 id="menu-title"><img src="./assets/menu/name.webp" width="1000" height="502" alt="Borikén Defense" fetchpriority="high"></h1>
       </header>
       <section id="menu-home" aria-labelledby="home-title">
-        <div class="launcher-heading"><h2 id="home-title">Choose your game</h2></div>
+        <h2 id="home-title" class="mm-sr">Choose your game</h2>
         <div id="continue-slot"></div>
         <div class="launcher-cards">
           <button id="menu-defense" disabled class="launcher-card defense-card" type="button">
-            <span class="launcher-art" aria-hidden="true"><img class="launcher-map" src="./assets/maps/morro.webp" alt=""><img class="launcher-unit unit-left" src="./assets/v3/dart_monkey_2.webp" alt=""><img class="launcher-unit unit-right" src="./assets/v3/unsc_tank_1.webp" alt=""><img class="launcher-unit unit-bloon" src="./assets/v3/bloon_moab.webp" alt=""></span>
-            <span class="launcher-card-copy"><span class="launcher-tag">STRATEGY / TOP-DOWN</span><strong>Tower Defense</strong><span>Build your defenses, command squads and protect your HQ.</span><span class="launcher-cta">Choose Defense <span aria-hidden="true">→</span></span></span>
+            <span class="launcher-card-copy"><strong>Tower Defense</strong><span>Build, command, hold your HQ</span></span>
           </button>
           <button id="menu-survival" disabled class="launcher-card survival-card" type="button">
-            <span class="launcher-art" aria-hidden="true"><img class="launcher-keyart" src="./assets/campaign/last-signal.webp" alt=""></span>
-            <span class="launcher-card-copy"><span class="launcher-tag">ACTION / FIRST PERSON</span><strong>Survival</strong><span>Hold the coast and call for extraction in Breakwater, or face the hive with friends.</span><span class="launcher-cta">Choose Survival <span aria-hidden="true">→</span></span></span>
+            <span class="launcher-card-copy"><strong>Survival</strong><span>First-person action</span></span>
           </button>
         </div>
       </section>
       <section id="menu-setup" hidden aria-labelledby="setup-title">
-        <div class="launcher-subhead"><button id="menu-back" class="btn launcher-back" type="button">← Main menu</button><span class="launcher-kicker">02 / SET UP YOUR GAME</span></div>
+        <div class="launcher-subhead"><button id="menu-back" class="btn launcher-back" type="button">← Main menu</button></div>
         <div class="launcher-heading"><h2 id="setup-title" tabindex="-1">Tower Defense</h2><p id="setup-description"></p></div>
         <div id="mode-slot"></div>
         <div id="solo-setup">
@@ -118,7 +121,9 @@
         </div>
         <div id="mp-slot"></div>
       </section>
-      <footer class="launcher-footer"><span>PUERTO RICO · THE FRONTIER</span><div class="row"><button id="btn-combos" class="btn" title="How element statuses combine · Cómo se combinan los elementos">Element guide</button><button id="btn-menu-music" class="btn" title="Turn the music on, soft or off">Music: On</button><button id="btn-gfx" class="btn" title="Presets and effects for first person">Graphics</button><button id="btn-layout" class="btn" hidden title="Move and resize the first-person buttons">Button layout</button><button id="btn-menu-bug" class="btn" title="Report a bug, balance issue or idea">Report a problem</button></div></footer>
+      <footer class="launcher-footer"><div class="row"><button id="btn-combos" class="btn" title="How element statuses combine · Cómo se combinan los elementos">Element guide</button><button id="btn-menu-music" class="btn" title="Turn the music on, soft or off">Music: On</button><button id="btn-gfx" class="btn" title="Presets and effects for first person">Graphics</button><button id="btn-layout" class="btn" hidden title="Move and resize the first-person buttons">Button layout</button><button id="btn-menu-bug" class="btn" title="Report a bug, balance issue or idea">Report a problem</button></div></footer>
+      <p class="mm-credit" aria-hidden="true">BeeForestry Games · Puerto Rico</p>
+      <button id="menu-start" type="button"><span>Loading…</span></button>
     </div>
   </div>
   <div id="gameover" class="overlay"></div>

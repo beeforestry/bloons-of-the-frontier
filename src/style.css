@@ -297,6 +297,11 @@ body.role-invader #tower-cards, body.role-invader #faction-tabs, body.role-invad
 .vs-card .ic, .vs-spell .ic { grid-row: span 2; font-size: 22px; }
 .vs-card b, .vs-spell b { font-size: 12px; } .vs-card em, .vs-spell em { font-style: normal; color: #ffd24a; font-size: 12px; font-weight: 800; }
 .vs-card small { grid-column: 2 / 4; color: #9fb0c2; font-size: 10px; }
+/* t283: Early Brood, income from attacks sent early */
+#vs-panel .brood { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin: 6px 0; padding: 5px 9px 8px; background: #11161c; border: 2px solid #0b0e12; border-radius: 8px; overflow: hidden; font-size: 12px; font-weight: 700; }
+#vs-panel .brood b { color: #b8f06a; } #vs-panel .brood small { grid-column: 1 / 3; color: #9fb0c2; font-size: 10px; font-weight: 400; } #vs-panel .brood i { position: absolute; left: 0; bottom: 0; height: 3px; background: #b8f06a; transition: width .4s; }
+#vs-panel .brood.up { border-color: #b8f06a; } #vs-panel .brood.up small { color: #d8ffa0; font-weight: 700; }
+.vs-card small { grid-column: 2 / 3; } .vs-card .gain { grid-column: 3; grid-row: 2; text-decoration: none; white-space: nowrap; color: #b8f06a; font-size: 10px; font-weight: 800; align-self: end; } #mp-bar .brood { font-style: normal; color: #b8f06a; }
 .vs-card.major { border-left-color: #ff4a4a; }
 .vs-card.poor, .vs-spell.cool { opacity: 0.45; }
 .vs-spell { border-left-color: #7fe8ff; } .vs-spell.armed { border-color: #ffd24a; box-shadow: 0 0 12px #ffd24a; }
@@ -881,41 +886,12 @@ body.dragging-tower #tower-cards .card.on { opacity: .55; }
 .sp-live .pops { color: #ffd84a; }
 
 /* Frontier launcher — existing painted map and character art, real mode routes. */
-#menu.overlay.show { display: block; overflow-y: auto; overscroll-behavior: contain; padding: clamp(12px, 3vw, 40px); background: radial-gradient(ellipse at 20% 0%, #193e48 0%, transparent 46%), radial-gradient(ellipse at 100% 100%, #352219 0%, transparent 48%), #080e15; }
 #menu [hidden] { display: none !important; }
-#menu .launcher { background: linear-gradient(155deg, #172631e8, #0e151fe8 65%); border: 1px solid #52697164; border-radius: 22px; width: min(100%, 1050px); max-width: none; margin: max(0px, calc((100dvh - 770px)/2)) auto 0; padding: clamp(16px, 3vw, 34px); text-align: left; box-shadow: 0 24px 90px #0009; }
-#menu[data-screen=setup] .launcher { margin: 0 auto; }
-#menu[data-screen=setup] .launcher-brand h1 { font-size: clamp(25px, 3.1vw, 42px); }
-.launcher-brand { border-bottom: 1px solid #a9c7d02b; padding-bottom: 18px; }
-.launcher-eyebrow, .launcher-kicker, .launcher-tag { display: block; color: #9ab5bf; font: 700 11px/1.4 system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; }
-#menu .launcher-brand h1 { font-size: clamp(27px, 5.6vw, 56px); color: #f8ead2; letter-spacing: -.025em; text-shadow: 0 3px 0 #513b25; line-height: 1; margin: 8px 0 0; }
-#menu .launcher-brand h1 span { color: #a9bdc7; font-size: .46em; text-shadow: none; font-weight: 400; }
 .launcher-heading { margin: 20px 0 16px; }
 .launcher-heading h2 { font: 700 clamp(24px, 4vw, 38px)/1.12 system-ui, sans-serif; letter-spacing: -.04em; margin: 4px 0 6px; color: #f3f7f8; }
 .launcher-heading p { color: #bbd0d8; margin: 0; font: 400 14px/1.5 system-ui, sans-serif; }
-.launcher-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.launcher-card { position: relative; min-height: 330px; display: flex; flex-direction: column; justify-content: end; isolation: isolate; overflow: hidden; text-align: left; color: #f3f6fc; background: #172b36; border: 1px solid #6cafa897; border-radius: 16px; padding: 20px; cursor: pointer; --accent: #88edcc; }
-.survival-card { background: #38221b; border-color: #e1a66b96; --accent: #ffc27e; }
-.launcher-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.launcher-map { width: 100%; height: 100%; object-fit: cover; opacity: .72; filter: saturate(.9); }
-.launcher-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #08121805 5%, #0d192b22 34%, #0b161cda 64%, #081015 100%); }
-.survival-card .launcher-art::after { background: linear-gradient(180deg, #140a0500 10%, #4a241327 40%, #23130ee6 65%, #100e0e 100%); }
-.launcher-unit { position: absolute; filter: drop-shadow(0 8px 9px #0009); object-fit: contain; }
-.unit-left { left: 5%; top: 1%; width: 38%; height: 58%; transform: rotate(-5deg); }
-.unit-right { left: 40%; top: 8%; width: 56%; height: 53%; }
-.unit-bloon { right: 3%; top: 0; width: 29%; height: 31%; }
-.unit-bug { right: 0; top: -5%; width: 65%; height: 77%; transform: rotate(-7deg); }
-.unit-marine { left: 3%; top: 5%; width: 42%; height: 64%; }
-.launcher-card-copy { display: grid; gap: 7px; font: 400 14px/1.4 system-ui, sans-serif; }
-.launcher-card-copy .launcher-tag { color: var(--accent); font-size: 10px; }
-.launcher-card-copy strong { font: 400 clamp(29px, 4.3vw, 42px)/1.1 Lilita, Fredoka, system-ui; letter-spacing: -.01em; }
-.launcher-card-copy > span:not(.launcher-tag):not(.launcher-cta) { color: #e0e9ea; max-width: 30ch; }
-.launcher-cta { margin-top: 9px; display: flex; justify-content: space-between; align-items: center; padding-top: 11px; border-top: 1px solid #ffffff35; color: var(--accent); font-weight: 750; }
-.launcher-card:hover { border-color: var(--accent); box-shadow: 0 0 25px #96e3c427; }
 #menu button:focus-visible, #menu .pad-focus, #menu select:focus-visible, #menu summary:focus-visible { outline: 3px solid #fff3b0; outline-offset: 3px; }
-.launcher-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 21px; border-top: 1px solid #a9c7d02b; padding-top: 14px; flex-wrap: wrap; }
-.launcher-footer > span { font: 700 10px system-ui; letter-spacing: .14em; color: #98b0ba; }
-#menu .launcher-footer .btn, #menu .launcher-back, #menu .launcher-tutorial { min-height: 44px; background: #182b37; border: 1px solid #688a997d; color: #dae9ef; font-family: system-ui, sans-serif; font-weight: 600; }
+#menu .launcher-back, #menu .launcher-tutorial { min-height: 44px; background: #182b37; border: 1px solid #688a997d; color: #dae9ef; font-family: system-ui, sans-serif; font-weight: 600; }
 .launcher-subhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
 .launcher-step { text-align: left; color: #d1e6ea; font: 700 13px system-ui, sans-serif; margin: 20px 0 10px; }
 #menu #modes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
@@ -950,7 +926,6 @@ body.dragging-tower #tower-cards .card.on { opacity: .55; }
 .survival-game:hover { border-color: #ffc27e; background: #3c3028; }
 .survival-game img { width: 80px; height: 62px; object-fit: contain; border-radius: 6px; background: #101b24; }
 .survival-game small { display: block; color: #c2cbd1; font: 400 12px/1.4 system-ui,sans-serif; margin-top: 4px; }
-.launcher-keyart { width: 100%; height: 100%; object-fit: cover; object-position: 66% center; }
 .survival-game#ov-rounds { border-color: #78b7ac; background: linear-gradient(105deg, #123632, #14252d); }
 #ov-rounds img { object-fit: cover; object-position: 78% center; }
 #ov-rounds em { font-weight: 500; color: #a9dfcf; font-style: normal; }
@@ -959,24 +934,9 @@ body.dragging-tower #tower-cards .card.on { opacity: .55; }
 .online-step { padding-top: 16px; border-top: 1px solid #a9c7d02b; }
 @media (max-width: 700px) {
   #menu.overlay.show { padding: 10px; }
-  #menu .launcher { padding: 14px; margin: 0 auto; border-radius: 16px; }
-  .launcher-brand { padding-bottom: 12px; }
   .launcher-heading { margin: 14px 0 12px; }
-  .launcher-cards { grid-template-columns: 1fr; gap: 10px; }
-  .launcher-card { min-height: 205px; padding: 14px; }
-  .launcher-map { opacity: .62; }
-  .launcher-art::after { background: linear-gradient(90deg,#08141bef 0%,#0d192ba8 48%,#0b161c26 100%), linear-gradient(0deg,#081015 0%,transparent 52%); }
-  .survival-card .launcher-art::after { background: linear-gradient(90deg,#1c1311f2 0%,#241811a9 48%,#23130e22 100%), linear-gradient(0deg,#100e0e 0%,transparent 52%); }
-  .unit-left { left: 41%; top: 0; width: 38%; height: 78%; }
-  .unit-right { left: 55%; top: 26%; width: 48%; height: 77%; }
-  .unit-bug { top: -4%; right: -6%; width: 67%; height: 95%; }
-  .unit-marine { left: 51%; top: 17%; width: 37%; height: 82%; }
-  .launcher-card-copy { max-width: 85%; gap: 5px; }
-  .launcher-card-copy > span:not(.launcher-tag):not(.launcher-cta) { max-width: 25ch; }
-  .launcher-footer .row { gap: 6px; }
   #menu #modes { grid-template-columns: 1fr; }
   #menu .mode-pick { align-items: flex-start; text-align: left; min-height: 50px; }
-  #menu .launcher-footer .btn { padding: 7px; font-size: 12px; }
   #menu .lobby-settings { grid-template-columns: 1fr; }
   #menu .lobby-code { flex-wrap: wrap; }
   #menu .lobby-players li { flex-wrap: wrap; }
