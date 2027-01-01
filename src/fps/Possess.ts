@@ -116,6 +116,7 @@ import { FarShadow } from './farShadow';
 import { facesYou } from './bloons3d';
 import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, solidGlb, isCreature, isSolid, setSolidLite, skinPending, type GlbPart } from './glbModels';
 import { solidParts, twinFx } from './solid3d';
+import { TowerFar, TOWER_FAR } from './towerFar';
 import { Footing, FOOT as FOOTING, tilt, ownSlope } from './footing';
 import { beaconSolid } from './vehicles3d';
 import { creatureTime } from './creature';
@@ -624,7 +625,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -1496,6 +1497,7 @@ export class Possess {
     else { const tm = towerMesh(id, 0, this.towerDetail()); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
     return root;
   }
+  private towersFar: TowerFar | null = null;
   private towerDetail() { return this.vm.quality === 'high' ? 1 : this.vm.quality === 'medium' ? 0.85 : 0.6; }
   /** t236: there is no cap on towers any more, so only the nearest few throw shadows (a shadow draws the whole tower again). */
   private towerShT = 0;
@@ -1538,6 +1540,7 @@ export class Possess {
         if (mid === 'unsc_depot') model.userData.depotGlb = glbName;
         const fx = mid === 'unsc_depot' && !twin ? depotTierFx(mt) : tierFx(mid, mt, localBox(model), twin); if (fx) { model.add(fx.group); mm.fx = fx; }
         if (twin) {
+          root.userData.solid = glbName.slice(6); // t285
           const own = solidParts(model); if (own) { const was = mm.fx; mm.fx = { group: was?.group ?? new THREE.Group(), update: (d) => { was?.update(d); own(d); } }; }
           root.add(model); for (const c of [...model.children]) if (c.name.startsWith('head')) head.add(c);
         } else head.add(model);
@@ -3453,7 +3456,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.drakes3d || g.drakes.flames.length) (this.drakes3d ??= new Dragons3d(this.scene, () => this.vfx, S, (a, b) => standH(g.map, a, b), this.fewFx)).sweep(g, live, g.paused ? 0 : dt, this.camera.position, (e) => g.deaths.some((d) => d.uid === e.uid && !d.layer)); // t272
     this.wormKings.sweep(live, g.time, g.paused ? 0 : dt, (e) => g.deaths.some((d) => d.uid === e.uid && !d.layer)); this.wormSwarm.update(dt, g, S, liveWorms, elemTint);
     // towers
-    const tl = new Set<Tower>();
+    const tl = new Set<Tower>(), TF = (this.towersFar ??= new TowerFar(this.scene, this.vm.quality === 'high' ? TOWER_FAR.high : TOWER_FAR.other)); TF.begin(this.camera);
     for (const t of g.towers) {
       if (!t.alive) continue; tl.add(t); const m = this.towerModel(t); if (t.data.id === 'stone_wall') this.wreck3?.wall(t, m.root);
       m.root.visible = t === me ? !this.hideMe : !m.root.userData.far && !this.inWay(t); m.root.position.set(t.x * S, standH(g.map, t.x, t.y), t.y * S);
@@ -3465,8 +3468,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         else m.head.rotation.set(0, -a, k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
       } else m.head.rotation.y = 0;
       if (!m.veh) m.root.scale.setScalar((m.base ?? 1) * (t.t.visual.scale ?? 1));
+      const sg = m.veh ? undefined : m.root.userData.solid as string | undefined; if (sg) TF.put(sg, m, this.camera.position, m.root.visible, t === me); // t285
       m.fx?.update(g.paused ? 0 : dt); // t169: tier accents freeze while paused
     }
+    TF.end();
     for (const [t, m] of this.towerModels) if (!tl.has(t)) { this.scene.remove(m.root); this.towerModels.delete(t); }
     this.towerShadows(dt);
     this.syncPads(dt);
