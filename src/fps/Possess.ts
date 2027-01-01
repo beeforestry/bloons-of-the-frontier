@@ -82,6 +82,7 @@ import { breakwater, breakwaterH } from './breakwater';
 import { UNDEAD, undeadParts, eyeMaterial } from './undead';
 import { carveMorro, morroT93, tex as fortPlaster, type T93Set } from './morro93';
 import { CITY_LIGHTS, oldSanJuan } from './oldsj';
+import { MIST, mistAt } from './mist';
 import { NightGlow, GLOW, type GlowLamp } from './nightGlow';
 import { DayCycle3D } from './daycycle3d';
 import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
@@ -2405,7 +2406,7 @@ export class Possess {
   /** t51 post: two render passes (world, then viewmodel over cleared depth) + half-res bloom + ACES output. High quality only. */
   private buildPost() {
     if (!this.post) return; const on = this.gfx.on, ultra = this.gfx.preset === 'ultra';
-    const c = this.camera, scene = this.scene;
+    const c = this.camera, scene = this.scene, mistCol = new THREE.Color(), MOONMIST = new THREE.Color(0.05, 0.065, 0.095);
     const world = new RenderPass(scene, c);
     const vm = new RenderPass(scene, c); vm.clear = false; vm.clearDepth = true;
     const wr = world.render.bind(world), vr = vm.render.bind(vm);
@@ -2427,9 +2428,10 @@ export class Possess {
         this.ao = ao; comp.addPass(ao);
       } catch { comp.addPass(world); }
     } else comp.addPass(world);
-    if (on.rays || on.dof || on.motion) { // t259: the sun's own direction and colour, as the day cycle moves them
+    if (on.rays || on.dof || on.motion || on.mist) { // t259: the sun's own direction and colour, as the day cycle moves them
       this.cine = new CinePass(c, { rays: on.rays, dof: on.dof, motion: on.motion, depth: () => this.ao?.beautyRenderTarget.depthTexture ?? null, sun: this.sunDir, colour: this.sun.color,
-        strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; } }); comp.addPass(this.cine);
+        strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; },
+        mist: on.mist && this.ao && !this.undead ? { sea: this.ocean?.level ?? 0, ground: () => standH(this.g.map, c.position.x / S, c.position.z / S), amount: () => mistAt(this.g.dayMix.u), colour: () => { const n = this.g.dayMix.n; return mistCol.copy((scene.fog as THREE.Fog).color).multiplyScalar(0.9).lerp(MOONMIST, n * 0.7); }, lights: (e) => this.glow?.around(e, MIST.lamps) ?? { k: 0, l: [] } } : null }); comp.addPass(this.cine);
     }
     comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook?.info.on || this.fpLook?.info.lens ? this.fpLook.pass() : new OutputPass());
     for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.cine ? 'camera' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
@@ -2437,7 +2439,7 @@ export class Possess {
   }
   readonly gfx = resolveGfx(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); private perf!: Perf; private prMax = 1; private showPerf = !!readGfx().perf;
   /** t248: anything that needs the picture after it is drawn (ambient occlusion, bloom, lens). */
-  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.dof || o.motion); }
+  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.mist || o.dof || o.motion); }
   private get fewFx() { return this.touch || !this.gfx.on.particles; }
   /** t248 the Graphics menu; what changed there needs a fresh world. */
   private graphics = () => openGraphics(() => { this.showPerf = !!readGfx().perf; if (JSON.stringify(resolveGfx(this.touch)) === JSON.stringify(this.gfx)) return; const again = this.host.again; if (this.g.paused) this.setPause(false); this.exit(undefined, true); again?.(); });

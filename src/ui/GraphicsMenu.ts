@@ -35,6 +35,7 @@ const ROWS: [group: string, rows: [GfxKey, string, string, 1 | 2 | 3][]][] = [
   ['Camera', [
     ['grade', 'Cinematic colour', 'ACES tones, warm sun, cool haze in the distance', 1],
     ['rays', 'God rays', 'Sunlight in the air, cut into shafts by towers, palms and walls', 2],
+    ['mist', 'Mist and lantern light', 'Low mist at dawn and after dark, lit by the lamps. Needs ambient occlusion', 2],
     ['dof', 'Depth of field', 'Soft edges while you aim down the sights', 2],
     ['motion', 'Motion blur', 'When you turn fast. Off unless you switch it on', 2],
     ['lens', 'Lens', 'Vignette and a little film grain', 1],

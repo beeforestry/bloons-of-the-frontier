@@ -926,6 +926,12 @@ Flocks of gulls follow the coast of El Morro and Isla de Cabras, gliding, beatin
 The sun's sharp shadows reach about 20 m; whatever flies further off now gets a soft dark patch on the ground, pushed away from the sun by its height (`mobShade.ts`), so you can tell where it is.
 - Test: `tests/e2e_steps.mjs [tropical|morro]`.
 
+### Mist and lantern light in the air (t279)
+`src/fps/mist.ts`, drawn by the camera pass (`cinePass.ts`) at half size on High and Ultra, and joined to the picture by depth so it doesn't bleed over edges. Graphics menu: *Mist and lantern light*; it needs *Ambient occlusion*, whose depth picture it reads.
+- Mist: 10 steps through height fog with drifting noise. It lies in the low ground by the sea and in a sheet over the ground you stand on, thick after sunrise, gone at noon, back after sunset (`mistAt`). At least `MIST.clear` (58 %) of whatever is behind it always comes through, so nobody hides in it.
+- Lamps: the light the 8 nearest lamps scatter into the air, in closed form, so walls and towers cut it off without extra steps.
+- Not in El Morro's undead rounds, which have their own fog. Test: `tests/e2e_mist.mjs [tropical|morro]`.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.
