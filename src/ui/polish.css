@@ -35,27 +35,12 @@
 
 /* ------------------------------------------------------------------ launcher */
 #menu.overlay.show { animation: bf-in-fade var(--t-slow) var(--ease-out) both; }
-#menu .launcher { animation: bf-in-scale .5s var(--ease-out) both; backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
 /* every screen change (home <-> setup) restarts this because hidden sections are display:none */
 #menu #menu-home:not([hidden]), #menu #menu-setup:not([hidden]) { animation: bf-in-up .34s var(--ease-out) both; }
-#menu #menu-home .launcher-card { animation: bf-in-up .45s var(--ease-out) both; }
-#menu #menu-home .launcher-card + .launcher-card { animation-delay: .07s; }
-.launcher-eyebrow, .launcher-kicker, .launcher-tag { font-family: var(--font-ui); letter-spacing: var(--track-caps); }
 .launcher-heading h2, .launcher-heading p, .launcher-card-copy, .launcher-step, .launcher-help { font-family: var(--font-ui); }
 
 /* mode cards: lift, art push-in, CTA arrow nudge; keyboard / gamepad focus mirrors hover */
-.launcher-card { transition: transform var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out), border-color var(--t-med); box-shadow: var(--shadow-1); }
-.launcher-art img { transition: transform .6s var(--ease-out), opacity var(--t-med); }
-.launcher-cta > span[aria-hidden] { display: inline-block; transition: transform var(--t-med) var(--ease-out); }
-.launcher-card:is(:hover, :focus-visible, .pad-focus):not(:disabled) { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 14px 36px rgba(0, 0, 0, .5), 0 0 0 1px var(--accent), 0 0 28px color-mix(in srgb, var(--accent) 22%, transparent); }
-.launcher-card:is(:hover, :focus-visible, .pad-focus):not(:disabled) .launcher-art img { transform: scale(1.045); }
-.launcher-card:is(:hover, :focus-visible, .pad-focus):not(:disabled) .launcher-cta > span[aria-hidden] { transform: translateX(5px); }
-.launcher-card:active:not(:disabled) { transform: translateY(-1px) scale(.995); }
 /* before the lobby wires the cards up they are disabled: say so instead of looking broken */
-.launcher-card:disabled { cursor: progress; }
-.launcher-card:disabled .launcher-cta { opacity: .55; }
-.launcher-card:disabled .launcher-cta::after { content: 'Loading…'; margin-left: auto; margin-right: var(--sp-2); font-weight: 600; color: var(--text-dim); }
-.launcher-card:disabled .launcher-cta > span[aria-hidden] { display: none; }
 
 /* one focus language for the whole launcher (keyboard focus-visible and the gamepad's .pad-focus) */
 #menu :is(button, select, summary, input):is(:focus-visible, .pad-focus) { outline: 3px solid var(--focus) !important; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(255, 243, 176, .16) !important; }
@@ -65,7 +50,7 @@
   border-radius: var(--r-md); background: rgba(24, 43, 55, .85); border: 1px solid var(--line-strong); color: #e1eef3; box-shadow: none;
   transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast);
 }
-#menu .launcher-footer .btn:hover:not(:disabled), #menu .launcher-back:hover:not(:disabled), #menu .launcher-tutorial:hover:not(:disabled) { filter: none; background: #21404f; border-color: var(--accent); }
+#menu .launcher-back:hover:not(:disabled), #menu .launcher-tutorial:hover:not(:disabled) { filter: none; background: #21404f; border-color: var(--accent); }
 #menu .btn:active:not(:disabled) { transform: translateY(1px); }
 #menu .btn.go { border-radius: var(--r-md); border: 1px solid #a8f0b8; box-shadow: 0 6px 18px rgba(47, 138, 51, .3); }
 
@@ -118,7 +103,5 @@
 /* ------------------------------------------------------------------ motion preference */
 @media (prefers-reduced-motion: reduce) {
   #menu *, #menu.overlay.show, #boot-loading, #boot-loading *, #pause-menu, .toast { animation: none !important; transition: none !important; }
-  .launcher-card:is(:hover, :focus-visible, .pad-focus) { transform: none !important; }
-  .launcher-card:is(:hover, :focus-visible, .pad-focus) .launcher-art img { transform: none !important; }
   #boot-loading .bl-bar i { width: 100%; opacity: .6; }
 }
