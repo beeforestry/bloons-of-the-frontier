@@ -905,6 +905,9 @@ The black dragon's young, in tower defence from wave 11 on and in a third of the
 - Online the host begins every state and decides every hit; guests are told (`'drg'`) and play the same clock.
 - Test: `npm run test:dragonsurvival`, `tests/e2e_monster.mjs dragon dragonai`.
 
+### Sea reflections (t276)
+Planar reflections (`src/fps/seaMirror.ts`): the walls, palms, ships, towers and dragons over the sea are drawn once more from below the surface into a small picture, and the waves lay it over the sky they already mirror. Graphics menu: *Sea reflections*, on with High (0.4 of the resolution, every second frame) and Ultra (0.6, every frame). It only runs with water within about 100 m in view, reuses the shadows on screen, and leaves out what is too small or too far inland to show (El Morro: 753 draw calls down to 110 to 190). Medium, Low and phones on Auto keep the sky-only sea.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.

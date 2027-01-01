@@ -88,11 +88,14 @@ void main() {
 const FRAG = /* glsl */`
 #include <common>
 #include <fog_pars_fragment>
-uniform float uTime; uniform sampler2D uNorm, uNoise, uShore; uniform vec3 uDeep, uMid, uShallow, uHor, uZen, uWarm, uSun, uSunCol, uFoamCol;
+uniform float uTime; uniform sampler2D uNorm, uNoise, uShore; uniform vec4 uMap; uniform vec3 uDeep, uMid, uShallow, uHor, uZen, uWarm, uSun, uSunCol, uFoamCol;
+#ifdef OCEAN_MIRROR
+uniform sampler2D uMirror; uniform mat4 uMirrorM; uniform float uMirrorK;
+#endif
 uniform float uAlphaShallow, uFoam, uBreakW, uBandLen, uBandSpeed, uCliff, uCaps, uDetail;
 varying vec3 vW; varying vec3 vN; varying float vCrest; varying vec2 vShoreUv;
 void main() {
-  float inside = step(0.0, vShoreUv.x) * step(vShoreUv.x, 1.0) * step(0.0, vShoreUv.y) * step(vShoreUv.y, 1.0);
+  vec2 eUv = min(vShoreUv, 1.0 - vShoreUv) * uMap.zw; float inside = smoothstep(0.0, 24.0, min(eUv.x, eUv.y)); // (fades out: a hard edge drew a straight line in the sea where the map ends)
   vec4 sh = texture2D(uShore, clamp(vShoreUv, 0.0, 1.0));
   float depth = mix(1.0, sh.r, inside) * ${DEPTH_MAX.toFixed(1)}, dist = mix(1.0, sh.g, inside) * ${DIST_MAX.toFixed(1)};
   float camD = distance(cameraPosition, vW), lodF = 1.0 / (1.0 + camD / 90.0);
@@ -107,6 +110,13 @@ void main() {
   vec3 R = reflect(-V, N); R.y = abs(R.y);
   float sd = max(dot(R, uSun), 0.0);
   vec3 sky = mix(uHor, uZen, pow(R.y, 0.55)) + uWarm * pow(sd, 5.0) * 0.75;
+#ifdef OCEAN_MIRROR
+  { // t276: what stands over the water (seaMirror.ts), drawn out towards you by the ripples as on a real sea
+    vec4 mp = uMirrorM * vec4(vW, 1.0); vec2 muv = mp.xy / mp.w, rip = vec2(N.x * 0.07, N.z * 0.05 + (n1.x + n1.y) * 0.035) * clamp(18.0 / camD, 0.18, 1.0);
+    vec4 mr = texture2D(uMirror, muv + rip) * 0.5 + texture2D(uMirror, muv + rip * 1.9 + vec2(0.0, 0.006)) * 0.3 + texture2D(uMirror, muv - rip * 0.6 - vec2(0.0, 0.006)) * 0.2;
+    float ma = clamp(mr.a, 0.0, 1.0) * uMirrorK * smoothstep(0.0, 0.03, muv.y) * (1.0 - smoothstep(0.97, 1.0, muv.y)) * step(0.0, mp.w); sky = mix(sky, mr.rgb / max(mr.a, 0.01), ma); fres = mix(fres, max(fres, 0.1 + fres * 0.9), ma);
+  }
+#endif
   float sh01 = smoothstep(0.2, 4.0, depth);
   vec3 body = mix(uShallow, mix(uMid, uDeep, smoothstep(0.35, 1.0, ndv)), sh01);
   body += uMid * max(vCrest, 0.0) * 0.35 * max(dot(-V, uSun) * 0.5 + 0.5, 0.0); // light through the crests
@@ -181,7 +191,7 @@ export class Ocean {
     if (!first && mode === this.info.mode) return;
     if (!first) { const old = this.mesh.geometry; this.mesh.geometry = oceanGeo(this.size, this.sizes[mode], Math.max(this.mapW, this.mapD) * 0.5 + 45, 0.75); old.dispose(); }
     const low = mode === 'low';
-    this.mat.defines = low ? { OCEAN_LOW: 1 } : {}; this.mat.needsUpdate = true;
+    const mir = !low && this.mat.defines.OCEAN_MIRROR; this.mat.defines = low ? { OCEAN_LOW: 1 } : mir ? { OCEAN_MIRROR: 1 } : {}; this.mat.needsUpdate = true;
     this.mat.uniforms.uAmp.value = low ? 0 : 1;
     this.info.mode = mode; this.info.grid = this.sizes[mode]; this.info.verts = this.mesh.geometry.attributes.position.count;
     this.info.waves = low ? 0 : this.preset.waves.length; this.info.amp = low ? 0 : +this.preset.waves.reduce((s, w) => s + w.amp, 0).toFixed(3);
