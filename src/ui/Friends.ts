@@ -41,8 +41,8 @@ export function openFriends() {
   $('fr-close').onclick = close; el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); });
   $<HTMLInputElement>('fr-name').onchange = (e) => { friends.name = (e.target as HTMLInputElement).value; };
   $('fr-share').onclick = () => {
-    const text = `Add me in Balloons of the Frontier. My friend code is ${friends.code}`;
-    if ('share' in navigator) navigator.share({ title: 'Balloons of the Frontier', text, url: friends.link }).catch(() => {});
+    const text = `Add me in Borikén Defense. My friend code is ${friends.code}`;
+    if ('share' in navigator) navigator.share({ title: 'Borikén Defense', text, url: friends.link }).catch(() => {});
     else void (navigator as Navigator).clipboard?.writeText(friends.link).then(() => say('Link copied. Send it to your friend'), () => say(friends.link));
   };
   $<HTMLFormElement>('fr-form').onsubmit = (e) => { e.preventDefault(); const i = $<HTMLInputElement>('fr-in'), why = friends.add(i.value); if (!why) i.value = ''; say(why || 'Request sent. You are friends as soon as they accept'); };

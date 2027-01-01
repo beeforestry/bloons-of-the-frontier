@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "Bloons of the Frontier - faction tower defense (Primates, Flora, UNSC) vs bloons and hive bugs. Browser build.",
+  "description": "Borikén Defense - faction tower defense (Primates, Flora, UNSC) vs bloons and hive bugs. Browser build.",
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && npm run validate && vite build",

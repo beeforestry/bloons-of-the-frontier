@@ -13,6 +13,8 @@
 // URL toggles: ?grade=0 (all off: old look), ?lens=0 (no vignette/grain/CA), ?aerial=0 (stock fog).
 // The patched shader chunks are global to three.js, so uninstall() restores them when first person exits.
 import * as THREE from 'three';
+import { lutTexture, LUT_GLSL } from './lut';
+import type { FilmLook } from '../ui/gfx';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 export type LookMode = 'day' | 'dusk' | 'night' | 'war' | 'morning' | 'sunset';
@@ -96,12 +98,12 @@ const q = () => new URLSearchParams(location.search);
 /** Final pass on high: (bloomed HDR) -> optional edge CA -> ACES + grade -> sRGB -> vignette + grain. Replaces OutputPass. */
 export class LookPass extends Pass {
   uniforms: Record<string, THREE.IUniform>; material: THREE.RawShaderMaterial; fsQuad: FullScreenQuad;
-  constructor(lens: boolean, graded: boolean) {
+  constructor(lens: boolean, graded: boolean, private lut: THREE.DataTexture | null = null) {
     super();
-    this.uniforms = { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uVig: { value: lens ? 0.34 : 0 }, uGrain: { value: lens ? 0.022 : 0 }, uCA: { value: lens ? 0.0045 : 0 } };
+    this.uniforms = { tDiffuse: { value: null }, tLut: { value: lut }, toneMappingExposure: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uVig: { value: lens ? 0.34 : 0 }, uGrain: { value: lens ? 0.022 : 0 }, uCA: { value: lens ? 0.0045 : 0 } };
     this.material = new THREE.RawShaderMaterial({
       name: 'LookPass', uniforms: this.uniforms, depthTest: false, depthWrite: false,
-      defines: graded ? { BOF_GRADED: '' } : {},
+      defines: { ...(graded ? { BOF_GRADED: '' } : {}), ...(lut ? { BOF_LUT: '' } : {}) },
       vertexShader: /* glsl */`precision highp float; uniform mat4 modelViewMatrix; uniform mat4 projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`,
       fragmentShader: /* glsl */`precision highp float;
@@ -109,6 +111,9 @@ uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uTime, uVig, uGrain
 #include <tonemapping_pars_fragment>
 #include <colorspace_pars_fragment>
 varying vec2 vUv;
+#ifdef BOF_LUT
+uniform sampler2D tLut;${LUT_GLSL}
+#endif
 void main() {
 	vec2 d = vUv - 0.5; float r2 = dot( d, d );
 	vec4 c = texture2D( tDiffuse, vUv );
@@ -122,6 +127,9 @@ void main() {
 		c.rgb = ACESFilmicToneMapping( c.rgb );
 	#endif
 	c = sRGBTransferOETF( c );
+	#ifdef BOF_LUT
+		c.rgb = lutAt( tLut, c.rgb );
+	#endif
 	vec2 da = d * vec2( uRes.x / uRes.y, 1.0 ) * 0.84;
 	c.rgb *= 1.0 - uVig * pow( clamp( length( da ) / 0.8, 0.0, 1.0 ), 2.6 );
 	float h = fract( sin( dot( gl_FragCoord.xy + fract( uTime * 7.31 ) * 97.0, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
@@ -139,7 +147,7 @@ void main() {
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer); if (!this.renderToScreen && this.clear) renderer.clear();
     this.fsQuad.render(renderer);
   }
-  dispose() { this.material.dispose(); this.fsQuad.dispose(); }
+  dispose() { this.lut?.dispose(); this.material.dispose(); this.fsQuad.dispose(); }
 }
 
 export interface LookInfo { on: boolean; mode: LookMode; grade: boolean; aerial: boolean; lens: boolean; vignette: 'pass' | 'css' | 'none' }
@@ -161,7 +169,7 @@ export class Look {
     else if (opts.lens !== false && p.get('lens') !== '0') this.cssVignette(opts.root);
   }
   /** The composer's final pass on high (tone mapping, grade, lens). */
-  pass() { return new LookPass(this.info.lens, this.info.grade); }
+  pass(look: FilmLook = 'natural') { return new LookPass(this.info.lens, this.info.grade, lutTexture(look)); }
   /** Slow frames dropped the post pipeline: the materials take over the grade; keep the lens vignette cheap (CSS). */
   dropPost(root: HTMLElement) { if (this.info.vignette === 'pass') this.cssVignette(root); this.info.lens = false; }
   /** Slow frames dropped to low: plain ACES (materials are recompiled by the caller), no vignette. */
