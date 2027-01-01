@@ -85,6 +85,7 @@
     "test:craters3d": "node tests/e2e_craters.mjs",
     "test:crowd3d": "node tests/e2e_crowd.mjs",
     "test:blocks": "esbuild tests/blocks_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/blocks_unit.mjs && node node_modules/.cache/blocks_unit.mjs",
+    "test:slices": "tsx tests/slices_unit.ts",
     "test:dragon": "esbuild tests/dragon_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/dragon_unit.mjs && node node_modules/.cache/dragon_unit.mjs",
     "test:dragonsurvival": "esbuild tests/dragon_survival_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/dragon_survival_unit.mjs && node node_modules/.cache/dragon_survival_unit.mjs",
     "test:craters": "esbuild tests/craters_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/craters_unit.mjs && node node_modules/.cache/craters_unit.mjs",
