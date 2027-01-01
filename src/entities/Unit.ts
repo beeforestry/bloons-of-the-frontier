@@ -97,7 +97,7 @@ export class Unit implements Buffable {
   /** t202: in a Beekeeper's smoke: attacks slower. */
   smokedT = 0; smokeSlow = 0; smokeBurn = 0;
   /** t217: held by the Weaver's web (kept fresh while it is), and how long it can't be hooked again. */
-  webbedT = 0; webFreeT = 0; /** t244: wading through Bramblehead's vines */ vineT = 0;
+  webbedT = 0; webFreeT = 0; /** t272: stunned by the dragon's roar (s) */ dazeT = 0; /** t244: wading through Bramblehead's vines */ vineT = 0;
   specialT: number;
   attackAnim = 0;
   facing = 1;
@@ -251,6 +251,7 @@ export class Unit implements Buffable {
     this.beamTo = null;
     if (this.rocketT > 0) this.rocketT -= dt; if (this.swapT > 0) this.swapT -= dt; if (this.rocketAnim > 0) this.rocketAnim -= dt;
 
+    if (this.dazeT > 0) { this.dazeT -= dt; if (!this.manual) return; } // t272
     const speed = t.stats.speed * (this.stimT > 0 ? STIM.speed : 1) * (sq.stance === 'retreat' ? 1.8 : 1) * (g.armory.has('servos') ? 1 + ARMORY_FX.servosSpeed : 1) * g.roadSpeedMul(this) * (this.webbedT > 0 ? 1 - WEB.slow : 1) * (this.vineT > 0 && !this.data.flies ? VINE.slow : 1) * (this.smokedT > 0 ? SMOKE.move : 1);
     if (this.manual && !this.garrison) { this.updateManual(g, dt, t, speed); return; }
     this.bowT = 0; this.stab = null; this.pull = false;

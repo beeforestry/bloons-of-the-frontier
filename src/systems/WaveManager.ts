@@ -84,7 +84,7 @@ export class WaveManager {
       for (let i = 0; i < want; i++) { const src = bosses[i % bosses.length]; out.push({ t: src.t + (i >= bosses.length ? 6 : 0), id: src.id, lane: (src.lane + (i >= bosses.length ? 1 : 0)) % lanes }); }
     } else if (!last.length && m.boss > 1.5 && this.index >= 9 && ++this.bossTurn % 2 === 0) {
       // deep night, later waves: now and then a boss walks in with the wave
-      const rota = ['boss_scarab', 'boss_zeppelin', 'boss_dreadnought'];
+      const rota = ['boss_scarab', 'boss_zeppelin', 'boss_dreadnought', 'boss_dragon'];
       out.push({ t: 8, id: rota[this.index % rota.length], lane: 0 });
     }
     out.push(...last); out.sort((a, b) => a.t - b.t);

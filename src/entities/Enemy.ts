@@ -102,6 +102,7 @@ export class Enemy {
   /** t265 Mender Beetle: seconds to its next pulse, glands swelling now; and for everybody else: when one last healed it. */
   mendT = 1.2 + Math.random(); mending = false; mendedAt = -99;
   /** t269 Boulder Armadillo: the roll he is in the middle of, seconds to the next one, when he was last shot from the front and since when (game/roller.ts). */
+  /** t272 Cinderwyrm: what it is doing off its lane, metres over the ground, seconds to its next attack, landings its wounds have brought, attacks made (game/dragon.ts) */ drg: import('../game/dragon').Drake | null = null; drgH = 9; drgT = 4; drgN = 0; drgA = 0;
   roll: import('../game/roller').Roll | null = null; /** t270: whom a Mirror Stalker hunts and what it knows (game/mirror.ts) */ mir: import('../game/mirror').Double | null = null; rollT = 2.5 + Math.random() * 2; duckAt = -99; duckFrom = -99;
   /** t265: a balloon: the layer a Mender can grow it back to (what it was, as long as nothing else came out of it), and layers grown back, which pay nothing a second time. */
   private whole: EnemyData; private grown = 0;
@@ -245,6 +246,7 @@ export class Enemy {
     if (d.roller && g.rollers.lane(this, dt)) return; // t269
     if (d.id === 'bramble') g.vines.think(this, dt);
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);
+    if (d.drake && g.drakes.lane(this, dt)) return; // t272
     const eating = !!d.webber && g.webs.think(this, dt); if (d.webber && !eating) this.webChew = Math.max(0, this.webChew - dt);
     const speedMul = (this.route && !this.ally ? g.vines.pace(this) : 1) * (1 - this.slowAmt) * (this.surgeT > 0 ? 1.3 : 1) * this.crippleK * (d.roller ? g.rollers.pace(this) : 1);
 
@@ -388,6 +390,7 @@ export class Enemy {
       const dot = (fx / L) * Math.cos(this.ang) + (fy / L) * Math.sin(this.ang);
       if (dot > 0.35) { amount *= 0.25; if (Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); }
     }
+    if (d.drake) amount *= g.drakes.guard(this); // t272
     if (d.roller) { const k = g.rollers.guard(this, type, from, hit); amount *= k; if (k < 0.5 && Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); } // t269
     this.hitFlash = 0.08;
     this.wormHit(type, from);
@@ -581,7 +584,7 @@ export class Enemy {
       g.bossPhaseChange(this);
     }
     if (this.bossPhase === 2 && k.frenzy && this.hp <= this.maxHp * 0.2) { this.bossPhase = 3; g.bossPhaseChange(this); }
-    if (this.bossPhase < 2) return;
+    if (this.bossPhase < 2 || this.data.drake) return; // (t272: the dragon has attacks of its own)
     const fz = this.bossPhase === 3 ? 0.5 : 1;
     this.bossSpawnT -= dt; this.bossAtkT -= dt;
     if (this.bossSpawnT <= 0) {
