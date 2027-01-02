@@ -54,7 +54,7 @@ def run_mode(browser, base_url, ids, mode, out_dir):
             e.speedK = 0.25;
             if (cid === 'mirror') {
                 e.mir = { pid: g.localPid, solid: true, met: true, stage: 10, out: 0, gap: 0, look: 1, run: 0, hops: 0, mine: true };
-                if (g.mirrors && g.mirrors.twins) g.mirrors.twins.set(e, P.obj);
+                if (g.mirrors) { g.mirrors.double = (en) => en === e ? P.obj : null; }
             }
             window.__cmpE = e;
             const S = 0.125;
