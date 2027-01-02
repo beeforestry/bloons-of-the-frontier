@@ -72,6 +72,7 @@
     "sounds": "npx tsx tests/sounds_unit.ts --wav",
     "test:music": "npx tsx tests/music_unit.ts",
     "test:combatfeel": "npx tsx tests/combat_feel_unit.ts",
+    "test:combatfeel3d": "node tests/e2e_combat_feel.mjs",
     "test:wormking": "npx tsx tests/worm_king_unit.ts",
     "test:troops": "npx tsx tests/troops_unit.ts",
     "test:skyranger": "npx tsx tests/skyranger_unit.ts",
