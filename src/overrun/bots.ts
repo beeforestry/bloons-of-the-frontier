@@ -329,7 +329,7 @@ export class Brain {
     const d = ov.drop;
     if (d && !this.skip('drop') && D(d, u) < this.px(BOT.dropM) && !ov.survivors().some((o) => o !== p && o.unit?.alive && D(o.unit, d) < D(u, d) * (o.bot ? 1 : 1.3))) return { kind: 'drop', at: d, id: 'drop' };
     const calm = close > this.px(this.goal?.kind === 'station' ? 5 : 12); // halfway there it doesn't turn back for the odd bug
-    if (ov.hiveRounds && (calm || ov.restT > 0)) { const s = this.station(u); if (s) return s; }
+    if (!ov.rounds && (calm || ov.restT > 0) && (ov.hiveRounds || p.towers >= BOT.line)) { const s = this.station(u); if (s) return s; }
     if (calm) { const t = this.upgradable(u); if (t) return { kind: 'upgrade', at: t, tower: t }; }
     return { kind: 'follow', at: lead };
   }

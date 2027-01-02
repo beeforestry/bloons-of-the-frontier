@@ -1,6 +1,7 @@
 // AAA look A/B (src/fps/grade.ts): El Morro day (survival), night (Hive Rounds) and dusk (Breakwater), each at
 // ?grade=0 (old look) and with the grade + aerial perspective + lens pass, on high and medium. Fails on shader errors or
 // when the look is not installed as expected. Usage: npm run build && node tests/shots_look.mjs [--quick] [--out dir]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -20,8 +21,8 @@ const MORRO = [
 ];
 const RUNS = [
   { n: 'day', map: 'morro', btn: '#ov-solo', views: MORRO },
-  { n: 'night', map: 'morro', btn: '#ov-hive', views: MORRO.slice(0, 2) },
-  { n: 'dusk', map: 'morro', btn: '#ov-rounds', views: null },
+  { n: 'night', map: 'morro', old: 'hive', views: MORRO.slice(0, 2) },
+  { n: 'dusk', map: 'morro', old: 'breakwater', views: null },
 ];
 const quick = argv.includes('--quick');
 let fails = 0;
@@ -34,7 +35,7 @@ for (const run of quick ? RUNS.slice(0, 1) : process.env.ONLY ? RUNS.filter((r) 
   const E = (fn, a) => pg.evaluate(fn, a);
   await pg.goto(`http://127.0.0.1:${port}/?fpq=${fpq}&grade=${g}${process.env.QS ?? ''}`); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
   await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
-  await pg.selectOption('#ov-map', run.map); await pg.selectOption('#ov-bots', '0'); await pg.click(run.btn);
+  await pg.selectOption('#ov-map', run.map); await pg.selectOption('#ov-bots', '0'); await (run.old ? startOld(pg, run.old) : pg.click(run.btn));
   if (await pg.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }).then(() => true, () => false)) await pg.click('.ov-pick[data-cls="marine"]');
   const t0 = Date.now(); while (Date.now() - t0 < 60000 && !(await E(() => !!window.__possess?.cur && (window.__overrun.state().phase === 'live' || !!window.__overrun.rounds?.())))) await pg.waitForTimeout(300);
   await pg.waitForTimeout(6000);

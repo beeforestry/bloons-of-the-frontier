@@ -4,14 +4,6 @@ Formerly "Balloons of the Frontier". The repository, the web address and the key
 
 **▶ Play:** https://beeforestry.github.io/bloons-of-the-frontier/
 
-### Breakwater · Last Signal
-
-Deploy on [El Morro](https://beeforestry.github.io/bloons-of-the-frontier/?mission=last-signal&map=morro) or [Isla de Cabras](https://beeforestry.github.io/bloons-of-the-frontier/?mission=last-signal&map=tropical) for a solo first-person mission. Pick a rifle at a rack, start the first round, and repel five waves. Carrier and breach warnings point toward incoming enemies.
-
-After round two, the amber field relay offers a full heal and 100 build points for a four-second link. It closes when round three ends. After round five, follow the teal beacon and hold inside its ring for twelve seconds to call the rescue tiltrotor. You can leave the ring and finish the transmission on your return. Stay alive through the flight's final approach.
-
-Use **G** to start and **R** to swap at a rack. Touch uses the on-screen buttons. On a standard controller, press D-pad left to start and click the right stick to swap.
-
 ![combat](docs/media/combat.jpg)
 
 Tower defense + light RTS in the browser. Three factions (Primates, Flora, UNSC/Frontier) hold the line against
@@ -61,8 +53,14 @@ npx tsx scripts/validate-selftest.ts   # proves the validator catches a bad upgr
 - **Pops:** every combat tower counts the layers and bugs it popped (💥 in the tower panel, kept through fusions).
 - **Upgrade hotkeys:** `,` `.` `/` buy the next step of the selected tower's three paths; `U` goes on with the path you started.
 
-## Hive Rounds (Overrun, first person)
-Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for endless round-based survival in first person:
+## One survival game: Overrun (t302)
+- **Hive Rounds** and **Breakwater (Last Signal)** are off the menu, out of the online room's choices, and old links to the mission open Overrun on the same map. Hive Rounds was nearly the same game; what only it had is in Overrun now.
+- **Buy stations** (Ironhide, Quickhand, Fleetfoot, Second Wind, Weapon Forge, Hive Cache) stand on both maps in every Overrun match, at a quarter of the prices below (`SURV.stationK`), because hits pay nothing there. El Morro has no gates: the whole fort is open. AI squadmates shop there once their first towers stand.
+- **Fog Hunt**, without a time limit: after 4 minutes and every 7 after that, 50 s long (`HUNT_FOG.at/again/lasts`). Bosses and surges wait, and when it lifts everybody on the team gets a perk. Guests get it with the snapshot (`fg`).
+- The rules of the two retired games are still in the code (`hiveRounds`, `rounds`) and under test; tests start them with `tests/old_modes.mjs`. What later sections say about them describes those rules. Tests: `npm run test:fog`, `tests/e2e_launcher.py`.
+
+## Hive Rounds (off the menu since t302)
+Endless round-based survival in first person:
 - **Rounds:** each round sends a fixed number of hive bugs, and the round ends when all of them are dead. A breather of about 12 s follows,
   then the next, tougher round. Every 5th round is a **Skitter Swarm**: fast scavengers only, and clearing it refills health and pays +500 ★.
   The round counter sits bottom-left, with a big banner at the start and end of each round.

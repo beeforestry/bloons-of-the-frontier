@@ -1,6 +1,7 @@
 // t209: no invisible walls: from where you start you can get on foot to every deck, yard, moat and lawn of El Morro (you may jump down
 // anything), and nothing but a gate, a wall or a building stops you. Floods the fort with the game's own walking rules.
 // Usage: npm run build && node tests/e2e_reach.mjs [td|hive|cabras ...]   (DIST=dir to test another build)
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright'), dist = process.env.DIST ?? path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'dist'), port = 9100 + Math.floor(Math.random() * 600);
 const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', dist], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 600));
@@ -11,7 +12,7 @@ async function run(mode) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), pg = await b.newPage({ viewport: { width: 320, height: 200 } }), out = [], errs = []; pg.setDefaultTimeout(60000); pg.on('pageerror', (e) => errs.push(e.message)); const check = (ok, m) => { ok ? pass++ : fail++; out.push(`  ${ok ? '✓' : '✗'} ${m}`); };
   try {
     await pg.addInitScript(() => localStorage.setItem('bof.tutorialDone', '1')); const map = mode === 'cabras' ? 'tropical' : 'morro';
-    if (mode === 'hive') { await pg.goto(`http://127.0.0.1:${port}/index.html?fpq=low&phys=0`); await pg.click('#menu-survival'); await pg.selectOption('#ov-map', map); await pg.selectOption('#ov-bots', '0'); await pg.click('#ov-hive'); await pg.click('.ov-pick[data-cls="marine"]'); }
+    if (mode === 'hive') { await pg.goto(`http://127.0.0.1:${port}/index.html?fpq=low&phys=0`); await pg.click('#menu-survival'); await pg.selectOption('#ov-map', map); await pg.selectOption('#ov-bots', '0'); await startOld(pg, 'hive'); await pg.click('.ov-pick[data-cls="marine"]'); }
     else { await pg.goto(`http://127.0.0.1:${port}/index.html?map=${map}&diff=medium&fpq=low&phys=0`); await pg.waitForFunction(() => window.__game); await pg.evaluate(() => { const H = window.__game, g = H.g; H.sandbox?.(3, 400); g.waves.update = () => {}; g.res.load({ credits: 1e7, scrap: 1e6 }, true); H.deploy('marine', g.hq.x - 120, g.hq.y + 60); H.selectSquad(g.squads.length - 1); }); await pg.waitForTimeout(700); await pg.evaluate(() => document.querySelector('#sp-possess').click()); }
     await pg.waitForFunction((m) => { const c = window.__possess?.cur; return c && (m !== 'morro' || c.fort) && c.occl && !c.occl.pending; }, map); await pg.waitForTimeout(1000);
     const r = await pg.evaluate(([mode, SPOTS]) => {

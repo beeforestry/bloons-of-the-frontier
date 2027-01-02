@@ -18,8 +18,6 @@ import { DAY_NIGHT, asTime, keepTime, lastTime, type DayTime } from '../data/day
 export interface MpStart { net: NetSession; settings: MpSettings; players: PlayerInfo[]; localPid: number; /** t226: bring this match back */ resume?: RoomSave }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-/** t215: survival can also leave the light to the mode (Hive Rounds on El Morro at night, Breakwater at sunset) */
-const OV_TIMES: [DayTime, string][] = [['', 'Mode default'], ...DAY_NIGHT];
 const botOpts = (max: number): [number, string][] => Array.from({ length: Math.max(0, max) + 1 }, (_, i) => [i, i ? String(i) : 'None']);
 
 export class Lobby {
@@ -78,7 +76,7 @@ export class Lobby {
   private get navigationLocked() { return !!this.net || this.joining || this.hosting || this.testing; }
   private syncNavigation() {
     const locked = this.navigationLocked;
-    for (const b of document.querySelectorAll<HTMLButtonElement>('#menu-back, #modes button, #ov-rounds, #ov-hive, #ov-solo, #mp-host, #mp-joinb, #mp-testb')) b.disabled = locked;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#menu-back, #modes button, #ov-solo, #mp-host, #mp-joinb, #mp-testb')) b.disabled = locked;
     const back = document.getElementById('menu-back')!;
     back.title = this.net ? 'Leave your room first to return to the main menu' : locked ? 'Wait for the connection check to finish' : 'Return to the main menu';
   }
@@ -107,11 +105,11 @@ export class Lobby {
     this.el.hidden = m === 'solo';
     if (m !== 'solo' && m !== this.settings.mode && !silent) { this.prog = null; this.status = ''; }
     if (m === 'overrun' && this.settings.mode !== 'overrun') { this.settings.matchMin = OV_DEFAULT_MIN; this.settings.ovBots ??= 1; }
-    if (m !== 'overrun' && this.settings.matchMin <= 0) this.settings.matchMin = 8; // Hive Rounds (0) is Overrun-only
+    if (m !== 'overrun' && this.settings.matchMin <= 0) this.settings.matchMin = 8; // 'no limit' is for Overrun only
     this.settings.map = resolveMapId(this.settings.map);
     const title = document.getElementById('setup-title')!;
     title.textContent = m === 'overrun' ? 'Survival' : 'Tower Defense';
-    document.getElementById('setup-description')!.textContent = m === 'overrun' ? 'Choose a survival game and battlefield.' : 'Plan your defense alone, together or against a rival.';
+    document.getElementById('setup-description')!.textContent = m === 'overrun' ? 'Choose a battlefield and hold out against the hive.' : 'Plan your defense alone, together or against a rival.';
     this.showScreen('setup', silent ? undefined : title);
     if (m !== 'solo') { if (!silent) this.settings.time = lastTime(m === 'overrun' ? 'survival' : 'defense'); this.settings.mode = m; this.renderEntry(); } // t215
     this.syncNavigation();
@@ -127,15 +125,13 @@ export class Lobby {
         <label>Time limit ${sel('ov-min', OV_LIMITS, s.matchMin || OV_DEFAULT_MIN)}</label>
         <label>AI squadmates ${sel('ov-bots', botOpts(MAX_TEAM - 1), s.ovBots ?? 1)}</label>
         <label>AI enemies ${sel('ov-foes', botOpts(HIVE_AI.max), s.ovHive ?? 0)}</label>
-        <label>Time of day ${sel('ov-time', OV_TIMES, s.time ?? '')}</label>
+        <label>Time of day ${sel('ov-time', DAY_NIGHT, s.time || 'day')}</label>
       </div>
-      <div class="launcher-step">2 · Choose a solo survival game</div>
+      <div class="launcher-step">2 · Play alone or with AI squadmates</div>
       <div class="survival-games">
-        <button class="survival-game" id="ov-rounds"><img src="${assetUrl('assets/campaign/last-signal.webp')}" alt=""><span><b>Breakwater <em>Last Signal</em></b><small>Solo mission · five rounds and a coastal extraction</small></span><span aria-hidden="true">→</span></button>
-        <button class="survival-game" id="ov-hive"><img src="${assetUrl('assets/v3/bug_titan.webp')}" alt=""><span><b>Hive Rounds</b><small>Endless waves · survival with AI squadmates</small></span><span aria-hidden="true">→</span></button>
-        <button class="survival-game" id="ov-solo"><img src="${assetUrl('assets/v3/marine_1.webp')}" alt=""><span><b>Overrun</b><small>Hold out as long as you can, or until the time limit you set · with AI squadmates</small></span><span aria-hidden="true">→</span></button>
+        <button class="survival-game" id="ov-solo"><img src="${assetUrl('assets/v3/marine_1.webp')}" alt=""><span><b>Start Overrun</b><small>Build, fight and hold out against the hive</small></span><span aria-hidden="true">→</span></button>
       </div>
-      <p class="hint">Breakwater uses your selected map. The time limit applies to Overrun; AI squadmates and AI enemies are available in Hive Rounds and Overrun. AI enemies play for the hive: they rise as monsters and bosses, use their attacks and keep coming back, stronger as the match goes on. One makes a good fight; three or more are brutal. By default Hive Rounds on El Morro is played at night and Breakwater at sunset.</p>
+      <p class="hint">Earn ★ for towers, perks and your weapon at the stations. Hive surges, bosses, supply drops and fog hunts come along the way. AI enemies play for the hive: they rise as monsters and bosses, use their attacks and keep coming back, stronger as the match goes on. One makes a good fight; three or more are brutal.</p>
     </div>`;
   }
   private renderEntry() {
@@ -152,8 +148,6 @@ export class Lobby {
       const v = (id: string) => (this.el.querySelector('#' + id) as HTMLSelectElement).value;
       const keep = () => { this.settings.map = resolveMapId(v('ov-map')); this.settings.matchMin = +v('ov-min'); this.settings.ovBots = +v('ov-bots'); this.settings.ovHive = +v('ov-foes'); this.settings.time = asTime(v('ov-time')); keepTime('survival', this.settings.time); };
       for (const id of ['ov-map', 'ov-min', 'ov-bots', 'ov-foes', 'ov-time']) (this.el.querySelector('#' + id) as HTMLSelectElement).onchange = keep;
-      (this.el.querySelector('#ov-rounds') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: 0, rounds: true, time: this.settings.time }); };
-      (this.el.querySelector('#ov-hive') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: 0, bots: this.settings.ovBots ?? 0, hive: this.settings.ovHive ?? 0, hiveRounds: true, time: this.settings.time }); };
       (this.el.querySelector('#ov-solo') as HTMLElement).onclick = () => { keep(); this.onSolo?.({ map: this.settings.map, minutes: this.settings.matchMin, bots: this.settings.ovBots ?? 0, hive: this.settings.ovHive ?? 0, time: this.settings.time }); };
     }
     const inp = this.el.querySelector('#mp-code') as HTMLInputElement;
@@ -320,10 +314,10 @@ export class Lobby {
       ${s.mode === 'versus' ? '' : `<p class="hint">${this.players.length}/${maxSeats(s.mode)} seats taken. Friends can also join after the match starts${s.mode === 'overrun' ? '; they replace an AI squadmate if the team is full' : ''}.</p>`}
       <div class="lobby-settings">${s.mode === 'overrun' ? `
         <label>Map ${sel('set-map', MAPS.filter((m) => OV_MAPS.includes(m.id)).map((m) => [m.id, m.name]), s.map)}</label>
-        <label>Match ${sel('set-match', [...OV_LIMITS, [0, '🪲 Hive Rounds']], s.matchMin)}</label>
+        <label>Match ${sel('set-match', OV_LIMITS, s.matchMin)}</label>
         <label>AI squadmates ${sel('set-bots', botOpts(MAX_TEAM - this.players.length), Math.min(s.ovBots ?? 0, MAX_TEAM - this.players.length))}</label>
         <label>AI enemies ${sel('set-foes', botOpts(HIVE_AI.max), s.ovHive ?? 0)}</label>
-        <label>Time of day ${sel('set-time', OV_TIMES, s.time ?? '')}</label>` : `
+        <label>Time of day ${sel('set-time', DAY_NIGHT, s.time || 'day')}</label>` : `
         <label>Map ${sel('set-map', MAPS.map((m) => [m.id, m.name]), s.map)}</label>
         <label>Difficulty ${sel('set-diff', DIFFICULTIES.map((d) => [d.id, `${d.icon} ${d.name}`]), s.diff)}</label>
         <label>Starting ¢ ${sel('set-credits', [[400, '400'], [650, '650'], [900, '900'], [1500, '1500'], [3000, '3000']], s.credits)}</label>

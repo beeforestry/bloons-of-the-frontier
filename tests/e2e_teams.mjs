@@ -1,4 +1,5 @@
 // t246: choosing the hive's side on survival's start screen. Usage: npm run build && node tests/e2e_teams.mjs [tropical|morro] [rounds]   (OUT=dir saves pictures)
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright'), dist = process.env.DIST ?? path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'dist'), port = 18000 + Math.floor(Math.random() * 800), map = process.argv[2] ?? 'tropical', rounds = process.argv[3] === 'rounds';
 const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', dist], { stdio: 'ignore' }); process.on('exit', () => srv.kill()); await new Promise((r) => setTimeout(r, 600));
@@ -6,7 +7,7 @@ let pass = 0, fail = 0; const check = (ok, m) => { ok ? pass++ : fail++; console
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), pg = await (await b.newContext({ viewport: { width: 844, height: 390 } })).newPage(), errs = []; pg.setDefaultTimeout(80000); pg.on('pageerror', (e) => errs.push(e.message));
 const E = (f, a) => pg.evaluate(f, a), shot = (n) => process.env.OUT ? pg.screenshot({ path: path.join(process.env.OUT, `teams-${map}-${n}.png`), timeout: 60000 }) : null;
 await pg.addInitScript(() => localStorage.setItem('bof.tutorialDone', '1')); await pg.goto(`http://127.0.0.1:${port}/index.html?fpq=low&phys=0`);
-await pg.click('#menu-survival'); await pg.selectOption('#ov-map', map); await pg.selectOption('#ov-bots', '0'); await pg.click(rounds ? '#ov-hive' : '#ov-solo'); await pg.waitForSelector('.ov-sides .human.on');
+await pg.click('#menu-survival'); await pg.selectOption('#ov-map', map); await pg.selectOption('#ov-bots', '0'); await (rounds ? startOld(pg, 'hive') : pg.click('#ov-solo')); await pg.waitForSelector('.ov-sides .human.on');
 check(await E(() => document.querySelectorAll('.ov-pick[data-cls]').length > 3 && !document.querySelector('.ov-pick[data-mon]')), 'it opens on the survivors');
 await pg.click('[data-side="hive"]'); await pg.waitForSelector('.ov-pick[data-mon="hunter"]'); await pg.waitForTimeout(500); await shot('pick'); check(await E(() => !document.querySelector('.ov-pick[data-cls]') && document.querySelectorAll('.ov-pick[data-mon]').length >= 10), 'the hive tab offers every monster');
 await pg.click('.ov-pick[data-mon="hunter"]'); await pg.waitForFunction(() => window.__overrun.ov.phase === 'live');

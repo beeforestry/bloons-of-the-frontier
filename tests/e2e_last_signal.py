@@ -35,12 +35,13 @@ with sync_playwright() as pw:
                 ('[frame]' in msg.text or 'possess failed' in msg.text) else None)
         page.add_init_script("localStorage.setItem('bof.tutorialDone','1')")
         if mobile:
-            page.goto(url + '?mission=last-signal&map=tropical&fpq=low')
+            page.goto(url + '?fpq=low')
+            page.evaluate("__lobby.onSolo({ map: 'tropical', rounds: true, minutes: 0, bots: 0, time: '' })")  # t302: off the menu
         else:
             page.goto(url + '?fpq=low')
             page.click('#menu-survival')
             page.select_option('#ov-map', map_id)
-            page.click('#ov-rounds')
+            page.evaluate("(map) => __lobby.onSolo({ map, rounds: true, minutes: 0, bots: 0, time: '' })", map_id)  # t302: off the menu
         page.get_by_role('heading', name='Last Signal').wait_for()
         assert page.locator('.mission-brief img').evaluate('(img) => img.complete && img.naturalWidth > 0')
         assert not page.locator('.mission-brief').evaluate('e => e.scrollWidth > e.clientWidth')
