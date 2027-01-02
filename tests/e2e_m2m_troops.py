@@ -3,8 +3,9 @@ Checks: skeleton (23 bones), clips loaded, idle -> walk -> upper-body attack -> 
 feet grounded (no floating), and zero fatal console errors.
 Usage: /workspace/.venv-pw/bin/python tests/e2e_m2m_troops.py [--url URL] [--shots DIR] [--clip PATH]
 """
+import time
 import argparse, base64, functools, http.server, json, os, socketserver, subprocess, threading
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ap = argparse.ArgumentParser()
@@ -82,7 +83,7 @@ with sync_playwright() as p:
     page.click('#sp-possess')
     page.wait_for_function('() => !!(window.__possess && window.__possess.cur && window.__possess.cur.scene)', timeout=30000)
     # Wait for loading curtain to lift!
-    page.wait_for_function('() => !!window.__possess?.cur?.curtainDone', timeout=30000)
+    page.wait_for_function('() => !!window.__possess?.cur?.curtainDone', timeout=60000)
     page.wait_for_timeout(800)
 
     # Line up the deployed human troops cleanly in front of the camera on the El Morro lawn
@@ -181,6 +182,28 @@ with sync_playwright() as p:
             snap(page, fp)
             clip_frames.append(fp)
 
+    # Software rendering can take several seconds per frame; keep the attack active
+    # until a rendered frame shows it (or the timeout expires).
+    deadline = time.monotonic() + 30
+    extra = 0
+    while not attack_over_walk_seen and time.monotonic() < deadline:
+        atk_stats = page.evaluate("""(direction) => {
+          const P = window.__possess.cur, g = P.g, me = P.obj;
+          for (const u of g.units) {
+            if (u === me || !u.alive) continue;
+            u.x += direction;
+            u.moving = true;
+            u.attackAnim = 0.25;
+            u.aimedT = g.time;
+          }
+          return P.m2mStats();
+        }""", 1 if extra % 2 else -1)
+        extra += 1
+        if any(t['upper'] == 'attack' and t['lower'] in ('walk', 'run') for t in atk_stats['troops']):
+            attack_over_walk_seen = True
+            break
+        page.wait_for_timeout(250)
+
     atk_stats = page.evaluate('() => window.__possess.cur.m2mStats()')
     print('Attack+Walk sample:', atk_stats['troops'][:5])
     check(attack_over_walk_seen, 'upper-body attack layered over lower-body walk/run')
@@ -192,6 +215,10 @@ with sync_playwright() as p:
       if (victim) victim.alive = false;
     }""")
     page.wait_for_timeout(350)
+    try:
+        page.wait_for_function("() => (window.__possess.cur?.m2mStats()?.dyingCount ?? 0) >= 1", timeout=30000, polling=250)
+    except PlaywrightTimeoutError:
+        pass  # The assertion below reports the failure.
     death_stats = page.evaluate('() => window.__possess.cur.m2mStats()')
     print('Death stats: dyingCount =', death_stats['dyingCount'])
     check(death_stats['dyingCount'] >= 1, 'killed troop plays full-body Mesh2Motion death clip')
