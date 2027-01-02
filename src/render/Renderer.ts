@@ -6,7 +6,7 @@ import { BEAT_VOICE, BossFalls, FALL, FALL_M, bossAt, fallArt, type Beat, type B
 import { GroundDetail2D } from './groundDetail2d';
 import { resolveGfx } from '../ui/gfx';
 import { MAP_TINT } from '../data/daytime';
-import { goldenness } from '../data/daycycle';
+import { goldenness, visualNightness, dawnWeight } from '../data/daycycle';
 import { NightLight } from './nightLight';
 import { BLUE, Fx2D, drawLightning2D } from './fx2d';
 import { AttackTrack, type Track } from '../fps/attackTrack'; // t257 (numbers only, no 3D)
@@ -275,9 +275,11 @@ export class Renderer {
     if (bg) { this.edgeFill(c, bg as never); c.drawImage(bg, 0, 0, g.map.width, g.map.height); this.closeUp(c, bg as CanvasImageSource, z, rdt); } else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
     this.holes.light = this.coarse || this.vw < 800 || this.quality >= 2; this.holes.draw(c, g, gdt, (x, y, m) => this.inView(x, y, m)); drawTunnels(c, g, (x, y, m) => this.inView(x, y, m)); // craters, under the light of the hour
     this.prints.level = this.coarse || this.vw < 800 || this.quality >= 2 ? 2 : this.quality; this.prints.draw(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1); // treads, footprints, claw marks
-    const mix = g.dayMix, night = mix.n > 0.02 ? (this.nightL ??= new NightLight()) : null, nx = 40; // t215 (nx: the screen shake must not uncover an edge) GMMG-48: fades in with the night
-    if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, mix.n); }
-    const tint = MAP_TINT[mix.phase === 'dawn' ? 'morning' : mix.phase === 'sunset' ? 'sunset' : g.light], tk = goldenness(mix.u); if (tint && tk > 0.02) { c.globalAlpha = tk; c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(this.vx0 - nx, this.vy0 - nx, this.vx1 - this.vx0 + nx * 2, this.vy1 - this.vy0 + nx * 2); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; } // t250
+    const mix = g.dayMix, visualN = visualNightness(mix.u), night = visualN > 0.02 ? (this.nightL ??= new NightLight()) : null, nx = 40; // t215 (nx: the screen shake must not uncover an edge) GMMG-48: fades in with the night
+    if (night) { night.update(g, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt); night.lay(c, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, visualN); }
+    const dw = dawnWeight(mix.u);
+    const tint = dw > 0 || mix.phase === 'dawn' ? '#ffe0bc' : MAP_TINT[mix.phase === 'sunset' ? 'sunset' : g.light];
+    const tk = dw > 0 || mix.phase === 'dawn' ? dw : goldenness(mix.u); if (tint && tk > 0.02) { c.globalAlpha = tk; c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(this.vx0 - nx, this.vy0 - nx, this.vx1 - this.vx0 + nx * 2, this.vy1 - this.vy0 + nx * 2); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; } // t250
     for (const sc of g.shortcuts) this.shortcutTrail(sc);
     for (const d of g.decals) if (this.inView(d.x, d.y) && !g.craters.at(d.x, d.y)) this.decal(d.x, d.y, d.r, d.ang, d.t); // (where a hole opened, one sees the hole)
     this.cases.level = this.prints.level; this.cases.ground(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1); // t272: spent cartridge cases (over the dark of the night, like the troops: brass catches what light there is)

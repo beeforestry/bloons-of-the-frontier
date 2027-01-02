@@ -90,7 +90,8 @@ import { CITY_LIGHTS, oldSanJuan } from './oldsj';
 import { MIST, mistAt } from './mist';
 import { NightGlow, GLOW, type GlowLamp } from './nightGlow';
 import { DayCycle3D } from './daycycle3d';
-import { PHASE_ICON, PHASE_NAME } from '../data/daycycle';
+import { BaseLamps } from './baseLamps';
+import { PHASE_ICON, PHASE_NAME, visualNightness } from '../data/daycycle';
 import { osmBuildings, type OsmSet } from './osmBuildings';
 import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
 import { BOARD_M, TOWER_SOLID_M, buildingHalf } from '../game/Game';
@@ -711,7 +712,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.veil3d?.dispose(); this.veil3d = null; this.fog3?.dispose(); this.fog3 = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.bugs3d?.dispose(); this.bugs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.baseLamps?.dispose(); this.baseLamps = null; this.veil3d?.dispose(); this.veil3d = null; this.fog3?.dispose(); this.fog3 = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.bugs3d?.dispose(); this.bugs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -794,7 +795,8 @@ export class Possess {
     if (!this.undead) void fortP.finally(() => { // t215: lamps round the base (GMMG-48: always built, shown once it gets dark)
       if (!this.alive) return; const o = (buildingHalf({ isHQ: true }, !!g.overrun) + 0.9) / S, p = (buildingHalf({ isHQ: false }, !!g.overrun) + 0.7) / S;
       const at: [number, number][] = [[g.hq.x + o, g.hq.y + o], [g.hq.x - o, g.hq.y - o], [g.hq.x - o, g.hq.y + o], [g.hq.x + o, g.hq.y - o], ...g.pads.map((q): [number, number] => [q.x - p, q.y - p])];
-      if (this.glow) this.glow.add(...at.map(([x, y], i): GlowLamp => ({ p: new THREE.Vector3(x * S, standH(g.map, x, y) + GLOW.post - 0.25, y * S), body: 'post', yaw: i * 2.4, flame: true, cone: true }))); else this.night?.addLamps(at);
+      if (this.glow) this.glow.add(...at.map(([x, y], i): GlowLamp => ({ p: new THREE.Vector3(x * S, standH(g.map, x, y) + GLOW.post - 0.25, y * S), body: 'post', yaw: i * 2.4, flame: true, cone: true }))); else if (!this.isWar) { this.baseLamps = new BaseLamps(at, S, (x, y) => standH(g.map, x, y), visualNightness(g.dayMix.u)); scene.add(this.baseLamps.group); }
+      else this.night?.addLamps(at);
     });
     void fortP.then(() => import('./blocks3d')).then((m) => {
       if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y), eye: () => this.camera.position }, this.touch || this.vm.quality === 'low');
@@ -2560,7 +2562,7 @@ export class Possess {
       this.cine = new CinePass(c, { rays: on.rays, dof: on.dof, motion: on.motion, depth: () => this.ao?.beautyRenderTarget.depthTexture ?? null, sun: this.sunDir, colour: this.sun.color,
         strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; },
         puddles: PUD.on && PUD.ssr && this.ao ? { on: () => PUD.rain.value > 0.02, hor: PUD.hor.value, zen: PUD.zen.value } : null,
-        mist: on.mist && this.ao && !this.undead ? { sea: this.ocean?.level ?? 0, ground: () => standH(this.g.map, c.position.x / S, c.position.z / S), amount: () => Math.max(mistAt(this.g.dayMix.u), this.g.overrun?.fog?.k ?? 0), colour: () => { const n = this.g.dayMix.n; return mistCol.copy((scene.fog as THREE.Fog).color).multiplyScalar(0.9).lerp(MOONMIST, n * 0.7); }, lights: (e) => this.glow?.around(e, MIST.lamps) ?? { k: 0, l: [] } } : null }); comp.addPass(this.cine);
+        mist: on.mist && this.ao && !this.undead ? { sea: this.ocean?.level ?? 0, ground: () => standH(this.g.map, c.position.x / S, c.position.z / S), amount: () => Math.max(mistAt(this.g.dayMix.u), this.g.overrun?.fog?.k ?? 0), colour: () => { const n = visualNightness(this.g.dayMix.u); return mistCol.copy((scene.fog as THREE.Fog).color).multiplyScalar(0.9).lerp(MOONMIST, n * 0.7); }, lights: (e) => this.glow?.around(e, MIST.lamps) ?? { k: 0, l: [] } } : null }); comp.addPass(this.cine);
     }
     if (this.ao && on.particles) comp.addPass(this.fxPass = new FxPass(c, () => this.vfx, () => this.ao?.beautyRenderTarget.depthTexture ?? null)); // t292: fire, smoke and their light
     comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook && (this.fpLook.info.on || this.fpLook.info.lens || this.gfx.look !== 'natural') ? this.fpLook.pass(this.gfx.look) : new OutputPass());
@@ -3738,7 +3740,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private glow: NightGlow | null = null; private faroY = NaN; private faroBeam: THREE.Object3D | null = null;
   /** t271: the real tower is taller than its stand-in: the light belongs in its lantern. */
   private setFaro(y = this.faroY) { this.faroY = y; if (Number.isNaN(y)) return; this.night?.setLantern(y); if (this.faroBeam) this.faroBeam.position.y = y; }
-  private lamps: Lamps | null = null; private cycle3d: DayCycle3D | null = null; private cycleBaseLamps: THREE.Object3D[] = []; private lampShown = false;
+  private lamps: Lamps | null = null; private cycle3d: DayCycle3D | null = null; private baseLamps: BaseLamps | null = null; private cycleBaseLamps: THREE.Object3D[] = []; private lampShown = false;
   /** GMMG-48: follow the match clock through the day. */
   private tickCycle(dt: number) {
     if (this.isWar) return;
@@ -3747,7 +3749,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.cycle3d = new DayCycle3D({ scene: this.scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, ocean: this.ocean, spray: this.spray, clouds: this.clouds,
         env: () => this.envRT, nightGroup: this.night?.group ?? null, startedNight, low: this.touch || this.vm.quality === 'low', clearNight: !(g.map.id === 'morro' && !!g.overrun?.hiveRounds), lamps: this.cycleBaseLamps, hemiBoost: !this.gfx.on.env && this.vm.quality !== 'low' ? 1.4 : 1 });
     }
-    const m = this.g.dayMix; this.cycle3d.update(dt, m); this.glow?.update(this.g.paused ? 0 : dt, m.n);
+    const m = this.g.dayMix; this.cycle3d.update(dt, m); this.glow?.update(this.g.paused ? 0 : dt, visualNightness(m.u)); this.baseLamps?.update(visualNightness(m.u));
     const dark = m.n > 0.45;
     if (dark !== this.lampShown) { this.lampShown = dark; for (const id of ['ps-lamp', 'ps-tlamp']) { const el = this.root.querySelector<HTMLElement>('#' + id); if (el) el.hidden = !dark; } }
     const chip = this.root.querySelector<HTMLElement>('#ps-clock'); if (chip) { const txt = `${PHASE_ICON[m.phase]} ${PHASE_NAME[m.phase]}`; if (chip.textContent !== txt) chip.textContent = txt; }

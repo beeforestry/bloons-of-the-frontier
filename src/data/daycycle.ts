@@ -29,6 +29,18 @@ export function nightness(u: number): number {
   if (u < 0.5) return 1 - sm(0.0, 0.1, u);
   return sm(0.47, 0.6, u) * (1 - sm(0.9, 1.0, u));
 }
+/** Visual darkness only: dawn brightens before sunrise. nightness() still controls spawning and other gameplay. */
+export function visualNightness(u: number): number {
+  if (u >= 0.9) return 1 - sm(0.9, 1.06, u);
+  if (u < 0.06) return 1 - sm(0.9, 1.06, u + 1);
+  if (u < 0.1) return 0;
+  return nightness(u);
+}
+/** Warm dawn colours, independent of the spawn clock. */
+export function dawnWeight(u: number): number {
+  return u >= 0.5 ? sm(0.9, 0.96, u) : 1 - sm(0.03, 0.14, u);
+}
+
 /** 0..1 weight of the warm low-sun colours: peaks at sunrise and at sunset. */
 export function goldenness(u: number): number {
   const d = (c: number) => { let x = Math.abs(u - c); if (x > 0.5) x = 1 - x; return x; };
