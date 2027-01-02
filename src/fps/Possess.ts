@@ -182,9 +182,9 @@ import { gfxChunks, freeChunks } from './gfxChunks';
 import { startMapSynth, stopMapSynth, msTurn, msInfo } from './mapsynth';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroGate, gateHeights, gateLamps } from './morroGate';
-import { trueOutline, battlements } from './morroPlan';
+import { trueOutline, battlements, onParapet } from './morroPlan';
 import { morroSets } from './morroSets';
-import { morroShore } from './morroShore';
+import { morroShore, morroScrub, scrubCarpet } from './morroShore';
 import { FARO } from './faro';
 import { AGE } from './masonry';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
@@ -771,7 +771,7 @@ export class Possess {
       if (!T && !m.burnt && /^(oak|tree|pine|palm|bush|fern)/.test(m.k)) for (let i = 0; i < 2; i++) { const a = fr() * 6.28, r = 0.6 + fr() * 1.6; flora.push({ k: 'grass', h: 0.35 + fr() * 0.3, x: x * S + Math.cos(a) * r, y: gy(x, y) - 0.02, z: y * S + Math.sin(a) * r, rot: fr() * 6.28 }); }
     }
     for (const o of g.obstacles) if (o.alive) flora.push(o.kind === 'rock' ? { k: 'rock_big', h: 1.5, x: o.x * S, y: gy(o.x, o.y) - 0.1, z: o.y * S, rot: -o.ang } : { k: 'log', h: 0.55, x: o.x * S, y: gy(o.x, o.y), z: o.y * S, rot: -o.ang + Math.PI / 2 });
-    void fortP.then(() => { if (morro || cabras) for (const it of flora) it.y = standH(g.map, it.x / S, it.z / S) - 0.05; return floraField(flora, !this.touch && this.vm.quality !== 'low', { high: 2, medium: 1, low: 0 }[this.vm.quality], { proc: morro || cabras, prCoast: morro || cabras }); }).then((f) => {
+    void fortP.then(() => { if (morro && !this.touch && this.vm.quality !== 'low' && this.gfx.on.props) for (const q of morroScrub((x, y) => standH(g.map, x, y), S, this.vm.quality === 'high' ? 3 : 4.5)) flora.push({ k: 'bush_big', h: q.h, x: q.x * S, y: 0, z: q.y * S, rot: q.rot }); if (morro) for (let i = flora.length - 1; i >= 0; i--) if (onParapet(flora[i].x / S, flora[i].z / S)) flora.splice(i, 1); if (morro || cabras) for (const it of flora) it.y = standH(g.map, it.x / S, it.z / S) - 0.05; return floraField(flora, !this.touch && this.vm.quality !== 'low', { high: 2, medium: 1, low: 0 }[this.vm.quality], { proc: morro || cabras, prCoast: morro || cabras }); }).then((f) => {
       if (!this.alive) return; scene.add(f); this.farSh?.add(f); this.trunks(flora); this.vm.flora = flora.length; this.floraGrp = f;
       (f.userData.updateLod as (c: THREE.Camera, force?: boolean) => void)(this.camera, true);
       this.vm.tex.flora = f.userData.texKinds as number; this.vm.tex.lod = f.children.filter((m) => m.userData.lod === 1).length; this.vm.tex.proc = (f.userData.procTrees as number) ?? 0;
@@ -1028,7 +1028,7 @@ export class Possess {
     { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.occl.addInstanced(c); tombTop = c.userData.top; this.vm.cemetery = c.userData.tombs as number; } // t134
     { const gh = (x: number, y: number) => groundH(g.map, x, y), cw = cityWall(gh, S, this.floorGeo); this.scene.add(cw); this.solid(cw); // t134
       const cell = W / (g.map.terrain!.cols - 1); setFineHeights(g.map.id, this.land.fine = (x, y) => fortH(f, x, y) ?? tombTop(x, y) ?? cityWallH(gh, cell, x, y)); } // t137: walk on the lane, not through the wall
-    { const sh = morroShore((x, y) => groundH(g.map, x, y), wl, S, low); this.scene.add(sh.walk); this.bwater?.add(...sh.rocks); this.vm.breakwater += sh.count; } // Jan 2027: the seaside walk and the black boulders under it
+    { const sh = morroShore((x, y) => groundH(g.map, x, y), wl, S, low); this.scene.add(sh.walk); this.bwater?.add(...sh.rocks); this.scene.add(...scrubCarpet((x, y) => groundH(g.map, x, y), S, low)); this.vm.breakwater += sh.count; } // Jan 2027: the seaside walk and the black boulders under it
     if (g.overrun) void buildMorroNav(f.h, FORT, S); // t141: the bugs' navmesh, from the carved heights (worker)
     this.occl.add(mesh);
     this.bakeWet(mesh, true);

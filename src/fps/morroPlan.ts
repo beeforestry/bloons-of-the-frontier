@@ -71,14 +71,16 @@ function slots(run: Run, seg: number, L: number, c0: number, c1: number, bugs: P
   // the hive climbs in over these spots (Hive Rounds): leave it an opening instead of a wall to get stuck on
   const a = run.pts[seg], b = run.pts[seg + 1], ux = (b[0] - a[0]) / (L / MPP), uy = (b[1] - a[1]) / (L / MPP), [nx, ny] = normal(a, b);
   for (const [x, y] of bugs) { const s = ((x - a[0]) * ux + (y - a[1]) * uy) * MPP, d = -((x - a[0]) * nx + (y - a[1]) * ny) * MPP; if (s < 1.4 || s > L - 1.4 || d < -3 || d > t + 1.5) continue;
-    for (let i = out.length - 1; i >= 0; i--) if (Math.abs(out[i].s - s) < 3.4) out.splice(i, 1); out.push({ s, w: 2.2, bug: true }); }
+    for (let i = out.length - 1; i >= 0; i--) if (Math.abs(out[i].s - s) < 4.8) out.splice(i, 1); out.push({ s, w: 4.6, bug: true }); }
   return out.sort((p, q) => p.s - q.s);
 }
 interface Block { /** inner edge a..b, outer edge a..b (map px) */ in0: P2; in1: P2; out0: P2; out1: P2; deck: number }
 interface Gun { x: number; y: number; h: number; ca: number; sa: number }
+/** Is this map point on a breastwork's foot? (no plants there) */
+export const onParapet = (x: number, y: number) => RUNS.some((r) => near(r, x, y).d * MPP <= r.t + 0.5 && inPoly(x, y, [...r.pts, ...r.back]));
 /** The parapets cut into blocks, and the gun places behind the embrasures (x, y at the foot of the breastwork). */
 export function layout(f: Grid): { blocks: Block[]; guns: Gun[] } {
-  const blocks: Block[] = [], guns: Gun[] = [], bugs = OV_LAYOUTS.morro.spawns.bastion;
+  const blocks: Block[] = [], guns: Gun[] = [], bugs: P2[] = OV_LAYOUTS.morro.spawns.bastion, foot: P2 = [2992, 1560]; // the foot of the main ramp: the way north round its wall stays open
   /** a corner with a sentry box: how far to keep off it along the wall (m), so its walk stays open */
   const keep = (p: P2, ux: number, uy: number) => { const q = SALIENTS.find((v) => Math.hypot(v.x - p[0], v.y - p[1]) < 12); return q ? 1.36 / Math.max(0.3, Math.abs(ux * q.sa - uy * q.ca)) : 0; };
   for (const run of RUNS) {
@@ -92,7 +94,7 @@ export function layout(f: Grid): { blocks: Block[]; guns: Gun[] } {
       const a = run.pts[i], b = run.pts[i + 1], ia = inner[i], ib = inner[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) * MPP, ux = (b[0] - a[0]) / (L / MPP), uy = (b[1] - a[1]) / (L / MPP), [nx, ny] = normal(a, b);
       const out = (s: number): P2 => [a[0] + (ux * s) / MPP, a[1] + (uy * s) / MPP], inn = (s: number): P2 => [a[0] + (ux * s) / MPP - nx * T, a[1] + (uy * s) / MPP - ny * T], deck = (s: number) => D[i] + ((D[i + 1] - D[i]) * s) / L;
       const along = (p: P2) => ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) * MPP, k0 = keep(a, ux, uy), k1 = keep(b, ux, uy), c0 = Math.max(1.9, along(ia) + 1.1, k0 + 1.5), c1 = Math.max(1.9, L - along(ib) + 1.1, k1 + 1.5), shift = (p: P2, m: number): P2 => [p[0] + (ux * m) / MPP, p[1] + (uy * m) / MPP];
-      const S = slots(run, i, L, c0, c1, bugs), flare = Math.min(1.5, run.t * 0.3), add = (o0: P2, o1: P2, i0: P2, i1: P2, s: number) => blocks.push({ out0: o0, out1: o1, in0: i0, in1: i1, deck: deck(s) });
+      const S = slots(run, i, L, c0, c1, bugs), flare = Math.min(1.5, run.t * 0.3), add = (o0: P2, o1: P2, i0: P2, i1: P2, s: number) => [i0, i1, [(i0[0] + i1[0]) / 2, (i0[1] + i1[1]) / 2]].some((p) => Math.hypot(p[0] - foot[0], p[1] - foot[1]) * MPP < 3.4) ? 0 : blocks.push({ out0: o0, out1: o1, in0: i0, in1: i1, deck: deck(s) });
       let o0 = shift(a, k0), i0 = shift(ia, k0), s0 = 0;
       for (const q of S) { const fl = q.bug ? 0.3 : flare; add(o0, out(q.s - q.w / 2 - fl), i0, inn(q.s - q.w / 2), (s0 + q.s) / 2); o0 = out(q.s + q.w / 2 + fl); i0 = inn(q.s + q.w / 2); s0 = q.s;
         if (!q.bug) { const g = inn(q.s); guns.push({ x: g[0] - nx * 2, y: g[1] - ny * 2, h: deck(q.s), ca: nx, sa: ny }); } }

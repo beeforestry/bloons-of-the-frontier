@@ -294,12 +294,12 @@ const inside = (x: number, y: number, P: [number, number][]) => { let k = false;
 export const OV_LAYOUTS: Record<string, OvLayout> = {
   morro: {
     start: [2330, 1960], zone0: 'bastion',
-    stations: { quickhand: [2256, 1972], cache: [2290, 1926], ironhide: [2558, 1758], fleetfoot: [2574, 1558], forge: [2922, 1830], secondwind: [2670, 1194] },
+    stations: { quickhand: [2204, 1948], cache: [2290, 1926], ironhide: [2558, 1758], fleetfoot: [2574, 1558], forge: [2922, 1830], secondwind: [2670, 1194] },
     gates: ['g_stair', 'g_sally', 'g_ramp'],
     zoneOf: (x, y, h) => h > 39 || (h > 27 && inside(x, y, BASTION_YARD)) ? 'bastion' // the yard falls to 28 m at its low end
       : (h > 34 && x >= 2420 && x < 2700 && y > 1340 && y < 1970) || (h > 28 && x >= 2700 && x < 2860 && Math.abs(y - 1590) < 30) ? 'plaza' : 'outer', // with the foot of the Bastion Stair and the Main Ramp down to its gate
     spawns: {
-      bastion: [[2434, 1634], [1994, 2134], [2534, 2166], [2182, 1858], [2262, 2114], [2346, 2278]],
+      bastion: [[2434, 1634], [2012, 2126], [2534, 2166], [2182, 1858], [2262, 2114], [2354, 2262]],
       plaza: [[2526, 1358], [2606, 1790], [2666, 1578], [2510, 1654]],
       outer: [[2078, 654], [2182, 2626], [3390, 1618], [2282, 1646], [2858, 2202], [2846, 1130], [1698, 2274], [2862, 1670], [2050, 1182], [2434, 942], [3230, 2010]], // t241: two were shut in by the walls
     },

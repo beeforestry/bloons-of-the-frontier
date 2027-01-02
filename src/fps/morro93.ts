@@ -398,7 +398,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   const M = {
     weath: masonrySkin(weathered(0xe2dacb, tPl), { world: true }) /* t213: the ramp walls, casemates and garita walks were peeling pink plaster next to stone walls */, weathDim: masonrySkin(weathered(0x6e665b, tPl, 0.5, 0.2), { world: true, gain: 0.8 }), interior: weathered(0x4a433b, tPl, 0.4, 0.1),
     yellow: weathered(0xffd9a0, tOc, 0.3, 0.12) /* t130: Poly Haven yellow_plaster scan (was a streaky generic plaster tinted orange) */, white: weathered(0xf4efe3, tP2, 0.35, 0.05), vault: weathered(0xcfc9bb, tP2, 0.3, 0.05),
-    brick: new THREE.MeshStandardMaterial({ map: tBr, color: 0xd8c4b4, roughness: 0.92 }), gravel: new THREE.MeshStandardMaterial({ map: tGv, color: 0xc98d80 /* the ramp's pink aggregate (photo 4) */, roughness: 1 }),
+    brick: new THREE.MeshStandardMaterial({ map: tBr, color: 0xd8c4b4, roughness: 0.92 }), gravel: new THREE.MeshStandardMaterial({ map: tGv, color: 0xa88178 /* the ramp's pink aggregate (photo 4) */, roughness: 1 }),
     step: new THREE.MeshStandardMaterial({ map: tDk, color: 0x9a948a, roughness: 0.95 }), earth: new THREE.MeshStandardMaterial({ map: tEa, color: new THREE.Color().setRGB(3.4, 4.2, 4.4), roughness: 1 }),
     deckTop: new THREE.MeshStandardMaterial({ map: tDk, color: 0xd9d2c4, roughness: 0.95 }), door: new THREE.MeshStandardMaterial({ map: woodDoorTex(), roughness: 0.85 }),
     iron: new THREE.MeshStandardMaterial({ map: rustTex(), color: 0xffffff, roughness: 0.82, metalness: 0.25 }), /* t132: rusted cast iron (was clean dark grey) */ wood: new THREE.MeshStandardMaterial({ color: 0x5b3f26, roughness: 0.9 }),

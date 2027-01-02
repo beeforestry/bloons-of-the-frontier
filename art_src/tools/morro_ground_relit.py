@@ -16,3 +16,12 @@ rng=np.random.default_rng(3); ns=Image.fromarray((rng.random((186,276))*255).ast
 v=(np.asarray(ns)/255-.5)*.22+(np.asarray(ns2)/255-.5)*.16; out*=(1+v)[...,None]
 o=a*(1-m[...,None])+np.clip(out,0,255)*m[...,None]
 im=Image.fromarray(np.clip(o,0,255).astype('u1')); im.save(sys.argv[2],quality=82,optimize=True,progressive=True)
+
+# greener slopes over the surf (the SCRUB polygons of src/fps/morroShore.ts, less the aerial's lean)
+from PIL import ImageDraw
+P=[[[1970,2310],[2140,2300],[2260,2450],[2340,2450],[2450,2400],[2480,2500],[2400,2590],[2160,2710],[1800,2720],[1820,2580],[1800,2420]],[[2470,2320],[2540,2260],[2590,2220],[2700,2230],[2830,2170],[2920,2150],[2880,2250],[2730,2350],[2600,2400],[2540,2470],[2460,2370]]]
+a=np.asarray(im).astype(float); m=Image.new('L',im.size,0); d=ImageDraw.Draw(m)
+for q in P: d.polygon([(x/2,(y-4)/2) for x,y in q],fill=255)
+m=np.asarray(m.filter(ImageFilter.GaussianBlur(7)))/255.*.8; L=(a*[.3,.59,.11]).sum(-1)
+o=a*(1-m[...,None])+np.stack([L*.92,L*1.18,L*.5],-1)*1.18*m[...,None]
+Image.fromarray(np.clip(o,0,255).astype('u1')).save(sys.argv[2],quality=82,optimize=True,progressive=True)
