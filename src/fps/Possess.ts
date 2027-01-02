@@ -193,6 +193,7 @@ import { gfxChunks, freeChunks } from './gfxChunks';
 import { startMapSynth, stopMapSynth, msTurn, msInfo } from './mapsynth';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroGate, gateHeights, gateLamps } from './morroGate';
+import { morroStairs } from './morroStairs';
 import { trueOutline, battlements, onParapet } from './morroPlan';
 import { morroSets } from './morroSets';
 import { morroShore, morroScrub, scrubCarpet } from './morroShore';
@@ -1155,6 +1156,7 @@ export class Possess {
     { const bt = battlements(f, S); this.scene.add(bt); this.wallObjs.push(bt); this.solid(bt); }
     const low = this.touch || this.vm.quality === 'low', sets = morroSets(f, S, low); this.scene.add(sets.group); this.wallObjs.push(sets.group); this.solid(sets.group); this.setFaro(sets.light);
     const step = this.vm.quality === 'high' ? 1 : 2;
+    { const st = morroStairs(f as FortGrid & { vis?: Float32Array; moatStairs?: boolean }, S); this.scene.add(st); this.phys?.add(st); this.farSh?.add(st); } // walking follows the ramp in f.h
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
     const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis, ...this.landOpts }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
     // sink the coarse lidar floor under the fort window (keep its border ring so the seam stays closed)
