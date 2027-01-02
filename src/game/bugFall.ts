@@ -61,10 +61,10 @@ function warden(p: P3, q: number) {
 
 /** t301: the Mender Beetle throws its wing cases wide, its glands swell one last time and burst, and the cases drop beside it, open like a book. */
 function mender(p: P3, q: number) {
-  let [x, y, z] = p; const s = sign(y) || 1, back = ss(0.45, 0.1, x), lid = back * ss(0.42, 0.62, abs(y)) * ss(0.78 + 0.3 * ss(0.7, 1.1, abs(y)), 0.95 + 0.17 * ss(0.7, 1.1, abs(y)), z), sac = back * ss(0.78, 0.98, z) * (1 - lid), leg = ss(0.42, 0.62, abs(y)) * ss(0.95, 0.72, z) * (1 - lid), open = ss(0, 0.24, q), full = ss(0.05, 0.32, q) * (1 - ss(0.36, 0.44, q)), flat = ss(0.38, 0.62, q), d = ss(0.34, 0.72, q), drop = ss(0.44, 0.8, q);
+  let [x, y, z] = p; const s = sign(y) || 1, back = ss(0.5, 0.3, x), u = abs(y), lid = back * ss(-0.08, 0.08, z + u * (3.04 - 1.53 * u + 0.54 * x) - x * (0.68 + 0.15 * x) - 2.4), sac = back * ss(0.78, 0.98, z) * (1 - lid), leg = ss(0.42, 0.62, abs(y)) * ss(0.36, 0.5, abs(y)) * ss(1.3, 1.1, z) * (1 - lid), open = ss(0, 0.24, q), full = ss(0.05, 0.32, q) * (1 - ss(0.36, 0.44, q)), flat = ss(0.38, 0.62, q), d = ss(0.34, 0.72, q), drop = ss(0.44, 0.8, q);
   if (sac > 0) { const g = 0.34 * full * (1 + 0.25 * sin(x * 7) * sin(y * 9)); x = -0.55 + (x + 0.55) * (1 + g * sac); y *= 1 + g * sac; z = 0.9 + (z - 0.9) * (1 + g * sac * 1.6) * (1 - 0.86 * flat * sac) - 0.16 * flat * sac; y *= 1 + 0.18 * flat * sac; }
   if (lid > 0) { const a = lid * (0.5 * open * (1 - drop) - 1.02 * drop - 0.16 * sin((q - 0.8) * 30) * ss(0.78, 0.83, q) * (1 - ss(0.84, 1, q))), r = abs(y) - 0.4, h = z - 0.95; y = s * (0.4 + r * cos(a) - h * sin(a) + 0.16 * open * lid); z = 0.95 + h * cos(a) + r * sin(a) - 0.34 * drop * lid; x -= 0.1 * drop * lid; }
-  if (leg > 0) { const out = 0.34 * d * leg; y += s * out; z *= 1 - 0.5 * d * leg; x += 0.12 * d * leg * (x > 0 ? 1 : -1); }
+  if (leg > 0) { const out = 0.34 * d * leg; y += s * out; z *= 1 - 0.5 * d * leg; x *= 1 + 0.15 * d * leg; }
   const nod = 0.2 * ss(0.3, 0.55, q) * ss(0.3, 1.1, x) * (1 - leg); z -= 0.4 * d * (1 - leg) * (lid > 0.5 ? 0.3 : 1) + nod * (x - 0.3); const t = 0.13 * d; p[0] = x; p[1] = y; p[2] = z + y * sin(t) * (1 - leg) * 0.6;
 }
 /** The Beekeeper's knees give way; he kneels there a moment, then goes down on his face, and his tanks let go of their smoke. */
@@ -77,7 +77,7 @@ function keeper(p: P3, q: number) {
 }
 /** The Rift Lancer is thrown round by the last hit, drops on one knee on his lance, and keels over on his side; the lance stays beside him. */
 function lancerFall(p: P3, q: number) {
-  let [x, y, z] = p; const s = sign(y) || 1, jolt = ss(0, 0.09, q) * (1 - ss(0.12, 0.34, q)), k = ss(0.1, 0.38, q), f = ss(0.46, 0.78, q), leg = ss(1.5, 1.1, z) * ss(0.95, 0.7, abs(x)), up = ss(1.0, 1.9, z), pole = max(ss(0.75, 1.1, x), ss(-0.75, -1.1, x)) * ss(2.1, 1.8, z), R = leg * (s < 0 ? 1 : 0.55);
+  let [x, y, z] = p; const s = sign(y) || 1, jolt = ss(0, 0.09, q) * (1 - ss(0.12, 0.34, q)), f = ss(0.46, 0.78, q), k = ss(0.1, 0.38, q) * (1 - 0.65 * f), leg = ss(1.5, 1.1, z) * ss(0.95, 0.7, abs(x)), up = ss(1.0, 1.9, z), pole = max(ss(0.75, 1.1, x), ss(-0.75, -1.1, x)) * ss(2.1, 1.8, z), R = leg * (s < 0 ? 1 : 0.55);
   x -= 0.34 * jolt * up; if (pole > 0) z -= pole * (0.34 * max(0, x) * k * (1 - f)); const K = 0.86, low = ss(K + 0.15, K - 0.1, z) * leg; if (s < 0 && low > 0) { const a = -1.35 * k * low, dz = z - K, dx = x; x = dx * cos(a) + dz * sin(a); z = K + dz * cos(a) - dx * sin(a); } else if (low > 0) x += 0.34 * k * (1 - f) * low * 0.6;
   z -= 0.62 * k * (1 - low * (s < 0 ? 0 : 1)) * (1 - 0.35 * R); const nod = 0.3 * k * (1 - f) * up, dx = x, dz = z - 1.1; if (nod) { x = dx * cos(nod) + dz * sin(nod); z = 1.1 + dz * cos(nod) - dx * sin(nod); }
   const b = 1.5 * f * f + 0.08 * sin((q - 0.78) * 28) * ss(0.76, 0.81, q) * (1 - ss(0.82, 1, q)), y0 = -0.28, Y = y - y0, Z = z; y = Y * cos(b) - Z * sin(b); z = Z * cos(b) + Y * sin(b) + 0.42 * sin(b); const c = 0.3 * f; p[0] = x * cos(c) + y * sin(c); p[1] = y0 + y * cos(c) - x * sin(c); p[2] = z; // onto the side he holds the lance on
