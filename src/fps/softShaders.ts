@@ -29,7 +29,7 @@ export class SoftShaders {
       const shade = (sc as unknown) === null, world = sc as unknown === scene; // (shadows are drawn without a scene)
       const key = Array.isArray((o as THREE.Mesh).material) ? mat : o; if (this.hard || !shade && !world || (shade ? this.shades.has(o) : this.seen.has(key))) { draw.call(r, cam, sc, geo, mat, o, group); return; }
       this.soft = true;
-      try { draw.call(r, cam, sc, geo, mat, o, group); if (shade) this.shades.add(o); else this.seen.add(key); } catch (e) { if (e !== WAIT) throw e; this.stats.held++; } finally { this.soft = false; }
+      try { draw.call(r, cam, sc, geo, mat, o, group); if ((o as THREE.InstancedMesh).count === 0) return; /* (an empty pool was not on screen) */ if (shade) this.shades.add(o); else this.seen.add(key); } catch (e) { if (e !== WAIT) throw e; this.stats.held++; } finally { this.soft = false; }
     };
   }
 }
