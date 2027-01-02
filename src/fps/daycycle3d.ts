@@ -2,7 +2,7 @@
 // (the same looks the morning / sunset / night picks already use, blended), instead of a second lighting system.
 // Updated a few times a second at most; the sky dome's colours are only rewritten when the hour moved enough to see.
 import * as THREE from 'three';
-import { goldenness, evening, type Mix } from '../data/daycycle';
+import { goldenness, evening, visualNightness, dawnWeight, type Mix } from '../data/daycycle';
 import { sunLook, type SunLook } from './sunLook';
 import { NIGHT } from './night';
 import { PUD, WET } from './groundTex';
@@ -35,7 +35,7 @@ const lerpLook = (a: Look, b: Look, t: number): Look => {
 };
 
 export class DayCycle3D {
-  private day: Look; private morn: Look; private set: Look; private duskLook: Look;
+  private day: Look; private morn: Look; private dawn: Look; private set: Look; private duskLook: Look;
   private dome: THREE.Mesh | null = null; private photo: THREE.Mesh | null = null; private glow: THREE.Sprite | null = null;
   private stars: THREE.Points | null = null; private moon: THREE.Sprite | null = null;
   private hemi: THREE.HemisphereLight | null = null;
@@ -51,6 +51,8 @@ export class DayCycle3D {
     };
     this.morn = fromSun(sunLook('morning')!); this.set = fromSun(sunLook('sunset')!, 1.35); this.set.fill *= 1.3; /* a sun this low hardly lights level ground: the sky does */ this.duskLook = fromSun(sunLook('dusk')!);
     for (const l of [this.morn, this.set, this.duskLook]) l.fill *= c.hemiBoost;
+    this.dawn = { ...fromSun(sunLook('morning')!, 1.32), sun: C(0xffb77c), power: 3.1, hemi: C(0xffe1c5), ground: C(0x80634c), fill: 1.5 * c.hemiBoost, env: 0.65,
+      hor: C(0xffc69e), zen: C(0x628fc4), warm: C(0xffa15e), low: C(0xb49b85), photo: C(0xffcda9), cloud: C(0xffd5ae), shade: C(0xb08e98), glint: C(0xffc58e), mist: C(0xe8c5a8) };
     c.scene.traverse((o) => { const h = o as THREE.HemisphereLight; if (h.isHemisphereLight && !this.hemi) this.hemi = h; });
     const sky = c.sky;
     if (sky) {
@@ -97,6 +99,8 @@ export class DayCycle3D {
   private dayLook(u: number): Look {
     const g = goldenness(u), low = u < 0.27 ? this.morn : evening(u) ? this.set : this.duskLook, L = lerpLook(this.day, low, g);
     L.dir.copy(this.day.dir).lerp(low.dir, THREE.MathUtils.smoothstep(g, 0, 0.55)).normalize(); // t259: the sun stays low as long as the light is warm: long shadows, sun shafts
+    const dawn = dawnWeight(u);
+    if (dawn > 0) { const warm = lerpLook(L, this.dawn, dawn); warm.dir.copy(L.dir); return warm; }
     return L;
   }
   update(dt: number, m: Mix) {
@@ -105,7 +109,7 @@ export class DayCycle3D {
     this.acc = 0;
     if (Math.abs(m.u - this.lastU) < 1e-5 && this.lastU >= 0) return;
     this.lastU = m.u;
-    const { c } = this, n = m.n, L = this.dayLook(m.u);
+    const { c } = this, n = visualNightness(m.u), L = this.dayLook(m.u);
     // sun by day, moon by night: the moon rides opposite the sun, high in the sky
     const sunD = L.dir.clone();
     const moonD = new THREE.Vector3(-sunD.x, Math.max(0.35, Math.abs(sunD.y) + 0.25), -sunD.z).normalize();

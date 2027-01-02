@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { FORT, fortH, type FortGrid } from './morro3d';
 import { Merge, tex, weathered } from './morro93';
 import { masonrySkin } from './masonry';
+import { oldCoat } from './plaster';
 import { OV_LAYOUTS } from '../overrun/data';
 import { SALIENTS } from '../data/fieldworks';
 
@@ -74,7 +75,7 @@ function slots(run: Run, seg: number, L: number, c0: number, c1: number, bugs: P
     for (let i = out.length - 1; i >= 0; i--) if (Math.abs(out[i].s - s) < 4.8) out.splice(i, 1); out.push({ s, w: 4.6, bug: true }); }
   return out.sort((p, q) => p.s - q.s);
 }
-interface Block { /** inner edge a..b, outer edge a..b (map px) */ in0: P2; in1: P2; out0: P2; out1: P2; deck: number }
+interface Block { /** the run it stands on */ run?: string;  /** inner edge a..b, outer edge a..b (map px) */ in0: P2; in1: P2; out0: P2; out1: P2; deck: number }
 interface Gun { x: number; y: number; h: number; ca: number; sa: number }
 /** Is this map point on a breastwork's foot? (no plants there) */
 export const onParapet = (x: number, y: number) => RUNS.some((r) => near(r, x, y).d * MPP <= r.t + 0.5 && inPoly(x, y, [...r.pts, ...r.back]));
@@ -94,7 +95,7 @@ export function layout(f: Grid): { blocks: Block[]; guns: Gun[] } {
       const a = run.pts[i], b = run.pts[i + 1], ia = inner[i], ib = inner[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) * MPP, ux = (b[0] - a[0]) / (L / MPP), uy = (b[1] - a[1]) / (L / MPP), [nx, ny] = normal(a, b);
       const out = (s: number): P2 => [a[0] + (ux * s) / MPP, a[1] + (uy * s) / MPP], inn = (s: number): P2 => [a[0] + (ux * s) / MPP - nx * T, a[1] + (uy * s) / MPP - ny * T], deck = (s: number) => D[i] + ((D[i + 1] - D[i]) * s) / L;
       const along = (p: P2) => ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) * MPP, k0 = keep(a, ux, uy), k1 = keep(b, ux, uy), c0 = Math.max(1.9, along(ia) + 1.1, k0 + 1.5), c1 = Math.max(1.9, L - along(ib) + 1.1, k1 + 1.5), shift = (p: P2, m: number): P2 => [p[0] + (ux * m) / MPP, p[1] + (uy * m) / MPP];
-      const S = slots(run, i, L, c0, c1, bugs), flare = Math.min(1.5, run.t * 0.3), add = (o0: P2, o1: P2, i0: P2, i1: P2, s: number) => [i0, i1, [(i0[0] + i1[0]) / 2, (i0[1] + i1[1]) / 2]].some((p) => Math.hypot(p[0] - foot[0], p[1] - foot[1]) * MPP < 3.4) ? 0 : blocks.push({ out0: o0, out1: o1, in0: i0, in1: i1, deck: deck(s) });
+      const S = slots(run, i, L, c0, c1, bugs), flare = Math.min(1.5, run.t * 0.3), add = (o0: P2, o1: P2, i0: P2, i1: P2, s: number) => [i0, i1, [(i0[0] + i1[0]) / 2, (i0[1] + i1[1]) / 2]].some((p) => Math.hypot(p[0] - foot[0], p[1] - foot[1]) * MPP < 3.4) ? 0 : blocks.push({ out0: o0, out1: o1, in0: i0, in1: i1, deck: deck(s), run: run.id });
       let o0 = shift(a, k0), i0 = shift(ia, k0), s0 = 0;
       for (const q of S) { const fl = q.bug ? 0.3 : flare; add(o0, out(q.s - q.w / 2 - fl), i0, inn(q.s - q.w / 2), (s0 + q.s) / 2); o0 = out(q.s + q.w / 2 + fl); i0 = inn(q.s + q.w / 2); s0 = q.s;
         if (!q.bug) { const g = inn(q.s); guns.push({ x: g[0] - nx * 2, y: g[1] - ny * 2, h: deck(q.s), ca: nx, sa: ny }); } }
@@ -109,11 +110,11 @@ let stone: THREE.Material | null = null;
 export const rampart = () => (stone ??= masonrySkin(weathered(0xa89f90, tex('mr_coral'), 0.7, 0.3), { world: true, gain: 0.92 }));
 
 /** One block: upright sides, the top falling outwards (so the guns can look down), everything in world metres. */
-function blockGeo(b: Block, S: number): THREE.BufferGeometry {
+function blockGeo(b: Block, S: number, part: 'all' | 'out' | 'in' = 'all'): THREE.BufferGeometry {
   const V = (p: P2, y: number) => new THREE.Vector3(p[0] * S, y, p[1] * S), lo = b.deck - 0.5, hi = b.deck + CREST, ho = b.deck + CREST * 0.72;
   const a = V(b.in0, lo), c = V(b.in1, lo), d = V(b.out1, lo), e = V(b.out0, lo), A = V(b.in0, hi), Cc = V(b.in1, hi), Dd = V(b.out1, ho), E = V(b.out0, ho), mid = a.clone().add(c).add(d).add(e).multiplyScalar(0.25).setY(b.deck), pos: number[] = [];
   const quad = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, s: THREE.Vector3) => { const n = q.clone().sub(p).cross(r.clone().sub(p)), m = p.clone().add(r).multiplyScalar(0.5).sub(mid); if (n.dot(m) < 0) [q, s] = [s, q]; for (const v of [p, q, r, p, r, s]) pos.push(v.x, v.y, v.z); };
-  quad(A, Cc, Dd, E); quad(a, c, Cc, A); quad(c, d, Dd, Cc); quad(d, e, E, Dd); quad(e, a, A, E);
+  if (part !== 'in') { quad(A, Cc, Dd, E); quad(d, e, E, Dd); } if (part !== 'out') { quad(a, c, Cc, A); quad(c, d, Dd, Cc); quad(e, a, A, E); } // the sides one sees from the deck are plastered
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 }
 
@@ -121,7 +122,7 @@ function blockGeo(b: Block, S: number): THREE.BufferGeometry {
  *  Call once the walls are traced and the sentry boxes' walks are cut. */
 export function battlements(f: Grid & { crest?: boolean }, S: number): THREE.Group {
   const grp = new THREE.Group(); grp.name = 'battlements'; const { blocks } = layout(f), mg = new Merge(), h = f.h;
-  for (const b of blocks) mg.add(blockGeo(b, S), rampart(), 2.4);
+  for (const b of blocks) { if (b.run !== 'barbara') { mg.add(blockGeo(b, S), rampart(), 2.4); continue; } mg.add(blockGeo(b, S, 'out'), rampart(), 2.4); mg.add(blockGeo(b, S, 'in'), oldCoat('battery', [0, 22.85, 1, 22.85]), 2.4); }
   if (!f.crest) { f.crest = true;
     for (const b of blocks) { const P = [b.in0, b.in1, b.out1, b.out0], xs = P.map((p) => p[0]), ys = P.map((p) => p[1]);
       const [nx, ny] = normal(b.out0, b.out1), T = Math.abs((b.in0[0] - b.out0[0]) * nx + (b.in0[1] - b.out0[1]) * ny) || 1;

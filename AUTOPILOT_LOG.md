@@ -599,3 +599,13 @@ Moderate reduction in triangles with balloons and bosses; no measurable change w
 **Deployment.** Main `09aea85b`; gh-pages `d8e7bc94`; live bundle `assets/index-CDm-aIlv.js` (200). `.nojekyll` and previous hashed bundles kept. Screenshot `/workspace/bof_shots/2027-01-01/live_p2_el_morro.png`. HF_TOKEN was not used.
 
 **Ideas for next time.** P3.
+
+## 2027-01-01 — Day/night: brighter dawn and base lamps on every graphics setting (shipped, manual run)
+
+**What shipped.** Dawn in first person and on the tactical map now brightens earlier with warm light and continues smoothly across sunrise into day. Previously the visual lighting followed the gameplay curve, which turned fully dark again at sunrise (u=0). The 300-second cycle and all spawn multipliers are unchanged.
+Claude (#128, 174b9f40) had already added base lamp posts for any starting time when lantern-light graphics are enabled. With Low graphics or that option off, a day start still had no base lamps. Those settings now build the same base posts regardless of starting time, using emissive lanterns that switch on after dark, with no realtime lights added.
+Two-player synchronization was already correct: the client uses the host's match time from snapshots, including when joining mid-match. No multiplayer code change was needed.
+
+**Tests.** npm run typecheck, npm run validate, BASE=/bloons-of-the-frontier/ npm run build: PASS. tests/e2e_daycycle.py, new tests/e2e_daycycle_mp.py (initial and late guests; El Morro day start and Isla de Cabras night start), e2e_t53 --no-shots, e2e_t97: PASS locally and live. Multiplayer tests use the suite's test relay with the same Net/Sync protocol. Additional visual checks on El Morro medium and Isla de Cabras low: PASS.
+
+**Deployment.** Main 11e9839d; gh-pages be263784; live bundle assets/index-JSRdcxiC.js (200). Previous hashed bundles and .nojekyll kept. Screenshots: /workspace/bof_shots/2027-01-01/daynight_live/dawn.png, /workspace/bof_shots/2027-01-01/daynight_live/night.png. HF_TOKEN was not used.

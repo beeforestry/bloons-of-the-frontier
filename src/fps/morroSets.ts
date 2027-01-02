@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { FORT, fortH, type FortGrid } from './morro3d';
 import { Merge, RAMP, slab, tex, weathered } from './morro93';
 import { POINT, rampart } from './morroPlan';
+import { oldCoat } from './plaster';
 import { FARO, faro } from './faro';
 
 type P2 = [number, number];
@@ -15,7 +16,7 @@ const WALLS: { pts: P2[]; t: number; h: number; rim: boolean; plain?: boolean }[
   // the gun wall west of the lighthouse: a straight piece, the round pocket, a tail
   { pts: [[2046, 2074], [2104, 2068], ...arc([2141, 2051], 33, 148, 20, 12), [2184, 2092]], t: 0.95, h: 1.08, rim: true },
   // thin concrete walls in front of the lighthouse's door (photos 6 and 8)
-  { pts: [[2262, 1958], [2226, 2004], [2241, 2040]], t: 0.34, h: 1.95, rim: false, plain: true },
+  { pts: [[2276, 1966], [2262, 1982], [2249, 2009]], t: 0.34, h: 1.95, rim: false, plain: true }, { pts: [[2249, 2009], [2237, 2009], [2226, 2042]], t: 0.42, h: 1.95, rim: false, plain: true },
   // the wall down the ramp beside the lighthouse (photo 7); its pinnacle stands at the upper end
   { pts: [[2250, 2083], [2310, 2088], [2372, 2092]], t: 0.55, h: 1.0, rim: false },
 ];
@@ -35,13 +36,20 @@ export function morroSets(f: FortGrid & { sets?: boolean; vis?: Float32Array }, 
   const g = new THREE.Group(); g.name = 'morro_sets'; const mg = new Merge(), h = f.h, was = h.slice(), W = (v: number) => v * S;
   const at = (x: number, y: number) => fortH({ h: was } as FortGrid, x, y) ?? 0;
   const brick = new THREE.MeshStandardMaterial({ map: tex('mr_brick'), color: 0x9a7a62, roughness: 0.95 }), concrete = weathered(0x9a9f99, tex('mr_plaster'), 0.5, 0.2);
+  const grey = oldCoat('concrete', [0, 41.98, 1, 41.98]), red = new THREE.MeshStandardMaterial({ map: tex('mr_plaster'), color: 0x7c3a2e, roughness: 0.9 });
   const rust = new THREE.MeshStandardMaterial({ map: tex('mr_earth'), color: new THREE.Color().setRGB(0.5, 0.42, 0.4), roughness: 0.9, metalness: 0.2 }), rail = new THREE.MeshStandardMaterial({ color: 0x6f7b84, roughness: 0.55, metalness: 0.35 }), floor = new THREE.MeshStandardMaterial({ map: tex('mr_deck'), color: 0xb9b2a5, roughness: 0.96 });
+  // the paving by the lighthouse lies flat (the scan smeared the walls and the old lamp house into a mound and a hollow)
+  if (!f.sets) each(2160, 1955, 2276, 2062, (k, x, y) => { const e = Math.min(1, Math.max(0, (x - 2160) / 18)) * Math.min(1, Math.max(0, (2276 - x) / 10)) * Math.min(1, Math.max(0, (2062 - y) / 26)) * Math.min(1, (y - 1950) / 14), to = h[k] + (41.98 - h[k]) * e; if (Math.abs(h[k] - 41.98) > 1.3) return; h[k] = was[k] = to; if (f.vis) f.vis[k] = to; });
+  { const P = arc([2255, 1996], 15, 118, 298, 14).map(([x, y]): P2 => [2255 + (x - 2255) * 0.82, 1996 + (y - 1996) * 0.95]), pos: number[] = [], uv: number[] = []; // the red floor in the wall's recess
+    for (let i = 1; i < P.length; i++) for (const q of [[2255, 1996] as P2, P[i], P[i - 1]]) { pos.push(W(q[0]), 42.03, W(q[1])); uv.push(W(q[0]), W(q[1])); }
+    const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g0.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g0.computeVertexNormals(); if (g0.attributes.normal.getY(0) < 0) { const q = g0.attributes.position; for (let i = 0; i < q.count; i += 3) { const a = [q.getX(i + 1), q.getY(i + 1), q.getZ(i + 1)]; q.setXYZ(i + 1, q.getX(i + 2), q.getY(i + 2), q.getZ(i + 2)); q.setXYZ(i + 2, a[0], a[1], a[2]); } g0.computeVertexNormals(); } mg.add(g0, red, 2.4); }
   for (const w of WALLS) {
     for (let i = 1; i < w.pts.length; i++) {
-      const a = w.pts[i - 1], b = w.pts[i], ha = at(...a), hb = at(...b), m = w.plain ? concrete : rampart(), p: P2 = [W(a[0]), W(a[1])], q: P2 = [W(b[0]), W(b[1])], t = w.t / 2;
+      const a = w.pts[i - 1], b = w.pts[i], ha = at(...a), hb = at(...b), m = w.plain ? grey : rampart(), p: P2 = [W(a[0]), W(a[1])], q: P2 = [W(b[0]), W(b[1])], t = w.t / 2;
+      if (w.plain) { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), ex = ((q[0] - p[0]) / L) * t * 0.98, ey = ((q[1] - p[1]) / L) * t * 0.98; if (i > 1) { p[0] -= ex; p[1] -= ey; } if (i < w.pts.length - 1) { q[0] += ex; q[1] += ey; } } // square corners
       mg.add(slab(p, q, -t, t, ha - 0.5, ha + w.h, hb - 0.5, hb + w.h), m, 2.4);
       if (w.rim) { mg.add(slab(p, q, -t - 0.05, -t + 0.3, ha + w.h, ha + w.h + 0.1, hb + w.h, hb + w.h + 0.1), brick, 1); mg.add(slab(p, q, -t + 0.3, t, ha + w.h, ha + w.h + 0.06, hb + w.h, hb + w.h + 0.06), m, 2.4); }
-      if (i < w.pts.length - 1) mg.add(new THREE.CylinderGeometry(t, t, w.h + 0.5, 10).translate(q[0], hb + (w.h - 0.5) / 2, q[1]), m, 2.4);
+      if (i < w.pts.length - 1 && !w.plain) mg.add(new THREE.CylinderGeometry(t, t, w.h + 0.5, 10).translate(q[0], hb + (w.h - 0.5) / 2, q[1]), m, 2.4);
       if (!f.sets) each(Math.min(a[0], b[0]) - 8, Math.min(a[1], b[1]) - 8, Math.max(a[0], b[0]) + 8, Math.max(a[1], b[1]) + 8, (k, x, y) => { if (dist(x, y, a, b) * MPP <= Math.max(0.3, t)) h[k] = Math.max(h[k], was[k] + w.h); });
     }
   }

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assetUrl } from '../assetUrl';
 import { masonrySkin } from './masonry';
+import { oldCoat } from './plaster';
 import { layout, RUNS } from './morroPlan';
 import { FORT, PLAZA, fortH, grimeTex, type FortGrid, type GaritaSpot } from './morro3d';
 
@@ -477,13 +478,14 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
 
   // ------------------------------------------------ main ramp: gravel centre, brick curbs, stone stairs on both sides, arch, causeway walls
   const k = t.knots, x0 = k[0][0], ry = W(RAMP.y), P = (x: number) => prof(k, x);
+  const foot: [number, number, number, number] = [W(RAMP.xa), P(RAMP.xa), W(RAMP.x1), P(RAMP.x1)], coat: Record<number, THREE.Material> = { [-1]: oldCoat('rough', foot), 1: oldCoat('stained', foot) }; // photo 4
   for (let x = x0; x < RAMP.x1 - 0.5; x += 8) {
     const xb = Math.min(RAMP.x1, x + 8), ha = P(x), hb = P(xb);
     mg.add(slab([W(x), ry], [W(xb), ry], -RAMP.gravel, RAMP.gravel, ha - 0.35, ha + 0.04, hb - 0.35, hb + 0.04), M.gravel, 1.6);
     for (const sx of [-1, 1]) mg.add(slab([W(x), ry], [W(xb), ry], sx * RAMP.gravel, sx * (RAMP.gravel + 0.22), ha - 0.35, ha + 0.16, hb - 0.35, hb + 0.16), M.brick, 1.2);
     if (x > RAMP.xa + 6) for (const sx of [-1, 1]) {
-      mg.add(slab([W(x), ry], [W(xb), ry], sx * RAMP.half, sx * (RAMP.half + RAMP.wall), Math.min(ha, hb) - 9, ha + 1.1, Math.min(ha, hb) - 9, hb + 1.1), M.weath, 2.4);
-      mg.add(slab([W(x), ry], [W(xb), ry], sx * (RAMP.half - 0.04), sx * (RAMP.half + RAMP.wall + 0.04), ha + 1.1, ha + 1.24, hb + 1.1, hb + 1.24), M.weath, 2.4);
+      mg.add(slab([W(x), ry], [W(xb), ry], sx * RAMP.half, sx * (RAMP.half + RAMP.wall), Math.min(ha, hb) - 9, ha + 1.1, Math.min(ha, hb) - 9, hb + 1.1), coat[sx], 2.4);
+      mg.add(slab([W(x), ry], [W(xb), ry], sx * (RAMP.half - 0.04), sx * (RAMP.half + RAMP.wall + 0.04), ha + 1.1, ha + 1.24, hb + 1.1, hb + 1.24), coat[sx], 2.4);
     }
   }
   { let x = x0; while (x < RAMP.x1 - 1) { // individual steps, run follows the local slope (~0.16 m rise)
