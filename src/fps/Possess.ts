@@ -143,6 +143,7 @@ import { releaseGpu } from './gpuTrack';
 import { TowerMenu, type TowerMenuOv } from './towerMenu';
 import { TdBuild, waveCall } from './tdBuild';
 import { Calls3d } from './calls3d';
+import type { GlareSun } from './nuke3d';
 import { FpPhysics } from './physics';
 import type { Blocks3d } from './blocks3d';
 import { WORK_OF } from '../data/fieldworks';
@@ -1951,7 +1952,8 @@ export class Possess {
     if (this.ovr || this.g.paused || !waveCall(this.g).go) return;
     if (this.g.waves.start(this.g)) this.goT = 0;
   }
-  private goT = 0; private calls3d: Calls3d | null = null;
+  private makeCalls() { return new Calls3d(this.scene, { vfx: this.vfx!, camera: this.camera, low: this.touch || this.vm.quality === 'low', renderer: this.renderer, jolt: (k) => { const q = k * this.g.shakeScale; this.punchP.v += q * (2.2 + Math.random() * 2) * (Math.random() < 0.5 ? -1 : 1); this.punchY.v += q * (Math.random() - 0.5) * 5; } }); }
+  private goT = 0; private calls3d: Calls3d | null = null; private armT = 0; /** t293: a nuke's light in place of the sun's */ private glareNow: GlareSun | null = null;
   /** The start-wave button and what is coming, a few times a second. */
   private waveButton(dt: number) {
     const b = this.el.go as HTMLButtonElement | undefined; if (!b || (this.goT -= dt) > 0) return; this.goT = 0.25;
@@ -2597,8 +2599,9 @@ export class Possess {
   private placeSun(eye: THREE.Vector3) {
     const f = this.v2.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).multiplyScalar(SH_R * 0.4).add(eye);
     const tx = (SH_R * 2) / 2048; f.x = Math.round(f.x / tx) * tx; f.z = Math.round(f.z / tx) * tx;
-    this.farSh?.place(eye, this.sunDir);
-    this.sun.position.copy(f).addScaledVector(this.sunDir, 80); this.sun.target.position.copy(f); this.sun.target.updateMatrixWorld();
+    this.glareNow = this.calls3d?.glare(this.sun, this.hemi3, eye, this.g.reduceFlash) ?? null; const dir = this.glareNow?.dir ?? this.sunDir; // t293
+    this.farSh?.place(eye, dir);
+    this.sun.position.copy(f).addScaledVector(dir, 80); this.sun.target.position.copy(f); this.sun.target.updateMatrixWorld();
   }
   private loop = (now: number) => {
     if (!this.alive) return;
@@ -2676,9 +2679,9 @@ export class Possess {
     this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); if (this.bwater) clusterLod(this.bwater, this.camera, 30); }
     if (this.g.net !== 'solo') { this.camera.updateMatrixWorld(); (this.tags ??= new NameTags(this.root, S, { top: (o) => this.headTop(o), blocked: (x, y, z) => !!this.space.blocked(this.occl, this.camera.position, x, y, z) })).sync(this.g, this.ov2 ?? null, this.camera, this.obj); }
     const r = this.renderer, c = this.camera; this.perf.show(this.root, this.showPerf, () => `${Math.round(this.renderer.domElement.width)}x${this.renderer.domElement.height}`);
-    this.farSh?.draw(r);
-    const cull = this.enemyCull;
+    const cull = this.enemyCull, dark = this.glareNow?.on();
     try {
+      this.farSh?.draw(r);
       if (this.curtainDone) {
         const t0 = performance.now();
         cull.begin(c, r, this.sun, this.scene, this.g);
@@ -2698,7 +2701,7 @@ export class Possess {
         cull.finish(this.scene, c, r);
       }
       this.drawView(dt);
-    } finally { cull.restore(); }
+    } finally { cull.restore(); dark?.(); }
     if (this.fineMesh && this.fineOk == null) this.checkFine(); this.drawn = true;
   }
   private enemyCull = new EnemyCull(); private viewCull = new ViewCull(); private groundLod = new GroundLod();
@@ -3425,7 +3428,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.webs3d || g.webs.shots.length || g.webs.ties.length) (this.webs3d ??= new Webs3d(this.scene)).sync(g.webs, S, g.time, (x, y) => standH(g.map, x, y), (e, out) => this.webHand(e, out), this.obj);
     this.webNote();
     if (this.rift3d || g.rifts.busy) (this.rift3d ??= new Rift3d(this.scene)).sync(g.rifts, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); // t246
-    if (!this.ovr && (this.calls3d || g.strikes.length || g.units.some((u) => u.dropT > 0))) (this.calls3d ??= new Calls3d(this.scene)).sync(g, S, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y)); // t219
+    if (!this.ovr && (this.calls3d || g.strikes.length || g.units.some((u) => u.dropT > 0) || ((this.armT -= dt) < 0 && ((this.armT = 1), g.towers.some((t) => t.t.combat?.nuke))))) (this.calls3d ??= this.makeCalls()).sync(g, S, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y)); // t219
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.held.length ? [...this.ov2.powers.lobs, ...this.held] : this.ov2.powers.lobs, S, g.time); this.held.length = 0;
     if (this.ov2?.powers && !g.paused) for (const l of this.ov2.powers.lobs) { const c = this.camera.position, x = l.x * S, z = l.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 70 * 70) this.atk.fxs.trail(l.k, x, l.z, z, dt); } // t257
     const sight = this.isFly && this.obj.alive && !(this.obj as Enemy).data.drake ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
