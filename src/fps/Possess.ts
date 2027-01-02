@@ -1,6 +1,7 @@
 import { EnemyCull } from './enemyCull';
 import { M2mTroopManager, humanTroopStyle, type M2mTroopDiag } from './m2mTroops';
 import { M2mBossManager, isM2mBoss, type M2mBossDiag } from './m2mBosses';
+import { M2mBugManager, isM2mBug, type M2mBugDiag } from './m2mBugs';
 import { FAR_LOD_ON, BLOON_FAR, BOSS_FAR, simplifyGeometry, lightBossGeometries } from './farLod';
 import { Falls, WING, Wings, fallPose, winged } from '../game/wings';
 import { BEAT_VOICE, BossFalls, FALL, ownDeath } from '../game/bossFall'; import { BossFalls3d, beat3d } from './bossFall3d'; import { BUG_FALL, BUG_MAX, BugFalls } from '../game/bugFall'; import { BugFalls3d, bugBeat3d } from './bugFall3d';
@@ -458,6 +459,9 @@ export class Possess {
   /** t77: Vanguard troop GLBs — per (unit, tier) instanced sets for infantry, clone templates for Raider / Scorpion (lazy, on first sight). */
   private m2m: M2mTroopManager | null = null;
   private m2mBosses: M2mBossManager | null = null;
+  private m2mBugs: M2mBugManager | null = null;
+  /** Mesh2Motion common bug & spider diagnostics for tests. */
+  m2mBugStats(): M2mBugDiag | null { return this.m2mBugs?.stats() ?? null; }
   /** Mesh2Motion human troop diagnostics for tests. */
   m2mStats(): M2mTroopDiag | null { return this.m2m?.stats() ?? null; }
   /** Mesh2Motion dragon & boss diagnostics for tests. */
@@ -729,7 +733,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.baseLamps?.dispose(); this.baseLamps = null; this.veil3d?.dispose(); this.veil3d = null; this.fog3?.dispose(); this.fog3 = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.bugs3d?.dispose(); this.bugs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.baseLamps?.dispose(); this.baseLamps = null; this.veil3d?.dispose(); this.veil3d = null; this.fog3?.dispose(); this.fog3 = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.bugs3d?.dispose(); this.bugs3d = null; this.m2mBugs?.dispose(); this.m2mBugs = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -3507,6 +3511,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
     if (!this.m2mBosses) this.m2mBosses = new M2mBossManager(this.scene); this.m2mBosses.beginFrame();
+    if (!this.m2mBugs) this.m2mBugs = new M2mBugManager(this.scene, this.touch ? 16 : 24); this.m2mBugs.beginFrame();
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
       if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); this.chupas.hide(e); if (e.data.prowler) this.chupas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
@@ -3611,7 +3616,15 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
         }
         D.updateMatrix(); if (id === 'warden' && (e.shield > 0 || this.shells3d)) { if (!this.shells3d) { this.shells3d = new Shells3d(this.scene); this.shells3d.begin(); } this.shells3d.put(e, D.matrix, D.scale.x, gh); } // t255
-        const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
+        const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint);
+        if (e.data.family === 'bug' && !set.skin && !e.gone && !e.lame && isM2mBug(id)) {
+          const atkNow = !!tk || (this.eAnim.get(e)?.lunge ?? 0) > 0;
+          if (this.m2mBugs!.updateBug(e, D.position, D.quaternion, D.scale, this.tmpC.getHex(), atkNow, cam, dt, g.paused)) {
+            const B = BODY[id]; if (B) this.limb3.put(e, D.matrix, B, 1);
+            eg[id] = set.glb; continue;
+          }
+        }
+        const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
         if (e.data.family === 'bug') { const B = set.skin ? MAN_BODY : BODY[id]; if (B) this.limb3.put(e, D.matrix, B, set.skin ? (set.top ?? 2) / 2 : 1); const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g, hill); }
         if (set.eyes) { const p = tk?.pose, B = set.box; if (p && B) { const c = Math.cos(p.front), s = Math.sin(p.front), y = 0.5 * B.h; D.matrix.multiply(ATKM.set(c, -s, 0, s * y + p.lean * B.x, s, c, 0, y - c * y, 0, 0, 1, 0, 0, 0, 0, 1)); } set.eyes.setMatrixAt(set.n + (set.far?.n ?? 0), D.matrix); } // t257: the eyes go with the head
         dst.n++; eg[id] = set.glb; continue;
@@ -3743,7 +3756,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
       this.putTroop(set, D.matrix, p.bodyX, p.bodyY, null, dt);
     }
-    this.melee.end(); this.m2m.endFrame(dt, this.g.paused); this.m2mBosses?.endFrame(dt, this.g.paused);
+    this.melee.end(); this.m2m.endFrame(dt, this.g.paused); this.m2mBosses?.endFrame(dt, this.g.paused); this.m2mBugs?.endFrame(dt, this.g.paused, (id) => !!this.bugs3d?.ready(id));
     for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || (u === me && !this.spec)) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
     this.unitMesh.count = nu; this.unitMesh.instanceMatrix.needsUpdate = true; if (this.unitMesh.instanceColor) this.unitMesh.instanceColor.needsUpdate = true;
     for (const s0 of this.troopSets.values()) for (const set of [s0, s0.far]) if (set) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.walk.needsUpdate = true; set.gait.needsUpdate = true; set.step.needsUpdate = true; set.n = 0; }
@@ -4369,7 +4382,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive && !this.spec) this.g.possessCtl(this.obj, null);
     if (keep) { // t237: the world waits, off the page, for whoever you are next
-      fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.melee.dispose(); this.m2m?.dispose(); this.m2m = null; this.m2mBosses?.dispose(); this.m2mBosses = null; this.root.remove();
+      fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.melee.dispose(); this.m2m?.dispose(); this.m2m = null; this.m2mBosses?.dispose(); this.m2mBosses = null; this.m2mBugs?.dispose(); this.m2mBugs = null; this.root.remove();
       parked = this; this.freeT = window.setTimeout(() => { if (parked === this) this.free(); }, this.touch ? 90000 : 240000);
     } else this.free();
     document.body.classList.remove('possess-on', 'ps-touch-on');
