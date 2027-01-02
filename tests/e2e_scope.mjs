@@ -1,5 +1,6 @@
 // t205: the Marksman's scope. Aiming zooms (FOV 14) behind a real reticle, and the scope's black surround stays under the touch
 // buttons, so FIRE and AIM can be seen while scoped.   Usage: node tests/e2e_scope.mjs [tower|breakwater] [phone|desktop]   (dist/ or DIST=)
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const mode = process.argv[2] ?? 'tower', phone = (process.argv[3] ?? 'phone') === 'phone', port = 5600 + Math.floor(Math.random() * 900);
@@ -11,7 +12,7 @@ await pg.addInitScript(() => localStorage.setItem('bof.tutorialDone', '1')); con
 if (mode === 'tower') {
   await pg.goto(base + '?map=tropical&diff=medium&fpq=low'); await pg.waitForFunction(() => window.__game);
   await pg.evaluate(() => { const H = window.__game, g = H.g; H.sandbox(3, 400); g.res.load({ credits: 1e6, scrap: 1e5 }, true); for (let i = 0; i < 900; i++) { const a = i * 2.4, r = 60 + i, c = g.grid.worldToCell({ x: g.hq.x + Math.cos(a) * r, y: g.hq.y + Math.sin(a) * r }), t = c && g.placeTower('sniper_monkey', c); if (t) { H.selectTower(g.towers.indexOf(t)); break; } } document.querySelector('#sp-possess').click(); });
-} else { await pg.goto(base + '?mission=last-signal&fpq=low'); await pg.waitForFunction(() => window.__overrun); await pg.evaluate(() => window.__overrun.pick('marine')); }
+} else { await pg.goto(base + '?fpq=low'); await pg.click('#menu-survival'); await startOld(pg, 'breakwater'); await pg.waitForFunction(() => window.__overrun); await pg.evaluate(() => window.__overrun.pick('marine')); }
 await pg.waitForFunction(() => window.__possess?.cur); if (mode !== 'tower') await pg.evaluate(() => { const P = window.__possess.cur; P.kit.weapon = 'sniper_monkey'; return P.loadViewmodel(); });
 const rest = () => pg.waitForFunction(() => Math.round(window.__possess.cur.camera.fov) === 70); await rest(); await pg.waitForTimeout(1500); await rest();
 const st = () => pg.evaluate(() => { const P = window.__possess.cur, s = document.querySelector('#ps-scope'), z = (q) => +getComputedStyle(document.querySelector(q)).zIndex; return { fov: Math.round(P.camera.fov), scope: !s.hidden, lens: Math.round(s.querySelector('svg').getBoundingClientRect().width / Math.min(innerWidth, innerHeight) * 100), under: z('#ps-scope') < z('#ps-touch') && z('#ps-scope') < z('.ps-hud') }; });

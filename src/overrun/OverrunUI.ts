@@ -18,7 +18,7 @@ import { assetUrl } from '../assetUrl';
 import { SurvivalRecord, endCard, playAgain } from '../ui/service';
 import { rankPlate } from '../ui/record';
 import { SIGNAL } from './Rounds';
-import { HUNT_FOG, fogKind } from '../game/fogRound';
+import { fogKind } from '../game/fogRound';
 import { fpPerk, perkHands, perkText } from '../fps/perks';
 import { PCOLORS } from '../core/players';
 import { callOf } from '../net/names';
@@ -209,11 +209,18 @@ export class OverrunUI {
       if (fk) this.banner(`FOG HUNT<small>${p.role === 'turned' || p.hive ? 'The survivors can hardly see you. Hunt!' : `${esc(fk.name)}. ${esc(fk.tip)} Clear the round and everybody gets a perk`}</small>`, 'fog'); else this.banner(ov.swarm ? `ROUND ${ov.round}<small>Skitter Swarm — they're fast!</small>` : `ROUND ${ov.round}`, ov.swarm ? 'swarm' : '');
     } else if (live && ov.round > 0 && ov.restT > 0 && this.clearedRound !== ov.round && fogKind(ov.round) && (p.role === 'survivor' || p.role === 'down')) { // t291
       this.clearedRound = ov.round; const st = p.perks.length > this.hadPerks ? ovStation(p.perks[p.perks.length - 1]) : null;
-      this.banner(`THE FOG LIFTS<small>${st ? `Your prize: ${st.icon} ${esc(st.name)}. ${esc(st.blurb)}` : `You have every perk, so ★ ${HUNT_FOG.stars} instead`}</small>`, 'clear');
+      this.banner(`THE FOG LIFTS<small>${st ? `Your prize: ${st.icon} ${esc(st.name)}. ${esc(st.blurb)}` : `You have every perk, so ★ ${ov.fogStars} instead`}</small>`, 'clear');
     } else if (live && ov.round > 0 && ov.restT > 0 && this.clearedRound !== ov.round) { this.clearedRound = ov.round; this.banner(`ROUND ${ov.round} CLEARED<small>Spend your ★ at the stations · next round in ${Math.ceil(ov.restT)}s</small>`, 'clear'); }
   }
   // ---------------------------------------------------------------- t143 timed Overrun: surges, supply drops, the Brute
   private seenSurge = 0; private seenFinal = false; private heldSeen = 0; private dropSeen = false; private nestsSeen = 0; private calledSeen = false;
+  private fogSeen: string | null = null;
+  /** t302: word of a Fog Hunt, and of the prize when it lifts. */
+  private fogHud(p: OvPlayer) {
+    const { ov } = this.h, fk = ov.fog.kind, team = p.role === 'survivor' || p.role === 'down', was = this.fogSeen; if ((fk?.id ?? null) === was) return; this.fogSeen = fk?.id ?? null;
+    if (fk) { this.hadPerks = p.perks.length; this.banner(`FOG HUNT<small>${team ? `${esc(fk.name)}. ${esc(fk.tip)} Live through it and everybody gets a perk` : 'The survivors can hardly see you. Hunt!'}</small>`, 'fog'); }
+    else if (team) { const st = p.perks.length > this.hadPerks ? ovStation(p.perks[p.perks.length - 1]) : null; this.banner(`THE FOG LIFTS<small>${st ? `Your prize: ${st.icon} ${esc(st.name)}. ${esc(st.blurb)}` : `You have every perk, so ★ ${ov.fogStars} instead`}</small>`, 'clear'); }
+  }
   private timedHud(p: OvPlayer) {
     const { ov } = this.h, live = ov.phase === 'live', hive = p.role === 'turned' || p.role === 'turning'; // t240: the same news, told to the side you are on
     if (!live) { this.el['ov-event'].hidden = this.el['ov-boss'].hidden = true; return; }
@@ -224,9 +231,11 @@ export class OverrunUI {
     if (ov.drop && !this.dropSeen && !ov.surging && !hive) this.banner(`📦 SUPPLY DROP<small>Follow the beam — first one there opens it</small>`, 'drop');
     this.dropSeen = !!ov.drop;
     const nests = ov.nests.open.length; if (nests > this.nestsSeen && !ov.surging && !hive) this.banner(`HIVE NEST<small>Bugs keep coming out of it. Blow it up!</small>`, 'nest'); this.nestsSeen = nests; // t251
+    this.fogHud(p);
     // event chip: the surge (or the calm before it) and the drop's distance + time left
     const u = p.role === 'survivor' ? p.unit : null, parts: string[] = [];
-    if (ov.final) parts.push(`<b class="surge">⚠ FINAL SURGE</b>`);
+    if (ov.fog.kind) parts.push(`<b class="warn">🌫 FOG HUNT ${Math.ceil(ov.fogLeft)}s</b>`);
+    else if (ov.final) parts.push(`<b class="surge">⚠ FINAL SURGE</b>`);
     else if (ov.surgeLeft > 0) parts.push(`<b class="surge">⚠ SURGE ${Math.ceil(ov.surgeLeft)}s</b>`);
     else if (ov.surgeT <= SURV.surgeWarn + 4 && ov.left - SURV.surgeLen > SURV.finalLen + 15) parts.push(`<b class="warn">Surge in ${Math.ceil(ov.surgeT)}s</b>`);
     if (ov.uplink.at) { const d = u ? Math.round(Math.hypot(ov.uplink.at.x - u.x, ov.uplink.at.y - u.y) * ov.S) : 0, me = !!u && ov.uplink.inside(u), n = ov.uplink.held; parts.push(`<b class="${n ? 'uplink' : 'uplink empty'}">🚁 ${me ? 'You hold the landing spot' : n ? 'Landing spot held' : 'Landing spot empty'}${u && !me ? ` · ${d} m` : ''}</b>`); } // t256
@@ -405,7 +414,7 @@ export class OverrunUI {
         <div class="ov-grid">${hv ? this.monGrid(p.mon, full, kind === 'wait') : OV_UNITS.filter((u) => !u.vehicle).map((u) => `<button class="ov-pick${p.cls === u.id || this.picked === u.id ? ' on' : ''}" data-cls="${u.id}" ${kind === 'wait' ? 'disabled' : ''}>
           <img src="${assetUrl(u.portrait)}" alt=""><b>${esc(u.name)}</b><small>${esc(u.role)} · ❤ ${u.hp}${u.shield ? ` · 🛡 ${u.shield}` : ''}</small><p>${esc(u.blurb)}</p>${u.perks?.length ? `<span class="ov-kit" aria-label="Starts with">${u.perks.map((id) => { const k = fpPerk(id)!, [n, b] = perkText(k, perkHands(u.id)); return `<i style="--c:${k.color}" title="${esc(b)}">${k.icon} ${esc(n)}</i>`; }).join('')}</span>` : ''}</button>`).join('')}</div>
         ${roster}${kind === 'wait' ? '<p class="ov-wait">Waiting for the squad to pick…</p>' : ''}
-        <p class="ov-help">${hv ? HIVE_HELP : ''}</p><p class="ov-help"${hv ? ' hidden' : ''}>${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. Walk up to a station and press <b>F</b> (gamepad Ⓨ) to buy. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS})${ov.players.length > 1 ? ', <b>shared equally by the whole team</b>' : ''}. Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map. Change character any time at the <b>🧰 Gear Station</b> by the start.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b>.${ov.endless ? '' : ' At the end a <b>🚁 landing spot</b> opens: the clock only runs while one of you is in the circle.'}`}</p></div>`;
+        <p class="ov-help">${hv ? HIVE_HELP : ''}</p><p class="ov-help"${hv ? ' hidden' : ''}>${ov.hiveRounds ? `Hits earn ${RND.hitPts} ★, kills ${RND.killPts}+ ★. ` : ''}Kills earn ★ points (Scavenger ${OV_POINTS.scavenger} · Hunter ${OV_POINTS.hunter} · Charger ${OV_POINTS.charger} · turned player ${OV_TURNED_POINTS})${ov.players.length > 1 ? ', <b>shared equally by the whole team</b>' : ''}. Press <b>B</b> (gamepad View) to build towers right where you look, or <b>E</b> for the tactical map. ${ov.rounds ? '' : 'Walk up to the glowing <b>stations</b> and press <b>F</b> (gamepad Ⓨ) to buy perks, a <b>🔥 Weapon Forge</b> or the <b>🎁 Hive Cache</b>. '}Change character any time at the <b>🧰 Gear Station</b> by the start.${ov.hiveRounds || ov.rounds ? '' : ` Watch for <b>📦 supply drops</b> (a beam of light: get there first) and <b>⚠ hive surges</b>.${ov.endless ? ' Now and then a <b>🌫 fog</b> rolls in with a hunt in it: live through it and everybody gets a perk.' : ''}${ov.endless ? '' : ' At the end a <b>🚁 landing spot</b> opens: the clock only runs while one of you is in the circle.'}`}</p></div>`;
       sc.querySelectorAll<HTMLButtonElement>('.ov-pick').forEach((b) => b.onclick = () => {
         const id = b.dataset.mon ?? b.dataset.cls!, why = this.h.act('pick', b.dataset.mon ? { id, side: 'hive' } : { id }); if (why) { this.h.g.toast(why, '#ff8a7a'); return; }
         this.picked = id; this.tick();

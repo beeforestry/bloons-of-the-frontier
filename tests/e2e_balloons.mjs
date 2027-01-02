@@ -1,5 +1,6 @@
 // t230: balloons in survival: they rise over walls instead of passing through them, lose a layer at a time when shot, burst on a survivor,
 // come in flocks from the normal spawner, and a balloon raid / Sky Colossus works. Usage: npm run build && node tests/e2e_balloons.mjs [hive|timed ...]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright'), dist = process.env.DIST ?? path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'dist'), OUT = process.env.OUT, port = 10500 + Math.floor(Math.random() * 600);
 const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', dist], { stdio: 'ignore' }); process.on('exit', () => srv.kill()); await new Promise((r) => setTimeout(r, 600));
@@ -8,7 +9,7 @@ async function run(mode) {
   const out = [], check = (ok, m) => { if (!ok) fail++; out.push(`  ${ok ? '✓' : '✗'} ${m}`); }, b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), pg = await b.newPage({ viewport: { width: 900, height: 520 } }); pg.setDefaultTimeout(60000); pg.on('pageerror', (e) => check(false, 'page error ' + e.message));
   try {
     const map = mode === 'hive' ? 'morro' : 'tropical'; await pg.addInitScript(() => localStorage.setItem('bof.tutorialDone', '1')); await pg.goto(`http://127.0.0.1:${port}/index.html?fpq=low&phys=0`);
-    await pg.click('#menu-survival'); await pg.selectOption('#ov-map', map); await pg.selectOption('#ov-bots', '0'); await pg.click(mode === 'hive' ? '#ov-hive' : '#ov-solo'); await pg.click('.ov-pick[data-cls="marine"]');
+    await pg.click('#menu-survival'); await pg.selectOption('#ov-map', map); await pg.selectOption('#ov-bots', '0'); await (mode === 'hive' ? startOld(pg, 'hive') : pg.click('#ov-solo')); await pg.click('.ov-pick[data-cls="marine"]');
     await pg.waitForFunction((m) => { const c = window.__possess?.cur; return c && (m !== 'morro' || c.fort) && !c.occl.pending; }, map); await pg.waitForTimeout(500);
     const r = await pg.evaluate(() => {
       const T = window.__overrun, P = window.__possess.cur, g = P.g, ov = g.overrun, o = P.obj, S = ov.S, res = {}; T.noSpawn?.(true); T.noEvents(true); T.killMobs(); window.__raf = window.requestAnimationFrame; g.paused = true;

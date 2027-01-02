@@ -1,6 +1,7 @@
 // t197: going down in survival. First fall: watch the team until an ally (person or AI) revives you. Second fall: rise as a
 // mob or a boss. The AI squadmates revive, buy and build on their own.
 // Usage: npm run build && node tests/e2e_revive.mjs [desk|rescue|turn|bots|team|hive|touch|pad ...] [--no-shots]   (no names = all, in parallel pairs)
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -30,7 +31,7 @@ async function session(name, { map = 'tropical', bots = '2', hive = false, touch
   const start = async () => {
     await pg.goto(base + '?fpq=low'); await pg.waitForSelector('#menu-survival', { timeout: 30000 }); await pg.click('#menu-survival');
     await pg.selectOption('#ov-map', map); if (!hive) await pg.selectOption('#ov-min', '5'); await pg.selectOption('#ov-bots', bots);
-    await pg.click(hive ? '#ov-hive' : '#ov-solo'); await pg.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await pg.click('.ov-pick[data-cls="marine"]');
+    await (hive ? startOld(pg, 'hive') : pg.click('#ov-solo')); await pg.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await pg.click('.ov-pick[data-cls="marine"]');
     check(await until(() => !!window.__possess?.cur, 50000), 'in first person');
     await E((hive) => { const o = window.__overrun; o.noBrains(true); o.noSpawn(true); if (!hive) o.noEvents(true); o.killMobs(); window.__cur0 = window.__possess.cur; }, hive);
     await until(() => window.__overrun.state().players.every((p) => !p.unit || window.__overrun.ov.player(p.pid).unit.dropT <= 0), 5000);
