@@ -40,7 +40,7 @@ import { unitById } from '../data/units';
 import { towerById } from '../data/towers';
 import { ownedSteps, stepAt, upFromTier, upKey } from '../data/paths';
 import { BOSS_HP_FACTOR, ENEMIES } from '../data/enemies';
-import { MEND } from '../game/mender';
+import { MEND } from '../game/mender'; import { FogRound, HUNT_FOG, fogKind } from '../game/fogRound';
 import { MIRROR } from '../game/mirror';
 import { carryRound } from '../data/daycycle';
 import { dist } from '../core/math';
@@ -143,7 +143,7 @@ export class Overrun {
   // ---- Hive Rounds (match length "Rounds"): endless round-based survival
   readonly hiveRounds: boolean;
   readonly rounds?: Rounds;
-  round = 0; private toSpawn = 0; roundTotal = 0; restT = 0; swarm = false; elapsed = 0; private wormQuota = 0;
+  round = 0; private toSpawn = 0; roundTotal = 0; restT = 0; swarm = false; elapsed = 0; private wormQuota = 0; /** t291 */ readonly fog: FogRound;
   /** bugs still to beat this round (to spawn + alive); mirrored to clients */
   roundLeft = 0;
   /** buy stations placed around the spawn */
@@ -167,7 +167,7 @@ export class Overrun {
   actLocal: (a: string, d: Record<string, unknown>) => string = (a, d) => this.action(this.localPid, a, d);
 
   constructor(readonly g: Game, readonly opts: OvOpts) {
-    this.S = g.map.mpp ?? 0.05; this.K = Math.min(1, 0.05 / this.S);
+    this.S = g.map.mpp ?? 0.05; this.K = Math.min(1, 0.05 / this.S); this.fog = new FogRound(g);
     this.hiveRounds = !!opts.hiveRounds || (!opts.rounds && opts.minutes === 0); this.endless = !this.hiveRounds && !opts.rounds && opts.minutes < 0;
     if (opts.rounds) this.rounds = new Rounds(this);
     this.layout = this.hiveRounds ? OV_LAYOUTS[g.map.id] ?? null : null;
@@ -814,6 +814,7 @@ export class Overrun {
     if (this.host && this.phase === 'live') perkStep(this, dt);
     for (const p of this.players) if (p.role === 'survivor' && p.unit?.alive && (this.hiveRounds || p.furyT > 0 || p.unit.pkDmg !== 1 || p.fp.length || ovShield(p.cls) || ovUnit(p.cls).pace || this.medals.reconT > 0)) { if (this.host) p.furyT = Math.max(0, p.furyT - dt); this.applyPerks(p); } // t143: Fury from a supply drop in timed Overrun too
     if (this.phase === 'live') { this.powers.step(dt); this.medals.step(dt); }
+    if (this.hiveRounds) this.fog.step(dt); // t291
     g.mirrors.screen(); // t270
     if (!this.host) return;
     if (this.phase === 'pick') {
@@ -1046,14 +1047,15 @@ export class Overrun {
       if ((this.lostT += dt) > 35) { this.lostT = 0; for (const e of this.mobs) if (e.alive && !e.ov.brute && !isLevi(e) && !e.data.mirror && e.turnedBy < 0 && e.pathLen > this.px(e.data.boss ? 35 : 4)) { const q = this.spawnPoint(); e.x = q.x; e.y = q.y; e.ov.stuckT = 0; if (e.ov.alt != null) e.ov.alt = standH(this.g.map, q.x, q.y) + 5; } }
     } else this.lostT = 0;
     if (this.noSpawn || !this.toSpawn) return;
-    const n = this.crew(), r = this.round;
-    const cap = Math.min(this.horde, Math.round((RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (crowd(n) - 1)) * this.g.dayMix.mob)); // GMMG-48
+    const n = this.crew(), r = this.round, fk = fogKind(r);
+    const cap = Math.min(this.horde, Math.round((fk?.cap ?? 1) * (RND.capBase + RND.capPerRound * r) * (1 + 0.35 * (crowd(n) - 1)) * this.g.dayMix.mob)); // GMMG-48
     this.spawnT -= dt;
     if (this.spawnT > 0 || this.wildN >= cap) return;
-    this.spawnT = Math.max(RND.gapMin, RND.gap0 * Math.pow(0.9, r - 1)) / Math.sqrt(n) / Math.sqrt(this.grow()) * (this.swarm ? 0.5 : 1) / this.g.dayMix.mob;
+    this.spawnT = Math.max(RND.gapMin, RND.gap0 * Math.pow(0.9, r - 1)) / Math.sqrt(n) / Math.sqrt(this.grow()) * (this.swarm ? 0.5 : fk ? 0.8 * fk.pack / 2 / fk.many : 1) / this.g.dayMix.mob;
     const grow = this.grow() * (1 + 0.25 * (n - 1)), hpMul = this.swarm ? 0.6 : 1, biteK = grow * hpMul, pay = 1 / grow;
     let id = 'scavenger', pack = 2;
-    if (!this.swarm && this.wormQuota > 0 && (this.toSpawn <= this.wormQuota + 2 || Math.random() < 0.35)) {
+    if (fk) { id = fk.id; pack = fk.pack; } // t291
+    else if (!this.swarm && this.wormQuota > 0 && (this.toSpawn <= this.wormQuota + 2 || Math.random() < 0.35)) {
       id = 'worm_swarm'; pack = 1; this.wormQuota--;
     } else if (!this.swarm) {
       const prog = Math.min(1, (r - 1) / 14), ws = this.mixNow(prog), tot = ws.reduce((a, b) => a + b, 0);
@@ -1068,23 +1070,30 @@ export class Overrun {
   }
   private startRound() {
     const n = this.crew();
-    this.round++; this.swarm = this.round % RND.swarmEvery === 0; this.raid = this.round >= RAID.from && this.round % RAID.every === RAID.from;
+    this.round++; const fk = fogKind(this.round); this.fog.set(fk?.id); // t291: a Fog Hunt has the round to itself
+    this.swarm = !fk && this.round % RND.swarmEvery === 0; this.raid = !fk && this.round >= RAID.from && this.round % RAID.every === RAID.from;
     if (this.raid && this.round >= RAID.boss) this.spawnColossus(Math.min(RND.growMax, 1 + 0.1 * (this.round - RAID.boss)) * (1 + 0.25 * (n - 1)));
-    { const n = bossesIn(this.round); if (n) { const k = this.dayBosses(n); if (k) this.spawnBosses(k, Math.min(1, this.round / 15)); } }
-    if (this.round >= LEVI.round && (this.round - LEVI.round) % LEVI.rounds === 0) this.spawnLeviathan(Math.min(1, this.round / 15)); // t258
+    { const n = fk ? 0 : bossesIn(this.round); if (n) { const k = this.dayBosses(n); if (k) this.spawnBosses(k, Math.min(1, this.round / 15)); } }
+    const giant = (r: number) => r >= LEVI.round && (r - LEVI.round) % LEVI.rounds === 0; if (!fk && (giant(this.round) || (fogKind(this.round - 1) && giant(this.round - 1)))) this.spawnLeviathan(Math.min(1, this.round / 15)); // t258 (t291: the one due in the fog comes a round later)
     let count = Math.round((RND.base + RND.perRound * this.round) * (1 + RND.perPlayer * (n - 1)) * this.grow() * (1 + 0.25 * (n - 1)) * this.g.dayMix.mob); // GMMG-48
-    if (this.swarm) count = Math.round(count * 1.3);
+    if (this.swarm) count = Math.round(count * 1.3); if (fk) count = Math.max(4, Math.round(count * fk.many));
     this.toSpawn = this.roundTotal = Math.min(RND.maxCount, count); this.roundLeft = this.toSpawn;
-    this.wormQuota = !this.swarm && !this.raid && this.round >= 2 && (this.round % 2 === 0 || this.round >= 6) ? Math.min(3, 1 + Math.floor(this.round / 4)) : 0;
-    this.spawnT = 1.2; this.restT = 0; this.roundAt = this.g.time;
-    this.say(this.swarm ? `⚠ Round ${this.round}: SKITTER SWARM!` : this.raid ? `🎈 Round ${this.round}: BALLOON RAID! Look up` : `Round ${this.round}`);
-    this.g.sfx(this.swarm ? 'boss' : 'wave');
+    this.wormQuota = !fk && !this.swarm && !this.raid && this.round >= 2 && (this.round % 2 === 0 || this.round >= 6) ? Math.min(3, 1 + Math.floor(this.round / 4)) : 0;
+    this.spawnT = fk ? HUNT_FOG.first : 1.2; this.restT = 0; this.roundAt = this.g.time;
+    this.say(fk ? `🌫 Round ${this.round}: FOG HUNT! ${fk.name} are coming out of the fog. ${fk.tip}` : this.swarm ? `⚠ Round ${this.round}: SKITTER SWARM!` : this.raid ? `🎈 Round ${this.round}: BALLOON RAID! Look up` : `Round ${this.round}`);
+    if (!fk) this.g.sfx(this.swarm ? 'boss' : 'wave'); // (a Fog Hunt has its own horn)
   }
   private endRound() {
     this.restT = RND.rest; this.medals.held(this.roundAt, 40 + this.round * 10);
     if (this.swarm) for (const p of this.survivors()) { const u = p.unit; if (u?.alive) u.health.heal(u.health.max); p.points += RND.swarmBonus; p.earned += RND.swarmBonus; }
-    this.say(`Round ${this.round} cleared${this.swarm ? ` — health refilled, +${RND.swarmBonus} ★` : ''}`);
+    if (this.fog.kind) { this.fog.set(null); for (const p of this.team()) this.fogPerk(p); this.say(`Round ${this.round} cleared. The fog lifts, and everybody on the team gets a perk`); }
+    else this.say(`Round ${this.round} cleared${this.swarm ? ` — health refilled, +${RND.swarmBonus} ★` : ''}`);
     this.swarm = false;
+  }
+  /** t291: the sure prize of a Fog Hunt: a perk they haven't got yet, in the order of the stations; with all of them, ★. */
+  private fogPerk(p: OvPlayer) {
+    const k = OV_PERKS.find((q) => !p.perks.includes(q)); if (!k) { p.points += HUNT_FOG.stars; p.earned += HUNT_FOG.stars; return; }
+    p.perks.push(k); if (p.unit?.alive) { this.applyPerks(p); this.g.fx({ kind: 'ring', x: p.unit.x, y: p.unit.y, r: 46, color: ovStation(k)?.color ?? '#ffd84a', dur: 0.7 }); this.g.sfx('ability', p.unit.x, p.unit.y); }
   }
   /** t222: everybody still on the survivors' side, also while down. */
   private team() { return this.players.filter((p) => p.role === 'survivor' || p.role === 'down'); }
@@ -1486,14 +1495,14 @@ export class Overrun {
       ph: this.phase, tl: Math.round(this.timeLeft * 10) / 10, tt: this.total, ...(this.endless ? { el: Math.round(this.elapsed * 10) / 10 } : {}), res: this.result, fd: this.feed, ...((mr) => (mr ? { mr } : {}))(this.g.mirrors.snap(uidOf)), ...(this.powers.lobs.length ? { lb: this.powers.snap() } : {}), ml: this.players.flatMap((p) => { const u = p.unit; const dark = u?.manual?.lamp === false; return u?.alive && (u.mel || u.sword || dark) ? [[uidOf(u), (u.sword ? 1 : 0) | (dark ? 2 : 0), ...(this.g.melee.snap(u) ?? [])]] : []; }), md: this.medals.snap(),
       pl: this.players.map((p) => [p.pid, p.hive ? 2 : p.bot ? 1 : 0, p.role, p.cls, p.mon, p.points, p.earned, p.kills, p.deaths, Math.round(p.respawnT * 10) / 10, p.towers, p.unit ? uidOf(p.unit) : -1, p.enemy ? uidOf(p.enemy) : -1, p.perks.join(','), p.forge, Math.round(p.furyT), p.fp.join(','), p.downs, Math.round(p.bodyX), Math.round(p.bodyY), Math.round(p.reviveK * 100) / 100, p.reviver, Math.ceil(this.safeLeft(p)), p.falls, p.hunts, p.side ? 1 : 0]),
       ...(this.hiveRounds ? {} : { st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), ev: [this.drop ? Math.round(this.drop.x) : -1, this.drop ? Math.round(this.drop.y) : -1, Math.round((this.drop?.t ?? 0) * 10) / 10, Math.round(this.surgeLeft * 10) / 10, Math.round(this.surgeT * 10) / 10, this.final ? 1 : 0, this.brute?.alive ? uidOf(this.brute) : -1, this.surgeN, this.dropsOpened, this.surgesHeld, ...this.uplink.snap()] }),
-      ...(this.hiveRounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed)], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), og: this.gatesOpen.join(',') } : {}),
+      ...(this.hiveRounds ? { rd: [this.round, this.roundLeft, Math.round(this.restT * 10) / 10, this.swarm ? 1 : 0, this.roundTotal, Math.round(this.elapsed), this.fog.kind ? HUNT_FOG.kinds.indexOf(this.fog.kind) + 1 : 0], st: this.stations.map((s) => [s.id, Math.round(s.x), Math.round(s.y)] as [string, number, number]), og: this.gatesOpen.join(',') } : {}),
     };
   }
   /** Client: mirror the host state; `local(hostUid)` resolves to the mirrored entity. */
   applySnap(s: Snap, local: (uid: number) => object | undefined) {
     this.phase = s.ph as Overrun['phase']; this.timeLeft = s.tl; this.total = s.tt; if (s.el != null) this.elapsed = s.el; this.result = s.res as Overrun['result'];
     for (const [n, t, hv] of s.fd) if (n > this.feedN) { this.feedN = n; this.feed.push([n, t]); if (this.feed.length > 6) this.feed.shift(); if (!hv || this.onHive) this.onFeed(t); }
-    if (s.rd) { [this.round, this.roundLeft, this.restT] = s.rd; this.swarm = !!s.rd[3]; this.roundTotal = s.rd[4]; this.elapsed = s.rd[5] ?? 0; }
+    if (s.rd) { [this.round, this.roundLeft, this.restT] = s.rd; this.swarm = !!s.rd[3]; this.roundTotal = s.rd[4]; this.elapsed = s.rd[5] ?? 0; this.fog.set(HUNT_FOG.kinds[(s.rd[6] ?? 0) - 1]?.id); }
     for (const p of this.players) if (p.unit) p.unit.lampOff = false;
     if (s.ml) for (const [uid, sw, ...m] of s.ml) { const u = local(uid) as Unit | undefined; if (!u) continue; const own = u === this.me?.unit && !!u.manual; if (!own) { u.sword = !!(sw & 1); u.lampOff = !!(sw & 2); } this.g.melee.load(u, m.length ? m : null, own); }
     this.powers.load(s.lb ?? []); this.medals.load(s.md); if (s.mr) this.g.mirrors.load(s.mr, local); // t270

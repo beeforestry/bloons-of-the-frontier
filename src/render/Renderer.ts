@@ -2,7 +2,7 @@
 // RENDERER: draws the world onto a 2D canvas. Read-only view of Game.
 // Tier visuals: a distinct painted sprite per tier + scale + glow ring + tier pips.
 // =============================================================================
-import { BEAT_VOICE, BossFalls, FALL, FALL_M, bossAt, fallArt, type Beat, type BossFall } from '../game/bossFall'; import { beat2d, trail2d } from './bossFallFx';
+import { BEAT_VOICE, BossFalls, FALL, FALL_M, bossAt, fallArt, type Beat, type BossFall } from '../game/bossFall'; import { beat2d, trail2d } from './bossFallFx'; import { BUG_FALL, BUG_MAX, BugFalls, bugAt, type BugBeat, type BugFall } from '../game/bugFall';
 import { GroundDetail2D } from './groundDetail2d';
 import { resolveGfx } from '../ui/gfx';
 import { MAP_TINT } from '../data/daytime';
@@ -29,7 +29,7 @@ import { isDiscovered } from '../data/recipes';
 import type { Game, Effect, Strike, ParkedVeh } from '../game/Game';
 import { RIFT, type Flight, type Wreck } from '../game/rift';
 import { mendAir, mendGlow, mendGround } from './mendFx';
-import { clearVeilArt, veilAir, veilShade } from './veilFx';
+import { clearVeilArt, veilAir, veilShade } from './veilFx'; import { FogMap } from './fogMap';
 import { ArmaMinds, type ArmaMind } from '../game/armaMind';
 import { ARMA_UNIT } from '../game/armaPose';
 import { ChupaMinds, type ChupaMind } from '../game/chupaMind';
@@ -297,13 +297,14 @@ export class Renderer {
     const mob = this.coarse || this.vw < 800;
     this.debris.cap = mob ? DEATH_TUNE.capMobile : DEATH_TUNE.caps2d[this.quality];
     this.debris.heavy = mob || this.quality >= 2 || g.enemies.length > DEATH_TUNE.heavyFoes;
-    this.debris.consume(g.deaths, g.deathSeq, this.dsrc, (x, y) => this.inView(x, y, 120));
+    this.bugs.take(g.deaths, g.deathSeq, Math.round(BUG_MAX.map[this.quality] * (mob ? 0.6 : 1)), g.time, (d) => this.inView(d.x, d.y, 60) && !!topArt(fallArt(ENEMIES[d.id].sprite))); this.bugs.step(gdt, (f, b) => this.bugBeat(f, b)); // t292
+    this.debris.consume(g.deaths, g.deathSeq, this.dsrc, (x, y) => this.inView(x, y, 120), this.bugs.now);
     this.falls.take(g.deaths, g.deathSeq, (x, y) => standH(g.map, x, y), g.time).forEach((f) => { if (this.inView(f.x, f.y, 60)) g.noise('c_wingfall', f.x, f.y, { lift: 4 }); }); this.falls.step(gdt, (f) => this.fallLands(f)); // t267
     this.downs.take(g.deaths, g.deathSeq, (d) => { const B = BUGS[FALL[d.id].sprite]; return FALL[d.id].air ? (B.fly + 5) * FALL_M / (B.ppu ?? 20) : 0; }, g.time); this.downs.step(gdt, (f, b) => this.downBeat(f, b)); // t282
     this.debris.update(gdt);
     this.debris.drawGround(c);
     this.popfx.cap = mob ? 30 : this.quality >= 2 ? 45 : 90;
-    this.popfx.consume(g, (x, y) => this.inView(x, y, 120), mob || this.quality >= 2);
+    this.popfx.consume(g, (x, y) => this.inView(x, y, 120), mob || this.quality >= 2, this.bugs.now);
     this.popfx.update(gdt);
     this.popfx.drawMarks(c);
     const objs: { y: number; f: () => void }[] = [];
@@ -318,12 +319,14 @@ export class Renderer {
     const mp = g.net !== 'solo';
     for (const u of g.units) if (!u.garrison && this.inView(u.x, u.y, u.data.flies ? 220 : undefined)) objs.push({ y: u.y + (u.data.flies ? 400 : 0), f: () => this.scaled(u.x, u.y + 14, () => { if (mp && g.mode === 'coop') this.ownerRing(u.x, u.y + 12, 13, PCOLORS[u.squad.owner] ?? '#fff'); this.unit(u, sel.has(u.squad) || v.selSquad === u.squad); if (u.possessedBy >= 0 && !mp) this.possessBadge(u.x, u.y - 34, u.possessedBy); }) });
     for (const m of g.levi.marks()) if (this.inView(m.x, m.y, 60)) objs.push({ y: 9e3, f: () => this.stepMark(m) }); // t258: over the towers, under its body
+    const fog = g.overrun?.fog?.any ? g.overrun.fog : null, lost: Enemy[] = fog && !fog.thin ? g.enemies.filter((e) => fog.lost(e)) : [], gone = new Set(lost); // t291: out in the fog of a Fog Hunt
     const over = g.enemies.filter((e) => !e.data.flying && g.veils.above(e)); // t286: who stands in the Beekeeper's smoke and can still be shot: drawn over it
-    for (const e of g.enemies) if (!e.data.flying && !over.includes(e) && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.chu?.s === 'drain' ? e.y + 60 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
+    for (const e of g.enemies) if (!e.data.flying && !over.includes(e) && !gone.has(e) && this.inView(e.x, e.y, isLevi(e) ? 260 : e.data.id === 'boss_worms' ? 170 : undefined)) objs.push({ y: isLevi(e) ? e.y + 1e4 : e.chu?.s === 'drain' ? e.y + 60 : e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     for (const m of this.armas.fallen(g)) if (this.inView(m.x, m.y, 60)) objs.push({ y: m.y - 8, f: () => this.scaled(m.x, m.y, () => this.armaFall(m)) }); // t269
     for (const m of this.chupas.fallen(g)) if (this.inView(m.x, m.y, 60)) objs.push({ y: m.y - 8, f: () => this.scaled(m.x, m.y, () => this.chupaFall(m)) }); // t289
     for (const m of this.fallen(g)) objs.push({ y: m.e.y, f: () => this.scaled(m.e.x, m.e.y, () => this.kingFall(m)) }); // t266
     for (const f of this.downs.list) if (this.inView(f.x, f.y, 260)) objs.push({ y: f.kind.air || (f.id === 'boss_leviathan' && f.t < f.kind.move * 0.66) ? f.y + 1e4 : f.y - 10, f: () => this.down(f) }); // t282
+    for (const f of this.bugs.list) if (this.inView(f.x, f.y, 60)) objs.push({ y: f.y - 14, f: () => this.scaled(f.x, f.y, () => this.bugDown(f)) }); // t292
     for (const e of g.allies) if (this.inView(e.x, e.y)) objs.push({ y: e.y, f: () => this.scaled(e.x, e.y, () => this.enemy(e)) });
     objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
     this.wreck.drawAir(c); this.cases.over(c, g);
@@ -372,6 +375,7 @@ export class Renderer {
     this.fx2d.draw(c, this.vx0 - 80, this.vy0 - 80, this.vx1 + 80, this.vy1 + 80);
     for (const t of g.towers) if (t.sweep) this.sweepFx(t);
     for (const st of g.strikes) this.strike(st, gdt);
+    if (fog) { (this.fogMap ??= new FogMap()).draw(c, g, fog, this.vx0 - nx, this.vy0 - nx, this.vx1 + nx, this.vy1 + nx, this.vw, gdt, mix.n, fog.thin); this.fogMap.eyes(c, g, fog, lost.filter((e) => this.inView(e.x, e.y)), g.time); } // t291
     // Hive Rounds buy stations (Overrun): coloured pad + icon + name on the tactical map
     { const ov = g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; stationLabel?: (id: string) => { name: string; color: string; price: string } | undefined } | null;
       for (const st of ov?.stations ?? []) { const lb = ov?.stationLabel?.(st.id); if (!lb) continue;
@@ -1056,6 +1060,19 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
     const u = (BUGS[f.kind.sprite].ppu ?? 20) * SCALE.sprite, p = bossAt(f, FALL_M / u), [dx, dy] = [(Math.cos(p.yaw) * b.x + Math.sin(p.yaw) * b.y) * u, (Math.sin(p.yaw) * b.x - Math.cos(p.yaw) * b.y) * u], x = p.x + dx, y = p.y + dy; if (!this.inView(x, y, 260)) return;
     beat2d(this.fx2d, f, b, x, y, u, p.h * u / FALL_M, this.quality >= 1 ? 0.5 : 1, this.g.isWaterAt(x, y)); if (b.k === 'thud' || b.k === 'rip' || b.k === 'bile') this.g.shake(b.r * (f.id === 'boss_leviathan' ? 14 : 7)); this.g.noise(BEAT_VOICE[b.k], x, y, { k: Math.min(1, 0.45 + 0.6 * b.r), rate: f.id === 'boss_leviathan' ? 0.8 : 1 });
   }
+  /** t292: a common bug going down, and lying there (game/bugFall.ts). Inside `scaled`. */
+  private bugs = new BugFalls();
+  private bugDown(f: BugFall) {
+    const sp = f.kind.sprite, t = topArt(fallArt(sp)); if (!t) return; const c = this.ctx, K = this.foeK(sp, t), u = t.s.u * K, p = bugAt(f), d = p.run * u, x = f.x + (Math.cos(f.a) * d + f.dx * d * 0.3), y = f.y + (Math.sin(f.a) * d + f.dy * d * 0.3) * 0.94 + (1 - p.k) * 2, n = t.s.c - 1, at = Math.max(0, p.q) * n, i = Math.min(n, Math.floor(at)), m = this.quality || f.t > f.kind.move ? 0 : at - i, a = this.quality >= 2 ? 1 : 0.95 + 0.05 * p.k;
+    c.globalAlpha = TOP_SHADE * p.k; this.putTop(c, t, m > 0.5 ? i + 1 : i, f.a, x, y, K, true); c.globalAlpha = p.k; this.putTop(c, t, i, f.a, x, y, K * a); if (m > 0.05 && i < n) { c.globalAlpha = p.k * m; this.putTop(c, t, i + 1, f.a, x, y, K * a); } c.globalAlpha = 1;
+    if (f.burn && !this.quality && Math.random() < this.fx2dDt * 9 * p.k) this.fx2d.fume(x, y - 4, 9);
+  }
+  private bugBeat(f: BugFall, b: BugBeat) {
+    if (!this.inView(f.x, f.y, 60)) return; const t = topArt(fallArt(f.kind.sprite)); if (!t) return; const u = t.s.u * this.foeK(f.kind.sprite, t) * SCALE.sprite, d = (b.x + bugAt(f).run) * u, x = f.x + Math.cos(f.a) * d, y = f.y + Math.sin(f.a) * d * 0.94, r = u * 1.5 * b.r, low = this.quality >= 2 || this.debris.heavy, R = Math.random;
+    if (b.k === 'thud') { const wet = this.g.isWaterAt(x, y); for (let i = 0, N = low ? 2 : 6; i < N && !wet; i++) { const a = (i / N) * 6.283 + R(); this.fx2d.dust(x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.45, r * 0.5, Math.cos(a) * r * 1.6, Math.sin(a) * r * 1.4); } }
+    else if (b.k === 'goo') { for (let i = 0, N = low ? 1 : Math.ceil(5 * b.r); i < N; i++) { const a = R() * 6.283, q = r * (0.3 + 0.9 * R()); this.g.fx({ kind: 'splat', x: x + Math.cos(a) * q, y: y + Math.sin(a) * q * 0.85, r: r * (0.25 + 0.3 * R()), color: f.id === 'brood' ? '#e0a52c' : '#d8681c', dur: 0.5 + 0.3 * R() }); } if (b.r > 0.8) this.g.noise('d_burst', x, y, { k: 0.3, rate: 1.7 }); }
+    else { this.fx2d.sparks(x, y - 8, low ? 3 : 9, '#9ff4ff'); if (b.r > 0.8) this.g.noise('d_crack', x, y, { k: 0.3, rate: 1.5 }); }
+  }
   /** One picture cut out of its sheet (the bits a dead bug breaks into). */
   private cutTop(t: TopArt): HTMLCanvasElement { const [x, y, w, h] = t.s.r, b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d')!.drawImage(t.im, x * SMALL, y * SMALL, w * SMALL, h * SMALL, 0, 0, w, h); return Object.assign(b, { src: 'cut:' + t.key }); }
   /** A round glow on the ground under a tower seen from above. */
@@ -1637,6 +1654,7 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
       const B = BUGS[d.sprite]; w = h = B.wide; footY = e.y; const ws = this.ewalk.get(e.uid) ?? { x: e.x, y: e.y, d: 0 }; ws.d += Math.min(40, Math.hypot(e.x - ws.x, e.y - ws.y)); ws.x = e.x; ws.y = e.y; this.ewalk.set(e.uid, ws); if (this.ewalk.size > 3000) this.ewalk.clear();
       const wp = winged(d.id) ? this.wings.pose(e, this.g.time, this.g.map.mpp ?? 0.125, e.ov.alt != null ? standH(this.g.map, e.x, e.y) : 0) : null; // t267
       const go = wp ? (wp.sweep > 0.5 ? 0.1 : wp.beat / TAU) : B.beat ? time * B.beat : isLevi(e) ? e.walked / LEVI.strideM : B.stride ? -ws.d / (B.stride * SCALE.sprite) - (e.blockedBy ? time * 2 : 0) : 0, hang = B.round || !bug || bram, pose = bram ? (e.tossT > 0 ? 1 : 0) : Math.floor((((go % 1) + 1) % 1) * B.poses), a = B.round ? Math.sin(time * 2.3) * 0.08 : this.face(e, e.ang, d.boss ? 5 : 12) + (e.blockedBy ? Math.sin(time * 14) * 0.1 : 0), up = wp ? wp.alt * WING.pxM : B.fly || hang ? B.fly + (hang ? 5 : 0) + Math.sin(time * 3.1) * (d.boss ? 3 : 4) : 0;
+      if (d.id in BUG_FALL) topArt(fallArt(d.sprite)); // t292: likewise
       if (d.id in FALL && above) { const ft = topArt(fallArt(d.sprite)); if (ft) pick(ft, this.foeK(d.sprite, above) * this.sk * this.cam.zoom * this.dpr); } // t282: how it dies, here before it does, and as sharp as it is now
       if (above) { const q = above.s.r, k = this.foeK(d.sprite, above); ey += (q[5] + q[3] / 2) * k - up * LIFT; h = (w + Math.min(w, q[3] * k)) / 2; } // the middle of what you see: bars and domes go round that
       const tk = e.act ? this.atk.step(e, this.g.time, this.fx2dDt) : null, q = tk?.pose, L = w * 0.4, go2 = q ? (q.fwd + q.lean * 0.55 + (q.sx - 1)) * L : 0, X = e.x + Math.cos(a) * go2, Y = e.y + Math.sin(a) * go2; if (tk) this.blowFx(e, tk, a, L); // t257
@@ -1890,6 +1908,7 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
   private kingFall(m: KingMind) {
     const im = kingSheet(), g = this.g, p = m.step(g.time, this.fx2dDt, m.pose.yaw, 0, null); this.kingEarth(m); if (im && this.inView(m.e.x, m.e.y, 170)) drawKing(this.ctx, im, p, m.e.x, m.e.y, { hp: 0, time: g.time, seed: 0, quality: this.quality, ally: false, flash: 0, heap: Math.max(0, 1 - m.dead / 0.5) }, TOP_SHADE * (1 - Math.max(0, m.dead - 3.4) / 1.2));
   }
+  /** t291 */ private fogMap: FogMap | null = null;
   /** t215: where each 2D worm swarm has been (map px, newest first) and its last hit: when, how hard, which way. */
   private wormMem = new WeakMap<Enemy, { x: number[]; y: number[]; seq: number; t: number; big: boolean; dx: number; dy: number }>();
   /** Bespoke 2D worm heap: slimy crimson worms piled up around the middle that string out along the lane (each follows the path the swarm

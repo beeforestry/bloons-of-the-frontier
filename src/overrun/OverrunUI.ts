@@ -18,6 +18,7 @@ import { assetUrl } from '../assetUrl';
 import { SurvivalRecord, endCard, playAgain } from '../ui/service';
 import { rankPlate } from '../ui/record';
 import { SIGNAL } from './Rounds';
+import { HUNT_FOG, fogKind } from '../game/fogRound';
 import { fpPerk, perkHands, perkText } from '../fps/perks';
 import { PCOLORS } from '../core/players';
 import { callOf } from '../net/names';
@@ -190,7 +191,7 @@ export class OverrunUI {
     el.querySelector<HTMLElement>('i')!.style.transform = `rotate(${(a * 180 / Math.PI).toFixed(0)}deg)`; const b = el.querySelector('b')!; if (b.textContent !== t) b.textContent = t;
   }
   // ---------------------------------------------------------------- Hive Rounds HUD
-  private seenRound = 0; private clearedRound = 0; private lastPts = -1; private bannerT = 0; private popAcc = 0; private popT = 0;
+  private seenRound = 0; private clearedRound = 0; private hadPerks = 0; private lastPts = -1; private bannerT = 0; private popAcc = 0; private popT = 0;
   private roundsHud(p: OvPlayer) {
     const { ov } = this.h, live = ov.phase === 'live';
     // round counter (big, bottom-left like a tally) + what's left
@@ -199,12 +200,16 @@ export class OverrunUI {
     const rc = this.el['ov-round'];
     rc.hidden = !live || ov.round === 0;
     if (!rc.hidden) {
-      const html = `<b class="${ov.swarm ? 'swarm' : ''}">${ov.round}</b><small>${ov.restT > 0 ? `next round in ${Math.ceil(ov.restT)}s` : `${ov.roundLeft} left${ov.swarm ? ' · SWARM' : ''}`}</small>`;
+      const html = `<b class="${ov.swarm ? 'swarm' : ov.fog.kind ? 'fog' : ''}">${ov.round}</b><small>${ov.restT > 0 ? `next round in ${Math.ceil(ov.restT)}s` : `${ov.roundLeft} left${ov.swarm ? ' · SWARM' : ov.fog.kind ? ' · FOG HUNT' : ''}`}</small>`;
       if (rc.innerHTML !== html) rc.innerHTML = html;
     }
     // round start / clear banner
     if (live && ov.round !== this.seenRound && ov.round > 0) {
-      this.seenRound = ov.round; this.banner(ov.swarm ? `ROUND ${ov.round}<small>Skitter Swarm — they're fast!</small>` : `ROUND ${ov.round}`, ov.swarm ? 'swarm' : '');
+      this.seenRound = ov.round; const fk = ov.fog.kind; this.hadPerks = p.perks.length; // t291
+      if (fk) this.banner(`ROUND ${ov.round}: FOG HUNT<small>${p.role === 'turned' || p.hive ? 'The survivors can hardly see you. Hunt!' : `${esc(fk.name)}. ${esc(fk.tip)} Clear the round and everybody gets a perk`}</small>`, 'fog'); else this.banner(ov.swarm ? `ROUND ${ov.round}<small>Skitter Swarm — they're fast!</small>` : `ROUND ${ov.round}`, ov.swarm ? 'swarm' : '');
+    } else if (live && ov.round > 0 && ov.restT > 0 && this.clearedRound !== ov.round && fogKind(ov.round) && (p.role === 'survivor' || p.role === 'down')) { // t291
+      this.clearedRound = ov.round; const st = p.perks.length > this.hadPerks ? ovStation(p.perks[p.perks.length - 1]) : null;
+      this.banner(`THE FOG LIFTS<small>${st ? `Your prize: ${st.icon} ${esc(st.name)}. ${esc(st.blurb)}` : `You have every perk, so ★ ${HUNT_FOG.stars} instead`}</small>`, 'clear');
     } else if (live && ov.round > 0 && ov.restT > 0 && this.clearedRound !== ov.round) { this.clearedRound = ov.round; this.banner(`ROUND ${ov.round} CLEARED<small>Spend your ★ at the stations · next round in ${Math.ceil(ov.restT)}s</small>`, 'clear'); }
   }
   // ---------------------------------------------------------------- t143 timed Overrun: surges, supply drops, the Brute

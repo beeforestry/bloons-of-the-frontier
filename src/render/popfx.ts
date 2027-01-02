@@ -66,13 +66,13 @@ export class PopFx {
     return false;
   }
 
-  consume(g: Game, inView: (x: number, y: number) => boolean, low: boolean) {
+  consume(g: Game, inView: (x: number, y: number) => boolean, low: boolean, whole?: Set<number>) {
     this.rebuildSolids(g);
     if (this.cursor > g.deathSeq) this.cursor = 0;
     for (const d of g.deaths) {
       if (d.seq <= this.cursor) continue;
       this.cursor = d.seq;
-      if (inView(d.x, d.y) && d.id !== 'rift_carrier' && !spins(d) && !topples(d) && !dropsOver(d) && !ownDeath(d)) this.pop(g, d, low);
+      if (inView(d.x, d.y) && d.id !== 'rift_carrier' && !spins(d) && !topples(d) && !dropsOver(d) && !ownDeath(d) && !whole?.has(d.seq)) this.pop(g, d, low);
       // explosion kills scorch nearby structures
       if (d.cause === 'boom' && this.nearSolid(g, d.x, d.y, 40)) this.mark(d.x, d.y, 'scorch', low);
     }

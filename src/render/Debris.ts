@@ -45,12 +45,12 @@ export class Debris {
   }
   get n() { return this.live.length + this.ground.length; }
   /** Pull every new death event out of the game queue. */
-  consume(deaths: DeathEvent[], seq: number, src: DebrisSource, inView: (x: number, y: number) => boolean) {
+  consume(deaths: DeathEvent[], seq: number, src: DebrisSource, inView: (x: number, y: number) => boolean, /** t292: these fall in one piece (game/bugFall.ts) */ whole?: Set<number>) {
     if (this.cursor > seq) this.cursor = 0; // new game
     for (const d of deaths) {
       if (d.seq <= this.cursor) continue;
       this.cursor = d.seq;
-      if (!inView(d.x, d.y) || d.id === 'rift_carrier' || d.id === 'mirror' || spins(d) || topples(d) || dropsOver(d) || ownDeath(d)) continue; // t267: a gargoyle spins to the ground (game/wings.ts) // t246: a dropship falls as one piece (game/rift.ts)
+      if (!inView(d.x, d.y) || d.id === 'rift_carrier' || d.id === 'mirror' || spins(d) || topples(d) || dropsOver(d) || ownDeath(d) || whole?.has(d.seq)) continue; // t267: a gargoyle spins to the ground (game/wings.ts) // t246: a dropship falls as one piece (game/rift.ts)
       this.spawn(d, src);
     }
     this.cursor = Math.max(this.cursor, seq);

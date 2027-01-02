@@ -143,6 +143,7 @@ export const BANK = {
   roar_giant: [2.6, 1, (c) => { roar(c, 2.5, 52, MAW, 0.45); c.tone(0, 2.2, 0.5, { f: 44, to: 30, up: 0.3, hold: 0.4 }); }],
   roar_dead: [1.9, 0.95, (c) => { c.growl(0, 1.8, 1, { f: 82, to: 58, mouth: [[330, 5, 1], [780, 6, 0.8], [2100, 7, 0.25]], open: 1.35, rough: 0.55, breath: 0.35, up: 0.25, hold: 0.32 }).growl(0.1, 1.6, 0.4, { f: 123, to: 80, mouth: MAW, rough: 0.6, up: 0.3, hold: 0.32 }).drive(1.5); }],
   roar_spider: [1.5, 0.9, (c) => { c.growl(0, 1.4, 1, { f: 330, to: 250, mouth: THIN, open: 1.5, breath: 0.5, rough: 0.35, up: 0.12, hold: 0.32, am: [34, 0.7] }); legs(c, 0, 1.3, 26, 0.5, 1700); }],
+  foghorn: [4.6, 0.62, (c) => { for (const [at, dur, f] of [[0, 1.5, 98], [1.75, 2.7, 73.5]]) for (const [m, v, w] of [[1, 0.8, 'tri'], [2, 0.42, 'sin'], [3, 0.16, 'sin'], [0.5, 0.35, 'sin']] as const) c.tone(at, dur, v * 0.6, { f: f * m * 0.985, to: f * m, w, up: 0.22, hold: 0.45, bend: 6 }); }], // t291: two long notes, far off, with no hiss in them
   horn: [2, 0.8, (c) => { for (const [f, v] of [[92, 1], [138, 0.7], [184.5, 0.5]]) c.tone(0, 1.9, v * 0.5, { f: f * 0.97, to: f, w: 'saw', up: 0.18, hold: 0.25, bend: 8 }); c.hiss(0, 1.9, 0.08, { p: 'bp', f: 900, q: 1, up: 0.2, hold: 0.25 }); }],
   // ---- hurt and broken ----------------------------------------------------------
   squish: [0.36, 0.4, (c) => { c.hiss(0, 0.05, 0.9, { f: 1500, to: 400 }); wet(c, 0, 0.26, 9, 0.5, 520); c.growl(0, 0.13, 0.4, { f: 520, to: 260, mouth: THIN, breath: 0.4, up: 0.005 }); }, 4],
