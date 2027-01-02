@@ -53,12 +53,14 @@ function lsSet(k: string, v: unknown) { try { localStorage.setItem(k, JSON.strin
 export function queued(): Report[] { return lsGet<Report[]>(QKEY, []); }
 function setQueue(q: Report[]) { const s = q.slice(-10); try { localStorage.setItem(QKEY, JSON.stringify(s)); } catch { try { localStorage.setItem(QKEY, JSON.stringify(s.map((r) => ({ ...r, screenshot: undefined })))); } catch { /* */ } } }
 
+/** t297: the first-person view doesn't keep its finished picture (that costs a copy of the whole screen every frame): have it drawn once more right before it is read. */
+function fresh(src: HTMLCanvasElement) { try { (src as HTMLCanvasElement & { redraw?: () => void }).redraw?.(); } catch { /* whatever is there */ } }
 /** Downscaled JPEG of the game canvas (≤ REPORT_SHOT_MAX chars), or undefined. */
 export function snapshot(src?: HTMLCanvasElement | null): string | undefined {
   if (!src || !src.width) return;
   try {
     for (const [w, q] of [[640, 0.62], [480, 0.55], [360, 0.5]] as const) {
-      const s = Math.min(1, w / src.width), c = document.createElement('canvas');
+      fresh(src); const s = Math.min(1, w / src.width), c = document.createElement('canvas');
       c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
       c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height);
       const d = c.toDataURL('image/jpeg', q);
@@ -147,7 +149,7 @@ export function capturePng(): string {
   const src = viewCanvas(ctxFn().canvas);
   if (!src || !src.width) return '';
   try {
-    const s = Math.min(1, 1600 / src.width), c = document.createElement('canvas');
+    fresh(src); const s = Math.min(1, 1600 / src.width), c = document.createElement('canvas');
     c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
     c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height);
     return c.toDataURL('image/png');

@@ -59,8 +59,16 @@ export class FxPass extends Pass {
   /** Can it be used now? Only with the world's depth to look at. */
   get ready() { return !!this.depth(); }
   setSize(w: number, h: number) { const a = Math.max(1, w >> 1), b = Math.max(1, h >> 1); this.half.setSize(a, b); this.res.set(Math.max(1, w), Math.max(1, h)); (this.m.uniforms.uHalf.value as THREE.Vector2).set(1 / a, 1 / b); (this.m.uniforms.uPx.value as THREE.Vector2).set(1 / Math.max(1, w), 1 / Math.max(1, h)); this.info.w = a; this.info.h = b; }
+  /** t297: prepared on the first frame, by the driver beside the game, not when the first blast is on screen. */
+  private ready3 = false; private prep: { isReady(): boolean }[] | null = null;
+  private warm(r: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, fx: Vfx3D): boolean {
+    if (!this.prep) { this.prep = []; const was = r.getRenderTarget(), over = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.m), eye = new THREE.OrthographicCamera(), mask = this.cam.layers.mask;
+      const get = (m: THREE.Mesh, cam: THREE.Camera, to: THREE.WebGLRenderTarget) => { r.setRenderTarget(to); r.compile(m, cam); const p = (r.properties.get(m.material as THREE.Material) as { currentProgram?: { isReady(): boolean } }).currentProgram; if (p) this.prep!.push(p); };
+      this.cam.layers.set(FX_LAYER); try { get(over, eye, write); for (const b of [...fx.more, fx.soft]) get(b.mesh, this.cam, this.half); get(fx.sharp.mesh, this.cam, write); } catch { /* made when they are drawn, as before */ } finally { this.cam.layers.mask = mask; r.setRenderTarget(was); over.geometry.dispose(); } }
+    return (this.ready3 = this.prep.every((p) => p.isReady()) || performance.now() - this.t0 > 20000);
+  }
   render(r: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
-    const fx = this.fx(), depth = this.depth(), U = this.m.uniforms, c = this.cam, I = this.info; this.needsSwap = false; I.on = false; if (!fx || !depth || !fx.inPass) return;
+    const fx = this.fx(), depth = this.depth(), U = this.m.uniforms, c = this.cam, I = this.info; this.needsSwap = false; I.on = false; if (!fx || !depth || !fx.inPass) return; if (!this.ready3 && !this.warm(r, write, fx)) return;
     let wn = 0, hn = 0; const k = c.projectionMatrix.elements[5] * 0.5;
     const place = (out: THREE.Vector4, x: number, y: number, z: number, size: number) => { const p = this.v.set(x, y, z).applyMatrix4(c.matrixWorldInverse), d = -p.z; if (d < 0.4) return 0; p.applyMatrix4(c.projectionMatrix); out.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, size / d * k, d); return d; };
     for (const w of fx.waves) if (wn < FX_WAVES && w.k > 0.01) { const o = (U.uWave.value as THREE.Vector4[])[wn], d = place(o, w.x, w.y, w.z, w.r); if (!d) continue; o.w = Math.min(0.05, w.k * o.z * 0.3); (U.uWaveK.value as THREE.Vector2[])[wn].set(Math.max(0, d - w.r), 0); wn++; }

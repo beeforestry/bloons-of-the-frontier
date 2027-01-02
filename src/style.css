@@ -27,7 +27,7 @@ button { font-family: inherit; }
 #mode-hint { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: #000a; padding: 4px 12px; border-radius: 8px; font-size: 13px; pointer-events: none; }
 #mode-hint:empty { display: none; }
 #toasts { position: absolute; bottom: 90px; left: 10px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-.toast { background: #111a; border-left: 4px solid #ffd24a; padding: 6px 12px; border-radius: 6px; font-size: 14px; transition: opacity .5s; max-width: 520px; backdrop-filter: blur(2px); }
+.toast { background: #111a; border-left: 4px solid #ffd24a; padding: 6px 12px; border-radius: 6px; font-size: 14px; transition: opacity .5s; max-width: 520px; }
 .toast.out { opacity: 0; }
 #side { display: flex; flex-direction: column; background: #1b222b; border-left: 2px solid #0b0e12; min-height: 0; }
 #faction-tabs { display: flex; }
