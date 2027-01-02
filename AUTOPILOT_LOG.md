@@ -537,7 +537,7 @@ Small, consistent gain when looking away: 78 of 120 enemies were culled; the oth
 ### Performance queue
 - **P1** — Camera culling of first-person enemy instances, preserving shadow casters — **done (2026-12-31)**.
 - **P1b** — Cull scenery and enemies fully hidden behind El Morro's walls, accounting for destroyed walls — **done (2027-01-01)**.
-- **P2** — Lighter distance-only far LOD versions for the heaviest enemies, troops, towers and scenery lacking LODs; near models unchanged — **next**.
+- **P2** — Lighter distance-only far LOD versions for the heaviest enemies, troops, towers and scenery lacking LODs; near models unchanged — **done (2027-01-01, manual run on 2027-01-01 outside the daily routine)**; scenery part done by Claude in t290 (#160).
 - **P3** — Proposed: extend the same instance culling to allied troops and other off-screen instanced crowds — **pending**.
 - **P4** — Proposed: reduce draw calls by merging static scenery and props that share materials — **pending**.
 - **P5** — Proposed: profile and reduce the per-frame CPU cost of synchronizing large crowds into first person — **pending**.
@@ -574,3 +574,28 @@ Facing the wall, 114 of 120 enemies and 94 scenery meshes were fully hidden from
 **Deployment.** Main `b850032`; gh-pages `be843af` (BASE=/bloons-of-the-frontier/, .nojekyll and previous hashed bundles kept). Live site and bundle `assets/index-BVO1nWDH.js` return 200. Live El Morro first person loaded with wall occlusion active and night glow at 0; screenshot `/workspace/ap0101_shots/live_el_morro_crowd.png`. One resource returned 503 during the live check; the main bundle and first-person bundle returned 200.
 
 **Ideas for next time.** Do P2 (distance-only far LODs), then P3. Reduce P1b CPU cost by finding scenery roots less often and skipping scenery already outside the camera frustum. Extend occlusion to instanced scenery such as flora and cemetery instances.
+
+## 2027-01-01 — (P2) Performance: far-distance balloons and bosses (shipped, manual run)
+
+**What shipped.** Manual run on 2027-01-01. In high-quality first person, the seven balloon types switch to simplified copies of their own meshes beyond 20 m (back inside 17 m). Sky Colossus, Heavy Scarab Walker, Zombie Dreadnought, Giant Balloon Zeppelin, Bile Titan and Hive Leviathan switch beyond 38 m or five times their size, whichever is greater (back at 33 m or 4.5 times their size). A scope extends these distances. Near models are unchanged. Claude did the scenery part in t290 (#160); Claude had also done distant towers in #151. Troops and common bugs already had far models. P1/P1b culling remains active. `?farlod=0` disables the new far versions.
+
+**Before / after.** El Morro first person, 120 enemies, high quality, noon. Before = `b9c79011`; after = P2.
+
+| View | Draw calls before → after | Triangles before → after | Update ms before → after |
+|---|---|---|---|
+| bugs 30m toward | 199 → 199 | 1,465,832 → 1,465,832 (+0.0%) | 33.1 → 64.2 |
+| bugs 30m away | 272 → 272 | 1,616,329 → 1,616,157 (-0.0%) | 44.5 → 41.4 |
+| bugs 60m toward | 199 → 199 | 1,465,752 → 1,465,752 (+0.0%) | 33.8 → 31.4 |
+| balloons 30m toward | 209 → 209 | 1,281,908 → 1,107,504 (-13.6%) | 26.5 → 25.6 |
+| balloons 30m away | 281 → 281 | 1,523,645 → 1,451,327 (-4.7%) | 29.0 → 26.2 |
+| balloons 60m toward | 208 → 208 | 1,278,584 → 1,104,040 (-13.7%) | 23.8 → 26.7 |
+| balloons 10m toward | 204 → 214 | 1,278,296 → 1,270,070 (-0.6%) | 27.4 → 31.7 |
+| bosses and balloons 50m toward | 219 → 219 | 1,363,857 → 1,147,796 (-15.8%) | 28.6 → 19.3 |
+
+Moderate reduction in triangles with balloons and bosses; no measurable change with common bugs, which already had far versions. Timings are from software rendering and are not phone/PC FPS.
+
+**Tests.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/e2e_perf_p2.py`, `e2e_t53 --no-shots`, `e2e_t97`: PASS locally and live. Full and far images differed by about 0.1% of pixels.
+
+**Deployment.** Main `09aea85b`; gh-pages `d8e7bc94`; live bundle `assets/index-CDm-aIlv.js` (200). `.nojekyll` and previous hashed bundles kept. Screenshot `/workspace/bof_shots/2027-01-01/live_p2_el_morro.png`. HF_TOKEN was not used.
+
+**Ideas for next time.** P3.
