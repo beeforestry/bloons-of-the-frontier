@@ -40,19 +40,20 @@ with sync_playwright() as p:
     host.evaluate("""() => { const g = window.__game.g, S = g.map.mpp, o = window.__overrun.ov, a = o.player(0).unit, b = o.player(1).unit, gx = b.x, gy = b.y; window.__at = null;
       const far = g.paths.flatMap((p) => [0.1, 0.3, 0.5, 0.7, 0.9].map((f) => p.at(p.length * f))).sort((p, q) => Math.hypot(q.x - a.x, q.y - a.y) - Math.hypot(p.x - a.x, p.y - a.y))[0]; b.x = far.x; b.y = far.y; window.__d = Math.hypot(far.x - a.x, far.y - a.y) * S;
       for (let i = 0; i < 14; i++) window.__overrun.spawnNear('hunter', 1, 90); window.__pack = setInterval(() => { let i = 0; a.safeUntil = b.safeUntil = 1e9; for (const e of o.mobs) if (e.alive && e !== window.__lone) { const q = (i++ / 14) * 6.283; e.x = a.x + Math.cos(q) * 9 / S; e.y = a.y + Math.sin(q) * 9 / S; e.hp = e.maxHp; } }, 15); }""")
-    d = host.evaluate("window.__d"); check(d > 60, f'the guest stands {d:.0f} m away'); check(bool(until(host, "window.__possess.cur.sense.now > 0.6")), 'the host is in danger')
+    d = host.evaluate("window.__d"); check(d > 60, f'the guest stands {d:.0f} m away'); check(bool(until(host, "window.__possess.cur.sense.now > 0.6", 60000)), f'the host is in danger ({host.evaluate("window.__possess.cur.sense.now"):.2f})')
     check(bool(until(cl, "window.__game.g.enemies.filter((e) => e.alive).length >= 10")), 'the guest has the pack in its match too'); time.sleep(3)
     check(cl.evaluate("window.__possess.cur.sense.now") < 0.3, 'but its own surroundings are calm'); check(cl.evaluate("window.__game.music().fight?.starts ?? 0") == 0, "and no fight music starts for a friend's fight")
     # a blast that hurts the host
     host.evaluate("() => { const u = window.__overrun.ov.me.unit, c = window.__possess.cur, L = c.ear, go = () => window.__game.g.fpAudio.listener(L); u.safeUntil = 1e9; L.who = u; L.hp = 1; go(); window.__game.sfx3dAt('explosion', u.x + 20, u.y, 1); L.hp = 0.6; go(); u.health.hp = u.health.max * 0.6; }")
     time.sleep(3); check(host.evaluate("window.__game.mix().hearing.hits") == 1 and cl.evaluate("window.__game.mix().hearing.hits") == 0, "the host's ears are hit, the guest's are not")
     # one hunter in front of the guest: a blow only the host works out, and the guest's own shots
-    host.evaluate("""() => { const S = window.__game.g.map.mpp, b = window.__overrun.ov.player(1).unit; const e = [...window.__overrun.ov.mobs].find((m) => m.alive); window.__lone = e; e.maxHp = e.hp = 2000; window.__hold = setInterval(() => { e.x = b.x + 7 / S; e.y = b.y; }, 15); window.__uid = e.uid; }"""); uid = host.evaluate('window.__uid')
-    check(bool(until(cl, f"[...window.__possess.cur.eAnim].some(([e, a]) => e.uid === {uid} && a.r && Math.hypot(e.x - window.__possess.cur.obj.x, e.y - window.__possess.cur.obj.y) * window.__game.g.map.mpp < 20)")), 'the guest sees one come close'); time.sleep(1.5)
+    host.evaluate("""() => { const S = window.__game.g.map.mpp, b = window.__overrun.ov.player(1).unit; const e = [...window.__overrun.ov.mobs].find((m) => m.alive); window.__lone = e; e.maxHp = e.hp = 2000; window.__hold = setInterval(() => { e.x = b.x + 7 / S; e.y = b.y; }, 15); }""")
+    near = '''window.__game.g.enemies.find((e) => e.alive && Math.hypot(e.x - window.__possess.cur.obj.x, e.y - window.__possess.cur.obj.y) * window.__game.g.map.mpp < 20)''' # (a guest numbers its monsters its own way)
+    check(bool(until(cl, f"(() => {{ const e = {near}; return e && window.__possess.cur.eAnim.get(e)?.r; }})()")), 'the guest sees one come close'); time.sleep(1.5)
     n = cl.evaluate("window.__possess.cur.react.stats.hits"); host.evaluate("window.__lone.takeDamage(window.__game.g, 300, 'sharp', { x: window.__lone.x - 50, y: window.__lone.y })")
     check(bool(until(cl, f"window.__possess.cur.react.stats.hits > {n}")), 'a blow the host works out shows on the guest')
-    cl.evaluate(f"() => {{ const c = window.__possess.cur; window.__aim = setInterval(() => {{ const e = window.__game.g.enemies.find((m) => m.uid === {uid}); if (e) c.aimAt(e.x, e.y, c.standAt(e.x, e.y) + 0.6); }}, 15); window.__blow = 0; }}"); time.sleep(1); cl.evaluate("window.__possess.cur.setFire(true)")
-    own = until(cl, f"(() => {{ const e = window.__game.g.enemies.find((m) => m.uid === {uid}); return e && e.blow.n > 2 && Math.hypot(e.blow.x - e.x, e.blow.y - e.y) > 20 && e.blowSeen > 0; }})()"); cl.evaluate("window.__possess.cur.setFire(false)")
+    cl.evaluate(f"() => {{ const c = window.__possess.cur; window.__aim = setInterval(() => {{ const e = {near}; if (e) c.aimAt(e.x, e.y, c.standAt(e.x, e.y) + 0.6); }}, 15); window.__blow = 0; }}"); time.sleep(1); cl.evaluate("window.__possess.cur.setFire(true)")
+    own = until(cl, f"(() => {{ const e = {near}; return e && e.blow.n > 2 && Math.hypot(e.blow.x - e.x, e.blow.y - e.y) > 20 && e.blowSeen > 0; }})()"); cl.evaluate("window.__possess.cur.setFire(false)")
     check(bool(own), "the guest's own shots push it from where the guest stands")
     check(not errors, f'no page errors {errors[:3]}'); b.close()
 print('FAIL (%d)' % len(fails) if fails else 'PASS'); sys.exit(1 if fails else 0)

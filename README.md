@@ -97,7 +97,7 @@ On rounds 6, 12, 18 and so on a thick fog rolls in and one kind of mob comes out
   The Marksman keeps its scope.
 - **Crosshair:** four ticks that spread while moving, sprinting and firing, an X hitmarker on hits, and a red X on kills.
 - **Perk drink (Hive Rounds):** buying a perk lowers the gun and you drink a bottle in the station's colour.
-- **Enemies:** bugs turn smoothly. On a hit they flinch (lean back, swell, flash red), and bloons squash. Bugs lunge and dip when they bite,
+- **Enemies:** bugs turn smoothly. On a hit they flash red and give way to the side the shot pushed them (t301, below), and bloons squash. Bugs lunge and dip when they bite,
   bob and rock in step with their legs, and in Overrun they rise out of the ground in a puff of dust.
 - **Combat effects** (`src/fps/fx.ts`): a layered muzzle flash (star, glow and side blades, different every shot) with a light pop on the
   ground, brass casings flying out of the gun, bullet holes that fade on the ground with a puff of dust (a splash on water),
@@ -163,6 +163,22 @@ On rounds 6, 12, 18 and so on a thick fog rolls in and one kind of mob comes out
   for A/B testing. The low quality tier disconnects the reverb and echo and skips occlusion. Touch devices use a shorter room impulse
   (0.9 s instead of 1.5 s). The audio context still starts only on the first click or key press.
 - Debug: `__game.mix()` reports the graph state. Test: `npm run test:mix`.
+
+## Combat you can feel: fight music, your ears, hits that push (t301)
+First person only. Everything is made in code, and no rule reads any of it: damage, speed and attacks are what they were.
+- **Fight music** (`src/audio/music/fight.ts`): an original eight-bar piece for the same instruments as the menu tune. `src/fps/dangerSense.ts` adds up
+  four times a second what can hurt you by how near it is. A pack around you or a boss starts it, three bugs don't. Every bar takes one of three
+  layers, as the danger asks. Meanwhile the song or tune waits, and about eight seconds after the last threat it goes on from where it stopped. It
+  follows the Music volume and On / Soft / Off. `HEAT` and `SENSE` hold the numbers.
+- **Your ears** (`src/audio/hearing.ts`): a blast that hurts you dulls the world for a second or two, with a very faint ring after the worst ones (at most
+  one in 8 s). A blast that leaves you unhurt does nothing, whoever set it off, except a nuke, an orbital strike or a collapse close by. Below 30% health you hear your heart,
+  faster and louder towards the end, softer if it goes on. All of it follows the Sound effects volume.
+- **Hits that push** (`src/fps/hitReact.ts`): walking monsters lean away from where the shot came from. A head shot snaps them back, a leg shot makes them
+  stumble towards you, an arm shot turns them, a blast lifts them. How far depends on the share of health lost and their size (bosses only rock).
+  Under steady fire they brace. Much damage in a short time makes them stagger and cry out, and you can hear where. Balloons, worms, dragons, the
+  Chupacabra and the Armadillo keep their own movements.
+- **Co-op**: danger and ears follow your own body, so a friend's fight or grenade doesn't touch yours. `Enemy.blow` notes the last hit on guests too.
+- **Checks:** `npm run test:combatfeel` (logic and music, in node), `npm run test:combatfeel3d` (in the game), `tests/e2e_combat_feel_mp.py` (host and guest).
 
 ## Photoreal pass (t130, free CC0 assets from Poly Haven)
 - **Sky:** a photographed partly cloudy sky (Poly Haven pure-sky HDRI) replaces the gradient dome. The environment light comes from the
