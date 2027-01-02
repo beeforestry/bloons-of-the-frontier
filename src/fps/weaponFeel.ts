@@ -30,6 +30,9 @@ export const WEAPON_FEEL = {
   raiseSpeed: 2.6, drinkDur: 1.15,
 };
 
+/** How a gun is carried at a run: where it shifts to (m) and how it turns (rad, XYZ). */
+export const RUN_POSE = { x: 0.06, y: -0.05, z: 0.03, rx: -0.32, ry: 0.55, rz: -0.25 };
+
 /** Per-weapon recoil: gun kick back (m), muzzle climb (rad), random side (rad), camera punch (rad). */
 export interface RecoilProfile { back: number; climb: number; side: number; cam: number }
 export function recoilProfile(kind: string, bug = false): RecoilProfile {

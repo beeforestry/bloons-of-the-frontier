@@ -32,7 +32,7 @@ class Friends {
   private b: Book = this.read();
   /** set by the menu / the match */
   doing: () => Doing = () => ({ at: 'menu', mode: '', map: '', far: '', room: '', n: 0, max: 0 });
-  /** only the menu goes looking for friends; in a match the game just answers */
+  /** the menu goes looking for friends; in a match the game answers, and sends on what you asked */
   looking = true;
   /** something to draw again */
   onChange: () => void = () => {};
@@ -62,11 +62,14 @@ class Friends {
     if (code === this.b.code) return 'That is your own code. Send it to your friend';
     const f = this.b.list.find((x) => x.code === code); if (f) return f.ok ? `${f.name || code} is already on your list` : 'Already asked. They will see it when they open the game';
     if (this.b.list.length >= MAX) return `Your list is full (${MAX})`;
-    const ask = this.b.asks.find((a) => a.code === code);
+    const ask = this.b.asks.find((a) => a.code === code) ?? this.turned.find((a) => a.code === code); this.refused.delete(code);
     this.b.list.push({ code, name: ask?.name || this.lately.find((m) => m.code === code)?.name || '', ok: !!ask, seen: 0 }); this.b.asks = this.b.asks.filter((a) => a.code !== code); this.b.no = this.b.no.filter((c) => c !== code);
-    this.save(); const l = this.links.get(code); if (l && ask) this.answer(l.c); else this.dial(code); return '';
+    this.save(); const l = this.links.get(code); if (l && ask) this.answer(l.c); else if (l?.c.open) l.c.send({ t: 'hi', name: this.b.name, ask: true }); else this.dial(code); return '';
   }
-  ignore(code: string) { this.forget(code); this.b.asks = this.b.asks.filter((a) => a.code !== code); this.b.no = [...this.b.no, code].slice(-50); this.save(); }
+  /** You said no to them and they still ask: a thumb that missed Accept can put it right here. */
+  private refused = new Map<string, string>();
+  get turned(): Request[] { return [...this.refused].filter(([c]) => !this.b.list.some((f) => f.code === c)).map(([code, name]) => ({ code, name })); }
+  ignore(code: string) { const a = this.b.asks.find((x) => x.code === code); if (a) this.refused.set(code, a.name); this.forget(code); this.b.asks = this.b.asks.filter((a) => a.code !== code); this.b.no = [...this.b.no, code].slice(-50); this.save(); }
   remove(code: string) { this.forget(code); this.b.list = this.b.list.filter((f) => f.code !== code); this.now.delete(code); const l = this.links.get(code); if (l) { l.c.send({ t: 'gone' }); setTimeout(() => l.c.close(), 200); this.links.delete(code); } this.save(); }
   /** Ask a friend into the room you are in. */
   invite(code: string) { const l = this.links.get(code), d = this.doing(); if (!l?.c.open || !d.room) return false; l.c.send({ t: 'come', d, name: this.b.name }); return true; }
@@ -84,20 +87,35 @@ class Friends {
   get recent() { return this.lately.filter((m) => !this.b.list.some((f) => f.code === m.code) && !this.b.asks.some((a) => a.code === m.code)); }
 
   // ---- the line to the others
-  /** One tab at a time holds the code; the next one takes over when that closes. */
+  /** One tab at a time holds the code: the one in front. */
   start() {
     let away = 0; document.addEventListener('visibilitychange', () => { // a phone that slept: its line to the server is dead, though nothing says so
       if (document.visibilityState === 'hidden') { away = Date.now(); return; }
       if (away && Date.now() - away > 8000 && this.peer && !this.peer.disconnected && !this.peer.destroyed) { this.wait = 800; this.peer.disconnect(); }
     });
-    const go = () => { this.open(); setInterval(() => this.tick(), 2000); };
-    if (navigator.locks) void navigator.locks.request('bof.friends', () => { this.b = this.read(); go(); return new Promise(() => {}); }).catch(go); else go();
+    // another tab changed the list: without this, an old tab writes its old copy back over it and a request is gone
+    addEventListener('storage', (e) => { if (e.key !== KEY || !e.newValue) return; this.b = this.read(); this.onChange(); });
+    setInterval(() => { if (this.mine) this.tick(); }, 2000);
+    const go = () => { this.mine = true; let kept = null; try { kept = localStorage.getItem(KEY); } catch { /* private mode */ } if (kept) this.b = this.read(); else this.save(); this.open(); };
+    if (!navigator.locks) { go(); return; }
+    // A phone keeps old tabs of the game around. Whoever had the code first used to keep it, and in the tab in front of you no request ever showed up:
+    // the one you look at takes it over now.
+    let queued = false, had = false; const hold = () => { had = true; if (!this.mine) go(); return new Promise<never>(() => {}); };
+    const wait = () => { if (queued) return; queued = true; navigator.locks.request('bof.friends', () => { queued = false; return hold(); }).catch(() => { if (had) lost(); else go(); /* no locks to be had here */ }); };
+    const take = () => { if (!this.mine && document.visibilityState === 'visible') navigator.locks.request('bof.friends', { steal: true }, hold).catch(() => { if (had) lost(); }); };
+    const lost = () => { if (this.mine) { this.mine = false; this.hangUp(); } wait(); };
+    wait(); setTimeout(take, 1500); document.addEventListener('visibilitychange', take);
+  }
+  /** this tab holds the code */
+  private mine = false;
+  private hangUp() {
+    const p = this.peer, r = this.relay; this.peer = this.relay = null; this.up = false; this.links.clear(); this.now.clear(); this.tried.clear(); p?.destroy(); r?.destroy(); this.onChange();
   }
   private open() {
-    const ru = relayUrl();
+    if (!this.mine) return; const ru = relayUrl();
     if (ru) { const ep = new RelayEndpoint(ru, PRE + this.b.code, (ok) => { this.up = ok; if (ok) { ep.onConn = (c) => this.wire(c as unknown as Link); this.lookAll(); this.onChange(); } else setTimeout(() => this.open(), 3000); }); this.relay = ep; return; }
     void iceServers().then((s) => {
-      const p = this.peer = new Peer(PRE + this.b.code, { debug: 0, ...broker(), token: this.b.key, config: { iceServers: s } });
+      if (!this.mine || (this.peer && !this.peer.destroyed)) return; const p = this.peer = new Peer(PRE + this.b.code, { debug: 0, ...broker(), token: this.b.key, config: { iceServers: s } });
       p.on('open', () => { this.up = true; this.wait = 4000; this.lookAll(); this.onChange(); });
       p.on('connection', (c) => this.wire(c as unknown as Link));
       p.on('error', (e: { type?: string }) => { if (e.type === 'unavailable-id' && !this.up && !this.b.list.length && !this.b.asks.length) { this.b.code = rnd(6, ABC); this.save(); } }); // someone has the same code: before you gave it to anybody, take another
@@ -113,7 +131,8 @@ class Friends {
     setTimeout(() => { if (!c.open) c.close(); }, 15000); // offline: do not leave a half-open line behind
     this.wire(c);
   }
-  private lookAll() { if (this.looking && document.visibilityState === 'visible') for (const f of this.b.list) if (!this.links.has(f.code) && performance.now() - (this.tried.get(f.code) ?? -1e9) > ASK_MS) this.dial(f.code); }
+  /** In a match only the requests nobody has answered yet go on knocking, and seldom: they used to wait until you were both in the menu at the same moment. */
+  private lookAll() { if (document.visibilityState === 'visible') for (const f of this.b.list) if ((this.looking || !f.ok) && !this.links.has(f.code) && performance.now() - (this.tried.get(f.code) ?? -1e9) > (this.looking ? ASK_MS : ASK_MS * 4)) this.dial(f.code); }
   private wire(c: Link) {
     const code = c.peer.startsWith(PRE) ? readCode(c.peer.slice(PRE.length)) : ''; if (!code || code === this.b.code) { c.close(); return; }
     let quota = 40; // messages per tick at most: nobody can flood you
@@ -123,6 +142,7 @@ class Friends {
       const m = raw as { t?: string; name?: unknown; ask?: unknown; d?: unknown }; if (!m || typeof m !== 'object' || quota-- < 0) return; setTimeout(() => quota++, 1000);
       const f = this.b.list.find((x) => x.code === code);
       if (m.t === 'hi' && !f) {
+        if (m.ask && this.b.no.includes(code) && this.refused.get(code) !== cleanName(m.name) && this.refused.size < 20) { this.refused.set(code, cleanName(m.name)); this.onChange(); }
         if (m.ask && !this.b.no.includes(code) && !this.b.asks.some((a) => a.code === code) && this.b.asks.length < 20) { this.b.asks.push({ code, name: cleanName(m.name) }); this.save(); }
         if (!m.ask) c.send({ t: 'gone' }); if (this.links.size < MAX * 2) this.links.set(code, { c, rx: performance.now() }); else c.close(); return;
       }

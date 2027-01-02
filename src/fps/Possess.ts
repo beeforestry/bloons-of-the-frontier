@@ -206,7 +206,7 @@ import { SpaceProbe } from '../audio/space';
 import { musicButton } from '../audio/music';
 import { BODY, HEAD, LEGS, LEG_L, LEG_R, LIMB_BIT, LIMB_ZONE, MAN_BODY, PART_HEAD, PART_LIMB, crawling, limbOfHip, type Pt, type Zone } from '../game/limbs';
 import { Limbs3d, armSide, markParts, pieceOf, without, type Own } from './limbs3d';
-import { WEAPON_FEEL, ENEMY_FEEL, recoilProfile, spring, ease, type Spring } from './weaponFeel';
+import { WEAPON_FEEL, ENEMY_FEEL, RUN_POSE, recoilProfile, spring, ease, type Spring } from './weaponFeel';
 
 const SH_R = 22; // t51: half-size (m) of the sun's shadow box
 /** Metres per map pixel for POSITIONS (garden ~110 x 74 m). t53: per map — El Morro is true scale (0.25, real lidar
@@ -1254,10 +1254,10 @@ export class Possess {
    *  Tank, the chin gun + cockpit for the Gunship, a mounted MG for Vanguard gun turrets. Box gun stays as fallback. */
   private async loadViewmodel() {
     const request = ++this.modelRequest; let held: GunHands | null = null;
-    const o = this.obj, swap = (grp: THREE.Group, muzzle: THREE.Vector3, base: THREE.Vector3, kind: string, flashK = 1) => {
+    const o = this.obj, swap = (grp: THREE.Group, muzzle: THREE.Vector3, base: THREE.Vector3, kind: string, flashK = 1, torch?: OldArm['torch']) => {
       if (!this.alive || request !== this.modelRequest) return;
       this.emptyHands();
-      if (this.lamps && o instanceof Unit && !o.data.vehicle && !this.melee.on) this.lamps.mount(grp, muzzle); // t216
+      if (this.lamps && o instanceof Unit && !o.data.vehicle && !this.melee.on) torch === undefined ? this.lamps.mount(grp, muzzle) : torch && this.lamps.mount(torch.on, muzzle, torch.at); // t216
       this.gun.add(grp); grp.add(this.flash); this.flash.position.copy(muzzle); this.flash.scale.setScalar(flashK);
       this.gun.position.copy(base); this.gunBase.copy(base); this.vm.kind = kind; this.gun.traverse((x) => x.layers.set(1));
       this.liftViewmodel(grp); this.sightLine = 0; this.sightGrp = null; this.sightAim = null; this.hands = held;
@@ -1298,7 +1298,7 @@ export class Possess {
     this.old = null; const arm = o instanceof Unit && !o.data.vehicle && !this.kit ? fpArm(o.t(this.g)) : null;
     if (arm) { // t221: bow or bayonet musket, after this tier's own art
       const a = (this.old = oldArm(arm, this.g.unitTier(o.data.id))), g = new THREE.Group(), b = innerWidth < innerHeight ? a.fg.phoneBase : a.fg.base; g.add(a.fg.group); this.gun.scale.setScalar(1); this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
-      swap(g, a.fg.muzzle.clone(), new THREE.Vector3(...b), 'own_' + arm, 1.5); this.sightLine = a.fg.sight; this.sightAim = a.fg.aim ?? null; return;
+      swap(g, a.fg.muzzle.clone(), new THREE.Vector3(...b), 'own_' + arm, 1.5, a.torch); this.sightLine = a.fg.sight; this.sightAim = a.fg.aim ?? null; return;
     }
     if (this.launcher && o instanceof Unit) { // the Anti-Tank Trooper: the launcher or the AK-47
       const tier = this.g.unitTier(o.data.id), up = this.launcherUp, fg = up ? (this.tubes = fpLauncher(tier, gunLook())) : fpAk(tier, gunLook()), g = new THREE.Group(), b = innerWidth < innerHeight ? fg.phoneBase : fg.base; g.add(fg.group); this.gun.scale.setScalar(1); this.vm.hands = 2; this.vm.tex.gun++; this.vm.tex.glove++;
@@ -2088,13 +2088,13 @@ export class Possess {
       az = b.z * (1 - a) + (sa ? sa[2] : this.sightLine ? -0.195 : b.z * F.adsZ) * a;
     const fig = this.bob, bx = Math.cos(fig) * bobA * (1 - 0.75 * a), by = Math.abs(Math.sin(fig)) * bobA * 1.3 * (1 - 0.75 * a);
     this.gun.position.set(
-      ax + bx + this.swayX.x + sp * 0.06 + this.rcY.x * 0.2 + rl.x,
-      ay + by + this.swayY.x - sp * 0.05 - down * 0.42 + this.rcP.x * 0.15 + rl.y + dip,
-      az + this.rcZ.x + sp * 0.03 + rl.z);
+      ax + bx + this.swayX.x + sp * RUN_POSE.x + this.rcY.x * 0.2 + rl.x,
+      ay + by + this.swayY.x + sp * RUN_POSE.y - down * 0.42 + this.rcP.x * 0.15 + rl.y + dip,
+      az + this.rcZ.x + sp * RUN_POSE.z + rl.z);
     this.gun.rotation.set(
-      this.rcP.x + this.swayY.x * 2 - sp * 0.32 - down * 0.9 + rl.rx + dip * 1.5,
-      this.rcY.x - this.swayX.x * 2.5 + sp * 0.55 + rl.ry,
-      this.gunRoll * this.kick + this.swayX.x * 3 - sp * 0.25 + rl.rz);
+      this.rcP.x + this.swayY.x * 2 + sp * RUN_POSE.rx - down * 0.9 + rl.rx + dip * 1.5,
+      this.rcY.x - this.swayX.x * 2.5 + sp * RUN_POSE.ry + rl.ry,
+      this.gunRoll * this.kick + this.swayX.x * 3 + sp * RUN_POSE.rz + rl.rz);
     this.hands?.update(st, this.kick, rlp);
     if (this.old) this.oldArms(st, a);
     if (this.sightGrp) { const lean = 1 - a; this.sightGrp.rotation.set(0.015 * lean, 0.055 * lean, 0.02 * lean); }
