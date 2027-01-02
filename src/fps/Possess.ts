@@ -1,4 +1,5 @@
 import { EnemyCull } from './enemyCull';
+import { M2mTroopManager, humanTroopStyle, type M2mTroopDiag } from './m2mTroops';
 import { FAR_LOD_ON, BLOON_FAR, BOSS_FAR, simplifyGeometry, lightBossGeometries } from './farLod';
 import { Falls, WING, Wings, fallPose, winged } from '../game/wings';
 import { BEAT_VOICE, BossFalls, FALL, ownDeath } from '../game/bossFall'; import { BossFalls3d, beat3d } from './bossFall3d'; import { BUG_FALL, BUG_MAX, BugFalls } from '../game/bugFall'; import { BugFalls3d, bugBeat3d } from './bugFall3d';
@@ -452,6 +453,9 @@ export class Possess {
     return y != null && Math.abs(y - t) < 1.2 ? y : t;
   };
   /** t77: Vanguard troop GLBs — per (unit, tier) instanced sets for infantry, clone templates for Raider / Scorpion (lazy, on first sight). */
+  private m2m: M2mTroopManager | null = null;
+  /** Mesh2Motion human troop diagnostics for tests. */
+  m2mStats(): M2mTroopDiag | null { return this.m2m?.stats() ?? null; }
   private troopSets = new Map<string, TroopSet>(); /** t201: walk phase of each soldier from the metres it covered */ private unitPh = new Map<Unit, { x: number; y: number; ph: number; g: number; v: number; T: number; back: boolean; len?: number }>(); private vehTpl = new Map<string, THREE.Group>(); private unitGlbReq = new Set<string>();
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private clouds: THREE.Mesh | null = null; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
@@ -3670,7 +3674,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.towerShadows(dt);
     this.syncPads(dt);
     // troops (instanced), coloured by faction / co-op owner. t77: Vanguard troops use their own per-tier Blender GLB set.
-    let nu = 0; const ug: Record<string, string[]> = {}; this.melee.begin();
+    let nu = 0; const ug: Record<string, string[]> = {}; this.melee.begin(); if (!this.m2m) this.m2m = new M2mTroopManager(this.scene); this.m2m.beginFrame();
     for (const u of g.units) {
       if (!u.alive || u.garrison || (u === me && !this.spec) || nu >= 300 || (!this.ovr && u.dropT > 0)) continue; // t219: still inside its drop pod
       if (!this.isBug && !this.isTower && !this.spec && (u.x - me.x) ** 2 + (u.y - me.y) ** 2 < (1.3 / S) ** 2) continue; // don't block the camera (t108: metres, was 26 px = 3.25 m on the 0.125 m/px maps)
@@ -3678,8 +3682,20 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (uid === 'knight' || (uid === 'line_watch' && lookT === 1) || (uid === 'paladin' && (this.ovr || (lookT === 0 && !solidGlb('paladin_0'))))) { if (this.melee.body(u, dt, this.unitYaw(u, dt), me.x, me.y)) continue; } // t214
       else if (u.sword) this.melee.sword(u, dt, this.unitYaw(u, dt));
       if (u.squad.data.vehicle) { this.vehicleUnit(u, dt); const vg = this.unitVeh.get(u)?.glb; if (vg) (ug[uid] ??= []).includes(vg) || ug[uid].push(vg); continue; }
-      D.position.set(u.x * S, standH(g.map, u.x, u.y), u.y * S); D.rotation.set(0, -this.unitYaw(u, dt), 0); D.scale.setScalar(1); D.updateMatrix();
+      const wy = standH(g.map, u.x, u.y), yaw = this.unitYaw(u, dt);
+      D.position.set(u.x * S, wy, u.y * S); D.rotation.set(0, -yaw, 0); D.scale.setScalar(1); D.updateMatrix();
       if (glb) {
+        if (humanTroopStyle(look)) {
+          let w = this.unitPh.get(u); if (!w) { w = { x: u.x, y: u.y, ph: (u.uid * 1.7) % 6.283, g: 0, v: 0, T: 0, back: false }; this.unitPh.set(u, w); }
+          const d = Math.min(1, Math.hypot(u.x - w.x, u.y - w.y) * S), v = d / Math.max(1e-3, dt);
+          if (!this.g.paused) w.v += (v - w.v) * Math.min(1, dt * 6);
+          const attacking = u.attackAnim > 0 || !!u.beamTo || u.rocketAnim > 0 || u.bowT > 0 || (this.g.time - u.aimedT < 0.35);
+          if (this.m2m.updateUnit(u, look, glb, u.x * S, wy, u.y * S, yaw, w.v, attacking, this.camera.position, dt, this.g.paused)) {
+            w.x = u.x; w.y = u.y;
+            (ug[uid] ??= []).includes(glb) || ug[uid].push(glb);
+            continue;
+          }
+        }
         const set = this.troopSet(look, glb);
         if (set && this.putTroop(set, D.matrix, u.x, u.y, u, dt)) { (ug[uid] ??= []).includes(glb) || ug[uid].push(glb); continue; }
       }
@@ -3701,7 +3717,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
       this.putTroop(set, D.matrix, p.bodyX, p.bodyY, null, dt);
     }
-    this.melee.end();
+    this.melee.end(); this.m2m.endFrame(dt, this.g.paused);
     for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || (u === me && !this.spec)) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
     this.unitMesh.count = nu; this.unitMesh.instanceMatrix.needsUpdate = true; if (this.unitMesh.instanceColor) this.unitMesh.instanceColor.needsUpdate = true;
     for (const s0 of this.troopSets.values()) for (const set of [s0, s0.far]) if (set) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.walk.needsUpdate = true; set.gait.needsUpdate = true; set.step.needsUpdate = true; set.n = 0; }
@@ -4327,7 +4343,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive && !this.spec) this.g.possessCtl(this.obj, null);
     if (keep) { // t237: the world waits, off the page, for whoever you are next
-      fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.melee.dispose(); this.root.remove();
+      fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.melee.dispose(); this.m2m?.dispose(); this.m2m = null; this.root.remove();
       parked = this; this.freeT = window.setTimeout(() => { if (parked === this) this.free(); }, this.touch ? 90000 : 240000);
     } else this.free();
     document.body.classList.remove('possess-on', 'ps-touch-on');
