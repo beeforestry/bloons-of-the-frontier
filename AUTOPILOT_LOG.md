@@ -725,3 +725,11 @@ Deployment: main `00dce508` (fix `6b1c3c44`); gh-pages `3b90175e`, .nojekyll and
 - `worm_swarm` (Worm Swarm): real-time 3D Verlet physics heap of 20–36 climbing/splitting worms (no static mesh).
 - `bramble` (Bramblehead): legless, 3-armed hovering procedural vine-skull with custom `poseBramble` vine-weaving bones.
 - `hive_nest`: skipped (static structure).
+
+## 2027-01-02 · Mesh2Motion Group 4 sole grounding (shipped)
+
+- Sampled actual deformed foot vertices against the terrain for about 2 seconds each for rift_lancer, apiarist and mirror, running, walking and idle, with Mesh2Motion on and with ?m2mrest=off. The Rift Lancer was not continuously floating: its lowest foot rose to at most 0.114 m (above 0.1 m for up to 0.217 s), but its feet also sank into the terrain by up to 0.338 m. The apiarist rose to 0.229 m and sank by up to 0.438 m.
+- Fixed the root offset: after updating the current pose, Group 4 creatures are shifted so the lowest deformed sole vertex touches the terrain in the same frame. Locomotion now uses actual enemy movement, so attack lunges and hit reactions no longer make a stationary creature walk.
+- After the fix, all live samples were between -0.005 and 0.000 m. Scale and bind pose unchanged.
+- Typecheck, validate and build passed. Local e2e_m2m_bosses, e2e_m2m_troops, e2e_t53, e2e_t97 and e2e_m2m_rest passed. The combined local ground test completed all Mesh2Motion samples successfully but timed out during the unchanged previous-animation portion; the live Mesh2Motion ground test passed all nine cases. Live t53 passed on retry after an initial page-load timeout.
+- main 945d439f; gh-pages bff17006. Live bundle assets/index-BpnDOEr2.js / assets/Possess-G0FwyxRT.js. Screenshot: /workspace/bof_shots/2027-01-02/m2m_ground/live_lancer_run_3.png.
