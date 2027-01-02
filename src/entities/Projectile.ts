@@ -31,6 +31,58 @@ export type PoolLook = 'fire' | 'honey';
 
 /** How fast a glaive's flight turns (rad/s). */
 export const BOOM_TURN = 3.1;
+// Scratch results; consumed before the next call.
+let d0 = 0, d1 = 0, impactT = 0;
+
+/** Parameters along the line A + t D that lie inside a disk. */
+function disk(ax: number, ay: number, dx: number, dy: number, cx: number, cy: number, r: number): boolean {
+  const fx = ax - cx, fy = ay - cy, A = dx * dx + dy * dy;
+  if (r < 0) return false;
+  if (A === 0) { d0 = -Infinity; d1 = Infinity; return fx * fx + fy * fy <= r * r; }
+  const t = -(fx * dx + fy * dy) / A, px = fx + dx * t, py = fy + dy * t;
+  const h = r * r - (px * px + py * py);
+  if (h < 0) return false;
+  const w = Math.sqrt(h / A);
+  d0 = t - w; d1 = t + w;
+  return true;
+}
+
+/** Swept test: the segment from the last position to the new one against the enemy's hit circle. */
+function contact(ax: number, ay: number, dx: number, dy: number, e: Enemy, r: number, live: [number, number] | undefined, sx: number, sy: number): boolean {
+  const fx = e.x - ax, fy = e.y - ay, A = dx * dx + dy * dy;
+  let t = A > 0 ? (fx * dx + fy * dy) / A : 0;
+  if (t < 0) t = 0; else if (t > 1) t = 1;
+  const qx = fx - dx * t, qy = fy - dy * t;
+  if (qx * qx + qy * qy > r * r) return false;
+  if (A === 0) {
+    if (live) { const f = Math.hypot(ax - sx, ay - sy); if (f < live[0] || f > live[1]) return false; }
+    impactT = 0; return true;
+  }
+  const near = (fx * dx + fy * dy) / A;
+  const px = -fx + dx * near, py = -fy + dy * near;
+  const w = Math.sqrt(Math.max(0, r * r - (px * px + py * py)) / A);
+  let lo = Math.max(0, near - w), hi = Math.min(1, near + w);
+  if (lo > hi) { lo = hi = t; }
+  if (!live) { impactT = t; return true; }
+  if (live[0] > live[1] || !disk(ax, ay, dx, dy, sx, sy, live[1])) return false;
+  lo = Math.max(lo, d0); hi = Math.min(hi, d1);
+  if (lo > hi) return false;
+  // First-person free shots are live only between two distances from their start.
+  let leftEnd = hi, rightStart = Infinity;
+  if (live[0] > 0 && disk(ax, ay, dx, dy, sx, sy, live[0])) {
+    leftEnd = Math.min(hi, d0);
+    rightStart = Math.max(lo, d1);
+  }
+  const left = leftEnd >= lo, right = rightStart <= hi;
+  if (!left && !right) return false;
+  if (left && t <= leftEnd) impactT = Math.max(lo, t);
+  else if (right && t >= rightStart) impactT = Math.min(hi, t);
+  else if (!left) impactT = rightStart;
+  else if (!right) impactT = leftEnd;
+  else impactT = t - leftEnd <= rightStart - t ? leftEnd : rightStart;
+  return true;
+}
+
 export class Projectile {
   x: number; y: number; vx: number; vy: number; angle: number;
   alive = true; life = 2.2; spin = 0;
@@ -121,15 +173,50 @@ export class Projectile {
       this.angle += Math.max(-turn * dt, Math.min(turn * dt, d));
       this.vx = Math.cos(this.angle) * o.speed; this.vy = Math.sin(this.angle) * o.speed;
     }
+    const x0 = this.x, y0 = this.y;
     this.x += this.vx * dt; this.y += this.vy * dt;
     if (this.x < -50 || this.y < -50 || this.x > g.map.width + 50 || this.y > g.map.height + 50) { this.alive = false; return; }
     if (this.waiting) return;
-    if (o.live) { const f = Math.hypot(this.x - this.sx, this.y - this.sy); if (f < o.live[0] || f > o.live[1]) return; }
+    const endX = this.x, endY = this.y, dx = endX - x0, dy = endY - y0;
+    let endLive = true;
+    if (o.live) { const f = Math.hypot(endX - this.sx, endY - this.sy); endLive = f >= o.live[0] && f <= o.live[1]; }
+    if (!endLive) {
+      // Skip the enemy scan when the whole step is outside the first-person shot's live range.
+      const live = o.live!;
+      if (!disk(x0, y0, dx, dy, this.sx, this.sy, live[1])) return;
+      const lo = Math.max(0, d0), hi = Math.min(1, d1);
+      if (lo > hi || live[0] > live[1]) return;
+      if (live[0] > 0 && disk(x0, y0, dx, dy, this.sx, this.sy, live[0]) && d0 < lo && d1 > hi) return;
+    }
     const only = o.mark?.alive && !this.hit.has(o.mark) ? o.mark : null;
+    const A = dx * dx + dy * dy, inv = A > 0 ? 1 / A : 0;
+    let wholeLive = endLive;
+    if (o.live && endLive) {
+      const f0 = Math.hypot(x0 - this.sx, y0 - this.sy);
+      wholeLive = f0 >= o.live[0] && f0 <= o.live[1];
+      if (wholeLive && o.live[0] > 0 && disk(x0, y0, dx, dy, this.sx, this.sy, o.live[0]) && d0 < 1 && d1 > 0) {
+        // Both ends are live, but check whether the segment dips inside the inner limit.
+        const tc = Math.max(0, Math.min(1, ((this.sx - x0) * dx + (this.sy - y0) * dy) * inv));
+        if (Math.hypot(x0 + dx * tc - this.sx, y0 + dy * tc - this.sy) < o.live[0]) wholeLive = false;
+      }
+    }
     for (const e of g.enemies) {
       if (!e.alive || this.hit.has(e) || e === o.not || (only && e !== only) || (o.live && e.data.air)) continue;
       if (!canHit(e, { hitsAir: o.hitsAir, hitsGround: o.hitsGround, antiAir: o.hit?.antiAir })) continue;
-      if (dist2(e, this) > ((e.data.radius + 6) * (e === o.mark ? 1 : o.tight ?? 1)) ** 2) continue;
+      const R = (e.data.radius + 6) * (e === o.mark ? 1 : o.tight ?? 1), R2 = R * R;
+      const ex = e.x - endX, ey = e.y - endY;
+      if (!endLive || ex * ex + ey * ey > R2) {
+        const fx = e.x - x0, fy = e.y - y0;
+        let t = (fx * dx + fy * dy) * inv;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        const qx = fx - dx * t, qy = fy - dy * t;
+        if (qx * qx + qy * qy > R2) continue;
+        if (!wholeLive) {
+          if (!contact(x0, y0, dx, dy, e, R, o.live, this.sx, this.sy)) continue;
+          t = impactT;
+        }
+        this.x = x0 + dx * t; this.y = y0 + dy * t;
+      }
       if (o.track && this.hit.size === 0) { g.stats.projHits++; if (o.aimed) g.stats.projAimHits++; }
       this.hit.add(e); if (o.frag && this.hit.size === 1 && !this.burstDone) { this.burstDone = true; g.splinter(o, this.x, this.y, o.splash ? null : e); }
       if (o.splash) { this.alive = false; g.splash(this.x, this.y, o.splash, o.damage, o.type, this.origin, o.kind === 'rocket' ? g.rocketLook() : o.kind === 'flak' ? 'boom_fire' : o.kind.startsWith('acid') ? 'acid' : 'boom', o.hit, o.slow); if (o.pool) g.acidPool(this.x, this.y, o.pool, o.slow, o.type, o.hit); return; }
@@ -139,6 +226,7 @@ export class Projectile {
       if (o.slow) { e.slowAmt = Math.max(e.slowAmt, o.slow); e.slowT = 1.6; e.markSlow(g); }
       if (o.pool) g.acidPool(e.x, e.y, o.pool, o.slow, o.type, o.hit);
       if (--this.pierce <= 0) { this.alive = false; return; }
+      this.x = endX; this.y = endY;
     }
   }
 }

@@ -553,9 +553,12 @@ Small, consistent gain when looking away: 78 of 120 enemies were culled; the oth
 - **P1** — Camera culling of first-person enemy instances, preserving shadow casters — **done (2026-12-31)**.
 - **P1b** — Cull scenery and enemies fully hidden behind El Morro's walls, accounting for destroyed walls — **done (2027-01-01)**.
 - **P2** — Lighter distance-only far LOD versions for the heaviest enemies, troops, towers and scenery lacking LODs; near models unchanged — **done (2027-01-01, manual run on 2027-01-01 outside the daily routine)**; scenery part done by Claude in t290 (#160).
-- **P3** — Proposed: extend the same instance culling to allied troops and other off-screen instanced crowds — **pending**.
-- **P4** — Reduce draw calls by merging static scenery and props that share materials — **done** (t295, see "Scenery in fewer draws" in the README; numbers from software rendering, not measured on a real graphics card).
-- **P5** — Proposed: profile and reduce the per-frame CPU cost of synchronizing large crowds into first person — **pending**.
+- **P3** — Fast bullets: swept collision for travelling first-person and 2D tactical projectiles — **done (2027-01-02)**.
+- **P4** — Enemy pooling — **pending**; do only if a measurement shows it matters (enemy logic was ~2 ms/frame with 120 enemies).
+- **P5** — Enemy spatial grid — **pending**; do only if a measurement shows it matters.
+- **Extra proposed** — Extend the same instance culling to allied troops and other off-screen instanced crowds — **pending**.
+- **Extra proposed** — Profile and reduce the per-frame CPU cost of synchronizing large crowds into first person — **pending**.
+- **Extra done** — Reduce draw calls by merging static scenery and props that share materials — **done** (t295, see "Scenery in fewer draws" in the README; numbers from software rendering, not measured on a real graphics card).
 
 **Instagram reel tech systems.** Unchanged.
 - (a) Effects — second deploy shipped; **not DONE** until the remaining effects listed on 2026-12-30 are covered.
@@ -653,3 +656,33 @@ Audio in the main menu and Audio settings in the tactical and first-person pause
   - Bird rig: Hive Gargoyle (`gargoyle`).
 - Explicitly skipped: `boss_zeppelin` & `moab` (rigid blimps), `boss_worms` & `chupacabra` (existing custom skeletal rigs tied to split-swarm / limb-dismemberment gameplay), `boss_weaver` (procedural jointed rig anchoring web projectiles & knee weak-spot hitboxes), `bramble` (floating vine plant), Hive Brute (scale modifier, not a separate boss GLB).
 - Verified locally: `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`, `tests/e2e_m2m_bosses.py`, `tests/e2e_t53.py --no-shots`, `tests/e2e_t97.py --no-shots`, and visual screenshot inspection.
+
+## 2027-01-02 — (P3) Performance: fast bullets use swept collisions (shipped)
+
+**What shipped.** Travelling projectiles only checked their position at the end of each simulation step, so a fast shot or a large timestep could jump over an enemy. `src/entities/Projectile.ts`, shared by first-person and 2D tactical shots, now tests the segment between the previous and new positions against the same enemy hit circle. Hitscan weapons and lobbed shells were already independent of discrete projectile sampling. Damage, hit radii, piercing counts, targeting filters, first-person live-distance limits and lifetimes are unchanged. Explosive shots that cross an enemy now burst at the point where they pass it. The host still owns damage in multiplayer. The normal game splits frames into steps of at most 1/60 s; tunnelling still occurred there for narrow first-person shots.
+
+**Before / after.** Unit test on El Morro, stationary scavenger, 20 positions per case unless noted:
+
+| Shot | Speed | dt | Hits before → after |
+|---|---:|---:|---:|
+| 2D tactical | 600 px/s | 16.67 ms | 20/20 → 20/20 |
+| 2D tactical | 600 px/s | 100 ms | 11/20 → 20/20 |
+| 2D tactical | 3000 px/s | 16.67 ms | 12/20 → 20/20 |
+| First-person free shot, centred | 800 px/s | 16.67 ms | 20/20 → 20/20 |
+| First-person free shot, 4 px off centre | 800 px/s | 16.67 ms | 14/20 → 20/20 |
+| First-person free shot | 800 px/s | 100 ms | 4/20 → 20/20 |
+| Possessed trooper free shot | 800 px/s | 100 ms | 2/10 → 10/10 |
+
+Same damage before and after (10 damage dealt for a 10-damage test shot). In the initial browser trials on El Morro (first person, 120 enemies, high quality, 800 px/s, dt 100 ms), several targets were mistakenly placed beyond the 80 px moved in one step. Among the targets actually within that step, first-person hits went from 2/7 to 7/7 and tactical hits from 4/8 to 8/8. The corrected browser test places all ten targets within the step and hit 10/10 in both modes.
+
+**Performance.** This is a correctness fix, not a speed-up. Node benchmark with 120 enemies and 30 projectiles per 1/60 s step: missed shots 0.027 → 0.045 ms; tactical 0.018 → 0.021 ms; first person 0.040 → 0.040 ms; fast shots 0.023 → 0.026 ms. The added cost is very small (at most about 0.02 ms per step in these cases). Browser timing after the fix: 0.22 ms per step for 30 projectiles and 120 enemies. A first version that rescanned every enemy to sort simultaneous hits was slower and was discarded. These software-rendered/CPU figures are not phone/PC FPS.
+
+**TRELLIS.2 / HF_TOKEN.** Quota not used; HF_TOKEN was not used because the performance queue takes priority.
+
+**Claude since 2027-01-01 07:55 UTC.** reduced scenery draw calls (#169, t295), fixed wrong-time flashes and lighting (#170, t296), added Mesh2Motion wyvern and boss animations (feat/m2m-bosses), plus Mesh2Motion troops, nuke effects, El Morro scenery and plaster, pooled particles, headshots/body damage, fog hunts, Chupacabra, tunnels and menu work.
+
+**Tests.** Baseline `origin/main` `ed8a5446`: build passed (including typecheck and validate). `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/fast_bullets_unit.ts`, `npm run test:antitank`, `tests/e2e_fast_bullets.py`, core `tests/e2e_t53.py --no-shots` and `tests/e2e_t97.py`: PASS locally.
+
+**Deployment.** Main `e0484c5a` (feature `a86dc255`, test correction); gh-pages `186c23f1` (BASE=/bloons-of-the-frontier/, .nojekyll and previous hashed bundles kept). Live bundle `assets/index-D_ioWraR.js` (200). Live site and bundle return 200; live `tests/e2e_fast_bullets.py`: PASS (10/10 first person, 10/10 tactical). Screenshot `/workspace/bof_shots/2027-01-02/live_p3_fast_bullets.png`.
+
+**Ideas for next time.** Measure enemy logic with 120 enemies before doing P4 (enemy pooling) and P5 (spatial grid). If very long projectile steps need a fixed priority, choose the first enemy along the path when several bodies are crossed in the same step; current hits keep the existing enemy-list order.
