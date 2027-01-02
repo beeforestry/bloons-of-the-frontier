@@ -643,3 +643,13 @@ Audio in the main menu and Audio settings in the tactical and first-person pause
 **Tests.** npm run typecheck, npm run validate, BASE=/bloons-of-the-frontier/ npm run build: PASS. tests/e2e_t53.py --no-shots and tests/e2e_t97.py --no-shots: PASS locally and live. Destroyed walls and craters were not separately tested in the final probe.
 
 **Deployment.** Main d718246e; gh-pages bb6cafdb; live bundle assets/index-BxHlywHn.js (200). Previous hashed bundles and .nojekyll kept. Screenshot /workspace/bof_shots/2027-01-02/morro_collision_live.png. HF_TOKEN was not used.
+
+## 2027-01-02 — Mesh2Motion Rollout Group 2: Wyverns, Cinderwyrm & Bosses (`feat/m2m-bosses`)
+- Packed 4 compact CC0 Mesh2Motion animation bundles under `public/assets/m2m/` (+1,051 KB total, each lazy-loaded on demand): `dragon_anims.glb` (498 KB, 59 bones, 10 clips), `kaiju_anims.glb` (222 KB, 31 bones, 5 clips), `spider_anims.glb` (216 KB, 54 bones, 6 clips), `bird_anims.glb` (115 KB, 32 bones, 6 clips).
+- Animated 9 creatures in `src/fps/m2mBosses.ts`, `src/fps/dragons3d.ts`, and `src/fps/Possess.ts` with smooth continuous runtime skinning at reference frame 0, layered locomotion + upper-body attacks + full-body death clips, and 95 m far-LOD fallback:
+  - Dragon rig: Cinderwyrm (`boss_dragon`) and all 3 Wyverns (`wyrm_scout`, `wyrm_fire`, `wyrm_iron`).
+  - Kaiju rig: Zombie Dreadnought (`boss_dreadnought`).
+  - Spider rig: Heavy Scarab Walker (`boss_scarab`), Hive Leviathan (`boss_leviathan`), Bile Titan (`bile_titan`).
+  - Bird rig: Hive Gargoyle (`gargoyle`).
+- Explicitly skipped: `boss_zeppelin` & `moab` (rigid blimps), `boss_worms` & `chupacabra` (existing custom skeletal rigs tied to split-swarm / limb-dismemberment gameplay), `boss_weaver` (procedural jointed rig anchoring web projectiles & knee weak-spot hitboxes), `bramble` (floating vine plant), Hive Brute (scale modifier, not a separate boss GLB).
+- Verified locally: `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`, `tests/e2e_m2m_bosses.py`, `tests/e2e_t53.py --no-shots`, `tests/e2e_t97.py --no-shots`, and visual screenshot inspection.

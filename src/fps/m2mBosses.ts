@@ -187,12 +187,13 @@ function bindMeshToSkeleton(
 
   const size = new THREE.Vector3();
   meshBox.getSize(size);
-  const sigma = Math.max(0.12, Math.min(size.x, size.y, size.z) * 0.24);
+  const maxDim = Math.max(size.x, size.y, size.z, 0.5);
+  // Smooth continuous falloff based on maxDim so adjacent vertices never snap across bone boundaries
+  const sigma = Math.max(0.24, maxDim * 0.22);
   const inv2s2 = 1 / (2 * sigma * sigma);
-  const sideEps = size.z * 0.04;
-  const wingZ = size.z * 0.16;
+  const sideSpan = Math.max(0.15, size.z * 0.25);
 
-  // Pick top 4 nearest eligible bones per vertex
+  // Pick top 4 nearest eligible bones per vertex with soft continuous side & wing affinity
   const bestIdx = [0, 0, 0, 0];
   const bestD2 = [1e9, 1e9, 1e9, 1e9];
 
@@ -200,21 +201,27 @@ function bindMeshToSkeleton(
     const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
     bestD2[0] = bestD2[1] = bestD2[2] = bestD2[3] = 1e9;
     bestIdx[0] = bestIdx[1] = bestIdx[2] = bestIdx[3] = 1;
-    const vSide = vz < -sideEps ? -1 : vz > sideEps ? 1 : 0;
-    const inWing = (rig === 'dragon' || rig === 'bird') && Math.abs(vz) > wingZ;
+    // Continuous side factor in [-1, 1] (0 at centerline, smoothly ramps to +/-1 on outer limbs/wings)
+    const sideT = Math.max(-1, Math.min(1, vz / sideSpan));
 
     for (let b = 0; b < bones.length; b++) {
       if (bSkip[b]) continue;
-      // Strict side-locking: left vertices never grab right bones and vice versa
-      if (vSide !== 0 && bSide[b] !== 0 && bSide[b] !== vSide) continue;
-      // Wing-body isolation on flyers: outer wing verts prefer wing bones; core body verts skip outer wing bones
-      if ((rig === 'dragon' || rig === 'bird')) {
-        if (inWing && !bWing[b]) continue;
-        if (!inWing && bWing[b] && Math.abs(vz) < wingZ * 0.65) continue;
-      }
       const bp = bPos[b];
       const dx = vx - bp.x, dy = vy - bp.y, dz = vz - bp.z;
-      const d2 = dx * dx + dy * dy + dz * dz;
+      let d2 = dx * dx + dy * dy + dz * dz;
+      // Soft continuous cross-side penalty (zero discontinuity at centerline, strong separation on outer limbs/wings)
+      if (bSide[b] !== 0 && sideT * bSide[b] < 0) {
+        const pen = Math.abs(sideT) * size.z * 0.85;
+        d2 += pen * pen;
+      }
+      // On flyers, gently discourage core torso vertices from grabbing outer wing tips without any hard seam
+      if ((rig === 'dragon' || rig === 'bird') && bWing[b]) {
+        const coreT = Math.max(0, 1 - Math.abs(vz) / Math.max(0.1, size.z * 0.22));
+        if (coreT > 0) {
+          const pen = coreT * size.z * 0.45;
+          d2 += pen * pen;
+        }
+      }
       if (d2 < bestD2[3]) {
         let k = 3;
         while (k > 0 && d2 < bestD2[k - 1]) {
