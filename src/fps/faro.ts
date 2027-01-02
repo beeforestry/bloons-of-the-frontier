@@ -16,8 +16,8 @@ function canvas(n: number, draw: (c: CanvasRenderingContext2D, r: () => number) 
 }
 /** Brick under many coats of slate grey paint (1.2 m a side: 16 courses). */
 const brickTex = () => canvas(512, (c, r) => {
-  c.fillStyle = '#4f575a'; c.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 16; y++) for (let x = -1; x < 6; x++) { const v = 104 + r() * 14, X = x * 102.4 + (y % 2) * 51.2; c.fillStyle = `rgb(${v | 0},${(v + 7) | 0},${(v + 10) | 0})`; c.fillRect(X + 1.5, y * 32 + 2, 99, 28.5); c.fillStyle = 'rgba(255,255,255,0.06)'; c.fillRect(X + 1.5, y * 32 + 2, 99, 4); c.fillStyle = 'rgba(0,0,0,0.1)'; c.fillRect(X + 1.5, y * 32 + 26, 99, 4.5); }
+  c.fillStyle = '#62686a'; c.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 16; y++) for (let x = -1; x < 6; x++) { const v = 112 + r() * 11, X = x * 102.4 + (y % 2) * 51.2; c.fillStyle = `rgb(${v | 0},${(v + 4) | 0},${(v + 3) | 0})`; c.fillRect(X + 1.5, y * 32 + 2, 99, 28.5); c.fillStyle = 'rgba(255,255,255,0.06)'; c.fillRect(X + 1.5, y * 32 + 2, 99, 4); c.fillStyle = 'rgba(0,0,0,0.1)'; c.fillRect(X + 1.5, y * 32 + 26, 99, 4.5); }
   for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(${r() < 0.5 ? '30,34,36' : '170,176,178'},${0.03 + r() * 0.05})`; c.beginPath(); c.ellipse(r() * 512, r() * 512, 10 + r() * 60, 6 + r() * 26, 0, 0, 7); c.fill(); }
 });
 /** Louvred shutters, one leaf. */

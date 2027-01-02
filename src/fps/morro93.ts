@@ -483,7 +483,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     for (const sx of [-1, 1]) mg.add(slab([W(x), ry], [W(xb), ry], sx * RAMP.gravel, sx * (RAMP.gravel + 0.22), ha - 0.35, ha + 0.16, hb - 0.35, hb + 0.16), M.brick, 1.2);
     if (x > RAMP.xa + 6) for (const sx of [-1, 1]) {
       mg.add(slab([W(x), ry], [W(xb), ry], sx * RAMP.half, sx * (RAMP.half + RAMP.wall), Math.min(ha, hb) - 9, ha + 1.1, Math.min(ha, hb) - 9, hb + 1.1), M.weath, 2.4);
-      mg.add(slab([W(x), ry], [W(xb), ry], sx * (RAMP.half - 0.04), sx * (RAMP.half + RAMP.wall + 0.04), ha + 1.1, ha + 1.24, hb + 1.1, hb + 1.24), M.brick, 1.2);
+      mg.add(slab([W(x), ry], [W(xb), ry], sx * (RAMP.half - 0.04), sx * (RAMP.half + RAMP.wall + 0.04), ha + 1.1, ha + 1.24, hb + 1.1, hb + 1.24), M.weath, 2.4);
     }
   }
   { let x = x0; while (x < RAMP.x1 - 1) { // individual steps, run follows the local slope (~0.16 m rise)

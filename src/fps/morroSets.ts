@@ -3,8 +3,7 @@
 // gun circles, and the yellow breastwork along the plaza. Positions are traced off the aerial, moved onto the lidar like morroPlan's.
 import * as THREE from 'three';
 import { FORT, fortH, type FortGrid } from './morro3d';
-import { Merge, slab, tex, weathered } from './morro93';
-import { masonrySkin } from './masonry';
+import { Merge, RAMP, slab, tex, weathered } from './morro93';
 import { POINT, rampart } from './morroPlan';
 import { FARO, faro } from './faro';
 
@@ -17,6 +16,8 @@ const WALLS: { pts: P2[]; t: number; h: number; rim: boolean; plain?: boolean }[
   { pts: [[2046, 2074], [2104, 2068], ...arc([2141, 2051], 33, 148, 20, 12), [2184, 2092]], t: 0.95, h: 1.08, rim: true },
   // thin concrete walls in front of the lighthouse's door (photos 6 and 8)
   { pts: [[2262, 1958], [2226, 2004], [2241, 2040]], t: 0.34, h: 1.95, rim: false, plain: true },
+  // the wall down the ramp beside the lighthouse (photo 7); its pinnacle stands at the upper end
+  { pts: [[2250, 2083], [2310, 2088], [2372, 2092]], t: 0.55, h: 1.0, rim: false },
 ];
 /** Traversing rails: pivot at the wall (map px), the way the gun looks (degrees), radii (m). */
 const RAILS: { at: P2; look: number; r: number[] }[] = [{ at: [2100, 2130], look: 90, r: [1.5, 3.1, 4.5] }, { at: [2160, 2130], look: 90, r: [1.5, 3.1, 4.5] }, { at: [2352, 2262], look: 100, r: [2, 3.6] }];
@@ -33,8 +34,8 @@ const dist = (x: number, y: number, a: P2, b: P2) => { const ex = b[0] - a[0], e
 export function morroSets(f: FortGrid & { sets?: boolean; vis?: Float32Array }, S: number, low: boolean): { group: THREE.Group; faro: THREE.Group; light: number } {
   const g = new THREE.Group(); g.name = 'morro_sets'; const mg = new Merge(), h = f.h, was = h.slice(), W = (v: number) => v * S;
   const at = (x: number, y: number) => fortH({ h: was } as FortGrid, x, y) ?? 0;
-  const brick = new THREE.MeshStandardMaterial({ map: tex('mr_brick'), color: 0xc98f6a, roughness: 0.95 }), concrete = masonrySkin(weathered(0xb5ac9c, tex('mr_plaster'), 0.5, 0.2), { world: true, gain: 1.05 });
-  const rust = new THREE.MeshStandardMaterial({ map: tex('mr_earth'), color: new THREE.Color().setRGB(1.05, 0.9, 0.85), roughness: 0.9, metalness: 0.2 }), rail = new THREE.MeshStandardMaterial({ color: 0x6f7b84, roughness: 0.55, metalness: 0.35 }), floor = new THREE.MeshStandardMaterial({ map: tex('mr_deck'), color: 0xb9b2a5, roughness: 0.96 });
+  const brick = new THREE.MeshStandardMaterial({ map: tex('mr_brick'), color: 0x9a7a62, roughness: 0.95 }), concrete = weathered(0xaaa294, tex('mr_plaster'), 0.5, 0.2);
+  const rust = new THREE.MeshStandardMaterial({ map: tex('mr_earth'), color: new THREE.Color().setRGB(0.5, 0.42, 0.4), roughness: 0.9, metalness: 0.2 }), rail = new THREE.MeshStandardMaterial({ color: 0x6f7b84, roughness: 0.55, metalness: 0.35 }), floor = new THREE.MeshStandardMaterial({ map: tex('mr_deck'), color: 0xb9b2a5, roughness: 0.96 });
   for (const w of WALLS) {
     for (let i = 1; i < w.pts.length; i++) {
       const a = w.pts[i - 1], b = w.pts[i], ha = at(...a), hb = at(...b), m = w.plain ? concrete : rampart(), p: P2 = [W(a[0]), W(a[1])], q: P2 = [W(b[0]), W(b[1])], t = w.t / 2;
@@ -45,6 +46,10 @@ export function morroSets(f: FortGrid & { sets?: boolean; vis?: Float32Array }, 
     }
   }
   { const c = WALLS[0], m: P2 = [2141, 2051]; void c; mg.add(new THREE.CylinderGeometry(3.7, 3.7, 0.05, 32).translate(W(m[0]), at(...m) + 0.02, W(m[1])), floor, 2.2); } // the pocket's own grey floor
+  { const [px, py]: P2 = [2246, 2082], y = at(px + 4, py - 6), x = W(px), z = W(py); // the stepped pinnacle
+    for (const [w, y0, y1] of [[1.15, -1.5, 1.25], [1.4, 1.25, 1.42], [1.2, 1.42, 1.56], [0.98, 1.56, 1.7], [0.74, 1.7, 1.86], [0.5, 1.86, 2.02]]) mg.add(new THREE.BoxGeometry(w, y1 - y0, w).translate(x, y + (y0 + y1) / 2, z), rampart(), 2.4);
+    mg.add(new THREE.ConeGeometry(0.34, 0.42, 4).rotateY(Math.PI / 4).translate(x, y + 2.2, z), concrete, 2.4);
+    if (!f.sets) each(px - 8, py - 8, px + 8, py + 8, (k, a, b) => { if (Math.max(Math.abs(a - px), Math.abs(b - py)) * MPP <= 0.7) h[k] = Math.max(h[k], y + 1.5); }); }
   const ring = (c: P2, r: number, w: number, hgt: number, a0: number, a1: number, m: THREE.Material, uv: number) => { // a flat band laid in the paving, following it
     const n = Math.max(8, Math.round(((a1 - a0) / 360) * r * 9)), A = arc(c, (r - w / 2) / MPP, a0, a1, n), B = arc(c, (r + w / 2) / MPP, a0, a1, n);
     for (let i = 0; i < n; i++) { const y0 = at(...A[i]), y1 = at(...A[i + 1]); if (Math.abs(y0 - at(...c)) > 0.45 || Math.abs(y1 - y0) > 0.2) continue; const mid = (P: P2[], k: number): P2 => [W(P[k][0]), W(P[k][1])], p = mid(A, i), q = mid(A, i + 1), p2 = mid(B, i), q2 = mid(B, i + 1);
@@ -71,6 +76,8 @@ export function morroSets(f: FortGrid & { sets?: boolean; vis?: Float32Array }, 
     const open = (d: number) => flights.some((q) => Math.abs(((d - q + 540) % 360) - 180) < 12.5); let part: P2[] = [];
     for (let d = 190; d <= 360; d += 5) { if (open(d)) { if (part.length > 1) fence(part, () => top); part = []; continue; } part.push(...arc(POINT.c, (r - 0.15) / MPP, d, d, 0)); } if (part.length > 1) fence(part, () => top);
   }
+  // the main ramp's paving, kerbs and side steps are models: the drawn ground goes down under them, or it hides the steps (photo 4)
+  if (!f.sets && f.vis) { const v = f.vis; each(2640, RAMP.y - 40, RAMP.x1 - 6, RAMP.y + 40, (k, _x, y) => { if (Math.abs(y - RAMP.y) * MPP <= RAMP.half + 0.2) v[k] = Math.min(v[k], h[k] - 0.45); }); }
   // ---- the lighthouse
   const [fx, fy] = FARO.at, base = at(fx - 12, fy - 20), lh = faro(low); lh.position.set(W(fx), base, W(fy)); lh.rotation.y = FARO.yaw; g.add(lh);
   if (!f.sets) { const s = Math.sin(FARO.yaw), c = Math.cos(FARO.yaw), a = FARO.a, e = FARO.e; // nobody walks through it: its roof is the height there

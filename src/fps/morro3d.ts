@@ -545,7 +545,7 @@ export function morroSet(f: FortGrid, S: number, envs: [number, number][], t93 =
     const well = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.9, 16), new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.9 })); well.position.set(2508 * S, floor + 0.45, 1645 * S); well.castShadow = true; group.add(well); }
   }
   const flags: THREE.Mesh[] = [];
-  FLAGS.forEach(([x, y, k], i) => { const b = maxNear(f, x, y, 10), p = flagpole(k, i * 1.3); p.position.set(b.x * S, b.h, b.y * S); group.add(p); flags.push(p.userData.flag as THREE.Mesh); });
+  FLAGS.forEach(([x, y, k], i) => { const p = flagpole(k, i * 1.3); p.position.set(x * S, fortH(f, x, y) ?? 42, y * S); group.add(p); flags.push(p.userData.flag as THREE.Mesh); });
   let time = 0;
   const update = (dt: number) => {
     time += dt;

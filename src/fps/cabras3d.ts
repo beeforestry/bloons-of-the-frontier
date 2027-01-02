@@ -109,7 +109,7 @@ const BAY = (() => { const a = (142.8 * Math.PI) / 180, dx = Math.cos(a), dy = M
 export const BAY_LIGHT: [number, number, number] = [BAY.dy * FARO.at[0] * MPP - BAY.dx * FARO.at[1] * MPP + BAY.tx, 42.2 + FARO.light, BAY.dx * FARO.at[0] * MPP + BAY.dy * FARO.at[1] * MPP + BAY.tz];
 export async function distantMorro(S: number): Promise<THREE.Group> {
   const f = await loadFort(); trueOutline(f);
-  const photo = await new THREE.TextureLoader().loadAsync(assetUrl('assets/maps/morro/ground.jpg')); photo.colorSpace = THREE.SRGBColorSpace;
+  const photo = await new THREE.TextureLoader().loadAsync(assetUrl('assets/maps/morro/ground2.jpg')); photo.colorSpace = THREE.SRGBColorSpace;
   const mat = detailGround(new THREE.MeshLambertMaterial({ map: photo }), { slope: true, stone: 0.25, ms: true });
   const g = fortMesh(f, photo, S, 4416, 2976, 4, mat); g.name = 'distant_morro';
   const { dx, dy, tx, tz } = BAY;
