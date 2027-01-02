@@ -150,3 +150,63 @@ export function sampleOldGround(m: THREE.Mesh, index: number, state: string, ter
   const scale = new V3(); M.decompose(new V3(), new THREE.Quaternion(), scale);
   return { kind: 'previous', state, root: M.elements[13] - terrain, foot: Math.min(...feet), lowest, feet, terrain, bindMin: g.boundingBox?.min.y ?? 0, scale: scale.y, yOffset: 0 };
 }
+
+interface SoleData { ids: number[]; pos: Float32Array; bones: Uint16Array; weights: Float32Array; unique: number[] }
+const soles = new WeakMap<THREE.BufferGeometry, SoleData>();
+
+/** Precompute the skinned sole in model space once per shared animation bucket. */
+export function solePose(m: THREE.SkinnedMesh, out?: Float32Array): Float32Array {
+  const g = m.geometry;
+  let d = soles.get(g);
+  if (!d) {
+    const ids = m2mFootVertices(m), pos = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+    d = { ids, pos: new Float32Array(ids.length * 3), bones: new Uint16Array(ids.length * 4), weights: new Float32Array(ids.length * 4), unique: [] };
+    const unique = new Set<number>();
+    ids.forEach((i, j) => {
+      d!.pos.set([pos.getX(i), pos.getY(i), pos.getZ(i)], j * 3);
+      for (let k = 0; k < 4; k++) {
+        const b = si.getComponent(i, k), w = sw.getComponent(i, k);
+        d!.bones[j * 4 + k] = b; d!.weights[j * 4 + k] = w;
+        if (w !== 0) unique.add(b);
+      }
+    });
+    d.unique = [...unique];
+    soles.set(g, d);
+  }
+  const result = out && out.length === d.pos.length ? out : new Float32Array(d.pos.length);
+  const mats = new Map<number, number[]>();
+  for (const b of d.unique) mats.set(b, new THREE.Matrix4().multiplyMatrices(m.skeleton.bones[b].matrixWorld, m.skeleton.boneInverses[b]).elements);
+  const list: (number[] | undefined)[] = [];
+  for (const [b, mat] of mats) list[b] = mat;
+  for (let j = 0; j < d.ids.length; j++) {
+    const x = d.pos[j * 3], y = d.pos[j * 3 + 1], z = d.pos[j * 3 + 2];
+    let ox = 0, oy = 0, oz = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = d.weights[j * 4 + k];
+      if (w === 0) continue;
+      const a = list[d.bones[j * 4 + k]]!;
+      ox += w * (a[0] * x + a[4] * y + a[8] * z + a[12]);
+      oy += w * (a[1] * x + a[5] * y + a[9] * z + a[13]);
+      oz += w * (a[2] * x + a[6] * y + a[10] * z + a[14]);
+    }
+    result[j * 3] = ox; result[j * 3 + 1] = oy; result[j * 3 + 2] = oz;
+  }
+  return result;
+}
+
+const groundMatrix = new THREE.Matrix4();
+/** Smallest clearance between the current sole vertices and the terrain under each one. */
+export function soleClearance(m: THREE.Mesh, pose: Float32Array, groundAt: GroundAt): number {
+  groundMatrix.compose(m.position, m.quaternion, m.scale);
+  const a = groundMatrix.elements;
+  let min = Infinity;
+  for (let i = 0; i < pose.length; i += 3) {
+    const x = pose[i], y = pose[i + 1], z = pose[i + 2];
+    const wx = a[0] * x + a[4] * y + a[8] * z + a[12];
+    const wy = a[1] * x + a[5] * y + a[9] * z + a[13];
+    const wz = a[2] * x + a[6] * y + a[10] * z + a[14];
+    const h = wy - groundAt(wx, wz);
+    if (h < min) min = h;
+  }
+  return min;
+}

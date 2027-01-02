@@ -152,7 +152,8 @@ def main():
         if mode!='off':
             if s['kinds']!=['m2m'] or s['states']!=[state]:failures.append(f'{key}: unexpected state {s}')
             if s['longestAbove']>0.2:failures.append(f'{key}: floating for {s["longestAbove"]} s')
-            if s['foot'][0]<-0.15:failures.append(f'{key}: sinking below terrain {s["foot"]}')
+            if s['foot'][0]<-0.05:failures.append(f'{key}: sinking below terrain {s["foot"]}')
+            if s['foot'][1]>0.05:failures.append(f'{key}: sole not in contact {s["foot"]}')
         elif s['kinds']!=['previous']:failures.append(f'{key}: previous animation expected')
     if errors:failures.extend(errors)
     if failures:

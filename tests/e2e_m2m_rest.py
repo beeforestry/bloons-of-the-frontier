@@ -6,7 +6,7 @@ Verifies:
   - Locomotion clips switch (idle <-> walk/run) and upper-body attack layers over locomotion.
   - Mirror Stalker freezes in idle while watched.
   - Shared phase-bucketed mixers keep activeMixers < activeCount under multi-enemy load.
-  - Feet stay grounded (|yOffset| <= 0.18).
+  - Feet stay grounded: deformed sole vertices are within 5 cm of the terrain.
   - Killed apiarist / rift_lancer plays full-body Mesh2Motion death clip (dyingCount >= 1).
   - ?m2mrest=off disables Group 4 cleanly (activeCount == 0).
   - Zero pageerror / console.error.
@@ -96,9 +96,19 @@ def main():
         print('Phase 1 (all 3 active): activeCount=', s1['activeCount'], 'mixers=', s1['activeMixers'])
         for c in s1['activeCreatures']:
             assert c['bones'] == 23, f"expected 23 human bones, got {c}"
-            assert abs(c['yOffset']) <= 0.185, f"feet off ground: {c}"
+            assert abs(c['yOffset']) <= 1.0, f"feet off ground: {c}"
             if c['enemyId'] == 'mirror':
                 assert c['lower'] == 'idle', f"watched mirror should stay idle, got {c}"
+
+        grounded = pg.evaluate("""() => {
+            const P = window.__possess.cur;
+            return P.g.enemies.filter(e => ['apiarist','rift_lancer','mirror'].includes(e.data.id))
+              .map(e => ({id:e.data.id, sample:P.m2mRestGround(e)}));
+        }""")
+        print('Sole clearance:', [(c['id'], c['sample'] and round(c['sample']['foot'],4)) for c in grounded])
+        assert len(grounded) == 3
+        for c in grounded:
+            assert c['sample'] and abs(c['sample']['foot']) < 0.05, f"feet off ground: {c}"
 
         # Phase 2: Trigger rift_lancer attack + spawn 10 extra rift_lancers to verify shared mixers
         pg.evaluate('''() => {

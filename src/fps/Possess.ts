@@ -3828,7 +3828,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
       this.putTroop(set, D.matrix, p.bodyX, p.bodyY, null, dt);
     }
-    this.melee.end(); this.m2m.endFrame(dt, this.g.paused); this.m2mBosses?.endFrame(dt, this.g.paused); this.m2mBugs?.endFrame(dt, this.g.paused, (id) => !!this.bugs3d?.ready(id)); this.m2mRest?.endFrame(dt, this.g.paused);
+    this.melee.end(); this.m2m.endFrame(dt, this.g.paused); this.m2mBosses?.endFrame(dt, this.g.paused); this.m2mBugs?.endFrame(dt, this.g.paused, (id) => !!this.bugs3d?.ready(id)); this.m2mRest?.setMetresPerPixel(S); this.m2mRest?.endFrame(dt, this.g.paused, (x, z) => standH(g.map, x / S, z / S));
     for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || (u === me && !this.spec)) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
     this.unitMesh.count = nu; this.unitMesh.instanceMatrix.needsUpdate = true; if (this.unitMesh.instanceColor) this.unitMesh.instanceColor.needsUpdate = true;
     for (const s0 of this.troopSets.values()) for (const set of [s0, s0.far]) if (set) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.walk.needsUpdate = true; set.gait.needsUpdate = true; set.step.needsUpdate = true; set.n = 0; }

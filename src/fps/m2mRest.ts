@@ -10,7 +10,7 @@
 //   - bramble (legless, 3-armed hovering procedural vine-skull with custom vine-weaving bones)
 //   - hive_nest (static structure)
 import * as THREE from 'three';
-import { sampleNewGround, type GroundSample } from './m2mRestGround';
+import { sampleNewGround, soleClearance, solePose, type GroundSample } from './m2mRestGround';
 import type { Enemy } from '../entities/Enemy';
 import {
   HUMAN_TROOP_STYLES,
@@ -69,6 +69,7 @@ interface SharedHumanBucket {
   refMinFootY: number;
   yOffset: number;
   usedThisFrame: boolean;
+  sole?: Float32Array;
 }
 
 interface RestVisual {
@@ -296,12 +297,12 @@ export class M2mRestManager {
 
     let speed = v ? v.speed : 0;
     if (v && !paused && dt > 1e-4) {
-      const moved = Math.hypot(pos.x - v.lastX, pos.z - v.lastZ);
+      const moved = this.metresPerPixel > 0 ? Math.hypot(e.x - v.lastX, e.y - v.lastZ) * this.metresPerPixel : Math.hypot(pos.x - v.lastX, pos.z - v.lastZ);
       const instV = Math.min(20, moved / dt);
       speed += (instV - speed) * Math.min(1, dt * 8);
       v.speed = speed;
-      v.lastX = pos.x;
-      v.lastZ = pos.z;
+      v.lastX = this.metresPerPixel > 0 ? e.x : pos.x;
+      v.lastZ = this.metresPerPixel > 0 ? e.y : pos.z;
     }
 
     const attackHold = attacking ? 0.45 : (v ? Math.max(0, v.attackHold - (paused ? 0 : dt)) : 0);
@@ -328,8 +329,8 @@ export class M2mRestManager {
 
     if (!v) {
       v = this.acquireVisual(enemyId, glbKey, style, tpl, bank, bucket);
-      v.lastX = pos.x;
-      v.lastZ = pos.z;
+      v.lastX = this.metresPerPixel > 0 ? e.x : pos.x;
+      v.lastZ = this.metresPerPixel > 0 ? e.y : pos.z;
       this.active.set(e, v);
     } else if (v.bucketKey !== bucketKey) {
       v.mesh.skeleton = bucket.skeleton;
@@ -398,7 +399,10 @@ export class M2mRestManager {
     });
   }
 
-  endFrame(dt: number, paused: boolean): void {
+  private metresPerPixel = 0;
+  setMetresPerPixel(value: number): void { this.metresPerPixel = value; }
+
+  endFrame(dt: number, paused: boolean, groundAt?: (x: number, z: number) => number): void {
     const step = paused ? 0 : Math.min(0.05, Math.max(0, dt));
 
     let activeMixers = 0;
@@ -414,6 +418,29 @@ export class M2mRestManager {
       }
     }
     this.activeMixersLast = activeMixers;
+
+    // Put the actual soles of the pose just animated on the terrain, in this same frame.
+    // Ankle bones alone do not account for the toes or heel rolling during a stride.
+    if (groundAt) {
+      const poses = new Map<SharedHumanBucket, Float32Array>();
+      for (const v of this.active.values()) {
+        if (v.lastSeenFrame !== this.frame || !v.mesh.visible) continue;
+        const b = this.buckets.get(v.glbKey + ':' + v.style + ':' + v.bucketKey);
+        if (!b) continue;
+        let pose = poses.get(b);
+        if (!pose) {
+          pose = solePose(v.mesh, b.sole);
+          b.sole = pose;
+          poses.set(b, pose);
+        }
+        const clearance = soleClearance(v.mesh, pose, groundAt);
+        if (Number.isFinite(clearance)) {
+          v.mesh.position.y -= clearance;
+          v.yOffset -= clearance / Math.max(1e-5, v.mesh.scale.y);
+          v.mesh.updateMatrixWorld(true);
+        }
+      }
+    }
 
     for (const [e, v] of this.active) {
       if (v.lastSeenFrame === this.frame) continue;
