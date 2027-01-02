@@ -32,7 +32,7 @@ export class FogMap {
     }
     q.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); q.globalAlpha = 1; q.globalCompositeOperation = 'destination-out';
     const R = Math.min(f.sight, HUNT_FOG.sightM * 2 * m) * 1.28, cut = (x: number, y: number, r: number) => { r *= 1 + 0.03 * Math.sin(this.t * 0.9 + x * 0.01); if (x + r > x0 && x - r < x1 && y + r > y0 && y - r < y1) q.drawImage(hole!, x - r, y - r, r * 2, r * 2); };
-    for (const o of f.watchers()) cut(o.x, o.y, R); for (const b of g.buildings) cut(b.x, b.y, b.isHQ ? R * 0.9 : R * 0.6);
+    for (const o of f.watchers()) cut(o.x, o.y, R); for (const b of g.buildings) cut(b.x, b.y, (b.isHQ ? 12 : 8) * m); // (the building itself: nobody keeps watch from it, so no bug shows there either)
     for (const s of g.overrun?.stations ?? []) cut(s.x, s.y, 7 * m);
     c.save(); c.globalAlpha = (thin ? 0.35 : 0.94) * e; c.imageSmoothingEnabled = true; c.drawImage(this.cv, x0, y0, W, y1 - y0); c.restore();
   }

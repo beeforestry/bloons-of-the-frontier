@@ -206,7 +206,7 @@ export class OverrunUI {
     // round start / clear banner
     if (live && ov.round !== this.seenRound && ov.round > 0) {
       this.seenRound = ov.round; const fk = ov.fog.kind; this.hadPerks = p.perks.length; // t291
-      if (fk) this.banner(`ROUND ${ov.round}: FOG HUNT<small>${p.role === 'turned' || p.hive ? 'The survivors can hardly see you. Hunt!' : `${esc(fk.name)}. ${esc(fk.tip)} Clear the round and everybody gets a perk`}</small>`, 'fog'); else this.banner(ov.swarm ? `ROUND ${ov.round}<small>Skitter Swarm — they're fast!</small>` : `ROUND ${ov.round}`, ov.swarm ? 'swarm' : '');
+      if (fk) this.banner(`FOG HUNT<small>${p.role === 'turned' || p.hive ? 'The survivors can hardly see you. Hunt!' : `${esc(fk.name)}. ${esc(fk.tip)} Clear the round and everybody gets a perk`}</small>`, 'fog'); else this.banner(ov.swarm ? `ROUND ${ov.round}<small>Skitter Swarm — they're fast!</small>` : `ROUND ${ov.round}`, ov.swarm ? 'swarm' : '');
     } else if (live && ov.round > 0 && ov.restT > 0 && this.clearedRound !== ov.round && fogKind(ov.round) && (p.role === 'survivor' || p.role === 'down')) { // t291
       this.clearedRound = ov.round; const st = p.perks.length > this.hadPerks ? ovStation(p.perks[p.perks.length - 1]) : null;
       this.banner(`THE FOG LIFTS<small>${st ? `Your prize: ${st.icon} ${esc(st.name)}. ${esc(st.blurb)}` : `You have every perk, so ★ ${HUNT_FOG.stars} instead`}</small>`, 'clear');
