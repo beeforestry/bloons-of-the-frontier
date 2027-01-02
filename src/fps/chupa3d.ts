@@ -1,8 +1,8 @@
 // t289: the Chupacabra in 3D: one skin on 29 bones, bent by the same pose the map draws from (src/game/chupaPose.ts). His file
 // (public/assets/solid/chupacabra.glb, made by art_src/topdown/chupa.py through solid.py) is him as he was made; which bones a spot of skin follows is worked
 // out here from where it is, once. His eyes glow by themselves, so you see them in the dark before you see him.
-import { HEAD, LIMB_BIT, crawling, type Pt } from '../game/limbs';
-import { bonePiece, type Own } from './limbs3d';
+import { HEAD, crawling, type Pt } from '../game/limbs';
+import { bonePiece, cutSkin, markSkin, type Own } from './limbs3d';
 import * as THREE from 'three';
 import type { Enemy } from '../entities/Enemy';
 import type { Game } from '../game/Game';
@@ -16,7 +16,8 @@ import { groundBounce } from './surfaceDetail';
 export const CHUPA_TOP = 2.15 * CHUPA_UNIT;
 /** His eyes, in his head's own axes: ahead, up, aside. */
 const EYE = [0.36, 0.095, 0.175] as const;
-interface Body { root: THREE.Group; mesh: THREE.SkinnedMesh; sk: THREE.Skeleton; eyes: THREE.Points }
+interface Body { root: THREE.Group; mesh: THREE.SkinnedMesh; sk: THREE.Skeleton; eyes: THREE.Points; /** t293: where something came off */ raw?: THREE.SkinnedMesh }
+let RAW: THREE.MeshStandardMaterial | undefined;
 export type ChupaDust = (x: number, y: number, z: number, r: number, ang: number) => void;
 const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 1.2, 0), 4), TINT = new THREE.Color(), DEAD = new THREE.Color(0x8a7a6c), P = new ChupaPose(), V = new THREE.Vector3();
 
@@ -34,10 +35,10 @@ export class Chupas3d {
       const g = m.geometry.clone(), A = g.getAttribute('position'), N = g.getAttribute('normal'), n = A.count, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), bi = new Uint8Array(n * 4), bw = new Float32Array(n * 4), M = new THREE.Matrix3().getNormalMatrix(m.matrixWorld);
       for (let i = 0; i < n; i++) { V.fromBufferAttribute(A, i).applyMatrix4(m.matrixWorld); const [b, w] = chupaSkin(V.x, V.y, V.z); for (let k = 0; k < 4; k++) { bi[i * 4 + k] = b[k]; bw[i * 4 + k] = w[k]; } V.toArray(pos, i * 3); V.fromBufferAttribute(N, i).applyMatrix3(M).normalize().toArray(nor, i * 3); }
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.deleteAttribute('tangent'); g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(bi, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(bw, 4));
-      this.geo = g; this.mat = (m.material as THREE.MeshStandardMaterial).clone(); for (const t of [this.mat.map, this.mat.normalMap, this.mat.roughnessMap]) if (t) t.anisotropy = 4; groundBounce(this.mat, 0.8);
+      markSkin(g, 'chupacabra', LOSE); this.geo = g; this.mat = (m.material as THREE.MeshStandardMaterial).clone(); for (const t of [this.mat.map, this.mat.normalMap, this.mat.roughnessMap]) if (t) t.anisotropy = 4; groundBounce(this.mat, 0.8);
     }).catch((err) => { console.warn('chupacabra', err); this.plain(); });
   }
-  private plain() { this.geo = rough(); this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }); }
+  private plain() { this.geo = rough(); markSkin(this.geo, 'chupacabra', LOSE); this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }); }
   private make(): Body {
     const sk = new THREE.Skeleton(Array.from({ length: CBONES }, () => new THREE.Bone())); sk.update = () => {}; // the bones are written straight into its matrices
     const mat = this.mat!.clone(); mat.onBeforeCompile = this.mat!.onBeforeCompile; mat.customProgramCacheKey = this.mat!.customProgramCacheKey; const mesh = new THREE.SkinnedMesh(this.geo!, mat); mesh.bindMode = 'detached'; mesh.bind(sk, new THREE.Matrix4()); mesh.boundingSphere = SPHERE; mesh.castShadow = !this.low; mesh.receiveShadow = true; mesh.name = 'chupacabra';
@@ -51,7 +52,7 @@ export class Chupas3d {
   }
   private draw(m: ChupaMind, x: number, y: number, z: number, big: number, tint: number | null, flash = 0, glow = 1, mine = 0) {
     let b = this.bodies.get(m); if (!b) this.bodies.set(m, (b = this.make())); b.root.visible = true; b.root.position.set(x, y, z); b.root.rotation.set(0, -m.a, 0); b.root.scale.setScalar(CHUPA_UNIT * big * (m.dead >= 0 ? 0.85 + 0.15 * m.left : 1));
-    const M = b.sk.boneMatrices as Float32Array, gone = m.e.gone; M.set(P.set(mine ? { ...m.q, drain: m.q.drain * (1 - 0.8 * mine), hiss: 0.85 * mine } : crawling(gone) ? { ...m.q, run: 0 } : m.q).s); if (gone) { for (let i = 0; i < 5; i++) if (gone & (LIMB_BIT[i] ?? HEAD)) { const o = P.at(LOSE[i][0], 0, 0, 0); for (const n of LOSE[i]) { M.fill(0, n * 16, n * 16 + 15); M[n * 16 + 12] = o[0]; M[n * 16 + 13] = o[1]; M[n * 16 + 14] = o[2]; } } if (crawling(gone) && m.dead < 0) { b.root.rotation.order = 'YXZ'; b.root.rotation.z = 0.42; b.root.position.y -= 0.3 * big; } } if (b.sk.boneTexture) b.sk.boneTexture.needsUpdate = true;
+    const M = b.sk.boneMatrices as Float32Array, gone = m.e.gone; M.set(P.set(mine ? { ...m.q, drain: m.q.drain * (1 - 0.8 * mine), hiss: 0.85 * mine } : crawling(gone) ? { ...m.q, run: 0 } : m.q).s); const shape = cutSkin(this.geo!, gone & 31); if (b.mesh.geometry !== shape.body) b.mesh.geometry = shape.body; if (shape.flesh) { if (!b.raw) { b.raw = new THREE.SkinnedMesh(shape.flesh, (RAW ??= new THREE.MeshStandardMaterial({ color: 0x8a1016, roughness: 0.35, side: THREE.DoubleSide }))); b.raw.bindMode = 'detached'; b.raw.bind(b.sk, new THREE.Matrix4()); b.raw.boundingSphere = SPHERE; b.raw.receiveShadow = true; b.root.add(b.raw); } b.raw.geometry = shape.flesh; } if (b.raw) b.raw.visible = !!shape.flesh; if (gone) { if (crawling(gone) && m.dead < 0) { b.root.rotation.order = 'YXZ'; b.root.rotation.z = 0.42; b.root.position.y -= 0.3 * big; } } if (b.sk.boneTexture) b.sk.boneTexture.needsUpdate = true;
     TINT.setHex(tint ?? 0xffffff).multiplyScalar(0.7); /* (a torch makes him glaring white otherwise) */ if (flash > 0) { TINT.r += flash * 5; TINT.g += flash * 1.2; TINT.b += flash; } if (m.dead > 0) TINT.lerp(DEAD, Math.min(0.6, m.dead * 0.3)); (b.mesh.material as THREE.MeshStandardMaterial).color.copy(TINT);
     const E = b.eyes.geometry.getAttribute('position') as THREE.BufferAttribute; for (let i = 0; i < 2; i++) E.setXYZ(i, ...P.at(6, EYE[0], EYE[1], i ? EYE[2] : -EYE[2])); E.needsUpdate = true; const em = b.eyes.material as THREE.PointsMaterial; em.size = 0.2 * big * (0.7 + 0.3 * glow); em.opacity = Math.min(1, 0.62 * glow) * (m.dead >= 0 ? Math.max(0, 1 - m.dead * 1.4) : 1); b.eyes.visible = em.opacity > 0.01 && !(gone & HEAD);
   }

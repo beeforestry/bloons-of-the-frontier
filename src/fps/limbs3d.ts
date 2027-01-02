@@ -48,6 +48,25 @@ export function markParts(g: THREE.BufferGeometry, id: string, man = false): voi
   }
   g.userData.parts = { part, cap, plan: B } satisfies Marks;
 }
+/** The same for a skin on bones: `lose` = the bones that go with arm left, arm right, legs left, legs right, head. */
+export function markSkin(g: THREE.BufferGeometry, id: string, lose: number[][]): void {
+  const I = g.getAttribute('skinIndex') as THREE.BufferAttribute | undefined, W = g.getAttribute('skinWeight') as THREE.BufferAttribute; if (!I || marks(g)) return; const n = I.count, part = new Uint8Array(n), cap: number[] = Array(6).fill(-1), cut: number[] = Array(6).fill(Infinity);
+  for (let i = 0; i < n; i++) for (let l = 0; l < lose.length; l++) { let w = 0; for (let k = 0; k < 4; k++) if (lose[l].includes(I.getComponent(i, k))) w += W.getComponent(i, k); if (w <= 0.5) continue; const c = l < 4 ? PART_LIMB + l : PART_HEAD; part[i] = c; if (w < cut[c]) { cut[c] = w; cap[c] = i; } }
+  g.userData.parts = { part, cap, plan: BODY[id] } satisfies Marks;
+}
+/** A skinned model cut clean: what stays, and the raw flesh that closes it (a mesh of its own on the same bones). */
+export function cutSkin(g: THREE.BufferGeometry, gone: number): { body: THREE.BufferGeometry; flesh: THREE.BufferGeometry | null } {
+  const M = marks(g); if (!M || !gone) return { body: g, flesh: null }; const kept = (g.userData.cutSkin ??= new Map()) as Map<number, { body: THREE.BufferGeometry; flesh: THREE.BufferGeometry | null }>, old = kept.get(gone); if (old) return old;
+  const P = g.getAttribute('position'), I = g.getAttribute('skinIndex'), W = g.getAttribute('skinWeight'), ix = g.index, N = ix ? ix.count : P.count, at = (i: number) => (ix ? ix.getX(i) : i), off = codes(gone), ids = new Map<string, number>(), same = new Int32Array(P.count), out: number[] = [], torn = new Map<string, number>();
+  for (let i = 0; i < P.count; i++) { const k = `${Math.round(P.getX(i) * 2e3)},${Math.round(P.getY(i) * 2e3)},${Math.round(P.getZ(i) * 2e3)}`; let j = ids.get(k); if (j === undefined) ids.set(k, (j = i)); same[i] = j; }
+  for (let i = 0; i < N; i += 3) { const t = [at(i), at(i + 1), at(i + 2)], c = t.map((p) => M.part[p]).find((q) => off[q]); if (!c) { out.push(...t); continue; } for (let k = 0; k < 3; k++) torn.set(`${same[t[(k + 1) % 3]]} ${same[t[k]]}`, c); } // the edges a lost triangle had, seen from its neighbour
+  const rim = new Map<number, [number, number][]>(); for (let i = 0; i < out.length; i += 3) for (let k = 0; k < 3; k++) { const a = out[i + k], b = out[i + (k + 1) % 3], c = torn.get(`${same[a]} ${same[b]}`); if (c) { const l = rim.get(c) ?? []; l.push([a, b]); rim.set(c, l); } }
+  const pos: number[] = [], nor: number[] = [], si: number[] = [], sw: number[] = [], A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3();
+  for (const l of rim.values()) { C.set(0, 0, 0); for (const [a] of l) C.add(A.fromBufferAttribute(P, a)); C.divideScalar(l.length); D.set(0, 0, 0); for (const [a, b] of l) { A.fromBufferAttribute(P, a).sub(C); B.fromBufferAttribute(P, b).sub(C); D.add(B.cross(A)); } D.normalize(); let mid = l[0][0], best = Infinity; for (const [a] of l) { const d = A.fromBufferAttribute(P, a).distanceTo(C); if (d < best) { best = d; mid = a; } } C.addScaledVector(D, best * 0.35);
+    for (const [a, b] of l) for (const [k, q] of [[b, 0], [a, 0], [mid, 1]]) { if (q) pos.push(C.x, C.y, C.z); else pos.push(P.getX(k), P.getY(k), P.getZ(k)); nor.push(D.x, D.y, D.z); for (let j = 0; j < 4; j++) { si.push(I.getComponent(k, j)); sw.push(W.getComponent(k, j)); } } }
+  const body = share(g); body.setIndex(new THREE.Uint32BufferAttribute(out, 1)); let flesh: THREE.BufferGeometry | null = null; if (pos.length) { flesh = new THREE.BufferGeometry(); flesh.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); flesh.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); flesh.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(si, 4)); flesh.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); }
+  const r = { body, flesh }; kept.set(gone, r); return r;
+}
 const nearLine = (l: readonly Pt[], v: THREE.Vector3) => Math.min(...l.map((p) => Math.hypot(p[0] - v.x, p[1] - v.y, p[2] - v.z) / p[3]));
 /** Which parts are missing, as `codes[part]`. */
 const codes = (gone: number) => { const o = [false, !!(gone & HEAD), false, false, false, false]; LIMB_BIT.forEach((b, i) => { o[PART_LIMB + i] = !!(gone & b); }); return o; };
@@ -82,7 +101,7 @@ export function bonePiece(g: THREE.BufferGeometry, bones: number[]): THREE.Buffe
   for (let i = 0; i < N; i += 3) { const t = [0, 1, 2].map((k) => (ix ? ix.getX(i + k) : i + k)); if (t.every(on)) out.push(...t); } const s = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'color']) { const a = g.getAttribute(k); if (a) s.setAttribute(k, a); } s.setIndex(out); return s.toNonIndexed();
 }
 /** A bone drawn together to a stub at the joint `at` (both by number, in a skeleton's matrices). */
-export function shrink(M: Float32Array, n: number, at: number) { const i = n * 16, j = at * 16, x = M[j + 12], y = M[j + 13], z = M[j + 14]; for (let k = 0; k < 12; k++) M[i + k] *= n === at ? 0.2 : 0; M[i + 12] = x; M[i + 13] = y; M[i + 14] = z; }
+export function shrink(M: Float32Array, n: number, at: number) { const i = n * 16, j = at * 16, x = M[j + 12], y = M[j + 13], z = M[j + 14]; for (let k = 0; k < 12; k++) M[i + k] *= n === at ? 0.2 : 0.004; /* never quite nothing: a normal without a length paints white */ M[i + 12] = x; M[i + 13] = y; M[i + 14] = z; }
 /** The middle of what would be cut, in the model's own metres (where the blood comes from). */
 export function cutOf(id: string, i: number, out: THREE.Vector3, man = false, top = 2): THREE.Vector3 | null {
   const B = man ? MAN_BODY : BODY[id], l = B?.limbs[i]?.[0]; if (!l) return null; const k = man ? top / 2 : 1; return out.set((l[0][0] + l[1][0]) * 0.5 * k, (l[0][1] + l[1][1]) * 0.5 * k, (l[0][2] + l[1][2]) * 0.5 * k);

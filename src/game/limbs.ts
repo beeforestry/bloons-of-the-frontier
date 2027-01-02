@@ -18,7 +18,7 @@ export const HURT = {
   /** what is left of its blows with one arm, with none; of a boss's */ one: 0.65, none: 0.3, oneBoss: 0.8, noneBoss: 0.6,
   /** pace: a leg side about to go, one side gone, crawling; a boss whose legs are done for only limps */ worn: 0.85, side: 0.62, crawl: 0.28, boss: 0.6,
   /** a monster a person plays: the same, softer, and what it lost grows back after so many seconds unhurt */ sideMe: 0.8, crawlMe: 0.55, back: 8,
-  /** shots nobody aimed (towers, troops, squadmates): how often one finds a leg, an arm, the head; what an explosion gives its legs and its arms */ leg: 0.16, armed: 0.08, skull: 0.12, boomLeg: 0.35, boomArm: 0.12,
+  /** shots nobody aimed (towers, troops, squadmates): how often one finds a leg, an arm, the head; what an explosion gives its legs and its arms */ leg: 0.08, armed: 0.05, skull: 0.12, boomLeg: 0.18, boomArm: 0.08,
 } as const;
 
 /** x ahead, y up, z to its right, metres of its first-person model; r = how thick. A limb is a line of these from where it joins the body. */
