@@ -942,7 +942,7 @@ export class Overrun {
       if ((this.fogLeft -= dt) > 0) return true;
       this.fogLeft = 0; this.fog.set(null); for (const p of this.team()) this.fogPerk(p); this.say('The fog lifts, and everybody on the team gets a perk'); return false;
     }
-    if (this.noSpawn || this.surging || this.elapsed < this.fogAt) return false;
+    if (this.noSpawn || this.surging || this.elapsed < this.fogAt) return false; if (this.elapsed > this.fogAt + 120) { this.fogAt += HUNT_FOG.again; return false; } // (put off too long: the next one then)
     const k = HUNT_FOG.kinds[this.fogN++ % HUNT_FOG.kinds.length]; this.fogAt = this.elapsed + HUNT_FOG.again; this.fogLeft = HUNT_FOG.lasts; this.spawnT = HUNT_FOG.first;
     this.fog.set(k.id); this.say(`🌫 FOG HUNT! ${k.name} are coming out of the fog. ${k.tip}`); return true;
   }
