@@ -9,7 +9,7 @@ interface Skin { geo: THREE.BufferGeometry; mat: THREE.Material; rest: Float32Ar
 interface One { f: BossFall; g: THREE.Group; skins: Skin[]; /** model units per unit of the death: ahead, to the side, up */ s: P3; c: P3; at: number; f3: { value: number }; trail: number }
 const EPS = 0.02, /** s between two pictures of the movement; it is shown this much late */ STEP = 0.09;
 /** The body between two pictures of it. */
-function between(m: THREE.Material, f: { value: number }, key: string) {
+export function between(m: THREE.Material, f: { value: number }, key: string) {
   m.onBeforeCompile = (sh) => { sh.uniforms.uF3 = f; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uF3; attribute vec3 aP2; attribute vec3 aN2;').replace('#include <begin_vertex>', 'vec3 transformed = mix(position, aP2, uF3);').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = mix(normal, aN2, uF3);'); }; m.customProgramCacheKey = () => key; return m;
 }
 

@@ -82,6 +82,12 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   and the best round is saved on this browser. Tuning: `RND`, `OV_STATIONS`, `FORGE`, `PERK_FX` in `src/overrun/data.ts`.
   Test: `npm run test:rounds`.
 
+### Fog Hunt: every sixth round (t291)
+On rounds 6, 12, 18 and so on a thick fog rolls in and one kind of mob comes out of it: Hunters, then Chupacabras, then Boulder Armadillos, then again. Nobody (towers, troops, AI squadmates, people) makes out a bug further off than 18 m, and red eyes glow out to 34 m. There is no boss, swarm, raid or worm on that round; a Hive Leviathan that was due comes one round later. Whoever is on the team when it is cleared, standing or down, gets a perk they haven't got yet, for nothing (with all four: 2,000 ★).
+- All numbers and the kinds are in `src/game/fogRound.ts` (`HUNT_FOG`). It hides bugs by the same rule as the Beekeeper's smoke (`Enemy.veil`, `src/game/veil.ts`), so whoever aims needs nothing new. The host tells guests only which kind it is (`rd` in the Overrun snapshot); a saved match starts that round again.
+- **Map**: `src/render/fogMap.ts`, a small sheet of drifting fog with a clearing round the team, the towers and the stations. **First person**: `src/fps/fog3d.ts` closes in the scene's own haze and gives back exactly what it took. Both are made in code, nothing to download. Players on the hive's side see through most of it.
+- Check: `npm run test:fog`.
+
 ## First-person feel (CoD-style, all procedural)
 - **Weapon:** the gun lags a little behind fast turns, bobs in a figure-8 as you walk, and kicks back with per-weapon spring recoil
   plus a small camera jolt, then settles. It also raises into view when you spawn or board a vehicle, and the view jolts when you get hit.
@@ -303,6 +309,13 @@ Drawings only: the boss is dead, paid for and out of the way the moment its heal
 - **Map**: 14 pictures in 6 headings per boss, made with the same function: `art_src/topdown/fallen.py` (`build`, `warp`, `shoot`, `pack`). After a change to a `warp`, do the last three again. They load when that boss first appears: 200 to 340 KB each, 260 to 430 KB more if you are zoomed in. `src/render/bossFallFx.ts` has what flies off.
 - **First person**: `src/fps/bossFall3d.ts` bends the boss's own model with it, a few points each frame, so nothing is downloaded. `near` in `FALL` is for models built another way than the map's.
 - Check: `npm run test:bossfall`.
+
+## How the common bugs die (t292)
+The same idea as the bosses', for six kinds that come by the hundred: the Scavenger goes head over heels and lies on its back, the Hunter rears and keels over on its side, the Charger ploughs into the dirt nose first, the Brood Sac bursts and caves in, the Ironback rolls onto its dome, the Shield Warden shorts out and cramps up. Drawings only: a bug is dead and paid for the moment its health is gone. Blown up or frozen it still breaks apart.
+- `src/game/bugFall.ts`: `BUG_FALL` (how long, its moments, `warp`, the function that bends it) and `BUG_MAX`, how many may lie in one view (90 on the map, 22 in first person, 9 there on phones; past that they break apart as before).
+- **Map**: 10 pictures in 6 headings each, made with the same function (`art_src/topdown/fallen.py`); 38 to 103 KB a bug, loaded when it first appears, 45 to 121 KB more if you are zoomed in.
+- **First person**: `src/fps/bugFall3d.ts` bends the bug's own model once into ten shapes, a little each frame while the match runs; a falling bug is then one plain mesh between two of them. Nothing is downloaded. The hollow garrison on El Morro at night still breaks apart.
+- Check: `npm run test:bugfall`.
 
 ## Early Brood, income from early attacks in 1v1 Versus (t283)
 Every attack the invader sends also raises their Threat Energy income for the rest of the match: by 0.0012 a second for each point it cost at the start, less by the second, nothing when the time is up, and never more than 0.6 in all (`BROOD` in `src/net/Versus.ts`). Each card says what it would add right now. Somebody who attacks all match long can send about a quarter more than before (8 minutes), somebody who waits gets little; Hive Supply still grows the hive much faster, but hurts nobody, and barriers and paths add nothing. The defender sees the invader's gain on their name and is paid for what they shoot, as always. Only the host counts. Check: `npm run test:versus`.

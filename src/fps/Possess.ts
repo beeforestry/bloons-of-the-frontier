@@ -1,6 +1,6 @@
 import { EnemyCull } from './enemyCull';
 import { Falls, WING, Wings, fallPose, winged } from '../game/wings';
-import { BEAT_VOICE, BossFalls, FALL, ownDeath } from '../game/bossFall'; import { BossFalls3d, beat3d } from './bossFall3d';
+import { BEAT_VOICE, BossFalls, FALL, ownDeath } from '../game/bossFall'; import { BossFalls3d, beat3d } from './bossFall3d'; import { BUG_FALL, BUG_MAX, BugFalls } from '../game/bugFall'; import { BugFalls3d, bugBeat3d } from './bugFall3d';
 import { WingFalls3d, beatWings, dropWings, leanWings, ownWings } from './wings3d';
 import { keyHtml, keysHidden, hideKeys, type KeyCtx } from './keyGuide';
 import { LEVI, feet, isLevi } from '../game/leviathan';
@@ -20,7 +20,7 @@ import { ArrivalVisual } from './arrival';
 import { RIFT } from '../game/rift';
 import { Nests3d } from './nests3d';
 import { Mender3d } from './mender3d';
-import { Veil3d, veilSheet } from './veil3d';
+import { Veil3d, veilSheet } from './veil3d'; import { Fog3d } from './fog3d'; import { HUNT_FOG } from '../game/fogRound';
 import { smokeSoon } from '../render/billow';
 import { seen } from '../systems/TargetingSystem';
 import { Shells3d } from './shell3d';
@@ -409,7 +409,7 @@ export class Possess {
   /** t212: medals, kill streak and its rewards on screen / in the world */
   streak: StreakHud | null = null; air: AirSupport | null = null;
   private enemySets = new Map<string, { parts: THREE.InstancedMesh[]; n: number; cap: number; glb: string; atk?: THREE.InstancedBufferAttribute; box?: { x: number; h: number }; walk?: THREE.InstancedBufferAttribute; biped?: boolean; /** t133 undead skin */ skin?: { scale: number; lean: number; wide: number }; top?: number; limbs?: Limb[]; cripple?: THREE.InstancedBufferAttribute; eyes?: THREE.InstancedMesh; /** t201: light meshes for enemies far from the camera */ skel?: boolean; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; far?: { parts: THREE.InstancedMesh[]; n: number; atk?: THREE.InstancedBufferAttribute; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } }>();
-  /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null; /** t286 */ veil3d: Veil3d | null = null;
+  /** t202: the Beekeeper's clouds and chimney trail */ fumes: SmokeFx | null = null; /** t286 */ veil3d: Veil3d | null = null; /** t291 */ fog3: Fog3d | null = null;
   /** t108: per-enemy gait phase (radians) from the distance walked; vm.walk = test hook. */
   private walkPh = new Map<Enemy, { x: number; y: number; ph: number; /** t207: smoothed speed (m/s), 0..1 walking, metres per cycle */ v?: number; g?: number; D?: number }>();
   private frameDt = 1 / 60;
@@ -450,7 +450,7 @@ export class Possess {
   private war: WarFx | null = null;
   private ctxLost = false; private lostAt = 0; private bad = 0; private badT = 0;
   /** t107: pooled GLB death parts + cursor into g.deaths. */
-  deathParts!: FpDeaths; /** t267 */ private wingMind = new Wings(); private falls!: Falls; private falls3d: WingFalls3d | null = null; private fellNow = new Set<number>(); /** t282 */ private downs = new BossFalls(); private downs3d: BossFalls3d | null = null; private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
+  deathParts!: FpDeaths; /** t267 */ private wingMind = new Wings(); private falls!: Falls; private falls3d: WingFalls3d | null = null; private fellNow = new Set<number>(); /** t282 */ private downs = new BossFalls(); private downs3d: BossFalls3d | null = null; /** t292 */ private bugsDown = new BugFalls(); private bugs3d: BugFalls3d | null = null; private deathCur = -1; private bossParts = new Map<string, PartSrc[]>(); private dyingUids = new Set<number>();
   private bits: { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; c: THREE.Color; sz?: number }[] = [];
   private seen = new Map<Enemy, { x: number; y: number; z: number; c: number }>();
   private gun = new THREE.Group(); private flash!: THREE.Object3D; private flashT = 0; private kick = 0;
@@ -632,7 +632,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.veil3d?.dispose(); this.veil3d = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.veil3d?.dispose(); this.veil3d = null; this.fog3?.dispose(); this.fog3 = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.bugs3d?.dispose(); this.bugs3d = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -1328,6 +1328,7 @@ export class Possess {
           { const old = this.enemySets.get(id); if (old) { this.dropMeshes(old.parts); if (old.eyes) this.dropMeshes([old.eyes]); if (old.far) this.dropMeshes(old.far.parts); } }
           this.enemySets.set(id, { parts: near.meshes, n: 0, cap, glb: src, atk: near.atk, box: near.box, walk: near.walk, biped: gait === 'biped', skin: ud && sk ? { scale: ud.scale, lean: sk.lean, wide: sk.wide ?? 1 } : undefined, eyes, top, limbs: findLimbs(parts), cripple: near.cripple, far, skel: parts.some((q) => !!q.geometry.userData.rig), gait: near.on, step: near.step });
           if (early) continue;
+          if (!sk && id in BUG_FALL && parts.length === 1) (this.bugs3d ??= new BugFalls3d(this.scene, S, (x, y) => standH(this.g.map, x, y), this.renderer.shadowMap.enabled)).learn(id, parts[0].geometry, parts[0].material as THREE.Material); // t292
           if (sk) this.vm.undead = (this.vm.undead ?? 0) + 1;
           if (gait) this.vm.walk.sets++;
           }
@@ -1427,6 +1428,7 @@ export class Possess {
       const k = m ? m.scale.x : bloon ? (enemyR(e) / 0.62) * 0.95 : big ? bossK(d) : Math.max(0.6, d.radius * SZ * 1.6) * (e.ov.brute ? SURV.bruteScale : 1), [hl, hw] = this.shapeOf(e, k);
       const fl = !!(d.drake || d.wyrm), air = bloon || d.air || !!d.vine || fl, y = m ? m.position.y : fl ? this.flyAt(e) : air ? this.ey(e) : gh; sh.put({ x, z, up: Math.max(0, y - gh - (air ? hw * 0.8 : 0)), ang: e.ang, hl, hw }, h);
     }
+    if (this.bugs3d?.n) for (const q of this.bugs3d.shades()) sh.put({ ...q, up: 0 }, h); // t292
     sh.end();
   }
   /** t265 */ private mender3d: Mender3d | null = null;
@@ -2457,7 +2459,7 @@ export class Possess {
       this.cine = new CinePass(c, { rays: on.rays, dof: on.dof, motion: on.motion, depth: () => this.ao?.beautyRenderTarget.depthTexture ?? null, sun: this.sunDir, colour: this.sun.color,
         strength: () => { const low = 0.2 + 0.6 * THREE.MathUtils.smoothstep(-this.sunDir.y, -0.7, -0.38), n = this.g.dayMix.n; return low + (0.45 - low) * n; },
         puddles: PUD.on && PUD.ssr && this.ao ? { on: () => PUD.rain.value > 0.02, hor: PUD.hor.value, zen: PUD.zen.value } : null,
-        mist: on.mist && this.ao && !this.undead ? { sea: this.ocean?.level ?? 0, ground: () => standH(this.g.map, c.position.x / S, c.position.z / S), amount: () => mistAt(this.g.dayMix.u), colour: () => { const n = this.g.dayMix.n; return mistCol.copy((scene.fog as THREE.Fog).color).multiplyScalar(0.9).lerp(MOONMIST, n * 0.7); }, lights: (e) => this.glow?.around(e, MIST.lamps) ?? { k: 0, l: [] } } : null }); comp.addPass(this.cine);
+        mist: on.mist && this.ao && !this.undead ? { sea: this.ocean?.level ?? 0, ground: () => standH(this.g.map, c.position.x / S, c.position.z / S), amount: () => Math.max(mistAt(this.g.dayMix.u), this.g.overrun?.fog?.k ?? 0), colour: () => { const n = this.g.dayMix.n; return mistCol.copy((scene.fog as THREE.Fog).color).multiplyScalar(0.9).lerp(MOONMIST, n * 0.7); }, lights: (e) => this.glow?.around(e, MIST.lamps) ?? { k: 0, l: [] } } : null }); comp.addPass(this.cine);
     }
     comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook && (this.fpLook.info.on || this.fpLook.info.lens || this.gfx.look !== 'natural') ? this.fpLook.pass(this.gfx.look) : new OutputPass());
     for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.cine ? 'camera' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
@@ -3178,6 +3180,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const f of this.downs.take(g.deaths, g.deathSeq, (d) => { const G = gh(d.x, d.y); return FALL[d.id].air ? Math.max((d.alt ?? enemyY({ data: ENEMIES[d.id] } as unknown as Enemy) + G) - G, 1.25 * bossK(ENEMIES[d.id])) : 0; }, g.time)) { // t282
       const tpl = this.bossTpl.get(f.id), c = this.camera.position; if (tpl && (f.x * S - c.x) ** 2 + (f.y * S - c.z) ** 2 < 220 * 220 && (this.downs3d ??= new BossFalls3d(this.scene, S, gh)).start(f, tpl, bossK(ENEMIES[f.id]))) this.fellNow.add(f.seq); else this.downs.list = this.downs.list.filter((q) => q !== f);
     }
+    for (const f of this.bugsDown.take(g.deaths, g.deathSeq, this.touch ? BUG_MAX.phone : BUG_MAX.near, g.time, (d) => !!this.bugs3d?.ready(d.id) && !this.enemySets.get(d.id)?.skin && (d.x * S - this.camera.position.x) ** 2 + (d.y * S - this.camera.position.z) ** 2 < 70 * 70)) if (!this.bugs3d!.start(f, Math.max(0.6, ENEMIES[f.id].radius * SZ * 1.6))) this.bugsDown.now.delete(f.seq); // t292
     const cam = this.camera.position;
     for (const d of g.deaths) {
       if (d.seq <= this.deathCur) continue; this.deathCur = d.seq;
@@ -3188,6 +3191,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private deathFx3d(d: DeathEvent, x: number, z: number) {
     const data = ENEMIES[d.id]; if (!data) return;
     if (this.fellNow.has(d.seq) && ownDeath(d)) { this.burst(x, (d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y)) + 0.6, z, BOSS_COL[d.id] ?? 0x8a3fd8, 12); return; } // t282: it goes down its own way (bossFall3d.ts)
+    if (this.bugsDown.now.has(d.seq)) { this.burst(x, 0.6 + standH(this.g.map, d.x, d.y), z, d.cause === 'burn' ? 0xff7a2a : d.cause === 'shock' ? 0xfff27a : ICHOR[d.id], 9); return; } // t292: it goes down in one piece (bugFall3d.ts)
     if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
     if (topples(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.armadillo, 9); return; } // t269: he goes over on his back (arma3d.ts)
     if (dropsOver(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.chupacabra, 9); return; } // t289
@@ -3451,6 +3455,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       this.downs.step(g.paused ? 0 : dt * g.speed * (g.slowT > 0 ? DEATH_TUNE.bossSlow.k : 1), (f, b) => { const s = this.downs3d?.spot(f, b); if (!s) return; const X = s.x / S, Y = s.z / S, big = f.id === 'boss_leviathan'; if (b.k === 'thud') g.shake(Math.max(0, b.r * (big ? 16 : 9) * (1 - Math.hypot(s.x - this.camera.position.x, s.z - this.camera.position.z) / (big ? 90 : 45)))); s.gh = standH(g.map, X, Y); beat3d(this.vfx, b, s, g.isWaterAt(X, Y), (x, y, z, c, n, sp) => this.burst(x, y, z, c, n, sp)); g.noise(BEAT_VOICE[b.k], X, Y, { k: Math.min(1, 0.45 + 0.6 * b.r), rate: big ? 0.8 : 1 }); });
       this.downs3d?.sync(this.downs.list, g.paused ? 0 : dt, this.vfx, this.vm.quality === 'low');
     }
+    if (this.bugs3d) { // t292
+      this.bugs3d.prepare(this.touch ? 1 : 2);
+      if (this.bugsDown.list.length || this.bugs3d.n) {
+        this.bugsDown.step(g.paused ? 0 : dt * g.speed, (f, b) => { const s = this.bugs3d!.spot(f, b); if (!s) return; const X = s.x / S, Y = s.z / S; bugBeat3d(this.vfx, f.id, b, s, g.isWaterAt(X, Y), (x, y, z, c, n, sp) => this.burst(x, y, z, c, n, sp)); if (b.k === 'thud') g.noise('squash', X, Y, { k: 0.35, rate: 1.35 - 0.3 * b.r }); else if (b.r > 0.8) g.noise(b.k === 'goo' ? 'd_burst' : 'd_crack', X, Y, { k: 0.4, rate: 1.6 }); });
+        this.bugs3d.sync(this.bugsDown.list);
+      }
+    }
     this.vWalls.length = this.vBombs.length = 0; this.shells3d?.end(g.paused ? 0 : dt);
     if (this.mender3d || g.menders.pulses.length || eg.mender) (this.mender3d ??= new Mender3d(this.scene)).sync(g, S, this.camera, (x, y) => standH(g.map, x, y), me); // t265
     if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
@@ -3590,6 +3601,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.night) {
       this.night.update(dt);
     }
+    { const f = g.overrun?.fog; if (f && (this.fog3 || f.any)) (this.fog3 ??= new Fog3d(this.scene, this.sun, this.scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight | undefined ?? null)).update(f, g, this.camera, S, (x, y) => standH(g.map, x, y), f.thin, me, (e) => (this.undead && e.data.id === 'hunter' ? 1.55 : null)); } // t291
     if (this.lamps) { this.syncLamps(dt);
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
       if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night?.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
@@ -3764,7 +3776,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const k = e.data.boss || e.data.id === 'bramble' ? bossK(e.data) : (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
         const at = this.weakAt.get(e);
         if (at) pos.copy(at); else pos.set(e.x * S - Math.sin(e.ang) * 0.35 * k, col.gy + col.h * 0.3, e.y * S + Math.cos(e.ang) * 0.35 * k); // model still loading
-        const sz = Math.max(1.5, k * (e.scaleMul || 1)) * pulse * (e.data.boss ? 1.8 : 1);
+        const fogT = e.veil && this.g.overrun?.fog?.on ? Math.max(0.001, Math.min(1, 2.1 - 2 * pos.distanceTo(this.camera.position) / (HUNT_FOG.sightM * 0.95))) : 1; // t291: the fog swallows its glow as well
+        const sz = Math.max(1.5, k * (e.scaleMul || 1)) * pulse * (e.data.boss ? 1.8 : 1) * fogT;
         q.setFromAxisAngle(WEAK_UP, e.uid * 2.4 - e.ang); // t212: grown onto the limb: it turns with the body instead of spinning
         const beat = Math.sin(this.weakT * 5 + e.uid); m.compose(pos, q, sc.set(sz * (1 + beat * 0.05), sz * (1 - beat * 0.05), sz * (1 + beat * 0.05))); this.weakCore.setMatrixAt(n, m);
         this.weakCore.setColorAt(n, this.tmpC.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.35 * Math.pow(0.5 + 0.5 * beat, 2))); n++;
@@ -3931,7 +3944,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     c.fillStyle = '#fff'; for (const t of g.towers) if (t.alive) c.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
-    for (const e of g.enemies) if (e.alive && !e.data.mirror && (!e.veil || this.isBug)) { /* t270: you have to look for that one; t286: and for whoever is in the Beekeeper's smoke */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
+    for (const e of g.enemies) if (e.alive && !e.data.mirror && (!e.veil || this.isBug || (g.overrun?.fog?.on && (e.x - this.obj.x) ** 2 + (e.y - this.obj.y) ** 2 <= e.veil))) { /* t270: you have to look for that one; t286: and for whoever is in the Beekeeper's smoke; t291: or too far off in the fog */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
     c.fillStyle = '#ff7ae6'; for (const e of g.allies) if (e.alive) c.fillRect(e.x * k - 1.5, e.y * k - 1.5, 3, 3);
     const gs = (g.overrun as unknown as Overrun | null)?.stations.find((s) => s.id === OV_GEAR.id); if (gs) { c.fillStyle = OV_GEAR.color; c.strokeStyle = '#071626'; c.lineWidth = 1; c.beginPath(); c.rect(gs.x * k - 3.5, gs.y * k - 3.5, 7, 7); c.fill(); c.stroke(); }
     // t143: the supply drop (pulsing) and the Hive Brute

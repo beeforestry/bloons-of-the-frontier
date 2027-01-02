@@ -61,8 +61,9 @@ export class Veils {
   step(dt: number) {
     const g = this.g; for (const v of this.list) v.t += dt; if (this.list.length) this.list = this.list.filter((v) => v.t < v.dur);
     const shut = this.list.filter((v) => this.shut(v)), near = g.overrun ? VEIL.nearM / this.S : VEIL.near; let n = 0;
+    const fog = g.overrun?.fog?.sight ?? Infinity; // t291: the fog of a Fog Hunt hides them all, only from further off
     for (const e of g.enemies) {
-      e.veil = 0; if (!shut.length || !this.hideable(e)) continue;
+      e.veil = 0; if (!(shut.length || fog < 1e9) || !this.hideable(e)) continue; if (fog < 1e9) e.veil = (fog + e.data.radius) ** 2;
       for (const v of shut) { const R = this.reach(v); if ((e.x - v.x) ** 2 + (e.y - v.y) ** 2 <= R * R) { e.veil = (near + e.data.radius) ** 2; n++; break; } }
     }
     if (!n) return; this.stats.hid += n * dt;

@@ -39,7 +39,7 @@ const near = (a: Vec, b: Vec, r: number) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 
 export class Chupas {
   /** test hooks */ stats = { leaps: 0, caught: 0, missed: 0, saved: 0, shies: 0, drunk: 0 };
   constructor(private g: Game) {}
-  get night() { return this.g.dayMix.n > CHUPA.dark; }
+  get night() { return this.g.dayMix.n > CHUPA.dark || !!this.g.overrun?.fog?.on; } // t291: a Fog Hunt is dark enough for him
   private px(e: Enemy, lane: number, m: number) { return e.hunt ? m / (this.g.map.mpp ?? 0.05) : lane; }
   private path(e: Enemy): PathSystem { return e.route ?? this.g.paths[e.lane] ?? this.g.path; }
   private get ov() { return this.g.overrun as Overrun | null; }

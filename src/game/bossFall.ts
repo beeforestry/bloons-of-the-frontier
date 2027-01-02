@@ -73,7 +73,7 @@ function colossus(p: P3, q: number) {
 }
 
 /** Nothing of it goes into the ground: what would is pressed flat there. */
-const onGround = (w: (p: P3, q: number) => void) => (p: P3, q: number) => { w(p, q); if (p[2] < 0.1) p[2] += (0.1 * exp((p[2] - 0.1) * 2.5) - p[2]) * ss(0, 0.15, q); };
+export const onGround = (w: (p: P3, q: number) => void) => (p: P3, q: number) => { w(p, q); if (p[2] < 0.1) p[2] += (0.1 * exp((p[2] - 0.1) * 2.5) - p[2]) * ss(0, 0.15, q); };
 export const FALL: Record<string, FallKind> = {
   bile_titan: { sprite: 'bug_titan', move: 2.5, lie: 4, box: [[-2.54, -1.63, 0], [2.68, 1.63, 2.3]], warp: onGround(titan), beats: [{ q: 0.26, k: 'thud', x: 0, y: 0, r: 0.5 }, { q: 0.47, k: 'bile', x: -0.2, y: 0, r: 1 }, { q: 0.56, k: 'bile', x: -0.9, y: 0.6, r: 0.5 }, { q: 0.72, k: 'bile', x: 0.5, y: -0.6, r: 0.35 }] },
   boss_scarab: { smoke: [-0.3, -1.9], sprite: 'boss_scarab', move: 2.7, lie: 4.2, box: [[-2.62, -2.33, 0], [2.6, 2.33, 2.77]], warp: onGround(scarab), beats: [{ q: 0.1, k: 'sparks', x: 0.5, y: -1.6, r: 0.4 }, { q: 0.24, k: 'thud', x: 0, y: -1.7, r: 0.5 }, { q: 0.62, k: 'thud', x: 0, y: -1.9, r: 1 }, { q: 0.66, k: 'sparks', x: -0.3, y: -2, r: 0.7 }, { q: 0.9, k: 'fire', x: -0.4, y: -1.9, r: 0.35 }] },
