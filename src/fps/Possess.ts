@@ -3568,7 +3568,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const eg: Record<string, string> = {};
     if (!this.m2mBosses) this.m2mBosses = new M2mBossManager(this.scene); this.m2mBosses.beginFrame();
     if (!this.m2mBugs) this.m2mBugs = new M2mBugManager(this.scene, this.touch ? 16 : 24); this.m2mBugs.beginFrame();
-    if (!this.m2mRest) this.m2mRest = new M2mRestManager(this.scene, this.touch ? 16 : 24); this.m2mRest.beginFrame();
+    if (!this.m2mRest) this.m2mRest = new M2mRestManager(this.scene, this.touch ? 16 : 24); this.m2mRest.beginFrame(); this.m2mRest.setMetresPerPixel(S);
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
       if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); this.chupas.hide(e); if (e.data.prowler) this.chupas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
