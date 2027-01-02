@@ -83,6 +83,7 @@ import { dentAt } from '../data/craters';
 import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, setBores, onStairs, roofLevel, overRoof, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { SeaMirror } from './seaMirror';
+import { HandsScene } from './handsScene';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, type FortGrid, type MorroSet } from './morro3d';
 import { Night, NIGHT, lighthouseBeam } from './night';
@@ -363,7 +364,7 @@ export class Possess {
   get real() { return (this.g.map.mpp ?? 0.05) > 0.051; }
   /** Ground (standing) height in metres at map px — test hook. */
   groundAt(x: number, y: number) { return standH(this.g.map, x, y); }
-  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera; /** t297 the gun and hands, with lights of their own */ private hands3: HandsScene;
   root: HTMLDivElement; touch = coarse();
   yaw = 0; pitch = -0.12; keys = new Set<string>(); firing = false; locked = false;
   /** t136: first-person tower placement (Overrun survivors on foot) */
@@ -677,7 +678,8 @@ export class Possess {
       rot.querySelector('button')!.onclick = (e) => { e.stopPropagation(); void import('../ui/BugReport').then((m) => m.openBugReport()); }; // t199: the card covers the 🐞 button
       this.root.appendChild(rot);
     }
-    this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: navigator.webdriver === true }); // t297: keeping the finished picture costs a full-screen copy every frame, and phones most of all. Only the browser tests read it back; a bug report's picture draws the view once more (`redraw`)
+    (this.renderer.domElement as HTMLCanvasElement & { redraw?: () => void }).redraw = () => { if (this.alive && this.drawn && !this.ctxLost) this.drawView(0); };
     // GMMG-49: in production don't ask the driver for every program's info log on its first use (it waits for the compile and froze
     // frames for seconds when the day/night change brought new programs). Kept in dev, or with ?shaderlog.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('shaderlog');
@@ -701,7 +703,7 @@ export class Possess {
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!this.alive) return; if (parked === this) { this.free(); return; } this.ctxLost = true; this.lostAt = performance.now(); console.warn('[possess] WebGL context lost'); });
     this.renderer.domElement.addEventListener('webglcontextrestored', () => { if (this.alive) this.rebuild(); }); // t233: what was drawn into textures (sky light, shadows) is gone, so start afresh
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, this.isCabras ? 2800 : this.real ? 1100 : 420); // t99: El Morro is ~1.4 km across the bay from Isla de Cabras
-    this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
+    this.hands3 = new HandsScene(this.scene, this.camera); this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld();
     // AAA look (src/fps/grade.ts): film grade + aerial perspective (high/medium), lens pass (high). ?grade=0 off
     this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.light, this.post ? 'high' : this.vm.quality === 'low' ? 'low' : 'medium', this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root, grade: this.gfx.on.grade, lens: this.gfx.on.lens });
@@ -2661,10 +2663,10 @@ export class Possess {
     if (!this.post) return; const on = this.gfx.on, ultra = this.gfx.preset === 'ultra';
     const c = this.camera, scene = this.scene, mistCol = new THREE.Color(), MOONMIST = new THREE.Color(0.05, 0.065, 0.095);
     const world = new RenderPass(scene, c);
-    const vm = new RenderPass(scene, c); vm.clear = false; vm.clearDepth = true;
+    const vm = new RenderPass(this.hands3, c); vm.clear = false; vm.clearDepth = true;
     const wr = world.render.bind(world), vr = vm.render.bind(vm);
     world.render = (...a: Parameters<RenderPass['render']>) => { c.layers.set(0); wr(...a); };
-    vm.render = (...a: Parameters<RenderPass['render']>) => { const bg = scene.background; scene.background = null; c.layers.set(1); vr(...a); c.layers.set(0); scene.background = bg; };
+    vm.render = (...a: Parameters<RenderPass['render']>) => this.hands3.render(this.renderer, () => vr(...a)); // t297
     const comp = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.touch ? 0 : 4 }));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.35, 0.92); { const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('float v = luminance( texel.xyz );', 'if ( ! ( texel.r >= 0.0 && texel.g >= 0.0 && texel.b >= 0.0 && texel.r + texel.g + texel.b < 3000.0 ) ) texel = vec4( 0.0 ); float v = luminance( texel.xyz );'); } /* one pixel that is no number became a black block */
     // t138: ambient occlusion (n8ao, CC0, N8python) replaces the world render pass: contact shadows where walls meet the
@@ -2749,8 +2751,9 @@ export class Possess {
     type Props = { currentProgram?: Prog; programs?: Map<string, Prog> };
     let left: [THREE.Material, Prog][] = [];
     const compiled = new Set<Prog>();
-    const compile = () => {
-      for (const m of r.compile(this.scene, this.camera) as unknown as Iterable<THREE.Material>) {
+    const compile = (hands = false) => {
+      let mats: unknown; if (hands) this.hands3.render(r, () => { mats = r.compile(this.hands3, this.camera); }); else mats = r.compile(this.scene, this.camera);
+      for (const m of mats as Iterable<THREE.Material>) {
         const p = (r.properties.get(m) as Props).currentProgram;
         if (p && !compiled.has(p)) { compiled.add(p); left.push([m, p]); }
       }
@@ -2785,7 +2788,7 @@ export class Possess {
       skinMesh.position.set(0, -500, 0);
       this.scene.add(skinMesh);
       try {
-        compile();
+        compile(); compile(true); // t297: and the gun under its own lights
       } finally {
         this.scene.remove(skinMesh);
         skinSkel.dispose();
@@ -2879,8 +2882,7 @@ export class Possess {
       this.bloom.enabled = this.gfx.on.bloom && !this.g.reduceFlash; this.composer.render(dt);
     } else {
       c.layers.set(0); r.autoClear = true; this.perf.pass('world', () => r.render(this.scene, c));
-      const bg = this.scene.background; this.scene.background = null;
-      c.layers.set(1); r.autoClear = false; r.clearDepth(); r.render(this.scene, c); c.layers.set(0); this.scene.background = bg;
+      r.autoClear = false; r.clearDepth(); this.hands3.render(r, () => r.render(this.hands3, c)); // t297
     }
     } finally { this.groundLod.restore(); }
   }

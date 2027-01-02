@@ -7,6 +7,10 @@ import * as THREE from 'three';
 /** How far the view may turn / the eye may move before the lists are packed again; the view is widened by as much. */
 const TURN = (4 * Math.PI) / 180, MOVE = 0.8, SLACK = 1;
 
+/** t297: three.js draws what is see-through and two-sided twice, back and front, and looks its shader up anew both times. For flat things that give off
+ * their own colour (glows, marks, banners) the two drawings are the same picture: once is enough. */
+function onePass(o: THREE.Object3D) { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (!m) return; for (const q of Array.isArray(m) ? m : [m]) if (q.transparent && q.side === THREE.DoubleSide && !q.forceSinglePass && ((q as THREE.MeshBasicMaterial).isMeshBasicMaterial || /glass/.test(q.name))) q.forceSinglePass = true; }
+
 export type Sees = (x: number, y: number, z: number, r: number) => boolean;
 /** Something with a list of its own that wants to be packed for the view (`userData.viewSrc`). */
 export interface ViewList { readonly mesh: { count: number }; readonly n: number; dirty: boolean; kept: boolean; pack(see?: Sees, cam?: THREE.PerspectiveCamera): void }
@@ -37,7 +41,7 @@ export class ViewCull {
   /** `mirror`: the sea's height while it mirrors things: those whose mirror image is in view stay. Call it right before the frame is drawn. */
   update(scene: THREE.Object3D, cam: THREE.PerspectiveCamera, mirror: number | null, parts: (ViewParts | null | undefined)[]) {
     cam.updateMatrixWorld(); this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const q of parts) q?.view(this.enabled ? (b) => this.fr.intersectsBox(b) : () => true);
-    if (this.look-- <= 0) { this.look = 90; this.list = []; scene.traverse((o) => { const s = o.userData.viewSrc as ViewList | undefined; if (s) { s.kept = s.dirty = true; this.list.push(s); } }); }
+    if (this.look-- <= 0) { this.look = 90; this.list = []; scene.traverse((o) => { onePass(o); const s = o.userData.viewSrc as ViewList | undefined; if (s) { s.kept = s.dirty = true; this.list.push(s); } }); }
     cam.getWorldPosition(this.p); cam.getWorldDirection(this.d); const zoom = cam.projectionMatrix.elements[0] + cam.projectionMatrix.elements[5] * 7, moved = this.at.distanceTo(this.p) > MOVE || this.dir.dot(this.d) < Math.cos(TURN) || zoom !== this.zoom || mirror !== this.level;
     if (!moved && !this.list.some((s) => s.dirty)) return; if (moved) { this.at.copy(this.p); this.dir.copy(this.d); this.zoom = zoom; this.level = mirror; this.fr.planes.slice(0, 4).forEach((q, i) => this.e.set([q.normal.x, q.normal.y, q.normal.z, q.constant], i * 4)); }
     const e = this.e, { x: X, y: Y, z: Z } = this.at, turn = Math.sin(TURN) * 1.5, inside = (x: number, y: number, z: number, r: number) => { for (let i = 0; i < 16; i += 4) if (e[i] * x + e[i + 1] * y + e[i + 2] * z + e[i + 3] < -r) return false; return true; };
