@@ -21,7 +21,7 @@ const W = (dx: number, dz: number, len: number, amp: number, q = 0.55): Wave => 
 export const OCEAN_PRESET = {
   morro: { deep: 0x031a2e, mid: 0x0a3a5a, shallow: 0x15646e, alphaShallow: 0.74, foam: 1.0, breakW: 26, bandLen: 9, bandSpeed: 0.11, cliff: 1.0, caps: 0.55, detail: 0.55,
     waves: [W(-1, 0.25, 78, 0.38), W(-1, -0.2, 47, 0.24), W(-0.8, 0.6, 27, 0.13), W(-0.66, -0.75, 16, 0.07), W(-1, 0.1, 10.5, 0.035)] },
-  cabras: { deep: 0x0b4f6c, mid: 0x147f93, shallow: 0x3cc6bd, alphaShallow: 0.5, foam: 0.9, breakW: 12, bandLen: 5.5, bandSpeed: 0.15, cliff: 0.35, caps: 0.18, detail: 0.42,
+  cabras: { deep: 0x0a4a72, mid: 0x138a9c, shallow: 0x4fd0c0, alphaShallow: 0.5, foam: 0.9, breakW: 12, bandLen: 5.5, bandSpeed: 0.15, cliff: 0.35, caps: 0.18, detail: 0.42,
     waves: [W(-0.3, 1, 52, 0.15), W(0.25, 1, 31, 0.1), W(-0.65, 0.76, 19, 0.06), W(0.8, 0.6, 12, 0.035), W(0, 1, 8, 0.018)] },
 };
 const NW = 5, DEPTH_MAX = 4.5, DIST_MAX = 48, G = 9.81;
@@ -63,6 +63,9 @@ const VERT = /* glsl */`
 attribute float aSp;
 uniform float uTime, uAmp; uniform vec4 uWave[${NW}]; uniform vec4 uWave2[${NW}]; uniform sampler2D uShore; uniform vec4 uMap;
 varying vec3 vW; varying vec3 vN; varying float vCrest; varying vec2 vShoreUv;
+#ifdef OCEAN_CLEAR
+varying float vSwash;
+#endif
 void main() {
   vec3 p = position; vec4 wp0 = modelMatrix * vec4(p, 1.0);
   vec2 suv = (wp0.xz - uMap.xy) / uMap.zw; vShoreUv = suv;
@@ -79,6 +82,9 @@ void main() {
     n.x -= w.x * w.z * a * c; n.z -= w.y * w.z * a * c; n.y -= w2.y * w.z * a * s;
     crest += a * s; tot += w.w * att * fade;
   }
+#ifdef OCEAN_CLEAR
+  vSwash = uAmp * 0.075 * sin(uTime * 0.75 + 1.7 * sin(wp0.x * 0.11) + 1.3 * sin(wp0.z * 0.13)) * (1.0 - smoothstep(0.4, 2.2, depth)) * inside; d.y += vSwash; // t300: the sea runs up the beach and back
+#endif
   p += d; vCrest = crest / tot; vN = normalize(n);
   vec4 wp = modelMatrix * vec4(p, 1.0); vW = wp.xyz;
   vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
@@ -94,10 +100,16 @@ uniform sampler2D uMirror; uniform mat4 uMirrorM; uniform float uMirrorK;
 #endif
 uniform float uAlphaShallow, uFoam, uBreakW, uBandLen, uBandSpeed, uCliff, uCaps, uDetail;
 varying vec3 vW; varying vec3 vN; varying float vCrest; varying vec2 vShoreUv;
+#ifdef OCEAN_CLEAR
+varying float vSwash;
+#endif
 void main() {
   vec2 eUv = min(vShoreUv, 1.0 - vShoreUv) * uMap.zw; float inside = smoothstep(0.0, 24.0, min(eUv.x, eUv.y)); // (fades out: a hard edge drew a straight line in the sea where the map ends)
   vec4 sh = texture2D(uShore, clamp(vShoreUv, 0.0, 1.0));
   float depth = mix(1.0, sh.r, inside) * ${DEPTH_MAX.toFixed(1)}, dist = mix(1.0, sh.g, inside) * ${DIST_MAX.toFixed(1)};
+#ifdef OCEAN_CLEAR
+  float wd = mix(1.0, sh.b * 2.0 - 1.0, inside); wd = mix(wd, depth, smoothstep(0.6, 0.9, wd)) + vSwash; depth = max(wd, 0.0); dist = mix(max(wd, 0.0) * 5.0, dist, smoothstep(2.5, 6.0, dist)); // (signed, so the waterline runs smoothly between the samples)
+#endif
   float camD = distance(cameraPosition, vW), lodF = 1.0 / (1.0 + camD / 90.0);
   vec2 uv = vW.xz;
   vec3 n1 = texture2D(uNorm, uv / 9.0 + uTime * vec2(0.021, 0.013)).xyz * 2.0 - 1.0;
@@ -120,6 +132,13 @@ void main() {
 #endif
   float sh01 = smoothstep(0.2, 4.0, depth);
   vec3 body = mix(uShallow, mix(uMid, uDeep, smoothstep(0.35, 1.0, ndv)), sh01);
+#ifdef OCEAN_CLEAR
+  // t300: clear Caribbean water. Over pale sand it goes from glass through turquoise to blue with the way the light has to go, darker over patches of seagrass
+  float path = depth * (0.65 + 0.35 / max(ndv, 0.3)), wide = texture2D(uNoise, uv / 210.0 + 0.13).r, grass = smoothstep(0.5, 0.62, texture2D(uNoise, uv / 74.0).r + (wide - 0.5) * 0.5) * smoothstep(0.9, 2.4, depth);
+  float off = smoothstep(3.0, 46.0, dist + (wide - 0.5) * 26.0);
+  body = mix(mix(uShallow, uMid, 1.0 - exp(-path * 0.42)), mix(uMid, uDeep, 0.35 + 0.65 * smoothstep(0.2, 0.9, ndv)), off);
+  body *= 1.0 - vec3(0.42, 0.26, 0.2) * grass * (1.0 - 0.75 * off) * inside; body *= 0.9 + 0.2 * wide;
+#endif
   body += uMid * max(vCrest, 0.0) * 0.35 * max(dot(-V, uSun) * 0.5 + 0.5, 0.0); // light through the crests
   vec3 col = mix(body, sky * 0.8, fres * 0.62);
   col += uSunCol * (pow(sd, 900.0) * 30.0 + pow(sd, 90.0) * 1.2 + pow(sd, 14.0) * 0.05);
@@ -130,6 +149,10 @@ void main() {
   float sw = 1.3 + 1.4 * nz + 0.9 * sin(uTime * 0.75 + nz * 5.0); // swash line runs up and back
   float contact = (1.0 - smoothstep(sw * 0.45, sw, dist)) * (0.55 + 0.45 * brk);
   float edge = smoothstep(0.03, 0.14, depth) * (1.0 - smoothstep(0.28, 0.5 + 0.35 * nz + 0.12 * sin(uTime * 0.75 + nz * 5.0), depth)) * (1.0 - smoothstep(3.0, 8.0, dist)) * (0.45 + 0.55 * brk); // visible edge of flat shallows
+#ifdef OCEAN_CLEAR
+  float lip = smoothstep(0.0, 0.012, wd) * (1.0 - smoothstep(0.03, 0.075 + 0.06 * nz, wd)); // the bright lip of the swash, and the torn lace it leaves behind
+  contact = lip * (0.6 + 0.4 * brk) + 0.75 * brk * smoothstep(0.02, 0.07, wd) * (1.0 - smoothstep(0.1, 0.2 + 0.5 * nz, wd)); edge = 0.0;
+#endif
   float ph = fract(dist / uBandLen + uTime * uBandSpeed + nz * 0.8);
   float band = smoothstep(0.72, 0.96, ph) * (1.0 - smoothstep(0.96, 1.0, ph)) * zone * brk;
   float wash = (1.0 - smoothstep(0.0, 2.5, dist)) * (0.55 + 0.45 * sin(uTime * 1.1 + nz * 9.0)) * smoothstep(0.25, 0.6, nz2);
@@ -145,8 +168,17 @@ void main() {
   foam *= 0.35 + 0.85 * smoothstep(0.3, 0.62, lace + foam * 0.25);
 #endif
   foam = clamp(foam, 0.0, 1.0);
+#if defined( OCEAN_CLEAR ) && ! defined( OCEAN_LOW )
+  { // light dancing on the sand
+    float ca = 1.0 - abs(texture2D(uNoise, uv / 5.2 + uTime * vec2(0.011, 0.007) + n1.xy * 0.02).r * 2.0 - 1.0), cb = 1.0 - abs(texture2D(uNoise, uv / 4.1 - uTime * vec2(0.008, 0.012)).g * 2.0 - 1.0);
+    col += uShallow * uSunCol * pow(min(ca, cb), 9.0) * 0.55 * smoothstep(0.05, 0.35, depth) * exp(-depth * 0.8) * (1.0 - fres) * smoothstep(70.0, 20.0, camD) * max(uSun.y, 0.0);
+  }
+#endif
   col = mix(col, uFoamCol * (0.85 + 0.15 * N.y), foam);
   float alpha = mix(uAlphaShallow, 0.97, smoothstep(0.15, 2.6, depth));
+#ifdef OCEAN_CLEAR
+  alpha = 1.0 - exp(-path * 2.1); alpha = mix(alpha, 1.0, smoothstep(0.7, 1.2, depth)) * smoothstep(-0.005, 0.02, wd); fres *= smoothstep(0.0, 0.1, wd); // nothing of the sea bed shows through where it ends (1.85 m down)
+#endif
   alpha = max(max(alpha, fres), foam);
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
@@ -207,7 +239,7 @@ export class Ocean {
     if (!first && mode === this.info.mode) return;
     if (!first) { const old = [this.whole, ...this.tiles.map((t) => t.mesh.geometry)]; this.mesh.geometry = this.whole = oceanGeo(this.size, this.sizes[mode], Math.max(this.mapW, this.mapD) * 0.5 + 45, 0.75); this.cut(); for (const g of old) g.dispose(); }
     const low = mode === 'low';
-    const mir = !low && this.mat.defines.OCEAN_MIRROR; this.mat.defines = low ? { OCEAN_LOW: 1 } : mir ? { OCEAN_MIRROR: 1 } : {}; this.mat.needsUpdate = true;
+    const mir = !low && this.mat.defines.OCEAN_MIRROR; this.mat.defines = { ...(this.kind === 'cabras' ? { OCEAN_CLEAR: 1 } : {}), ...(low ? { OCEAN_LOW: 1 } : mir ? { OCEAN_MIRROR: 1 } : {}) }; this.mat.needsUpdate = true;
     this.mat.uniforms.uAmp.value = low ? 0 : 1;
     this.info.mode = mode; this.info.grid = this.sizes[mode]; this.info.verts = this.mesh.geometry.attributes.position.count;
     this.info.waves = low ? 0 : this.preset.waves.length; this.info.amp = low ? 0 : +this.preset.waves.reduce((s, w) => s + w.amp, 0).toFixed(3);
@@ -217,9 +249,11 @@ export class Ocean {
     const { gw, gh, cell } = this, n = gw * gh, depth = new Float32Array(n), dL = new Float32Array(n), dW = this.distW, BIG = 1e6;
     for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const k = j * gw + i, d = this.level - ground(Math.min(this.mapW, i * cell), Math.min(this.mapD, j * cell)); depth[k] = d; dL[k] = d <= 0 ? 0 : BIG; dW[k] = d > 0 ? 0 : BIG; }
     chamfer(dL, gw, gh, cell); chamfer(dW, gw, gh, cell);
+    // t300: off the lidar window the 3 m terrain is a flat shelf with straight edges (0.8 m down, then 4 m): under water the bed always falls away from the land
+    if (this.kind === 'cabras') for (let k = 0; k < n; k++) if (depth[k] > 0) depth[k] = Math.max(depth[k], dL[k] * 0.16);
     const px = this.shoreTex.image.data as Uint8Array; let shore = 0, foam = 0;
     for (let k = 0; k < n; k++) {
-      px[k * 4] = Math.round(Math.max(0, Math.min(1, depth[k] / DEPTH_MAX)) * 255); px[k * 4 + 1] = Math.round(Math.min(1, dL[k] / DIST_MAX) * 255); px[k * 4 + 2] = 0; px[k * 4 + 3] = 255;
+      px[k * 4] = Math.round(Math.max(0, Math.min(1, depth[k] / DEPTH_MAX)) * 255); px[k * 4 + 1] = Math.round(Math.min(1, dL[k] / DIST_MAX) * 255); px[k * 4 + 2] = Math.round(Math.max(0, Math.min(1, depth[k] * 0.5 + 0.5)) * 255); /* signed, +-1 m */ px[k * 4 + 3] = 255;
       if (depth[k] > 0 && dL[k] <= cell * 1.5) shore++;
       if (depth[k] > 0 && dL[k] < this.preset.breakW) foam++;
     }

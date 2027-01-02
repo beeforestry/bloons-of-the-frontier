@@ -23,6 +23,7 @@ export const groundTime = { value: 0 };
 export const WET = {
   on: { value: 1 }, sea: { value: 0 }, time: { value: 0 }, reach: { value: 6 }, bandH: { value: 0.8 }, sprayH: { value: 5 }, algae: { value: 0 },
   sun: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(0xffe6c4) }, sky: { value: new THREE.Color(0xdde4df) }, gloss: { value: 1 },
+  /** t300: how far dry sand by the water is bleached to a pale beach (Isla de Cabras) */ beach: { value: 0 },
 };
 
 /** t251 after the rain: puddles on level ground that mirror the photographed sky (`rain` 0..1 = how much is left standing), damp earth round them.
@@ -97,7 +98,7 @@ export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: num
     for (const n of NAMES) { const src = opts.war ? WAR[n] : n; if (!ms) sh.uniforms['t_' + n] = { value: tx[src] }; sh.uniforms['m_' + n] = { value: new THREE.Vector3(...MEAN[src]) }; }
     if (!ms) Object.assign(sh.uniforms, ntUniforms()); sh.uniforms.t_wn = { value: tx.water_n }; sh.uniforms.uTime = groundTime; sh.uniforms.uStone = { value: opts.stone ?? 0.6 };
     if (opts.wet) {
-      Object.assign(sh.uniforms, { uWetOn: WET.on, uSea: WET.sea, uWetT: WET.time, uWetReach: WET.reach, uWetBand: WET.bandH, uWetSpray: WET.sprayH, uWetAlgae: WET.algae, uWetSun: WET.sun, uWetSunCol: WET.sunCol, uWetSky: WET.sky, uWetGloss: WET.gloss });
+      Object.assign(sh.uniforms, { uWetOn: WET.on, uSea: WET.sea, uWetT: WET.time, uWetReach: WET.reach, uWetBand: WET.bandH, uWetSpray: WET.sprayH, uWetAlgae: WET.algae, uWetSun: WET.sun, uWetSunCol: WET.sunCol, uWetSky: WET.sky, uWetGloss: WET.gloss, uBeach: WET.beach });
       sh.defines = { ...(sh.defines ?? {}), GWET: 1, ...(PUD.on ? { GPUD: 1 } : {}), ...(PUD.on && PUD.ssr ? { GPUDA: 1 } : {}) };
       if (PUD.on) Object.assign(sh.uniforms, { uRain: PUD.rain, tSkyP: PUD.sky, uSkyRot: PUD.rot, uSkyCrop: PUD.crop, uSkyCover: PUD.cover, uSkyTint: PUD.tint, uSkyHor: PUD.hor, uSkyZen: PUD.zen });
     }
@@ -108,7 +109,7 @@ export function detailGround(mat: THREE.MeshLambertMaterial, opts: { stone?: num
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vGW; varying float vGNy; varying vec3 vGN; ${decl}${tier ? `\n#define GRICH ${tier}` : ''}${NT_GLSL}${ms ? msGlsl(false) : ''}${tier ? GROUND_GLSL : ''}\nuniform sampler2D t_wn; uniform float uTime; uniform float uStone;
 #ifdef GWET
-varying vec2 vWet; uniform float uWetOn, uSea, uWetT, uWetReach, uWetBand, uWetSpray, uWetAlgae, uWetGloss; uniform vec3 uWetSun, uWetSunCol, uWetSky;
+varying vec2 vWet; uniform float uWetOn, uSea, uWetT, uWetReach, uWetBand, uWetSpray, uWetAlgae, uWetGloss, uBeach; uniform vec3 uWetSun, uWetSunCol, uWetSky;
 #endif
 #ifdef GPUD
 float gPud = 0.0; uniform sampler2D tSkyP; uniform float uRain, uSkyRot, uSkyCrop, uSkyCover; uniform vec3 uSkyTint, uSkyHor, uSkyZen;
@@ -168,6 +169,8 @@ ${ms && tier ? PUD_GLSL.replace('//#mud', MS_MUD) : PUD_GLSL}
   float spr = vWet.y * (1.0 - smoothstep(uWetSpray * 0.3, uWetSpray * streak, hS)) * smoothstep(-1.2, -0.2, hS);
   float wet = clamp(max(band, smoothstep(0.05, 0.6, spr)), 0.0, 1.0) * uWetOn;
 ${ms && tier ? MS_SWASH : ''}
+  if (uBeach > 0.0) { float sand = smoothstep(0.02, 0.09, diffuseColor.r - diffuseColor.b) * smoothstep(0.0, 0.03, diffuseColor.r - diffuseColor.g) * smoothstep(0.8, 0.94, vGNy) * (1.0 - smoothstep(7.0, 15.0, vWet.x + nzw * 4.0)) * uBeach, lb = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, lb * vec3(1.17, 0.98, 0.72), 0.6) * 1.75 + 0.02, sand); }
   if (wet > 0.002) {
     float lw = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     vec3 wc = mix(vec3(lw), diffuseColor.rgb, 1.3) * 0.46;

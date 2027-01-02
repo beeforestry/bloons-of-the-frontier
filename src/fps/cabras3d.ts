@@ -35,9 +35,23 @@ export function loadCabras(): Promise<CabrasGrid> {
     const n = CABRAS.cols * CABRAS.rows, q = new Uint16Array(buf, 0, n), h = new Float32Array(n);
     for (let i = 0; i < n; i++) h[i] = q[i] / 100 + CABRAS.off;
     const fl = new Uint8Array(buf, n * 3, n); dropSpecks(fl, 5, 260);
-    const cls = new Uint8Array(buf, n * 2, n), walk = h.slice(); sinkFort(h, cls, fl); paveSlabs(fl);
+    const cls = new Uint8Array(buf, n * 2, n), walk = h.slice(); slopeShore(h, walk, cls, fl); sinkFort(h, cls, fl); paveSlabs(fl);
     return { h, cls, fl, walk };
   }));
+}
+/** t300: the lidar stops at the waterline and the sea bed was joined to it half a metre lower: a little cliff in half-metre saw teeth all round the
+ *  island. Within a few metres of the water sand and lawn now slope into the sea; built ground, riprap and the fort keep their heights. */
+function slopeShore(h: Float32Array, walk: Float32Array, cls: Uint8Array, fl: Uint8Array) {
+  const { cols: C, rows: R } = CABRAS, n = C * R, SEA = 0.35, FAR = 7, near = new Uint8Array(n).fill(FAR), m = new Float32Array(n), t = new Float32Array(n), rad = 3;
+  for (let j = 1; j < R; j++) for (let i = 1; i < C; i++) { const k = j * C + i, wet = h[k] < SEA; if (wet !== h[k - 1] < SEA) near[k] = near[k - 1] = 0; if (wet !== h[k - C] < SEA) near[k] = near[k - C] = 0; }
+  for (let j = 1; j < R - 1; j++) for (let i = 1; i < C - 1; i++) { const k = j * C + i; near[k] = Math.min(near[k], near[k - 1] + 1, near[k - C] + 1); } // cells to the waterline
+  for (let j = R - 2; j > 0; j--) for (let i = C - 2; i > 0; i--) { const k = j * C + i; near[k] = Math.min(near[k], near[k + 1] + 1, near[k + C] + 1); }
+  for (let k = 0; k < n; k++) m[k] = Math.max(-1, Math.min(1.1, h[k]));
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < R; j++) for (let i = rad; i < C - rad; i++) { const k = j * C + i; if (near[k] > FAR - 1 && !(near[k - rad] < FAR || near[k + rad] < FAR)) { t[k] = m[k]; continue; } let a = 0; for (let d = -rad; d <= rad; d++) a += m[k + d]; t[k] = a / (2 * rad + 1); }
+    for (let j = rad; j < R - rad; j++) for (let i = rad; i < C - rad; i++) { const k = j * C + i; if (near[k] >= FAR) continue; let a = 0; for (let d = -rad; d <= rad; d++) a += t[k + d * C]; m[k] = a / (2 * rad + 1); }
+  }
+  for (let k = 0; k < n; k++) { if (near[k] >= FAR || cls[k] || (fl[k] !== 0 && fl[k] !== 3)) continue; const w = near[k] < 3 ? 1 : (FAR - near[k]) / (FAR - 2), v = h[k] + (m[k] - h[k]) * w; h[k] = v; walk[k] = v; }
 }
 /** t213: under the park pavilions the floor counts as paved, so no lawn blades grow up through their slabs. */
 function paveSlabs(fl: Uint8Array) {

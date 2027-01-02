@@ -1060,7 +1060,7 @@ export class Possess {
     ocean.setShore((xm, zm) => groundH(g.map, xm / S, zm / S)); scene.add(ocean.mesh); this.ocean = ocean; this.vm.ocean = ocean.info;
     // 2026-11-25 wet shore: per-map wet band / spray-soak heights (El Morro: tall Atlantic spray + algae film; Cabras: wet sand)
     const mo = ocean.kind === 'morro';
-    WET.on.value = 1; WET.sea.value = T.water; WET.time.value = 0; WET.reach.value = mo ? 7 : 9; WET.bandH.value = mo ? 1.2 : 0.75; WET.sprayH.value = mo ? 5.5 : 1.5; WET.algae.value = mo ? 1 : 0.25;
+    WET.on.value = 1; WET.sea.value = T.water; WET.time.value = 0; WET.reach.value = mo ? 7 : 9; WET.bandH.value = mo ? 1.2 : 0.75; WET.sprayH.value = mo ? 5.5 : 1.5; WET.algae.value = mo ? 1 : 0.25; WET.beach.value = mo ? 0 : 1;
     WET.sun.value.copy(this.sunDir).normalize(); WET.sunCol.value.set(this.isWar ? 0xffb878 : lk?.glint ?? 0xffe6c4); WET.sky.value.set(this.isWar ? 0x9b9387 : lk?.hor ?? 0xdde4df); WET.gloss.value = this.isWar ? 0.7 : 1; if (g.light === 'night') { WET.sunCol.value.set(0x8fa6d8); WET.sky.value.set(0x26344f); } // (wet rock used to shine with noon's sky at night)
     this.vm.wet = { on: 1, meshes: 0, verts: 0, band: 0, soaked: 0, tall: 0, bakes: 0, ms: 0 }; this.bakeWet(floor);
     const spray = new Spray(ocean, ocean.kind, this.isWar); scene.add(spray.points); this.spray = spray; if (lk) { const u = (spray.points.material as THREE.ShaderMaterial).uniforms; u.uCol.value.setHex(lk.foam); u.uShade.value.setHex(lk.mist); } this.vm.spray = spray.info;
