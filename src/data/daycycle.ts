@@ -31,8 +31,8 @@ export function nightness(u: number): number {
 }
 /** Visual darkness only: dawn brightens before sunrise. nightness() still controls spawning and other gameplay. */
 export function visualNightness(u: number): number {
-  if (u >= 0.9) return 1 - sm(0.9, 1.06, u);
-  if (u < 0.06) return 1 - sm(0.9, 1.06, u + 1);
+  // The gameplay curve drops back to full night at sunrise (u = 0). The picture instead keeps brightening through it.
+  if (u >= 0.88) return 1 - sm(0.88, 1.0, u);
   if (u < 0.1) return 0;
   return nightness(u);
 }
