@@ -1,7 +1,7 @@
 """t80: El Morro first-person accuracy pass — fort walls + flora placement from the SAME public data the map already uses.
   * Elevation: USGS 3DEP 1 m lidar DEM (public domain), resampled by morro_real.py fetch -> CACHE/dem_map.npy (0.5 m grid on the
     552 x 372 m map frame; sample (j, i) centre = game px ((i + .5) * 4, (j + .5) * 4) on the 4416 x 2976 map, 0.125 m/px).
-  * Imagery: NOAA NGS Hurricane Maria 2017 (CC0 / US PD) = public/assets/maps/morro/ground2.jpg (0.25 m/px), used to tell masonry
+  * Imagery: NOAA NGS Hurricane Maria 2017 (CC0 / US PD) = public/assets/maps/morro/ground3.jpg (0.25 m/px), used to tell masonry
     (tan / ochre / terracotta) from lawn and sea, and to place the scrub thickets / long grass that are actually in the photo.
 Outputs
   public/assets/maps/morro/fort3d.dat  gzip(uint16 heights (cm above -5 m) + uint8 class (0 ground, 1 masonry, 2 masonry wall-top / parapet)
@@ -43,7 +43,7 @@ def poly_mask(polys, W, H, scale):
 def build():
     h = np.load(f'{CACHE}/dem_map.npy').astype(np.float32)          # (744, 1104) 0.5 m
     Hs, Ws = h.shape
-    photo = np.asarray(Image.open('public/assets/maps/morro/ground2.jpg').convert('RGB')).astype(np.float32)
+    photo = np.asarray(Image.open('public/assets/maps/morro/ground3.jpg').convert('RGB')).astype(np.float32)
     ph = photo.reshape(Hs, 2, Ws, 2, 3).mean((1, 3))                 # photo on the DEM grid
     r, g, b = ph[..., 0], ph[..., 1], ph[..., 2]; lum = ph.mean(-1)
     green = (g > r * 1.03) & (g > b * 1.08)

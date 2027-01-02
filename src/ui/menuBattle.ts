@@ -1,5 +1,5 @@
 // The fight at El Morro in the menu's picture: the garrison's shots, shells on the bosses, flak round the dragon, and the Anti-Tank Trooper's rockets.
-// Places are fractions of the picture bay3.webp (art_src/menu/coast.py writes them next to its render). Only to look at; drawn on one small canvas.
+// Places are fractions of the picture bay4.webp (art_src/menu/coast.py writes them next to its render). Only to look at; drawn on one small canvas.
 type P = readonly [number, number];
 const RIFLES: readonly P[] = [[.4572, .5627], [.4750, .5605], [.5284, .5564], [.2720, .5585], [.5789, .5679], [.5221, .6559], [.5645, .6562], [.6223, .6571], [.6662, .6600], [.3844, .5566], [.4267, .5621], [.3351, .5590], [.3622, .4497]];
 const BUGS: readonly P[] = [[.5234, .7705], [.6403, .7720], [.4009, .7721], [.3920, .6601], [.6439, .7242], [.5047, .6095], [.1862, .5331], [.3211, .7450]]; // the two bosses on the walls and the one in the left of the bay too

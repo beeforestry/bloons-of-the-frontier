@@ -29,11 +29,23 @@ def tier(P, z0, z1, m, batter=.13, merlon=2.6, gap=1.1, h=1.7):
     return T
 def garita(x, y, z, s=1.0): # a sentry box hanging off a corner
     c = V((x, y, z)); lathe(c, [(-4.6 * s, 0.1), (-3.2 * s, .7 * s), (-1.6 * s, 1.25 * s), (-.2 * s, 1.55 * s), (0, 1.75 * s), (.3 * s, 1.75 * s), (.35 * s, 1.35 * s), (4.0 * s, 1.35 * s), (4.05 * s, 1.75 * s), (4.4 * s, 1.75 * s), (4.5 * s, 1.5 * s), (5.3 * s, 1.25 * s), (6.0 * s, .7 * s), (6.3 * s, .2 * s), (6.5 * s, .35 * s), (6.9 * s, .3 * s), (7.1 * s, 0)], ST, 'Z', 28); [box(c + V((1.25 * s * math.cos(a), 1.25 * s * math.sin(a), 2.3 * s)), (.5 * s, .5 * s, 1.5 * s), plain('slit', '#241a12', .9), 0, (0, 0, a)) for a in (-1.2, -2.3, -.2)]
-def faro(x, y, z, s=1.0): # the lighthouse
-    c = V((x, y, z)); box(c + V((0, 0, 2.6 * s)), (8 * s, 8 * s, 5.2 * s), ST, .2); box(c + V((0, 0, 5.3 * s)), (8.8 * s, 8.8 * s, .7 * s), ST2, .1); W_, B_ = plain('white', '#f6efe2', .7), plain('band', '#38424a', .7); r = lambda t: (2.75 - .8 * t) * s
-    for i in range(5): t0, t1 = i / 5, (i + 1) / 5; lathe(c + V((0, 0, (5.6 + 10.5 * t0) * s)), [(0, 0), (0, r(t0)), (2.1 * s, r(t1)), (2.1 * s, 0)], W_ if i % 2 == 0 else B_, 'Z', 32)
-    z2 = 16.1 * s; lathe(c + V((0, 0, z2)), [(0, 0), (0, 2.7 * s), (.4 * s, 2.7 * s), (.4 * s, 1.5 * s), (.5 * s, 1.4 * s)], B_, 'Z', 32); lathe(c + V((0, 0, z2 + .4 * s)), [(0, 1.35 * s), (2.2 * s, 1.35 * s)], glow('lampglass', '#ffd98a', '#fff6d0', 2.2), 'Z', 24); [limb([c + V((1.38 * s * math.cos(a), 1.38 * s * math.sin(a), z2 + .4 * s)), c + V((1.38 * s * math.cos(a), 1.38 * s * math.sin(a), z2 + 2.6 * s))], [.07 * s] * 2, B_, 6, 1) for a in np.linspace(0, math.tau, 13)]
-    lathe(c + V((0, 0, z2 + 2.6 * s)), [(0, 1.75 * s), (.25 * s, 1.7 * s), (1.0 * s, 1.0 * s), (1.5 * s, .3 * s), (1.9 * s, .12 * s), (2.5 * s, 0)], B_, 'Z', 28)
+def faro(x, y, z, s=1.0, turn=-28): # the real lighthouse: grey brick, white cornices and turrets, black lantern (the game's own model, src/fps/faro.ts)
+    t = NT('brick'); p_ = t.nd('ShaderNodeSeparateXYZ'); t.l.new(t.geo.outputs['Position'], p_.inputs[0]); row = t.math('ABSOLUTE', t.math('SUBTRACT', t.math('FRACT', t.math('MULTIPLY', p_.outputs[2], 2.2 / s)), .5))
+    c = t.mix(t.ramp(t.noise(.5, 5, .6), .3, .7), lin('#7d8689'), lin('#949c9d')); c = t.mix(t.math('MULTIPLY', t.ramp(row, .36, .5), .30), c, lin('#4c5356')); c = t.mix(t.math('MULTIPLY', t.math('SUBTRACT', 1.0, t.ramp(t.ao(2.0), .25, .95)), .6), c, lin('#3a4043'))
+    M = {'foot': ST, 'brick': t.done(c, .85, 0, [], spec=.2), 'white': plain('faro_white', '#f7f2e8', .7), 'shutter': plain('faro_shut', '#22282c', .7), 'dark': plain('faro_dark', '#14181b', .7), 'iron': plain('faro_iron', '#23282b', .5), 'glass': glow('lampglass', '#ffd98a', '#fff6d0', 2.2), 'dome': plain('faro_dome', '#3b3a33', .6)}
+    vs, g = [], {}; k = None; a = math.radians(turn); ca, sa = math.cos(a), math.sin(a)
+    for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'faro.obj')):
+        q = l.split()
+        if q[0] == 'v': u, h, w = map(float, q[1:]); w = -w; vs.append(V((x + (u * ca - w * sa) * s, y + (u * sa + w * ca) * s, z + h * s)))
+        elif q[0] == 'g': k = g.setdefault(q[1], [])
+        elif q[0] == 'f': k.append([int(i) - 1 for i in q[1:]])
+    for n, F in g.items():
+        bm = bmesh.new(); at = {}
+        for f in F:
+            for i in f: at[i] = at.get(i) or bm.verts.new(vs[i])
+            try: bm.faces.new([at[i] for i in f])
+            except ValueError: pass
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); parts._add(bm, 'faro', M[n])
 # the headland
 def land():
     X, Y = np.linspace(-190, 60, 300), np.linspace(-22, 150, 190); bm = bmesh.new(); G = []
@@ -48,7 +60,7 @@ def land():
     for i in range(190): t = R.random(); x = -150 + 196 * t; y = -15 - 5 * mn.fractal(V((x * .035, 0, 7)), 1, 2, 4) + R.normal(0, 1.6) if x < 30 else R.uniform(-10, 50); x = x if x < 30 else 47 - 1.05 * max(0, abs(y - 26) - 10) + R.normal(0, 2); s = R.uniform(.8, 2.8); boulder((x, y, R.uniform(-.4, .6)), (s * 1.4, s, s * .9), RK, i, 8)
 land()
 tier([(-8, 2), (20, -3), (38, 14), (39, 30), (24, 44), (-10, 44)], 2, 12.5, ST2); tier([(-62, 2), (-34, -6), (-20, 4), (3, 0), (17, 17), (10, 46), (-62, 46)], 6, 25, ST); tier([(-190, 12), (-118, 12), (-104, 2), (-80, 4), (-70, 14), (-44, 12), (-28, 4), (-14, 20), (-22, 60), (-190, 60)], 16, 41, ST2); tier([(-96, 22), (-62, 20), (-46, 26), (-46, 50), (-96, 50)], 38, 49, ST)
-garita(38.2, 15, 13.2, .95); garita(2.2, 1.6, 25.8, 1.0); garita(-28.5, 7.0, 42, 1.1); garita(-103, 5, 42, 1.1); garita(-34, -3.6, 25.8, .9); faro(-60, 36, 49, 1.05)
+garita(38.2, 15, 13.2, .95); garita(2.2, 1.6, 25.8, 1.0); garita(-28.5, 7.0, 42, 1.1); garita(-103, 5, 42, 1.1); garita(-34, -3.6, 25.8, .9); faro(-60, 36, 49, 1.3)
 for x, y, z in ((-85, 30, 49), (-37, 30, 41.5)): limb([(x, y, z), (x, y, z + 13)], [.14, .08], plain('pole', '#e9e4d8'), 6, 1); leaf([(x + .1, y, z + 11.6), (x + 1.8, y - .2, z + 11.9), (x + 3.6, y + .2, z + 11.4), (x + 5.4, y, z + 11.8)], [(0, 0, 1.15)] * 4, plain('flag' + str(x), '#d8442f' if x < -50 else '#f0b638', .8), .03)
 def tree(c, s, seed): R = np.random.default_rng(seed); [lump(V(c) + V((R.normal(0, .6) * s, R.normal(0, .5) * s, R.uniform(.1, .9) * s)), (s * R.uniform(.5, .9),) * 2 + (s * R.uniform(.45, .7),), M_, .35, seed + i, .5, .08, 0, 'tree', .5) for i in range(5)]
 t_ = NT('trees'); M_ = t_.done(t_.mix(t_.ramp(t_.noise(.9, 6, .7), .35, .68), lin('#3f6b2a'), lin('#8fb64a')), .9, 0, [(t_.noise(1.3, 7, .75), 1.0, .6)], spec=.2); R = np.random.default_rng(5)
@@ -122,7 +134,9 @@ for m in bpy.data.materials:
     for q in n:
         if q.type in ('AMBIENT_OCCLUSION', 'BEVEL'): q.samples = 4
 sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'; sc.view_settings.exposure = float(os.environ.get('EXP', 0)); sc.cycles.denoising_quality = 'HIGH'; sc.cycles.denoising_prefilter = 'ACCURATE'; sc.cycles.max_bounces = 4; sc.render.film_transparent = False
-H = round(px * 9 / 16); sc.render.resolution_x, sc.render.resolution_y = px, H; c = sc.camera; c.parent = None; c.data.type = 'PERSP'; c.data.sensor_fit = 'HORIZONTAL'; c.data.lens = 31; c.data.clip_end = 40000; c.data.shift_y = .105; c.location = (-4, -196, 13); c.rotation_euler = (math.radians(90), 0, 0); sc.render.filepath = out; bpy.ops.render.render(write_still=True)
+H = round(px * 9 / 16); sc.render.resolution_x, sc.render.resolution_y = px, H; c = sc.camera; c.parent = None; c.data.type = 'PERSP'; c.data.sensor_fit = 'HORIZONTAL'; c.data.lens = 31; c.data.clip_end = 40000; c.data.shift_y = .105; c.location = (-4, -196, 13); c.rotation_euler = (math.radians(90), 0, 0); sc.render.filepath = out
+if os.environ.get('REGION'): sc.render.use_border, sc.render.use_crop_to_border = True, False; sc.render.border_min_x, sc.render.border_min_y, sc.render.border_max_x, sc.render.border_max_y = map(float, os.environ['REGION'].split(',')) # only one corner of the picture (fractions, from the bottom left), to patch it
+bpy.ops.render.render(write_still=True); sc.render.use_border = False
 # where everybody stands in the picture (fractions of it), for the shots that src/ui/mainMenu.ts draws
 from bpy_extras.object_utils import world_to_camera_view as wcv
 import json; bpy.context.view_layer.update(); W_ = []

@@ -13,3 +13,4 @@ python3 logo.py "$O/logo.png" 1500 40
 python3 boards.py "$O/board" 820 32
 python3 pack.py "$O" ../../public/assets/menu
 # A changed picture needs a new file name (index.html, menu.css, mainMenu.ts), or browsers show old art with new code for about 10 minutes.
+# Only the lighthouse's corner again (1 minute): REGION=.235,.54,.345,.74 python3 coast.py O/coast.png 1920 32, then python3 patch.py O/coast.png old.webp new.webp. faro.obj is the game's own lighthouse (src/fps/faro.ts, light version) written out.
