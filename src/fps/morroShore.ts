@@ -53,7 +53,7 @@ export function morroShore(ground: (x: number, y: number) => number, water: numb
   }
   const rocks: THREE.InstancedMesh[] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(), tint = new THREE.Color();
   [boulderModel(11), boulderModel(23), boulderModel(37)].forEach((md, v) => {
-    const far = md.away![0][1], list = spots[v], im = new THREE.InstancedMesh(low ? far : md.lod[0], md.mat, list.length); im.name = 'shore_rocks';
+    const far = md.away![low ? 1 : 0][1], list = spots[v], im = new THREE.InstancedMesh(low ? far : md.lod[0], md.mat, list.length); im.name = 'shore_rocks';
     list.forEach(([x, y, h], i) => {
       const s = (low ? 0.85 : 0.5) + r() * (low ? 0.6 : 0.5), t = s * (0.85 + r() * 0.5); e.set((r() - 0.5) * 0.9, r() * 6.283, (r() - 0.5) * 0.9); q.setFromEuler(e);
       m.compose(p.set(x * S, h - t * (0.12 + r() * 0.16), y * S), q, sc.set(s, t, s * (0.75 + r() * 0.45))); im.setMatrixAt(i, m);
@@ -69,6 +69,7 @@ export function morroShore(ground: (x: number, y: number) => number, water: numb
 const SCRUB: P2[][] = [
   [[1970, 2310], [2140, 2300], [2260, 2450], [2340, 2450], [2450, 2400], [2480, 2500], [2400, 2590], [2160, 2710], [1800, 2720], [1820, 2580], [1800, 2420]],
   [[2470, 2320], [2540, 2260], [2590, 2220], [2700, 2230], [2830, 2170], [2920, 2150], [2880, 2250], [2730, 2350], [2600, 2400], [2540, 2470], [2460, 2370]],
+  [[1400, 2760], [1560, 2670], [1790, 2570], [1810, 2735], [2120, 2735], [1900, 2810], [1640, 2850], [1420, 2900]],
 ];
 const inside = (P: P2[], x: number, y: number) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > y !== P[j][1] > y && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 const leafTex = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d')!; let s = 31; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); c.fillStyle = '#16210d'; c.fillRect(0, 0, 256, 256);
@@ -80,7 +81,7 @@ export function scrubCarpet(ground: (x: number, y: number) => number, S: number,
   const uv = geo.attributes.uv as THREE.BufferAttribute, pos = geo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) * 0.75 + pos.getY(i) * 0.4, pos.getZ(i) * 0.75 + pos.getY(i) * 0.5);
   const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: tx, bumpMap: tx, bumpScale: 2, roughness: 0.95, metalness: 0, envMapIntensity: 0.4 }), spots.length); im.name = 'scrub';
   spots.forEach((p, i) => { const g = ground(p.x, p.y), k = 0.75 + 0.5 * Math.abs(Math.sin(i * 7.13)), w = (low ? 1.35 : 0.95) * (0.8 + 0.4 * Math.abs(Math.sin(i * 3.7))); n.set((ground(p.x - e, p.y) - ground(p.x + e, p.y)) / 2, 1, (ground(p.x, p.y - e) - ground(p.x, p.y + e)) / 2).normalize(); q.setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, p.rot));
-    m.compose(new THREE.Vector3(p.x * S, g - 0.06, p.y * S), q, new THREE.Vector3(w, 0.42 + p.h * 0.38, w)); im.setMatrixAt(i, m); im.setColorAt(i, tint.setRGB(k * (0.9 + 0.35 * Math.abs(Math.sin(p.x * 0.013 + p.y * 0.02))), k, k * 0.85)); });
+    m.compose(new THREE.Vector3(p.x * S, g - 0.06, p.y * S), q, new THREE.Vector3(w * 1.15, 0.3 + p.h * 0.34, w * 1.15)); im.setMatrixAt(i, m); im.setColorAt(i, tint.setRGB(k * 0.34 * (0.72 + 0.55 * Math.abs(Math.sin(p.x * 0.013 + p.y * 0.02))), k * 0.33, k * 0.3)); });
   im.receiveShadow = true; im.castShadow = false; const out = clusters(im, 30); im.dispose(); return out;
 }
 /** Spots for it: map px and height (m). Level ground stays open, so nothing a survivor fights over is hidden. `gap` = metres between plants. */

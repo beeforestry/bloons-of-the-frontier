@@ -34,7 +34,7 @@ const dist = (x: number, y: number, a: P2, b: P2) => { const ex = b[0] - a[0], e
 export function morroSets(f: FortGrid & { sets?: boolean; vis?: Float32Array }, S: number, low: boolean): { group: THREE.Group; faro: THREE.Group; light: number } {
   const g = new THREE.Group(); g.name = 'morro_sets'; const mg = new Merge(), h = f.h, was = h.slice(), W = (v: number) => v * S;
   const at = (x: number, y: number) => fortH({ h: was } as FortGrid, x, y) ?? 0;
-  const brick = new THREE.MeshStandardMaterial({ map: tex('mr_brick'), color: 0x9a7a62, roughness: 0.95 }), concrete = weathered(0xaaa294, tex('mr_plaster'), 0.5, 0.2);
+  const brick = new THREE.MeshStandardMaterial({ map: tex('mr_brick'), color: 0x9a7a62, roughness: 0.95 }), concrete = weathered(0x9a9f99, tex('mr_plaster'), 0.5, 0.2);
   const rust = new THREE.MeshStandardMaterial({ map: tex('mr_earth'), color: new THREE.Color().setRGB(0.5, 0.42, 0.4), roughness: 0.9, metalness: 0.2 }), rail = new THREE.MeshStandardMaterial({ color: 0x6f7b84, roughness: 0.55, metalness: 0.35 }), floor = new THREE.MeshStandardMaterial({ map: tex('mr_deck'), color: 0xb9b2a5, roughness: 0.96 });
   for (const w of WALLS) {
     for (let i = 1; i < w.pts.length; i++) {
