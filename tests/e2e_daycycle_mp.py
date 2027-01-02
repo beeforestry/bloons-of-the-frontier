@@ -78,7 +78,10 @@ def set_host(host, u):
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), headless=True,
-                          args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+                          args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+                         # Let the live HTTPS game reach this test's local relay.
+                         '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests',
+                         '--allow-insecure-localhost'])
     def context(preference):
         c = b.new_context(viewport={'width': 960, 'height': 600})
         init = f"localStorage.setItem('bof.tutorialDone','1');localStorage.setItem('bof.time','{preference}');"
@@ -117,6 +120,9 @@ with sync_playwright() as p:
                 guest.goto(link)
                 until(host, "document.querySelectorAll('.lobby-players li:not(.empty)').length === 2")
                 until(guest, "!!document.getElementById('btn-ready')")
+                if not until(guest, "!!document.getElementById('set-time')", 5000):
+                    check(False, 'guest joined the lobby: ' + str(guest.evaluate("document.getElementById('mp-status')?.textContent || ''")))
+                    raise SystemExit(1)
                 check(guest.input_value('#set-time') == start and guest.is_disabled('#set-time'), 'guest sees the host starting time and cannot change it')
                 guest.click('#btn-ready')
                 until(host, "!document.getElementById('btn-mpstart').disabled")
