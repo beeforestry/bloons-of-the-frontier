@@ -16,7 +16,7 @@ import type { Vfx3D } from './vfx3d';
 /** What the nuke needs from the picture it happens in. */
 export interface NukeStage { vfx: Vfx3D; camera: THREE.Camera; /** weak machine or phone */ low: boolean; /** the camera is thrown about: how hard (0..1) */ jolt(k: number): void; renderer: THREE.WebGLRenderer }
 /** Height of the finished cloud (m); seconds it climbs; seconds until it is gone. */
-export const CLOUD = { h: 320, rise: 13, life: 28 };
+export const CLOUD = { h: 335, rise: 13, life: 28 }, /** after this picture its skirts hide the stem */ LAST = 42;
 const sm = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, R = Math.random, TAU = Math.PI * 2;
 
 const TEX = { a: { value: null as THREE.Texture | null }, b: { value: null as THREE.Texture | null }, m: { value: null as THREE.Texture | null }, n: { value: null as THREE.Texture | null } };
@@ -27,43 +27,48 @@ export function loadNuke(low: boolean, r?: THREE.WebGLRenderer): Promise<boolean
     Object.assign(TEX.a, { value: a }); TEX.b.value = b; TEX.m.value = m; TEX.n.value = lumps(); if (r) for (const t of [a, b, m, TEX.n.value]) { try { r.initTexture(t); } catch { /* the card is away: it is sent when it is drawn */ } } return true;
   }).catch((e) => { console.warn('[nuke] pictures', e); coming = null; return false; });
 }
-/** Round heads with creases between them, repeating: what the cloud's picture is too coarse to hold when it fills the sky. */
+/** Round heads with creases between them, repeating: what the cloud's picture is too coarse to hold when it fills the sky. (The nearest of scattered points, three sizes of it.) */
 function lumps() {
-  const N = 256, im = new ImageData(N, N), g = [8, 16, 32, 64].map((c, k) => { let s = 77 + k; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647), v = Float32Array.from({ length: c * c }, r); return { c, v }; }), s1 = (t: number) => t * t * (3 - 2 * t);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let o = 0, a = 0.5, n = 0; for (const { c, v } of g) { const X = (x / N) * c, Y = (y / N) * c, i = Math.floor(X), j = Math.floor(Y), u = s1(X - i), w = s1(Y - j), q = (p: number, t: number) => v[(t % c) * c + (p % c)], f = (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - w) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * w; o += a * Math.min(1, Math.abs(f - 0.5) * 3.4); n += a; a *= 0.6; } const k = (y * N + x) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = (o / n) * 255; im.data[k + 3] = 255; }
+  const N = 256, im = new ImageData(N, N), lay = [[6, 0.5], [13, 0.32], [27, 0.18]].map(([c, a], k) => { let s = 771 + k * 97; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); return { c, a, v: Float32Array.from({ length: c * c * 2 }, r) }; }), far = (c: number, v: Float32Array, X: number, Y: number) => { const i = Math.floor(X), j = Math.floor(Y); let m = 9; for (let q = j - 1; q <= j + 1; q++) for (let p = i - 1; p <= i + 1; p++) { const k = (((q + c) % c) * c + ((p + c) % c)) * 2, x = p + v[k] - X, y = q + v[k + 1] - Y; m = Math.min(m, x * x + y * y); } return Math.sqrt(m); };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let o = 0, bx = 0, by = 0; for (const { c, a, v } of lay) { const d = Math.min(1, far(c, v, (x / N + bx) * c, (y / N + by) * c)); o += a * (1 - d * d); bx += d * 0.02; by -= d * 0.02; } const k = (y * N + x) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = Math.max(0, Math.min(1, (o - 0.35) / 0.6)) * 255; im.data[k + 3] = 255; }
   const c = document.createElement('canvas'); c.width = c.height = N; c.getContext('2d')!.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.name = 'nuke-lumps'; return t;
 }
 
 const VERT = /* glsl */`
 uniform vec3 uSun, uSunCol, uSky, uEarth, uGlow; uniform vec2 uFog; uniform vec3 uLean; uniform float uH, uSpan;
-varying vec2 vP; varying vec3 vR, vL, vU, vF, vB; varying vec2 vK;
+varying vec2 vP, vSun; varying vec3 vR, vL, vU, vF, vB; varying vec3 vK;
 vec3 amb(float up) { return mix(uEarth, uSky, up * 0.5 + 0.5); }
 void main() {
   vec3 at = modelMatrix[3].xyz, to = cameraPosition - at; to.y = 0.0; to = normalize(to + vec3(1e-4, 0.0, 0.0)); vec3 right = vec3(to.z, 0.0, -to.x), up = normalize(vec3(0.0, 1.0, 0.0) + to * uLean.x); // it turns to you, and its head comes out over you
   vP = vec2((uv.x - 0.5) * uSpan, uv.y * uSpan); vec3 w = at + (right * vP.x + up * vP.y) * uH; vec4 mv = viewMatrix * vec4(w, 1.0);
-  vec3 l = vec3(dot(uSun, right), dot(uSun, up), dot(uSun, to)), q = l * l; vR = amb(0.0); vL = vR; vU = amb(1.0); vF = amb(0.1); vB = amb(-0.8);
+  vec3 l = vec3(dot(uSun, right), dot(uSun, up), dot(uSun, to)), q = l * l; vSun = l.xy; vR = amb(0.0); vL = vR; vU = amb(1.0); vF = amb(0.1); vB = amb(-0.8);
   vR += uSunCol * (l.x > 0.0 ? q.x : 0.0); vL += uSunCol * (l.x < 0.0 ? q.x : 0.0); vU += uSunCol * q.y; vF += uSunCol * (l.z > 0.0 ? q.z : 0.0); vB += uSunCol * (l.z < 0.0 ? q.z * 0.8 : 0.0);
-  vK = vec2(smoothstep(uFog.x, uFog.y, length(mv.xyz)) * 0.55, smoothstep(6.0, 40.0, -mv.z)); gl_Position = projectionMatrix * mv;
+  float far = length(at.xz - cameraPosition.xz); vK = vec3(smoothstep(uFog.x, uFog.y, length(mv.xyz)) * 0.55, smoothstep(6.0, 40.0, -mv.z), mix(1.0, 0.4, smoothstep(90.0, 260.0, far))); // (the folds are for when it fills the sky)
+  gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = /* glsl */`
-uniform sampler2D tA, tB, tM, tN; uniform vec3 uFogCol, uGlow, uHead; uniform vec4 uF0, uF1; uniform vec2 uStep; uniform float uMix, uHot, uGone, uT, uAge, uAge2;
-varying vec2 vP; varying vec3 vR, vL, vU, vF, vB; varying vec2 vK;
+uniform sampler2D tA, tB, tM, tN; uniform vec3 uFogCol, uGlow, uHead; uniform vec4 uF0, uF1; uniform vec2 uStep; uniform float uMix, uHot, uGone, uT, uAge, uAge2, uMir;
+varying vec2 vP, vSun; varying vec3 vR, vL, vU, vF, vB; varying vec3 vK;
 const vec2 GRID = vec2(${ART.cols}.0, ${ART.rows}.0);
 vec2 cell(vec4 f, vec2 uv) { return (vec2(f.x, GRID.y - 1.0 - f.y) + clamp(uv, 0.004, 0.996)) / GRID; }
 vec2 inside(vec2 uv) { return step(vec2(0.0), uv) * step(uv, vec2(1.0)); }
+float bumps(vec2 q) { return texture2D(tN, q).r * 0.62 + texture2D(tN, mat2(1.9, 1.5, -1.5, 1.9) * q + vec2(0.37, uT * 0.03)).r * 0.38; }
 vec3 glow(float h) { float a = h * h, b = a * a; return vec3(9.5 * pow(h, 3.3), 4.2 * pow(h, 4.5), 1.3 * b * a); }
 void main() {
   // each picture shows its own piece of the world; between two of them everything is pushed along the way it was going
   vec2 u0 = vec2(vP.x / uF0.z + 0.5, vP.y / uF0.z), u1 = vec2(vP.x / uF1.z + 0.5, vP.y / uF1.z), m0 = texture2D(tM, cell(uF0, u0)).rg * 2.0 - 1.004, m1 = texture2D(tM, cell(uF1, u1)).rg * 2.0 - 1.004;
   u0 -= m0 * uStep.x * uMix / uF0.z; u1 += m1 * uStep.x * (1.0 - uMix) / uF1.z;
-  vec2 i0 = inside(u0), i1 = inside(u1); vec2 c0 = cell(uF0, u0), c1 = cell(uF1, u1); vec3 B = mix(texture2D(tB, c0).rgb * i0.x * i0.y, texture2D(tB, c1).rgb * i1.x * i1.y, uMix); B.g = 1.0 - pow(1.0 - min(B.g, 1.0), 1.7); float a = B.g; if (a < 0.006 && B.b < 0.02) discard;
+  vec2 i0 = inside(u0), i1 = inside(u1); vec2 c0 = cell(uF0, u0), c1 = cell(uF1, u1); vec3 B = mix(texture2D(tB, c0).rgb * i0.x * i0.y, texture2D(tB, c1).rgb * i1.x * i1.y, uMix); B.g = 1.0 - pow(1.0 - min(B.g, 1.0), mix(1.15, 1.7, smoothstep(uHead.x - uHead.y * 1.4, uHead.x - uHead.y * 0.3, vP.y))); float a = B.g; if (a < 0.006 && B.b < 0.02) discard;
   vec3 A = mix(texture2D(tA, c0).rgb, texture2D(tA, c1).rgb, uMix);
   // finer folds than the pictures hold; they roll outward with the head
-  vec2 q = vP * 5.0 - vec2(0.0, uT * 0.05); float n = texture2D(tN, q).r * 0.6 + texture2D(tN, q * 2.7 + vec2(0.37, uT * 0.03)).r * 0.4, edge = 4.0 * a * (1.0 - a);
-  float d = clamp(a - edge * (0.62 - n) * 0.9, 0.0, 1.0), thin = 1.0 - smoothstep(-0.12, 0.12, uGone * 1.25 - 0.12 - (n * 0.55 + 0.45 * B.r)); // at last it comes apart where it is thinnest
+  vec2 q = vP * 2.6 - vec2(0.0, uT * 0.02); float n = bumps(q), edge = 4.0 * a * (1.0 - a), rel = 0.0;
+  #ifndef NUKE_LITE
+  float fine = texture2D(tN, q * 6.3 + vec2(0.11, 0.53)).r - 0.55; n = mix(0.55, clamp(n + fine * 0.3, 0.0, 1.0), 0.55 + 0.45 * vK.z); float patchy = mix(0.25, 1.35, smoothstep(0.3, 0.8, texture2D(tN, q * 0.31 + 0.2).r)) * vK.z; rel = clamp((bumps(q) - bumps(q + vSun * 0.035)) * 1.7 + fine * 0.3, -0.5, 0.5) * patchy; // the side of each fold that faces the sun
+  #endif
+  float d = clamp(a - edge * (0.62 - n) * 0.9, 0.0, 1.0), thin = smoothstep(0.0, 0.9, (1.0 - uGone) * 1.55 - (1.0 - n) * 0.5); // at last it thins out, between the folds first
   float keep = d / max(a, 1e-3) * thin; a = d * thin;
-  float fold = 0.5 + 0.9 * n, front = B.r; A *= A * 1.6 * fold; B.r *= B.r * 1.5 * fold;
-  float y = vP.y; vec3 body = mix(vec3(0.27, 0.19, 0.125), mix(vec3(0.10, 0.07, 0.052), vec3(0.78, 0.73, 0.68), uAge), smoothstep(uHead.x - uHead.y * 1.25, uHead.x - uHead.y * 0.2, y)); // earth in the stem; the head is foul at first and pales as it climbs
+  float fold = (0.5 + 0.9 * n) * (1.0 + rel), front = B.r; A *= A * 1.6 * fold; B.r *= B.r * 1.5 * fold;
+  float y = vP.y; vec3 body = mix(vec3(0.25, 0.19, 0.14), mix(vec3(0.10, 0.07, 0.052), vec3(0.78, 0.73, 0.68), uAge), smoothstep(uHead.x - uHead.y * 1.25, uHead.x - uHead.y * 0.2, y)); // earth in the stem; the head is foul at first and pales as it climbs
   body *= 0.5 + 0.5 * smoothstep(uHead.x - uHead.y * 1.3, uHead.x + uHead.y * 0.25, y + (front - 0.7) * 0.2) + 0.28 * (1.0 - smoothstep(0.0, 0.22, y)); // it stands in its own shade below the head
   vec3 lit = (vR * A.r + vL * A.g + vU * A.b + vF * B.r + vB * (B.r * 0.42 + a * (1.0 - a) * 0.9)) * 0.62 * body;
   vec2 h = (vP - vec2(0.0, uHead.x - uHead.y * 0.35)) / uHead.y; float near = exp(-dot(h, h) * 0.9); lit += uGlow * near * (B.r * 0.55 + A.b * 0.12) * body; lit += uGlow * 0.5 * exp(-y * 9.0) * B.r * body; // the fire inside lights its own smoke
@@ -73,7 +78,7 @@ void main() {
   gl_FragColor = vec4(rgb / max(w, 1e-3), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  gl_FragColor = vec4(gl_FragColor.rgb * w, a);
+  gl_FragColor = vec4(gl_FragColor.rgb * w, mix(max(a, w * 0.7), w, uMir));
 }`;
 const SHELL_V = 'varying float vE; varying float vY; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normalize(mat3(modelMatrix) * normal), e = normalize(cameraPosition - w.xyz); vE = abs(dot(n, e)); vY = position.y; gl_Position = projectionMatrix * viewMatrix * w; }';
 const SHELL_F = 'varying float vE; varying float vY; uniform float uK; uniform vec3 uC; void main() { float rim = pow(1.0 - vE, 3.0) * smoothstep(0.02, 0.25, vY) * uK; if (rim < 0.004) discard; gl_FragColor = vec4(uC, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\ngl_FragColor.a = rim; }';
@@ -87,9 +92,10 @@ export class Nuke3D {
     const lit = (c: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
     this.jet = new THREE.Mesh(new THREE.ConeGeometry(0.6, 5, 12, 1, true).rotateX(Math.PI).translate(0, -4.6, 0), lit(0xffa040)); this.aim = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 72).rotateX(-Math.PI / 2), lit(0xff4a2a));
     const g = new THREE.PlaneGeometry(1, 1); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, CLOUD.h * 0.5, 0), CLOUD.h * 0.85);
-    this.cloud = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'NukeCloud', vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      uniforms: { uSun: FXU.uSun, uSunCol: FXU.uSunCol, uSky: FXU.uSky, uEarth: FXU.uEarth, uFog: FXU.uFog, uFogCol: FXU.uFogCol, tA: TEX.a, tB: TEX.b, tM: TEX.m, tN: TEX.n, uH: { value: CLOUD.h }, uSpan: { value: 1 }, uLean: { value: new THREE.Vector3() }, uF0: { value: new THREE.Vector4() }, uF1: { value: new THREE.Vector4() }, uStep: { value: new THREE.Vector2() }, uMix: { value: 0 }, uHot: { value: 1 }, uGone: { value: 0 }, uT: { value: 0 }, uAge: { value: 0 }, uAge2: { value: 0 }, uGlow: { value: new THREE.Color() }, uHead: { value: new THREE.Vector3() } } }));
+    this.cloud = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'NukeCloud', vertexShader: VERT, fragmentShader: FRAG, defines: st.low ? { NUKE_LITE: 1 } : {}, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      uniforms: { uSun: FXU.uSun, uSunCol: FXU.uSunCol, uSky: FXU.uSky, uEarth: FXU.uEarth, uFog: FXU.uFog, uFogCol: FXU.uFogCol, tA: TEX.a, tB: TEX.b, tM: TEX.m, tN: TEX.n, uH: { value: CLOUD.h }, uSpan: { value: 1 }, uLean: { value: new THREE.Vector3() }, uF0: { value: new THREE.Vector4() }, uF1: { value: new THREE.Vector4() }, uStep: { value: new THREE.Vector2() }, uMix: { value: 0 }, uHot: { value: 1 }, uGone: { value: 0 }, uT: { value: 0 }, uAge: { value: 0 }, uAge2: { value: 0 }, uMir: { value: 0 }, uGlow: { value: new THREE.Color() }, uHead: { value: new THREE.Vector3() } } }));
     this.cloud.name = 'nuke-cloud'; this.cloud.renderOrder = 5;
+    this.cloud.onBeforeRender = (gl) => { const m = this.cloud.material, on = gl.getRenderTarget()?.texture.name === 'sea-mirror'; m.uniforms.uMir.value = on ? 1 : 0; m.uniformsNeedUpdate = true; m.blendSrcAlpha = on ? THREE.OneFactor : THREE.ZeroFactor; m.blendDstAlpha = on ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor; }; // in the sea's picture of the world alpha says what is there; on the screen it belongs to the puddles
     this.shell = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 20, 0, TAU, 0, Math.PI / 2), new THREE.ShaderMaterial({ name: 'NukeShell', vertexShader: SHELL_V, fragmentShader: SHELL_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uK: { value: 0 }, uC: { value: new THREE.Color(0xf3efe6) } } })); this.shell.renderOrder = 6;
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!, q = x.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [o, a] of [[0, 1], [0.1, 0.95], [0.25, 0.5], [0.5, 0.16], [0.75, 0.04], [1, 0]]) q.addColorStop(o, `rgba(255,255,255,${a})`); x.fillStyle = q; x.fillRect(0, 0, 128, 128);
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: 0xfff0d0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false, fog: false })); this.flash.renderOrder = 7;
@@ -108,7 +114,7 @@ export class Nuke3D {
     const x = s.x * S, z = s.y * S, gy = Math.max(h(s.x, s.y), V.sea), eye = this.st.camera.getWorldPosition(this.v), far = Math.hypot(eye.x - x, eye.z - z);
     if (this.gone < 0) { this.gone = 1; if (e < 0.6) { V.explosion(x, gy + 0.6, z, 7, true, dim ? 0.4 : 1, gy); this.skirt(x, gy, z, V); } }
     // the flash
-    { const k = e < 0.08 ? e / 0.08 : Math.max(0, 1 - (e - 0.08) / 1.5) ** 2.6, m = this.flash.material; this.flash.position.set(x, gy + 14 + e * 12, z); this.flash.scale.setScalar(CLOUD.h * (1.3 + 1.6 * Math.exp(-e * 2.5))); m.opacity = k * (dim ? 0.25 : 1); this.flash.visible = m.opacity > 0.01; m.color.setRGB(1, 0.93 - 0.2 * sm(0.2, 1.2, e), 0.8 - 0.5 * sm(0.2, 1.2, e)); }
+    { const k = e < 0.08 ? e / 0.08 : Math.max(0, 1 - (e - 0.08) / 1.5) ** 2.6, m = this.flash.material; this.flash.position.set(x, gy + 14 + e * 12, z); this.flash.scale.setScalar(CLOUD.h * (1.3 + 1.6 * Math.exp(-e * 2.5))); m.opacity = k * (dim ? 0.25 : 1); this.flash.visible = m.opacity > 0.01; const q = Math.max(sm(0.2, 1.2, e), 1 - sm(0.05, 0.5, FXU.uSky.value.g)); m.color.setRGB(1, 0.93 - 0.3 * q, 0.8 - 0.5 * q); }
     // the mist the wave leaves, and the wave itself when it gets to you
     { const r = Math.max(1, e * NUKE.speed * S * 0.62), k = sm(0, 0.05, e) * Math.max(0, 1 - e / 1.15) ** 1.4; this.shell.position.set(x, gy - 2, z); this.shell.scale.set(r, r * 0.86, r); this.shell.material.uniforms.uK.value = k * (dim ? 0.3 : 0.75); this.shell.visible = k > 0.01; (this.shell.material.uniforms.uC.value as THREE.Color).copy(FXU.uSky.value).multiplyScalar(0.9).add(this.tint.setRGB(1.6, 1, 0.55).multiplyScalar(Math.exp(-e * 2))); }
     if (!this.hit && e * NUKE.speed * S > far) { this.hit = true; if (e < 3) this.gust(eye, x, z, far, V); }
@@ -119,7 +125,7 @@ export class Nuke3D {
   private tint = new THREE.Color();
   /** The cloud: which two pictures, how far between them, how hot, how far gone. */
   private film(e: number, x: number, gy: number, z: number, eye: THREE.Vector3, far: number, dim: boolean) {
-    const m = this.cloud.material.uniforms, N = ART.n - 1; this.cloud.visible = !!TEX.b.value; if (!this.cloud.visible) return;
+    const m = this.cloud.material.uniforms, N = LAST; this.cloud.visible = !!TEX.b.value; if (!this.cloud.visible) return;
     const f = Math.min(N - 1e-3, N * Math.min(1, e / CLOUD.rise) ** (1 / ART.pow)), i = Math.floor(f), j = i + 1, w = f - i, late = Math.max(0, e - CLOUD.rise), put = (v: THREE.Vector4, k: number) => v.set(k % ART.cols, Math.floor(k / ART.cols), ART.size[k], 0), mix = (a: readonly number[]) => a[i] + (a[j] - a[i]) * w;
     put(m.uF0.value, i); put(m.uF1.value, j); m.uMix.value = w; m.uStep.value.x = Math.max(1, ART.at[j] - ART.at[i]) * ART.motion;
     const grow = 1 + 0.13 * (1 - Math.exp(-late / 9)), y = mix(ART.head), r = mix(ART.wide); m.uSpan.value = Math.max(ART.size[i], ART.size[j]) * 1.01; m.uH.value = CLOUD.h * grow; m.uHead.value.set(y, r, 0); m.uT.value = e; this.info.frame = f;
@@ -150,10 +156,10 @@ export class Nuke3D {
     const w = NUKE.core * SCALE.range * S; this.aim.visible = true; this.aim.position.set(s.x * S, Math.max(h(s.x, s.y), V.sea) + 0.6, s.y * S); this.aim.scale.setScalar(w * (1.2 - 0.2 * Math.min(1, t))); (this.aim.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.4 * Math.sin(t * 13);
     if (dt <= 0) return; const tail = this.v1.set(0, -3, 0).applyQuaternion(this.rocket.quaternion).add(p); V.torch(-7300, tail.x, tail.y, tail.z, up ? 14 : 9, 12, 6.2, 2);
     V.emit('glow', { x: tail.x, y: tail.y, z: tail.z, life: 0.06, s0: up ? 7 : 5, s1: 6, r: 1, g: 0.72, b: 0.36, a: 0.8, hot: 4 });
-    if (up && t < 0.35 && this.puffs < 1) { this.puffs = 1; const n = this.s.nuke!, gy = Math.max(h(n.x, n.y), V.sea); for (let i = V.many(14); i > 0; i--) { const a = R() * TAU, c = Math.cos(a), k = Math.sin(a), v = 9 + R() * 9; V.emit('dust', { x: n.x * S + c * 2, y: gy + 4.5, z: n.y * S + k * 2, vx: c * v, vy: 0.5 + R() * 1.5, vz: k * v, drag: 1.4, life: 2.2 + R() * 1.6, s0: 2.5, s1: 9 + R() * 4, rot: R() * TAU, spin: (R() - 0.5) * 0.5, a: 0.75, r: 0.9, g: 0.89, b: 0.87, gy }); } }
+    if (up && t < 0.35 && this.puffs < 1) { this.puffs = 1; const n = this.s.nuke!, gy = Math.max(h(n.x, n.y), V.sea); for (let i = V.many(20); i > 0; i--) { const a = R() * TAU, c = Math.cos(a), k = Math.sin(a), v = 12 + R() * 16; V.emit('dust', { x: n.x * S + c * 2, y: gy + 4.5, z: n.y * S + k * 2, vx: c * v, vy: 0.5 + R() * 1.5, vz: k * v, drag: 1.4, life: 3.5 + R() * 2.5, s0: 3.5, s1: 14 + R() * 7, rot: R() * TAU, spin: (R() - 0.5) * 0.5, a: 0.75, r: 0.9, g: 0.89, b: 0.87, gy }); } }
     // the pillar it climbs on: a puff every few metres of the way, however fast it goes
-    const step = up ? 3.4 : 6, from = this.way(Math.max(0, t - dt), this.v1).clone(), L = from.distanceTo(p); this.trail += L; while (this.trail > step) { this.trail -= step; const k = Math.min(1, this.trail / Math.max(L, 1e-3)), X = p.x + (from.x - p.x) * k, Y = p.y + (from.y - p.y) * k - (up ? 3 : 0), Z = p.z + (from.z - p.z) * k;
-      V.emit('fire', { x: X, y: Y, z: Z, life: 0.3, s0: 2, s1: 3.2, rot: R() * TAU, a: 0.9 }); V.emit('smoke', { x: X + R() - 0.5, y: Y, z: Z + R() - 0.5, vx: (R() - 0.5) * 1.6, vy: up ? -2.5 : 1, vz: (R() - 0.5) * 1.6, drag: 1, life: (up ? 4.2 : 2.2) + R() * 1.8, s0: 2.6, s1: up ? 8.5 : 6, rot: R() * TAU, spin: (R() - 0.5) * 0.4, a: 0.85, delay: 0.06, r: 0.86, g: 0.85, b: 0.83 }); }
+    const step = up ? 2 : 3.5, from = this.way(Math.max(0, t - dt), this.v1).clone(), L = from.distanceTo(p); this.trail += L; while (this.trail > step) { this.trail -= step; const k = Math.min(1, this.trail / Math.max(L, 1e-3)), X = p.x + (from.x - p.x) * k, Y = p.y + (from.y - p.y) * k - (up ? 3 : 0), Z = p.z + (from.z - p.z) * k;
+      V.emit('fire', { x: X, y: Y, z: Z, life: 0.3, s0: 3.2, s1: 4.4, rot: R() * TAU, a: 0.8 }); V.emit('smoke', { x: X + R() - 0.5, y: Y, z: Z + R() - 0.5, vx: (R() - 0.5) * 1.6, vy: up ? -2.5 : 1, vz: (R() - 0.5) * 1.6, drag: 1, life: up ? 6 + R() * 2.5 : 0.7 + R() * 0.5, s0: 3.2, s1: up ? 13 : 8, rot: R() * TAU, spin: (R() - 0.5) * 0.4, a: 0.85, delay: 0.06, r: 0.86, g: 0.85, b: 0.83 }); }
   }
   private trail = 0;
   /** The light of it on the world, in place of the sun's while it is brighter. Returns what puts everything back once the frame is drawn. */

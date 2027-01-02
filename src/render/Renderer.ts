@@ -872,7 +872,7 @@ export class Renderer {
   private black(key: string): HTMLCanvasElement | undefined {
     let b = this.blacks.get(key); const im = IMG[key]; if (b || !im) return b; b = document.createElement('canvas'); b.width = im.width; b.height = im.height; const x = b.getContext('2d')!; x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#040c12'; x.fillRect(0, 0, b.width, b.height); this.blacks.set(key, b); return b;
   }
-  /** One frame of a sheet of frames (fx_blast 4 x 4, fx_mushroom 6 x 4), its foot or middle at (x, y). */
+  /** One frame of a sheet of frames (fx_blast 4 x 4, fx_mushroom 6 x 6), its foot or middle at (x, y). */
   private frame(im: Img | undefined, cols: number, rows: number, k: number, x: number, y: number, w: number, fy = 0.5) {
     if (!im) return; const n = cols * rows, i = Math.max(0, Math.min(n - 1, Math.floor(k * n))), fw = im.width / cols, fh = im.height / rows, h = w * fh / fw; this.ctx.drawImage(im, (i % cols) * fw, Math.floor(i / cols) * fh, fw, fh, x - w / 2, y - h * fy, w, h);
   }
@@ -892,8 +892,8 @@ export class Renderer {
     }
     const u = (t - NUKE.fall) / NUKE.show, w = 560 * K, fade = Math.min(1, (1 - u) * 4), low = this.g.reduceFlash; if (u >= 1) return;
     c.save(); c.globalAlpha = Math.max(0, 1 - u * 1.8) * (low ? 0.35 : 0.8); c.globalCompositeOperation = 'lighter'; const g0 = c.createRadialGradient(st.x, st.y, 10, st.x, st.y, w * 0.8); g0.addColorStop(0, 'rgba(255,170,70,0.95)'); g0.addColorStop(0.4, 'rgba(255,90,20,0.4)'); g0.addColorStop(1, 'rgba(255,60,0,0)'); c.fillStyle = g0; c.beginPath(); c.ellipse(st.x, st.y, w * 0.8, w * 0.76, 0, 0, 7); c.fill(); c.restore();
-    const f = Math.min(0.999, u ** 0.8 * 1.02), cw = 640 * K * (0.94 + 0.12 * u), dusk = Math.min(1, Math.max(0, (u - 0.05) * 9));
-    c.save(); c.globalAlpha = fade * dusk * 0.62; this.frame(IMG.fx_mushroom_sh, 6, 4, f, st.x, st.y, cw * 1.7); c.globalAlpha = fade; this.frame(IMG.fx_mushroom, 6, 4, f, st.x, st.y, cw, 0.62); c.restore();
+    const f = 35 * Math.min(1, u * 1.12) ** 0.645, i = Math.min(34, Math.floor(f)), m = f - i, cw = 790 * K * (1 + 0.05 * u), dusk = Math.min(1, Math.max(0, (u - 0.03) * 9)); // t293: filmed from the same gas as the one in first person (tools/fxbake/nuke.py map); one picture melts into the next
+    c.save(); c.globalAlpha = fade * dusk * 0.62; this.frame(IMG.fx_mushroom_sh, 6, 6, f / 36, st.x, st.y, cw * 1.7); for (const [q, a] of [[i, 1], [i + 1, m]]) if (a > 0.02) { c.globalAlpha = fade * a; this.frame(IMG.fx_mushroom, 6, 6, (q + 0.5) / 36, st.x, st.y, cw, 0.73); } c.restore();
     if (dt && u < 0.25 && this.quality < 2) for (let i = 0; i < 5; i++) { const q = Math.random() * TAU, v = 260 + Math.random() * 420; this.parts.spawn(PK.Ember, st.x, st.y - 20 * K, Math.cos(q) * v, Math.sin(q) * v * 0.94, 0.7 + Math.random() * 0.6, 9 * K, 0xff9a3a); }
   }
   /** The flash that lights the whole map, and the front that runs across it. */

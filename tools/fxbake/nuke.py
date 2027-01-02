@@ -89,7 +89,7 @@ def film(job):
     from scipy.ndimage import affine_transform, map_coordinates
     if tilt:  # seen from above: the camera looks down by `tilt` degrees at a point a little over the ground
         e = np.radians(tilt); ce, se = np.cos(e), np.sin(e); M = np.array([[ce, se, 0], [-se, ce, 0], [0, 0, 1]]) * f  # out (up on the picture, towards the eye, right) -> in (y, z, x)
-        o0 = np.array([ny * 0.0, nz / 2, nx / 2]); at = np.array([0.40, 0.5, 0.5]) * px; cut = lambda q: affine_transform(q, M, o0 - M @ at, (px, px, px), order=1, prefilter=False)
+        o0 = np.array([ny * 0.0, nz / 2, nx / 2]); at = np.array([0.27, 0.27, 0.5]) * px; cut = lambda q: affine_transform(q, M, o0 - M @ at, (px, px, px), order=1, prefilter=False)
     else: cut = lambda q: affine_transform(q, np.full(3, f), np.array([0.5 * f - 0.5, nz / 2 - sz / 2 + 0.5 * f - 0.5, nx / 2 - sz / 2 + 0.5 * f - 0.5]), (px, px, px), order=1, prefilter=False)
     D, T = cut(D), cut(T); L = a.noise; m = L.shape[0]; g = np.arange(px) * (m / px) * 1.0; gi = g.astype(int) % m; N = L[np.ix_(gi, gi, gi)]
     er = a.erode * (1 - N); d = np.clip(D / 0.22, 1e-3, 1); D = (D * np.clip((d - er) / (1 - er), 0, 1) / d * (0.45 + 0.9 * N)).astype(F)
@@ -97,10 +97,11 @@ def film(job):
     def thru(ax, rev): q = np.flip(D, ax) if rev else D; c = np.cumsum(q, ax) - 0.5 * q; c = np.flip(c, ax) if rev else c; return 0.62 * np.exp(-0.55 * c) + 0.38 * np.exp(-0.13 * c)
     hide = D + hideT; al = 1 - np.exp(-hide); c = np.cumsum(hide[:, ::-1], 1)[:, ::-1]; see = np.exp(-(c - hide)); w = see * al; hot = a.hot * f / k
     out = [(w * thru(2, True)).sum(1), (w * thru(2, False)).sum(1), (w * thru(0, True)).sum(1), (w * thru(1, True)).sum(1), w.sum(1), (see * (1 - np.exp(-hot * np.clip(T - 0.12, 0, 2) ** 1.5))).max(1) * 0.35 + (see * (1 - np.exp(-hot * 0.35 * np.clip(T - 0.12, 0, 2) ** 2))).sum(1) * 0.65]
+    if tilt: g = np.arange(px) - at[0]; H = (ce * g[:, None] + se * (np.arange(px) - at[1])[None]) * f / ny; out.append((w * H[..., None]).sum(1) / (w.sum(1) + 1e-4))  # how high above the ground that is
     return (np.clip(np.stack(out, -1)[::-1], 0, 1) * 255 + 0.5).astype(np.uint8)
 def reel(a, tilt, frames, px):
     import multiprocessing as mp; z = np.load(f'{a.src}/nuke.npz') if os.path.exists(f'{a.src}/nuke.npz') else None; w = sizes(a, None); a.noise = lumps(160)
-    if tilt: w = np.full(FRAMES, w[-1] * 1.12)
+    if tilt: w = np.full(FRAMES, w[-1] * 1.1)
     with mp.Pool(a.jobs) as p: o = np.stack(p.map(film, [(a, i, w[i], tilt, px) for i in frames], 1))
     return o, w, z
 
@@ -135,6 +136,22 @@ export const NUKE_ART = {{ cols: {C}, rows: {R}, n: {FRAMES}, pow: {POW}, /** fu
   /** the step of the simulation each was taken at */ at: [{', '.join(str(int(x)) for x in t)}],
   /** height and radius of the head */ head: {f3([h[0] / 128 for h in hd])}, wide: {f3([h[1] / 128 for h in hd])} }} as const;
 """)
+    elif a.do == 'map':  # the sheet of the map: seen from above, in colour, and its shadow on the ground
+        from PIL import Image
+        C, R, P, S = 6, 6, a.px, 64; pick = np.round(np.linspace(1, 44, C * R)).astype(int); keep = f'{a.out}/map{P}.npz'  # (filming is the slow part: done once, so the colours can be tried again)
+        if os.path.exists(keep): z = np.load(f'{a.src}/nuke.npz'); k_ = np.load(keep); o, w = k_['o'], k_['w']
+        else: o, w, z = reel(a, a.tilt or 54, list(pick), P); np.savez(keep, o=o, w=w)
+        sh = np.zeros((R * P, C * P, 4), np.uint8); dk = np.zeros((R * S, C * S), np.uint8); sx, sy, fly = 0.308, 0.795, 0.42
+        for j, i in enumerate(pick):
+            y, x = j // C, j % C; e = 13 * (i / 42) ** POW; q = o[j].astype(F) / 255; h = q[..., 6:7]; top = path(z['t'][i] * 128 / int(z['n']), a.total)[0] / 137; st = lambda a0, b0, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a0) / (b0 - a0), 0, 1)); age = st(3.5, 11, e)
+            head = np.array([0.045, 0.032, 0.025]) * (1 - age) + np.array([0.50, 0.455, 0.41]) * age; body = np.array([0.46, 0.37, 0.27]) + (head - np.array([0.46, 0.37, 0.27])) * st(top * 0.35, top * 0.75, h); body = body * (0.62 + 0.38 * st(top * 0.3, top * 1.1, h))
+            hk = np.interp(e, [0, 1.1, 2, 4, 6.5, 10, 14, 19], [1.3, 1.0, 0.84, 0.78, 0.68, 0.5, 0.15, 0]) / max(0.03, np.percentile(q[..., 5][q[..., 4] > 0.5], 92)); fold = q[..., 3] - gaussian_filter(q[..., 3], P / 40); fold = fold / (fold[q[..., 4] > 0.5].std() + 1e-3); warm = st(0.7, 2, e); crack = np.clip(0.82 - 0.24 * fold, 0.3, 1.2); q[..., 5] = np.clip(q[..., 5] * hk * (1 + (crack - 1) * warm), 0, 1); q[..., :4] *= np.clip(1 + 0.13 * fold, 0.5, 1.4)[..., None]  # fire in the creases, light on the folds
+            c, al = light(q[..., :6], sun=(-0.62, 0.74, 0.22), suncol=(1.15, 1.03, 0.87), sky=(0.16, 0.19, 0.25), earth=(0.11, 0.09, 0.07), body=(body, body)); al = 1 - (1 - np.clip(al, 0, 1)) ** 1.6; sh[y * P:(y + 1) * P, x * P:(x + 1) * P] = (np.clip(np.concatenate([c, al[..., None]], -1), 0, 1) * 255 + 0.5).astype(np.uint8)
+            D = np.load(f'{a.src}/v{i:02d}.npy', mmap_mode='r')[0][::4].astype(F) / 170; n = D.shape[2]; g = ((np.arange(S) + 0.5) / S - 0.5) * 1.7 * w[0]; acc = np.zeros((S, S), F); from scipy.ndimage import map_coordinates  # (the picture's down is z falling)
+            for k in range(D.shape[0]): hy = k * 4 * fly; yy, xx = np.meshgrid(n / 2 - (g - sy * hy), n / 2 + (g - sx * hy), indexing='ij'); acc += map_coordinates(D[k], [yy, xx], order=1, mode='constant')
+            dk[y * S:(y + 1) * S, x * S:(x + 1) * S] = (255 * gaussian_filter(1 - np.exp(-acc * 0.5), 0.8)).astype(np.uint8)
+        fn = f'{a.to}/fx_mushroom.webp'; Image.fromarray(sh).save(fn, quality=82, method=6); print(fn, sh.shape, os.path.getsize(fn) // 1024, 'kB')
+        b = np.zeros(dk.shape + (4,), np.uint8); b[..., 3] = dk; fn = f'{a.to}/fx_mushroom_sh.webp'; Image.fromarray(b).save(fn, quality=70, method=6); print(fn, b.shape, os.path.getsize(fn) // 1024, 'kB')
     elif a.do == 'film':  # a few pictures, to look at
         from PIL import Image
         pick = [2, 8, 14, 19, 24, 30, 37, 47]; o, w, z = reel(a, a.tilt, pick, a.px); bg = np.array([0.42, 0.58, 0.78]) if not a.tilt else np.array([0.3, 0.4, 0.24]); row = []
