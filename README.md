@@ -1053,6 +1053,14 @@ What is beside you, behind you or a few pixels big costs next to nothing now; th
 - **Distant bushes and boulders** have two lighter shapes (`src/fps/floraFar.ts`), from 32 to 45 m and from 75 to 110 m.
 - To compare: `?vcull=0` and `?glod=0` switch the first and third off. Test: `npm run test:scenery`.
 
+### Scenery in fewer draws (t295)
+Every separate object costs the processor a draw call, whatever its size. A look across the fields of El Morro took 475 of them on High before anybody had arrived; now it is 253, and 148 instead of 324 on Low (Isla de Cabras: 298 -> 232, 131 -> 98; average of 16 directions). The picture is the same.
+- **Things made of parts** (`src/fps/gather.ts`): a sandbag nest was 92 draws, one for each bag. What doesn't move and shares a material is baked into one mesh. It remembers its small parts (`geometry.userData.pieces`), so a nest still bursts bag by bag (`blocks3d.ts`).
+- **Boulders** of the breakwater and the shore (`src/fps/rockField.ts`): one draw for each shape instead of 50 to 80 groups of neighbours. Those in view are packed together when the view has turned; near ones have the full shape (20 m and 8 more for each metre of the stone's radius, at most 44). Out of view but in the sun's box, they still throw their shadow.
+- **Distant ground** (`groundLod.ts`): far pieces of the ground that lie in the same 96 m square are joined into one slab, for the camera only. A piece that gets a crater leaves its slab at once. `?slabs=0` switches it off.
+- **Contact shade** (`src/fps/aoThrift.ts`): to keep it from showing through smoke, the library drew everything see-through twice more each frame, the whole sea included. Now only what really floats in front is drawn, once. Mark a new see-through thing that needs none of this (high up, or flat on the ground) with `userData.treatAsOpaque`.
+- Test, a few seconds: `npm run test:scenery`.
+
 ### Fire, smoke and earth (t292)
 Every blast, shot, fire, puff and spark in first person comes out of one pool (`src/fps/vfx3d.ts`) and is lit by the scene it is in.
 - **The pictures** are ours: a small 3D gas solver (`tools/fxbake/`) burns a fireball, a smoke puff, a fountain of earth, a flame and a thread of smoke, and keeps for every moment how it looks lit from the right, left, above and the front, how much it hides and how hot it is. `src/fps/vfxMat.ts` puts sun, sky, ground, flashlights and nearby fires back on it, so the same smoke is right at noon, at night and next to a burning tank. To change one, see the top of `bake.py` (`sim`, `pack`, then `box`).
