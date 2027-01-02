@@ -17,7 +17,7 @@ def along(x0, x1, centre=False):
     def f(lo, hi, co): k = (x1 - x0) / (hi[0] - lo[0]); return k, V((lo[0] - x0 / k, 0, (lo[2] + hi[2]) / 2 if centre else lo[2]))
     return f
 ENV = {'env_bunker': 1.45, 'env_garita': 1.2, 'env_ruins': 1.2, 'env_watchtower': 1.3, 'obs_rock': 1.0, 'obs_log': 1.0}
-BUG = {'bug_hunter': (-1.08, 1.22), 'bug_charger': (-0.84, 0.98), 'bug_brood': (-0.97, 0.87), 'bug_ironback': (-0.76, 0.88), 'bug_warden': (-0.74, 0.86), 'bug_mender': (-0.78, 0.86), 'bug_titan': (-2.27, 2.27), 'boss_scarab': (-1.60, 1.60), 'boss_leviathan': (-2.0, 2.0)}
+BUG = {'bug_hunter': (-1.08, 1.22), 'bug_charger': (-0.84, 0.98), 'bug_brood': (-0.97, 0.87), 'bug_ironback': (-0.76, 0.88), 'bug_warden': (-0.74, 0.86), 'bug_mender': (-0.78, 0.86), 'bug_changa': (-1.10, 0.98), 'bug_titan': (-2.27, 2.27), 'boss_scarab': (-1.60, 1.60), 'boss_leviathan': (-2.0, 2.0)}
 def titan_legs(): return [[V((x, s * y * 0.7, 1.15)), V((x + q * 0.4, s * (y + 0.30), 0.80)), V((x + q + 0.12, s * (y + 0.42), 0.12))] for i, (x, y) in enumerate(((0.95, 0.80), (-1.15, 0.85))) for s in (1, -1) for q in (-0.26 if (i + (s > 0)) % 2 else 0.26,)]
 MAST, TAIL = V((-0.1, 0, 2.95)), V((-4.95, 0.2, 2.60)) # the gunship's two rotors
 def blades(l):

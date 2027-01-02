@@ -94,6 +94,7 @@ const AI_MIX: [string, (p: number) => number, number][] = [
   ['armadillo', (p) => (p > 0.12 ? 0.1 + 0.14 * p : 0), 1], // t269
   ['chupacabra', (p) => (p > 0.05 ? 0.42 + 0.2 * p : 0), 1], // t289: by night only (mixNow)
   ['mender', (p) => (p > 0.15 ? 0.12 : 0), 1], // t265
+  ['changa', (p) => (p > 0.08 ? 0.16 + 0.06 * p : 0), 1], // t300
   [RIFT.ship, (p) => (p > 0.08 ? 0.16 + 0.1 * p : 0), RIFT.ov.load], // t246: comes with its lancers aboard
   ['worm_swarm', (p) => (p > 0.12 ? 0.16 + 0.24 * p : 0), 1],
   ['gargoyle', (p) => (p >= 0.05 ? 0.3 + 0.3 * p : 0), 2], // t237: wasps
@@ -742,7 +743,7 @@ export class Overrun {
     // tower-defense stats. Without this, a squadmate's SMG erased packs before
     // they could bite, and the player got no kills or points.
     const ov = OV_MONSTERS.find((m) => m.id === id) ?? OV_WILD.find((m) => m.id === id);
-    const baseHp = isWasp(id) ? WASP.hp : isYoung(id) ? HUNT.hp[id] : id === 'worm_swarm' ? 240 : id === 'apiarist' ? 300 : id === 'mender' ? 260 : id === RIFT.troop ? RIFT.ov.troopHp : id === MIRROR.id ? MIRROR.hp : ov ? ov.hp : Math.max(e.maxHp, 80);
+    const baseHp = isWasp(id) ? WASP.hp : isYoung(id) ? HUNT.hp[id] : id === 'worm_swarm' ? 240 : id === 'apiarist' ? 300 : id === 'mender' ? 260 : id === 'changa' ? 320 : id === RIFT.troop ? RIFT.ov.troopHp : id === MIRROR.id ? MIRROR.hp : ov ? ov.hp : Math.max(e.maxHp, 80);
     const hp = Math.round(baseHp * hpMul);
     e.maxHp = e.hp = hp; e.ov.hpK = hpMul; e.ov.biteK = biteK; e.ov.pay = pay; if (isBalloon(id)) { this.balloons.dress(e); e.ov.alt = standH(g.map, at.x, at.y) + 4; }
     if (SHIELD_OV[id]) e.shield = e.maxShield = Math.round(SHIELD_OV[id] * hpMul); // t255: made for guns, as the health is
@@ -1222,6 +1223,7 @@ export class Overrun {
     }
     if (this.host && e.turnedBy >= 0 && g.time < e.safeUntil) { const p = this.player(e.turnedBy); if (p && !p.bot && p.seenU !== e.uid) return; } // it waits for its player to see through its eyes
     if (e.roll && !this.host) e.roll.t += dt; // t269
+    if (e.dig && !this.host) g.diggers.mirror(e, dt); // t300
     if (e.chu && !this.host && g.chupas.turn(e, dt)) return; // t289: a guest's copy springs by the same steps
     if (!this.host) { // mirror: glide to the host position between snapshots
       const t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
@@ -1262,6 +1264,10 @@ export class Overrun {
     if (d.prowler) { // t289
       const q = e.turnedBy < 0 ? g.chupas.hunt(e, prey, pd, dt) : g.chupas.turn(e, dt); if (q === true) return;
       if (q) { this.moveMonster(g, e, q.a, FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * d.speed * e.speedK * this.K * q.k * g.vines.pace(e) * dt); e.ang = q.look; this.separate(g, e, me); return; }
+    }
+    if (d.digger && e.turnedBy < 0) { // t300
+      const q = g.diggers.hunt(e, prey, pd, dt); if (q === true) return;
+      if (q) { this.moveMonster(g, e, q.a, this.px(q.mps) * (1 - e.slowAmt) * dt); e.ang = q.a; return; }
     }
     if (d.mender && prey && pd < this.px(MEND.holdM) && g.menders.company(e)) { e.ang = Math.atan2(prey.y - e.y, prey.x - e.x); this.separate(g, e, me); return; } // t265: it keeps behind the others and heals them
     const towerFirst = !isWorm && !!tw && td < this.px(me + 1.4) && (!prey || td < pd);

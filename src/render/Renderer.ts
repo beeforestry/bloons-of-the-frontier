@@ -34,7 +34,7 @@ import { mendAir, mendGlow, mendGround } from './mendFx';
 import { clearVeilArt, veilAir, veilShade } from './veilFx'; import { FogMap } from './fogMap';
 import { ArmaMinds, type ArmaMind } from '../game/armaMind';
 import { ARMA_UNIT } from '../game/armaPose';
-import { ChupaMinds, type ChupaMind } from '../game/chupaMind';
+import { ChupaMinds, type ChupaMind } from '../game/chupaMind'; import { digGround, digMound } from './digFx'; import { buried } from '../game/digger';
 import { CHUPA_UNIT, ChupaPose } from '../game/chupaPose';
 import { standH } from '../data/terrain';
 import { Falls, WING, Wings, fallPose, winged, type Fall, type WingPose } from '../game/wings';
@@ -307,6 +307,7 @@ export class Renderer {
     for (const pl of g.acidPools) if (this.inView(pl.x, pl.y, 80)) this.acidPool(pl);
     if (g.vines.busy) this.vineRoads(g);
     mendGround(c, g, (x, y, r) => this.inView(x, y, r)); veilShade(c, g, (x, y, r) => this.inView(x, y, r), mix.n); // t265, t286
+    if (g.diggers.heaps.length || g.enemies.some((e) => e.dig)) digGround(c, g, (x, y, r) => this.inView(x, y, r), SCALE.sprite); // t300
     if (g.drakes.flames.length) this.drakeFires(); for (const m of g.drakes.marks()) if (this.inView(m.x, m.y, 460)) this.drakeMark(m); // t272
     for (const e of g.enemies) if (e.roll?.s === 'wind' && this.inView(e.x, e.y, 460)) this.rollMark(e); // t269
     for (const e of g.enemies) if (e.chu && this.inView(e.x, e.y, 300)) this.chupaMark(e); // t289
@@ -1090,8 +1091,9 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
   private bugBeat(f: BugFall, b: BugBeat) {
     if (!this.inView(f.x, f.y, 60)) return; const t = topArt(fallArt(f.kind.sprite)); if (!t) return; const u = t.s.u * this.foeK(f.kind.sprite, t) * SCALE.sprite, d = (b.x + bugAt(f).run) * u, x = f.x + Math.cos(f.a) * d, y = f.y + Math.sin(f.a) * d * 0.94, r = u * 1.5 * b.r, low = this.quality >= 2 || this.debris.heavy, R = Math.random;
     if (b.k === 'thud') { const wet = this.g.isWaterAt(x, y); for (let i = 0, N = low ? 2 : 6; i < N && !wet; i++) { const a = (i / N) * 6.283 + R(); this.fx2d.dust(x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.45, r * 0.5, Math.cos(a) * r * 1.6, Math.sin(a) * r * 1.4); } }
-    else if (b.k === 'goo') { for (let i = 0, N = low ? 1 : Math.ceil(5 * b.r); i < N; i++) { const a = R() * 6.283, q = r * (0.3 + 0.9 * R()); this.g.fx({ kind: 'splat', x: x + Math.cos(a) * q, y: y + Math.sin(a) * q * 0.85, r: r * (0.25 + 0.3 * R()), color: f.id === 'brood' ? '#e0a52c' : '#d8681c', dur: 0.5 + 0.3 * R() }); } if (b.r > 0.8) this.g.noise('d_burst', x, y, { k: 0.3, rate: 1.7 }); }
-    else { this.fx2d.sparks(x, y - 8, low ? 3 : 9, '#9ff4ff'); if (b.r > 0.8) this.g.noise('d_crack', x, y, { k: 0.3, rate: 1.5 }); }
+    else if (b.k === 'goo') { for (let i = 0, N = low ? 1 : Math.ceil(5 * b.r); i < N; i++) { const a = R() * 6.283, q = r * (0.3 + 0.9 * R()); this.g.fx({ kind: 'splat', x: x + Math.cos(a) * q, y: y + Math.sin(a) * q * 0.85, r: r * (0.25 + 0.3 * R()), color: f.id === 'brood' ? '#e0a52c' : f.id === 'mender' ? '#3fe070' : '#d8681c', dur: 0.5 + 0.3 * R() }); } if (b.r > 0.8) this.g.noise('d_burst', x, y, { k: 0.3, rate: 1.7 }); }
+    else if (b.k === 'smoke') { for (let i = 0, N = low ? 2 : 6; i < N; i++) { const a = R() * 6.283; this.fx2d.fume(x + Math.cos(a) * r * 0.3, y - 4 + Math.sin(a) * r * 0.25, r * (0.45 + 0.3 * R())); } }
+    else { this.fx2d.sparks(x, y - 8, low ? 3 : 9, f.id === 'rift_lancer' ? '#c9a0ff' : '#9ff4ff'); if (b.r > 0.8) this.g.noise('d_crack', x, y, { k: 0.3, rate: 1.5 }); }
   }
   /** One picture cut out of its sheet (the bits a dead bug breaks into). */
   private cutTop(t: TopArt): HTMLCanvasElement { const [x, y, w, h] = t.s.r, b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d')!.drawImage(t.im, x * SMALL, y * SMALL, w * SMALL, h * SMALL, 0, 0, w, h); return Object.assign(b, { src: 'cut:' + t.key }); }
@@ -1649,7 +1651,14 @@ const lean = Math.abs(w.bank) > 0.1 && this.quality < 2 ? 0.3 * Math.sin(w.bank)
   private enemy(e: Enemy) {
     if (e.smokeT > 0) { this.ctx.globalAlpha = 0.4; this.enemyBody(e); this.ctx.globalAlpha = 1; return; }
     if (e.surgeT > 0) { const c = this.ctx; c.globalAlpha = 0.5; c.fillStyle = '#ff9a2a'; c.beginPath(); c.ellipse(e.x - Math.cos(e.ang) * 14, e.y - Math.sin(e.ang) * 14 + 6, e.data.radius * 1.4, e.data.radius * 0.6, e.ang, 0, 7); c.fill(); c.globalAlpha = 1; }
-    this.enemyBody(e);
+    if (e.dig) { this.digging(e); return; } this.enemyBody(e);
+  }
+  /** t300: a Changa going down, coming up, under the ground, or on its back. */
+  private digging(e: Enemy) {
+    const c = this.ctx, w = BUGS[e.data.sprite]?.wide ?? 60, z = this.g.diggers.depth(e), s = e.dig!.s, ga = c.globalAlpha; if (buried(e)) { topArt(e.data.sprite); digMound(c, this.g, e, w); return; }
+    if (s === 'flung') { const t0 = topArt(fallArt(e.data.sprite)); if (t0) { const t = without(t0, e.gone), q = e.dig!.t, K = this.foeK(e.data.sprite, t), hop = q < 0.45 ? Math.sin((q / 0.45) * Math.PI) * 30 : 0, n = t.s.c - 1, i = q > e.dig!.dur - 0.35 ? 2 : q < 0.12 ? 2 : q < 0.25 ? 4 : n - 1 - (Math.sin(q * 21) > 0 ? 1 : 0); this.drawTop(t, i, e.ang + Math.sin(q * 15) * 0.07, e.x, e.y, K, w, hop, e.hitFlash * 5.6, undefined, false); this.bar(e.x, e.y - w * 0.5 - hop, 30, e.hp / e.maxHp, '#ffb347', e.uid); for (let j = 0; j < 3; j++) { const a = this.g.time * 5 + j * 2.1; this.label(e.x + Math.cos(a) * 15, e.y - w * 0.42 - hop + Math.sin(a) * 4, '✦', '#fff27a', 11); } return; } }
+    if (!z) { this.enemyBody(e); if (s === 'miss') for (let j = 0; j < 3; j++) { const a = this.g.time * 5 + j * 2.1; this.label(e.x + Math.cos(a) * 15, e.y - w * 0.42 + Math.sin(a) * 4, '✦', '#fff27a', 11); } return; }
+    const k = 1 - 0.16 * z; c.save(); c.globalAlpha = ga * Math.max(0, 1 - z * z); c.translate(e.x, e.y); c.scale(k, k); c.translate(-e.x + Math.sin(this.g.time * 47) * 1.1, -e.y); this.enemyBody(e); c.restore(); digMound(c, this.g, e, w);
   }
   /** t257: the stroke of a claw in the air and the dust of a rush, on the map. */
   private blowFx(e: Enemy, s: Track, a: number, L: number) {

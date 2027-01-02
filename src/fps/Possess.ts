@@ -25,7 +25,7 @@ import { compressedFortTextures, createFortTextureLoader } from './fortTextures'
 import { ArrivalVisual } from './arrival';
 import { RIFT } from '../game/rift';
 import { Nests3d } from './nests3d';
-import { Mender3d } from './mender3d';
+import { Mender3d } from './mender3d'; import { Dig3d } from './dig3d'; import { buried } from '../game/digger';
 import { Veil3d, veilSheet } from './veil3d'; import { Fog3d } from './fog3d'; import { HUNT_FOG } from '../game/fogRound';
 import { smokeSoon } from '../render/billow';
 import { seen } from '../systems/TargetingSystem';
@@ -229,7 +229,7 @@ const ADS_FOV = 14; // t74: Marksman scope zoom (~5x vs 70° hipfire)
 const RIDE_CAM = 0.7; // t147: share of the vehicle body's pitch / roll the driving camera takes (all of it is a bit much)
 /** Fallback hex when enemy.data.color is missing — keyed to match painted v3 sprites. */
 const BLOON_COL: Record<string, number> = { red: 0xff3333, blue: 0x3388ff, green: 0x33cc33, yellow: 0xffcc00, pink: 0xff66cc, lead: 0x5b6270, ceramic: 0xe9e4dc, moab: 0x5aa0e8 };
-const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, armadillo: 0xa8683a, chupacabra: 0x8a7a6c, mirror: 0xdfe6f2, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
+const BUG_COL: Record<string, number> = { scavenger: 0xd9792b, hunter: 0xc4562b, charger: 0x8a5a2b, brood: 0xb38a2e, bile_titan: 0x6a7d2a, ironback: 0x6f7780, warden: 0x46c6e8, mender: 0x2fbf6a, changa: 0x9a6a3a, armadillo: 0xa8683a, chupacabra: 0x8a7a6c, mirror: 0xdfe6f2, apiarist: 0xd9b36a, gargoyle: 0x9a6bd1, worm_swarm: 0x8e141b, bramble: 0x8a8a4a, vine_wall: 0x6b4a2a, hive_nest: 0x8a5a34, rift_lancer: 0x8a5ad0, rift_carrier: 0x8a5ad0 };
 function enemyCol(e: { data: { id: string; color?: string; family?: string } }): number {
   const hex = e.data.color;
   if (hex && /^#?[0-9a-fA-F]{6}$/.test(hex.replace('#',''))) return parseInt(hex.replace('#',''), 16);
@@ -264,14 +264,14 @@ const LIMB_AIM = 0.05;
 /** What a stump of it looks like inside. */
 const goreOf = (id: string) => new THREE.Color(ICHOR[id] ?? 0x8a1414).multiplyScalar(0.3).lerp(new THREE.Color(0x5a0a08), 0.55).getHex();
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
-const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, armadillo: ARMA_TOP / 1.52, chupacabra: CHUPA_TOP / 1.44, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
+const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, changa: 0.52, armadillo: ARMA_TOP / 1.52, chupacabra: CHUPA_TOP / 1.44, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
 export { CLIMB };
 /** t199: metres kept clear in front of a body / a vehicle, of the map's edge, and how deep you may wade; heights of the wall rays. */
 const FOOT = { body: 0.3, car: 1.3, edge: 4, wade: 0.7, rays: [0.9, 1.35], /** t229: knee height, for props */ low: 0.5, /** and how far past an edge a parapet still holds you */ beyond: 0.6 } as const;
 /** t130 photo sky (art_src/tools/sky_t130.py): sun position in the source HDRI, kept height fraction, horizon colour. */
 const SKY_PHOTO = { u: 0.5952, elev: (48 * Math.PI) / 180, crop: 0.56, horizon: 0xa3aab8 };
 /** Ichor colour per bug (hit spray). */
-const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, armadillo: 0xb8d060, chupacabra: 0xb0303a, mirror: 0xdfe6f2, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
+const ICHOR: Record<string, number> = { scavenger: 0xb8e04a, hunter: 0x9bd34a, charger: 0xe0b33a, brood: 0xd7e86a, ironback: 0x7fc4a0, warden: 0xa8f060, mender: 0x58ff8a, changa: 0xd8a050, armadillo: 0xb8d060, chupacabra: 0xb0303a, mirror: 0xdfe6f2, apiarist: 0xe8b04a, gargoyle: 0x8fb0ff, bile_titan: 0xc6f03a, bramble: 0x9ab84a, vine_wall: 0x7a5a34, hive_nest: 0xffa53a, rift_lancer: 0xb98aff, rift_carrier: 0xffb35a };
 function elemTint(e: Enemy): number | null {
   if (e.ally) return 0xff7ae6; // t190: charmed by a Charmcap
   const s = e.el;
@@ -792,7 +792,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.baseLamps?.dispose(); this.baseLamps = null; this.veil3d?.dispose(); this.veil3d = null; this.fog3?.dispose(); this.fog3 = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.bugs3d?.dispose(); this.bugs3d = null; this.m2mBugs?.dispose(); this.m2mBugs = null; this.m2mRest?.dispose(); this.m2mRest = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.baseLamps?.dispose(); this.baseLamps = null; this.veil3d?.dispose(); this.veil3d = null; this.fog3?.dispose(); this.fog3 = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.bugs3d?.dispose(); this.bugs3d = null; this.m2mBugs?.dispose(); this.m2mBugs = null; this.m2mRest?.dispose(); this.m2mRest = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.dig3?.dispose(); this.dig3 = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -1614,7 +1614,7 @@ export class Possess {
     if (this.bugs3d?.n) for (const q of this.bugs3d.shades()) sh.put({ ...q, up: 0 }, h); // t292
     sh.end();
   }
-  /** t265 */ private mender3d: Mender3d | null = null;
+  /** t265 */ private mender3d: Mender3d | null = null; /** t300 */ private dig3: Dig3d | null = null;
   private nests3d: Nests3d | null = null; private nestList: Enemy[] = []; /** t251: seconds to the next puff from a blimp that is badly hurt */ private smokeT = 0;
   private rift3d: Rift3d | null = null; private riftFx: RiftFx = { puff: (x, y, z, c, size, life, rise) => this.impacts.puff(new THREE.Vector3(x, y, z), c, size, life, rise), burst: (x, y, z, c, n, sz) => this.burst(x, y, z, c, n, sz) }; // t246
   private vines3d: Vines3d | null = null; private vWalls: VWall[] = []; private vBombs: VBomb[] = []; private vHit = new WeakMap<Enemy, { hp: number; at: number }>();
@@ -3448,7 +3448,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const f of this.downs.take(g.deaths, g.deathSeq, (d) => { const G = gh(d.x, d.y); return FALL[d.id].air ? Math.max((d.alt ?? enemyY({ data: ENEMIES[d.id] } as unknown as Enemy) + G) - G, 1.25 * bossK(ENEMIES[d.id])) : 0; }, g.time)) { // t282
       const tpl = this.bossTpl.get(f.id), c = this.camera.position; if (tpl && (f.x * S - c.x) ** 2 + (f.y * S - c.z) ** 2 < 220 * 220 && (this.downs3d ??= new BossFalls3d(this.scene, S, gh)).start(f, tpl, bossK(ENEMIES[f.id]))) this.fellNow.add(f.seq); else this.downs.list = this.downs.list.filter((q) => q !== f);
     }
-    for (const f of this.bugsDown.take(g.deaths, g.deathSeq, this.touch ? BUG_MAX.phone : BUG_MAX.near, g.time, (d) => !!this.bugs3d?.ready(d.id) && !this.enemySets.get(d.id)?.skin && (d.x * S - this.camera.position.x) ** 2 + (d.y * S - this.camera.position.z) ** 2 < 70 * 70)) if (!this.bugs3d!.start(f, Math.max(0.6, ENEMIES[f.id].radius * SZ * 1.6))) this.bugsDown.now.delete(f.seq); // t292
+    for (const f of this.bugsDown.take(g.deaths, g.deathSeq, this.touch ? BUG_MAX.phone : BUG_MAX.near, g.time, (d) => !!this.bugs3d?.ready(d.id) && !this.m2mRest?.hasActiveUid(d.uid) && !this.enemySets.get(d.id)?.skin && (d.x * S - this.camera.position.x) ** 2 + (d.y * S - this.camera.position.z) ** 2 < 70 * 70)) if (!this.bugs3d!.start(f, Math.max(0.6, ENEMIES[f.id].radius * SZ * 1.6))) this.bugsDown.now.delete(f.seq); // t292
     const cam = this.camera.position;
     for (const d of g.deaths) {
       if (d.seq <= this.deathCur) continue; this.deathCur = d.seq;
@@ -3603,7 +3603,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (this.ov2?.powers) (this.lobs3d ??= new Lobs3d(this.scene)).sync(this.held.length ? [...this.ov2.powers.lobs, ...this.held] : this.ov2.powers.lobs, S, g.time); this.held.length = 0;
     if (this.ov2?.powers && !g.paused) for (const l of this.ov2.powers.lobs) { const c = this.camera.position, x = l.x * S, z = l.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 < 70 * 70) this.atk.fxs.trail(l.k, x, l.z, z, dt); } // t257
     const sight = this.isFly && this.obj.alive && !(this.obj as Enemy).data.drake ? this.ov2?.powers.bombAt(this.obj as Enemy) : null; // t240
-    const steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] = [...g.levi.marks(), ...g.drakes.marks()], pw = this.ov2?.powers; for (const e of g.enemies) { const q = e.alive && e.roll?.s === 'wind' ? g.rollers.aim(e) : null; if (q) steps.push({ x: e.x, y: e.y, r: q.w * 1.25, k: q.locked ? 1 : q.k, ang: q.a, len: q.len }); } /* t269: the way he is going to roll */ for (const e of g.enemies) { const q = e.alive && e.chu ? g.chupas.aim(e) : null; if (q) steps.push({ x: q.x, y: q.y, r: q.r, k: q.locked ? 1 : q.k }); } /* t289: where he will land */ if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
+    const steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] = [...g.levi.marks(), ...g.drakes.marks()], pw = this.ov2?.powers; for (const e of g.enemies) { const q = e.alive && e.roll?.s === 'wind' ? g.rollers.aim(e) : null; if (q) steps.push({ x: e.x, y: e.y, r: q.w * 1.25, k: q.locked ? 1 : q.k, ang: q.a, len: q.len }); } /* t269: the way he is going to roll */ for (const e of g.enemies) { const q = e.alive && e.chu ? g.chupas.aim(e) : null; if (q) steps.push({ x: q.x, y: q.y, r: q.r, k: q.locked ? 1 : q.k }); } /* t289: where he will land */ for (const e of g.enemies) { const q = e.alive && e.dig ? g.diggers.mark(e) : null; if (q?.now) steps.push({ x: q.x, y: q.y, r: q.r, k: q.k > 0.55 ? 1 : q.k }); } /* t300: where the ground opens */ if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, this.camera, g.paused);
     this.syncFpMarks(dt);
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
@@ -3615,7 +3615,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
       if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); this.chupas.hide(e); if (e.data.prowler) this.chupas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
-      const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id;
+      const gh = standH(g.map, e.x, e.y), x = e.x * S, z = e.y * S, y = this.ey(e), id = e.data.id; if (e.dig && buried(e)) { this.seen.delete(e); continue; } // t300: under the ground
       if (e.data.ship) { this.seen.set(e, { x, y, z, c: 0x8a5ad0 }); continue; } // t246: drawn by rift3d.ts
       if (e.data.nest) { this.nestList.push(e); this.seen.set(e, { x, y, z, c: 0xffa53a }); continue; } // t251: drawn together after the loop
       if (e.ov.reinforcement || id === RIFT.troop) {
@@ -3711,6 +3711,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           const k = (set.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1), ph = this.limbPh = this.walkPhase(e, k, !!set.biped, !!set.skel), wk = set.skel ? this.walkPh.get(e) : undefined;
           hf = this.enemyPose(D, e, x, gh, z, k, set.walk && !set.skel ? ph : null, dt, (set.box?.x ?? 1) * k); // a skeleton does its own bobbing
           if (set.skin) { D.rotation.z -= (set.skel ? 0 : set.skin.lean) + Math.sin(ph * 0.5 + e.uid) * (set.skel ? 0.02 : 0.05); D.scale.x *= set.skin.wide; D.scale.z *= set.skin.wide; } // hunched, swaying stagger
+          if (e.dig) Dig3d.pose(g, e, D, (set.box?.h ?? 1) * k, (set.box?.x ?? 1) * k); // t300
           const lod = set.far && (x - this.camera.position.x) ** 2 + (z - this.camera.position.z) ** 2 > CREATURE_FAR ** 2 ? set.far : set;
           if (lod.walk) lod.walk.setX(lod.n, ph);
           if (lod.atk) setBend(lod.atk, lod.n, tk && tk.pose); if (tk) this.atk.fx(e, x, gh, z, e === me ? this.bodyAng : e.ang, (set.box?.x ?? 1) * k, (set.box?.h ?? 1) * k, cam, e === me); // t257
@@ -3780,6 +3781,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.vWalls.length = this.vBombs.length = 0; this.shells3d?.end(g.paused ? 0 : dt);
     if (this.mender3d || g.menders.pulses.length || eg.mender) (this.mender3d ??= new Mender3d(this.scene)).sync(g, S, this.camera, (x, y) => standH(g.map, x, y), me); // t265
     if (this.nestList.length || this.nests3d?.busy) (this.nests3d ??= new Nests3d(this.scene)).sync(this.nestList, S, (x, y) => standH(g.map, x, y), g.time, g.paused ? 0 : dt, this.riftFx); this.nestList.length = 0; // t251
+    if (this.dig3 || g.diggers.heaps.length || eg.changa) (this.dig3 ??= new Dig3d(this.scene, this.touch || this.vm.quality === 'low')).sync(g, S, this.camera, (x, y) => standH(g.map, x, y), this.vfx, g.paused ? 0 : dt); // t300
     if (this.worldReady && g.map.terrain && this.gfx.on.steps) (this.steps3 ??= new StepDust(g, S, this.touch || this.vm.quality === 'low' ? 22 : 45, () => (PUD.on ? PUD.rain.value * 0.7 : 0), g.map.terrain.water)).update(g.paused ? 0 : dt, { x: this.camera.position.x, z: this.camera.position.z }, this.vfx, me, (o) => this.flyAt(o as Enemy | Unit)); // t277
     this.syncShade(me); this.charmRings(g); if (this.worldReady && g.map.terrain) (this.prints3 ??= new Tracks3d(g, this.scene, this.sunDir, this.touch || this.vm.quality === 'low' ? 28 : 45)).update(1 - 0.6 * g.dayMix.n); // treads, footprints, claw marks
     if (this.worldReady && g.map.terrain) { const c = this.camera.position, lean = this.touch || this.vm.quality === 'low'; g.brass.look(c.x / S, c.z / S, (lean ? 14 : 24) / S, me instanceof Unit && this.handGun(me) ? me : null); (this.casings ??= new Casings3d(g, this.scene, this.sunDir, lean)).update(this.camera, 1 - 0.55 * g.dayMix.n); } // t272
@@ -4278,7 +4280,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     c.fillStyle = '#fff'; for (const t of g.towers) if (t.alive) c.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
-    for (const e of g.enemies) if (e.alive && !e.data.mirror && (!e.veil || this.isBug || (g.overrun?.fog?.on && (e.x - this.obj.x) ** 2 + (e.y - this.obj.y) ** 2 <= e.veil))) { /* t270: you have to look for that one; t286: and for whoever is in the Beekeeper's smoke; t291: or too far off in the fog */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
+    for (const e of g.enemies) if (e.alive && !e.data.mirror && !buried(e) && (!e.veil || this.isBug || (g.overrun?.fog?.on && (e.x - this.obj.x) ** 2 + (e.y - this.obj.y) ** 2 <= e.veil))) { /* t270: you have to look for that one; t286: and for whoever is in the Beekeeper's smoke; t291: or too far off in the fog */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
     c.fillStyle = '#ff7ae6'; for (const e of g.allies) if (e.alive) c.fillRect(e.x * k - 1.5, e.y * k - 1.5, 3, 3);
     for (const s of (g.overrun as unknown as Overrun | null)?.stations ?? []) { const st = OV_STATIONS.find((q) => q.id === s.id); if (!st) continue; c.fillStyle = st.color; c.strokeStyle = '#071626'; c.lineWidth = 1; c.beginPath(); c.arc(s.x * k, s.y * k, 3, 0, 7); c.fill(); c.stroke(); } // t302: where to buy
     const gs = (g.overrun as unknown as Overrun | null)?.stations.find((s) => s.id === OV_GEAR.id); if (gs) { c.fillStyle = OV_GEAR.color; c.strokeStyle = '#071626'; c.lineWidth = 1; c.beginPath(); c.rect(gs.x * k - 3.5, gs.y * k - 3.5, 7, 7); c.fill(); c.stroke(); }
@@ -4360,7 +4362,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private ey(e: Enemy) { return e.ov.alt ?? enemyY(e) + standH(this.g.map, e.x, e.y); }
   /** t177: vertical body column of a ground mob (metres): ground, feet, top of the drawn model, drawn height. Null for bloons / flyers. */
   weakColumn(e: Enemy): { gy: number; y0: number; y1: number; h: number } | null {
-    if (e.data.air || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.data.id === 'boss_worms' || e.data.vine || e.data.nest || e.ov.reinforcement) return null;
+    if (e.data.air || e.dig && buried(e) || e.data.family === 'bloon' || e.data.id === 'worm_swarm' || e.data.id === 'boss_worms' || e.data.vine || e.data.nest || e.ov.reinforcement) return null;
     if (e.data.drake) { const c = this.ey(e); return { gy: c - 10, y0: c - 1.5, y1: c + 2, h: 12.5 }; } // t272: a body in the air: no legs to break
     if (e.data.mirror) { const gy = standH(this.g.map, e.x, e.y); return { gy, y0: gy + 0.2, y1: gy + MIRROR.tall - 0.05, h: MIRROR.tall }; } // t270
     const gy = e.data.id === 'bramble' ? this.hoverAt.get(e) ?? standH(this.g.map, e.x, e.y) + VINE.hoverM : standH(this.g.map, e.x, e.y);
