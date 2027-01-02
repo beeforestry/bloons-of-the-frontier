@@ -3,6 +3,7 @@
 // Usage: npm run build && node tests/e2e_combat_feel.mjs [--url URL] [--shots DIR]
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
+import { startOld } from './old_modes.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -17,7 +18,7 @@ const E = (fn, a) => pg.evaluate(fn, a), until = async (fn, ms, a) => { const t 
 const shot = async (n) => { if (OUT) await pg.screenshot({ path: path.join(OUT, n + '.png'), timeout: 120000 }).catch(() => console.log('    (no picture ' + n + ')')); };
 try {
   await pg.goto(base + '?fpq=medium'); await pg.waitForSelector('#menu-survival', { timeout: 60000 }); await pg.mouse.click(5, 5); await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
-  await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-bots', '0'); await pg.click('#ov-hive'); await pg.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await pg.click('.ov-pick[data-cls="marine"]');
+  await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-bots', '0'); await startOld(pg, 'hive'); await pg.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await pg.click('.ov-pick[data-cls="marine"]');
   check(await until(() => window.__overrun?.state().phase === 'live' && !!window.__possess?.cur?.vm, 90000), 'in first person'); await E(() => window.__overrun.noSpawn(true));
 
   console.log('taking a hit');
