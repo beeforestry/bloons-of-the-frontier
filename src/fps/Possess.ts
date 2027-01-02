@@ -545,7 +545,8 @@ export class Possess {
   }
   /** A gush of what it has for blood. */
   private bleed(x: number, y: number, z: number, col: number, up: number, k = 1) {
-    this.burst(x, y, z, col, Math.round(7 * k), 0.3 * k); const c = this.tmpC.setHex(col), R = Math.random; for (let i = 0, N = this.vfx.many(16 * k); i < N; i++) { const a = R() * 6.283, v = (0.6 + R() * 2) * k, h = (1 + R() * 2.4) * up; this.vfx.emit('drop', { x, y, z, vx: Math.cos(a) * v, vy: h, vz: Math.sin(a) * v, life: 0.5 + R() * 0.5, s0: 0.05 + R() * 0.08 * k, s1: 0.03, grav: 10, r: c.r * 0.8, g: c.g * 0.8, b: c.b * 0.8, a: 0.95 }); }
+    const c = this.tmpC.setHex(col).clone(), R = Math.random; for (const f of [0.5, 0.28, 0.14]) this.burst(x, y, z, this.tmpC.copy(c).multiplyScalar(f).getHex(), Math.round(6 * k), (0.06 + f * 0.16) * k); // wet bits, most of them dark and small
+    for (let i = 0, N = this.vfx.many(34 * k); i < N; i++) { const a = R() * 6.283, v = (0.5 + R() * 2.6) * k, h = (0.6 + R() * 2.8) * up, d = 0.25 + R() * 0.4; this.vfx.emit('drop', { x, y, z, vx: Math.cos(a) * v, vy: h, vz: Math.sin(a) * v, life: 0.45 + R() * 0.6, s0: 0.014 + R() * R() * 0.05 * k, s1: 0.012, grav: 10, r: c.r * d, g: c.g * d, b: c.b * d, a: 0.95 }); }
     const X = x / S, Y = z / S; if (!this.g.isWaterAt(X, Y)) this.vfx.mark('splash', x, standH(this.g.map, X, Y), z, 0.25 * k, 0.75 * k, 9, 0.7, col);
   }
   /** A head goes: bits of it, a cloud, and a fountain from the neck. */
@@ -3284,7 +3285,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const data = ENEMIES[d.id]; if (!data) return;
     if ((d.gone ?? 0) & HEAD && !d.layer) this.headBurst(d, x, z); // t293
     if (this.fellNow.has(d.seq) && ownDeath(d)) { this.burst(x, (d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y)) + 0.6, z, BOSS_COL[d.id] ?? 0x8a3fd8, 12); return; } // t282: it goes down its own way (bossFall3d.ts)
-    if (this.bugsDown.now.has(d.seq)) { this.burst(x, 0.6 + standH(this.g.map, d.x, d.y), z, d.cause === 'burn' ? 0xff7a2a : d.cause === 'shock' ? 0xfff27a : ICHOR[d.id], 9); return; } // t292: it goes down in one piece (bugFall3d.ts)
+    if (this.bugsDown.now.has(d.seq)) { if (!((d.gone ?? 0) & HEAD)) this.burst(x, 0.6 + standH(this.g.map, d.x, d.y), z, d.cause === 'burn' ? 0xff7a2a : d.cause === 'shock' ? 0xfff27a : ICHOR[d.id], 9); return; } // t292: it goes down in one piece (bugFall3d.ts)
     if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
     if (topples(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.armadillo, 9); return; } // t269: he goes over on his back (arma3d.ts)
     if (dropsOver(d)) { this.burst(x, 0.8 + standH(this.g.map, d.x, d.y), z, d.cause === 'boom' ? 0xffa040 : d.cause === 'ice' ? 0xdff8ff : d.cause === 'shock' ? 0xfff27a : ICHOR.chupacabra, 9); return; } // t289
