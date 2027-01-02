@@ -27,7 +27,10 @@ export const HUMAN_TROOP_STYLES: Record<string, M2mStyle> = {
   farmhand: 'worker',
 };
 
+/** `?m2mtroops=off` draws every human troop with its previous animation (before/after checks). */
+const M2M_TROOPS_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('m2mtroops') === 'off';
 export function humanTroopStyle(unitId: string): M2mStyle | null {
+  if (M2M_TROOPS_OFF) return null;
   return HUMAN_TROOP_STYLES[unitId] ?? null;
 }
 

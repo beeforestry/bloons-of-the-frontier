@@ -53,7 +53,8 @@ export const BOSS_RIG_SPECS: Record<string, BossRigSpec> = {
 
 /** Per-creature allowlist: only these ids are drawn with their Mesh2Motion rig; the rest keep their previous animation.
  *  `?m2mboss=off` turns the whole group off, `?m2mboss=all` turns every rigged creature on (for before/after checks). */
-export const M2M_BOSS_ALLOW = new Set<string>(['boss_dragon', 'wyrm_scout', 'wyrm_fire', 'wyrm_iron', 'boss_dreadnought', 'boss_scarab', 'boss_leviathan', 'bile_titan', 'gargoyle']);
+// Cinderwyrm + the 3 wyverns are left out: the dragon-rig skinning crumpled their wings/bodies (see AUTOPILOT_LOG).
+export const M2M_BOSS_ALLOW = new Set<string>(['boss_dreadnought', 'boss_scarab', 'boss_leviathan', 'bile_titan', 'gargoyle']);
 const M2M_BOSS_Q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('m2mboss') : null;
 export function m2mBossOn(id: string): boolean {
   if (M2M_BOSS_Q === 'off') return false;
