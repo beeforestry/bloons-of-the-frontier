@@ -618,3 +618,13 @@ Audio in the main menu and Audio settings in the tactical and first-person pause
 **Tests.** npm run typecheck, npm run validate, npm run test:music, BASE=/bloons-of-the-frontier/ npm run build: PASS. New tests/e2e_audio_settings.py (31 checks, desktop and mobile), tests/e2e_t53.py --no-shots, tests/e2e_t97.py: PASS locally and live.
 
 **Deployment.** Main f17ea022; gh-pages 44fdc712; live bundle assets/index-BZMda8Ka.js. Live site and song asset returned 200. Previous hashed bundles and .nojekyll kept. Screenshot: /workspace/bof_shots/2027-01-02/audio_live/settings.png. HF_TOKEN was not used.
+
+## 2027-01-02 — El Morro: block entry into walls, safety net for inside and boxed-in players (shipped, manual run)
+
+**What shipped.** In first person on El Morro, the player can no longer step from a normal spot into a place where the eye is inside a wall or under a floor slab. If the player is inside such a place for more than a second, or is completely boxed in while pushing for more than a second, they are moved to the nearest open standing spot. The existing pit rescue remains. Limited to El Morro; no visual or enemy pathing changes. Map geometry itself was not rebuilt: remaining small pockets on the cliffs and at the foot of walls rely on the rescue.
+
+**Before / after.** Initial 1 m scan: 392 reachable cells inside walls/slabs (46 groups) and 554 reachable pocket cells (52 groups). Final reduced probe (1100 samples): 142 flags before (88 samples inside walls without rescue, 54 reachable entries), 0 after. Isla de Cabras probe: 0 flags.
+
+**Tests.** npm run typecheck, npm run validate, BASE=/bloons-of-the-frontier/ npm run build: PASS. tests/e2e_t53.py --no-shots and tests/e2e_t97.py --no-shots: PASS locally and live. Destroyed walls and craters were not separately tested in the final probe.
+
+**Deployment.** Main d718246e; gh-pages bb6cafdb; live bundle assets/index-BxHlywHn.js (200). Previous hashed bundles and .nojekyll kept. Screenshot /workspace/bof_shots/2027-01-02/morro_collision_live.png. HF_TOKEN was not used.
