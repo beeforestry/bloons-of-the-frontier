@@ -10,8 +10,8 @@ import type { Sees, ViewList } from './viewCull';
 export interface RockKind { near: THREE.BufferGeometry | null; all: THREE.InstancedMesh }
 interface Kind { m: Float32Array; c: Float32Array; ball: Float32Array; n: number; near: Near | null; far: THREE.InstancedMesh }
 interface Near { mesh: THREE.InstancedMesh; seen: number; cast: number }
-/** Within how many metres a boulder has its full shape: a small one (radius under a metre) about 33, the breakwater's biggest 60. */
-const full = (r: number) => Math.min(60, 20 + 15 * r), SUN = 90;
+/** Within how many metres a boulder has its full shape: the shore's small ones 28 to 44, the breakwater's big ones 44. */
+const full = (r: number) => Math.min(44, 20 + 8 * r), SUN = 90;
 
 export class RockField implements ViewList {
   readonly group = new THREE.Group(); /** for the wide shadow map only */ readonly wide = new THREE.Group(); readonly mesh = { count: 0 }; readonly n: number; kept = false; dirty = true;
