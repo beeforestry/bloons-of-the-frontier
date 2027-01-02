@@ -44,8 +44,8 @@ export class Hearing {
   /** left first person */
   off() { this.ears.forget(); const f = this.dull.frequency, t = this.c.currentTime; f.cancelScheduledValues(t); f.setTargetAtTime(20000, t, 0.05); }
   private hit(k: number) {
-    if (k <= 0) return; const t = this.c.currentTime, f = this.dull.frequency, lo = 2600 * Math.pow(550 / 2600, k), open = 0.25 + 0.5 * k; this.stats.hits++; this.stats.last = +k.toFixed(2);
-    f.cancelScheduledValues(t); f.setTargetAtTime(lo, t, 0.015); f.setTargetAtTime(6000, t + open, 0.35 + 0.3 * k); f.setTargetAtTime(20000, t + open + 0.9 + 0.7 * k, 0.3);
+    if (k <= 0) return; const t = this.c.currentTime, f = this.dull.frequency, lo = 2600 * Math.pow(550 / 2600, k), open = 0.35 + 0.5 * k; this.stats.hits++; this.stats.last = +k.toFixed(2);
+    f.cancelScheduledValues(t); f.setTargetAtTime(lo, t + 0.1, 0.03); /* the crack itself is still heard whole */ f.setTargetAtTime(6000, t + open, 0.35 + 0.3 * k); f.setTargetAtTime(20000, t + open + 0.9 + 0.7 * k, 0.3);
     if (!this.ears.ring(k, t)) return; this.stats.rings++; const o = this.c.createOscillator(), g = this.c.createGain(); o.type = 'sine'; o.frequency.value = 2850; // far softer than a hit tick: just there
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.014 * k, t + 0.12); g.gain.setTargetAtTime(0, t + 0.35, 0.4); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + 2.4); o.onended = () => g.disconnect();
   }
