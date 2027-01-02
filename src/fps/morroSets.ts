@@ -36,7 +36,7 @@ export function morroSets(f: FortGrid & { sets?: boolean; vis?: Float32Array }, 
   const g = new THREE.Group(); g.name = 'morro_sets'; const mg = new Merge(), h = f.h, was = h.slice(), W = (v: number) => v * S;
   const at = (x: number, y: number) => fortH({ h: was } as FortGrid, x, y) ?? 0;
   const brick = new THREE.MeshStandardMaterial({ map: tex('mr_brick'), color: 0x9a7a62, roughness: 0.95 }), concrete = weathered(0x9a9f99, tex('mr_plaster'), 0.5, 0.2);
-  const grey = oldCoat('concrete', [0, 41.98, 1, 41.98]), red = new THREE.MeshStandardMaterial({ map: tex('mr_plaster'), color: 0x8f3a35, roughness: 0.9 });
+  const grey = oldCoat('concrete', [0, 41.98, 1, 41.98]), red = new THREE.MeshStandardMaterial({ map: tex('mr_plaster'), color: 0x7c3a2e, roughness: 0.9 });
   const rust = new THREE.MeshStandardMaterial({ map: tex('mr_earth'), color: new THREE.Color().setRGB(0.5, 0.42, 0.4), roughness: 0.9, metalness: 0.2 }), rail = new THREE.MeshStandardMaterial({ color: 0x6f7b84, roughness: 0.55, metalness: 0.35 }), floor = new THREE.MeshStandardMaterial({ map: tex('mr_deck'), color: 0xb9b2a5, roughness: 0.96 });
   // the paving by the lighthouse lies flat (the scan smeared the walls and the old lamp house into a mound and a hollow)
   if (!f.sets) each(2160, 1955, 2276, 2062, (k, x, y) => { const e = Math.min(1, Math.max(0, (x - 2160) / 18)) * Math.min(1, Math.max(0, (2276 - x) / 10)) * Math.min(1, Math.max(0, (2062 - y) / 26)) * Math.min(1, (y - 1950) / 14), to = h[k] + (41.98 - h[k]) * e; if (Math.abs(h[k] - 41.98) > 1.3) return; h[k] = was[k] = to; if (f.vis) f.vis[k] = to; });
