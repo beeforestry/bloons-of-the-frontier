@@ -3468,7 +3468,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const alienCol = d.reinforcement === 'warden' ? 0x60c8dd : 0x8a5ad0;
       if (d.cause !== 'boom' && d.cause !== 'ice') {
         if (!this.m2mRest?.hasActiveUid(d.uid)) {
-          this.rift3d?.fallTrooper(x, gh, z, -d.ang, d.dx, d.dy, d.reinforcement === 'warden');
+          (this.rift3d ??= new Rift3d(this.scene)).fallTrooper(x, gh, z, -d.ang, d.dx, d.dy, d.reinforcement === 'warden');
         }
         this.burst(x, gh + 0.9, z, d.cause === 'burn' ? 0xff7a2a : d.cause === 'shock' ? 0xfff27a : alienCol, 10);
         return;
