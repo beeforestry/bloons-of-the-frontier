@@ -60,16 +60,16 @@ function plain(b: boolean) { const c = cvs(64), x = c.getContext('2d')!; const g
 /** What the shaders read: swapped in place once the sheets have loaded. `flat` = 1 while they haven't. */
 export const SHEETS = { a: { value: null as THREE.Texture | null }, b: { value: null as THREE.Texture | null }, flat: { value: 1 } };
 let coming: Promise<void> | null = null;
-/** Three grey pictures, one over the other, become the red, green and blue of one. */
-async function load(name: string): Promise<THREE.Texture> {
+/** Up to three grey pictures, one over the other, become the red, green and blue of one. */
+export async function greys(name: string, parts = 3): Promise<THREE.Texture> {
   const im = new Image(); im.decoding = 'async'; im.src = assetUrl(`assets/fx/${name}.webp`); await im.decode();
-  const N = im.naturalWidth, out = cvs(N), o = out.getContext('2d')!, part = cvs(N), p = part.getContext('2d')!;
-  o.fillStyle = '#000'; o.fillRect(0, 0, N, N); o.globalCompositeOperation = 'lighter';
-  ['#f00', '#0f0', '#00f'].forEach((c, k) => { p.globalCompositeOperation = 'copy'; p.drawImage(im, 0, k * N, N, N, 0, 0, N, N); p.globalCompositeOperation = 'multiply'; p.fillStyle = c; p.fillRect(0, 0, N, N); o.drawImage(part, 0, 0); });
+  const W = im.naturalWidth, H = im.naturalHeight / parts, out = cvs(W, H), o = out.getContext('2d')!, part = cvs(W, H), p = part.getContext('2d')!;
+  o.fillStyle = '#000'; o.fillRect(0, 0, W, H); o.globalCompositeOperation = 'lighter';
+  ['#f00', '#0f0', '#00f'].slice(0, parts).forEach((c, k) => { p.globalCompositeOperation = 'copy'; p.drawImage(im, 0, k * H, W, H, 0, 0, W, H); p.globalCompositeOperation = 'multiply'; p.fillStyle = c; p.fillRect(0, 0, W, H); o.drawImage(part, 0, 0); });
   const t = new THREE.CanvasTexture(out); t.colorSpace = THREE.NoColorSpace; t.name = name; t.anisotropy = 1; part.width = part.height = 0; return t;
 }
 /** Call while the world is loading. `lite`: half the size, for phones and weak machines. */
 export function loadSheets(lite: boolean): Promise<void> {
   SHEETS.a.value ??= plain(false); SHEETS.b.value ??= plain(true);
-  return coming ??= Promise.all([load(lite ? 'fx_s_a' : 'fx_a'), load(lite ? 'fx_s_b' : 'fx_b')]).then(([a, b]) => { SHEETS.a.value = a; SHEETS.b.value = b; SHEETS.flat.value = 0; }).catch(() => { coming = null; });
+  return coming ??= Promise.all([greys(lite ? 'fx_s_a' : 'fx_a'), greys(lite ? 'fx_s_b' : 'fx_b')]).then(([a, b]) => { SHEETS.a.value = a; SHEETS.b.value = b; SHEETS.flat.value = 0; }).catch(() => { coming = null; });
 }

@@ -1060,6 +1060,13 @@ Every blast, shot, fire, puff and spark in first person comes out of one pool (`
 - **Night lamps** (`src/fps/nightGlow.ts`) that overlap add up now. They used to multiply each other, which burned a white hole and a red glare into El Morro's gate at night.
 - Test, a few seconds: `npm run test:fx`.
 
+### The Sunfall Nuke's mushroom cloud (t294)
+The Tidebreaker Destroyer's third Broadside upgrade. Same rules and numbers as before, a new picture on the map and in first person.
+- **The cloud is simulated**: `tools/fxbake/nuke.py` lets a fireball rise on a grid (`sim`, about 3 minutes), roll itself into a ring and pull up a stem of earth, and films it lit from five sides, with its heat and its motion. `pack` makes the first-person sheets (`public/assets/fx/nuke_*.webp`, 560 KB, 270 KB on weak machines), `map` the one of the map (`fx_mushroom.webp` and its shadow).
+- **First person**: `src/fps/nuke3d.ts`. The rocket leaves its silo on a pillar of smoke (`deckNuke` in `tidebreaker3d.ts`; the next one rises out of the deck in the last 7 seconds of the cooldown), falls, and for a second and a half the blast is the strongest light: sun, shadows and sky light come from there, by day and by night. Then the shell of mist, the ring of dust, the gust and the shake when the front reaches you, embers and ash. The cloud stands 335 m high for 28 seconds, longer than the strike, and takes the sun away when it is in front of it.
+- **What it costs**: the cloud is one drawing instead of 46 sprites. Its pictures are fetched once a tower on the map carries a nuke. "Reduce flashing" keeps sun and shadows where they are and dims the rest.
+- Test: `npm run test:nuke` (parts `high`, `low`, `map`; `DIST` = a build with `--base /`, `MAP=morro TIME=night`, pictures in `OUT`).
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.
