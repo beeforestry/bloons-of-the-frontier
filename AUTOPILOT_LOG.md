@@ -707,3 +707,21 @@ Deployment: main `00dce508` (fix `6b1c3c44`); gh-pages `3b90175e`, .nojekyll and
 **Not in Group 3 (kept on previous animation).**
 - `apiarist` (humanoid Futuristic Beekeeper) and `rift_lancer` (biped Rift trooper) — non-insect/spider bipeds.
 - `armadillo`, `chupacabra`, `worm_swarm`, `bramble`, `mirror`, `hive_nest` — mammals, worm swarm, plants, and structures (Group 4).
+
+## 2027-01-02 · Mesh2Motion Group 4: Remaining Biped Enemies (shipped)
+
+**Done (3 biped enemies on 23-bone Mesh2Motion human rig).**
+- Added `src/fps/m2mRest.ts` (`M2mRestManager`) reusing `public/assets/m2m/human_anims.glb` (0 KB added asset weight) and shared phase-bucketed `AnimationMixer`s + `DetachedBindMode` `SkinnedMesh`es within 35 m, capped at 24 simultaneous creatures (16 on touch):
+  - `apiarist` (Futuristic Beekeeper, `bug_apiarist.glb`): `idle_a` / `walk` / `run` lower + `work_action` upper + `death_a` on death; smoker cloud gameplay untouched.
+  - `rift_lancer` (Rift Lancer, `bug_lancer.glb`): `rifle_idle` / `rifle_walk` / `rifle_run` lower + `rifle_fire` upper + `death_b` on death; core weakspot (`weakAt`) and dismemberment (`e.gone > 0`) fallback preserved.
+  - `mirror` (Mirror Stalker, hunted player's `unitGlb`): matches hunted player's troop style (`rifle` / `melee` / `bow` / `worker`), freezes in `idle` while watched, walks/runs when stalking; keeps flicker, `MirrorFx`, and glass-shard death.
+- Also fixed `loadTroopTemplate` in `src/fps/m2mTroops.ts` to fall back to the `lo`/`lo_head` mesh when `lite/*.glb` is loaded on low quality (`fpq=low`).
+- Added `?m2mrest=off/all` switch, `M2M_REST_ALLOW` allowlist, `tests/cmp_m2m_rest.py`, and `tests/e2e_m2m_rest.py`. Visual before/after checks confirmed all 3 render cleanly with zero deformation or floating.
+- Performance on El Morro with 30 `apiarist` + `rift_lancer` enemies: 88.0 -> 85.9 scene draw calls (-2.1), 296,301 -> 282,441 tris (-4.7%), 0.11 ms/frame for 4 shared mixers driving 18 near creatures.
+
+**Kept on previous custom animation (gameplay-tied / incompatible rig).**
+- `armadillo` (Boulder Armadillo): 26-piece `ArmaPose` curling/rolling boulder physics + `t293` bone dismemberment.
+- `chupacabra` (Chupacabra): 29-bone `ChupaPose` leap/face-latch drain + head-tracked glowing eyes + `t293` dismemberment.
+- `worm_swarm` (Worm Swarm): real-time 3D Verlet physics heap of 20–36 climbing/splitting worms (no static mesh).
+- `bramble` (Bramblehead): legless, 3-armed hovering procedural vine-skull with custom `poseBramble` vine-weaving bones.
+- `hive_nest`: skipped (static structure).
