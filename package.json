@@ -104,6 +104,7 @@
     "test:gulls": "esbuild tests/gulls_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/gulls_unit.mjs && node node_modules/.cache/gulls_unit.mjs",
     "test:crowd": "esbuild tests/crowd_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/crowd_unit.mjs && node node_modules/.cache/crowd_unit.mjs",
     "test:paths": "esbuild tests/paths_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=warning --outfile=node_modules/.cache/paths_unit.mjs && node node_modules/.cache/paths_unit.mjs",
+    "test:soft": "npx tsx tests/soft_unit.ts",
     "test:susp": "npx tsx tests/susp_unit.ts && node tests/e2e_susp.mjs"
   },
   "devDependencies": {
