@@ -95,6 +95,7 @@ interface DyingRest {
   enemyId: string;
   root: THREE.Group;
   material: THREE.MeshStandardMaterial;
+  skeleton: THREE.Skeleton;
   mixer: THREE.AnimationMixer;
   elapsed: number;
   duration: number;
@@ -130,6 +131,7 @@ export class M2mRestManager {
   private pool = new Map<string, RestVisual[]>();
   private buckets = new Map<string, SharedHumanBucket>();
   private dying: DyingRest[] = [];
+  private framePoses = new Map<SharedHumanBucket, Float32Array>();
   private frame = 0;
   private activeThisFrame = 0;
   private activeMixersLast = 0;
@@ -389,11 +391,19 @@ export class M2mRestManager {
     act.clampWhenFinished = true;
     act.play();
 
+    while (this.dying.length >= 8) {
+      const old = this.dying.shift()!;
+      old.mixer.stopAllAction();
+      old.root.removeFromParent();
+      old.skeleton.dispose();
+      old.material.dispose();
+    }
     this.scene.add(root);
     this.dying.push({
       enemyId: v.enemyId,
       root,
       material,
+      skeleton: skel,
       mixer,
       elapsed: 0,
       duration: Math.max(0.7, deathClip.duration) + 0.6,
@@ -423,9 +433,11 @@ export class M2mRestManager {
     // Put the actual soles of the pose just animated on the terrain, in this same frame.
     // Ankle bones alone do not account for the toes or heel rolling during a stride.
     if (groundAt) {
-      const poses = new Map<SharedHumanBucket, Float32Array>();
+      const poses = this.framePoses;
+      poses.clear();
       for (const v of this.active.values()) {
         if (v.lastSeenFrame !== this.frame || !v.mesh.visible) continue;
+        if (v.dist > 22 && (this.frame & 1) === 1) continue;
         const b = this.buckets.get(v.glbKey + ':' + v.style + ':' + v.bucketKey);
         if (!b) continue;
         let pose = poses.get(b);
@@ -435,7 +447,7 @@ export class M2mRestManager {
           poses.set(b, pose);
         }
         const clearance = soleClearance(v.mesh, pose, groundAt);
-        if (Number.isFinite(clearance)) {
+        if (Number.isFinite(clearance) && Math.abs(clearance) > 1e-4) {
           v.mesh.position.y -= clearance;
           v.yOffset -= clearance / Math.max(1e-5, v.mesh.scale.y);
           v.mesh.updateMatrixWorld(true);
@@ -460,7 +472,9 @@ export class M2mRestManager {
         if (step > 0) d.mixer.update(step);
       }
       if (d.elapsed >= d.duration) {
+        d.mixer.stopAllAction();
         d.root.removeFromParent();
+        d.skeleton.dispose();
         d.material.dispose();
         this.dying.splice(i, 1);
       }
@@ -515,7 +529,9 @@ export class M2mRestManager {
     }
     this.buckets.clear();
     for (const d of this.dying) {
+      d.mixer.stopAllAction();
       d.root.removeFromParent();
+      d.skeleton.dispose();
       d.material.dispose();
     }
     this.dying.length = 0;

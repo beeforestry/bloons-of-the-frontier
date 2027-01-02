@@ -411,6 +411,7 @@ interface DyingBug {
   id: string;
   root: THREE.Group;
   material: THREE.MeshStandardMaterial;
+  skeleton: THREE.Skeleton;
   mixer: THREE.AnimationMixer;
   elapsed: number;
   duration: number;
@@ -679,11 +680,19 @@ export class M2mBugManager {
     act.clampWhenFinished = true;
     act.play();
 
+    while (this.dying.length >= 8) {
+      const old = this.dying.shift()!;
+      old.mixer.stopAllAction();
+      old.root.removeFromParent();
+      old.skeleton.dispose();
+      old.material.dispose();
+    }
     this.scene.add(root);
     this.dying.push({
       id: v.id,
       root,
       material,
+      skeleton: skel,
       mixer,
       elapsed: 0,
       duration: Math.max(0.6, deathClip.duration) + 0.6,
@@ -733,7 +742,9 @@ export class M2mBugManager {
         if (step > 0) d.mixer.update(step);
       }
       if (d.elapsed >= d.duration) {
+        d.mixer.stopAllAction();
         d.root.removeFromParent();
+        d.skeleton.dispose();
         d.material.dispose();
         this.dying.splice(i, 1);
       }
@@ -783,7 +794,9 @@ export class M2mBugManager {
     }
     this.buckets.clear();
     for (const d of this.dying) {
+      d.mixer.stopAllAction();
       d.root.removeFromParent();
+      d.skeleton.dispose();
       d.material.dispose();
     }
     this.dying.length = 0;

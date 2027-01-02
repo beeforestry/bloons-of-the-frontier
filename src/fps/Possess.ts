@@ -2357,7 +2357,7 @@ export class Possess {
     const u = this.occl.hit(this.inO.set(x * S, h + 1.5, y * S), this.inD, 30, 0);
     return !!u && !!u.back;
   }
-  private inT = 0; safeMoves = 0;
+  private inT = 0; private inCheckT = 0; private inBad = false; safeMoves = 0;
   /** Stuck for more than a second where the pit check found nothing to do (boxed in by drawn walls on every side): step to the
    *  nearest spot you can walk away from, if there is one within 6 m and no way out from here. */
   private freeStuck() {
@@ -2376,9 +2376,11 @@ export class Possess {
   /** Safety net: inside a wall or under a floor slab for more than a second: step to the nearest good standing spot. */
   private watchInside(dt: number) {
     const o = this.obj; if (this.g.paused || !this.fort || this.g.map.id !== 'morro' || !(o instanceof Unit) || o.dropT > 0 || this.spec) return;
-    const bad = this.insideSolid(o.x, o.y);
-    if (!bad) { this.inT = 0; return; }
+    this.inCheckT += dt;
+    if (this.inCheckT >= 0.25) { this.inCheckT = 0; this.inBad = this.insideSolid(o.x, o.y); }
+    if (!this.inBad) { this.inT = 0; return; }
     if ((this.inT += dt) < 1) return;
+    this.inBad = false;
     this.inT = 0;
     const mpp = this.g.map.mpp ?? 0.05;
     for (let r = 0.5; r <= 8; r += 0.5) for (let k = 0, n = Math.ceil(r * 8); k < n; k++) {
@@ -2765,7 +2767,32 @@ export class Possess {
           try { compile(); } catch (e) { console.warn('[possess] warm day/night', e); }
         } finally { tops.forEach((o, i) => { o.visible = was[i]!; }); }
       }
-      compile();
+      // Pre-warm SkinnedMesh PBR + depth shader programs behind the loading curtain so first M2M spawn doesn't hitch.
+      const skinGeo = new THREE.BufferGeometry();
+      skinGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.01, 0, 0, 0, 0.01, 0], 3));
+      skinGeo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+      skinGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+      skinGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4));
+      skinGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
+      const skinTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+      skinTex.needsUpdate = true;
+      const skinMat = new THREE.MeshStandardMaterial({ map: skinTex, roughness: 0.7, metalness: 0.1 });
+      const b0 = new THREE.Bone(), b1 = new THREE.Bone(); b0.add(b1);
+      const skinMesh = new THREE.SkinnedMesh(skinGeo, skinMat);
+      skinMesh.castShadow = r.shadowMap.enabled;
+      const skinSkel = new THREE.Skeleton([b0, b1]);
+      skinMesh.add(b0); skinMesh.bind(skinSkel);
+      skinMesh.position.set(0, -500, 0);
+      this.scene.add(skinMesh);
+      try {
+        compile();
+      } finally {
+        this.scene.remove(skinMesh);
+        skinSkel.dispose();
+        skinGeo.dispose();
+        skinMat.dispose();
+        skinTex.dispose();
+      }
     } catch (e) { console.warn('[possess] warm', e); }
     finally { r.setRenderTarget(rt, cube, mip); compiled.clear(); }
     // three's own compileAsync throws from a timer when a material goes away while it waits (you left, a placeholder model was swapped)
@@ -3578,8 +3605,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
     if (!this.m2mBosses) this.m2mBosses = new M2mBossManager(this.scene); this.m2mBosses.beginFrame();
-    if (!this.m2mBugs) this.m2mBugs = new M2mBugManager(this.scene, this.touch ? 16 : 24); this.m2mBugs.beginFrame();
-    if (!this.m2mRest) this.m2mRest = new M2mRestManager(this.scene, this.touch ? 16 : 24); this.m2mRest.beginFrame(); this.m2mRest.setMetresPerPixel(S);
+    if (!this.m2mBugs) this.m2mBugs = new M2mBugManager(this.scene, this.touch ? 12 : this.fewFx ? 16 : 24); this.m2mBugs.beginFrame();
+    if (!this.m2mRest) this.m2mRest = new M2mRestManager(this.scene, this.touch ? 10 : this.fewFx ? 16 : 24); this.m2mRest.beginFrame(); this.m2mRest.setMetresPerPixel(S);
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
       if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); this.chupas.hide(e); if (e.data.prowler) this.chupas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
