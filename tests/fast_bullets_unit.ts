@@ -68,7 +68,7 @@ check(allDamage.size <= 1, `same damage at every speed and timestep: [${[...allD
 for (const dt of [1 / 60, 0.1, 0.25]) {
   g.enemies = [];
   const a = enemy(50), b = enemy(130);
-  g.beam({ x: X, y: Y }, b, 10, 'ballistic', 6);
+  g.beam({ x: X, y: Y }, b, 10, 'ballistic', 6, '#ffe08a', 1.5);
   check(a.hp < 1e6 && b.hp < 1e6, `hitscan is independent of dt (${dt})`);
   g.enemies = [];
   const c = enemy(120);
