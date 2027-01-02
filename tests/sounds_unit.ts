@@ -20,6 +20,11 @@ for (const n of names) for (let i = 0; i < takes(n); i++) {
 }
 check(!bad.length, `${names.length} sounds, ${sec.toFixed(0)} s in all: none silent, too loud or cut off ${bad.slice(0, 6).join('; ')}`);
 
+// a gun is noise: one clear note left ringing after the crack turns a burst into bells (the AK-47, until Jan 2, 2027). dB by which the strongest note stands out of what is beside it
+const note = (d: Float32Array) => { const n = 4096, at = Math.round(0.045 * FORGE_RATE), P: number[] = []; for (let k = 20; k < 900; k++) { let r = 0, m = 0; for (let i = 0; i < n; i++) { const x = (d[at + i] ?? 0) * (0.5 - 0.5 * Math.cos((6.2832 * i) / n)), w = (6.28318530718 * k * i) / n; r += x * Math.cos(w); m += x * Math.sin(w); } P.push(r * r + m * m); }
+  let top = 0; for (let k = 40; k < P.length - 40; k++) { let near = 1e-12; for (let j = 6; j <= 40; j++) near += (P[k - j] + P[k + j]) / 70; top = Math.max(top, 10 * Math.log10((P[k - 1] + P[k] + P[k + 1]) / 3 / near)); } return top; };
+const guns0 = (['ak', 'mg', 'flak', 'rocketgun'] as const).map((n) => [n, Math.max(...Array.from({ length: takes(n) }, (_, i) => note(clip(n, i))))] as const); check(guns0.every(([, v]) => v < 18), `guns bang, they do not ring: ${guns0.map(([n, v]) => `${n} ${v.toFixed(0)} dB`).join(', ')}`);
+
 console.log('who has one');
 const guns = TOWERS.filter((t) => t.tiers.some((x) => x.combat)), tv = guns.map((t) => towerVoice({ data: t } as never)); check(tv.every(known), `all ${guns.length} towers that shoot`); check(new Set(tv).size >= guns.length - 1, `each tower its own (${new Set(tv).size} of ${guns.length})`);
 const arms = UNITS.flatMap((u) => u.tiers.map((t) => [u.id, t.weapon.name, unitVoice({ data: u } as never, t.weapon, t.stats.range >= 60)] as const)); check(arms.every((a) => known(a[2])), `all ${arms.length} troop weapons: ${[...new Set(arms.map((a) => a[2]))].join(' ')}`);

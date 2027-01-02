@@ -18,3 +18,10 @@
 .fr-h { margin: 14px 0 4px; font: 600 var(--fs-sm)/1.2 var(--font-ui); color: var(--text-dim); }
 .lobby-players #lobby-name { flex: 1 1 120px; width: 120px; min-width: 0; max-width: 220px; min-height: 40px; font-size: 16px; padding: 4px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: rgba(6, 14, 20, .8); color: #fff; }
 #fr-ask { z-index: 9399; } /* an invitation into a match goes first */ .fr-pop span { min-width: 0; overflow-wrap: anywhere; }
+/* requests: under the title, before anything else */
+#fr-asks:not(:empty) { margin: 8px 0 12px; padding: 2px 12px; border-radius: 12px; background: rgba(255, 216, 74, .12); border: 2px solid #ffd84a; } #fr-asks .fr-row:first-child { border-top: 0; } #fr-asks .fr-row .btn { white-space: nowrap; padding-inline: 14px; }
+.fr-pop small { display: block; color: #ffe08a; font-size: 13px; }
+/* a phone on its side: your name and your code share a line, so the list starts on the screen */
+@media (max-height: 500px) and (min-width: 600px) {
+  #friends-box .fr { width: min(780px, 100%); padding: 8px 16px; } .fr h2 { font-size: 24px; } .fr-me { display: grid; grid-template-columns: 5fr 7fr; gap: 10px; align-items: center; } .fr-me label { margin: 4px 0; } .fr-code { padding: 2px 10px; flex-wrap: nowrap; } .fr-code b { font-size: 20px; } .fr-add { margin: 6px 0 2px; } .fr-msg { margin: 2px 0; }
+}

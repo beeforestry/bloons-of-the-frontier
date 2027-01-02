@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 import { BOW, DART, MUSKET, STAB, drawn, type FpArm } from '../data/arms';
 import { Kit, wrapHand, type FpGun, type Mat, type V2, type V3 } from './fpGuns';
-import { ease } from './weaponFeel';
+import { ease, RUN_POSE } from './weaponFeel';
 import { Hand, HandMats, handsReady } from './fpHands';
 import { between, gripHand } from './gripHands';
+import { POSES } from './handPoses';
 
 type Over = Partial<Record<Mat, THREE.MeshStandardMaterialParameters>>;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -18,7 +19,7 @@ const ramp = (p: number, a: number, b: number) => ease(clamp((p - a) / (b - a)))
 export interface ArmIn { /** trigger held, and it can shoot right now */ pull: boolean; /** how fast this tier handles it */ pace: number; sprint: number; /** aiming, 0..1 */ aim: number; /** the sim's own clock, so a slow device's hands keep up: reload done 0..1, seconds of pulling */ sim?: { load: number; back: number } }
 
 /** A weapon with moving parts. `fg` is what Possess mounts like any gun. */
-export interface OldArm { readonly arm: FpArm; readonly fg: FpGun; shot(): void; thrust(): void; update(dt: number, o: ArmIn): void; /** string back 0..1 (crosshair) */ readonly draw: number; readonly busy: number; state(): Record<string, unknown> }
+export interface OldArm { readonly arm: FpArm; readonly fg: FpGun; /** where the flashlight is clamped on: a part that moves with the weapon, and the place on it (null = nothing in these hands could hold one) */ readonly torch: { on: THREE.Object3D; at: V3 } | null; shot(): void; thrust(): void; update(dt: number, o: ArmIn): void; /** string back 0..1 (crosshair) */ readonly draw: number; readonly busy: number; state(): Record<string, unknown> }
 export const oldArm = (arm: FpArm, tier: number): OldArm => (arm === 'bow' ? new FpBow(tier) : arm === 'dart' ? new FpDart(tier) : new FpMusket(tier));
 
 /** Tube with an oval section that follows points; same vertex count whatever the points, so two of them can be morphed. */
@@ -47,11 +48,14 @@ const BOWS: BowLook[] = [
 ];
 const NOCK0 = 0.165, PULL = 0.36, REST_Y = 0.046, REST_X = -0.021, ARROW = 0.72;
 
+/** how far the bow leans to the right, and the same as a turn */ const CANT = -0.42, RESTING = new THREE.Euler(0, 0.03, CANT), /** how far the bow arm's elbow sinks at a run (m, as you see it) */ ELBOW_RUN = new THREE.Vector3(-0.05, -0.12, 0);
 class FpBow implements OldArm {
   readonly arm = 'bow'; readonly fg: FpGun; draw = 0; get busy() { return this.t < 1 ? 1 : 0; }
   private body = new THREE.Group(); private hand: THREE.Group; private arrow: THREE.Group; private strings: THREE.Mesh[] = []; private morphs: THREE.Mesh[] = []; private L: BowLook;
   /** seconds pulled, progress of nocking the next arrow (1 = on the string), string vibration */ private pullT = 0; private t = 1; private ring = 0; private from = 0; private clock = 0;
   private a = new THREE.Vector3(); private b = new THREE.Vector3(); private Y = new THREE.Vector3(0, 1, 0); private nockAt = new THREE.Vector3();
+  readonly torch = { on: this.body as THREE.Object3D, at: [0.002, -0.096, -0.034] as V3 };
+  /** the bow arm: its elbow stays down at your side while the bow swings low to run */ private left: Hand | null = null; private ran = false; private q = new THREE.Quaternion(); private e = new THREE.Euler();
   constructor(tier: number) {
     const L = (this.L = BOWS[clamp(tier, 0, 2)]), over: Over = { wood: { color: grain(L.wood), roughness: L.rough }, ...L.over };
     const make = (d: number) => { const k = new Kit(); this.limbs(k, d); return k.build(L.sleeve, L.glow || 0xffffff, 0, over); };
@@ -64,7 +68,7 @@ class FpBow implements OldArm {
     if (tier >= 1) for (const s of [-1, 1]) k.add(L.trim, new THREE.TorusGeometry(0.0185, 0.0036, 6, 18).rotateX(Math.PI / 2).translate(0, s > 0 ? 0.062 : -0.066, 0));
     if (!handsReady()) wrapHand(k, { plain: true, at: [0, -0.006, 0.002], axis: [0, 1, 0.06], from: [-1, 0, 0.1], r: 0.0215, sweep: 2.5, flip: -1, wrist: [-0.016, -0.02, 0.085], elbow: [-0.21, -0.32, 0.5], thumb: [-2.1, -3.0] });
     this.body.add(k.build(L.sleeve, 0xffffff, 0, over));
-    const own = handsReady() ? new HandMats({ glove: 'plain', tint: L.gloves, sleeve: L.sleeve }) : null; if (own) this.body.add(gripHand('bow.grip', 'L', own)!.group);
+    const own = handsReady() ? new HandMats({ glove: 'plain', tint: L.gloves, sleeve: L.sleeve }) : null; if (own) { this.left = gripHand('bow.grip', 'L', own)!; this.body.add(this.left.group); }
     // string: two straight runs from the tips to the fingers
     const sm = L.glow ? new THREE.MeshBasicMaterial({ color: L.string }) : new THREE.MeshStandardMaterial({ color: L.string, roughness: 0.8 });
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 1, 5).translate(0, 0.5, 0), sm); m.userData.lifted = true; m.frustumCulled = false; this.strings.push(m); this.body.add(m); }
@@ -78,7 +82,7 @@ class FpBow implements OldArm {
     // the drawing hand: three fingers hooked on the string, seen from the string's middle
     const h = new Kit(); if (!handsReady()) wrapHand(h, { plain: true, at: [0, -0.012, 0], axis: [0, 1, 0], from: [1, 0, 0.25], r: 0.006, sweep: 2.2, gap: 0.0185, flip: 1, wrist: [0.036, -0.018, 0.085], elbow: [0.24, -0.1, 0.33], thumb: [-1.5, -2.3] });
     this.hand = h.build(L.sleeve, 0xffffff, 0, over); if (own) this.hand.add(gripHand('bow.draw', 'R', own)!.group); this.body.add(this.hand);
-    this.body.rotation.z = -0.42; // canted: the upper limb leans out of the way of what you're aiming at
+    this.body.rotation.z = CANT; // canted: the upper limb leans out of the way of what you're aiming at
     const group = new THREE.Group(); group.name = 'fpold_bow'; group.add(this.body);
     this.fg = { group, muzzle: new THREE.Vector3(REST_X, REST_Y + 0.01, -0.62), sight: 0, base: [0.115, -0.155, -0.74], phoneBase: [0.075, -0.185, -0.86], aim: [0.046, -0.112, -0.86] };
     this.pose(0, 1);
@@ -112,7 +116,17 @@ class FpBow implements OldArm {
     this.pose(this.draw, this.t);
     // the whole bow comes up and steadies as it is drawn; run with it low across the body
     const tremble = this.draw > 0.97 ? Math.min(1, (this.pullT - BOW.full) * 0.5) * 0.0012 : 0, sp = o.sprint * (1 - this.draw);
-    this.body.position.set(Math.sin(this.clock * 31) * tremble - sp * 0.06, Math.cos(this.clock * 27) * tremble + 0.018 * this.draw - sp * 0.10, 0.02 * this.draw); this.body.rotation.set(-0.25 * sp, 0.03 * (1 - o.aim), -0.42 - 0.55 * sp + 0.06 * this.draw);
+    this.body.position.set(Math.sin(this.clock * 31) * tremble, Math.cos(this.clock * 27) * tremble + 0.018 * this.draw, 0.02 * this.draw); this.body.rotation.set(0, 0.03 * (1 - o.aim), CANT + 0.06 * this.draw);
+    if (sp > 0.002) this.run(sp); else if (this.ran) { this.ran = false; this.left?.set(POSES['bow.grip']); }
+  }
+  /** At a run the bow hangs low and slanted in front of you. Possess turns whatever is held by RUN_POSE, which suits a gun: with a bow that swung the arm that
+   *  holds it up over your head and across the view, so here that turn is taken out again, and the elbow is kept where a shoulder would let it be. */
+  private run(k: number) {
+    const R = RUN_POSE, B = this.body, turn = this.q.setFromEuler(this.e.set(R.rx * k, R.ry * k, R.rz * k)).invert(); this.ran = true;
+    const rest = B.rotation, want = this.e.set(rest.x - 0.10 * k, rest.y + 0.20 * k, rest.z - 0.34 * k), at = this.a.copy(B.position).add(this.b.set(-0.10, -0.115, 0.03).multiplyScalar(k));
+    B.quaternion.setFromEuler(want); const p = POSES['bow.grip'];
+    if (this.left) { const el = this.b.set(...p.e).applyEuler(RESTING).add(ELBOW_RUN.clone().multiplyScalar(k)).sub(at).applyQuaternion(B.quaternion.clone().invert()); this.left.set({ ...p, e: [el.x, el.y, el.z] }); }
+    B.position.copy(at.sub(this.b.set(R.x, R.y, R.z).multiplyScalar(k)).applyQuaternion(turn)); B.quaternion.premultiply(turn);
   }
   /** d = string back; n = the next arrow's way from the quiver to the string. */
   private pose(d: number, n: number) {
@@ -145,6 +159,7 @@ class FpMusket implements OldArm {
   readonly arm = 'musket'; readonly fg: FpGun; readonly draw = 0; get busy() { return this.t < 1 || this.st >= 0 ? 1 : 0; }
   private body = new THREE.Group(); private hand: THREE.Group; private grip: Hand | null = null; private cock: THREE.Group; private frizzen: THREE.Group; private ram: THREE.Group;
   /** progress of the reload (1 = loaded), seconds into a thrust (-1 = none) */ private t = 1; private st = -1; private pace = 1; /** 1 = held at the hip */ private hip = 1;
+  /** beside the barrel, behind the last band */ readonly torch = { on: this.body as THREE.Object3D, at: [-0.0265, BORE + 0.008, -0.56] as V3 };
   constructor(tier: number) {
     const L = MUSKETS[tier >= 3 ? 1 : 0], over: Over = { wood: { color: grain(L.wood), roughness: 0.42 }, ...L.over }, k = new Kit(), W = 0.036;
     // stock in one piece: butt with a comb, wrist, lock flats, slim fore-end up to the last band
@@ -218,6 +233,7 @@ class FpDart implements OldArm {
   readonly arm = 'dart'; readonly fg: FpGun; readonly draw = 0; get busy() { return this.t < 1 ? 1 : 0; }
   private body = new THREE.Group(); private hand = new THREE.Group(); private flying: THREE.Group; private left: THREE.Group;
   /** 0 = just thrown, 1 = the next one is up */ private t = 1; private cock = 0; private clock = 0;
+  /** both hands are full of darts: a torch would hang in the air ahead of them */ readonly torch = null;
   constructor(tier: number) {
     const L = DARTS[clamp(tier, 0, 2)], over: Over = { wood: { color: grain(0x8a6236), roughness: 0.6 }, ...L.over }, make = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.build(L.fur, 0xffffff, 0, over); };
     const wraps = (k: Kit, a: V3, b: V3) => { if (L.brace) for (let i = 0; i < 7; i++) { const t = 0.16 + i * 0.075, p = a.map((v, j) => mix(v, b[j], t)) as V3, q = a.map((v, j) => mix(v, b[j], t + 0.062)) as V3; rod(k, 'pad', p, q, 0.041 + i * 0.0018, 0.042 + i * 0.0018, 14, i % 2 ? 1 : 0.78); } };
