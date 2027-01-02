@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """E2E test for Group 2 Mesh2Motion boss & wyvern skeletal animations.
 
-Verifies all 4 Mesh2Motion animation banks (dragon, kaiju, spider, bird) and all 9 creatures:
-  - dragon: boss_dragon (Cinderwyrm), wyrm_scout, wyrm_fire, wyrm_iron
+Verifies the Mesh2Motion boss rigs still enabled (kaiju, spider, bird) on 5 creatures, and that the
+dragon-rig creatures (disabled: their skinning crumpled wings/bodies) stay on their previous animation:
+  - dragon (disabled): boss_dragon (Cinderwyrm), wyrm_scout, wyrm_fire, wyrm_iron
   - kaiju:  boss_dreadnought (Zombie Dreadnought)
   - spider: boss_scarab (Heavy Scarab Walker), boss_leviathan (Hive Leviathan), bile_titan (Bile Titan)
   - bird:   gargoyle (Hive Gargoyle)
@@ -10,7 +11,7 @@ Verifies all 4 Mesh2Motion animation banks (dragon, kaiju, spider, bird) and all
 import argparse, functools, http.server, json, os, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
 
-EXPECTED_RIGS = {'dragon', 'kaiju', 'spider', 'bird'}
+EXPECTED_RIGS = {'kaiju', 'spider', 'bird'}
 EXPECTED_GROUND = {'boss_dreadnought', 'boss_scarab', 'boss_leviathan', 'bile_titan', 'gargoyle'}
 EXPECTED_DRAGONS = {'boss_dragon', 'wyrm_scout', 'wyrm_fire', 'wyrm_iron'}
 
@@ -63,6 +64,7 @@ def main():
         pg.click('#sp-possess')
         pg.wait_for_function('() => !!window.__possess?.cur?.curtainDone', timeout=45000)
         pg.wait_for_timeout(400)
+        pg.evaluate("() => { const me = window.__possess.cur.obj; if (me) { me.hp = me.maxHp = 999999; } }")
 
         # Phase 1: Spawn the 5 ground + bird bosses spaced nicely along lane 0 (~32m ahead)
         spawned_ground = pg.evaluate('''() => {
@@ -102,7 +104,7 @@ def main():
         }''', timeout=60000)
         pg.wait_for_timeout(1200)
 
-        stats1 = pg.evaluate('() => window.__possess.cur.m2mBossStats()')
+        stats1 = pg.evaluate('() => window.__possess.cur?.m2mBossStats?.()')
         print('Phase 1 stats:', json.dumps(stats1))
         if args.shots:
             p1 = os.path.join(args.shots, '01_bosses_ground_and_bird.png')
@@ -116,7 +118,7 @@ def main():
             if (e) { e.hp = 0; e.alive = false; }
         }''')
         pg.wait_for_timeout(1200)
-        stats_death = pg.evaluate('() => window.__possess.cur.m2mBossStats()')
+        stats_death = pg.evaluate('() => window.__possess.cur?.m2mBossStats?.()')
         print('Phase 1b (after dreadnought death) dyingCount:', stats_death.get('dyingCount'))
 
         # Clear Phase 1 bosses so Phase 2 dragon/wyvern shot is completely unobstructed
@@ -126,6 +128,16 @@ def main():
             g.enemies.length = 0;
         }''')
         pg.wait_for_timeout(400)
+
+        # The possessed troop can be killed by the bosses; re-possess if that happened.
+        if pg.evaluate('() => !window.__possess?.cur'):
+            print('Troop lost before Phase 2; re-possessing')
+            pg.evaluate("""() => { const H = window.__game; const pt = H.lanePoint(0, 0.55); H.g.deployCd = {}; H.deploy('odst', pt.x, pt.y + 260); H.selectSquad(H.g.squads.length - 1); }""")
+            pg.wait_for_selector('#sp-possess', timeout=6000)
+            pg.click('#sp-possess')
+            pg.wait_for_function('() => !!window.__possess?.cur?.curtainDone', timeout=45000)
+            pg.wait_for_timeout(400)
+        pg.evaluate("() => { const me = window.__possess.cur.obj; if (me) { me.hp = me.maxHp = 999999; } }")
 
         # Phase 2: Spawn Cinderwyrm + all 3 Wyverns cleanly in the sky ahead
         spawned_dragons = pg.evaluate('''() => {
@@ -144,7 +156,7 @@ def main():
                 if (e) {
                     e.hp = e.maxHp = 999999;
                     e.speedK = 0.08;
-                    if (id === 'boss_dragon') e.hp = e.maxHp * 0.7; // skip intro letterbox camera
+                    if (id === 'boss_dragon') e.hp = e.maxHp; // full HP: a damaged Cinderwyrm starts its phase fight and ends possession
                     out.push(id);
                 }
             }
@@ -158,17 +170,11 @@ def main():
         }''')
         print('Phase 2 spawned:', spawned_dragons)
 
-        pg.wait_for_function('''() => {
-            const s = window.__possess?.cur?.m2mBossStats?.();
-            if (!s) return false;
-            const rigs = new Set(s.loadedRigs || []);
-            const ids = new Set((s.activeBosses || []).map(b => b.enemyId));
-            return rigs.has('dragon') && ids.has('boss_dragon') &&
-                   ids.has('wyrm_scout') && ids.has('wyrm_fire') && ids.has('wyrm_iron');
-        }''', timeout=60000)
-        pg.wait_for_timeout(1200)
-
-        stats2 = pg.evaluate('() => window.__possess.cur.m2mBossStats()')
+        # Dragons are disabled: give the lazy loader the same time, then confirm none became Mesh2Motion rigs.
+        pg.wait_for_timeout(9000)
+        dragons_alive = pg.evaluate("() => window.__possess.cur?.g.enemies.filter(e => e.alive && ['boss_dragon','wyrm_scout','wyrm_fire','wyrm_iron'].includes(e.data.id)).map(e => e.data.id)")
+        print('Phase 2 dragons alive:', dragons_alive)
+        stats2 = pg.evaluate('() => window.__possess.cur?.m2mBossStats?.()')
         print('Phase 2 stats:', json.dumps(stats2))
         if args.shots:
             p2 = os.path.join(args.shots, '02_dragons_and_wyverns.png')
@@ -181,14 +187,16 @@ def main():
         ids2 = {item['enemyId'] for item in stats2.get('activeBosses', [])}
         assert EXPECTED_RIGS.issubset(loaded), f'Missing loaded rigs: {EXPECTED_RIGS - loaded}'
         assert EXPECTED_GROUND.issubset(ids1), f'Missing Phase 1 bosses: {EXPECTED_GROUND - ids1}'
-        assert EXPECTED_DRAGONS.issubset(ids2), f'Missing Phase 2 dragons: {EXPECTED_DRAGONS - ids2}'
+        assert set(dragons_alive) == EXPECTED_DRAGONS, f'Dragons did not spawn: {dragons_alive}'
+        assert not (EXPECTED_DRAGONS & ids2), f'Disabled dragon-rig creatures are Mesh2Motion-active: {EXPECTED_DRAGONS & ids2}'
+        assert 'dragon' not in loaded, 'Dragon rig loaded although dragons are disabled'
         for item in stats1['activeBosses'] + stats2['activeBosses']:
             assert item['bones'] >= 20, f'Too few bones on {item}'
             assert item['lower'], f'No active clip on {item}'
         assert stats_death.get('dyingCount', 0) >= 1, f'Expected dyingCount >= 1 after dreadnought death, got {stats_death}'
         assert not errors, f'Console/page errors: {errors}'
 
-        print('PASS: All 4 Mesh2Motion boss rigs & 9 creatures verified with zero errors!')
+        print('PASS: kaiju/spider/bird rigs on 5 bosses active; Cinderwyrm + 3 wyverns on previous animation; zero errors!')
         browser.close()
     if httpd:
         httpd.shutdown()
