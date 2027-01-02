@@ -11,7 +11,7 @@
 
 /* ---- shared glass plate for HUD panels and prompts */
 .ps-chip, .ps-me, .ps-msg, .ps-veh, .ps-trade, .ps-help, .ps-btns button, .ps-build, .ps-build-tip {
-  background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--plate);
   border: 1px solid var(--line); box-shadow: var(--shadow-1);
 }
 
@@ -80,7 +80,7 @@ body.ps-touch-on .ps-keychip, #possess-root.spec .ps-keychip, body:has(.ps-pause
 .ps-build button { font-family: var(--font-ui); transition: background var(--t-fast), border-color var(--t-fast); }
 
 /* ---- ammo (Survival): big tabular numerals on a glass plate, LOW / EMPTY labels as well as colour */
-.pk-ammo { right: max(22px, env(safe-area-inset-right)); padding: 6px 12px 7px; border-radius: var(--r-md); background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+.pk-ammo { right: max(22px, env(safe-area-inset-right)); padding: 6px 12px 7px; border-radius: var(--r-md); background: var(--plate);
   border: 1px solid var(--line); border-right: 3px solid var(--accent); font: 400 34px/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: .02em; min-width: 96px; animation: hud-in-right var(--t-slow) var(--ease-out) .05s both; }
 .pk-ammo small { font: 400 17px/1 var(--font-display); color: var(--text-mute); opacity: 1; }
 .pk-ammo::before { display: block; font: 800 10px/1.4 var(--font-ui); letter-spacing: .14em; color: var(--text-mute); content: 'AMMO'; margin-bottom: 2px; }

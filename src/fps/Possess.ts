@@ -83,6 +83,8 @@ import { dentAt } from '../data/craters';
 import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, setBores, onStairs, roofLevel, overRoof, rawH, hasFine, CLIMB } from '../data/terrain';
 import { Ocean, type OceanInfo } from './ocean';
 import { SeaMirror } from './seaMirror';
+import { HandsScene } from './handsScene';
+import { SoftShaders } from './softShaders';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, type FortGrid, type MorroSet } from './morro3d';
 import { Night, NIGHT, lighthouseBeam } from './night';
@@ -365,7 +367,7 @@ export class Possess {
   get real() { return (this.g.map.mpp ?? 0.05) > 0.051; }
   /** Ground (standing) height in metres at map px — test hook. */
   groundAt(x: number, y: number) { return standH(this.g.map, x, y); }
-  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera; /** t297 the gun and hands, with lights of their own */ private hands3: HandsScene; /** t297 */ readonly softSh: SoftShaders;
   root: HTMLDivElement; touch = coarse();
   yaw = 0; pitch = -0.12; keys = new Set<string>(); firing = false; locked = false;
   /** t136: first-person tower placement (Overrun survivors on foot) */
@@ -679,11 +681,12 @@ export class Possess {
       rot.querySelector('button')!.onclick = (e) => { e.stopPropagation(); void import('../ui/BugReport').then((m) => m.openBugReport()); }; // t199: the card covers the 🐞 button
       this.root.appendChild(rot);
     }
-    this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch && !this.postOn /* (then only the finished picture lands here, and its edges were smoothed before) */, powerPreference: 'high-performance', preserveDrawingBuffer: navigator.webdriver === true }); // t297: keeping the finished picture costs a full-screen copy every frame, and phones most of all. Only the browser tests read it back; a bug report's picture draws the view once more (`redraw`)
+    (this.renderer.domElement as HTMLCanvasElement & { redraw?: () => void }).redraw = () => { if (this.alive && this.drawn && !this.ctxLost) this.drawView(0); };
     // GMMG-49: in production don't ask the driver for every program's info log on its first use (it waits for the compile and froze
     // frames for seconds when the day/night change brought new programs). Kept in dev, or with ?shaderlog.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('shaderlog');
-    this.perf = new Perf(this.renderer); gfxChunks(this.gfx.on);
+    this.softSh = new SoftShaders(this.renderer, this.scene); this.perf = new Perf(this.renderer); gfxChunks(this.gfx.on);
     this.pr = this.prMax = Math.min(devicePixelRatio, this.gfx.preset === 'ultra' ? 2 : this.touch ? 1.25 : 1.75);
     if (this.gfx.on.dynres && !new URLSearchParams(location.search).get('fpq')) { let k = 1; try { k = +(localStorage.getItem(this.scaleKey) ?? 1); } catch { /* private browsing */ } if (k > 0.2 && k < 1) this.pr = Math.max(0.6, this.prMax * k); } this.renderer.setPixelRatio(this.pr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.domElement.className = 'p3d';
@@ -703,7 +706,7 @@ export class Possess {
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!this.alive) return; if (parked === this) { this.free(); return; } this.ctxLost = true; this.lostAt = performance.now(); console.warn('[possess] WebGL context lost'); });
     this.renderer.domElement.addEventListener('webglcontextrestored', () => { if (this.alive) this.rebuild(); }); // t233: what was drawn into textures (sky light, shadows) is gone, so start afresh
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.03, this.isCabras ? 2800 : this.real ? 1100 : 420); // t99: El Morro is ~1.4 km across the bay from Isla de Cabras
-    this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
+    this.hands3 = new HandsScene(this.scene, this.camera); this.camera.rotation.order = 'YXZ'; // t101b: yaw-then-pitch keeps the horizon level (was swallowed by the comment above -> tilted horizon)
     this.buildWorld();
     // AAA look (src/fps/grade.ts): film grade + aerial perspective (high/medium), lens pass (high). ?grade=0 off
     this.fpLook = new Look(this.renderer, this.night ? 'night' : this.isWar ? 'war' : this.g.light, this.post ? 'high' : this.vm.quality === 'low' ? 'low' : 'medium', this.sunDir, { haze: this.real ? 0.3 : 0, root: this.root, grade: this.gfx.on.grade, lens: this.gfx.on.lens });
@@ -2521,8 +2524,9 @@ export class Possess {
       bd = 0;
     } else for (const e of this.g.enemies) if (e.alive && (e.hunt || e.blockedBy === o)) { const dd = Math.hypot(e.x - o.x, e.y - o.y); if (dd < bd) { bd = dd; best = e; } }
     if (!best || bd * S > 14) return;
+    const ang = Math.atan2(best.y - o.y, best.x - o.x), same = this.ddirs.find((d) => Math.cos(d.ang - ang) > 0.94) ?? (this.ddirs.length >= 6 ? this.ddirs[0] : null); if (same) { same.ang = ang; same.t = 1.4; return; } // t297: a pack biting from one side is one arc, not one more for every bite
     const el = document.createElement('div'); el.className = 'ps-dd'; this.el.ddir?.appendChild(el);
-    this.ddirs.push({ el, ang: Math.atan2(best.y - o.y, best.x - o.x), t: 1.4 });
+    this.ddirs.push({ el, ang, t: 1.4 });
   }
   private hurtHud(dt: number) {
     const o = this.obj, frac = o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac;
@@ -2663,10 +2667,10 @@ export class Possess {
     if (!this.post) return; const on = this.gfx.on, ultra = this.gfx.preset === 'ultra';
     const c = this.camera, scene = this.scene, mistCol = new THREE.Color(), MOONMIST = new THREE.Color(0.05, 0.065, 0.095);
     const world = new RenderPass(scene, c);
-    const vm = new RenderPass(scene, c); vm.clear = false; vm.clearDepth = true;
+    const vm = new RenderPass(this.hands3, c); vm.clear = false; vm.clearDepth = true;
     const wr = world.render.bind(world), vr = vm.render.bind(vm);
     world.render = (...a: Parameters<RenderPass['render']>) => { c.layers.set(0); wr(...a); };
-    vm.render = (...a: Parameters<RenderPass['render']>) => { const bg = scene.background; scene.background = null; c.layers.set(1); vr(...a); c.layers.set(0); scene.background = bg; };
+    vm.render = (...a: Parameters<RenderPass['render']>) => this.hands3.render(this.renderer, () => vr(...a)); // t297
     const comp = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.touch ? 0 : 4 }));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.35, 0.92); { const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('float v = luminance( texel.xyz );', 'if ( ! ( texel.r >= 0.0 && texel.g >= 0.0 && texel.b >= 0.0 && texel.r + texel.g + texel.b < 3000.0 ) ) texel = vec4( 0.0 ); float v = luminance( texel.xyz );'); } /* one pixel that is no number became a black block */
     // t138: ambient occlusion (n8ao, CC0, N8python) replaces the world render pass: contact shadows where walls meet the
@@ -2696,7 +2700,8 @@ export class Possess {
   }
   readonly gfx = resolveGfx(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); private perf!: Perf; private prMax = 1; private showPerf = !!readGfx().perf;
   /** t248: anything that needs the picture after it is drawn (ambient occlusion, bloom, lens). */
-  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.mist || o.ssr || o.dof || o.motion); }
+  private get post() { return this.vm.quality !== 'low' && this.postOn; }
+  private get postOn() { const o = this.gfx.on; return this.gfx.tier !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.mist || o.ssr || o.dof || o.motion); }
   private get fewFx() { return this.touch || !this.gfx.on.particles; }
   /** t248 the Graphics menu; what changed there needs a fresh world. */
   private graphics = () => openGraphics(() => { this.showPerf = !!readGfx().perf; if (JSON.stringify(resolveGfx(this.touch)) === JSON.stringify(this.gfx)) return; const again = this.host.again; if (this.g.paused) this.setPause(false); this.exit(undefined, true); again?.(); });
@@ -2751,8 +2756,9 @@ export class Possess {
     type Props = { currentProgram?: Prog; programs?: Map<string, Prog> };
     let left: [THREE.Material, Prog][] = [];
     const compiled = new Set<Prog>();
-    const compile = () => {
-      for (const m of r.compile(this.scene, this.camera) as unknown as Iterable<THREE.Material>) {
+    const compile = (hands = false) => {
+      let mats: unknown; if (hands) this.hands3.render(r, () => { mats = r.compile(this.hands3, this.camera); }); else mats = r.compile(this.scene, this.camera);
+      for (const m of mats as Iterable<THREE.Material>) {
         const p = (r.properties.get(m) as Props).currentProgram;
         if (p && !compiled.has(p)) { compiled.add(p); left.push([m, p]); }
       }
@@ -2787,7 +2793,7 @@ export class Possess {
       skinMesh.position.set(0, -500, 0);
       this.scene.add(skinMesh);
       try {
-        compile();
+        compile(); compile(true); // t297: and the gun under its own lights
       } finally {
         this.scene.remove(skinMesh);
         skinSkel.dispose();
@@ -2831,7 +2837,7 @@ export class Possess {
     const r = this.renderer, c = this.camera; this.perf.show(this.root, this.showPerf, () => `${Math.round(this.renderer.domElement.width)}x${this.renderer.domElement.height}`);
     const cull = this.enemyCull, dark = this.glareNow?.on();
     try {
-      this.farSh?.draw(r);
+      this.softSh.hard = true; try { this.farSh?.draw(r); } finally { this.softSh.hard = false; }
       if (this.curtainDone) {
         const t0 = performance.now();
         cull.begin(c, r, this.sun, this.scene, this.g);
@@ -2881,8 +2887,7 @@ export class Possess {
       this.bloom.enabled = this.gfx.on.bloom && !this.g.reduceFlash; this.composer.render(dt);
     } else {
       c.layers.set(0); r.autoClear = true; this.perf.pass('world', () => r.render(this.scene, c));
-      const bg = this.scene.background; this.scene.background = null;
-      c.layers.set(1); r.autoClear = false; r.clearDepth(); r.render(this.scene, c); c.layers.set(0); this.scene.background = bg;
+      r.autoClear = false; r.clearDepth(); this.hands3.render(r, () => r.render(this.hands3, c)); // t297
     }
     } finally { this.groundLod.restore(); }
   }
@@ -2937,7 +2942,7 @@ export class Possess {
     }
     if (this.fps < 45) this.slow++; else this.slow = Math.max(0, this.slow - 1);
     const lo = Math.min(0.6, this.prMax), least = !this.gfx.on.dynres || this.pr <= lo + 0.001; // (t296: effects go only once fewer pixels did not help)
-    if (least && !this.pinQ && this.slow >= 3 && this.fps < 24 && this.vm.quality !== 'low') { if (this.composer) this.dropPost(); else this.dropToLow(); this.slow = 0; return; }
+    if (least && !this.pinQ && this.slow >= 3 && this.fps < (this.composer ? 38 : 24) /* (t297: a laptop used to stay at 25 to 37 frames with every effect on and the picture already at its coarsest) */ && this.vm.quality !== 'low') { if (this.composer) this.dropPost(); else this.dropToLow(); this.slow = 0; return; }
     // t248 dynamic resolution: 10 % steps down when slow, 6 % back up after a steady while; a step up that didn't hold makes the next try wait longer
     if (!this.gfx.on.dynres) return;
     if (this.slow >= 3 && this.pr > lo) { if (performance.now() - this.upAt < 6000) this.upWait = Math.min(240, this.upWait * 2); this.setScale(Math.max(lo, this.pr * (this.fps < 24 ? 0.8 : 0.9))); this.slow = this.fast = 0; }
@@ -4194,9 +4199,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     this.tubeHud(o);
     this.waveButton(dt);
-    this.el.wave.textContent = w.freeplay ? `${w.current} (free)` : `${w.current}/${w.total}`;
-    this.el.hq.textContent = String(Math.ceil(g.hq.health.hp)); this.el.hqb.style.width = `${Math.max(0, g.hq.health.frac) * 100}%`;
-    this.el.cash.textContent = String(Math.floor(g.res.credits)); this.el.hits.textContent = String(this.hits);
+    const say = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; }, hqw = `${(Math.max(0, g.hq.health.frac) * 100).toFixed(1)}%`; // t297: the same words written again cost a new layout of the page on every frame
+    say(this.el.wave, w.freeplay ? `${w.current} (free)` : `${w.current}/${w.total}`);
+    say(this.el.hq, String(Math.ceil(g.hq.health.hp))); if (this.el.hqb.style.width !== hqw) this.el.hqb.style.width = hqw;
+    say(this.el.cash, String(Math.floor(g.res.credits))); say(this.el.hits, String(this.hits));
     const hpFrac = Math.max(0, o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac);
     this.el.hp.style.width = `${hpFrac * 100}%`;
     this.hudHp(Math.ceil(o instanceof Enemy ? o.hp : o.health.hp), hpFrac);

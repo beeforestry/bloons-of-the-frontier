@@ -75,7 +75,7 @@ body.ps-touch-on .ps-abil button { min-width: 64px; padding: 4px 6px; font-size:
 /* damage feedback: red edge vignette (hit flash + low-health pulse) and an arc pointing at the attacker */
 .ps-blood { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(150, 0, 0, .45) 80%, rgba(95, 0, 0, .85) 100%); }
 .ps-ddir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
-.ps-dd { position: absolute; left: 0; top: 0; width: 300px; height: 300px; border-radius: 50%; border: 7px solid transparent; border-top-color: rgba(255, 45, 30, .9); filter: drop-shadow(0 0 6px rgba(255, 0, 0, .8)); transform: translate(-50%, -50%); }
+.ps-dd { position: absolute; left: 0; top: 0; width: 300px; height: 300px; border-radius: 50%; border: 7px solid transparent; border-top-color: rgba(255, 45, 30, .9); filter: drop-shadow(0 0 6px rgba(255, 0, 0, .8)); transform: translate(-50%, -50%); will-change: transform, opacity; }
 
 /* t132: landscape mode for first person on phones — portrait shows a turn-your-phone card over the 3D view */
 .ps-rotate { display: none; }

@@ -36,16 +36,18 @@ export class SeaMirror {
   /** What is not worth drawing twice: too small from here to make out between the waves, or low and far enough inland that the shore hides it. */
   private sort(scene: THREE.Scene, p: THREE.Vector3) {
     const out: THREE.Object3D[] = (this.skip = [this.ocean.mesh]), O = this.ocean, at = new THREE.Vector3();
+    // t297: a lamp stays lit when the thing that holds it is left out. With fewer lights than the frame itself has, every material in the world was worked out anew, twice, whenever the sea was drawn
+    const lit = (o: THREE.Object3D): boolean => !!(o as THREE.Light).isLight || o.children.some(lit), leave = (o: THREE.Object3D) => { if (!lit(o)) out.push(o); else if (!(o as THREE.Mesh).geometry) for (const q of o.children) if (!(q as THREE.Light).isLight) leave(q); };
     const look = (o: THREE.Object3D, deep: number) => {
-      if (o.userData.mirror) return; if (o.name === 'vfx3d') { out.push(o); return; } // (t292: fire and smoke have a copy made for the mirror)
-      if (SKIP.test(o.name) || (SMALL.test(String(o.userData.flora)) && (o.userData.lod === 1 || o.userData.flora === 'grass'))) { out.push(o); return; } if ((o as THREE.Light).isLight) return; const b = this.ball(o); if (b.w === 0) { return; }
+      if (o.userData.mirror) return; if (o.name === 'vfx3d') { leave(o); return; } // (t292: fire and smoke have a copy made for the mirror)
+      if (SKIP.test(o.name) || (SMALL.test(String(o.userData.flora)) && (o.userData.lod === 1 || o.userData.flora === 'grass'))) { leave(o); return; } if ((o as THREE.Light).isLight) return; const b = this.ball(o); if (b.w === 0) { return; }
       // t290: does any line from the eye to its mirror image meet water? It comes down to the sea a share t / (e + t) of the way short of the thing
       // (t, e: how high the thing and the eye stand over the sea), and there has to be water there. A few metres to spare: one walks, the waves shake the picture
       const m = o as THREE.Mesh; if (m.isMesh && !(o as THREE.InstancedMesh).isInstancedMesh && m.geometry.boundingSphere && Number.isFinite(b.w)) {
-        const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const q = this.box.copy(g.boundingBox!).applyMatrix4(m.matrixWorld), t = q.max.y - O.level; if (t < 0.05) { out.push(o); return; }
-        const X = (q.min.x + q.max.x) / 2, Z = (q.min.z + q.max.z) / 2, R = Math.hypot(q.max.x - q.min.x, q.max.z - q.min.z) / 2, e = Math.max(0.3, p.y - O.level - 1.5); if (((Math.hypot(X - p.x, Z - p.z) + R + 8) * t) / (e + t) < O.waterDist(X, Z) - R - 4) { out.push(o); return; }
+        const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const q = this.box.copy(g.boundingBox!).applyMatrix4(m.matrixWorld), t = q.max.y - O.level; if (t < 0.05) { leave(o); return; }
+        const X = (q.min.x + q.max.x) / 2, Z = (q.min.z + q.max.z) / 2, R = Math.hypot(q.max.x - q.min.x, q.max.z - q.min.z) / 2, e = Math.max(0.3, p.y - O.level - 1.5); if (((Math.hypot(X - p.x, Z - p.z) + R + 8) * t) / (e + t) < O.waterDist(X, Z) - R - 4) { leave(o); return; }
       }
-      if (b.w < 40) { at.setFromMatrixPosition(o.matrixWorld); at.x += b.x; at.y += b.y; at.z += b.z; const d = at.distanceTo(p), top = at.y + b.w - O.level, in_ = O.waterDist(at.x, at.z); if (b.w / d < 0.022 || (in_ > 12 + b.w && top < in_ * 0.35)) out.push(o); return; }
+      if (b.w < 40) { at.setFromMatrixPosition(o.matrixWorld); at.x += b.x; at.y += b.y; at.z += b.z; const d = at.distanceTo(p), top = at.y + b.w - O.level, in_ = O.waterDist(at.x, at.z); if (b.w / d < 0.022 || (in_ > 12 + b.w && top < in_ * 0.35)) leave(o); return; }
       if (deep < 3) for (const q of o.children) look(q, deep + 1);
     };
     for (const o of scene.children) look(o, 0);
