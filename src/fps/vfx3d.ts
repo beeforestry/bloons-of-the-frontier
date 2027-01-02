@@ -19,6 +19,8 @@ const enum K { Fire, Glow, Tongue, Streak, Smoke, Drop, Dust, Ball, Dirt, Flame,
 /** which moving picture (its number in the shader), 0 = the small sheet */
 const ART: Record<K, number> = { [K.Fire]: 1, [K.Ball]: 1, [K.Smoke]: 2, [K.Dust]: 2, [K.Dirt]: 3, [K.Flame]: 4, [K.Tongue]: 4, [K.Wisp]: 5, [K.Glow]: 0, [K.Streak]: 0, [K.Drop]: 0, [K.Piece]: 0, [K.Pop]: 0, [K.Muzzle]: 0, [K.Tracer]: 0 };
 const ZERO = { vx: 0, vy: 0, vz: 0, s0: 0.5, rot: 0, spin: 0, r: 1, g: 1, b: 1, a: 1, drag: 0, grav: 0, f0: 0, f1: 15, delay: 0, er: -1, eg: 0, eb: 0, follow: 0, /** height of the floor under it */ gy: -1e9, /** how much it keeps of its fall when it meets that floor (0: goes through) */ bounce: 0, /** how hot it burns / how bright it shines; 0 = as its kind does */ hot: 0, /** carried about by eddies */ wob: 0, /** leaves smoke behind: seconds between puffs */ trail: 0 };
+/** How many times over smoke and fire may cover the whole screen in one frame. Past that, fewer puffs are drawn and each is thicker: the cloud looks the same, and the worst moment of a big fight costs no more than the moment before. */
+const FILL: Record<VfxTier, number> = { high: 4, medium: 1.6, low: 0.9 }, THIN: Partial<Record<K, boolean>> = { [K.Smoke]: true, [K.Dust]: true, [K.Wisp]: true };
 type P = typeof ZERO & { k: K; x: number; y: number; z: number; t: number; life: number; s1: number; id: number; flip: number; next: number; d: number };
 const KEYS = Object.keys(ZERO) as (keyof typeof ZERO)[];
 type Born = Partial<Omit<P, 't' | 'id' | 'd' | 'next'>> & { k: K; x: number; y: number; z: number; life: number };
@@ -49,7 +51,8 @@ export class Vfx3D {
   private lights: Light[] = []; private lampPool: Light[] = []; private eye = new THREE.Vector3(0, -1e6, 0); private clock = 0;
   private flames = new Map<number, Flame>();
   /** Counters for tests. */
-  stats = { explosions: 0, sparks: 0, arcs: 0, flames: 0, spawned: 0, pops: 0, bombs: 0, muzzles: 0, tracers: 0, impacts: 0, /** of the last frame: sent to the card, left out, draws, milliseconds */ drawn: 0, hidden: 0, draws: 0, ms: 0 };
+  /** 0.3..1: the share of the puffs that is drawn (see FILL) */ private keep = 1;
+  stats = { explosions: 0, sparks: 0, arcs: 0, flames: 0, spawned: 0, pops: 0, bombs: 0, muzzles: 0, tracers: 0, impacts: 0, /** of the last frame: sent to the card, left out, draws, milliseconds */ drawn: 0, hidden: 0, draws: 0, ms: 0, /** screens covered by smoke and fire, all told */ fill: 0 };
   tier: VfxTier;
   constructor(scene: THREE.Scene, tier: VfxTier, touch: boolean) {
     this.tier = touch && tier === 'high' ? 'medium' : tier; const lite = touch || this.tier === 'low'; smallSheet(lite); this.sheets = loadSheets(lite);
@@ -64,6 +67,7 @@ export class Vfx3D {
   /** A list of its own for something big that isn't made of particles. */
   cloud(cap: number, name: string) { const b = new FxBatch(cap, this.plain, name); b.mesh.renderOrder = 4; this.group.add(b.mesh); this.more.push(b); return b; }
   /** The light of the moment: sun (or moon), sky, ground, fog. */
+  /** towards the sun (or the moon) */ get sunDir(): THREE.Vector3 { return FXU.uSun.value; }
   sky(sun: THREE.DirectionalLight, dir: THREE.Vector3, hemi: THREE.HemisphereLight | undefined, fog: THREE.Fog | null, env: number) {
     const U = FXU, k = (hemi?.intensity ?? 0.8) / Math.PI; U.uSun.value.copy(dir); U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI); if (hemi) { U.uSky.value.copy(hemi.color).multiplyScalar(k + env * 0.35); U.uEarth.value.copy(hemi.groundColor).multiplyScalar(k + env * 0.3); }
     if (fog) { U.uFog.value.set(fog.near, fog.far); U.uFogCol.value.copy(fog.color); }
@@ -109,10 +113,10 @@ export class Vfx3D {
     this.spawn({ k: K.Glow, x, y: yc, z, life: 0.11, s0: R * 2.6, s1: R * 4.2, r: 1, g: 0.86, b: 0.62, a: 0.75 * white, hot: 5 });
     this.spawn({ k: K.Muzzle, x, y: yc, z, life: 0.07, s0: R * 2.2, s1: R * 3, rot: Q() * TAU, hot: 7, a: white, f0: 1 });
     // the fireball: one that does the work, and smaller ones out of step with it, so no two blasts look the same
-    const life = (fire ? 2 : 1.5) + R * 0.2; this.spawn({ k: K.Ball, x, y: yc + R * 0.35, z, life, s0: R * 2.4, s1: R * 2.9, rot: (Q() - 0.5) * 0.7, spin: (Q() - 0.5) * 0.25, vy: R * 0.34, drag: 0.4, hot: white, gy });
+    const life = (fire ? 1.6 : 1.15) + R * 0.16; this.spawn({ k: K.Ball, x, y: yc + R * 0.35, z, life, s0: R * 2.4, s1: R * 2.9, rot: (Q() - 0.5) * 0.7, spin: (Q() - 0.5) * 0.25, vy: R * 0.34, drag: 0.4, hot: white, gy });
     const lobes = n(fire ? 4 : 2); for (let i = 0, a = Q() * TAU; i < lobes; i++, a += TAU / lobes) { const c = Math.cos(a), s = Math.sin(a), d = R * (0.35 + Q() * 0.3); this.spawn({ k: K.Ball, x: x + c * d, y: yc + R * (0.1 + Q() * 0.55), z: z + s * d, vx: c * R * 0.55, vy: R * (0.25 + Q() * 0.45), vz: s * R * 0.55, drag: 1.3, life: life * (0.6 + Q() * 0.3), s0: R * (1.3 + Q() * 0.6), s1: R * (1.7 + Q() * 0.7), rot: (Q() - 0.5) * 1.6, spin: (Q() - 0.5) * 0.5, delay: Q() * 0.07, hot: white, gy }); }
     // what stays hanging: dark smoke that climbs, pales and goes with the wind
-    for (let i = n(fire ? 6 : 4); i > 0; i--) { const a = Q() * TAU, d = R * Q() * 0.5, l = 0.75 + Q() * 0.5; this.spawn({ k: K.Smoke, x: x + Math.cos(a) * d, y: yc + R * (0.5 + Q() * 0.7), z: z + Math.sin(a) * d, vx: Math.cos(a) * R * 0.22, vy: R * (0.35 + Q() * 0.4), vz: Math.sin(a) * R * 0.22, life: 2.8 + Q() * 2 + R * 0.3, s0: R * 1.3, s1: R * (2.5 + Q()), rot: Q() * TAU, spin: (Q() - 0.5) * 0.35, drag: 0.7, delay: 0.3 + Q() * 0.5, a: 0.75, r: 0.11 * l, g: 0.1 * l, b: 0.095 * l, er: 0.3, eg: 0.29, eb: 0.28, gy }); }
+    for (let i = n(fire ? 6 : 4); i > 0; i--) { const a = Q() * TAU, d = R * Q() * 0.5, l = 0.75 + Q() * 0.5; this.spawn({ k: K.Smoke, x: x + Math.cos(a) * d, y: yc + R * (0.5 + Q() * 0.7), z: z + Math.sin(a) * d, vx: Math.cos(a) * R * 0.22, vy: R * (0.35 + Q() * 0.4), vz: Math.sin(a) * R * 0.22, life: 1.5 + Q() * 1.3 + R * 0.2, s0: R * 1.3, s1: R * (2.5 + Q()), rot: Q() * TAU, spin: (Q() - 0.5) * 0.35, drag: 0.7, delay: 0.45 + Q() * 0.5, a: 0.5, r: 0.11 * l, g: 0.1 * l, b: 0.095 * l, er: 0.3, eg: 0.29, eb: 0.28, gy }); }
     if (low) { // the ground answers
       const E = wet ? [0.8, 0.9, 0.95] : [0.3, 0.235, 0.16], D = wet ? [0.85, 0.93, 0.97] : [0.5, 0.42, 0.31], h = R * (wet ? 4.6 : 4.2);
       this.spawn({ k: K.Dirt, x, y: gy + h * 0.47, z, life: 1.5 + R * 0.12, s0: h, s1: h * 1.12, grav: R * 0.16, r: E[0], g: E[1], b: E[2], gy });
@@ -185,9 +189,11 @@ export class Vfx3D {
   muzzle(a: THREE.Vector3, b: THREE.Vector3, col = '#ffd784', heavy = false) {
     this.stats.muzzles++; const energy = !/^#(ffd784|ffe08a|fff6d0|ffb35a|ffe9a0|ffc45a|ffb84a)$/i.test(col), [r, g, bl] = rgb(col), size = (heavy ? 1.9 : 1) * (0.85 + cosmeticRandom() * 0.3), dim = this.reduceFlash ? 0.5 : 1;
     this.spawn({ k: K.Muzzle, x: a.x, y: a.y, z: a.z, life: heavy ? 0.1 : 0.06, s0: size, s1: size * 0.7, rot: cosmeticRandom() * TAU, r: energy ? r : 1, g: energy ? g : 1, b: energy ? bl : 1, hot: 5, f0: energy ? 0 : 1 });
+    const L = a.distanceTo(b) || 1, dx = (b.x - a.x) / L, dy = (b.y - a.y) / L, dz = (b.z - a.z) / L; // the burning gas shoots on ahead of the barrel: from the side it is long, from the front a star
+    if (!energy && this.tier !== 'low' && this.ps.length < this.cap * 0.75) for (let i = 1; i <= (heavy ? 3 : 2); i++) this.spawn({ k: K.Muzzle, x: a.x + dx * size * i * 0.17, y: a.y + dy * size * i * 0.17, z: a.z + dz * size * i * 0.17, life: (heavy ? 0.09 : 0.05) - i * 0.006, s0: size * (0.9 - i * 0.16), s1: size * (0.7 - i * 0.13), rot: cosmeticRandom() * TAU, hot: 4, f0: 1 });
     this.spawn({ k: K.Glow, x: a.x, y: a.y, z: a.z, life: 0.08, s0: size * 1.1, s1: size * 1.6, r, g, b: bl, a: 0.5, hot: 2.4 }); if (this.worth(a.x, a.y, a.z) > 0.6) this.light(a.x, a.y, a.z, heavy ? 2.6 : 1.3, r * 5 * dim, g * 4 * dim, bl * 2.6 * dim, 0.08);
     if (energy || this.ps.length > this.cap * 0.75 || (!heavy && (this.tier === 'low' || cosmeticRandom() < 0.5))) return;
-    const L = a.distanceTo(b) || 1, dx = (b.x - a.x) / L, dy = (b.y - a.y) / L, dz = (b.z - a.z) / L; for (let i = heavy ? this.many(4) : 1; i > 0; i--) { const v = heavy ? 1.5 + cosmeticRandom() * 4 : 1.2; this.spawn({ k: K.Smoke, x: a.x + dx * 0.3, y: a.y + dy * 0.3, z: a.z + dz * 0.3, vx: dx * v, vy: dy * v + 0.4, vz: dz * v, drag: 2, life: heavy ? 1.3 : 0.8, s0: heavy ? 0.5 : 0.25, s1: heavy ? 2 : 0.9, rot: cosmeticRandom() * TAU, a: heavy ? 0.5 : 0.28, r: 0.55, g: 0.53, b: 0.5 }); }
+    for (let i = heavy ? this.many(4) : 1; i > 0; i--) { const v = heavy ? 1.5 + cosmeticRandom() * 4 : 1.2; this.spawn({ k: K.Smoke, x: a.x + dx * 0.3, y: a.y + dy * 0.3, z: a.z + dz * 0.3, vx: dx * v, vy: dy * v + 0.4, vz: dz * v, drag: 2, life: heavy ? 1.3 : 0.8, s0: heavy ? 0.5 : 0.25, s1: heavy ? 2 : 0.9, rot: cosmeticRandom() * TAU, a: heavy ? 0.5 : 0.28, r: 0.55, g: 0.53, b: 0.5 }); }
   }
 
   /** Hitscan tracer or energy shot between two points. Stored as a ribbon: position = head, velocity = tail (not integrated). */
@@ -299,28 +305,30 @@ export class Vfx3D {
   /** Who is seen, sorted from far to near, written out for the graphics card. */
   private draw(cam: THREE.PerspectiveCamera) {
     const ps = this.ps, e = cam.matrixWorld.elements, P = cam.projectionMatrix.elements, ex = this.eye.x, ey = this.eye.y, ez = this.eye.z, crx = e[0], cry = e[1], crz = e[2], cux = e[4], cuy = e[5], cuz = e[6], fx = -e[8], fy = -e[9], fz = -e[10], tx = Math.hypot(1, 1 / P[0]), ty = Math.hypot(1, 1 / P[5]), ix = 1 / P[0], iy = 1 / P[5];
-    const pass = (this.inPass = !!this.pass?.ready), far = FXU.uFog.value.y, tiny = 0.0011 * iy, bins = this.bins.fill(0), mir = this.mirror && this.twins.length > 0, sea = this.sea; let hid = 0;
+    const pass = (this.inPass = !!this.pass?.ready), far = FXU.uFog.value.y, tiny = 0.0011 * iy, bins = this.bins.fill(0), mir = this.mirror && this.twins.length > 0, sea = this.sea; let hid = 0, fill = 0; const keep = this.keep, asp = P[0] / P[5];
     const seen = (x: number, y: number, z: number, r: number) => { const d = x * fx + y * fy + z * fz; if (d < -r) return false; const a = Math.abs(x * crx + y * cry + z * crz), b = Math.abs(x * cux + y * cuy + z * cuz); return a - d * ix < r * tx && b - d * iy < r * ty; };
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i]; this.bin[i] = 255; if (p.delay > 0) continue; const x = p.x - ex, y = p.y - ey, z = p.z - ez; let d2 = x * x + y * y + z * z;
       if (p.k === K.Tracer) { // a long thing: any part of it
         const hx = p.vx - ex, hy = p.vy - ey, hz = p.vz - ez; d2 = Math.min(d2, hx * hx + hy * hy + hz * hz); const m = Math.hypot(p.x - p.vx, p.y - p.vy, p.z - p.vz) / 2 + 0.2; if (!seen((x + hx) / 2, (y + hy) / 2, (z + hz) / 2, m)) { hid++; continue; }
       } else {
-        const r = Math.max(p.s0, p.s1) * 0.75, d = Math.sqrt(d2); if (p.k === K.Dirt) d2 = (d + r * 0.5) ** 2; /* the fire stands before the earth it throws up */ if (d - r > far || r * 2 < d * tiny || !(seen(x, y, z, r) || (mir && seen(x, 2 * sea - p.y - ey, z, r)))) { hid++; continue; }
+        const r = Math.max(p.s0, p.s1) * 0.75, d = Math.sqrt(d2), art = ART[p.k]; if (p.k === K.Dirt) d2 = (d + r * 0.5) ** 2; /* the fire stands before the earth it throws up */ if (d - r > far || r * 2 < d * tiny || !(seen(x, y, z, r) || (mir && seen(x, 2 * sea - p.y - ey, z, r)))) { hid++; continue; }
+        if (art) { const h = ((p.s0 + (p.s1 - p.s0) * (p.t / p.life)) * 0.65 * P[5]) / Math.max(0.5, d); fill += Math.min(1, h) * Math.min(1, h * asp); if (THIN[p.k] && (p.id * 0.618034) % 1 > keep) { hid++; continue; } }
       }
       const b = BINS - 2 - Math.min(BINS - 2, (Math.log2(1 + Math.sqrt(d2)) * 26) | 0); this.bin[i] = b; bins[b + 1]++;
     }
-    for (let i = 0; i < BINS; i++) bins[i + 1] += bins[i]; const n = bins[BINS - 1]; for (let i = 0; i < ps.length; i++) { const b = this.bin[i]; if (b !== 255) this.order[bins[b]++] = i; }
+    for (let i = 0; i < BINS; i++) bins[i + 1] += bins[i]; this.stats.fill = fill; this.keep += (Math.max(0.3, Math.min(1, FILL[this.tier] / Math.max(0.01, fill))) - keep) * 0.12; const more = 1 / keep, thick = (a: number, id: number) => (keep > 0.995 ? a : (1 - (1 - Math.min(0.98, a)) ** more) * Math.min(1, (keep - (id * 0.618034) % 1) * 12));
+    const n = bins[BINS - 1]; for (let i = 0; i < ps.length; i++) { const b = this.bin[i]; if (b !== 255) this.order[bins[b]++] = i; }
     const S = this.soft, H = pass ? this.sharp : S; S.n = H.n = this.sharp.n = 0;
     for (let i = 0; i < n; i++) {
       const p = ps[this.order[i]], u = p.t / p.life, s = p.s0 + (p.s1 - p.s0) * u, f = p.flip; let r = p.r, g = p.g, b = p.b; if (p.er >= 0) { r += (p.er - r) * u; g += (p.eg - g) * u; b += (p.eb - b) * u; }
       switch (p.k) {
-        case K.Ball: { const v = s * (0.86 + 0.14 * Math.min(1, u * 6)); S.put(p.x, p.y, p.z, p.gy, v * f, v, p.rot, 0, 1, 1, 1, p.a * Math.min(1, (1 - u) * 3.5), 1, 63 * u ** 0.82, p.hot || 1, 0.05, 0, 0, 0, 0); break; }
+        case K.Ball: { const v = s * (0.86 + 0.14 * Math.min(1, u * 6)); S.put(p.x, p.y, p.z, p.gy, v * f, v, p.rot, 0, 1, 1, 1, p.a * Math.min(1, (1 - u) * 2.1) ** 1.3, 1, 63 * u ** 1.1, p.hot || 1, 0.05, 0, 0, 0, 0); break; }
         case K.Fire: S.put(p.x, p.y, p.z, p.gy, s * 1.3 * f, s * 1.3, p.rot, 0, r, g, b, p.a * Math.min(1, u * 14) * Math.min(1, (1 - u) * 3), 1, 5 + 40 * u, p.hot || 1, 0.1, 0, 0, 0, 0); break;
-        case K.Smoke: S.put(p.x, p.y, p.z, p.gy, s * 1.3 * f, s * 1.3, p.rot, 0, r, g, b, p.a * 1.15 * Math.min(1, u * 6) * (1 - u) ** 0.8, 2, 8 + 50 * u, 0, 0.16, 0, 0, 0, 0); break;
-        case K.Dust: S.put(p.x, p.y, p.z, p.gy, s * 1.25 * f, s * 1.25, p.rot, 0, r, g, b, Math.min(1, p.a) * Math.min(1, u * 16) * (1 - u) ** 0.9, 2, 3 + 48 * u, 0, 0.14, 0, 0, 0, 0); break;
+        case K.Smoke: S.put(p.x, p.y, p.z, p.gy, s * 1.3 * f, s * 1.3, p.rot, 0, r, g, b, thick(p.a * 1.15 * Math.min(1, u * 6) * (1 - u) ** 0.8, p.id), 2, 8 + 50 * u, 0, 0.16, 0, 0, 0, 0); break;
+        case K.Dust: S.put(p.x, p.y, p.z, p.gy, s * 1.25 * f, s * 1.25, p.rot, 0, r, g, b, thick(Math.min(1, p.a) * Math.min(1, u * 16) * (1 - u) ** 0.9, p.id), 2, 3 + 48 * u, 0, 0.14, 0, 0, 0, 0); break;
         case K.Dirt: S.put(p.x, p.y, p.z, -1e9, s * f, s, 0, 0, r, g, b, p.a * Math.min(1, (1 - u) * 1.8), 3, 52 * u ** 0.7, 0, 0.1, 0, 0, 0, 0); break;
-        case K.Flame: S.put(p.x, p.y, p.z, -1e9, s * 0.8 * f, s, 0, 0, 1, 1, 1, p.a * (1 - u), 4, p.f0, 0.55, 0.1, 0, 0, 0, 0); break;
+        case K.Flame: S.put(p.x, p.y, p.z, -1e9, s * 0.8 * f, s, 0, 0, 1, 1, 1, p.a * (1 - u), 4, p.f0, 0.5, 0.1, 0, 0, 0, 0); break;
         case K.Tongue: S.put(p.x, p.y + s * 0.8, p.z, -1e9, s * 1.5 * f, s * 2.2, 0, 0, r, g, b, p.a * Math.min(1, u * 8) * (1 - u * u), 4, p.id * 7.3 + p.t * 28, p.hot || 1, 0.1, 0, 0, 0, 0); break;
         case K.Wisp: S.put(p.x, p.y + s * 0.3, p.z, -1e9, s * f, s * 1.6, p.rot, 0, r, g, b, p.a * Math.min(1, u * 5) * (1 - u), 5, 31 * u ** 0.8, 0, 0.1, 0, 0, 0, 0); break;
         case K.Streak: H.put(p.x, p.y, p.z, -1e9, s * 1.6, Math.max(s * 3, Math.min(1.2, Math.hypot(p.vx, p.vy, p.vz) * 0.055)), 0, 1, r, g, b, p.a * (1 - u), 0, CELL.streak, p.hot || 6, 0, p.vx, p.vy, p.vz, 0); break;

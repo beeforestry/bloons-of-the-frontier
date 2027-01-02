@@ -4,8 +4,10 @@
 //  - Everything fades into the fog, by corner and not by pixel; where it meets the ground it thins out instead of ending in a line.
 //  - In the soft pass (fxPass.ts) it also thins out against whatever is behind it, and hides behind what is in front.
 import * as THREE from 'three';
+import { BOX } from './vfxBox';
 import { REEL, REELS, SHEETS, smallSheet } from './vfxArt';
 
+const BOXES = { value: BOX.map((b) => new THREE.Vector4(...b)) };
 /** lights that reach the smoke */
 export const FX_LIGHTS = 4;
 export const STRIDE = 20;
@@ -19,13 +21,18 @@ const reels = REELS.map((k, i) => { const [r, c, cols, n, loop] = REEL[k]; retur
 
 const VERT = /* glsl */`
 attribute vec4 iPos; attribute vec4 iSize; attribute vec4 iCol; attribute vec4 iArt; attribute vec4 iVel;
-uniform vec3 uSun, uSunCol, uSky, uEarth; uniform vec2 uFog; uniform vec4 uLp[${FX_LIGHTS}]; uniform vec3 uLc[${FX_LIGHTS}]; uniform int uLn;
+uniform vec3 uSun, uSunCol, uSky, uEarth; uniform vec2 uFog; uniform vec4 uLp[${FX_LIGHTS}]; uniform vec3 uLc[${FX_LIGHTS}]; uniform int uLn; uniform vec4 uBox[${REELS.length * 8}]; uniform float uFlat;
 varying vec2 vUv; varying vec4 vCol; varying vec4 vK; varying vec4 vM; varying vec3 vFr; varying vec3 vR, vL, vU, vF, vB;
 // what comes in from one side of a sprite: sky and ground, by how far that side looks up
 vec3 amb(float up) { return mix(uEarth, uSky, up * 0.5 + 0.5); }
 void main() {
   float mode = iSize.w, art = iArt.x; vCol = iCol; vFr = vec3(0.0); vR = vL = vU = vF = vB = vec3(0.0);
-  vec3 mv; float soft = abs(iSize.x);
+  vec3 mv; float soft = abs(iSize.x), f = 0.0, cols = 8.0, n = 1.0, loop = 0.0; vec2 o = vec2(0.0), at2 = uv;
+  if (art > 0.5) { float k = art;
+${reels}
+    f = loop > 0.5 ? mod(iArt.y, n) : clamp(iArt.y, 0.0, n - 1.001); // most of a picture is empty, above all when the cloud is young: the square is cut down to what is in it
+    vec4 bx = uBox[int(art - 0.5) * 8 + int(min(7.0, f * 8.0 / n))]; if (uFlat < 0.5) at2 = mix(bx.xz, bx.yw, uv);
+  }
   if (mode > 2.5) { // a mark lying on the ground, which faces iVel
     vec3 n = normalize(iVel.xyz), t = normalize(cross(n, vec3(sin(iSize.z), 0.001, cos(iSize.z)))), b = cross(n, t); mv = (viewMatrix * vec4(iPos.xyz + t * position.x * iSize.x + b * position.y * iSize.y, 1.0)).xyz;
     vM = vec4(1.0, 99.0, 0.05, 0.0); vCol.rgb *= mix(vec3(1.0), uSky * 0.75 + uEarth * 0.1 + uSunCol * max(0.0, dot(n, uSun)), iVel.w);
@@ -36,7 +43,7 @@ void main() {
     mv = mix(a, b, uv.y); vec3 side = cross(b - a, mv); float sl = length(side); side = sl > 1e-5 ? side / sl : vec3(1.0, 0.0, 0.0);
     mv += side * position.x * max(iSize.x, -mv.z * iSize.z); vM = vec4(1.0, max(-mv.z, 1.2), 0.05, 0.0);
   } else {
-    mv = (viewMatrix * vec4(iPos.xyz, 1.0)).xyz; vec2 q = position.xy * iSize.xy; float rot = iSize.z;
+    mv = (viewMatrix * vec4(iPos.xyz, 1.0)).xyz; vec2 q = (at2 - 0.5) * iSize.xy; float rot = iSize.z;
     if (mode > 0.5) { vec3 vv = (viewMatrix * vec4(iVel.xyz, 0.0)).xyz; rot = atan(-vv.x, vv.y); q.y += iSize.y * 0.35; } // a streak lies along its flight, head first
     float c = cos(rot), s = sin(rot); vec2 off = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
     vec3 up = viewMatrix[1].xyz; // the world's up, as the eye sees it
@@ -51,13 +58,14 @@ void main() {
       // blasts and fires nearby (fire itself is hardly lit by its own flash)
       for (int i = 0; i < ${FX_LIGHTS}; i ++) { if (i >= uLn) break; vec3 d = (viewMatrix * vec4(uLp[i].xyz, 1.0)).xyz - mv; float r2 = dot(d, d) + 0.02; l = d / sqrt(r2); l = vec3(dot(l, ax), dot(l, ay), l.z); w = l * l; vec3 e = uLc[i] / (1.0 + r2 / (uLp[i].w * uLp[i].w) * 6.0);
         e *= (1.0 - smoothstep(0.6, 1.0, sqrt(r2) / (uLp[i].w * 3.0))) * (iArt.z > 0.0 ? 0.1 : 0.45); vR += e * (l.x > 0.0 ? w.x : 0.0); vL += e * (l.x < 0.0 ? w.x : 0.0); vU += e * (l.y > 0.0 ? w.y : 0.0); vF += e * (l.z > 0.0 ? w.z : 0.0); vB += e * ((l.y < 0.0 ? w.y : 0.0) + (l.z < 0.0 ? w.z : 0.0)); }
-      float k = art, cols, n, loop; vec2 o;
-${reels}
-      float f = loop > 0.5 ? mod(iArt.y, n) : clamp(iArt.y, 0.0, n - 1.001), f0 = floor(f), f1 = loop > 0.5 ? mod(f0 + 1.0, n) : min(f0 + 1.0, n - 1.0);
+      float f0 = floor(f), f1 = loop > 0.5 ? mod(f0 + 1.0, n) : min(f0 + 1.0, n - 1.0);
       vFr = vec3(o.x + mod(f0, cols) + (o.y + floor(f0 / cols)) * 16.0, o.x + mod(f1, cols) + (o.y + floor(f1 / cols)) * 16.0, f - f0);
+      #ifdef FX_SNAP
+      if (art < 1.5 || (art > 2.5 && art < 4.5)) vFr.z = 0.0; // fire runs at 30 pictures a second and more: no need to blend from one to the next
+      #endif
     } else if (iVel.w > 0.0) vCol.rgb *= mix(vec3(1.0), (uSky * 0.75 + uEarth * 0.25 + uSunCol * 0.55), iVel.w); // scraps and drops are only as bright as the day
   }
-  vUv = uv; vK = vec4(art, iArt.y, iArt.z, smoothstep(uFog.x, uFog.y, length(mv)));
+  vUv = at2; vK = vec4(art, iArt.y, iArt.z, smoothstep(uFog.x, uFog.y, length(mv)));
   gl_Position = projectionMatrix * vec4(mv, 1.0);
 }`;
 const FRAG = /* glsl */`
@@ -68,15 +76,26 @@ uniform sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNF;
 varying vec2 vUv; varying vec4 vCol; varying vec4 vK; varying vec4 vM; varying vec3 vFr; varying vec3 vR, vL, vU, vF, vB;
 vec2 cell(float i) { i = floor(i + 0.5); vec2 c = vec2(mod(i, 16.0), floor(i / 16.0)); return uFlat > 0.5 ? vUv : vec2(c.x + vUv.x, 15.0 - c.y + vUv.y) / 16.0; }
 // how burning soot glows: deep red, orange, yellow, white
-vec3 glow(float h) { float a = h * h, b = a * a; return vec3(9.0 * pow(h, 2.7), 6.0 * pow(h, 3.9), 4.2 * b * a); }
+vec3 glow(float h) { float a = h * h, b = a * a; return vec3(10.5 * pow(h, 3.3), 6.4 * pow(h, 4.5), 4.2 * b * a); }
 void main() {
+  // how much of it there is here at all: near the lens, near the ground, before the world. Most of a puff's square is empty: the cheapest questions first
+  float k = vM.z < 0.051 ? min(1.0, vCol.a) * smoothstep(0.25, 1.1, vM.y) : min(1.0, vCol.a) * vM.w; float fl = clamp(vM.x, 0.0, 1.0); k *= fl * fl * (3.0 - 2.0 * fl); if (k < 0.003) discard;
   float a, hide; vec3 rgb;
   if (vK.x > 0.5) {
-    vec2 p = cell(vFr.x); vec3 A = texture2D(tA, p).rgb, B = texture2D(tB, p).rgb;
+    vec2 p = cell(vFr.x); vec3 B = texture2D(tB, p).rgb, A = vec3(0.4);
     #ifndef FX_LITE
-    vec2 q = cell(vFr.y); A = mix(A, texture2D(tA, q).rgb, vFr.z); B = mix(B, texture2D(tB, q).rgb, vFr.z);
+    vec2 q = cell(vFr.y); if (vFr.z > 0.0) B = mix(B, texture2D(tB, q).rgb, vFr.z);
     #endif
-    a = B.g; if (a < 0.004 && B.b < 0.004) discard;
+    a = B.g; if (a * k < 0.004 && B.b * k < 0.004) discard;
+    #ifdef FX_DEPTH
+    { float z = texture2D(tDepth, gl_FragCoord.xy / uRes).r * 2.0 - 1.0; z = 2.0 * uNF.x * uNF.y / (uNF.y + uNF.x - z * (uNF.y - uNF.x)); k *= clamp((z - vM.y) / vM.z, 0.0, 1.0); if (k < 0.003) discard; }
+    #endif
+    if (vK.x < 3.5 || vK.x > 4.5) { A = texture2D(tA, p).rgb; // (a flame gives light, it takes none)
+      #ifndef FX_LITE
+      if (vFr.z > 0.0) A = mix(A, texture2D(tA, q).rgb, vFr.z);
+      #endif
+    } else { float y = vUv.y; B.b *= 0.5 + 0.5 * smoothstep(0.02, 0.5, y); B.b *= smoothstep(0.0, 0.16, y - abs(vUv.x - 0.5) * 0.12); } // a flame starts as a dim, thin veil over what burns
+    if (vK.z <= 0.0) { A *= A * 1.55; B.r *= B.r * 1.5; } // smoke: deeper folds
     vec3 lit = (vR * A.r + vL * A.g + vU * A.b + vF * B.r + vB * (B.r * 0.42 + a * (1.0 - a) * 0.9)) * 0.62;
     vec3 heat = glow(B.b) * vK.z * uDim; // vK.z: how hot it burns
     lit *= vK.z > 0.0 ? vec3(0.13, 0.115, 0.105) : vCol.rgb; if (vK.z > 0.0) heat *= vCol.rgb;
@@ -84,11 +103,10 @@ void main() {
   } else {
     float i = floor(vK.y + 0.5); vec4 t = texture2D(tSmall, (vec2(mod(i, 4.0), 3.0 - floor(i / 4.0)) + clamp(vUv, 0.01, 0.99)) / 4.0);
     a = t.a; rgb = t.rgb * vCol.rgb; bool light = vK.z > 0.0; rgb = light ? rgb * vK.z * uDim * (1.0 - vK.w) : mix(rgb, uFogCol, vK.w); hide = light ? 0.0 : 1.0;
+    #ifdef FX_DEPTH
+    { float z = texture2D(tDepth, gl_FragCoord.xy / uRes).r * 2.0 - 1.0; z = 2.0 * uNF.x * uNF.y / (uNF.y + uNF.x - z * (uNF.y - uNF.x)); k *= clamp((z - vM.y) / vM.z + 0.5, 0.0, 1.0); }
+    #endif
   }
-  float k = min(1.0, vCol.a) * vM.w; k = vM.z < 0.051 ? min(1.0, vCol.a) * smoothstep(0.25, 1.1, vM.y) : k; float fl = clamp(vM.x, 0.0, 1.0); k *= fl * fl * (3.0 - 2.0 * fl);
-  #ifdef FX_DEPTH
-  { float z = texture2D(tDepth, gl_FragCoord.xy / uRes).r * 2.0 - 1.0; z = 2.0 * uNF.x * uNF.y / (uNF.y + uNF.x - z * (uNF.y - uNF.x)); k *= clamp((z - vM.y) / vM.z + (vK.x > 0.5 ? 0.0 : 0.5), 0.0, 1.0); }
-  #endif
   a *= k; if (a < 0.003) discard;
   float w = vK.x > 0.5 ? max(hide, min(1.0, max(rgb.r, max(rgb.g, rgb.b)))) : 1.0; // (where the picture goes straight to the screen, its curve belongs on the colour and not on colour times cover)
   gl_FragColor = vec4(rgb / max(w, 1e-3), 1.0);
@@ -103,10 +121,10 @@ void main() {
 /** plain: drawn with the world. soft: in the soft pass, which knows how far away the world behind each pixel is. mirror: in the sea's picture of the world, where alpha says what is there. ground: lies on it. */
 export type FxUse = 'plain' | 'soft' | 'mirror' | 'ground';
 export function fxMaterial(use: FxUse, lite = false): THREE.ShaderMaterial {
-  const depth = use === 'soft', defines: Record<string, number> = {}; if (depth) defines.FX_DEPTH = 1; if (use === 'mirror') defines.FX_MIRROR = 1; if (lite || use === 'mirror') defines.FX_LITE = 1;
+  const depth = use === 'soft', defines: Record<string, number> = {}; if (depth) defines.FX_DEPTH = 1; if (use === 'mirror') defines.FX_MIRROR = 1; if (lite || use === 'mirror') defines.FX_LITE = 1; if (use === 'plain') defines.FX_SNAP = 1;
   return new THREE.ShaderMaterial({
     name: 'Fx-' + use, defines, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: !depth, side: THREE.DoubleSide,
-    uniforms: { ...FXU, tSmall: { value: smallSheet() }, tA: SHEETS.a, tB: SHEETS.b, uFlat: SHEETS.flat, ...(depth ? { tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uNF: { value: new THREE.Vector2(0.1, 1000) } } : {}) },
+    uniforms: { ...FXU, uBox: BOXES, tSmall: { value: smallSheet() }, tA: SHEETS.a, tB: SHEETS.b, uFlat: SHEETS.flat, ...(depth ? { tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uNF: { value: new THREE.Vector2(0.1, 1000) } } : {}) },
     // drawn with the world, the picture's own alpha stays as it was: puddles are written there
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: use === 'mirror' || depth ? THREE.OneFactor : THREE.ZeroFactor, blendDstAlpha: use === 'mirror' || depth ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor,
     ...(use === 'ground' ? { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 } : {}),

@@ -37,7 +37,10 @@ export function smallSheet(lite = true): THREE.CanvasTexture {
   px(CELL.pop, (u, v) => { const r = Math.hypot(u, v); return [1, 1, 1, sm((r - 0.62) / 0.2) * sm((1 - r) / 0.18) * 0.95]; });
   px(CELL.tracer, (u, v) => { const t = (v + 1) / 2, a = (t < 0.04 ? 0.3 + t * 17 : t < 0.55 ? 1 - (t - 0.04) * 0.69 : 0.65 * (1 - t) / 0.45) * Math.exp(-u * u * 9); return [1, 1, 1, a]; });
   // gun fire: uneven tongues of burning gas round a white heart
-  { const R = [1, 0.5, 0.82, 0.42, 0.95, 0.55, 0.7, 0.38, 0.88], N = R.length; px(CELL.flash, (u, v) => { const r = Math.hypot(u, v), a = ((Math.atan2(v, u) / 6.28318 + 1) % 1) * N, i = Math.floor(a), f = a - i, len = R[i % N], side = Math.abs(f - 0.5) * 2, tongue = sm((len * (1 - side ** 1.4 * 0.92) - r) / (0.16 + 0.3 * r)), h = Math.exp(-r * r * 14), k = Math.min(1, h * 1.3 + tongue * (1 - r) * 0.5); return [1, 0.52 + 0.48 * k, 0.16 + 0.84 * k * k, Math.min(1, tongue * (1 - r * 0.55) + h)]; }); }
+  { const n = lumps(211), T = [[0.15, 1, 0.24], [1.2, 0.5, 0.4], [2.15, 0.78, 0.2], [3.3, 0.42, 0.45], [4.25, 0.9, 0.26], [5.35, 0.58, 0.3]]; px(CELL.flash, (u, v) => {
+    const wu = u + (n(u * 3 + 5, v * 3 + 2) - 0.5) * 0.34, wv = v + (n(u * 3 + 9, v * 3 + 7) - 0.5) * 0.34, r = Math.hypot(wu, wv), q = Math.atan2(wv, wu); let L = 0; for (const [a, len, w] of T) { const d = Math.atan2(Math.sin(q - a), Math.cos(q - a)); L = Math.max(L, len * Math.exp(-((d / w) ** 2))); }
+    const far = (0.24 + 0.66 * L) * (0.72 + 0.56 * n(u * 7 + 3, v * 7 + 4)), gas = sm((far - r) / (0.1 + 0.42 * r)), h = Math.exp(-(u * u + v * v) * 16), k = Math.min(1, h * 1.25 + gas * Math.max(0, 1 - r / (far + 0.01)) * 0.75);
+    return [1, 0.46 + 0.54 * k, 0.1 + 0.9 * k ** 2.2, Math.min(1, gas * (0.3 + 0.7 * k) + h)]; }); }
   x.drawImage(muzzleStarCanvas(), at(CELL.star)[0] + 2, at(CELL.star)[1] + 2, C - 4, C - 4);
   const p = cvs(192, 64), q = p.getContext('2d')!; for (const k of [0, 1, 2] as const) { paintPiece(q, 64, k, k * 64); const [X, Y] = at(CELL.piece + k); x.drawImage(p, k * 64, 0, 64, 64, X + 4, Y + 4, C - 8, C - 8); }
   // what is left on the ground. White = coloured by whoever lays it
