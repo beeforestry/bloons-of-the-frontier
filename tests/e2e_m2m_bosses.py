@@ -117,7 +117,7 @@ def main():
             const e = g.enemies.find(x => x.data.id === 'boss_dreadnought' && x.alive);
             if (e) { e.hp = 0; e.alive = false; }
         }''')
-        pg.wait_for_timeout(1200)
+        pg.wait_for_function('() => (window.__possess?.cur?.m2mBossStats?.()?.dyingCount || 0) >= 1', timeout=30000)
         stats_death = pg.evaluate('() => window.__possess.cur?.m2mBossStats?.()')
         print('Phase 1b (after dreadnought death) dyingCount:', stats_death.get('dyingCount'))
 

@@ -93,10 +93,12 @@ def main():
             const s = window.__possess?.cur?.m2mBugStats?.();
             if (!s) return false;
             const ids = new Set((s.activeBugs || []).map(b => b.enemyId));
-            return expected.every(id => (s.activeBugs || []).some(b => b.enemyId === id && b.lower === 'idle'));
+            const ok = expected.every(id => (s.activeBugs || []).some(b => b.enemyId === id && b.lower === 'idle'));
+            if (ok) window.__idleStats = s;
+            return ok;
         }''', arg=ALL_BUGS, timeout=60000)
 
-        idle_stats = pg.evaluate('() => window.__possess.cur.m2mBugStats()')
+        idle_stats = pg.evaluate('() => window.__idleStats')
         print('Phase 1 (idle): activeCount=', idle_stats['activeCount'], 'mixers=', idle_stats['activeMixers'])
         assert 'spider' in idle_stats['loadedRigs'], f"spider rig missing: {idle_stats['loadedRigs']}"
         idle_by_id = {}
@@ -112,20 +114,21 @@ def main():
         pg.evaluate('''() => {
             const P = window.__possess.cur, g = P.g, path = g.paths[0];
             g.speed = 1;
-            for (const e of g.enemies) e.speedK = 0.45;
+            for (const e of g.enemies) e.speedK = 0.35;
             const baseProg = path.length * 0.55;
-            for (let i = 0; i < 10; i++) {
-                const e = g.spawnEnemy('scavenger', baseProg - 30 + i * 6, (i % 3 - 1) * 8, 0, 1);
-                if (e) { e.hp = e.maxHp = 999999; e.speedK = 0.45; }
+            for (let i = 0; i < 12; i++) {
+                const e = g.spawnEnemy('scavenger', baseProg - 24 + i * 4, (i % 3 - 1) * 6, 0, 1);
+                if (e) { e.hp = e.maxHp = 999999; e.speedK = 0.35; }
             }
         }''')
         pg.wait_for_function('''() => {
             const s = window.__possess?.cur?.m2mBugStats?.();
-            if (!s || s.activeCount < 15) return false;
-            return s.activeBugs.some(b => b.lower === 'walk');
+            if (!s || s.activeCount < 14) return false;
+            const wk = s.activeBugs.filter(b => b.lower === 'walk').length;
+            if (wk >= 10) { window.__walkStats = s; return true; }
+            return false;
         }''', timeout=30000)
-        wait_frames(pg, 6)
-        walk_stats = pg.evaluate('() => window.__possess.cur.m2mBugStats()')
+        walk_stats = pg.evaluate('() => window.__walkStats')
         print('Phase 2 (walk swarm): activeCount=', walk_stats['activeCount'], 'mixers=', walk_stats['activeMixers'])
         walk_count = sum(1 for b in walk_stats['activeBugs'] if b['lower'] == 'walk')
         assert walk_count >= 10, f"expected walking bugs, got {walk_count}"

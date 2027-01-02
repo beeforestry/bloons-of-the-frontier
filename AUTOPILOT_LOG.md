@@ -694,3 +694,16 @@ Added a per-creature allowlist in `src/fps/m2mBosses.ts`. Cinderwyrm (`boss_drag
 Tests: typecheck, validate and `BASE=/bloons-of-the-frontier/` build passed. Local `e2e_m2m_bosses`, `e2e_m2m_troops`, `e2e_t53 --no-shots` and `e2e_t97` passed. The troop test initially missed attack and death animations because high-quality software rendering produced very slow frames; it now waits for rendered frames, with the same assertions. Live `e2e_m2m_bosses` and `e2e_t53 --no-shots` passed.
 
 Deployment: main `00dce508` (fix `6b1c3c44`); gh-pages `3b90175e`, .nojekyll and previous hashed bundles kept. Live bundle `assets/index-CkL2Xfce.js` returned 200. Screenshots: `/workspace/bof_shots/2027-01-02/m2m_fix/`. No obvious deformation in the captured live views.
+
+## 2027-01-02 · Mesh2Motion Group 3: Common Insect & Spider Enemies (shipped)
+
+**Done (all 7 common many-legged bugs).**
+- Added `src/fps/m2mBugs.ts` (`M2mBugManager`): runtime-skins all 7 common insect/spider enemies (`scavenger`, `hunter`, `charger`, `brood`, `ironback`, `warden`, `mender`) onto the 54-bone Mesh2Motion `spider` skeleton, reusing `public/assets/m2m/spider_anims.glb` (0 KB added asset weight).
+- Layered locomotion (`idle` / `walk`) + creature-specific upper-body attack clips (`bite` for `scavenger`; `attack` for `hunter`, `charger`, `ironback`; `threat_display` for `brood`, `warden`, `mender`).
+- Performance: shared phase-bucketed `AnimationMixer`s (up to 4 walk phases per species) + `DetachedBindMode` `SkinnedMesh`es within 25 m and strictly capped at 24 simultaneous bugs (16 on touch); distant or excess bugs fall back to the existing instanced `enemySets` / `@lo` LOD. On El Morro with 120 bugs, only 9 shared mixers drive the near bugs (~1.3 ms/frame mixer update, +26 draw calls, identical triangles).
+- Preserved Claude's `t292` per-bug death effects (`BugFalls3d`) for all 6 `BUG_FALL` species (`scavenger`, `hunter`, `charger`, `brood`, `ironback`, `warden`); `mender` plays the Mesh2Motion `death` clip. Crippled/dismembered bugs (`e.gone > 0`) and undead skins fall back to their existing shaders.
+- Added `?m2mbugs=off/all` switch, per-creature `M2M_BUG_ALLOW` allowlist, before/after comparison script `tests/cmp_m2m_bugs.py`, and E2E test `tests/e2e_m2m_bugs.py`. Visual before/after inspection confirmed all 7 species look crisp with zero crumpling, stretching, or floating.
+
+**Not in Group 3 (kept on previous animation).**
+- `apiarist` (humanoid Futuristic Beekeeper) and `rift_lancer` (biped Rift trooper) — non-insect/spider bipeds.
+- `armadillo`, `chupacabra`, `worm_swarm`, `bramble`, `mirror`, `hive_nest` — mammals, worm swarm, plants, and structures (Group 4).
