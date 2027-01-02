@@ -13,7 +13,7 @@ export const BOW = {
 };
 export const MUSKET = { /** seconds between two shots at the first musket's rate */ period: 1.75, rate: 1.3, /** damage, times the tier's own */ dmg: 5 };
 /** t257: Monkey Soldiers throw darts: seconds between two throws at the first tier's rate. */
-export const DART = { period: 0.66, rate: 1.5 };
+export const DART = { period: 0.66, rate: 1.5, /** t299: damage of one thrown by hand, times the tier's own: few of them fly, so each one counts */ dmg: 2 };
 /** Bayonet thrust: seconds of each part. */
 export const STAB = { windup: 0.12, release: 0.16, recover: 0.34 };
 

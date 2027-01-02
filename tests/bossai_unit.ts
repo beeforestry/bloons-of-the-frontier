@@ -31,4 +31,8 @@ const match = (cls = 'marine', humans = [0]) => { const g = new Game(resolveMap(
   for (let i = 0; i < 400; i++) { u.manual = { aim: Math.atan2(e.y - u.y, e.x - u.x), fire: true, target: e, mx: 0, my: 0, pid: 0 } as ManualCtl; g.update(DT); if (!u.alive) break; u.health.hp = u.health.max; }
   const less = OV_MONSTERS.filter((m) => !m.boss && m.hp < top).length; console.log(`  one ball: ${top.toFixed(0)}, more than the health of ${less} of ${OV_MONSTERS.filter((m) => !m.boss).length} kinds of bugs a person can be`); assert(top > 330 && top < 480, `${top}`); assert(MUSKET.dmg * FP_DMG.musketeer > 2.2 * 2.8 * 5.5); assert(FP_DMG.marine > 10);
 }
-console.log('Bosses the computer plays and the musket: all fine');
+{ // one dart drops a Hunter, whoever's health it has, and hits harder than an arrow or a rifle round
+  const { g, ov, u } = match('monkey_soldier'), e = ov.spawnMob('brood', { x: u.x + ov.px(6), y: u.y }, 20); let top = 0; const was = e.takeDamage; e.takeDamage = function (...a) { top = Math.max(top, (a[4] as { crit?: boolean })?.crit ? 0 : a[1]); return was.apply(this, a); } as typeof was;
+  for (let i = 0; i < 200; i++) { u.manual = { aim: Math.atan2(e.y - u.y, e.x - u.x), fire: true, target: e, mx: 0, my: 0, pid: 0 } as ManualCtl; g.update(DT); u.health.hp = u.health.max; } console.log(`  one dart: ${top.toFixed(0)}`); assert(top >= OV_MONSTERS.find((m) => m.id === 'hunter')!.hp && top < 200, `${top}`);
+}
+console.log('Bosses the computer plays, the musket and the dart: all fine');

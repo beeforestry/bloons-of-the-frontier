@@ -390,7 +390,7 @@ export class Unit implements Buffable {
       else if (this.bowT > 0) { const k = bowDamage(this.bowT); this.bowT = 0; loose(k, BOW.nock); }
       return;
     }
-    if (arm === 'dart') { if (m.fire && this.cooldown <= 0) loose(1, DART.period); return; } // t257
+    if (arm === 'dart') { if (m.fire && this.cooldown <= 0) loose(DART.dmg, DART.period); return; } // t257
     if (g.melee.thrust(this, dt)) return;
     if (m.fire && this.cooldown <= 0) loose(MUSKET.dmg, MUSKET.period);
   }
