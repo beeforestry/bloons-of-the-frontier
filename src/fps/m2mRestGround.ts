@@ -199,14 +199,23 @@ const groundMatrix = new THREE.Matrix4();
 export function soleClearance(m: THREE.Mesh, pose: Float32Array, groundAt: GroundAt): number {
   groundMatrix.compose(m.position, m.quaternion, m.scale);
   const a = groundMatrix.elements;
-  let min = Infinity;
+  const cx = m.position.x, cz = m.position.z, center = groundAt(cx, cz);
+  const slopeX = (groundAt(cx + 0.5, cz) - groundAt(cx - 0.5, cz));
+  const slopeZ = (groundAt(cx, cz + 0.5) - groundAt(cx, cz - 0.5));
+  let min = Infinity, best = -1;
   for (let i = 0; i < pose.length; i += 3) {
     const x = pose[i], y = pose[i + 1], z = pose[i + 2];
     const wx = a[0] * x + a[4] * y + a[8] * z + a[12];
     const wy = a[1] * x + a[5] * y + a[9] * z + a[13];
     const wz = a[2] * x + a[6] * y + a[10] * z + a[14];
-    const h = wy - groundAt(wx, wz);
-    if (h < min) min = h;
+    // Local terrain approximation; the chosen contact point is checked against exact terrain below.
+    const h = wy - (center + slopeX * (wx - m.position.x) + slopeZ * (wz - m.position.z));
+    if (h < min) { min = h; best = i; }
   }
-  return min;
+  if (best < 0) return Infinity;
+  const x = pose[best], y = pose[best + 1], z = pose[best + 2];
+  const wx = a[0] * x + a[4] * y + a[8] * z + a[12];
+  const wy = a[1] * x + a[5] * y + a[9] * z + a[13];
+  const wz = a[2] * x + a[6] * y + a[10] * z + a[14];
+  return wy - groundAt(wx, wz);
 }

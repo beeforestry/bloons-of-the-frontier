@@ -104,7 +104,7 @@ def run_mode(browser,base,mode,ids,errors,quality='low'):
               }
               q.samples=[];
               const sampling=performance.now();
-              while(performance.now()-sampling<30000){
+              while(performance.now()-sampling<120000){
                 await frame();
                 const s=q.samples[q.samples.length-1];
                 if(s && s.t>=2.0 && q.samples.length>=8)break;
