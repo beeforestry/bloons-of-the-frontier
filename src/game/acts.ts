@@ -6,11 +6,11 @@ import type { Enemy } from '../entities/Enemy';
 export type ActKind =
   | 'bite' | 'claws' | 'gore' | 'punch' | 'arms' | 'maul' | 'stab' | 'club' | 'feed' | 'fangs' | 'bomb'
   | 'skitter' | 'pounce' | 'charge' | 'lay' | 'hatch' | 'smoke' | 'bees' | 'wall' | 'road' | 'acid' | 'rain' | 'laser' | 'sweep'
-  | 'mend' | 'roll' | 'leap' | 'hiss' | 'smash' | 'throw' | 'split' | 'rings' | 'web' | 'storm' | 'lash' | 'shed' | 'erupt' | 'carpet' | 'drop' | 'bombs' | 'ram' | 'fireball' | 'flame' | 'roar' | 'slam';
+  | 'mend' | 'roll' | 'leap' | 'hiss' | 'burrow' | 'surface' | 'smash' | 'throw' | 'split' | 'rings' | 'web' | 'storm' | 'lash' | 'shed' | 'erupt' | 'carpet' | 'drop' | 'bombs' | 'ram' | 'fireball' | 'flame' | 'roar' | 'slam';
 export interface Act { k: ActKind; /** counts up: a new number = a new attack */ n: number; /** game time it began */ at: number; /** seconds it gathers itself before the blow lands */ wind: number; /** map px it points at, if it has a spot of its own */ x?: number; y?: number; ang: number }
 
 /** What each monster's plain hit looks like. */
-const HIT: Record<string, ActKind> = { hunter: 'claws', armadillo: 'claws', chupacabra: 'claws', charger: 'gore', ironback: 'gore', apiarist: 'punch', bramble: 'arms', bile_titan: 'maul', boss_leviathan: 'maul', boss_scarab: 'stab', boss_dreadnought: 'club', boss_weaver: 'feed', boss_worms: 'fangs', boss_zeppelin: 'bomb', boss_dragon: 'fireball' };
+const HIT: Record<string, ActKind> = { hunter: 'claws', armadillo: 'claws', chupacabra: 'claws', changa: 'claws', charger: 'gore', ironback: 'gore', apiarist: 'punch', bramble: 'arms', bile_titan: 'maul', boss_leviathan: 'maul', boss_scarab: 'stab', boss_dreadnought: 'club', boss_weaver: 'feed', boss_worms: 'fangs', boss_zeppelin: 'bomb', boss_dragon: 'fireball' };
 const HITS = new Set<ActKind>(['bite', 'bomb', ...Object.values(HIT)]);
 export const hitKind = (id: string): ActKind => HIT[id] ?? 'bite';
 /** What ability 1, 2 or 3 of a monster looks like. */

@@ -14,7 +14,7 @@
 import { isLevi } from '../game/leviathan';
 import { charmFx, type CharmFx } from '../game/charmPowers';
 import type { RollState } from '../game/roller';
-import type { ChuState } from '../game/chupa';
+import type { ChuState } from '../game/chupa'; import type { DigState } from '../game/digger';
 import type { DrakeState } from '../game/dragon';
 import { actHit } from '../game/acts';
 import { ENEMIES } from '../data/enemies';
@@ -142,6 +142,7 @@ export class Sync {
       g.netHook.onPower = (e, n) => this.event({ k: 'pow', u: e.uid, n, a: r2(e.ang) });
       g.netHook.onDrake = (e) => { const r = e.drg; this.event({ k: 'drg', u: e.uid, s: e.puff ? 'puff' : r?.s ?? '', v: [Math.round(e.x), Math.round(e.y), Math.round(r?.x1 ?? 0), Math.round(r?.y1 ?? 0), r2(e.puff?.a ?? r?.a ?? e.ang), r?.n ?? 0, Math.round(e.progress)] }); }; // t272
       g.netHook.onRoll = (e) => { const r = e.roll; this.event({ k: 'rol', u: e.uid, s: r?.s ?? '', x: Math.round(e.x), y: Math.round(e.y), a: r2(r?.a ?? e.ang), d: r2(r?.dur ?? 0), l: Math.round(r?.left ?? 0), c: r?.crash ? 1 : 0, p: Math.round(e.progress) }); }; // t269
+      g.netHook.onDig = (e) => { const d = e.dig, r = Math.round; this.event({ k: 'dig', u: e.uid, s: d?.s ?? '', v: [r2(d?.a ?? e.ang), r2(d?.dur ?? 0), r(e.x), r(e.y), r(d?.tx ?? e.x), r(d?.ty ?? e.y), r(d?.to ?? e.progress), r(e.progress)] }); }; // t300
       g.netHook.onChu = (e) => { const c = e.chu, r = Math.round, prey = c?.prey ? c.prey.uid : -1; this.event({ k: 'chu', u: e.uid, s: c?.s ?? '', o: prey, v: [r2(c?.a ?? e.ang), r2(c?.dur ?? 0), r(c?.x0 ?? e.x), r(c?.y0 ?? e.y), r(c?.tx ?? e.x), r(c?.ty ?? e.y), r(e.progress)] }); }; // t289
       g.netHook.onCharmFx = (e, k, x, y) => this.event({ k: 'chm', u: e.uid, f: k, x: Math.round(x), y: Math.round(y) });
       g.netHook.onCombo = (x, y) => this.event({ k: 'combo', x: Math.round(x), y: Math.round(y) });
@@ -386,6 +387,7 @@ export class Sync {
       case 'pow': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined, pw = (g.overrun as unknown as { powers?: { use(e: Enemy, n: 1 | 2 | 3): void; warn(e: Enemy, dur: number): void } } | null)?.powers; if (e?.alive && pw && ev.n === 3) { if (!e.manual) { e.ang = ev.a as number; pw.warn(e, e.turnedBy >= 0 ? BOSS_TELL_ME : BOSS_TELL[e.data.id] ?? 1); } } else if (e?.alive && pw) { const a = e.ang; e.ang = ev.a as number; pw.use(e, ev.n === 4 ? 3 : ev.n as 1 | 2); e.ang = a; } } break;
       case 'drg': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; if (e?.alive && (!e.manual || e.hunt)) g.drakes.told(e, ev.s as DrakeState | '' | 'puff', ev.v as unknown as number[]); } break; // t272
       case 'rol': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; if (e?.alive && !e.manual) g.rollers.told(e, ev.s as RollState | '', ev.x as number, ev.y as number, ev.a as number, ev.d as number, ev.l as number, !!ev.c, ev.p as number); } break; // t269
+      case 'dig': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; if (e?.alive) g.diggers.heard(e, ev.s as DigState | '', ev.v as unknown as number[]); } break; // t300
       case 'chu': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; if (e?.alive) g.chupas.told(e, ev.s as ChuState | '', ev.v as unknown as number[], (this.h2l.get(ev.o as number) as Unit | undefined) ?? null); } break; // t289
       case 'chm': if (!this.isHost) { const e = this.h2l.get(ev.u as number) as Enemy | undefined; charmFx(g, e ?? { x: ev.x as number, y: ev.y as number }, ev.f as CharmFx, ev.x as number, ev.y as number); } break;
       case 'toast': g.bus.emit('toast', { text: ev.text as string, color: ev.color as string }); break;
@@ -650,7 +652,7 @@ export class Sync {
       e.smokeT = smoke; e.surgeT = surge; e.targetable = smoke <= 0; e.bossPhase = phase; e.allyPower = ap;
       const dp = prog - e.progress;
       if (Math.abs(dp) > 80 || Math.abs(dp) < 0.05 || ally) e.progress = prog; else e.progress += dp * 0.3;
-      if (e.roll || e.chu) e.progress = prog; // t269, t289: where he is, his roll says
+      if (e.roll || e.chu || e.dig) e.progress = prog; // t269, t289: where he is, his roll says
       e.lateral = lat; if (e.data.vine) { const k = e.data.vine === 'wall' ? 1 : 0.35; e.x += (hx - e.x) * k; e.y += (hy - e.y) * k; if (ang != null) e.ang = ang; }
       if (ally) { e.x += (hx - e.x) * 0.5; e.y += (hy - e.y) * 0.5; }
     }

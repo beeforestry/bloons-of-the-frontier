@@ -440,6 +440,8 @@ export interface EnemyData {
   roller?: boolean;
   /** t289: Chupacabra: at night he leaps on whoever is alone and drinks (game/chupa.ts). */
   prowler?: boolean;
+  /** t300: Changa: digs under turrets, troops and walls (game/digger.ts). */
+  digger?: boolean;
   /** t270: Mirror Stalker: a double of one player that only moves while they look away (game/mirror.ts). */
   mirror?: boolean;
   /** t265: Mender Beetle: heals the hive around it (game/mender.ts). */
