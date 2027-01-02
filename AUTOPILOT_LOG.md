@@ -686,3 +686,11 @@ Same damage before and after (10 damage dealt for a 10-damage test shot). In the
 **Deployment.** Main `e0484c5a` (feature `a86dc255`, test correction); gh-pages `186c23f1` (BASE=/bloons-of-the-frontier/, .nojekyll and previous hashed bundles kept). Live bundle `assets/index-D_ioWraR.js` (200). Live site and bundle return 200; live `tests/e2e_fast_bullets.py`: PASS (10/10 first person, 10/10 tactical). Screenshot `/workspace/bof_shots/2027-01-02/live_p3_fast_bullets.png`.
 
 **Ideas for next time.** Measure enemy logic with 120 enemies before doing P4 (enemy pooling) and P5 (spatial grid). If very long projectile steps need a fixed priority, choose the first enemy along the path when several bodies are crossed in the same step; current hits keep the existing enemy-list order.
+
+## 2027-01-02 — Mesh2Motion: restore previous Cinderwyrm and wyvern animations (shipped)
+
+Added a per-creature allowlist in `src/fps/m2mBosses.ts`. Cinderwyrm (`boss_dragon`) and the three wyverns (`wyrm_scout`, `wyrm_fire`, `wyrm_iron`) use their previous animation because the dragon rig crumpled them. Dreadnought, Scarab, Leviathan, Bile Titan and Gargoyle keep Mesh2Motion. Comparison switches: `?m2mboss=off/all` and `?m2mtroops=off`.
+
+Tests: typecheck, validate and `BASE=/bloons-of-the-frontier/` build passed. Local `e2e_m2m_bosses`, `e2e_m2m_troops`, `e2e_t53 --no-shots` and `e2e_t97` passed. The troop test initially missed attack and death animations because high-quality software rendering produced very slow frames; it now waits for rendered frames, with the same assertions. Live `e2e_m2m_bosses` and `e2e_t53 --no-shots` passed.
+
+Deployment: main `00dce508` (fix `6b1c3c44`); gh-pages `3b90175e`, .nojekyll and previous hashed bundles kept. Live bundle `assets/index-CkL2Xfce.js` returned 200. Screenshots: `/workspace/bof_shots/2027-01-02/m2m_fix/`. No obvious deformation in the captured live views.
