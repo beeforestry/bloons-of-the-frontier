@@ -184,15 +184,19 @@ export function wrapHand(k: Kit, o: { at: V3; axis: V3; from: V3; r: number; swe
     const t0 = P(o.thumb[0] * 0.45, 1.3 * gap, o.r + 0.012), t1 = P(o.thumb[0], 1.75 * gap, o.r + 0.0095), t2 = P(o.thumb[1], 1.95 * gap, o.r + 0.0085);
     k.capsule('glove', wrist.clone().lerp(t0, 0.5), t0, 0.0145); k.capsule('glove', t0, t1, 0.0125); k.capsule('glove', t1, t2, 0.0108);
   }
-  // wrist cuff with a strap, then a folded sleeve down to the elbow
-  const el = V(o.elbow), dir = el.clone().sub(wrist).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir), L = wrist.distanceTo(el);
+  forearm(k, o.wrist, o.elbow, o.plain);
+}
+/** Wrist cuff with a strap, then a folded sleeve down to the elbow. `bare`: an arm with nothing on, in the sleeve's colour. */
+export function forearm(k: Kit, from: V3, elbow: V3, plain = false, bare = false) {
+  const wrist = new THREE.Vector3(...from), el = new THREE.Vector3(...elbow), dir = el.clone().sub(wrist).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir), L = wrist.distanceTo(el);
   const lathe = (m: Mat, prof: V2[], folds = 0) => { const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 28), a = g.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), t = Math.atan2(z, x), f = 1 + folds * (Math.sin(y * 95 + Math.sin(t * 2 + y * 20) * 1.7) * 0.6 + Math.sin(t * 3 + y * 46) * 0.4); a.setXYZ(i, x * f * 1.07, y, z * f * 0.95); }
     const dye = folds ? Array.from({ length: a.count }, (_, i) => { // soft camouflage blotches, darker in the folds
       const x = a.getX(i) * 40, y = a.getY(i) * 26, z = a.getZ(i) * 40, v = Math.sin(x + Math.sin(y * 1.3 + z)) + Math.sin(y * 1.7 + z * 0.8 + 2) + 0.6 * Math.sin(z * 1.9 - y * 0.6);
-      return (o.plain ? 0.95 : v > 0.75 ? 0.42 : v < -0.7 ? 1.25 : 0.8) * (0.86 + 0.14 * Math.sin(a.getY(i) * 95)); }) : null, ix = g.index;
+      return (plain ? 0.95 : v > 0.75 ? 0.42 : v < -0.7 ? 1.25 : 0.8) * (0.86 + 0.14 * Math.sin(a.getY(i) * 95)); }) : null, ix = g.index;
     g.computeVertexNormals(); k.add(m, g.applyQuaternion(q).translate(wrist.x, wrist.y, wrist.z), 1);
     if (dye && ix) { const c = k.parts.get(m)!.slice(-1)[0].attributes.color as THREE.BufferAttribute; for (let i = 0; i < c.count; i++) { const v = c.getX(i) * dye[ix.getX(i)]; c.setXYZ(i, v, v, v); } } };
+  if (bare) { const a: V2[] = [[0.001, 0.0], [0.022, 0.002], [0.0285, 0.012], [0.0318, 0.024], [0.0345, 0.042]]; for (let i = 1; i <= 26; i++) { const t = i / 26; a.push([0.0345 + 0.0175 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5), 0.042 + t * (L - 0.042)]); } lathe('cloth', a, 0.01); return; }
   lathe('glove', [[0.001, -0.012], [0.024, -0.01], [0.0275, 0.004], [0.0285, 0.03], [0.031, 0.05], [0.029, 0.054]]);
   lathe('pad', [[0.0282, 0.012], [0.0302, 0.013], [0.0306, 0.027], [0.0287, 0.028]]);
   const sl: V2[] = [[0.0285, 0.043], [0.034, 0.041], [0.0365, 0.046], [0.0365, 0.06], [0.0345, 0.064]]; for (let i = 0; i <= 44; i++) { const t = i / 44; sl.push([0.035 + 0.019 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5), 0.066 + t * (L - 0.066)]); }
