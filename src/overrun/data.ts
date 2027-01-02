@@ -37,7 +37,7 @@ export const HELPER = { followM: 3.2, workM: 22, hopM: 34, mend: 5 } as const;
 /** AI-monster bite stats (per bite; discrete hits so armour reads like it does in the main game). */
 export const OV_BITE: Record<string, { dmg: number; every: number }> = {
   scavenger: { dmg: 5, every: 0.7 }, hunter: { dmg: 9, every: 0.8 }, charger: { dmg: 20, every: 1.0 }, brood: { dmg: 6, every: 0.8 },
-  ironback: { dmg: 14, every: 1.0 }, warden: { dmg: 9, every: 0.9 }, mender: { dmg: 6, every: 1.0 }, armadillo: { dmg: 16, every: 1.0 }, chupacabra: { dmg: 11, every: 0.7 }, apiarist: { dmg: 7, every: 1.0 }, bramble: { dmg: 12, every: 1.0 }, worm_swarm: { dmg: 11, every: 0.7 }, rift_lancer: { dmg: 13, every: 0.9 },
+  ironback: { dmg: 14, every: 1.0 }, warden: { dmg: 9, every: 0.9 }, mender: { dmg: 6, every: 1.0 }, armadillo: { dmg: 16, every: 1.0 }, chupacabra: { dmg: 11, every: 0.7 }, changa: { dmg: 11, every: 0.9 }, apiarist: { dmg: 7, every: 1.0 }, bramble: { dmg: 12, every: 1.0 }, worm_swarm: { dmg: 11, every: 0.7 }, rift_lancer: { dmg: 13, every: 0.9 },
 };
 
 /** Monster classes a turned player can pick (own enemy GLB + bite + one or two abilities). */
@@ -138,7 +138,7 @@ export const ovMonster = (id: string) => OV_MONSTERS.find((m) => m.id === id) ??
 /** t255: energy shields in survival (tower defense's would be gone after three rifle shots). */
 export const SHIELD_OV: Record<string, number> = { warden: 260 };
 /** Points per kill (AI monster by type; a turned player is worth the most). */
-export const OV_POINTS: Record<string, number> = { bramble: 90, rift_lancer: 40, rift_carrier: 150, hive_nest: 200, vine_wall: 10, vine_bomb: 12, scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, mender: 70, armadillo: 70, chupacabra: 75, mirror: 150, apiarist: 75, worm_swarm: 50, gargoyle: 25, wyrm_scout: 30, wyrm_fire: 55, wyrm_iron: 80, boss_dragon: 500, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
+export const OV_POINTS: Record<string, number> = { bramble: 90, rift_lancer: 40, rift_carrier: 150, hive_nest: 200, vine_wall: 10, vine_bomb: 12, scavenger: 10, hunter: 25, charger: 60, brood: 45, ironback: 55, warden: 45, mender: 70, armadillo: 70, chupacabra: 75, changa: 60, mirror: 150, apiarist: 75, worm_swarm: 50, gargoyle: 25, wyrm_scout: 30, wyrm_fire: 55, wyrm_iron: 80, boss_dragon: 500, boss_weaver: 400, boss_worms: 450, bile_titan: 400, boss_scarab: 450, boss_zeppelin: 450, boss_dreadnought: 550, boss_leviathan: 1000, red: 10, blue: 12, green: 14, yellow: 16, pink: 18, lead: 30, ceramic: 40, moab: 300 };
 /** t230: balloons in survival: health of each layer, metres per second, and what it does to whoever it bursts on (the Sky Colossus rams). */
 export const OV_BLOONS: Record<string, { hp: number; mps: number; burst: number }> = {
   red: { hp: 40, mps: 3.2, burst: 7 }, blue: { hp: 45, mps: 3.8, burst: 8 }, green: { hp: 50, mps: 4.4, burst: 9 }, yellow: { hp: 55, mps: 5.4, burst: 10 }, pink: { hp: 60, mps: 6, burst: 11 },
@@ -250,7 +250,7 @@ export const OV_STATIONS: OvStation[] = [
   { id: 'quickhand', kind: 'perk', name: 'Quickhand Brew', icon: '⚡', color: '#3cb4e0', cost: 2000, blurb: '+35% fire rate', dx: 230, dy: -110 },
   { id: 'fleetfoot', kind: 'perk', name: 'Fleetfoot Fizz', icon: '👟', color: '#6fe05a', cost: 1500, blurb: '+25% move speed', dx: -200, dy: 170 },
   { id: 'secondwind', kind: 'perk', name: 'Second Wind', icon: '❤', color: '#ff9ad5', cost: 1500, blurb: 'Get back up once when you go down', dx: 210, dy: 180 },
-  { id: 'forge', kind: 'forge', name: 'Weapon Forge', icon: '🔥', color: '#ffb02e', cost: 5000, blurb: 'Reforge your weapon: ×1.8 damage (second forge ×2.6, 9000)', dx: 0, dy: -260 },
+  { id: 'forge', kind: 'forge', name: 'Weapon Forge', icon: '🔥', color: '#ffb02e', cost: 5000, blurb: 'Reforge your weapon: ×1.8 damage (a second forge: ×2.6)', dx: 0, dy: -260 },
   { id: 'cache', kind: 'cache', name: 'Hive Cache', icon: '🎁', color: '#b07cff', cost: 950, blurb: 'Random: a perk, Fury (×2 damage 45 s), a heal + points, or a dud', dx: 0, dy: 250 },
 ];
 /** t224: near the start in every survival mode: change character (free, as often as you like). */
@@ -339,6 +339,7 @@ export const SURV = {
   bruteHp: 9, bruteScale: 1.7, bruteBite: 1.8, brutePts: 400, bruteFrom: 2,
   /** t217: the Weaver hunts on its own: how far into the match it comes, Hive Rounds: every so many rounds, its health × */
 /** t237: a timed match's bosses: [share of the match gone, how many] */ bossAt: [[0.18, 1], [0.36, 1], [0.52, 1], [0.68, 2], [0.84, 1]] as [number, number][], /** t237: a boss's health: x this at the start, + this over a match, + this per extra survivor */ bossHp: 0.6, bossHpProg: 1, bossHpMate: 0.3, /** most bosses that come together */ bossMax: 5,
+  /** t302: what the buy stations cost here, as a share of their round-based price */ stationK: 0.25,
   /** boons: Fury length (s), airstrike radius (m) and damage */
   furyDur: 30, strikeM: 22, strikeDmg: 900,
 } as const;

@@ -49,7 +49,7 @@ with sync_playwright() as p:
         menu(pg, 'defense'); check(pg.get_attribute('#times [data-time=night]', 'aria-pressed') == 'true', 'the menu remembers the last pick')
         pg.click('#menu-back'); pg.click('#btn-continue'); check(until(pg, "window.__game?.g.light") == 'night', 'a continued match is still at night')
         # survival: every game's own light, and the pick over it
-        for btn, t, want in (('#ov-solo', '', 'day'), ('#ov-hive', '', 'night'), ('#ov-rounds', '', 'dusk'), ('#ov-hive', 'day', 'day'), ('#ov-solo', 'sunset', 'sunset'), ('#ov-rounds', 'morning', 'morning'), ('#ov-solo', 'night', 'night'), ('#ov-rounds', 'night', 'night')):
+        for btn, t, want in (('#ov-solo', 'day', 'day'), ('#ov-solo', 'sunset', 'sunset'), ('#ov-solo', 'morning', 'morning'), ('#ov-solo', 'night', 'night')):
             menu(pg, 'survival'); pg.select_option('#ov-map', 'morro'); pg.select_option('#ov-time', t); pg.click(btn)
             check(until(pg, "window.__game?.g.light") == want, f"survival {btn} with '{t or 'mode default'}' on El Morro: {want}")
         menu(pg, 'survival'); check(pg.input_value('#ov-time') == 'night', 'survival remembers its own pick')

@@ -9,7 +9,7 @@ import { Leviathans } from './leviathan';
 import { Rifts } from './rift';
 import { Menders } from './mender'; import { Veils } from './veil';
 import { Rollers } from './roller';
-import { Chupas } from './chupa';
+import { Chupas } from './chupa'; import { Diggers } from './digger';
 import { Drakes } from './dragon';
 import { Mirrors } from './mirror';
 import { lightOf, type DayTime, type Light } from '../data/daytime';
@@ -347,7 +347,7 @@ export class Game {
   /** Client mirror: true only while applying a host snapshot (allows entity creation). */
   syncing = false;
   /** Network hooks: client actions become commands, the host reports events (pings, combos, telegraphs). */
-  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2 | 3 | 4) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; /** t272: the dragon too */ onDrake?: (e: Enemy) => void; /** t269: an armadillo began something else */ onRoll?: (e: Enemy) => void; /** t289 */ onChu?: (e: Enemy) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
+  netHook: { /** t211: a turned monster used ability n */ onPower?: (e: Enemy, n: 1 | 2 | 3 | 4) => void; /** t236: a charmed enemy used a power */ onCharmFx?: (e: Enemy, k: string, x: number, y: number) => void; /** t272: the dragon too */ onDrake?: (e: Enemy) => void; /** t269: an armadillo began something else */ onRoll?: (e: Enemy) => void; /** t289 */ onChu?: (e: Enemy) => void; /** t300 */ onDig?: (e: Enemy) => void; onSpawnEnemy?: (e: Enemy) => void; onCombo?: (x: number, y: number) => void } = {};
   get isClient() { return this.net === 'client'; }
   /** t214: swords, shields and what they stop */
   readonly melee = new Melee(this);
@@ -737,7 +737,7 @@ export class Game {
     // sturdier converts: tiny bloons get a hypno HP floor, still converted at FULL health
     e.maxHp = Math.max(e.maxHp, Math.round(30 + 40 * power));
     e.hp = Math.max(e.hp, e.maxHp * share); if (share >= 1) { e.shield = e.maxShield; e.shieldDown = false; } else e.shield = 0;
-    e.stunT = 0; e.slowT = 0; e.blockedBy = null; e.atBase = false; e.leapAnim = null; e.roll = null; this.chupas.drop(e); this.webs.release(e);
+    e.stunT = 0; e.slowT = 0; e.blockedBy = null; e.atBase = false; e.leapAnim = null; e.roll = null; this.chupas.drop(e); this.diggers.drop(e); this.webs.release(e);
     if (boss) {
       e.charmT = CHARM_BOSS_S; this.shake(12); this.sfx('boss', e.x, e.y); this.toast(`🌀 ${e.data.name} is on your side now!`, '#ff7ae6');
       if (!e.hunt) { this.res.add(e.data.bounty * this.bountyMul); this.stats.kills++; if (e.data.bossKit) this.stats.bossKills++; if (e.data.scrap) this.spawnPickup(e.x, e.y, e.data.scrap, 'scrap'); } // as good as beaten
@@ -1339,7 +1339,7 @@ export class Game {
   /** t286: the thick heart of a Beekeeper's smoke, and who is hidden in it. */
   veils = new Veils(this);
   /** t269: Boulder Armadillos: their shell and their roll. */
-  rollers = new Rollers(this); /** t289 */ chupas = new Chupas(this); /** t272 */ drakes = new Drakes(this);
+  rollers = new Rollers(this); /** t289 */ chupas = new Chupas(this); /** t300 */ diggers = new Diggers(this); /** t272 */ drakes = new Drakes(this);
   /** t270: the Mirror Stalker: a player's double that moves only while they look away. */
   mirrors = new Mirrors(this);
   /** t268: one bonus out of three after every fifth wave */
@@ -2210,7 +2210,7 @@ export class Game {
       }
       p.update(this, dt);
     }
-    this.tickPools(dt); this.tickSmoke(dt); this.veils.step(dt); this.webs.step(dt); this.chupas.step(dt); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tunnels.step(dt); this.tracks.step(dt); this.brass.step(dt);
+    this.tickPools(dt); this.tickSmoke(dt); this.veils.step(dt); this.webs.step(dt); this.chupas.step(dt); this.diggers.step(); this.vines.step(dt); this.rifts.step(dt); this.levi.step(dt); this.drakes.step(dt); this.picks.step(dt); this.craters.step(dt); this.tunnels.step(dt); this.tracks.step(dt); this.brass.step(dt);
     this.curOwner = -1;
     for (const p of this.pickups) p.update(this, dt);
     for (const a of this.acids) {

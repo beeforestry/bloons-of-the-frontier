@@ -833,7 +833,7 @@ export class Hud {
 }
 
 
-const TAG_NAMES: Record<string, string> = { '⚡': 'fast', '⛨': 'armored', '🪽': 'flying', '🛡': 'shielded', '💀': 'boss', '🐘': 'heavy', '💨': 'thick smoke that hides bugs from your towers: shoot him first, or blow it away with explosions', '💚': 'heals the hive around it: take it out first', '🛞': 'armoured in front, rolls in a straight line: hit it from the side or while it sits dazed' };
+const TAG_NAMES: Record<string, string> = { '⛏': 'digs under your towers and comes up where the ground cracks: blow it out with explosions', '⚡': 'fast', '⛨': 'armored', '🪽': 'flying', '🛡': 'shielded', '💀': 'boss', '🐘': 'heavy', '💨': 'thick smoke that hides bugs from your towers: shoot him first, or blow it away with explosions', '💚': 'heals the hive around it: take it out first', '🛞': 'armoured in front, rolls in a straight line: hit it from the side or while it sits dazed' };
 function enemyTags(id: string): string[] {
   const d = ENEMIES[id], t: string[] = [];
   if (d.boss) t.push('💀');
@@ -842,7 +842,7 @@ function enemyTags(id: string): string[] {
   if (d.flying || d.air) t.push('🪽');
   if (d.shield) t.push('🛡');
   if (d.smoker) t.push('💨');
-  if (d.mender) t.push('💚'); if (d.roller) t.push('🛞'); if (d.prowler) t.push('🩸');
+  if (d.mender) t.push('💚'); if (d.roller) t.push('🛞'); if (d.prowler) t.push('🩸'); if (d.digger) t.push('⛏');
   return t;
 }
 function describeWave(w: { groups: { enemy: string; count: number }[] }) {

@@ -138,6 +138,13 @@ function mender(d: number) { // t265: open wing cases over a cluster of glowing 
   head(k, [0.45, 0.34, 0], 0.15, shell, trim, { c: 0x0a0f0c, rough: 0.1 }, { jaw: 0.7 });
   legs(k, { hips: [[0.26, 0.31, 0.2], [0.04, 0.31, 0.24], [-0.2, 0.31, 0.22]], reach: [0.64, 0.74, 0.7], fan: [0.32, 0.04, -0.32], knee: 0.24, r: 0.042, s: { c: 0x0c241d, c2: 0x3f7464, rough: 0.4 }, claw: trim, spines: 3, sharp: true }); return finish(k);
 }
+function changa(d: number) { // t300: a mole cricket: shield, ringed abdomen, two broad spades (stands in until its painted model is here)
+  const k = new Sculpt(d), shell: Surf = { c: 0x2a140a, c2: 0x9a6236, rough: 0.55 }, pale: Surf = { c: 0x6a4826, c2: 0xd0a468, rough: 0.5 }, spade: Surf = { c: 0x160a05, c2: 0x6a4024, rough: 0.3 }, claw: Surf = { c: 0x8a744a, c2: 0xf0e2bc, rough: 0.3 };
+  const P: Prof = { x0: -0.8, x1: 0.1, y: () => 0.27, up: (t) => 0.17 * hump(t, 0.6, 0.6) + 0.01, dn: (t) => 0.13 * hump(t, 0.6, 0.6) + 0.01, w: (t) => 0.2 * hump(t, 0.62, 0.6) + 0.02 }; belly(k, P, pale); plates(k, P, pale, [0.05, 0.22, 0.4, 0.6, 0.8, 0.99], { lip: 0.02, arc: 1.9, keel: 0.01, rough: 0.008 });
+  k.ball([0.18, 0.31, 0], [0.27, 0.2, 0.24], shell, 16, 11, { mix: (n) => Math.max(0, n[1]) }); head(k, [0.46, 0.27, 0], 0.13, shell, claw, { c: 0xff9010, c2: 0xffe0a0, glow: 1 }, { jaw: 0.6 });
+  for (const sd of [-1, 1]) { k.tube([[0.26, 0.27, 0.17 * sd], [0.38, 0.33, 0.32 * sd], [0.55, 0.28, 0.42 * sd]], [0.085, 0.095, 0.1], spade, { seg: 8 }); k.ball([0.6, 0.27, 0.42 * sd], [0.16, 0.07, 0.17], spade, 12, 8); for (const [a, l] of [[-0.55, 0.2], [-0.05, 0.26], [0.55, 0.25], [1.2, 0.18]]) k.tube([[0.6 + Math.cos(a) * 0.13, 0.28, sd * (0.42 + Math.sin(a) * 0.13)], [0.6 + Math.cos(a) * (0.13 + l), 0.23, sd * (0.42 + Math.sin(a) * (0.13 + l))]], [0.05, 0.005], claw, { seg: 6 }); k.tube([[-0.74, 0.25, 0.05 * sd], [-0.95, 0.33, 0.12 * sd], [-1.1, 0.27, 0.19 * sd]], [0.02, 0.014, 0.004], shell, { seg: 5 }); }
+  legs(k, { hips: [[0.05, 0.24, 0.16], [-0.2, 0.24, 0.17]], reach: [0.5, 0.58], fan: [0.25, -0.5], knee: 0.2, r: 0.04, s: shell, claw, spines: 3, sharp: true }); return finish(k);
+}
 function gargoyle(d: number) { // giant hornet, centred on the origin
   const k = new Sculpt(d), shell: Surf = { c: 0xb04a08, c2: 0x1c0a04, rough: 0.4 }, dark: Surf = { c: 0x1c0d07, c2: 0x8a3510, rough: 0.4 }, claw: Surf = { c: 0x1a0c07, c2: 0xd08a4a, rough: 0.3 };
   const A: V3[] = [[-0.08, 0.02, 0], [-0.2, 0.03, 0], [-0.34, -0.01, 0], [-0.47, -0.1, 0], [-0.55, -0.23, 0], [-0.56, -0.37, 0], [-0.5, -0.5, 0]], N = 34, pts: V3[] = [], rad: number[] = []; // curled, banded abdomen
@@ -159,4 +166,4 @@ function gargoyle(d: number) { // giant hornet, centred on the origin
   }
   g.add(new THREE.Mesh(w.geometry(), filmMaterial(0xffffff, 0.5))); g.children[1].renderOrder = 3; return g;
 }
-export const BUG_BUILD: Record<string, (d: number) => THREE.Group> = { bug_scavenger: scavenger, bug_hunter: hunter, bug_charger: charger, bug_brood: brood, bug_ironback: ironback, bug_warden: warden, bug_mender: mender, bug_gargoyle: gargoyle, bug_apiarist: apiarist };
+export const BUG_BUILD: Record<string, (d: number) => THREE.Group> = { bug_scavenger: scavenger, bug_hunter: hunter, bug_charger: charger, bug_brood: brood, bug_ironback: ironback, bug_warden: warden, bug_mender: mender, bug_changa: changa, bug_gargoyle: gargoyle, bug_apiarist: apiarist };

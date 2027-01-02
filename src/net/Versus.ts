@@ -20,6 +20,7 @@ export const CARDS: Card[] = [
   { id: 'siege', name: 'Siege Walkers', icon: '🦏', cost: 42, desc: '2 Ironbacks + 2 Chargers (MAJOR: telegraphed)', spawn: [['ironback', 2], ['charger', 2]], gap: 1.1, major: true },
   { id: 'bramble', name: 'Bramblehead', icon: '🌿', cost: 34, desc: 'barriers, new paths and balloon bombs', spawn: [['bramble', 1]] },
   { id: 'armadillo', name: 'Boulder Armadillos', icon: '🛞', cost: 32, desc: '2 armadillos: armoured in front, they roll straight over troops and into towers', spawn: [['armadillo', 2]], gap: 2.2 },
+  { id: 'changa', name: 'Changa', icon: '⛏', cost: 26, desc: '2 mole crickets that dig under the first turrets and come up behind them; explosions throw them out', spawn: [['changa', 2]], gap: 1.6 },
   { id: 'chupacabra', name: 'Chupacabra', icon: '🩸', cost: 28, desc: '2 night hunters: after dark they leap on a troop that stands alone, pin it and drink. By day they only walk', spawn: [['chupacabra', 2]], gap: 2.5 },
   { id: 'mender', name: 'Mender Beetle', icon: '💚', cost: 26, desc: 'Heals the bugs around it and grows popped layers back; 2 Hunters walk with it', spawn: [['hunter', 2], ['mender', 1]], gap: 0.6 },
   { id: 'dropship', name: 'Rift Carrier', icon: '🛸', cost: 36, desc: 'A dropship lands 4 lancers at a random spot on land, whatever the lane, unless it is shot down', spawn: [['rift_carrier', 1]] },

@@ -1,6 +1,7 @@
 // ROUND=n starts the played match at that round.
 // t231: survival numbers: gun troops have 1500-1800 health, towers x6, both mend with the damage they deal; bugs keep their early-game health while
 // the horde grows. Then AI squadmates play Hive Rounds at speed. Usage: npm run build && node tests/e2e_horde.mjs [rules|play ...]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright'), dist = process.env.DIST ?? path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'dist'), port = 13000 + Math.floor(Math.random() * 900);
 const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', dist], { stdio: 'ignore' }); process.on('exit', () => srv.kill()); await new Promise((r) => setTimeout(r, 600));
@@ -9,7 +10,7 @@ async function session(name, bots, fn) {
   const out = [], check = (ok, m) => { if (!ok) fail++; out.push(`  ${ok ? '✓' : '✗'} ${m}`); }, b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), pg = await b.newPage({ viewport: { width: 640, height: 400 } }); pg.setDefaultTimeout(70000); pg.on('pageerror', (e) => check(false, 'page error ' + e.message));
   try {
     await pg.addInitScript(() => localStorage.setItem('bof.tutorialDone', '1')); await pg.goto(`http://127.0.0.1:${port}/index.html?fpq=low&phys=0`);
-    await pg.click('#menu-survival'); await pg.selectOption('#ov-map', 'morro'); await pg.selectOption('#ov-bots', String(bots)); await pg.click('#ov-hive'); await pg.click('.ov-pick[data-cls="marine"]');
+    await pg.click('#menu-survival'); await pg.selectOption('#ov-map', 'morro'); await pg.selectOption('#ov-bots', String(bots)); await startOld(pg, 'hive'); await pg.click('.ov-pick[data-cls="marine"]');
     await pg.waitForFunction(() => { const c = window.__possess?.cur; return c && c.fort && !c.occl.pending; }); await fn(pg, check, out);
   } catch (e) { check(false, 'crashed: ' + (e.stack ?? e)); }
   await b.close(); console.log(`— ${name}\n${out.join('\n')}`);

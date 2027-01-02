@@ -1,6 +1,7 @@
 // t233: does a long match keep running? chaos: survival played fast with everything thrown in (bosses, deaths, class changes, towers, streaks), watching for
 // errors, a stopped picture and growing memory. cycle: first person left and entered again and again.
 // Usage: npm run build && [SECS=60] [MAP=morro] [Q=low] node tests/e2e_soak.mjs [chaos|cycle|recover]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright'), E = process.env, dist = E.DIST ?? path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'dist'), port = 14000 + Math.floor(Math.random() * 900);
 const srv = spawn('python3', ['-m', 'http.server', String(port), '-d', dist], { stdio: 'ignore' }); process.on('exit', () => srv.kill()); await new Promise((r) => setTimeout(r, 600));
@@ -24,7 +25,7 @@ await pg.addInitScript(() => { // rough graphics memory: bytes of every texture,
 }); await pg.goto(`http://127.0.0.1:${port}/index.html?${E.Q === 'auto' ? '' : `fpq=${E.Q ?? 'low'}`}`);
 const snap = async (f) => { if (!f) return; const fs = await import('node:fs'), o = fs.createWriteStream(f); cdp.on('HeapProfiler.addHeapSnapshotChunk', (x) => o.write(x.chunk)); await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false }); await new Promise((r) => o.end(r)); };
 const act = (s) => E.TOUCH ? pg.tap(s) : pg.click(s);
-await act('#menu-survival'); await pg.selectOption('#ov-map', MAP); await pg.selectOption('#ov-bots', '3'); await act('#ov-hive'); await act('.ov-pick[data-cls="marine"]');
+await act('#menu-survival'); await pg.selectOption('#ov-map', MAP); await pg.selectOption('#ov-bots', '3'); await startOld(pg, 'hive'); await act('.ov-pick[data-cls="marine"]');
 const ready = () => pg.waitForFunction(() => { const c = window.__possess?.cur; return c && c.renderer.info.render.frame > 3 && (!c.occl || !c.occl.pending); }); await ready();
 if (part === 'chaos') {
   await pg.evaluate(([seed, STEPS, TURN]) => {

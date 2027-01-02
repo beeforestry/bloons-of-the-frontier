@@ -2,6 +2,7 @@
 // surroundings (Sally Port tunnel vs the open esplanade on El Morro), walls occlude positional sounds, low health
 // muffles the world, mute still mutes, the low tier drops the reverb, and Isla de Cabras gets its island bed.
 // Usage: npm run build && node tests/e2e_mix.mjs [--url URL]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -49,7 +50,7 @@ const enter = async (map) => {
   await pg.mouse.click(5, 5); await pg.waitForTimeout(200);
   await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
   await pg.selectOption('#ov-map', map); await pg.selectOption('#ov-bots', '0');
-  await pg.click('#ov-hive'); await pg.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await pg.click('.ov-pick[data-cls="marine"]');
+  await startOld(pg, 'hive'); await pg.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await pg.click('.ov-pick[data-cls="marine"]');
   const ok = await until(() => window.__overrun?.state().phase === 'live' && !!window.__possess?.cur?.vm, 60000);
   await E(() => window.__overrun.noSpawn(true));
   return ok;

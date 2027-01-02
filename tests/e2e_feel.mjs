@@ -4,6 +4,7 @@
 //   centre, crosshair hidden), perk drink, dynamic crosshair + hit / kill markers.
 //   Enemies: hit flinch + red flash, rising out of the ground, smooth turning.
 // Usage: npm run build && node tests/e2e_feel.mjs [--url URL] [--no-shots]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -44,7 +45,7 @@ try {
   await pg.goto(base); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
   await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
   await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-bots', '0');
-  await pg.click('#ov-hive'); await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
+  await startOld(pg, 'hive'); await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
   check(await until(() => !!window.__possess?.cur, 30000), 'in first person');
   await E(() => window.__overrun.noSpawn(true));
   console.log('weapon (headless WebGL here runs ~1-2 FPS, so every check waits for frames)');

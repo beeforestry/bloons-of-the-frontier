@@ -4,14 +4,6 @@ Formerly "Balloons of the Frontier". The repository, the web address and the key
 
 **▶ Play:** https://beeforestry.github.io/bloons-of-the-frontier/
 
-### Breakwater · Last Signal
-
-Deploy on [El Morro](https://beeforestry.github.io/bloons-of-the-frontier/?mission=last-signal&map=morro) or [Isla de Cabras](https://beeforestry.github.io/bloons-of-the-frontier/?mission=last-signal&map=tropical) for a solo first-person mission. Pick a rifle at a rack, start the first round, and repel five waves. Carrier and breach warnings point toward incoming enemies.
-
-After round two, the amber field relay offers a full heal and 100 build points for a four-second link. It closes when round three ends. After round five, follow the teal beacon and hold inside its ring for twelve seconds to call the rescue tiltrotor. You can leave the ring and finish the transmission on your return. Stay alive through the flight's final approach.
-
-Use **G** to start and **R** to swap at a rack. Touch uses the on-screen buttons. On a standard controller, press D-pad left to start and click the right stick to swap.
-
 ![combat](docs/media/combat.jpg)
 
 Tower defense + light RTS in the browser. Three factions (Primates, Flora, UNSC/Frontier) hold the line against
@@ -61,8 +53,14 @@ npx tsx scripts/validate-selftest.ts   # proves the validator catches a bad upgr
 - **Pops:** every combat tower counts the layers and bugs it popped (💥 in the tower panel, kept through fusions).
 - **Upgrade hotkeys:** `,` `.` `/` buy the next step of the selected tower's three paths; `U` goes on with the path you started.
 
-## Hive Rounds (Overrun, first person)
-Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for endless round-based survival in first person:
+## One survival game: Overrun (t302)
+- **Hive Rounds** and **Breakwater (Last Signal)** are off the menu, out of the online room's choices, and old links to the mission open Overrun on the same map. Hive Rounds was nearly the same game; what only it had is in Overrun now.
+- **Buy stations** (Ironhide, Quickhand, Fleetfoot, Second Wind, Weapon Forge, Hive Cache) stand on both maps in every Overrun match, at a quarter of the prices below (`SURV.stationK`), because hits pay nothing there. El Morro has no gates: the whole fort is open. AI squadmates shop there once their first towers stand.
+- **Fog Hunt**, without a time limit: after 4 minutes and every 7 after that, 50 s long (`HUNT_FOG.at/again/lasts`). Bosses and surges wait, and when it lifts everybody on the team gets a perk. Guests get it with the snapshot (`fg`).
+- The rules of the two retired games are still in the code (`hiveRounds`, `rounds`) and under test; tests start them with `tests/old_modes.mjs`. What later sections say about them describes those rules. Tests: `npm run test:fog`, `tests/e2e_launcher.py`.
+
+## Hive Rounds (off the menu since t302)
+Endless round-based survival in first person:
 - **Rounds:** each round sends a fixed number of hive bugs, and the round ends when all of them are dead. A breather of about 12 s follows,
   then the next, tougher round. Every 5th round is a **Skitter Swarm**: fast scavengers only, and clearing it refills health and pays +500 ★.
   The round counter sits bottom-left, with a big banner at the start and end of each round.
@@ -334,6 +332,8 @@ The same idea as the bosses', for six kinds that come by the hundred: the Scaven
 - **Map**: 10 pictures in 6 headings each, made with the same function (`art_src/topdown/fallen.py`); 38 to 103 KB a bug, loaded when it first appears, 45 to 121 KB more if you are zoomed in.
 - **First person**: `src/fps/bugFall3d.ts` bends the bug's own model once into ten shapes, a little each frame while the match runs; a falling bug is then one plain mesh between two of them. Nothing is downloaded. The hollow garrison on El Morro at night still breaks apart.
 - Check: `npm run test:bugfall`.
+
+- **t301**: the Mender Beetle (its glands burst and the wing cases drop), the Beekeeper (on his knees, then on his face; the tanks let go of their smoke), the Rift Lancer (one knee, then over beside his lance) and the Changa (on its back) fall too. In first person the Beekeeper and the Lancer keep the falls of `m2mRest.ts` and `rift3d.ts` near you. Each sheet is 50 to 120 KB.
 
 ## Headshots, lost limbs, crawlers (t293)
 It matters where an enemy is hit. 17 kinds have a head, arms (the front limbs they attack with: claws, scythes, pincers, tusks) and legs to lose; balloons, flyers, dragons and worms have not.
@@ -942,6 +942,16 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - **Random landings** (t248): on the lanes it comes down anywhere on dry land, at least 100 m from the HQ, 25 m from its building pads and 14 m from any tower, and out of El Morro's moat (`RIFT.td`). The lancers walk straight to the closest dry road they can reach and follow it (`Track`, their `route`; guests get it in the `RT` row), and the ship flies off away from the base. The Versus card works the same, whatever the lane.
 - Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
 - Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
+
+### Changa: it digs under your defenses (t300)
+Puerto Rico's own mole cricket, grown to the size of a cow. All of its rules and numbers are in `src/game/digger.ts` (`DIG`).
+- **On the lanes** it looks for the next turret, troop or wall within 190 px, digs in for a second (shoot it then), and goes under it: 130 to 430 px. Where it will come up is marked from the start with cracks and a ring, amber, then red for the last 0.9 s. Whoever stands there loses 22, a turret or wall 28. Every 8 s, never in the last 190 px before the gate, never under water or a bridge.
+- **In survival** it digs in between 7 and 26 m away, comes at 7.2 m a second, and the ground cracks under you for 0.9 s (2 m wide): step off and it has missed and sits dazed for 1.5 s.
+- **Under the ground** nothing aims at it and no shot reaches it, but the earth heaves over it. An explosion there counts half and throws it out on its back for 2.2 s, where it takes x1.5; so do a stun and ice.
+- **Where**: Tower Defense waves 7, 10, 13, 16, 19 and every fourth after 20, survival (from early on, 320 health), a card for the invader in 1v1 Versus (two for 26). AI squadmates step off the cracks. A charmed one stays above the ground.
+- **Drawn** by `src/render/digFx.ts` (map) and `src/fps/dig3d.ts` (first person: one instanced mesh for all the earth). Art: `art_src/topdown` (`bug_changa`, `heap.py`, `heap3d.py`). Everything is fetched only when the first one shows up.
+- The host decides, guests hear of every change (`dig` in `src/net/Sync.ts`).
+- Test, no browser needed: `npm run test:changa` (every mode, both maps; `SEED=2` for other dice).
 
 ### Mender Beetle (t265)
 A dark green hive beetle that heals the hive around it, so it is the one to take out first. All of its rules and numbers are in `src/game/mender.ts` (`MEND`); what it looks like on the map is in `src/render/mendFx.ts`, in first person in `src/fps/mender3d.ts`, and its art comes from `art_src/topdown` (`bug_mender`).

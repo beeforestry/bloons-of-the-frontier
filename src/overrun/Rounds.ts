@@ -24,9 +24,9 @@ type Reinforcement = { point: Vec; id: string; role?: 'warden' | 'lancer' };
 const waves = [
   ['scavenger','scavenger','hunter','scavenger','hunter'],
   ['hunter','scavenger','worm_swarm','red','red','blue','scavenger','scavenger','charger','hunter'],
-  ['charger','hunter','hunter','gargoyle','gargoyle','scavenger','ironback','green','blue','blue','hunter','charger','scavenger','hunter'],
-  ['ironback','hunter','worm_swarm','gargoyle','gargoyle','gargoyle','scavenger','hunter','pink','yellow','green','charger','mender','hunter','armadillo','worm_swarm','scavenger','hunter','charger'],
-  ['charger','hunter','worm_swarm','gargoyle','gargoyle','apiarist','bramble','gargoyle','hunter','scavenger','charger','hunter','lead','ceramic','mender','ironback','armadillo','worm_swarm','charger','armadillo','hunter','scavenger','bile_titan'],
+  ['charger','hunter','hunter','gargoyle','gargoyle','scavenger','ironback','green','blue','blue','hunter','charger','scavenger','hunter','changa'],
+  ['ironback','hunter','worm_swarm','gargoyle','gargoyle','gargoyle','scavenger','hunter','pink','yellow','green','charger','mender','hunter','armadillo','changa','worm_swarm','scavenger','hunter','charger'],
+  ['charger','hunter','worm_swarm','gargoyle','gargoyle','apiarist','bramble','gargoyle','hunter','scavenger','charger','hunter','lead','ceramic','mender','ironback','armadillo','changa','worm_swarm','charger','changa','armadillo','hunter','scavenger','bile_titan'],
 ];
 
 export class Rounds {
@@ -153,7 +153,7 @@ export class Rounds {
     this.group++;
     this.manifest = points.map((point, i) => {
       const id = this.queue.shift()!;
-      const role = carrier && id !== 'bile_titan' && id !== 'mender' && id !== 'armadillo' && id !== 'chupacabra' && !isBalloon(id) ? (i === 0 ? 'warden' : 'lancer') : undefined;
+      const role = carrier && id !== 'bile_titan' && id !== 'mender' && id !== 'armadillo' && id !== 'chupacabra' && id !== 'changa' && !isBalloon(id) ? (i === 0 ? 'warden' : 'lancer') : undefined;
       return { point, id, role };
     });
     this.arrival = {

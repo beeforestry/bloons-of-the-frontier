@@ -1,6 +1,7 @@
 // Marks in sand and grass: treads of the tanks, tyres, boots, bare feet and the claws of the big monsters. They fade slowly. Only for the
 // eye: every screen makes its own from where everybody is (nothing is sent or saved, no rule asks about them), the map (render/tracksFx.ts)
 // and first person (fps/tracks3d.ts) draw the same list. Whoever comes off soft ground carries some of it a few steps onto the paving.
+import { buried } from './digger';
 import type { Game } from './Game';
 import type { Unit } from '../entities/Unit';
 import type { Enemy } from '../entities/Enemy';
@@ -20,7 +21,7 @@ const UNIT: Record<string, Print> = { scorpion: TANK_PRINT, warthog: P(Cell.Tyre
 /** The big ones of the hive. The small ones are too many and too light, and what floats or flies leaves nothing. */
 const FOE: Record<string, Print> = {
   charger: P(Cell.Claw, 1.5, 1.7, 45, 0.8, 6, 74), ironback: P(Cell.Claw, 1.5, 1.7, 45, 0.85, 6, 72), warden: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), armadillo: P(Cell.Claw, 1.5, 1.4, 45, 0.8, 6, 62), mender: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 66), chupacabra: P(Cell.Claw, 1.5, 0.95, 45, 0.7, 5, 46), brood: P(Cell.Drag, 1, 1.3, 40, 0.6, 3, 52),
-  rift_lancer: P(Cell.Claw, 1.7, 0.9, 45, 0.75, 3, 40), apiarist: P(Cell.Boot, 1.6, 0.85, 45, 0.85, 7, 52),
+  changa: P(Cell.Claw, 1.4, 1.5, 45, 0.75, 6, 64), rift_lancer: P(Cell.Claw, 1.7, 0.9, 45, 0.75, 3, 40), apiarist: P(Cell.Boot, 1.6, 0.85, 45, 0.85, 7, 52),
   bile_titan: P(Cell.Claw, 2.6, 3.2, 70, 1, 7, 150), boss_scarab: P(Cell.Pit, 3, 4.4, 75, 1, 8, 210), boss_dreadnought: P(Cell.Boot, 5, 3, 75, 1, 4, 130), boss_weaver: P(Cell.Pit, 2.6, 4, 70, 0.95, 8, 170), boss_worms: P(Cell.Drag, 1.2, 2.8, 75, 1, 6, 120),
 };
 /** t269: what an armadillo's roll leaves: one groove. */
@@ -55,7 +56,7 @@ export class Tracks {
     const g = this.g; if (!g.map.terrain) return; this.time += dt; this.turn++;
     if (this.holes !== g.craters.ver) { if (this.holes >= 0) this.wipe(); this.holes = g.craters.ver; }
     for (const u of g.units) if (u.alive && !u.garrison && !u.data.flies && !(u.dropT > 0)) this.walk(u.uid, UNIT[u.data.id] ?? BOOT, u.x, u.y, u);
-    for (const L of [g.enemies, g.allies]) for (const e of L) { const p = FOE[e.data.id]; if (p && e.alive) this.walk(e.uid, e.roll?.s === 'roll' ? FURROW : p, e.x, e.y); }
+    for (const L of [g.enemies, g.allies]) for (const e of L) { const p = FOE[e.data.id]; if (p && e.alive && !buried(e)) this.walk(e.uid, e.roll?.s === 'roll' ? FURROW : p, e.x, e.y); }
     for (const t of g.towers) if (t.data.movable && t.alive) this.walk(t.uid, TANK_PRINT, t.x, t.y);
     if (this.turn % 240 === 0) for (const [k, w] of this.who) if (w.seen < this.turn - 200) this.who.delete(k);
   }

@@ -1,5 +1,6 @@
 // t176: monster speed, player bullet damage and bullet pushback in Overrun (first person), touch viewport.
 // Usage: node tests/e2e_t176.mjs --url https://beeforestry.github.io/bloons-of-the-frontier/ [--mode hive|solo] [--out dir]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -29,7 +30,7 @@ try {
   res.bundle = await E(() => [...document.scripts].map((s) => s.src).filter((s) => /index-.*\.js/.test(s)));
   await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
   await pg.selectOption('#ov-map', 'morro'); await pg.selectOption('#ov-min', '5'); await pg.selectOption('#ov-bots', '0');
-  await pg.click(MODE === 'hive' ? '#ov-hive' : '#ov-solo'); await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
+  await (MODE === 'hive' ? startOld(pg, 'hive') : pg.click('#ov-solo')); await pg.waitForSelector('.ov-pick[data-cls="marine"]'); await pg.click('.ov-pick[data-cls="marine"]');
   await pg.waitForFunction(() => !!window.__possess?.cur, null, { timeout: 40000 });
   await pg.waitForTimeout(1500);
   await E(() => { const o = window.__overrun; o.noSpawn(true); o.noEvents?.(true); o.killMobs(); });

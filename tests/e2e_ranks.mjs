@@ -1,6 +1,7 @@
 // t212: XP, ranks and the service record (src/ui/profile.ts, service.ts, record.ts): survival and tower defense pay XP, it survives a
 // reload, looks open by rank and show on the gun, the end screen shows what the match earned, "Play again" restarts the same match.
 // Usage: npm run build && node tests/e2e_ranks.mjs [--url http://localhost:4173/] [--part survival|defense|record]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -33,13 +34,13 @@ if (want('record')) {
 }
 if (want('survival')) {
   console.log('— survival'); const { pg, ctx, errs, E, until, prof } = await open({ v: 1, xp: 380, camo: 'none' });
-  await pg.goto(base + '?fpq=low'); await pg.waitForSelector('#menu-survival:not([disabled])'); await pg.click('#menu-survival'); await pg.waitForSelector('#ov-hive'); await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-bots', '1'); await pg.click('#ov-hive'); await pg.waitForSelector('.ov-pick'); check((await pg.locator('#ov-rank').count()) === 1, 'the class screen shows your rank');
+  await pg.goto(base + '?fpq=low'); await pg.waitForSelector('#menu-survival:not([disabled])'); await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo'); await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-bots', '1'); await startOld(pg, 'hive'); await pg.waitForSelector('.ov-pick'); check((await pg.locator('#ov-rank').count()) === 1, 'the class screen shows your rank');
   await pg.click('.ov-pick[data-cls="marine"]'); await pg.waitForFunction(() => window.__possess?.cur?.streak);
   await E(() => { const o = window.__overrun; o.noSpawn(true); o.noBrains(true); o.killMobs(); const g = window.__game.g, u = o.ov.me.unit; for (let i = 0; i < 6; i++) { const had = new Set(o.ov.mobs); o.spawnNear('hunter', 1, 60); const e = [...o.ov.mobs].find((m) => m.alive && !had.has(m)); e.lastUnitSrc = u; e.takeDamage(g, 1e6, 'sharp', undefined, { antiAir: true }); } });
   check(await until(() => JSON.parse(localStorage.getItem('bof.profile')).kills === 6), 'kills go on the record while you play'); const a = await prof(); check(a.xp > 500 && a.medals.triple === 1 && a.bestStreak === 6, `with XP, medals and the streak (${a.xp} XP)`); check(await until(() => !!document.getElementById('rank-up')) || a.xp > 400, 'the promotion is announced');
   await E(() => { window.__overrun.nextRound(3); window.__overrun.killMobs(); window.__overrun.ov.end('monsters'); }); await pg.waitForSelector('#ov-screen .es-xp'); const t = await pg.innerText('#ov-screen'), p = await prof(); check(/\+[\d,]+ XP/.test(t) && /Promoted from Recruit I\b/.test(t) && /Triple Kill/.test(t), 'the end screen shows XP, the promotion and the medals'); check(p.matches === 1 && p.wins === 0 && p.bestRound === 3, `the match is counted once (${p.matches} played, ${p.wins} won, round ${p.bestRound})`);
   await pg.waitForTimeout(700); check((await prof()).xp === p.xp && (await prof()).matches === 1, 'and nothing is paid twice');
-  await pg.click('#ov-replay'); check(await until(() => window.__overrun?.ov.hiveRounds && window.__overrun.ov.phase === 'pick' && window.__overrun.ov.players.length === 2 && window.__game.g.map.id === 'tropical', 30000), '“Play again”: Hive Rounds, same map, same squad'); check((await prof()).xp === p.xp, 'your XP is still there after the reload');
+  await pg.click('#ov-replay'); check(await until(() => window.__overrun?.ov.endless && !window.__overrun.ov.hiveRounds && window.__overrun.ov.phase === 'pick' && window.__overrun.ov.players.length === 2 && window.__game.g.map.id === 'tropical', 30000), '“Play again”: Overrun (Hive Rounds is retired), same map, same squad'); check((await prof()).xp === p.xp, 'your XP is still there after the reload');
   await pg.reload(); check(await until(() => document.querySelector('#menu.show')), 'a later reload goes to the menu'); check(errs.length === 0, 'no errors ' + errs.slice(0, 2).join(' | ')); await ctx.close();
 }
 if (want('defense')) {

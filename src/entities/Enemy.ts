@@ -28,6 +28,7 @@ export const PVP_PUSH = { k: 0.4, capMps: 3.5 } as const;
 import { setMark, upPost, upPre } from '../game/pathFx';
 import { NEST } from '../overrun/nests';
 import { LEVI, isLevi, turnTo } from '../game/leviathan';
+import { buried } from '../game/digger';
 import { newElemState, onHit as elemOnHit, preHit as elemPreHit, tick as elemTick, type ElemState } from '../systems/Elements';
 /** Anything that can physically hold a ground enemy (troops, Wall-Nut barriers). */
 export interface Blocker { x: number; y: number; alive: boolean; garrison: unknown; takeDamage(g: Game, n: number): unknown; /** t214: a troop can catch the jaws on its shield */ bitten?(g: Game, n: number, e: Enemy): void }
@@ -38,7 +39,8 @@ export class Enemy {
   hp: number;
   x = 0; y = 0; ang = 0;
   alive = true;
-  targetable = true;
+  /** false = nothing takes aim at it: in a Versus smoke screen, or under the ground (t300). */
+  get targetable() { return this.plain && !buried(this); } set targetable(v: boolean) { this.plain = v; } private plain = true;
   /** t286: hidden in a Beekeeper's smoke from whoever is further off than the root of this (px); 0 = in plain sight (game/veil.ts). */
   veil = 0;
   /** Arc-length distance along the path (drives First/Last targeting). */
@@ -110,6 +112,8 @@ export class Enemy {
   roll: import('../game/roller').Roll | null = null; /** t270: whom a Mirror Stalker hunts and what it knows (game/mirror.ts) */ mir: import('../game/mirror').Double | null = null; rollT = 2.5 + Math.random() * 2; duckAt = -99; duckFrom = -99;
   /** t289 Chupacabra: what he is in the middle of (game/chupa.ts), and seconds: to the next spring, to shying from a group again, to the next look round, of patience spent, of clawing left. */
   chu: import('../game/chupa').Chu | null = null; chuT = 1 + Math.random() * 2; shyT = 0; lookT = Math.random() * 0.2; waitT = 0; rageT = 0;
+  /** t300 Changa: what it is in the middle of, seconds to the next hole (game/digger.ts). */
+  dig: import('../game/digger').Dig | null = null; digT = 1 + Math.random() * 2;
   /** t265: a balloon: the layer a Mender can grow it back to (what it was, as long as nothing else came out of it), and layers grown back, which pay nothing a second time. */
   private whole: EnemyData; private grown = 0;
   markSlow(g: Game) { this.slowBy = g.curOwner; this.slowAt = g.time; }
@@ -271,6 +275,7 @@ export class Enemy {
     if (this.hunt) { g.overrun?.stepMonster(g, this, dt); return; }
     if (d.roller && g.rollers.lane(this, dt)) return; // t269
     if (d.prowler && g.chupas.lane(this, dt)) return; // t289
+    if (d.digger && g.diggers.lane(this, dt)) return; // t300
     if (d.id === 'bramble') g.vines.think(this, dt);
     if (d.bossKit && !g.isClient) this.updateBoss(g, dt);
     if (d.drake && g.drakes.lane(this, dt)) return; // t272
@@ -357,6 +362,7 @@ export class Enemy {
     const d = this.data; if (d.mirror && !g.mirrors.solid(this)) return 0; // t270: it is only there while its player looks at it
     if (from) { const b = this.blow; b.amt = b.n === this.blowSeen ? amount : b.amt + amount; b.n++; b.x = from.x; b.y = from.y; b.boom = type === 'explosive'; b.zone = hit?.zone && hit.zoneUid === this.uid ? hit.zone : ''; } // t301
     if (d.roller && !this.ally && !hit?.acidDot) g.rollers.shot(this, from); // t269
+    if (this.dig) { if (g.isClient) { if (buried(this) && type !== 'explosive') return 0; } else { const k = g.diggers.guard(this, type, from); if (k == null) return 0; amount *= k; } } // t300
     if (g.isClient) { // mirror: visuals only, the host's snapshot owns HP / pops
       setMark(this, hit?.up); this.hitFlash = 0.08; this.wormHit(type, from); // t215: a guest sees the worms fly too
       if (!this.ally && !(d.air && !hit?.antiAir)) g.dmgNumber(this.x, this.y - d.size * 0.4, amount, hit?.crit ? '#ffe14d' : '#ffffff', hit?.crit, this.uid);

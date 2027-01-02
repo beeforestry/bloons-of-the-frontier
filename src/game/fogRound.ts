@@ -1,4 +1,4 @@
-// t291 FOG HUNT: every sixth round of Hive Rounds a thick fog rolls over the island and one kind of mob comes out of it. Nobody (towers, troops, AI
+// t291 FOG HUNT (t302: in Overrun without a time limit; it used to be every sixth round of Hive Rounds): a thick fog rolls over the island and one kind of mob comes out of it. Nobody (towers, troops, AI
 // squadmates, people) makes out a bug further off than `sightM` metres, so the team has to stay together, near its towers, and watch for the red eyes that
 // glow a little further out than that. No boss, no balloons, no worms on that round. Whoever is on the team when it is cleared, standing or down, gets a
 // perk they haven't got yet, for nothing. (A round of one kind of enemy with a sure prize at the end is an old idea of round-based survival games; the fog,
@@ -17,6 +17,7 @@ export const HUNT_FOG = {
   /** seconds it takes to roll in, and to lift */ come: 4, go: 5,
   /** so thick it hides bugs from here on (0..1) */ hides: 0.45,
   /** seconds from the start of the round to the first bug */ first: 4,
+  /** t302: in a match without rounds: seconds to the first, between two, how long one lasts */ at: 240, again: 420, lasts: 50,
   /** ★ for those who already have every perk */ stars: 2000,
   kinds: [
     { id: 'hunter', many: 0.7, cap: 0.8, pack: 3, name: 'Hunters', tip: 'They pounce.' },

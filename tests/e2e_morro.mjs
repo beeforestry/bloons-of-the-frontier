@@ -3,6 +3,7 @@
 //   timber barricades; bugs only come from the open zones' spawn points; a closed gate blocks you in
 //   first person (and so does the slope rule around it), buying it opens the way for the team.
 // Usage: npm run build && node tests/e2e_morro.mjs [--url http://localhost:4173/] [--no-shots]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -46,7 +47,7 @@ try {
   await pg.goto(base); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
   await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
   await pg.selectOption('#ov-map', 'morro'); await pg.selectOption('#ov-bots', '0');
-  await pg.click('#ov-hive');
+  await startOld(pg, 'hive');
   await pg.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await pg.click('.ov-pick[data-cls="marine"]');
   check(await until(() => window.__overrun.state().phase === 'live' && window.__possess?.cur?.vm?.walls, 60000), 'match goes live in first person');
   await E(() => window.__overrun.noSpawn(true));
