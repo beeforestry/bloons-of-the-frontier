@@ -609,3 +609,12 @@ Two-player synchronization was already correct: the client uses the host's match
 **Tests.** npm run typecheck, npm run validate, BASE=/bloons-of-the-frontier/ npm run build: PASS. tests/e2e_daycycle.py, new tests/e2e_daycycle_mp.py (initial and late guests; El Morro day start and Isla de Cabras night start), e2e_t53 --no-shots, e2e_t97: PASS locally and live. Multiplayer tests use the suite's test relay with the same Net/Sync protocol. Additional visual checks on El Morro medium and Isla de Cabras low: PASS.
 
 **Deployment.** Main 11e9839d; gh-pages be263784; live bundle assets/index-JSRdcxiC.js (200). Previous hashed bundles and .nojekyll kept. Screenshots: /workspace/bof_shots/2027-01-01/daynight_live/dawn.png, /workspace/bof_shots/2027-01-01/daynight_live/night.png. HF_TOKEN was not used.
+
+## 2027-01-02 — Owner's song and separate music and sound effects volumes (shipped, manual run)
+
+**What shipped.** Added Sebastián Medina-Rivera's song as a lazily streamed 112 kbps MP3 (2,434,237 bytes; original 4,227,694 bytes). It plays first after the first interaction, then alternates with Claude's existing synthesized tune in the menu and during matches. If it cannot load, the synthesized tune plays.
+Audio in the main menu and Audio settings in the tactical and first-person pause menus open independent Music volume and Sound effects volume sliders (0–100, 0 mutes). Settings apply live and persist in localStorage. Claude's existing audio used one shared stepped volume button plus Off / Soft / On music controls; the previous shared volume migrates to both sliders. The top-bar quick sound button now cycles sound effects only.
+
+**Tests.** npm run typecheck, npm run validate, npm run test:music, BASE=/bloons-of-the-frontier/ npm run build: PASS. New tests/e2e_audio_settings.py (31 checks, desktop and mobile), tests/e2e_t53.py --no-shots, tests/e2e_t97.py: PASS locally and live.
+
+**Deployment.** Main f17ea022; gh-pages 44fdc712; live bundle assets/index-BZMda8Ka.js. Live site and song asset returned 200. Previous hashed bundles and .nojekyll kept. Screenshot: /workspace/bof_shots/2027-01-02/audio_live/settings.png. HF_TOKEN was not used.

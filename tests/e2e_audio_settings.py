@@ -84,7 +84,10 @@ with sync_playwright() as p:
    const d=a.getChannelData(0);for(let i=0;i<d.length;i++)peak=Math.max(peak,Math.abs(d[i]));
    return {status:r.status,duration:a.duration,peak,bytes:size};
  }""",SONG)
- check(decoded['status']==200 and decoded['duration']>170 and decoded['peak']>.01,f'song loads and decodes: {decoded}')
+ # Streaming media can leave a cached partial response in the browser; request the full file independently as well.
+ full=c.request.get(SONG)
+ check(full.status==200 and len(full.body())==decoded['bytes'] and decoded['status'] in (200,206) and decoded['duration']>170 and decoded['peak']>.01,
+       f'song loads and decodes: HTTP {full.status}, {decoded}')
  for k,label in [('music','Music volume'),('sfx','Sound effects volume')]:
    sl=pg.get_by_role('slider',name=label)
    check(sl.is_visible() and sl.get_attribute('min')=='0' and sl.get_attribute('max')=='100',f'main menu {label} slider 0–100')
