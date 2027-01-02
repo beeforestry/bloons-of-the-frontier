@@ -35,7 +35,7 @@ try {
   console.log(`wall sparks from real shots: ${s}, wall ${await E(() => window.__possess.cur.state().occl.wall)}`);
   if (!(s > 0)) { fails++; console.log('  ✗ no sparks from firing at the wall'); }
   // hold the live sparks / smoke still for the picture
-  await E(() => { const c = window.__possess.cur; for (const x of c.sparks.live) x.t = x.life = 3; for (const q of c.smoke.pool) if (q.t > 0) { q.t = q.life = 3; q.v.multiplyScalar(0.05); } c.setFire(false); });
+  await E(() => { const c = window.__possess.cur; const V = c.vfx, u = V.update.bind(V); V.update = (_dt, cam) => u(0, cam); /* t292: one pool: hold all of it still */ c.setFire(false); });
   await pg.screenshot({ path: path.join(OUT, 'wall_sparks.png') });
   await E(() => { const c = window.__possess.cur; c.perkKit.mag.left = 3; c.perkKit.reload(); });
   await pg.waitForTimeout(700);
