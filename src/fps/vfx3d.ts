@@ -85,7 +85,7 @@ export class Vfx3D {
   mark(kind: DecalKind, x: number, y: number, z: number, r0: number, r1: number, life: number, a: number, color = 0xffffff) { this.decal(kind, x, y, z, r0, r1, life, a, color); }
   private decal(kind: Decal['kind'], x: number, y: number, z: number, r0: number, r1: number, life: number, a: number, color = 0xffffff) {
     const d = this.decals.length >= MARKS[this.tier] ? this.decals.shift()! : ({} as Decal); COL.setHex(color); let nx = 0, ny = 1, nz = 0;
-    if (this.floor && r1 > 0.5) { const e = Math.min(1.5, r1 * 0.35), f = this.floor; nx = f(x - e, z) - f(x + e, z); nz = f(x, z - e) - f(x, z + e); ny = 2 * e; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l; if (ny < 0.75) { nx = nz = 0; ny = 1; } } // (on a slope it leans with the slope; at the edge of a cliff it lies flat)
+    if (this.floor && r1 > 0.5) { const e = Math.min(1.5, r1 * 0.35), f = this.floor; nx = f(x - e, z) - f(x + e, z); nz = f(x, z - e) - f(x, z + e); ny = 2 * e; const l = Math.hypot(nx, ny, nz), m = f(x, z); nx /= l; ny /= l; nz /= l; if (ny < 0.8 || Math.abs(f(x - e, z) + f(x + e, z) - 2 * m) + Math.abs(f(x, z - e) + f(x, z + e) - 2 * m) > e * 0.3) { nx = nz = 0; ny = 1; } } // (on a slope it leans with the slope; at the edge of a cliff or wall it lies flat)
     Object.assign(d, { x, y: y + (kind === 'ring' ? 0.07 : 0.04), z, rot: Q() * TAU, nx, ny, nz, r: COL.r, g: COL.g, b: COL.b, t: 0, life, r0, r1, kind, a }); this.decals.push(d);
   }
   /** A bullet's hole in ground or wall. */
@@ -105,18 +105,18 @@ export class Vfx3D {
     this.stats.explosions++;
     const R = Math.min(7, Math.max(0.6, r)), K0 = this.lowK * this.worth(x, y, z), n = (k: number) => Math.max(1, Math.round(k * K0)), lowGy = Math.max(gy, this.sea), wet = gy < this.sea + 0.1, low = y - lowGy < Math.max(1.2, R * 0.9), yc = Math.max(y, lowGy + R * 0.3), big = R > 1.5;
     const white = dim < 1 ? 0.5 : 1; gy = lowGy;
-    this.light(x, yc + R * 0.5, z, 1.6 + R * 1.7, 26 * white, 15 * white, 6.5 * white, 0.35 + R * 0.06); if (fire) this.light(x, yc + R * 0.7, z, 1.2 + R * 1.3, 7 * white, 2.6 * white, 0.7 * white, 0.9 + R * 0.12);
+    this.light(x, yc + R * 0.5, z, 1.6 + R * 1.7, 17 * white, 9.5 * white, 4 * white, 0.35 + R * 0.06); if (fire) this.light(x, yc + R * 0.7, z, 1.2 + R * 1.3, 7 * white, 2.6 * white, 0.7 * white, 0.9 + R * 0.12);
     this.spawn({ k: K.Glow, x, y: yc, z, life: 0.11, s0: R * 2.6, s1: R * 4.2, r: 1, g: 0.86, b: 0.62, a: 0.75 * white, hot: 5 });
     this.spawn({ k: K.Muzzle, x, y: yc, z, life: 0.07, s0: R * 2.2, s1: R * 3, rot: Q() * TAU, hot: 7, a: white, f0: 1 });
     // the fireball: one that does the work, and smaller ones out of step with it, so no two blasts look the same
-    const life = (fire ? 1.5 : 1.15) + R * 0.16; this.spawn({ k: K.Ball, x, y: yc + R * 0.42, z, life, s0: R * 2.7, s1: R * 3.1, rot: (Q() - 0.5) * 0.7, spin: (Q() - 0.5) * 0.25, vy: R * 0.34, drag: 0.4, hot: white, gy });
+    const life = (fire ? 2 : 1.5) + R * 0.2; this.spawn({ k: K.Ball, x, y: yc + R * 0.35, z, life, s0: R * 2.4, s1: R * 2.9, rot: (Q() - 0.5) * 0.7, spin: (Q() - 0.5) * 0.25, vy: R * 0.34, drag: 0.4, hot: white, gy });
     const lobes = n(fire ? 4 : 2); for (let i = 0, a = Q() * TAU; i < lobes; i++, a += TAU / lobes) { const c = Math.cos(a), s = Math.sin(a), d = R * (0.35 + Q() * 0.3); this.spawn({ k: K.Ball, x: x + c * d, y: yc + R * (0.1 + Q() * 0.55), z: z + s * d, vx: c * R * 0.55, vy: R * (0.25 + Q() * 0.45), vz: s * R * 0.55, drag: 1.3, life: life * (0.6 + Q() * 0.3), s0: R * (1.3 + Q() * 0.6), s1: R * (1.7 + Q() * 0.7), rot: (Q() - 0.5) * 1.6, spin: (Q() - 0.5) * 0.5, delay: Q() * 0.07, hot: white, gy }); }
     // what stays hanging: dark smoke that climbs, pales and goes with the wind
-    for (let i = n(fire ? 6 : 4); i > 0; i--) { const a = Q() * TAU, d = R * Q() * 0.5, l = 0.75 + Q() * 0.5; this.spawn({ k: K.Smoke, x: x + Math.cos(a) * d, y: yc + R * (0.5 + Q() * 0.7), z: z + Math.sin(a) * d, vx: Math.cos(a) * R * 0.22, vy: R * (0.35 + Q() * 0.4), vz: Math.sin(a) * R * 0.22, life: 2.2 + Q() * 1.6 + R * 0.25, s0: R * 1.3, s1: R * (2.5 + Q()), rot: Q() * TAU, spin: (Q() - 0.5) * 0.35, drag: 0.7, delay: 0.3 + Q() * 0.4, a: 0.6, r: 0.11 * l, g: 0.1 * l, b: 0.095 * l, er: 0.3, eg: 0.29, eb: 0.28, gy }); }
+    for (let i = n(fire ? 6 : 4); i > 0; i--) { const a = Q() * TAU, d = R * Q() * 0.5, l = 0.75 + Q() * 0.5; this.spawn({ k: K.Smoke, x: x + Math.cos(a) * d, y: yc + R * (0.5 + Q() * 0.7), z: z + Math.sin(a) * d, vx: Math.cos(a) * R * 0.22, vy: R * (0.35 + Q() * 0.4), vz: Math.sin(a) * R * 0.22, life: 2.8 + Q() * 2 + R * 0.3, s0: R * 1.3, s1: R * (2.5 + Q()), rot: Q() * TAU, spin: (Q() - 0.5) * 0.35, drag: 0.7, delay: 0.3 + Q() * 0.5, a: 0.75, r: 0.11 * l, g: 0.1 * l, b: 0.095 * l, er: 0.3, eg: 0.29, eb: 0.28, gy }); }
     if (low) { // the ground answers
-      const E = wet ? [0.8, 0.9, 0.95] : [0.3, 0.235, 0.16], D = wet ? [0.85, 0.93, 0.97] : [0.5, 0.42, 0.31], h = R * (wet ? 3.4 : 2.9);
+      const E = wet ? [0.8, 0.9, 0.95] : [0.3, 0.235, 0.16], D = wet ? [0.85, 0.93, 0.97] : [0.5, 0.42, 0.31], h = R * (wet ? 4.6 : 4.2);
       this.spawn({ k: K.Dirt, x, y: gy + h * 0.47, z, life: 1.5 + R * 0.12, s0: h, s1: h * 1.12, grav: R * 0.16, r: E[0], g: E[1], b: E[2], gy });
-      if (big) this.spawn({ k: K.Dirt, x: x + (Q() - 0.5) * R * 0.5, y: gy + h * 0.33, z: z + (Q() - 0.5) * R * 0.5, life: 1.2 + R * 0.1, s0: h * 0.7, s1: h * 0.85, grav: R * 0.14, r: E[0] * 1.25, g: E[1] * 1.25, b: E[2] * 1.25, delay: 0.05, flip: Q() < 0.5 ? 1 : -1, gy });
+      if (big) this.spawn({ k: K.Dirt, x: x + (Q() - 0.5) * R * 0.5, y: gy + h * 0.33, z: z + (Q() - 0.5) * R * 0.5, life: 1.2 + R * 0.1, s0: h * 0.62, s1: h * 0.75, grav: R * 0.14, r: E[0] * 1.25, g: E[1] * 1.25, b: E[2] * 1.25, delay: 0.05, flip: Q() < 0.5 ? 1 : -1, gy });
       const N = n(9), a0 = Q() * TAU; for (let i = 0; i < N; i++) { const a = a0 + (i / N) * TAU, c = Math.cos(a), s = Math.sin(a), v = R * (2.4 + Q() * 1.1); this.spawn({ k: K.Dust, x: x + c * R * 0.4, y: gy + R * 0.16, z: z + s * R * 0.4, vx: c * v, vy: 0.25 + Q() * 0.3, vz: s * v, life: 1.1 + Q() * 0.7 + R * 0.08, s0: R * 0.5, s1: R * (1.5 + Q() * 0.5), rot: Q() * TAU, spin: (Q() - 0.5) * 0.7, drag: 2.7, a: 0.55, r: D[0], g: D[1], b: D[2], gy }); }
       for (let i = n(wet ? 22 : 12); i > 0; i--) { const a = Q() * TAU, o = R * (0.5 + Q() * 1.5), up = R * (1.5 + Q() * 1.6) + 2; this.spawn({ k: K.Drop, x: x + Math.cos(a) * R * 0.2, y: gy + 0.2, z: z + Math.sin(a) * R * 0.2, vx: Math.cos(a) * o, vy: up, vz: Math.sin(a) * o, life: up / 5 + 0.2, s0: 0.05 + Q() * 0.03 * R, s1: 0.04, grav: 11, r: E[0], g: E[1], b: E[2], gy, bounce: wet ? 0 : 0.25 }); }
       this.decal('ring', x, gy, z, R * 0.5, R * 2.1, 0.38, 0.55 * dim); if (R >= 0.9 && !wet) this.decal('scorch', x, gy, z, R * 1.6, R * 1.9, 12, 0.9);
@@ -306,7 +306,7 @@ export class Vfx3D {
       if (p.k === K.Tracer) { // a long thing: any part of it
         const hx = p.vx - ex, hy = p.vy - ey, hz = p.vz - ez; d2 = Math.min(d2, hx * hx + hy * hy + hz * hz); const m = Math.hypot(p.x - p.vx, p.y - p.vy, p.z - p.vz) / 2 + 0.2; if (!seen((x + hx) / 2, (y + hy) / 2, (z + hz) / 2, m)) { hid++; continue; }
       } else {
-        const r = Math.max(p.s0, p.s1) * 0.75, d = Math.sqrt(d2); if (d - r > far || r * 2 < d * tiny || !(seen(x, y, z, r) || (mir && seen(x, 2 * sea - p.y - ey, z, r)))) { hid++; continue; }
+        const r = Math.max(p.s0, p.s1) * 0.75, d = Math.sqrt(d2); if (p.k === K.Dirt) d2 = (d + r * 0.5) ** 2; /* the fire stands before the earth it throws up */ if (d - r > far || r * 2 < d * tiny || !(seen(x, y, z, r) || (mir && seen(x, 2 * sea - p.y - ey, z, r)))) { hid++; continue; }
       }
       const b = BINS - 2 - Math.min(BINS - 2, (Math.log2(1 + Math.sqrt(d2)) * 26) | 0); this.bin[i] = b; bins[b + 1]++;
     }
@@ -315,12 +315,12 @@ export class Vfx3D {
     for (let i = 0; i < n; i++) {
       const p = ps[this.order[i]], u = p.t / p.life, s = p.s0 + (p.s1 - p.s0) * u, f = p.flip; let r = p.r, g = p.g, b = p.b; if (p.er >= 0) { r += (p.er - r) * u; g += (p.eg - g) * u; b += (p.eb - b) * u; }
       switch (p.k) {
-        case K.Ball: { const v = s * (0.86 + 0.14 * Math.min(1, u * 6)); S.put(p.x, p.y, p.z, p.gy, v * f, v, p.rot, 0, 1, 1, 1, p.a * Math.min(1, (1 - u) * 5), 1, 63 * u ** 0.76, p.hot || 1, 0.05, 0, 0, 0, 0); break; }
+        case K.Ball: { const v = s * (0.86 + 0.14 * Math.min(1, u * 6)); S.put(p.x, p.y, p.z, p.gy, v * f, v, p.rot, 0, 1, 1, 1, p.a * Math.min(1, (1 - u) * 3.5), 1, 63 * u ** 0.82, p.hot || 1, 0.05, 0, 0, 0, 0); break; }
         case K.Fire: S.put(p.x, p.y, p.z, p.gy, s * 1.3 * f, s * 1.3, p.rot, 0, r, g, b, p.a * Math.min(1, u * 14) * Math.min(1, (1 - u) * 3), 1, 5 + 40 * u, p.hot || 1, 0.1, 0, 0, 0, 0); break;
         case K.Smoke: S.put(p.x, p.y, p.z, p.gy, s * 1.3 * f, s * 1.3, p.rot, 0, r, g, b, p.a * 1.15 * Math.min(1, u * 6) * (1 - u) ** 0.8, 2, 8 + 50 * u, 0, 0.16, 0, 0, 0, 0); break;
         case K.Dust: S.put(p.x, p.y, p.z, p.gy, s * 1.25 * f, s * 1.25, p.rot, 0, r, g, b, Math.min(1, p.a) * Math.min(1, u * 16) * (1 - u) ** 0.9, 2, 3 + 48 * u, 0, 0.14, 0, 0, 0, 0); break;
         case K.Dirt: S.put(p.x, p.y, p.z, -1e9, s * f, s, 0, 0, r, g, b, p.a * Math.min(1, (1 - u) * 1.8), 3, 52 * u ** 0.7, 0, 0.1, 0, 0, 0, 0); break;
-        case K.Flame: S.put(p.x, p.y, p.z, -1e9, s * 0.8 * f, s, 0, 0, 1, 1, 1, p.a * (1 - u), 4, p.f0, 1, 0.1, 0, 0, 0, 0); break;
+        case K.Flame: S.put(p.x, p.y, p.z, -1e9, s * 0.8 * f, s, 0, 0, 1, 1, 1, p.a * (1 - u), 4, p.f0, 0.55, 0.1, 0, 0, 0, 0); break;
         case K.Tongue: S.put(p.x, p.y + s * 0.8, p.z, -1e9, s * 1.5 * f, s * 2.2, 0, 0, r, g, b, p.a * Math.min(1, u * 8) * (1 - u * u), 4, p.id * 7.3 + p.t * 28, p.hot || 1, 0.1, 0, 0, 0, 0); break;
         case K.Wisp: S.put(p.x, p.y + s * 0.3, p.z, -1e9, s * f, s * 1.6, p.rot, 0, r, g, b, p.a * Math.min(1, u * 5) * (1 - u), 5, 31 * u ** 0.8, 0, 0.1, 0, 0, 0, 0); break;
         case K.Streak: H.put(p.x, p.y, p.z, -1e9, s * 1.6, Math.max(s * 3, Math.min(1.2, Math.hypot(p.vx, p.vy, p.vz) * 0.055)), 0, 1, r, g, b, p.a * (1 - u), 0, CELL.streak, p.hot || 6, 0, p.vx, p.vy, p.vz, 0); break;

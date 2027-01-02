@@ -48,8 +48,9 @@ void main() {
       vR = amb(upx); vL = amb(-upx); vU = amb(upy); vF = amb(upz); vB = amb(-upy);
       vec3 l = vec3(dot(L, ax), dot(L, ay), L.z), w = l * l; vR += uSunCol * (l.x > 0.0 ? w.x : 0.0); vL += uSunCol * (l.x < 0.0 ? w.x : 0.0); vU += uSunCol * (l.y > 0.0 ? w.y : 0.0); vF += uSunCol * (l.z > 0.0 ? w.z : 0.0);
       vB += uSunCol * ((l.y < 0.0 ? w.y : 0.0) + (l.z < 0.0 ? w.z * 1.3 : 0.0));
+      // blasts and fires nearby (fire itself is hardly lit by its own flash)
       for (int i = 0; i < ${FX_LIGHTS}; i ++) { if (i >= uLn) break; vec3 d = (viewMatrix * vec4(uLp[i].xyz, 1.0)).xyz - mv; float r2 = dot(d, d) + 0.02; l = d / sqrt(r2); l = vec3(dot(l, ax), dot(l, ay), l.z); w = l * l; vec3 e = uLc[i] / (1.0 + r2 / (uLp[i].w * uLp[i].w) * 6.0);
-        e *= 1.0 - smoothstep(0.6, 1.0, sqrt(r2) / (uLp[i].w * 3.0)); vR += e * (l.x > 0.0 ? w.x : 0.0); vL += e * (l.x < 0.0 ? w.x : 0.0); vU += e * (l.y > 0.0 ? w.y : 0.0); vF += e * (l.z > 0.0 ? w.z : 0.0); vB += e * ((l.y < 0.0 ? w.y : 0.0) + (l.z < 0.0 ? w.z : 0.0)); }
+        e *= (1.0 - smoothstep(0.6, 1.0, sqrt(r2) / (uLp[i].w * 3.0))) * (iArt.z > 0.0 ? 0.1 : 0.45); vR += e * (l.x > 0.0 ? w.x : 0.0); vL += e * (l.x < 0.0 ? w.x : 0.0); vU += e * (l.y > 0.0 ? w.y : 0.0); vF += e * (l.z > 0.0 ? w.z : 0.0); vB += e * ((l.y < 0.0 ? w.y : 0.0) + (l.z < 0.0 ? w.z : 0.0)); }
       float k = art, cols, n, loop; vec2 o;
 ${reels}
       float f = loop > 0.5 ? mod(iArt.y, n) : clamp(iArt.y, 0.0, n - 1.001), f0 = floor(f), f1 = loop > 0.5 ? mod(f0 + 1.0, n) : min(f0 + 1.0, n - 1.0);
@@ -67,7 +68,7 @@ uniform sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNF;
 varying vec2 vUv; varying vec4 vCol; varying vec4 vK; varying vec4 vM; varying vec3 vFr; varying vec3 vR, vL, vU, vF, vB;
 vec2 cell(float i) { i = floor(i + 0.5); vec2 c = vec2(mod(i, 16.0), floor(i / 16.0)); return uFlat > 0.5 ? vUv : vec2(c.x + vUv.x, 15.0 - c.y + vUv.y) / 16.0; }
 // how burning soot glows: deep red, orange, yellow, white
-vec3 glow(float h) { float a = h * sqrt(h), b = h * h * h; return vec3(1.5, 0.36, 0.045) * a + vec3(4.2, 2.0, 0.5) * b + vec3(5.0, 4.4, 3.2) * b * b * h; }
+vec3 glow(float h) { float a = h * h, b = a * a; return vec3(9.0 * pow(h, 2.7), 6.0 * pow(h, 3.9), 4.2 * b * a); }
 void main() {
   float a, hide; vec3 rgb;
   if (vK.x > 0.5) {

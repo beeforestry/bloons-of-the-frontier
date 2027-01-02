@@ -19,6 +19,25 @@ export interface GlowLamp {
   /** candles and oil flicker, electric lamps don't */ flame?: boolean; /** a cone of lit haze below it */ cone?: boolean; yaw?: number; power?: number;
   /** false = what it hung from is gone */ alive?: () => boolean;
 }
+/** How strongly a lamp lights a place `d2` m² away whose face is turned `c` (0..1) to it: what the shader works out. */
+const fall = (d2: number, c: number) => { const d = Math.sqrt(d2), t = Math.min(1, Math.max(0, (d - GLOW.reach * 0.35) / (GLOW.reach * 0.65))); return (0.18 + 0.82 * c) * (1 - t * t * (3 - 2 * t)) / (1 + 0.22 * d2) * 2; };
+/** t292: a layer of lamplight multiplies the picture, so where the layers of several lamps (or two of one lamp) lie over each other they multiplied each other too: 18 deep at the gate
+ *  of El Morro, a white hole with a red glare over half the picture. Each layer now knows how much light lies under it already and adds its own share to that: together they are the sum. */
+class Under {
+  private cells = new Map<number, number[]>();
+  private key(x: number, y: number, z: number, nx: number, ny: number, nz: number) { const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz), s = ay >= ax && ay >= az ? 0 : ax >= az ? 1 : 2; return (((Math.floor(x / 0.6) & 0x3fff) * 0x4000 + (Math.floor(z / 0.6) & 0x3fff)) * 0x100 + (Math.floor(y / 0.6 + 0.25) & 0xff)) * 4 + s; }
+  /** the light of the layers put down before, at a place */
+  at(x: number, y: number, z: number, nx: number, ny: number, nz: number, L: readonly GlowLamp[]) {
+    let sum = 0; for (const i of this.cells.get(this.key(x, y, z, nx, ny, nz)) ?? []) { const l = L[i], dx = x - l.p.x, dy = y - l.p.y, dz = z - l.p.z, d2 = dx * dx + dy * dy + dz * dz; sum += fall(d2, Math.abs(nx * dx + ny * dy + nz * dz) / Math.max(0.01, Math.sqrt(d2))) * (l.power ?? 1) * (l.flame ? 0.86 : 1); } return sum;
+  }
+  /** lamp `i` has put a layer on these triangles */
+  put(i: number, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, nor: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, index: THREE.BufferAttribute | null) {
+    const seen = new Set<number>(), n = index ? index.count : pos.count, v = (k: number) => (index ? index.getX(k) : k);
+    for (let t = 0; t + 2 < n; t += 3) { const a = v(t), b = v(t + 1), c = v(t + 2), ax = pos.getX(a), ay = pos.getY(a), az = pos.getZ(a), ux = pos.getX(b) - ax, uy = pos.getY(b) - ay, uz = pos.getZ(b) - az, wx = pos.getX(c) - ax, wy = pos.getY(c) - ay, wz = pos.getZ(c) - az, nx = nor.getX(a), ny = nor.getY(a), nz = nor.getZ(a), m = Math.min(40, Math.ceil(Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz), 0.01) / 0.45));
+      for (let p = 0; p <= m; p++) for (let q = 0; q <= m - p; q++) seen.add(this.key(ax + (ux * p + wx * q) / m, ay + (uy * p + wy * q) / m, az + (uz * p + wz * q) / m, nx, ny, nz)); }
+    for (const k of seen) { const c = this.cells.get(k); if (c) c.push(i); else this.cells.set(k, [i]); }
+  }
+}
 const FLICKER = 'float gFl( float ph ) { return ph < 0. ? 1. : .86 + .09 * sin( uT * 9. + ph ) + .06 * sin( uT * 23. + ph * 2.7 ); }';
 
 export class NightGlow {
@@ -28,16 +47,16 @@ export class NightGlow {
   private wood = new THREE.MeshStandardMaterial({ color: 0x2a211a, roughness: 0.9 }); private iron = new THREE.MeshStandardMaterial({ color: 0x191a1c, roughness: 0.5, metalness: 0.6 });
   private light: THREE.Group | null = null; private dirty = false; private look = 0; private gone = new Set<GlowLamp>(); private others: { m: THREE.MeshStandardMaterial; o: number }[] = []; private follow: { o: THREE.Object3D; f: (dt: number, k: number) => void }[] = [];
   private mats: THREE.ShaderMaterial[];
-  constructor(private h: (x: number, z: number) => number, hdr: boolean, private soft = 1) {
+  constructor(private h: (x: number, z: number) => number, private hdr: boolean, private soft = 1) {
     this.group.name = 'night-glow'; this.u.uGain.value = hdr ? GLOW.gain : GLOW.plain;
     const base = { transparent: true, depthWrite: false, uniforms: this.u, side: THREE.DoubleSide };
     const lit = new THREE.ShaderMaterial({
       ...base, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: hdr ? THREE.DstColorFactor : THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      vertexShader: `attribute vec4 aRel; attribute vec2 aPow; uniform float uT; varying vec4 vR; varying vec3 vN; varying float vF; ${FLICKER}
-        void main() { vR = aRel; vN = normal; vec4 p = viewMatrix * vec4( position, 1. ); float d = length( p.xyz ); vF = gFl( aRel.w ) * aPow.x * ( 1. - smoothstep( 90., 170., d ) ); p.xyz *= 1. - min( aPow.y, d * .02 * max( 1., aPow.y * 5. ) ) / d; gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform float uK, uGain; uniform vec3 uCol; varying vec4 vR; varying vec3 vN; varying float vF;
+      vertexShader: `attribute vec4 aRel; attribute vec3 aPow; uniform float uT; varying vec4 vR; varying vec3 vN; varying float vF, vU; ${FLICKER}
+        void main() { vR = aRel; vN = normal; vec4 p = viewMatrix * vec4( position, 1. ); float d = length( p.xyz ), far = 1. - smoothstep( 90., 170., d ); vF = gFl( aRel.w ) * aPow.x * far; vU = aPow.z * far; p.xyz *= 1. - min( aPow.y, d * .02 * max( 1., aPow.y * 5. ) ) / d; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform float uK, uGain; uniform vec3 uCol; varying vec4 vR; varying vec3 vN; varying float vF, vU;
         void main() { float d2 = dot( vR.xyz, vR.xyz ), d = sqrt( d2 ), w = 1. - smoothstep( ${(GLOW.reach * 0.35).toFixed(2)}, ${GLOW.reach.toFixed(2)}, d ); float a = ( .18 + .82 * abs( dot( normalize( vN ), vR.xyz / max( d, .01 ) ) ) ) * w / ( 1. + .22 * d2 );
-          gl_FragColor = vec4( uCol * a * 2. * vF * uK * uGain, 1. ); }`,
+          vec3 c = uCol * uK * uGain; gl_FragColor = vec4( c * a * 2. * vF${hdr ? ' / ( 1. + c * max( vU, 0. ) )' : ''}, 1. ); }`,
     });
     const cone = new THREE.ShaderMaterial({
       ...base, blending: THREE.AdditiveBlending,
@@ -77,13 +96,14 @@ export class NightGlow {
     const ph = (l: GlowLamp, i: number) => (l.flame ? i * 2.39 : -1);
     { // everything they light, in one draw
       const P: number[] = [], N: number[] = [], R: number[] = [], W: number[] = [], I: number[] = [];
-      L.forEach((l, i) => { for (const g of l.surf ?? [this.ground(l.p)]) {
+      const under = new Under(); L.forEach((l, i) => { for (const g of l.surf ?? [this.ground(l.p)]) {
         const a = g.attributes.position, n = g.attributes.normal, F = g.attributes.fade, pull = (g.userData.pull as number) ?? 0.2, o = P.length / 3;
-        for (let k = 0; k < a.count; k++) { const x = a.getX(k), y = a.getY(k), z = a.getZ(k); P.push(x, y, z); N.push(n.getX(k), n.getY(k), n.getZ(k)); R.push(x - l.p.x, y - l.p.y, z - l.p.z, ph(l, i)); W.push((l.power ?? 1) * (F ? F.getX(k) : 1), pull); }
+        for (let k = 0; k < a.count; k++) { const x = a.getX(k), y = a.getY(k), z = a.getZ(k); P.push(x, y, z); N.push(n.getX(k), n.getY(k), n.getZ(k)); R.push(x - l.p.x, y - l.p.y, z - l.p.z, ph(l, i)); W.push((l.power ?? 1) * (F ? F.getX(k) : 1), pull, this.hdr ? under.at(x, y, z, n.getX(k), n.getY(k), n.getZ(k), L) : 0); }
+        if (this.hdr) under.put(i, a, n, g.index);
         if (g.index) for (let k = 0; k < g.index.count; k++) I.push(o + g.index.getX(k)); else for (let k = 0; k < a.count; k++) I.push(o + k);
         if (!l.surf) g.dispose();
       } });
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aRel', new THREE.Float32BufferAttribute(R, 4)); g.setAttribute('aPow', new THREE.Float32BufferAttribute(W, 2)); g.setIndex(I);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aRel', new THREE.Float32BufferAttribute(R, 4)); g.setAttribute('aPow', new THREE.Float32BufferAttribute(W, 3)); g.setIndex(I);
       const m = new THREE.Mesh(g, this.mats[0]); m.name = 'glow-lit'; m.renderOrder = 5; m.frustumCulled = false; G.add(m);
     }
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
