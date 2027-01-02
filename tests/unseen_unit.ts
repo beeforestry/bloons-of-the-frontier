@@ -1,6 +1,6 @@
 // t286: leaving out what cannot be seen must not leave out anything else. Usage: npx tsx tests/unseen_unit.ts
 import * as THREE from 'three';
-import { tiles, clusters, clusterLod } from '../src/fps/unseen';
+import { tiles, clusters } from '../src/fps/unseen';
 let bad = 0; const ok = (c: boolean, m: string) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', m); };
 let sd = 5; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
 // a town of 120 houses east of the place you can be in
@@ -15,5 +15,4 @@ ok(n > 1000 && same === n && uv === n, `${n} looks at the town from random place
 const im = new THREE.InstancedMesh(new THREE.BoxGeometry(), mat, 300), M = new THREE.Matrix4(), c = new THREE.Color(); for (let i = 0; i < 300; i++) { im.setMatrixAt(i, M.makeTranslation(R() * 200, 0, R() * 20)); im.setColorAt(i, c.setRGB(i / 300, 0, 0)); }
 const cl = clusters(im, 20), seen = new Set<number>(); for (const o of cl) for (let i = 0; i < o.count; i++) { o.getColorAt(i, c); o.getMatrixAt(i, M); const k = Math.round(c.r * 300), W = new THREE.Matrix4(); im.getMatrixAt(k, W); if (W.equals(M)) seen.add(k); }
 ok(seen.size === 300 && cl.every((o) => o.boundingSphere!.radius < 16), `300 boulders in ${cl.length} clusters, each where it was and in its colour`);
-const g = new THREE.Group(), lo = new THREE.BoxGeometry(); for (const o of cl) { o.userData.lod = [im.geometry, lo]; g.add(o); } const cam = new THREE.PerspectiveCamera(70); cam.position.set(0, 2, 10); cam.updateMatrixWorld(); clusterLod(g, cam, 30); const near = cl.filter((o) => o.geometry !== lo).length; cam.fov = 12; clusterLod(g, cam, 30); ok(near > 0 && near < cl.length / 2 && cl.filter((o) => o.geometry !== lo).length > near, `${near} clusters near you in full, more of them through a scope`);
 console.log(bad ? bad + ' FAILED' : 'ALL OK'); process.exit(bad ? 1 : 0);

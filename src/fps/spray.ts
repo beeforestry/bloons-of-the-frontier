@@ -80,7 +80,7 @@ export class Spray {
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uScale: { value: 400 }, uCol: { value: new THREE.Color(war ? 0xd8d4cc : 0xf4f8f8) }, uShade: { value: new THREE.Color(war ? 0x8c8a86 : 0xb9c8cc) } },
       vertexShader: VERT, fragmentShader: FRAG, fog: true, transparent: true, depthWrite: false,
     });
-    this.points = new THREE.Points(this.geo, this.mat); this.points.name = 'spray'; this.points.frustumCulled = false; this.points.renderOrder = 2;
+    this.points = new THREE.Points(this.geo, this.mat); this.points.name = 'spray'; this.points.userData.treatAsOpaque = true; this.points.frustumCulled = false; this.points.renderOrder = 2;
     this.info = { sites: 0, near: 0, live: 0, cap: this.cap, bursts: 0, crashBursts: 0, spawned: 0, maxH: 0, mode: ocean.info.mode };
   }
   private r() { this.rnd ^= this.rnd << 13; this.rnd ^= this.rnd >>> 17; this.rnd ^= this.rnd << 5; return ((this.rnd >>> 0) % 100000) / 100000; }

@@ -554,7 +554,7 @@ Small, consistent gain when looking away: 78 of 120 enemies were culled; the oth
 - **P1b** — Cull scenery and enemies fully hidden behind El Morro's walls, accounting for destroyed walls — **done (2027-01-01)**.
 - **P2** — Lighter distance-only far LOD versions for the heaviest enemies, troops, towers and scenery lacking LODs; near models unchanged — **done (2027-01-01, manual run on 2027-01-01 outside the daily routine)**; scenery part done by Claude in t290 (#160).
 - **P3** — Proposed: extend the same instance culling to allied troops and other off-screen instanced crowds — **pending**.
-- **P4** — Proposed: reduce draw calls by merging static scenery and props that share materials — **pending**.
+- **P4** — Reduce draw calls by merging static scenery and props that share materials — **done** (t295, see "Scenery in fewer draws" in the README; numbers from software rendering, not measured on a real graphics card).
 - **P5** — Proposed: profile and reduce the per-frame CPU cost of synchronizing large crowds into first person — **pending**.
 
 **Instagram reel tech systems.** Unchanged.

@@ -34,8 +34,3 @@ export function clusters(im: THREE.InstancedMesh, size: number): THREE.Instanced
     l.forEach((i, k) => { im.getMatrixAt(i, M); o.setMatrixAt(k, M); if (im.instanceColor) { im.getColorAt(i, col); o.setColorAt(k, col); } }); o.computeBoundingSphere(); return o;
   });
 }
-/** Clusters far from the eye take the light mesh (`userData.lod` = [full, light], `near` metres; a scope counts as being nearer). */
-export function clusterLod(grp: THREE.Object3D, cam: THREE.PerspectiveCamera, near: number) {
-  const zoom = Math.max(1, 0.7 / Math.tan((cam.fov * Math.PI) / 360)); cam.getWorldPosition(E);
-  for (const o of grp.children as THREE.InstancedMesh[]) { const l = o.userData.lod as THREE.BufferGeometry[] | undefined, b = o.boundingSphere; if (!l || !b) continue; const d = E.distanceTo(b.center) - b.radius, hi = o.geometry === l[0]; o.geometry = d < near * zoom * (hi ? 1.1 : 1) ? l[0] : l[1]; }
-}

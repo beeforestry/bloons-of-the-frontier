@@ -38,16 +38,16 @@ export class FarShadow {
   readonly light = new THREE.DirectionalLight(0x000000, 1);
   readonly stats = { draws: 0 };
   private at = new THREE.Vector3(1e9, 0, 0); private born = performance.now(); private last = -1e9; private tiny = new THREE.WebGLRenderTarget(1, 1); private eye = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02); private none = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  private roots = new Set<THREE.Object3D>();
+  private roots = new Set<THREE.Object3D>(); private only = new Set<THREE.Object3D>();
   constructor(private scene: THREE.Scene, private sun: THREE.DirectionalLight) {
     const l = this.light, s = l.shadow; l.name = 'far-shadow'; l.layers.enableAll(); l.castShadow = true;
     s.mapSize.set(SIZE, SIZE); s.autoUpdate = false; s.needsUpdate = true; s.bias = -0.0008; s.normalBias = 0.16; s.radius = 1.5;
     Object.assign(s.camera, { left: -HALF, right: HALF, top: HALF, bottom: -HALF, near: 1, far: DIST * 2 });
     scene.add(l, l.target); // after the sun: the shader expects the near box first
   }
-  /** Register a static part of the world. */
-  add(o: THREE.Object3D | null | undefined) { if (o) { this.roots.add(o); this.last = -1e9; } }
-  drop(o: THREE.Object3D) { if (this.roots.delete(o)) this.last = -1e9; }
+  /** Register a static part of the world. `only`: it is there for this map alone (added to the scene here, out of sight otherwise). */
+  add(o: THREE.Object3D | null | undefined, only = false) { if (!o) return; this.roots.add(o); this.last = -1e9; if (only) { this.only.add(o); o.visible = false; this.scene.add(o); } }
+  drop(o: THREE.Object3D) { if (this.roots.delete(o)) this.last = -1e9; if (this.only.delete(o)) this.scene.remove(o); }
   /** Follow the eye in big steps; redraw every few seconds at first (models are still arriving), rarely later. */
   place(eye: THREE.Vector3, dir: THREE.Vector3) {
     const l = this.light; if (!l.castShadow) return;
@@ -63,11 +63,11 @@ export class FarShadow {
     const l = this.light, sh = l.shadow; if (!l.castShadow || !sh.needsUpdate || !renderer.shadowMap.enabled) return;
     const hidden: THREE.Object3D[] = [], sun = this.sun.shadow, scene = this.scene;
     const walk = (o: THREE.Object3D) => { if (this.roots.has(o)) return; if (o.castShadow && !(o as THREE.Light).isLight) { o.castShadow = false; hidden.push(o); } for (const c of o.children) walk(c); };
-    walk(scene);
+    walk(scene); for (const o of this.only) o.visible = true;
     const bg = scene.background, om = scene.overrideMaterial, rt = renderer.getRenderTarget(), auto = sun.autoUpdate;
     scene.background = null; scene.overrideMaterial = this.none; sun.autoUpdate = false;
     try { renderer.setRenderTarget(this.tiny); renderer.render(scene, this.eye); this.stats.draws++; }
-    finally { renderer.setRenderTarget(rt); scene.background = bg; scene.overrideMaterial = om; sun.autoUpdate = auto; for (const o of hidden) o.castShadow = true; sh.needsUpdate = false; }
+    finally { renderer.setRenderTarget(rt); scene.background = bg; scene.overrideMaterial = om; sun.autoUpdate = auto; for (const o of hidden) o.castShadow = true; for (const o of this.only) o.visible = false; sh.needsUpdate = false; }
   }
   off() { this.light.castShadow = false; this.light.visible = false; }
   dispose() { this.light.dispose(); this.tiny.dispose(); this.none.dispose(); }

@@ -5,7 +5,7 @@
 // field so the surf / contact foam form around the mound.
 // =============================================================================
 import * as THREE from 'three';
-import { clusters } from './unseen';
+import type { RockKind } from './rockField';
 import { boulderModel } from './flora';
 
 type P2 = [number, number];
@@ -26,8 +26,8 @@ export function breakwaterH(x: number, y: number, water: number, mpp = 0.125): n
   const end = Math.min(1, u * 12, (1 - u) * 6), top = water + BREAKWATER.crest * (0.55 + 0.45 * end);
   return top - Math.max(0, r) ** 1.6 * (BREAKWATER.crest + 3.5);
 }
-export function breakwater(water: number, S: number, low: boolean): THREE.Group {
-  const g = new THREE.Group(); g.name = 'breakwater';
+export function breakwater(water: number, S: number, low: boolean): { kinds: RockKind[]; count: number } {
+  const kinds: RockKind[] = [];
   const P = BREAKWATER.pts, models = [boulderModel(11), boulderModel(23), boulderModel(37)];
   let rnd = 1234; const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
   const spots: [number, number, number][][] = [[], [], []];
@@ -43,7 +43,7 @@ export function breakwater(water: number, S: number, low: boolean): THREE.Group 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
   let n = 0;
   models.forEach((md, vi) => {
-    const list = spots[vi], im = new THREE.InstancedMesh(md.lod[low ? 1 : 0].clone(), md.mat, list.length);
+    const list = spots[vi], im = new THREE.InstancedMesh(md.lod[1], md.mat, list.length);
     const tint = new THREE.Color();
     list.forEach(([x, y], i) => {
       const top = breakwaterH(x, y, water), size = 1.4 + r() * 1.9, hgt = size * (0.6 + r() * 0.4);
@@ -53,8 +53,7 @@ export function breakwater(water: number, S: number, low: boolean): THREE.Group 
       const shade = (.94 + .06 * Math.sin(x * .17 + y * .37)) * .32; // Jan 2027: as dark as in the photo
       im.setColorAt(i, tint.setRGB(.48 + .52 * dry, .60 + .38 * dry, .58 + .39 * dry).multiplyScalar(shade));
     });
-    im.castShadow = im.receiveShadow = true; n += list.length;
-    for (const c of clusters(im, 20)) { if (!low) c.userData.lod = [im.geometry, md.lod[1]]; g.add(c); } im.dispose(); // t286
+    kinds.push({ near: low ? null : md.lod[0], all: im }); n += list.length; // t295
   });
-  g.userData.rocks = n; return g;
+  return { kinds, count: n };
 }
