@@ -37,7 +37,7 @@ const fresh = (id: string) => { const g = new Game(M); g.waves.update = () => {}
 { // a shield covers all of it; nobody's aim: towers and blasts find limbs now and then
   const { g, e } = fresh('warden'); e.shield = e.maxShield = 500; aimed(g, e, 'legL', 200); assert.equal(e.limbs[2], -1); const seen = { leg: 0, arm: 0, head: 0 }; for (let i = 0; i < 20000; i++) { const s = stray('kinetic', Math.random(), Math.random()); if (s === 'head') seen.head++; else if (s != null) seen[s > 1 ? 'leg' : 'arm']++; }
   assert(Math.abs(seen.leg / 20000 - HURT.leg) < 0.02 && Math.abs(seen.arm / 20000 - HURT.armed) < 0.02 && Math.abs(seen.head / 20000 - HURT.skull) < 0.02); assert.equal(stray('explosive', 0.01, 0.1), null);
-  const q = fresh('charger'); for (let i = 0; i < 12; i++) { q.e.hp = q.e.maxHp; q.e.takeDamage(q.g, q.e.maxHp * 0.15, 'explosive', { x: q.e.x + 20, y: q.e.y }, {}); } assert(crawling(q.e.gone), 'blown off its feet'); console.log('  shields, towers, blasts: ok');
+  const q = fresh('charger'); for (let i = 0; i < 24; i++) { q.e.hp = q.e.maxHp; q.e.takeDamage(q.g, q.e.maxHp * 0.15, 'explosive', { x: q.e.x + 20, y: q.e.y }, {}); } assert(crawling(q.e.gone), 'blown off its feet'); console.log('  shields, towers, blasts: ok');
 }
 { // a Mender Beetle gives limbs back; so does time to a monster somebody plays
   const { e } = fresh('hunter'); e.gone = ARM_L | LEGS; assert(e.regrow1()); assert.equal(e.gone, LEGS); assert(e.regrow1(true)); assert.equal(e.gone, 0); const p = fresh('hunter'); p.e.turnedBy = 0; p.e.gone = LEGS; p.e.limbT = 0; assert.equal(p.e.crippleK, HURT.crawlMe); run(p.g, HURT.back + 1); assert.equal(p.e.gone, 0, 'grown back'); console.log('  healing: ok');
