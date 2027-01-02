@@ -26,7 +26,7 @@ def summarize(samples):
                 distance=round(sum(s['moved'] for s in samples), 2))
 
 def open_game(browser, base, mode, quality='low', errors=None):
-    pg = browser.new_page(viewport={'width': 1280, 'height': 720})
+    pg = browser.new_page(viewport={'width': 640, 'height': 400})
     if errors is not None:
         pg.on('pageerror', lambda e: errors.append(f'pageerror: {e}'))
         pg.on('console', lambda m: errors.append(f'console.error: {m.text}') if m.type == 'error' else None)
@@ -90,20 +90,21 @@ def run_mode(browser,base,mode,ids,errors,quality='low'):
         for state,speed in [('run',6.0),('walk',2.0),('idle',0.0)]:
             samples=pg.evaluate("""async ([state,speed]) => {
               const P=window.__possess.cur,e=window.__groundE;
-              P.m2mGroundProbe=null;
               const frame=()=>new Promise(r=>requestAnimationFrame(r));
-              P.m2mGroundProbe={e,speed,samples:[],lastX:e.x,lastY:e.y};
-              // Warm up until the requested gait has settled.
-              for(let i=0;i<10;i++)await frame();
-              for(let i=0;i<80;i++){
-                const q=P.m2mGroundProbe;
-                if(q.samples.length && q.samples[q.samples.length-1].t>=0.8)break;
-                await frame();
-              }
-              P.m2mGroundProbe.samples=[];
               const q=P.m2mGroundProbe;
+              q.speed=speed;
+              q.samples=[];
               const start=performance.now();
-              while(performance.now()-start<30000){
+              // Warm up until the requested gait has settled.
+              while(performance.now()-start<15000){
+                await frame();
+                const last=q.samples.slice(-5);
+                if(q.samples.length && q.samples[q.samples.length-1].t>=0.6 &&
+                   last.every(s=>s.kind==='previous'||s.state===state))break;
+              }
+              q.samples=[];
+              const sampling=performance.now();
+              while(performance.now()-sampling<30000){
                 await frame();
                 const s=q.samples[q.samples.length-1];
                 if(s && s.t>=2.0 && q.samples.length>=8)break;

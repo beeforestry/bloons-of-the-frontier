@@ -473,23 +473,27 @@ export class Possess {
     const e = q.e, g = this.g;
     q.lastX = e.x; q.lastY = e.y;
     e.speedK = 0;
-    if (!g.paused && q.speed > 0) {
-      // Move along a short straight line; reverse before leaving the starting area.
-      const w = q as typeof q & { ox?: number; oy?: number; dir?: number; dx?: number; dy?: number };
-      if (w.ox === undefined) { w.ox = e.x; w.oy = e.y; w.dx = Math.cos(e.ang); w.dy = Math.sin(e.ang); w.dir = 1; }
-      const along = (e.x - w.ox) * w.dx! + (e.y - w.oy!) * w.dy!;
-      const step = q.speed * Math.min(dt, 0.05) / S;
-      if (along + w.dir! * step > 24) w.dir = -1;
-      if (along + w.dir! * step < -24) w.dir = 1;
-      e.x += w.dx! * w.dir! * step; e.y += w.dy! * w.dir! * step;
-      e.ang = Math.atan2(w.dy! * w.dir!, w.dx! * w.dir!);
+    const w = q as typeof q & { cx?: number; cy?: number; theta?: number; px?: number; py?: number };
+    const radius = 1.8 / S;
+    if (w.cx === undefined) {
+      w.theta = 0;
+      w.cx = e.x - radius; w.cy = e.y;
+      w.px = e.x; w.py = e.y;
     }
+    if (!g.paused && q.speed > 0) {
+      w.theta! += q.speed * dt / 1.8;
+      w.px = w.cx + radius * Math.cos(w.theta!);
+      w.py = w.cy! + radius * Math.sin(w.theta!);
+      e.ang = Math.atan2(Math.cos(w.theta!), -Math.sin(w.theta!));
+    }
+    e.x = w.px!; e.y = w.py!;
   }
   private recordGroundProbe(dt: number) {
     const q = this.m2mGroundProbe; if (!q) return;
     const sample = this.m2mRestGround(q.e);
     const prev = q.samples.length ? q.samples[q.samples.length - 1].t : 0;
-    if (sample) q.samples.push({ ...sample, t: prev + dt, x: q.e.x, y: q.e.y, moved: Math.hypot(q.e.x - q.lastX, q.e.y - q.lastY) * S });
+    const previous = q.samples.length ? q.samples[q.samples.length - 1] : null;
+    if (sample) q.samples.push({ ...sample, t: prev + dt, x: q.e.x, y: q.e.y, moved: previous ? Math.hypot(q.e.x - previous.x, q.e.y - previous.y) * S : 0 });
   }
   m2mRestGround(e: Enemy): GroundSample | null {
     const terrain = standH(this.g.map, e.x, e.y), groundAt = (x: number, z: number) => standH(this.g.map, x / S, z / S);
