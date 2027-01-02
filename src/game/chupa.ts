@@ -13,6 +13,7 @@ import type { PathSystem } from '../systems/PathSystem';
 import type { Overrun } from '../overrun/Overrun';
 import { standH } from '../data/terrain';
 import { act } from './acts';
+import { ARMS } from './limbs';
 
 export const CHUPA = {
   id: 'chupacabra',
@@ -69,7 +70,7 @@ export class Chupas {
   }
   /** The nearest one that is alone. */
   loner(e: Enemy): Unit | null {
-    if (e.turnedBy >= 0 || !this.night) return null; if (e.chu) return e.chu.prey; let best: Unit | null = null, bd = this.px(e, CHUPA.see, CHUPA.seeM);
+    if (e.turnedBy >= 0 || !this.night || e.legsBroken || (e.gone & ARMS) === ARMS) return null; /* (t293: he needs legs to spring and something to hold with) */ if (e.chu) return e.chu.prey; let best: Unit | null = null, bd = this.px(e, CHUPA.see, CHUPA.seeM);
     for (const u of this.g.units) { const d = Math.hypot(u.x - e.x, u.y - e.y); if (d < bd && this.fair(e, u) && this.alone(e, u) && (e.hunt || this.spot(e, u))) { bd = d; best = u; } } return best;
   }
   /** Lanes: troops standing together ahead of him. */

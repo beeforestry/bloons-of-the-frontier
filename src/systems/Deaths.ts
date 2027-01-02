@@ -19,6 +19,8 @@ export interface DeathEvent {
   shatter: boolean;
   /** Cosmetic: survival altitude and simulation time, for the pooled balloon pop. */
   alt?: number; time?: number;
+  /** t293: what it died without (bits, game/limbs.ts); HEAD = of a shot to the head. */
+  gone?: number;
 }
 export const DEATH_TUNE = {
   /** Active 2D fragment caps by render quality (0 high, 1 medium, 2 low); mobile uses the last one. */

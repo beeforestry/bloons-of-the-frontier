@@ -317,6 +317,17 @@ The same idea as the bosses', for six kinds that come by the hundred: the Scaven
 - **First person**: `src/fps/bugFall3d.ts` bends the bug's own model once into ten shapes, a little each frame while the match runs; a falling bug is then one plain mesh between two of them. Nothing is downloaded. The hollow garrison on El Morro at night still breaks apart.
 - Check: `npm run test:bugfall`.
 
+## Headshots, lost limbs, crawlers (t293)
+It matters where an enemy is hit. 17 kinds have a head, arms (the front limbs they attack with: claws, scythes, pincers, tusks) and legs to lose; balloons, flyers, dragons and worms have not.
+- **Rules**: `src/game/limbs.ts`. `HURT` has every number, `BODY` says who has what and where. The head takes 1.6 times the harm (1.35 on a boss) and half the plating counts there; a shot there that kills bursts it. Hurt legs slow an enemy, a side that is gone costs more, and with both gone it crawls at 28% of its pace. An arm less makes its blows 35% weaker, both 70%. Bosses keep their legs and limp instead, and lose 20% and 40% of their blow with their arms. An energy shield covers all of it while it is up.
+- Towers, troops and squadmates do not aim at a limb, but now and then a shot finds one, and explosions find legs (`leg`, `armed`, `skull`, `boomLeg`, `boomArm`). Raise those with care: crawlers stay in range for longer, so matches get easier fast.
+- A Mender Beetle gives back one limb per pulse to somebody at full health. A monster that a person plays is slowed less and grows back what it lost after 8 seconds unhurt.
+- Online the host decides; `Enemy.gone` (a few bits) goes along with every enemy and every death.
+- **First person**: `src/fps/limbs3d.ts` marks each point of a model with the part it belongs to, by its own leg joints or by the lines in `BODY`; the shaders fold away what is gone and paint the stump, and the same triangles fly off. Nothing is downloaded.
+- **Map**: `src/render/limbArt.ts` cuts the limbs out of the pictures while the game runs, shadows and the pictures of a fall too. It works out the joints from the same numbers as the art scripts (`art_src/topdown/foes.py`, `human.py`, `troops.py`): change a pose there and change it here as well.
+- A new ground enemy: an entry in `BODY`, one in `PLANS` in limbArt.ts, and its blood in `GORE`.
+- Check: `npm run test:bodydamage`.
+
 ## Early Brood, income from early attacks in 1v1 Versus (t283)
 Every attack the invader sends also raises their Threat Energy income for the rest of the match: by 0.0012 a second for each point it cost at the start, less by the second, nothing when the time is up, and never more than 0.6 in all (`BROOD` in `src/net/Versus.ts`). Each card says what it would add right now. Somebody who attacks all match long can send about a quarter more than before (8 minutes), somebody who waits gets little; Hive Supply still grows the hive much faster, but hurts nobody, and barriers and paths add nothing. The defender sees the invader's gain on their name and is paid for what they shoot, as always. Only the host counts. Check: `npm run test:versus`.
 

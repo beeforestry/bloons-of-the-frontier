@@ -1169,7 +1169,7 @@ export class Overrun {
   /** t211: a boss left alone heals (host); every screen sees the glow. Broken legs knit once it is whole again. */
   private mend(g: Game, e: Enemy, dt: number) {
     const v = e.ov, was = v.hpWas ?? e.hp; v.calm = e.hp < was - 0.01 ? 0 : (v.calm ?? 0) + dt;
-    if (this.host && v.calm > BOSS_REGEN.wait && e.hp < e.maxHp) { e.hp = Math.min(e.maxHp, e.hp + e.maxHp * BOSS_REGEN.rate * dt); if (e.hp >= e.maxHp) { e.legHp = -1; e.legsBroken = false; } }
+    if (this.host && v.calm > BOSS_REGEN.wait && e.hp < e.maxHp) { e.hp = Math.min(e.maxHp, e.hp + e.maxHp * BOSS_REGEN.rate * dt); if (e.hp >= e.maxHp) e.regrow1(true); }
     if (e.hp > was + 0.01) { v.glowT = (v.glowT ?? 0) - dt; if (v.glowT <= 0) { v.glowT = 1; g.fx({ kind: 'ring', x: e.x, y: e.y, r: this.px(this.bodyM(e) * 1.6), color: '#7dffa0', dur: 0.8 }); g.fx({ kind: 'text', x: e.x, y: e.y - 30, text: `+${Math.round(e.maxHp * BOSS_REGEN.rate)}`, color: '#7dffa0', dur: 0.8 }); } }
     v.hpWas = e.hp;
     if (e.data.id === 'boss_worms' && this.host) { // t243: every wound tears pieces off
@@ -1274,7 +1274,7 @@ export class Overrun {
         }
       }
       if (!nav && g.fpHooks && !towerFirst && prey && ov.dashT <= 0) { const h = g.fpHooks.monsterHeading(e, prey.x, prey.y, dt); if (h != null) ang = h; }
-      if (!ov.reinforcement && d.leap && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; act(e, 'pounce', g.time); }
+      if (!ov.reinforcement && d.leap && !e.legsBroken && ov.abilCd <= 0 && pd < this.px(16) && pd > this.px(4)) { ov.dashT = 0.35; ov.abilCd = d.leap.every; act(e, 'pounce', g.time); }
       const run = !!turned && pd > this.px(10); // an AI squadmate's monster runs until it is close
       let sp = FP_MOB_SPEED * (1 - e.slowAmt) * e.crippleK * (turned ? this.px(run ? turned.run : turned.mps) * this.dashMul(e) : d.speed * e.speedK * this.K * (ov.dashT > 0 ? 3.6 : 1)) * g.vines.pace(e) * (d.roller ? g.rollers.pace(e) : 1);
       if ((d.id === 'charger' && !turned || ov.reinforcement === 'lancer' || d.id === RIFT.troop) && pd < this.px(22)) sp *= 1.7;
@@ -1420,7 +1420,7 @@ export class Overrun {
   }
   private bite(g: Game, e: Enemy, tgt: Unit | Tower, dmg: number) {
     if (tgt instanceof Unit && g.tunnels.apart(e, tgt)) return; // t288: not through the ground
-    dmg *= g.webs.meal(e, tgt) * (e.fogT > 0 ? FOG.bite : 1);
+    dmg *= e.armK * g.webs.meal(e, tgt) * (e.fogT > 0 ? FOG.bite : 1);
     const took = tgt instanceof Unit ? tgt.takeDamage(g, dmg, { x: e.x, y: e.y, k: 'bite', e, slay: e.data.webber && g.webs.tied(e, tgt) }) : (tgt.takeDamage(g, e.data.webber && g.webs.tied(e, tgt) ? 1e6 : dmg), dmg); if (took <= 0) return; // t214: caught on the shield
     if (tgt instanceof Unit) { const p = this.player(tgt.squad.owner); if (p) { p.hurtT = 0; this.medals.hurt(p); } }
     if (Math.random() < 0.35) g.fx({ kind: 'text', x: tgt.x, y: tgt.y - 24, text: 'CHOMP', color: '#ff8a5a', dur: 0.45 });

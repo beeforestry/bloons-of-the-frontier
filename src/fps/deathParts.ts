@@ -108,7 +108,7 @@ export class FpDeaths {
     let made = 0;
     for (const pc of pieces) {
       if (this.live.length >= this.cap && !boss) break;
-      const m = this.pool.pop() ?? (() => { const x = new THREE.Mesh(); x.frustumCulled = false; x.castShadow = false; return x; })();
+      const m = this.pool.pop() ?? (() => { const x = new THREE.Mesh(); x.frustumCulled = false; return x; })(); m.castShadow = false;
       m.geometry = pc.ch.geo; m.material = this.mat(pc.src.material, cause);
       this.M.copy(world); if (pc.src.local) this.M.multiply(pc.src.local);
       this.M.multiply(new THREE.Matrix4().makeTranslation(pc.ch.c.x, pc.ch.c.y, pc.ch.c.z));
@@ -127,6 +127,18 @@ export class FpDeaths {
     }
     this.stats.parts += made; this.stats.peak = Math.max(this.stats.peak, this.live.length);
     return made;
+  }
+  /** t293: one piece that came off, thrown: a limb, or the bits of a head (k of them). It lies there a while. */
+  toss(geo: THREE.BufferGeometry, material: THREE.Material, world: THREE.Matrix4, dirX: number, dirZ: number, floor: number, k = 1, force = 1, life = 5) {
+    if (this.live.length >= this.cap * 1.5) return 0; let made = 0;
+    for (const ch of this.chunk(geo, k)) {
+      const m = this.pool.pop() ?? (() => { const x = new THREE.Mesh(); x.frustumCulled = false; return x; })(); m.castShadow = true; m.geometry = ch.geo; m.material = this.mat(material, 'normal'); this.M.copy(world).multiply(new THREE.Matrix4().makeTranslation(ch.c.x, ch.c.y, ch.c.z)).decompose(m.position, m.quaternion, m.scale);
+      const a = Math.atan2(dirZ, dirX) + R(-0.9, 0.9) * (k > 1 ? 2 : 1), s = R(1.4, 2.8) * force, bb = ch.geo.boundingBox ?? (ch.geo.computeBoundingBox(), ch.geo.boundingBox!), half = bb.getSize(new THREE.Vector3()).multiply(m.scale).multiplyScalar(0.5), thin = Math.min(half.x, half.y, half.z);
+      const L: Live = { m, vx: Math.cos(a) * s, vy: R(2.2, 3.8) * Math.sqrt(force), vz: Math.sin(a) * s, wx: R(-8, 8), wy: R(-5, 5), wz: R(-8, 8), t: 0, life: life * R(0.8, 1.2), floor: floor + Math.max(0.02, thin), s: m.scale.clone(), rest: false };
+      if (this.phys) { const b = this.phys.spawnBox(m.position, m.quaternion, half, new THREE.Vector3(L.vx, L.vy, L.vz), new THREE.Vector3(L.wx, L.wy, L.wz)); if (b) { L.body = b; this.stats.physical++; } }
+      if (!m.parent) this.scene.add(m); m.visible = true; this.live.push(L); made++;
+    }
+    this.stats.parts += made; return made;
   }
   update(dt: number) {
     const L = this.live;

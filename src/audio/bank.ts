@@ -163,6 +163,9 @@ export const BANK = {
   nest: [1.1, 0.3, (c) => { c.tone(0, 0.5, 0.6, { f: 62, to: 48, up: 0.08 }).tone(0.28, 0.6, 0.5, { f: 56, to: 42, up: 0.08 }); wet(c, 0.1, 0.8, 12, 0.3, 300); }, 2],
   // ---- t282: the last moments of the big bosses (src/game/bossFall.ts) ----------------
   d_burst: [1.9, 0.95, (c) => { c.hiss(0, 0.16, 1, { f: 2400, to: 260 }); thud(c, 0, 1.2, 78, 0.5); wet(c, 0.03, 1.5, 54, 0.75, 300); c.hiss(0.1, 1.7, 0.4, { p: 'hp', f: 2300, up: 0.15, hold: 0.55 }).growl(0, 0.9, 0.55, { f: 92, to: 44, mouth: MAW, rough: 0.5, up: 0.02 }); }, 2],
+  // t293: a head bursting; a limb coming off: a dull snap and something wet, low enough not to scratch
+  h_head: [0.75, 0.8, (c) => { thud(c, 0, 1, 150, 0.14); c.hiss(0, 0.07, 0.8, { f: 1900, to: 300 }); wet(c, 0.01, 0.5, 26, 0.7, 340); c.tone(0.02, 0.2, 0.5, { f: 190, to: 70, up: 0.004 }); }, 3],
+  h_limb: [0.6, 0.66, (c) => { thud(c, 0, 0.7, 210, 0.08); c.tone(0, 0.05, 0.5, { f: 520, to: 200, w: 'tri' }); wet(c, 0.02, 0.36, 15, 0.6, 300); thud(c, 0.3, 0.3, 90, 0.14); }, 3],
   d_crack: [0.9, 0.7, (c) => { c.hiss(0, 0.05, 1, { f: 6000, to: 900 }); thud(c, 0, 0.8, 120, 0.22); c.ring(0.01, 0.5, c.r(300, 360), PLATE, 0.6); spark(c, 0.02, 0.7, 26, 0.45); debris(c, 0.06, 0.6, 14, 0.35, 1200); }, 3],
   d_letgo: [2.4, 0.7, (c) => { c.tone(0, 2.3, 0.42, { f: 210, to: 520, w: 'saw', up: 0.03, hold: 0.55, vib: [7.3, 0.14], am: [38, 0.75] }).tone(0, 2.3, 0.24, { f: 316, to: 770, w: 'sq', up: 0.03, hold: 0.55, vib: [7.3, 0.14], am: [31, 0.8] }).hiss(0, 2.3, 0.55, { p: 'bp', f: 900, to: 2600, q: 0.8, up: 0.02, hold: 0.5, am: [33, 0.6] }); }, 2],
   d_tear: [1.3, 0.9, (c) => { c.grains(0, 0.6, 30, (t, k) => { c.hiss(t, 0.03, c.r(0.4, 1) * (0.5 + k), { p: 'bp', f: c.r(700, 2400), q: 1.6 }); }); c.tone(0, 0.8, 0.4, { f: 190, to: 74, w: 'saw', am: [43, 0.8], up: 0.05, hold: 0.4 }).ring(0.5, 0.7, 150, PLATE, 0.5); thud(c, 0.5, 0.9, 84, 0.4); c.hiss(0.5, 0.75, 0.35, { f: 1400, to: 260 }); }, 2],

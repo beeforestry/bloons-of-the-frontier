@@ -92,7 +92,7 @@ export const ownDeath = (d: { id: string; layer?: boolean }) => d.id in FALL && 
 /** The pictures of it on the map. */
 export const fallArt = (sprite: string) => sprite + '_fall';
 
-export interface BossFall { seq: number; uid: number; id: string; kind: FallKind; /** map px */ x: number; y: number; a: number; /** m above the ground at first */ h: number; t: number; said: number; /** which way it goes round */ turn: 1 | -1 }
+export interface BossFall { seq: number; uid: number; id: string; kind: FallKind; /** map px */ x: number; y: number; a: number; /** m above the ground at first */ h: number; t: number; said: number; /** which way it goes round */ turn: 1 | -1; /** t293: what it died without */ gone: number }
 export interface BossAt { /** map px */ x: number; y: number; /** m above the ground, on top of what the body's own points say */ h: number; yaw: number; roll: number; /** how far through the movement, 0..1 */ q: number; /** 1, then 0 as it goes */ k: number }
 /** Where it is now. `mpp` = metres per map px. */
 export function bossAt(f: BossFall, mpp: number): BossAt {
@@ -106,7 +106,7 @@ export class BossFalls {
   list: BossFall[] = []; private cur = -1; stats = { fell: 0 };
   take(deaths: DeathEvent[], seq: number, height: (d: DeathEvent) => number, now: number): BossFall[] {
     if (this.cur < 0 || this.cur > seq) { this.cur = seq; this.list.length = 0; return []; } const out: BossFall[] = [];
-    for (const d of deaths) if (d.seq > this.cur && ownDeath(d) && (d.time == null || now - d.time < 1.5)) { const f: BossFall = { seq: d.seq, uid: d.uid, id: d.id, kind: FALL[d.id], x: d.x, y: d.y, a: d.ang, h: height(d), t: 0, said: 0, turn: d.uid % 2 ? 1 : -1 }; this.list.push(f); out.push(f); this.stats.fell++; while (this.list.length > 6) this.list.shift(); }
+    for (const d of deaths) if (d.seq > this.cur && ownDeath(d) && (d.time == null || now - d.time < 1.5)) { const f: BossFall = { seq: d.seq, uid: d.uid, id: d.id, kind: FALL[d.id], x: d.x, y: d.y, a: d.ang, h: height(d), t: 0, said: 0, turn: d.uid % 2 ? 1 : -1, gone: d.gone ?? 0 }; this.list.push(f); out.push(f); this.stats.fell++; while (this.list.length > 6) this.list.shift(); }
     this.cur = seq; return out;
   }
   step(dt: number, say: (f: BossFall, b: Beat) => void) { for (const f of this.list) { f.t += dt; const q = f.t / f.kind.move, B = f.kind.beats; while (f.said < B.length && q >= B[f.said].q) say(f, B[f.said++]); } if (this.list.some((f) => f.t > f.kind.move + f.kind.lie)) this.list = this.list.filter((f) => f.t <= f.kind.move + f.kind.lie); }

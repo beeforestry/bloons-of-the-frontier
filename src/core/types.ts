@@ -5,6 +5,8 @@
 // as plain TS objects"), so adding a tower = adding one object literal.
 // =============================================================================
 
+import type { Zone } from '../game/limbs';
+
 /** Player factions. Every tower, troop and ability carries one. */
 export enum Faction {
   Primates = 'primates', // primate towers
@@ -58,8 +60,8 @@ export interface HitOpts {
   acidDot?: { dps: number; dur: number; grow?: number; aoe?: number };
   /** t176: a player-aimed (first-person) shot from a survivor: hunting monsters get pushed back. */
   fp?: boolean;
-  /** t177 weakspots: where the crosshair hit the aimed mob ('head' = the glowing weak spot on a limb = crit, 'legs' = leg damage). */
-  zone?: 'head' | 'body' | 'legs';
+  /** t177, t293: where the crosshair hit the aimed mob (game/limbs.ts). */
+  zone?: Zone;
   /** t177: uid of the mob the crosshair was on: only that mob gets the weakspot effect (not pierce / splash victims). */
   zoneUid?: number;
   /** Seconds the element status lasts. */
@@ -547,8 +549,8 @@ export interface ManualCtl { /** t237: still behind the loading curtain */ load?
   /** t209: where a shot down the crosshair is at body height over the ground (map px from the muzzle: from, to) and where it ends: a dart that
    *  flies on after a miss can only hit in between, never someone the crosshair passes over. */
   skim?: [number, number, number];
-  /** t177 weakspots: body zone under the crosshair on `target` (head / core = crit, legs = leg damage). */
-  zone?: 'head' | 'body' | 'legs';
+  /** t177, t293: what of `target` the crosshair is on (game/limbs.ts). */
+  zone?: Zone;
   /** Move input in world axes (-1..1), units only. */
   mx: number; my: number;
   /** t210: up / down input of a flying monster (-1..1). */

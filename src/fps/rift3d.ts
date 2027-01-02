@@ -1,6 +1,8 @@
 // t246: Rift Lancers and their dropship in first person. The shapes come from riftMesh.ts; geometry and materials are made once and shared
 // by every trooper and ship, so a landing party is a handful of draw calls. Only a trooper's light has a material of its own (it flares
 // when it winds up a shot).
+import { ARMS, LEG_L, LEG_R } from '../game/limbs';
+import { leftIndex, markParts } from './limbs3d';
 import * as THREE from 'three';
 import { RIFT, type Flight, type Rifts, type Wreck } from '../game/rift';
 import { loadGlbParts, solidGlb, solidPart, type GlbPart } from './glbModels';
@@ -34,15 +36,23 @@ export interface Trooper { eye: THREE.Material & { color: THREE.Color }; arms: T
 let lancer: Promise<GlbPart | null> | null = null, ready: GlbPart | null = null;
 /** Ask for the painted Lancer; until it is here (and for the Warden's guards, who have no map picture) the plated one walks. */
 const wantLancer = () => (lancer ??= solidGlb('bug_lancer') ? loadGlbParts('bug_lancer').then((p) => (ready = p[0] ?? null)).catch(() => null) : Promise.resolve(null));
+/** Is his painted model here? */
+export const lancerHere = () => !!ready;
 function paintedTrooper(p: GlbPart): THREE.Group {
+  markParts(p.geometry, 'rift_lancer'); // t293
   const geo = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(p.geometry.attributes)) geo.setAttribute(k, a); geo.setIndex(p.geometry.index); geo.userData.rig = p.geometry.userData.rig; geo.boundingBox = p.geometry.boundingBox; geo.boundingSphere = p.geometry.boundingSphere;
   const go = new THREE.InstancedBufferAttribute(new Float32Array(1), 1); geo.setAttribute('aGait', go); const mat = remakeCreature(p.material.userData.creature as CreatureOpts & { skin?: TrooperSkin }), m = new THREE.InstancedMesh(geo, mat, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
-  const root = new THREE.Group(); root.name = TROOPER; root.add(m); root.userData.trooper = { eye: mat, arms: m, legs: null, twin: { mat, go } } satisfies Trooper; return root;
+  const root = new THREE.Group(); root.name = TROOPER; root.add(m); root.userData.trooper = { eye: mat, arms: m, legs: null, twin: { mat, go } } satisfies Trooper; root.userData.src = p.geometry; return root;
 }
 export function riftTrooper(warden = false): THREE.Group {
   if (!warden) { void wantLancer(); if (ready) return paintedTrooper(ready); }
   const k = kit(warden), root = new THREE.Group(), eye = shine().clone(), arms = draw(k.arms, eye), leg = (s: number) => { const l = draw(k.leg, eye); l.position.set(0, LANCER.hipY, LANCER.hipZ * s); return l; }, legs: [THREE.Object3D, THREE.Object3D] = [leg(1), leg(-1)];
   root.name = TROOPER; root.add(draw(k.body, eye), arms, ...legs); root.userData.trooper = { eye, arms, legs } satisfies Trooper; return root;
+}
+/** t293: without what has been shot off him (bits, game/limbs.ts). */
+export function stripTrooper(o: THREE.Object3D, gone: number) {
+  if ((o.userData.gone ?? 0) === gone) return; o.userData.gone = gone; const t = o.userData.trooper as Trooper, src = o.userData.src as THREE.BufferGeometry | undefined;
+  if (src) (t.arms as THREE.Mesh).geometry.setIndex(leftIndex(src, gone) ?? src.index); else if (t.legs) { t.legs[0].visible = !(gone & LEG_R); t.legs[1].visible = !(gone & LEG_L); t.arms.visible = (gone & ARMS) !== ARMS; }
 }
 /** `ph` walking phase, `go` 0 standing .. 1 striding, `stab` 0..1 the lance going out, `charge` 0..1 light gathering for a shot. */
 export function poseTrooper(o: THREE.Object3D, ph: number, go: number, stab: number, charge: number) {
