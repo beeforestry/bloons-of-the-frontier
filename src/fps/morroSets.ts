@@ -10,7 +10,7 @@ import { FARO, faro } from './faro';
 
 type P2 = [number, number];
 const MPP = 0.125, C = FORT.cols, R = FORT.rows, ST = FORT.step;
-const arc = (c: P2, r: number, a0: number, a1: number, n: number): P2[] => Array.from({ length: n + 1 }, (_, i) => { const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180; return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]; });
+const arc = (c: P2, r: number, a0: number, a1: number, n: number): P2[] => Array.from({ length: n + 1 }, (_, i) => { const a = ((a0 + (n ? ((a1 - a0) * i) / n : 0)) * Math.PI) / 180; return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]; });
 /** Walls that stand on a deck: middle line (map px), thickness and height (m), brick rim on top or not. Degrees run clockwise on the map from +x. */
 const WALLS: { pts: P2[]; t: number; h: number; rim: boolean; plain?: boolean }[] = [
   // the gun wall west of the lighthouse: a straight piece, the round pocket, a tail

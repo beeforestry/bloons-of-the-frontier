@@ -1051,6 +1051,15 @@ What is beside you, behind you or a few pixels big costs next to nothing now; th
 - **Distant bushes and boulders** have two lighter shapes (`src/fps/floraFar.ts`), from 32 to 45 m and from 75 to 110 m.
 - To compare: `?vcull=0` and `?glod=0` switch the first and third off. Test: `npm run test:scenery`.
 
+### Fire, smoke and earth (t292)
+Every blast, shot, fire, puff and spark in first person comes out of one pool (`src/fps/vfx3d.ts`) and is lit by the scene it is in.
+- **The pictures** are ours: a small 3D gas solver (`tools/fxbake/`) burns a fireball, a smoke puff, a fountain of earth, a flame and a thread of smoke, and keeps for every moment how it looks lit from the right, left, above and the front, how much it hides and how hot it is. `src/fps/vfxMat.ts` puts sun, sky, ground, flashlights and nearby fires back on it, so the same smoke is right at noon, at night and next to a burning tank. To change one, see the top of `bake.py` (`sim`, `pack`, then `box`).
+- **Fire lights its surroundings** (`src/fps/fxPass.ts`, High and Ultra): blasts and fires brighten ground, walls and enemies near them, a big blast sends a ring through the air and heat makes it shimmer. Soft smoke is drawn at half size and put together along the edges of things.
+- **What it costs**: 3 draw calls (6 on High) instead of 18 to 60. Fog, sun and fires are worked out per corner, not per pixel. What is out of view, lost in fog or smaller than a pixel is skipped; each picture is cut down to the part that has something in it (`vfxBox.ts`, made by `bake.py box`); what stands behind smoke you can't see through is left out (`FxBatch.cull` walks from near to far and remembers which parts of the screen are closed). There is a budget for how much smoke may be painted (`FILL`, in screens): past it, every puff has the same chance to sit out and the others get thicker, so a big fight looks as dense and the worst moment costs little more than the one before. Caps: 1400, 800 and 380. With nothing in the air the pass is off.
+- **To add an effect**: `vfx.emit(kind, {...})` with `smoke`, `dust`, `fire`, `tongue`, `glow`, `streak`, `drop`, or `vfx.mark(...)` for what stays on the ground. Reduce flashing dims all of it in one place.
+- **Night lamps** (`src/fps/nightGlow.ts`) that overlap add up now. They used to multiply each other, which burned a white hole and a red glare into El Morro's gate at night.
+- Test, a few seconds: `npm run test:fx`.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.

@@ -61,6 +61,7 @@ export class Dragons3d {
       if (q() < 0.3) { const t = L * (0.55 + q() * 0.5); fx.emit('smoke', { x: M.x + D.x * t, y: M.y + D.y * t + 0.6, z: M.z + D.z * t, vx: (q() - 0.5) * 2, vy: 1.6 + q() * 1.4, vz: (q() - 0.5) * 2, life: 1.3 + q(), s0: 1.2 * Z, s1: 4.2 * Z, rot: q() * 6.28, spin: q() - 0.5, a: 0.3, r: 0.2, g: 0.18, b: 0.17 }); }
       if (q() < 0.35) { const t = L * q(); fx.emit('glow', { x: M.x + D.x * t, y: M.y + D.y * t, z: M.z + D.z * t, vx: (q() - 0.5) * 7, vy: 1 + q() * 5, vz: (q() - 0.5) * 7, life: 0.5 + q() * 0.6, s0: 0.13, s1: 0.03, grav: 3, r: 1, g: 0.55, b: 0.15 }); }
     }
+    for (let i = 0; i < 2; i++) { const t = L * (i ? 0.95 : 0.3), k = Z * (0.85 + 0.15 * q()); fx.torch(e.uid * 2 + i, M.x + D.x * t, M.y + D.y * t + 0.5, M.z + D.z * t, 1.5 + 5 * Z, 9 * k, 3.6 * k, 0.9 * k); } // the stream lights what it passes
     for (let i = 0; i < 7; i++) { const t = (0.3 + i * 0.62 + q() * 0.4) * Z, w = (0.75 + i * 0.24) * Z; fx.emit('glow', { x: M.x + D.x * t, y: M.y + D.y * t, z: M.z + D.z * t, life: 0.05, s0: w * 1.5, s1: w * 1.7, r: 1, g: 0.62 - i * 0.03, b: 0.2, a: 0.85 }); }
   }
   /** Once a frame: the burning ground, and the dragons that are no longer in the match. `shot` = it was killed (else it has simply gone). */
