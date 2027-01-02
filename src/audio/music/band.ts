@@ -9,8 +9,8 @@ export const LEVEL: Record<Inst, [number, number, number]> = {
 };
 const HELD = new Set<Inst>(['quena', 'sikuL', 'sikuR', 'strings']), RING = new Set<Inst>(['pop', 'bells']);
 export class Band {
-  private clips = new Map<string, AudioBuffer>(); private desk = new Map<Inst, GainNode>(); private room: ConvolverNode;
-  constructor(private c: BaseAudioContext, private out: AudioNode) {
+  private desk = new Map<Inst, GainNode>(); private room: ConvolverNode;
+  constructor(private c: BaseAudioContext, private out: AudioNode, /** t303: a second band can share the first one's clips */ readonly clips = new Map<string, AudioBuffer>()) {
     this.room = c.createConvolver(); this.room.normalize = false; this.room.buffer = this.hall(0.75); this.room.connect(out);
   }
   /** A small wooden room: noise that dies away and darkens, a little different in each ear. */
@@ -26,10 +26,12 @@ export class Band {
   private clip(i: Inst, z: number) { const k = i + z; let b = this.clips.get(k); if (!b) { const d = render(i, z); b = this.c.createBuffer(1, d.length, RATE); b.getChannelData(0).set(d); this.clips.set(k, b); } return b; }
   private zone(n: Note) { return isDrum(n.i) ? 0 : zoneOf(n.i as Pitched, n.m); }
   /** Jobs that make every clip these bars need, one small job each, in the order they are first heard. */
-  jobs(from: number, count: number): (() => void)[] { const seen = new Set<string>(), out: (() => void)[] = []; for (let k = from; k < from + count; k++) for (const n of barAt(k).notes) { const z = this.zone(n), key = n.i + z; if (seen.has(key) || this.clips.has(key)) continue; seen.add(key); out.push(() => void this.clip(n.i, z)); } return out; }
+  jobs(from: number, count: number): (() => void)[] { return this.jobsOf(Array.from({ length: count }, (_, i) => barAt(from + i).notes)); }
+  jobsOf(bars: Note[][]): (() => void)[] { const seen = new Set<string>(), out: (() => void)[] = []; for (const notes of bars) for (const n of notes) { const z = this.zone(n), key = n.i + z; if (seen.has(key) || this.clips.has(key)) continue; seen.add(key); out.push(() => void this.clip(n.i, z)); } return out; }
   /** Every note of bar k, the bar starting at t0 on the context's clock. */
-  play(k: number, t0: number): number {
-    const c = this.c, notes = barAt(k).notes; let seed = (k * 7919 + 17) >>> 0; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  play(k: number, t0: number): number { return this.playNotes(barAt(k).notes, k, t0); }
+  playNotes(notes: Note[], k: number, t0: number): number {
+    const c = this.c; let seed = (k * 7919 + 17) >>> 0; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     for (const n of notes) {
       const z = this.zone(n), s = c.createBufferSource(), g = c.createGain(), drum = isDrum(n.i), swing = Math.floor(n.s) % 2 === 1 && n.s % 1 < 0.05 ? 0.05 : 0; // a hair behind, as a gallop is
       const t = Math.max(c.currentTime, t0 + (n.s + swing) * STEP + (rnd() - 0.5) * (drum || n.i === 'pop' ? 0.003 : 0.007)), v = n.v * (0.92 + 0.16 * rnd());

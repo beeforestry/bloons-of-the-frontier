@@ -75,6 +75,8 @@ export class Enemy {
   /** t107: last hit (type / source point / element) -> death-effect cause + direction. */
   lastType: DamageType = 'sharp'; lastFx = NaN; lastFy = NaN; lastElem: string | undefined; shatterT = 0;
   hitFlash = 0;
+  /** t303: the last blow that came from somewhere, for the eyes only (fps/hitReact.ts): who stood where, what it hit, how hard. Guests note it too. */
+  blow = { n: 0, x: 0, y: 0, zone: '', boom: false, amt: 0 }; /** the last one that was drawn */ blowSeen = 0;
   private leapT: number; leapAnim: { from: number; to: number; t: number } | null = null;
   private spawnT: number; acidT: number;
   divert = 0;
@@ -358,6 +360,7 @@ export class Enemy {
   takeDamage(g: Game, amount: number, type: DamageType = 'melee', from?: Vec, hit?: HitOpts): number {
     if (!this.alive || amount <= 0 || (g.time < this.safeUntil && !g.isClient)) return 0;
     const d = this.data; if (d.mirror && !g.mirrors.solid(this)) return 0; // t270: it is only there while its player looks at it
+    if (from) { const b = this.blow; b.amt = b.n === this.blowSeen ? amount : b.amt + amount; b.n++; b.x = from.x; b.y = from.y; b.boom = type === 'explosive'; b.zone = hit?.zone && hit.zoneUid === this.uid ? hit.zone : ''; } // t303
     if (d.roller && !this.ally && !hit?.acidDot) g.rollers.shot(this, from); // t269
     if (this.dig) { if (g.isClient) { if (buried(this) && type !== 'explosive') return 0; } else { const k = g.diggers.guard(this, type, from); if (k == null) return 0; amount *= k; } } // t300
     if (g.isClient) { // mirror: visuals only, the host's snapshot owns HP / pops

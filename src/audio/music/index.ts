@@ -1,10 +1,11 @@
 // =============================================================================
 // Plays the music (tune.ts, band.ts) from the first tap or key on: in the menu, on the map and in first person. It has an audio clock of its
 // own, so a hidden tab or "off" stops it dead and it goes on from the same note. It follows the volume button (muted = no music), steps back
-// while a battle is loud, while the game is paused and in first person, where you need your ears. Choice kept in localStorage: bof.music.
+// while a battle is loud, while the game is paused and in first person, where you need your ears. In first person a fight brings its own music (fight.ts, t303). Choice kept in localStorage: bof.music.
 // =============================================================================
 import { Band } from './band';
 import { INTRO_BARS, LOOP_BARS } from './tune';
+import { FightScore } from './fight';
 export type MusicLevel = 0 | 1 | 2;
 export const MUSIC_NAMES = ['Off', 'Soft', 'On'] as const;
 /** What is going on, asked eight times a second. loud = how loud the game's own sounds are now (rms at full volume). */
@@ -50,7 +51,7 @@ export class Music {
       const a = new Audio();
       a.preload = 'auto';
       a.setAttribute('playsinline', '');
-      const g = c.createGain(); g.gain.value = 0.85; g.connect(this.out!);
+      const g = c.createGain(); g.gain.value = 0.85; g.connect(this.main!);
       c.createMediaElementSource(a).connect(g);
       this.song = a; this.songGain = g;
       a.addEventListener('ended', () => { if (this.track === 'song') { a.currentTime = 0; this.toBand(); } });
@@ -65,11 +66,11 @@ export class Music {
   }
   private playSong() {
     const a = this.song;
-    if (!a || this.track !== 'song' || !this.wanted || !a.paused || this.songPending) return;
+    if (!a || this.held || this.track !== 'song' || !this.wanted || !a.paused || this.songPending) return;
     this.songPending = true;
     a.play().then(() => {
       this.songPending = false;
-      if (this.track !== 'song') a.pause();
+      if (this.track !== 'song' || this.held) a.pause();
       else if (!this.wanted && !this.stopping) a.pause();
     }).catch((e: DOMException) => {
       this.songPending = false;
@@ -107,6 +108,20 @@ export class Music {
     this.playSong(); this.tell();
   }
 
+  // ---- t303: fight music. First person says how dangerous it is around you; when that stays high the tune steps aside and waits, and the
+  // fight score (fight.ts) plays until things calm down. Then the tune goes on from where it stopped.
+  private main: GainNode | null = null; private fight: FightScore | null = null; private held = false; private risk = 0; private riskAt = -9; private heldAt = 0;
+  /** How dangerous it is around you, 0..1, a few times a second while you are in first person. Said no more = calm. */
+  danger(v: number) { if (!this.c) return; this.risk = Math.max(0, Math.min(1, v)); this.riskAt = this.c.currentTime; }
+  private fightStep(c: AudioContext) {
+    const f = this.fight, s = this.scene?.(); if (!f) return; const t = c.currentTime, was = f.on;
+    if (s?.paused) this.riskAt = Math.max(this.riskAt, t - 1); // a pause is not the end of the fight
+    f.step(t, !s?.fp || s.over || t - this.riskAt > 3 ? 0 : this.risk);
+    if (f.on !== was) { this.main!.gain.setTargetAtTime(f.on ? 0 : 1, t, f.on ? 0.35 : 1.1); if (f.on) this.heldAt = t + 1.8; }
+    if (f.on && !this.held && t >= this.heldAt) { this.held = true; this.song?.pause(); }
+    if (!f.on && this.held) { this.held = false; this.stall = 0; this.playSong(); }
+  }
+
   private said = false;
   private tell() { this.said = this.playing; this.subs = this.subs.filter((f) => f() !== false); }
   /** the volume button: 0 = muted */
@@ -132,9 +147,10 @@ export class Music {
       try {
         const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; this.c = new AC({ latencyHint: 'playback' });
         this.out = this.c.createGain(); this.out.gain.value = 0;
+        this.main = this.c.createGain(); this.main.connect(this.out);
         this.muteGate = this.c.createGain(); this.out.connect(this.muteGate); this.muteGate.connect(this.c.destination);
-        if (this.songUrl) { this.synth = this.c.createGain(); this.synth.gain.value = 0; this.synth.connect(this.out); }
-        this.band = new Band(this.c, this.synth ?? this.out); this.createSong(); this.prepare();
+        if (this.songUrl) { this.synth = this.c.createGain(); this.synth.gain.value = 0; this.synth.connect(this.main); }
+        this.band = new Band(this.c, this.synth ?? this.main); this.fight = new FightScore(this.c, this.out, this.band.clips); this.createSong(); this.prepare();
       } catch { this.c = null; return; }
     }
     if (this.c.state !== 'running') void this.c.resume().catch(() => undefined);
@@ -161,6 +177,7 @@ export class Music {
   private tick() {
     const c = this.c!; if (c.state !== 'running') return;
     this.out!.gain.setTargetAtTime(this.gain, c.currentTime, c.currentTime < this.fastUntil ? 0.025 : 0.25);
+    this.fightStep(c); if (this.held) return;
     if (this.track === 'song') {
       const a = this.song;
       if (!a) this.toBand(true);
@@ -189,9 +206,10 @@ export class Music {
     }
     if (!this.said) this.tell();
   }
-  get playing() { return !!this.c && this.c.state === 'running' && (this.track === 'song' ? !!this.song && !this.song.paused : this.bar > 0) && this.timer > 0; }
+  get playing() { return !!this.c && this.c.state === 'running' && (this.held || this.track === 'song' ? !!this.song && !this.song.paused : this.bar > 0) && this.timer > 0; }
   /** tests */
   info() { return { level: this.level, state: this.c?.state ?? 'none', ready: this.ready, bar: this.bar, clock: +(this.c?.currentTime ?? 0).toFixed(2), gain: +((this.out?.gain.value ?? 0) * (this.muteGate?.gain.value ?? 1)).toFixed(3), want: +this.gain.toFixed(3), clips: this.band?.size ?? 0, mb: +((this.band?.memory ?? 0) / 1e6).toFixed(1),
+      fight: this.fight?.info() ?? null, held: this.held, main: +(this.main?.gain.value ?? 1).toFixed(3),
       track: this.track, song: this.song ? { src: this.song.currentSrc || this.song.src, time: this.song.currentTime, duration: Number.isFinite(this.song.duration) ? this.song.duration : 0, paused: this.song.paused } : null }; }
 }
 export const music = new Music();

@@ -9,11 +9,13 @@
 //                   → slap (delay) ────────┘   (outdoor valley echo, wet ∝ openness)
 //   ui ─────────────────────────────────────┤→ master (volume) → limiter → trim → speakers
 //
-// muffle = low-health lowpass (only in first person). The limiter only catches overs: a brick-wall
+// muffle = low-health lowpass (only in first person), then dull = ears shut by a blast that hurt you (t303, hearing.ts). The limiter only catches overs: a brick-wall
 // DynamicsCompressor (-2 dB, 20:1) followed by a trim that cancels the compressor's automatic makeup gain,
 // so ordinary levels are unchanged and stacked explosions can't clip. Low-cost mode (low quality tier, or
 // ?mix=0) disconnects the reverb and echo sends entirely.
 // =============================================================================
+
+import { Hearing } from './hearing';
 
 export type BusName = 'own' | 'world' | 'amb' | 'engine' | 'ui';
 
@@ -28,6 +30,7 @@ export class Mix {
   readonly master: GainNode; readonly limiter: DynamicsCompressorNode; readonly trim: GainNode;
   readonly game: GainNode; readonly muffle: BiquadFilterNode;
   readonly own: GainNode; readonly world: GainNode; readonly amb: GainNode; readonly engine: GainNode; readonly ui: GainNode;
+  /** t303: shut ears after a blast that hurt you */ readonly dull: BiquadFilterNode; readonly hearing: Hearing;
   readonly ambDuck: GainNode; readonly ambLp: BiquadFilterNode;
   private room: ConvolverNode | null = null; private roomWet: GainNode; private roomIn: GainNode;
   private slap: DelayNode; private slapFb: GainNode; private slapLp: BiquadFilterNode; private slapWet: GainNode; private slapIn: GainNode;
@@ -45,7 +48,7 @@ export class Mix {
     this.trim = G(limiterTrim());
     this.master.connect(this.limiter); this.limiter.connect(this.trim); this.trim.connect(c.destination);
     this.muffle = c.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000; this.muffle.Q.value = 0.5;
-    this.game = G(1); this.game.connect(this.muffle); this.muffle.connect(this.master);
+    this.game = G(1); this.game.connect(this.muffle); this.dull = c.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.5; this.muffle.connect(this.dull); this.dull.connect(this.master); this.hearing = new Hearing(c, this.dull, this.master);
     this.own = G(1); this.world = G(1); this.engine = G(1); this.ui = G(1); this.amb = G(1);
     this.own.connect(this.game); this.world.connect(this.game); this.engine.connect(this.game); this.ui.connect(this.master);
     this.ambDuck = G(1); this.ambLp = c.createBiquadFilter(); this.ambLp.type = 'lowpass'; this.ambLp.frequency.value = 20000; this.ambLp.Q.value = 0.4;
@@ -161,6 +164,6 @@ export class Mix {
   info() {
     return { ...this.stats, space: this.spaceOn, limiterReduction: +this.limiter.reduction.toFixed(2), trim: +this.trim.gain.value.toFixed(3),
       ambDuck: +this.ambDuck.gain.value.toFixed(3), worldGain: +this.world.gain.value.toFixed(3), roomWet: +this.roomWet.gain.value.toFixed(3),
-      slapWet: +this.slapWet.gain.value.toFixed(3), muffle: Math.round(this.muffle.frequency.value), ambLp: Math.round(this.ambLp.frequency.value), master: +this.master.gain.value.toFixed(3) };
+      slapWet: +this.slapWet.gain.value.toFixed(3), muffle: Math.round(this.muffle.frequency.value), ambLp: Math.round(this.ambLp.frequency.value), master: +this.master.gain.value.toFixed(3), dull: Math.round(this.dull.frequency.value), hearing: { ...this.hearing.stats } };
   }
 }

@@ -51,8 +51,8 @@ export function recoilProfile(kind: string, bug = false): RecoilProfile {
 export const ENEMY_FEEL = {
   /** turn rate toward the facing the sim wants (1/s) */
   turn: 9,
-  /** hit flinch: decay (1/s), lean back (rad), push back (× body size), swell, red tint */
-  flinchDecay: 7, flinchLean: 0.26, flinchPush: 0.1, flinchSwell: 0.06, flinchTint: 0.55,
+  /** hit flash: decay (1/s), swell, red tint (which way and how far it gives way: hitReact.ts) */
+  flinchDecay: 7, flinchSwell: 0.06, flinchTint: 0.55,
   /** bite lunge: length (s), reach (× body size), dip (rad) */
   lungeDur: 0.3, lungeReach: 0.45, lungeDip: 0.28,
   /** spawn: rise out of the ground (s), how deep it starts (× body size) */

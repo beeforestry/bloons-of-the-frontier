@@ -311,6 +311,7 @@ export class Sfx {
     m.setSpaceActive(!!l, !l || !l.hrtf, !!l?.touch || (l?.cap ?? 14) <= 8);
     const w = l?.walls ?? 0, r = l?.roof ?? 0, hp = l ? l.hp ?? 1 : -1, L = this.mixLast;
     if (Math.abs(w - L.w) > 0.02 || Math.abs(r - L.r) > 0.02) { L.w = w; L.r = r; m.setSpace(w, r); }
+    if (!l) m.hearing.off(); else if (!this.muted) m.hearing.step(hp, l.who); // t303
     if (Math.abs(hp - L.hp) > 0.01) { L.hp = hp; m.setHealth(l ? hp : null); }
   }
   /** tests / debug: the mix graph state */
@@ -329,6 +330,7 @@ export class Sfx {
     const x = px * l.S, z = py * l.S, y = l.ground(px, py) + lift;
     const dx = x - l.x, dy = y - l.y, dz = z - l.z, d = Math.hypot(dx, dy, dz);
     const v = isVoice(n) ? n : null, ref = v ? REACH[v] ?? SP_REF : SP_REF, loud = (v ? levelOf(v) : SP_LOUD[n] ?? 0.5) * k, gain = loud * (d <= ref ? 1 : ref / d);
+    this.mix?.hearing.blast(n, d); // t303: before anything can drop the sound: it is about your ears, not about the voice
     if (gain < 0.025) { this.spStats.culled++; return true; }
     // same sound from the same ~8 m cell within 70 ms = one voice (a 40-tower volley isn't 40 voices)
     const key = n + ((x / 8) | 0) + ':' + ((z / 8) | 0), now = performance.now();

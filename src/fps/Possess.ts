@@ -47,7 +47,7 @@ import { applyControls, controls, moveZone, place, saveControls, tapButton, thum
 import './perks.css'; // survival perks UI (kept out of perks.ts so the sim can load in node tests)
 import './hud.css'; // HUD polish layer (glass panels, health number, prompts)
 import type { FpSfxName, Game, Listener3d } from '../game/Game';
-import { pitchOf, unitVoice } from '../game/voices';
+import { callVoice, pitchOf, roarVoice, unitVoice } from '../game/voices';
 import { MANUAL_BONUS, MANUAL_KIT } from '../game/Game';
 import { FLIGHT, ROCKET, unitById, unitLook } from '../data/units';
 import { SCALE } from '../core/scale';
@@ -205,7 +205,9 @@ import { MuzzleFlash, Impacts } from './fx';
 import { CombatFeel } from './viewmodelAnim';
 import { Sparks, MuzzleSmoke } from './impactFx';
 import { SpaceProbe } from '../audio/space';
-import { musicButton } from '../audio/music';
+import { music, musicButton } from '../audio/music';
+import { DangerSense } from './dangerSense';
+import { HitReact, type React } from './hitReact';
 import { BODY, HEAD, LEGS, LEG_L, LEG_R, LIMB_BIT, LIMB_ZONE, MAN_BODY, PART_HEAD, PART_LIMB, crawling, limbOfHip, type Pt, type Zone } from '../game/limbs';
 import { Limbs3d, armSide, markParts, pieceOf, without, type Own } from './limbs3d';
 import { WEAPON_FEEL, ENEMY_FEEL, RUN_POSE, recoilProfile, spring, ease, type Spring } from './weaponFeel';
@@ -3008,7 +3010,7 @@ export class Possess {
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     this.occl.pump(this.locked || pad.active ? 4 : 8); if (!this.occl.pending) this.bump.pump(3); this.ctl.aim = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); this.ctl.fire = false; this.ctl.target = null;
     g.fpAudio?.ambient?.(g.paused ? null : g.map.id === 'morro' ? 'morro' : this.isCabras ? 'cabras' : null, eye.y, this.seaNear(), !!this.night);
-    const ear = this.earOf(); ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.hp = 1; g.fpAudio?.listener?.(ear);
+    const ear = this.earOf(); ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.hp = 1; ear.who = null; g.fpAudio?.listener?.(ear);
     this.ambient(dt, eye); const ov = this.ov2, me = ov?.me;
     if (ov && me?.role === 'down') {
       const bar = (this.specBar ??= new SpecBar(this.root, (d) => this.specStep(d))), L = this.allies(); bar.el.hidden = false;
@@ -3157,7 +3159,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     ear.x = eye.x; ear.y = eye.y; ear.z = eye.z; ear.yaw = this.yaw; ear.S = S; ear.hrtf = this.vm.quality !== 'low'; ear.cap = this.vm.quality === 'low' ? 6 : this.touch ? 8 : 14;
     // aaa audio: surroundings (reverb / ambience dulling), health (low-hp muffle) and wall occlusion for the mix
     this.space.losBudget = this.touch ? 3 : 4; this.space.update(this.occl, eye, this.vm.quality === 'low' ? 0 : this.touch ? 11 : 22); ear.walls = this.space.walls; ear.roof = this.space.roof; ear.touch = this.touch;
-    ear.hp = o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac; ear.los ??= (x, y, z) => this.space.blocked(this.occl, this.camera.position, x, y, z);
+    ear.hp = o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac; ear.who = o; if (!g.paused && this.sense.update(dt, g, o, ear.hp, S)) music.danger(this.sense.now); /* t303 */ ear.los ??= (x, y, z) => this.space.blocked(this.occl, this.camera.position, x, y, z);
     g.fpAudio?.listener?.(ear);
     this.kick = Math.max(0, this.kick - dt * 9);
     this.weaponFeel(dt, bobA); this.melee.view(g.paused ? 0 : dt, moving ? this.moveK * (1 + this.sprintK * 0.8) : 0, this.sprintK, this.bob, this.cfeel.timeScale); this.melee.hud(this.root.querySelector('.ps-me'));
@@ -3532,7 +3534,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     return { x: e.x * S + dx * k, y: gy + (self ? 0.95 : h), z: e.y * S + dz * k, metal, gy, self };
   }
   /** t284 */ private foot = new Footing((x, z) => standH(this.g.map, x / S, z / S), this.touch ? FOOTING.farPhone : FOOTING.far);
-  private eAnim = new Map<Enemy, { yaw: number; fl: number; hf: number; hp: number; bite: number; lunge: number; born: number }>();
+  private eAnim = new Map<Enemy, { yaw: number; fl: number; hf: number; hp: number; bite: number; lunge: number; born: number; r?: React }>();
+  /** t303 */ private sense = new DangerSense(); private react = new HitReact((e, boss) => { const v = boss ? roarVoice(e.data.id) : callVoice(e.data); if (v) this.g.noise(v, e.x, e.y, { lift: 0.8 + e.data.radius * 0.04, k: boss ? 0.6 : 1.25, rate: boss ? 1.3 : pitchOf(e.data) * 1.2 }); });
   private fpStart = performance.now() / 1000;
   /** Pose a walking enemy into `o` (position / rotation / scale); returns the hit-flash amount 0..1 for tinting. */
   private enemyPose(o: THREE.Object3D, e: Enemy, x: number, gh: number, z: number, k: number, ph: number | null, dt: number, /** half length, m */ L = k): number {
@@ -3549,11 +3552,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const bc = e.ov?.biteCd ?? 0; if (bc > a.bite + 0.05) a.lunge = A.lungeDur; a.bite = bc; a.lunge = Math.max(0, a.lunge - dt);
     const act = this.atk.now, lt = !e.act && a.lunge > 0 ? Math.sin((1 - a.lunge / A.lungeDur) * Math.PI) : 0;
     const em = a.born > 0 ? Math.max(0, 1 - (now - a.born) / A.emergeDur) : 0;
-    const fx = Math.cos(a.yaw), fz = -Math.sin(a.yaw), push = (lt * A.lungeReach - a.fl * A.flinchPush) * k;
+    const fx = Math.cos(a.yaw), fz = -Math.sin(a.yaw), push = lt * A.lungeReach * k, cam = this.camera.position, q = this.react.step(a.r ??= this.react.fresh(e), e, a.yaw, dt, Math.hypot(x - cam.x, z - cam.z), !!e.act || lt > 0, this.g.net === 'client'); // t303: it gives way to the side the shot pushed it
     const bob = ph != null ? Math.abs(Math.sin(ph)) * A.stepBob * k : 0, rock = ph != null ? Math.sin(ph) * A.stepRock : 0;
-    o.position.set(x + fx * push, gh + bob - em * em * A.emergeDepth * k, z + fz * push);
-    o.rotation.order = 'YXZ'; o.rotation.set(rock, a.yaw, a.fl * A.flinchLean - lt * A.lungeDip);
-    o.scale.setScalar(k * (1 + a.fl * A.flinchSwell));
+    o.position.set(x + fx * push + q.px * k, gh + bob + q.up * 0.5 * k - em * em * A.emergeDepth * k, z + fz * push + q.pz * k);
+    o.rotation.order = 'YXZ'; o.rotation.set(rock + q.roll, a.yaw + q.twist, q.lean - lt * A.lungeDip);
+    o.scale.setScalar(k * (1 + q.swell * A.flinchSwell));
     if (act) this.atk.rigid(o, act.pose, L, e.data.boss || e.data.id === 'bramble' || e.data.id === 'bile_titan' ? k * 0.6 : 1); // t257
     // t284: beasts lean with the hill; two-legged ones with joints get it into their feet instead, giants only hint at it
     const id = e.data.id, lean = id === 'bramble' || id === 'boss_weaver' || e.data.air || this.enemySets.get(id)?.skel ? 0 : o.userData.biped || this.enemySets.get(id)?.biped ? 0.25 : e.data.boss ? 0.6 : 0.9;
@@ -3606,7 +3609,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const steps: { x: number; y: number; r: number; k: number; ang?: number; len?: number }[] = [...g.levi.marks(), ...g.drakes.marks()], pw = this.ov2?.powers; for (const e of g.enemies) { const q = e.alive && e.roll?.s === 'wind' ? g.rollers.aim(e) : null; if (q) steps.push({ x: e.x, y: e.y, r: q.w * 1.25, k: q.locked ? 1 : q.k, ang: q.a, len: q.len }); } /* t269: the way he is going to roll */ for (const e of g.enemies) { const q = e.alive && e.chu ? g.chupas.aim(e) : null; if (q) steps.push({ x: q.x, y: q.y, r: q.r, k: q.locked ? 1 : q.k }); } /* t289: where he will land */ for (const e of g.enemies) { const q = e.alive && e.dig ? g.diggers.mark(e) : null; if (q?.now) steps.push({ x: q.x, y: q.y, r: q.r, k: q.k > 0.55 ? 1 : q.k }); } /* t300: where the ground opens */ if (sight || this.danger || steps.length || pw?.warns.length || pw?.lobs.some((l) => l.k === 'rock')) (this.danger ??= new Danger3D(this.scene, S, (x, y) => standH(g.map, x, y))).sync(pw, steps, sight);
     const md = this.ov2?.medals; if (md && (this.air || md.ships.length || md.mark || md.reconT > 0)) (this.air ??= new AirSupport({ scene: this.scene, S, h: (x, y) => standH(g.map, x, y), beam: (a, b, c, w, t) => this.shotFx.beam(a, b, c, w, t, 'streak'), audio: () => g.fpAudio?.bus?.() ?? null, low: this.vm.quality === 'low' })).update(dt, md, this.camera, g.paused);
     this.syncFpMarks(dt);
-    let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
+    this.react.tick(dt); let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
     if (!this.m2mBosses) this.m2mBosses = new M2mBossManager(this.scene); this.m2mBosses.beginFrame();
@@ -3693,6 +3696,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (isM2mBoss(id)) {
           const atkNow = !!tk || (this.eAnim.get(e)?.lunge ?? 0) > 0 || (id === 'boss_dreadnought' && ((this.blows.get(e) ?? -1) >= 0 || !!e.act));
           const gl = winged(id) && this.wingMind.pose(e, g.time, S, gh).sweep < 0.25;
+          const q = this.eAnim.get(e)?.r ? this.react.out : null; this.m2mBosses!.tiltX = q?.roll ?? 0; this.m2mBosses!.tiltZ = q?.lean ?? 0; // t303
           const handled = this.m2mBosses!.updateBoss(e, m.position.x, m.position.y, m.position.z, -m.rotation.y, k, atkNow, false, gl, cam, dt, g.paused);
           m.visible = !handled;
         }
