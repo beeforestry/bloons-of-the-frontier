@@ -275,7 +275,7 @@ export class Brain {
     m.fire = on && !(u.bowT >= BOW.full); // t257: a bow at full draw is let go
     if (this.g.melee.canStab(u)) { m.atk ??= 0; m.atkK = 2; if (t && !(u.stab && u.stab.t >= 0) && this.reactT <= 0 && u.cooldown > 0.2 && D(t, u) - this.px(this.ov.bodyM(t)) < this.px(STAB_M) && Math.abs(wrap(want - this.aim)) < 0.3) m.atk++; } // t257: the bayonet for whatever got close while the ball goes down the barrel
     m.aim = this.aim + (on && !this.hit ? (this.head ? 0.09 : -0.09) : 0);
-    m.target = on && this.hit ? t : null; m.zone = this.head ? 'head' : 'body';
+    m.target = on && this.hit ? t : null; m.zone = this.head ? 'head' : undefined; // (t293: the rest of them find a leg or an arm now and then, like anybody's)
     m.reach = t ? D(t, u) + this.px(3) : undefined; m.assist = 0; // no free auto-aim on a miss
   }
 

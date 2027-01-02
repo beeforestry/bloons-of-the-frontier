@@ -1,6 +1,8 @@
 // t269: the Boulder Armadillo in 3D: 26 stiff pieces on 26 bones, bent by the same pose the map draws from (src/game/armaPose.ts), so he curls into a real ball and
 // rolls on it without slipping. His file (public/assets/solid/armadillo.glb, made by art_src/topdown/armadillo.py through solid.py) holds each piece laid out by
 // itself, the paws and ears of one side only: here they are put on their bones, the other side is mirrored, and all of it becomes one mesh.
+import { HEAD, LIMB_BIT, crawling, type Pt } from '../game/limbs';
+import { bonePiece, shrink, type Own } from './limbs3d';
 import * as THREE from 'three';
 import type { Enemy } from '../entities/Enemy';
 import type { Game } from '../game/Game';
@@ -19,6 +21,8 @@ interface Body { root: THREE.Group; mesh: THREE.SkinnedMesh; sk: THREE.Skeleton 
 export type ArmaDust = (x: number, y: number, z: number, r: number, ang: number) => void;
 const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 1.2, 0), 4), TINT = new THREE.Color(), DEAD = new THREE.Color(0x8a7a6c), P = new ArmaPose(), V = new THREE.Vector3();
 
+/** t293: the bones that go with each limb, its joint first. */
+const SKULL = ['head', 'earL', 'earR'].map((n) => (ARMA_BONES as readonly string[]).indexOf(n)), LOSE = [['foreL', 'handL'], ['foreR', 'handR'], ['shinL', 'footL'], ['shinR', 'footR']].map((l) => l.map((n) => (ARMA_BONES as readonly string[]).indexOf(n)));
 export class Armadillos {
   readonly minds = new ArmaMinds(); private bodies = new Map<ArmaMind, Body>(); private geo: THREE.BufferGeometry | null = null; private mat: THREE.MeshStandardMaterial | null = null; private asked = false; private dustT = 0;
   constructor(private scene: THREE.Scene, private low: boolean, private S: number, private ground: (x: number, y: number) => number, private dust: ArmaDust = () => {}) {}
@@ -44,13 +48,24 @@ export class Armadillos {
   }
   private draw(m: ArmaMind, x: number, y: number, z: number, dt: number, big: number, tint: number | null, flash = 0) {
     let b = this.bodies.get(m); if (!b) this.bodies.set(m, (b = this.make())); const q = m.q, hop = m.e.roll?.s === 'roll' ? 0.05 * Math.abs(Math.sin(q.spin * 0.5)) : 0; b.root.visible = true; b.root.position.set(x, y + hop, z); b.root.rotation.set(0, -m.a, 0); b.root.scale.setScalar(ARMA_UNIT * big * (m.dead >= 0 ? 0.85 + 0.15 * m.left : 1)); void dt;
-    (b.sk.boneMatrices as Float32Array).set(P.set(q).m); if (b.sk.boneTexture) b.sk.boneTexture.needsUpdate = true;
+    const M = b.sk.boneMatrices as Float32Array, gone = m.e.gone, low = crawling(gone); M.set(P.set(low && q.curl < 0.3 && q.daze < 0.3 ? { ...q, brace: Math.max(q.brace, 0.75) } : q).m); if (gone & HEAD) for (const n of SKULL) shrink(M, n, SKULL[0]); if (gone) { for (let i = 0; i < 4; i++) if (gone & LIMB_BIT[i]) for (const n of LOSE[i]) shrink(M, n, LOSE[i][0]); if (low) b.root.position.y -= 0.16 * big * (1 - q.curl); } if (b.sk.boneTexture) b.sk.boneTexture.needsUpdate = true;
     TINT.setHex(tint ?? 0xffffff); if (flash > 0) { TINT.r += flash * 5; TINT.g += flash * 1.2; TINT.b += flash; } if (m.dead > 0) TINT.lerp(DEAD, Math.min(0.6, m.dead * 0.3)); (b.mesh.material as THREE.MeshStandardMaterial).color.copy(TINT);
   }
   /** Where bone `n` of `e` is, metres. */
   bone(e: Enemy, n: (typeof ARMA_BONES)[number], out: THREE.Vector3): THREE.Vector3 | null {
     const m = this.minds.all.get(e), b = m && this.bodies.get(m); if (!b) return null; const i = ARMA_BONES.indexOf(n) * 16, a = b.sk.boneMatrices as Float32Array; b.root.updateMatrixWorld(); return out.copy(V.set(a[i + 12], a[i + 13], a[i + 14]).applyMatrix4(b.root.matrixWorld));
   }
+  /** t293: his head, arms and legs in the world, for the aim; null while he is no more than a shape. */
+  own(e: Enemy): Own | null {
+    const m = this.minds.all.get(e), b = m && this.bodies.get(m); if (!b || m.q.curl > 0.5) return null; b.root.updateMatrixWorld(); const a = b.sk.boneMatrices as Float32Array, k = b.root.scale.x, at = (n: string, r: number): Pt => { const i = (ARMA_BONES as readonly string[]).indexOf(n) * 16; V.set(a[i + 12], a[i + 13], a[i + 14]).applyMatrix4(b.root.matrixWorld); return [V.x, V.y, V.z, r * k]; };
+    const arm = (s: string) => [at('arm' + s, 0.2), at('fore' + s, 0.2), at('hand' + s, 0.24)], leg = (s: string) => [at('thigh' + s, 0.26), at('shin' + s, 0.22), at('foot' + s, 0.2)]; const h = at('head', 0.42); { const i = 6 * 16; V.set(a[i] * 0.45 + a[i + 12], a[i + 1] * 0.45 + a[i + 13], a[i + 2] * 0.45 + a[i + 14]).applyMatrix4(b.root.matrixWorld); h[0] = V.x; h[1] = V.y; h[2] = V.z; }
+    return { head: h, body: [at('chest', 0.95), at('hips', 0.95)], limbs: [arm('L'), arm('R'), leg('L'), leg('R')] };
+  }
+  /** t293: a piece of him by itself, and where it is: what has just been shot off. */
+  piece(e: Enemy, i: number): { geo: THREE.BufferGeometry; mat: THREE.Material; at: THREE.Matrix4 } | null {
+    const m = this.minds.all.get(e), b = m && this.bodies.get(m); if (!b || !this.geo) return null; const n = LOSE[i][1]; let q = this.bits.get(n); if (!q) this.bits.set(n, (q = bonePiece(this.geo, [n]))); b.root.updateMatrixWorld(); return { geo: q, mat: b.mesh.material as THREE.Material, at: new THREE.Matrix4().fromArray(P.set(m.q).m, n * 16).premultiply(b.root.matrixWorld) };
+  }
+  private bits = new Map<number, THREE.BufferGeometry>();
   /** 0..1 how far he is curled up. */
   curl(e: Enemy) { return this.minds.all.get(e)?.q.curl ?? 0; }
   hide(e: Enemy) { const m = this.minds.all.get(e), b = m && this.bodies.get(m); if (b) b.root.visible = false; }

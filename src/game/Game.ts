@@ -794,7 +794,7 @@ export class Game {
       this.shake(8); this.sfx('explosion', tgt.x, tgt.y);
     } else {
       const r = Math.min(k.attackRadius, 160 + e.data.radius);
-      this.hurtFriendlies(e.x, e.y, r, k.attackDamage);
+      this.hurtFriendlies(e.x, e.y, r, k.attackDamage * e.armK);
       this.fx({ kind: 'ring', x: e.x, y: e.y, r, color: '#c9b48a', dur: 0.6 });
       this.fx({ kind: 'dust', x: e.x, y: e.y + 10, r: r * 0.8, color: '#a8926a', dur: 0.7 });
       this.shake(12); this.shock(e.x, e.y, r * 1.5, 0.6); this.noise('h_smash', e.x, e.y, { lift: 0.5 });

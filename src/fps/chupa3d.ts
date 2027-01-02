@@ -1,6 +1,8 @@
 // t289: the Chupacabra in 3D: one skin on 29 bones, bent by the same pose the map draws from (src/game/chupaPose.ts). His file
 // (public/assets/solid/chupacabra.glb, made by art_src/topdown/chupa.py through solid.py) is him as he was made; which bones a spot of skin follows is worked
 // out here from where it is, once. His eyes glow by themselves, so you see them in the dark before you see him.
+import { HEAD, LIMB_BIT, crawling, type Pt } from '../game/limbs';
+import { bonePiece, type Own } from './limbs3d';
 import * as THREE from 'three';
 import type { Enemy } from '../entities/Enemy';
 import type { Game } from '../game/Game';
@@ -18,6 +20,8 @@ interface Body { root: THREE.Group; mesh: THREE.SkinnedMesh; sk: THREE.Skeleton;
 export type ChupaDust = (x: number, y: number, z: number, r: number, ang: number) => void;
 const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 1.2, 0), 4), TINT = new THREE.Color(), DEAD = new THREE.Color(0x8a7a6c), P = new ChupaPose(), V = new THREE.Vector3();
 
+/** t293: the bones that go with each limb, its joint first. */
+const LOSE = [['foreL', 'handL'], ['foreR', 'handR'], ['shinL', 'metaL', 'footL'], ['shinR', 'metaR', 'footR'], ['head', 'jaw', 'earL', 'earR']].map((l) => l.map((n) => (CHUPA_BONES as readonly string[]).indexOf(n)));
 export class Chupas3d {
   readonly minds = new ChupaMinds(); private bodies = new Map<ChupaMind, Body>(); private geo: THREE.BufferGeometry | null = null; private mat: THREE.MeshStandardMaterial | null = null; private eye: THREE.PointsMaterial | null = null; private asked = false;
   constructor(private scene: THREE.Scene, private low: boolean, private S: number, private ground: (x: number, y: number) => number, private dust: ChupaDust = () => {}) {}
@@ -47,14 +51,25 @@ export class Chupas3d {
   }
   private draw(m: ChupaMind, x: number, y: number, z: number, big: number, tint: number | null, flash = 0, glow = 1, mine = 0) {
     let b = this.bodies.get(m); if (!b) this.bodies.set(m, (b = this.make())); b.root.visible = true; b.root.position.set(x, y, z); b.root.rotation.set(0, -m.a, 0); b.root.scale.setScalar(CHUPA_UNIT * big * (m.dead >= 0 ? 0.85 + 0.15 * m.left : 1));
-    (b.sk.boneMatrices as Float32Array).set(P.set(mine ? { ...m.q, drain: m.q.drain * (1 - 0.8 * mine), hiss: 0.85 * mine } : m.q).s); if (b.sk.boneTexture) b.sk.boneTexture.needsUpdate = true;
+    const M = b.sk.boneMatrices as Float32Array, gone = m.e.gone; M.set(P.set(mine ? { ...m.q, drain: m.q.drain * (1 - 0.8 * mine), hiss: 0.85 * mine } : crawling(gone) ? { ...m.q, run: 0 } : m.q).s); if (gone) { for (let i = 0; i < 5; i++) if (gone & (LIMB_BIT[i] ?? HEAD)) { const o = P.at(LOSE[i][0], 0, 0, 0); for (const n of LOSE[i]) { M.fill(0, n * 16, n * 16 + 15); M[n * 16 + 12] = o[0]; M[n * 16 + 13] = o[1]; M[n * 16 + 14] = o[2]; } } if (crawling(gone) && m.dead < 0) { b.root.rotation.order = 'YXZ'; b.root.rotation.z = 0.42; b.root.position.y -= 0.3 * big; } } if (b.sk.boneTexture) b.sk.boneTexture.needsUpdate = true;
     TINT.setHex(tint ?? 0xffffff).multiplyScalar(0.7); /* (a torch makes him glaring white otherwise) */ if (flash > 0) { TINT.r += flash * 5; TINT.g += flash * 1.2; TINT.b += flash; } if (m.dead > 0) TINT.lerp(DEAD, Math.min(0.6, m.dead * 0.3)); (b.mesh.material as THREE.MeshStandardMaterial).color.copy(TINT);
-    const E = b.eyes.geometry.getAttribute('position') as THREE.BufferAttribute; for (let i = 0; i < 2; i++) E.setXYZ(i, ...P.at(6, EYE[0], EYE[1], i ? EYE[2] : -EYE[2])); E.needsUpdate = true; const em = b.eyes.material as THREE.PointsMaterial; em.size = 0.2 * big * (0.7 + 0.3 * glow); em.opacity = Math.min(1, 0.62 * glow) * (m.dead >= 0 ? Math.max(0, 1 - m.dead * 1.4) : 1); b.eyes.visible = em.opacity > 0.01;
+    const E = b.eyes.geometry.getAttribute('position') as THREE.BufferAttribute; for (let i = 0; i < 2; i++) E.setXYZ(i, ...P.at(6, EYE[0], EYE[1], i ? EYE[2] : -EYE[2])); E.needsUpdate = true; const em = b.eyes.material as THREE.PointsMaterial; em.size = 0.2 * big * (0.7 + 0.3 * glow); em.opacity = Math.min(1, 0.62 * glow) * (m.dead >= 0 ? Math.max(0, 1 - m.dead * 1.4) : 1); b.eyes.visible = em.opacity > 0.01 && !(gone & HEAD);
   }
   /** Where bone `n` of `e` is, metres. */
   bone(e: Enemy, n: (typeof CHUPA_BONES)[number], out: THREE.Vector3): THREE.Vector3 | null {
     const m = this.minds.all.get(e), b = m && this.bodies.get(m); if (!b) return null; P.set(m.q); b.root.updateMatrixWorld(); return out.set(...P.at(CHUPA_BONES.indexOf(n), 0, 0, 0)).applyMatrix4(b.root.matrixWorld);
   }
+  /** t293: his head, arms and legs in the world, for the aim; null while he is no more than a shape. */
+  own(e: Enemy): Own | null {
+    const m = this.minds.all.get(e), b = m && this.bodies.get(m); if (!b) return null; P.set(m.q); b.root.updateMatrixWorld(); const k = b.root.scale.x, at = (n: string, r: number, x = 0): Pt => { V.set(...P.at((CHUPA_BONES as readonly string[]).indexOf(n), x, 0, 0)).applyMatrix4(b.root.matrixWorld); return [V.x, V.y, V.z, r * k]; };
+    const arm = (s: string) => [at('arm' + s, 0.17), at('fore' + s, 0.15), at('hand' + s, 0.15)], leg = (s: string) => [at('thigh' + s, 0.22), at('shin' + s, 0.17), at('meta' + s, 0.14), at('foot' + s, 0.14)];
+    return { head: at('head', 0.3, 0.18), body: [at('pelvis', 0.3), at('spine2', 0.32), at('chest', 0.34), at('neck2', 0.18)], limbs: [arm('L'), arm('R'), leg('L'), leg('R')] };
+  }
+  /** t293: a piece of him by itself, and where it is: what has just been shot off. */
+  piece(e: Enemy, i: number): { geo: THREE.BufferGeometry; mat: THREE.Material; at: THREE.Matrix4 } | null {
+    const m = this.minds.all.get(e), b = m && this.bodies.get(m); if (!b || !this.geo) return null; let q = this.bits.get(i); if (!q) this.bits.set(i, (q = bonePiece(this.geo, LOSE[i]))); b.root.updateMatrixWorld(); return { geo: q, mat: b.mesh.material as THREE.Material, at: new THREE.Matrix4().fromArray(P.set(m.q).s, LOSE[i][0] * 16).premultiply(b.root.matrixWorld) };
+  }
+  private bits = new Map<number, THREE.BufferGeometry>();
   hide(e: Enemy) { const m = this.minds.all.get(e), b = m && this.bodies.get(m); if (b) b.root.visible = false; }
   /** Once a frame after all of them were posed: the dead go over, and whoever is gone is put away. */
   sweep(g: Game, dt: number) {
