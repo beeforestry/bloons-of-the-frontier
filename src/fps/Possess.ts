@@ -79,7 +79,7 @@ import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, 
 import { Ocean, type OceanInfo } from './ocean';
 import { SeaMirror } from './seaMirror';
 import { Spray, type SprayInfo } from './spray';
-import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, LIGHTHOUSE, type FortGrid, type MorroSet } from './morro3d';
+import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, type FortGrid, type MorroSet } from './morro3d';
 import { Night, NIGHT, lighthouseBeam } from './night';
 import { Esplanade, onPromenade } from './esplanade';
 import { cemetery, cityWall, cityWallH } from './cemetery';
@@ -182,6 +182,11 @@ import { gfxChunks, freeChunks } from './gfxChunks';
 import { startMapSynth, stopMapSynth, msTurn, msInfo } from './mapsynth';
 import { pad, BTN, type PadState } from '../ui/Gamepad';
 import { morroGate, gateHeights, gateLamps } from './morroGate';
+import { trueOutline, battlements, onParapet } from './morroPlan';
+import { morroSets } from './morroSets';
+import { morroShore, morroScrub, scrubCarpet } from './morroShore';
+import { FARO } from './faro';
+import { AGE } from './masonry';
 import { morroWalls, morroPassages, fillSlits, PASSAGES, type WallStats } from './morroWalls';
 import { MuzzleFlash, Impacts } from './fx';
 import { CombatFeel } from './viewmodelAnim';
@@ -766,7 +771,7 @@ export class Possess {
     if (g.light === 'night') { // t215: the player's choice (Hive Rounds on El Morro by default); only those keep the thick fog
       const morroN = g.map.id === 'morro', B = this.isCabras ? BAY_LIGHT : null;
       this.night = new Night({ scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, h: (x, y) => standH(g.map, x, y), S, low: this.touch || this.vm.quality === 'low', clear: !(morroN && g.overrun?.hiveRounds),
-        lighthouse: morroN ? [LIGHTHOUSE[0] * S, null, LIGHTHOUSE[1] * S] : B, far: !!B, clouds: this.clouds, ocean: this.ocean, spray: this.spray });
+        lighthouse: morroN ? [FARO.at[0] * S, null, FARO.at[1] * S] : B, far: !!B, clouds: this.clouds, ocean: this.ocean, spray: this.spray });
     }
     { const q = this.vm.quality; this.lamps = new Lamps(scene, this.camera, q === 'low' ? 0 : q === 'high' && !this.touch ? 2 : 1, this.undead); } // t216
     const fl = scene.getObjectByName('floor'); if (fl) fl.receiveShadow = true;
@@ -777,7 +782,7 @@ export class Possess {
       : cabras ? loadCabras().then((f) => this.addCabras(f)).catch((e) => { console.warn('cabras3d', e); this.fortFailed = true; }) : Promise.resolve();
     if (this.gfx.on.glow && !this.isWar) { // t271: lamps that come on when it gets dark, whenever the match began
       const gl = this.glow = new NightGlow((x, z) => standH(g.map, x / S, z / S), this.post, this.undead ? 0.7 : 1); scene.add(gl.group);
-      const at = g.map.id === 'morro' ? [LIGHTHOUSE[0] * S, null, LIGHTHOUSE[1] * S] as [number, null, number] : this.isCabras ? BAY_LIGHT : null;
+      const at = g.map.id === 'morro' ? [FARO.at[0] * S, null, FARO.at[1] * S] as [number, null, number] : this.isCabras ? BAY_LIGHT : null;
       if (!this.night && at) void fortP.then(() => { if (!this.alive) return; const b = lighthouseBeam({ h: (x, y) => standH(g.map, x, y), S, lighthouse: at, far: this.isCabras }); this.faroBeam = b; this.setFaro(); gl.also(b, (dt) => { b.rotation.y += dt * NIGHT.beam.speed; }); });
       for (const b of g.map.blocks ?? []) if (b.kind === 'pavilion' || b.kind === 'hall') { // a lamp under each shelter's roof, two in the hall
         const r = b.rect, cx = (r[0][0] + r[2][0]) / 2, cy = (r[0][1] + r[2][1]) / 2, l = Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1]) > Math.hypot(r[2][0] - r[1][0], r[2][1] - r[1][1]), dx = (l ? r[1][0] - r[0][0] : r[2][0] - r[1][0]) * 0.25, dy = (l ? r[1][1] - r[0][1] : r[2][1] - r[1][1]) * 0.25, st = g.blocks.of('osm', b.id);
@@ -835,7 +840,7 @@ export class Possess {
       if (!T && !m.burnt && /^(oak|tree|pine|palm|bush|fern)/.test(m.k)) for (let i = 0; i < 2; i++) { const a = fr() * 6.28, r = 0.6 + fr() * 1.6; flora.push({ k: 'grass', h: 0.35 + fr() * 0.3, x: x * S + Math.cos(a) * r, y: gy(x, y) - 0.02, z: y * S + Math.sin(a) * r, rot: fr() * 6.28 }); }
     }
     for (const o of g.obstacles) if (o.alive) flora.push(o.kind === 'rock' ? { k: 'rock_big', h: 1.5, x: o.x * S, y: gy(o.x, o.y) - 0.1, z: o.y * S, rot: -o.ang } : { k: 'log', h: 0.55, x: o.x * S, y: gy(o.x, o.y), z: o.y * S, rot: -o.ang + Math.PI / 2 });
-    void fortP.then(() => { if (morro || cabras) for (const it of flora) it.y = standH(g.map, it.x / S, it.z / S) - 0.05; return floraField(flora, !this.touch && this.vm.quality !== 'low', { high: 2, medium: 1, low: 0 }[this.vm.quality], { proc: morro || cabras, prCoast: morro || cabras }); }).then((f) => {
+    void fortP.then(() => { if (morro && !this.touch && this.vm.quality !== 'low' && this.gfx.on.props) for (const q of morroScrub((x, y) => standH(g.map, x, y), S, this.vm.quality === 'high' ? 3 : 4.5)) flora.push({ k: 'bush_big', h: q.h, x: q.x * S, y: 0, z: q.y * S, rot: q.rot }); if (morro) for (let i = flora.length - 1; i >= 0; i--) if (onParapet(flora[i].x / S, flora[i].z / S)) flora.splice(i, 1); if (morro || cabras) for (const it of flora) it.y = standH(g.map, it.x / S, it.z / S) - 0.05; return floraField(flora, !this.touch && this.vm.quality !== 'low', { high: 2, medium: 1, low: 0 }[this.vm.quality], { proc: morro || cabras, prCoast: morro || cabras }); }).then((f) => {
       if (!this.alive) return; scene.add(f); this.farSh?.add(f); this.trunks(flora); this.vm.flora = flora.length; this.floraGrp = f;
       (f.userData.updateLod as (c: THREE.Camera, force?: boolean) => void)(this.camera, true);
       this.vm.tex.flora = f.userData.texKinds as number; this.vm.tex.lod = f.children.filter((m) => m.userData.lod === 1).length; this.vm.tex.proc = (f.userData.procTrees as number) ?? 0;
@@ -1033,6 +1038,7 @@ export class Possess {
     }
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
+    AGE.value = 0;
     const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, f.fl, { win: CABRAS, ext: true, skipBelow: -3.2, quadBelow: -1.5, ...this.landOpts }); mesh.name = 'cabras3d'; this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh;
     const geo = this.floorGeo, T = g.map.terrain!;
     if (geo) { // sink the 3 m lidar floor under the fine window (its border ring keeps the seam closed)
@@ -1057,6 +1063,7 @@ export class Possess {
     const g = this.g, W = g.map.width, H = g.map.height;
     // t93: carve the first-person-only fine heights (ramp, wide stair, casemate wall, garita walks) + classify floors, once per grid
     const envG = g.envs.filter((e) => e.kind === 'garita').map((e) => [e.x, e.y] as [number, number]);
+    AGE.value = 1; trueOutline(f); // Jan 2027: straight walls and sharp corners, before anything is seated on them
     const fc = f as FortGrid & { t93?: ReturnType<typeof carveMorro> }, lay = fc.t93 ?? carveMorro(f, garitaSpots(f, envG));
     this.fort = f; setFineHeights(g.map.id, this.land.fine = (x, y) => fortH(f, x, y));
     // t130b: steep battered masonry faces + cordon (reshapes the fine heights in front of each wall first, so the mesh follows)
@@ -1064,6 +1071,8 @@ export class Possess {
     { const ps = morroPassages(f, S); setRoof(g.map.id, this.land.roof = PASSAGES.roof); this.scene.add(ps); this.solid(ps); } // t130b: sally port cut + lighthouse ramp (real routes), before the walls are traced
     { const w = morroWalls(f, S); this.scene.add(w.group); this.vm.walls = w.stats; this.wallObjs.push(w.group); this.solid(w.group); }
     { gateHeights(f); const gt = morroGate(f, S); this.scene.add(gt); this.wallObjs.push(gt); this.solid(gt); this.vm.gate = gt.userData.tris as number; this.glow?.add(...gateLamps(f, S, gt)); } // the front gate, its tunnel and the bridge over the moat
+    { const bt = battlements(f, S); this.scene.add(bt); this.wallObjs.push(bt); this.solid(bt); }
+    const low = this.touch || this.vm.quality === 'low', sets = morroSets(f, S, low); this.scene.add(sets.group); this.wallObjs.push(sets.group); this.solid(sets.group); this.setFaro(sets.light);
     const step = this.vm.quality === 'high' ? 1 : 2;
     const mat = detailGround(new THREE.MeshLambertMaterial({ map: this.groundPhoto }), { slope: true, stone: 0.25, wet: true });
     const mesh = fortMesh(f, this.groundPhoto!, S, W, H, step, mat, lay.fl, { heights: (f as { vis?: Float32Array }).vis, ...this.landOpts }); this.scene.add(mesh); this.solid(mesh); this.fineMesh = mesh; mesh.userData.chunks && (this.vm.fortChunks = mesh.userData.chunks as number);
@@ -1088,6 +1097,7 @@ export class Possess {
     { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.occl.addInstanced(c); tombTop = c.userData.top; this.vm.cemetery = c.userData.tombs as number; } // t134
     { const gh = (x: number, y: number) => groundH(g.map, x, y), cw = cityWall(gh, S, this.floorGeo); this.scene.add(cw); this.solid(cw); // t134
       const cell = W / (g.map.terrain!.cols - 1); setFineHeights(g.map.id, this.land.fine = (x, y) => fortH(f, x, y) ?? tombTop(x, y) ?? cityWallH(gh, cell, x, y)); } // t137: walk on the lane, not through the wall
+    { const sh = morroShore((x, y) => groundH(g.map, x, y), wl, S, low); this.scene.add(sh.walk); this.bwater?.add(...sh.rocks); this.scene.add(...scrubCarpet((x, y) => groundH(g.map, x, y), S, low)); this.vm.breakwater += sh.count; } // Jan 2027: the seaside walk and the black boulders under it
     if (g.overrun) void buildMorroNav(f.h, FORT, S); // t141: the bugs' navmesh, from the carved heights (worker)
     this.occl.add(mesh);
     this.bakeWet(mesh, true);
@@ -1097,8 +1107,6 @@ export class Possess {
     installExhibits(t93.group, () => this.alive, (b) => this.occl.addInstanced(b));
     set.group.add(t93.group); this.wallObjs.push(t93.group); this.night?.setWalls(this.wallObjs); set.garitas = t93.stats.garitas; set.arcades = t93.stats.bays; this.vm.t93 = t93.stats;
     set.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.arcade) o.castShadow = true; });
-    const beacon = set.group.children.find(c => c.userData.lighthouse);
-    if (beacon instanceof THREE.Group) upgrade(beacon,'coast_faro',()=>this.alive,(m)=>{ this.occl.add(m); const b = new THREE.Box3().setFromObject(m); this.setFaro(b.min.y + (b.max.y - b.min.y) * 0.9); });
     this.scene.add(set.group); this.morro = set; this.solid(set.group);
     installGaritas(t93.group, fortPlaster('mr_plaster'), () => this.alive, model => {
       this.compressFortTextures(model);

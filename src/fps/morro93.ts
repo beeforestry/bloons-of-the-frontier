@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assetUrl } from '../assetUrl';
 import { masonrySkin } from './masonry';
+import { layout, RUNS } from './morroPlan';
 import { FORT, PLAZA, fortH, grimeTex, type FortGrid, type GaritaSpot } from './morro3d';
 
 const MPP = 0.125; // El Morro metres per map px
@@ -155,7 +156,7 @@ export function carveMorro(f: FortGrid & { t93?: T93 }, spots: GaritaSpot[]): T9
   }
   let red = 0, deck = 0; for (let k = 0; k < fl.length; k++) { if (fl[k] === 1) red++; else if (fl[k] === 2) deck++; }
   lawnCleanup(h, cls, fl);
-  const t: T93 = { spots, hP, facades, knots, hCourt, hDeck, fl, rings: placeRings(f, fl, occ), red, deck };
+  const t: T93 = { spots, hP, facades, knots, hCourt, hDeck, fl, rings: gunPlaces(f, fl, occ), red, deck };
   f.t93 = t; return t;
 }
 
@@ -172,6 +173,15 @@ function lawnCleanup(h: Float32Array, cls: ArrayLike<number>, fl: Uint8Array) {
       seen[q] = 1; st.push(q);
     }
   }
+}
+
+/** Jan 2027: the guns stand behind the embrasures of the traced battlements (every other one, and never two closer than 9 m); elsewhere as before. */
+function gunPlaces(f: FortGrid, fl: Uint8Array, occ: Uint8Array): Ring[] {
+  const out: Ring[] = [], flat = (x: number, y: number, h: number) => { for (let dy = -20; dy <= 20; dy += 10) for (let dx = -20; dx <= 20; dx += 10) { const v = fortH(f, x + dx, y + dy), k = Math.round((y + dy - FORT.y0) / ST) * C + Math.round((x + dx - FORT.x0) / ST); if (v == null || Math.abs(v - h) > 0.3 || occ[k]) return false; } return true; };
+  for (const g of layout(f).guns) { if (!flat(g.x - g.ca * 20, g.y - g.sa * 20, g.h) || out.some((r) => Math.hypot(r.x - g.x, r.y - g.y) * MPP < 9)) continue; out.push(g); }
+  const by = (x: number, y: number) => RUNS.some((r) => r.pts.some((p, i) => { if (!i) return false; const a = r.pts[i - 1], ex = p[0] - a[0], ey = p[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey))); return Math.hypot(x - a[0] - ex * t, y - a[1] - ey * t) * MPP < 11; }));
+  for (const r of placeRings(f, fl, occ)) if (!by(r.x, r.y) && out.every((q) => Math.hypot(r.x - q.x, r.y - q.y) * MPP > 9)) out.push(r);
+  return out;
 }
 
 /** Gun positions: flat deck cells right at the foot of a parapet (0.6-2.8 m higher), open deck behind; >= 6.5 m apart. */
@@ -388,7 +398,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
   const M = {
     weath: masonrySkin(weathered(0xe2dacb, tPl), { world: true }) /* t213: the ramp walls, casemates and garita walks were peeling pink plaster next to stone walls */, weathDim: masonrySkin(weathered(0x6e665b, tPl, 0.5, 0.2), { world: true, gain: 0.8 }), interior: weathered(0x4a433b, tPl, 0.4, 0.1),
     yellow: weathered(0xffd9a0, tOc, 0.3, 0.12) /* t130: Poly Haven yellow_plaster scan (was a streaky generic plaster tinted orange) */, white: weathered(0xf4efe3, tP2, 0.35, 0.05), vault: weathered(0xcfc9bb, tP2, 0.3, 0.05),
-    brick: new THREE.MeshStandardMaterial({ map: tBr, color: 0xd8c4b4, roughness: 0.92 }), gravel: new THREE.MeshStandardMaterial({ map: tGv, color: 0xa99d88, roughness: 1 }),
+    brick: new THREE.MeshStandardMaterial({ map: tBr, color: 0xd8c4b4, roughness: 0.92 }), gravel: new THREE.MeshStandardMaterial({ map: tGv, color: 0xa88178 /* the ramp's pink aggregate (photo 4) */, roughness: 1 }),
     step: new THREE.MeshStandardMaterial({ map: tDk, color: 0x9a948a, roughness: 0.95 }), earth: new THREE.MeshStandardMaterial({ map: tEa, color: new THREE.Color().setRGB(3.4, 4.2, 4.4), roughness: 1 }),
     deckTop: new THREE.MeshStandardMaterial({ map: tDk, color: 0xd9d2c4, roughness: 0.95 }), door: new THREE.MeshStandardMaterial({ map: woodDoorTex(), roughness: 0.85 }),
     iron: new THREE.MeshStandardMaterial({ map: rustTex(), color: 0xffffff, roughness: 0.82, metalness: 0.25 }), /* t132: rusted cast iron (was clean dark grey) */ wood: new THREE.MeshStandardMaterial({ color: 0x5b3f26, roughness: 0.9 }),
@@ -424,6 +434,8 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     mg.add(new THREE.BoxGeometry(L, 0.45, 0.9).translate(0, H - 0.22, 0.2), M.white, 2.4, mt);
     mg.add(new THREE.BoxGeometry(L, 0.16, 0.66).translate(0, H - 1.05, 0.2), M.white, 2.4, mt);
     mg.add(new THREE.BoxGeometry(L, 0.45, D + 0.6).translate(0, H + 0.2, (D + 0.6) / 2), M.deckTop, 3.0, mt); // roof deck over the bays
+    // Jan 2027: the yellow breastwork with its white coping along the edge of the deck above (photos 1, 3 and 6)
+    mg.add(new THREE.BoxGeometry(L, 0.78, 0.34).translate(0, H + 0.42 + 0.39, 0.18), M.yellow, 2.4, mt); mg.add(new THREE.BoxGeometry(L + 0.1, 0.13, 0.5).translate(0, H + 0.42 + 0.84, 0.18), M.white, 2.4, mt);
     // vaulted bays behind each arch (walk-in), wooden door at the back
     for (const c of bays) {
       const rw = w + 0.5, r = rw / 2, depth = D - 0.55;
@@ -471,7 +483,7 @@ export function morroT93(f: FortGrid, S: number, t: T93): T93Set {
     for (const sx of [-1, 1]) mg.add(slab([W(x), ry], [W(xb), ry], sx * RAMP.gravel, sx * (RAMP.gravel + 0.22), ha - 0.35, ha + 0.16, hb - 0.35, hb + 0.16), M.brick, 1.2);
     if (x > RAMP.xa + 6) for (const sx of [-1, 1]) {
       mg.add(slab([W(x), ry], [W(xb), ry], sx * RAMP.half, sx * (RAMP.half + RAMP.wall), Math.min(ha, hb) - 9, ha + 1.1, Math.min(ha, hb) - 9, hb + 1.1), M.weath, 2.4);
-      mg.add(slab([W(x), ry], [W(xb), ry], sx * (RAMP.half - 0.04), sx * (RAMP.half + RAMP.wall + 0.04), ha + 1.1, ha + 1.24, hb + 1.1, hb + 1.24), M.brick, 1.2);
+      mg.add(slab([W(x), ry], [W(xb), ry], sx * (RAMP.half - 0.04), sx * (RAMP.half + RAMP.wall + 0.04), ha + 1.1, ha + 1.24, hb + 1.1, hb + 1.24), M.weath, 2.4);
     }
   }
   { let x = x0; while (x < RAMP.x1 - 1) { // individual steps, run follows the local slope (~0.16 m rise)

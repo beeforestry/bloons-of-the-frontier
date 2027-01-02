@@ -23,11 +23,8 @@ export interface FortMeshOpts { win?: FineWin; ext?: boolean; skipBelow?: number
 export interface FortGrid { h: Float32Array; cls: Uint8Array }
 /** Plaza de Armas outline (game px) — the long sunken court with the well, traced on the aerial. */
 export const PLAZA: [number, number][] = [[2477, 1305], [2520, 1300], [2560, 1420], [2655, 1560], [2560, 1915], [2477, 1905]];
-/** Garitas: the 4 garrisonable ones (map envs) + three more at real bastion salients seen on the aerial / HABS site plan. */
-export const EXTRA_GARITAS: [number, number][] = [[2292, 2428], [3655, 1700], [2700, 1150]];
-export { LIGHTHOUSE } from '../data/daytime';
-import { LIGHTHOUSE } from '../data/daytime';
-export const FLAGS: [number, number, string][] = [[2425, 1360, 'us'], [2425, 1420, 'pr'], [2425, 1480, 'burgundy']];
+import { SALIENTS } from '../data/fieldworks';
+export const FLAGS: [number, number, string][] = [[2400, 1776, 'burgundy'], [2398, 1803, 'us'], [2401, 1830, 'pr']]; // Jan 2027: south of the gate, by the plaza, as in the photos
 
 const FORT_WIN: FineWin = FORT;
 let gridP: Promise<FortGrid> | null = null;
@@ -273,7 +270,7 @@ function fortMaterial(mat: THREE.MeshLambertMaterial, ground: THREE.Texture, ext
     prev(sh, r); const rich = tierOf() > 0;
     if (ext) { sh.uniforms.t_br = { value: extTex('mr_brick') }; sh.uniforms.t_as = { value: extTex('concrete') }; }
     else sh.uniforms.t_bk = { value: extTex('mr_brick') }; // t130: El Morro gun decks are worn red brick (reference photos) // t108: sand / rock / cobble re-use detailGround's t_sand / t_rock / t_cobble (same textures) -> 15 samplers, under the 16 most GPUs allow
-    sh.uniforms.t_pl = { value: pl }; if (!rich) sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
+    sh.uniforms.t_pl = { value: pl }; sh.uniforms.uAge = { value: ext ? 0 : 1 }; if (!rich) sh.uniforms.t_st = { value: pr }; sh.uniforms.t_gr = { value: grime }; sh.uniforms.t_ea = { value: te }; sh.uniforms.t_dk = { value: td };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCls; attribute float aFl; attribute vec2 aTop; attribute float aEa; varying float vCls; varying float vFl; varying vec2 vTop; varying float vEa;' + (rich ? ' attribute vec4 aGn; varying vec4 vGn;' : '') + (ext ? '\nattribute vec4 aM1; attribute vec2 aM2; varying vec4 vM1; varying vec2 vM2;' : ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = aCls; vFl = aFl; vTop = aTop; vEa = aEa;' + (rich ? ' vGn = aGn;' : '') + (ext ? ' vM1 = aM1; vM2 = aM2;' : ''));
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n#define vFN vGN\nfloat fortWall = 0.0; varying float vCls; varying float vFl; varying vec2 vTop; varying float vEa;' + (rich ? `\n#ifndef GRICH\n#define GRICH ${tierOf()}\n#endif\nvarying vec4 vGn; vec3 gdN = vec3(0.0, 1.0, 0.0); float gdDk = 0.0, gdEw = 0.0;` : '') + (ext ? ' varying vec4 vM1; varying vec2 vM2;' : '') + ' uniform sampler2D t_pl;' + (rich ? '' : ' uniform sampler2D t_st;') + ' uniform sampler2D t_gr; uniform sampler2D t_ea; uniform sampler2D t_dk;' + (ext ? '' : ' uniform sampler2D t_bk;') + '\n' + (ext ? 'uniform sampler2D t_br; uniform sampler2D t_as;\n' : '') + NT_GLSL + (mat.userData.ms ? msGlsl(rich) : '') + (rich ? ASHLAR_GLSL + MASONRY_GLSL : WALL_GLSL))
@@ -479,54 +476,8 @@ export function garita(): THREE.Group {
   const door = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.5), dark); door.position.set(0, 0.85, -0.955); door.rotation.y = Math.PI; g.add(door);
   g.userData.garita = true; return g;
 }
-/** El Morro's lighthouse (1908 tower), after the HABS PR-48-A north elevation (sheet 2 of 5) and ground photos (Wikimedia Commons):
- *  an octagonal slate-grey tower, white string course and arched window surrounds, a white corbelled cornice with a crenellated
- *  parapet and four small corner turrets with pointed caps; a black lantern (diagonal-lattice glass) under an onion dome + weathervane. */
-export function lighthouse(): THREE.Group {
-  const g = new THREE.Group();
-  const slate = new THREE.MeshStandardMaterial({ color: 0x7f878c, roughness: 0.92 }), white = new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.85 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.45, metalness: 0.5 }), dark = new THREE.MeshBasicMaterial({ color: 0x14110d });
-  const lat = canvas(128, 128, (c) => { c.fillStyle = '#f6e8b0'; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#1b1d20'; c.lineWidth = 5; for (let k = -128; k < 256; k += 32) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k + 128, 128); c.stroke(); c.beginPath(); c.moveTo(k + 128, 0); c.lineTo(k, 128); c.stroke(); } }, true);
-  lat.repeat.set(4, 1);
-  const glass = new THREE.MeshStandardMaterial({ map: lat, emissive: 0xffd98a, emissiveMap: lat, emissiveIntensity: 0.55, roughness: 0.2 });
-  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-  const oct = (r: number, h: number) => new THREE.CylinderGeometry(r, r, h, 8, 1).rotateY(Math.PI / 8);
-  const R = 2.9, H = 7.4;
-  add(new THREE.CylinderGeometry(R, R * 1.08, H, 8, 1).rotateY(Math.PI / 8), slate, 0, H / 2, 0);   // body, a slight batter at the foot
-  add(oct(R * 1.09, 0.28), white, 0, 2.6, 0);                                                         // string course
-  for (let i = 0; i < 8; i++) {                                                                       // arched windows on alternate faces
-    if (i % 2) continue;
-    const a = (i / 8) * Math.PI * 2, n = R * Math.cos(Math.PI / 8) + 0.02, x = Math.sin(a) * n, z = Math.cos(a) * n;
-    const sh = new THREE.Shape(); sh.moveTo(-0.38, 0); sh.lineTo(-0.38, 1.2); sh.absarc(0, 1.2, 0.38, Math.PI, 0, true); sh.lineTo(0.38, 0); sh.closePath();
-    const win = new THREE.Mesh(new THREE.ShapeGeometry(sh, 10), dark); win.position.set(x, 3.9, z); win.rotation.y = a; g.add(win);
-    const fr = new THREE.Shape(); fr.moveTo(-0.56, -0.12); fr.lineTo(-0.56, 1.2); fr.absarc(0, 1.2, 0.56, Math.PI, 0, true); fr.lineTo(0.56, -0.12); fr.closePath(); fr.holes.push(sh);
-    const surround = new THREE.Mesh(new THREE.ExtrudeGeometry(fr, { depth: 0.07, bevelEnabled: false, curveSegments: 10 }), white); surround.position.set(x, 3.9, z); surround.rotation.y = a; g.add(surround);
-  }
-  add(oct(R * 1.04, 0.3), white, 0, H - 0.45, 0);                                                     // frieze
-  for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2; add(new THREE.BoxGeometry(0.22, 0.28, 0.25), white, Math.sin(a) * R * 1.07, H - 0.12, Math.cos(a) * R * 1.07).rotation.y = a; } // corbels
-  add(oct(R * 1.16, 0.32), white, 0, H + 0.16, 0);                                                    // cornice slab
-  const wall = add(new THREE.CylinderGeometry(R * 1.12, R * 1.12, 0.5, 8, 1, true).rotateY(Math.PI / 8), white, 0, H + 0.57, 0); (wall.material as THREE.Material).side = THREE.DoubleSide;
-  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; add(new THREE.BoxGeometry(0.42, 0.32, 0.22), white, Math.sin(a) * R * 1.1, H + 0.98, Math.cos(a) * R * 1.1).rotation.y = a; } // merlons
-  for (let i = 0; i < 4; i++) {                                                                       // corner turrets with pointed caps
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 8, x = Math.sin(a) * R * 1.13, z = Math.cos(a) * R * 1.13;
-    add(new THREE.CylinderGeometry(0.34, 0.3, 1.0, 10), white, x, H + 0.82, z);
-    add(new THREE.ConeGeometry(0.36, 0.7, 10), white, x, H + 1.67, z); add(new THREE.SphereGeometry(0.09, 8, 6), white, x, H + 2.06, z);
-  }
-  // lantern: black drum, gallery, lattice glass, onion dome, finial + weathervane
-  add(oct(1.15, 1.5), black, 0, H + 1.05, 0);
-  add(new THREE.CylinderGeometry(1.55, 1.55, 0.14, 16), black, 0, H + 1.85, 0);
-  add(new THREE.CylinderGeometry(0.95, 0.95, 1.35, 8, 1).rotateY(Math.PI / 8), glass, 0, H + 2.6, 0);
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; add(new THREE.BoxGeometry(0.07, 1.35, 0.07), black, Math.sin(a) * 0.97, H + 2.6, Math.cos(a) * 0.97); }
-  const onion = new THREE.LatheGeometry([[0, 0], [1.0, 0], [1.12, 0.25], [1.05, 0.55], [0.75, 0.95], [0.38, 1.25], [0.15, 1.5], [0.06, 1.7], [0, 1.75]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
-  add(onion, black, 0, H + 3.27, 0);
-  add(new THREE.SphereGeometry(0.17, 10, 8), black, 0, H + 5.15, 0);
-  add(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6), black, 0, H + 5.65, 0);
-  add(new THREE.BoxGeometry(0.7, 0.03, 0.03), black, 0, H + 5.85, 0); add(new THREE.BoxGeometry(0.03, 0.03, 0.7), black, 0, H + 5.85, 0);
-  add(new THREE.BoxGeometry(0.5, 0.18, 0.02), black, 0.15, H + 6.05, 0);                              // vane
-  g.userData.lighthouse = true; return g;
-}
 function flagpole(kind: string, t: number): THREE.Group {
-  const g = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 11, 8), new THREE.MeshStandardMaterial({ color: 0xdedbd3, roughness: 0.6, metalness: 0.3 }));
+  const g = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 11, 8), new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.5, metalness: 0.1 }));
   pole.position.y = 5.5; pole.castShadow = true; g.add(pole);
   const geo = new THREE.PlaneGeometry(2.4, 1.5, 16, 4); geo.translate(1.2, 0, 0);
   const flag = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: flagTex(kind), side: THREE.DoubleSide, roughness: 0.9 }));
@@ -539,7 +490,10 @@ export interface GaritaSpot { x: number; y: number; ca: number; sa: number; top:
 /** t80 placement (salient tip, facing downhill/out) + t93 the gun-deck level behind it, for the walk-in approach. */
 export function garitaSpots(f: FortGrid, envs: [number, number][]): GaritaSpot[] {
   const out: GaritaSpot[] = [];
-  for (const [x, y] of [...envs, ...EXTRA_GARITAS]) {
+  /** on a traced salient: the corner itself; the deck 6.5 to 8.5 m behind it */
+  const corner = (q: (typeof SALIENTS)[number]): GaritaSpot => { const hs: number[] = []; for (let d = 52; d <= 68; d += 4) { const h = fortH(f, q.x - q.ca * d, q.y - q.sa * d); if (h != null) hs.push(h); } hs.sort((a, b) => a - b); const deck = hs[hs.length >> 1] ?? 20; return { ...q, top: deck + 1.1, deck }; };
+  for (const [i, [x, y]] of envs.entries()) {
+    if (i < 2) { out.push(corner(SALIENTS[i])); continue; }
     const top = maxNear(f, x, y, 90); if (top.h < -50) continue;
     // face outward = downhill from the salient; then walk out to the parapet edge (where the wall face drops away)
     let gx = 0, gy = 0; for (let a = 0; a < 24; a++) { const ca = Math.cos(a / 24 * Math.PI * 2), sa = Math.sin(a / 24 * Math.PI * 2), h = fortH(f, top.x + ca * 80, top.y + sa * 80); if (h != null) { gx -= ca * (h - top.h); gy -= sa * (h - top.h); } }
@@ -551,9 +505,10 @@ export function garitaSpots(f: FortGrid, envs: [number, number][]): GaritaSpot[]
     hs.sort((p, q) => p - q); const inner = hs.length ? hs[hs.length >> 1] : deck;
     out.push({ x: ex + ca * 4, y: ey + sa * 4, ca, sa, top: deck, deck: Math.min(deck, Math.max(inner, deck - 2.2)) });
   }
+  out.push(...SALIENTS.slice(2).map(corner));
   return out;
 }
-/** Garitas, lighthouse, plaza arcade facades and flags, all seated on the fine heights. envs = the map's garrisonable garitas.
+/** Garitas, plaza arcade facades and flags, all seated on the fine heights. envs = the map's garrisonable garitas.
  *  t93: with `t93` the garitas / arcades / plaza floor come from morro93 instead (weathered walk-in garitas, 3D arcade). */
 export function morroSet(f: FortGrid, S: number, envs: [number, number][], t93 = false): MorroSet {
   const group = new THREE.Group(); group.name = 'morro_set';
@@ -563,8 +518,6 @@ export function morroSet(f: FortGrid, S: number, envs: [number, number][], t93 =
     o.position.set(sp.x * S, sp.top + 0.1, sp.y * S);
     o.rotation.y = Math.atan2(sp.ca, sp.sa); group.add(o); garitas++;
   }
-  // lighthouse on the upper level
-  { const b = maxNear(f, LIGHTHOUSE[0], LIGHTHOUSE[1], 12), lh = lighthouse(); lh.position.set(LIGHTHOUSE[0] * S, b.h - 0.3, LIGHTHOUSE[1] * S); lh.rotation.y = 0.21; group.add(lh); }
   // Plaza de Armas: yellow arcade facades on the inside of every plaza wall, floor to the deck above
   const tex = arcadeTex(); let arcades = 0;
   if (!t93) {
@@ -592,7 +545,7 @@ export function morroSet(f: FortGrid, S: number, envs: [number, number][], t93 =
     const well = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.9, 16), new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.9 })); well.position.set(2508 * S, floor + 0.45, 1645 * S); well.castShadow = true; group.add(well); }
   }
   const flags: THREE.Mesh[] = [];
-  FLAGS.forEach(([x, y, k], i) => { const b = maxNear(f, x, y, 10), p = flagpole(k, i * 1.3); p.position.set(b.x * S, b.h, b.y * S); group.add(p); flags.push(p.userData.flag as THREE.Mesh); });
+  FLAGS.forEach(([x, y, k], i) => { const p = flagpole(k, i * 1.3); p.position.set(x * S, fortH(f, x, y) ?? 42, y * S); group.add(p); flags.push(p.userData.flag as THREE.Mesh); });
   let time = 0;
   const update = (dt: number) => {
     time += dt;
