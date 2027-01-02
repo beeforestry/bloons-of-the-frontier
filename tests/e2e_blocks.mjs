@@ -43,6 +43,8 @@ const start = async (q) => {
   await E(() => { window.__overrun.noSpawn(true); window.__overrun.killMobs(); });
 };
 const wreck = () => E(() => window.__possess.cur.wreck3?.info() ?? null);
+/** Stand by the ruin and wait until its model has been cut into blocks. */
+const settle = async () => { await E(() => { const g = window.__game.g, s = g.blocks.list.find((q) => q.kind === 'ring' && g.map.blocks[q.ref].kind === 'ruin'); window.__ruin = s; window.__overrun.teleport(s.x, s.y + 14 / g.map.mpp); }); return until(() => !!window.__possess.cur.wreck3.views.get(window.__ruin)?.ready, 60000); };
 /** Stand 9 m off the middle of a ruin's longest side, look at it, blow it up; what is left there? */
 const breach = () => E(async () => {
   const g = window.__game.g, c = window.__possess.cur, s = g.blocks.list.find((q) => q.kind === 'ring' && g.map.blocks[q.ref].kind === 'ruin'), S = g.map.mpp, low = s.layout.blocks.map((b, i) => ({ b, i })).filter((q) => q.b.y - q.b.hy < 0.2);
@@ -58,9 +60,10 @@ try {
     check(await until(() => !!window.__possess.cur.wreck3, 90000), 'the collapse view loads (lazily, its own chunk)');
     if (name === 'Jolt') { check(await until(() => window.__possess.cur.state().phys?.ready, 60000), 'Jolt is ready'); await E(() => { const p = window.__possess.cur.phys; while (p.pending) p.pump(1e4); }); }
     await until(() => (window.__possess.cur.wreck3?.info().views ?? 0) > 20, 180000); const w0 = await wreck(); check(w0.views > 20 && w0.opened === 0, `${w0.views} structures known, none touched`);
+    check(await until(() => window.__possess.cur.wreck3.info().ready > 0, 60000), 'models are cut into blocks ahead of time'); check(await settle(), 'the wall ahead is ready before it is hit');
     const b = await breach(); await E(() => { const h = window.__hole, c = window.__possess.cur; c.aimAt(h.x, h.y, c.groundAt(h.x, h.y) + 1); }); await frames(6); await shot(`${name === 'Jolt' ? 'jolt' : 'plain'}-falling`);
     check(!b.before.walk && b.before.ray != null, 'the whole wall stops people and shots'); check(b.left < b.all, `${b.all - b.left} of ${b.all} blocks came down`);
-    const w1 = await wreck(); check(w1.chunks > 5 && (name !== 'Jolt' || w1.bodies > 5), `${w1.chunks} pieces fell (${w1.bodies} rigid bodies), ${w1.ms.toFixed(0)} ms to take it apart`); check(w1.live <= 64, 'never more than 64 at a time');
+    check(await until(() => window.__possess.cur.wreck3.jobs.length === 0 && window.__possess.cur.wreck3.falls.length === 0, 20000), 'the collapse is spread over a few frames'); const w1 = await wreck(); check(w1.late === 0, 'nothing had to be cut at the moment it was hit'); check(w1.chunks > 5 && (name !== 'Jolt' || w1.bodies > 5), `${w1.chunks} pieces fell (${w1.bodies} rigid bodies), ${w1.ms.toFixed(0)} ms the longest turn in one frame`); check(w1.live <= 64, 'never more than 64 at a time');
     check(await until(() => window.__possess.cur.wreck3.info().damaged.includes('ring'), 20000), 'the opening is drawn'); const a = await after(); check(a.walk && a.ray == null, 'one can walk and shoot through it');
     await pg.waitForTimeout(4000); await shot(`${name === 'Jolt' ? 'jolt' : 'plain'}-settled`);
   }

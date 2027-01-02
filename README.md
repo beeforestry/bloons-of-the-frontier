@@ -857,6 +857,7 @@ Heavy explosions (a blast of 66 px or wider with 45 damage or more: big shells, 
 - **What it changes.** The ground's look and height in first person only. Lanes, walking, line of sight and building stay as they were; a tower built on a hole fills it in. Holes are never steeper than a player can walk (tested). A second blast in the same place widens the hole up to a limit; the ground keeps 24, then the oldest is filled in.
 - **Same for everybody.** The host digs (`src/game/craters.ts`), guests get the list (`CR`, about 500 bytes at most, when it changes and every couple of seconds). Kept in saves and survival rooms.
 - **How it is drawn.** `src/fps/craters3d.ts` (its own chunk) cuts the triangles under a crater out of whichever ground mesh is there and puts back a finer patch of the same material, pushed down, with loose earth on top; `standH` gets the same dent through `setDents`. Phones and low quality get coarser patches and smaller pictures of the same holes. The map art is `src/render/cratersFx.ts`.
+- **No stall when one opens.** The ground's triangles are sorted into squares beforehand (`src/fps/groundBins.ts`), the picture of the earth is painted and the new piece of ground worked out over a few frames before the hole appears, and a big ground's collider is remade a square or two a frame.
 - Tuning: `CRATER` in `src/data/craters.ts`. Tests: `npm run test:craters` (no browser) and `npm run test:craters3d` (browser).
 
 ### Tunnels (t288)
@@ -872,6 +873,7 @@ Cannons, bombs, barrages and boss blows break walls and structures block by bloc
 - **It matters.** An opening can be walked and shot through, by bugs too. Cover that is gone protects nobody, a bunker that is down turns its garrison out and can't be held again, and its ground can be built on. Damage stays for the match and is kept in saves and survival rooms.
 - **Same for everybody.** `src/data/blocks.ts` lays every structure out in blocks (pure data, in metres). Only the host decides what breaks (`src/game/blocks.ts`: `blast()` from `blastTerrain`, `hurtFriendlies` and the survival bosses' powers); guests are sent which blocks still stand (`BK` when something breaks, `BF` = all damage every couple of seconds for late joiners) and work out the rest with the same code.
 - **On the map** (`src/render/blocksFx.ts`) sprites are cut block by block and rubble with shadows lies where it fell. **In first person** (`src/fps/blocks3d.ts`, its own chunk) each triangle of a model belongs to a block: gone ones are left out, rough stone shows where it broke, and falling pieces are Jolt rigid bodies, at most 64 at a time (12 with simple bounces on phones, low quality or `?phys=0`).
+- **No stall at the first hit.** Models near you are cut into their blocks ahead of time, closest first, about 2 ms a frame while nothing falls (32 MB at most, 8 MB on phones and low), and a collapse is spread over the next frames (`PACE` in `blocks3d.ts`, `src/fps/slices.ts`). Something hit before its turn is cut over a few frames, so its pieces fall a moment later. Test, no browser needed: `npm run test:slices`.
 - Tuning: `BLOCK_HP`, `BLAST` and `DOWN_AT` in `src/data/blocks.ts`. The field defences in `src/data/fieldworks.ts` must match `src/fps/openProps.ts` (tested).
 - Tests: `npm run test:blocks` (no browser: layouts, blasts, openings, saves, host + guest + late joiner) and `npm run test:blocks3d` (browser).
 
@@ -1029,6 +1031,14 @@ again for the sea's small mirror picture. `src/fps/unseen.ts` cuts such scenery 
 away from every place a camera can be, and gives far boulders their light mesh; `seaMirror.ts` skips low plants and far pebbles. Triangles per frame
 at the survival start, High: El Morro 2.56 M -> 1.54 M, Isla de Cabras 4.88 M -> 3.31 M. `npx tsx tests/unseen_unit.ts` looks at a town from 1,700
 random places and must see the same wall, and the same spot of its paint, every time.
+
+### Lighter scenery (t290)
+What is beside you, behind you or a few pixels big costs next to nothing now; the picture stays as it was.
+- **Packed by the view** (`src/fps/viewCull.ts`): boulders, far plants and shore rocks are instanced, so all of them used to be worked through wherever they stood. The full list stays aside (`ViewSource`) and only what the camera, or the sea's mirror, can see is handed over, again when the view has turned 4 degrees. Things that throw shadows are left alone.
+- **Grass** around you is a small disk and 12 slices, each drawn only when in view. **The sea** is 16 tiles, without the squares under solid land.
+- **Distant ground** (`src/fps/groundLod.ts`): blocks of 2 m whose height, slope and paint lie in one plane become one square from 55 m on, and in the sea's mirror at any distance. Borders keep every corner, so no crack can open. Only the draw sees it: walking, shots and craters keep the full ground, and a piece with a crater or tunnel in it is always drawn in full.
+- **Distant bushes and boulders** have two lighter shapes (`src/fps/floraFar.ts`), from 32 to 45 m and from 75 to 110 m.
+- To compare: `?vcull=0` and `?glod=0` switch the first and third off. Test: `npm run test:scenery`.
 
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.

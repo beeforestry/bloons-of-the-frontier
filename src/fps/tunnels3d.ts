@@ -48,6 +48,8 @@ export class Tunnels3d {
 
   /** Put the ground back as it was (before the craters work on it). */
   close() { if (!this.cuts.length && !this.g.tunnels.list.length) return; this.restore(); this.open = false; }
+  /** What is cut out of a ground mesh now: places in its index, and the corners that belong there. */
+  *under(m: THREE.Mesh): Generator<[number, [number, number, number]]> { for (const c of this.cuts) if (c.m === m) for (let k = 0; k < c.at.length; k++) yield [c.at[k], [c.tri[k * 3], c.tri[k * 3 + 1], c.tri[k * 3 + 2]]]; }
   update() {
     const t = this.g.tunnels; if ((t.ver === this.ver && this.open) || this.w.occl.pending) return; const t0 = performance.now(); this.restore(); this.ver = t.ver; this.open = true;
     const now = new Set(t.list.map((q) => q.id)); for (const [id, e] of this.made) if (!now.has(id)) { for (const m of e.solid) { this.w.occl.drop(m); this.w.phys()?.drop(m); } e.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); e.root.removeFromParent(); this.made.delete(id); }

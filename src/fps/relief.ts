@@ -6,6 +6,7 @@
 //    person only (the match runs on the flat map), so players with different settings still play the same match.
 //  - Rocks: thousands of boulders and stones along cliff feet, the waterline and riprap, instanced in two levels of detail.
 import * as THREE from 'three';
+import { ViewSource } from './viewCull';
 import { MS, msUniforms } from './mapsynth';
 import type { FineWin } from './morro3d';
 
@@ -102,10 +103,10 @@ export function rocks(pos: Float32Array, ok: (k: number) => boolean, rip: (k: nu
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(rkR, 0.22, rkWet);'); };
   mat.customProgramCacheKey = () => 'relief-rock-ms';
   const caps = rich ? [420, 3200] : [160, 1100], D = rich ? [32, 210] : [18, 110], mk = (det: number, cap: number, name: string) => { const m = new THREE.InstancedMesh(geo(det), mat, cap); m.name = name; m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.raycast = () => {}; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); grp.add(m); return m; };
-  const near = mk(rich ? 3 : 2, caps[0], 'rocks_near'), far = mk(1, caps[1], 'rocks_far'), o = new THREE.Object3D(), col = new THREE.Color(), eye = new THREE.Vector3(1e9, 0, 0); far.castShadow = false;
+  const near = mk(rich ? 3 : 2, caps[0], 'rocks_near'), far = mk(1, caps[1], 'rocks_far'), o = new THREE.Object3D(), col = new THREE.Color(), eye = new THREE.Vector3(1e9, 0, 0); far.castShadow = false; const src = new ViewSource(far); // t290
   far.onBeforeRender = (_r, _s, cam) => { if ((cam as THREE.PerspectiveCamera).fov <= 1) return; const e = cam.matrixWorld.elements; if (Math.hypot(e[12] - eye.x, e[14] - eye.z) < 3) return; eye.set(e[12], e[13], e[14]);
     let a = 0, b = 0; for (const [x, y, z, size, rot, tone] of list) { const q = Math.hypot(x - eye.x, z - eye.z); if (q > D[1] || (q > D[1] * 0.4 && size < 0.22)) continue; const nr = q < D[0]; if (nr ? a >= caps[0] : b >= caps[1]) continue;
-      o.position.set(x, y, z); o.rotation.set(tone * 2 - 1, rot, (tone * 7 % 1) - 0.5); o.scale.set(size, size * (0.8 + 0.4 * tone), size * (0.75 + 0.5 * (tone * 3 % 1))).multiplyScalar(Math.min(1, (D[1] - q) / 12)); o.updateMatrix(); const m = nr ? near : far, i = nr ? a++ : b++; m.setMatrixAt(i, o.matrix); m.setColorAt(i, col.setRGB(1.0 + tone * 0.25, 0.97 + tone * 0.22, 0.88 + tone * 0.2)); }
-    near.count = a; far.count = b; for (const m of [near, far]) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; } };
+      o.position.set(x, y, z); o.rotation.set(tone * 2 - 1, rot, (tone * 7 % 1) - 0.5); o.scale.set(size, size * (0.8 + 0.4 * tone), size * (0.75 + 0.5 * (tone * 3 % 1))).multiplyScalar(Math.min(1, (D[1] - q) / 12)); o.updateMatrix(); col.setRGB(1.0 + tone * 0.25, 0.97 + tone * 0.22, 0.88 + tone * 0.2); if (nr) { near.setMatrixAt(a, o.matrix); near.setColorAt(a++, col); } else { o.matrix.toArray(src.m, b * 16); col.toArray(src.c!, b++ * 3); } }
+    near.count = a; src.commit(b); near.instanceMatrix.needsUpdate = true; near.instanceColor!.needsUpdate = true; };
   grp.userData.stats = { rocks: list.length }; return grp;
 }

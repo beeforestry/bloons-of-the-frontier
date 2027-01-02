@@ -123,6 +123,8 @@ import { facesYou } from './bloons3d';
 import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, solidGlb, isCreature, isSolid, setSolidLite, skinPending, type GlbPart } from './glbModels';
 import { solidParts, twinFx } from './solid3d';
 import { clusterLod } from './unseen';
+import { ViewCull } from './viewCull';
+import { GroundLod } from './groundLod';
 import { TowerFar, TOWER_FAR } from './towerFar';
 import { Footing, FOOT as FOOTING, tilt, ownSlope } from './footing';
 import { beaconSolid } from './vehicles3d';
@@ -718,11 +720,11 @@ export class Possess {
       if (this.glow) this.glow.add(...at.map(([x, y], i): GlowLamp => ({ p: new THREE.Vector3(x * S, standH(g.map, x, y) + GLOW.post - 0.25, y * S), body: 'post', yaw: i * 2.4, flame: true, cone: true }))); else this.night?.addLamps(at);
     });
     void fortP.then(() => import('./blocks3d')).then((m) => {
-      if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y) }, this.touch || this.vm.quality === 'low');
+      if (!this.alive) return; this.wreck3 = new m.Blocks3d(g, scene, { occl: this.occl, bump: this.bump, phys: () => this.phys, far: () => this.farSh, ground: (x, y) => standH(g.map, x, y), eye: () => this.camera.position }, this.touch || this.vm.quality === 'low');
       for (const f of this.wreckQ.splice(0)) f(this.wreck3);
     }).catch((e) => console.warn('blocks', e));
     void fortP.then(() => Promise.all([import('./craters3d'), import('./tunnels3d')])).then(([m, tm]) => {
-      if (!this.alive) return; if (parked !== this) { setDents(g.map.id, this.dent); setBores(g.map.id, S, () => g.tunnels.list, g.tunnels.bodies); } this.holes3 = new m.Craters3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => [scene.getObjectByName('floor'), this.fineMesh], before: () => this.bores3?.close(), dug: (c, y) => { for (let i = 0; i < 5; i++) { const a = i * 1.26; this.burst(c.x * S + Math.cos(a) * c.r * 0.5, y + 0.4, c.y * S + Math.sin(a) * c.r * 0.5, 0x6b5238, this.touch ? 3 : 7, 1.6); } } }, this.touch || this.vm.quality === 'low');
+      if (!this.alive) return; if (parked !== this) { setDents(g.map.id, this.dent); setBores(g.map.id, S, () => g.tunnels.list, g.tunnels.bodies); } this.holes3 = new m.Craters3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => [scene.getObjectByName('floor'), this.fineMesh], before: () => this.bores3?.close(), under: (m) => this.bores3?.under(m) ?? [], dug: (c, y) => { for (let i = 0; i < 5; i++) { const a = i * 1.26; this.burst(c.x * S + Math.cos(a) * c.r * 0.5, y + 0.4, c.y * S + Math.sin(a) * c.r * 0.5, 0x6b5238, this.touch ? 3 : 7, 1.6); } } }, this.touch || this.vm.quality === 'low');
       const H3 = this.holes3; this.dugAt = tm.dug; this.bores3 = new tm.Tunnels3d(g, scene, { occl: this.occl, phys: () => this.phys, ground: () => H3.grounds(), collide: (q, at) => H3.collide(q, at), burst: (x, y, z) => { for (let i = 0; i < 6; i++) this.burst(x + Math.cos(i) * 1.2, y + 0.3, z + Math.sin(i) * 1.2, 0x6b5238, this.touch ? 3 : 8, 1.7); } }, this.touch || this.vm.quality === 'low');
     }).catch((e) => console.warn('craters', e));
     void fortP.finally(() => Promise.race([this.msReady, new Promise((r) => setTimeout(r, 4000))])).finally(() => { this.worldReady = true; }); // t171: the deploy curtain waits for the fort / island set
@@ -2599,7 +2601,7 @@ export class Possess {
     } finally { cull.restore(); }
     if (this.fineMesh && this.fineOk == null) this.checkFine(); this.drawn = true;
   }
-  private enemyCull = new EnemyCull();
+  private enemyCull = new EnemyCull(); private viewCull = new ViewCull(); private groundLod = new GroundLod();
   private enemySingle = new WeakMap<THREE.InstancedMesh, THREE.InstancedMesh[]>();
   private enemyEyeBodies = new WeakMap<THREE.InstancedMesh, THREE.InstancedMesh[]>();
   private eyeBody(eyes: THREE.InstancedMesh, near: THREE.InstancedMesh[], far: THREE.InstancedMesh[]) { let l = this.enemyEyeBodies.get(eyes); if (!l) { l = [...near, ...far]; this.enemyEyeBodies.set(eyes, l); } return l; }
@@ -2616,8 +2618,9 @@ export class Possess {
   }
   private introOver() { const q = this.intro; if (!q) return; this.intro = null; removeEventListener('pointerdown', q.end, true); this.root.classList.remove('intro'); dropIntro(); this.camera.fov = q.fov; this.camera.updateProjectionMatrix(); this.gun.visible = q.gun; }
   private drawView(dt: number) {
-    const r = this.renderer, c = this.camera;
-    if (this.gfx.on.mirror && this.gfx.on.water && this.ocean && this.composer) { this.seaMirror ??= new SeaMirror(this.ocean, this.gfx.preset === 'ultra' ? { scale: 0.6, every: 1 } : { scale: this.touch ? 0.3 : 0.4, every: this.touch ? 3 : 2 }); const m = this.seaMirror; this.perf.pass('sea mirror', () => m.update(r, this.scene, c)); } else if (this.seaMirror) { this.seaMirror.dispose(); this.seaMirror = null; } // t278
+    const r = this.renderer, c = this.camera; this.viewCull.update(this.scene, c, this.seaMirror ? this.ocean!.level : null, [this.grass, this.ocean]); this.groundLod.prepare(this.scene); // t290
+    if (this.gfx.on.mirror && this.gfx.on.water && this.ocean && this.composer) { this.seaMirror ??= new SeaMirror(this.ocean, this.gfx.preset === 'ultra' ? { scale: 0.6, every: 1 } : { scale: this.touch ? 0.3 : 0.4, every: this.touch ? 3 : 2 }); const m = this.seaMirror; this.groundLod.use('water', c); try { this.perf.pass('sea mirror', () => m.update(r, this.scene, c)); } finally { this.groundLod.restore(); } } else if (this.seaMirror) { this.seaMirror.dispose(); this.seaMirror = null; } // t278
+    this.groundLod.use('far', c); try {
     if (this.composer && this.bloom) {
       if (this.cine) this.cine.dof = this.intro ? 0.9 : this.canScope ? 0 : this.adsK * 0.7; // a scope's picture stays sharp from edge to edge
       // high quality: world + viewmodel render passes -> light bloom (off with '⚡ Reduce flashing') -> ACES/sRGB output
@@ -2627,6 +2630,7 @@ export class Possess {
       const bg = this.scene.background; this.scene.background = null;
       c.layers.set(1); r.autoClear = false; r.clearDepth(); r.render(this.scene, c); c.layers.set(0); this.scene.background = bg;
     }
+    } finally { this.groundLod.restore(); }
   }
   private tags: NameTags | null = null; private tops = new WeakMap<object, number>();
   /** t234: where a name floats over a body, in metres. Models are measured once. */
@@ -4144,7 +4148,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.(); });
     this.wormSwarm?.dispose(); this.wormKings?.dispose(); this.drakes3d?.dispose(); this.introOver(); this.armas?.dispose(); this.chupas?.dispose(); this.melee?.dispose();
     fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.air?.dispose(); this.air = null;
-    freeChunks(); stopMapSynth(this.msMine); this.seaMirror?.dispose(); this.seaMirror = null; this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.bores3?.dispose(); this.bores3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
+    freeChunks(); stopMapSynth(this.msMine); this.seaMirror?.dispose(); this.seaMirror = null; this.groundLod.dispose(); this.perf.dispose(); this.wreck3?.dispose(); this.wreck3 = null; this.bores3?.dispose(); this.bores3 = null; this.holes3?.dispose(); this.holes3 = null; this.wreckQ = []; this.phys?.dispose(); this.phys = null; this.ao?.dispose(); this.cine?.dispose(); this.cine = null; this.farSh?.dispose(); this.composer?.dispose(); this.envRT?.dispose(); this.fpLook?.dispose(); this.fpLook = null; this.ocean?.dispose(); this.ocean = null; this.spray?.dispose(); this.spray = null;
     this.openProps?.dispose(); this.openProps = null;
     this.fortTextures?.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
