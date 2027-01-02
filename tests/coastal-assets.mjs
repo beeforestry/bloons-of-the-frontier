@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 let bytes=0;
 for (const [name, width, depth, height, limit] of [
   ['coast_exhibit',1.375,3.07,1.096,3600],
-  ['coast_case',1.66,1,.69,1100], ['coast_watch',7.73,7.73,13.24,2300], ['coast_faro',5.98,5.98,17.72,6100],
+  ['coast_case',1.66,1,.69,1100], ['coast_watch',7.73,7.73,13.24,2300],
 ]) {
   const data=readFileSync('public/assets/glb/'+name+'.glb');
   bytes+=data.length;

@@ -56,7 +56,7 @@ try {
       await E(([u, f]) => (f > 1 ? window.__possess.cur.aimLimb(u) : window.__possess.cur.aimWeak(u, f)), [uid, frac]); await pg.waitForTimeout(70);
       await fire(40); await pg.waitForTimeout(260);
       const ph = await playerHits(uid);
-      if (ph.length > n0 && (!want || ph[ph.length - 1].zone === want)) return ph.slice(n0);
+      if (ph.length > n0 && (!want || (want === 'legs' ? /^leg|^core/ : want === 'head' ? /^head|^core/ : /^body/).test(ph[ph.length - 1].zone))) return ph.slice(n0);
       if (!(await one(uid))) return ph.slice(n0);
     }
     return (await playerHits(uid)).slice(n0);

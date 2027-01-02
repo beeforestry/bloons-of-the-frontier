@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { bossAt, type Beat, type BossAt, type BossFall, type FallKind, type P3 } from '../game/bossFall';
 import type { Vfx3D } from './vfx3d';
+import { leftIndex, lostNode } from './limbs3d';
 
 /** One mesh of it: where its points were (units of the death) and the two directions along its skin. */
 interface Skin { geo: THREE.BufferGeometry; mat: THREE.Material; rest: Float32Array; u: Float32Array; v: Float32Array; /** the next picture of it, being made: how far */ pos: Float32Array; nor: Float32Array; done: number; n: number; w: (p: P3, q: number) => void; shade: THREE.Material }
@@ -21,7 +22,7 @@ export class BossFalls3d {
   constructor(private scene: THREE.Scene, /** m per map px */ private S: number, private ground: (x: number, y: number) => number) {}
   /** False = nothing to bend (its model isn't here yet): it breaks as before. `k` = how large it is drawn; a blimp's `h` comes in as the height of its middle. */
   start(f: BossFall, tpl: THREE.Object3D, k: number): boolean {
-    const box = new THREE.Box3(), K = f.kind, [lo, hi] = (K.near ?? K).box, ms: THREE.Mesh[] = [], v = new THREE.Vector3(); tpl.updateMatrixWorld(true); tpl.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry?.getAttribute('position')) ms.push(m); }); if (!ms.length) return false;
+    const box = new THREE.Box3(), K = f.kind, [lo, hi] = (K.near ?? K).box, ms: THREE.Mesh[] = [], v = new THREE.Vector3(); tpl.updateMatrixWorld(true); tpl.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry?.getAttribute('position') && !(f.gone && lostNode(m, tpl, f.gone))) ms.push(m); }); if (!ms.length) return false;
     for (const m of ms) { const p = m.geometry.getAttribute('position'); for (let i = 0; i < p.count; i++) box.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)); }
     const d = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), r: P3 = [(hi[0] - lo[0]) / d.x, (hi[1] - lo[1]) / d.z, (hi[2] - lo[2]) / d.y]; // the two models of it aren't cut to quite the same measure
     const mid = Math.cbrt(r[0] * r[1] * r[2]), R = r.map((q) => Math.max(mid * 0.87, Math.min(mid * 1.15, q))) as P3, C: P3 = [(lo[0] + hi[0]) / 2 - c.x * R[0], (lo[1] + hi[1]) / 2 + c.z * R[1], K.air ? (lo[2] + hi[2]) / 2 - c.y * R[2] : lo[2] - box.min.y * R[2]];
@@ -34,7 +35,7 @@ export class BossFalls3d {
         for (const [o, t] of [[U, t1], [V, t2]] as const) { o[i * 3] = t.x * R[0] * EPS; o[i * 3 + 1] = -t.z * R[1] * EPS; o[i * 3 + 2] = t.y * R[2] * EPS; } pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; nor[i * 3] = n.x; nor[i * 3 + 1] = n.y; nor[i * 3 + 2] = n.z;
       }
       const geo = new THREE.BufferGeometry(); for (const a of ['uv', 'uv1', 'color']) { const q = m.geometry.getAttribute(a); if (q) geo.setAttribute(a, q.clone()); } geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('aP2', new THREE.BufferAttribute(pos.slice(), 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('aN2', new THREE.BufferAttribute(nor.slice(), 3).setUsage(THREE.DynamicDrawUsage));
-      const ix = m.geometry.index; if (K.tear == null) geo.setIndex(ix ? ix.clone() : null); else { const out: number[] = [], L = ix ? ix.count : cnt, at = (i: number) => (ix ? ix.getX(i) : i), on = Uint8Array.from({ length: cnt }, (_, i) => (side(K, rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]) ? 1 : 0)); for (let i = 0; i < L; i += 3) { const a = at(i), b = at(i + 1), e = at(i + 2); if (on[a] === on[b] && on[b] === on[e]) out.push(a, b, e); } geo.setIndex(out); }
+      const ix = leftIndex(m.geometry, f.gone) ?? m.geometry.index; if (K.tear == null) geo.setIndex(ix ? ix.clone() : null); else { const out: number[] = [], L = ix ? ix.count : cnt, at = (i: number) => (ix ? ix.getX(i) : i), on = Uint8Array.from({ length: cnt }, (_, i) => (side(K, rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]) ? 1 : 0)); for (let i = 0; i < L; i += 3) { const a = at(i), b = at(i + 1), e = at(i + 2); if (on[a] === on[b] && on[b] === on[e]) out.push(a, b, e); } geo.setIndex(out); }
       const src = Array.isArray(m.material) ? m.material[0] : m.material, mat = between(src.clone(), f3, 'bossfall'), cut = (src as THREE.MeshStandardMaterial).alphaTest > 0, shade = between(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, ...(cut ? { map: (src as THREE.MeshStandardMaterial).map, alphaTest: src.alphaTest } : {}) }), f3, 'bossfall-shade'); if (K.tear != null || K.air) mat.side = THREE.DoubleSide; // (one sees into it)
       const o = new THREE.Mesh(geo, mat); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.customDepthMaterial = shade; g.add(o); skins.push({ geo, mat, shade, rest, u: U, v: V, pos: new Float32Array(cnt * 3), nor: new Float32Array(cnt * 3), done: 0, n: cnt, w: K.near?.part?.test(m.name || m.parent?.name || '') ? K.near.partWarp! : (K.near ?? K).warp });
     }

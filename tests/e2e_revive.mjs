@@ -130,7 +130,7 @@ const parts = {
     await E(() => { const o = window.__overrun; o.addPoints(9000, 10); o.addPoints(9000, 11); o.ov.restT = 60; o.noBrains(false); });
     check(await sim(() => window.__overrun.state().players.filter((p) => p.bot).every((p) => p.perks.length + p.fp.length >= 2), 45), `AI squadmates buy at the stations (${await E(() => window.__overrun.brains().map((b) => b.bought.join(' ')).join(' / '))})`);
     // fall on the other side of the bastion: they walk there on the ramps
-    const far = await E(() => { const o = window.__overrun, m = o.ov.me.unit; o.teleport(2298, 2010); o.teleport(2470, 1905, 10); o.teleport(2470, 1890, 11); const d = Math.hypot(2470 - 2298, 1905 - 2010) * o.ov.S; o.killUnit(0); return d; });
+    const far = await E(() => { const o = window.__overrun, m = o.ov.me.unit; o.teleport(2204, 1948); o.teleport(2470, 1905, 10); o.teleport(2470, 1890, 11); const d = Math.hypot(2470 - 2298, 1905 - 2010) * o.ov.S; o.killUnit(0); return d; });
     check(await until(() => window.__overrun.ov.me.role === 'down' && window.__possess.cur?.spec), 'down on El Morro'); await pg.waitForTimeout(1200); await shot('morro_watching');
     check(await sim(() => window.__overrun.ov.me.role === 'survivor', 45), `revived from ${far.toFixed(0)} m away, across the bastion`);
     check(await until(() => !window.__possess.cur.spec && window.__possess.cur.obj === window.__overrun.ov.me.unit), 'back in your own shoes');

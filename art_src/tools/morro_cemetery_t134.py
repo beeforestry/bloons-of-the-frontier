@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 random.seed(134)
-im = np.asarray(Image.open('public/assets/maps/morro/ground.jpg').convert('RGB')).astype(np.float32)
+im = np.asarray(Image.open('public/assets/maps/morro/ground2.jpg').convert('RGB')).astype(np.float32)
 L = im.mean(2); sat = im.max(2) - im.min(2); green = im[:, :, 1] - (im[:, :, 0] + im[:, :, 2]) / 2
 CX, CY, PLAZA = 253, 2730, 132           # chapel + its round plaza (map px)
 A, B = (700, 2777), (413, 2930)          # diagonal boundary wall (SE)

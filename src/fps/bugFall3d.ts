@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { BUG_FALL, BUG_FRAMES, bugAt, type BugBeat, type BugFall, type P3 } from '../game/bugFall';
 import { between } from './bossFall3d';
 import type { Vfx3D } from './vfx3d';
+import { leftIndex } from './limbs3d';
 
-interface Kind { /** the pictures: one geometry from each to the next */ geos: THREE.BufferGeometry[]; rest: Float32Array; u: Float32Array; v: Float32Array; n: number; pos: Float32Array[]; nor: Float32Array[]; /** points done, all pictures together */ done: number; s: P3; c: P3; src: THREE.BufferGeometry; mat: THREE.Material; tall: number; free: Body[] }
+interface Kind { /** the pictures: one geometry from each to the next */ geos: THREE.BufferGeometry[]; /** t293: the same without what was shot off: gone x 16 + which */ bare: Map<number, THREE.BufferGeometry>; rest: Float32Array; u: Float32Array; v: Float32Array; n: number; pos: Float32Array[]; nor: Float32Array[]; /** points done, all pictures together */ done: number; s: P3; c: P3; src: THREE.BufferGeometry; mat: THREE.Material; tall: number; free: Body[] }
 interface Body { m: THREE.Mesh; f: { value: number }; id: string }
 const EPS = 0.02;
 
@@ -23,7 +24,7 @@ export class BugFalls3d {
       for (const [o, t] of [[U, t1], [V, t2]] as const) { o[i * 3] = t.x * R[0] * EPS; o[i * 3 + 1] = -t.z * R[1] * EPS; o[i * 3 + 2] = t.y * R[2] * EPS; }
     }
     const mat = new THREE.MeshStandardMaterial({ map: u.map, normalMap: u.relief ?? null, roughnessMap: u.orm ?? null, metalnessMap: u.orm ?? null, emissiveMap: null, roughness: u.orm ? 1 : 0.55, metalness: u.orm ? 1 : 0, side: u.both ? THREE.DoubleSide : THREE.FrontSide }); mat.envMapIntensity = 0.85; mat.name = 'bugfall'; // (whatever glowed on it has gone out)
-    this.kinds.set(id, { geos: [], rest, u: U, v: V, n, pos: Array.from({ length: BUG_FRAMES }, () => new Float32Array(n * 3)), nor: Array.from({ length: BUG_FRAMES }, () => new Float32Array(n * 3)), done: 0, s: [1 / R[0], 1 / R[1], 1 / R[2]], c: C, src: geo, mat, tall: d.y, free: [] });
+    this.kinds.set(id, { geos: [], bare: new Map(), rest, u: U, v: V, n, pos: Array.from({ length: BUG_FRAMES }, () => new Float32Array(n * 3)), nor: Array.from({ length: BUG_FRAMES }, () => new Float32Array(n * 3)), done: 0, s: [1 / R[0], 1 / R[1], 1 / R[2]], c: C, src: geo, mat, tall: d.y, free: [] });
   }
   /** Some more of the pictures, `ms` milliseconds at most. */
   prepare(ms: number) {
@@ -52,9 +53,12 @@ export class BugFalls3d {
     if (!b) { const v = { value: 0 }, mat = between(K.mat.clone(), v, 'bossfall'), m = new THREE.Mesh(K.geos[0], mat); m.name = 'bugfall'; m.castShadow = this.shadows; m.receiveShadow = true; m.rotation.order = 'YZX'; if (this.shadows) m.customDepthMaterial = between(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), v, 'bossfall-shade'); b = { m, f: v, id: f.id }; }
     b.m.scale.setScalar(k); (b.m.material as THREE.MeshStandardMaterial).color.setHex(f.burn ? 0x4a3a30 : 0xffffff); this.scene.add(b.m); this.live.set(f.seq, { f, b }); this.place(f, b); return true;
   }
+  private bare(K: Kind, i: number, gone: number): THREE.BufferGeometry {
+    const ix = leftIndex(K.src, gone); if (!ix) return K.geos[i]; const key = gone * 16 + i, old = K.bare.get(key); if (old) return old; const s = K.geos[i], g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(s.attributes)) g.setAttribute(k, a); g.setIndex(ix); g.boundingSphere = s.boundingSphere; K.bare.set(key, g); return g;
+  }
   private place(f: BugFall, b: Body) {
     const K = this.kinds.get(f.id)!, p = bugAt(f), q = Math.max(0, p.q) * (BUG_FRAMES - 1), i = Math.min(BUG_FRAMES - 2, Math.floor(q)), u = b.m.scale.x * K.s[0], d = p.run * u, x = f.x * this.S + Math.cos(f.a) * d + f.dx * d * 0.3, z = f.y * this.S + Math.sin(f.a) * d + f.dy * d * 0.3;
-    b.m.geometry = K.geos[i]; b.f.value = q - i; b.m.rotation.set(0, -f.a, 0); b.m.position.set(x, this.ground(x / this.S, z / this.S) + K.c[2] * K.s[2] * b.m.scale.x - (1 - p.k) * K.tall * b.m.scale.x * 0.8, z);
+    b.m.geometry = f.gone ? this.bare(K, i, f.gone) : K.geos[i]; b.f.value = q - i; b.m.rotation.set(0, -f.a, 0); b.m.position.set(x, this.ground(x / this.S, z / this.S) + K.c[2] * K.s[2] * b.m.scale.x - (1 - p.k) * K.tall * b.m.scale.x * 0.8, z);
   }
   sync(list: readonly BugFall[]) { for (const [id, o] of this.live) if (!list.includes(o.f)) { this.scene.remove(o.b.m); this.kinds.get(o.b.id)?.free.push(o.b); this.live.delete(id); } else this.place(o.f, o.b); }
   /** Where a beat of it happens, and how wide it is (m). */
@@ -62,7 +66,7 @@ export class BugFalls3d {
   get n() { return this.live.size; }
   /** For the patches of dark under them on phones (mobShade.ts): where, which way, how long and wide (m). */
   *shades(): Iterable<{ x: number; z: number; ang: number; hl: number; hw: number }> { for (const { f, b } of this.live.values()) { const p = b.m.position, k = b.m.scale.x * bugAt(f).k; if (k > 0.1) yield { x: p.x, z: p.z, ang: f.a, hl: 0.72 * k, hw: 0.6 * k }; } }
-  private forget(K: Kind) { for (const [id, o] of this.live) if (this.kinds.get(o.b.id) === K) { this.scene.remove(o.b.m); K.free.push(o.b); this.live.delete(id); } for (const g of K.geos) g.dispose(); for (const b of K.free) { (b.m.material as THREE.Material).dispose(); b.m.customDepthMaterial?.dispose(); } K.mat.dispose(); }
+  private forget(K: Kind) { for (const [id, o] of this.live) if (this.kinds.get(o.b.id) === K) { this.scene.remove(o.b.m); K.free.push(o.b); this.live.delete(id); } for (const g of [...K.geos, ...K.bare.values()]) g.dispose(); for (const b of K.free) { (b.m.material as THREE.Material).dispose(); b.m.customDepthMaterial?.dispose(); } K.mat.dispose(); }
   dispose() { for (const K of [...this.kinds.values()]) this.forget(K); this.kinds.clear(); }
 }
 /** What flies off it at one of its moments. */

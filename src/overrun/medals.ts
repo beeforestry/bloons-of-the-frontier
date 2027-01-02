@@ -79,7 +79,7 @@ export class Medals {
     if (!mine || p.role !== 'survivor' || g.time - (this.byReward.get(e) ?? -9) < 0.05) return;
     const u = p.unit; r.streak++; r.best = Math.max(r.best, r.streak);
     r.chain = r.chainT > 0 ? r.chain + 1 : 1; r.chainT = STREAK.chain; if (r.chain > 1) this.award(p, CHAIN[Math.min(3, r.chain - 2)]);
-    if (e.wsLast === 'crit') this.award(p, 'weak');
+    if ((e.wsLast === 'crit' || e.wsLast === 'head')) this.award(p, 'weak');
     if (e.ov.brute) this.award(p, 'slayer');
     if (e.turnedBy >= 0) this.award(p, 'traitor');
     if (u && !e.ov.brute) {
