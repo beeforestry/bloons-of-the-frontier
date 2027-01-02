@@ -9,13 +9,13 @@ const TAU = Math.PI * 2, KINDS = 4, PX = 168, { sin, cos, min, max } = Math;
 type See = (x: number, y: number, pad?: number) => boolean;
 function dice(n: number) { let s = n * 9301 + 49297; return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); }
 /** Heaps of broken earth, each with its shadow (art_src/topdown/heap.py): four in one picture, fetched when the first Changa shows up. The sun stays where it is: they are mirrored or swapped, never turned. */
-function heap(c: CanvasRenderingContext2D, n: number, s: number) { const im = lazyImg('top/dig_heaps'); if (!im) return; c.drawImage(im, ((n % KINDS) + KINDS) % KINDS * PX, 0, PX, PX, -s, -s, s * 2, s * 2); }
+function heap(c: CanvasRenderingContext2D, n: number, s: number) { const im = lazyImg('dig_heaps'); if (!im) return; c.drawImage(im, ((n % KINDS) + KINDS) % KINDS * PX, 0, PX, PX, -s, -s, s * 2, s * 2); }
 /** Under everybody's feet: old heaps, and where the ground opens. `k` = how large things stand on the map. */
 export function digGround(c: CanvasRenderingContext2D, g: Game, see: See, k: number) {
   for (const h of g.diggers.heaps) {
     const t = g.time - h.at; if (t < 0 || !see(h.x, h.y, 40)) continue; const up = min(1, t / 0.16), left = min(1, (DIG.last - t) / 1.6), s = (30 * h.k * k * (0.55 + 0.45 * up) * (1 - 0.12 * min(1, t / DIG.last))); c.save(); c.globalAlpha = max(0, left) * 0.96; c.translate(h.x, h.y); c.rotate(((h.n * 2.4) % 0.7) - 0.35); heap(c, h.n * 3 + (h.n >> 2), s * 1.25); c.restore();
   }
-  for (const e of g.enemies) { if (e.data.digger) lazyImg('top/dig_heaps'); const m = e.alive ? g.diggers.mark(e) : null; if (m && see(m.x, m.y, 90)) cracks(c, g, e, m, k); }
+  for (const e of g.enemies) { if (e.data.digger) lazyImg('dig_heaps'); const m = e.alive ? g.diggers.mark(e) : null; if (m && see(m.x, m.y, 90)) cracks(c, g, e, m, k); }
 }
 function cracks(c: CanvasRenderingContext2D, g: Game, e: Enemy, m: { x: number; y: number; r: number; k: number; now: boolean }, k: number) {
   const r = max(30 * k, m.r), q = m.now ? 0.45 + 0.55 * m.k : 0.4, n = 9, shake = m.now && !g.reduceFlash ? 1.3 * m.k : 0; c.save(); c.translate(m.x + sin(g.time * 61) * shake, m.y + cos(g.time * 53) * shake); c.scale(1, 0.94); c.lineJoin = c.lineCap = 'round';

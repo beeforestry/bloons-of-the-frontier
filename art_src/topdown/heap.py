@@ -1,4 +1,4 @@
-"""Heaps of freshly broken earth, seen as the map sees everything (t300, src/render/digFx.ts): python heap.py out.webp   -> four of them side by side, each with its shadow. Original work."""
+"""Heaps of freshly broken earth, seen as the map sees everything (t300, src/render/digFx.ts): python heap.py public/assets/v3/dig_heaps.webp   -> four of them side by side, each with its shadow. Original work."""
 import sys, os, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'glb_bulwark'))
 import numpy as np
 from topcam import *
