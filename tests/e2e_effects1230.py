@@ -315,9 +315,9 @@ with sync_playwright() as p:
     reduced=E("""() => {
       const P=__possess.cur,V=P.vfx;
       window.__vfxUpdate(0,P.camera);
-      return ['pieceB','popB','muzzleB','tracerB'].reduce((o,k)=>{o[k]=V[k].mesh.material.uniforms.uDim.value;return o;},{});
+      return ['soft','sharp','ground'].reduce((o,k)=>{o[k]=V[k].mesh.material.uniforms.uDim.value;return o;},{}); // t292: every glowing thing is dimmed in the one shader
     }""")
-    check(reduced['muzzleB']<.6 and reduced['tracerB']<.6 and reduced['popB']<.6,prefix+': first-person Reduce flashing '+str(reduced))
+    check(max(reduced.values())<.6,prefix+': first-person Reduce flashing '+str(reduced))
 
     lim=E("""() => {
       const P=__possess.cur,V=P.vfx,g=__game.g,q=window.__target,S=g.map.mpp||.05;

@@ -169,13 +169,13 @@ with sync_playwright() as p:
     reduced = E("""() => {
       const P=__possess.cur,V=P.vfx,g=__game.g;
       window.__vfxUpdate(0,P.camera);
-      const dims=V.group.children.filter(m=>m.material && m.material.uniforms).map(m=>m.material.uniforms.uDim.value);
+      const dims=[V.soft,V.sharp,V.ground].map(b=>b.mesh.material.uniforms.uDim.value); // t292: every glowing thing is dimmed in the one shader
       const a=P.camera.position.clone();a.y-=0.5;
       V.sparks(a,a.clone().set(0,1,0),a.clone().set(0,-0.2,-1).normalize(),0.5);
       return {dims,sparks:V.stats.sparks};
     }""")
     print('  reduced', reduced, flush=True)
-    check(reduced['dims'][0] == 1 and all(0 < d < 1 for d in reduced['dims'][1:]), prefix + ': first-person effects dim with Reduce flashing')
+    check(all(0 < d < 1 for d in reduced['dims']), prefix + ': first-person effects dim with Reduce flashing')
     check(reduced['sparks'] > 0, prefix + ': impact sparks')
 
     lim = E("""() => {
