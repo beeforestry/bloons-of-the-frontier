@@ -2215,6 +2215,8 @@ export class Possess {
       const h = set.hit(this.footO.set(x0 * S, h0 + up, y0 * S), this.footD.set(ux * room, rise, uy * room).normalize(), far * Math.hypot(1, rise / room), 0);
       return !!h && !h.back && Math.abs(h.normal.y) <= 0.5 && !(h.normal.y < -0.08 && h1 < h0 - 0.5 && standH(m, x0 - ux * 0.35 / mpp, y0 - uy * 0.35 / mpp) > h0 + 0.25); // t209: hanging on a battered face with the wall leaning over you: you may always drop off it (t211: but from level ground a leaning parapet holds)
     };
+    // El Morro: don't step into the inside of a wall or a floor slab (a spot whose eye height is under the back of a surface)
+    if (morro && this.fort && this.insideSolid(x1, y1) && !this.insideSolid(x0, y0)) return true;
     const far = room + (off && !this.inVehicle ? FOOT.beyond : 0), hip = wall(this.occl, FOOT.rays[0], far);
     if (hop ? hip && wall(this.occl, FOOT.rays[1], far) : hip || wall(this.occl, FOOT.rays[1], far)) return true;
     return this.bump.count > 0 && (wall(this.bump, FOOT.low, room) || wall(this.bump, FOOT.rays[0], room) || wall(this.bump, FOOT.rays[1], room));
@@ -2268,7 +2270,47 @@ export class Possess {
     const o = this.obj; if (this.g.paused || !this.fort || !(o instanceof Unit) || o.dropT > 0) return;
     if (!this.landed) { this.landed = true; this.unstick(); }
     if (!push || Math.hypot(o.x - this.pushX, o.y - this.pushY) * S > 0.6) { this.pushT = 0; this.pushX = o.x; this.pushY = o.y; return; }
-    if ((this.pushT += dt) > 1) { this.pushT = -2; this.unstick(); }
+    if ((this.pushT += dt) > 1) { this.pushT = -2; const r0 = this.rescues; this.unstick(); if (this.rescues === r0 && this.g.map.id === 'morro') this.freeStuck(); }
+  }
+  private inO = new THREE.Vector3(); private inD = new THREE.Vector3(0, 1, 0);
+  /** El Morro: is a body standing at (x, y) inside a wall or under a floor slab? Looking straight up from eye height, the first
+   *  surface is then seen from behind. Ceilings you walk under (sally port, tunnels) are seen from the front. */
+  insideSolid(x: number, y: number): boolean {
+    if (this.g.map.id !== 'morro' || !this.fort || this.occl.pending) return false;
+    const h = standH(this.g.map, x, y);
+    const u = this.occl.hit(this.inO.set(x * S, h + 1.5, y * S), this.inD, 30, 0);
+    return !!u && !!u.back;
+  }
+  private inT = 0; safeMoves = 0;
+  /** Stuck for more than a second where the pit check found nothing to do (boxed in by drawn walls on every side): step to the
+   *  nearest spot you can walk away from, if there is one within 6 m and no way out from here. */
+  private freeStuck() {
+    const o = this.obj; if (!(o instanceof Unit) || !this.fort) return;
+    const mpp = this.g.map.mpp ?? 0.05;
+    let free = 0; for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; if (!this.footBlocked(o.x, o.y, o.x + Math.cos(a) * 0.5 / mpp, o.y + Math.sin(a) * 0.5 / mpp)) free++; }
+    if (free > 0) return; // can still walk somewhere: not boxed in
+    for (let r = 0.75; r <= 6; r += 0.75) for (let k = 0, n = Math.ceil(r * 8); k < n; k++) {
+      const a = (k / n) * Math.PI * 2, x = o.x + Math.cos(a) * r / mpp, y = o.y + Math.sin(a) * r / mpp;
+      if (!this.g.walkable(x, y) || this.g.isWaterAt(x, y) || this.insideSolid(x, y) || this.pit(x, y)) continue;
+      let f = 0; for (let q = 0; q < 8; q++) { const b = (q / 8) * Math.PI * 2; if (!this.footBlocked(x, y, x + Math.cos(b) * 0.5 / mpp, y + Math.sin(b) * 0.5 / mpp)) f++; }
+      if (f < 2) continue;
+      o.x = x; o.y = y; this.safeMoves++; this.rescues++; return;
+    }
+  }
+  /** Safety net: inside a wall or under a floor slab for more than a second: step to the nearest good standing spot. */
+  private watchInside(dt: number) {
+    const o = this.obj; if (this.g.paused || !this.fort || this.g.map.id !== 'morro' || !(o instanceof Unit) || o.dropT > 0 || this.spec) return;
+    const bad = this.insideSolid(o.x, o.y);
+    if (!bad) { this.inT = 0; return; }
+    if ((this.inT += dt) < 1) return;
+    this.inT = 0;
+    const mpp = this.g.map.mpp ?? 0.05;
+    for (let r = 0.5; r <= 8; r += 0.5) for (let k = 0, n = Math.ceil(r * 8); k < n; k++) {
+      const a = (k / n) * Math.PI * 2, x = o.x + Math.cos(a) * r / mpp, y = o.y + Math.sin(a) * r / mpp;
+      if (!this.g.walkable(x, y) || this.g.isWaterAt(x, y) || this.insideSolid(x, y)) continue;
+      if (this.pit(x, y)) continue; // still a pocket with no way out
+      o.x = x; o.y = y; this.safeMoves++; this.rescues++; return;
+    }
   }
   private footO = new THREE.Vector3(); private footD = new THREE.Vector3();
   /** Isla de Cabras: on or around the little fort (its walls are 4-7 m high). */
@@ -2933,7 +2975,7 @@ export class Possess {
       const cp = Math.cos(this.pitch), up = (this.keys.has(' ') ? 1 : 0) - (this.keys.has('c') || this.keys.has('control') ? 1 : 0);
       wish[0] = fwx * fx * cp + rx * sx; wish[1] = fwz * fx * cp + rz * sx; mz = Math.max(-1, Math.min(1, Math.sin(this.pitch) * fx + up));
     }
-    this.watchStuck(dt, Math.abs(fx) + Math.abs(sx) > 0.3);
+    this.watchStuck(dt, Math.abs(fx) + Math.abs(sx) > 0.3); this.watchInside(dt);
     if (this.third) { if (this.firing || this.padFire || this.abN + this.ab2N + this.ab3N !== this.faceN) { this.faceN = this.abN + this.ab2N + this.ab3N; this.faceT = this.obj.data.id === 'boss_dreadnought' ? 1.3 : 0.9; } this.faceT -= dt; this.bodyAng = this.faceT <= 0 && Math.abs(wish[0]) + Math.abs(wish[1]) > 0.1 ? Math.atan2(wish[1], wish[0]) : aim; } // it turns the way it walks, and to where you aim when it strikes
     const sprinting = this.sprint && this.canRun && fx > 0.3 && this.adsK < 0.2;
     // trigger while sprinting: drop out of the sprint first (the shot comes once the gun is back up)
