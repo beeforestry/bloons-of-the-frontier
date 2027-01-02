@@ -679,7 +679,7 @@ export class Possess {
       rot.querySelector('button')!.onclick = (e) => { e.stopPropagation(); void import('../ui/BugReport').then((m) => m.openBugReport()); }; // t199: the card covers the 🐞 button
       this.root.appendChild(rot);
     }
-    this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch, powerPreference: 'high-performance', preserveDrawingBuffer: navigator.webdriver === true }); // t297: keeping the finished picture costs a full-screen copy every frame, and phones most of all. Only the browser tests read it back; a bug report's picture draws the view once more (`redraw`)
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.touch && !this.postOn /* (then only the finished picture lands here, and its edges were smoothed before) */, powerPreference: 'high-performance', preserveDrawingBuffer: navigator.webdriver === true }); // t297: keeping the finished picture costs a full-screen copy every frame, and phones most of all. Only the browser tests read it back; a bug report's picture draws the view once more (`redraw`)
     (this.renderer.domElement as HTMLCanvasElement & { redraw?: () => void }).redraw = () => { if (this.alive && this.drawn && !this.ctxLost) this.drawView(0); };
     // GMMG-49: in production don't ask the driver for every program's info log on its first use (it waits for the compile and froze
     // frames for seconds when the day/night change brought new programs). Kept in dev, or with ?shaderlog.
@@ -2522,8 +2522,9 @@ export class Possess {
       bd = 0;
     } else for (const e of this.g.enemies) if (e.alive && (e.hunt || e.blockedBy === o)) { const dd = Math.hypot(e.x - o.x, e.y - o.y); if (dd < bd) { bd = dd; best = e; } }
     if (!best || bd * S > 14) return;
+    const ang = Math.atan2(best.y - o.y, best.x - o.x), same = this.ddirs.find((d) => Math.cos(d.ang - ang) > 0.94) ?? (this.ddirs.length >= 6 ? this.ddirs[0] : null); if (same) { same.ang = ang; same.t = 1.4; return; } // t297: a pack biting from one side is one arc, not one more for every bite
     const el = document.createElement('div'); el.className = 'ps-dd'; this.el.ddir?.appendChild(el);
-    this.ddirs.push({ el, ang: Math.atan2(best.y - o.y, best.x - o.x), t: 1.4 });
+    this.ddirs.push({ el, ang, t: 1.4 });
   }
   private hurtHud(dt: number) {
     const o = this.obj, frac = o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac;
@@ -2697,7 +2698,8 @@ export class Possess {
   }
   readonly gfx = resolveGfx(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); private perf!: Perf; private prMax = 1; private showPerf = !!readGfx().perf;
   /** t248: anything that needs the picture after it is drawn (ambient occlusion, bloom, lens). */
-  private get post() { const o = this.gfx.on; return this.vm.quality !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.mist || o.ssr || o.dof || o.motion); }
+  private get post() { return this.vm.quality !== 'low' && this.postOn; }
+  private get postOn() { const o = this.gfx.on; return this.gfx.tier !== 'low' && (o.ao || o.bloom || o.lens || o.rays || o.mist || o.ssr || o.dof || o.motion); }
   private get fewFx() { return this.touch || !this.gfx.on.particles; }
   /** t248 the Graphics menu; what changed there needs a fresh world. */
   private graphics = () => openGraphics(() => { this.showPerf = !!readGfx().perf; if (JSON.stringify(resolveGfx(this.touch)) === JSON.stringify(this.gfx)) return; const again = this.host.again; if (this.g.paused) this.setPause(false); this.exit(undefined, true); again?.(); });
@@ -2938,7 +2940,7 @@ export class Possess {
     }
     if (this.fps < 45) this.slow++; else this.slow = Math.max(0, this.slow - 1);
     const lo = Math.min(0.6, this.prMax), least = !this.gfx.on.dynres || this.pr <= lo + 0.001; // (t296: effects go only once fewer pixels did not help)
-    if (least && !this.pinQ && this.slow >= 3 && this.fps < 24 && this.vm.quality !== 'low') { if (this.composer) this.dropPost(); else this.dropToLow(); this.slow = 0; return; }
+    if (least && !this.pinQ && this.slow >= 3 && this.fps < (this.composer ? 38 : 24) /* (t297: a laptop used to stay at 25 to 37 frames with every effect on and the picture already at its coarsest) */ && this.vm.quality !== 'low') { if (this.composer) this.dropPost(); else this.dropToLow(); this.slow = 0; return; }
     // t248 dynamic resolution: 10 % steps down when slow, 6 % back up after a steady while; a step up that didn't hold makes the next try wait longer
     if (!this.gfx.on.dynres) return;
     if (this.slow >= 3 && this.pr > lo) { if (performance.now() - this.upAt < 6000) this.upWait = Math.min(240, this.upWait * 2); this.setScale(Math.max(lo, this.pr * (this.fps < 24 ? 0.8 : 0.9))); this.slow = this.fast = 0; }
@@ -4193,9 +4195,10 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     }
     this.tubeHud(o);
     this.waveButton(dt);
-    this.el.wave.textContent = w.freeplay ? `${w.current} (free)` : `${w.current}/${w.total}`;
-    this.el.hq.textContent = String(Math.ceil(g.hq.health.hp)); this.el.hqb.style.width = `${Math.max(0, g.hq.health.frac) * 100}%`;
-    this.el.cash.textContent = String(Math.floor(g.res.credits)); this.el.hits.textContent = String(this.hits);
+    const say = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; }, hqw = `${(Math.max(0, g.hq.health.frac) * 100).toFixed(1)}%`; // t297: the same words written again cost a new layout of the page on every frame
+    say(this.el.wave, w.freeplay ? `${w.current} (free)` : `${w.current}/${w.total}`);
+    say(this.el.hq, String(Math.ceil(g.hq.health.hp))); if (this.el.hqb.style.width !== hqw) this.el.hqb.style.width = hqw;
+    say(this.el.cash, String(Math.floor(g.res.credits))); say(this.el.hits, String(this.hits));
     const hpFrac = Math.max(0, o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac);
     this.el.hp.style.width = `${hpFrac * 100}%`;
     this.hudHp(Math.ceil(o instanceof Enemy ? o.hp : o.health.hp), hpFrac);

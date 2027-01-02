@@ -4,7 +4,7 @@
 
 /* ---- top HUD chips: glass pills, tabular numbers, the timer set in the display face */
 .ov-hud { top: max(8px, env(safe-area-inset-top)); animation: bf-in-up var(--t-slow) var(--ease-out) both; }
-.ov-chip { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line); box-shadow: var(--shadow-1);
+.ov-chip { background: var(--plate); border: 1px solid var(--line); box-shadow: var(--shadow-1);
   font: 600 var(--fs-md)/1.4 var(--font-ui); color: var(--text); padding: 4px 12px; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
 .ov-chip b { display: inline-block; font-weight: 800; min-width: 1ch; text-align: center; }
 .ov-chip b.tick { animation: bf-tick .32s var(--ease-spring); }
@@ -15,16 +15,16 @@
 
 /* ---- kill feed, prompts, popups */
 .ov-feed { right: max(12px, env(safe-area-inset-right)); }
-.ov-feed div { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line); border-radius: var(--r-sm);
+.ov-feed div { background: var(--plate); border: 1px solid var(--line); border-radius: var(--r-sm);
   font: 550 var(--fs-sm)/1.4 var(--font-ui); color: var(--text); animation: bf-in-up var(--t-med) var(--ease-out) both; }
-.ov-prompt { background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line-strong); border-radius: var(--r-md);
+.ov-prompt { background: var(--glass-strong); border: 1px solid var(--line-strong); border-radius: var(--r-md);
   box-shadow: var(--shadow-1); font: 550 var(--fs-md)/1.45 var(--font-ui); color: var(--text); animation: bf-in-up var(--t-med) var(--ease-out) both; }
 .ov-prompt kbd { border-radius: 5px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .25); font-family: var(--font-ui); }
-.ov-event b { background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); font-family: var(--font-ui); letter-spacing: .03em; }
+.ov-event b { background: var(--glass-strong); font-family: var(--font-ui); letter-spacing: .03em; }
 .ov-perks span { background: var(--glass-strong); border-radius: var(--r-sm); }
 
 /* ---- tactical-map shop */
-.ov-shop { background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+.ov-shop { background: var(--glass-strong); border: 1px solid var(--line-strong); border-radius: var(--r-lg);
   box-shadow: var(--shadow-2); padding: var(--sp-2) var(--sp-3) var(--sp-3); font-family: var(--font-ui); animation: bf-in-up var(--t-med) var(--ease-out) both; }
 .ov-shop-h { font-size: var(--fs-md); } .ov-shop-hint { color: var(--text-dim); opacity: 1; }
 .ov-buy { background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: var(--r-md); font-family: var(--font-ui);

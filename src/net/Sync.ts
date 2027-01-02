@@ -94,7 +94,7 @@ export class Sync {
   waveCountdown = 0;
   /** t107: last death-event seq already shipped in a snapshot. */
   private deSent = 0;
-  private snapT = 0;
+  private snapT = 0; private heldT = 0;
   private gOrig: Record<string, (...a: unknown[]) => unknown> = {};
   /** Client: host uid -> local object, and back. */
   private h2l = new Map<number, object>();
@@ -503,7 +503,8 @@ export class Sync {
       else { this.waveCountdown -= scaled; if (this.waveCountdown <= 0) { this.waveCountdown = this.settings.waveTimer; this.exec(this.localPid, 'waves.start', [g]); } }
     }
     this.snapT -= dt;
-    if (this.snapT <= 0 && this.net.conns.size) { this.snapT = 1 / (this.net.conns.size > 3 ? SNAP_HZ_BIG : SNAP_HZ); this.broadcastSnap(); }
+    if (this.snapT <= 0 && this.net.conns.size && this.net.clogged?.() && (this.heldT += dt) < 0.4) return; // t297: a friend's line is still busy with the last ones: one fresh state a moment later, not a growing queue of old ones
+    if (this.snapT <= 0 && this.net.conns.size) { this.heldT = 0; this.snapT = 1 / (this.net.conns.size > 3 ? SNAP_HZ_BIG : SNAP_HZ); this.broadcastSnap(); }
   }
   private r1 = (n: number) => Math.round(n * 10) / 10;
   /** t258: a big base is hundreds of rows, 15 times a second to every guest. Over 80 towers the whole list goes once a second or when one
