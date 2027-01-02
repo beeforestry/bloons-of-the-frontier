@@ -24,6 +24,14 @@ def grip(at, d, up, m, open_=False):
         if open_: b.chain([r, r + d * k * 0.55 + s * q * 0.5, r + d * k + s * q * 1.1 - up * 0.04], [0.038, 0.034, 0.028], 'hand', 2)
         else: b.chain([r, r + d * k * 0.45 - up * 0.05, r + d * k * 0.35 - up * 0.17, r + d * 0.02 - up * 0.15], [0.040, 0.037, 0.034, 0.028], 'hand', 2)
     b.chain([V(at) - s * 0.09 - d * 0.02, V(at) - s * 0.16 + d * 0.09 - up * 0.05, V(at) - s * 0.08 + d * 0.17 - up * 0.10], [0.045, 0.040, 0.030], 'hand', 2); return melt(b.pieces(), m, 0.022, 3, 'hand')
+# a raised hand with a dart between the thumb and the first two fingertips: joints from the wrist out, from the pinch (src/fps/handPoses.ts 'dart.pinch', x ahead, y left, z up)
+PINCH = [[(-.170, -.107, -.298), (-.153, -.020, -.185), (-.082, -.003, -.125), (-.019, .026, -.056), (.023, .040, -.030)], [(-.170, -.107, -.298), (-.177, -.059, -.036), (-.079, -.057, .052), (-.017, -.027, .046), (.038, -.008, .040)], [(-.170, -.107, -.298), (-.163, -.123, -.033), (-.045, -.076, .030), (.027, -.046, .040), (.078, -.020, .036)], [(-.170, -.107, -.298), (-.129, -.167, -.057), (-.024, -.119, -.013), (.022, -.071, -.062), (.033, -.040, -.108)], [(-.170, -.107, -.298), (-.089, -.201, -.092), (-.010, -.150, -.059), (.018, -.112, -.105), (.017, -.080, -.150)]]
+WRIST = V(PINCH[0][0])
+def pinch(at, yaw, m):
+    """The hand of whoever is about to throw a dart; the dart goes through `at`."""
+    b = Body(); p = lambda q: V(at) + rz(q, yaw)
+    for i, c in enumerate(PINCH): b.chain([p(q) for q in c], [0.070] + ([0.058, 0.046, 0.040, 0.034] if i == 0 else [0.050, 0.040, 0.036, 0.030]), 'hand', 2)
+    b.ball(p((-.150, -.120, -.150)), (0.055, 0.105, 0.125), 'hand'); return melt(b.pieces(), m, 0.016, 2, 'hand')
 def monkey(r, fur_=None, seed=1, dens=1.0, bald=(), avoid=lambda: (), fat=1.0, length=1.0, dress=None):
     """bald = body regions under clothes. dress(b) is called with the bare body so clothes can be cut from it; what it returns keeps the hair in."""
     F = {k: np.array(lin(v)[:3]) for k, v in {**FUR, **(fur_ or {})}.items()}; b = Body(); SK = flesh('skin', '#a37d60'); SD = flesh('skindark', '#4a362a')
