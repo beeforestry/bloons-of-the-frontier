@@ -95,7 +95,7 @@ import { osmBuildings, type OsmSet } from './osmBuildings';
 import { BAY_LIGHT, CANUELO, loadCabras, cabrasH, cabrasSet, distantMorro, CABRAS, type CabrasGrid, type CabrasSet } from './cabras3d';
 import { BOARD_M, TOWER_SOLID_M, buildingHalf } from '../game/Game';
 import { bulwark, driveBulwark, type BulwarkRig } from './bulwark3d';
-import { driveTidebreaker, tidebreaker } from './tidebreaker3d';
+import { deckNuke, driveTidebreaker, tidebreaker } from './tidebreaker3d';
 import { tank, heli, beacon, prop, gun, gunFor } from './military';
 import { enemySpriteTex, ENEMY_GLB, CENTRED_GLB } from './enemies3d';
 import { WormSwarm3D } from './wormSwarm';
@@ -295,8 +295,8 @@ function markTexture(color: string, glyph: string): THREE.CanvasTexture {
 function fusedGroup(r: number, color = '#ffd84a', glyph?: string): THREE.Group {
   const gr = new THREE.Group(), gold = new THREE.Color(color).getHex();
   const mat = (o: number) => new THREE.MeshBasicMaterial({ color: gold, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  const r1 = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.05, 6, 48), mat(0.9)); r1.rotation.x = -Math.PI / 2;
-  const r2 = new THREE.Mesh(new THREE.RingGeometry(r * 1.12, r * 1.2, 48, 1, 0, Math.PI * 1.6), mat(0.7)); r2.rotation.x = -Math.PI / 2;
+  const r1 = new THREE.Mesh(new THREE.TorusGeometry(r, Math.min(r * 0.05, 0.14), 6, 48), mat(0.9)); r1.rotation.x = -Math.PI / 2;
+  const r2 = new THREE.Mesh(new THREE.RingGeometry(r * 1.12, Math.min(r * 1.2, r * 1.12 + 0.22), 48, 1, 0, Math.PI * 1.6), mat(0.7)); r2.rotation.x = -Math.PI / 2;
   const col = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.35, r * 0.6, 1, 24, 1, true), mat(0.06));
   if (!fusedBadgeTex) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d')!;
@@ -3190,7 +3190,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const [r1, r2, col, badge] = fx.children as [THREE.Mesh, THREE.Mesh, THREE.Mesh, THREE.Sprite];
       r1.rotation.z = now * 0.8; r2.rotation.z = -now * 1.3; r2.position.y = 0.15 + Math.sin(now * 2.2) * 0.08;
       col.scale.y = h * 1.6; col.position.y = h * 0.8; (col.material as THREE.MeshBasicMaterial).opacity = 0.05 + 0.03 * Math.sin(now * 3);
-      badge.position.y = h + 0.3; badge.visible = !mine; col.visible = !mine;
+      badge.position.y = h + 0.3; badge.visible = !mine; col.visible = !mine; (r1.material as THREE.MeshBasicMaterial).opacity = mine ? 0.16 : 0.9; (r2.material as THREE.MeshBasicMaterial).opacity = mine ? 0.12 : 0.7; // (under your own feet it only gets in the way)
     }
     for (const [t, fx] of this.fusedFx) if (!live.has(t)) { this.scene.remove(fx); this.fusedFx.delete(t); }
   }
@@ -3612,7 +3612,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (t.data.id !== 'langstrom_beebox' && (t.data.lookId ?? t.data.id) !== 'unsc_depot') { // t216: a shot rocks it back a little
         const a = t === me ? this.ctl.aim : t.aim, k = Math.min(1, Math.max(0, t.recoil)) ** 2, hp = (m.head.userData.at ??= m.head.position.clone()) as THREE.Vector3, d = k * (m.veh === 'tank' ? 0.16 : m.veh ? 0 : 0.07);
         const rig = m.model?.userData.rig as BulwarkRig | undefined;
-        if (rig && m.veh === 'destroyer') driveTidebreaker(m.head, rig, !!m.model!.userData.radar, { aim: a, recoil: t.recoil }, g.paused ? 0 : dt, g.time + t.uid);
+        if (rig && m.veh === 'destroyer') { driveTidebreaker(m.head, rig, !!m.model!.userData.radar, { aim: a, recoil: t.recoil }, g.paused ? 0 : dt, g.time + t.uid); if (m.model!.userData.rocket) deckNuke(m.model!.userData.rocket, t.abilityCd); }
         else if (rig) driveBulwark(m.head, rig, { x: t.x, y: t.y, aim: a, recoil: t.recoil, engaged: t.engaged, moving: !!t.moveTo }, g.paused ? 0 : dt, g.time + t.uid);
         else m.head.rotation.set(0, -a, k * (m.veh ? 0.02 : 0.05)); m.head.position.set(hp.x - Math.cos(a) * d, hp.y, hp.z - Math.sin(a) * d);
       } else m.head.rotation.y = 0;
