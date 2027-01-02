@@ -368,11 +368,12 @@ import type { PropKind } from '../data/props';
 export type { PropKind };
 export const PROP_KINDS: PropKind[] = ['sandbags', 'supply', 'tent', 'barrier', 'fuel'];
 /** One connected sandbag pile (t67): overlapping bags with no floaty gaps — reads as a single berm. */
-export function sandbagWall(): THREE.Group {
+export function sandbagWall(cloth?: THREE.MeshStandardMaterial): THREE.Group {
   const g = new THREE.Group();
   const bag = new THREE.SphereGeometry(0.55, 10, 7).scale(0.72, 0.3, 0.4);
   // Cloth albedo — prefer vendored photo if present, else flat tan
   let mat: THREE.MeshStandardMaterial;
+  if (cloth) mat = cloth; else
   try {
     const tex = photoTex('sandbag', true, 1.4);
     mat = new THREE.MeshStandardMaterial({ map: tex, color: 0xe8d9b0, roughness: 0.92, metalness: 0, envMapIntensity: 0.5, vertexColors: false });
@@ -398,15 +399,15 @@ export function sandbagWall(): THREE.Group {
   }
   // Soft under-fill so the pile reads as one mass from the side
   const fill = new THREE.Mesh(new THREE.BoxGeometry(L * 0.95, 0.35, 0.85), mat);
-  fill.position.set(0, 0.18, 0); fill.castShadow = true; g.add(fill);
+  fill.position.set(0, 0.18, 0); fill.castShadow = true; g.add(fill); g.userData.cloth = mat;
   return g;
 }
 /** Horseshoe nest: three connected piles meeting at the corners (no gap at the joins). */
 export function sandbags(): THREE.Group {
   const g = new THREE.Group();
   const a = sandbagWall(); a.position.z = -0.95; g.add(a);
-  const b = sandbagWall(); b.rotation.y = Math.PI / 2.5; b.position.set(-1.35, 0, 0.15); g.add(b);
-  const c = sandbagWall(); c.rotation.y = -Math.PI / 2.5; c.position.set(1.35, 0, 0.15); g.add(c);
+  const cloth = a.userData.cloth as THREE.MeshStandardMaterial, b = sandbagWall(cloth); b.rotation.y = Math.PI / 2.5; b.position.set(-1.35, 0, 0.15); g.add(b);
+  const c = sandbagWall(cloth); c.rotation.y = -Math.PI / 2.5; c.position.set(1.35, 0, 0.15); g.add(c);
   // Corner plugs so the horseshoe is one continuous berm
   const plug = photoMat({ map: 'sandbag', nor: 'sandbag_n', rep: 1.2, color: 0xe0d0a8, metal: 0, rough: 0.95 });
   for (const [x, z] of [[-1.1, -0.7], [1.1, -0.7]] as [number, number][]) {

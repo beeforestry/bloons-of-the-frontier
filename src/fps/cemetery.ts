@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import TOMBS from '../data/morroCemetery.json';
 import { disc } from './esplanade';
 import { assetUrl } from '../assetUrl';
+import { gather } from './gather';
 import { Merge, weathered, tex as mtex } from './morro93';
 
 export const CHAPEL: [number, number] = [253, 2730];
@@ -73,7 +74,7 @@ export function cemetery(h: (x: number, y: number) => number, S: number): THREE.
     for (const [x, y, w, d, c, s, top] of low.get(Math.floor(px / 32) * 4096 + Math.floor(py / 32)) ?? []) { const dx = px - x, dy = py - y; if (Math.abs(dx * c - dy * s) < w && Math.abs(dx * s + dy * c) < d) return top; }
     return null;
   };
-  return g;
+  return gather(g); // t295
 }
 
 type P2 = [number, number];

@@ -6,6 +6,7 @@
 // (switching a light's `visible` would recompile every material in the middle of a fight).
 // =============================================================================
 import * as THREE from 'three';
+import { gather } from './gather';
 
 export const LAMP = {
   color: 0xf1f5ff, /** candela */ power: 40, reach: 75, half: 0.46, soft: 1, decay: 0.5,
@@ -56,7 +57,7 @@ export class Lamps {
     cyl(0.0196, 0.0196, 0.0035, -0.058, this.glass);
     const eye = new THREE.Mesh(new THREE.CircleGeometry(0.0165, 16).rotateY(Math.PI), this.glass); eye.position.z = -0.0655; g.add(eye);
     const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.014, 0.022), dark); clamp.position.set(0.014, -0.012, 0); g.add(clamp);
-    g.name = 'gun-torch'; g.position.set(muzzle.x - 0.03, muzzle.y + 0.026, muzzle.z + 0.17); gun.add(g);
+    g.name = 'gun-torch'; gather(g); g.position.set(muzzle.x - 0.03, muzzle.y + 0.026, muzzle.z + 0.17); gun.add(g);
   }
   toggle() { return (Lamps.on = !Lamps.on); }
   /** `mine`: how strong your lamp is (1 = on your gun or your vehicle, less on a tower, 0 for a monster or somebody watching); `ahead`: metres to what the crosshair is on. */

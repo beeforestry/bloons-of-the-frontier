@@ -1,9 +1,10 @@
 // The foot of El Morro (Jan 2027, after Rafa's photo from the sea): the pale seaside walk that runs round the point, and the belt of
 // black boulders between it and the surf, carried on along the bay side. Both are laid on the lidar ground; nothing anyone walks on
-// changes. Boulders are the breakwater's own procedural ones, in clusters that swap to a light mesh with distance.
+// changes. Boulders are the breakwater's own procedural ones (drawn by rockField.ts).
 import * as THREE from 'three';
 import { boulderModel } from './flora';
-import { clusters } from './unseen';
+import type { RockKind } from './rockField';
+import { ViewSource } from './viewCull';
 import { Merge, slab, tex, weathered } from './morro93';
 
 type P2 = [number, number];
@@ -27,8 +28,8 @@ function sea(P: P2[], x: number, y: number, mpp: number) {
   return Math.sqrt(best) * mpp * side;
 }
 
-/** `ground` gives the height one stands on (m) at a map point, `water` the sea's. The walk, and the boulders as LOD clusters. */
-export function morroShore(ground: (x: number, y: number) => number, water: number, S: number, low: boolean): { walk: THREE.Group; rocks: THREE.InstancedMesh[]; count: number } {
+/** `ground` gives the height one stands on (m) at a map point, `water` the sea's. The walk, and the boulders by shape. */
+export function morroShore(ground: (x: number, y: number) => number, water: number, S: number, low: boolean): { walk: THREE.Group; rocks: RockKind[]; count: number } {
   const walk = new THREE.Group(); walk.name = 'sea_walk';
   { // ---- the walk: a concrete ribbon 3.2 m wide with a low kerb on the sea's side
     const mg = new Merge(), top = weathered(0xe6dfcd, tex('plaster'), 0.16, 0.05), kerb = weathered(0xcfc8b6, tex('plaster'), 0.2, 0.06), P = smooth(SEA_WALK, 1.6 / S), half = 1.6;
@@ -51,16 +52,15 @@ export function morroShore(ground: (x: number, y: number) => number, water: numb
     const a = sea(A, px, py, S), b = sea(B, px, py, S), d = Math.abs(a) < Math.abs(b) ? a : b; if (d < 2.6 || d > (h > water - 0.25 ? 26 : 15.5) + 3 * Math.sin(px * 0.011) + r() * 2) continue;
     spots[Math.floor(r() * 3)].push([px, py, h]); count++;
   }
-  const rocks: THREE.InstancedMesh[] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(), tint = new THREE.Color();
+  const rocks: RockKind[] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(), tint = new THREE.Color();
   [boulderModel(11), boulderModel(23), boulderModel(37)].forEach((md, v) => {
-    const far = md.away![low ? 1 : 0][1], list = spots[v], im = new THREE.InstancedMesh(low ? far : md.lod[0], md.mat, list.length); im.name = 'shore_rocks';
+    const far = md.away![low ? 1 : 0][1], list = spots[v], im = new THREE.InstancedMesh(far, md.mat, list.length); im.name = 'shore_rocks';
     list.forEach(([x, y, h], i) => {
       const s = (low ? 0.85 : 0.5) + r() * (low ? 0.6 : 0.5), t = s * (0.85 + r() * 0.5); e.set((r() - 0.5) * 0.9, r() * 6.283, (r() - 0.5) * 0.9); q.setFromEuler(e);
       m.compose(p.set(x * S, h - t * (0.12 + r() * 0.16), y * S), q, sc.set(s, t, s * (0.75 + r() * 0.45))); im.setMatrixAt(i, m);
       const k = 0.13 + r() * r() * 0.24, w = Math.min(1, Math.max(0, (h - water) / 1.4)); im.setColorAt(i, tint.setRGB(k * (0.8 + 0.2 * w), k * (0.88 + 0.11 * w), k * (0.9 + 0.08 * w))); // near black, the odd one weathered grey; wet ones darker and green
     });
-    im.castShadow = im.receiveShadow = true;
-    for (const c of clusters(im, 20)) { if (!low) c.userData.lod = [md.lod[0], far]; rocks.push(c); } im.dispose();
+    rocks.push({ near: low ? null : md.lod[0], all: im }); // t295
   });
   return { walk, rocks, count };
 }
@@ -82,7 +82,7 @@ export function scrubCarpet(ground: (x: number, y: number) => number, S: number,
   const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: tx, bumpMap: tx, bumpScale: 2, roughness: 0.95, metalness: 0, envMapIntensity: 0.4 }), spots.length); im.name = 'scrub';
   spots.forEach((p, i) => { const g = ground(p.x, p.y), k = 0.75 + 0.5 * Math.abs(Math.sin(i * 7.13)), w = (low ? 1.35 : 0.95) * (0.8 + 0.4 * Math.abs(Math.sin(i * 3.7))); n.set((ground(p.x - e, p.y) - ground(p.x + e, p.y)) / 2, 1, (ground(p.x, p.y - e) - ground(p.x, p.y + e)) / 2).normalize(); q.setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, p.rot));
     m.compose(new THREE.Vector3(p.x * S, g - 0.06, p.y * S), q, new THREE.Vector3(w * 1.15, 0.17 + p.h * 0.2, w * 1.15)); im.setMatrixAt(i, m); im.setColorAt(i, tint.setRGB(k * 0.34 * (0.72 + 0.55 * Math.abs(Math.sin(p.x * 0.013 + p.y * 0.02))), k * 0.33, k * 0.3)); });
-  im.receiveShadow = true; im.castShadow = false; const out = clusters(im, 30); im.dispose(); return out;
+  im.receiveShadow = true; im.castShadow = false; im.frustumCulled = false; const src = new ViewSource(im); src.m.set(im.instanceMatrix.array); if (src.c) src.c.set(im.instanceColor!.array); src.commit(im.count); return [im]; // t295
 }
 /** Spots for it: map px and height (m). Level ground stays open, so nothing a survivor fights over is hidden. `gap` = metres between plants. */
 export function morroScrub(ground: (x: number, y: number) => number, S: number, gap: number): { x: number; y: number; h: number; rot: number }[] {
