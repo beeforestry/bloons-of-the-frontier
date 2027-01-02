@@ -94,7 +94,7 @@
     "test:craters": "esbuild tests/craters_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/craters_unit.mjs && node node_modules/.cache/craters_unit.mjs",
     "test:fx": "node tests/e2e_fx.mjs",
     "test:nuke": "node tests/e2e_nuke.mjs",
-    "test:scenery": "tsx tests/scenery_unit.ts",
+    "test:scenery": "tsx tests/scenery_unit.ts && tsx tests/scene_draws_unit.ts",
     "test:tunnels": "esbuild tests/tunnels_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/tunnels_unit.mjs && node node_modules/.cache/tunnels_unit.mjs",
     "test:tunnels3d": "node tests/e2e_tunnels.mjs",
     "test:tracks": "esbuild tests/tracks_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/tracks_unit.mjs && node node_modules/.cache/tracks_unit.mjs",

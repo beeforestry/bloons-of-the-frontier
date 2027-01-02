@@ -124,7 +124,8 @@ import { FarShadow } from './farShadow';
 import { facesYou } from './bloons3d';
 import { loadGlbClone, loadTowerGlb, loadGlbParts, towerGlb, buildingGlb, TRIPO_VM, unitGlb, unitVmGlb, UNIT_VM, solidGlb, isCreature, isSolid, setSolidLite, skinPending, type GlbPart } from './glbModels';
 import { solidParts, twinFx } from './solid3d';
-import { clusterLod } from './unseen';
+import { RockField } from './rockField';
+import { gather } from './gather';
 import { ViewCull } from './viewCull';
 import { GroundLod } from './groundLod';
 import { TowerFar, TOWER_FAR } from './towerFar';
@@ -172,6 +173,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Look } from './grade';
 import { N8AOPass } from 'n8ao';
+import { thriftyAo } from './aoThrift';
 import { CinePass } from './cinePass';
 import { Dragons3d } from './dragons3d';
 import { INTRO_S, dropIntro, introduce } from '../ui/bossIntro';
@@ -833,7 +835,7 @@ export class Possess {
     for (const pr of g.props) void fortP.then(() => prop(pr.kind)).then((o) => {
       if (!this.alive) return;
       o.position.set(pr.x * S, gy(pr.x, pr.y), pr.y * S); o.rotation.y = (pr.kind === 'tent' ? 0.5 : 0.25) + (pr.flip ? Math.PI : 0);
-      o.userData.mil = pr.kind; o.traverse((m) => { m.castShadow = true; m.receiveShadow = true; }); scene.add(o); this.farSh?.add(o); this.bump.add(o); this.vm.props++;
+      o.userData.mil = pr.kind; o.traverse((m) => { m.castShadow = true; m.receiveShadow = true; }); gather(o); scene.add(o); this.farSh?.add(o); this.bump.add(o); this.vm.props++;
       this.breakable((b) => b.adopt(g.blocks.of('prop', g.props.indexOf(pr)), o, { base: o.position.y, solid: 'bump' }));
     }).catch((e) => console.warn('prop load', e));
     // t50: the painted 2D plants/rocks become real 3D models on the same spots (+ obstacle rocks/logs)
@@ -1096,13 +1098,13 @@ export class Possess {
     }
     const wl = g.map.terrain!.water; // t134: the breakwater's crest counts as shore, so the surf breaks along it
     this.ocean?.setShore((xm, zm) => Math.max(rawH(g.map, xm / S, zm / S), breakwaterH(xm / S, zm / S, wl)), true); // surf follows the 0.5 m cliffs / sea walls
-    { const b = breakwater(wl, S, this.touch || this.vm.quality === 'low'); this.scene.add(b); this.farSh?.add(b); this.vm.breakwater = b.userData.rocks as number; this.bwater = b; }
+    const bw = breakwater(wl, S, this.touch || this.vm.quality === 'low');
     { const e = new Esplanade((x, y) => standH(g.map, x, y), S, !!this.night && !this.glow, false); if (this.glow) { this.glow.add(...e.lamps.map((p): GlowLamp => ({ p, body: 'none', cone: true, power: 2.2 }))); if (e.glass) this.glow.glassOf(e.glass); } this.scene.add(e.group); this.farSh?.add(e.group); this.bump.add(e.group); this.esplanade = e; } // t134
     let tombTop: (x: number, y: number) => number | null = () => null;
     { const c = cemetery((x, y) => standH(g.map, x, y), S); this.scene.add(c); this.solid(c); this.occl.addInstanced(c); tombTop = c.userData.top; this.vm.cemetery = c.userData.tombs as number; } // t134
     { const gh = (x: number, y: number) => groundH(g.map, x, y), cw = cityWall(gh, S, this.floorGeo); this.scene.add(cw); this.solid(cw); // t134
       const cell = W / (g.map.terrain!.cols - 1); setFineHeights(g.map.id, this.land.fine = (x, y) => fortH(f, x, y) ?? tombTop(x, y) ?? cityWallH(gh, cell, x, y)); } // t137: walk on the lane, not through the wall
-    { const sh = morroShore((x, y) => groundH(g.map, x, y), wl, S, low); this.scene.add(sh.walk); this.bwater?.add(...sh.rocks); this.scene.add(...scrubCarpet((x, y) => groundH(g.map, x, y), S, low)); this.vm.breakwater += sh.count; } // Jan 2027: the seaside walk and the black boulders under it
+    { const sh = morroShore((x, y) => groundH(g.map, x, y), wl, S, low); this.scene.add(sh.walk); const rk = new RockField([...bw.kinds, ...sh.rocks], this.sun); this.scene.add(rk.group); this.farSh?.add(rk.wide, true); this.scene.add(...scrubCarpet((x, y) => groundH(g.map, x, y), S, low)); this.vm.breakwater = bw.count + sh.count; } // Jan 2027: the seaside walk and the black boulders under it
     if (g.overrun) void buildMorroNav(f.h, FORT, S); // t141: the bugs' navmesh, from the carved heights (worker)
     this.occl.add(mesh);
     this.bakeWet(mesh, true);
@@ -1620,7 +1622,6 @@ export class Possess {
     else { const tm = towerMesh(id, 0, this.towerDetail()); if (tm) root.add(tm.root); else { root.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 10), lam(0x6d5a44)), 0, 0.25, 0)); root.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), lam(0x888888)), 0, 2.0, 0)); } }
     return root;
   }
-  /** t286 */ private bwater: THREE.Group | null = null;
   private towersFar: TowerFar | null = null;
   private towerDetail() { return this.vm.quality === 'high' ? 1 : this.vm.quality === 'medium' ? 0.85 : 0.6; }
   /** t236: there is no cap on towers any more, so only the nearest few throw shadows (a shadow draws the whole tower again). */
@@ -2576,7 +2577,7 @@ export class Possess {
   private resize = () => { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(this.pr); this.composer?.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); };
 
   // ------------------------------------------------------------------ per-frame
-  private last0 = performance.now(); private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null; private ao: N8AOPass | null = null; private cine: CinePass | null = null; private fxPass: FxPass | null = null; private hemi3: THREE.HemisphereLight | undefined;
+  private last0 = performance.now(); private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null; private ao: N8AOPass | null = null; /** t295 */ aoStats: ReturnType<typeof thriftyAo> | null = null; private cine: CinePass | null = null; private fxPass: FxPass | null = null; private hemi3: THREE.HemisphereLight | undefined;
   private envRT: THREE.WebGLRenderTarget | null = null; private floraGrp: THREE.Group | null = null; private lodT = 0;
   /** t51 post: two render passes (world, then viewmodel over cleared depth) + half-res bloom + ACES output. High quality only. */
   private buildPost() {
@@ -2600,7 +2601,7 @@ export class Possess {
         ao.beautyRenderTarget.samples = this.touch ? 0 : 4;
         const ar = ao.render.bind(ao);
         ao.render = (...a: Parameters<N8AOPass['render']>) => { c.layers.set(0); ar(...a); };
-        this.ao = ao; comp.addPass(ao);
+        this.aoStats = thriftyAo(ao); this.ao = ao; comp.addPass(ao);
       } catch { comp.addPass(world); }
     } else comp.addPass(world);
     if (on.rays || on.dof || on.motion || on.mist || on.ssr) { // t259: the sun's own direction and colour, as the day cycle moves them
@@ -2721,7 +2722,7 @@ export class Possess {
     if (!this.warmed && !this.warm()) return;
     if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
     // two passes: world, then the viewmodel (layer 1) over a cleared depth buffer so walls never clip the gun/hands
-    this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); if (this.bwater) clusterLod(this.bwater, this.camera, 30); }
+    this.lodT -= dt; if (this.lodT <= 0 && this.floraGrp) { this.lodT = 0.12; (this.floraGrp.userData.updateLod as (c: THREE.Camera) => void)(this.camera); }
     if (this.g.net !== 'solo') { this.camera.updateMatrixWorld(); (this.tags ??= new NameTags(this.root, S, { top: (o) => this.headTop(o), blocked: (x, y, z) => !!this.space.blocked(this.occl, this.camera.position, x, y, z) })).sync(this.g, this.ov2 ?? null, this.camera, this.obj); }
     const r = this.renderer, c = this.camera; this.perf.show(this.root, this.showPerf, () => `${Math.round(this.renderer.domElement.width)}x${this.renderer.domElement.height}`);
     const cull = this.enemyCull, dark = this.glareNow?.on();

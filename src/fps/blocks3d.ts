@@ -15,6 +15,7 @@ import type { Occluders } from './occlusion';
 import type { Body, FpPhysics } from './physics';
 import type { FarShadow } from './farShadow';
 import { antiTileQuality } from './antiTile';
+import type { Gathered } from './gather';
 import { Kit, L, lin, noise2, rng, type Skin } from './parkKit';
 import { finerSteps, slice, type Steps } from './slices';
 
@@ -91,10 +92,11 @@ export class Blocks3d {
     for (const mesh of this.meshes(v.root)) {
       yield; const m = new THREE.Matrix4().multiplyMatrices(v.inv, mesh.matrixWorld), im = mesh as THREE.InstancedMesh, src = mesh.geometry;
       if (im.isInstancedMesh) { const tri = new Int16Array(im.count), k = new THREE.Matrix4(), p = new THREE.Vector3(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, k); p.setFromMatrixPosition(k.premultiply(m)); tri[i] = own(p.x, p.y, p.z); if (i % 64 === 63) yield; } R.inst.push({ mesh: im, tri, was: null }); continue; }
-      if (!src.boundingSphere) src.computeBoundingSphere(); const ball = src.boundingSphere!, whole = ball.radius * m.getMaxScaleOnAxis() < 0.75; // a sandbag, a drum, a crate: it goes as one piece
+      if (!src.boundingSphere) src.computeBoundingSphere(); const ball = src.boundingSphere!, many = src.userData.pieces as Gathered[] | undefined, whole = !!many || ball.radius * m.getMaxScaleOnAxis() < 0.75; // a sandbag, a drum, a crate: it goes as one piece (also when it was baked together with others: gather.ts)
       const geo = whole ? src : yield* finerSteps(src, m, lim, this.light ? 14000 : 60000), pos = geo.getAttribute('position'), idx = geo.index, n = idx ? idx.count : pos.count, ix = new Uint32Array(n), tri = new Int16Array(Math.floor(n / 3));
       for (let i = 0; i < n; i++) ix[i] = idx ? idx.getX(i) : i;
-      if (whole) { const p = ball.center.clone().applyMatrix4(m); tri.fill(own(p.x, p.y, p.z)); }
+      if (many) for (const q of many) { const p = q.at.clone().applyMatrix4(m); tri.fill(own(p.x, p.y, p.z), q.from, q.to); }
+      else if (whole) { const p = ball.center.clone().applyMatrix4(m); tri.fill(own(p.x, p.y, p.z)); }
       else for (let t = 0; t < tri.length; t++) { _a.fromBufferAttribute(pos, ix[t * 3]); _b.fromBufferAttribute(pos, ix[t * 3 + 1]); _c.fromBufferAttribute(pos, ix[t * 3 + 2]); _v.copy(_a).add(_b).add(_c).multiplyScalar(1 / 3).applyMatrix4(m); const f = 0.3 * rag, u = noise2(_v.x * 3 + _v.z * 2, _v.y * 3, 3) - 0.5, w = noise2(_v.z * 3 - _v.x * 2, _v.y * 3, 4) - 0.5; tri[t] = own(_v.x + f * u, _v.y + f * 0.8 * w, _v.z + f * u); if (t % 256 === 255) yield; } // ragged edges, not a saw cut
       const from = new Uint32Array(lay.blocks.length + 1), by = new Uint32Array(tri.length); for (const b of tri) if (b >= 0) from[b + 1]++; for (let i = 1; i < from.length; i++) from[i] += from[i - 1]; const put = from.slice(); for (let t = 0; t < tri.length; t++) if (tri[t] >= 0) by[put[tri[t]]++] = t;
       R.bytes += ix.byteLength + tri.byteLength + by.byteLength; if (geo !== src) for (const a of Object.values(geo.attributes)) R.bytes += a.array.byteLength;

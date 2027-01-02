@@ -118,17 +118,24 @@ function boulderGeo(detail: number, seed: number): THREE.BufferGeometry {
   ng.translate(0, -bb.min.y - hgt * (1 - vis), 0); ng.scale(1 / (hgt * vis), 1 / (hgt * vis), 1 / (hgt * vis));
   return ng;
 }
+/** t295: one skin and three shapes, however many places ask for them. */
+const boulders = new Map<number, TexModel>(); let boulderSkin: THREE.MeshStandardMaterial | null = null;
 /** Boulder "model" for the textured LOD path (3 seeded shape variants; each instance also gets its own yaw, tilt and footprint). */
-export function boulderModel(seed: number): TexModel {
+export function boulderModel(seed: number): TexModel { let m = boulders.get(seed); if (!m) boulders.set(seed, (m = makeBoulder(seed))); return m; }
+function makeBoulder(seed: number): TexModel {
   const near = boulderGeo(6, seed), far = boulderGeo(2, seed);
+  const mat = (boulderSkin ??= boulderMat());
+  const size = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); const b = g.boundingBox!; return [b.max.x - b.min.x, b.max.y, b.max.z - b.min.z]; }, [fx, fy, fz] = size(far), like = (det: number) => { const g = boulderGeo(det, seed), [x, y, z] = size(g); return g.scale(fx / x, fy / y, fz / z); };
+  return { lod: [near, far], mat, away: [[45, like(1)], [110, like(0)]] };
+}
+function boulderMat() {
   const L = new THREE.TextureLoader(), map = L.load(assetUrl('assets/tex/lh_rock.webp')), nor = L.load(assetUrl('assets/tex/lh_rock_n.webp'));
   for (const t of [map, nor]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; } map.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshStandardMaterial({ map, normalMap: nor, color: 0xffffff, roughness: 0.93, metalness: 0, envMapIntensity: 0.5 }); mat.normalScale.set(1.1, 1.1); mat.name = 'flora_tex_boulder'; mat.userData.keep = true;
   // Isla de Cabras riprap is grey limestone / basalt: pull the warm Rock 06 albedo toward a cool grey, keep its detail
   mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.22) * vec3(0.97, 0.97, 1.0) * 1.15; }'); };
   mat.customProgramCacheKey = () => 'boulder';
-  const size = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); const b = g.boundingBox!; return [b.max.x - b.min.x, b.max.y, b.max.z - b.min.z]; }, [fx, fy, fz] = size(far), like = (det: number) => { const g = boulderGeo(det, seed), [x, y, z] = size(g); return g.scale(fx / x, fy / y, fz / z); };
-  return { lod: [near, far], mat, away: [[45, like(1)], [110, like(0)]] };
+  return mat;
 }
 
 export const FLORA = {
