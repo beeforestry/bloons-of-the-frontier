@@ -6,6 +6,7 @@
 | Survival Kit (barrels, crates, tent, barricade fence) | Kenney (kenney.nl) | https://opengameart.org/content/survival-kit (kenney_survival-kit.zip) | map props (supply / fuel / tent / barrier clusters) |
 | Animated Tank Pack (3 tanks) | Quaternius | https://poly.pizza/bundle/Animated-Tank-Pack-0tfvbeAJkU | M808 Battle Tank tiers + Scorpion troop |
 | Helicopter | kazuma (via Poly Pizza) | https://poly.pizza/m/EQJ2MECUbx | AH-9 Gunship |
+| Human Rig & Locomotion/Action Animations (idle, walk, run, death, rifle, sword, bow, work) | Mesh2Motion (mesh2motion-app / mesh2motion-assets) | https://github.com/Mesh2Motion/mesh2motion-app (CC0 1.0 rigs & animations; MIT app code) | Human troops skeletal animation (`public/assets/m2m/human_anims.glb`) |
 
 Sandbag walls are procedural (our own). ITHappy "Military FREE" was requested but its download is account/email-gated, so it was not used.
 GLBs converted/optimised to `public/assets/military/`; 2D sheets rendered from them by `art_src/tools/mil_sprites.py`.

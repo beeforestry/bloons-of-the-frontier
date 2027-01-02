@@ -1,3 +1,18 @@
+## 2027-01-02 · Mesh2Motion Group 1: Human Troops Layered Skeletal Animation
+
+**Done (all 8 human troop classes, 24 tier models).**
+- Packed 13 CC0 Mesh2Motion human clips (23-bone human skeleton, finger leaves stripped) into one lazy-loaded 227 KB bundle `public/assets/m2m/human_anims.glb`: `idle_a`, `rifle_idle`, `idle_sword`, `walk`, `rifle_walk`, `rifle_run`, `run`, `death_a`, `death_b`, `rifle_fire`, `sword_attack`, `bow_release`, `work_action`.
+- Added `src/fps/m2mTroops.ts` (`M2mTroopManager`): runtime-skins all 24 human troop `solid/*.glb` models (`marine` 0–2, `odst` 0–2, `spartan` 0–2, `antitank` 0–2, `line_watch` 0–3, `paladin` 0–2, `ranger` 0–2, `farmhand` 0–1) onto the 23-bone Mesh2Motion skeleton using each model's exact mesh, PBR maps, scale, `_ASK` weights, and `extras.rig` joints, bound at each style's idle frame 0 so models look identical.
+- Layered Three.js `AnimationMixer`: lower body (pelvis + legs) plays Mesh2Motion locomotion (`idle` / `walk` / `run`) with 0.18 s crossfades; upper body (spine, head, arms) layers troop-specific attack/fire/slash/bow/work clips over walking (0.10 s in / 0.16 s out); full-body `death_a`/`death_b` plays on death. Grounding keeps planted feet on the terrain; troops past 40 m fall back to instanced `@lo` LOD; P1/P1b culling and `fpHands` untouched.
+- Credited Mesh2Motion (CC0 1.0 rigs & animations, MIT app code) in `CREDITS_military.md`.
+
+**Remaining (future groups).**
+- `line_watch` tier 1 and Overrun `knight`/`paladin` melee sword fighters still use `MeleeKit` (`knight3d.ts`) for synchronized sword-swing hitbox visuals.
+- `monkey_soldier` (non-human monkey infantry) and vehicles/aircraft (`warthog`, `scorpion`, `skyranger`) are outside Group 1.
+- Group 2: insects & spiders; Group 3: dragons & large bosses; Group 4: remaining creatures & animals.
+
+---
+
 # Autopilot log
 
 Nightly runs while Sebastian is away: one focused, shippable improvement per run. Newest entry at the bottom.

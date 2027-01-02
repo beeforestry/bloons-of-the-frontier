@@ -50,6 +50,13 @@ function loadSkin(id: string, lo: boolean): Promise<THREE.Group> {
   let p = skins.get(id); if (!p) skins.set(id, p = loader.loadAsync(assetUrl(`assets/glb/${id}_skin.glb`)).then((g) => g.scene));
   return p.then((sc) => { const g = buildTrooper(sc, lo); if (id === 'unit_spartan_1') g.add(spartanShield(lo ? 0.5 : 0.86)); return g; });
 }
+/** Shared raw GLB scene for runtime skeletal skinning (m2mTroops.ts), reusing the exact same cached promise as loadSolid/loadSkin. */
+export function loadTrooperRawScene(id: string): Promise<THREE.Object3D> | null {
+  if (!hasSolid(id) && !hasSkin(id)) return null;
+  let p = skins.get(id);
+  if (!p) skins.set(id, p = hasSolid(id) ? solidFile(solidKey(id)) : loader.loadAsync(assetUrl(`assets/glb/${id}_skin.glb`)).then((g) => g.scene));
+  return p;
+}
 function loadSolid(id: string, lo: boolean): Promise<THREE.Group> {
   let p = skins.get(id); if (!p) skins.set(id, p = solidFile(solidKey(id)));
   return p.then((sc) => { const g = isTrooper(sc) ? buildTrooper(sc, lo) : buildSolid(sc, lo); if (id === 'unit_spartan_1') g.add(spartanShield(lo ? 0.5 : 0.86)); return g; });
