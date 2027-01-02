@@ -10,6 +10,7 @@
 //   - bramble (legless, 3-armed hovering procedural vine-skull with custom vine-weaving bones)
 //   - hive_nest (static structure)
 import * as THREE from 'three';
+import { sampleNewGround, type GroundSample } from './m2mRestGround';
 import type { Enemy } from '../entities/Enemy';
 import {
   HUMAN_TROOP_STYLES,
@@ -436,6 +437,11 @@ export class M2mRestManager {
         this.dying.splice(i, 1);
       }
     }
+  }
+
+  groundSample(e: Enemy, terrain: number, groundAt: (x: number, z: number) => number): GroundSample | null {
+    const v = this.active.get(e);
+    return v && v.mesh.visible ? sampleNewGround(v.mesh, v.lower, v.yOffset, terrain, groundAt) : null;
   }
 
   stats(): M2mRestDiag {

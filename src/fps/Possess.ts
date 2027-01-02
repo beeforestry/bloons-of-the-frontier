@@ -1,3 +1,4 @@
+import { sampleOldGround, type GroundSample } from './m2mRestGround';
 import { EnemyCull } from './enemyCull';
 import { M2mTroopManager, humanTroopStyle, type M2mTroopDiag } from './m2mTroops';
 import { M2mBossManager, isM2mBoss, type M2mBossDiag } from './m2mBosses';
@@ -465,6 +466,53 @@ export class Possess {
   /** Mesh2Motion common bug & spider diagnostics for tests. */
   m2mBugStats(): M2mBugDiag | null { return this.m2mBugs?.stats() ?? null; }
   /** Mesh2Motion Group 4 biped creatures (apiarist, rift_lancer, mirror) diagnostics for tests. */
+  /** Test diagnostic, filled after each rendered entity sync while a test records. */
+  m2mGroundProbe: { e: Enemy; speed: number; samples: (GroundSample & { t: number; x: number; y: number; moved: number })[]; lastX: number; lastY: number } | null = null;
+  private driveGroundProbe(dt: number) {
+    const q = this.m2mGroundProbe; if (!q) return;
+    const e = q.e, g = this.g;
+    q.lastX = e.x; q.lastY = e.y;
+    e.speedK = 0;
+    if (!g.paused && q.speed > 0) {
+      // Move along a short straight line; reverse before leaving the starting area.
+      const w = q as typeof q & { ox?: number; oy?: number; dir?: number; dx?: number; dy?: number };
+      if (w.ox === undefined) { w.ox = e.x; w.oy = e.y; w.dx = Math.cos(e.ang); w.dy = Math.sin(e.ang); w.dir = 1; }
+      const along = (e.x - w.ox) * w.dx! + (e.y - w.oy!) * w.dy!;
+      const step = q.speed * Math.min(dt, 0.05) / S;
+      if (along + w.dir! * step > 24) w.dir = -1;
+      if (along + w.dir! * step < -24) w.dir = 1;
+      e.x += w.dx! * w.dir! * step; e.y += w.dy! * w.dir! * step;
+      e.ang = Math.atan2(w.dy! * w.dir!, w.dx! * w.dir!);
+    }
+  }
+  private recordGroundProbe(dt: number) {
+    const q = this.m2mGroundProbe; if (!q) return;
+    const sample = this.m2mRestGround(q.e);
+    const prev = q.samples.length ? q.samples[q.samples.length - 1].t : 0;
+    if (sample) q.samples.push({ ...sample, t: prev + dt, x: q.e.x, y: q.e.y, moved: Math.hypot(q.e.x - q.lastX, q.e.y - q.lastY) * S });
+  }
+  m2mRestGround(e: Enemy): GroundSample | null {
+    const terrain = standH(this.g.map, e.x, e.y), groundAt = (x: number, z: number) => standH(this.g.map, x / S, z / S);
+    const now = this.m2mRest?.groundSample(e, terrain, groundAt);
+    if (now) return now;
+    if (e.data.id === 'rift_lancer') {
+      const m = this.bossModels.get(e);
+      let out: GroundSample | null = null;
+      if (m?.visible) m.traverse((o) => { if (!out && (o as THREE.Mesh).isMesh) out = sampleOldGround(o as THREE.Mesh, 0, 'previous', terrain, groundAt); });
+      return out;
+    }
+    const sets: Pick<TroopLod, 'parts' | 'n'>[] = [];
+    if (e.data.id === 'mirror') { for (const t of this.troopSets.values()) { sets.push(t); if (t.far) sets.push(t.far); } }
+    else { const t = this.enemySets.get(e.data.id); if (t) { sets.push(t); if (t.far) sets.push(t.far); } }
+    const mx = new THREE.Matrix4();
+    for (const set of sets) for (const m of set.parts) for (let i = 0; i < m.count; i++) {
+      m.getMatrixAt(i, mx);
+      if (Math.hypot(mx.elements[12] - e.x * S, mx.elements[14] - e.y * S) > 1.5) continue;
+      const out = sampleOldGround(m, i, 'previous', terrain, groundAt);
+      if (out) return out;
+    }
+    return null;
+  }
   m2mRestStats(): M2mRestDiag | null { return this.m2mRest?.stats() ?? null; }
   /** Mesh2Motion human troop diagnostics for tests. */
   m2mStats(): M2mTroopDiag | null { return this.m2m?.stats() ?? null; }
@@ -2941,7 +2989,7 @@ export class Possess {
     // 2026-12-22: moored vessels creak and lap positionally (nothing requested while paused: the rig holds still)
     if (this.openProps && g.fpAudio?.at3d) for (const hs of this.openProps.drainSounds()) g.fpAudio.at3d(hs.kind, hs.px, hs.py, 0.6);
     else this.openProps?.drainSounds();
-    this.syncParked(); this.syncEntities(dt); this.syncElemIcons(); this.syncFused(); this.mirrorScreen(dt); // t270
+    this.syncParked(); if (this.m2mGroundProbe) this.driveGroundProbe(dt); this.syncEntities(dt); if (this.m2mGroundProbe) this.recordGroundProbe(dt); this.syncElemIcons(); this.syncFused(); this.mirrorScreen(dt); // t270
     if (this.ov2?.downed) (this.downed ??= new DownedMarks(this.scene, S, (x, y) => standH(g.map, x, y))).sync(this.ov2, this.camera.position);
   }
   /** Returns false once possession ended. */
