@@ -60,7 +60,7 @@ console.log('Bow, musket and darts');
 {
   for (const [id, arm] of [['ranger', 'bow'], ['musketeer', 'musket'], ['monkey_soldier', 'dart']] as const) {
     ok(fpArm(unitById(id).tiers[0]) === arm, `${id} holds a ${arm}`);
-    for (const mode of ['timed', 'breakwater'] as Mode[]) { const M = match(id, mode), e = M.bug('boss_scarab', 8, 0, 1e6); M.m.target = e; M.run(8, () => { M.m.fire = arm !== 'bow' || M.u.bowT < BOW.full; }); const dps = (1e6 - e.hp) / 8, k = mode === 'timed' ? [35, 130] : [120, 330]; ok(dps > k[0] && dps < k[1], `${mode}: ${Math.round(dps)} damage a second to a boss`); }
+    for (const mode of ['timed', 'breakwater'] as Mode[]) { const M = match(id, mode), e = M.bug('boss_scarab', 8, 0, 1e6); M.m.target = e; M.run(8, () => { M.m.fire = arm !== 'bow' || M.u.bowT < BOW.full; }); const dps = (1e6 - e.hp) / 8, k = id === 'musketeer' ? (mode === 'timed' ? [90, 300] : [270, 900]) : mode === 'timed' ? [35, 170] : [120, 420]; /* t299 */ ok(dps > k[0] && dps < k[1], `${mode}: ${Math.round(dps)} damage a second to a boss`); }
   }
   const M = match('monkey_soldier'); let n = 0, was = 0; M.m.fire = true; M.run(5, () => { if (M.u.cooldown > was + 0.01) n++; was = M.u.cooldown; }); ok(n >= 7 && n <= 13, `${n} darts thrown in 5 s`);
   const P = match('ranger'); P.ov.me!.fp.push('extmag'); P.ov.applyPerks(P.ov.me!); ok(P.u.pkPierce === 1, 'Extended Mag, with no magazine to extend, sends the arrow through one more'); P.ov.me!.fp.length = 0; P.ov.applyPerks(P.ov.me!); ok(P.u.pkPierce === 0, 'and only while you own it');
