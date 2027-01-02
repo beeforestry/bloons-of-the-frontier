@@ -4,24 +4,26 @@ import * as THREE from 'three';
 import type { Game } from '../game/Game';
 import type { Enemy } from '../entities/Enemy';
 import { buried, DIG } from '../game/digger';
+import { assetUrl } from '../assetUrl';
+import { HEAP } from './heapMesh';
 import type { Vfx3D } from './vfx3d';
 
-/** A heap of clods, 1 m wide and 0.42 high: rough, flat on the ground, darker in the cracks. */
+/** A heap of broken earth, 2 m wide and 0.5 high: modelled and painted by art_src/topdown/heap3d.py (580 faces, 4 KB and a 9 KB picture). */
 function heapGeo(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(0.5, 2).toNonIndexed(), P = g.getAttribute('position'), C = new Float32Array(P.count * 3), lump = (x: number, y: number, z: number) => Math.sin(x * 19 + z * 7) * Math.sin(z * 17 - y * 11) * 0.5 + Math.sin(x * 41 + y * 31) * Math.sin(z * 37) * 0.3;
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), n = lump(x, y, z), k = 1 + 0.26 * n, c = 0.72 + 0.34 * n + 0.28 * Math.max(0, y) * 2; P.setXYZ(i, x * k, Math.max(-0.06, y * 0.84 * k), z * k); C.set([c, c, c], i * 3); }
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.computeVertexNormals(); return g;
+  const raw = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer, q = new Int16Array(raw(HEAP.pos)), n = q.length / 3, P = new Float32Array(n * 3), U = new Float32Array(n * 2), g = new THREE.BufferGeometry();
+  for (let i = 0; i < n; i++) { const [x, y, z] = [0, 1, 2].map((k) => (q[i * 3 + k] * 1.5) / 32767); P.set([x, z, -y], i * 3); U.set([x / HEAP.wide + 0.5, y / HEAP.wide + 0.5], i * 2); }
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(HEAP.face)), 1)); g.computeVertexNormals(); return g;
 }
 const Z = new THREE.Vector3(0, 0, 1), X = new THREE.Vector3(1, 0, 0), smooth = (t: number) => t * t * (3 - 2 * t);
 export class Dig3d {
-  private heaps: THREE.InstancedMesh; private D = new THREE.Object3D(); private C = new THREE.Color(); private n = 0; private was = new WeakMap<Enemy, string>();
+  private heaps: THREE.InstancedMesh; private D = new THREE.Object3D(); private C = new THREE.Color(); private n = 0; private was = new WeakMap<Enemy, string>(); private tex = new THREE.TextureLoader().load(assetUrl('assets/fx/dig_heap.webp'));
   constructor(private scene: THREE.Scene, private low: boolean) {
-    this.heaps = new THREE.InstancedMesh(heapGeo(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), DIG.heaps + 24); this.heaps.name = 'dig-heaps'; this.heaps.count = 0; this.heaps.frustumCulled = false; this.heaps.receiveShadow = true; this.heaps.setColorAt(0, this.C); scene.add(this.heaps);
+    this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4; this.heaps = new THREE.InstancedMesh(heapGeo(), new THREE.MeshLambertMaterial({ map: this.tex }), DIG.heaps + 24); this.heaps.name = 'dig-heaps'; this.heaps.count = 0; this.heaps.frustumCulled = false; this.heaps.receiveShadow = true; this.heaps.setColorAt(0, this.C); scene.add(this.heaps);
   }
   /** Heaps drawn last frame, for tests. */
   get live() { return this.n; }
   private put(x: number, y: number, z: number, w: number, h: number, turn: number, dark: number) {
-    if (this.n >= DIG.heaps + 24) return; const D = this.D; D.position.set(x, y, z); D.rotation.set(0, turn, 0); D.scale.set(w, h, w * 0.92); D.updateMatrix(); this.heaps.setMatrixAt(this.n, D.matrix); this.heaps.setColorAt(this.n++, this.C.setRGB(0.36 * dark, 0.24 * dark, 0.13 * dark));
+    if (this.n >= DIG.heaps + 24) return; const D = this.D; D.position.set(x, y, z); D.rotation.set(0, turn, 0); D.scale.set(w * 0.56, h, w * 0.52); D.updateMatrix(); this.heaps.setMatrixAt(this.n, D.matrix); this.heaps.setColorAt(this.n++, this.C.setRGB(dark, dark, dark));
   }
   /** Its body, once it stands where it stands: nose down into the hole, out of it again, on its back. `tall` = how high it is drawn. */
   static pose(g: Game, e: Enemy, D: THREE.Object3D, tall: number, long: number) {
@@ -41,11 +43,11 @@ export class Dig3d {
       if (!e.dig || !e.alive) { if (e.data.digger) this.was.delete(e); continue; } const x = e.x * S, z = e.y * S; if ((x - cx) ** 2 + (z - cz) ** 2 > far * far) continue; const y = h(e.x, e.y), s = e.dig.s;
       if (this.was.get(e) !== s) { this.was.set(e, s); if (s === 'dive') this.clods(fx, x, y, z, 12, 0.7); else if (s === 'up' || s === 'flung') this.clods(fx, x, y, z, 34, 1.25); else if (s === 'under') this.clods(fx, x, y, z, 14, 0.8); }
       if (s === 'dive' && dt > 0 && Math.random() < dt * 22) this.clods(fx, x + Math.cos(e.ang) * 0.5, y, z + Math.sin(e.ang) * 0.5, 2, 0.8);
-      if (!buried(e)) continue; const shake = s === 'crack' ? 0.08 : 0.03, b = s === 'crack' ? 1 + 0.5 * (e.dig.t / e.dig.dur) : 1; // the earth over it, alive
+      if (!buried(e)) continue; const shake = s === 'crack' ? 0.08 : 0.03, b = s === 'crack' ? 0.95 + 0.25 * (e.dig.t / e.dig.dur) : 1; // the earth over it, alive
       for (let i = 0; i < 4; i++) { const a = e.ang + Math.PI, o = i * 0.42, j = Math.sin(g.time * 38 + i * 2 + e.uid) * shake; this.put(x + Math.cos(a) * o + j, y - 0.04, z + Math.sin(a) * o - j, (1.5 - i * 0.16) * b, (1.25 - i * 0.18 + Math.sin(g.time * 27 + i) * 0.14) * b, e.uid + i * 1.3 + Math.floor(g.time * 9) * 0.4, 1.05); }
       if (dt > 0 && Math.random() < dt * (s === 'crack' ? 30 : 12)) this.clods(fx, x, y + 0.2, z, 1, s === 'crack' ? 0.8 : 0.5);
     }
     this.heaps.count = this.n; this.heaps.visible = this.n > 0; if (this.n) { this.heaps.instanceMatrix.needsUpdate = true; if (this.heaps.instanceColor) this.heaps.instanceColor.needsUpdate = true; }
   }
-  dispose() { this.scene.remove(this.heaps); this.heaps.geometry.dispose(); (this.heaps.material as THREE.Material).dispose(); this.heaps.dispose(); }
+  dispose() { this.scene.remove(this.heaps); this.heaps.geometry.dispose(); (this.heaps.material as THREE.Material).dispose(); this.tex.dispose(); this.heaps.dispose(); }
 }
