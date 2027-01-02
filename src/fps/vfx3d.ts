@@ -73,6 +73,10 @@ export class Vfx3D {
     if (fog) { U.uFog.value.set(fog.near, fog.far); U.uFogCol.value.copy(fog.color); }
   }
   get live() { return this.ps.length; }
+  /** t296: all of it gone at once (you were away; what was in the air then is long over). Holes and burnt patches stay. */
+  clear() {
+    for (const p of this.ps) { p.id = -1; p.follow = 0; this.pool.push(p); } this.ps.length = 0; this.lampPool.push(...this.lights); this.lights.length = this.waves.length = this.hazes.length = 0; this.torches.clear(); this.flames.clear(); this.decals = this.decals.filter((d) => d.kind !== 'ring'); FXU.uLn.value = 0;
+  }
   get liveDecals() { return this.decals.length; }
   get liveHoles() { let n = 0; for (const h of this.holes) if (h.t < h.life) n++; return n; }
 

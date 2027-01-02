@@ -135,6 +135,8 @@ export class ShotFx {
   at(p: Projectile): { x: number; y: number; z: number } | undefined { return this.flying.get(p); }
   get count() { return Object.values(this.shown).reduce((a, b) => a + b, 0); }
   get liveBeams() { return this.beams.length; }
+  /** t296: no beam or puff of before is left. */
+  clear() { this.beams.length = this.puffs.length = 0; }
   get glowPeak() { return this.glow.peak; }
   /** t221: arrows that missed stay where they struck; the oldest goes first. `p` = the point, `d` = the way it flew. */
   stuck: THREE.InstancedMesh | null = null; private stuckN = 0;

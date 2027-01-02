@@ -4,15 +4,15 @@
 import * as THREE from 'three';
 import { goldenness, evening, visualNightness, dawnWeight, type Mix } from '../data/daycycle';
 import { sunLook, type SunLook } from './sunLook';
-import { NIGHT } from './night';
+import { NIGHT, type Night } from './night';
 import { PUD, WET } from './groundTex';
 import { CITY_LIGHTS } from './oldsj';
 
 export interface CycleCtx {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; sun: THREE.DirectionalLight; sky: THREE.Group | null; sunDir: THREE.Vector3;
   ocean: { mat: THREE.ShaderMaterial } | null; spray: { points: THREE.Points } | null; clouds: THREE.Mesh | null;
-  env: () => THREE.WebGLRenderTarget | null; nightGroup: THREE.Object3D | null; startedNight: boolean; low: boolean; clearNight: boolean;
-  lamps: THREE.Object3D[]; hemiBoost: number;
+  env: () => THREE.WebGLRenderTarget | null; night: Night | null; startedNight: boolean; low: boolean; clearNight: boolean;
+  hemiBoost: number;
 }
 interface Look {
   dir: THREE.Vector3; sun: THREE.Color; power: number; hemi: THREE.Color; ground: THREE.Color; fill: number; env: number;
@@ -40,7 +40,9 @@ export class DayCycle3D {
   private stars: THREE.Points | null = null; private moon: THREE.Sprite | null = null;
   private hemi: THREE.HemisphereLight | null = null;
   private sea0: Record<string, THREE.Color> = {}; private spray0: Record<string, THREE.Color> = {};
-  private lastU = -1; private acc = 1; private skyU = -1;
+  private lastU = -1; private acc = 1; private skyU = -1; private eyes = 0;
+  /** t296: whoever plays a monster has no lamp on a gun: its eyes take in more of the dark (this used to last for one frame, a white flash, until the clock set the light again). */
+  keen = false;
   constructor(private c: CycleCtx) {
     const az = Math.atan2(-0.79, -0.5), e = (48 * Math.PI) / 180;
     this.day = {
@@ -105,9 +107,11 @@ export class DayCycle3D {
   }
   update(dt: number, m: Mix) {
     this.acc += dt;
-    if (this.acc < 0.2 && this.lastU >= 0) return;
+    const d = (this.keen ? 1 : 0) - this.eyes, turn = Math.abs(d) > 1e-3;
+    if (this.acc < 0.2 && this.lastU >= 0 && !turn) return;
+    if (turn) this.eyes = this.lastU < 0 || Math.abs(d) < 0.02 ? this.eyes + d : this.eyes + d * Math.min(1, dt * 2.5);
     this.acc = 0;
-    if (Math.abs(m.u - this.lastU) < 1e-5 && this.lastU >= 0) return;
+    if (!turn && Math.abs(m.u - this.lastU) < 1e-5 && this.lastU >= 0) return;
     this.lastU = m.u;
     const { c } = this, n = visualNightness(m.u), L = this.dayLook(m.u);
     // sun by day, moon by night: the moon rides opposite the sun, high in the sky
@@ -120,10 +124,10 @@ export class DayCycle3D {
     c.sun.color.copy(L.sun).lerp(nightSun, n); c.sun.intensity = L.power + (nightPow - L.power) * n;
     if (this.hemi) {
       const nh = C(NIGHT.hemi[0]), ng = C(NIGHT.hemi[1]), nf = c.clearNight ? (c.low ? 1.35 : NIGHT.clear.hemi) : NIGHT.hemi[2] * (c.low ? 2 : 1);
-      this.hemi.color.copy(L.hemi).lerp(nh, n); this.hemi.groundColor.copy(L.ground).lerp(ng, n); this.hemi.intensity = L.fill + (nf - L.fill) * n;
+      this.hemi.color.copy(L.hemi).lerp(nh, n); this.hemi.groundColor.copy(L.ground).lerp(ng, n); this.hemi.intensity = (L.fill + (nf - L.fill) * n) * (1 + 0.9 * n * this.eyes);
     }
     const env = c.env(); if (env && c.scene.environment) c.scene.environmentIntensity = L.env + (NIGHT.env - L.env) * n;
-    c.renderer.toneMappingExposure = L.exposure + ((c.clearNight ? NIGHT.clear.exposure : NIGHT.exposure) * (c.low ? 1.2 : 1) - L.exposure) * n;
+    c.renderer.toneMappingExposure = (L.exposure + ((c.clearNight ? NIGHT.clear.exposure : NIGHT.exposure) * (c.low ? 1.2 : 1) - L.exposure) * n) * (1 + 0.6 * n * this.eyes);
     const hor = L.hor.clone().lerp(C(NIGHT.fog.color), n);
     if (c.scene.background instanceof THREE.Color) c.scene.background.copy(hor);
     const fog = c.scene.fog as THREE.Fog | null; if (fog) fog.color.copy(hor);
@@ -153,8 +157,7 @@ export class DayCycle3D {
     if (this.glow) { this.glow.position.copy(dir).multiplyScalar(330); (this.glow.material as THREE.SpriteMaterial).opacity = 1 - n; this.glow.visible = n < 0.98; }
     if (this.stars) { (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, (n - 0.35) / 0.65); this.stars.visible = n > 0.36; }
     if (this.moon) { this.moon.position.copy(dir).multiplyScalar(330); (this.moon.material as THREE.SpriteMaterial).opacity = Math.max(0, (n - 0.45) / 0.55); this.moon.visible = n > 0.46; }
-    if (c.nightGroup) c.nightGroup.visible = n > 0.3;
-    for (const l of c.lamps) l.visible = n > 0.3;
+    if (c.night) { c.night.group.visible = n > 0.3; c.night.level(THREE.MathUtils.smoothstep(n, 0.3, 0.62)); } // t296: torches and lamps come up with the dark, not all of them in one frame
     // sea, spray, clouds, wet shore
     const o = c.ocean?.mat.uniforms;
     if (o && this.sea0.uHor) {

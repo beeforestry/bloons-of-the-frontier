@@ -148,6 +148,7 @@ export interface Effect {
   /** t257: what a blow throws up when it is no explosion: earth and stones, acid, or a heavy footfall */ look?: 'earth' | 'acid' | 'step';
   /** Cosmetic metadata: balloon whose pop / blast uses the pooled system; weapon shot and its actual hit point. */
   balloon?: string; shot?: boolean; ix?: number; iy?: number;
+  /** t296: game time it was born (only what first person collects, see `fxTap`) */ at?: number;
 }
 /** Seconds during which repeated hits on one enemy merge into a single number. */
 /** t103: towers whose hits count as heavy impacts (shatter chilled enemies). */
@@ -841,12 +842,13 @@ export class Game {
   /** Cosmetic queue for muzzle flashes, tracers and impacts. Only created by a visual renderer. */
   combatFx: CombatQueue | null = null;
   recordCombat(e: Parameters<CombatQueue['push']>[0]) { this.combatFx?.push(e, this.time); }
-  /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn. */
+  /** t206: first person collects beams and blasts as they are born: at a low frame rate a 0.1 s beam ends before it is ever drawn.
+   *  null = nobody is in first person (t296: it used to go on collecting, and the next time you stepped in up to 300 old shots went off at once). */
   fxTap: Effect[] | null = null;
   fx(e: Effect) { e.t = 0; if (e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast') this.gulls.blast(e.x, e.y, e.r ?? 0);
     if (this.combatFx && e.kind === 'beam' && e.shot && e.x2 != null && e.y2 != null && !(e as Effect & { jag?: number }).jag)
       this.combatFx.push({ type: 'beam', x: e.x, y: e.y, x2: e.x2, y2: e.y2, kind: '', color: hexColor(e.color), dur: e.dur, width: e.width ?? 2, hit: e.ix != null && e.iy != null, hitX: e.ix, hitY: e.iy }, this.time);
-    if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || e.kind === 'acid' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) this.fxTap.push(e); this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
+    if (this.fxTap && this.fxTap.length < 300 && (e.kind === 'beam' || e.kind === 'boom' || e.kind === 'boom_fire' || e.kind === 'blast' || (this.overrun && (e.kind === 'dust' || e.kind === 'acid' || (e.kind === 'splat' && (e.color === '#c0392b' || e.color === '#ff9ce8')))))) { e.at = this.time; this.fxTap.push(e); } this.effects.push(e); if (this.effects.length > 600) this.effects.splice(0, 100); }
   sfx(n: SfxName, x?: number, y?: number) { this.sfxHook(n, x, y); }
   /** Camera shake (screen px). Max-combined (never additive), hard-capped, and rate-limited for
    *  routine splash shakes; a run longer than SHAKE_MAX_RUN forces a quiet cooldown. */
@@ -1209,7 +1211,7 @@ export class Game {
     const reach = m.reach ?? Infinity; // t137: the first wall along the crosshair (first person)
     let tgt = m.target && m.target.alive && dist(m.target, tw) <= Math.min(range * 1.25, reach) + m.target.data.radius ? m.target : null;
     if (!tgt && m.assist !== 0 && (tw.data.hitscan || c.chain || c.devour != null)) tgt = this.rayEnemy({ x: tw.x, y: tw.y }, m.aim, Math.min(range * 1.1, reach, m.assist ?? Infinity), antiAir, 10);
-    this.stats.manualShots++; this.manualTgt = tgt ?? this.manualTgt; // t211: the screen clears it once shown; a miss later in the same slow frame doesn't hide a kill
+    const own = this.ownShot(m); if (own) { this.stats.manualShots++; this.manualTgt = tgt ?? this.manualTgt; } // t211: the screen clears it once shown; a miss later in the same slow frame doesn't hide a kill
     const direct = !!tgt && tgt === m.target;
     const c2: CombatStats = direct ? { ...c, damage: c.damage * MANUAL_BONUS, specialDamage: c.specialDamage != null ? c.specialDamage * MANUAL_BONUS : undefined } : c;
     if (!tgt) {
@@ -1219,23 +1221,25 @@ export class Game {
       // a free shot down the crosshair: fake 'target' at the aim point (projectiles fly on and can still hit)
       tgt = { x: ex, y: ey, ang: m.aim, alive: false, data: { speed: 0, boss: false, radius: 0 }, maxHp: Infinity } as unknown as Enemy;
     }
-    if (direct) this.stats.manualHits++;
+    if (direct && own) this.stats.manualHits++;
     const n0 = this.projectiles.length;
     this.towerFire(tw, [tgt], c2, shotNo, direct && m.zone && tgt ? { zone: m.zone, zoneUid: tgt.uid } : undefined);
     if (direct && tw.data.projectile === 'bee') for (const p of this.projectiles) if (p.waiting && p.o.hive === tw) { p.o.homing = p.o.mark = tgt; p.o.seek = 3 / (this.map.mpp ?? 0.05); p.waiting = false; } // t216: the whole cloud goes where you point
     if (m.skim) for (const p of this.projectiles.slice(n0)) if (!p.o.lob) { if (direct) this.aimedShot(p, tgt); else this.freeShot(p, m, Math.min(range, reach), tw); }
   }
+  /** Fired by the player at this screen? */
+  private ownShot(m: ManualCtl) { return (m.pid ?? this.localPid) === this.localPid; }
   /** A possessed troop fires its own weapon down the crosshair. */
   manualUnitAttack(u: Unit, t: UnitTier) {
     const kit = MANUAL_KIT[u.data.id];
     if (kit) t = kitTier(t, kit);
     // t176: in Overrun / Survival / Hive Rounds the survivor's own gun hits much harder (TD balance untouched)
     if (this.overrun) { const r = this.overrun.rounds, k = r?.active(u) ? FP_DMG_ROUNDS : (FP_DMG[t.weapon.projectile === 'rocket' ? u.data.id + '_rocket' : u.data.id] ?? FP_DMG_DEFAULT) * (r ? FP_DMG_OWN : 1); t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
-    const m = u.manual!, own = !(m.pid! >= 10), w = t.weapon, rocket = w.projectile === 'rocket', range = u.range(this, rocket ? t.stats.range : undefined), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
+    const m = u.manual!, own = this.ownShot(m), w = t.weapon, rocket = w.projectile === 'rocket', range = u.range(this, rocket ? t.stats.range : undefined), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
     if (!tgt && m.assist !== 0 && !this.overrun?.rounds?.active(u) && (t.stats.range < 60 || w.hitscan)) tgt = this.rayEnemy(u, m.aim, Math.min(Math.max(range, 40) * 1.1, reach + 4, (m.assist ?? Infinity) + 4), antiAir, t.stats.range < 60 ? 18 : 8);
-    if (own) { this.stats.manualShots++; this.manualTgt = tgt ?? this.manualTgt; } // t197: an AI squadmate's shots aren't this screen's
+    if (own) { this.stats.manualShots++; this.manualTgt = tgt ?? this.manualTgt; } // t197: an AI squadmate's shots aren't this screen's (t296: nor are a friend's: your gun flashed, kicked and banged when they fired)
     if (tgt) {
       if (direct && own) this.stats.manualHits++;
       this.shotWeak = direct && m.zone && tgt === m.target ? { zone: m.zone, zoneUid: tgt.uid } : null; // t177 weakspots

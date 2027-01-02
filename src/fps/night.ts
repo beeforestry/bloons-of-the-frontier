@@ -230,13 +230,21 @@ export class Night {
       }
     }
   }
+  /** t296: how far the lights of the night are up (0..1), between day and dark. */
+  private k = 1; private own = new WeakMap<object, number>();
+  level(k: number) {
+    if (Math.abs(k - this.k) < 1e-3 && (k === this.k || (k > 0 && k < 1))) return; this.k = k; const base = (o: object, v: number) => { let b = this.own.get(o); if (b == null) this.own.set(o, (b = v)); return b; }, done = new Set<THREE.Material>();
+    this.group.traverse((o) => { const l = o as THREE.PointLight; if (l.isLight) { l.intensity = base(l, l.intensity) * k; return; }
+      const m = (o as THREE.Mesh).material as THREE.Material & { uniforms?: { uCol?: { value: THREE.Color } } } | undefined; if (!m || m.blending !== THREE.AdditiveBlending || done.has(m)) return; done.add(m); // (a colour is scaled by its own length, so it has to start from the full one)
+      if (m.uniforms?.uCol) { const c = m.uniforms.uCol.value, b = base(c, Math.max(c.r, c.g, c.b)), now = Math.max(c.r, c.g, c.b); c.multiplyScalar((b * Math.max(k, 1e-4)) / now); } else m.opacity = base(m, m.opacity) * k; });
+  }
   update(dt: number) {
     this.t += dt;
     this.beam.rotation.y = this.t * NIGHT.beam.speed;
     for (const tq of this.torches.values()) {
       const f = 0.82 + 0.12 * Math.sin(this.t * 9 + tq.ph) + 0.08 * Math.sin(this.t * 23 + tq.ph * 2);
-      if (tq.light) tq.light.intensity = tq.base * f;
-      const s = tq.flame.scale.x; tq.flame.scale.set(s, s * (0.95 + 0.1 * f), 1); (tq.flame.material as THREE.SpriteMaterial).opacity = 0.75 + 0.25 * f;
+      if (tq.light) tq.light.intensity = tq.base * f * this.k;
+      const s = tq.flame.scale.x; tq.flame.scale.set(s, s * (0.95 + 0.1 * f), 1); (tq.flame.material as THREE.SpriteMaterial).opacity = (0.75 + 0.25 * f) * this.k;
     }
   }
 }
