@@ -62,7 +62,7 @@ for (const map of ['morro', 'tropical']) {
   { // when: the last minute; ten minutes without a limit; late rounds; the last round of Last Signal
     const a = match({ minutes: 10 }); run(a.g, 1); a.timeLeft = LEVI.k + 50; run(a.g, 0.5, () => heal(a)); assert.equal(a.g.levi.all.length, 0, 'not before'); a.timeLeft = 59.9; run(a.g, 0.5); assert.equal(a.g.levi.all.length, 1, 'the last minute');
     const b = match({ minutes: -1 }); run(b.g, 1); b.elapsed = LEVI.first - 0.2; run(b.g, 1, () => heal(b)); assert.equal(b.g.levi.all.length, 1, 'no limit');
-    const c = match({ minutes: 0, hiveRounds: true }) as unknown as { round: number; startRound(): void; g: Game }; for (const [r, n] of [[10, 0], [11, 1]] as const) { c.round = r; c.startRound(); assert.equal(c.g.levi.all.length, n, `round ${r + 1}`); }
+    const c = match({ minutes: 0, hiveRounds: true }) as unknown as { round: number; startRound(): void; g: Game }; for (const [r, n] of [[10, 0], [11, 0], [12, 1]] as const) { c.round = r; c.startRound(); assert.equal(c.g.levi.all.length, n, `round ${r + 1}`); } // (round 12 is a Fog Hunt, which has the round to itself: t291)
     console.log(`  ${map} when: ok`);
   }
   { // the marks in first person
