@@ -39,6 +39,6 @@ for (const [id, kind] of list) {
   check(r && !r.none && (kind || r.from < 2.5), `${id}: ${kind || 'beam'}`, r);
   await photo(id, kind);
   await pg.evaluate(() => { window.__game.g.paused = false; });
-  if (id === 'flame_melon_mortar') { const x = await pg.waitForFunction(() => window.__possess.cur.shotFx.blasts > 0, null, { timeout: 15000 }).then(() => true, () => false); check(x, 'the melon explodes'); await pg.evaluate(() => { window.__game.g.paused = true; }); await photo('melon_blast', 'melon', 1); }
+  if (id === 'flame_melon_mortar') { const x = await pg.waitForFunction(() => { const c = window.__possess.cur; return c.shotFx.blasts + (c.vfx?.stats.explosions ?? 0) > 0; }, null, { timeout: 15000 }).then(() => true, () => false); check(x, 'the melon explodes'); await pg.evaluate(() => { window.__game.g.paused = true; }); await photo('melon_blast', 'melon', 1); }
 }
 check(!errs.length, 'no page errors', errs.slice(0, 3)); console.log(bad ? `${bad} FAILED` : 'ALL OK'); await b.close(); srv.kill(); process.exit(bad ? 1 : 0);

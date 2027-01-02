@@ -57,6 +57,7 @@ fails = []; errors = []; B2 = [None]
 def check(ok, msg):
     print(('  ok  ' if ok else '  FAIL ') + msg, flush=True)
     if not ok: fails.append(msg)
+    return bool(ok)
 def until(pg, js, ms=20000, step=0.2):
     t = time.time()
     while time.time() - t < ms / 1000:
@@ -146,10 +147,12 @@ def coop(b):
     check(bool(until(host, '__game.g.towers.find(t => t.owner === 1).possessedBy === 1 && !!__game.g.towers.find(t => t.owner === 1).manual', 6000)), 'host sees P2 tower possessed (👁 P2 badge)')
     for i in range(8): H(f'__game.spawn("pink", 0, {0.25 + i * 0.05:.2f})')
     s0 = H('__game.g.stats.manualShots')
+    SC = '__game.g.towers.find(t => t.owner === 1).combat.shotCount'; c0 = H(SC)
     for i in range(10):
         C('(() => { const P = window.__possess.cur; P.aimNearest() || P.aimAt(__game.g.hq.x, __game.g.hq.y); P.setFire(true); })()'); time.sleep(0.2)
     C('window.__possess.cur.setFire(false)')
-    check(H('__game.g.stats.manualShots') > s0, f'client manual fire runs on the host sim ({H("__game.g.stats.manualShots") - s0} shots)')
+    check(H(SC) > c0, f'client manual fire runs on the host sim ({H(SC) - c0} shots)')
+    check(H('__game.g.stats.manualShots') == s0, "and they don't count as the host's own (t296: the host's gun flashed with them)")
     cli.keyboard.press('e'); time.sleep(0.2)
     check(bool(until(host, '__game.g.towers.find(t => t.owner === 1).possessedBy === -1', 6000)) and not C('!!document.querySelector("#possess-root")'), 'client exit releases the tower on the host')
     H('__game.killAll()')
@@ -164,6 +167,14 @@ def coop(b):
     # Auto Army is per player in co-op
     C('__game.g.deployCd = {}; __game.deploy("marine", __game.g.hq.x - 260, __game.g.hq.y + 80)')
     until(host, '__game.g.squads.some(s => s.owner === 1)', 8000)
+    # t296: a guest's own soldier: the shot is seen on the guest's screen, and only there
+    until(cli, '__game.g.squads.some(s => s.owner === 1 && s.data.id === "marine" && s.units.some(u => u.alive))', 8000)
+    C('__game.selectSquad(__game.g.squads.findIndex(s => s.owner === 1 && s.data.id === "marine"))'); cli.wait_for_selector('#sp-possess', timeout=5000); cli.click('#sp-possess')
+    if check(bool(until(cli, 'window.__possess?.cur?.curtainDone', 40000)), 'client entered first person on its own marine'):
+        h0 = H('__game.g.stats.manualShots'); k0 = C('__game.g.stats.manualShots'); n0 = C('window.__possess.cur.shots'); C('window.__possess.cur.setFire(true)')
+        until(cli, f'__game.g.stats.manualShots > {k0} + 2', 15000); C('window.__possess.cur.setFire(false)'); time.sleep(0.6)
+        check(C('__game.g.stats.manualShots') > k0 and C('window.__possess.cur.shots') > n0, f"the guest's own gun fires on the guest's screen ({C('window.__possess.cur.shots') - n0} shots)")
+        check(H('__game.g.stats.manualShots') == h0, "and not on the host's"); cli.keyboard.press('e'); until(cli, '!window.__possess?.cur', 8000)
     cli.click('#btn-autoarmy')
     check(bool(until(host, '__game.g.squads.filter(s => s.owner === 1).every(s => s.auto) && __game.g.autoArmy[1]', 5000)) and not H('__game.g.squads.filter(s => s.owner === 0).some(s => s.auto) || __game.g.autoArmy[0]'),
           'client Auto Army toggles only P2 squads on the host (P1 stays manual)')

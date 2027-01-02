@@ -1053,6 +1053,16 @@ What is beside you, behind you or a few pixels big costs next to nothing now; th
 - **Distant bushes and boulders** have two lighter shapes (`src/fps/floraFar.ts`), from 32 to 45 m and from 75 to 110 m.
 - To compare: `?vcull=0` and `?glod=0` switch the first and third off. Test: `npm run test:scenery`.
 
+### Lights and effects at the right time (t296)
+Things that used to light up, bang or go red when nothing of the kind had happened:
+- **Somebody else's shot.** In co-op every shot by a friend (or by a tower a friend was in) flashed, kicked and banged on your own gun, and took a round out of it. `Game.ownShot` now asks who pulled the trigger (`manual.pid`).
+- **Old shots.** First person collects beams and blasts for the next picture (`fxTap`). It went on collecting on the map, so up to 300 of them went off in one frame when you stepped back in. Leaving stops it, each one carries its time (older than half a second: dropped, as after a hidden tab), and a world that was parked starts clean (`Vfx3D.clear`, `ShotFx.clear`).
+- **Muzzle flash.** It was counted down before it was shown: below 17 frames a second there was none at all.
+- **Loading.** Stutters behind the curtain lowered the resolution, and remembered it, or switched effects off. `governor` now waits until two seconds after the curtain is up. When a machine is slow it gives up pixels first and effects last. Day and night each keep their own resolution, also in a match that goes through both.
+- **Night.** A monster's eyes took in the dark for a single frame, a white flash, before the day's clock set the light again; now they open in about a second and stay open (`DayCycle3D.keen`). Torches and lamps of the night fade at dawn instead of going out in one frame (`Night.level`). With more friends than real lights, the nearest keep theirs until somebody is clearly nearer (`Lamps`), so the light doesn't jump between two who walk side by side.
+- **Wounds.** Another body, or a class with less health, is no wound; and while you watch a friend, their low health doesn't pulse on your screen.
+- Test, about a minute: `npm run test:flashes`.
+
 ### Scenery in fewer draws (t295)
 Every separate object costs the processor a draw call, whatever its size. A look across the fields of El Morro took 475 of them on High before anybody had arrived; now it is 253, and 148 instead of 324 on Low (Isla de Cabras: 298 -> 232, 131 -> 98; average of 16 directions). The picture is the same.
 - **Things made of parts** (`src/fps/gather.ts`): a sandbag nest was 92 draws, one for each bag. What doesn't move and shares a material is baked into one mesh. It remembers its small parts (`geometry.userData.pieces`), so a nest still bursts bag by bag (`blocks3d.ts`).
