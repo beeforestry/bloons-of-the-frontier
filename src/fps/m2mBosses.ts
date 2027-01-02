@@ -634,6 +634,7 @@ export class M2mBossManager {
    * Try to render and animate a boss using its Mesh2Motion rig.
    * Returns true if handled here (caller hides the fallback bossModel); false to use fallback / far LOD.
    */
+  /** t301: lean of the next body, rad */ tiltX = 0; tiltZ = 0;
   updateBoss(
     e: Enemy,
     wx: number,
@@ -679,7 +680,7 @@ export class M2mBossManager {
     inst.groundY = wy;
     inst.root.visible = true;
     inst.root.position.set(wx, wy, wz);
-    inst.root.rotation.set(0, -yaw, 0);
+    inst.root.rotation.set(this.tiltX, -yaw, this.tiltZ, 'YXZ'); // t301: it rocks when it is hit
     inst.root.scale.setScalar(scale);
 
     // Estimate ground speed (m/s)
