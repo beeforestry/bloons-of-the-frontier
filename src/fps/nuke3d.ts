@@ -60,6 +60,11 @@ void main() {
   u0 -= m0 * uStep.x * uMix / uF0.z; u1 += m1 * uStep.x * (1.0 - uMix) / uF1.z;
   vec2 i0 = inside(u0), i1 = inside(u1); vec2 c0 = cell(uF0, u0), c1 = cell(uF1, u1); vec3 B = mix(texture2D(tB, c0).rgb * i0.x * i0.y, texture2D(tB, c1).rgb * i1.x * i1.y, uMix); B.g = 1.0 - pow(1.0 - min(B.g, 1.0), mix(1.15, 1.7, smoothstep(uHead.x - uHead.y * 1.4, uHead.x - uHead.y * 0.3, vP.y))); float a = B.g; if (a < 0.006 && B.b < 0.02) discard;
   vec3 A = mix(texture2D(tA, c0).rgb, texture2D(tA, c1).rgb, uMix);
+  #ifndef NUKE_LITE
+  // from afar the great billows count, not the small ones
+  float big = mix(0.85, 0.25, vK.z) * uAge2; A = mix(A, mix(texture2D(tA, c0, 2.6).rgb, texture2D(tA, c1, 2.6).rgb, uMix), big); B.r = mix(B.r, mix(texture2D(tB, c0, 2.6).r, texture2D(tB, c1, 2.6).r, uMix), big);
+  A *= mix(vec3(1.0), 0.5 + 1.0 * smoothstep(0.12, 0.7, A), big);
+  #endif
   // finer folds than the pictures hold; they roll outward with the head
   vec2 q = vP * 2.6 - vec2(0.0, uT * 0.02); float n = bumps(q), edge = 4.0 * a * (1.0 - a), rel = 0.0;
   #ifndef NUKE_LITE
@@ -67,7 +72,7 @@ void main() {
   #endif
   float d = clamp(a - edge * (0.62 - n) * 0.9, 0.0, 1.0), thin = smoothstep(0.0, 0.9, (1.0 - uGone) * 1.55 - (1.0 - n) * 0.5); // at last it thins out, between the folds first
   float keep = d / max(a, 1e-3) * thin; a = d * thin;
-  float fold = (0.5 + 0.9 * n) * (1.0 + rel), front = B.r; A *= A * 1.6 * fold; B.r *= B.r * 1.5 * fold; float big = mix(0.9, 0.3, vK.z) * uAge2; A *= mix(vec3(1.0), 0.45 + 1.1 * smoothstep(0.1, 0.75, A), big); // from afar the great billows count, not the small ones
+  float fold = (0.5 + 0.9 * n) * (1.0 + rel), front = B.r; A *= A * 1.6 * fold; B.r *= B.r * 1.5 * fold;
   float y = vP.y; vec3 body = mix(vec3(0.25, 0.19, 0.14), mix(vec3(0.10, 0.07, 0.052), vec3(0.78, 0.73, 0.68), uAge), smoothstep(uHead.x - uHead.y * 1.25, uHead.x - uHead.y * 0.2, y)); // earth in the stem; the head is foul at first and pales as it climbs
   body *= 0.5 + 0.5 * smoothstep(uHead.x - uHead.y * 1.3, uHead.x + uHead.y * 0.25, y + (front - 0.7) * 0.2) + 0.28 * (1.0 - smoothstep(0.0, 0.22, y)); // it stands in its own shade below the head
   vec3 lit = (vR * A.r + vL * A.g + vU * A.b + vF * B.r + vB * (B.r * 0.42 + a * (1.0 - a) * 0.9)) * 0.62 * body;
