@@ -161,6 +161,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShotFx, type ShotWorld } from './shots';
 import { Vfx3D } from './vfx3d';
+import { FxPass } from './fxPass';
+import { SHEETS } from './vfxArt';
 import { AttackFx, type Prey } from './attackFx'; import { Attacks3d } from './attacks3d'; import { setBend, type Bend, type BodyKind } from './attackBend'; // t257
 import { CombatQueue } from '../core/combatFx';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -1081,7 +1083,7 @@ export class Possess {
       this.gun.scale.setScalar(0.85); this.gun.position.set(0.22, -0.22, -0.45);
     }
     this.flash = this.mflash.group;
-    this.flashLight.position.set(0.15, -0.05, -0.9); this.camera.add(this.flashLight); this.scene.add(this.impacts.group, this.sparks.lines, this.smoke.group);
+    this.flashLight.position.set(0.15, -0.05, -0.9); this.camera.add(this.flashLight); 
     this.flash.position.set(0, 0.02, -0.78); this.flash.visible = false; this.gun.add(this.flash);
     this.gunBase.copy(this.gun.position); this.gun.traverse((x) => x.layers.set(1));
     // muzzle flash / light, and impacts come from fx.ts (MuzzleFlash, Impacts), brass from casings3d.ts
@@ -1263,7 +1265,8 @@ export class Possess {
     const um = (matOf('cloth') as THREE.MeshStandardMaterial).clone(); // t219: no vertexColors: this body has none, so it came out black (instance colours need no flag)
     this.unitMesh = new THREE.InstancedMesh(mergeGeometries([ub.toNonIndexed(), uh.toNonIndexed(), shoulder.toNonIndexed()])!, um, 300);
     this.shotFx = new ShotFx(this.scene, this.fewFx);
-    this.vfx = new Vfx3D(this.scene, !this.gfx.on.particles ? 'low' : this.vm.quality, this.touch);
+    this.vfx = new Vfx3D(this.scene, !this.gfx.on.particles ? 'low' : this.vm.quality, this.touch); this.impacts.fx = this.sparks.fx = this.smoke.fx = this.vfx; this.vfx.floor = (x, z) => standH(this.g.map, x / S, z / S); if (this.ocean) this.vfx.sea = this.ocean.level;
+    void this.vfx.sheets.then(() => { if (this.alive && !this.ctxLost) for (const t of [SHEETS.a.value, SHEETS.b.value]) if (t) this.renderer.initTexture(t); }); // t292: on the graphics card before the first blast
     this.atk = new Attacks3d(new AttackFx(this.vfx, (x, y, z, c, n, s) => this.burst(x, y, z, c, n, s), (x, z) => standH(this.g.map, x / S, z / S), S), (e, L) => this.preyOf(e, L)); // t257
     this.g.combatFx ??= new CombatQueue();
     this.fxCombatCur = this.g.combatFx.seq;
@@ -2430,7 +2433,7 @@ export class Possess {
   private resize = () => { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(this.pr); this.composer?.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); };
 
   // ------------------------------------------------------------------ per-frame
-  private last0 = performance.now(); private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null; private ao: N8AOPass | null = null; private cine: CinePass | null = null;
+  private last0 = performance.now(); private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null; private ao: N8AOPass | null = null; private cine: CinePass | null = null; private fxPass: FxPass | null = null; private hemi3: THREE.HemisphereLight | undefined;
   private envRT: THREE.WebGLRenderTarget | null = null; private floraGrp: THREE.Group | null = null; private lodT = 0;
   /** t51 post: two render passes (world, then viewmodel over cleared depth) + half-res bloom + ACES output. High quality only. */
   private buildPost() {
@@ -2463,8 +2466,9 @@ export class Possess {
         puddles: PUD.on && PUD.ssr && this.ao ? { on: () => PUD.rain.value > 0.02, hor: PUD.hor.value, zen: PUD.zen.value } : null,
         mist: on.mist && this.ao && !this.undead ? { sea: this.ocean?.level ?? 0, ground: () => standH(this.g.map, c.position.x / S, c.position.z / S), amount: () => Math.max(mistAt(this.g.dayMix.u), this.g.overrun?.fog?.k ?? 0), colour: () => { const n = this.g.dayMix.n; return mistCol.copy((scene.fog as THREE.Fog).color).multiplyScalar(0.9).lerp(MOONMIST, n * 0.7); }, lights: (e) => this.glow?.around(e, MIST.lamps) ?? { k: 0, l: [] } } : null }); comp.addPass(this.cine);
     }
+    if (this.ao && on.particles) comp.addPass(this.fxPass = new FxPass(c, () => this.vfx, () => this.ao?.beautyRenderTarget.depthTexture ?? null)); // t292: fire, smoke and their light
     comp.addPass(vm); comp.addPass(this.bloom); comp.addPass(this.fpLook && (this.fpLook.info.on || this.fpLook.info.lens || this.gfx.look !== 'natural') ? this.fpLook.pass(this.gfx.look) : new OutputPass());
-    for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.cine ? 'camera' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
+    for (const p of comp.passes) { const n = p === this.ao ? 'world+AO' : p === world ? 'world' : p === vm ? 'hands' : p === this.cine ? 'camera' : p === this.fxPass ? 'particles' : p === this.bloom ? 'bloom' : 'colour', f = p.render.bind(p); p.render = (...a: Parameters<typeof f>) => this.perf.pass(n, () => f(...a)); } // t248
     this.composer = comp;
   }
   readonly gfx = resolveGfx(matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window); private perf!: Perf; private prMax = 1; private showPerf = !!readGfx().perf;
@@ -2482,7 +2486,7 @@ export class Possess {
     console.info('[possess] slow frames: low quality');
   }
   private dropPost() {
-    if (!this.composer) return; this.ao?.dispose(); this.ao = null; this.cine?.dispose(); this.cine = null; this.composer.dispose(); this.composer = null; this.bloom = null; this.fpLook?.dropPost(this.root); this.vm.quality = 'medium'; setMatQuality(1); setAntiTileQuality(1); this.ocean?.setMode('medium');
+    if (!this.composer) return; this.ao?.dispose(); this.ao = null; this.cine?.dispose(); this.cine = null; this.fxPass?.dispose(); this.fxPass = null; this.composer.dispose(); this.composer = null; this.bloom = null; this.fpLook?.dropPost(this.root); this.vm.quality = 'medium'; setMatQuality(1); setAntiTileQuality(1); this.ocean?.setMode('medium');
     console.info('[possess] slow frames: bloom + AO off');
   }
   /** 2026-11-19: 0..1 how close the eye is to open water (distance to the nearest water cell, +a bit when facing the sea) — surf ambience level. */
@@ -3562,7 +3566,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const x = e.x * S, z = e.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 > 70 * 70) continue;
         V.burning(e.uid, x, this.ey(e) - 0.2, z, Math.max(0.5, Math.min(2.2, e.data.radius * S * 1.6)));
       }
-      this.atk.fxs.update(g.paused ? 0 : dt); V.update(g.paused ? 0 : dt, this.camera);
+      this.atk.fxs.update(g.paused ? 0 : dt); V.pass = this.fxPass; V.mirror = !!this.seaMirror?.stats.on; V.sky(this.sun, this.sunDir, (this.hemi3 ??= this.scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight | undefined), this.scene.fog as THREE.Fog | null, this.scene.environment ? this.scene.environmentIntensity : 0.25); V.update(g.paused ? 0 : dt, this.camera);
     }
     let na = 0;
     for (const p of g.projectiles) { const k = p.o.kind; if (!p.alive || k !== 'acid_spray' || na >= 200) continue;
@@ -3570,7 +3574,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.rotation.set(0, -Math.atan2(p.vy, p.vx), Math.PI / 2); D.scale.set(0.16, 0.9, 0.16);
       D.updateMatrix(); this.acidMesh.setMatrixAt(na++, D.matrix); }
     this.acidMesh.count = na; this.acidMesh.instanceMatrix.needsUpdate = true;
-    (this.fumes ??= new SmokeFx(this.scene, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y), (this.isBug ? 0.3 : 1) * 0.6); // (t286: a haze; its thick heart is next)
+    (this.fumes ??= new SmokeFx(this.vfx, this.vm.quality === 'high' ? 22 : 11)).update(g, S, this.camera, g.paused ? 0 : dt, (x, y) => standH(g.map, x, y), (this.isBug ? 0.3 : 1) * 0.6); // (t286: a haze; its thick heart is next)
     if (!this.veil3d && !g.veils.list.length && smokeSoon(g)) veilSheet(160); else if (this.veil3d || g.veils.list.length) (this.veil3d ??= new Veil3d(this.scene, this.vm.quality === 'high')).update(g, S, this.camera, (x, y) => standH(g.map, x, y), this.isBug ? 0.35 : 1, g.light === 'night' ? 0.42 : 1);
     let nq = 0;
     for (const pl of g.acidPools) { if (nq >= 48) break; const k = Math.min(1, (pl.dur - pl.t) / 0.6); D.position.set(pl.x * S, standH(g.map, pl.x, pl.y) + 0.06, pl.y * S); D.rotation.set(0, 0, 0); D.scale.set(pl.r * S * k, 1, pl.r * S * k); D.updateMatrix(); this.poolMesh.setColorAt(nq, POOL_C[pl.look ?? 'acid']); this.poolMesh.setMatrixAt(nq++, D.matrix); }
@@ -3610,8 +3614,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const ov = this.g.overrun as unknown as { stations?: { id: string; x: number; y: number }[]; layout?: { spawns: Record<string, [number, number][]> } | null } | null;
       if (this.g.overrun?.hiveRounds && (this.isCabras ? this.worldReady : this.fort && this.vm.walls)) this.night?.syncStations(ov?.stations ?? [], Object.values(ov?.layout?.spawns ?? {}).flat());
     }
-    { const fdt = dt * this.cfeel.timeScale; this.impacts.update(fdt, this.camera); this.sparks.update(fdt);
-      this.smoke.update(fdt, this.camera, this.isBug ? null : this.flash.getWorldPosition(this.v3s), (this.firing || this.padFire) && !this.g.paused, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality); }
+    { const fdt = dt * this.cfeel.timeScale; this.sparks.update(fdt);
+      this.smoke.update(fdt, this.isBug ? null : this.flash.getWorldPosition(this.v3s), (this.firing || this.padFire) && !this.g.paused, this.touch && this.vm.quality === 'high' ? 'medium' : this.vm.quality); }
     this.hurtHud(dt);
     // particles
     let nbits = 0;

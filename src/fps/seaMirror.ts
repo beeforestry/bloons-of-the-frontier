@@ -5,6 +5,7 @@
 // made for, so an older one still lies where it should. Small things nobody could make out in the waves (grass, pebbles, decals) are left out.
 import * as THREE from 'three';
 import type { Ocean } from './ocean';
+import { FX_MIRROR_LAYER } from './fxPass';
 
 const SKIP = /^(coastal-grass|gulls|ground_scatter|rocks_far|sky|sea|clouds|grass|tufts?|scatter|pebbles|decal|motes|fog|rain|leaves|litter|flowers?|ferns?)/i;
 /** Plants under a metre or two (t286: they were all drawn again, for a picture a few hundred pixels wide). */
@@ -36,6 +37,7 @@ export class SeaMirror {
   private sort(scene: THREE.Scene, p: THREE.Vector3) {
     const out: THREE.Object3D[] = (this.skip = [this.ocean.mesh]), O = this.ocean, at = new THREE.Vector3();
     const look = (o: THREE.Object3D, deep: number) => {
+      if (o.userData.mirror) return; if (o.name === 'vfx3d') { out.push(o); return; } // (t292: fire and smoke have a copy made for the mirror)
       if (SKIP.test(o.name) || (SMALL.test(String(o.userData.flora)) && (o.userData.lod === 1 || o.userData.flora === 'grass'))) { out.push(o); return; } if ((o as THREE.Light).isLight) return; const b = this.ball(o); if (b.w === 0) { return; }
       // t290: does any line from the eye to its mirror image meet water? It comes down to the sea a share t / (e + t) of the way short of the thing
       // (t, e: how high the thing and the eye stand over the sea), and there has to be water there. A few metres to spare: one walks, the waves shake the picture
@@ -52,7 +54,7 @@ export class SeaMirror {
   update(r: THREE.WebGLRenderer, scene: THREE.Scene, c: THREE.PerspectiveCamera) {
     const u = this.ocean.mat.uniforms, k = this.worth(c); u.uMirrorK.value = k; this.stats.on = k > 0; if (k <= 0) { this.n = 0; return; } if (this.n++ % this.o.every) return;
     r.getDrawingBufferSize(this.size); const w = Math.max(64, Math.round(this.size.x * this.o.scale)), h = Math.max(64, Math.round(this.size.y * this.o.scale)); if (w !== this.rt.width || h !== this.rt.height) this.rt.setSize(w, h);
-    const v = this.cam, Y = this.ocean.level, p = c.position; c.updateMatrixWorld(); c.getWorldDirection(this.look);
+    const v = this.cam, Y = this.ocean.level; v.layers.enable(FX_MIRROR_LAYER); const p = c.position; c.updateMatrixWorld(); c.getWorldDirection(this.look);
     v.position.set(p.x, 2 * Y - p.y, p.z); v.up.set(0, 1, 0).applyQuaternion(c.quaternion); v.up.y *= -1; v.lookAt(p.x + this.look.x, v.position.y - this.look.y, p.z + this.look.z); v.near = c.near; v.far = c.far; v.updateMatrixWorld(); v.projectionMatrix.copy(c.projectionMatrix);
     // world -> place in the picture
     this.m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse);
