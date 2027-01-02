@@ -158,6 +158,24 @@ with sync_playwright() as p:
     print('state',json.dumps(state),flush=True)
     check(state['map']=='morro' and state['quality']=='high' and state['mobs']==120 and state['curtain'] and state['draws']>0,'El Morro high quality rendered with 120 enemies')
 
+    if args.shot:
+        E(ARRANGE,80)
+        pg.set_viewport_size({'width':1100,'height':700})
+        wait_frames(pg,3)
+        data=E(r"""() => new Promise((resolve,reject)=>{
+          const P=__possess.cur,frame=P.frame;
+          const timer=setTimeout(()=>{P.frame=frame;reject(new Error('screenshot timed out'));},30000);
+          P.frame=function(now){
+            try{return frame(now);}
+            finally{if(P.drawn){clearTimeout(timer);P.frame=frame;resolve(P.renderer.domElement.toDataURL('image/png').split(',')[1]);}}
+          };
+        })""")
+        import base64
+        os.makedirs(os.path.dirname(os.path.abspath(args.shot)),exist_ok=True)
+        with open(args.shot,'wb') as f:f.write(base64.b64decode(data))
+        print('screenshot',args.shot,flush=True)
+        pg.set_viewport_size({'width':320,'height':200})
+
     result=E(r"""() => {
       const P=__possess.cur,g=P.g,u=P.obj,B=__bench;
       g.paused=true;
@@ -185,7 +203,7 @@ with sync_playwright() as p:
           g.enemies=[e];
           const p=mode==='first-person'?fire():new Proj({kind:'dart',x:u.x,y:u.y,angle:a,speed:800,damage:10,type:'sharp',pierce:1});
           const x=p.x,y=p.y,step=p.o.speed*.1;
-          const d=30+((i+.5)/10)*step;
+          const d=((i+.5)/10)*step; // every enemy is within this single step
           place(x+Math.cos(p.angle)*d,y+Math.sin(p.angle)*d);
           p.update(g,.1);
           if(e.hp<1e9){hits++;damage.add(+(1e9-e.hp).toFixed(3));}
@@ -225,23 +243,6 @@ with sync_playwright() as p:
     check(result['miss'],'a shot beside the enemy still misses')
     check(result['hitscan'],'hitscan still hits immediately')
     check(result['enemies']==120,'120 enemies present during projectile timing')
-
-    if args.shot:
-        E(ARRANGE,80)
-        E("() => {const b=document.getElementById('pm-resume');if(b){let p=b;while(p.parentElement&&p.parentElement.id!=='possess-root'&&!p.parentElement.classList.contains('show')&&p.parentElement!==document.body)p=p.parentElement;if(p)p.style.visibility='hidden';} }")
-        pg.set_viewport_size({'width':1100,'height':700})
-        wait_frames(pg,3)
-        data=E(r"""() => new Promise(resolve=>{
-          const P=__possess.cur,frame=P.frame;
-          P.frame=function(now){
-            try{return frame(now);}
-            finally{if(P.drawn){P.frame=frame;resolve(P.renderer.domElement.toDataURL('image/png').split(',')[1]);}}
-          };
-        })""")
-        import base64
-        os.makedirs(os.path.dirname(os.path.abspath(args.shot)),exist_ok=True)
-        with open(args.shot,'wb') as f:f.write(base64.b64decode(data))
-        print('screenshot',args.shot,flush=True)
 
     worst=[e for e in errors if 'Failed to load resource' not in e]
     check(not worst,f'no browser errors {worst[:5]}')
