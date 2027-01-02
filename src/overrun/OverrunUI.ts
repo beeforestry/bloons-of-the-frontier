@@ -101,7 +101,7 @@ export class OverrunUI {
     document.body.appendChild(this.root);
     for (const id of ['ov-hud', 'ov-time', 'ov-time-chip', 'ov-surv', 'ov-mon', 'ov-pts', 'ov-kills', 'ov-kills-chip', 'ov-pts-chip', 'ov-scent', 'ov-role', 'ov-feed', 'ov-safe', 'ov-vig', 'ov-shop', 'ov-fp', 'ov-screen', 'ov-round', 'ov-banner', 'ov-perks', 'ov-prompt', 'ov-popups', 'ov-event', 'ov-boss', 'ov-boss-hp', 'ov-down']) this.el[id] = this.root.querySelector('#' + id)!;
     if (h.ov.hiveRounds) document.body.classList.add('ov-rounds');
-    this.el['ov-fp'].onclick = () => this.backToFP();
+    this.el['ov-fp'].onclick = () => { if (!this.el['ov-fp'].dataset.returnBound) this.backToFP(); };
     this.root.querySelector<HTMLElement>('#ov-leave')!.onclick = () => askLeave(h.mp ? 'Your team plays on without you.' : 'This match ends here.'); // t236
     h.ov.onFeed = (t) => this.feed(t);
     addEventListener('keydown', (e) => {
@@ -282,31 +282,61 @@ export class OverrunUI {
     void b.offsetWidth; b.classList.add('in');
   }
   private shopSig = '';
+  private shopCollapsed = false;
   private renderShop(p: OvPlayer) {
-    const sig = `${p.points}|${p.towers}|${this.h.view.placing ?? ''}`;
+    const sig = `${p.points}|${p.towers}|${this.h.view.placing ?? ''}|${this.shopCollapsed ? 1 : 0}`;
     if (sig === this.shopSig) return; this.shopSig = sig;
     // t196: built once, then updated in place: a rebuild on every kill reset the strip's scroll and cut off a swipe
     const root = this.el['ov-shop'];
     if (!root.querySelector('.ov-shop-row')) {
-      root.innerHTML = `<div class="ov-shop-h"></div><div class="ov-shop-auto"></div><div class="ov-shop-hint"></div><div class="ov-shop-row">${OV_SHOP.map((it) =>
-        `<button class="ov-buy" data-id="${it.id}" title="${esc(towerById(it.id).name)} — ${esc(it.label)}"><img src="${assetUrl(it.icon)}" alt=""><b>${esc(towerById(it.id).name)}</b><small>${esc(it.label)}</small><em></em></button>`).join('')}</div>`;
-      root.querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b) => b.onclick = () => {
+      root.innerHTML = `<div class="ov-shop-bar"><div class="ov-shop-h"></div><div class="ov-shop-auto"></div><button type="button" class="ov-shop-toggle" id="ov-shop-toggle" aria-expanded="true">▾ Hide</button></div><div class="ov-shop-hint"></div><div class="ov-shop-row">${OV_SHOP.map((it) =>
+        `<button type="button" class="ov-buy" data-id="${it.id}" title="${esc(towerById(it.id).name)} — ${esc(it.label)}"><img src="${assetUrl(it.icon)}" alt=""><b>${esc(towerById(it.id).name)}</b><small>${esc(it.label)}</small><em></em></button>`).join('')}</div>`;
+      for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+      const tog = root.querySelector<HTMLButtonElement>('#ov-shop-toggle')!;
+      tog.onclick = (e) => {
+        e.stopPropagation();
+        this.shopCollapsed = !this.shopCollapsed;
+        if (this.shopCollapsed) this.h.view.placing = null;
+        this.shopSig = '';
+        this.tick();
+      };
+      root.querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b, i) => b.onclick = (e) => {
+        e.stopPropagation();
+        const me = this.me;
+        const it = OV_SHOP[i], cost = this.h.ov.shopCost(it);
+        if (!me || me.points < cost) {
+          const have = me?.points ?? 0;
+          this.h.g.toast(`Need ★ ${cost} pts (you have ${have}) — earn points from kills`, '#ffd84a');
+          this.h.g.sfx('error');
+          return;
+        }
         const id = b.dataset.id!; this.h.view.placing = this.h.view.placing === id ? null : id; this.shopSig = '';
-        const u = this.me?.unit; if (u && this.h.view.placing) this.h.focus(u.x, u.y);
+        const u = me.unit; if (u && this.h.view.placing) this.h.focus(u.x, u.y);
         this.tick();
       });
     }
-    root.querySelector('.ov-shop-h')!.innerHTML = `<b>Tactical map</b> · ★ ${p.points} pts · towers ${p.towers}`;
+    root.classList.toggle('collapsed', this.shopCollapsed);
+    const tog = root.querySelector<HTMLButtonElement>('#ov-shop-toggle');
+    if (tog) { tog.textContent = this.shopCollapsed ? '▴ Build' : '▾ Hide'; tog.setAttribute('aria-expanded', String(!this.shopCollapsed)); }
+    const minCost = Math.min(...OV_SHOP.map((it) => this.h.ov.shopCost(it)));
+    const poorAll = p.points < minCost;
+    root.querySelector('.ov-shop-h')!.innerHTML = `<b>Tactical map</b> · ★ ${p.points} pts · towers ${p.towers}${poorAll ? ` <span class="ov-shop-need">· need ★ ${minCost} to build</span>` : ''}`;
     const dev = inputDevice();
     root.querySelector('.ov-shop-hint')!.textContent = this.h.view.placing
       ? dev === 'touch' ? 'Tap anywhere on the map to place · tap the tower again to cancel'
         : dev === 'pad' ? `Move with the left stick, Ⓐ places anywhere on the map · ${backGlyph()} cancels`
         : 'Click anywhere on the map to place · right-click / Esc cancels'
-      : dev === 'touch' ? 'Kills earn points. Pick a tower, then tap the map (they guard you, bugs can chew them down).'
-      : 'Kills earn points. Spend them on towers, anywhere on the map (they guard you, bugs can chew them down).';
+      : poorAll
+        ? `Not enough points yet (need ★ ${minCost}+) — kill enemies to earn points.`
+        : dev === 'touch' ? 'Pick a tower, then tap the map to place.'
+        : 'Kills earn points. Spend them on towers anywhere on the map.';
     root.querySelectorAll<HTMLButtonElement>('.ov-buy').forEach((b, i) => {
-      const it = OV_SHOP[i], cost = this.h.ov.shopCost(it);
-      b.disabled = p.points < cost; b.classList.toggle('on', this.h.view.placing === it.id); b.querySelector('em')!.textContent = `★ ${cost}`;
+      const it = OV_SHOP[i], cost = this.h.ov.shopCost(it), poor = p.points < cost;
+      b.disabled = false;
+      b.setAttribute('aria-disabled', String(poor));
+      b.classList.toggle('poor', poor);
+      b.classList.toggle('on', this.h.view.placing === it.id);
+      b.querySelector('em')!.textContent = poor ? `Need ★ ${cost}` : `★ ${cost}`;
     });
   }
   /** Map click while placing (tactical view). */

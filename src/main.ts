@@ -588,6 +588,8 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     const o = returnTarget();
     if (!o) return;
     view.placing = view.deploying = null; view.power = null; view.rallyFor = null;
+    view.patrolMode = false; view.queueMode = false; view.patrolPts = [];
+    hud.select(null, null);
     enterFP(o);
   };
   const padCancelsFirst = (): boolean => busy() || pad.hud || !!hud.selShortcut || !!(

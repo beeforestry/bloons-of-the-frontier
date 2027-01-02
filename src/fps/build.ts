@@ -80,7 +80,8 @@ export class FpBuild {
     // t190: a finger picks on release instead, so you can swipe the row to the later towers (a swipe ends in pointercancel)
     let tapI = -1, tapX = 0;
     this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); const tb = (e.target as HTMLElement).closest<HTMLElement>('[data-t]'); if (tb) { this.setTab(+tb.dataset.t!); return; } if ((e.target as HTMLElement).closest('[data-up]')) { this.research(); return; } const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); tapI = -1; if (!b) return; if (e.pointerType === 'touch') { tapI = +b.dataset.i!; tapX = e.clientX; } else this.select(+b.dataset.i!); });
-    this.bar.addEventListener('pointerup', (e) => { if (tapI >= 0 && Math.abs(e.clientX - tapX) < 12) this.select(tapI); tapI = -1; });
+    this.bar.addEventListener('pointerup', (e) => { e.stopPropagation(); if (tapI >= 0 && Math.abs(e.clientX - tapX) < 12) this.select(tapI); tapI = -1; });
+    this.bar.addEventListener('click', (e) => e.stopPropagation());
     this.bar.addEventListener('pointercancel', () => { tapI = -1; });
   }
   private shown = -1;

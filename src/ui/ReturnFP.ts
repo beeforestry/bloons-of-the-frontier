@@ -78,6 +78,19 @@ export function returnLabel(label: string, survival: boolean, st: ReturnState) {
 export class ReturnFP {
   readonly button: HTMLButtonElement;
   private last = 0;
+  private pressing = false;
+  private lastTrigger = 0;
+  private timer: number;
+
+  private trigger() {
+    const now = performance.now();
+    if (now - this.lastTrigger < 350) return;
+    if (!this.h.available()) return;
+    this.lastTrigger = now;
+    this.pressing = false;
+    this.button.blur();
+    this.h.back();
+  }
 
   constructor(private h: {
     survival: boolean;
@@ -86,26 +99,50 @@ export class ReturnFP {
     back(): void;
   }) {
     const existing = h.survival ? document.getElementById('ov-fp') : null;
-    if (existing instanceof HTMLButtonElement) this.button = existing;
-    else {
+    if (existing instanceof HTMLButtonElement) {
+      this.button = existing;
+      this.button.onclick = null;
+    } else {
       this.button = document.createElement('button');
       this.button.type = 'button';
       this.button.id = 'return-fp';
       this.button.hidden = true;
       (document.getElementById('stage') ?? document.body).appendChild(this.button);
-      this.button.addEventListener('click', (e) => { e.stopPropagation(); this.button.blur(); if (this.h.available()) this.h.back(); });
     }
+    this.button.dataset.returnBound = '1';
     this.button.classList.add('return-fp');
-    window.setInterval(() => this.update(), 150);
-    // A tap on the prompt must not reach the map underneath.
-    for (const t of ['pointerdown', 'pointerup', 'touchstart', 'touchend']) this.button.addEventListener(t, (e) => e.stopPropagation());
+    this.timer = window.setInterval(() => this.update(), 150);
+    // Freeze DOM mutations & repositioning while a finger/pointer is down so iOS Safari never cancels the tap.
+    this.button.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.pressing = true;
+    });
+    this.button.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      const wasPressing = this.pressing;
+      this.pressing = false;
+      if (wasPressing && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
+        const r = this.button.getBoundingClientRect();
+        if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8) {
+          e.preventDefault();
+          this.trigger();
+        }
+      }
+    });
+    this.button.addEventListener('pointercancel', (e) => { e.stopPropagation(); this.pressing = false; });
+    this.button.addEventListener('pointerleave', () => { this.pressing = false; });
+    this.button.addEventListener('click', (e) => { e.stopPropagation(); this.trigger(); });
+    for (const t of ['touchstart', 'touchend']) this.button.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
     // Space is "start wave" in Tower Defense; don't also treat a focused prompt as a second action.
     this.button.addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); this.button.click(); }
+      if ((e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); this.trigger(); }
     });
   }
 
+  dispose() { clearInterval(this.timer); }
+
   update(force = false) {
+    if (this.pressing) return;
     const now = performance.now();
     if (!force && now - this.last < 100) return;
     this.last = now;
