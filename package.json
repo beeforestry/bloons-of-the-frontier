@@ -57,6 +57,7 @@
     "test:rift": "npx tsx tests/rift_unit.ts",
     "test:bloons3d": "npx tsx tests/bloon_mesh_unit.ts",
     "test:shade": "npx tsx tests/mob_shade_unit.ts",
+    "test:bossai": "esbuild tests/bossai_unit.ts --bundle --platform=node --format=esm --main-fields=module,main --log-level=error --loader:.wasm=empty --define:__GLB_FILES__=[] --outfile=node_modules/.cache/bossai_unit.mjs && node node_modules/.cache/bossai_unit.mjs",
     "test:mender": "npx tsx tests/mender_unit.ts",
     "test:armadillo": "npx tsx tests/armadillo_unit.ts",
     "test:chupacabra": "npx tsx tests/chupacabra_unit.ts",
