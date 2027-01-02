@@ -811,11 +811,12 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     void bgIm;
   }
   let mmT = 0;
+  let mmBg: HTMLCanvasElement | null = null, mmBgOf: unknown = null; // t297: the map picture at the little map's own size, scaled down once and not ten times a second
   function drawMinimap() {
     if (!mm || !mctx) return;
     const k = mmScale(), bgIm = IMG['map:' + g.map.image];
-    if (bgIm) mctx.drawImage(bgIm, 0, 0, mm.width, mm.height);
-    mctx.fillStyle = 'rgba(0,0,0,0.15)'; mctx.fillRect(0, 0, mm.width, mm.height);
+    if (bgIm && (mmBgOf !== bgIm || mmBg?.width !== mm.width || mmBg?.height !== mm.height)) { mmBgOf = bgIm; mmBg = document.createElement('canvas'); mmBg.width = mm.width; mmBg.height = mm.height; const x = mmBg.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(bgIm, 0, 0, mm.width, mm.height); x.fillStyle = 'rgba(0,0,0,0.15)'; x.fillRect(0, 0, mm.width, mm.height); }
+    if (mmBg) mctx.drawImage(mmBg, 0, 0); else { mctx.fillStyle = 'rgba(0,0,0,0.15)'; mctx.fillRect(0, 0, mm.width, mm.height); }
     for (const b of g.buildings) { mctx.fillStyle = b.isHQ ? '#7fd3ff' : '#cfeeff'; const s = b.isHQ ? 7 : 4; mctx.fillRect(b.x * k - s, b.y * k - s, s * 2, s * 2); }
     for (const p of g.pads) if (!p.building) { mctx.strokeStyle = 'rgba(127,211,255,0.8)'; mctx.strokeRect(p.x * k - 3, p.y * k - 3, 6, 6); }
     mctx.fillStyle = '#ffe14d'; for (const t of g.towers) mctx.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
