@@ -13,7 +13,7 @@ const SEEN = 'bof.title', $ = <T extends HTMLElement>(q: string) => document.que
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const VERT = 'attribute vec2 p; varying vec2 u; void main(){ u = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }';
-/** bay3_tide.webp: red = sea, green = sky. All places are fractions of the picture (art_src/menu/coast.py). */
+/** bay4_tide.webp: red = sea, green = sky. All places are fractions of the picture (art_src/menu/coast.py). */
 const FRAG = `precision highp float; varying vec2 u; uniform sampler2D pic, flow; uniform float t;
 float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y); }
@@ -98,7 +98,7 @@ export function startMenu(direct: boolean) {
   on(own.firstElementChild!, 'pointerdown', () => { if (own.classList.contains('pop')) return; own.classList.add('pop'); menuSfx.play('pop'); setTimeout(() => own.classList.remove('pop'), 1600); });
   for (let i = 0; i < 5; i++) { const p = document.createElement('i'), t = 13 + Math.random() * 9; p.className = 'ms-petal'; p.style.cssText = `--x:${(Math.random() * 38).toFixed(1)}vw;--y:${(4 + Math.random() * 18).toFixed(1)}vh;--s:${(9 + Math.random() * 7).toFixed(1)}px;--t:${t.toFixed(1)}s;--d:${(-Math.random() * t).toFixed(1)}s`; scene.append(p); }
   on(window, 'pointermove', (e) => { const p = e as PointerEvent; if (p.pointerType !== 'mouse') return; scene.style.setProperty('--mx', (p.clientX / innerWidth - 0.5).toFixed(3)); scene.style.setProperty('--my', (p.clientY / innerHeight - 0.5).toFixed(3)); });
-  const pic = scene.querySelector<HTMLImageElement>('.ms-pic')!, flow = new Image(); flow.src = pic.src.startsWith('data:') ? ((globalThis as { __BOTF_ASSETS?: Record<string, string> }).__BOTF_ASSETS?.['assets/menu/bay3_tide.webp'] ?? '') : pic.src.replace('bay3.', 'bay3_tide.');
+  const pic = scene.querySelector<HTMLImageElement>('.ms-pic')!, flow = new Image(); flow.src = pic.src.startsWith('data:') ? ((globalThis as { __BOTF_ASSETS?: Record<string, string> }).__BOTF_ASSETS?.['assets/menu/bay4_tide.webp'] ?? '') : pic.src.replace('bay4.', 'bay4_tide.');
   const tank = scene.querySelector<HTMLElement>('.ms-tank')!;
   void Promise.all([loaded(pic), loaded(flow)]).then(() => {
     if (over) return; live = living(pic, flow); if (live) pic.after(live.c);
