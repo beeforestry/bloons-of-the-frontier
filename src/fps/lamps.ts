@@ -49,15 +49,15 @@ export class Lamps {
     this.lens = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), lm, LAMP.max);
     for (const m of [this.cone, this.lens]) { m.count = 0; m.frustumCulled = false; m.renderOrder = 6; m.name = 'mate-lamps'; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
   }
-  /** Clamp the torch itself beside the barrel of the gun in your hands (`muzzle` in the model's own space). */
-  mount(gun: THREE.Object3D, muzzle: THREE.Vector3) {
+  /** Clamp the torch itself beside the barrel of the gun in your hands (`muzzle` in the model's own space), or exactly `at` a point of it. */
+  mount(gun: THREE.Object3D, muzzle: THREE.Vector3, at?: readonly [number, number, number]) {
     const g = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: 0x1c1f22, roughness: 0.55, metalness: 0.4 }), rim = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.4, metalness: 0.6 });
     const cyl = (a: number, b: number, l: number, z: number, m: THREE.Material) => { const x = new THREE.Mesh(new THREE.CylinderGeometry(a, b, l, 14).rotateX(-Math.PI / 2), m); x.position.z = z; g.add(x); return x; };
     cyl(0.0125, 0.0125, 0.075, 0, dark); cyl(0.019, 0.014, 0.03, -0.05, rim); cyl(0.0135, 0.0125, 0.012, 0.042, rim);
     cyl(0.0196, 0.0196, 0.0035, -0.058, this.glass);
     const eye = new THREE.Mesh(new THREE.CircleGeometry(0.0165, 16).rotateY(Math.PI), this.glass); eye.position.z = -0.0655; g.add(eye);
     const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.014, 0.022), dark); clamp.position.set(0.014, -0.012, 0); g.add(clamp);
-    g.name = 'gun-torch'; gather(g); g.position.set(muzzle.x - 0.03, muzzle.y + 0.026, muzzle.z + 0.17); gun.add(g);
+    g.name = 'gun-torch'; gather(g); if (at) g.position.set(...at); else g.position.set(muzzle.x - 0.03, muzzle.y + 0.026, muzzle.z + 0.17); gun.add(g);
   }
   toggle() { return (Lamps.on = !Lamps.on); }
   /** `mine`: how strong your lamp is (1 = on your gun or your vehicle, less on a tower, 0 for a monster or somebody watching); `ahead`: metres to what the crosshair is on. */

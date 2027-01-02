@@ -7,6 +7,7 @@ import { Unit } from '../entities/Unit';
 import type { Tower } from '../entities/Tower';
 import { dist } from '../core/math';
 import { standH } from '../data/terrain';
+import { BOSS_AI } from '../overrun/data';
 
 export type WebPrey = Unit | Tower;
 export const WEB = {
@@ -75,9 +76,9 @@ export class Webs {
   /** The Weaver bites `tgt`: how much harder, because it is caught (and it feeds on it). */
   meal(src: Enemy, tgt: WebPrey) {
     if (!src.data.webber || !this.tied(src, tgt)) return 1;
-    this.stats.meals++; if (!this.g.isClient) src.hp = Math.min(src.maxHp, src.hp + src.maxHp * WEB.heal);
-    this.g.fx({ kind: 'text', x: src.x, y: src.y - 40, text: `+${Math.round(src.maxHp * WEB.heal)}`, color: '#7dffa0', dur: 0.7 });
-    return WEB.eat;
+    const ai = !!this.g.overrun?.tamed?.(src), heal = src.maxHp * WEB.heal * (ai ? BOSS_AI.feed : 1); this.stats.meals++; if (!this.g.isClient) src.hp = Math.min(src.maxHp, src.hp + heal);
+    this.g.fx({ kind: 'text', x: src.x, y: src.y - 40, text: `+${Math.round(heal)}`, color: '#7dffa0', dur: 0.7 });
+    return ai ? BOSS_AI.eat : WEB.eat;
   }
 
   // ------------------------------------------------------------------ on the lanes

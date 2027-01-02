@@ -19,9 +19,9 @@ export const OV_UNITS: OvUnit[] = [
   // t257: the rest of the troops on foot, each with the weapon it carries in tower defense
   { id: 'paladin', name: 'Paladin Captain', role: 'Hammer', hp: 4000, armor: 3, dmg: 1, blurb: 'A warhammer that shakes the ground: each blow also hurts and shoves whatever stands around it, and the overhead slam floors a whole pack. Slower than the Knight, harder on bosses. Shield, no gun.', portrait: 'assets/v3/paladin_0.webp', body: 0.5, shield: 1920, own: true, pace: 1.24 },
   { id: 'ranger', name: 'Frontier Ranger', role: 'Archer', hp: 1400, armor: 1, dmg: 1.35, blurb: 'Longbow: hold to draw, let go to shoot. A full draw hits hardest and reaches farther than any rifle, aircraft too. Never reloads.', portrait: 'assets/v3/ranger_0.webp', body: 0.45, perks: ['hollowpoint'], own: true },
-  { id: 'musketeer', name: 'Musketeer', role: 'Musket + bayonet', hp: 1700, armor: 2, dmg: 1.2, blurb: 'One heavy ball drops a Hunter, then the ramrod. C thrusts the bayonet through whatever got too close.', portrait: 'assets/v3/line_watch_2.webp', body: 0.45, perks: ['fasthands'], own: true },
-  { id: 'monkey_soldier', name: 'Monkey Soldier', role: 'Dart thrower', hp: 1300, armor: 1, dmg: 1.3, blurb: 'The quickest on their feet. Hold to keep throwing darts. Never reloads.', portrait: 'assets/v3/monkey_soldier_0.webp', body: 0.4, perks: ['sprintboost', 'fasthands'], own: true },
-  { id: 'antitank', name: 'Anti-Tank Trooper', role: 'Rockets + AK-47', hp: 2300, armor: 3, dmg: 1.1, blurb: 'Heavy plate and two weapons. Q swaps the AK-47 for the launcher: one pull sends six rockets, aircraft too, then it loads for 7 seconds. Slow on foot, the best gun against bosses.', portrait: 'assets/v3/antitank_0.webp', body: 0.5, perks: ['fasthands'], own: true },
+  { id: 'musketeer', name: 'Musketeer', role: 'Musket + bayonet', hp: 1700, armor: 2, dmg: 1.2, blurb: 'One huge ball fells most bugs and tears into a boss, then the ramrod. C thrusts the bayonet through whatever got too close.', portrait: 'assets/v3/line_watch_2.webp', body: 0.45, perks: ['fasthands'], own: true },
+  { id: 'monkey_soldier', name: 'Monkey Soldier', role: 'Dart thrower', hp: 1300, armor: 1, dmg: 1.3, blurb: 'The quickest on their feet. Hold to keep throwing: one dart drops a Hunter. Never reloads.', portrait: 'assets/v3/monkey_soldier_0.webp', body: 0.4, perks: ['sprintboost', 'fasthands'], own: true },
+  { id: 'antitank', name: 'Anti-Tank Trooper', role: 'Rockets + AK-47', hp: 2300, armor: 3, dmg: 1.1, blurb: 'Heavy plate and two weapons. Q swaps the AK-47 for the launcher: one pull sends six rockets, aircraft too, then it loads for 7 seconds. Slow on foot, made for bosses.', portrait: 'assets/v3/antitank_0.webp', body: 0.5, perks: ['fasthands'], own: true },
   { id: 'warthog', name: 'Raider Buggy', role: 'Fast vehicle', hp: 2400, armor: 2, dmg: 1.1, vehicle: true, blurb: 'Fastest unit. Chaingun fires on the move — kite the swarm.', portrait: 'assets/v3/warthog_0.webp', body: 1.9 },
   { id: 'scorpion', name: 'Bulwark Scorpion', role: 'Heavy vehicle', hp: 3200, armor: 3, dmg: 0.7, vehicle: true, blurb: 'Slow tank. 90mm HE hits hardest of all and blasts whole packs; reloads slowly.', portrait: 'assets/v3/scorpion_0.webp', body: 2.5 },
 ];
@@ -75,7 +75,7 @@ export const BOSS_CALL: Record<string, string> = {
   boss_dragon: '🐉 CINDERWYRM, THE BLACK DRAGON! Get behind a wall when it aims its fire, and hit it hard when it lands',
   boss_zeppelin: '🎈 BALLOON ZEPPELIN overhead! It bombs and rams', boss_dreadnought: '🪨 ZOMBIE DREADNOUGHT! Keep away from its fists', boss_leviathan: '👁 THE HIVE LEVIATHAN! Watch the red marks: its feet crush everything',
 };
-/** t237: a boss's big blow kills a survivor or wrecks a tower outright. Seconds its red danger zone lies on the ground before it lands (other powers: BOSS_WINDUP),
+/** t237: a boss's big blow wrecks a tower outright, and kills a survivor if a person plays the boss (the computer's: BOSS_AI). Seconds its red danger zone lies on the ground before it lands (other powers: BOSS_WINDUP),
  *  and for a boss a player controls. */
 export const BOSS_WINDUP = 0.9, BOSS_TELL: Record<string, number> = { boss_worms: 0.95, bile_titan: 1.1, boss_scarab: 1, boss_dreadnought: 1.15, boss_leviathan: 1.7 }, BOSS_TELL_ME = 0.6;
 /** t243: the Worm King. `step`: every share of its health lost tears off a swarm (at most `burst` at once, `max` of its own alive, fewer when a phone hosts);
@@ -159,6 +159,9 @@ export const OV_TOWER_SHARE = 0.5;
 /** t231: survivors have ~9x the health they used to. What a boss, a Hive Brute or a player's monster does to them is multiplied by this, so
  *  those stay dangerous; an ordinary bug bites as it always did and has to come in numbers. */
 export const OV_FOE = 6;
+/** t299: a boss (or Hive Brute) the computer plays is a fight, not an execution: `foe` stands in for OV_FOE, and its big blow, which ends you outright when a person plays the boss, takes this share
+ *  of your full health instead (`foot`: the Leviathan's feet); one such blow at a time, the next can land `gap` s later. Towers still go down to it. */
+export const BOSS_AI = { foe: 3, blow: 0.35, foot: 0.7, gap: 1.2, /** the Weaver's bite on a webbed one, x her usual bite (a person's Weaver: WEB.eat), and what she mends with it, x a person's: she used to heal faster than one rifle hurts her */ eat: 1, feed: 0.1 } as const;
 /** t231: life steal: the share of the damage dealt that comes back as health. `gun` / `blade` survivors in survival, `troop` tower defense, `turret` every tower. */
 export const LEECH = { gun: 0.1, blade: 0.25, troop: 0.03, turret: 0.15 } as const;
 /** t231: tower health x, in survival and on the lanes. */

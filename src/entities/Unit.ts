@@ -175,6 +175,7 @@ export class Unit implements Buffable {
     if (!this.alive || dealt <= 0) return; const h = this.health.heal(dealt * (!g.overrun ? LEECH.troop : type === 'melee' ? LEECH.blade : LEECH.gun)); if (h <= 0) return;
     this.leeched += h; if (g.time - this.leechAt > 0.9) { this.leechAt = g.time; if (this.leeched >= 3) g.healNumber(this.x, this.y - 24, this.leeched); this.leeched = 0; }
   }
+  /** t299: when a boss's big blow last hit it */ blowAt = -99;
   /** t237: nothing hurts it before this game time (a survivor who just spawned) */ safeUntil = -1;
   /** t240: the monster that last hurt it, and when; whose smoke it breathes */ lastFoe: import('./Enemy').Enemy | null = null; foeAt = -99; smoker: import('./Enemy').Enemy | null = null;
   private leeched = 0; private leechAt = 0;
@@ -182,7 +183,9 @@ export class Unit implements Buffable {
     if (!this.alive || this.dropT > 0 || this.isWorker || g.isClient || g.time < this.safeUntil || (by?.e && g.tunnels.apart(by.e, this))) return 0; // collectors are immune + untargetable
     const K = g.overrun?.foeHit ? OV_FOE : 1; if (g.overrun?.foeHit) n = g.overrun.foeHit(n, by?.e);
     const raw = n; if (by && this.mel && (n = g.melee.guard(this, n / K, by) * K) <= 0) return 0; // t231: the shield keeps its own scale, health is what grew
-    if (by?.slay && n > raw * 0.99) n = this.data.vehicle ? n * 3 : 1e6;
+    if (by?.slay && n > raw * 0.99) { // t299: all of its health, or a share of it from a boss the computer plays
+      const k = g.overrun?.blow?.(this, by.e) ?? 1; if (k <= 0) return 0; n = this.data.vehicle ? n * 3 : k < 1 ? this.health.max * k + this.health.armor : 1e6;
+    }
     if (this.garrison) n *= 1 - this.garrison.gProtect();
     else if (g.inCover(this)) n *= 1 - COVER.reduce; // sandbags / barricade cover (t42)
     const took = this.health.damage(n);
@@ -387,7 +390,7 @@ export class Unit implements Buffable {
       else if (this.bowT > 0) { const k = bowDamage(this.bowT); this.bowT = 0; loose(k, BOW.nock); }
       return;
     }
-    if (arm === 'dart') { if (m.fire && this.cooldown <= 0) loose(1, DART.period); return; } // t257
+    if (arm === 'dart') { if (m.fire && this.cooldown <= 0) loose(DART.dmg, DART.period); return; } // t257
     if (g.melee.thrust(this, dt)) return;
     if (m.fire && this.cooldown <= 0) loose(MUSKET.dmg, MUSKET.period);
   }

@@ -60,7 +60,7 @@ import type { TunnelState } from '../game/tunnels';
 import { CROWD } from '../game/crowd';
 import { rawH } from '../data/terrain';
 import { LEVI, isLevi, turnTo } from '../game/leviathan';
-import { HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, HELPER, ovShield, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_TUNNEL, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
+import { BOSS_AI, HIVE_AI, KING, OV_UNITS, OV_BITE, OV_POINTS, OV_TURNED_POINTS, OV_TOWER_SHARE, OV_SHOP, HELPER, ovShield, ovUnit, ovMonster, OV_MONSTERS, OV_WILD, BOSS_ROTA, BOSS_CALL, BOSS_WINDUP, BOSS_TELL, BOSS_TELL_ME, TWINS, SAFE_S, bossesIn, THROW, THIRD, RISEN, risenHp, risenCd, BOSS_ABIL, WASP, FLY, BOSS_REGEN, RAID, CHARM_BOSS_S, HORDE, OV_FOE, RND, ENDLESS, OV_GEAR, OV_TUNNEL, OV_STATIONS, OV_PERKS, FORGE, PERK_FX, ovStation, OV_LAYOUTS, OV_GATES, gateMid, crossesGate, SURV, OV_DROP, DOWN, OV_TURNED_BOSS_POINTS, type OvShopItem, type OvStation, type OvLayout, type OvGate } from './data';
 
 export type OvRole = 'pick' | 'survivor' | 'down' | 'turning' | 'turned' | 'out';
 export interface OvPlayer {
@@ -725,7 +725,11 @@ export class Overrun {
   private get horde() { return this.phoneHost ? HORDE.phone : HORDE.max; }
   phoneHost = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   /** t231: what `n` damage means to a survivor: only ordinary hive bugs hit at face value (no attacker given = something a boss or a turned player threw). */
-  foeHit(n: number, e?: Enemy | null) { return e && e.turnedBy < 0 && !e.ov.brute && !e.data.boss ? n : n * OV_FOE * (e && e.turnedBy >= 0 ? RISEN.dmg * (e.ov.hiveK ?? 1) : 1); }
+  foeHit(n: number, e?: Enemy | null) { if (e && this.tamed(e)) return n * BOSS_AI.foe; return e && e.turnedBy < 0 && !e.ov.brute && !e.data.boss ? n : n * OV_FOE * (e && e.turnedBy >= 0 ? RISEN.dmg * (e.ov.hiveK ?? 1) : 1); }
+  /** t299: a boss or brute with nobody but the computer behind it. */
+  tamed(e: Enemy) { if (!e.data.boss && !e.ov.brute) return false; const p = e.turnedBy >= 0 ? this.player(e.turnedBy) : null; return !p || p.bot || this.gone.has(p.pid); }
+  /** t299: the share of a survivor's full health that a big blow of `e` takes: 1 = all of it, 0 = they are still reeling from the last one. */
+  blow(u: Unit, e?: Enemy | null): number { if (!e || !this.tamed(e)) return 1; const t = this.g.time; if (t - u.blowAt < BOSS_AI.gap && t >= u.blowAt) return 0; u.blowAt = t; return isLevi(e) ? BOSS_AI.foot : BOSS_AI.blow; }
   /** Seconds this match has been going. */
   get played() { return this.hiveRounds || this.endless ? this.elapsed : this.total - this.timeLeft; }
   spawnMob(id: string, at: Vec, hpMul: number, biteK = hpMul, pay = 1): Enemy {
@@ -1421,7 +1425,7 @@ export class Overrun {
   private bite(g: Game, e: Enemy, tgt: Unit | Tower, dmg: number) {
     if (tgt instanceof Unit && g.tunnels.apart(e, tgt)) return; // t288: not through the ground
     dmg *= e.armK * g.webs.meal(e, tgt) * (e.fogT > 0 ? FOG.bite : 1);
-    const took = tgt instanceof Unit ? tgt.takeDamage(g, dmg, { x: e.x, y: e.y, k: 'bite', e, slay: e.data.webber && g.webs.tied(e, tgt) }) : (tgt.takeDamage(g, e.data.webber && g.webs.tied(e, tgt) ? 1e6 : dmg), dmg); if (took <= 0) return; // t214: caught on the shield
+    const took = tgt instanceof Unit ? tgt.takeDamage(g, dmg, { x: e.x, y: e.y, k: 'bite', e, slay: e.data.webber && !this.tamed(e) && g.webs.tied(e, tgt) }) : (tgt.takeDamage(g, e.data.webber && g.webs.tied(e, tgt) ? 1e6 : dmg), dmg); if (took <= 0) return; // t214: caught on the shield
     if (tgt instanceof Unit) { const p = this.player(tgt.squad.owner); if (p) { p.hurtT = 0; this.medals.hurt(p); } }
     if (Math.random() < 0.35) g.fx({ kind: 'text', x: tgt.x, y: tgt.y - 24, text: 'CHOMP', color: '#ff8a5a', dur: 0.45 });
     g.fx({ kind: 'splat', x: (tgt.x + e.x) / 2, y: (tgt.y + e.y) / 2, r: 10, color: '#c0392b', dur: 0.25 });

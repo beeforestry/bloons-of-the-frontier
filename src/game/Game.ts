@@ -160,12 +160,12 @@ const fmtDmg = (n: number) => (n >= 10 ? `${Math.round(n)}` : `${Math.round(n * 
 /** First-person possession: direct (crosshair) hits deal +15% damage. */
 export const MANUAL_BONUS = 1.15;
 /** t176: Overrun / Survival / Hive Rounds — player-aimed gun damage multiplier per class (touch-friendly time-to-kill). */
-export const FP_DMG: Record<string, number> = { marine: 10, odst: 9, spartan: 8, warthog: 7, scorpion: 2.2, monkey_soldier: 19, line_watch: 3, musketeer: 5.5, ranger: 12, paladin: 2.5, antitank: 3.4, antitank_rocket: 7 };
+export const FP_DMG: Record<string, number> = { marine: 14, odst: 11.5, spartan: 10, warthog: 8.5, scorpion: 2.7, monkey_soldier: 25, line_watch: 3, musketeer: 7.5, ranger: 15, paladin: 2.5, antitank: 4.2, antitank_rocket: 10 }; // t299: a quarter more than before (marine and rockets 40 %), the musketeer's ball 2.4 times with MUSKET.dmg, a dart 2.6 times with DART.dmg
 export const FP_DMG_DEFAULT = 7;
 /** t176: Hive Rounds / Last Signal rack guns (M4 21, DMR 80, Marksman 240) are already calibre-tuned: a lighter boost. */
-export const FP_DMG_ROUNDS = 2;
+export const FP_DMG_ROUNDS = 2.4;
 /** t257: Breakwater's rack rifles hit far harder than survival's guns; who keeps a weapon of their own there (Ranger, Musketeer, Monkey Soldier) gets this on top of FP_DMG. */
-export const FP_DMG_OWN = 5;
+export const FP_DMG_OWN = 5, /** t299: the musketeer's ball and the thrown dart are heavy enough already */ FP_DMG_HEAVY = 3;
 /** Player-aimed (possessed / first-person) weapon profiles, so heavy calibres hit like they should when YOU pull the trigger
  *  (the automatic tower-defense balance is untouched). dmg multiplies per-shot damage on top of MANUAL_BONUS; splash is a
  *  minimum blast radius (px); pierce adds targets per round; ap = armour-piercing; burst = HE shells detonate where they
@@ -1234,7 +1234,7 @@ export class Game {
     const kit = MANUAL_KIT[u.data.id];
     if (kit) t = kitTier(t, kit);
     // t176: in Overrun / Survival / Hive Rounds the survivor's own gun hits much harder (TD balance untouched)
-    if (this.overrun) { const r = this.overrun.rounds, k = r?.active(u) ? FP_DMG_ROUNDS : (FP_DMG[t.weapon.projectile === 'rocket' ? u.data.id + '_rocket' : u.data.id] ?? FP_DMG_DEFAULT) * (r ? FP_DMG_OWN : 1); t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
+    if (this.overrun) { const r = this.overrun.rounds, k = r?.active(u) ? FP_DMG_ROUNDS : (FP_DMG[t.weapon.projectile === 'rocket' ? u.data.id + '_rocket' : u.data.id] ?? FP_DMG_DEFAULT) * (!r ? 1 : u.data.id === 'musketeer' || u.data.id === 'monkey_soldier' ? FP_DMG_HEAVY : FP_DMG_OWN); t = { ...t, stats: { ...t.stats, damage: t.stats.damage * k } }; }
     const m = u.manual!, own = this.ownShot(m), w = t.weapon, rocket = w.projectile === 'rocket', range = u.range(this, rocket ? t.stats.range : undefined), antiAir = !!w.antiAir || !!w.hitsAir, reach = m.reach ?? Infinity; // t137: walls stop shots
     let tgt = m.target && m.target.alive && dist(m.target, u) <= Math.min(range * 1.3, reach) + m.target.data.radius ? m.target : null;
     const direct = !!tgt;
@@ -1291,7 +1291,7 @@ export class Game {
   /** t78 Overrun (first-person PvEvP survival). Null in every other mode. */
   overrun: { me?: { unit?: Unit | null; enemy?: Enemy | null } | null; unitBody?(u: Unit): number; /** t258: the turrets woke it: false = not now */ /** t275 */ dragons?: { begin(e: Enemy): void }; callLeviathan?(): boolean; rounds?: import("../overrun/Rounds").Rounds; hiveRounds?: boolean; /** t291 */ fog?: import('./fogRound').FogRound; stations?: { x: number; y: number }[]; uplink?: { at: { x: number; y: number } | null }; update(g: Game, dt: number): void; stepMonster(g: Game, e: Enemy, dt: number): void; px?(m: number): number; placeOk?(id: string, at: Vec): boolean; charmable?(e: Enemy): boolean; onCharmed?(e: Enemy): void; stepCharmed?(g: Game, e: Enemy, dt: number): void; prey?(e: Enemy, aim: number): unknown; bodyM(e: Enemy): number; botUnit?(u: Unit): boolean; levelStep?(x0: number, y0: number, x: number, y: number): boolean; spawnMob?(id: string, at: Vec, hpMul: number, biteK?: number, pay?: number): Enemy; /** t246 */ landNear?(p: Vec): Vec; shipDown?(e: Enemy, aboard: number): void; recycleMob?(e: Enemy): void; nearest?(e: Enemy): Unit | null; phoneHost?: boolean; powers?: import('../overrun/powers').Powers; canSee(a: Vec, b: Vec, ha?: number, hb?: number): boolean; onHit?(e: Enemy, src: unknown, hit?: HitOpts, from?: Vec): void;
     /** t176: integrate bullet pushback on a hunting monster. */
-    pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number; bot?: boolean } | null; foeHit?(n: number, e?: Enemy | null): number; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: import("../overrun/balloons").Balloons; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
+    pushStep?(g: Game, e: Enemy, dt: number): void; handOver?(e: Enemy): void; choked?(u: Unit): void; player?(pid: number): { hurtT: number; bot?: boolean } | null; foeHit?(n: number, e?: Enemy | null): number; /** t299 */ blow?(u: Unit, e?: Enemy | null): number; tamed?(e: Enemy): boolean; layerPopped?(e: Enemy, was: { id: string }): void; balloons?: import("../overrun/balloons").Balloons; registerSplitChild?(e: Enemy, parent?: Enemy): void } | null = null;
   /** Owner (player id) of whatever is currently firing (towers / units / projectiles / MAC). */
   curOwner = -1;
   private comboT = 0;
