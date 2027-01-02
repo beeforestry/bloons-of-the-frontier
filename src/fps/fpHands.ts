@@ -80,3 +80,11 @@ export class Hand {
   }
 }
 
+/** The same hand made of code, for when the modelled one could not be fetched: where each finger's joints are in a pose, as chains from the wrist out. */
+export function chains(o: HandPose): THREE.Vector3[][] {
+  const b = JOINT.map(() => new THREE.Matrix4()), at = new THREE.Matrix4().compose(new THREE.Vector3(...o.p), new THREE.Quaternion(...o.q), new THREE.Vector3(1, 1, 1)), l = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), q = new THREE.Quaternion();
+  const turn = (i: number): [number, number, number] => { if (i < 1 || (i > 3 && i % 4 === 0)) return [0, 0, 0]; if (i < 4) return i === 1 ? [o.a[0], o.a[1], o.a[2]] : [o.a[i + 1], 0, 0]; const f = (i - 4) >> 2, j = (i - 4) % 4, k = 5 + f * 4; return [o.a[k + j], j === 1 ? o.a[k] : 0, 0]; };
+  for (let i = 0; i < JOINT.length; i++) { const [f, s, t] = turn(i); l.compose(REST[i].p, q.setFromEuler(new THREE.Euler(-f, s, t, 'ZYX')).premultiply(REST[i].q), one); b[i].multiplyMatrices(PARENT[i] < 0 ? at : b[PARENT[i]], l); }
+  const P = b.map((m) => new THREE.Vector3().setFromMatrixPosition(m)), tip = (i: number) => new THREE.Vector3(0, 0, -0.02).applyMatrix4(b[i]);
+  return [[P[0], P[1], P[2], P[3], tip(3)], ...[0, 1, 2, 3].map((f) => [P[0], P[5 + f * 4], P[6 + f * 4], P[7 + f * 4], tip(7 + f * 4)])];
+}
