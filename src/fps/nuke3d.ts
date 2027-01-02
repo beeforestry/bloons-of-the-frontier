@@ -1,4 +1,4 @@
-// t293: the battleship's Sunfall Nuke in first person. It climbs off the deck on a pillar of smoke, comes down glowing, and then:
+// t294: the battleship's Sunfall Nuke in first person. It climbs off the deck on a pillar of smoke, comes down glowing, and then:
 //  - a light that outshines the sun and throws every shadow away from itself, then a red glow under a darkened sky while your eyes recover;
 //  - a shell of mist and a wall of dust run out over the land and hit you a moment after the light does;
 //  - a mushroom cloud 320 m tall, filmed from a gas simulation (tools/fxbake/nuke.py): lit by the day's own sun and sky, burning from inside, gliding

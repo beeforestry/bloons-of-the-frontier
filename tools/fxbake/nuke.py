@@ -1,7 +1,7 @@
-"""t293: the battleship's nuke, made the same way as the small fires (bake.py): a fireball on the ground rolls up into a ring, climbs, draws the dust up behind it
+"""t294: the battleship's nuke, made the same way as the small fires (bake.py): a fireball on the ground rolls up into a ring, climbs, draws the dust up behind it
 into a stem, and a wave of dust runs out along the ground. Each moment is kept with the light that reaches it from six sides, its heat, and which way it is moving,
 so the game can light it itself and glide from one picture to the next.
-  python tools/fxbake/nuke.py sim --lib /tmp/fluid.so --out DIR [--n 192]"""
+  python tools/fxbake/nuke.py sim --lib /tmp/fluid.so --out DIR [--n 144]"""
 import argparse, ctypes, os, sys, time
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor

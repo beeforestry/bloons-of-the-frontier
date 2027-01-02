@@ -1,4 +1,4 @@
-// t293: the battleship's Sunfall Nuke, played for real: place the ship, buy the nuke, step into it, launch it with the key, and watch.
+// t294: the battleship's Sunfall Nuke, played for real: place the ship, buy the nuke, step into it, launch it with the key, and watch.
 // Usage: npm run build && node tests/e2e_nuke.mjs [high|low|map] [--no-shots]   (DIST=dir another build, OUT=dir for the pictures, MAP, TIME=day|night)
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import { mkdirSync, writeFileSync } from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright'), ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), argv = process.argv.slice(2), SHOTS = !argv.includes('--no-shots'), OUT = process.env.OUT ?? path.join(ROOT, 'screenshots', 'nuke'); mkdirSync(OUT, { recursive: true });
