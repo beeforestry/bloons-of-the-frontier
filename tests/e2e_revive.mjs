@@ -111,7 +111,7 @@ const parts = {
     check(await sim(() => window.__game.g.towers.filter((t) => t.owner >= 10).length >= 3, 25), 'they build towers');
     await E(() => { for (const p of [10, 11, 12]) window.__overrun.addPoints(6000, p); });
     check(await sim(() => window.__overrun.brains().some((b) => b.bought.some((x) => x.startsWith('up:'))), 30), `…and raise them (${await E(() => window.__overrun.brains().map((b) => b.bought.join(' ')).join(' / '))})`);
-    const d = await E(() => window.__overrun.landDrop()); check(await sim(() => window.__overrun.brains().some((b) => b.bought.includes('drop')), 40), `one goes and opens the supply drop (${!!d})`);
+    const d = await E(() => { const q = window.__overrun.landDrop(); window.__overrun.ov.drop.t = 30; return q; }); /* the clock of events stands still here: it has waited its 10 s */  check(await sim(() => window.__overrun.brains().some((b) => b.bought.includes('drop')), 40), `one goes and opens the supply drop (${!!d})`);
     await E(() => { const o = window.__overrun; for (const p of [10, 11, 12]) { const k = o.ov.player(p); k.kills = 0; } o.spawnNear('scavenger', 4, 300); o.spawnNear('hunter', 3, 340); });
     check(await sim(() => window.__overrun.state().monsters === 0, 40), 'they clear a pack'); check((await E(() => window.__overrun.state().players.filter((p) => p.bot).reduce((a, p) => a + p.kills, 0))) > 0, '…and get the kills');
   }),
