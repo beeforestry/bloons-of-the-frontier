@@ -1,5 +1,6 @@
 import { EnemyCull } from './enemyCull';
 import { M2mTroopManager, humanTroopStyle, type M2mTroopDiag } from './m2mTroops';
+import { M2mBossManager, isM2mBoss, type M2mBossDiag } from './m2mBosses';
 import { FAR_LOD_ON, BLOON_FAR, BOSS_FAR, simplifyGeometry, lightBossGeometries } from './farLod';
 import { Falls, WING, Wings, fallPose, winged } from '../game/wings';
 import { BEAT_VOICE, BossFalls, FALL, ownDeath } from '../game/bossFall'; import { BossFalls3d, beat3d } from './bossFall3d'; import { BUG_FALL, BUG_MAX, BugFalls } from '../game/bugFall'; import { BugFalls3d, bugBeat3d } from './bugFall3d';
@@ -454,8 +455,16 @@ export class Possess {
   };
   /** t77: Vanguard troop GLBs — per (unit, tier) instanced sets for infantry, clone templates for Raider / Scorpion (lazy, on first sight). */
   private m2m: M2mTroopManager | null = null;
+  private m2mBosses: M2mBossManager | null = null;
   /** Mesh2Motion human troop diagnostics for tests. */
   m2mStats(): M2mTroopDiag | null { return this.m2m?.stats() ?? null; }
+  /** Mesh2Motion dragon & boss diagnostics for tests. */
+  m2mBossStats(): M2mBossDiag | null {
+    const drakes = this.drakes3d?.m2mDiag() ?? [];
+    if (!this.m2mBosses && !drakes.length) return null;
+    if (!this.m2mBosses) this.m2mBosses = new M2mBossManager(this.scene);
+    return this.m2mBosses.stats(drakes);
+  }
   private troopSets = new Map<string, TroopSet>(); /** t201: walk phase of each soldier from the metres it covered */ private unitPh = new Map<Unit, { x: number; y: number; ph: number; g: number; v: number; T: number; back: boolean; len?: number }>(); private vehTpl = new Map<string, THREE.Group>(); private unitGlbReq = new Set<string>();
   private sun!: THREE.DirectionalLight; private sky!: THREE.Group; private clouds: THREE.Mesh | null = null; private sunDir = new THREE.Vector3(-0.5, 0.36, -0.79).normalize();
   private gunBase = new THREE.Vector3(0.22, -0.22, -0.45); private gunRoll = 0; private bob = 0;
@@ -3487,6 +3496,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     let nb = 0, ng = 0; const live = new Set<Enemy>(); const liveWorms: Enemy[] = [];
     for (const m of this.bloonMeshes.values()) m.userData._n = 0; this.bloonMesh.userData._n = 0;
     const eg: Record<string, string> = {};
+    if (!this.m2mBosses) this.m2mBosses = new M2mBossManager(this.scene); this.m2mBosses.beginFrame();
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
       if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); this.chupas.hide(e); if (e.data.prowler) this.chupas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
@@ -3559,6 +3569,12 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           const cu = m.userData.crippleU as { value: number } | undefined; m.traverse((q) => { const mm = (q as THREE.Mesh).material as THREE.Material | undefined; const c2 = mm?.userData.crippleU as { value: number } | undefined; if (c2) c2.value = 1; }); void cu;
           if (id !== 'bramble') { m.position.y -= 0.12 * k; m.rotation.z += 0.08; }
         } else m.traverse((q) => { const c2 = ((q as THREE.Mesh).material as THREE.Material | undefined)?.userData.crippleU as { value: number } | undefined; if (c2 && c2.value) c2.value = 0; });
+        if (isM2mBoss(id)) {
+          const atkNow = !!tk || (this.eAnim.get(e)?.lunge ?? 0) > 0 || (id === 'boss_dreadnought' && ((this.blows.get(e) ?? -1) >= 0 || !!e.act));
+          const gl = winged(id) && this.wingMind.pose(e, g.time, S, gh).sweep < 0.25;
+          const handled = this.m2mBosses!.updateBoss(e, m.position.x, m.position.y, m.position.z, -m.rotation.y, k, atkNow, false, gl, cam, dt, g.paused);
+          m.visible = !handled;
+        }
         this.seen.set(e, { x, y, z, c: BOSS_COL[id] ?? 0x8a3fd8 }); continue;
       }
       const set = this.enemySets.get(id); let hf = 0, hill: [number, number] | undefined, far: { parts: THREE.InstancedMesh[]; n: number } | null = null;
@@ -3717,7 +3733,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
       this.putTroop(set, D.matrix, p.bodyX, p.bodyY, null, dt);
     }
-    this.melee.end(); this.m2m.endFrame(dt, this.g.paused);
+    this.melee.end(); this.m2m.endFrame(dt, this.g.paused); this.m2mBosses?.endFrame(dt, this.g.paused);
     for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || (u === me && !this.spec)) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
     this.unitMesh.count = nu; this.unitMesh.instanceMatrix.needsUpdate = true; if (this.unitMesh.instanceColor) this.unitMesh.instanceColor.needsUpdate = true;
     for (const s0 of this.troopSets.values()) for (const set of [s0, s0.far]) if (set) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.walk.needsUpdate = true; set.gait.needsUpdate = true; set.step.needsUpdate = true; set.n = 0; }
@@ -4343,7 +4359,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive && !this.spec) this.g.possessCtl(this.obj, null);
     if (keep) { // t237: the world waits, off the page, for whoever you are next
-      fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.melee.dispose(); this.m2m?.dispose(); this.m2m = null; this.root.remove();
+      fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.melee.dispose(); this.m2m?.dispose(); this.m2m = null; this.m2mBosses?.dispose(); this.m2mBosses = null; this.root.remove();
       parked = this; this.freeT = window.setTimeout(() => { if (parked === this) this.free(); }, this.touch ? 90000 : 240000);
     } else this.free();
     document.body.classList.remove('possess-on', 'ps-touch-on');

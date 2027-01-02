@@ -7,8 +7,9 @@ import { DRAKE, HUNT, WYRMS, landed } from '../game/dragon';
 import { Dragon3d, REST, beat, partsOf, type DragonPose, type DragonTpl } from './dragon3d';
 import { lightSolid, solidScene } from './glbModels';
 import type { Vfx3D } from './vfx3d';
+import { requestM2mDragonRig, type M2mDragonRig, type DragonLoco, type DragonUpper, type M2mBossDiag } from './m2mBosses';
 
-interface One { e: Enemy; m: Dragon3d; u: number; p: DragonPose; bank: number; nose: number; yaw: number; was: number; h: number; dead: number; vy: number; x: number; y: number; z: number; spin: number; fire: number; /** metres a unit of its model */ k: number }
+interface One { e: Enemy; m: Dragon3d; m2m?: M2mDragonRig | null; u: number; p: DragonPose; bank: number; nose: number; yaw: number; was: number; h: number; dead: number; vy: number; x: number; y: number; z: number; spin: number; fire: number; /** metres a unit of its model */ k: number }
 const to = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, k), turn = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k), V = new THREE.Vector3(), D = new THREE.Vector3(), M = new THREE.Vector3();
 /** Seconds it lies there before it sinks away, and how long that takes. */
 const LIE = 5, SINK = 3;
@@ -34,7 +35,15 @@ export class Dragons3d {
     const amp = f ? 0.8 : Math.sin(g.time * 0.5 + e.uid) > 0.72 ? 0.12 : 1, b = beat((o.u += dt * W.beat * slow), amp); p.flap = to(p.flap, b.flap, dt * 24); p.tip = to(p.tip, b.tip, dt * 24); p.tail += dt * 3.2; p.sway = 1;
     const rel = f ? Math.atan2(Math.sin(f.a - o.yaw), Math.cos(f.a - o.yaw)) : Math.sin(w * 0.8) * 0.3; p.yaw = to(p.yaw, Math.max(-1, Math.min(1, rel)), dt * 9); p.pitch = to(p.pitch, f ? -0.4 : 0, dt * 8); p.jaw = to(p.jaw, f ? 1 : 0.05, dt * 12); p.fire = to(p.fire, f ? 1 : 0, dt * 10);
     o.bank = to(o.bank, Math.max(-0.8, Math.min(0.8, rate * 0.6 + 0.25 * Math.cos(w))), dt * 3); o.nose = to(o.nose, f ? 0.12 : -0.05, dt * 3); const side = 0.9 * Math.sin(w); o.x = e.x * S - Math.sin(e.ang) * side; o.z = e.y * S + Math.cos(e.ang) * side; o.y = (e.ov.alt != null ? e.ov.alt - W.k * 0.33 : this.ground(e.x, e.y) + W.airM) + 0.5 * Math.sin(w * 1.3) + b.lift * 0.045 * W.k * amp;
-    const r = o.m.root; r.position.set(o.x, o.y, o.z); r.rotation.order = 'YZX'; r.rotation.set(o.bank, -o.yaw, o.nose); r.scale.setScalar(o.k); o.m.set(p); o.m.tint(tint); if (f && dt > 0) this.blow(o, e, f.a, dt, W.reach * 0.85); return o.m.heart(out);
+    const r = o.m.root; r.position.set(o.x, o.y, o.z); r.rotation.order = 'YZX'; r.rotation.set(o.bank, -o.yaw, o.nose); r.scale.setScalar(o.k); o.m.set(p); o.m.tint(tint);
+    if (!o.m2m) { const rig = requestM2mDragonRig(false, (W as { tint?: number }).tint); if (rig) { o.m2m = rig; this.scene.add(rig.root); } }
+    if (o.m2m) {
+      r.visible = false; r.updateMatrixWorld(true);
+      const mr = o.m2m.root; mr.visible = true; mr.position.set(o.x, o.y, o.z); mr.rotation.order = 'YZX'; mr.rotation.set(o.bank, -o.yaw, o.nose); mr.scale.setScalar(o.k);
+      const low: DragonLoco = amp < 0.3 ? 'fly_glide' : 'fly_flap', up: DragonUpper = f ? 'fire_breath' : low;
+      o.m2m.setTint(tint); o.m2m.update(dt, false, low, up, false);
+    } else { r.visible = true; }
+    if (f && dt > 0) this.blow(o, e, f.a, dt, W.reach * 0.85); return o.m.heart(out);
   }
   /** Place and move one. Returns its weak spot in the world (null while its models are on their way). */
   pose(e: Enemy, g: Game, dt: number, tint: number | null, out: THREE.Vector3): THREE.Vector3 | null {
@@ -50,7 +59,16 @@ export class Dragons3d {
     p.pitch = to(p.pitch, (s === 'roar' || s === 'cry') && d!.t > 0.35 ? 0.42 : s === 'run' ? -0.42 : s === 'breath' ? -0.28 : s === 'tell' || s === 'aim' ? 0.25 : 0, dt * 6); p.jaw = to(p.jaw, burn || ((s === 'roar' || s === 'cry') && d!.t > 0.35) ? 1 : s === 'tell' || s === 'aim' ? 0.35 + 0.3 * k : 0.06, dt * 9); p.fire = to(p.fire, burn ? 1 : s === 'tell' || s === 'aim' ? k : s === 'roar' || s === 'cry' ? 0.4 : 0, dt * 8);
     o.bank = to(o.bank, down ? 0 : Math.max(-0.7, Math.min(0.7, rate * 0.5)), dt * 3); o.nose = to(o.nose, down ? 0 : Math.max(-0.75, Math.min(0.55, climb * 0.045 - (fast ? 0.08 : 0))), dt * 4);
     o.x = x; o.z = z; o.y = (e.hunt && !down ? high : this.ground(e.x, e.y) + e.drgH) + (down ? 0 : b.lift * 0.55 * amp); const r = o.m.root; r.position.set(o.x, o.y, o.z); r.rotation.order = 'YZX'; r.rotation.set(o.bank, -o.yaw, o.nose); r.scale.setScalar(DRAKE.k * (e.scaleMul || 1)); if (s === 'roar' && d!.t > 0.45 && !g.reduceFlash) r.position.x += Math.sin(g.time * 61) * 0.05;
-    o.m.set(p); o.m.tint(tint); if (burn && dt > 0) this.blow(o, e, fa, dt, s === 'run' ? (e.hunt ? HUNT.len * 0.72 / this.S : DRAKE.ahead) : DRAKE.reach * 0.82); return o.m.heart(out);
+    o.m.set(p); o.m.tint(tint);
+    if (!o.m2m) { const rig = requestM2mDragonRig(true); if (rig) { o.m2m = rig; this.scene.add(rig.root); } }
+    if (o.m2m) {
+      r.visible = false; r.updateMatrixWorld(true);
+      const mr = o.m2m.root; mr.visible = true; mr.position.copy(r.position); mr.rotation.order = 'YZX'; mr.rotation.set(o.bank, -o.yaw, o.nose); mr.scale.copy(r.scale);
+      const low: DragonLoco = down ? 'idle' : s === 'rise' ? 'take_off' : (s === 'dive' && k > 0.7) ? 'land' : (s === 'run' || (s === 'dive' && k >= 0.25 && k <= 0.72)) ? 'fly_glide' : 'fly_flap';
+      const up: DragonUpper = burn ? 'fire_breath' : (s === 'roar' || s === 'cry') ? 'roar' : (s === 'dive' || s === 'aim' || s === 'tell') ? 'attack' : low;
+      o.m2m.setTint(tint); o.m2m.update(dt, down, low, up, false);
+    } else { r.visible = true; }
+    if (burn && dt > 0) this.blow(o, e, fa, dt, s === 'run' ? (e.hunt ? HUNT.len * 0.72 / this.S : DRAKE.ahead) : DRAKE.reach * 0.82); return o.m.heart(out);
   }
   /** The stream: from its mouth to where the match has the fire landing. */
   private blow(o: One, e: Enemy, a: number, dt: number, far: number) {
@@ -72,10 +90,19 @@ export class Dragons3d {
       // shot down: the wings go slack, it drops nose first, digs in and lies still; then the ground takes it
       const young = !!e.data.wyrm; o.dead += dt * (young ? 1.8 : 1); const gh = this.ground(o.x / S, o.z / S), r = o.m.root, p = o.p; if (o.y > gh + 0.05) { o.vy -= 9 * dt; o.y = Math.max(gh, o.y + o.vy * dt); o.x += Math.cos(o.yaw) * 7 * dt; o.z += Math.sin(o.yaw) * 7 * dt; o.yaw += o.spin * dt; o.bank = to(o.bank, o.spin * 0.7, dt * 2); o.nose = to(o.nose, -0.5, dt * 2); if (o.y <= gh) { o.dead = Math.max(o.dead, 0.01); for (let i = 0; i < 14; i++) { const a = i * 0.45; this.vfx().emit('dust', { x: o.x + Math.cos(a) * 2, y: gh + 0.4, z: o.z + Math.sin(a) * 2, vx: Math.cos(a) * 6, vy: 1.5, vz: Math.sin(a) * 6, life: 1.3, s0: 1.6 * (young ? 0.45 : 1), s1: young ? 2.2 : 5, rot: a, a: 0.5, r: 0.55, g: 0.47, b: 0.36, drag: 2 }); } g.noise('h_smash', o.x / S, o.z / S, { lift: 0.5, k: young ? 0.35 : 1 }); } }
       else { o.bank = to(o.bank, o.spin * 0.22, dt * 4); o.nose = to(o.nose, 0, dt * 5); }
-      p.land = to(p.land, 0, dt * 3); p.flap = to(p.flap, o.y > gh + 0.1 ? 0.75 : -0.42, dt * 4); p.tip = to(p.tip, o.y > gh + 0.1 ? 0.4 : -0.15, dt * 4); p.jaw = to(p.jaw, 0.5, dt * 2); p.fire = to(p.fire, 0, dt * 3); p.sway = to(p.sway, 0.15, dt * 2); p.pitch = to(p.pitch, -0.2, dt * 2); o.m.set(p); const sink = Math.max(0, o.dead - LIE) / SINK; r.position.set(o.x, o.y - sink * 5, o.z); r.rotation.set(o.bank, -o.yaw, o.nose); if (sink >= 1) this.gone(e, o);
+      p.land = to(p.land, 0, dt * 3); p.flap = to(p.flap, o.y > gh + 0.1 ? 0.75 : -0.42, dt * 4); p.tip = to(p.tip, o.y > gh + 0.1 ? 0.4 : -0.15, dt * 4); p.jaw = to(p.jaw, 0.5, dt * 2); p.fire = to(p.fire, 0, dt * 3); p.sway = to(p.sway, 0.15, dt * 2); p.pitch = to(p.pitch, -0.2, dt * 2); o.m.set(p); const sink = Math.max(0, o.dead - LIE) / SINK; r.position.set(o.x, o.y - sink * 5, o.z); r.rotation.set(o.bank, -o.yaw, o.nose); if (o.m2m) { o.m2m.root.position.copy(r.position); o.m2m.root.rotation.order = 'YZX'; o.m2m.root.rotation.set(o.bank, -o.yaw, o.nose); o.m2m.update(dt, false, 'fly_flap', 'fly_flap', true); } if (sink >= 1) this.gone(e, o);
     }
   }
   hide(e: Enemy) { const o = this.all.get(e); if (o) this.gone(e, o); }
-  private gone(e: Enemy, o: One) { const L = e.data.wyrm ? this.spare.get(e.data.id) ?? [] : null; if (L && L.length < 6) { o.m.root.removeFromParent(); L.push(o.m); this.spare.set(e.data.id, L); } else o.m.dispose(); this.all.delete(e); }
+  m2mDiag(): M2mBossDiag['activeBosses'] {
+    const out: M2mBossDiag['activeBosses'] = [];
+    for (const [e, o] of this.all) {
+      if (!o.m2m) continue;
+      const st = o.m2m.state;
+      out.push({ enemyId: e.data.id, rig: 'dragon', bones: o.m2m.boneCount, lower: st.lower, upper: st.upper, dead: st.dead, yOffset: 0 });
+    }
+    return out;
+  }
+  private gone(e: Enemy, o: One) { if (o.m2m) { o.m2m.dispose(); o.m2m = null; } o.m.root.visible = true; const L = e.data.wyrm ? this.spare.get(e.data.id) ?? [] : null; if (L && L.length < 6) { o.m.root.removeFromParent(); L.push(o.m); this.spare.set(e.data.id, L); } else o.m.dispose(); this.all.delete(e); }
   dispose() { for (const [e, o] of this.all) this.gone(e, o); for (const L of this.spare.values()) for (const m of L) m.dispose(); this.spare.clear(); }
 }
