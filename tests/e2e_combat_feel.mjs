@@ -1,4 +1,4 @@
-// t301 in the real game: a hit pushes a bug the way the shot went, a blast that hurts you dulls the world (one that doesn't, doesn't), a heartbeat
+// t303 in the real game: a hit pushes a bug the way the shot went, a blast that hurts you dulls the world (one that doesn't, doesn't), a heartbeat
 // near death, and a pack around you brings the fight music while the tune waits, which then goes on from the same place.
 // Usage: npm run build && node tests/e2e_combat_feel.mjs [--url URL] [--shots DIR]
 import { createRequire } from 'node:module';

@@ -1,4 +1,4 @@
-"""t301 in co-op: each player's ears and music follow their own surroundings, and a guest sees hits push a monster too.
+"""t303 in co-op: each player's ears and music follow their own surroundings, and a guest sees hits push a monster too.
 Usage: DIST=<plain build> CHROME=<chromium> python3 tests/e2e_combat_feel_mp.py"""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -94,7 +94,7 @@ export interface FpAudio { shot(n: FpSfxName, k?: number): void; engine(on: bool
  *  S = metres per map px, ground(px, py) = ground height in metres, hrtf = HRTF panning (else equal-power), cap = max voices. */
 export interface Listener3d { x: number; y: number; z: number; yaw: number; S: number; ground(px: number, py: number): number; hrtf: boolean; cap: number
   /** aaa audio: 0..1 hp of the possessed body (low = muffled world), walls / roof = 0..1 enclosure (reverb), los = true when a wall blocks (x, y, z) m. */
-  hp?: number; walls?: number; roof?: number; touch?: boolean; /** t301: whose ears (another body = no wound) */ who?: unknown; los?(x: number, y: number, z: number): boolean }
+  hp?: number; walls?: number; roof?: number; touch?: boolean; /** t303: whose ears (another body = no wound) */ who?: unknown; los?(x: number, y: number, z: number): boolean }
 /** Sounds that can play positionally in first person: weapon reports + world pops / blasts. */
 export type Sfx3dName = FpSfxName | 'creak' | 'lap' | 'pop' | 'splat' | 'explosion' | 'smash' | 'zap' | 'boss' | 'mac' | 'laser' | 'hypno' | 'emp' | 'fuse';
 /** lift = metres over the ground, own = your own weapon (first person plays that by itself), k = louder or softer, rate = higher or lower. */

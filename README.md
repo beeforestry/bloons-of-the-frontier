@@ -95,7 +95,7 @@ On rounds 6, 12, 18 and so on a thick fog rolls in and one kind of mob comes out
   The Marksman keeps its scope.
 - **Crosshair:** four ticks that spread while moving, sprinting and firing, an X hitmarker on hits, and a red X on kills.
 - **Perk drink (Hive Rounds):** buying a perk lowers the gun and you drink a bottle in the station's colour.
-- **Enemies:** bugs turn smoothly. On a hit they flash red and give way to the side the shot pushed them (t301, below), and bloons squash. Bugs lunge and dip when they bite,
+- **Enemies:** bugs turn smoothly. On a hit they flash red and give way to the side the shot pushed them (t303, below), and bloons squash. Bugs lunge and dip when they bite,
   bob and rock in step with their legs, and in Overrun they rise out of the ground in a puff of dust.
 - **Combat effects** (`src/fps/fx.ts`): a layered muzzle flash (star, glow and side blades, different every shot) with a light pop on the
   ground, brass casings flying out of the gun, bullet holes that fade on the ground with a puff of dust (a splash on water),
@@ -162,7 +162,7 @@ On rounds 6, 12, 18 and so on a thick fog rolls in and one kind of mob comes out
   (0.9 s instead of 1.5 s). The audio context still starts only on the first click or key press.
 - Debug: `__game.mix()` reports the graph state. Test: `npm run test:mix`.
 
-## Combat you can feel: fight music, your ears, hits that push (t301)
+## Combat you can feel: fight music, your ears, hits that push (t303)
 First person only. Everything is made in code, and no rule reads any of it: damage, speed and attacks are what they were.
 - **Fight music** (`src/audio/music/fight.ts`): an original eight-bar piece for the same instruments as the menu tune. `src/fps/dangerSense.ts` adds up
   four times a second what can hurt you by how near it is. A pack around you or a boss starts it, three bugs don't. Every bar takes one of three

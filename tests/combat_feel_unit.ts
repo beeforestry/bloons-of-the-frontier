@@ -1,4 +1,4 @@
-// t301: how monsters take a hit, what a blast does to your ears, how danger is felt and the fight music that follows it. Plain node, no browser.
+// t303: how monsters take a hit, what a blast does to your ears, how danger is felt and the fight music that follows it. Plain node, no browser.
 // Usage: npm run test:combatfeel
 import { Ears, HEARING } from '../src/audio/hearing';
 import { fightBar, FIGHT_CH, FIGHT_GAIN, Heat } from '../src/audio/music/fight';

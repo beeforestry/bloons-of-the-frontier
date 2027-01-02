@@ -1,7 +1,7 @@
 // =============================================================================
 // Plays the music (tune.ts, band.ts) from the first tap or key on: in the menu, on the map and in first person. It has an audio clock of its
 // own, so a hidden tab or "off" stops it dead and it goes on from the same note. It follows the volume button (muted = no music), steps back
-// while a battle is loud, while the game is paused and in first person, where you need your ears. In first person a fight brings its own music (fight.ts, t301). Choice kept in localStorage: bof.music.
+// while a battle is loud, while the game is paused and in first person, where you need your ears. In first person a fight brings its own music (fight.ts, t303). Choice kept in localStorage: bof.music.
 // =============================================================================
 import { Band } from './band';
 import { INTRO_BARS, LOOP_BARS } from './tune';
@@ -108,7 +108,7 @@ export class Music {
     this.playSong(); this.tell();
   }
 
-  // ---- t301: fight music. First person says how dangerous it is around you; when that stays high the tune steps aside and waits, and the
+  // ---- t303: fight music. First person says how dangerous it is around you; when that stays high the tune steps aside and waits, and the
   // fight score (fight.ts) plays until things calm down. Then the tune goes on from where it stopped.
   private main: GainNode | null = null; private fight: FightScore | null = null; private held = false; private risk = 0; private riskAt = -9; private heldAt = 0;
   /** How dangerous it is around you, 0..1, a few times a second while you are in first person. Said no more = calm. */

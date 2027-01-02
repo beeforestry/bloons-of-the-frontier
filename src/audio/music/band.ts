@@ -10,7 +10,7 @@ export const LEVEL: Record<Inst, [number, number, number]> = {
 const HELD = new Set<Inst>(['quena', 'sikuL', 'sikuR', 'strings']), RING = new Set<Inst>(['pop', 'bells']);
 export class Band {
   private desk = new Map<Inst, GainNode>(); private room: ConvolverNode;
-  constructor(private c: BaseAudioContext, private out: AudioNode, /** t301: a second band can share the first one's clips */ readonly clips = new Map<string, AudioBuffer>()) {
+  constructor(private c: BaseAudioContext, private out: AudioNode, /** t303: a second band can share the first one's clips */ readonly clips = new Map<string, AudioBuffer>()) {
     this.room = c.createConvolver(); this.room.normalize = false; this.room.buffer = this.hall(0.75); this.room.connect(out);
   }
   /** A small wooden room: noise that dies away and darkens, a little different in each ear. */

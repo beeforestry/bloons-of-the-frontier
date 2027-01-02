@@ -1,5 +1,5 @@
 // =============================================================================
-// t301: how a walking monster takes a hit in first person. Before, every hit was the same little lean backwards, whoever fired, from wherever. Now
+// t303: how a walking monster takes a hit in first person. Before, every hit was the same little lean backwards, whoever fired, from wherever. Now
 // it goes the way the shot pushed it: shot from the left it rocks to its right, a head shot snaps it back, a leg shot makes it stumble towards you,
 // an arm shot turns it, a blast lifts and throws it about. How far depends on how much of its health the hit took and how big the beast is; under a
 // stream of bullets it braces instead of being pinned. Enough damage in a short time and it staggers, with a cry you can place.

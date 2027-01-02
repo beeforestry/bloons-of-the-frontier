@@ -1,4 +1,4 @@
-// t301: how dangerous it is around you, 0..1, for the music (audio/music/fight.ts). Four times a second it adds up what can hurt you, by how near
+// t303: how dangerous it is around you, 0..1, for the music (audio/music/fight.ts). Four times a second it adds up what can hurt you, by how near
 // it is: a pack at ten metres is a fight, three bugs are not, a boss is one from far away. Only your own surroundings count, so a friend's fight
 // across the map stays theirs, and a co-op guest's copy of the match gives the same answer as the host's.
 import type { Game } from '../game/Game';

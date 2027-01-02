@@ -9,7 +9,7 @@
 //                   → slap (delay) ────────┘   (outdoor valley echo, wet ∝ openness)
 //   ui ─────────────────────────────────────┤→ master (volume) → limiter → trim → speakers
 //
-// muffle = low-health lowpass (only in first person), then dull = ears shut by a blast that hurt you (t301, hearing.ts). The limiter only catches overs: a brick-wall
+// muffle = low-health lowpass (only in first person), then dull = ears shut by a blast that hurt you (t303, hearing.ts). The limiter only catches overs: a brick-wall
 // DynamicsCompressor (-2 dB, 20:1) followed by a trim that cancels the compressor's automatic makeup gain,
 // so ordinary levels are unchanged and stacked explosions can't clip. Low-cost mode (low quality tier, or
 // ?mix=0) disconnects the reverb and echo sends entirely.
@@ -30,7 +30,7 @@ export class Mix {
   readonly master: GainNode; readonly limiter: DynamicsCompressorNode; readonly trim: GainNode;
   readonly game: GainNode; readonly muffle: BiquadFilterNode;
   readonly own: GainNode; readonly world: GainNode; readonly amb: GainNode; readonly engine: GainNode; readonly ui: GainNode;
-  /** t301: shut ears after a blast that hurt you */ readonly dull: BiquadFilterNode; readonly hearing: Hearing;
+  /** t303: shut ears after a blast that hurt you */ readonly dull: BiquadFilterNode; readonly hearing: Hearing;
   readonly ambDuck: GainNode; readonly ambLp: BiquadFilterNode;
   private room: ConvolverNode | null = null; private roomWet: GainNode; private roomIn: GainNode;
   private slap: DelayNode; private slapFb: GainNode; private slapLp: BiquadFilterNode; private slapWet: GainNode; private slapIn: GainNode;

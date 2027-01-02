@@ -1,5 +1,5 @@
 // =============================================================================
-// t301: what happens to your ears in first person. A blast that hurts you shuts them for a moment: everything goes dull and comes back over a
+// t303: what happens to your ears in first person. A blast that hurts you shuts them for a moment: everything goes dull and comes back over a
 // second or two, with a faint ring after the worst ones. When you are close to dying you hear your own heart, faster the closer you are.
 //
 // Only your own body counts: a blast that leaves you unhurt does nothing, whoever set it off, except the few that are felt from far away (a nuke,

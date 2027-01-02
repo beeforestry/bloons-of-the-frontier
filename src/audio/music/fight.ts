@@ -1,5 +1,5 @@
 // =============================================================================
-// t301: the fight score. An original eight-bar piece for the same band as the menu tune (instruments.ts), same key and tempo, darker: bombo and
+// t303: the fight score. An original eight-bar piece for the same band as the menu tune (instruments.ts), same key and tempo, darker: bombo and
 // toms in a gallop, a driving bass, low strings, and when it gets really bad a charango and two zampoñas that answer each other. It is made of
 // layers, and every bar takes as many as the danger asks for, so it grows with the fight instead of switching on.
 //
