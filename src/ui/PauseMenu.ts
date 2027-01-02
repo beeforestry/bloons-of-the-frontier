@@ -17,6 +17,7 @@ export class PauseMenu {
       <div class="pm-set"><span>📳 Screen shake</span><div class="seg" id="pm-shake">${(['full', 'reduced', 'off'] as const).map((v) => `<button class="btn small" data-shake="${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div></div>
       <div class="pm-set"><span>⚡ Reduce flashing</span><div class="seg" id="pm-flash"><button class="btn small" data-flash="0">Off</button><button class="btn small" data-flash="1">On</button></div></div>
       <div class="pm-set"><span>🎵 Music</span><div class="seg" id="pm-music">${MUSIC_NAMES.map((n, i) => `<button class="btn small" data-music="${i}">${n}</button>`).join('')}</div></div>
+      <button class="btn" id="pm-audio" type="button">🔊 Audio settings</button>
       <button class="btn" id="pm-gfx">Graphics</button>
       ${phone() ? '<button class="btn" id="pm-layout">🎛 First-person buttons</button>' : ''}
       <button class="btn" id="pm-bug">🐞 Report a problem</button>
@@ -25,6 +26,7 @@ export class PauseMenu {
     this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.el.querySelector<HTMLElement>('#pm-resume')!.onclick = resume;
     this.el.querySelector<HTMLElement>('#pm-layout')?.addEventListener('click', () => void import('./touchEditor').then((m) => m.openTouchEditor()));
+    this.el.querySelector<HTMLElement>('#pm-audio')!.onclick = () => void import('./AudioMenu').then((m) => m.openAudio());
     this.el.querySelector<HTMLElement>('#pm-gfx')!.onclick = () => void import('./GraphicsMenu').then((m) => m.openGraphics());
     this.el.querySelector<HTMLElement>('#pm-bug')!.onclick = () => openBugReport();
     this.el.querySelector<HTMLElement>('#pm-menu')!.onclick = () => { location.href = location.pathname; };

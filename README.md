@@ -128,17 +128,19 @@ On rounds 6, 12, 18 and so on a thick fog rolls in and one kind of mob comes out
   `MuzzleSmoke`). Tests: `npx tsx tests/unit_viewmodelAnim.ts`, `npm run test:feel` (36 checks),
   `node tests/shots_feel.mjs` (fires into an El Morro wall and saves screenshots).
 
-## Music (made in code, no sound file)
+## Music (recorded song and synthesized tune)
 - **The tune:** "Palomitas de la Cordillera", an original instrumental written for this game (E minor and G major, 125 BPM): dry, bouncing
   synthesizer pops over a huayno's gallop, with quena, two zampoñas that take turns left and right, charango, bombo and a plucked synth bass. A
   4-bar intro, then a 96-bar loop of 3 min 4 s. The notes are in `src/audio/music/tune.ts` as text, the instruments in `instruments.ts` (about 65
   short clips, 7 MB of memory, made on the device after the first tap), the mix in `band.ts`. No noise instruments (güiro, maracas, snare,
   cymbals): they sounded scratchy. The two earlier tunes, a cumbia and its adventure version, are in the git history (PRs 118 and 122).
+- **Recorded song:** `public/assets/music/sebastian-song.mp3`. Music provided by Sebastián Medina-Rivera (project owner). It plays first after the first tap or key, streamed lazily, then alternates with one full cycle of "Palomitas de la Cordillera", in the menu and during matches. If the recording cannot load, the synthesized tune plays instead.
+- **Separate volumes:** **Audio** in the main menu and **Audio settings** in both pause menus open **Music volume** and **Sound effects volume** sliders (0–100, 0 = muted). They apply immediately and are saved as `bof.musicVolume` and `bof.sfxVolume`; the previous shared setting provides the initial values.
 - **When it plays:** from the first tap or key, in the menu, on the map and in first person, with an audio clock of its own (`index.ts`). It is
   scheduled about three seconds ahead, so a slow frame doesn't break it, and it stops while the tab is hidden and goes on from the same note.
-- **Under the game:** the volume button turns it down and mutes it too. It drops by up to 5 dB while a battle is loud, and is softer in first
+- **Under the game:** the Music volume slider turns it down and mutes it; the quick sound button in the top bar cycles the sound effects volume. It drops by up to 5 dB while a battle is loud, and is softer in first
   person, while paused and after the match ends.
-- **On, Soft or Off:** the ♫ button in the top bar, the pause menus and the main menu. Saved as `bof.music`.
+- **On, Soft or Off:** the ♫ button in the top bar, the pause menus and the main menu's Audio settings. Saved as `bof.music`.
 - **Checks:** `npm run test:music`.
 
 ## Audio mix (all procedural WebAudio, no sound files)

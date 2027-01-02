@@ -47,6 +47,8 @@ import { maxSeats } from './core/players';
 import type { PingKind, Sfx3dName } from './game/Game';
 import { SoundScout } from './audio/scout';
 import { music, musicButton, MUSIC_NAMES } from './audio/music';
+import { getVolume, setChannelVolume, onVolumeChange } from './audio/volumes';
+import { openAudio } from './ui/AudioMenu';
 import { installConsoleCapture, watchForCrash, setReportHooks, last as reportLast, capturePng, logEvent, setReportContext, openBugReport, flushQueue, queued, buildReport, submit, issueUrl, reportText, transport, cooldownLeft, BUILD, type ReportCategory } from './ui/BugReport';
 import { PauseMenu, phone } from './ui/PauseMenu';
 import { pad, BTN, startGamepad, activeModal, padFocus } from './ui/Gamepad';
@@ -69,7 +71,15 @@ declare global { interface Window { __game?: ReturnType<typeof testHooks>; __lob
 async function boot() {
   startGamepad(); startBack(); steadyPage();
   // the music starts with the first tap or key, in the menu already, and follows the volume button
-  music.setVolume(Number(LS.get('bof.vol') ?? '0.35')); music.listen(); musicButton(document.getElementById('btn-menu-music')!, (n) => `Music: ${n}`);
+  music.enableSong(assetUrl('assets/music/sebastian-song.mp3'));
+  const applyVolumes = () => {
+    const effects = getVolume('sfx') / 100;
+    menuSfx.setVolume(effects); set2dSfxSettings({ muted: effects <= 0, volume: effects });
+    music.setVolume(getVolume('music') / 100);
+    if (effects <= 0) try { window.speechSynthesis?.cancel(); } catch { /* no speech */ }
+  };
+  applyVolumes(); onVolumeChange(applyVolumes); music.listen();
+  document.getElementById('btn-menu-music')!.onclick = () => openAudio();
   { const b = document.getElementById('btn-music')!; musicButton(b, () => '♫'); music.onChange(() => { const n = MUSIC_NAMES[music.level] + (music.playing ? ', playing' : ''); b.classList.toggle('on', music.level > 0); b.classList.toggle('hushed', music.level === 0); b.title = `Music: ${n.toLowerCase()} (click for on, soft or off)`; b.setAttribute('aria-label', `Music: ${n}`); }); }
   for (const id of ['topbar', 'layout', 'bottombar']) document.getElementById(id)!.inert = true;
   // Dev-time upgrade-rule validation (also enforced in `npm run build`).
@@ -214,25 +224,25 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     if (now - lastVoice < 2500 || (line === lastLine && now - lastVoice < 8000)) return;
     lastVoice = now; lastLine = line; voiceLog.push(line);
     if (!voiceOn || sfx.muted) return;
-    try { const u = new SpeechSynthesisUtterance(line); u.rate = 1.15; u.pitch = 0.8; u.volume = 0.8; speechSynthesis.speak(u); } catch { /* no TTS */ }
+    try { const u = new SpeechSynthesisUtterance(line); u.rate = 1.15; u.pitch = 0.8; u.volume = 0.8 * Math.min(1, sfx.volume / 0.35); speechSynthesis.speak(u); } catch { /* no TTS */ }
   };
-  // t55: volume steps 🔇/🔈/🔉/🔊, saved in localStorage (default modest 0.35)
+  // t55: quick sound-effects steps 🔇/🔈/🔉/🔊, synchronized with the Sound effects slider.
   const VOLS = [0, 0.15, 0.35, 0.7], VICONS = ['🔇', '🔈', '🔉', '🔊'];
   const sBtn = document.getElementById('btn-sfx');
-  let vi = Math.max(0, VOLS.indexOf(Number(LS.get('bof.vol') ?? '0.35'))); if (LS.get('bof.vol') == null) vi = 2;
+  const soundVolume = () => getVolume('sfx') / 100;
   const syncVol = () => {
-    sfx.setVolume(VOLS[vi]);
-    set2dSfxSettings({ muted: VOLS[vi] <= 0, volume: VOLS[vi] }); music.setVolume(VOLS[vi]);
-    if (sBtn) { sBtn.textContent = VICONS[vi]; sBtn.title = `Sound: ${vi ? Math.round(VOLS[vi] * 100) + '%' : 'muted'} (click to change)`; sBtn.classList.toggle('on', vi > 0); }
+    const v = soundVolume(), vi = v <= 0 ? 0 : v <= 0.15 ? 1 : v < 0.7 ? 2 : 3;
+    if (sBtn) { sBtn.textContent = VICONS[vi]; sBtn.title = `Sound effects: ${v > 0 ? Math.round(v * 100) + '%' : 'muted'} (click to change)`; sBtn.classList.toggle('on', v > 0); }
   };
   const cycleVolume = () => {
-    vi = (vi + 1) % VOLS.length;
-    LS.set('bof.vol', String(VOLS[vi])); sfx.unlock(); syncVol();
-    if (vi) sfx.play('select');
-    return VOLS[vi];
+    const v = soundVolume(), next = VOLS.find((x) => x > v + 0.001) ?? 0;
+    LS.set('bof.vol', String(next)); sfx.unlock(); setChannelVolume('sfx', next * 100);
+    if (next > 0) sfx.play('select');
+    return next;
   };
   sBtn?.addEventListener('click', cycleVolume);
-  g.fpAudio.volume = () => VOLS[vi];
+  const stopVolumeSync = onVolumeChange(() => { if (sBtn && !sBtn.isConnected) stopVolumeSync(); else syncVol(); });
+  g.fpAudio.volume = soundVolume;
   g.fpAudio.cycleVolume = cycleVolume;
   syncVol();
   g.bus.on('wave', (e) => { if (e.active) g.sfx('wave', g.hq.x, g.hq.y); else playGameCue('wave-end'); });

@@ -6,6 +6,7 @@ import { battle } from './menuBattle';
 import { dragon } from './menuDragon';
 import './menu.css';
 import { Sfx } from '../audio/Sfx';
+import { getVolume } from '../audio/volumes';
 
 /** The game's own sound board, shared with the match (main.ts) so a phone opens only one. */
 export const menuSfx = new Sfx();
@@ -64,7 +65,7 @@ function balloons(box: HTMLElement) {
 /** `direct`: somebody is on their way into a match or a room already; no title for them. */
 export function startMenu(direct: boolean) {
   const menu = $('#menu'), scene = $('#menu-scene'), start = $<HTMLButtonElement>('#menu-start'); if (!menu || !scene || !start) return;
-  const LS = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }; menuSfx.setVolume(Number(LS('bof.vol') ?? '0.35'));
+  menuSfx.setVolume(getVolume('sfx') / 100);
   let seen = false; try { seen = !!sessionStorage.getItem(SEEN); } catch { /* private mode */ }
   const q = new URLSearchParams(location.search); let over = false; const off: (() => void)[] = [];
   const on = (t: EventTarget, n: string, f: (e: Event) => void, o?: AddEventListenerOptions | boolean) => { t.addEventListener(n, f, o); off.push(() => t.removeEventListener(n, f, o)); };

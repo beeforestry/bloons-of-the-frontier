@@ -60,7 +60,12 @@ export class Mix {
   }
 
   bus(n: BusName): GainNode { return this[n]; }
-  setVolume(v: number) { this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.01); }
+  setVolume(v: number) {
+    const g = this.master.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(v, t, 0.01);
+    if (v <= 0) g.setValueAtTime(0, t + 0.1);
+  }
 
   /** Generated room impulse: stereo decorrelated noise, exponential decay, darker as it decays (air + stone absorption). */
   private makeIr(sec: number) {

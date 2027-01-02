@@ -1806,6 +1806,7 @@ export class Possess {
       $('leave').onclick = $('pleave').onclick = leave; $('leave').onpointerdown = (e) => e.stopPropagation();
     }
     $('gfx').onclick = this.graphics; musicButton($('music'), (n) => `Music: ${n}`);
+    { const b = document.createElement('button'); b.className = 'btn'; b.id = 'ps-audio'; b.type = 'button'; b.textContent = 'Audio settings'; b.onclick = (e) => { e.stopPropagation(); void import('../ui/AudioMenu').then((m) => m.openAudio()); }; const row = $('music').parentElement!; row.style.flexWrap = 'wrap'; row.appendChild(b); }
     $('resume').onclick = () => { this.setPause(false); if (!this.touch) void cv.requestPointerLock?.(); };
     { // t228: your own controls
       const row = $('ctl'), add = (label: () => string, fn: () => void) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = label(); b.onclick = () => { fn(); b.textContent = label(); }; row.append(b); return b; };

@@ -413,3 +413,6 @@ The three small dragons (t274: Cinder Scout, Ember Spitter, Ironscale) are the s
 ## Far-distance balloons and Sky Colossus (P2)
 
 meshoptimizer by Arsène Kapoulkine (https://github.com/zeux/meshoptimizer), MIT license. Its simplifier derives the lighter far-distance meshes from the existing models.
+
+## Music (2027-01-02)
+- `public/assets/music/sebastian-song.mp3`: Music provided by Sebastián Medina-Rivera (project owner). Re-encoded as 112 kbps stereo MP3 for streaming; alternates with the synthesized tune.
