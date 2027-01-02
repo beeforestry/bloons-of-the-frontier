@@ -683,4 +683,6 @@ Same damage before and after (10 damage dealt for a 10-damage test shot). In the
 
 **Tests.** Baseline `origin/main` `ed8a5446`: build passed (including typecheck and validate). `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`: PASS. `tests/fast_bullets_unit.ts`, `npm run test:antitank`, `tests/e2e_fast_bullets.py`, core `tests/e2e_t53.py --no-shots` and `tests/e2e_t97.py`: PASS locally.
 
+**Deployment.** Main `e0484c5a` (feature `a86dc255`, test correction); gh-pages `186c23f1` (BASE=/bloons-of-the-frontier/, .nojekyll and previous hashed bundles kept). Live bundle `assets/index-D_ioWraR.js` (200). Live site and bundle return 200; live `tests/e2e_fast_bullets.py`: PASS (10/10 first person, 10/10 tactical). Screenshot `/workspace/bof_shots/2027-01-02/live_p3_fast_bullets.png`.
+
 **Ideas for next time.** Measure enemy logic with 120 enemies before doing P4 (enemy pooling) and P5 (spatial grid). If very long projectile steps need a fixed priority, choose the first enemy along the path when several bodies are crossed in the same step; current hits keep the existing enemy-list order.
