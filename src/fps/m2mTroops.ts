@@ -293,12 +293,17 @@ export async function loadTroopTemplate(glbKey: string, style: M2mStyle, bank: M
       const scene = await rawP;
       scene.updateMatrixWorld(true);
       let near: THREE.Mesh | null = null;
+      let fallback: THREE.Mesh | null = null;
       let rig: TrooperRig | null = null;
       scene.traverse((o) => {
         if (o.userData?.rig && !rig) rig = o.userData.rig as TrooperRig;
         const m = o as THREE.Mesh;
-        if (m.isMesh && !m.name.startsWith('lo') && !m.parent?.name.startsWith('lo')) near = m;
+        if (m.isMesh) {
+          if (!fallback) fallback = m;
+          if (!m.name.startsWith('lo') && !m.parent?.name.startsWith('lo')) near = m;
+        }
       });
+      if (!near) near = fallback;
       if (!near || !rig) return null;
       const src = near as THREE.Mesh;
       const r = rig as TrooperRig;
