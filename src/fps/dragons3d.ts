@@ -36,7 +36,7 @@ export class Dragons3d {
     const rel = f ? Math.atan2(Math.sin(f.a - o.yaw), Math.cos(f.a - o.yaw)) : Math.sin(w * 0.8) * 0.3; p.yaw = to(p.yaw, Math.max(-1, Math.min(1, rel)), dt * 9); p.pitch = to(p.pitch, f ? -0.4 : 0, dt * 8); p.jaw = to(p.jaw, f ? 1 : 0.05, dt * 12); p.fire = to(p.fire, f ? 1 : 0, dt * 10);
     o.bank = to(o.bank, Math.max(-0.8, Math.min(0.8, rate * 0.6 + 0.25 * Math.cos(w))), dt * 3); o.nose = to(o.nose, f ? 0.12 : -0.05, dt * 3); const side = 0.9 * Math.sin(w); o.x = e.x * S - Math.sin(e.ang) * side; o.z = e.y * S + Math.cos(e.ang) * side; o.y = (e.ov.alt != null ? e.ov.alt - W.k * 0.33 : this.ground(e.x, e.y) + W.airM) + 0.5 * Math.sin(w * 1.3) + b.lift * 0.045 * W.k * amp;
     const r = o.m.root; r.position.set(o.x, o.y, o.z); r.rotation.order = 'YZX'; r.rotation.set(o.bank, -o.yaw, o.nose); r.scale.setScalar(o.k); o.m.set(p); o.m.tint(tint);
-    if (!o.m2m) { const rig = requestM2mDragonRig(false, (W as { tint?: number }).tint); if (rig) { o.m2m = rig; this.scene.add(rig.root); } }
+    if (!o.m2m) { const rig = requestM2mDragonRig(false, (W as { tint?: number }).tint, e.data.id); if (rig) { o.m2m = rig; this.scene.add(rig.root); } }
     if (o.m2m) {
       r.visible = false; r.updateMatrixWorld(true);
       const mr = o.m2m.root; mr.visible = true; mr.position.set(o.x, o.y, o.z); mr.rotation.order = 'YZX'; mr.rotation.set(o.bank, -o.yaw, o.nose); mr.scale.setScalar(o.k);

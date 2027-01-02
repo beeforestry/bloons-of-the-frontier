@@ -51,8 +51,16 @@ export const BOSS_RIG_SPECS: Record<string, BossRigSpec> = {
   },
 };
 
+/** Per-creature allowlist: only these ids are drawn with their Mesh2Motion rig; the rest keep their previous animation.
+ *  `?m2mboss=off` turns the whole group off, `?m2mboss=all` turns every rigged creature on (for before/after checks). */
+export const M2M_BOSS_ALLOW = new Set<string>(['boss_dragon', 'wyrm_scout', 'wyrm_fire', 'wyrm_iron', 'boss_dreadnought', 'boss_scarab', 'boss_leviathan', 'bile_titan', 'gargoyle']);
+const M2M_BOSS_Q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('m2mboss') : null;
+export function m2mBossOn(id: string): boolean {
+  if (M2M_BOSS_Q === 'off') return false;
+  return M2M_BOSS_Q === 'all' || M2M_BOSS_ALLOW.has(id);
+}
 export function isM2mBoss(id: string): boolean {
-  return id in BOSS_RIG_SPECS;
+  return id in BOSS_RIG_SPECS && m2mBossOn(id);
 }
 
 const RIG_URLS: Record<BossRigKind, string> = {
@@ -552,7 +560,8 @@ export class M2mDragonRig {
 }
 
 let dragonPreloadStarted = false;
-export function requestM2mDragonRig(forStand: boolean, tintHex?: number): M2mDragonRig | null {
+export function requestM2mDragonRig(forStand: boolean, tintHex?: number, id = 'wyrm'): M2mDragonRig | null {
+  if (!m2mBossOn(forStand ? 'boss_dragon' : id)) return null;
   if (!dragonPreloadStarted) {
     dragonPreloadStarted = true;
     void loadBossAnimBank('dragon').catch((e) => console.warn('m2m dragon bank', e));
