@@ -2,6 +2,7 @@
 //   Timed Overrun: magazine / reload, the perk shop (keyboard, gamepad), each perk's effect, hitmarker / numbers /
 //   crit, incendiary + cryo ammo. Then Breakwater and Hive Rounds shop windows, and the phone buttons.
 // Usage: npm run build && node tests/e2e_perks.mjs [--url http://localhost:4173/] [--no-shots] [--part timed|breakwater|hive|phone]   (all four by default)
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -47,7 +48,7 @@ const start = async (page, btn, map = 'tropical') => {
   await page.goto(base); await page.waitForSelector('#menu-survival', { timeout: 30000 });
   await page.click('#menu-survival'); await page.waitForSelector('#ov-solo');
   await page.selectOption('#ov-map', map); await page.selectOption('#ov-min', '5'); await page.selectOption('#ov-bots', '0');
-  await page.click(btn); await page.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await page.click('.ov-pick[data-cls="marine"]');
+  await (btn[0] === '#' ? page.click(btn) : startOld(page, btn)); await page.waitForSelector('.ov-pick[data-cls="marine"]', { timeout: 30000 }); await page.click('.ov-pick[data-cls="marine"]');
   const t0 = Date.now(); while (Date.now() - t0 < 40000) { if (await page.evaluate(() => { if (!window.__possess?.cur) return false; window.__fp0 = window.__overrun.ov.me.fp.join(); window.__overrun.bare(); return true; })) return true; /* t214: perks he starts with noted, then off */ await page.waitForTimeout(200); } return false;
 };
 /** a bug ~d px straight ahead, the crosshair on it */
@@ -155,7 +156,7 @@ if (want('timed')) try {
 await pg.close(); // or it keeps drawing behind the next ones
 
 // ---- Breakwater + Hive Rounds windows, and the phone layout
-for (const [btn, name] of [['#ov-rounds', 'Breakwater'], ['#ov-hive', 'Hive Rounds']].filter(([, n]) => want(n === 'Breakwater' ? 'breakwater' : 'hive'))) {
+for (const [btn, name] of [['breakwater', 'Breakwater'], ['hive', 'Hive Rounds']].filter(([, n]) => want(n === 'Breakwater' ? 'breakwater' : 'hive'))) {
   try {
     console.log(name);
     const p2 = await ctx.newPage(); p2.on('pageerror', (e) => errs.push(String(e)));

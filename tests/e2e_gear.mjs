@@ -1,5 +1,6 @@
 // t224: the gear station: near the start, F / USE / Ⓨ opens the menu, you change on the spot and keep ★, bought perks and your share of health.
 // Usage: DIST=<plain build> node tests/e2e_gear.mjs [tropical|morro] [desk|touch|pad] [overrun|hive|mission] [outDir]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [map = 'tropical', dev = 'desk', mode = 'overrun', out = ''] = process.argv.slice(2), touch = dev === 'touch', port = 4200 + Math.floor(Math.random() * 900);
@@ -12,7 +13,7 @@ await pg.addInitScript((pad) => { localStorage.setItem('bof.tutorialDone', '1');
 const E = (f, a) => pg.evaluate(f, a), until = async (f, ms = 12000, a) => { const t = Date.now(); while (Date.now() - t < ms) { if (await E(f, a)) return true; await pg.waitForTimeout(100); } return false; };
 const btn = async (i) => { await E((i) => { const q = window.__tpad.buttons[i]; q.pressed = true; q.value = 1; }, i); await pg.waitForTimeout(260); await E((i) => { const q = window.__tpad.buttons[i]; q.pressed = false; q.value = 0; }, i); await pg.waitForTimeout(260); };
 await pg.goto(`http://127.0.0.1:${port}/?fpq=${out ? 'high' : 'low'}`); await pg.click('#menu-survival'); await pg.selectOption('#ov-map', map); await pg.selectOption('#ov-bots', '0');
-await pg.click({ overrun: '#ov-solo', hive: '#ov-hive', mission: '#ov-rounds' }[mode]);
+await (mode === 'overrun' ? pg.click('#ov-solo') : startOld(pg, mode));
 if (mode === 'mission') { await pg.waitForSelector('#ov-screen button'); await E(() => window.__overrun.pick('marine')); } else await pg.click('.ov-pick[data-cls="marine"]');
 check(await until(() => window.__overrun.state().phase === 'live' && !!window.__possess?.cur, 60000), `${map} ${dev} ${mode}: in first person`);
 await E(() => { const o = window.__overrun; o.noSpawn(true); o.noEvents(true); o.killMobs(); });

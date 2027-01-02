@@ -8,7 +8,7 @@ import { Fog3d, FOG3 } from '../src/fps/fog3d';
 import { TargetingMode } from '../src/core/types';
 import { resolveMap } from '../src/data/maps';
 import { ENEMIES } from '../src/data/enemies';
-import { OV_PERKS } from '../src/overrun/data';
+import { OV_PERKS, OV_STATIONS } from '../src/overrun/data';
 import { LEVI } from '../src/game/leviathan';
 import { pickTarget, seen } from '../src/systems/TargetingSystem';
 import { Overrun } from '../src/overrun/Overrun';
@@ -46,6 +46,19 @@ for (const map of ['morro', 'tropical']) {
   // ---- a saved match starts the round again, fog and all
   const save = ov.checkpoint(); assert.equal(save.round, 17); const again = start(map).ov; again.restore(save); again.restT = 0.02; again.g.update(DT); assert.equal(again.round, 18); assert.equal(again.fog.kind?.id, 'armadillo');
   console.log(`  ✓ ${map}: rounds 5 to 18, sight, eyes, guests, prizes, saves`);
+}
+for (const map of ['morro', 'tropical']) { // ---- t302: Overrun without a limit: stations at a quarter of the price, and a Fog Hunt by the clock
+  const g = new Game(resolveMap(map)); g.mode = 'overrun' as never; const ov = new Overrun(g, { humans: [0], localPid: 0, bots: 1, minutes: -1 } as never) as Any; ov.action(0, 'pick', { id: 'marine' });
+  const ids = ov.stations.map((s: Any) => s.id); for (const st of OV_STATIONS) assert(ids.includes(st.id), st.id); for (const s of ov.stations) assert(g.walkable(s.x, s.y), `${s.id} stands on open ground`);
+  const me = ov.me, u = me.unit, go = (id: string) => { const s = ov.stations.find((q: Any) => q.id === id); u.x = s.x; u.y = s.y; return ov.buy(me, id); };
+  me.points = 624; assert.match(go('ironhide'), /625/); me.points = 625; assert.equal(go('ironhide'), ''); assert.equal(me.points, 0); assert(me.perks.includes('ironhide')); me.points = 1250; assert.equal(go('forge'), ''); assert.equal(me.forge, 1); me.points = 5000; const mean = (() => { let n = 0; for (let i = 0; i < 400; i++) { const was = me.points = 5000; me.perks = [...OV_PERKS]; ov.buy(me, 'cache'); n += go('cache') ? 0 : me.points - was; me.points = was; } return n / 400; })(); assert(mean < -50, `the cache costs more than it pays (${mean.toFixed(0)})`);
+  me.perks = []; for (const p of ov.players) p.perks = [];
+  const keep = (s: number) => { for (let t = 0; t < s; t += DT) { g.update(DT); for (const p of ov.players) if (p.unit) { p.unit.health.hp = p.unit.health.max; p.unit.safeUntil = 1e9; } } };
+  ov.surgeT = 999; ov.weaverCame = true; ov.weaverT = 30; ov.elapsed = HUNT_FOG.at - 1; keep(0.5); assert(!ov.fog.kind); for (const e of ov.mobs) e.alive = false; ov.mobs.clear(); keep(1); assert.equal(ov.fog.kind.id, 'hunter'); const boss = ov.weaverT, surge = ov.surgeT; keep(12); assert([...ov.mobs].filter((e: Any) => e.alive).every((e: Any) => e.data.id === 'hunter')); assert(ov.mobs.size > 0); assert.equal(ov.weaverT, boss, 'bosses wait'); assert.equal(ov.surgeT, surge, 'the surge waits');
+  const sent = JSON.parse(JSON.stringify(ov.snapshot())); assert.equal(sent.fg[0], 0); const gg = new Game(resolveMap(map)); gg.mode = 'overrun' as never; gg.net = 'client' as never; const guest = new Overrun(gg, { humans: [0, 1], localPid: 1, bots: 0, minutes: -1 } as never) as Any; for (let t = 0; t < 5; t += DT) { guest.applySnap(sent, () => undefined); guest.update(gg, DT); } assert.equal(guest.fog.kind.id, 'hunter'); assert.equal(guest.fog.k, 1); assert.equal(guest.fogLeft, sent.fg[1]); delete sent.fg; guest.applySnap(sent, () => undefined); assert(!guest.fog.kind);
+  keep(HUNT_FOG.lasts); assert(!ov.fog.kind); assert(ov.players.filter((p: Any) => p.role === 'survivor').every((p: Any) => p.perks.length >= 1), 'the prize'); assert(ov.fogAt > ov.elapsed + 300);
+  const sv = ov.checkpoint(); const g2 = new Game(resolveMap(map)); g2.mode = 'overrun' as never; const o2 = new Overrun(g2, { humans: [0], localPid: 0, bots: 1, minutes: -1 } as never) as Any; o2.restore(sv); assert(o2.fogAt > o2.elapsed); assert.equal(o2.fogN, 1); assert(o2.stations.length >= 7);
+  console.log(`  ✓ ${map}: Overrun's stations and Fog Hunt`);
 }
 { // ---- first person: it takes the far view and gives it back exactly
   (globalThis as Any).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };

@@ -6,6 +6,7 @@
 //      buy stations (3D markers + prompt), perks change the unit, the forge, Second Wind, Skitter Swarm
 //      every 5th round, and the game-over screen with the round reached.
 // Usage: npm run build && node tests/e2e_rounds.mjs [--url http://localhost:4173/] [--no-shots]
+import { startOld } from './old_modes.mjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -90,9 +91,9 @@ try {
   console.log('B. Hive Rounds');
   await pg.goto(base); await pg.waitForSelector('#menu-survival', { timeout: 30000 });
   await pg.click('#menu-survival'); await pg.waitForSelector('#ov-solo');
-  check(await E(() => !!document.querySelector('#ov-hive')), 'the launcher offers a Hive Rounds button');
+  check(await E(() => !document.querySelector('#ov-hive, #ov-rounds')), 'Hive Rounds and Breakwater are off the menu');
   await pg.selectOption('#ov-map', 'tropical'); await pg.selectOption('#ov-bots', '0');
-  await pg.click('#ov-hive');
+  await startOld(pg, 'hive');
   await pg.waitForFunction(() => window.__overrun?.rounds, null, { timeout: 30000 });
   await pg.waitForSelector('.ov-pick[data-cls="odst"]');
   check((await pg.innerText('#ov-screen')).includes('Hive Rounds'), 'class select explains Hive Rounds');
