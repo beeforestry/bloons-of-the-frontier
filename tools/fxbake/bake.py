@@ -6,7 +6,7 @@ The game lights these itself (src/fps/vfxMat.ts). All made here, nothing downloa
   python tools/fxbake/bake.py pack --out DIR --to public/assets/fx                                        (+ pillow)"""
 import argparse, ctypes, os, sys, time
 import numpy as np, scipy.fft as sf
-from scipy.ndimage import gaussian_filter, zoom
+from scipy.ndimage import distance_transform_edt, gaussian_filter, zoom
 F = np.float32; PF = ctypes.POINTER(ctypes.c_float)
 def ptr(a): return a.ctypes.data_as(PF)
 
@@ -150,15 +150,21 @@ if __name__ == '__main__':
         o = edge(fn(a, log)); np.save(f'{a.out}/{a.what}.npy', (o * 255 + 0.5).astype(np.uint8)); print('done', o.shape, o.reshape(-1, 6).max(0))
     elif a.do == 'box':  # what part of each tile has anything in it, for eight stretches of every reel: the game cuts its sprites down to that. --to public/assets/fx --out src/fps
         from PIL import Image
-        g = np.asarray(Image.open(f'{a.to}/fx_b.webp').convert('L')); W = g.shape[1]; P = W // 16; m = np.maximum(g[W:2 * W], g[2 * W:3 * W]) > 5; rows = []
+        g = np.asarray(Image.open(f'{a.to}/fx_b.webp').convert('L')); W = g.shape[1]; P = W // 16; al = g[W:2 * W]; m = np.maximum(al, g[2 * W:3 * W]) > 5; rows = []; cores = []
         for w, r, c, n in (('ball', 0, 0, 64), ('puff', 0, 8, 64), ('dirt', 8, 0, 64), ('flame', 8, 8, 32), ('wisp', 12, 8, 32)):
-            tile = lambda i: m[(r + i // 8) * P:(r + i // 8 + 1) * P, (c + i % 8) * P:(c + i % 8 + 1) * P]; out = []
+            tile = lambda i, m=m: m[(r + i // 8) * P:(r + i // 8 + 1) * P, (c + i % 8) * P:(c + i % 8 + 1) * P]; out = []; core = []
             for e in range(8):
-                u = np.zeros((P, P), bool)
-                for i in range(e * n // 8, (e + 1) * n // 8 + 1): u |= tile(i % n if w == 'flame' else min(i, n - 1))  # (and the next one: it is blended in)
+                u = np.zeros((P, P), bool); full = np.full((P, P), 255, np.uint8)
+                for i in range(e * n // 8, (e + 1) * n // 8 + 1): i = i % n if w == 'flame' else min(i, n - 1); u |= tile(i); full = np.minimum(full, tile(i, al))  # (and the next one: it is blended in)
                 y, x = np.where(u.any(1))[0], np.where(u.any(0))[0]; q = 2.5; out.append([max(0, x[0] - q) / P, min(P, x[-1] + 1 + q) / P, max(0, P - 1 - y[-1] - q) / P, min(P, P - y[0] + q) / P])
+                best = (0, [0.5, 0.5, 0, 0])
+                for thr in (70, 100, 130, 160, 190, 215, 235):
+                    dist = distance_transform_edt(np.pad(full > thr, 1))[1:-1, 1:-1]; k = dist.max() / P; cy, cx = np.unravel_index(dist.argmax(), dist.shape); hides = -k * k * np.log(1 - thr / 255)
+                    if hides > best[0]: best = (hides, [(cx + 0.5) / P, 1 - (cy + 0.5) / P, k, thr / 255])
+                core.append(best[1])
+            cores.append('  // ' + w + '\n  ' + ', '.join('[' + ', '.join(f'{v:.3f}' for v in b) + ']' for b in core) + ',')
             rows.append('  // ' + w + '\n  ' + ', '.join('[' + ', '.join(f'{v:.3f}' for v in b) + ']' for b in out) + ',')
-        open(f'{a.out}/vfxBox.ts', 'w').write('// Made by tools/fxbake/bake.py box: the part of each tile that has something in it (left, right, bottom, top), for eight stretches of every reel in the order of REELS.\nexport const BOX: [number, number, number, number][] = [\n' + '\n'.join(rows) + '\n];\n'); print('\n'.join(rows))
+        open(f'{a.out}/vfxBox.ts', 'w').write('// Made by tools/fxbake/bake.py box: the part of each tile that has something in it (left, right, bottom, top), for eight stretches of every reel in the order of REELS.\nexport const BOX: [number, number, number, number][] = [\n' + '\n'.join(rows) + '\n];\n// And the disc in it that hides most of what is behind: middle, radius, and how much it hides everywhere in it.\nexport const CORE: [number, number, number, number][] = [\n' + '\n'.join(cores) + '\n];\n'); print('\n'.join(cores))
     else:
         from PIL import Image  # six grey pictures, one over the other in one file: compresses far better than colours that are no colours
         P = a.px; A = np.zeros((16 * P, 16 * P, 6), np.uint8); at = dict(ball=(0, 0, 8), puff=(0, 8, 8), dirt=(8, 0, 8), flame=(8, 8, 8), wisp=(12, 8, 8)); os.makedirs(a.to, exist_ok=True)

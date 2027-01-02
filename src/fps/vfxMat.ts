@@ -4,7 +4,7 @@
 //  - Everything fades into the fog, by corner and not by pixel; where it meets the ground it thins out instead of ending in a line.
 //  - In the soft pass (fxPass.ts) it also thins out against whatever is behind it, and hides behind what is in front.
 import * as THREE from 'three';
-import { BOX } from './vfxBox';
+import { BOX, CORE } from './vfxBox';
 import { REEL, REELS, SHEETS, smallSheet } from './vfxArt';
 
 const BOXES = { value: BOX.map((b) => new THREE.Vector4(...b)) };
@@ -76,7 +76,7 @@ uniform sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNF;
 varying vec2 vUv; varying vec4 vCol; varying vec4 vK; varying vec4 vM; varying vec3 vFr; varying vec3 vR, vL, vU, vF, vB;
 vec2 cell(float i) { i = floor(i + 0.5); vec2 c = vec2(mod(i, 16.0), floor(i / 16.0)); return uFlat > 0.5 ? vUv : vec2(c.x + vUv.x, 15.0 - c.y + vUv.y) / 16.0; }
 // how burning soot glows: deep red, orange, yellow, white
-vec3 glow(float h) { float a = h * h, b = a * a; return vec3(9.5 * pow(h, 2.7), 3.9 * pow(h, 4.4), 1.3 * b * a * h); }
+vec3 glow(float h) { float a = h * h, b = a * a; return vec3(9.5 * pow(h, 3.3), 4.6 * pow(h, 4.3), 1.4 * b * a); }
 void main() {
   // how much of it there is here at all: near the lens, near the ground, before the world. Most of a puff's square is empty: the cheapest questions first
   float k = vM.z < 0.051 ? min(1.0, vCol.a) * smoothstep(0.25, 1.1, vM.y) : min(1.0, vCol.a) * vM.w; float fl = clamp(vM.x, 0.0, 1.0); k *= fl * fl * (3.0 - 2.0 * fl); if (k < 0.003) discard;
@@ -92,13 +92,16 @@ void main() {
     #endif
     if (vK.x < 3.5 || vK.x > 4.5) { A = texture2D(tA, p).rgb; // (a flame gives light, it takes none)
       #ifndef FX_LITE
-      if (vFr.z > 0.0) A = mix(A, texture2D(tA, q).rgb, vFr.z);
+      #ifndef FX_SNAP
+      if (vFr.z > 0.0) A = mix(A, texture2D(tA, q).rgb, vFr.z); // (drawn straight to the screen the shape alone is blended: the light on it changes too little to see)
+      #endif
       #endif
     } else { float y = vUv.y; B.b *= 0.5 + 0.5 * smoothstep(0.02, 0.5, y); B.b *= smoothstep(0.0, 0.16, y - abs(vUv.x - 0.5) * 0.12); } // a flame starts as a dim, thin veil over what burns
     if (vK.z <= 0.0) { A *= A * 1.55; B.r *= B.r * 1.5; } // smoke: deeper folds
     vec3 lit = (vR * A.r + vL * A.g + vU * A.b + vF * B.r + vB * (B.r * 0.42 + a * (1.0 - a) * 0.9)) * 0.62;
     vec3 heat = glow(B.b) * vK.z * uDim; // vK.z: how hot it burns
-    lit *= vK.z > 0.0 ? vec3(0.13, 0.115, 0.105) : vCol.rgb; if (vK.z > 0.0) heat *= vCol.rgb;
+    if (vK.x < 1.5) heat *= max(0.25, 1.75 - 1.9 * B.r); // soot cools on the outside first: what still glows is in the folds
+    lit *= vK.z > 0.0 ? vec3(0.13, 0.108, 0.09) : vCol.rgb; if (vK.z > 0.0) heat *= vCol.rgb;
     rgb = mix(lit, uFogCol * a, vK.w) + heat * (1.0 - vK.w); hide = a; a = 1.0; // (both already carry what they hide)
   } else {
     float i = floor(vK.y + 0.5); vec4 t = texture2D(tSmall, (vec2(mod(i, 4.0), 3.0 - floor(i / 4.0)) + clamp(vUv, 0.01, 0.99)) / 4.0);
@@ -131,6 +134,7 @@ export function fxMaterial(use: FxUse, lite = false): THREE.ShaderMaterial {
   });
 }
 
+/** the screen in cells: how much of what is behind still comes through */ const GX = 32, GY = 18, SEEN = new Float32Array(GX * GY);
 /** The list one draw works through: 20 numbers a particle, sent in one piece. */
 export class FxBatch {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; n = 0; readonly data: Float32Array; private buf: THREE.InstancedInterleavedBuffer;
@@ -144,6 +148,31 @@ export class FxBatch {
   put(x: number, y: number, z: number, fl: number, sx: number, sy: number, rot: number, mode: number, r: number, g: number, b: number, a: number, art: number, frame: number, hot: number, soft: number, vx: number, vy: number, vz: number, lit: number) {
     if (this.n >= this.cap) return; const d = this.data; let i = this.n++ * STRIDE;
     d[i++] = x; d[i++] = y; d[i++] = z; d[i++] = fl; d[i++] = sx; d[i++] = sy; d[i++] = rot; d[i++] = mode; d[i++] = r; d[i++] = g; d[i++] = b; d[i++] = a; d[i++] = art; d[i++] = frame; d[i++] = hot; d[i++] = soft; d[i++] = vx; d[i++] = vy; d[i++] = vz; d[i] = lit;
+  }
+  /** Leaves out what stands behind smoke you can't see through (the list goes from far to near). Returns how much is left to paint, in screens. */
+  cull(cam: THREE.PerspectiveCamera) {
+    const e = cam.matrixWorld.elements, P = cam.projectionMatrix.elements, d = this.data, T = SEEN.fill(1), n = this.n; let out = n, area = 0;
+    for (let i = n - 1; i >= 0; i--) {
+      const o = i * STRIDE, mode = d[o + 7]; let seen = true;
+      if (mode < 1.5) {
+        const x = d[o] - e[12], y = d[o + 1] - e[13], z = d[o + 2] - e[14], w = -(x * e[8] + y * e[9] + z * e[10]), art = d[o + 12] | 0, sx = Math.abs(d[o + 4]), sy = d[o + 5];
+        if (w > 0.3) {
+          const kx = P[0] / w, ky = P[5] / w; let X = (x * e[0] + y * e[1] + z * e[2]) * kx, Y = (x * e[4] + y * e[5] + z * e[6]) * ky; const R = Math.max(sx, sy) * (mode > 0.5 ? 0.9 : 0.68);
+          const x0 = Math.max(0, Math.floor((X - R * kx + 1) * 0.5 * GX)), x1 = Math.min(GX - 1, Math.floor((X + R * kx + 1) * 0.5 * GX)), y0 = Math.max(0, Math.floor((Y - R * ky + 1) * 0.5 * GY)), y1 = Math.min(GY - 1, Math.floor((Y + R * ky + 1) * 0.5 * GY));
+          const clear = d[o + 14] > 0 ? 0.012 : 0.04; /* (fire shines through more than smoke does) */ seen = false; for (let v = y0; v <= y1 && !seen; v++) for (let u = x0; u <= x1; u++) if (T[v * GX + u] > clear) { seen = true; break; }
+          if (seen && art) {
+            const N = REEL[REELS[art - 1]][3], f = art === 4 ? d[o + 13] % N : Math.min(N - 1, d[o + 13]), s = (art - 1) * 8 + Math.min(7, (f * 8 / N) | 0), b = BOX[s], c = CORE[s], hw = (b[1] - b[0]) * sx * 0.5 * kx, hh = (b[3] - b[2]) * sy * 0.5 * ky;
+            area += Math.max(0, Math.min(1, X + hw) - Math.max(-1, X - hw)) * Math.max(0, Math.min(1, Y + hh) - Math.max(-1, Y - hh)) * 0.25;
+            if (w > 1.3 && mode < 0.5 && c[2] > 0) { // what it hides: the cells that lie whole in its thick middle
+              const q = d[o + 6], co = Math.cos(q), si = Math.sin(q), mx = (c[0] - 0.5) * d[o + 4], my = (c[1] - 0.5) * sy, r = c[2] * Math.min(sx, sy), hide = 1 - Math.min(1, d[o + 11]) * c[3]; X += (mx * co - my * si) * kx; Y += (mx * si + my * co) * ky;
+              const rx = r * kx - 1 / GX, ry = r * ky - 1 / GY; if (rx > 0 && ry > 0) for (let v = Math.max(0, Math.ceil((Y - ry + 1) * 0.5 * GY - 0.5)); v < GY; v++) { const a = ((v + 0.5) * 2 / GY - 1 - Y) / ry; if (a > 1) break; const h = rx * Math.sqrt(Math.max(0, 1 - a * a)); for (let u = Math.max(0, Math.ceil((X - h + 1) * 0.5 * GX - 0.5)); u < GX && (u + 0.5) * 2 / GX - 1 <= X + h; u++) T[v * GX + u] *= hide; }
+            }
+          } else if (seen) area += Math.min(1, sx * kx * 0.5) * Math.min(1, sy * ky * 0.5);
+        }
+      }
+      if (seen && --out !== i) d.copyWithin(out * STRIDE, o, o + STRIDE);
+    }
+    if (out) { d.copyWithin(0, out * STRIDE, n * STRIDE); this.n = n - out; } return area;
   }
   /** From far to near, for lists that weren't put in that way. */
   sortFar(ex: number, ey: number, ez: number) {
