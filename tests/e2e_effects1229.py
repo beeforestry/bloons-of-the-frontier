@@ -193,7 +193,7 @@ with sync_playwright() as p:
       const P=__possess.cur,V=P.vfx;
       V.flames.clear();
       for(const e of __game.g.enemies)e.el.burn=0;
-      for(let i=0;i<100;i++)window.__vfxUpdate(0.1,P.camera);
+      for(let i=0;i<140;i++)window.__vfxUpdate(0.1,P.camera); // (a burnt patch stays 12 s)
       return {live:V.live,decals:V.liveDecals};
     }""")
     check(end['live']==0 and end['decals']==0, prefix + ': effects expire ' + str(end))

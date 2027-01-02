@@ -76,7 +76,7 @@ uniform sampler2D tDepth; uniform vec2 uRes; uniform vec2 uNF;
 varying vec2 vUv; varying vec4 vCol; varying vec4 vK; varying vec4 vM; varying vec3 vFr; varying vec3 vR, vL, vU, vF, vB;
 vec2 cell(float i) { i = floor(i + 0.5); vec2 c = vec2(mod(i, 16.0), floor(i / 16.0)); return uFlat > 0.5 ? vUv : vec2(c.x + vUv.x, 15.0 - c.y + vUv.y) / 16.0; }
 // how burning soot glows: deep red, orange, yellow, white
-vec3 glow(float h) { float a = h * h, b = a * a; return vec3(10.5 * pow(h, 3.3), 6.4 * pow(h, 4.5), 4.2 * b * a); }
+vec3 glow(float h) { float a = h * h, b = a * a; return vec3(9.5 * pow(h, 2.7), 3.9 * pow(h, 4.4), 1.3 * b * a * h); }
 void main() {
   // how much of it there is here at all: near the lens, near the ground, before the world. Most of a puff's square is empty: the cheapest questions first
   float k = vM.z < 0.051 ? min(1.0, vCol.a) * smoothstep(0.25, 1.1, vM.y) : min(1.0, vCol.a) * vM.w; float fl = clamp(vM.x, 0.0, 1.0); k *= fl * fl * (3.0 - 2.0 * fl); if (k < 0.003) discard;

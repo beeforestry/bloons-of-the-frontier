@@ -50,8 +50,8 @@ export class Vfx3D {
   /** for the soft pass: pressure waves on their way, and hot air */ readonly waves: Wave[] = []; readonly hazes: { x: number; y: number; z: number; r: number }[] = [];
   private lights: Light[] = []; private lampPool: Light[] = []; private eye = new THREE.Vector3(0, -1e6, 0); private clock = 0;
   private flames = new Map<number, Flame>();
-  /** Counters for tests. */
   /** 0.3..1: the share of the puffs that is drawn (see FILL) */ private keep = 1;
+  /** Counters for tests. */
   stats = { explosions: 0, sparks: 0, arcs: 0, flames: 0, spawned: 0, pops: 0, bombs: 0, muzzles: 0, tracers: 0, impacts: 0, /** of the last frame: sent to the card, left out, draws, milliseconds */ drawn: 0, hidden: 0, draws: 0, ms: 0, /** screens covered by smoke and fire, all told */ fill: 0 };
   tier: VfxTier;
   constructor(scene: THREE.Scene, tier: VfxTier, touch: boolean) {
@@ -66,8 +66,8 @@ export class Vfx3D {
   readonly sheets: Promise<void>;
   /** A list of its own for something big that isn't made of particles. */
   cloud(cap: number, name: string) { const b = new FxBatch(cap, this.plain, name); b.mesh.renderOrder = 4; this.group.add(b.mesh); this.more.push(b); return b; }
-  /** The light of the moment: sun (or moon), sky, ground, fog. */
   /** towards the sun (or the moon) */ get sunDir(): THREE.Vector3 { return FXU.uSun.value; }
+  /** The light of the moment: sun (or moon), sky, ground, fog. */
   sky(sun: THREE.DirectionalLight, dir: THREE.Vector3, hemi: THREE.HemisphereLight | undefined, fog: THREE.Fog | null, env: number) {
     const U = FXU, k = (hemi?.intensity ?? 0.8) / Math.PI; U.uSun.value.copy(dir); U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI); if (hemi) { U.uSky.value.copy(hemi.color).multiplyScalar(k + env * 0.35); U.uEarth.value.copy(hemi.groundColor).multiplyScalar(k + env * 0.3); }
     if (fog) { U.uFog.value.set(fog.near, fog.far); U.uFogCol.value.copy(fog.color); }
@@ -100,6 +100,11 @@ export class Vfx3D {
   light(x: number, y: number, z: number, w: number, r: number, g: number, b: number, life: number) {
     const l = this.lights.length >= 14 ? this.lights.shift()! : this.lampPool.pop() ?? ({} as Light); l.x = x; l.y = y; l.z = z; l.w = w; l.r = r; l.g = g; l.b = b; l.t = 0; l.life = life; this.lights.push(l);
   }
+  /** A light that burns for as long as it is asked for, every frame, under the same number. */
+  torch(id: number, x: number, y: number, z: number, w: number, r: number, g: number, b: number) {
+    let l = this.torches.get(id); if (!l || l.t >= l.life || !this.lights.includes(l)) { this.light(x, y, z, w, r, g, b, 0.12); l = this.lights[this.lights.length - 1]; if (this.torches.size > 40) this.torches.clear(); this.torches.set(id, l); } l.x = x; l.y = y; l.z = z; l.w = w; l.r = r; l.g = g; l.b = b; l.t = 0; l.life = 0.12;
+  }
+  private torches = new Map<number, Light>();
   /** 0.35..1: how much of a thing is worth making, by how far away it is and how much is going on */
   private worth(x: number, y: number, z: number) { const d = Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z), f = this.ps.length / this.cap; return Math.max(0.35, Math.min(1, 1.25 - d / 130)) * (f > 0.75 ? 0.45 : f > 0.5 ? 0.75 : 1); }
 
@@ -323,8 +328,9 @@ export class Vfx3D {
     for (let i = 0; i < n; i++) {
       const p = ps[this.order[i]], u = p.t / p.life, s = p.s0 + (p.s1 - p.s0) * u, f = p.flip; let r = p.r, g = p.g, b = p.b; if (p.er >= 0) { r += (p.er - r) * u; g += (p.eg - g) * u; b += (p.eb - b) * u; }
       switch (p.k) {
-        case K.Ball: { const v = s * (0.86 + 0.14 * Math.min(1, u * 6)); S.put(p.x, p.y, p.z, p.gy, v * f, v, p.rot, 0, 1, 1, 1, p.a * Math.min(1, (1 - u) * 2.1) ** 1.3, 1, 63 * u ** 1.1, p.hot || 1, 0.05, 0, 0, 0, 0); break; }
-        case K.Fire: S.put(p.x, p.y, p.z, p.gy, s * 1.3 * f, s * 1.3, p.rot, 0, r, g, b, p.a * Math.min(1, u * 14) * Math.min(1, (1 - u) * 3), 1, 5 + 40 * u, p.hot || 1, 0.1, 0, 0, 0, 0); break;
+        case K.Ball: { const v = s * (0.86 + 0.14 * Math.min(1, u * 6)); S.put(p.x, p.y, p.z, p.gy, v * f, v, p.rot, 0, 1, 1, 1, p.a * Math.min(1, (1 - u) * 2.1) ** 1.3, 1, 63 * u ** 1.3, p.hot || 1, 0.05, 0, 0, 0, 0); break; }
+        case K.Fire: { const v = Math.hypot(p.vx, p.vy, p.vz), jet = v > 6 ? Math.min(1.5, v * 0.04) : 0; // thrown hard it is drawn out along its way
+          S.put(p.x, p.y, p.z, p.gy, s * 1.3 * f, s * (1.3 + jet), jet ? 0 : p.rot, jet ? 1 : 0, r, g, b, p.a * Math.min(1, u * 14) * Math.min(1, (1 - u) * 2.2), 1, (jet ? p.id % 4 : 1.5) + 12.5 * u ** 1.25, p.hot || (jet ? 1.6 : 1.2), 0.1, p.vx, p.vy, p.vz, 0); break; }
         case K.Smoke: S.put(p.x, p.y, p.z, p.gy, s * 1.3 * f, s * 1.3, p.rot, 0, r, g, b, thick(p.a * 1.15 * Math.min(1, u * 6) * (1 - u) ** 0.8, p.id), 2, 8 + 50 * u, 0, 0.16, 0, 0, 0, 0); break;
         case K.Dust: S.put(p.x, p.y, p.z, p.gy, s * 1.25 * f, s * 1.25, p.rot, 0, r, g, b, thick(Math.min(1, p.a) * Math.min(1, u * 16) * (1 - u) ** 0.9, p.id), 2, 3 + 48 * u, 0, 0.14, 0, 0, 0, 0); break;
         case K.Dirt: S.put(p.x, p.y, p.z, -1e9, s * f, s, 0, 0, r, g, b, p.a * Math.min(1, (1 - u) * 1.8), 3, 52 * u ** 0.7, 0, 0.1, 0, 0, 0, 0); break;
