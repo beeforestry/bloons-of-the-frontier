@@ -70,6 +70,8 @@ export class Rift3d {
   private hull: Geo; private door: Geo; private flameG = new THREE.ConeGeometry(0.5, 2.1, 8, 1, true).rotateX(Math.PI).translate(0, -1.05, 0); private bayG = new THREE.CylinderGeometry(0.9, 2.6, 1, 14, 1, true).translate(0, -0.5, 0); private ringG = new THREE.RingGeometry(3.1, 3.4, 48).rotateX(-Math.PI / 2);
   private fire = new THREE.MeshBasicMaterial({ color: 0xb46bff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); private beam = new THREE.MeshBasicMaterial({ color: 0xa86cff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private ships = new Map<object, Ship>(); private pool: Ship[] = []; private smoke = 0; private dead = new Set<number>();
+  private falls: { root: THREE.Group; warden: boolean; x: number; y: number; z: number; yaw: number; dir: number; t: number; dur: number; lie: number }[] = [];
+  private fallPool: Record<string, THREE.Group[]> = { l: [], w: [] };
   private twin: GlbPart | null = null;
   constructor(private scene: THREE.Scene) { const m = carrierMesh(); this.hull = geo(m.hull); this.door = geo(m.door); void wantLancer(); void solidPart('rift_carrier').then((q) => { this.twin = q; for (const s of [...this.ships.values(), ...this.pool]) this.dress(s); }); }
   /** t253: the hull from its map picture, its engines and bay where that one has them. */
@@ -86,7 +88,52 @@ export class Rift3d {
   }
   private ship(key: object): Ship { let s = this.ships.get(key); if (!s) { s = this.pool.pop() ?? this.make(); this.ships.set(key, s); s.root.visible = true; s.root.scale.setScalar(1); } s.used = true; return s; }
   /** S = metres per map px; h = ground height. */
+  /** Dedicated collapse death animation for dropship aliens (wardens, or lancers when m2mRest is not active). */
+  fallTrooper(x: number, y: number, z: number, yaw: number, dx: number, dy: number, warden: boolean) {
+    if (this.falls.length >= 16) {
+      const old = this.falls.shift()!;
+      old.root.visible = false;
+      (old.warden ? this.fallPool.w : this.fallPool.l).push(old.root);
+    }
+    const pool = warden ? this.fallPool.w : this.fallPool.l;
+    let root = pool.pop();
+    if (!root) { root = riftTrooper(warden); this.scene.add(root); }
+    root.visible = true;
+    root.rotation.order = 'YXZ';
+    root.position.set(x, y, z);
+    root.rotation.set(0, yaw, 0);
+    poseTrooper(root, 0, 0, 0, 0);
+    const hitYaw = Math.atan2(-dy, dx);
+    const rel = Math.atan2(Math.sin(hitYaw - yaw), Math.cos(hitYaw - yaw));
+    const dir = Math.cos(rel) >= 0 ? -1 : 1;
+    this.falls.push({ root, warden, x, y, z, yaw, dir, t: 0, dur: 0.58, lie: 2.0 });
+  }
+  private stepFalls(dt: number) {
+    for (let i = this.falls.length - 1; i >= 0; i--) {
+      const f = this.falls[i];
+      f.t += dt;
+      const total = f.dur + f.lie + 0.5;
+      if (f.t >= total) {
+        f.root.visible = false;
+        (f.warden ? this.fallPool.w : this.fallPool.l).push(f.root);
+        this.falls.splice(i, 1);
+        continue;
+      }
+      const u = Math.min(1, f.t / f.dur);
+      const e = 1 - (1 - u) * (1 - u) * (1 - u);
+      const sink = Math.max(0, (f.t - (f.dur + f.lie)) / 0.5);
+      const bounce = u > 0.78 ? Math.sin((u - 0.78) / 0.22 * Math.PI) * 0.08 : 0;
+      f.root.rotation.set(f.dir * (e * 1.48 - bounce), f.yaw, f.dir * e * 0.26);
+      f.root.position.set(f.x - Math.cos(f.yaw) * f.dir * e * 0.55, f.y + 0.16 * e - sink * 0.9, f.z + Math.sin(f.yaw) * f.dir * e * 0.55);
+      const tr = f.root.userData.trooper as Trooper | undefined;
+      if (tr) {
+        if (tr.legs) { tr.legs[0].rotation.z = e * 0.35; tr.legs[1].rotation.z = -e * 0.25; }
+        if (tr.eye && 'color' in tr.eye) tr.eye.color.setScalar(Math.max(0.05, 1 - u * 0.95));
+      }
+    }
+  }
   sync(r: Rifts, S: number, h: (x: number, y: number) => number, time: number, dt: number, fx: RiftFx) {
+    if (dt > 0) this.stepFalls(dt);
     for (const s of this.ships.values()) s.used = false; this.smoke -= dt; const puffs = this.smoke <= 0 && dt > 0; if (puffs) this.smoke = 0.09;
     for (const f of r.flights) if (f.ship.alive) this.fly(f, r, S, h, time, puffs, fx);
     for (const w of r.wrecks) this.wreck(w, S, h, puffs, fx);
@@ -115,5 +162,5 @@ export class Rift3d {
     if (w.down && !this.dead.has(w.id)) { this.dead.add(w.id); fx.burst(x, w.alt + 0.8, z, 0xffa040, 40, 2.4); fx.burst(x, w.alt + 0.6, z, 0x2a2630, 30, 2); for (let i = 0; i < 7; i++) { const a = i * 0.9; fx.puff(x + Math.cos(a) * 3, w.alt + 1 + (i % 3), z + Math.sin(a) * 3, i % 2 ? 0x3a333e : 0xff9a4a, 3.4, 1.5, 1.4); } }
     if (puffs && gone < 0.5) { const a = Math.random() * 6.28, y = s.root.position.y + 0.6; fx.puff(x + Math.cos(a) * 1.8, y, z + Math.sin(a) * 1.8, 0x2c2630, w.down ? 1.8 : 2.2, 1.6, 2.2); if (!w.down || Math.random() < 0.4) fx.burst(x + Math.cos(a) * 1.5, y, z + Math.sin(a) * 1.5, 0xff8a3a, w.down ? 2 : 5, 1); }
   }
-  dispose() { for (const s of [...this.ships.values(), ...this.pool]) { this.scene.remove(s.root, s.ring, ...s.fall); s.ring.material.dispose(); for (const t of s.fall) (t.userData.trooper as Trooper).eye.dispose(); } this.ships.clear(); this.pool.length = 0; for (const g of [this.hull, this.door]) { g.solid.dispose(); g.glow.dispose(); } for (const g of [this.flameG, this.bayG, this.ringG]) g.dispose(); this.fire.dispose(); this.beam.dispose(); }
+  dispose() { for (const f of this.falls) this.scene.remove(f.root); this.falls.length = 0; for (const arr of [this.fallPool.l, this.fallPool.w]) { for (const r of arr) this.scene.remove(r); arr.length = 0; } for (const s of [...this.ships.values(), ...this.pool]) { this.scene.remove(s.root, s.ring, ...s.fall); s.ring.material.dispose(); for (const t of s.fall) (t.userData.trooper as Trooper).eye.dispose(); } this.ships.clear(); this.pool.length = 0; for (const g of [this.hull, this.door]) { g.solid.dispose(); g.glow.dispose(); } for (const g of [this.flameG, this.bayG, this.ringG]) g.dispose(); this.fire.dispose(); this.beam.dispose(); }
 }

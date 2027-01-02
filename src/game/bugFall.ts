@@ -73,7 +73,7 @@ export const BUG_GONE = 0.6;
 /** How many lie there at once: the map (by quality), first person, first person on phones. Past that a bug breaks apart as before. */
 export const BUG_MAX = { map: [90, 60, 36], near: 22, phone: 9 } as const;
 /** It falls in one piece. */
-export const fallsOver = (d: { id: string; layer?: boolean; cause?: string }) => d.id in BUG_FALL && !d.layer && d.cause !== 'boom' && d.cause !== 'ice';
+export const fallsOver = (d: { id: string; layer?: boolean; cause?: string; reinforcement?: string }) => d.id in BUG_FALL && !d.layer && !d.reinforcement && d.cause !== 'boom' && d.cause !== 'ice';
 
 export interface BugFall { seq: number; uid: number; id: string; kind: BugFallKind; /** map px */ x: number; y: number; a: number; /** the way the last hit pushed it */ dx: number; dy: number; t: number; said: number; burn: boolean; /** t293: what it died without */ gone: number }
 /** How far through the movement it is (the last of it once more, now and then: it twitches), how far it has slid (units of its model), and 1, then 0 as it goes. */

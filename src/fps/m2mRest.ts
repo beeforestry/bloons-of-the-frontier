@@ -126,6 +126,7 @@ const TMP_WP = new THREE.Vector3();
 
 export class M2mRestManager {
   private active = new Map<Enemy, RestVisual>();
+  hasActiveUid(uid: number): boolean { for (const e of this.active.keys()) if (e.uid === uid) return true; return false; }
   private pool = new Map<string, RestVisual[]>();
   private buckets = new Map<string, SharedHumanBucket>();
   private dying: DyingRest[] = [];

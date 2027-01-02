@@ -3436,6 +3436,17 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (data.wyrm) { const W = WYRMS[d.id]; this.burst(x, d.alt ?? W.airM + standH(this.g.map, d.x, d.y), z, 0xff7a2a, 9); return; } // t274: it falls in one piece too
     if (data.drake && !d.layer) { this.burst(x, d.alt ?? 6 + standH(this.g.map, d.x, d.y), z, 0xff6a2a, 16); return; } // t272: it comes down in one piece (dragons3d.ts)
     if (data.ship || data.nest) return; // t246: it falls in one piece (rift3d.ts); t251: nests3d.ts blows it up
+    if ((d.id === RIFT.troop || d.reinforcement) && !d.layer) {
+      const gh = standH(this.g.map, d.x, d.y);
+      const alienCol = d.reinforcement === 'warden' ? 0x60c8dd : 0x8a5ad0;
+      if (d.cause !== 'boom' && d.cause !== 'ice') {
+        if (!this.m2mRest?.hasActiveUid(d.uid)) {
+          this.rift3d?.fallTrooper(x, gh, z, -d.ang, d.dx, d.dy, d.reinforcement === 'warden');
+        }
+        this.burst(x, gh + 0.9, z, d.cause === 'burn' ? 0xff7a2a : d.cause === 'shock' ? 0xfff27a : alienCol, 10);
+        return;
+      }
+    }
     const fake = { data } as unknown as Enemy, gh = standH(this.g.map, d.x, d.y), D = this.dummy, bloon = data.family === 'bloon';
     const y = enemyY(fake) + gh, col = enemyCol(fake);
     let parts: PartSrc[] = [];
@@ -3450,11 +3461,11 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         D.position.set(x, glb && CENTRED_GLB.has(glb) ? Math.max(y, gh + 1.25 * k) : glb ? gh : y, z); D.rotation.set(0, -d.ang, 0); D.scale.setScalar(k);
       } else {
         const set = this.enemySets.get(d.id);
-        if (d.id === RIFT.troop) parts = trooperParts();
+        if (d.id === RIFT.troop || d.reinforcement) parts = trooperParts();
         else if (set) parts = set.parts.map((im) => ({ geometry: im.geometry, material: im.material as THREE.Material }));
         else { const im = bloon ? (this.bloonMeshes.get(d.id) ?? this.bloonMesh) : this.bugMesh; parts = [{ geometry: im.geometry, material: im.material as THREE.Material }]; }
         if (bloon) { D.position.set(x, y, z); D.rotation.set(0, d.uid * 1.7, 0); D.scale.setScalar((enemyR(fake) / 0.62) * 0.95); }
-        else { D.position.set(x, gh, z); D.rotation.set(0, -d.ang, 0); D.scale.setScalar(d.id === RIFT.troop ? 1 : Math.max(0.6, data.radius * SZ * 1.6)); }
+        else { D.position.set(x, gh, z); D.rotation.set(0, -d.ang, 0); D.scale.setScalar(d.id === RIFT.troop || d.reinforcement ? 1 : Math.max(0.6, data.radius * SZ * 1.6)); }
       }
       D.updateMatrix(); if (d.gone) parts = parts.map((p) => ({ ...p, geometry: without(p.geometry, d.gone!) }));
       this.deathParts.spawn(parts, D.matrix, d.dx, d.dy, d.cause, d.boss, gh + 0.05);
@@ -3584,7 +3595,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const an = this.eAnim.get(e), stab = an && an.lunge > 0 ? Math.sin((1 - an.lunge / ENEMY_FEEL.lungeDur) * Math.PI) : 0; poseTrooper(model, gait, go, stab, Math.max(stab, e.ov.windup !== undefined ? 1 : 0, an?.fl ?? 0));
         if (id === RIFT.troop) { if (e.gone & LEGS) this.crawl(model, e, 1, gait, true, 2.2); stripTrooper(model, e.gone); model.updateMatrixWorld(true); this.limb3.put(e, model.matrixWorld, BODY.rift_lancer); } // t293
         if (id === RIFT.troop) { const at = this.weakAt.get(e) ?? new THREE.Vector3(); model.updateMatrixWorld(true); at.set(CORE.x, CORE.y, 0).applyMatrix4(model.matrixWorld); this.weakAt.set(e, at); }
-        if (id === RIFT.troop && !warden && !e.gone && isM2mRest('rift_lancer')) {
+        if ((id === RIFT.troop || e.ov.reinforcement === 'lancer') && !warden && !e.gone && isM2mRest('rift_lancer')) {
           const spec = REST_RIG_SPECS.rift_lancer, atkNow = !!tk || stab > 0.05 || e.ov.windup !== undefined;
           const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if ((an?.fl ?? 0) > 0) this.tmpC.lerp(HIT_C, (an?.fl ?? 0) * ENEMY_FEEL.flinchTint);
           const handled = this.m2mRest!.updateRest(e, 'rift_lancer', spec.glbKey, spec.style, model.position, model.quaternion, model.scale, this.tmpC.getHex(), atkNow, false, cam, dt, g.paused);

@@ -56,7 +56,7 @@ export class Debris {
     this.cursor = Math.max(this.cursor, seq);
   }
   spawn(d: DeathEvent, src: DebrisSource) {
-    const L = src.look(d.id); if (!L) return;
+    const L = src.look(d.reinforcement ? 'rift_lancer' : d.id); if (!L) return;
     this.stats.events++; this.stats.byCause[d.cause] = (this.stats.byCause[d.cause] ?? 0) + 1;
     const load = this.live.length / this.cap;
     if ((load > 0.95 || (this.heavy && load > 0.5)) && !d.boss) { this.stats.skipped++; return; }

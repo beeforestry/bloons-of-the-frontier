@@ -612,7 +612,7 @@ export class Sync {
     for (const row of DE) {
       const [uid, id, ci, dx, dy, fl, x, y, ang] = row as [number, string, number, number, number, number, number, number, number];
       const e = this.h2l.get(uid) as Enemy | undefined;
-      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4), ...(fl >> 3 ? { gone: fl >> 3 } : {}), time: g.time, ...(e?.ov.alt != null ? { alt: e.ov.alt } : {}) });
+      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4), ...(fl >> 3 ? { gone: fl >> 3 } : {}), time: g.time, ...(e?.ov.alt != null ? { alt: e.ov.alt } : {}), ...(e?.ov.reinforcement ? { reinforcement: e.ov.reinforcement } : {}) });
     }
   }
   private bitten = new WeakMap<Enemy, number>();
