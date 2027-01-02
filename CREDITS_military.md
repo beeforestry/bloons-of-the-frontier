@@ -409,3 +409,7 @@ Head shapes: the MakeHuman base body and its targets, by the MakeHuman community
 | solid/boss_dragon_fly.glb, solid/boss_dragon_stand.glb (and solid/lite/) | Microsoft TRELLIS image-to-3D (https://github.com/microsoft/TRELLIS, MIT, Space `trellis-community/TRELLIS`, seed 7) from the project owner's two reference pictures; cleaned by `scripts/trellis-clean.mjs`, hide, normal and roughness maps made by `scripts/dragon-skin.mjs`, optimised by `scripts/trellis2-optimize.mjs` (12.5k tris, 1024 px WebP, meshopt) | Generated from the project owner's pictures; TRELLIS code MIT | The dragon boss, flying and landed; its map pictures are rendered from the same models |
 
 The three small dragons (t274: Cinder Scout, Ember Spitter, Ironscale) are the same light model recoloured in code; their map pictures (`v3/top/wyrm_*`, `v3/wyrm_*.webp`) are painted from it.
+
+## Far-distance balloons and Sky Colossus (P2)
+
+meshoptimizer by Arsène Kapoulkine (https://github.com/zeux/meshoptimizer), MIT license. Its simplifier derives the lighter far-distance meshes from the existing models.

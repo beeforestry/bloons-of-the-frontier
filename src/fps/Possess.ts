@@ -1310,7 +1310,8 @@ export class Possess {
           if (isSolid(glb)) await this.firstMet(id, 12000 + 2500 * bosses++); if (!this.alive) return;
           const tpl = await loadGlbClone(glb); if (!this.alive) return; if (id !== 'boss_weaver') seat(tpl); /* t257: the Weaver is built of joints; seated, her arms, legs and head stayed behind when she moved */ if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
           this.bossTpl.set(id, tpl); tpl.updateMatrixWorld(true);
-          if (FAR_LOD_ON && this.vm.quality === 'high' && !this.bossFar.has(id)) { this.bossFar.set(id, null); const key = glb.startsWith('solid/') ? glb.slice(6) : ''; if (key) void lightBossGeometries(key, seat, id === 'boss_dreadnought').then((gs) => { if (gs) this.bossFar.set(id, gs); }); else if (id === 'moab') { const ms: THREE.Mesh[] = []; tpl.traverse((q) => { if ((q as THREE.Mesh).isMesh) ms.push(q as THREE.Mesh); }); void Promise.all(ms.map((q) => simplifyGeometry(q.geometry, 0.45))).then((gs) => { if (gs.every((g) => g)) this.bossFar.set(id, gs as THREE.BufferGeometry[]); }); } } // P2 { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
+          if (FAR_LOD_ON && this.vm.quality === 'high' && !this.bossFar.has(id)) { this.bossFar.set(id, null); const key = glb.startsWith('solid/') ? glb.slice(6) : ''; if (key) void lightBossGeometries(key, seat, id === 'boss_dreadnought').then((gs) => { if (gs) this.bossFar.set(id, gs); }); else if (id === 'moab') { const ms: THREE.Mesh[] = []; tpl.traverse((q) => { if ((q as THREE.Mesh).isMesh) ms.push(q as THREE.Mesh); }); void Promise.all(ms.map((q) => simplifyGeometry(q.geometry, 0.45))).then((gs) => { if (gs.every((g) => g)) this.bossFar.set(id, gs as THREE.BufferGeometry[]); }); } } // P2
+          { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
         } else {
           const sk = this.undead ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
           const src = sk ? sk.glb : glb, made = isCreature(src), weak = made && this.vm.quality !== 'high'; // weak devices: the light meshes everywhere
@@ -1329,7 +1330,7 @@ export class Possess {
             const lo = await loadGlbParts(src + '@lo'); if (!this.alive) return;
             const f = this.enemyParts(sk ? undeadParts(lo, sk).parts : lo, cap, gait, gait === 'biped', id === 'hunter' && !sk ? 2 : undefined); far = { parts: f.meshes, n: 0, atk: f.atk, walk: f.walk!, cripple: f.cripple!, gait: f.on, step: f.step };
           }
-          { const old = this.enemySets.get(id); if (old) { this.dropMeshes(old.parts); if (old.eyes) this.dropMeshes([old.eyes]); if (old.far) { this.dropMeshes(old.far.parts); if (old.glb.startsWith('bloon_')) for (const im of old.far.parts) im.geometry.dispose(); } } }
+          { const old = this.enemySets.get(id); if (old) { this.dropMeshes(old.parts); if (old.eyes) this.dropMeshes([old.eyes]); if (old.far) this.dropMeshes(old.far.parts); } }
           let bloonFar: { parts: THREE.InstancedMesh[]; n: number } | undefined;
           if (FAR_LOD_ON && glb.startsWith('bloon_') && glb !== 'bloon_moab' && this.vm.quality === 'high') { // P2: balloons far from the eye
             const parts: THREE.InstancedMesh[] = [];
@@ -1349,7 +1350,7 @@ export class Possess {
   }
   /** P2: a boss far from the eye shows the light copy of its model; its shadows use it too. */
   private bossLod(e: Enemy, m: THREE.Group, id: string, x: number, z: number) {
-    const gs = this.bossFar.get(id); if (!gs) return; const c = this.camera.position, d2 = (x - c.x) ** 2 + (z - c.z) ** 2, was = this.farWas.has(e), lim = was ? BOSS_FAR.far - BOSS_FAR.back : BOSS_FAR.far, on = d2 > lim * lim;
+    const gs = this.bossFar.get(id); if (!gs) return; const c = this.camera.position, d2 = (x - c.x) ** 2 + (z - c.z) ** 2, was = this.farWas.has(e), size = m.userData.size as { x: number; h: number } | undefined, big = Math.max(size?.x ?? 0, size?.h ?? 0) * Math.abs(m.scale.y), zoom = Math.max(1, 0.7 / Math.tan((this.camera.fov * Math.PI) / 360)); const lim = Math.max(was ? BOSS_FAR.far - BOSS_FAR.back : BOSS_FAR.far, big * (was ? 4.5 : 5)) * zoom, on = e !== this.obj && d2 > lim * lim;
     if (on) this.farWas.add(e); else this.farWas.delete(e);
     let list = m.userData.lodPair as [THREE.Mesh, THREE.BufferGeometry, THREE.BufferGeometry][] | undefined;
     if (!list) { const ms: THREE.Mesh[] = []; m.traverse((q) => { if ((q as THREE.Mesh).isMesh) ms.push(q as THREE.Mesh); }); if (ms.length !== gs.length) { this.bossFar.set(id, null); return; } list = m.userData.lodPair = ms.map((q, i) => [q, q.geometry, gs[i]] as [THREE.Mesh, THREE.BufferGeometry, THREE.BufferGeometry]); }
@@ -3430,7 +3431,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           hf = this.bloonHit(e, dt);
           D.position.set(x, y + bob, z); D.rotation.order = 'XYZ'; D.rotation.set(Math.sin(t * 0.7) * 0.06, facesYou(set.glb) ? Math.atan2(this.camera.position.x - x, this.camera.position.z - z) + Math.sin(t * 0.3) * 0.16 : e.uid * 1.7, Math.cos(t * 0.6) * 0.06); D.scale.set(k * (1 + 0.1 * hf), k * (1 - 0.14 * hf), k * (1 + 0.1 * hf));
           this.seen.set(e, { x, y, z, c: enemyCol(e) }); nb++;
-          if (set.far) { const d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2, lim = this.farWas.has(e) ? BLOON_FAR.far - BLOON_FAR.back : BLOON_FAR.far; if (d2 > lim * lim) { far = set.far; this.farWas.add(e); } else this.farWas.delete(e); } // P2
+          if (set.far) { const d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2, lim = (this.farWas.has(e) ? BLOON_FAR.far - BLOON_FAR.back : BLOON_FAR.far) * Math.max(1, 0.7 / Math.tan((this.camera.fov * Math.PI) / 360)); if (d2 > lim * lim) { far = set.far; this.farWas.add(e); } else this.farWas.delete(e); } // P2
         } else {
           const k = (set.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1), ph = this.limbPh = this.walkPhase(e, k, !!set.biped, !!set.skel), wk = set.skel ? this.walkPh.get(e) : undefined;
           hf = this.enemyPose(D, e, x, gh, z, k, set.walk && !set.skel ? ph : null, dt, (set.box?.x ?? 1) * k); // a skeleton does its own bobbing
