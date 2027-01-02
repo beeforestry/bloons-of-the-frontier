@@ -151,7 +151,9 @@ export class Renderer {
   /** t48: 2D canvas context loss (GPU reset under heavy load): skip drawing while lost, rebuild caches on restore. */
   lost = false;
   private scratch: HTMLCanvasElement | null = null;
-  setQuality(q: number) { this.quality = Math.max(0, Math.min(2, q)); this.parts.cap = QUALITY_CAPS[this.quality]; this.g.dmgNumbers = this.quality < 2; }
+  /** t297: a phone or tablet that can't keep up even with the fewest effects draws the map a little less fine from then on (1.5 instead of 2 dots per point): 44 % fewer pixels. */
+  private dprMax = 2; private born = performance.now();
+  setQuality(q: number) { if (q >= 2 && this.quality < 2 && this.coarse && this.dprMax > 1.5 && performance.now() - this.born > 15000) { this.dprMax = 1.5; this.resize(); } this.quality = Math.max(0, Math.min(2, q)); this.parts.cap = QUALITY_CAPS[this.quality]; this.g.dmgNumbers = this.quality < 2; }
   private lastT = 0;
   /** reel (a) Effects: flipbook fire / smoke / embers / shock rings / scorch on the 2D map */
   readonly fx2d = new Fx2D(); /** t257 */ private atk = new AttackTrack();
@@ -169,7 +171,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!;
     this.g.combatFx ??= new CombatQueue();
     canvas.addEventListener('contextlost', (e) => { e.preventDefault(); this.lost = true; console.warn('[render] 2D canvas context lost'); });
-    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); clearLimbArt(); clearTrackArt(); clearCaseArt(); clearGullArt(); clearVeilArt(); clearKing(); this.roadCol = ''; });
+    canvas.addEventListener('contextrestored', () => { this.lost = false; clearSpriteCaches(); clearWalkCache(); clearTopCache(); clearLimbArt(); clearTrackArt(); clearCaseArt(); clearGullArt(); clearVeilArt(); clearKing(); this.roadCol = ''; this.still = null; });
     this.resize();
     this.cam.zoom = this.minZoom; this.clamp();
   }
@@ -178,7 +180,7 @@ export class Renderer {
     const r = this.canvas.getBoundingClientRect();
     const fit = this.vw > 0 && Math.abs(this.cam.zoom - this.minZoom) < 1e-6;
     this.vw = Math.max(1, r.width || this.canvas.clientWidth || 800); this.vh = Math.max(1, r.height || this.canvas.clientHeight || 500);
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(this.dprMax, window.devicePixelRatio || 1);
     const W = Math.round(this.vw * this.dpr), H = Math.round(this.vh * this.dpr);
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
     // stay "fit to map" across layout changes (HUD panels / rotation) if we were fitted
@@ -259,6 +261,17 @@ export class Renderer {
     if (this.gd === undefined) this.gd = resolveGfx(this.coarse).tex === 256 ? null : new GroundDetail2D(this.coarse ? 140 : 280);
     this.gd?.draw(c, bg, this.g.map, z, this.vx0, this.vy0, this.vx1, this.vy1, dt < 0.03);
   }
+  /** t297: the painted map, its mirrored margins and the ground's grain, kept as one picture while the camera stands still (that is nearly always): one copy
+   * instead of up to a dozen scaled pictures and fades on every frame, a third of the whole map view's drawing. */
+  private still: { cv: HTMLCanvasElement; c: CanvasRenderingContext2D; key: string; bg: unknown } | null = null; private stillKey = ''; private stillN = 0;
+  private ground(c: CanvasRenderingContext2D, bg: CanvasImageSource & { width: number; height: number }, z: number, dt: number, shaking: boolean) {
+    const g = this.g, W = this.canvas.width, H = this.canvas.height, key = `${this.cam.x.toFixed(3)} ${this.cam.y.toFixed(3)} ${z.toFixed(5)} ${W} ${H} ${this.quality >= 2}`, k = this.still;
+    if (!shaking) { this.stillN = key === this.stillKey ? this.stillN + 1 : 0; this.stillKey = key; if (k && k.key === key && k.bg === bg) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(k.cv, 0, 0); c.restore(); return; } }
+    this.edgeFill(c, bg); c.drawImage(bg, 0, 0, g.map.width, g.map.height); this.closeUp(c, bg, z, dt);
+    if (shaking || this.stillN < 4 || (this.gd && !this.gd.still)) return; // (only what was just drawn in full is kept: nothing else is on the canvas yet)
+    let q = k; if (!q) { const cv = document.createElement('canvas'), x = cv.getContext('2d', { alpha: false }); if (!x) return; q = this.still = { cv, c: x, key: '', bg: null }; }
+    if (q.cv.width !== W || q.cv.height !== H) { q.cv.width = W; q.cv.height = H; } q.c.drawImage(this.canvas, 0, 0); q.key = key; q.bg = bg;
+  }
   draw(v: ViewState) {
     const { ctx: c, g } = this;
     const now = performance.now(), rdt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0.016; this.lastT = now;
@@ -272,7 +285,7 @@ export class Renderer {
     this.fx2d.beginAttached();
     this.vx0 = this.cam.x; this.vy0 = this.cam.y; this.vx1 = this.cam.x + this.vw / this.cam.zoom; this.vy1 = this.cam.y + this.vh / this.cam.zoom;
     const bg = IMG['map:' + g.map.image];
-    if (bg) { this.edgeFill(c, bg as never); c.drawImage(bg, 0, 0, g.map.width, g.map.height); this.closeUp(c, bg as CanvasImageSource, z, rdt); } else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
+    if (bg) this.ground(c, bg as never, z, rdt, !!sh); else { c.fillStyle = '#6aa84f'; c.fillRect(0, 0, g.map.width, g.map.height); }
     this.holes.light = this.coarse || this.vw < 800 || this.quality >= 2; this.holes.draw(c, g, gdt, (x, y, m) => this.inView(x, y, m)); drawTunnels(c, g, (x, y, m) => this.inView(x, y, m)); // craters, under the light of the hour
     this.prints.level = this.coarse || this.vw < 800 || this.quality >= 2 ? 2 : this.quality; this.prints.draw(c, g, z, this.vx0, this.vy0, this.vx1, this.vy1); // treads, footprints, claw marks
     const mix = g.dayMix, visualN = visualNightness(mix.u), night = visualN > 0.02 ? (this.nightL ??= new NightLight()) : null, nx = 40; // t215 (nx: the screen shake must not uncover an edge) GMMG-48: fades in with the night

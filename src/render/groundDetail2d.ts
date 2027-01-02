@@ -39,12 +39,12 @@ export function groundShares(r: number, g: number, b: number, w: Float32Array | 
 
 export class GroundDetail2D {
   private made = new Map<number, HTMLCanvasElement>(); private src: unknown = null; private free: HTMLCanvasElement[] = []; private born = new WeakMap<HTMLCanvasElement, number>(); private one: CanvasRenderingContext2D | null = null; private wait = 0;
-  readonly info = { squares: 0, ms: 0 };
+  readonly info = { squares: 0, ms: 0 }; /** t297: everything in view is made and faded in: drawn again it would look the same */ still = true;
   constructor(private cap: number) {}
   /** Draws the squares in view over the map. `z` = screen px per map px. `make` = there is time to make one more. */
   draw(c: CanvasRenderingContext2D, img: CanvasImageSource, map: MapDef, z: number, x0: number, y0: number, x1: number, y1: number, make: boolean) {
-    const k = sm((z - 1.0) / 0.45), W = map.width, H = map.height; if (k <= 0) return;
-    if (!grain) { if (!asked) { asked = true; load().catch((e) => console.warn('ground detail', e)); } return; }
+    const k = sm((z - 1.0) / 0.45), W = map.width, H = map.height; this.still = true; if (k <= 0) return;
+    if (!grain) { this.still = false; if (!asked) { asked = true; load().catch((e) => console.warn('ground detail', e)); } return; }
     if (this.src !== img) { this.free.push(...this.made.values()); this.made.clear(); this.src = img; }
     const a0 = Math.max(0, Math.floor(x0 / SQ)), b0 = Math.max(0, Math.floor(y0 / SQ)), a1 = Math.min(Math.ceil(W / SQ) - 1, Math.floor(x1 / SQ)), b1 = Math.min(Math.ceil(H / SQ) - 1, Math.floor(y1 / SQ));
     if ((a1 - a0 + 1) * (b1 - b0 + 1) > this.cap) return;
@@ -53,8 +53,8 @@ export class GroundDetail2D {
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
       const id = b * 1000 + a; let cv = this.made.get(id);
       if (cv) { this.made.delete(id); this.made.set(id, cv); }   // most recently seen last
-      else { if (!make) continue; make = false; this.wait = 0; cv = this.square(img, map, a * SQ, b * SQ); this.born.set(cv, now); this.made.set(id, cv); if (this.made.size > this.cap) { const [old, o] = this.made.entries().next().value!; this.made.delete(old); this.free.push(o); } }
-      c.globalAlpha = was * k * Math.min(1, 0.1 + (now - this.born.get(cv)!) / 260);   // a new one fades in
+      else { this.still = false; if (!make) continue; make = false; this.wait = 0; cv = this.square(img, map, a * SQ, b * SQ); this.born.set(cv, now); this.made.set(id, cv); if (this.made.size > this.cap) { const [old, o] = this.made.entries().next().value!; this.made.delete(old); this.free.push(o); } }
+      if (now - this.born.get(cv)! < 260) this.still = false; c.globalAlpha = was * k * Math.min(1, 0.1 + (now - this.born.get(cv)!) / 260);   // a new one fades in
       c.drawImage(cv, PAD * K, PAD * K, SQ * K, SQ * K, a * SQ, b * SQ, SQ, SQ);   // edge to edge: a clear film may not overlap, or the seam shows
     }
     c.globalAlpha = was; this.info.squares = this.made.size;

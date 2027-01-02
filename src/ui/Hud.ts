@@ -529,7 +529,7 @@ export class Hud {
   // ---------------------------------------------------------------- per-frame
   update(dt: number) {
     this.refreshT -= dt;
-    if (this.refreshT <= 0) { this.refreshT = 0.15; this.refresh(false); }
+    if (this.refreshT <= 0) { this.refreshT = document.body.classList.contains('possess-on') ? 0.6 : 0.15; /* (t297: behind the first-person view nobody reads it) */ this.refresh(false); }
   }
   refresh(_force: boolean) {
     const g = this.g;

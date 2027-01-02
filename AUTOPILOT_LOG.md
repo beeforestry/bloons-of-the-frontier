@@ -743,3 +743,15 @@ Deployment: main `00dce508` (fix `6b1c3c44`); gh-pages `3b90175e`, .nojekyll and
 - **Freezes, leaks & lag:** Pre-warmed Three.js `SkinnedMesh` PBR/depth shaders behind the deploy curtain in `Possess.ts`, fixed `THREE.Skeleton` `boneTexture` GPU leaks on dying creatures in `src/fps/m2mRest.ts` and `src/fps/m2mBugs.ts` (and capped simultaneous dying rigs at 8), reused per-frame grounding maps and throttled distant (>22 m) sole grounding, throttled `watchInside()` to 4 Hz, and lowered touch/low-quality M2M caps.
 
 **Checks.** `npm run typecheck`, `npm run validate`, `BASE=/bloons-of-the-frontier/ npm run build`, `e2e_m2m_troops`, `e2e_m2m_bosses`, `e2e_m2m_bugs`, `e2e_m2m_rest`, `e2e_t53 --no-shots`, `e2e_t97`, and custom soak + ReturnFP touch + dropship-death tests all passed with 0 errors. HF_TOKEN was not used.
+
+## 2027-01-02 — Smoother on tablets, PC and phones (t297, PR 173)
+
+Measured off-screen (the whole game in node, graphics driver stubbed, 60 monsters in view; `cpu.mjs`, `stutter.mjs`, `map2d.mjs`): no frame rates, those need a device.
+
+- **Hands and gun in a scene of their own** (`src/fps/handsScene.ts`): their two lamps changed three.js' light list twice a frame, so about 150 materials were worked out anew on every frame, on every preset. The sea's mirror (High) did the same by leaving out the flashlight.
+- **No shader stops the picture** (`src/fps/softShaders.ts`, `?softshaders=0` to compare): what was never on screen waits out of sight until the driver has its shader, where the browser can prepare them in parallel. In a run with every monster or every boss: about 48 stops before, 2 to 4 after.
+- **Map view**: ground, margins and grain are kept as one picture while the camera stands still; touch devices that can't keep up draw at 1.5 dots per point.
+- **GPU**: no kept picture (`preserveDrawingBuffer`, only under `navigator.webdriver`), no second antialiasing behind the post effects, no blur behind HUD plates in play, flat glowing things drawn once, post effects dropped below 38 fps at the lowest resolution (Auto only).
+- **Online**: the host sends one fresh state later instead of queueing old ones on a weak line.
+
+Checks: `npm run test:soft`; 47 other node tests as on main (`test:solid`, `test:top` fail there too). Browser tests not run.

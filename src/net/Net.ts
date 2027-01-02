@@ -378,6 +378,8 @@ export class NetSession {
     const c = this.conns.get(pid); if (!c || !c.open) return;
     try { c.send(m); this.sent++; } catch { /* channel closing */ }
   }
+  /** t297: more than about half a second of the match still waits to go out to somebody (a weak connection). */
+  clogged() { for (const c of this.conns.values()) if (c.open && ((c as unknown as { dataChannel?: RTCDataChannel }).dataChannel?.bufferedAmount ?? 0) > 98304) return true; return false; }
   broadcast(m: Msg) { for (const pid of this.conns.keys()) this.send(pid, m); }
   /** Host: tell everyone we're leaving on purpose (so clients don't offer a rejoin). */
   bye() { this.broadcast({ t: 'bye' }); }
