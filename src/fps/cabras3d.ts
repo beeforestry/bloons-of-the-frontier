@@ -8,7 +8,9 @@
 // The 2D sim / LOS are untouched: these heights only feed first-person standing height (standH).
 import * as THREE from 'three';
 import { assetUrl } from '../assetUrl';
-import { fortMesh, loadFort, FORT, LIGHTHOUSE, type FineWin, type FortGrid } from './morro3d';
+import { fortMesh, loadFort, FORT, type FineWin, type FortGrid } from './morro3d';
+import { trueOutline } from './morroPlan';
+import { FARO, faro } from './faro';
 import { Merge } from './morro93';
 import { detailGround } from './groundTex';
 import { oldSanJuan } from './oldsj';
@@ -104,14 +106,15 @@ export function cabrasSet(f: CabrasGrid, S: number): CabrasSet {
 const BAY = (() => { const a = (142.8 * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a), hw = 2208 * MPP, hh = 1488 * MPP;
   return { dx, dy, tx: -hw * dy + hh * dx + (2044655 - 2044410) + hw, tz: -hw * dx - hh * dy + (803757 - 802455) + hh }; })();
 /** t215: El Morro's lighthouse seen from here (lantern, metres in this map's frame): its beam sweeps the bay at night. */
-export const BAY_LIGHT: [number, number, number] = [BAY.dy * LIGHTHOUSE[0] * MPP - BAY.dx * LIGHTHOUSE[1] * MPP + BAY.tx, 53, BAY.dx * LIGHTHOUSE[0] * MPP + BAY.dy * LIGHTHOUSE[1] * MPP + BAY.tz];
+export const BAY_LIGHT: [number, number, number] = [BAY.dy * FARO.at[0] * MPP - BAY.dx * FARO.at[1] * MPP + BAY.tx, 42.2 + FARO.light, BAY.dx * FARO.at[0] * MPP + BAY.dy * FARO.at[1] * MPP + BAY.tz];
 export async function distantMorro(S: number): Promise<THREE.Group> {
-  const f = await loadFort();
+  const f = await loadFort(); trueOutline(f);
   const photo = await new THREE.TextureLoader().loadAsync(assetUrl('assets/maps/morro/ground.jpg')); photo.colorSpace = THREE.SRGBColorSpace;
   const mat = detailGround(new THREE.MeshLambertMaterial({ map: photo }), { slope: true, stone: 0.25, ms: true });
   const g = fortMesh(f, photo, S, 4416, 2976, 4, mat); g.name = 'distant_morro';
   const { dx, dy, tx, tz } = BAY;
   g.matrixAutoUpdate = false; g.matrix.set(dy, 0, -dx, tx, 0, 1, 0, 0, dx, 0, dy, tz, 0, 0, 0, 1); g.updateMatrixWorld(true);
+  { const lh = faro(true); lh.position.set(FARO.at[0] * MPP, 42.2, FARO.at[1] * MPP); lh.rotation.y = FARO.yaw; g.add(lh); }
   // t101b: Old San Juan behind it (same El Morro map frame)
   try { const eyes = new THREE.Box3(new THREE.Vector3(-60, -250, -60), new THREE.Vector3(4416 * S + 60, 250, 2976 * S + 60)).applyMatrix4(g.matrix.clone().invert()), osj = await oldSanJuan(S, 4416, 2976, { eyes }); g.add(osj); g.userData.oldsj = osj.userData.tris; } catch (e) { console.warn('old san juan', e); }
   g.traverse((o) => { o.castShadow = false; });

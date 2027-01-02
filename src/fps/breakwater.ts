@@ -50,7 +50,7 @@ export function breakwater(water: number, S: number, low: boolean): THREE.Group 
       e.set((r() - 0.5) * 0.5, r() * Math.PI * 2, (r() - 0.5) * 0.5); q.setFromEuler(e);
       m.compose(p.set(x * S, Math.max(top, water - 3) - hgt * 0.45, y * S), q, sc.set(size, hgt, size * (0.8 + r() * 0.4))); im.setMatrixAt(i, m);
       const dry = THREE.MathUtils.smoothstep(top - water, -.4, 1.7);
-      const shade = .94 + .06 * Math.sin(x * .17 + y * .37);
+      const shade = (.94 + .06 * Math.sin(x * .17 + y * .37)) * .5; // Jan 2027: as dark as in the photo
       im.setColorAt(i, tint.setRGB(.48 + .52 * dry, .60 + .38 * dry, .58 + .39 * dry).multiplyScalar(shade));
     });
     im.castShadow = im.receiveShadow = true; n += list.length;

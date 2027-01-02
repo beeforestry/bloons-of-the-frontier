@@ -26,6 +26,7 @@ vec2 ashlar(vec2 p, float w) { return ashlarA(p, w, max(fwidth(p.x), fwidth(p.y)
 export const MASONRY_GLSL = `
 #ifndef MS_INC
 #define MS_INC
+uniform float uAge;      // 1 = El Morro's sea-blackened walls, 0 = as quarried
 vec2 ntWS = vec2(0.0);   // height slope of the last masonry() / wallCol()
 /** p = metres along / up the wall (dx, dy its screen steps), up = metres above the ground in front, dn = metres below the wall head */
 vec3 masonry(vec2 p, vec2 dx, vec2 dy, float up, float dn) {
@@ -49,6 +50,12 @@ vec3 masonry(vec2 p, vec2 dx, vec2 dy, float up, float dn) {
   float col = ntN(vec2(p.x * 1.25, p.y * 0.07 + 3.0)) * 0.55 + ntN(vec2(p.x * 5.1, p.y * 0.16)) * 0.45, len = 0.9 + 6.5 * ntN(vec2(p.x * 0.42 + 9.0, 1.5));
   float run = smoothstep(0.42, 0.72, col + 0.10 * (n3 - 0.5)) * exp(-max(dn, 0.0) / len) + 0.5 * exp(-max(dn, 0.0) * 2.2) * n2;
   c = mix(c, c * 0.2 + vec3(0.012, 0.0135, 0.011), clamp(run, 0.0, 1.0) * 0.74);
+  // Jan 2027, after the photos: three centuries of salt and rain. Most of the face is near black, streaked from top to bottom; between the
+  // streaks the old ochre and bone-coloured render still shows, more of it lower down and in the lee
+  if (uAge > 0.0) { float s1 = ntN(vec2(p.x * 0.62 + 4.0, p.y * 0.05)), s2 = ntN(vec2(p.x * 2.3, p.y * 0.13 + 6.0)), s3 = ntN(vec2(p.x * 7.0, p.y * 0.5)), bg = ntN(p / vec2(11.0, 8.0) + 17.0);
+    float k = s1 * 0.36 + s2 * 0.26 + s3 * 0.10 + bg * 0.28 + 0.10 * exp(-max(dn, 0.0) / 5.0), blk = smoothstep(0.37, 0.60, k), och = smoothstep(0.50, 0.36, k) * smoothstep(0.42, 0.62, n2 * 0.5 + bg * 0.5);
+    vec3 old = mix(c * vec3(0.94, 0.86, 0.72), vec3(0.50, 0.33, 0.15) * (0.55 + 0.75 * n3) * (0.7 + 0.6 * sl), och * 0.55);
+    c = mix(c, mix(old, c * vec3(0.27, 0.265, 0.25) + vec3(0.010, 0.0105, 0.009), blk), uAge); }
   // the foot: damp, stained by splashed earth, moss creeping up the joints
   float ft = smoothstep(1.7, 0.0, up + (n2 - 0.5) * 1.5); c *= mix(vec3(1.0), vec3(0.62, 0.61, 0.55), ft);
   c = mix(c, vec3(0.20, 0.155, 0.10) * (0.7 + 0.5 * n4), smoothstep(0.34, 0.0, up + (n3 - 0.5) * 0.3) * 0.7);
@@ -77,6 +84,8 @@ vec3 masonryAt(vec3 wp, vec3 wdx, vec3 wdy, vec2 n, float up, float dn) {
 #endif
 `;
 
+/** How weathered the built masonry is: set when a map's walls go up (El Morro 1, Isla de Cabras 0). */
+export const AGE = { value: 0 };
 let skins: Record<string, THREE.Texture> | null = null;
 function skinTex(n: string) {
   skins ??= {}; if (skins[n]) return skins[n];
@@ -95,7 +104,7 @@ export function masonrySkin<M extends THREE.MeshStandardMaterial>(m: M, o: { gai
   const prev = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m), gain = (o.gain ?? 1).toFixed(3);
   m.onBeforeCompile = (sh, r) => {
     const tier = groundTier(); if (!tier) { prev.call(m, sh, r); return; }
-    Object.assign(sh.uniforms, ntUniforms(), msUniforms()); if (o.own) Object.assign(sh.uniforms, o.own.uniforms); else sh.uniforms.t_pl = { value: skinTex('mr_ochre') };
+    Object.assign(sh.uniforms, ntUniforms(), msUniforms()); if (o.own) Object.assign(sh.uniforms, o.own.uniforms); else { sh.uniforms.t_pl = { value: skinTex('mr_ochre') }; sh.uniforms.uAge = AGE; }
     const io = o.world ? 'varying vec3 vMsN; varying vec3 vMsW;' : 'varying vec3 vMsW; varying vec2 vUD;';
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + io + (o.world ? '' : ' attribute vec2 aUD;'))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMsW = (modelMatrix * vec4(transformed, 1.0)).xyz; ' + (o.world ? 'vMsN = mat3(modelMatrix) * objectNormal;' : 'vUD = aUD;'));

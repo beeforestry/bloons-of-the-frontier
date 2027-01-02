@@ -294,7 +294,7 @@ const inside = (x: number, y: number, P: [number, number][]) => { let k = false;
 export const OV_LAYOUTS: Record<string, OvLayout> = {
   morro: {
     start: [2330, 1960], zone0: 'bastion',
-    stations: { quickhand: [2298, 2010], cache: [2278, 1866], ironhide: [2558, 1758], fleetfoot: [2574, 1558], forge: [2922, 1830], secondwind: [2698, 1178] },
+    stations: { quickhand: [2256, 1972], cache: [2290, 1926], ironhide: [2558, 1758], fleetfoot: [2574, 1558], forge: [2922, 1830], secondwind: [2670, 1194] },
     gates: ['g_stair', 'g_sally', 'g_ramp'],
     zoneOf: (x, y, h) => h > 39 || (h > 27 && inside(x, y, BASTION_YARD)) ? 'bastion' // the yard falls to 28 m at its low end
       : (h > 34 && x >= 2420 && x < 2700 && y > 1340 && y < 1970) || (h > 28 && x >= 2700 && x < 2860 && Math.abs(y - 1590) < 30) ? 'plaza' : 'outer', // with the foot of the Bastion Stair and the Main Ramp down to its gate
