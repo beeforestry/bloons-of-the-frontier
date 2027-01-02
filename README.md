@@ -317,6 +317,8 @@ The same idea as the bosses', for six kinds that come by the hundred: the Scaven
 - **First person**: `src/fps/bugFall3d.ts` bends the bug's own model once into ten shapes, a little each frame while the match runs; a falling bug is then one plain mesh between two of them. Nothing is downloaded. The hollow garrison on El Morro at night still breaks apart.
 - Check: `npm run test:bugfall`.
 
+- **t301**: the Mender Beetle (its glands burst and the wing cases drop), the Beekeeper (on his knees, then on his face; the tanks let go of their smoke), the Rift Lancer (one knee, then over beside his lance) and the Changa (on its back) fall too. In first person the Beekeeper and the Lancer keep the falls of `m2mRest.ts` and `rift3d.ts` near you. Each sheet is 50 to 120 KB.
+
 ## Headshots, lost limbs, crawlers (t293)
 It matters where an enemy is hit. 17 kinds have a head, arms (the front limbs they attack with: claws, scythes, pincers, tusks) and legs to lose; balloons, flyers, dragons and worms have not.
 - **Rules**: `src/game/limbs.ts`. `HURT` has every number, `BODY` says who has what and where. The head takes 1.6 times the harm (1.35 on a boss) and half the plating counts there; a shot there that kills bursts it. Hurt legs slow an enemy, a side that is gone costs more, and with both gone it crawls at 28% of its pace. An arm less makes its blows 35% weaker, both 70%. Bosses keep their legs and limp instead, and lose 20% and 40% of their blow with their arms. An energy shield covers all of it while it is up.
@@ -924,6 +926,16 @@ A black dropship flies in, hovers 8 m over a violet ring, and lets armoured lanc
 - **Random landings** (t248): on the lanes it comes down anywhere on dry land, at least 100 m from the HQ, 25 m from its building pads and 14 m from any tower, and out of El Morro's moat (`RIFT.td`). The lancers walk straight to the closest dry road they can reach and follow it (`Track`, their `route`; guests get it in the `RT` row), and the ship flies off away from the base. The Versus card works the same, whatever the lane.
 - Guests in co-op fly the ship themselves between snapshots (`RF` row in `Sync.ts`); the host decides who lands and what the wreck hits.
 - Test, no browser needed: `npm run test:rift` (every mode, on both maps; `SEED=2` for other dice).
+
+### Changa: it digs under your defenses (t300)
+Puerto Rico's own mole cricket, grown to the size of a cow. All of its rules and numbers are in `src/game/digger.ts` (`DIG`).
+- **On the lanes** it looks for the next turret, troop or wall within 190 px, digs in for a second (shoot it then), and goes under it: 130 to 430 px. Where it will come up is marked from the start with cracks and a ring, amber, then red for the last 0.9 s. Whoever stands there loses 22, a turret or wall 28. Every 8 s, never in the last 190 px before the gate, never under water or a bridge.
+- **In survival** it digs in between 7 and 26 m away, comes at 7.2 m a second, and the ground cracks under you for 0.9 s (2 m wide): step off and it has missed and sits dazed for 1.5 s.
+- **Under the ground** nothing aims at it and no shot reaches it, but the earth heaves over it. An explosion there counts half and throws it out on its back for 2.2 s, where it takes x1.5; so do a stun and ice.
+- **Where**: Tower Defense waves 7, 10, 13, 16, 19 and every fourth after 20, survival (from early on, 320 health), a card for the invader in 1v1 Versus (two for 26). AI squadmates step off the cracks. A charmed one stays above the ground.
+- **Drawn** by `src/render/digFx.ts` (map) and `src/fps/dig3d.ts` (first person: one instanced mesh for all the earth). Art: `art_src/topdown` (`bug_changa`, `heap.py`, `heap3d.py`). Everything is fetched only when the first one shows up.
+- The host decides, guests hear of every change (`dig` in `src/net/Sync.ts`).
+- Test, no browser needed: `npm run test:changa` (every mode, both maps; `SEED=2` for other dice).
 
 ### Mender Beetle (t265)
 A dark green hive beetle that heals the hive around it, so it is the one to take out first. All of its rules and numbers are in `src/game/mender.ts` (`MEND`); what it looks like on the map is in `src/render/mendFx.ts`, in first person in `src/fps/mender3d.ts`, and its art comes from `art_src/topdown` (`bug_mender`).
