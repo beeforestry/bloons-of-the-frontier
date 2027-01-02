@@ -499,7 +499,7 @@ export class Possess {
   private punchP: Spring = { x: 0, v: 0 }; private punchY: Spring = { x: 0, v: 0 };
   private lookAcc = { x: 0, y: 0 }; private moveK = 0; private sprintK = 0; private raiseK = 1; private drinkT = 0; private bottle: THREE.Group | null = null;
   /** sprint held (Shift on foot / gamepad L3 toggle) */
-  sprint = false; private vmSwaps = 0; private lastHp = -1; private perkN = -1; private fovNow = 70; private crossSp = 0; private killsSeen = 0; private killMarkT = 0;
+  sprint = false; private vmSwaps = 0; private lastHp = -1; private hpOf: Target | null = null; private hpTop = 0; private perkN = -1; private fovNow = 70; private crossSp = 0; private killsSeen = 0; private killMarkT = 0;
   /** t135 Part 2: cosmetic chip / scorch decals on structures hit by shots (FP). */
   private openProps: OpenPropsRig | null = null;
   private fpMarks: { m: THREE.Mesh; t: number }[] = []; private fpBeams = new Set<object>(); private fpShotSeen = -1; private fpPrevShots = new Map<object, { x: number; y: number }>(); private fpMarkCur = -1;
@@ -719,6 +719,7 @@ export class Possess {
     this.vehId = ''; this.lastHp = this.lastShot = this.perkN = this.stepN = this.deathCur = -1; this.hurtV = 0; this.moveK = this.sprintK = 0; this.raiseK = 1; this.myRig = null; this.wall = null; this.killE = null; this.meleeWas = -1;
     this.tags = null; this.specBar = null; this.wsCall = null; this.ddirs = []; this.hudHpSig = ''; this.el = {}; this.cfeel = new CombatFeel();
     this.camera.fov = this.fovNow = 70; this.emptyHands(); this.gun.visible = true; this.gun.scale.setScalar(1); this.vm.kind = 'box'; this.flash.visible = false;
+    this.flashT = this.kick = this.hitT = this.killMarkT = this.flashLight.intensity = 0; this.killsSeen = this.kills; this.ownEnd = null; this.g.fxTap = []; this.vfx?.clear(); this.shotFx?.clear(); // t296: nor its last shot, or what was in the air when it left
     if (this.flashLight.parent !== this.camera) { this.flashLight.position.set(0.15, -0.05, -0.9); this.camera.add(this.flashLight); }
     this.curtainDone = false; this.curtainT0 = this.last0 = performance.now(); this.fpsAcc = this.fpsN = this.slow = 0;
     this.kitMelee(); void this.loadViewmodel().catch((e) => console.warn('viewmodel', e)); this.kitHud();
@@ -2006,6 +2007,7 @@ export class Possess {
     spring(this.punchP, 0, F.punchK, F.punchC, st); spring(this.punchY, 0, F.punchK, F.punchC, st);
     // hurt flinch: a jolt of the view when your health drops
     const o = this.obj, hp = o instanceof Enemy ? o.hp : o.health.hp;
+    const top = o instanceof Enemy ? o.maxHp : o.health.max; if (o !== this.hpOf || top < this.hpTop) this.lastHp = -1; this.hpOf = o; this.hpTop = top; // t296: another body, or a class with less health, is no wound
     if (this.lastHp >= 0 && hp < this.lastHp - 0.5) { const k = Math.min(1, (this.lastHp - hp) / 25); this.hurtFx(k); this.punchP.v -= F.hurtPunch * k * 30; this.punchY.v += (Math.random() - 0.5) * F.hurtPunch * k * 40; }
     this.lastHp = hp;
     // perk drink (Hive Rounds): a new perk -> the gun drops, a bottle comes up, tips back
@@ -2461,7 +2463,7 @@ export class Possess {
   private hurtHud(dt: number) {
     const o = this.obj, frac = o instanceof Enemy ? o.hp / Math.max(1, o.maxHp) : o.health.frac;
     this.hurtV = Math.max(0, this.hurtV - dt * 1.6);
-    const low = frac < 0.35 && this.alive ? (0.35 - frac) / 0.35 * (0.55 + 0.25 * Math.sin(performance.now() / 180)) : 0;
+    const low = frac < 0.35 && this.alive && !this.spec ? (0.35 - frac) / 0.35 * (0.55 + 0.25 * Math.sin(performance.now() / 180)) : 0;
     const v = Math.min(1, Math.max(this.hurtV, low)); if (this.el.blood && Math.abs(+this.el.blood.style.opacity - v) > 0.01) this.el.blood.style.opacity = v.toFixed(2);
     // screen-space angle: 0 = straight ahead (top of the screen)
     const camAng = Math.atan2(-Math.cos(this.yaw), -Math.sin(this.yaw)); // map-space facing of the camera
@@ -2697,7 +2699,7 @@ export class Possess {
       // Prepare the alternate day/night light setup behind the curtain; three keeps both programs on each material.
       const g = this.cycle3d ? this.night?.group : undefined;
       if (g && !this.ctxLost) {
-        const tops: THREE.Object3D[] = [g, ...this.cycleBaseLamps], was = tops.map((o) => o.visible), lit = this.g.dayMix.n > 0.3;
+        const tops: THREE.Object3D[] = [g], was = tops.map((o) => o.visible), lit = this.g.dayMix.n > 0.3;
         try {
           for (const o of tops) o.visible = !lit;
           try { compile(); } catch (e) { console.warn('[possess] warm day/night', e); }
@@ -2730,7 +2732,7 @@ export class Possess {
     const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
     groundTime.value += dt; this.war?.update(dt, this.camera); this.ocean?.update(dt); if (this.ocean) WET.time.value = this.ocean.mat.uniforms.uTime.value as number;
     if (this.spray) { const cr = this.g.fpAudio?.crashes?.(); this.spray.update(this.g.paused ? 0 : dt, this.camera, this.renderer.domElement.height, this.g.paused ? -1 : (cr ?? -1)); }
-    this.fpsAcc += Math.min(1, (now - this.last0) / 1000); if (this.curtainDone && !document.hidden) this.perf.frame(now - this.last0); this.last0 = now; this.fpsN++; if (this.fpsAcc >= 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; this.governor(); }
+    this.fpsAcc += Math.min(1, (now - this.last0) / 1000); if (this.curtainDone && !document.hidden) this.perf.frame(now - this.last0); this.last0 = now; this.fpsN++; if (this.fpsAcc >= 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; if (!this.curtainDone) this.calmAt = now + 2000; else if (now > this.calmAt) this.governor(); }
     if (!this.tick(dt)) return; this.introCam(dt);
     if (!this.warmed && !this.warm()) return;
     if (this.ctxLost) { if (document.hidden) this.lostAt = now; else if (now - this.lostAt > 2500) this.rebuild(); return; }
@@ -2834,16 +2836,22 @@ export class Possess {
     return { max, name, limit: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number, fineOk: this.fineOk, errors: this.vm.shaderErrors ?? 0 };
   }
   private msReady: Promise<unknown> = Promise.resolve(); private msMine = -1;
-  private upAt = -1e9; private upWait = 12; private fast = 0;
+  private upAt = -1e9; private upWait = 12; private fast = 0; /** t296: loading stutters, behind the curtain and right after it, say nothing about the machine: they used to lower the resolution (and remember it) or switch effects off */ private calmAt = 0;
   /** Day and night cost differently, so each remembers its own scale (per preset). */
-  private get scaleKey() { return `bof.scale.${this.gfx.preset}.${this.g.light === 'night' ? 'night' : 'day'}`; }
+  private scaleWas = '';
+  private get scaleKey() { return `bof.scale.${this.gfx.preset}.${this.g.dayMix.n > 0.45 ? 'night' : 'day'}`; } // (t296: in a match with day and night, whichever it is now)
   private setScale(pr: number) { this.pr = pr; this.renderer.setPixelRatio(pr); this.resize(); try { localStorage.setItem(this.scaleKey, (pr / this.prMax).toFixed(3)); } catch { /* private browsing */ } }
   private governor() {
+    if (this.gfx.on.dynres && this.scaleWas !== this.scaleKey) { // t296: nightfall or daybreak: back to what this machine managed at that hour
+      const first = !this.scaleWas; this.scaleWas = this.scaleKey; let k = 0; try { k = +(localStorage.getItem(this.scaleKey) ?? 0); } catch { /* private browsing */ }
+      const pr = Math.max(0.6, this.prMax * k); if (!first && k > 0.2 && k <= 1 && Math.abs(pr - this.pr) > 0.02) { this.setScale(pr); this.slow = this.fast = 0; return; }
+    }
     if (this.fps < 45) this.slow++; else this.slow = Math.max(0, this.slow - 1);
-    if (!this.pinQ && this.slow >= 3 && this.fps < 24 && this.vm.quality !== 'low') { if (this.composer) this.dropPost(); else this.dropToLow(); this.slow = 0; return; }
+    const lo = Math.min(0.6, this.prMax), least = !this.gfx.on.dynres || this.pr <= lo + 0.001; // (t296: effects go only once fewer pixels did not help)
+    if (least && !this.pinQ && this.slow >= 3 && this.fps < 24 && this.vm.quality !== 'low') { if (this.composer) this.dropPost(); else this.dropToLow(); this.slow = 0; return; }
     // t248 dynamic resolution: 10 % steps down when slow, 6 % back up after a steady while; a step up that didn't hold makes the next try wait longer
-    if (!this.gfx.on.dynres) return; const lo = Math.min(0.6, this.prMax);
-    if (this.slow >= 3 && this.pr > lo) { if (performance.now() - this.upAt < 6000) this.upWait = Math.min(240, this.upWait * 2); this.setScale(Math.max(lo, this.pr * 0.9)); this.slow = this.fast = 0; }
+    if (!this.gfx.on.dynres) return;
+    if (this.slow >= 3 && this.pr > lo) { if (performance.now() - this.upAt < 6000) this.upWait = Math.min(240, this.upWait * 2); this.setScale(Math.max(lo, this.pr * (this.fps < 24 ? 0.8 : 0.9))); this.slow = this.fast = 0; }
     else if (this.fps < 56 || this.slow) this.fast = 0;
     else if (++this.fast >= this.upWait && this.pr < this.prMax) { this.fast = 0; this.upAt = performance.now(); this.setScale(Math.min(this.prMax, this.pr * 1.06)); }
   }
@@ -2939,7 +2947,7 @@ export class Possess {
     if (o instanceof Tower) this.sizeUp(o);
     const eye = this.eye(); eye.y = this.cfeel.eye(eye.y, dt, !this.isTower && !this.isFly && !this.aloft, g.shakeScale, eye.x, eye.z, !this.inVehicle); if (this.isBug && !this.isFly) eye.y = Math.max(eye.y, standH(g.map, o.x, o.y) + 0.35); this.cfeel.update(dt); this.camera.position.copy(eye); this.camera.position.y += this.cfeel.dip.x; this.camera.rotation.set(this.pitch + this.punchP.x, this.yaw + this.punchY.x, 0);
     if (!this.isTower && !this.inVehicle && !this.third) this.camera.position.y += Math.abs(Math.sin(this.bob)) * WEAPON_FEEL.headBob * this.moveK * (1 + this.sprintK) * (1 - 0.7 * this.adsK);
-    this.rideCamera(dt); this.night?.eyes(this.isBug); if (this.third) this.follow(dt, eye);
+    this.rideCamera(dt); if (this.cycle3d) this.cycle3d.keen = this.isBug; else this.night?.eyes(this.isBug); if (this.third) this.follow(dt, eye);
     this.sky.position.copy(eye); this.placeSun(eye); (this.clouds?.userData.tick as ((dt: number) => void) | undefined)?.(dt);
     // crosshair ray -> enemy under the crosshair (manual direct hit) / aim point on the ground
     this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
@@ -3005,7 +3013,7 @@ export class Possess {
     const shotNo = o instanceof Tower ? o.combat?.shotCount ?? 0 : o instanceof Enemy ? o.ov.bites : g.stats.manualShots;
     if (this.lastShot < 0) this.lastShot = shotNo;
     if (shotNo !== this.lastShot) {
-      this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.06; this.kick = 1; this.perkKit?.onShot();
+      this.lastShot = shotNo; this.shots++; this.flashT = this.isBug ? 0 : 0.045; this.kick = 1; this.perkKit?.onShot();
       if (o instanceof Tower) { // t216: powder smoke and a flash only from what fires powder; a dart, a melon or a spell has none
         const pw = /^(bullet|shell|missile|flak|rail)$/.test(o.data.projectile ?? 'bullet') && !o.t.combat?.chain && o.t.combat?.devour == null, at = this.towerMuzzle(o); if (pw) { this.mflash.pop(1); this.smoke.shot(at, o.data.id === 'unsc_tank' ? 3 : 1); } else this.flashT = 0; this.flash.position.copy(at); this.flashLight.position.copy(at); }
       else if (this.old && this.old.arm !== 'musket') { this.old.shot(); this.flashT = 0; } // t221: no powder in a bow
@@ -3038,7 +3046,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     this.killMarkT -= dt; this.el.cross.classList.toggle('kill', this.killMarkT > 0);
     // t101: kill confirm when the enemy you just hit goes down (within ~0.9 s of your hit)
     if (this.killE) { this.killT -= dt; if (!this.killE.alive) { this.kills++; g.fpAudio?.shot('kill'); this.perkKit?.onKill(); this.punchP.v += this.cfeel.onKill(!!(this.killE.data.boss || this.killE.ov?.brute), g.shakeScale); this.killE = null; } else if (this.killT <= 0) this.killE = null; }
-    this.flashT -= dt; this.flash.visible = this.flashT > 0; if (this.flash.visible) { if (this.isTower) { this.flash.quaternion.copy(this.camera.quaternion); this.flash.rotateZ(Math.random() * 3); } else this.flash.rotation.z = Math.random() * 3; }
+    this.flash.visible = this.flashT > 0; this.flashT -= dt; /* (shown before it is counted down: below 17 frames a second there was no flash at all) */ if (this.flash.visible) { if (this.isTower) { this.flash.quaternion.copy(this.camera.quaternion); this.flash.rotateZ(Math.random() * 3); } else this.flash.rotation.z = Math.random() * 3; }
     this.flashLight.intensity = this.flash.visible && this.vm.quality !== 'low' ? 14 * Math.min(2, this.flash.scale.x) : 0;
     this.perkKit?.update(dt, (this.firing || this.padFire) && !g.paused && !this.build?.active); this.streak?.update(g.paused ? 0 : dt);
     // recoil: kick back + muzzle climb + a little random roll; walking bob for troops
@@ -3132,6 +3140,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       F.beam(this.towerMuzzle(tw), new THREE.Vector3(bt.x * S, this.ey(bt), bt.y * S), heat > 0.6 ? 0xffa040 : heat > 0.25 ? 0xffc860 : 0xffe6a0, 0.12 + heat * 0.12, 1e-4);
     }
     const born = g.fxTap ?? []; g.fxTap = []; // everything fired since the last frame
+    for (let i = born.length - 1; i >= 0; i--) if (g.time - (born[i].at ?? g.time) > 0.5) born.splice(i, 1); // t296: the page was in the background meanwhile: old shots don't all go off now
     for (const e of born) if (e.kind === 'beam' && e.x2 != null && e.y2 != null) {
       const from = this.shotFrom(e.x, e.y), jag = !!(e as { jag?: number }).jag;
       const mine = from?.own && this.obj instanceof Tower ? { laser: '#ff4040', rail: '#7ec8ff', tesla: '#9fe7ff' }[this.obj.data.projectile as string] : undefined, c = mine ?? (e.color ?? '').toLowerCase(); // a miss down the crosshair keeps the weapon's own light
@@ -3819,14 +3828,14 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   private glow: NightGlow | null = null; private faroY = NaN; private faroBeam: THREE.Object3D | null = null;
   /** t271: the real tower is taller than its stand-in: the light belongs in its lantern. */
   private setFaro(y = this.faroY) { this.faroY = y; if (Number.isNaN(y)) return; this.night?.setLantern(y); if (this.faroBeam) this.faroBeam.position.y = y; }
-  private lamps: Lamps | null = null; private cycle3d: DayCycle3D | null = null; private baseLamps: BaseLamps | null = null; private cycleBaseLamps: THREE.Object3D[] = []; private lampShown = false;
+  private lamps: Lamps | null = null; private cycle3d: DayCycle3D | null = null; private baseLamps: BaseLamps | null = null; private lampShown = false;
   /** GMMG-48: follow the match clock through the day. */
   private tickCycle(dt: number) {
     if (this.isWar) return;
     if (!this.cycle3d) {
       const g = this.g, startedNight = !!this.night;
       this.cycle3d = new DayCycle3D({ scene: this.scene, renderer: this.renderer, sun: this.sun, sky: this.sky, sunDir: this.sunDir, ocean: this.ocean, spray: this.spray, clouds: this.clouds,
-        env: () => this.envRT, nightGroup: this.night?.group ?? null, startedNight, low: this.touch || this.vm.quality === 'low', clearNight: !(g.map.id === 'morro' && !!g.overrun?.hiveRounds), lamps: this.cycleBaseLamps, hemiBoost: !this.gfx.on.env && this.vm.quality !== 'low' ? 1.4 : 1 });
+        env: () => this.envRT, night: this.night, startedNight, low: this.touch || this.vm.quality === 'low', clearNight: !(g.map.id === 'morro' && !!g.overrun?.hiveRounds), hemiBoost: !this.gfx.on.env && this.vm.quality !== 'low' ? 1.4 : 1 });
     }
     const m = this.g.dayMix; this.cycle3d.update(dt, m); this.glow?.update(this.g.paused ? 0 : dt, visualNightness(m.u)); this.baseLamps?.update(visualNightness(m.u));
     const dark = m.n > 0.45;
@@ -3838,8 +3847,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const u of this.g.units) {
       if (!u.alive || u.garrison || u.possessedBy < 0 || (u === me && !this.spec) || (u.manual ? u.manual.lamp === false : u.lampOff)) continue;
       const veh = !!u.data.vehicle, a = veh ? this.unitVeh.get(u)?.ang ?? 0 : this.yaws.get(u)?.a ?? u.manual?.aim ?? 0, f = veh ? 2 : 0.72, x = u.x * S, z = u.y * S;
-      if (u.data.tiers[0].launcher) { const p = this.akEnd(u); L.push({ x: p.x, y: p.y, z: p.z, yaw: a, big: false }); continue; }
-      L.push({ x: x + Math.cos(a) * f, y: (u.data.flies ? this.airOf(u) : standH(this.g.map, u.x, u.y)) + (veh ? 1 : 1.36), z: z + Math.sin(a) * f, yaw: a, big: veh });
+      if (u.data.tiers[0].launcher) { const p = this.akEnd(u); L.push({ id: u.uid, x: p.x, y: p.y, z: p.z, yaw: a, big: false }); continue; }
+      L.push({ id: u.uid, x: x + Math.cos(a) * f, y: (u.data.flies ? this.airOf(u) : standH(this.g.map, u.x, u.y)) + (veh ? 1 : 1.36), z: z + Math.sin(a) * f, yaw: a, big: veh });
     }
     const d = this.ray.ray.direction, ground = d.y < -0.03 ? 1.7 / -d.y : 99;
     this.lamps.update(this.g.paused ? 0 : dt, this.spec || !me.alive || this.isBug || (!this.isWar && this.g.dayMix.n < 0.45) ? 0 : this.isTower ? LAMP.tower : 1, Math.min(this.wall?.dist ?? 99, ground), L.length && !(this.g.overrun?.fog?.any && this.g.dayMix.n < 0.45) ? L : Possess.noLamps); // (t291: by day their beams would only blind you in the fog)
@@ -4351,7 +4360,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   /** Leave first person: release the entity back to its AI and restore the 2D view. */
   exit(msg?: string, hard = false) {
-    if (!this.alive || cur !== this && cur) return; const keep = !hard && this.keeps; this.ads = false; this.ground(false); this.g.footRule = null;
+    if (!this.alive || cur !== this && cur) return; const keep = !hard && this.keeps; this.ads = false; this.ground(false); this.g.footRule = null; this.g.fxTap = null;
     if (this.engOn) { this.engOn = false; this.g.fpAudio?.engine(false, 0, false); }
     this.g.fpAudio?.ambient?.(null, 0); this.g.fpAudio?.listener?.(null);
     cancelAnimationFrame(this.raf); this.build?.dispose(); this.build = null; this.towerMenu?.dispose(); this.towerMenu = null; clearTimeout(this.helpT);

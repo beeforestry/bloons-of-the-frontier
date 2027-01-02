@@ -96,7 +96,7 @@ with sync_playwright() as p:
             pg.set_viewport_size({'width': w, 'height': h}); time.sleep(1); box = pg.evaluate(BOX); check(box['w'] >= 44 and box['in'] and not box['hit'], f'phone {w}x{h}: the flashlight button is big enough and covers nothing: {box}')
         tap = lambda: pg.touchscreen.tap(box['l'] + box['w'] / 2, box['t'] + box['w'] / 2); LIT = "(on) => __possess.cur.lamps.stats.on === on && document.getElementById('ps-tlamp').classList.contains('on') === on"
         tap(); check(bool(until(pg, f"({LIT})(false)", 8000)), 'phone: tapping it switches the light off'); tap(); check(bool(until(pg, f"({LIT})(true)", 8000)), 'phone: and on again'); b.close()
-        b, pg = launch(); survival(pg, 'day', '0'); pg.keyboard.press('l'); time.sleep(0.5); check(pg.evaluate("() => !__possess.cur.lamps && !document.getElementById('ps-lamp') && !document.getElementById('ps-tlamp')"), 'by day nobody carries one'); b.close()
+        b, pg = launch(); survival(pg, 'day', '0'); pg.keyboard.press('l'); time.sleep(0.5); check(pg.evaluate("() => { const c = __possess.cur, shown = (id) => !!document.getElementById(id)?.checkVisibility(); return !(c.lamps?.spot.intensity > 0.01) && !shown('ps-lamp') && !shown('ps-tlamp'); }"), 'by day nobody has one lit'); b.close()
 
     if 'guest' in PARTS: # two real players online: what the guest sees of the host's light
         ARC = "const A = CanvasRenderingContext2D.prototype.arc; window.__arcs = []; CanvasRenderingContext2D.prototype.arc = function (x, y, r, a, b) { if (Math.abs((b - a) - .72) < .001) window.__arcs.push(+((a + b) / 2).toFixed(2)); return A.apply(this, arguments); };"
