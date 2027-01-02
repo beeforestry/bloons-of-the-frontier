@@ -31,8 +31,8 @@ export type PoolLook = 'fire' | 'honey';
 
 /** How fast a glaive's flight turns (rad/s). */
 export const BOOM_TURN = 3.1;
-// Scratch results of contact(); consumed before the next call.
-let d0 = 0, d1 = 0, enterT = 0, impactT = 0;
+// Scratch results; consumed before the next call.
+let d0 = 0, d1 = 0, impactT = 0;
 
 /** Parameters along the line A + t D that lie inside a disk. */
 function disk(ax: number, ay: number, dx: number, dy: number, cx: number, cy: number, r: number): boolean {
@@ -56,14 +56,14 @@ function contact(ax: number, ay: number, dx: number, dy: number, e: Enemy, r: nu
   if (qx * qx + qy * qy > r * r) return false;
   if (A === 0) {
     if (live) { const f = Math.hypot(ax - sx, ay - sy); if (f < live[0] || f > live[1]) return false; }
-    enterT = impactT = 0; return true;
+    impactT = 0; return true;
   }
   const near = (fx * dx + fy * dy) / A;
   const px = -fx + dx * near, py = -fy + dy * near;
   const w = Math.sqrt(Math.max(0, r * r - (px * px + py * py)) / A);
   let lo = Math.max(0, near - w), hi = Math.min(1, near + w);
   if (lo > hi) { lo = hi = t; }
-  if (!live) { enterT = lo; impactT = t; return true; }
+  if (!live) { impactT = t; return true; }
   if (live[0] > live[1] || !disk(ax, ay, dx, dy, sx, sy, live[1])) return false;
   lo = Math.max(lo, d0); hi = Math.min(hi, d1);
   if (lo > hi) return false;
@@ -75,7 +75,6 @@ function contact(ax: number, ay: number, dx: number, dy: number, e: Enemy, r: nu
   }
   const left = leftEnd >= lo, right = rightStart <= hi;
   if (!left && !right) return false;
-  enterT = left ? lo : rightStart;
   if (left && t <= leftEnd) impactT = Math.max(lo, t);
   else if (right && t >= rightStart) impactT = Math.min(hi, t);
   else if (!left) impactT = rightStart;
