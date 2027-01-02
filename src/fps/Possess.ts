@@ -56,7 +56,7 @@ import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { Enemy } from '../entities/Enemy';
 import { gearLocker } from './gear';
-import { OV_UNITS, OV_GEAR, ovMonster, ovUnit, ovStation, SURV, BOSS_REGEN, THROW, RISEN, risenCd } from '../overrun/data';
+import { OV_UNITS, OV_GEAR, OV_STATIONS, ovMonster, ovUnit, ovStation, SURV, BOSS_REGEN, THROW, RISEN, risenCd } from '../overrun/data';
 import { Lobs3d, ROCK_K } from './lobs3d';
 import type { Lob } from '../overrun/powers';
 import { clubPose, giantArms, giantBend, giantCut, giantHand, giantPose } from './giant';
@@ -4282,6 +4282,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     c.fillStyle = '#7fd3ff'; for (const u of g.units) if (u.alive && !u.garrison) c.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
     for (const e of g.enemies) if (e.alive && !e.data.mirror && !buried(e) && (!e.veil || this.isBug || (g.overrun?.fog?.on && (e.x - this.obj.x) ** 2 + (e.y - this.obj.y) ** 2 <= e.veil))) { /* t270: you have to look for that one; t286: and for whoever is in the Beekeeper's smoke; t291: or too far off in the fog */ c.fillStyle = e.data.boss ? '#c070ff' : '#ff4a3a'; c.fillRect(e.x * k - 1.5, e.y * k - 1.5, e.data.boss ? 5 : 3, e.data.boss ? 5 : 3); }
     c.fillStyle = '#ff7ae6'; for (const e of g.allies) if (e.alive) c.fillRect(e.x * k - 1.5, e.y * k - 1.5, 3, 3);
+    for (const s of (g.overrun as unknown as Overrun | null)?.stations ?? []) { const st = OV_STATIONS.find((q) => q.id === s.id); if (!st) continue; c.fillStyle = st.color; c.strokeStyle = '#071626'; c.lineWidth = 1; c.beginPath(); c.arc(s.x * k, s.y * k, 3, 0, 7); c.fill(); c.stroke(); } // t302: where to buy
     const gs = (g.overrun as unknown as Overrun | null)?.stations.find((s) => s.id === OV_GEAR.id); if (gs) { c.fillStyle = OV_GEAR.color; c.strokeStyle = '#071626'; c.lineWidth = 1; c.beginPath(); c.rect(gs.x * k - 3.5, gs.y * k - 3.5, 7, 7); c.fill(); c.stroke(); }
     // t143: the supply drop (pulsing) and the Hive Brute
     const ovx = g.overrun as unknown as { drop?: { x: number; y: number } | null; brute?: Enemy | null } | null;

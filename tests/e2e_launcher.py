@@ -10,7 +10,7 @@ args = parser.parse_args()
 if not args.url:
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *_): pass
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=root/'dist'))
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=__import__('os').environ.get('DIST') or root/'dist'))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{server.server_port}/'
 else:
@@ -50,7 +50,7 @@ with sync_playwright() as p:
         shot(pg, f'defense-{w}')
         pg.click('#menu-back')
         pg.click('#menu-survival')
-        check(all(pg.is_visible('#'+i) for i in ('ov-rounds','ov-hive','ov-solo','mp-host')), f'{w} all survival routes')
+        check(all(pg.is_visible('#'+i) for i in ('ov-solo','mp-host')) and not pg.query_selector('#ov-hive, #ov-rounds'), f'{w} one survival game, alone or online')
         check(not pg.is_visible('#diffs') and not pg.is_visible('#modes'), f'{w} TD controls hidden')
         check(pg.locator('#ov-map option').count() == 2, f'{w} survival map choices preserved')
         shot(pg, f'survival-{w}')
@@ -74,7 +74,7 @@ with sync_playwright() as p:
             pg.wait_for_selector('#menu-defense'); check(pg.is_visible('#menu-survival'), 'pause returns to launcher')
         check(not errors, f'{w} no uncaught JS errors: {errors}')
         ctx.close()
-    for button, mode in [('#menu-defense','solo'),('#ov-rounds','overrun'),('#ov-hive','overrun'),('#ov-solo','overrun')]:
+    for button, mode in [('#menu-defense','solo'),('#ov-solo','overrun')]:
         pg=browser.new_page(viewport={'width':1100,'height':800})
         pg.add_init_script("localStorage.setItem('bof.tutorialDone','1')")
         pg.goto(url); pg.wait_for_function('window.__lobby')
@@ -89,8 +89,11 @@ with sync_playwright() as p:
             pg.wait_for_selector('#ov-screen:not([hidden])', timeout=20000)
             check(pg.is_visible('#ov-screen'), f'{button} reaches class selection')
             variant = pg.evaluate('({breakwater: !!window.__overrun.ov.rounds, hive: window.__overrun.ov.hiveRounds})')
-            check(variant == dict(breakwater=button=='#ov-rounds', hive=button=='#ov-hive'), f'{button} correct survival variant: {variant}')
+            check(variant == dict(breakwater=False, hive=False), f'{button} correct survival variant: {variant}')
         pg.close()
+    pg=browser.new_page(); pg.goto(url+'?mission=last-signal&map=tropical')  # t302: links to the old mission open Overrun
+    pg.wait_for_function('window.__overrun && window.__game.g',timeout=60000)
+    check(pg.evaluate("!__overrun.ov.rounds && __overrun.ov.endless && __game.g.map.id == 'tropical'"), 'an old mission link opens Overrun on its map'); pg.close()
     pg=browser.new_page(); pg.goto(url+'?map=tropical')
     pg.wait_for_function('window.__game && window.__game.g',timeout=60000)
     check(pg.evaluate("window.__game.g.map.id")=='tropical', 'legacy direct map URL works')

@@ -250,7 +250,7 @@ export const OV_STATIONS: OvStation[] = [
   { id: 'quickhand', kind: 'perk', name: 'Quickhand Brew', icon: '⚡', color: '#3cb4e0', cost: 2000, blurb: '+35% fire rate', dx: 230, dy: -110 },
   { id: 'fleetfoot', kind: 'perk', name: 'Fleetfoot Fizz', icon: '👟', color: '#6fe05a', cost: 1500, blurb: '+25% move speed', dx: -200, dy: 170 },
   { id: 'secondwind', kind: 'perk', name: 'Second Wind', icon: '❤', color: '#ff9ad5', cost: 1500, blurb: 'Get back up once when you go down', dx: 210, dy: 180 },
-  { id: 'forge', kind: 'forge', name: 'Weapon Forge', icon: '🔥', color: '#ffb02e', cost: 5000, blurb: 'Reforge your weapon: ×1.8 damage (second forge ×2.6, 9000)', dx: 0, dy: -260 },
+  { id: 'forge', kind: 'forge', name: 'Weapon Forge', icon: '🔥', color: '#ffb02e', cost: 5000, blurb: 'Reforge your weapon: ×1.8 damage (a second forge: ×2.6)', dx: 0, dy: -260 },
   { id: 'cache', kind: 'cache', name: 'Hive Cache', icon: '🎁', color: '#b07cff', cost: 950, blurb: 'Random: a perk, Fury (×2 damage 45 s), a heal + points, or a dud', dx: 0, dy: 250 },
 ];
 /** t224: near the start in every survival mode: change character (free, as often as you like). */
@@ -339,6 +339,7 @@ export const SURV = {
   bruteHp: 9, bruteScale: 1.7, bruteBite: 1.8, brutePts: 400, bruteFrom: 2,
   /** t217: the Weaver hunts on its own: how far into the match it comes, Hive Rounds: every so many rounds, its health × */
 /** t237: a timed match's bosses: [share of the match gone, how many] */ bossAt: [[0.18, 1], [0.36, 1], [0.52, 1], [0.68, 2], [0.84, 1]] as [number, number][], /** t237: a boss's health: x this at the start, + this over a match, + this per extra survivor */ bossHp: 0.6, bossHpProg: 1, bossHpMate: 0.3, /** most bosses that come together */ bossMax: 5,
+  /** t302: what the buy stations cost here, as a share of their round-based price */ stationK: 0.25,
   /** boons: Fury length (s), airstrike radius (m) and damage */
   furyDur: 30, strikeM: 22, strikeDmg: 900,
 } as const;

@@ -145,15 +145,15 @@ async function boot() {
   setupFriends({ join: (r) => lob.joinFriend(r), canJoin: () => lob.idle, room: () => (lob.net ? lob.code : '') }, side);
   const q = qs.get('map'), again = qs.has('room') ? null : takeAgain(); // t212: "Play again" on a survival end screen
   startMenu(!!again || !!q || qs.has('room') || qs.has('mission') || qs.has('friend')); // t277
-  if (again) { const map = resolveMapId(again.map); start(map, 'medium', false, undefined, undefined, { ...again, map }); return; }
+  if (again) { const map = resolveMapId(again.map); start(map, 'medium', false, undefined, undefined, { ...again, map, minutes: again.minutes || OV_DEFAULT_MIN, hiveRounds: false }); return; }
   if (qs.get('mission') === 'last-signal' && !qs.has('room')) {
     const map = resolveMapId(q ?? 'morro');
-    start(map, 'medium', false, undefined, undefined, { map, rounds: true, minutes: 0, bots: 0, time: asTime(qs.get('time')) });
+    start(map, 'medium', false, undefined, undefined, { map, minutes: OV_DEFAULT_MIN, bots: 1, time: asTime(qs.get('time')) });
   } else if (q && !qs.has('room')) start(resolveMapId(q), diff);
 }
 
 /** t227: how a mode is called in the friends list */
-const modeName = (s: { mode: string; matchMin: number }, solo = false) => (s.mode === 'versus' ? '1v1 Versus' : s.mode === 'overrun' ? (s.matchMin === 0 ? 'Hive Rounds' : 'Overrun') : solo ? 'Tower Defense' : 'Co-Op Defense');
+const modeName = (s: { mode: string; matchMin: number }, solo = false) => (s.mode === 'versus' ? '1v1 Versus' : s.mode === 'overrun' ? 'Overrun' : solo ? 'Tower Defense' : 'Co-Op Defense');
 /** tower defense alone: the picked time of day */
 let soloTime: DayTime = 'day';
 let spritesReady: Promise<void> = Promise.resolve();
@@ -186,7 +186,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
   // Multiplayer: host-authoritative sync (single player never creates it)
   const sync = mp ? new Sync(g, mp.net, mp.settings, mp.players, mp.localPid, mp.resume) : null;
   const ov = ovMode ? new Overrun(g, mp
-    ? { minutes: mp.settings.matchMin ?? OV_DEFAULT_MIN, bots: mp.settings.ovBots ?? 0, hive: mp.settings.ovHive ?? 0, humans: mp.players.map((p) => p.pid), localPid: mp.localPid }
+    ? { minutes: mp.settings.matchMin || OV_DEFAULT_MIN, bots: mp.settings.ovBots ?? 0, hive: mp.settings.ovHive ?? 0, humans: mp.players.map((p) => p.pid), localPid: mp.localPid }
     : { rounds: ovs!.rounds, hiveRounds: ovs!.hiveRounds, minutes: ovs!.minutes, bots: ovs!.bots, hive: ovs!.hive, humans: [0], localPid: 0 }) : null;
   if (ov && !mp) g.waves.start = () => false;
   const canvas = document.getElementById('game') as HTMLCanvasElement;
