@@ -597,3 +597,195 @@ export class M2mBugManager {
     const attackHold = attacking ? 0.45 : (v ? Math.max(0, v.attackHold - (paused ? 0 : dt)) : 0);
     const wantLower = speed > 0.25 ? spec.moveClip : spec.idleClip;
     const wantUpper = attackHold > 0 ? spec.attackClip : wantLower;
+
+    let bucketKey: string;
+    let phaseFrac: number;
+    if (wantLower === spec.moveClip) {
+      if (attackHold > 0) {
+        const slot = e.uid & 1;
+        bucketKey = 'walk_atk_' + slot;
+        phaseFrac = slot * 0.5;
+      } else {
+        const slot = e.uid & 3;
+        bucketKey = 'walk_' + slot;
+        phaseFrac = slot * 0.25;
+      }
+    } else {
+      bucketKey = attackHold > 0 ? 'idle_atk_0' : 'idle_0';
+      phaseFrac = 0;
+    }
+
+    const bucket = this.getOrCreateBucket(id, bucketKey, wantLower, wantUpper, phaseFrac, tpl, bank);
+    bucket.usedThisFrame = true;
+
+    if (!v) {
+      v = this.acquireVisual(id, spec, tpl, bank, bucket);
+      v.lastX = pos.x;
+      v.lastZ = pos.z;
+      this.active.set(e, v);
+    } else if (v.bucketKey !== bucketKey) {
+      v.mesh.skeleton = bucket.skeleton;
+      v.bucketKey = bucketKey;
+      v.lower = bucket.lower;
+      v.upper = bucket.upper;
+    }
+
+    v.attackHold = attackHold;
+    v.lastSeenFrame = this.frame;
+    v.yOffset = bucket.yOffset;
+    v.dist = Math.sqrt(d2);
+
+    v.mesh.visible = true;
+    v.mesh.position.set(pos.x, pos.y + bucket.yOffset * scale.y, pos.z);
+    v.mesh.quaternion.copy(quat);
+    v.mesh.scale.copy(scale);
+    v.material.color.setHex(colorHex);
+
+    this.activeThisFrame++;
+    return true;
+  }
+
+  private spawnDeath(v: BugVisual): void {
+    const spec = BUG_RIG_SPECS[v.id];
+    const bank = spec ? bankReady.get(spec.rig) : undefined;
+    const tpl = tplReady.get(v.id);
+    const deathClip = spec && bank ? bank.fullClips.get(spec.deathClip) : undefined;
+    if (!spec || !bank || !tpl || !deathClip) return;
+
+    const root = new THREE.Group();
+    root.position.copy(v.mesh.position);
+    root.quaternion.copy(v.mesh.quaternion);
+    root.scale.copy(v.mesh.scale);
+
+    const { armature, bones } = cloneBoneHierarchy(bank.templateRoot);
+    armature.rotation.y = Math.PI / 2;
+    armature.scale.copy(tpl.armScale);
+    armature.position.copy(tpl.armOffset);
+    root.add(armature);
+
+    const material = tpl.material.clone();
+    material.color.copy(v.material.color);
+    const mesh = new THREE.SkinnedMesh(tpl.geometry, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = true;
+    const skel = new THREE.Skeleton(bones, tpl.boneInverses.map((m) => m.clone()));
+    mesh.bind(skel, IDENTITY);
+    root.add(mesh);
+
+    const mixer = new THREE.AnimationMixer(armature);
+    const act = mixer.clipAction(deathClip);
+    act.setLoop(THREE.LoopOnce, 1);
+    act.clampWhenFinished = true;
+    act.play();
+
+    this.scene.add(root);
+    this.dying.push({
+      id: v.id,
+      root,
+      material,
+      mixer,
+      elapsed: 0,
+      duration: Math.max(0.6, deathClip.duration) + 0.6,
+    });
+  }
+
+  endFrame(dt: number, paused: boolean, hasCustomDeath: (id: string) => boolean): void {
+    const step = paused ? 0 : Math.min(0.05, Math.max(0, dt));
+
+    // Advance only shared buckets that actually had at least one visible bug this frame
+    let activeMixers = 0;
+    for (const b of this.buckets.values()) {
+      if (!b.usedThisFrame) continue;
+      activeMixers++;
+      if (step > 0) b.mixer.update(step);
+      b.armature.updateMatrixWorld(true);
+      let minY = Infinity;
+      for (const bone of b.bones) {
+        if (bone.name === 'root') continue;
+        bone.getWorldPosition(TMP_WP);
+        if (TMP_WP.y < minY) minY = TMP_WP.y;
+      }
+      if (Number.isFinite(minY) && Number.isFinite(b.refMinY)) {
+        b.yOffset = Math.max(-0.12, Math.min(0.12, b.refMinY - minY));
+      }
+    }
+    this.activeMixersLast = activeMixers;
+
+    // Release visuals not seen this frame; play M2M death clip only for species without t292 BugFalls3d
+    for (const [e, v] of this.active) {
+      if (v.lastSeenFrame === this.frame) continue;
+      this.active.delete(e);
+      if (!e.alive && !hasCustomDeath(v.id)) {
+        this.spawnDeath(v);
+      }
+      v.mesh.visible = false;
+      let list = this.pool.get(v.id);
+      if (!list) { list = []; this.pool.set(v.id, list); }
+      list.push(v);
+    }
+
+    // Advance dying bugs
+    for (let i = this.dying.length - 1; i >= 0; i--) {
+      const d = this.dying[i];
+      if (!paused) {
+        d.elapsed += step;
+        if (step > 0) d.mixer.update(step);
+      }
+      if (d.elapsed >= d.duration) {
+        d.root.removeFromParent();
+        d.material.dispose();
+        this.dying.splice(i, 1);
+      }
+    }
+  }
+
+  stats(): M2mBugDiag {
+    const loadedRigs = Array.from(bankReady.keys());
+    const clipsByRig: Record<string, string[]> = {};
+    for (const [r, b] of bankReady) clipsByRig[r] = b.clipNames.slice();
+    const activeBugs = Array.from(this.active.values()).map((v) => ({
+      enemyId: v.id,
+      rig: v.rig,
+      bones: v.bones,
+      lower: v.lower,
+      upper: v.upper,
+      yOffset: +v.yOffset.toFixed(4),
+      dist: +v.dist.toFixed(2),
+    }));
+    return {
+      loadedRigs,
+      clipsByRig,
+      activeCount: activeBugs.length,
+      activeMixers: this.activeMixersLast,
+      maxBugs: this.maxBugs,
+      nearDist: M2M_BUG_NEAR,
+      dyingCount: this.dying.length,
+      activeBugs,
+    };
+  }
+
+  dispose(): void {
+    for (const v of this.active.values()) {
+      v.mesh.removeFromParent();
+      v.material.dispose();
+    }
+    this.active.clear();
+    for (const list of this.pool.values()) {
+      for (const v of list) {
+        v.mesh.removeFromParent();
+        v.material.dispose();
+      }
+    }
+    this.pool.clear();
+    for (const b of this.buckets.values()) {
+      b.skeleton.dispose();
+    }
+    this.buckets.clear();
+    for (const d of this.dying) {
+      d.root.removeFromParent();
+      d.material.dispose();
+    }
+    this.dying.length = 0;
+  }
+}
