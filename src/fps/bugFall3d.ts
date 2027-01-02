@@ -74,7 +74,8 @@ export function bugBeat3d(fx: Vfx3D, id: string, b: BugBeat, s: { x: number; y: 
   const { x, y, z, r } = s, R = Math.random;
   if (b.k === 'thud') { for (let i = 0, N = fx.many(7); i < N; i++) { const a = (i / N) * 6.283 + R() * 0.6, v = 1 + r; fx.emit('smoke', { x: x + Math.cos(a) * r * 0.5, y: y + 0.1, z: z + Math.sin(a) * r * 0.5, vx: Math.cos(a) * v, vy: 0.4, vz: Math.sin(a) * v, life: 0.6 + R() * 0.5, s0: 0.15 + r * 0.15, s1: 0.5 + r * 0.5, a: 0.4, drag: 2.4, ...(wet ? { r: 0.87, g: 0.95, b: 1 } : { r: 0.66, g: 0.57, b: 0.42 }) }); } }
   else if (b.k === 'goo') {
-    const c = id === 'brood' ? [0.88, 0.62, 0.14] : [0.85, 0.4, 0.1]; burst(x, y + r * 0.5, z, id === 'brood' ? 0xe0a52c : 0xd8681c, Math.ceil(12 * b.r), 1.2);
+    const c = id === 'brood' ? [0.88, 0.62, 0.14] : id === 'mender' ? [0.2, 0.9, 0.34] : [0.85, 0.4, 0.1]; burst(x, y + r * 0.5, z, id === 'brood' ? 0xe0a52c : id === 'mender' ? 0x4dff86 : 0xd8681c, Math.ceil(12 * b.r), 1.2);
     for (let i = 0, N = fx.many(34 * b.r); i < N; i++) { const a = R() * 6.283, v = (0.8 + R() * 1.8) * r, h = 2 + R() * 2.6, k = 0.7 + R() * 0.4; fx.emit('drop', { x, y: y + r * 0.5, z, vx: Math.cos(a) * v, vy: h, vz: Math.sin(a) * v, life: h / 5, s0: 0.05 + R() * 0.1, s1: 0.04, grav: 11, r: c[0] * k, g: c[1] * k, b: c[2] * k, a: 0.95 }); }
-  } else { burst(x, y + r * 0.5, z, 0x9ff4ff, Math.ceil(12 * b.r), 1.4); burst(x, y + r * 0.6, z, 0xffffff, 4, 1.8); }
+  } else if (b.k === 'smoke') { for (let i = 0, N = fx.many(16); i < N; i++) { const a = R() * 6.283, v = 0.4 + R() * 0.8; fx.emit('smoke', { x: x + Math.cos(a) * 0.3, y: y + 0.3, z: z + Math.sin(a) * 0.3, vx: Math.cos(a) * v, vy: 0.5 + R() * 0.8, vz: Math.sin(a) * v, life: 1.4 + R() * 1.4, s0: 0.3, s1: 1.5 + R(), a: 0.34, drag: 1.4, r: 0.8, g: 0.78, b: 0.72 }); } }
+  else { const c = id === 'rift_lancer' ? 0xb98aff : 0x9ff4ff; burst(x, y + r * 0.5, z, c, Math.ceil(12 * b.r), 1.4); burst(x, y + r * 0.6, z, 0xffffff, 4, 1.8); }
 }
