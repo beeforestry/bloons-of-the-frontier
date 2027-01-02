@@ -18,7 +18,7 @@ import { FP_PERKS, Mag, perkCost, perkWhy } from '../fps/perks';
 import { SWINGS } from '../data/melee';
 import { BOW } from '../data/arms';
 const STAB_M = SWINGS.stab.reach - 0.8;
-import { BOT_RICH, BOT_TOWERS, DOWN, OV_GATES, OV_SHOP, ovStation, gateMid, ovUnit } from './data';
+import { SURV, BOT_RICH, BOT_TOWERS, DOWN, OV_GATES, OV_SHOP, ovStation, gateMid, ovUnit } from './data';
 
 export const BOT = {
   /** seconds between decisions; seconds to notice a new target (min, extra); aim swing (rad/s) */
@@ -30,7 +30,7 @@ export const BOT = {
   /** keep this far (m) from the nearest bug, healthy / badly hurt; "badly hurt" is under this share of health */
   keep: 7, keepHurt: 15, hurt: 0.35,
   /** how far (m) it lets the team get, and how far it goes for a supply drop / a shop */
-  leash: 11, dropM: 60, shopM: 115,
+  leash: 11, dropM: 60, /** t302: seconds a crate is left to the people nearer to it */ dropWait: 10, shopM: 115, strayM: 35,
   /** the longest walk (m) to a shop: any time / one bot at a time, while the rest hold */
   walkM: 130, tripM: 270,
   /** ★ it keeps in its pocket after opening a gate, and from which round on it opens them */
@@ -327,7 +327,7 @@ export class Brain {
     const lead = this.leader(u);
     if (hurt && close < this.px(BOT.keepHurt)) return { kind: 'back', at: lead };
     const d = ov.drop;
-    if (d && !this.skip('drop') && D(d, u) < this.px(BOT.dropM) && !ov.survivors().some((o) => o !== p && o.unit?.alive && D(o.unit, d) < D(u, d) * (o.bot ? 1 : 1.3))) return { kind: 'drop', at: d, id: 'drop' };
+    if (d && !this.skip('drop') && D(d, u) < this.px(BOT.dropM) && !ov.survivors().some((o) => o !== p && o.unit?.alive && (o.bot || d.t > SURV.dropLife - BOT.dropWait) && D(o.unit, d) < D(u, d) * (o.bot ? 1 : 1.3))) return { kind: 'drop', at: d, id: 'drop' };
     const calm = close > this.px(this.goal?.kind === 'station' ? 5 : 12); // halfway there it doesn't turn back for the odd bug
     if (!ov.rounds && (calm || ov.restT > 0) && (ov.hiveRounds || p.towers >= BOT.line)) { const s = this.station(u); if (s) return s; }
     if (calm) { const t = this.upgradable(u); if (t) return { kind: 'upgrade', at: t, tower: t }; }
@@ -352,7 +352,7 @@ export class Brain {
       const st = ovStation(id)!, s = ov.stations.find((x) => x.id === id); if (!s) continue;
       const c = ov.stationCost(p, st); if (!isFinite(c)) continue;
       const at = spot(id, s); if (!at) { shut = true; continue; }
-      if (this.skip(id) || D(at, u) >= this.px(BOT.shopM)) continue;
+      if (this.skip(id) || D(at, u) >= this.px(BOT.shopM) || (!ov.hiveRounds && this.lead && D(at, this.lead) > this.px(BOT.strayM))) continue; // t302: without breathers between rounds it shops near the team
       if (p.points >= c) return { kind: 'station', at, id };
       if (CORE.includes(id)) return null; // saves up for the two that matter most
     }
