@@ -1,7 +1,9 @@
 // t295 ambient occlusion without drawing the sea twice. So that no contact shadow shows through smoke or a shield in front of it, the library draws
 // everything see-through two more times each frame, into two full-size pictures of their own: on these maps that was the whole sea, every frame, for
 // nothing (it hides what is under it, so it takes the occlusion like solid ground does). Here only what really floats in front is drawn, once, and
-// not at all while there is no such thing in view.
+// not at all while there is no such thing in view. (Clouds, spray and the like are marked `treatAsOpaque`, the library's own word for "leave it out".)
+// It also cures a slip: the library hid things for its extra pictures, but a THREE.LOD shows its level again when drawn, so what stood in one counted as
+// glass and never got a contact shadow (the doorway of Isla de Cabras' fort).
 import * as THREE from 'three';
 import type { N8AOPass } from 'n8ao';
 

@@ -951,7 +951,7 @@ export class Possess {
     gr.addColorStop(0, 'rgba(255,255,250,1)'); gr.addColorStop(0.07, 'rgba(255,252,236,1)'); gr.addColorStop(0.22, 'rgba(255,224,170,0.5)'); gr.addColorStop(1, 'rgba(255,205,150,0)');
     x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
     const sg = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
-    sg.position.copy(this.sunDir).multiplyScalar(330); sg.scale.setScalar(150); sg.name = 'sunglow'; sky.add(sg);
+    sg.position.copy(this.sunDir).multiplyScalar(330); sg.scale.setScalar(150); sg.name = 'sunglow'; sg.userData.treatAsOpaque = true; sky.add(sg);
     if (this.g.map.id === 'morro' || this.isCabras) { this.clouds = cloudDome(this.sunDir, this.vm.quality, lk); sky.add(this.clouds); }
     scene.add(sky); this.sky = sky;
     // two rings of low-poly hills beyond the map edge, pre-hazed toward the horizon colour (fog-free so they stay visible)

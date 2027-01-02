@@ -67,7 +67,7 @@ export function cloudDome(sunDir: THREE.Vector3, quality: 'high' | 'medium' | 'l
     },
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(345, 40, 20), mat);
-  m.name = 'clouds'; m.renderOrder = -1; m.frustumCulled = false;
+  m.name = 'clouds'; m.userData.treatAsOpaque = true; /* (aoThrift.ts: no contact shadow up there) */ m.renderOrder = -1; m.frustumCulled = false;
   m.userData.tick = (dt: number) => { mat.uniforms.uTime.value += dt; };
   m.userData.time = () => mat.uniforms.uTime.value as number;
   m.userData.setLow = () => { mat.uniforms.uOct.value = 3; };
