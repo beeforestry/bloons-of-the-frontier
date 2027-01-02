@@ -1017,6 +1017,14 @@ away from every place a camera can be, and gives far boulders their light mesh; 
 at the survival start, High: El Morro 2.56 M -> 1.54 M, Isla de Cabras 4.88 M -> 3.31 M. `npx tsx tests/unseen_unit.ts` looks at a town from 1,700
 random places and must see the same wall, and the same spot of its paint, every time.
 
+### Lighter scenery (t290)
+What is beside you, behind you or a few pixels big costs next to nothing now; the picture stays as it was.
+- **Packed by the view** (`src/fps/viewCull.ts`): boulders, far plants and shore rocks are instanced, so all of them used to be worked through wherever they stood. The full list stays aside (`ViewSource`) and only what the camera, or the sea's mirror, can see is handed over, again when the view has turned 4 degrees. Things that throw shadows are left alone.
+- **Grass** around you is a small disk and 12 slices, each drawn only when in view. **The sea** is 16 tiles, without the squares under solid land.
+- **Distant ground** (`src/fps/groundLod.ts`): blocks of 2 m whose height, slope and paint lie in one plane become one square from 55 m on, and in the sea's mirror at any distance. Borders keep every corner, so no crack can open. Only the draw sees it: walking, shots and craters keep the full ground, and a piece with a crater or tunnel in it is always drawn in full.
+- **Distant bushes and boulders** have two lighter shapes (`src/fps/floraFar.ts`), from 32 to 45 m and from 75 to 110 m.
+- To compare: `?vcull=0` and `?glod=0` switch the first and third off. Test: `npm run test:scenery`.
+
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
 - **Who**: whatever has a voice in `BRASS` (`src/game/casings.ts`): rifles, SMGs, the AK-47 (lacquered steel), chainguns and roof gunners, the Marksman Scout, flak guns and tank cannons. Darts, plants, beams, rails, rockets and muskets leave nothing. A new gun gets its cases with its sound (`game/voices.ts`); where it throws them from is one line in `UNIT` or `TOWER`.
