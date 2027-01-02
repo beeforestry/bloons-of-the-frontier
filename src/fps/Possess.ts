@@ -26,7 +26,7 @@ import { smokeSoon } from '../render/billow';
 import { seen } from '../systems/TargetingSystem';
 import { Shells3d } from './shell3d';
 import { UPLINK } from '../overrun/uplink';
-import { CORE, Rift3d, TROOPER, poseTrooper, riftTrooper, trooperParts, type RiftFx, type Trooper } from './rift3d';
+import { CORE, Rift3d, TROOPER, poseTrooper, lancerHere, riftTrooper, stripTrooper, trooperParts, type RiftFx, type Trooper } from './rift3d';
 import { RescueVisual, type RescueRun } from './rescue';
 import { MissionHud } from './missionHud';
 import { installExhibits, installGaritas, upgrade, meadow, chiringas } from './Coastal';
@@ -42,7 +42,7 @@ import { applyControls, controls, moveZone, place, saveControls, tapButton, thum
 import './perks.css'; // survival perks UI (kept out of perks.ts so the sim can load in node tests)
 import './hud.css'; // HUD polish layer (glass panels, health number, prompts)
 import type { FpSfxName, Game, Listener3d } from '../game/Game';
-import { unitVoice } from '../game/voices';
+import { pitchOf, unitVoice } from '../game/voices';
 import { MANUAL_BONUS, MANUAL_KIT } from '../game/Game';
 import { FLIGHT, ROCKET, unitById, unitLook } from '../data/units';
 import { SCALE } from '../core/scale';
@@ -193,6 +193,8 @@ import { CombatFeel } from './viewmodelAnim';
 import { Sparks, MuzzleSmoke } from './impactFx';
 import { SpaceProbe } from '../audio/space';
 import { musicButton } from '../audio/music';
+import { BODY, HEAD, LEGS, LEG_L, LEG_R, LIMB_BIT, LIMB_ZONE, MAN_BODY, PART_HEAD, PART_LIMB, crawling, limbOfHip, type Pt, type Zone } from '../game/limbs';
+import { Limbs3d, armSide, markParts, pieceOf, without, type Own } from './limbs3d';
 import { WEAPON_FEEL, ENEMY_FEEL, recoilProfile, spring, ease, type Spring } from './weaponFeel';
 
 const SH_R = 22; // t51: half-size (m) of the sun's shadow box
@@ -244,6 +246,10 @@ const HIT_C = new THREE.Color(0xff3a2a); // enemy hit flash
 /** t131: the same limit going down: wall faces are walls both ways (you can't drop off a bastion past a closed gate) */
 /** t177 weakspots: at/below this fraction of the drawn height = legs. The critical spot is the glowing mark on a limb (weakLimb.ts). */
 export const WEAK_LEGS = 0.36;
+/** t293: how much wider than it is a limb may be aimed at (m, and more with distance). */
+const LIMB_AIM = 0.05;
+/** What a stump of it looks like inside. */
+const goreOf = (id: string) => new THREE.Color(ICHOR[id] ?? 0x8a1414).multiplyScalar(0.3).lerp(new THREE.Color(0x5a0a08), 0.55).getHex();
 /** t177: native model heights (m) of the bug GLBs, for mobs whose set has not loaded yet. */
 const BUG_TOP: Record<string, number> = { scavenger: 0.72, hunter: 1.68, charger: 0.9, brood: 1.08, ironback: 0.87, warden: 0.81, mender: 0.92, armadillo: ARMA_TOP / 1.52, chupacabra: CHUPA_TOP / 1.44, apiarist: 2.03, bile_titan: 2.65, boss_weaver: 2.85, boss_worms: KING_TOP / 1.8, bramble: 2.6, vine_wall: 2.4, rift_lancer: 2.2 / 1.2 };
 export { CLIMB };
@@ -483,13 +489,75 @@ export class Possess {
   physInfo() { return this.phys ? { ready: this.phys.ready, engine: 'jolt', statics: this.phys.statics, bodies: this.phys.count, ragdolls: this.deathParts?.stats.physical ?? 0, debris: this.deathParts?.stats.physical ?? 0 } : null; }
   /** t206: projectiles, beams, tracers and blasts (src/fps/shots.ts) */
   shotFx!: ShotFx; /** reel (a) Effects: instanced fire / smoke / sparks / arcs / shockwaves */ vfx!: Vfx3D; private ring!: THREE.Mesh;
-  private dummy = new THREE.Object3D(); private tmpC = new THREE.Color(); private raf = 0; private last = 0; private alive = true;
+  private tmpV = new THREE.Vector3(); private tmpV2 = new THREE.Vector3(); private dummy = new THREE.Object3D(); private tmpC = new THREE.Color(); private raf = 0; private last = 0; private alive = true;
   private el: Record<string, HTMLElement> = {}; private mini!: HTMLCanvasElement; private miniImg = new Image(); private miniT = 0;
   /** t203: this frame's weak spot (world) of every ground mob, on one of its limbs */
   private weakAt = new Map<Enemy, THREE.Vector3>(); private bossLimbs = new Map<string, Limb[]>();
   private markLimb(e: Enemy, limbs: Limb[] | undefined, m: THREE.Matrix4, ph: number, step = 0, gait = 1, slope?: [number, number]) {
-    if (!limbs?.length) return; let v = this.weakAt.get(e); if (!v) this.weakAt.set(e, v = new THREE.Vector3());
-    limbPoint(limbs[e.uid % limbs.length], ph, e.legsBroken, v, step, gait, slope); const arm = this.bossModels.get(e)?.userData.arm as THREE.Vector4 | undefined; if (arm) giantBend(v, arm); v.applyMatrix4(m);
+    if (!limbs?.length) return; const at = this.sacOn(e, limbs); if (at < 0) { this.weakAt.delete(e); return; } let v = this.weakAt.get(e); if (!v) this.weakAt.set(e, v = new THREE.Vector3());
+    limbPoint(limbs[at], ph, e.lame, v, step, gait, slope); const arm = this.bossModels.get(e)?.userData.arm as THREE.Vector4 | undefined; if (arm) giantBend(v, arm); v.applyMatrix4(m);
+  }
+  /** t293: who has lost what, where their limbs are in the world (limbs3d.ts). */
+  private limb3 = new Limbs3d(); private down3 = new WeakMap<Enemy, number>();
+  /** The knee its sac sits on, as an index of `limbs`: the other one once that leg is gone; -1 = neither is left. */
+  private sacOn(e: Enemy, limbs: Limb[]): number { const n = limbs.length, a = e.uid % n, off = (i: number) => { const l = this.sacLimb(e, limbs[i]); return l >= 0 && !!(e.gone & LIMB_BIT[l]); }; return !off(a) ? a : n > 1 && !off((a + 1) % n) ? (a + 1) % n : -1; }
+  /** Which of its limbs (arm left, arm right, legs left, legs right) that knee belongs to. */
+  private sacLimb(e: Enemy, l: Limb): number { const B = BODY[e.data.id]; if (!B) return -1; if (l.rig) return l.leg === 0 ? 3 : 2; return l.hip && B.limbs[2].length ? limbOfHip(B, l.hip.x, l.hip.z) : l.p.z < 0 ? 2 : 3; }
+  private sacZone(e: Enemy): Zone {
+    const limbs = this.enemySets.get(e.data.id)?.limbs ?? this.bossLimbs.get(e.data.id), id = e.data.id; if (e.data.roller || e.data.prowler) return e.uid % 2 === (e.gone & (e.uid % 2 ? LEG_R : LEG_L) ? 1 : 0) ? 'core2' : 'core3';
+    if (id === RIFT.troop || id === 'bramble' || id === 'boss_weaver' || !limbs?.length) return 'core'; const i = this.sacOn(e, limbs), l = i < 0 ? -1 : this.sacLimb(e, limbs[i]); return l < 0 ? 'core' : (`core${l}` as Zone);
+  }
+  /** Legs gone on one side: it leans and drags itself; on both: belly to the ground, pulling and wriggling. */
+  private crawl(o: THREE.Object3D, e: Enemy, k: number, ph: number, biped: boolean, top: number) {
+    const both = e.lame || crawling(e.gone), now = (this.down3.get(e) ?? 0) + Math.min(0.1, this.frameDt) * 5, K = Math.min(1, now), q = K * K * (3 - 2 * K); this.down3.set(e, Math.min(1, now)); const B = BODY[e.data.id], t = this.g.time, side = e.gone & LEG_L ? -1 : 1;
+    if (e.lame) { o.position.y -= 0.08 * k; o.rotation.x += 0.1; o.rotation.z += Math.sin(ph * 0.5 + e.uid) * 0.09; return; }
+    if (!biped) {
+      if (both) { o.position.y -= (B?.drop ?? 0.15) * k * q; o.rotation.z += (0.05 + 0.09 * Math.sin(ph * 0.7 + e.uid)) * q; o.rotation.y += 0.16 * Math.sin(ph * 0.7 + 1.2) * q; o.rotation.x += 0.08 * Math.sin(t * 5 + e.uid) * q; }
+      else { o.position.y -= (B?.drop ?? 0.15) * 0.55 * k * q; o.rotation.x += side * (0.2 + 0.07 * Math.sin(ph)) * q; o.rotation.y += side * 0.12 * q; }
+    } else if (both && e.data.id === RIFT.troop) { o.rotation.z -= 0.5 * q; o.rotation.x += 0.12 * Math.sin(ph * 0.7) * q; o.position.y -= 0.72 * k * q; // he drags himself along upright: he won't let go of the lance
+    } else if (both) { const a = 1.3 * q, c = Math.cos(o.rotation.y), s = Math.sin(o.rotation.y), back = top * 0.62 * k * q; o.rotation.z -= a; o.rotation.x += 0.1 * Math.sin(ph * 0.7) * q; o.rotation.y += 0.14 * Math.sin(ph * 0.7 + 1) * q; o.position.x -= c * back; o.position.z += s * back; o.position.y += 0.02 * k * q; }
+    else { o.rotation.x += side * (0.16 + 0.06 * Math.sin(ph)) * q; o.rotation.z -= 0.12 * q; o.position.y += Math.abs(Math.sin(ph)) * 0.05 * k * q; }
+  }
+  /** The two with bones of their own: the sac on a knee he still has, and his limbs. */
+  private boneLimbs(e: Enemy, a: { bone(e: Enemy, n: 'shinL' | 'shinR', out: THREE.Vector3): THREE.Vector3 | null; own(e: Enemy): Own | null }, at: THREE.Vector3) {
+    if (crawling(e.gone)) this.weakAt.delete(e); else if (a.bone(e, this.sacZone(e) === 'core3' ? 'shinR' : 'shinL', at)) this.weakAt.set(e, at); const o = a.own(e); if (o) this.limb3.own(e, o); else this.limb3.drop(e);
+  }
+  /** Where a boss's head and arms are; what the ones built of joints have lost is folded away. */
+  private bossLimbs3(e: Enemy, m: THREE.Group, id: string) {
+    const B = BODY[id]; if (!B) return; if (B.byLine) { m.updateMatrixWorld(true); const c = m.children[0] ?? m, arm = m.userData.arm as THREE.Vector4 | undefined; this.limb3.put(e, c.matrixWorld, B, 1, arm && ((v) => void giantBend(v, arm))); return; }
+    const n = m.userData.nodes as Record<string, THREE.Object3D> | undefined; if (!n?.head) return; const own: Own = { head: null, body: [], limbs: [[], [], [], []] }, k = m.scale.x, at = (o: THREE.Object3D | undefined, r: number, y = 0): Pt => { const v = this.tmpV.set(0, y, 0); (o ?? n.body).localToWorld(v); return [v.x, v.y, v.z, r * k]; };
+    for (const i of [0, 1]) { const f = n['fore' + i]; if (!f) continue; const s = armSide(f), off = !!(e.gone & LIMB_BIT[s]); f.scale.setScalar(off ? 1e-3 : 1); }
+    m.updateMatrixWorld(true); const weave = id === 'boss_weaver'; own.head = at(n.head, weave ? 0.3 : 0.62, weave ? 0.25 : 0.1); own.body = weave ? [at(n.body, 0.32), at(n.head, 0.2, -0.1)] : [];
+    for (const i of [0, 1]) { const f = n['fore' + i]; if (f) own.limbs[armSide(f)] = [at(n['arm' + i], 0.14), at(f, 0.13), at(n['hand' + i], 0.17)]; } this.limb3.own(e, own);
+  }
+  /** Something came off `e`: it flies, and it bleeds. */
+  private limbOff(e: Enemy, bits: number) {
+    const c = this.camera.position, x = e.x * S, z = e.y * S; if ((x - c.x) ** 2 + (z - c.z) ** 2 > 90 * 90) return; const gh = standH(this.g.map, e.x, e.y), col = ICHOR[e.data.id] ?? 0x8a1414, h = this.limb3.matrix(e), at = this.tmpV2;
+    for (let i = 0; i < 4; i++) {
+      if (!(bits & LIMB_BIT[i])) continue; const arm = i < 2; if (!this.limb3.spot(e, LIMB_ZONE[i], at)) at.set(x, gh + 0.5, z); const px = at.x, py = at.y, pz = at.z; this.bleed(px, py, pz, col, 1, e.data.boss ? 2 : 1); this.g.noise('h_limb', e.x, e.y, { k: e.data.boss ? 0.8 : 0.45, rate: e.data.boss ? 0.75 : pitchOf(e.data), lift: 0.6 });
+      const dx = px - x, dz = pz - z, L = Math.hypot(dx, dz) || 1, toss = (g: THREE.BufferGeometry | null, mat: THREE.Material, m: THREE.Matrix4, k = 1) => { if (g) this.deathParts.toss(g, mat, m, dx / L, dz / L, gh, k, e.data.boss ? 1.5 : 1); };
+      const own = e.data.roller ? this.armas.piece(e, i) : e.data.prowler ? this.chupas.piece(e, i) : null, set = this.enemySets.get(e.data.id), boss = this.bossModels.get(e);
+      if (own) toss(own.geo, own.mat, own.at); else if (!h) continue; else if (set && !e.data.boss) { for (const im of set.parts) toss(pieceOf(im.geometry, PART_LIMB + i), im.material as THREE.Material, h.m, arm || set.biped ? 1 : e.data.heavy || e.data.id === 'hunter' ? 2 : 3); }
+      else if (boss) { const src = boss.userData.src as THREE.BufferGeometry | undefined; if (src) { const mat = (boss.userData.trooper as { eye: THREE.Material }).eye; toss(pieceOf(src, PART_LIMB + i), mat, h.m); } else boss.traverse((o) => { const q = o as THREE.Mesh; if (q.isMesh && q.geometry.userData.parts) toss(pieceOf(q.geometry, PART_LIMB + i), Array.isArray(q.material) ? q.material[0] : q.material, q.matrixWorld); }); }
+    }
+  }
+  /** What it leaves on the ground behind it while it still moves. */
+  private bled = new WeakMap<Enemy, { x: number; z: number }>();
+  private trail(e: Enemy, dt: number) {
+    const x = e.x * S, z = e.y * S, c = this.camera.position; if ((x - c.x) ** 2 + (z - c.z) ** 2 > 40 * 40) return; const col = ICHOR[e.data.id] ?? 0x8a1414, w = this.bled.get(e); if (!w) { this.bled.set(e, { x, z }); return; }
+    if ((x - w.x) ** 2 + (z - w.z) ** 2 > 0.5) { w.x = x; w.z = z; if (!this.g.isWaterAt(e.x, e.y)) this.vfx.mark('splash', x, standH(this.g.map, e.x, e.y), z, 0.16, crawling(e.gone) ? 0.42 : 0.24, 7, 0.55, col); }
+    if (Math.random() < dt * 2.5) { const at = this.limb3.spot(e, LIMB_ZONE[LIMB_BIT.findIndex((b) => e.gone & b)] ?? 'body', this.tmpV2); if (at) this.burst(at.x, at.y, at.z, col, 1, 0.5); }
+  }
+  /** A gush of what it has for blood. */
+  private bleed(x: number, y: number, z: number, col: number, up: number, k = 1) {
+    this.burst(x, y, z, col, Math.round(7 * k), 0.3 * k); const c = this.tmpC.setHex(col), R = Math.random; for (let i = 0, N = this.vfx.many(16 * k); i < N; i++) { const a = R() * 6.283, v = (0.6 + R() * 2) * k, h = (1 + R() * 2.4) * up; this.vfx.emit('drop', { x, y, z, vx: Math.cos(a) * v, vy: h, vz: Math.sin(a) * v, life: 0.5 + R() * 0.5, s0: 0.05 + R() * 0.08 * k, s1: 0.03, grav: 10, r: c.r * 0.8, g: c.g * 0.8, b: c.b * 0.8, a: 0.95 }); }
+    const X = x / S, Y = z / S; if (!this.g.isWaterAt(X, Y)) this.vfx.mark('splash', x, standH(this.g.map, X, Y), z, 0.25 * k, 0.75 * k, 9, 0.7, col);
+  }
+  /** A head goes: bits of it, a cloud, and a fountain from the neck. */
+  private headBurst(d: DeathEvent, x: number, z: number) {
+    let e: Enemy | null = null; for (const q of this.limb3.all()) if (q.uid === d.uid) { e = q; break; } const gh = standH(this.g.map, d.x, d.y), col = ICHOR[d.id] ?? 0x8a1414, data = ENEMIES[d.id], big = d.boss ? 2 : data.heavy ? 1.3 : 1, at = this.tmpV2; if (!e || !this.limb3.spot(e, 'head', at)) at.set(x + Math.cos(d.ang) * 0.5, gh + 0.8, z + Math.sin(d.ang) * 0.5);
+    const px = at.x, py = at.y, pz = at.z; this.weakStats.heads++; this.bleed(px, py, pz, col, 1.5, 1.6 * big); const mist = this.tmpC.setHex(col).clone(); for (let i = 0, N = this.vfx.many(7); i < N; i++) { const a = Math.random() * 6.283; this.vfx.emit('smoke', { x: px, y: py, z: pz, vx: Math.cos(a) * 1.3 + d.dx, vy: 0.9, vz: Math.sin(a) * 1.3 + d.dy, life: 0.35 + Math.random() * 0.3, s0: 0.15 * big, s1: 0.65 * big, a: 0.5, drag: 3, r: mist.r * 0.6, g: mist.g * 0.6, b: mist.b * 0.6 }); }
+    this.g.noise('h_head', d.x, d.y, { k: d.boss ? 1 : 0.7, rate: d.boss ? 0.75 : 1, lift: py - gh }); const h = e && this.limb3.matrix(e), set = this.enemySets.get(d.id); if (h && set) for (const im of set.parts) { const g = pieceOf(im.geometry, PART_HEAD); if (g) this.deathParts.toss(g, im.material as THREE.Material, h.m, d.dx, d.dy, gh, 4, 1.8, 3); }
   }
   /** aim tolerance around the weak spot (m): grows with the mob and a little with distance; wider on touch */
   /** t235: a pink halo turning over whatever a Charmcap turned, so you can tell a friendly boss from the real thing. */
@@ -509,9 +577,9 @@ export class Possess {
   /** t177 weakspots: glowing limb markers (one instanced sac per ground mob) + feedback state. */
   private weakCore!: THREE.InstancedMesh; private weakLegs!: THREE.InstancedMesh; private weakSeen = new WeakMap<Enemy, { seq: number; broken: boolean }>();
   private wsCall: HTMLElement | null = null; private wsCallT = 0;
-  readonly weakStats = { crits: 0, legHits: 0, breaks: 0, zone: '' as string };
+  readonly weakStats = { crits: 0, heads: 0, legHits: 0, armHits: 0, breaks: 0, arms: 0, zone: '' as string };
   /** t177: weakspot zone under the crosshair this frame. */
-  aimZone: 'head' | 'body' | 'legs' | undefined;
+  aimZone: Zone | undefined;
   private ray = new THREE.Raycaster(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3s = new THREE.Vector3();
 
   /** t237: what you are now (the world stays; this can change) */
@@ -1316,9 +1384,9 @@ export class Possess {
       try {
         if (isBossType(id)) {
           if (isSolid(glb)) await this.firstMet(id, 12000 + 2500 * bosses++); if (!this.alive) return;
-          const tpl = await loadGlbClone(glb); if (!this.alive) return; if (id !== 'boss_weaver') seat(tpl); /* t257: the Weaver is built of joints; seated, her arms, legs and head stayed behind when she moved */ if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); });
+          const tpl = await loadGlbClone(glb); if (!this.alive) return; if (id !== 'boss_weaver') seat(tpl); /* t257: the Weaver is built of joints; seated, her arms, legs and head stayed behind when she moved */ if (id === 'boss_dreadnought') tpl.traverse((q) => { if (q instanceof THREE.Mesh) giantCut(q.geometry); }); if (BODY[id]?.byLine) tpl.traverse((q) => { if (q instanceof THREE.Mesh) markParts(q.geometry, id); }); // t293
           this.bossTpl.set(id, tpl); tpl.updateMatrixWorld(true);
-          if (FAR_LOD_ON && this.vm.quality === 'high' && !this.bossFar.has(id)) { this.bossFar.set(id, null); const key = glb.startsWith('solid/') ? glb.slice(6) : ''; if (key) void lightBossGeometries(key, seat, id === 'boss_dreadnought').then((gs) => { if (gs) this.bossFar.set(id, gs); }); else if (id === 'moab') { const ms: THREE.Mesh[] = []; tpl.traverse((q) => { if ((q as THREE.Mesh).isMesh) ms.push(q as THREE.Mesh); }); void Promise.all(ms.map((q) => simplifyGeometry(q.geometry, 0.45))).then((gs) => { if (gs.every((g) => g)) this.bossFar.set(id, gs as THREE.BufferGeometry[]); }); } } // P2
+          if (FAR_LOD_ON && this.vm.quality === 'high' && !this.bossFar.has(id)) { this.bossFar.set(id, null); const key = glb.startsWith('solid/') ? glb.slice(6) : ''; if (key) void lightBossGeometries(key, seat, id === 'boss_dreadnought').then((gs) => { if (gs && BODY[id]?.byLine) for (const q of gs) markParts(q, id); if (gs) this.bossFar.set(id, gs); }); else if (id === 'moab') { const ms: THREE.Mesh[] = []; tpl.traverse((q) => { if ((q as THREE.Mesh).isMesh) ms.push(q as THREE.Mesh); }); void Promise.all(ms.map((q) => simplifyGeometry(q.geometry, 0.45))).then((gs) => { if (gs.every((g) => g)) this.bossFar.set(id, gs as THREE.BufferGeometry[]); }); } } // P2
           { const ps: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []; tpl.traverse((q) => { if (q instanceof THREE.Mesh) ps.push({ geometry: q.geometry, matrix: q.matrixWorld.clone() }); }); this.bossLimbs.set(id, findLimbs(ps)); }
         } else {
           const sk = this.undead ? UNDEAD[id] : undefined; // t133: El Morro at night: the hive comes as the Hollow Garrison
@@ -1329,6 +1397,7 @@ export class Possess {
           const ud = sk ? undeadParts(raw, sk) : null, parts = ud ? ud.parts : raw;
           const cap = glb.startsWith('bloon_') ? 200 : 300;
           const gait = sk ? 'biped' : WALK_GLB[glb];
+          for (const p of parts) markParts(p.geometry, id, !!sk); // t293
           const near = this.enemyParts(parts, cap, gait, made && gait === 'biped', id === 'hunter' && !sk ? 2 : undefined);
           let eyes: THREE.InstancedMesh | undefined;
           if (ud) { eyes = new THREE.InstancedMesh(ud.eyes, eyeMaterial(), cap); eyes.count = 0; eyes.frustumCulled = false; this.scene.add(eyes); }
@@ -1336,9 +1405,10 @@ export class Possess {
           let far: { parts: THREE.InstancedMesh[]; n: number; atk?: THREE.InstancedBufferAttribute; gait?: THREE.InstancedBufferAttribute; step?: THREE.InstancedBufferAttribute; walk: THREE.InstancedBufferAttribute; cripple: THREE.InstancedBufferAttribute } | undefined;
           if (made && !weak && gait && !early) {
             const lo = await loadGlbParts(src + '@lo'); if (!this.alive) return;
-            const f = this.enemyParts(sk ? undeadParts(lo, sk).parts : lo, cap, gait, gait === 'biped', id === 'hunter' && !sk ? 2 : undefined); far = { parts: f.meshes, n: 0, atk: f.atk, walk: f.walk!, cripple: f.cripple!, gait: f.on, step: f.step };
+            const lp = sk ? undeadParts(lo, sk).parts : lo; for (const p of lp) markParts(p.geometry, id, !!sk); const f = this.enemyParts(lp, cap, gait, gait === 'biped', id === 'hunter' && !sk ? 2 : undefined); far = { parts: f.meshes, n: 0, atk: f.atk, walk: f.walk!, cripple: f.cripple!, gait: f.on, step: f.step };
           }
           { const old = this.enemySets.get(id); if (old) { this.dropMeshes(old.parts); if (old.eyes) this.dropMeshes([old.eyes]); if (old.far) this.dropMeshes(old.far.parts); } }
+          for (const im of [...near.meshes, ...(far?.parts ?? [])]) ((im.material as THREE.Material).userData.goreU as { value: THREE.Color } | undefined)?.value.setHex(goreOf(id));
           let bloonFar: { parts: THREE.InstancedMesh[]; n: number } | undefined;
           if (FAR_LOD_ON && glb.startsWith('bloon_') && glb !== 'bloon_moab' && this.vm.quality === 'high') { // P2: balloons far from the eye
             const parts: THREE.InstancedMesh[] = [];
@@ -1474,7 +1544,7 @@ export class Possess {
     let w = this.weaverV.get(e); if (!w) this.weaverV.set(e, w = { x: e.x, y: e.y, ph: 0, v: 0 });
     const v = Math.min(12, (Math.hypot(e.x - w.x, e.y - w.y) * S) / Math.max(1e-3, dt)); w.x = e.x; w.y = e.y; if (!this.g.paused && dt > 0) w.v += (v - w.v) * Math.min(1, dt * 6);
     const lg = this.eAnim.get(e)?.lunge ?? 0; poseBramble(m, { t: this.g.time + e.uid, go: Math.min(1, w.v / 5), bite: e.act ? 0 : Math.sin(Math.min(1, lg / ENEMY_FEEL.lungeDur) * Math.PI), whip: this.atk.now?.k === 'arms' ? brambleWhip(this.atk.now.p, this.atk.now.side, this.atk.now.coil) : undefined, toss: Math.sin(Math.min(1, Math.max(0, e.tossT) / 0.7) * Math.PI), cast: Math.sin(Math.min(1, Math.max(0, e.castT) / 0.55) * Math.PI) });
-    m.updateMatrixWorld(true); const hand = m.getObjectByName('hand0'); if (!hand) return; let at = this.weakAt.get(e); if (!at) this.weakAt.set(e, at = new THREE.Vector3()); hand.getWorldPosition(at);
+    m.updateMatrixWorld(true); const R0 = m.getObjectByName('fore0'), hand = m.getObjectByName(!R0 || !(e.gone & LIMB_BIT[armSide(R0)]) ? 'hand0' : !(e.gone & LIMB_BIT[1 - armSide(R0)]) ? 'hand1' : 'hand2'); if (!hand) return; let at = this.weakAt.get(e); if (!at) this.weakAt.set(e, at = new THREE.Vector3()); hand.getWorldPosition(at);
   }
   /** Where the silk leaves it: the left hand of its model, or chest height when that isn't drawn. */
   private webHand(e: Enemy, out: THREE.Vector3) {
@@ -1518,7 +1588,7 @@ export class Possess {
       if (gait) { // t108: own leg-warp materials per boss (phase uniform)
         const ms: THREE.Mesh[] = []; c.updateMatrixWorld(true); c.traverse((o) => { if ((o as THREE.Mesh).isMesh) ms.push(o as THREE.Mesh); });
         const box = walkBox(ms.map((x) => x.geometry.clone().applyMatrix4(x.matrixWorld))), us: { value: number }[] = [], bends: Bend[] = (m.userData.bends = []);
-        for (const x of ms) { const wm = walkMaterial(Array.isArray(x.material) ? x.material[0] : x.material, box, gait === 'biped'); x.material = wm; us.push(wm.userData.walkU); if (wm.userData.bend) bends.push(wm.userData.bend as Bend); if (e.data.id === 'boss_dreadnought') giantArms(wm, (m.userData.arm ??= new THREE.Vector4()) as THREE.Vector4); }
+        for (const x of ms) { const wm = walkMaterial(Array.isArray(x.material) ? x.material[0] : x.material, box, gait === 'biped'); x.material = wm; us.push(wm.userData.walkU); if (wm.userData.bend) bends.push(wm.userData.bend as Bend); if (wm.userData.goneU) { ((m.userData.gones ??= []) as { value: number }[]).push(wm.userData.goneU as { value: number }); (wm.userData.goreU as { value: THREE.Color }).value.setHex(goreOf(e.data.id)); } if (e.data.id === 'boss_dreadnought') giantArms(wm, (m.userData.arm ??= new THREE.Vector4()) as THREE.Vector4); }
         m.userData.walkU = us; m.userData.biped = gait === 'biped'; this.vm.walk.bosses++;
       }
       this.scene.add(m); this.bossModels.set(e, m); return m;
@@ -2809,7 +2879,7 @@ export class Possess {
     if (this.isTower) this.ray.ray.origin.addScaledVector(this.ray.ray.direction, this.specD); // t216: the crosshair line passes just over its head: everything behind that point is not in front of it
     const from = this.isTower ? this.ray.ray.origin.clone() : eye;
     const range = this.rangePx() * S * 1.3, hit = this.pick(range), { core, bt, bestHy } = hit; let best = hit.best;
-    const zone: 'head' | 'body' | 'legs' | undefined = best && this.weakColumn(best) ? (core === best ? 'head' : bestHy <= WEAK_LEGS && best.data.id !== 'bramble' && !best.data.mirror ? 'legs' : 'body') : undefined;
+    const zone: Zone | undefined = best && this.weakColumn(best) ? (core === best ? this.sacZone(best) : hit.part ?? (bestHy <= WEAK_LEGS && best.data.id !== 'bramble' && !best.data.mirror && !crawling(best.gone) ? 'legs' : 'body')) : undefined;
     this.aimZone = zone;
     const d = this.ray.ray.direction;
     // t137: the first wall along the crosshair: a bug behind it can't be picked, and the sim's hitscan stops there too
@@ -3220,6 +3290,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   private deathFx3d(d: DeathEvent, x: number, z: number) {
     const data = ENEMIES[d.id]; if (!data) return;
+    if ((d.gone ?? 0) & HEAD && !d.layer) this.headBurst(d, x, z); // t293
     if (this.fellNow.has(d.seq) && ownDeath(d)) { this.burst(x, (d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y)) + 0.6, z, BOSS_COL[d.id] ?? 0x8a3fd8, 12); return; } // t282: it goes down its own way (bossFall3d.ts)
     if (this.bugsDown.now.has(d.seq)) { this.burst(x, 0.6 + standH(this.g.map, d.x, d.y), z, d.cause === 'burn' ? 0xff7a2a : d.cause === 'shock' ? 0xfff27a : ICHOR[d.id], 9); return; } // t292: it goes down in one piece (bugFall3d.ts)
     if (this.fellNow.has(d.seq)) { this.burst(x, d.alt ?? enemyY({ data } as unknown as Enemy) + standH(this.g.map, d.x, d.y), z, ICHOR.gargoyle, 9); return; } // t267: it spins to the ground instead
@@ -3249,7 +3320,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (bloon) { D.position.set(x, y, z); D.rotation.set(0, d.uid * 1.7, 0); D.scale.setScalar((enemyR(fake) / 0.62) * 0.95); }
         else { D.position.set(x, gh, z); D.rotation.set(0, -d.ang, 0); D.scale.setScalar(d.id === RIFT.troop ? 1 : Math.max(0.6, data.radius * SZ * 1.6)); }
       }
-      D.updateMatrix();
+      D.updateMatrix(); if (d.gone) parts = parts.map((p) => ({ ...p, geometry: without(p.geometry, d.gone!) }));
       this.deathParts.spawn(parts, D.matrix, d.dx, d.dy, d.cause, d.boss, gh + 0.05);
     }
     if (bloon) {
@@ -3367,12 +3438,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       if (e.data.nest) { this.nestList.push(e); this.seen.set(e, { x, y, z, c: 0xffa53a }); continue; } // t251: drawn together after the loop
       if (e.ov.reinforcement || id === RIFT.troop) {
         const warden = e.ov.reinforcement === 'warden'; let model = this.bossModels.get(e);
+        if (model && !warden && !model.userData.src && lancerHere()) { this.scene.remove(model); this.bossModels.delete(e); model = undefined; } // t293: his own model is here now
         if (!model) { model = riftTrooper(warden); this.bossModels.set(e, model); this.scene.add(model); }
         const was = this.walkPh.get(e)?.ph, gait = this.walkPhase(e, 1, true), a = this.riftGo.get(e) ?? 0, go = a + ((was != null && gait - was > 1e-4 ? 1 : 0) - a) * Math.min(1, dt * 7); this.riftGo.set(e, go);
         this.enemyPose(model, e, x, gh, z, 1, gait, dt); model.position.y = Math.max(gh, model.position.y); // it came down from the sky, not up out of the ground
         const an = this.eAnim.get(e), stab = an && an.lunge > 0 ? Math.sin((1 - an.lunge / ENEMY_FEEL.lungeDur) * Math.PI) : 0; poseTrooper(model, gait, go, stab, Math.max(stab, e.ov.windup !== undefined ? 1 : 0, an?.fl ?? 0));
+        if (id === RIFT.troop) { if (e.gone & LEGS) this.crawl(model, e, 1, gait, true, 2.2); stripTrooper(model, e.gone); model.updateMatrixWorld(true); this.limb3.put(e, model.matrixWorld, BODY.rift_lancer); } // t293
         if (id === RIFT.troop) { const at = this.weakAt.get(e) ?? new THREE.Vector3(); model.updateMatrixWorld(true); at.set(CORE.x, CORE.y, 0).applyMatrix4(model.matrixWorld); this.weakAt.set(e, at); }
-        if (e.legsBroken) { model.position.y -= 0.12; model.rotation.z += 0.1; }
         this.seen.set(e, { x, y: gh + 1.2, z, c: warden ? 0x60c8dd : 0x8a5ad0 }); continue;
       }
       if (e.data.mirror) { // t270: drawn with the troops below: it is one of them to look at
@@ -3382,12 +3454,12 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
       if (e.data.roller) { // t269
         const yaw = e.roll ? e.roll.a : -this.armaTurn(e, dt), a = this.armas; a.pose(g, e, x, gh, z, yaw, g.paused ? 0 : dt, elemTint(e), tk); if (tk && !e.roll) this.atk.fx(e, x, gh, z, yaw, 1.5, 1.9, cam, e === me);
-        const at = this.weakAt.get(e) ?? new THREE.Vector3(); if (a.bone(e, e.uid % 2 ? 'shinR' : 'shinL', at)) this.weakAt.set(e, at); if (e.roll?.s === 'daze' && e.roll.crash && !this.g.reduceFlash && Math.random() < dt * 9) this.burst(x + Math.cos(yaw) * 0.5, gh + 2.1, z + Math.sin(yaw) * 0.5, 0xfff27a, 1, 0.6);
+        const at = this.weakAt.get(e) ?? new THREE.Vector3(); this.boneLimbs(e, a, at); if (e.roll?.s === 'daze' && e.roll.crash && !this.g.reduceFlash && Math.random() < dt * 9) this.burst(x + Math.cos(yaw) * 0.5, gh + 2.1, z + Math.sin(yaw) * 0.5, 0xfff27a, 1, 0.6);
         this.seen.set(e, { x, y: gh + 0.7, z, c: enemyCol(e) }); continue;
       }
       if (e.data.prowler) { // t289
         const yaw = -this.armaTurn(e, dt), a = this.chupas, mine = !this.third && e.chu?.s === 'drain' && e.chu.prey === this.obj ? Math.min(1, e.chu.t * 5) : 0; /* (at arm's length from your own eyes, or you would look into his throat) */ a.pose(g, e, x - Math.cos(yaw) * 0.8 * mine, gh - 0.05 * mine, z - Math.sin(yaw) * 0.8 * mine, yaw, g.paused ? 0 : dt, elemTint(e), tk, mine); if (tk && !e.chu) this.atk.fx(e, x, gh, z, yaw, 1.2, 1.5, cam, e === me);
-        const at = this.weakAt.get(e) ?? new THREE.Vector3(); if (a.bone(e, e.uid % 2 ? 'shinR' : 'shinL', at)) this.weakAt.set(e, at); if (e.chu?.s === 'drain' && !g.paused && Math.random() < dt * 14) this.burst(x + Math.cos(yaw) * 0.7, gh + 1.25, z + Math.sin(yaw) * 0.7, 0xb01820, 1, 0.5);
+        const at = this.weakAt.get(e) ?? new THREE.Vector3(); this.boneLimbs(e, a, at); if (e.chu?.s === 'drain' && !g.paused && Math.random() < dt * 14) this.burst(x + Math.cos(yaw) * 0.7, gh + 1.25, z + Math.sin(yaw) * 0.7, 0xb01820, 1, 0.5);
         this.seen.set(e, { x, y: gh + 0.7 + g.chupas.lift(e), z, c: enemyCol(e) }); continue;
       }
       if (id === 'worm_swarm') {
@@ -3424,6 +3496,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (glb === 'weaver') this.weaver(e, m, k, dt);
         if (glb === 'bramble') this.bramble(e, m, dt);
         if (glb) eg[id] = glb; if (glb && glb !== 'weaver' && glb !== 'bramble' && !CENTRED_GLB.has(glb)) { m.updateMatrix(); this.markLimb(e, this.bossLimbs.get(id), m.matrix, 0); }
+        if (m.userData.gones) for (const u of m.userData.gones as { value: number }[]) u.value = e.gone >> 1; if (glb) this.bossLimbs3(e, m, id); // t293
         if (glb && this.bossFar.get(id)) this.bossLod(e, m, id, x, z); // P2
         if (e.legsBroken) { // t177
           const cu = m.userData.crippleU as { value: number } | undefined; m.traverse((q) => { const mm = (q as THREE.Mesh).material as THREE.Material | undefined; const c2 = mm?.userData.crippleU as { value: number } | undefined; if (c2) c2.value = 1; }); void cu;
@@ -3448,14 +3521,15 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
           if (lod.walk) lod.walk.setX(lod.n, ph);
           if (lod.atk) setBend(lod.atk, lod.n, tk && tk.pose); if (tk) this.atk.fx(e, x, gh, z, e === me ? this.bodyAng : e.ang, (set.box?.x ?? 1) * k, (set.box?.h ?? 1) * k, cam, e === me); // t257
           if (wk) { lod.gait?.setX(lod.n, wk.g ?? 1); D.updateMatrix(); const q = hill = ownSlope(this.foot.of(e, x, z, 0.4 * k, this.camera.position, dt), D.matrix); lod.step?.setXYZW(lod.n, 0, wk.D ?? 0, q[0], 1 + q[1]); } // t284
-          if (lod.cripple) lod.cripple.setX(lod.n, e.legsBroken ? 1 : 0);
+          if (lod.atk && crawling(e.gone)) { const q = this.down3.get(e) ?? 0; lod.atk.setW(lod.n, lod.atk.getW(lod.n) - q * (set.biped ? 1.75 + 0.28 * Math.sin(ph * 0.7) : 0.2 + 0.3 * Math.sin(ph * 0.7))); } // t293: it pulls itself along with its arms
+          if (lod.cripple) lod.cripple.setX(lod.n, (e.lame ? 1 : 0) + (e.gone >> 1) * 2);
           far = lod === set ? null : set.far!;
-        if (e.legsBroken) { D.position.y -= 0.08 * k; D.rotation.x += 0.1; D.rotation.z += Math.sin(ph * 0.5 + e.uid) * 0.09; D.updateMatrix(); } // t177: sag + hobble
+        if (e.gone & LEGS || e.lame) { this.crawl(D, e, k, ph, !!set.biped, set.top ?? 1); D.updateMatrix(); } // t293
           this.seen.set(e, { x, y: gh + 0.5, z, c: enemyCol(e) });
         }
         D.updateMatrix(); if (id === 'warden' && (e.shield > 0 || this.shells3d)) { if (!this.shells3d) { this.shells3d = new Shells3d(this.scene); this.shells3d.begin(); } this.shells3d.put(e, D.matrix, D.scale.x, gh); } // t255
         const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if (hf > 0) this.tmpC.lerp(HIT_C, hf * ENEMY_FEEL.flinchTint); const dst = far ?? set; for (const im of dst.parts) { im.setMatrixAt(dst.n, D.matrix); im.setColorAt(dst.n, this.tmpC); }
-        if (e.data.family === 'bug') { const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g, hill); }
+        if (e.data.family === 'bug') { const B = set.skin ? MAN_BODY : BODY[id]; if (B) this.limb3.put(e, D.matrix, B, set.skin ? (set.top ?? 2) / 2 : 1); const w = set.skel ? this.walkPh.get(e) : undefined; this.markLimb(e, set.limbs, D.matrix, set.walk ? this.limbPh : 0, w?.D, w?.g, hill); }
         if (set.eyes) { const p = tk?.pose, B = set.box; if (p && B) { const c = Math.cos(p.front), s = Math.sin(p.front), y = 0.5 * B.h; D.matrix.multiply(ATKM.set(c, -s, 0, s * y + p.lean * B.x, s, c, 0, y - c * y, 0, 0, 1, 0, 0, 0, 0, 1)); } set.eyes.setMatrixAt(set.n + (set.far?.n ?? 0), D.matrix); } // t257: the eyes go with the head
         dst.n++; eg[id] = set.glb; continue;
       }
@@ -3803,7 +3877,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     for (const e of live) {
       if (e === this.obj) continue;
       const col = this.weakColumn(e);
-      if (col && n < 300 && !e.data.mirror) {
+      if (col && n < 300 && !e.data.mirror && (this.weakAt.has(e) || !e.gone)) { // (t293: the sac goes with the leg it sat on)
         const set = this.enemySets.get(e.data.id);
         const k = e.data.boss || e.data.id === 'bramble' ? bossK(e.data) : (set?.skin ? set.skin.scale : Math.max(0.6, e.data.radius * SZ * 1.6)) * (e.ov.brute ? SURV.bruteScale : 1);
         const at = this.weakAt.get(e);
@@ -3813,25 +3887,29 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         q.setFromAxisAngle(WEAK_UP, e.uid * 2.4 - e.ang); // t212: grown onto the limb: it turns with the body instead of spinning
         const beat = Math.sin(this.weakT * 5 + e.uid); m.compose(pos, q, sc.set(sz * (1 + beat * 0.05), sz * (1 - beat * 0.05), sz * (1 + beat * 0.05))); this.weakCore.setMatrixAt(n, m);
         this.weakCore.setColorAt(n, this.tmpC.setRGB(1, 1, 1).multiplyScalar(0.85 + 0.35 * Math.pow(0.5 + 0.5 * beat, 2))); n++;
-        if (e.legsBroken && nl < 300) { const kk = Math.max(0.6, k * (e.scaleMul || 1)); ml.compose(new THREE.Vector3(e.x * S, col.gy, e.y * S), q, sc.set(kk, 1, kk)); this.weakLegs.setMatrixAt(nl++, ml); }
+        if (e.lame && nl < 300) { const kk = Math.max(0.6, k * (e.scaleMul || 1)); ml.compose(new THREE.Vector3(e.x * S, col.gy, e.y * S), q, sc.set(kk, 1, kk)); this.weakLegs.setMatrixAt(nl++, ml); }
       }
       const seen = this.weakSeen.get(e);
+      const off = this.limb3.lost(e); if (off) this.limbOff(e, off); if (e.gone && !this.g.paused) this.trail(e, dt); // t293
       if (!seen) { this.weakSeen.set(e, { seq: e.wsSeq, broken: e.legsBroken }); continue; }
       if (e.wsSeq !== seen.seq) {
         seen.seq = e.wsSeq;
         const x = e.x * S, z = e.y * S;
-        if (e.wsKind === 'crit') {
-          this.weakStats.crits++;
-          const at = this.weakAt.get(e) ?? new THREE.Vector3(x, this.ey(e), z);
+        if (e.wsKind === 'crit' || e.wsKind === 'head') {
+          this.weakStats.crits++; const head = e.wsKind === 'head';
+          const at = (head ? this.limb3.spot(e, 'head', new THREE.Vector3()) : this.weakAt.get(e)) ?? new THREE.Vector3(x, this.ey(e), z);
           this.burst(at.x, at.y, at.z, 0xffd23a, 12, 0.7);
           this.sparks.burst(at.clone(), new THREE.Vector3(0, 1, 0), this.ray.ray.direction, this.vm.quality === 'low' ? 'low' : 'medium', this.g.reduceFlash);
           this.vfx.sparks(at, new THREE.Vector3(0, 1, 0), this.ray.ray.direction, this.g.reduceFlash ? 0.5 : 1);
-          this.weakMark('crit'); this.weakCall('CRITICAL!', '#ffd23a');
+          this.weakMark('crit'); this.weakCall(head ? 'HEADSHOT!' : 'CRITICAL!', '#ffd23a');
         } else if (e.wsKind === 'break') {
           this.weakStats.breaks++;
           this.burst(x, col ? col.gy + 0.15 : this.ey(e) - 0.3, z, 0xff8a2a, 18, 0.9); this.burst(x, col ? col.gy + 0.2 : this.ey(e) - 0.3, z, 0x6b3a1a, 8, 0.6);
           this.impacts.puff(new THREE.Vector3(x, (col?.gy ?? this.ey(e)) + 0.25, z), 0x8a5a2a, 0.8, 0.6, 0.5);
-          this.weakMark('break'); this.weakCall('LEGS BROKEN!', '#ff9a3a'); this.perkKit?.audio.play('crit');
+          this.weakMark('break'); this.weakCall(e.lame ? 'LEGS BROKEN!' : crawling(e.gone) ? 'IT CAN ONLY CRAWL!' : 'LEGS OFF!', '#ff9a3a'); this.perkKit?.audio.play('crit');
+        } else if (e.wsKind === 'armoff') {
+          this.weakStats.arms++; this.weakMark('break'); this.weakCall('ARM OFF!', '#ff9a3a'); this.perkKit?.audio.play('crit');
+        } else if (e.wsKind === 'arm') { this.weakStats.armHits++; const at = this.limb3.spot(e, e.limbs[0] >= 0 && !(e.gone & LIMB_BIT[0]) ? 'armL' : 'armR', this.tmpV2); if (at) this.burst(at.x, at.y, at.z, 0xffb35a, 4, 0.4);
         } else if (e.wsKind === 'legs') {
           this.weakStats.legHits++;
           this.burst(x, col ? col.gy + 0.15 : this.ey(e) - 0.3, z, 0xffb35a, 4, 0.4);
@@ -3839,7 +3917,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       }
       seen.broken = e.legsBroken;
     }
-    for (const e of this.weakAt.keys()) if (!live.has(e)) this.weakAt.delete(e);
+    for (const e of this.weakAt.keys()) if (!live.has(e)) this.weakAt.delete(e); this.limb3.sweep(live);
     this.weakLegs.count = nl; this.weakLegs.instanceMatrix.needsUpdate = true;
     this.weakCore.count = n; this.weakCore.instanceMatrix.needsUpdate = true; if (this.weakCore.instanceColor) this.weakCore.instanceColor.needsUpdate = true;
     if (this.wsCallT > 0 && !this.g.paused) { this.wsCallT -= dt; if (this.wsCallT <= 0 && this.wsCall) this.wsCall.style.opacity = '0'; }
@@ -4016,7 +4094,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
   }
   /** The enemy on the aim ray (this.ray), within `range` metres: exactly, else with a little aim assist. `core` = its weak spot. */
   private pick(range: number) {
-    let best: Enemy | null = null, core: Enemy | null = null, bt = Infinity, bestHy = 0;
+    let best: Enemy | null = null, core: Enemy | null = null, bt = Infinity, bestHy = 0, part: Zone | undefined;
     const ro = this.ray.ray.origin, rd = this.ray.ray.direction, hh = Math.hypot(rd.x, rd.z);
     // t209: aim assist, not an aimbot: only when nothing is under the crosshair, a second look a hair wider than the bodies (an angle, so
     // it doesn't grow into a net up close; a thumb gets more than a mouse). Anything further off is a miss.
@@ -4030,22 +4108,23 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const col = this.weakColumn(e), ws = col ? this.weakAt.get(e) : undefined;
       if (ws) { // t203: the weak spot is hit first, even on a leg that sticks out of the body capsule
         const t = (ws.x - ro.x) * rd.x + (ws.y - ro.y) * rd.y + (ws.z - ro.z) * rd.z, wr = this.weakR(e, t);
-        if (t > 0 && t <= range + r && t < bt && this.ray.ray.distanceSqToPoint(ws) < wr * wr) { bt = t; best = core = e; continue; }
+        if (t > 0 && t <= range + r && t < bt && this.ray.ray.distanceSqToPoint(ws) < wr * wr) { bt = t; best = core = e; part = undefined; continue; }
       }
+      if (col && this.ray.ray.distanceSqToPoint(c) < (Math.max(r * 1.8, col.h) + 0.6) ** 2) { const h = this.limb3.hit(e, ro, rd, (t) => (pass ? wide(t) : 0) + LIMB_AIM + t * 0.0035 * (this.touch ? 1.6 : 1)); if (h && h.t < range + r && h.t < bt - (h.loose ? 0.15 : 0)) { bt = h.t; best = e; core = null; part = h.zone === 'body' ? undefined : h.zone; bestHy = 1; continue; } } // t293: the head, an arm or a leg itself
       if (col && hh > 1e-4) {
         const t = ((e.x * S - ro.x) * rd.x + (e.y * S - ro.z) * rd.z) / (hh * hh);
         if (t <= 0 || t > range + r || t >= bt) continue;
         const px = ro.x + rd.x * t - e.x * S, pz = ro.z + rd.z * t - e.y * S, py = ro.y + rd.y * t;
         const cy = Math.max(col.y0, Math.min(col.y1, py)), dy = py - cy;
         const q = r + (pass ? wide(t) : 0);
-        if (px * px + pz * pz + dy * dy < q * q) { bt = t; best = e; bestHy = (Math.max(col.y0 - r * 0.3, Math.min(col.y1, py)) - col.gy) / col.h; }
+        if (px * px + pz * pz + dy * dy < q * q) { bt = t; best = e; core = null; part = undefined; bestHy = (Math.max(col.y0 - r * 0.3, Math.min(col.y1, py)) - col.gy) / col.h; }
         continue;
       }
       const t = c.clone().sub(this.ray.ray.origin).dot(this.ray.ray.direction);
       if (t <= 0 || t > range + r || t >= bt) continue;
       { const q = r + (pass ? wide(t) : 0); if (this.ray.ray.distanceSqToPoint(c) < q * q) { bt = t; best = e; } }
     }
-    return { best, core, bt, bestHy } as { best: Enemy | null; core: Enemy | null; bt: number; bestHy: number };
+    return { best, core, bt, bestHy, part } as { best: Enemy | null; core: Enemy | null; bt: number; bestHy: number; part?: Zone };
   }
   /** t258: the ground the Leviathan stands on: what is under its feet, evened out. */
   private leviAt = new WeakMap<Enemy, number>();
@@ -4091,7 +4170,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const py = ro.y + rd.y * t; off = Math.hypot(ro.x + rd.x * t - e.x * S, ro.z + rd.z * t - e.y * S);
         frac = (Math.max(col.y0 - 0.2, Math.min(col.y1, py)) - col.gy) / col.h;
       }
-      return { uid: e.uid, id: e.data.id, x: e.x, y: e.y, hp: +e.hp.toFixed(2), maxHp: e.maxHp, legHp: +e.legHp.toFixed(2), legMax: +e.legMax.toFixed(2), legsBroken: e.legsBroken, crippleK: e.crippleK, wsSeq: e.wsSeq, wsKind: e.wsKind, col: col ? { gy: +col.gy.toFixed(2), h: +col.h.toFixed(2) } : null, frac: frac == null ? null : +frac.toFixed(3), off: off == null ? null : +off.toFixed(2), dist: +t.toFixed(2) };
+      return { uid: e.uid, id: e.data.id, x: e.x, y: e.y, hp: +e.hp.toFixed(2), maxHp: e.maxHp, gone: e.gone, limbs: e.limbs.map((n) => +n.toFixed(2)), legsBroken: e.legsBroken, crippleK: e.crippleK, wsSeq: e.wsSeq, wsKind: e.wsKind, col: col ? { gy: +col.gy.toFixed(2), h: +col.h.toFixed(2) } : null, frac: frac == null ? null : +frac.toFixed(3), off: off == null ? null : +off.toFixed(2), dist: +t.toFixed(2) };
     });
     return { zone: this.aimZone ?? null, target: !!this.ctl.target, stats: { ...this.weakStats }, cores: this.weakCore?.count ?? 0, call: this.wsCall?.style.opacity === '1' ? this.wsCall.textContent : null, mobs };
   }
@@ -4100,6 +4179,8 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const e = this.g.enemies.find((q) => q.uid === uid && q.alive), v = e && this.weakAt.get(e); if (!e || !v) return null;
     this.aimAt(v.x / S, v.z / S, v.y); const c = this.weakColumn(e)!; return { frac: (v.y - c.gy) / c.h, off: Math.hypot(v.x - e.x * S, v.z - e.y * S), at: v.toArray(), limbs: (this.enemySets.get(e.data.id)?.limbs ?? this.bossLimbs.get(e.data.id) ?? []).length };
   }
+  /** t293 test hook: aim at a part of enemy uid. */
+  aimPart(uid: number, zone: Zone) { const e = this.g.enemies.find((q) => q.uid === uid && q.alive), v = e && this.limb3.spot(e, zone, new THREE.Vector3()); if (!v) return null; this.aimAt(v.x / S, v.z / S, v.y); return v.toArray(); }
   /** t177 test hook: aim at a body fraction (0 = feet, 1 = top) of enemy uid. */
   aimWeak(uid: number, frac: number) {
     const e = this.g.enemies.find((q) => q.uid === uid && q.alive); if (!e) return false;

@@ -29,7 +29,7 @@ export class Menders {
   /** 0..1: how far its glands have swollen. */
   swell(e: Enemy) { return e.mending ? Math.max(0, Math.min(1, 1 - e.mendT / MEND.wind)) : 0; }
   /** Worth a pulse: hurt, or a balloon short of a layer; not one that another Mender has just seen to. */
-  private needs(o: Enemy) { const d = o.data; return o.alive && !o.ally && !d.mender && !d.vine && !d.nest && !d.ship && !d.mirror && this.g.time - o.mendedAt > MEND.every * 0.9 && (o.hp < o.maxHp - 0.01 || o.canRegrow); }
+  private needs(o: Enemy) { const d = o.data; return o.alive && !o.ally && !d.mender && !d.vine && !d.nest && !d.ship && !d.mirror && this.g.time - o.mendedAt > MEND.every * 0.9 && (o.hp < o.maxHp - 0.01 || o.canRegrow || o.gone > 0); }
   private near(e: Enemy, o: { x: number; y: number }, r: number) { return (o.x - e.x) ** 2 + (o.y - e.y) ** 2 < r * r; }
   private patients(e: Enemy): (Enemy | Unit | Tower)[] {
     const g = this.g, r = this.reach(e);
@@ -48,9 +48,9 @@ export class Menders {
     const g = this.g, p: Pulse = { x: e.x, y: e.y, r: this.reach(e), at: g.time, from: e, ally: e.ally, hits: [] }; this.stats.pulses++;
     for (const o of this.patients(e)) {
       if (!('data' in o && 'hpMul' in o)) { const h = (o as Unit | Tower).health, n = h.max * ('cell' in o ? MEND.tower : MEND.troop); if (!g.isClient) h.heal(n); p.hits.push({ o: o as Unit | Tower, n, layer: false }); continue; }
-      const f = o as Enemy; f.mendedAt = g.time; const layer = f.canRegrow && f.hp >= f.maxHp - 0.01, big = f.data.boss || f.ov.brute;
+      const f = o as Enemy; f.mendedAt = g.time; const layer = f.canRegrow && f.hp >= f.maxHp - 0.01, limb = f.gone > 0 && f.hp >= f.maxHp - 0.01, big = f.data.boss || f.ov.brute;
       const n = layer ? 0 : Math.min(f.maxHp - f.hp, Math.max(1, f.maxHp * (f.turnedBy >= 0 ? Math.min(MEND.turned, f.data.boss ? MEND.boss : 1) : big ? MEND.boss : MEND.share)));
-      if (!g.isClient) { if (layer) { f.regrow(g); this.stats.layers++; } else { f.hp += n; this.stats.healed += n; } } p.hits.push({ o: f, n, layer });
+      if (!g.isClient) { if (limb) f.regrow1(); /* t293: whole again, it gets back what it lost, one at a time */ if (layer) { f.regrow(g); this.stats.layers++; } else { f.hp += n; this.stats.healed += n; } } p.hits.push({ o: f, n, layer });
     }
     this.pulses = this.pulses.filter((q) => g.time - q.at < MEND.show); this.pulses.push(p);
     let k = 0; for (const h of p.hits) if (h.n >= 1 && k++ < 6) g.fx({ kind: 'text', x: h.o.x, y: h.o.y - 26, text: `+${Math.round(h.n)}`, color: '#8dffb0', dur: 0.8 });

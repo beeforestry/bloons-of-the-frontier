@@ -75,7 +75,7 @@ export const BUG_MAX = { map: [90, 60, 36], near: 22, phone: 9 } as const;
 /** It falls in one piece. */
 export const fallsOver = (d: { id: string; layer?: boolean; cause?: string }) => d.id in BUG_FALL && !d.layer && d.cause !== 'boom' && d.cause !== 'ice';
 
-export interface BugFall { seq: number; uid: number; id: string; kind: BugFallKind; /** map px */ x: number; y: number; a: number; /** the way the last hit pushed it */ dx: number; dy: number; t: number; said: number; burn: boolean }
+export interface BugFall { seq: number; uid: number; id: string; kind: BugFallKind; /** map px */ x: number; y: number; a: number; /** the way the last hit pushed it */ dx: number; dy: number; t: number; said: number; burn: boolean; /** t293: what it died without */ gone: number }
 /** How far through the movement it is (the last of it once more, now and then: it twitches), how far it has slid (units of its model), and 1, then 0 as it goes. */
 export function bugAt(f: BugFall): { q: number; run: number; k: number } {
   const K = f.kind, u = min(1, f.t / K.move), after = f.t - K.move, kick = after > 0 ? max(0, 1 - abs(after - 0.35 - (f.uid % 5) * 0.06) / 0.1) + 0.7 * max(0, 1 - abs(after - 0.95 - (f.uid % 3) * 0.1) / 0.1) : 0, left = K.move + K.lie - f.t;
@@ -89,7 +89,7 @@ export class BugFalls {
     for (const d of deaths) {
       if (d.seq <= this.cur || !fallsOver(d) || (d.time != null && now - d.time > 0.75) || (near && !near(d))) continue;
       if (this.list.length >= room) { const old = this.list[0], left = old.kind.move + old.kind.lie - old.t; if (old.t < old.kind.move + 0.5) { this.stats.full++; continue; } if (left > BUG_GONE) old.t = old.kind.move + old.kind.lie - BUG_GONE; if (this.list.length >= room * 1.35) { this.stats.full++; continue; } } // the oldest makes room
-      const f: BugFall = { seq: d.seq, uid: abs(d.uid), id: d.id, kind: BUG_FALL[d.id], x: d.x, y: d.y, a: d.ang, dx: d.dx, dy: d.dy, t: 0, said: 0, burn: d.cause === 'burn' }; this.list.push(f); out.push(f); this.now.add(d.seq); this.stats.fell++;
+      const f: BugFall = { seq: d.seq, uid: abs(d.uid), id: d.id, kind: BUG_FALL[d.id], x: d.x, y: d.y, a: d.ang, dx: d.dx, dy: d.dy, t: 0, said: 0, burn: d.cause === 'burn', gone: d.gone ?? 0 }; this.list.push(f); out.push(f); this.now.add(d.seq); this.stats.fell++;
     }
     this.cur = seq; return out;
   }

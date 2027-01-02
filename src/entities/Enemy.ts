@@ -18,10 +18,10 @@ import { SMOKE } from '../overrun/data';
 import { deathVoice, pitchOf, roarVoice } from '../game/voices';
 import type { Game } from '../game/Game';
 import { KNOCK } from '../systems/Boosts';
+import { armK, ARMS, beheaded, BODY, crawling, HURT, legged, LEGS, LIMB_BIT, stray, zoneLimb } from '../game/limbs';
 
-/** t177 weakspots (first-person shots): the glowing spot on a limb (zone 'head') = critical hit; legs have their own integrity pool (fraction of max HP)
- *  and, once broken, the mob is crippled to `slow` of its speed (bosses `bossSlow`). Leg hits also deal `legDmg` to the body. */
-export const WEAK = { crit: 1.9, legDmg: 1.15, leg: 0.3, legHeavy: 0.36, legBoss: 0.42, slow: 0.45, bossSlow: 0.6 };
+/** t177 weakspots: what a mob's legs take, both sides together (share of its full health). t293: each side has half of it; what happens then is HURT, game/limbs.ts. */
+export const WEAK = { leg: 0.3, legHeavy: 0.36, legBoss: 0.42 };
 /** t248: player against player: how much of a bullet's shove a monster played by another person takes, and the fastest (m/s) shots can ever slide it:
  *  slower than the slowest monster walks, so it always gains ground under fire. AI monsters and the horde keep the full shove. */
 export const PVP_PUSH = { k: 0.4, capMps: 3.5 } as const;
@@ -162,16 +162,35 @@ export class Enemy {
   kbRes = 0;
   /** t176 bullet pushback velocity (map px/s, world axes) for free-roaming Overrun monsters; decays with damping. */
   pushX = 0; pushY = 0; pushRes = 0;
-  /** t177 weakspots: leg integrity left (-1 = untouched); 0 = legs broken (crippled: much slower, limping). */
-  legHp = -1;
-  legsBroken = false;
-  /** t177: last weakspot event for the first-person feedback (seq bumps on every weakspot hit). */
-  wsSeq = 0; wsKind: '' | 'crit' | 'legs' | 'break' = ''; wsDmg = 0;
+  /** t293: what it has lost (bits, game/limbs.ts), the host's word on every screen; what is left of each limb (arm left, arm right, legs left, legs right; -1 = untouched);
+   *  a boss whose legs are done for (they stay on: it limps); seconds since a limb of it was hurt. */
+  gone = 0; limbs = [-1, -1, -1, -1]; lame = false; limbT = 0;
+  /** t177: it can't walk any more: both sides gone (it crawls), or a boss that limps. */
+  get legsBroken() { return this.lame || crawling(this.gone); }
+  /** t177: last weakspot event for the first-person feedback (seq bumps on every weakspot hit). arm / legs = hurt there, armoff / break = something came off. */
+  wsSeq = 0; wsKind: '' | 'head' | 'crit' | 'legs' | 'break' | 'arm' | 'armoff' = ''; wsDmg = 0;
   /** t212: where the last hit landed ('' = the body): a finish on the weak spot is worth a medal */
-  wsLast: '' | 'crit' | 'legs' | 'break' = '';
-  /** t177: crippled mobs move at this fraction of their speed (bosses shrug off more). */
-  get crippleK() { return this.legsBroken ? (this.data.boss ? WEAK.bossSlow : WEAK.slow) : 1; }
-  get legMax() { return this.maxHp * (this.data.boss ? WEAK.legBoss : this.data.heavy ? WEAK.legHeavy : WEAK.leg); }
+  wsLast: Enemy['wsKind'] = '';
+  /** t177: hurt legs slow it down, and it crawls without them (bosses shrug off more, a monster somebody plays too). */
+  get crippleK() {
+    if (this.lame) return HURT.boss; const me = this.turnedBy >= 0; if (!(this.gone & LEGS)) { if (!(this.limbs[2] >= 0 || this.limbs[3] >= 0) || this.data.boss) return 1; const m = this.limbMax(2) * 0.5; return (this.limbs[2] >= 0 && this.limbs[2] < m) || (this.limbs[3] >= 0 && this.limbs[3] < m) ? HURT.worn : 1; }
+    return crawling(this.gone) ? (me ? HURT.crawlMe : HURT.crawl) : me ? HURT.sideMe : HURT.side;
+  }
+  /** t293: what its blows are worth with the arms it has left. */
+  get armK() { return this.gone & ARMS ? armK(this.gone, !!this.data.boss) : 1; }
+  /** What one limb takes before it comes off. */
+  limbMax(i: number) { const d = this.data; return this.maxHp * (i < 2 ? (d.boss ? HURT.armBoss : d.heavy ? HURT.armHeavy : HURT.arm) : (d.boss ? WEAK.legBoss : d.heavy ? WEAK.legHeavy : WEAK.leg) / 2); }
+  /** t293 (host): limb `i` takes `n`. 'hurt', 'off', or '' when it has none to lose there. */
+  hurtLimb(i: number, n: number): '' | 'hurt' | 'off' {
+    const d = this.data, B = BODY[d.id]; if (!B || n <= 0 || (i > 1 && !legged(d.id))) return ''; if (i > 1 && B.limps) { if (this.lame) return ''; } else if (this.gone & LIMB_BIT[i]) return '';
+    const plate = this.armor > 0 && this.empT <= 0 ? 1 - this.armor * HURT.plate : 1, was = this.limbs[i] < 0 ? this.limbMax(i) : this.limbs[i], left = (this.limbs[i] = Math.max(0, was - n * plate)); this.limbT = 0; if (left > 0) return 'hurt';
+    if (i > 1 && B.limps) { const o = i === 2 ? 3 : 2; if (this.limbs[o] !== 0) return 'hurt'; this.lame = true; return 'off'; } this.gone |= LIMB_BIT[i]; if (this.leapAnim && crawling(this.gone)) this.leapT = 1; return 'off';
+  }
+  /** t293: what it lost grows back: all of it, or the next one (arms first). True = something did. */
+  regrow1(all = false): boolean {
+    if (!this.gone && !this.lame) { if (all) this.limbs.fill(-1); return false; } if (all) { this.gone = 0; this.lame = false; this.limbs.fill(-1); return true; }
+    if (this.lame) { this.lame = false; this.limbs[2] = this.limbs[3] = -1; return true; } for (let i = 0; i < 4; i++) if (this.gone & LIMB_BIT[i]) { this.gone &= ~LIMB_BIT[i]; this.limbs[i] = -1; return true; } return false;
+  }
   /** t176: a player bullet shoves a hunting monster away from the shooter along the shot's horizontal direction. */
   private bulletPush(g: Game, from: Vec | undefined, hit: HitOpts) {
     if (this.data.nest || this.data.mirror || isLevi(this)) return; // t251: it is part of the ground; t258: 35 m tall
@@ -209,6 +228,7 @@ export class Enemy {
     this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.markT > 0) this.markT -= dt;
     if (this.shatterT > 0) this.shatterT -= dt; if (this.castT > 0) this.castT -= dt; if (this.tossT > 0) this.tossT -= dt; if (this.fogT > 0) this.fogT -= dt;
+    if (this.turnedBy >= 0 && !g.isClient && (this.limbT += dt) > HURT.back && (this.limbT = 0, this.gone || this.lame || this.limbs.some((n) => n >= 0))) this.regrow1(true); // t293: somebody plays it
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slowAmt = 0; }
     if (!g.isClient) { elemTick(g, this, dt); if (!this.alive) return; }
     if (this.acidDotT > 0 && !g.isClient) {
@@ -263,7 +283,7 @@ export class Enemy {
     }
 
     // --- special behaviours
-    if (d.leap && !this.leapAnim) {
+    if (d.leap && !this.leapAnim && !this.legsBroken) { // (t293: nobody leaps without legs)
       this.leapT -= dt;
       if (this.leapT <= 0) {
         this.leapT = d.leap.every;
@@ -295,10 +315,10 @@ export class Enemy {
       if (L.t >= 1) this.leapAnim = null;
     } else if (this.blockedBy) {
       // melee the blocker
-      const b = this.blockedBy, n = (d.meleeDps ?? 0) * (this.fogT > 0 ? FOG.bite : 1) * dt; if (b.bitten) b.bitten(g, n, this); else b.takeDamage(g, n);
+      const b = this.blockedBy, n = (d.meleeDps ?? 0) * this.armK * (this.fogT > 0 ? FOG.bite : 1) * dt; if (b.bitten) b.bitten(g, n, this); else b.takeDamage(g, n);
     } else if (this.atBase) {
       // bugs that reach the gate maul the HQ until killed
-      g.damageHQ((d.meleeDps ?? 0) * 0.25 * dt, this);
+      g.damageHQ((d.meleeDps ?? 0) * this.armK * 0.25 * dt, this);
       if (Math.random() < dt * 1.5) g.fx({ kind: 'text', x: this.x, y: this.y - 20, text: '⚔', color: '#ff8a7a', dur: 0.3 });
     } else if (!eating) {
       this.progress += d.speed * this.speedK * speedMul * dt;
@@ -356,19 +376,17 @@ export class Enemy {
     if (hit?.tower) amount *= g.towerHitMul(this);
     if (hit?.src) { this.lastSrc = hit.src; if (hit.src.addXp) this.lastUnitSrc = hit.src; }
     if (this.hunt && hit?.src) g.overrun?.onHit?.(this, hit.src, hit, from);
-    // t177 weakspots: the crosshair zone on the aimed mob (head / core = crit, legs = leg integrity)
-    let ws: '' | 'crit' | 'legs' | 'break' = '';
-    if (hit?.zone && hit.zoneUid === this.uid && !this.ally && !(this.data.air && this.data.family === 'bloon')) {
-      if (hit.zone === 'head') { if (!hit.crit) amount *= WEAK.crit; hit = { ...hit, crit: true }; ws = 'crit'; g.stats.crits++; }
-      else if (hit.zone === 'legs' && !this.data.mirror && !this.data.air && this.data.family !== 'bloon') {
-        amount *= WEAK.legDmg;
-        if (!this.legsBroken) {
-          if (this.legHp < 0) this.legHp = this.legMax;
-          this.legHp -= amount;
-          if (this.legHp <= 0) { this.legHp = 0; this.legsBroken = true; ws = 'break'; } else ws = 'legs';
-        } else ws = 'legs';
-      }
+    // t177 weakspots, t293 limbs: the crosshair zone on the aimed mob (head / sac = crit, legs and arms = what is left of that limb)
+    let ws: Enemy['wsKind'] = '', skull = false, limb = -1; const B = BODY[d.id];
+    if (hit?.zone && hit.zone !== 'body' && hit.zoneUid === this.uid && !this.ally && !(this.data.air && this.data.family === 'bloon')) {
+      const z = hit.zone; limb = zoneLimb(z); if (z === 'legs') limb = this.worse();
+      if (z === 'head' || z.startsWith('core')) { skull = z === 'head' && !!B; if (!hit.crit) amount *= z !== 'head' || !B ? HURT.core : d.boss ? HURT.headBoss : HURT.head; hit = { ...hit, crit: true }; ws = skull ? 'head' : 'crit'; g.stats.crits++; }
+      else if (B) { amount *= HURT.limb; ws = limb < 2 ? 'arm' : 'legs'; }
+    } else if (B && from && !this.ally && !hit?.acidDot && this.shield <= 0) { // nobody aimed: now and then it finds a limb, and an explosion finds them all. It does no more harm than it would have
+      if (type === 'explosive') { const l = amount * HURT.boomLeg * 0.5, a = amount * HURT.boomArm * 0.5; this.hurtLimb(2, l); this.hurtLimb(3, l); this.hurtLimb(0, a); this.hurtLimb(1, a); }
+      else if (hit?.src) { const s = stray(type, Math.random(), Math.random()); if (s === 'head') skull = true; else if (s != null) limb = s; if (hit.crit) skull = true; }
     }
+    if (limb >= 0 && this.shield <= 0) { const r = this.hurtLimb(limb, amount); if (r === 'off' && ws) ws = limb < 2 ? 'armoff' : 'break'; }
     this.wsLast = ws; if (ws) { this.wsSeq++; this.wsKind = ws; this.wsDmg = amount; }
     if (this.hunt && hit?.fp && !g.isClient) this.bulletPush(g, from, hit); // Hive Rounds: points per hit
     this.lastType = type; this.lastElem = hit?.elem; if (from) { this.lastFx = from.x; this.lastFy = from.y; } else { this.lastFx = NaN; }
@@ -388,13 +406,13 @@ export class Enemy {
       if (hit?.shred) this.armor = Math.max(0, this.armor - hit.shred * (d.bossKit ? 0.25 : 1));
       const pierces = hit?.ap || type === 'explosive';
       if (pierces && d.bossKit && this.bossPhase === 1) amount *= 1 - this.armor * 0.5; // boss plating resists even AP
-      else if (!pierces) { amount *= 1 - this.armor; if (Math.random() < 0.06) g.fx({ kind: 'text', x: this.x, y: this.y - 28, text: 'PLATED', color: '#c9d1dc', dur: 0.5 }); }
+      else if (!pierces) { amount *= 1 - this.armor * (skull && ws ? HURT.plate : 1); if (Math.random() < 0.06) g.fx({ kind: 'text', x: this.x, y: this.y - 28, text: 'PLATED', color: '#c9d1dc', dur: 0.5 }); }
     }
     if (d.lead && type === 'sharp' && !hit?.up?.hot) { g.fx({ kind: 'text', x: this.x, y: this.y - 16, text: 'clink', color: '#c9d1dc', dur: 0.5 }); return 0; }
     if (d.frontArmor && from && type !== 'explosive' && this.empT <= 0) {
       const fx = from.x - this.x, fy = from.y - this.y, L = Math.hypot(fx, fy) || 1;
       const dot = (fx / L) * Math.cos(this.ang) + (fy / L) * Math.sin(this.ang);
-      if (dot > 0.35) { amount *= 0.25; if (Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); }
+      if (dot > 0.35) { amount *= skull ? HURT.plate : 0.25; if (Math.random() < 0.15) g.fx({ kind: 'text', x: this.x, y: this.y - 24, text: 'armored!', color: '#ffb35a', dur: 0.5 }); }
     }
     if (d.drake) amount *= g.drakes.guard(this); // t272
     if (d.prowler && !this.ally) amount *= g.chupas.guard(this, amount); // t289
@@ -411,12 +429,14 @@ export class Enemy {
       return dealt;
     }
     this.hp = nextHp;
-    if (this.hp <= 0) this.popLayers(g, -this.hp);
+    if (this.hp <= 0) { if (skull && type !== 'explosive') this.gone |= beheaded(d.id); this.popLayers(g, -this.hp); } // t293: a headshot
     elemOnHit(g, this, raw, type, hit);
     if (hit?.kb && this.alive) this.shove(g, hit.kb);
     if (hit?.up && this.alive) upPost(g, this, raw, hit);
     return dealt;
   }
+  /** The side of its legs that is worse off and still there. */
+  private worse() { const a = this.gone & LIMB_BIT[2] ? 9 : this.limbs[2] < 0 ? 1 : this.limbs[2] / this.limbMax(2), b = this.gone & LIMB_BIT[3] ? 9 : this.limbs[3] < 0 ? 1 : this.limbs[3] / this.limbMax(3); return a <= b ? 2 : 3; }
   /** Upgrade paths: a finishing blow. A balloon loses the layer it is on, like any other pop. */
   finish(g: Game) { if (!this.alive || g.isClient) return; this.shield = 0; this.hp = 0; g.fx({ kind: 'pop', x: this.x, y: this.y, r: this.data.size * 0.4, color: '#ffffff', dur: 0.25 }); this.popLayers(g, 0); }
 
@@ -578,7 +598,7 @@ export class Enemy {
   private emitDeath(g: Game, layer: boolean) {
     let dx = this.x - this.lastFx, dy = this.y - this.lastFy, L = Math.hypot(dx, dy);
     if (!(L > 0.5)) { dx = -Math.cos(this.ang); dy = -Math.sin(this.ang); L = 1; } // no source: knocked back against its walk
-    g.emitDeath({ uid: this.uid, id: this.data.id, x: this.x, y: this.y, dx: dx / L, dy: dy / L, ang: this.ang, cause: this.deathCause(), boss: !!this.data.boss, layer, ...(this.ov.alt != null ? { alt: this.ov.alt } : {}), time: g.time, shatter: this.shatterT > 0 || !!this.data.mirror });
+    g.emitDeath({ uid: this.uid, id: this.data.id, x: this.x, y: this.y, dx: dx / L, dy: dy / L, ang: this.ang, cause: this.deathCause(), boss: !!this.data.boss, layer, ...(this.ov.alt != null ? { alt: this.ov.alt } : {}), time: g.time, shatter: this.shatterT > 0 || !!this.data.mirror, ...(this.gone && !layer ? { gone: this.gone } : {}) });
   }
 
   // ---------------------------------------------------------------- boss phases
@@ -611,7 +631,7 @@ export class Enemy {
     const mv = Math.max(0, t - Math.max(0, this.stunT));
     if (mv <= 0) return { x: this.x, y: this.y };
     const slowFor = this.slowT > 0 ? Math.min(mv, this.slowT) : 0, surgeFor = this.surgeT > 0 ? Math.min(mv, this.surgeT) : 0;
-    const base = this.data.speed * this.speedK;
+    const base = this.data.speed * this.speedK * this.crippleK;
     // integrate piecewise: slow and surge expire on their own timers
     const dist = base * (mv - slowFor * this.slowAmt + surgeFor * 0.3 * (1 - this.slowAmt));
     const path = this.route ?? g.paths[this.lane] ?? g.path;

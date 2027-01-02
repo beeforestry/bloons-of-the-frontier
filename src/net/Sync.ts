@@ -518,7 +518,7 @@ export class Sync {
   }
   private broadcastSnap() {
     const g = this.g, r1 = this.r1;
-    const en = (e: Enemy) => [e.uid, e.data.id, e.lane, r1(e.progress), r1(e.lateral), r1(e.hp), Math.round(e.maxHp), r1(e.shield), (e.ally ? 1 : 0) | (e.atBase ? 2 : 0) | (e.shieldDown ? 4 : 0) | elemBits(e) | (e.hunt && e.legsBroken ? 512 : 0) | (e.hunt && e.biteN & 1 ? 1024 : 0), r1(e.stunT), r1(e.slowT), r1(e.smokeT), r1(e.surgeT), e.bossPhase, r1(e.allyPower), Math.round(e.x), Math.round(e.y), e.hunt ? e.turnedBy + 2 : 0, isLevi(e) ? Math.round(e.ang * 1000) / 1000 : r1(e.ang), e.possessedBy, ...(isLevi(e) ? [null, r2(e.slowAmt), r1(e.walked)] : e.hunt && (e.turnedBy >= 0 || e.ov.alt != null) ? [e.ov.alt != null ? r1(e.ov.alt) : null, r2(e.slowAmt)] : [])];
+    const en = (e: Enemy) => [e.uid, e.data.id, e.lane, r1(e.progress), r1(e.lateral), r1(e.hp), Math.round(e.maxHp), r1(e.shield), (e.ally ? 1 : 0) | (e.atBase ? 2 : 0) | (e.shieldDown ? 4 : 0) | elemBits(e) | (e.lame ? 512 : 0) | (e.hunt && e.biteN & 1 ? 1024 : 0) | (e.gone >> 1) * 2048 /* t293: two arms, two sides of legs */, r1(e.stunT), r1(e.slowT), r1(e.smokeT), r1(e.surgeT), e.bossPhase, r1(e.allyPower), Math.round(e.x), Math.round(e.y), e.hunt ? e.turnedBy + 2 : 0, isLevi(e) ? Math.round(e.ang * 1000) / 1000 : r1(e.ang), e.possessedBy, ...(isLevi(e) ? [null, r2(e.slowAmt), r1(e.walked)] : e.hunt && (e.turnedBy >= 0 || e.ov.alt != null) ? [e.ov.alt != null ? r1(e.ov.alt) : null, r2(e.slowAmt)] : [])];
     const garCode = (u: Unit) => { const ga = u.garrison; if (!ga) return 0; if (ga instanceof Tower) return 't' + ga.uid; const i = g.envs.indexOf(ga as EnvStructure); return i >= 0 ? 'e' + i : 0; };
     const base = {
       t: 's', tm: r1(g.time), st: g.state, sp: g.speed, pa: g.paused ? 1 : 0,
@@ -527,7 +527,7 @@ export class Sync {
       all: this.players.map((p) => [p.pid, Math.floor(this.creditsOf(p.pid))]),
       E: [...g.enemies.filter((e) => e.alive).map(en), ...g.allies.filter((e) => e.alive).map(en)],
       // t107: death events since the last snapshot (cosmetic: clients replay the break-apart locally)
-      DE: g.deaths.filter((d) => d.seq > this.deSent).slice(-30).map((d) => [d.uid, d.id, DEATH_CAUSES.indexOf(d.cause), r2(d.dx), r2(d.dy), (d.layer ? 1 : 0) | (d.shatter ? 2 : 0) | (d.boss ? 4 : 0), Math.round(d.x), Math.round(d.y), r2(d.ang)]),
+      DE: g.deaths.filter((d) => d.seq > this.deSent).slice(-30).map((d) => [d.uid, d.id, DEATH_CAUSES.indexOf(d.cause), r2(d.dx), r2(d.dy), (d.layer ? 1 : 0) | (d.shatter ? 2 : 0) | (d.boss ? 4 : 0) | (d.gone ?? 0) * 8, Math.round(d.x), Math.round(d.y), r2(d.ang)]),
       ...this.towerRows(g.towers.filter((t) => t.alive).map((t) => [t.uid, t.data.id, t.cell.c, t.cell.r, t.tier, t.owner, t.targeting, r1(t.health.hp), r1(t.disabledT), r1(t.abilityCd), t.sweep ? 1 : t.nukeT > NUKE.fall / 2 ? 2 : 0, t.farm?.crates ?? 0, t.possessedBy, t.possessedBy >= 0 ? r1(t.aim) : 0, Math.round(t.x), Math.round(t.y), t.fused ? 1 : 0, upKey(t.up), t.invested])),
       S: g.squads.filter((s) => s.alive).map((s) => [s.uid, s.data.id, s.owner, s.stance, s.targeting, Math.round(s.rally.x), Math.round(s.rally.y), s.units.filter((u) => u.alive).map((u) => [u.uid, u.index, Math.round(u.x), Math.round(u.y), r1(u.health.hp), u.stars, garCode(u), u.dropT > 0 ? 1 : 0, u.possessedBy, ...(u.manual ? [r2(u.manual.aim), u.manual.lamp === false ? 1 : 0] : [])]), (s.auto ? 1 : 0) | (s.manual ? 2 : 0), s.autoTask, ...(s.off.x || s.off.y ? [s.off.x, s.off.y] : [])]),
       B: g.buildings.filter((b) => b.alive).map((b) => [b.isHQ ? -1 : b.pad!.index, b.data.id, b.tier, r1(b.health.hp), b.build ? [r1(b.build.t), b.build.dur, b.build.to] : 0, b.queue.map((q) => [q.unitId, r1(q.t), q.dur, q.held]), Math.round(b.rally.x), Math.round(b.rally.y), b.owner]),
@@ -612,7 +612,7 @@ export class Sync {
     for (const row of DE) {
       const [uid, id, ci, dx, dy, fl, x, y, ang] = row as [number, string, number, number, number, number, number, number, number];
       const e = this.h2l.get(uid) as Enemy | undefined;
-      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4), time: g.time, ...(e?.ov.alt != null ? { alt: e.ov.alt } : {}) });
+      g.emitDeath({ uid: e ? e.uid : -uid, id, x: e ? e.x : x, y: e ? e.y : y, dx, dy, ang, cause: DEATH_CAUSES[ci] ?? 'normal', layer: !!(fl & 1), shatter: !!(fl & 2), boss: !!(fl & 4), ...(fl >> 3 ? { gone: fl >> 3 } : {}), time: g.time, ...(e?.ov.alt != null ? { alt: e.ov.alt } : {}) });
     }
   }
   private bitten = new WeakMap<Enemy, number>();
@@ -629,13 +629,14 @@ export class Sync {
         if (e.data.vine === 'bomb') for (const o of g.enemies) if (o.data.id === 'bramble' && Math.hypot(o.x - hx, o.y - hy) < 60) o.tossT = 0.7; // t244
       }
       if (hunt && e.data.id !== id && ENEMIES[id]) { e.setType(ENEMIES[id]); e.hitFlash = 0.12; } // t230: a balloon lost a layer
+      e.gone = ((fl >> 11) & 15) << 1; e.lame = !!(fl & 512); // t293
       if (walked != null) e.walked += (walked - e.walked) * (Math.abs(walked - e.walked) > 2 ? 1 : 0.25); // t258
       if (hunt) { // t78 Overrun monster: free-roaming, glide to the host position (your own turned monster is predicted)
         e.hunt = true; e.turnedBy = hunt - 2; e.maxHp = maxHp; e.hp = hp; e.shield = sh; if (sh > e.maxShield) e.maxShield = sh; e.shieldDown = !!(fl & 4); e.stunT = stun; e.slowT = slow; if ((fl & 1) && !e.ally) { e.ally = true; e.allyPower = ap; g.allies.push(e); } // t236: guests see who was charmed
         { const b = fl & 1024 ? 1 : 0, was = this.bitten.get(e); if (was != null && was !== b && !(e.turnedBy === this.localPid && e.manual)) actHit(e, g.time); this.bitten.set(e, b); } // t257: guests see every bite, not only their own
         const mine = e.turnedBy === this.localPid && !!e.manual, off = Math.hypot(hx - e.x, hy - e.y), t = e.ov as unknown as { tx?: number; ty?: number; ta?: number };
         if (alt != null) { if (e.ov.alt == null || Math.abs(alt - e.ov.alt) > 7) e.ov.alt = alt; t.ta = alt; }
-        if (e.turnedBy >= 0) { e.legsBroken = !!(fl & 512); if (slowK != null) e.slowAmt = slowK; } // or its own player would run ahead of the host's copy
+        if (e.turnedBy >= 0) { if (slowK != null) e.slowAmt = slowK; } // or its own player would run ahead of the host's copy
         if (mine) { delete t.tx; const c = e.manual!; if (off > Math.max(60, 5 / (g.map.mpp ?? 0.05))) { e.x = hx; e.y = hy; } else if (Math.hypot(c.mx, c.my, c.mz ?? 0) < 0.05) { e.x += (hx - e.x) * 0.12; e.y += (hy - e.y) * 0.12; if (alt != null && e.ov.alt != null) e.ov.alt += (alt - e.ov.alt) * 0.12; } }
         else if (e.data.mirror) { if (off > 1.5) g.mirrors.jump(e, hx, hy); e.ang = ang ?? e.ang; } // t270: it is never seen on its way
         else { t.tx = hx; t.ty = hy; if (off > 200) { e.x = hx; e.y = hy; } e.ang = ang ?? e.ang; e.possessedBy = pby ?? -1; }
