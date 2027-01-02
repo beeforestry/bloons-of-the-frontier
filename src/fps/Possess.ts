@@ -2,6 +2,7 @@ import { EnemyCull } from './enemyCull';
 import { M2mTroopManager, humanTroopStyle, type M2mTroopDiag } from './m2mTroops';
 import { M2mBossManager, isM2mBoss, type M2mBossDiag } from './m2mBosses';
 import { M2mBugManager, isM2mBug, type M2mBugDiag } from './m2mBugs';
+import { M2mRestManager, isM2mRest, mirrorStyleFor, REST_RIG_SPECS, type M2mRestDiag } from './m2mRest';
 import { FAR_LOD_ON, BLOON_FAR, BOSS_FAR, simplifyGeometry, lightBossGeometries } from './farLod';
 import { Falls, WING, Wings, fallPose, winged } from '../game/wings';
 import { BEAT_VOICE, BossFalls, FALL, ownDeath } from '../game/bossFall'; import { BossFalls3d, beat3d } from './bossFall3d'; import { BUG_FALL, BUG_MAX, BugFalls } from '../game/bugFall'; import { BugFalls3d, bugBeat3d } from './bugFall3d';
@@ -460,8 +461,11 @@ export class Possess {
   private m2m: M2mTroopManager | null = null;
   private m2mBosses: M2mBossManager | null = null;
   private m2mBugs: M2mBugManager | null = null;
+  private m2mRest: M2mRestManager | null = null;
   /** Mesh2Motion common bug & spider diagnostics for tests. */
   m2mBugStats(): M2mBugDiag | null { return this.m2mBugs?.stats() ?? null; }
+  /** Mesh2Motion Group 4 biped creatures (apiarist, rift_lancer, mirror) diagnostics for tests. */
+  m2mRestStats(): M2mRestDiag | null { return this.m2mRest?.stats() ?? null; }
   /** Mesh2Motion human troop diagnostics for tests. */
   m2mStats(): M2mTroopDiag | null { return this.m2m?.stats() ?? null; }
   /** Mesh2Motion dragon & boss diagnostics for tests. */
@@ -733,7 +737,7 @@ export class Possess {
   }
   /** Let go of a parked world (the match is over, the phone took the graphics back, or nobody came back for a while). */
   free() {
-    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.baseLamps?.dispose(); this.baseLamps = null; this.veil3d?.dispose(); this.veil3d = null; this.fog3?.dispose(); this.fog3 = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.bugs3d?.dispose(); this.bugs3d = null; this.m2mBugs?.dispose(); this.m2mBugs = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
+    if (!this.alive) return; clearTimeout(this.freeT); this.alive = false; if (parked === this) parked = null; this.ground(false); this.glow?.dispose(); this.glow = null; this.baseLamps?.dispose(); this.baseLamps = null; this.veil3d?.dispose(); this.veil3d = null; this.fog3?.dispose(); this.fog3 = null; this.air?.dispose(); this.air = null; this.calls3d?.dispose(); this.falls3d?.dispose(); this.falls3d = null; this.downs3d?.dispose(); this.downs3d = null; this.bugs3d?.dispose(); this.bugs3d = null; this.m2mBugs?.dispose(); this.m2mBugs = null; this.m2mRest?.dispose(); this.m2mRest = null; this.vines3d?.dispose(); this.vines3d = null; this.prints3?.dispose(); this.prints3 = null; this.casings?.dispose(); this.casings = null; this.birds?.dispose(); this.birds = null; this.rift3d?.dispose(); this.rift3d = null; this.nests3d?.dispose(); this.nests3d = null; this.shells3d?.dispose(); this.shells3d = null; this.mender3d?.dispose(); this.mender3d = null; this.calls3d = null; this.danger?.dispose(); this.danger = null; this.towersFar?.dispose(); this.towersFar = null;
     try { this.release(); } catch (e) { console.error('[possess] clean-up', e); } // whatever happens, the way back to the map stays open
     releaseGpu(); this.root.remove();
   }
@@ -3512,6 +3516,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     const eg: Record<string, string> = {};
     if (!this.m2mBosses) this.m2mBosses = new M2mBossManager(this.scene); this.m2mBosses.beginFrame();
     if (!this.m2mBugs) this.m2mBugs = new M2mBugManager(this.scene, this.touch ? 16 : 24); this.m2mBugs.beginFrame();
+    if (!this.m2mRest) this.m2mRest = new M2mRestManager(this.scene, this.touch ? 16 : 24); this.m2mRest.beginFrame();
     for (const e of g.allies.length ? [...g.enemies, ...g.allies] : g.enemies) { // t190: charmed bugs live in g.allies
       if (!e.alive) continue; live.add(e); if (!this.met.has(e.data.id)) { this.met.add(e.data.id); this.meet.get(e.data.id)?.(); } const tk = this.atk.begin(e, g.time, g.paused ? 0 : dt), cam = this.camera.position; // t257
       if (e === me && (!this.third || this.hideMe)) { const m = this.bossModels.get(e); if (m) m.visible = false; this.wormKings.hide(e); this.armas.hide(e); if (e.data.roller) this.armas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); this.chupas.hide(e); if (e.data.prowler) this.chupas.minds.of(e).step(g, g.paused ? 0 : dt, S, tk); continue; } // t78: an insect doesn't render its own body (the viewmodel shows its head)
@@ -3527,6 +3532,12 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         const an = this.eAnim.get(e), stab = an && an.lunge > 0 ? Math.sin((1 - an.lunge / ENEMY_FEEL.lungeDur) * Math.PI) : 0; poseTrooper(model, gait, go, stab, Math.max(stab, e.ov.windup !== undefined ? 1 : 0, an?.fl ?? 0));
         if (id === RIFT.troop) { if (e.gone & LEGS) this.crawl(model, e, 1, gait, true, 2.2); stripTrooper(model, e.gone); model.updateMatrixWorld(true); this.limb3.put(e, model.matrixWorld, BODY.rift_lancer); } // t293
         if (id === RIFT.troop) { const at = this.weakAt.get(e) ?? new THREE.Vector3(); model.updateMatrixWorld(true); at.set(CORE.x, CORE.y, 0).applyMatrix4(model.matrixWorld); this.weakAt.set(e, at); }
+        if (id === RIFT.troop && !warden && !e.gone && isM2mRest('rift_lancer')) {
+          const spec = REST_RIG_SPECS.rift_lancer, atkNow = !!tk || stab > 0.05 || e.ov.windup !== undefined;
+          const tn = elemTint(e); this.tmpC.setHex(tn ?? 0xffffff); if ((an?.fl ?? 0) > 0) this.tmpC.lerp(HIT_C, (an?.fl ?? 0) * ENEMY_FEEL.flinchTint);
+          const handled = this.m2mRest!.updateRest(e, 'rift_lancer', spec.glbKey, spec.style, model.position, model.quaternion, model.scale, this.tmpC.getHex(), atkNow, false, cam, dt, g.paused);
+          model.visible = !handled;
+        } else model.visible = true;
         this.seen.set(e, { x, y: gh + 1.2, z, c: warden ? 0x60c8dd : 0x8a5ad0 }); continue;
       }
       if (e.data.mirror) { // t270: drawn with the troops below: it is one of them to look at
@@ -3620,6 +3631,13 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
         if (e.data.family === 'bug' && !set.skin && !e.gone && !e.lame && isM2mBug(id)) {
           const atkNow = !!tk || (this.eAnim.get(e)?.lunge ?? 0) > 0;
           if (this.m2mBugs!.updateBug(e, D.position, D.quaternion, D.scale, this.tmpC.getHex(), atkNow, cam, dt, g.paused)) {
+            const B = BODY[id]; if (B) this.limb3.put(e, D.matrix, B, 1);
+            eg[id] = set.glb; continue;
+          }
+        }
+        if (id === 'apiarist' && !set.skin && !e.gone && !e.lame && isM2mRest('apiarist')) {
+          const spec = REST_RIG_SPECS.apiarist, atkNow = !!tk || (this.eAnim.get(e)?.lunge ?? 0) > 0;
+          if (this.m2mRest!.updateRest(e, 'apiarist', spec.glbKey, spec.style, D.position, D.quaternion, D.scale, this.tmpC.getHex(), atkNow, false, cam, dt, g.paused)) {
             const B = BODY[id]; if (B) this.limb3.put(e, D.matrix, B, 1);
             eg[id] = set.glb; continue;
           }
@@ -3746,7 +3764,9 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       const u = g.mirrors.double(e); if (!u || (!g.mirrors.still(e) && !g.reduceFlash && Math.floor(g.time * 11 + e.uid) % 3 === 0)) continue;
       const uid = u.data.id, [look, lookT] = unitLook(u.data, g.unitTier(uid)), glb = unitGlb(look, lookT);
       if (uid === 'knight' || uid === 'paladin') { if (this.melee.body(u, dt, e.ang, me.x, me.y)) continue; } else if (u.sword) this.melee.sword(u, dt, e.ang);
-      D.position.set(e.x * S, standH(g.map, e.x, e.y), e.y * S); D.rotation.set(0, -e.ang, 0); D.scale.setScalar(1); D.updateMatrix(); const set = glb ? this.troopSet(look, glb) : null;
+      D.position.set(e.x * S, standH(g.map, e.x, e.y), e.y * S); D.rotation.set(0, -e.ang, 0); D.scale.setScalar(1); D.updateMatrix();
+      if (glb && isM2mRest('mirror') && this.m2mRest!.updateRest(e, 'mirror', glb, mirrorStyleFor(look), D.position, D.quaternion, D.scale, 0xd8e2f5, false, g.mirrors.still(e), this.camera.position, dt, g.paused)) continue;
+      const set = glb ? this.troopSet(look, glb) : null;
       if (set && this.putTroop(set, D.matrix, e.x, e.y, null, dt)) continue; this.unitMesh.setMatrixAt(nu, D.matrix); this.unitMesh.setColorAt(nu++, this.tmpC.set(factionInfo(u.data.faction).color));
     }
     this.doubles.length = 0;
@@ -3756,7 +3776,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
       D.position.set(p.bodyX * S, standH(g.map, p.bodyX, p.bodyY) + 0.22, p.bodyY * S); D.rotation.order = 'YXZ'; D.rotation.set(0, p.pid * 1.9 + 0.6, Math.PI / 2); D.scale.setScalar(1); D.updateMatrix(); D.rotation.order = 'XYZ';
       this.putTroop(set, D.matrix, p.bodyX, p.bodyY, null, dt);
     }
-    this.melee.end(); this.m2m.endFrame(dt, this.g.paused); this.m2mBosses?.endFrame(dt, this.g.paused); this.m2mBugs?.endFrame(dt, this.g.paused, (id) => !!this.bugs3d?.ready(id));
+    this.melee.end(); this.m2m.endFrame(dt, this.g.paused); this.m2mBosses?.endFrame(dt, this.g.paused); this.m2mBugs?.endFrame(dt, this.g.paused, (id) => !!this.bugs3d?.ready(id)); this.m2mRest?.endFrame(dt, this.g.paused);
     for (const [u, v] of this.unitVeh) if (!u.alive || u.garrison || (u === me && !this.spec)) { if (!u.alive) { this.scene.remove(v.g); this.unitVeh.delete(u); } else v.g.visible = false; }
     this.unitMesh.count = nu; this.unitMesh.instanceMatrix.needsUpdate = true; if (this.unitMesh.instanceColor) this.unitMesh.instanceColor.needsUpdate = true;
     for (const s0 of this.troopSets.values()) for (const set of [s0, s0.far]) if (set) { for (const im of set.parts) { im.count = set.n; im.visible = set.n > 0; im.instanceMatrix.needsUpdate = true; } set.walk.needsUpdate = true; set.gait.needsUpdate = true; set.step.needsUpdate = true; set.n = 0; }
@@ -4382,7 +4402,7 @@ this.ownEnd = { p: end, t: performance.now() }; // t206: the shot itself (projec
     if (document.pointerLockElement) void document.exitPointerLock();
     if (this.obj.alive && !this.spec) this.g.possessCtl(this.obj, null);
     if (keep) { // t237: the world waits, off the page, for whoever you are next
-      fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.melee.dispose(); this.m2m?.dispose(); this.m2m = null; this.m2mBosses?.dispose(); this.m2mBosses = null; this.m2mBugs?.dispose(); this.m2mBugs = null; this.root.remove();
+      fanfare.play = null; this.perkKit?.dispose(); this.perkKit = null; this.streak?.dispose(); this.streak = null; this.melee.dispose(); this.m2m?.dispose(); this.m2m = null; this.m2mBosses?.dispose(); this.m2mBosses = null; this.m2mBugs?.dispose(); this.m2mBugs = null; this.m2mRest?.dispose(); this.m2mRest = null; this.root.remove();
       parked = this; this.freeT = window.setTimeout(() => { if (parked === this) this.free(); }, this.touch ? 90000 : 240000);
     } else this.free();
     document.body.classList.remove('possess-on', 'ps-touch-on');

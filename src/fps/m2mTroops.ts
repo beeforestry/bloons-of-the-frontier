@@ -57,14 +57,14 @@ interface StyleClips {
   attack: string;
 }
 
-const STYLE_CLIPS: Record<M2mStyle, StyleClips> = {
+export const STYLE_CLIPS: Record<M2mStyle, StyleClips> = {
   rifle:  { idle: 'rifle_idle', walk: 'rifle_walk', run: 'rifle_run', attack: 'rifle_fire' },
   melee:  { idle: 'idle_sword', walk: 'walk',       run: 'run',       attack: 'sword_attack' },
   bow:    { idle: 'idle_a',     walk: 'walk',       run: 'run',       attack: 'bow_release' },
   worker: { idle: 'idle_a',     walk: 'walk',       run: 'run',       attack: 'work_action' },
 };
 
-interface M2mAnimBank {
+export interface M2mAnimBank {
   templateRoot: THREE.Object3D;
   boneNames: string[];
   lowerClips: Map<string, THREE.AnimationClip>;
@@ -73,7 +73,7 @@ interface M2mAnimBank {
   clipNames: string[];
 }
 
-interface TroopTemplate {
+export interface TroopTemplate {
   glbKey: string;
   style: M2mStyle;
   geometry: THREE.BufferGeometry;
@@ -113,6 +113,8 @@ let bankPromise: Promise<M2mAnimBank> | null = null;
 let bankReady: M2mAnimBank | null = null;
 const templateCache = new Map<string, Promise<TroopTemplate | null>>();
 const templateReady = new Map<string, TroopTemplate>();
+export function getReadyHumanBank(): M2mAnimBank | null { return bankReady; }
+export function getReadyTroopTemplate(glbKey: string): TroopTemplate | undefined { return templateReady.get(glbKey); }
 
 function filterClip(clip: THREE.AnimationClip, allowed: Set<string>, suffix: string): THREE.AnimationClip {
   const tracks: THREE.KeyframeTrack[] = [];
@@ -150,7 +152,7 @@ export function loadM2mHumanAnims(): Promise<M2mAnimBank> {
 }
 
 /** Clone the Mesh2Motion node tree as real THREE.Bone objects so THREE.Skeleton binds natively. */
-function cloneBoneHierarchy(src: THREE.Object3D): { armature: THREE.Group; bones: THREE.Bone[]; byName: Map<string, THREE.Bone> } {
+export function cloneBoneHierarchy(src: THREE.Object3D): { armature: THREE.Group; bones: THREE.Bone[]; byName: Map<string, THREE.Bone> } {
   const bones: THREE.Bone[] = [];
   const byName = new Map<string, THREE.Bone>();
   const build = (o: THREE.Object3D, isRoot: boolean): THREE.Object3D => {
@@ -280,7 +282,7 @@ function computeSkinWeights(
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wArr, 4));
 }
 
-async function loadTroopTemplate(glbKey: string, style: M2mStyle, bank: M2mAnimBank): Promise<TroopTemplate | null> {
+export async function loadTroopTemplate(glbKey: string, style: M2mStyle, bank: M2mAnimBank): Promise<TroopTemplate | null> {
   const existing = templateReady.get(glbKey);
   if (existing) return existing;
   let p = templateCache.get(glbKey);
