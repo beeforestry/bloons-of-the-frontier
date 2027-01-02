@@ -84,6 +84,7 @@ import { groundH, heights, standH, setFineHeights, setRoof, setLofts, setDents, 
 import { Ocean, type OceanInfo } from './ocean';
 import { SeaMirror } from './seaMirror';
 import { HandsScene } from './handsScene';
+import { SoftShaders } from './softShaders';
 import { Spray, type SprayInfo } from './spray';
 import { loadFort, fortH, fortMesh, morroSet, garitaSpots, FORT, type FortGrid, type MorroSet } from './morro3d';
 import { Night, NIGHT, lighthouseBeam } from './night';
@@ -364,7 +365,7 @@ export class Possess {
   get real() { return (this.g.map.mpp ?? 0.05) > 0.051; }
   /** Ground (standing) height in metres at map px — test hook. */
   groundAt(x: number, y: number) { return standH(this.g.map, x, y); }
-  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera; /** t297 the gun and hands, with lights of their own */ private hands3: HandsScene;
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera; /** t297 the gun and hands, with lights of their own */ private hands3: HandsScene; /** t297 */ readonly softSh: SoftShaders;
   root: HTMLDivElement; touch = coarse();
   yaw = 0; pitch = -0.12; keys = new Set<string>(); firing = false; locked = false;
   /** t136: first-person tower placement (Overrun survivors on foot) */
@@ -683,7 +684,7 @@ export class Possess {
     // GMMG-49: in production don't ask the driver for every program's info log on its first use (it waits for the compile and froze
     // frames for seconds when the day/night change brought new programs). Kept in dev, or with ?shaderlog.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('shaderlog');
-    this.perf = new Perf(this.renderer); gfxChunks(this.gfx.on);
+    this.softSh = new SoftShaders(this.renderer, this.scene); this.perf = new Perf(this.renderer); gfxChunks(this.gfx.on);
     this.pr = this.prMax = Math.min(devicePixelRatio, this.gfx.preset === 'ultra' ? 2 : this.touch ? 1.25 : 1.75);
     if (this.gfx.on.dynres && !new URLSearchParams(location.search).get('fpq')) { let k = 1; try { k = +(localStorage.getItem(this.scaleKey) ?? 1); } catch { /* private browsing */ } if (k > 0.2 && k < 1) this.pr = Math.max(0.6, this.prMax * k); } this.renderer.setPixelRatio(this.pr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.domElement.className = 'p3d';
@@ -2832,7 +2833,7 @@ export class Possess {
     const r = this.renderer, c = this.camera; this.perf.show(this.root, this.showPerf, () => `${Math.round(this.renderer.domElement.width)}x${this.renderer.domElement.height}`);
     const cull = this.enemyCull, dark = this.glareNow?.on();
     try {
-      this.farSh?.draw(r);
+      this.softSh.hard = true; try { this.farSh?.draw(r); } finally { this.softSh.hard = false; }
       if (this.curtainDone) {
         const t0 = performance.now();
         cull.begin(c, r, this.sun, this.scene, this.g);
