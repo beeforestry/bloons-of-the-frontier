@@ -45,11 +45,11 @@ if __name__ == '__main__':
                 if J.get('tear') is not None:
                     bm = bmesh.new(); bm.from_mesh(o.data); R = rest.reshape(-1, 3); S = R[:, 0] > J['tear'] + 0.10 * np.sin(np.arctan2(R[:, 2] - J['axis'], R[:, 1]) * 7); bm.verts.ensure_lookup_table(); cut = [f for f in bm.faces if len({bool(S[q.index]) for q in f.verts}) > 1]; bmesh.ops.delete(bm, geom=cut, context='FACES'); bm.to_mesh(o.data); bm.free()
                 o.data.update()
-        m, W, MID = make.frame(key, 0); W *= GROW; ppu = make.UNITS[key][3]; px = int(round(W * ppu * make.SHARP)); S = int(os.environ.get('PX', int(px * 1.15) // 2 * 2)); shoot(f'{d}/{key}_fall_{k}', S, int(os.environ.get('SPP', 12)), W, MID, None, real=True, heads=[float(h) for h in os.environ['HEADS'].split(',')] if os.environ.get('HEADS') else HEADS); print('DONE', key, k, flush=True)
+        m, W, MID = make.frame(key, 0); W *= 1.6 if J['frames'] == 10 else GROW; ppu = make.UNITS[key][3]; px = int(round(W * ppu * make.SHARP)); S = int(os.environ.get('PX', int(px * 1.15) // 2 * 2)); shoot(f'{d}/{key}_fall_{k}', S, int(os.environ.get('SPP', 12)), W, MID, None, real=True, heads=[float(h) for h in os.environ['HEADS'].split(',')] if os.environ.get('HEADS') else HEADS); print('DONE', key, k, flush=True)
     elif mode == 'pack':
         sys.path.insert(0, HERE); sys.modules.pop('post', None); import post; post.SMALL['quality'], post.BIG['quality'] = 54, 32 # (it moves, and is gone in seconds)
         web, js = sys.argv[3:5]; D = json.load(open(js))
         for key in sys.argv[5:]:
             post.SMALL['quality'] = 40 if key == 'boss_leviathan' else 54
-            mod, look, poses, ppu, st = make.UNITS[key]; m, W, MID = make.frame(key, 0); W *= GROW; name = key + '_fall'; post.WU[name] = W; D[name] = post.sheet(web, name, [f'{d}/{key}_fall_{k}' for k in range(n_frames(d, key))], int(round(W * ppu * make.SHARP)), MID, round(ppu * make.SHARP, 3), 74, st, n=len(HEADS))
+            mod, look, poses, ppu, st = make.UNITS[key]; m, W, MID = make.frame(key, 0); W *= 1.6 if n_frames(d, key) == 10 else GROW; name = key + '_fall'; post.WU[name] = W; D[name] = post.sheet(web, name, [f'{d}/{key}_fall_{k}' for k in range(n_frames(d, key))], int(round(W * ppu * make.SHARP)), MID, round(ppu * make.SHARP, 3), 74, st, n=len(HEADS))
         json.dump(D, open(js, 'w'), separators=(',', ':'))

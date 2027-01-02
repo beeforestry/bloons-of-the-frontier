@@ -808,7 +808,7 @@ function startNow(mapId: string, diffId: DifficultyId = 'medium', forceTutorial 
     for (const p of g.pads) if (!p.building) { mctx.strokeStyle = 'rgba(127,211,255,0.8)'; mctx.strokeRect(p.x * k - 3, p.y * k - 3, 6, 6); }
     mctx.fillStyle = '#ffe14d'; for (const t of g.towers) mctx.fillRect(t.x * k - 1.5, t.y * k - 1.5, 3, 3);
     mctx.fillStyle = '#5fd0ff'; for (const u of g.units) mctx.fillRect(u.x * k - 1, u.y * k - 1, 2, 2);
-    for (const e of g.enemies) { mctx.fillStyle = e.data.boss ? '#ff2a2a' : e.data.family === 'bug' ? '#ff8a3a' : '#ff5a8a'; const s = e.data.boss ? 3 : 1.5; mctx.fillRect(e.x * k - s, e.y * k - s, s * 2, s * 2); }
+    for (const e of g.enemies) { if (g.overrun?.fog?.lost(e) && !g.overrun.fog.thin) continue; /* t291 */ mctx.fillStyle = e.data.boss ? '#ff2a2a' : e.data.family === 'bug' ? '#ff8a3a' : '#ff5a8a'; const s = e.data.boss ? 3 : 1.5; mctx.fillRect(e.x * k - s, e.y * k - s, s * 2, s * 2); }
     const tl = r.screenToWorld(0, 0), br = r.screenToWorld(r.vw, r.vh);
     mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.5; mctx.strokeRect(tl.x * k, tl.y * k, (br.x - tl.x) * k, (br.y - tl.y) * k);
     if (g.map.osm) { // t123: ODbL attribution for the OSM-derived lanes / buildings (aerial NOAA, elevation USGS: public domain)

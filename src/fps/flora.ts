@@ -4,6 +4,8 @@
 // InstancedMesh per material, so a whole map of trees is a handful of draw calls (phone-friendly).
 // Burnt variant = same geometry with charred bark, shrunken dead crown (warzone / fortress).
 import * as THREE from 'three';
+import { ViewSource } from './viewCull';
+import { sparse } from './floraFar';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -33,7 +35,7 @@ const GRASS_MAX = 34;
 /** t141: textured-model files that become procedural trees when floraField(..., { proc: true }). */
 const PROCF: Record<string, ProcKind | undefined> = { oak: 'oak', jungle: 'jungle', pine: 'pine', dead: 'dead' };
 const tloader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-export type TexModel = { lod: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial };
+export type TexModel = { lod: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial; /** t290: lighter shapes from so many metres on */ away: [number, THREE.BufferGeometry][] };
 const texModels = new Map<string, Promise<TexModel>>();
 const lowMats = new WeakMap<TexModel, THREE.Material[]>();
 /** Burnt variant: the same texture desaturated and charred (warzone palms / dead trees). */
@@ -69,7 +71,7 @@ function loadTex(file: string): Promise<TexModel> {
       if (src.alphaTest > 0 || src.transparent) { mat.alphaTest = src.alphaTest || 0.5; mat.userData.cut = true; } // t130: scanned leaf cards (alpha-masked)
       if (mat.normalMap) mat.normalScale.set(0.8, 0.8);
       mat.name = 'flora_tex_' + file;
-      return { lod: [a.g, b.g], mat };
+      return { lod: [a.g, b.g], mat, away: [[32, sparse(b.g, 0.34)], [75, sparse(b.g, 0.13)]] };
     });
     texModels.set(file, p);
   }
@@ -125,7 +127,8 @@ export function boulderModel(seed: number): TexModel {
   // Isla de Cabras riprap is grey limestone / basalt: pull the warm Rock 06 albedo toward a cool grey, keep its detail
   mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, 0.22) * vec3(0.97, 0.97, 1.0) * 1.15; }'); };
   mat.customProgramCacheKey = () => 'boulder';
-  return { lod: [near, far], mat };
+  const size = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); const b = g.boundingBox!; return [b.max.x - b.min.x, b.max.y, b.max.z - b.min.z]; }, [fx, fy, fz] = size(far), like = (det: number) => { const g = boulderGeo(det, seed), [x, y, z] = size(g); return g.scale(fx / x, fy / y, fz / z); };
+  return { lod: [near, far], mat, away: [[45, like(1)], [110, like(0)]] };
 }
 
 export const FLORA = {
@@ -227,12 +230,13 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
   }
   const d = new THREE.Object3D(), c = new THREE.Color();
   // textured plants: two instanced meshes per model (near LOD0 / far LOD1), re-bucketed by updateLod()
-  const lodSets: { file: string; near: THREE.InstancedMesh; far: THREE.InstancedMesh; mats: THREE.Matrix4[]; cols: THREE.Color[]; pos: THREE.Vector3[] }[] = [];
+  const lodSets: { file: string; near: THREE.InstancedMesh; far: THREE.InstancedMesh; away?: { from: number; mesh: THREE.InstancedMesh; n: number }[]; mats: THREE.Matrix4[]; cols: THREE.Color[]; pos: THREE.Vector3[] }[] = [];
   await Promise.all([...tex].map(async ([fk, list]) => {
     const [file, b] = fk.split('#'), burnt = !!b, tm = await loadTex(file), mat = inBreeze(matFor(tm, detail, burnt), !burnt && !file.startsWith('boulder') && file !== 'dead');
     const near = new THREE.InstancedMesh(tm.lod[0], mat, list.length), far = new THREE.InstancedMesh(tm.lod[1], mat, list.length);
     near.userData.texModel = far.userData.texModel = tm; near.userData.burnt = far.userData.burnt = burnt;
-    const set = { file, near, far, mats: [] as THREE.Matrix4[], cols: [] as THREE.Color[], pos: [] as THREE.Vector3[] };
+    const away = tm.away.filter(([, g]) => g !== tm.lod[1]).map(([from, g]) => ({ from, n: 0, mesh: new THREE.InstancedMesh(g, mat, list.length) }));
+    const set = { file, near, far, away, mats: [] as THREE.Matrix4[], cols: [] as THREE.Color[], pos: [] as THREE.Vector3[] };
     list.forEach((it, i) => {
       d.position.set(it.x, it.y, it.z); d.rotation.set(it.tilt ?? 0, it.rot, (it.tilt ?? 0) * 0.6); d.scale.setScalar(it.h);
       if (file.startsWith('boulder')) { const r1 = (((i * 2246822519) >>> 0) % 1000) / 1000, r2 = (((i * 3266489917) >>> 0) % 1000) / 1000; d.rotation.set((r1 - 0.5) * 0.5, it.rot, (r2 - 0.5) * 0.4); d.scale.set(it.h * (1.1 + r1 * 0.7), it.h, it.h * (1.0 + r2 * 0.6)); }
@@ -241,11 +245,12 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
       // burnt = charred tint over the real texture (warzone palms / fortress trees)
       set.mats.push(d.matrix.clone()); set.cols.push(new THREE.Color(v, v, v)); set.pos.push(new THREE.Vector3(it.x, it.y + it.h * 0.4, it.z));
     });
-    for (const m of [near, far]) {
+    for (const m of [near, far, ...away.map((q) => q.mesh)]) {
+      if (m !== near) { m.userData.texModel = tm; m.userData.burnt = burnt; m.userData.lod = 1; }
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
       m.castShadow = shadows; m.receiveShadow = shadows; m.userData.flora = file; m.userData.tex = true; m.frustumCulled = false; grp.add(m);
     }
-    far.castShadow = false; far.userData.lod = 1;
+    for (const m of [far, ...away.map((q) => q.mesh)]) m.castShadow = false;
     lodSets.push(set);
   }));
   // t141: procedural trees, per seed variant one bark + one leaf instanced mesh for near and far
@@ -277,6 +282,7 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
   let palmSet = palmField(palms, shadows, detail); if (palmSet.meshes.length) grp.add(...palmSet.meshes);
   grp.userData.procTrees = procN + palms.length; grp.userData.procKinds = proc.size;
   let lastZoom = 0; const last = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3(), cp = new THREE.Vector3(), fw = new THREE.Vector3(), dv = new THREE.Vector3();
+  const viewOf = (m: THREE.InstancedMesh) => (m.castShadow ? null : ((m.userData.viewSrc as ViewSource | undefined) ?? new ViewSource(m)));
   /** Put each textured plant in its near (full) or far (simplified) mesh and skip the ones well behind the
    *  camera (instanced meshes can't frustum-cull per instance). Cheap; call a few times a second. */
   grp.userData.updateLod = (cam: THREE.Camera, force = false) => {
@@ -285,16 +291,17 @@ export async function floraField(items: FloraItem[], shadows: boolean, detail = 
     if (!force && last.distanceToSquared(cp) < 2.25 && lastDir.dot(fw) > 0.97 && Math.abs(zoom - lastZoom) < 0.05 * lastZoom) return; last.copy(cp); lastDir.copy(fw); lastZoom = zoom;
     let nFar = palmSet.update(cp, fw, zoom);
     for (const s of lodSets) {
-      let a = 0, b = 0; const R = LOD_FAR[s.file] ?? 26;
+      let a = 0, b = 0; const R = LOD_FAR[s.file] ?? 26, vn = viewOf(s.near), vf = viewOf(s.far); // t290: what throws no shadow is sorted out by the view itself (viewCull.ts)
       for (let i = 0; i < s.mats.length; i++) {
         dv.subVectors(s.pos[i], cp); dv.y = 0; const d = dv.length();
-        if (d > 9 && dv.dot(fw) < -0.3 * d) continue; // behind the view cone (hfov ~100 deg + margin)
+        if (d > 9 && dv.dot(fw) < -0.3 * d && !(d > R ? vf : vn)) continue; // behind the view cone (hfov ~100 deg + margin)
         if (s.file === 'grass' && d > GRASS_MAX) continue;
-        const isFar = d > R, m = isFar ? s.far : s.near, j = isFar ? b++ : a++;
-        m.setMatrixAt(j, s.mats[i]); m.setColorAt(j, s.cols[i]);
+        if (s.away && d > s.away[0]?.from * zoom) { let q = s.away[0]; for (const w of s.away) if (d > w.from * zoom) q = w; const v = viewOf(q.mesh)!; s.mats[i].toArray(v.m, q.n * 16); s.cols[i].toArray(v.c!, q.n++ * 3); continue; }
+        const isFar = d > R, m = isFar ? s.far : s.near, v = isFar ? vf : vn, j = isFar ? b++ : a++;
+        if (v) { s.mats[i].toArray(v.m, j * 16); s.cols[i].toArray(v.c!, j * 3); } else { m.setMatrixAt(j, s.mats[i]); m.setColorAt(j, s.cols[i]); }
       }
-      s.near.count = a; s.far.count = b; nFar += b;
-      for (const m of [s.near, s.far]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+      nFar += b; for (const q of s.away ?? []) { nFar += q.n; viewOf(q.mesh)!.commit(q.n); q.n = 0; }
+      for (const [m, n, v] of [[s.near, a, vn], [s.far, b, vf]] as const) { if (v) { v.commit(n); continue; } m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     }
     grp.userData.far = nFar;
   };

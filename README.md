@@ -82,6 +82,12 @@ Pick **Overrun → Match: ♾ Hive Rounds** (solo, or in an Overrun room) for en
   and the best round is saved on this browser. Tuning: `RND`, `OV_STATIONS`, `FORGE`, `PERK_FX` in `src/overrun/data.ts`.
   Test: `npm run test:rounds`.
 
+### Fog Hunt: every sixth round (t291)
+On rounds 6, 12, 18 and so on a thick fog rolls in and one kind of mob comes out of it: Hunters, then Chupacabras, then Boulder Armadillos, then again. Nobody (towers, troops, AI squadmates, people) makes out a bug further off than 18 m, and red eyes glow out to 34 m. There is no boss, swarm, raid or worm on that round; a Hive Leviathan that was due comes one round later. Whoever is on the team when it is cleared, standing or down, gets a perk they haven't got yet, for nothing (with all four: 2,000 ★).
+- All numbers and the kinds are in `src/game/fogRound.ts` (`HUNT_FOG`). It hides bugs by the same rule as the Beekeeper's smoke (`Enemy.veil`, `src/game/veil.ts`), so whoever aims needs nothing new. The host tells guests only which kind it is (`rd` in the Overrun snapshot); a saved match starts that round again.
+- **Map**: `src/render/fogMap.ts`, a small sheet of drifting fog with a clearing round the team, the towers and the stations. **First person**: `src/fps/fog3d.ts` closes in the scene's own haze and gives back exactly what it took. Both are made in code, nothing to download. Players on the hive's side see through most of it.
+- Check: `npm run test:fog`.
+
 ## First-person feel (CoD-style, all procedural)
 - **Weapon:** the gun lags a little behind fast turns, bobs in a figure-8 as you walk, and kicks back with per-weapon spring recoil
   plus a small camera jolt, then settles. It also raises into view when you spawn or board a vehicle, and the view jolts when you get hit.
@@ -303,6 +309,13 @@ Drawings only: the boss is dead, paid for and out of the way the moment its heal
 - **Map**: 14 pictures in 6 headings per boss, made with the same function: `art_src/topdown/fallen.py` (`build`, `warp`, `shoot`, `pack`). After a change to a `warp`, do the last three again. They load when that boss first appears: 200 to 340 KB each, 260 to 430 KB more if you are zoomed in. `src/render/bossFallFx.ts` has what flies off.
 - **First person**: `src/fps/bossFall3d.ts` bends the boss's own model with it, a few points each frame, so nothing is downloaded. `near` in `FALL` is for models built another way than the map's.
 - Check: `npm run test:bossfall`.
+
+## How the common bugs die (t292)
+The same idea as the bosses', for six kinds that come by the hundred: the Scavenger goes head over heels and lies on its back, the Hunter rears and keels over on its side, the Charger ploughs into the dirt nose first, the Brood Sac bursts and caves in, the Ironback rolls onto its dome, the Shield Warden shorts out and cramps up. Drawings only: a bug is dead and paid for the moment its health is gone. Blown up or frozen it still breaks apart.
+- `src/game/bugFall.ts`: `BUG_FALL` (how long, its moments, `warp`, the function that bends it) and `BUG_MAX`, how many may lie in one view (90 on the map, 22 in first person, 9 there on phones; past that they break apart as before).
+- **Map**: 10 pictures in 6 headings each, made with the same function (`art_src/topdown/fallen.py`); 38 to 103 KB a bug, loaded when it first appears, 45 to 121 KB more if you are zoomed in.
+- **First person**: `src/fps/bugFall3d.ts` bends the bug's own model once into ten shapes, a little each frame while the match runs; a falling bug is then one plain mesh between two of them. Nothing is downloaded. The hollow garrison on El Morro at night still breaks apart.
+- Check: `npm run test:bugfall`.
 
 ## Early Brood, income from early attacks in 1v1 Versus (t283)
 Every attack the invader sends also raises their Threat Energy income for the rest of the match: by 0.0012 a second for each point it cost at the start, less by the second, nothing when the time is up, and never more than 0.6 in all (`BROOD` in `src/net/Versus.ts`). Each card says what it would add right now. Somebody who attacks all match long can send about a quarter more than before (8 minutes), somebody who waits gets little; Hive Supply still grows the hive much faster, but hurts nobody, and barriers and paths add nothing. The defender sees the invader's gain on their name and is paid for what they shoot, as always. Only the host counts. Check: `npm run test:versus`.
@@ -844,6 +857,7 @@ Heavy explosions (a blast of 66 px or wider with 45 damage or more: big shells, 
 - **What it changes.** The ground's look and height in first person only. Lanes, walking, line of sight and building stay as they were; a tower built on a hole fills it in. Holes are never steeper than a player can walk (tested). A second blast in the same place widens the hole up to a limit; the ground keeps 24, then the oldest is filled in.
 - **Same for everybody.** The host digs (`src/game/craters.ts`), guests get the list (`CR`, about 500 bytes at most, when it changes and every couple of seconds). Kept in saves and survival rooms.
 - **How it is drawn.** `src/fps/craters3d.ts` (its own chunk) cuts the triangles under a crater out of whichever ground mesh is there and puts back a finer patch of the same material, pushed down, with loose earth on top; `standH` gets the same dent through `setDents`. Phones and low quality get coarser patches and smaller pictures of the same holes. The map art is `src/render/cratersFx.ts`.
+- **No stall when one opens.** The ground's triangles are sorted into squares beforehand (`src/fps/groundBins.ts`), the picture of the earth is painted and the new piece of ground worked out over a few frames before the hole appears, and a big ground's collider is remade a square or two a frame.
 - Tuning: `CRATER` in `src/data/craters.ts`. Tests: `npm run test:craters` (no browser) and `npm run test:craters3d` (browser).
 
 ### Tunnels (t288)
@@ -859,6 +873,7 @@ Cannons, bombs, barrages and boss blows break walls and structures block by bloc
 - **It matters.** An opening can be walked and shot through, by bugs too. Cover that is gone protects nobody, a bunker that is down turns its garrison out and can't be held again, and its ground can be built on. Damage stays for the match and is kept in saves and survival rooms.
 - **Same for everybody.** `src/data/blocks.ts` lays every structure out in blocks (pure data, in metres). Only the host decides what breaks (`src/game/blocks.ts`: `blast()` from `blastTerrain`, `hurtFriendlies` and the survival bosses' powers); guests are sent which blocks still stand (`BK` when something breaks, `BF` = all damage every couple of seconds for late joiners) and work out the rest with the same code.
 - **On the map** (`src/render/blocksFx.ts`) sprites are cut block by block and rubble with shadows lies where it fell. **In first person** (`src/fps/blocks3d.ts`, its own chunk) each triangle of a model belongs to a block: gone ones are left out, rough stone shows where it broke, and falling pieces are Jolt rigid bodies, at most 64 at a time (12 with simple bounces on phones, low quality or `?phys=0`).
+- **No stall at the first hit.** Models near you are cut into their blocks ahead of time, closest first, about 2 ms a frame while nothing falls (32 MB at most, 8 MB on phones and low), and a collapse is spread over the next frames (`PACE` in `blocks3d.ts`, `src/fps/slices.ts`). Something hit before its turn is cut over a few frames, so its pieces fall a moment later. Test, no browser needed: `npm run test:slices`.
 - Tuning: `BLOCK_HP`, `BLAST` and `DOWN_AT` in `src/data/blocks.ts`. The field defences in `src/data/fieldworks.ts` must match `src/fps/openProps.ts` (tested).
 - Tests: `npm run test:blocks` (no browser: layouts, blasts, openings, saves, host + guest + late joiner) and `npm run test:blocks3d` (browser).
 
@@ -1016,6 +1031,14 @@ again for the sea's small mirror picture. `src/fps/unseen.ts` cuts such scenery 
 away from every place a camera can be, and gives far boulders their light mesh; `seaMirror.ts` skips low plants and far pebbles. Triangles per frame
 at the survival start, High: El Morro 2.56 M -> 1.54 M, Isla de Cabras 4.88 M -> 3.31 M. `npx tsx tests/unseen_unit.ts` looks at a town from 1,700
 random places and must see the same wall, and the same spot of its paint, every time.
+
+### Lighter scenery (t290)
+What is beside you, behind you or a few pixels big costs next to nothing now; the picture stays as it was.
+- **Packed by the view** (`src/fps/viewCull.ts`): boulders, far plants and shore rocks are instanced, so all of them used to be worked through wherever they stood. The full list stays aside (`ViewSource`) and only what the camera, or the sea's mirror, can see is handed over, again when the view has turned 4 degrees. Things that throw shadows are left alone.
+- **Grass** around you is a small disk and 12 slices, each drawn only when in view. **The sea** is 16 tiles, without the squares under solid land.
+- **Distant ground** (`src/fps/groundLod.ts`): blocks of 2 m whose height, slope and paint lie in one plane become one square from 55 m on, and in the sea's mirror at any distance. Borders keep every corner, so no crack can open. Only the draw sees it: walking, shots and craters keep the full ground, and a piece with a crater or tunnel in it is always drawn in full.
+- **Distant bushes and boulders** have two lighter shapes (`src/fps/floraFar.ts`), from 32 to 45 m and from 75 to 110 m.
+- To compare: `?vcull=0` and `?glod=0` switch the first and third off. Test: `npm run test:scenery`.
 
 ### Spent brass (t272)
 Everything that fires cartridges throws its empty case out to the right; it tumbles, skips on the ground and lies there with a small shadow for about a minute. Only to look at: nothing is sent, saved or asked about it, and every screen throws its own.
